@@ -19,23 +19,7 @@ namespace YIIXCRM.Integration.Test.Tests.Api;
 [Collection(nameof(IntegrationTestCollection))]
 public class AdminConfigurationTests(YIIXCRMApplicationFactory factory, ITestOutputHelper output)
 {
-    private async Task RestoreDefaults()
-    {
-        using var scope = factory.Services.CreateScope();
-        var config = scope.ServiceProvider.GetRequiredService<IConfigService>();
-        await config.SaveConfig(new GlobalConfig(), TestContext.Current.CancellationToken);
-        await config.SaveConfig(new AccountPolicy(), TestContext.Current.CancellationToken);
-
-        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var values = await context.Configs.Where(item =>
-                item.ConfigKey == "GlobalConfig:Title" || item.ConfigKey == "GlobalConfig:Slogan" ||
-                item.ConfigKey == "GlobalConfig:ApiEncryption")
-            .ToArrayAsync(TestContext.Current.CancellationToken);
-        output.WriteLine($"Restored config: {string.Join(';', values.Select(item => $"{item.ConfigKey}={item.Value}"))}");
-
-        var cacheHelper = scope.ServiceProvider.GetRequiredService<CacheHelper>();
-        await cacheHelper.RemoveAsync(CacheKey.ClientConfig, TestContext.Current.CancellationToken);
-    }
+    private async Task RestoreDefaults() => await TestConfiguration.ResetAsync(factory);
 
     [Fact]
     public async Task UpdateConfigs_PersistsAndRefreshesClientConfig()
