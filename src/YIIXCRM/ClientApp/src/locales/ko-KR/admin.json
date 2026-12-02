@@ -1,0 +1,127 @@
+{
+  "button": {
+    "back": "뒤로 가기",
+    "save": "저장",
+    "users": {
+      "edit": "사용자 편집"
+    }
+  },
+  "content": {
+    "markdown_inline_support": "인라인 마크다운이 지원됩니다.",
+    "markdown_support": "마크다운이 지원됩니다.",
+    "nothing_found": "아무것도 없음",
+    "settings": {
+      "account": {
+        "allow_register": {
+          "description": "사용자의 새로운 계정 가입을 허용합니다.",
+          "label": "가입 허용"
+        },
+        "auto_active": {
+          "description": "회원 가입 후 사용자 활성화 여부",
+          "label": "자동 활성화"
+        },
+        "email_confirmation_required": {
+          "description": "사용자 이메일 검증 필수 여부",
+          "label": "이메일 인증 필요"
+        },
+        "email_domain_list": {
+          "description": "가입 시 허용할 이메일 도메인 목록입니다. 여러 도메인을 , 로 구분하고 빈칸으로 두면 모두 허용합니다.",
+          "label": "이메일 도메인 화이트리스트"
+        },
+        "title": "계정 정책",
+        "use_captcha": {
+          "description": "로그인, 회원 가입 및 복구 시 인증",
+          "label": "CAPTCHA 활성화"
+        }
+      },
+      "platform": {
+        "api_encryption": {
+          "description": "일부 API에서 민감한 데이터 암호화",
+          "label": "API 암호화 활성화",
+          "not_available": "Web Crypto API를 사용할 수 없음"
+        },
+        "color": {
+          "description": "플랫폼 색상 지정",
+          "label": "플랫폼 색상"
+        },
+        "color_palette": {
+          "description": "새 사용자 색상 팔레트가 생성되었습니다.",
+          "label": "색상 팔레트"
+        },
+        "description": {
+          "description": "SEO 를 위해 제공된 설명입니다.",
+          "label": "사이트 설명"
+        },
+        "footer": {
+          "description": "마크다운 문법을 지원하여 모바일 기기에서 <mbr/> 는 <br/> 로 대체됩니다.",
+          "label": "꼬리말"
+        },
+        "logo": {
+          "description": "페이지 로고인 favicon 에 사용됩니다.",
+          "label": "플랫폼 로고"
+        },
+        "name": {
+          "label": "플랫폼 이름"
+        },
+        "slogan": {
+          "description": "페이지 맨 위에 표시됩니다.",
+          "label": "플랫폼 슬로건"
+        },
+        "title": "플랫폼 설정"
+      }
+    },
+    "show_all": "모두 보기",
+    "users": {
+      "delete": "정말로 사용자 {{name}} 을 삭제하시겠습니까?",
+      "reset": {
+        "content": "사용자의 비밀번호가 초기화되었습니다.<strong>이 비밀번호는 단 한번 볼 수 있으며</strong> 저장해주시길 바랍니다.",
+        "message": "정말로 {{name}} 의 비밀번호를 초기화 하시겠습니까?",
+        "title": "{{name}} 의 비밀번호 초기화"
+      },
+      "stats": "<1>{{total}}</1> 명 중 <1>{{current}}</1> 명 표시됨"
+    }
+  },
+  "label": {
+    "logs": {
+      "message": "메시지",
+      "status": "상태"
+    },
+    "users": {
+      "active": "활성화",
+      "last_visit": "최근 방문",
+      "role": "사용자 역할"
+    }
+  },
+  "notification": {
+    "logs": {
+      "connected": "실시간 로그 접속됨",
+      "fetch_failed": "로그를 불러오는데 실패했습니다."
+    },
+    "users": {
+      "deleted": "{{name}} 사용자를 삭제했습니다.",
+      "password_copied": "비밀번호가 클립보드에 복사되었습니다.",
+      "updated": "프로필이 수정되었습니다."
+    }
+  },
+  "placeholder": {
+    "empty": "비어 있음",
+    "settings": {
+      "email_domain_list": "제한 없음",
+      "footer": "`Test` <mbr/> 중...",
+      "logo": {
+        "custom": "커스텀 로고",
+        "default": "YIIXCRM 아이콘 사용하기"
+      }
+    },
+    "users": {
+      "real_name": "비어 있음",
+      "search": "ID/사용자 이름/이메일/학생 ID/실제 이름 으로 검색",
+      "student_id": "00000000"
+    }
+  },
+  "tab": {
+    "logs": "로그",
+    "settings": "설정",
+    "users": "사용자"
+  }
+}

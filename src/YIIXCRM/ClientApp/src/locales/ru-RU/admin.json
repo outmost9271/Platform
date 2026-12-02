@@ -1,0 +1,127 @@
+{
+  "button": {
+    "back": "Назад",
+    "save": "Сохранить",
+    "users": {
+      "edit": "Редактировать"
+    }
+  },
+  "content": {
+    "markdown_inline_support": "Поддерживается inline-формат Markdown",
+    "markdown_support": "Поддерживается формат Markdown",
+    "nothing_found": "Не найдено",
+    "settings": {
+      "account": {
+        "allow_register": {
+          "description": "Вкл. регистрацию новых аккаунтов",
+          "label": "Разрешить регистрацию"
+        },
+        "auto_active": {
+          "description": "Активировать аккаунты после регистрации",
+          "label": "Авто-активация"
+        },
+        "email_confirmation_required": {
+          "description": "Запрашивать подтверждение по эл. почте",
+          "label": "Требовать верификацию"
+        },
+        "email_domain_list": {
+          "description": "Список разрешенных почтовых доменов для регистрации. Разделяйте домены запятыми, оставьте пустым для отключения.",
+          "label": "Белый список почтовых доменов"
+        },
+        "title": "Настройки учетных записей",
+        "use_captcha": {
+          "description": "При входе, регистрации и восстановлении",
+          "label": "Включить CAPTCHA"
+        }
+      },
+      "platform": {
+        "api_encryption": {
+          "description": "Шифрование конфиденциальных данных в некоторых API",
+          "label": "Включить шифрование API",
+          "not_available": "Web Crypto API недоступен"
+        },
+        "color": {
+          "description": "Пользовательский цвет платформы",
+          "label": "Цвет платформы"
+        },
+        "color_palette": {
+          "description": "Палитра, созданная из цвета платформы",
+          "label": "Цветовая палитра"
+        },
+        "description": {
+          "description": "Используется для SEO",
+          "label": "Описание сайта"
+        },
+        "footer": {
+          "description": "Поддерживает синтаксис Markdown, <mbr/> будет заменен на <br/> в мобильной версии",
+          "label": "Футер/Подвал"
+        },
+        "logo": {
+          "description": "Используется на страницах и как favicon",
+          "label": "Логотип"
+        },
+        "name": {
+          "label": "Название"
+        },
+        "slogan": {
+          "description": "Будет отображен в верхней части страницы",
+          "label": "Слоган"
+        },
+        "title": "Настройки платформы"
+      }
+    },
+    "show_all": "Показать всё",
+    "users": {
+      "delete": "Вы уверены, что хотите удалить пользователя {{name}}?",
+      "reset": {
+        "content": "Пароль пользователя сброшен, <strong>новый пароль будет показан только один раз</strong>, сохраните его.",
+        "message": "Вы уверены, что хотите сбросить пароль для {{name}}?",
+        "title": "Сброс пароля для {{name}}"
+      },
+      "stats": "Отображено <1>{{current}}</1> из <1>{{total}}</1> пользователей"
+    }
+  },
+  "label": {
+    "logs": {
+      "message": "Сообщение",
+      "status": "Статус"
+    },
+    "users": {
+      "active": "Активен",
+      "last_visit": "Последний визит",
+      "role": "Роли"
+    }
+  },
+  "notification": {
+    "logs": {
+      "connected": "Журнал событий в реальном времени подключен",
+      "fetch_failed": "Не удалось получить журналы"
+    },
+    "users": {
+      "deleted": "Пользователь {{name}} удален",
+      "password_copied": "Пароль скопирован",
+      "updated": "Данные профиля обновлены"
+    }
+  },
+  "placeholder": {
+    "empty": "Пусто",
+    "settings": {
+      "email_domain_list": "Без ограничений",
+      "footer": "`Что-то здесь` <mbr/> Что-то тут...",
+      "logo": {
+        "custom": "Собственный логотип",
+        "default": "Логотип YIIXCRM"
+      }
+    },
+    "users": {
+      "real_name": "Пусто",
+      "search": "Поиск по ID/username/email/student ID/real name",
+      "student_id": "00000000"
+    }
+  },
+  "tab": {
+    "logs": "Журналы",
+    "settings": "Настройки",
+    "users": "Пользователи"
+  }
+}

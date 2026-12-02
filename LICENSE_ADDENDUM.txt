@@ -17,9 +17,9 @@ Updated: 2025-09-11
 	(if distributed) solely under the GZCTF Restricted License
     (Identifier: LicenseRef-GZCTF-Restricted):
 
-	  - src/GZCTF/Services/Container/Manager/*
-	  - src/GZCTF/ClientApp/src/hooks/useConfig.ts
-      - src/GZCTF/ClientApp/src/components/Copyright.tsx
+	  - src/YIIXCRM/Services/Container/Manager/*
+	  - src/YIIXCRM/ClientApp/src/hooks/useConfig.ts
+      - src/YIIXCRM/ClientApp/src/components/Copyright.tsx
 
 	Use and redistribution of these components are governed by the terms
 	of the GZCTF Restricted License. Any modification, deletion, or derivative

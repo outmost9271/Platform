@@ -1,0 +1,127 @@
+{
+  "button": {
+    "back": "Go Back",
+    "save": "Save Changes",
+    "users": {
+      "edit": "Edit User"
+    }
+  },
+  "content": {
+    "markdown_inline_support": "Styling with inline Markdown is supported",
+    "markdown_support": "Styling with Markdown is supported",
+    "nothing_found": "Nothing found",
+    "settings": {
+      "account": {
+        "allow_register": {
+          "description": "Allow users to register new accounts",
+          "label": "Allow Register"
+        },
+        "auto_active": {
+          "description": "Whether to activate users after registered",
+          "label": "Auto-activate"
+        },
+        "email_confirmation_required": {
+          "description": "Whether user verification email is required",
+          "label": "Email Verification Required"
+        },
+        "email_domain_list": {
+          "description": "List of allowed email domains to register. Separate multiple domains with commas, leave empty to disable.",
+          "label": "Email Domain Whitelist"
+        },
+        "title": "Account Policy",
+        "use_captcha": {
+          "description": "Verify on login, registration and recovery",
+          "label": "Enable CAPTCHA"
+        }
+      },
+      "platform": {
+        "api_encryption": {
+          "description": "Encrypt sensitive data in some APIs",
+          "label": "Enable API Encryption",
+          "not_available": "Web Crypto API is not available"
+        },
+        "color": {
+          "description": "Custom color for the platform",
+          "label": "Platform Color"
+        },
+        "color_palette": {
+          "description": "Color palette generated from the custom color",
+          "label": "Color Palette"
+        },
+        "description": {
+          "description": "Site description provided for SEO",
+          "label": "Site Description"
+        },
+        "footer": {
+          "description": "Supports Markdown syntax, <mbr/> will be replaced with <br/> on mobile device",
+          "label": "Footer"
+        },
+        "logo": {
+          "description": "Used for favicon and the logo on pages",
+          "label": "Platform Logo"
+        },
+        "name": {
+          "label": "Platform Name"
+        },
+        "slogan": {
+          "description": "Will be displayed at the top of the page",
+          "label": "Platform Slogan"
+        },
+        "title": "Platform Settings"
+      }
+    },
+    "show_all": "Show All",
+    "users": {
+      "delete": "Are you sure you want to delete user {{name}} ?",
+      "reset": {
+        "content": "The user password has been reset, <strong>this password will only show up once</strong>, please save it properly.",
+        "message": "Are you sure you want to reset the password for {{name}}?",
+        "title": "Reset password for {{name}}"
+      },
+      "stats": "<1>{{current}}</1> out of <1>{{total}}</1> users displayed"
+    }
+  },
+  "label": {
+    "logs": {
+      "message": "Message",
+      "status": "Status"
+    },
+    "users": {
+      "active": "Activate",
+      "last_visit": "Last Visit",
+      "role": "User Roles"
+    }
+  },
+  "notification": {
+    "logs": {
+      "connected": "Real-time log connected",
+      "fetch_failed": "Failed to fetch logs"
+    },
+    "users": {
+      "deleted": "{{name}} has been deleted",
+      "password_copied": "Password copied to clipboard",
+      "updated": "User profile updated"
+    }
+  },
+  "placeholder": {
+    "empty": "Empty",
+    "settings": {
+      "email_domain_list": "No restrictions",
+      "footer": "`Test` <mbr/> Something...",
+      "logo": {
+        "custom": "Custom Logo",
+        "default": "Use YIIXCRM Icon"
+      }
+    },
+    "users": {
+      "real_name": "Empty",
+      "search": "Search by ID/username/email/student ID/real name",
+      "student_id": "00000000"
+    }
+  },
+  "tab": {
+    "logs": "Logs",
+    "settings": "Settings",
+    "users": "Users"
+  }
+}

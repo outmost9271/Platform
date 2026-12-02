@@ -17,8 +17,8 @@ comment:
   require_changes: false
 
 ignore:
-  - "src/GZCTF/ClientApp/**"
-  - "src/GZCTF.AppHost/**"
+  - "src/YIIXCRM/ClientApp/**"
+  - "src/YIIXCRM.AppHost/**"
   - "src/**/obj/**"
   - "src/**/bin/**"
   - "**/Migrations/**"

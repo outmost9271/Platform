@@ -4,7 +4,7 @@ extend-exclude = [
     "cliff.toml",
     "CHANGELOG.md",
     "*.DotSettings",
-    "src/GZCTF/Migrations/**",
-    "src/GZCTF/Resources/**",
-    "src/GZCTF/ClientApp/src/locales/**",
+    "src/YIIXCRM/Migrations/**",
+    "src/YIIXCRM/Resources/**",
+    "src/YIIXCRM/ClientApp/src/locales/**",
 ]

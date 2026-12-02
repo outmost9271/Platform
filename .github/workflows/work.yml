@@ -17,7 +17,7 @@ jobs:
       packages: write
     defaults:
       run:
-        working-directory: src/GZCTF
+        working-directory: src/YIIXCRM
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
 
@@ -51,11 +51,11 @@ jobs:
 
       - name: Prebuild project
         run: |
-          dotnet build "GZCTF.csproj" -c Release -o build
+          dotnet build "YIIXCRM.csproj" -c Release -o build
 
       - name: Publish project
         run: |
-          dotnet publish "GZCTF.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
+          dotnet publish "YIIXCRM.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
         env:
           VITE_APP_BUILD_TIMESTAMP: ${{ steps.datetime.outputs.time }}
           VITE_APP_GIT_SHA: ${{ github.sha }}
@@ -78,7 +78,7 @@ jobs:
         uses: docker/metadata-action@v6
         id: meta
         with:
-          images: ghcr.io/${{ github.repository }}/gzctf
+          images: ghcr.io/${{ github.repository }}/yiixcrm
           tags: |
             type=raw,value=work
 
@@ -86,7 +86,7 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: docker/build-push-action@v7
         with:
-          context: ./src/GZCTF
+          context: ./src/YIIXCRM
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64
@@ -104,7 +104,7 @@ jobs:
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          package: gzctf/gzctf
+          package: outmost9271/yiixcrm
           exclude-tags: latest,develop,work,v*
           validate: true
           dry-run: false

@@ -20,7 +20,7 @@ jobs:
       packages: write
     defaults:
       run:
-        working-directory: src/GZCTF
+        working-directory: src/YIIXCRM
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
 
@@ -54,15 +54,15 @@ jobs:
 
       - name: Prebuild project
         run: |
-          dotnet build "GZCTF.csproj" -c Release -o build
+          dotnet build "YIIXCRM.csproj" -c Release -o build
 
       - name: Publish project
         run: |
-          dotnet publish "GZCTF.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
+          dotnet publish "YIIXCRM.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
 
           # ignore arm64 for non-release tags
           if [ "${{ env.RELEASE }}" = "true" ]; then
-            dotnet publish "GZCTF.csproj" -c Release -o publish/linux/arm64 -r linux-arm64 --no-self-contained /p:PublishReadyToRun=true /p:EFScaffoldModelStage=none
+            dotnet publish "YIIXCRM.csproj" -c Release -o publish/linux/arm64 -r linux-arm64 --no-self-contained /p:PublishReadyToRun=true /p:EFScaffoldModelStage=none
           fi
         env:
           VITE_APP_BUILD_TIMESTAMP: ${{ steps.datetime.outputs.time }}
@@ -72,7 +72,7 @@ jobs:
       - name: Login to Docker Hub
         uses: docker/login-action@v4
         with:
-          username: gztime
+          username: outmost9271
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Login to GitHub Container Registry
@@ -87,8 +87,8 @@ jobs:
         id: meta
         with:
           images: |
-            gztime/gzctf
-            ghcr.io/${{ github.repository }}/gzctf
+            outmost9271/yiixcrm
+            ghcr.io/${{ github.repository }}/yiixcrm
           flavor: |
             latest=${{ env.RELEASE }}
           tags: |
@@ -100,7 +100,7 @@ jobs:
       - name: Publish images
         uses: docker/build-push-action@v7
         with:
-          context: ./src/GZCTF
+          context: ./src/YIIXCRM
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ env.RELEASE == 'true' && 'linux/amd64,linux/arm64' ||
@@ -119,7 +119,7 @@ jobs:
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          package: gzctf/gzctf
+          package: outmost9271/yiixcrm
           exclude-tags: latest,develop,work,v*
           validate: true
           dry-run: false

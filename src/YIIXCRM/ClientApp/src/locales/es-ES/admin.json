@@ -1,0 +1,127 @@
+{
+  "button": {
+    "back": "Regresar",
+    "save": "Guardar Cambios",
+    "users": {
+      "edit": "Editar Usuario"
+    }
+  },
+  "content": {
+    "markdown_inline_support": "Se admite el formato con Markdown en línea",
+    "markdown_support": "Se admite el formato con Markdown",
+    "nothing_found": "Nada encontrado",
+    "settings": {
+      "account": {
+        "allow_register": {
+          "description": "Permitir a los usuarios registrar nuevas cuentas",
+          "label": "Permitir registro"
+        },
+        "auto_active": {
+          "description": "Si activar a los usuarios después de registrarse",
+          "label": "Activación automática"
+        },
+        "email_confirmation_required": {
+          "description": "Si se requiere verificación de correo electrónico del usuario",
+          "label": "Requiere verificación de correo electrónico"
+        },
+        "email_domain_list": {
+          "description": "Lista de dominios de correo electrónico permitidos para registrarse. Separe múltiples dominios con comas, deje vacío para deshabilitar.",
+          "label": "Lista blanca de dominios de correo electrónico"
+        },
+        "title": "Política de cuenta",
+        "use_captcha": {
+          "description": "Verificación al iniciar sesión, registrarse y recuperar",
+          "label": "Habilitar CAPTCHA"
+        }
+      },
+      "platform": {
+        "api_encryption": {
+          "description": "Cifrar datos sensibles en algunas API",
+          "label": "Habilitar cifrado de API",
+          "not_available": "La API de Web Crypto no está disponible"
+        },
+        "color": {
+          "description": "Color personalizado para la plataforma",
+          "label": "Color de la Plataforma"
+        },
+        "color_palette": {
+          "description": "Paleta de colores generada desde el color personalizado",
+          "label": "Paleta de Colores"
+        },
+        "description": {
+          "description": "Descripción del sitio proporcionada para SEO",
+          "label": "Descripción del Sitio"
+        },
+        "footer": {
+          "description": "Soporta sintaxis Markdown, <mbr/> se reemplazará con <br/> en dispositivo móvil",
+          "label": "Pie de página"
+        },
+        "logo": {
+          "description": "Se utiliza para el favicon y el logo en las páginas",
+          "label": "Logo de la Plataforma"
+        },
+        "name": {
+          "label": "Nombre de la Plataforma"
+        },
+        "slogan": {
+          "description": "Se mostrará en la parte superior de la página",
+          "label": "Eslogan de la Plataforma"
+        },
+        "title": "Configuraciones de la Plataforma"
+      }
+    },
+    "show_all": "Mostrar Todo",
+    "users": {
+      "delete": "¿Estás seguro de que deseas eliminar al usuario {{name}}?",
+      "reset": {
+        "content": "La contraseña del usuario ha sido restablecida, <strong>esta contraseña solo se mostrará una vez</strong>, por favor guárdala adecuadamente.",
+        "message": "¿Estás seguro de que deseas restablecer la contraseña para {{name}}?",
+        "title": "Restablecer contraseña para {{name}}"
+      },
+      "stats": "<1>{{current}}</1> de <1>{{total}}</1> usuarios mostrados"
+    }
+  },
+  "label": {
+    "logs": {
+      "message": "Mensaje",
+      "status": "Estado"
+    },
+    "users": {
+      "active": "Activar",
+      "last_visit": "Última Visita",
+      "role": "Roles de Usuario"
+    }
+  },
+  "notification": {
+    "logs": {
+      "connected": "Log en tiempo real conectado",
+      "fetch_failed": "Error al obtener logs"
+    },
+    "users": {
+      "deleted": "{{name}} ha sido eliminado",
+      "password_copied": "Contraseña copiada al portapapeles",
+      "updated": "Perfil de usuario actualizado"
+    }
+  },
+  "placeholder": {
+    "empty": "Vacío",
+    "settings": {
+      "email_domain_list": "Sin restricciones",
+      "footer": "`Test` <mbr/> Algo...",
+      "logo": {
+        "custom": "Logo personalizado",
+        "default": "Usar icono YIIXCRM"
+      }
+    },
+    "users": {
+      "real_name": "Vacío",
+      "search": "Buscar por ID/nombre de usuario/correo electrónico/número de estudiante/nombre real",
+      "student_id": "00000000"
+    }
+  },
+  "tab": {
+    "logs": "Registros",
+    "settings": "Configuración",
+    "users": "Usuarios"
+  }
+}
