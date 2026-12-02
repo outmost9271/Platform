@@ -735,10 +735,10 @@
     <value>Неверная конфигурация кэша, пожалуйста проверьте поле "RedisCache". Если Redis не используется, пожалуйста, оставьте поле пустым.</value>
   </data>
   <data name="Init_PostContent" xml:space="preserve">
-    <value>Проект основан на лицензии AGPL-3.0, исходный код: [outmost9271/yxa](https://github.com/outmost9271/yxa).</value>
+    <value>项目基于 AGPL-3.0 许可证。</value>
   </data>
   <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 内部客户管理系统</value>
+    <value>YIIXCRM 客户管理系统</value>
   </data>
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Добро пожаловать в YIIXCRM!</value>

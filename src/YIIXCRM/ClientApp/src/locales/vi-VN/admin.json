@@ -61,7 +61,8 @@
           "label": "Logo nền tảng."
         },
         "name": {
-          "label": "Tên nền tảng."
+          "label": "Tên nền tảng.",
+          "description": "Dùng trong tiêu đề trang và phần hiển thị hệ thống"
         },
         "slogan": {
           "description": "Sẽ được hiển thị ở đầu trang.",

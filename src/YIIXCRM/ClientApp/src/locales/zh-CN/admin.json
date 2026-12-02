@@ -61,7 +61,8 @@
           "label": "平台 Logo"
         },
         "name": {
-          "label": "平台名称"
+          "label": "平台名称",
+          "description": "用于页面标题和系统展示"
         },
         "slogan": {
           "description": "平台标语将显示在页面顶部和关于页面",

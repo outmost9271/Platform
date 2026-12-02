@@ -61,7 +61,8 @@
           "label": "Platform Logo"
         },
         "name": {
-          "label": "Platform Name"
+          "label": "Platform Name",
+          "description": "Used in page titles and across the platform"
         },
         "slogan": {
           "description": "Will be displayed at the top of the page",

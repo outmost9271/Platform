@@ -61,7 +61,8 @@
           "label": "Logo platform"
         },
         "name": {
-          "label": "Nama platform"
+          "label": "Nama platform",
+          "description": "Digunakan pada judul halaman dan tampilan sistem"
         },
         "slogan": {
           "description": "Akan ditampilkan di bagian atas halaman",

@@ -142,7 +142,7 @@ const Configs: FC = () => {
               <TextInput
                 label={t('admin.content.settings.platform.slogan.label')}
                 description={t('admin.content.settings.platform.slogan.description')}
-                placeholder="企业内部客户管理系统"
+                placeholder="客户管理系统"
                 disabled={disabled}
                 value={globalConfig?.slogan ?? ''}
                 onChange={(e) => {
@@ -189,7 +189,7 @@ const Configs: FC = () => {
               <TextInput
                 label={t('admin.content.settings.platform.description.label')}
                 description={t('admin.content.settings.platform.description.description')}
-                placeholder="YIIXCRM 内部客户管理系统"
+                placeholder="YIIXCRM 客户管理系统"
                 disabled={disabled}
                 value={globalConfig?.description ?? ''}
                 onChange={(e) => {

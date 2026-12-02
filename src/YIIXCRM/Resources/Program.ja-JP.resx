@@ -735,10 +735,10 @@
     <value>キャッシュ構成は無効です。RedisCache フィールドを確認してください。Redis を使用しない場合は、構成を空に設定してください。</value>
   </data>
   <data name="Init_PostContent" xml:space="preserve">
-    <value>プロジェクトは AGPL-3.0 ライセンスで [outmost9271/yxa](https://github.com/outmost9271/yxa) にオープンソースされています。</value>
+    <value>项目基于 AGPL-3.0 许可证。</value>
   </data>
   <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 内部客户管理系统</value>
+    <value>YIIXCRM 客户管理系统</value>
   </data>
   <data name="Init_PostTitle" xml:space="preserve">
     <value>YIIXCRM へようこそ！</value>

@@ -735,10 +735,10 @@
     <value>缓存配置无效，请检查 RedisCache 字段配置。如不使用 Redis 请将配置项置空。</value>
   </data>
   <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证，开源于 [outmost9271/yxa](https://github.com/outmost9271/yxa)。</value>
+    <value>项目基于 AGPL-3.0 许可证。</value>
   </data>
   <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 内部客户管理系统</value>
+    <value>YIIXCRM 客户管理系统</value>
   </data>
   <data name="Init_PostTitle" xml:space="preserve">
     <value>欢迎使用 YIIXCRM</value>

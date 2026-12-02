@@ -39,7 +39,7 @@ export const useConfig = () => {
     key: 'client-config',
     defaultValue: {
       title: 'YIIXCRM',
-      slogan: '企业内部客户管理系统',
+      slogan: '客户管理系统',
       footerInfo: null,
       customTheme: null,
     },

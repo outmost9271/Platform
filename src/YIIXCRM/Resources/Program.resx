@@ -735,10 +735,10 @@
     <value>Invalid cache configuration, please check the "RedisCache" field configuration. If you're not using Redis, please leave the configuration item empty.</value>
   </data>
   <data name="Init_PostContent" xml:space="preserve">
-    <value>The project is based on the AGPL-3.0 license, open sourced at [outmost9271/yxa](https://github.com/outmost9271/yxa).</value>
+    <value>项目基于 AGPL-3.0 许可证。</value>
   </data>
   <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 内部客户管理系统</value>
+    <value>YIIXCRM 客户管理系统</value>
   </data>
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Welcome to YIIXCRM!</value>

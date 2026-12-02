@@ -189,7 +189,7 @@ public class GlobalConfig
     /// <summary>
     /// Default site description
     /// </summary>
-    public const string DefaultDescription = "YIIXCRM 内部客户管理系统";
+    public const string DefaultDescription = "YIIXCRM 客户管理系统";
 
     /// <summary>
     /// Platform prefix name
@@ -202,7 +202,7 @@ public class GlobalConfig
     /// Platform slogan
     /// </summary>
     [CacheFlush(CacheKey.ClientConfig)]
-    public string Slogan { get; set; } = "企业内部客户管理系统";
+    public string Slogan { get; set; } = "客户管理系统";
 
     /// <summary>
     /// Site description information
@@ -264,7 +264,7 @@ public partial class ClientConfig
     /// <summary>
     /// Platform slogan
     /// </summary>
-    public string Slogan { get; set; } = "企业内部客户管理系统";
+    public string Slogan { get; set; } = "客户管理系统";
 
     /// <summary>
     /// Footer information

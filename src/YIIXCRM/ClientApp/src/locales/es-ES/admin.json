@@ -61,7 +61,8 @@
           "label": "Logo de la Plataforma"
         },
         "name": {
-          "label": "Nombre de la Plataforma"
+          "label": "Nombre de la Plataforma",
+          "description": "Se usa en los títulos de página y en el sistema"
         },
         "slogan": {
           "description": "Se mostrará en la parte superior de la página",

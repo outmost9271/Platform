@@ -61,7 +61,8 @@
           "label": "플랫폼 로고"
         },
         "name": {
-          "label": "플랫폼 이름"
+          "label": "플랫폼 이름",
+          "description": "페이지 제목과 시스템 표시에 사용됩니다"
         },
         "slogan": {
           "description": "페이지 맨 위에 표시됩니다.",

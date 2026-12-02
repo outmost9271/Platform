@@ -1,6 +1,5 @@
 import { StyleProp, rem } from '@mantine/core'
 import { FC, SVGProps } from 'react'
-import classes from '@Styles/Icon.module.css'
 
 export interface MainIconProps {
   ignoreTheme?: boolean
@@ -12,7 +11,8 @@ export const MainIcon: FC<MainIconProps & SVGProps<SVGSVGElement>> = ({ ignoreTh
     <svg
       width="480"
       height="480"
-      viewBox="0 0 4800 4800"
+      viewBox="0 0 512 512"
+      aria-label="YIIXCRM"
       style={{
         marginLeft: `calc(${rem(size)} / 10)`,
         width: rem(size) || 'auto',
@@ -21,39 +21,45 @@ export const MainIcon: FC<MainIconProps & SVGProps<SVGSVGElement>> = ({ ignoreTh
       }}
       {...svgProps}
     >
+      <title>YIIXCRM</title>
       {ignoreTheme ? (
-        <path
-          fill="#fff"
-          fillRule="evenodd"
-          d="M2994.48,4244.61L505.28,2807.47V1992.53l256.572-148.14L1287,2285l258-307,160.39,135.56L1209.27,2400l1786.1,1031.21V2427.79L3517,1806,2420.98,886.5l573.5-331.11,705.76,407.474V3837.14Z"
-        />
+        <g fill="none" stroke="#fff" strokeWidth={24} strokeLinecap="round" strokeLinejoin="round">
+          <rect x="40" y="40" width="432" height="432" rx="96" />
+          <path d="M156 156 256 256 356 156M256 256v108" />
+          <circle cx="144" cy="144" r="44" fill="#fff" stroke="none" />
+          <circle cx="368" cy="144" r="44" fill="#fff" stroke="none" />
+          <circle cx="256" cy="372" r="44" fill="#fff" stroke="none" />
+          <circle cx="256" cy="256" r="22" fill="#fff" stroke="none" />
+        </g>
       ) : (
-        <path
-          className={classes.main}
-          fillRule="evenodd"
-          d="M2994.48,4244.61L505.28,2807.47V1992.53l256.572-148.14L1287,2285l258-307,160.39,135.56L1209.27,2400l1786.1,1031.21V2427.79L3517,1806,2420.98,886.5l573.5-331.11,705.76,407.474V3837.14Z"
-        />
+        <>
+          <defs>
+            <linearGradient id="yiixcrm-brand-gradient" x1="64" y1="48" x2="448" y2="464" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor="#1DE9B6" />
+              <stop offset="0.48" stopColor="#00BFA5" />
+              <stop offset="1" stopColor="#007F6E" />
+            </linearGradient>
+          </defs>
+          <rect x="32" y="32" width="448" height="448" rx="104" fill="url(#yiixcrm-brand-gradient)" />
+          <path
+            d="M32 352c104 72 272 80 448-16v40c0 57.4-46.6 104-104 104H136c-57.4 0-104-46.6-104-104v-24z"
+            fill="#004D42"
+            opacity="0.18"
+          />
+          <path
+            d="M156 156 256 256 356 156M256 256v108"
+            fill="none"
+            stroke="#fff"
+            strokeWidth={34}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="144" cy="144" r="44" fill="#fff" />
+          <circle cx="368" cy="144" r="44" fill="#fff" />
+          <circle cx="256" cy="372" r="44" fill="#fff" />
+          <circle cx="256" cy="256" r="22" fill="#C5FFF2" />
+        </>
       )}
-      <g id="BrandMark">
-        <path
-          id="BrandMark_0"
-          className={classes.front}
-          fillRule="evenodd"
-          d="M1280.55,582.029L2046.6,1224.82l-771.35,919.25L509.21,1501.28Z"
-        />
-        <path
-          id="BrandMark_1"
-          className={classes.back}
-          fillRule="evenodd"
-          d="M1225.95,1580.54l306.42,257.11-257.12,306.42Z"
-        />
-        <path
-          id="BrandMark_2"
-          className={classes.mid}
-          fillRule="evenodd"
-          d="M2636.97,2699.25l-32.14,38.31-264.98,315.78L1812.4,2748.51l332.8-396.63-919.25-771.34L1997.3,661.284,3376.18,1818.3ZM1880,3601.24l0.15-.04L1351.4,4231.34,891.769,3845.67l460.361-548.64Z"
-        />
-      </g>
     </svg>
   )
 }

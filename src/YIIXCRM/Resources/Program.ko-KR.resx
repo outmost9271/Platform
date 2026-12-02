@@ -735,10 +735,10 @@
     <value>캐시 구성이 잘못되었습니다. "RedisCache" 필드 구성을 확인하십시오. Redis를 사용하지 않는 경우 구성 항목을 비워두세요.</value>
   </data>
   <data name="Init_PostContent" xml:space="preserve">
-    <value>The project is based on the AGPL-3.0 license, open sourced at [outmost9271/yxa](https://github.com/outmost9271/yxa).</value>
+    <value>项目基于 AGPL-3.0 许可证。</value>
   </data>
   <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 内部客户管理系统</value>
+    <value>YIIXCRM 客户管理系统</value>
   </data>
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Welcome to YIIXCRM!</value>

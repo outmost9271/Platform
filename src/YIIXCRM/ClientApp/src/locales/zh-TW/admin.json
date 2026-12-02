@@ -61,7 +61,8 @@
           "label": "平臺 Logo"
         },
         "name": {
-          "label": "平臺名稱"
+          "label": "平臺名稱",
+          "description": "用於頁面標題和系統展示"
         },
         "slogan": {
           "description": "平臺標語將顯示在頁面頂部和關於頁面",
