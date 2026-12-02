@@ -97,7 +97,7 @@ public class YIIXCRMApplicationFactory : WebApplicationFactory<Program>, IAsyncL
                 ["CaptchaConfig:Provider"] = "None",
                 ["XorKey"] = "integration-test-xor-key",
                 ["AccountPolicy:AllowRegister"] = "true",
-                ["AccountPolicy:RequireEmailConfirmation"] = "false",
+                ["AccountPolicy:EmailConfirmationRequired"] = "false",
                 ["Logging:LogLevel:Default"] = "Warning",
                 ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning",
                 ["Logging:LogLevel:Microsoft.EntityFrameworkCore"] = "Warning",
