@@ -113,6 +113,7 @@ public class AdminUserManagementTests(YIIXCRMApplicationFactory factory)
         using var scope = factory.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
         var user = await userManager.FindByIdAsync(seeded.Id.ToString());
+        Assert.NotNull(user);
         Assert.Equal(newName, user.UserName);
         Assert.Equal(newEmail, user.Email);
         Assert.Equal("Updated bio", user.Bio);

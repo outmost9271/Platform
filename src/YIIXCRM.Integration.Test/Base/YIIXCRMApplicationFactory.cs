@@ -1,4 +1,5 @@
 using YIIXCRM.Models;
+using YIIXCRM.Services;
 using YIIXCRM.Storage;
 using YIIXCRM.Storage.Interface;
 using DotNet.Testcontainers.Builders;
@@ -94,7 +95,8 @@ public class YIIXCRMApplicationFactory : WebApplicationFactory<Program>, IAsyncL
                 ["ConnectionStrings:Database"] = _connectionString,
                 ["ConnectionStrings:Storage"] = _storageConnectionString ?? "disk://path=./files/test",
                 ["DisableRateLimit"] = "true",
-                ["CaptchaConfig:Provider"] = "None",
+                ["CaptchaConfig:Provider"] = "HashPow",
+                ["CaptchaConfig:HashPow:Difficulty"] = "8",
                 ["XorKey"] = "integration-test-xor-key",
                 ["Logging:LogLevel:Default"] = "Warning",
                 ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning",
@@ -114,6 +116,9 @@ public class YIIXCRMApplicationFactory : WebApplicationFactory<Program>, IAsyncL
 
         builder.ConfigureTestServices(services =>
         {
+            services.RemoveAll(typeof(ICaptchaService));
+            services.AddSingleton<ICaptchaService, HashPow>();
+
             // Replace the DbContext with our test connection string
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options =>
