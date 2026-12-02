@@ -1,5 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
-using System.Net;
+﻿using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -59,41 +58,6 @@ public class AccountPolicy
     /// Email domain list, separated by commas
     /// </summary>
     public string EmailDomainList { get; set; } = string.Empty;
-}
-
-/// <summary>
-/// Container policy
-/// </summary>
-public class ContainerPolicy
-{
-    /// <summary>
-    /// Automatically destroy the oldest container when the limit is reached
-    /// </summary>
-    public bool AutoDestroyOnLimitReached { get; set; }
-
-    /// <summary>
-    /// Default container lifetime in minutes
-    /// </summary>
-    [CacheFlush(CacheKey.ClientConfig)]
-    [Range(1, 7200, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
-        ErrorMessageResourceType = typeof(Resources.Program))]
-    public int DefaultLifetime { get; set; } = 120;
-
-    /// <summary>
-    /// Extension duration for each renewal in minutes
-    /// </summary>
-    [CacheFlush(CacheKey.ClientConfig)]
-    [Range(1, 7200, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
-        ErrorMessageResourceType = typeof(Resources.Program))]
-    public int ExtensionDuration { get; set; } = 120;
-
-    /// <summary>
-    /// Renewal window before container stops in minutes
-    /// </summary>
-    [CacheFlush(CacheKey.ClientConfig)]
-    [Range(1, 360, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
-        ErrorMessageResourceType = typeof(Resources.Program))]
-    public int RenewalWindow { get; set; } = 10;
 }
 
 public class X25519KeyPair
@@ -322,51 +286,24 @@ public partial class ClientConfig
     /// </summary>
     public string? LogoUrl { get; set; }
 
-    /// <summary>
-    /// Container port mapping type
-    /// </summary>
-    public ContainerPortMappingType PortMapping { get; set; } = ContainerPortMappingType.Default;
-
-    /// <summary>
-    /// Default container lifetime in minutes
-    /// </summary>
-    public int DefaultLifetime { get; set; } = 120;
-
-    /// <summary>
-    /// Extension duration for each renewal in minutes
-    /// </summary>
-    public int ExtensionDuration { get; set; } = 120;
-
-    /// <summary>
-    /// Renewal window before container stops in minutes
-    /// </summary>
-    public int RenewalWindow { get; set; } = 10;
-
     [JsonIgnore]
     public DateTimeOffset UpdateTimeUtc { get; set; } = DateTimeOffset.UtcNow;
 
-    public static ClientConfig FromServiceProvider(IServiceProvider serviceProvider) =>
-        FromConfigs(
-            serviceProvider.GetRequiredService<IOptionsSnapshot<GlobalConfig>>().Value,
-            serviceProvider.GetRequiredService<IOptionsSnapshot<ContainerPolicy>>().Value,
-            serviceProvider.GetRequiredService<IOptionsSnapshot<ContainerProvider>>().Value,
-            serviceProvider.GetRequiredService<IOptionsSnapshot<ManagedConfig>>().Value);
+    public static ClientConfig FromServiceProvider(IServiceProvider serviceProvider)
+    {
+        var globalConfig = serviceProvider.GetRequiredService<IOptionsSnapshot<GlobalConfig>>().Value;
+        var managedConfig = serviceProvider.GetRequiredService<IOptionsSnapshot<ManagedConfig>>().Value;
 
-    private static ClientConfig FromConfigs(GlobalConfig globalConfig, ContainerPolicy containerPolicy,
-        ContainerProvider containerProvider, ManagedConfig managedConfig) =>
-        new()
+        return new()
         {
             Title = globalConfig.Title,
             Slogan = globalConfig.Slogan,
             FooterInfo = globalConfig.FooterInfo,
             CustomTheme = globalConfig.CustomTheme,
             LogoUrl = globalConfig.LogoUrl,
-            ApiPublicKey = globalConfig.ApiEncryption ? managedConfig.ApiEncryption.PublicKey : null,
-            PortMapping = containerProvider.PortMappingType,
-            DefaultLifetime = containerPolicy.DefaultLifetime,
-            ExtensionDuration = containerPolicy.ExtensionDuration,
-            RenewalWindow = containerPolicy.RenewalWindow
+            ApiPublicKey = globalConfig.ApiEncryption ? managedConfig.ApiEncryption.PublicKey : null
         };
+    }
 }
 
 #region Mail Config
@@ -385,108 +322,6 @@ public class EmailConfig
     public string? SenderAddress { get; set; } = string.Empty;
     public string? SenderName { get; set; } = string.Empty;
     public SmtpConfig? Smtp { get; set; } = new();
-}
-
-#endregion
-
-#region Container Provider
-
-[JsonConverter(typeof(JsonStringEnumConverter<ContainerProviderType>))]
-public enum ContainerProviderType
-{
-    Docker,
-    Kubernetes
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<ContainerPortMappingType>))]
-public enum ContainerPortMappingType
-{
-    /// Use default to map the container port to a random port on the host
-    Default,
-
-    /// Use platform proxy to map the container tcp to wss
-    PlatformProxy
-}
-
-public class ContainerProvider
-{
-    public ContainerProviderType Type { get; set; } = ContainerProviderType.Docker;
-    public ContainerPortMappingType PortMappingType { get; set; } = ContainerPortMappingType.Default;
-    public bool EnableTrafficCapture { get; set; }
-    public string PublicEntry { get; set; } = string.Empty;
-    public KubernetesConfig? KubernetesConfig { get; set; }
-    public DockerConfig? DockerConfig { get; set; }
-}
-
-/// <summary>
-/// Docker image pull policy
-/// </summary>
-[JsonConverter(typeof(JsonStringEnumConverter<ImagePullPolicy>))]
-public enum ImagePullPolicy
-{
-    /// <summary>
-    /// Pull the image only when it is not present locally
-    /// </summary>
-    IfNotPresent = 0,
-
-    /// <summary>
-    /// Always pull the image before creating the container
-    /// </summary>
-    Always = 1,
-
-    /// <summary>
-    /// Never pull the image, fail if it is not present locally
-    /// </summary>
-    Never = 2
-}
-
-public class DockerConfig
-{
-    public string Uri { get; set; } = string.Empty;
-    public string? UserName { get; set; }
-    public string? Password { get; set; }
-    public string? ChallengeNetwork { get; set; }
-
-    /// <summary>
-    /// Image pull policy for the Docker provider
-    /// </summary>
-    public ImagePullPolicy ImagePullPolicy { get; set; } = ImagePullPolicy.IfNotPresent;
-}
-
-public class KubernetesConfig
-{
-    public string Namespace { get; set; } = "gzctf-challenges";
-    public string KubeConfig { get; set; } = "kube-config.yaml";
-    public string[]? AllowCidr { get; set; }
-    public string[]? Dns { get; set; }
-}
-
-public class RegistrySet<T> : Dictionary<string, T>
-    where T : class
-{
-    public T? GetForImage(string image)
-    {
-        if (string.IsNullOrWhiteSpace(image))
-            return null;
-
-        image = image.Contains("://") ? image : $"https://{image}";
-
-        if (!Uri.TryCreate(image, UriKind.Absolute, out var uri) || uri.HostNameType == UriHostNameType.Unknown)
-            return null;
-
-        return TryGetValue(uri.Authority, out var cfg) ? cfg :
-            TryGetValue(uri.Host, out var cfgHost) ? cfgHost : null;
-    }
-}
-
-public class RegistryConfig
-{
-    public string? ServerAddress { get; set; }
-    public string? UserName { get; set; }
-    public string? Password { get; set; }
-
-    public bool Valid => !string.IsNullOrEmpty(UserName) &&
-                         !string.IsNullOrEmpty(Password);
 }
 
 #endregion

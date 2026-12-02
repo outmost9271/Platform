@@ -64,11 +64,6 @@ public partial class UserInfo : IdentityUser<Guid>
     [ProtectedPersonalData]
     public string StdNumber { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Hide in exercise scoreboard
-    /// </summary>
-    public bool ExerciseVisible { get; set; } = true;
-
     [NotMapped]
     [MemoryPackIgnore]
     public string? AvatarUrl => AvatarHash is null ? null : $"/assets/{AvatarHash}/avatar";
@@ -130,18 +125,6 @@ public partial class UserInfo : IdentityUser<Guid>
     /// </summary>
     [MaxLength(Limits.FileHashLength)]
     public string? AvatarHash { get; set; }
-
-    /// <summary>
-    /// Personal submission records
-    /// </summary>
-    [MemoryPackIgnore]
-    public List<Submission> Submissions { get; set; } = [];
-
-    /// <summary>
-    /// Participated teams
-    /// </summary>
-    [MemoryPackIgnore]
-    public List<Team> Teams { get; set; } = [];
 
     #endregion
 }

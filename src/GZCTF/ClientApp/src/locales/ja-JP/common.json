@@ -49,14 +49,10 @@
       "content": "画像をここにドロップするか、ここをクリックして{{type}}を選択してください",
       "limit": "3MB以下の画像を選択してください",
       "type": {
-        "avatar": "アイコン",
-        "poster": "ポスター"
+        "avatar": "アイコン"
       }
     },
     "external_link": "外部リンク",
-    "home": {
-      "recent_games": "最近のゲーム"
-    },
     "no_data": "データがありません",
     "report_error": "エラーが発生しました。管理者に連絡してください",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "不明なエラー"
   },
   "label": {
-    "challenge": "チャレンジ",
-    "flag": "フラッグ",
-    "game": "ゲーム",
     "ip": "IP",
-    "team": "チーム",
     "time": "時間",
     "user": "ユーザー"
   },
@@ -123,10 +115,8 @@
       "profile": "ユーザー情報"
     },
     "admin": "管理",
-    "game": "ゲーム",
     "home": "ホーム",
     "post": "記事",
-    "team": "チーム",
     "theme": {
       "dark": "ダーク",
       "light": "ライト",

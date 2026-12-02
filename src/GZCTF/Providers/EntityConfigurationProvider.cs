@@ -31,7 +31,6 @@ public class EntityConfigurationProvider(EntityConfigurationSource source) : Con
 
         configs.UnionWith(ConfigService.GetConfigs(new AccountPolicy()));
         configs.UnionWith(ConfigService.GetConfigs(new GlobalConfig()));
-        configs.UnionWith(ConfigService.GetConfigs(new ContainerPolicy()));
         configs.UnionWith(ConfigService.GetConfigs(new ManagedConfig()));
 
         return configs;

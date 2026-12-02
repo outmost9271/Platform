@@ -49,14 +49,10 @@
       "content": "拖放圖片或點擊此處以選擇{{type}}",
       "limit": "請選擇小於 3MB 的圖片",
       "type": {
-        "avatar": "頭像",
-        "poster": "海報"
+        "avatar": "頭像"
       }
     },
     "external_link": "外部連結",
-    "home": {
-      "recent_games": "近期比賽"
-    },
     "no_data": "沒有數據",
     "report_error": "如果你認為這是一個異常錯誤，請聯繫管理員",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "未知錯誤"
   },
   "label": {
-    "challenge": "題目",
-    "flag": "flag",
-    "game": "比賽",
     "ip": "IP",
-    "team": "隊伍",
     "time": "時間",
     "user": "用戶"
   },
@@ -123,10 +115,8 @@
       "profile": "用戶信息"
     },
     "admin": "管理",
-    "game": "賽事",
     "home": "主頁",
     "post": "文章",
-    "team": "戰隊",
     "theme": {
       "dark": "深色",
       "light": "淺色",

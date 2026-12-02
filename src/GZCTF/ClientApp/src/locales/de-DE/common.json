@@ -49,14 +49,10 @@
       "content": "Ziehen Sie ein Bild hierher oder klicken Sie hier, um {{type}} auszuwählen",
       "limit": "Bitte wählen Sie ein Bild, das kleiner als 3MB ist",
       "type": {
-        "avatar": "Avatar",
-        "poster": "Poster"
+        "avatar": "Avatar"
       }
     },
     "external_link": "Externer Link",
-    "home": {
-      "recent_games": "Letzte Spiele"
-    },
     "no_data": "Keine Daten",
     "report_error": "Bitte melden Sie diesen Fehler dem Administrator, wenn Sie denken, dass es sich um einen Fehler handelt",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "Unbekannter Fehler"
   },
   "label": {
-    "challenge": "Herausf.",
-    "flag": "Flagge",
-    "game": "Spiel",
     "ip": "IP",
-    "team": "Team",
     "time": "Zeit",
     "user": "Benutzer"
   },
@@ -123,10 +115,8 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "game": "Spiele",
     "home": "Startseite",
     "post": "Beiträge",
-    "team": "Team",
     "theme": {
       "dark": "dark mode",
       "light": "light mode",

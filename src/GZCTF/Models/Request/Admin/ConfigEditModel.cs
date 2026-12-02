@@ -16,9 +16,4 @@ public class ConfigEditModel
     /// Global configuration
     /// </summary>
     public GlobalConfig? GlobalConfig { get; set; }
-
-    /// <summary>
-    /// Game policy
-    /// </summary>
-    public ContainerPolicy? ContainerPolicy { get; set; }
 }

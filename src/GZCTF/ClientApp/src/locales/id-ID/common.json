@@ -49,14 +49,10 @@
       "content": "Seret dan lepas gambar atau klik di sini untuk memilih {{type}}",
       "limit": "Harap pilih gambar yang kurang dari 3MB",
       "type": {
-        "avatar": "avatar",
-        "poster": "poster"
+        "avatar": "avatar"
       }
     },
     "external_link": "Tautan eksternal",
-    "home": {
-      "recent_games": "Game Terbaru"
-    },
     "no_data": "Tidak ada data",
     "report_error": "Harap laporkan kesalahan ini kepada admin jika kamu merasa ini adalah bug",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "Kesalahan tidak diketahui"
   },
   "label": {
-    "challenge": "Challenge",
-    "flag": "flag",
-    "game": "Game",
     "ip": "IP",
-    "team": "Tim",
     "time": "Waktu",
     "user": "Pengguna"
   },
@@ -123,10 +115,8 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "game": "Games",
     "home": "Beranda",
     "post": "Postingan",
-    "team": "Tim",
     "theme": {
       "dark": "mode gelap",
       "light": "mode terang",

@@ -168,20 +168,6 @@ public class BlobRepository(AppDbContext context, ILogger<BlobRepository> logger
     public Task<LocalFile[]> GetBlobs(int count, int skip, CancellationToken token = default) =>
         Context.Files.OrderBy(e => e.Name).Skip(skip).Take(count).ToArrayAsync(token);
 
-    public async Task DeleteAttachment(Attachment? attachment, CancellationToken token = default)
-    {
-        switch (attachment)
-        {
-            case null:
-                return;
-            case { Type: FileType.Local, LocalFile: not null }:
-                await DeleteBlob(attachment.LocalFile, token);
-                break;
-        }
-
-        Context.Remove(attachment);
-    }
-
     private async Task<LocalFile> StoreBlob(string fileName, Stream contentStream,
         CancellationToken token = default)
     {

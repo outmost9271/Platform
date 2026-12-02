@@ -73,12 +73,4 @@ public interface IBlobRepository : IRepository
     /// <param name="token"></param>
     /// <returns></returns>
     public Task<LocalFile[]> GetBlobs(int count, int skip, CancellationToken token = default);
-
-    /// <summary>
-    /// Delete an attachment and its associated blob file
-    /// </summary>
-    /// <param name="attachment"></param>
-    /// <param name="token"></param>
-    /// <returns></returns>
-    public Task DeleteAttachment(Attachment? attachment, CancellationToken token = default);
 }

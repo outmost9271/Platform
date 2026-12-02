@@ -49,14 +49,10 @@
       "content": "Drag and drop an image or click here to select {{type}}",
       "limit": "Please select an image less than 3MB",
       "type": {
-        "avatar": "avatar",
-        "poster": "poster"
+        "avatar": "avatar"
       }
     },
     "external_link": "External Link",
-    "home": {
-      "recent_games": "Recent Games"
-    },
     "no_data": "No data",
     "report_error": "Please report this error to the administrator if you think this is a bug",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "Unknown error"
   },
   "label": {
-    "challenge": "Challenge",
-    "flag": "flag",
-    "game": "Game",
     "ip": "IP",
-    "team": "Team",
     "time": "Time",
     "user": "User"
   },
@@ -123,10 +115,8 @@
       "profile": "Profile"
     },
     "admin": "Admin",
-    "game": "Games",
     "home": "Home",
     "post": "Posts",
-    "team": "Team",
     "theme": {
       "dark": "dark mode",
       "light": "light mode",

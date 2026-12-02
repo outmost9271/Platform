@@ -1,6 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Threading.Channels;
-using GZCTF.Services.Cache.Handlers;
 using MemoryPack;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -9,13 +7,11 @@ namespace GZCTF.Services.Cache;
 
 public class CacheHelper(
     IDistributedCache distributedCache,
-    IMemoryCache memoryCache,
-    ChannelWriter<CacheRequest> channelWriter)
+    IMemoryCache memoryCache)
 {
     /// <summary>
     /// Get or create cache, if cache not exists will block.
     /// Use local memory cache first to reduce the pressure on distributed cache.
-    /// Use CacheMaker and CacheRequest to replace handling longer time operation
     /// </summary>
     public async Task<TResult> GetOrCreateAsync<TResult, TLogger>(
         ILogger<TLogger> logger,
@@ -67,19 +63,8 @@ public class CacheHelper(
         memoryCache.Remove(key);
     }
 
-    public async Task FlushScoreboardCache(int gameId, CancellationToken token) =>
-        await channelWriter.WriteAsync(ScoreboardCacheHandler.MakeCacheRequest(gameId), token);
-
-    public async Task FlushRecentGamesCache(CancellationToken token) =>
-        await channelWriter.WriteAsync(RecentGamesCacheHandler.MakeCacheRequest(), token);
-
-    public async Task FlushGameListCache(CancellationToken token) =>
-        await channelWriter.WriteAsync(GameListCacheHandler.MakeCacheRequest(), token);
-
     private static readonly MemoryCacheEntryOptions CommonMemoryCacheOptions = new()
     {
-        // The pulling frequency of the scoreboard is 10s from the client side,
-        // so we use memory cache to reduce the pressure on distributed cache.
         AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(5),
     };
 
@@ -192,29 +177,9 @@ public static class CacheKey
     public const string Index = "_Index";
 
     /// <summary>
-    /// Scoreboard
-    /// </summary>
-    public const string ScoreBoardBase = "_ScoreBoard";
-
-    /// <summary>
-    /// Recent games
-    /// </summary>
-    public const string RecentGames = "_RecentGames";
-
-    /// <summary>
-    /// The game list cache, latest 100 games
-    /// </summary>
-    public const string GameList = "_GameList";
-
-    /// <summary>
     /// Posts
     /// </summary>
     public const string Posts = "_Posts";
-
-    /// <summary>
-    /// The cron job lock
-    /// </summary>
-    public const string CronJobLock = "_CronJobLock";
 
     /// <summary>
     /// The client configuration
@@ -230,36 +195,6 @@ public static class CacheKey
     /// The cache update lock
     /// </summary>
     public static string UpdateLock(string key) => $"_UpdateLock{key}";
-
-    /// <summary>
-    /// The last update time
-    /// </summary>
-    public static string LastUpdateTime(string key) => $"_LastUpdateTime_{key}";
-
-    /// <summary>
-    /// Scoreboard cache
-    /// </summary>
-    public static string ScoreBoard(int id) => $"_ScoreBoard_{id}";
-
-    /// <summary>
-    /// Scoreboard cache
-    /// </summary>
-    public static string ScoreBoard(string id) => $"_ScoreBoard_{id}";
-
-    /// <summary>
-    /// Game cache
-    /// </summary>
-    public static string GameCache(int id) => $"_GameCache_{id}";
-
-    /// <summary>
-    /// Game notice cache
-    /// </summary>
-    public static string GameNotice(int id) => $"_GameNotice_{id}";
-
-    /// <summary>
-    /// Container connection counter
-    /// </summary>
-    public static string ConnectionCount(Guid id) => $"_Container_Conn_{id}";
 
     /// <summary>
     /// HashPow cache

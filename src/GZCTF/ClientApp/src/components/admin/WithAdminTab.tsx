@@ -1,12 +1,5 @@
 import { Group, GroupProps, LoadingOverlay, Stack } from '@mantine/core'
-import {
-  mdiAccountCogOutline,
-  mdiAccountGroupOutline,
-  mdiFileDocumentOutline,
-  mdiFlagOutline,
-  mdiPackageVariantClosed,
-  mdiSitemapOutline,
-} from '@mdi/js'
+import { mdiAccountCogOutline, mdiFileDocumentOutline, mdiSitemapOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import React, { FC, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,14 +21,7 @@ export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, isLoading, ch
   const { t } = useTranslation()
 
   const pages = [
-    { icon: mdiFlagOutline, title: t('admin.tab.games.index'), path: 'games' },
-    { icon: mdiAccountGroupOutline, title: t('admin.tab.teams'), path: 'teams' },
     { icon: mdiAccountCogOutline, title: t('admin.tab.users'), path: 'users' },
-    {
-      icon: mdiPackageVariantClosed,
-      title: t('admin.tab.instances'),
-      path: 'instances',
-    },
     { icon: mdiFileDocumentOutline, title: t('admin.tab.logs'), path: 'logs' },
     { icon: mdiSitemapOutline, title: t('admin.tab.settings'), path: 'settings' },
   ]
@@ -53,7 +39,7 @@ export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, isLoading, ch
     }
   }, [location])
 
-  usePageTitle(pages[tabIndex].title)
+  usePageTitle(pages[activeTab].title)
 
   return (
     <Stack gap="xs" align="center" pt="md">

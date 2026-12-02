@@ -8,7 +8,6 @@ import {
   Group,
   Text,
   InputBase,
-  NumberInput,
   SimpleGrid,
   Stack,
   Switch,
@@ -27,11 +26,11 @@ import { LogoBox } from '@Components/LogoBox'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { SwitchLabel } from '@Components/admin/SwitchLabel'
 import { webCryptoAvailable } from '@Utils/Crypto'
-import { getInputNumber, showErrorMsg } from '@Utils/Shared'
+import { showErrorMsg } from '@Utils/Shared'
 import { IMAGE_MIME_TYPES } from '@Utils/Shared'
 import { OnceSWRConfig, useCaptchaConfig, useConfig } from '@Hooks/useConfig'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
-import api, { AccountPolicy, ConfigEditModel, ContainerPolicy, GlobalConfig } from '@Api'
+import api, { AccountPolicy, ConfigEditModel, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 const Configs: FC = () => {
@@ -42,7 +41,6 @@ const Configs: FC = () => {
   const [disabled, setDisabled] = useState(false)
   const [globalConfig, setGlobalConfig] = useState<GlobalConfig | null | undefined>(configs?.globalConfig)
   const [accountPolicy, setAccountPolicy] = useState<AccountPolicy | null | undefined>(configs?.accountPolicy)
-  const [containerPolicy, setContainerPolicy] = useState<ContainerPolicy | null | undefined>(configs?.containerPolicy)
   const [color, setColor] = useState<string | undefined | null>(configs?.globalConfig?.customTheme)
   const [logoFile, setLogoFile] = useState<File | null>(null)
 
@@ -53,7 +51,6 @@ const Configs: FC = () => {
 
   useSyncOnChange([configs], () => {
     if (configs) {
-      setContainerPolicy(configs.containerPolicy)
       setGlobalConfig(configs.globalConfig)
       setAccountPolicy(configs.accountPolicy)
       setColor(configs.globalConfig?.customTheme)
@@ -71,7 +68,7 @@ const Configs: FC = () => {
       }
 
       mutate({ ...conf })
-      mutateConfig({ ...conf.globalConfig, ...conf.containerPolicy })
+      mutateConfig({ ...conf.globalConfig })
       mutateCaptchaConfig()
     } catch (e) {
       showErrorMsg(e, t)
@@ -114,7 +111,6 @@ const Configs: FC = () => {
               customTheme: color && /^#[0-9A-F]{6}$/i.test(color) ? color : '',
             },
             accountPolicy,
-            containerPolicy,
           })
           setSaved(false)
           setTimeout(() => {
@@ -328,68 +324,6 @@ const Configs: FC = () => {
               setAccountPolicy({ ...accountPolicy, emailDomainList: e.currentTarget.value })
             }}
           />
-        </Stack>
-        <Stack gap="sm">
-          <Title order={2}>{t('admin.content.settings.container.title')}</Title>
-          <Divider />
-          <SimpleGrid cols={4} className={misc.alignCenter}>
-            <NumberInput
-              label={t('admin.content.settings.container.default_lifetime.label')}
-              description={t('admin.content.settings.container.default_lifetime.description')}
-              placeholder="120"
-              min={1}
-              max={7200}
-              disabled={disabled}
-              value={containerPolicy?.defaultLifetime ?? 120}
-              onChange={(e) => {
-                const number = getInputNumber(e)
-                if (isNaN(number)) return
-                setContainerPolicy({ ...containerPolicy, defaultLifetime: number })
-              }}
-            />
-            <NumberInput
-              label={t('admin.content.settings.container.extension_duration.label')}
-              description={t('admin.content.settings.container.extension_duration.description')}
-              placeholder="120"
-              min={1}
-              max={7200}
-              disabled={disabled}
-              value={containerPolicy?.extensionDuration ?? 120}
-              onChange={(e) => {
-                const number = getInputNumber(e)
-                if (isNaN(number)) return
-                setContainerPolicy({ ...containerPolicy, extensionDuration: number })
-              }}
-            />
-            <NumberInput
-              label={t('admin.content.settings.container.renewal_window.label')}
-              description={t('admin.content.settings.container.renewal_window.description')}
-              placeholder="10"
-              min={1}
-              max={360}
-              disabled={disabled}
-              value={containerPolicy?.renewalWindow ?? 10}
-              onChange={(e) => {
-                const number = getInputNumber(e)
-                if (isNaN(number)) return
-                setContainerPolicy({ ...containerPolicy, renewalWindow: number })
-              }}
-            />
-            <Switch
-              checked={containerPolicy?.autoDestroyOnLimitReached ?? true}
-              disabled={disabled}
-              label={SwitchLabel(
-                t('admin.content.settings.container.auto_destroy.label'),
-                t('admin.content.settings.container.auto_destroy.description')
-              )}
-              onChange={(e) =>
-                setContainerPolicy({
-                  ...containerPolicy,
-                  autoDestroyOnLimitReached: e.currentTarget.checked,
-                })
-              }
-            />
-          </SimpleGrid>
         </Stack>
       </Stack>
     </AdminPage>

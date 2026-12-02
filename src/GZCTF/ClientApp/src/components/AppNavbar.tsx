@@ -4,16 +4,13 @@ import {
   Avatar,
   Menu,
   MenuDivider,
-  Popover,
   Stack,
   Tooltip,
   useMantineColorScheme,
 } from '@mantine/core'
 import {
   mdiAccountCircleOutline,
-  mdiAccountGroupOutline,
   mdiCached,
-  mdiFlagOutline,
   mdiHomeVariantOutline,
   mdiInformationOutline,
   mdiLogin,
@@ -24,7 +21,6 @@ import {
   mdiWeatherNight,
   mdiWeatherSunny,
   mdiWrenchOutline,
-  mdiTransitConnectionVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
@@ -33,12 +29,10 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { LogoBox } from '@Components/LogoBox'
 import { AppControlProps } from '@Components/WithNavbar'
-import { WsrxManager } from '@Components/WsrxManager'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
-import { useConfig } from '@Hooks/useConfig'
 import { useLogOut, useUser } from '@Hooks/useUser'
-import { ContainerPortMappingType, Role } from '@Api'
+import { Role } from '@Api'
 import classes from '@Styles/AppNavbar.module.css'
 import misc from '@Styles/Misc.module.css'
 
@@ -81,17 +75,14 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
 
   const logout = useLogOut()
   const { user, error } = useUser()
-  const { config } = useConfig()
   const { t } = useTranslation()
   const { setLanguage, supportedLanguages } = useLanguage()
 
   const items: NavbarItem[] = [
     { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
     { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
-    { icon: mdiFlagOutline, label: 'common.tab.game', link: '/games' },
-    { icon: mdiAccountGroupOutline, label: 'common.tab.team', link: '/teams' },
     { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
-    { icon: mdiWrenchOutline, label: 'common.tab.admin', link: '/admin/games', admin: true },
+    { icon: mdiWrenchOutline, label: 'common.tab.admin', link: '/admin/users', admin: true },
   ]
 
   const getLabel = (path: string) =>
@@ -123,20 +114,6 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
 
       <AppShell.Section className={cx(classes.section, misc.justifyEnd)}>
         <Stack w="100%" align="center" justify="center" gap={5}>
-          {/* WebSocket Reflector X Integration */}
-          {config.portMapping === ContainerPortMappingType.PlatformProxy && (
-            <Popover position="right" offset={24} width={320}>
-              <Popover.Target>
-                <ActionIcon className={classes.link}>
-                  <Icon path={mdiTransitConnectionVariant} size={1} />
-                </ActionIcon>
-              </Popover.Target>
-              <Popover.Dropdown>
-                <WsrxManager />
-              </Popover.Dropdown>
-            </Popover>
-          )}
-
           {/* Language */}
           <Menu position="right" offset={24} width={160}>
             <Menu.Target>

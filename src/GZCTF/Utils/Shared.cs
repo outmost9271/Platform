@@ -1,26 +1,11 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.ComponentModel.DataAnnotations;
 using System.Net;
-using System.Threading.Channels;
 using MemoryPack;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IO;
 
 namespace GZCTF.Utils;
-
-public static class ChannelService
-{
-    extension(IServiceCollection services)
-    {
-        internal void AddChannel<T>()
-        {
-            var channel = Channel.CreateUnbounded<T>();
-            services.AddSingleton(channel);
-            services.AddSingleton(channel.Reader);
-            services.AddSingleton(channel.Writer);
-        }
-    }
-}
 
 internal static class BufferHelper
 {
@@ -36,14 +21,6 @@ internal static class BufferHelper
             _ => File.Create(Path.GetTempFileName(), DefaultBufferSize, FileOptions.DeleteOnClose)
         };
 }
-
-/// <summary>
-/// Task result
-/// </summary>
-/// <typeparam name="TResult">Return type</typeparam>
-/// <param name="Status">Status</param>
-/// <param name="Result">Result</param>
-public record TaskResult<TResult>(TaskStatus Status, TResult? Result = default);
 
 /// <summary>
 /// Request response
@@ -72,49 +49,6 @@ public record RequestResponse<T>(string Title, T Data, int Status = StatusCodes.
 /// <typeparam name="T"></typeparam>
 [MemoryPackable]
 public partial record DataWithModifiedTime<T>(T Data, DateTimeOffset LastModifiedTimeUtc);
-
-/// <summary>
-/// Answer verification result
-/// </summary>
-/// <param name="SubType">Submission type</param>
-/// <param name="AnsRes">Flag submission result</param>
-public record VerifyResult(SubmissionType SubType, AnswerResult AnsRes);
-
-/// <summary>
-/// Team information
-/// </summary>
-/// <param name="Id">Team ID</param>
-/// <param name="Name">Team name</param>
-/// <param name="Avatar">Team avatar</param>
-public record TeamModel(int Id, string Name, string? Avatar)
-{
-    internal static TeamModel FromTeam(Team team) => new(team.Id, team.Name, team.AvatarUrl);
-}
-
-/// <summary>
-/// Challenge information
-/// </summary>
-/// <param name="Id">Challenge ID</param>
-/// <param name="Title">Challenge title</param>
-/// <param name="Category">Challenge category</param>
-public record ChallengeModel(int Id, string Title, ChallengeCategory Category)
-{
-    internal static ChallengeModel FromChallenge(GameChallenge chal) => new(chal.Id, chal.Title, chal.Category);
-}
-
-/// <summary>
-/// Team participation information
-/// </summary>
-/// <param name="Id">Participation ID</param>
-/// <param name="Team">Team information</param>
-/// <param name="Status">Team participation status</param>
-/// <param name="Division">Team division</param>
-/// <param name="DivisionId">Team division ID</param>
-public record ParticipationModel(int Id, TeamModel Team, ParticipationStatus Status, string? Division, int? DivisionId)
-{
-    internal static ParticipationModel FromParticipation(Participation part) =>
-        new(part.Id, TeamModel.FromTeam(part.Team), part.Status, part.Division?.Name, part.DivisionId);
-}
 
 /// <summary>
 /// List response
@@ -195,88 +129,4 @@ public class IPAddressFormatter : MemoryPackCustomFormatterAttribute<IPAddress>,
     }
 
     public override IMemoryPackFormatter<IPAddress> GetFormatter() => this;
-}
-
-/// <summary>
-/// File record
-/// </summary>
-public class FileRecord
-{
-    /// <summary>
-    /// File name
-    /// </summary>
-    public string FileName { get; set; } = string.Empty;
-
-    /// <summary>
-    /// File size
-    /// </summary>
-    public long Size { get; set; }
-
-    /// <summary>
-    /// File modification date
-    /// </summary>
-    public DateTimeOffset UpdateTime { get; set; } = DateTimeOffset.Now;
-
-    internal static FileRecord FromFileInfo(FileInfo info) => new()
-    {
-        FileName = info.Name,
-        UpdateTime = info.LastWriteTimeUtc,
-        Size = info.Length
-    };
-}
-
-/// <summary>
-/// Blood bonus
-/// </summary>
-public readonly struct BloodBonus(long init = BloodBonus.DefaultValue)
-{
-    public const long DefaultValue = (50 << 20) + (30 << 10) + 10;
-    private const int Mask = 0x3ff;
-    private const int Base = 1000;
-
-    public long Val { get; } = init;
-
-    public static BloodBonus FromValue(long value)
-    {
-        if ((value & Mask) > Base || ((value >> 10) & Mask) > Base || ((value >> 20) & Mask) > Base)
-            // `new()` would zero-initialize the struct and silently wipe every bonus,
-            // so fall back to the documented default value explicitly
-            return new(DefaultValue);
-        return new(value);
-    }
-
-    public long FirstBlood
-    {
-        get => (Val >> 20) & 0x3ff;
-    }
-
-    public float FirstBloodFactor
-    {
-        get => FirstBlood / 1000f + 1.0f;
-    }
-
-    public long SecondBlood
-    {
-        get => (Val >> 10) & 0x3ff;
-    }
-
-    public float SecondBloodFactor
-    {
-        get => SecondBlood / 1000f + 1.0f;
-    }
-
-    public long ThirdBlood
-    {
-        get => Val & 0x3ff;
-    }
-
-    public float ThirdBloodFactor
-    {
-        get => ThirdBlood / 1000f + 1.0f;
-    }
-
-    public bool NoBonus
-    {
-        get => Val == 0;
-    }
 }

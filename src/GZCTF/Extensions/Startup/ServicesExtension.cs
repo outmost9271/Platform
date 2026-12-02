@@ -6,12 +6,8 @@ using GZCTF.Repositories.Interface;
 using GZCTF.Services;
 using GZCTF.Services.Cache;
 using GZCTF.Services.Config;
-using GZCTF.Services.Container;
-using GZCTF.Services.CronJob;
 using GZCTF.Services.Mail;
 using GZCTF.Services.Token;
-using GZCTF.Services.Traffic;
-using GZCTF.Services.Transfer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 
@@ -31,19 +27,6 @@ internal static class ServicesExtension
             builder.AddConfig<AccountPolicy>();
             builder.AddConfig<GlobalConfig>();
             builder.AddConfig<ManagedConfig>();
-            builder.AddConfig<ContainerPolicy>();
-            builder.AddConfig<ContainerProvider>();
-
-            builder.Services.Configure<RegistrySet<RegistryConfig>>(builder.Configuration.GetSection("Registries"));
-
-            var oldConfig = builder.Configuration.GetSection(nameof(RegistryConfig)).Get<RegistryConfig>();
-            if (!string.IsNullOrWhiteSpace(oldConfig?.ServerAddress))
-                // Add old config to new config set
-                builder.Services.Configure<RegistrySet<RegistryConfig>>(set =>
-                {
-                    if (!set.TryAdd(oldConfig.ServerAddress, oldConfig))
-                        set[oldConfig.ServerAddress] = oldConfig;
-                });
 
             var forwardedOptions =
                 builder.Configuration.GetSection(nameof(ForwardedOptions)).Get<ForwardedOptions>();
@@ -60,39 +43,16 @@ internal static class ServicesExtension
         internal void AddCustomServices()
         {
             builder.Services.AddCaptchaService(builder.Configuration);
-            builder.Services.AddContainerService(builder.Configuration);
 
             builder.Services.AddScoped<IConfigService, ConfigService>();
             builder.Services.AddScoped<ITokenService, TokenService>();
             builder.Services.AddScoped<ILogRepository, LogRepository>();
             builder.Services.AddScoped<IBlobRepository, BlobRepository>();
             builder.Services.AddScoped<IPostRepository, PostRepository>();
-            builder.Services.AddScoped<IGameRepository, GameRepository>();
-            builder.Services.AddScoped<ITeamRepository, TeamRepository>();
             builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
-            builder.Services.AddScoped<IContainerRepository, ContainerRepository>();
-            builder.Services.AddScoped<IGameEventRepository, GameEventRepository>();
-            builder.Services.AddScoped<ICheatInfoRepository, CheatInfoRepository>();
-            builder.Services.AddScoped<IGameNoticeRepository, GameNoticeRepository>();
-            builder.Services.AddScoped<ISubmissionRepository, SubmissionRepository>();
-            builder.Services.AddScoped<IGameInstanceRepository, GameInstanceRepository>();
-            builder.Services.AddScoped<IGameChallengeRepository, GameChallengeRepository>();
-            builder.Services.AddScoped<IParticipationRepository, ParticipationRepository>();
-            builder.Services.AddScoped<IDivisionRepository, DivisionRepository>();
 
-            builder.Services.AddScoped<ExcelHelper>();
-            builder.Services.AddScoped<GameExportService>();
-            builder.Services.AddScoped<GameImportService>();
-
-            builder.Services.AddChannel<Submission>();
-            builder.Services.AddChannel<CacheRequest>();
             builder.Services.AddSingleton<CacheHelper>();
             builder.Services.AddSingleton<IMailSender, MailSender>();
-            builder.Services.AddSingleton<TrafficRecorderRegistry>();
-
-            builder.Services.AddHostedService<CacheMaker>();
-            builder.Services.AddHostedService<FlagChecker>();
-            builder.Services.AddHostedService<CronJobService>();
         }
 
         internal void AddWebServices()

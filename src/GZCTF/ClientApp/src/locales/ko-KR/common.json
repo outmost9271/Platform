@@ -49,14 +49,10 @@
       "content": "이미지를 드래그 앤 드롭하거나 이곳을 클릭하여 {{type}}을 선택하세요",
       "limit": "이미지는 3MB를 넘을 수 없습니다",
       "type": {
-        "avatar": "프로필 사진",
-        "poster": "포스터"
+        "avatar": "프로필 사진"
       }
     },
     "external_link": "외부 링크",
-    "home": {
-      "recent_games": "최근 대회"
-    },
     "no_data": "데이터 없음",
     "report_error": "이것이 버그라고 생각되시면, 관리자에게 제보해주세요",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "알 수 없는 오류"
   },
   "label": {
-    "challenge": "문제",
-    "flag": "flag",
-    "game": "대회",
     "ip": "IP",
-    "team": "팀",
     "time": "시간",
     "user": "유저"
   },
@@ -123,10 +115,8 @@
       "profile": "프로필"
     },
     "admin": "관리자",
-    "game": "대회",
     "home": "홈",
     "post": "게시글",
-    "team": "팀",
     "theme": {
       "dark": "다크 모드",
       "light": "라이트 모드",

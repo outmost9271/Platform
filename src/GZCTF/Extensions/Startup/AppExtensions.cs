@@ -95,8 +95,6 @@ internal static class AppExtensions
             app.MapHealthCheck();
             app.MapControllers();
 
-            app.MapHub<UserHub>("/hub/user");
-            app.MapHub<MonitorHub>("/hub/monitor");
             app.MapHub<AdminHub>("/hub/admin");
 
             app.UseIndexAsync();

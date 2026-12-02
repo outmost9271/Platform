@@ -21,7 +21,6 @@
     <ReleaseVersion>1.9.0</ReleaseVersion>
     <WarningLevel>4</WarningLevel>
     <ServerGarbageCollection>true</ServerGarbageCollection>
-    <AcceptNPOIOSMFLicense>true</AcceptNPOIOSMFLicense>
     <EFPrecompileQueriesStage>none</EFPrecompileQueriesStage>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <CETCompat>false</CETCompat>
@@ -30,11 +29,7 @@
   <ItemGroup>
     <PackageReference Include="Aigamo.ResXGenerator" />
     <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
-    <PackageReference Include="Cronos" />
     <PackageReference Include="AWSSDK.S3" />
-    <PackageReference Include="Docker.DotNet.Enhanced" />
-    <PackageReference Include="Docker.DotNet.Enhanced.BasicAuth" />
-    <PackageReference Include="KubernetesClient" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.SpaProxy" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
@@ -50,7 +45,6 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Common" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Npgsql.OpenTelemetry" />
-    <PackageReference Include="NPOI" />
     <PackageReference Include="NSwag.AspNetCore" />
     <PackageReference Include="NSwag.MSBuild" />
     <PackageReference Include="OpenTelemetry.Exporter.Console" />
@@ -83,8 +77,6 @@
     <PackageReference Include="Serilog.Sinks.OpenTelemetry" />
     <PackageReference Include="SixLabors.ImageSharp" />
     <PackageReference Include="BouncyCastle.Cryptography" />
-    <PackageReference Include="PacketDotNet" />
-    <PackageReference Include="SharpPcap" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
     <PackageReference Include="ZstdSharp.Port" />
   </ItemGroup>
@@ -109,12 +101,6 @@
       <PublicClass>true</PublicClass>
       <CustomToolNamespace>GZCTF.Resources</CustomToolNamespace>
     </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="kube-config.yaml">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
   <Target Name="DetectNodeEnv">

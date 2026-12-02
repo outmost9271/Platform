@@ -10,8 +10,8 @@ ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     LC_ALL=en_US.UTF-8
 
 WORKDIR /app
-RUN apk add --update --no-cache wget libpcap icu-data-full icu-libs \
-    ca-certificates libgdiplus tzdata krb5-libs zip unzip && \
+RUN apk add --update --no-cache wget icu-data-full icu-libs \
+    ca-certificates tzdata krb5-libs unzip && \
     update-ca-certificates
 
 RUN ARCH=$(echo ${TARGETPLATFORM} | cut -d'/' -f2) && \

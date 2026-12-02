@@ -3,15 +3,6 @@ using System.Text.Json;
 
 namespace GZCTF.Extensions;
 
-public static class ListExtensions
-{
-    extension<T>(IList<T> list)
-    {
-        public int GetSetHashCode() =>
-            list.Count + list.Distinct().Aggregate(0, (x, y) => x.GetHashCode() ^ y?.GetHashCode() ?? 0xdead);
-    }
-}
-
 public static class QueryableExtensions
 {
     extension<T>(IQueryable<T> items)

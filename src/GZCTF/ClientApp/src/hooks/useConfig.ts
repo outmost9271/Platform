@@ -6,7 +6,7 @@ import { useLocalStorage } from '@mantine/hooks'
 import dayjs from 'dayjs'
 import { useEffect, useRef } from 'react'
 import { SWRConfiguration } from 'swr'
-import api, { ClientConfig, ContainerPortMappingType } from '@Api'
+import api, { ClientConfig } from '@Api'
 
 export const OnceSWRConfig: SWRConfiguration = {
   refreshInterval: 0,
@@ -40,12 +40,8 @@ export const useConfig = () => {
     defaultValue: {
       title: 'GZ',
       slogan: 'Hack for fun not for profit',
-      portMapping: ContainerPortMappingType.Default,
       footerInfo: null,
       customTheme: null,
-      defaultLifetime: 120,
-      extensionDuration: 120,
-      renewalWindow: 10,
     },
   })
 

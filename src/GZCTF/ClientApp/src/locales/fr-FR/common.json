@@ -49,14 +49,10 @@
       "content": "Faites glisser et déposez une image ou cliquez ici pour sélectionner {{type}}",
       "limit": "Veuillez sélectionner une image de moins de 3MB",
       "type": {
-        "avatar": "avatar",
-        "poster": "affiche"
+        "avatar": "avatar"
       }
     },
     "external_link": "Lien externe",
-    "home": {
-      "recent_games": "Jeux récents"
-    },
     "no_data": "Pas de données",
     "report_error": "Veuillez signaler cette erreur à l'administrateur si vous pensez que c'est un bug",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "Erreur inconnue"
   },
   "label": {
-    "challenge": "Défi",
-    "flag": "drapeau",
-    "game": "Jeu",
     "ip": "IP",
-    "team": "Équipe",
     "time": "Temps",
     "user": "Utilisateur"
   },
@@ -123,10 +115,8 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "game": "Jeux",
     "home": "Accueil",
     "post": "Articles",
-    "team": "Équipe",
     "theme": {
       "dark": "mode sombre",
       "light": "mode clair",

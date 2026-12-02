@@ -33,16 +33,6 @@ public static class RateLimiter
         Query,
 
         /// <summary>
-        /// Container operation limit
-        /// </summary>
-        Container,
-
-        /// <summary>
-        /// Flag submit limit
-        /// </summary>
-        Submit,
-
-        /// <summary>
         /// Pow challenge generation limit
         /// </summary>
         PowChallenge
@@ -123,18 +113,6 @@ public static class RateLimiter
             o.TokenLimit = 40;
             o.TokensPerPeriod = 5;
             o.ReplenishmentPeriod = TimeSpan.FromSeconds(30);
-        });
-        options.AddTokenBucketLimiter(nameof(LimitPolicy.Container), o =>
-        {
-            o.TokenLimit = 120;
-            o.TokensPerPeriod = 30;
-            o.ReplenishmentPeriod = TimeSpan.FromSeconds(10);
-        });
-        options.AddTokenBucketLimiter(nameof(LimitPolicy.Submit), o =>
-        {
-            o.TokenLimit = 100;
-            o.TokensPerPeriod = 50;
-            o.ReplenishmentPeriod = TimeSpan.FromSeconds(5);
         });
     }
 }

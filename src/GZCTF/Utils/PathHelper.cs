@@ -3,8 +3,7 @@ namespace GZCTF.Utils;
 internal enum DirType : byte
 {
     Logs,
-    Uploads,
-    Capture
+    Uploads
 }
 
 internal static class PathHelper
@@ -13,7 +12,6 @@ internal static class PathHelper
 
     internal static readonly string Logs = GetDir(DirType.Logs);
     internal static readonly string Uploads = GetDir(DirType.Uploads);
-    internal static readonly string Capture = GetDir(DirType.Capture);
 
     internal static bool AllowBaseCreate(IHostEnvironment environment)
     {

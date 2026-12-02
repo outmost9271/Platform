@@ -1,6 +1,4 @@
 using GZCTF.Models;
-using GZCTF.Services.Container.Manager;
-using GZCTF.Services.Container.Provider;
 using GZCTF.Storage;
 using GZCTF.Storage.Interface;
 using DotNet.Testcontainers.Builders;
@@ -12,18 +10,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Testcontainers.K3s;
 using Testcontainers.PostgreSql;
 using Xunit;
 
 namespace GZCTF.Integration.Test.Base;
 
 /// <summary>
-/// Test application factory for integration tests with PostgresSQL test container
-/// Supports these modes via GZCTF_INTEGRATION_TEST_MODE environment variable:
-/// - "local" (default): Docker + local disk storage
-/// - "cloud": K3s + RustFS (for cloud-native testing)
-/// - "rustfs": Docker + RustFS storage
+/// Test application factory for integration tests with PostgresSQL test container.
+/// Set GZCTF_INTEGRATION_TEST_MODE=rustfs to use RustFS instead of local storage.
 /// </summary>
 // ReSharper disable once ClassNeverInstantiated.Global
 // ReSharper disable once InconsistentNaming
@@ -39,29 +33,19 @@ public class GZCTFApplicationFactory : WebApplicationFactory<Program>, IAsyncLif
         .Build();
 
     private readonly IContainer? _rustfsContainer;
-    // ReSharper disable once InconsistentNaming
-    private readonly K3sContainer? _k3sContainer;
-
-    // ReSharper disable once InconsistentNaming
-    private readonly bool _useK3sMode;
     private readonly bool _useRustfsStorage;
 
     private string? _connectionString;
     private string? _storageConnectionString;
-    private string? _kubeConfigPath;
     private readonly string _testId = Guid.NewGuid().ToString("N")[..8];
 
     public GZCTFApplicationFactory()
     {
-        // Check environment variable to determine test mode
         var testMode = Environment.GetEnvironmentVariable("GZCTF_INTEGRATION_TEST_MODE")?.ToLowerInvariant() ?? "local";
-
-        _useK3sMode = testMode == "cloud" || testMode == "k3s";
-        _useRustfsStorage = testMode is "cloud" or "rustfs";
+        _useRustfsStorage = testMode == "rustfs";
 
         Console.WriteLine($@"[GZCTFApplicationFactory] Test mode: {testMode}");
 
-        // Initialize containers based on mode
         if (_useRustfsStorage)
         {
             Console.WriteLine(@"[GZCTFApplicationFactory] Creating RustFS container...");
@@ -74,24 +58,11 @@ public class GZCTFApplicationFactory : WebApplicationFactory<Program>, IAsyncLif
                 .WithCleanUp(true)
                 .Build();
         }
-
-        if (_useK3sMode)
-        {
-            Console.WriteLine(@"[GZCTFApplicationFactory] Creating K3s container...");
-
-            var builder = new K3sBuilder("rancher/k3s:v1.35.2-k3s1")
-                .WithCleanUp(true);
-
-            _k3sContainer = builder.Build();
-        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         Console.WriteLine(@"[ConfigureWebHost] Starting web host configuration...");
-        Console.WriteLine($@"[ConfigureWebHost] K3s mode: {_useK3sMode}, Kubeconfig path: {_kubeConfigPath ?? "null"}");
-        Console.WriteLine(
-            $@"[ConfigureWebHost] RustFS mode: {_useRustfsStorage}, Storage connection: {(_storageConnectionString != null ? "set" : "null")}");
 
         // Set environment variable to allow file directory creation
         Environment.SetEnvironmentVariable("YES_I_KNOW_FILES_ARE_NOT_PERSISTED_GO_AHEAD_PLEASE", "true");
@@ -118,7 +89,6 @@ public class GZCTFApplicationFactory : WebApplicationFactory<Program>, IAsyncLif
             var sources = config.Sources.ToList();
             config.Sources.Clear();
 
-            // Build base configuration
             var configDict = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Database"] = _connectionString,
@@ -133,26 +103,6 @@ public class GZCTFApplicationFactory : WebApplicationFactory<Program>, IAsyncLif
                 ["Logging:LogLevel:Microsoft.EntityFrameworkCore"] = "Warning",
                 ["Server:MetricPort"] = "0"
             };
-
-            // Add K3s-specific configuration if in K3s mode
-            if (_useK3sMode && _k3sContainer is not null && !string.IsNullOrEmpty(_kubeConfigPath))
-            {
-                Console.WriteLine(
-                    $@"[ConfigureWebHost] Setting ContainerProvider to Kubernetes with kubeconfig: {_kubeConfigPath}");
-                configDict["ContainerProvider:Type"] = "Kubernetes";
-                configDict["ContainerProvider:PublicEntry"] = _k3sContainer.IpAddress ?? "localhost";
-                configDict["ContainerProvider:KubernetesConfig:Namespace"] = "gzctf-test";
-                configDict["ContainerProvider:KubernetesConfig:KubeConfig"] = _kubeConfigPath;
-            }
-            else
-            {
-                Console.WriteLine(
-                    $@"[ConfigureWebHost] Setting ContainerProvider to Docker (K3s mode: {_useK3sMode}, path: {_kubeConfigPath ?? "null"})");
-                configDict["ContainerProvider:Type"] = "Docker";
-                configDict["ContainerProvider:PublicEntry"] = "localhost";
-                configDict["ContainerProvider:PortMappingType"] = "PlatformProxy";
-                configDict["ContainerProvider:EnableTrafficCapture"] = "true";
-            }
 
             // Then add back all the original sources
             foreach (var source in sources)
@@ -176,51 +126,14 @@ public class GZCTFApplicationFactory : WebApplicationFactory<Program>, IAsyncLif
                 options.EnableDetailedErrors();
             });
 
-            // Reconfigure container services if in K3s mode
-            if (_useK3sMode && !string.IsNullOrEmpty(_kubeConfigPath))
-            {
-                Console.WriteLine(@"[ConfigureTestServices] Reconfiguring container services for Kubernetes...");
-
-                // Remove existing container services
-                services.RemoveAll(typeof(IContainerManager));
-                services.RemoveAll(typeof(IContainerProvider<k8s.Kubernetes, KubernetesMetadata>));
-                services.RemoveAll(typeof(IContainerProvider<Docker.DotNet.DockerClient, DockerMetadata>));
-
-                // Add Kubernetes provider and manager
-                services.AddSingleton<IContainerProvider<k8s.Kubernetes, KubernetesMetadata>, KubernetesProvider>();
-                services.AddSingleton<IContainerManager, KubernetesManager>();
-
-                Console.WriteLine(@"[ConfigureTestServices] Kubernetes container services registered");
-            }
-
             // Reconfigure storage services if in RustFS mode
             if (_useRustfsStorage && _rustfsContainer is not null && !string.IsNullOrEmpty(_storageConnectionString))
             {
                 services.RemoveAll(typeof(IBlobStorage));
-
                 services.AddSingleton(StorageProviderFactory.Create(_storageConnectionString));
-
                 Console.WriteLine(@"[ConfigureTestServices] RustFS storage service registered");
             }
         });
-    }
-
-    // ReSharper disable once InconsistentNaming
-    private async Task InitializeK3sAsync()
-    {
-        if (_k3sContainer is null)
-            throw new InvalidOperationException("K3s container is not initialized");
-
-        await _k3sContainer.StartAsync();
-
-        Console.WriteLine($@"[InitializeK3sAsync] K3s container IP: {_k3sContainer.IpAddress}");
-
-        var kubeConfigContent = await _k3sContainer.GetKubeconfigAsync();
-        var tempDir = Path.Combine(Directory.GetCurrentDirectory(), $"test-{_testId}");
-        Directory.CreateDirectory(tempDir);
-        _kubeConfigPath = Path.Combine(tempDir, "kubeconfig.yaml");
-
-        await File.WriteAllTextAsync(_kubeConfigPath, kubeConfigContent);
     }
 
     private async Task InitializePostgresAsync()
@@ -244,44 +157,27 @@ public class GZCTFApplicationFactory : WebApplicationFactory<Program>, IAsyncLif
     {
         Console.WriteLine(@"[InitializeAsync] Starting container initialization...");
 
-        var tasks = new List<Task>();
-
-        // Start K3s container first if in K3s mode (before PostgreSQL)
-        // This ensures kubeconfig is available during ConfigureWebHost
-        if (_useK3sMode && _k3sContainer is not null)
-            tasks.Add(InitializeK3sAsync());
-
-        // Start RustFS container if in RustFS mode
         if (_useRustfsStorage && _rustfsContainer is not null)
-            tasks.Add(InitializeRustfsAsync());
+            await InitializeRustfsAsync();
 
-        // Start PostgresSQL container
-        tasks.Add(InitializePostgresAsync());
-
-        await Task.WhenAll(tasks);
+        await InitializePostgresAsync();
 
         // Set environment variable so it's available during configuration
         Environment.SetEnvironmentVariable("GZCTF_ConnectionStrings__Database", _connectionString);
 
-        // Ensure the database is created and migrated
-        // We do this after container is fully started
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
         optionsBuilder.UseNpgsql(_connectionString);
 
         await using var context = new AppDbContext(optionsBuilder.Options);
-        await context.Database.MigrateAsync();
+        await context.Database.EnsureCreatedAsync();
     }
 
     public override async ValueTask DisposeAsync()
     {
-        // Dispose containers
         await _postgresContainer.DisposeAsync();
 
         if (_rustfsContainer is not null)
             await _rustfsContainer.DisposeAsync();
-
-        if (_k3sContainer is not null)
-            await _k3sContainer.DisposeAsync();
 
         await base.DisposeAsync();
 

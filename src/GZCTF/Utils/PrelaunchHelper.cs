@@ -3,7 +3,6 @@ using GZCTF.Services.Cache;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Options;
 
 namespace GZCTF.Utils;
 
@@ -68,13 +67,6 @@ public static class PrelaunchHelper
                             LogLevel.Debug);
                 }
             }
-
-            var containerConfig =
-                serviceScope.ServiceProvider.GetRequiredService<IOptions<ContainerProvider>>();
-            if (containerConfig.Value.EnableTrafficCapture &&
-                containerConfig.Value.PortMappingType != ContainerPortMappingType.PlatformProxy)
-                logger.SystemLog(StaticLocalizer[nameof(Resources.Program.Init_CaptureNotAvailable)],
-                    TaskStatus.Failed, LogLevel.Warning);
 
             if (!cache.CacheCheck(logger))
                 ExitWithFatalMessage(StaticLocalizer[nameof(Resources.Program.Init_InvalidCacheConfig)]);

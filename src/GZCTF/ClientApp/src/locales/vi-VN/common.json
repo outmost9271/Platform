@@ -49,14 +49,10 @@
       "content": "Kéo và thả một hình ảnh hoặc nhấp vào đây để chọn {{type}}",
       "limit": "Vui lòng chọn hình ảnh có dung lượng dưới 3MB",
       "type": {
-        "avatar": "ảnh đại diện",
-        "poster": "poster"
+        "avatar": "ảnh đại diện"
       }
     },
     "external_link": "Liên kết bên ngoài",
-    "home": {
-      "recent_games": "Trò chơi gần đây"
-    },
     "no_data": "Không có dữ liệu",
     "report_error": "Vui lòng báo cáo lỗi này cho quản trị viên nếu bạn nghĩ đây là một bug",
     "wider": {
@@ -99,11 +95,7 @@
     "unknown": "Lỗi không xác định"
   },
   "label": {
-    "challenge": "Thử thách",
-    "flag": "cờ",
-    "game": "Trò chơi",
     "ip": "IP",
-    "team": "Đội",
     "time": "Thời gian",
     "user": "Người dùng"
   },
@@ -123,10 +115,8 @@
       "profile": "Hồ sơ"
     },
     "admin": "Quản trị viên",
-    "game": "Trò chơi",
     "home": "Trang chủ",
     "post": "Bài đăng",
-    "team": "Đội",
     "theme": {
       "dark": "chế độ tối",
       "light": "chế độ sáng",
