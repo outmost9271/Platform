@@ -11,7 +11,7 @@ public static class IntegrationTestClient
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
-        Converters = { new DateTimeOffsetJsonConverter() }
+        Converters = { new DateTimeOffsetJsonConverter(), new IPAddressJsonConverter() }
     };
 
     public static async Task<(HttpClient Client, TestDataSeeder.SeededUser User, string Password)> CreateUserClientAsync(
@@ -33,4 +33,11 @@ public static class IntegrationTestClient
 
     public static async Task<T?> ReadJsonAsync<T>(this HttpContent content) =>
         await content.ReadFromJsonAsync<T>(JsonOptions, TestContext.Current.CancellationToken);
+}
+
+public sealed class TestArrayResponse<T>
+{
+    public T[] Data { get; set; } = [];
+    public int Length { get; set; }
+    public int Total { get; set; }
 }

@@ -9,6 +9,7 @@ using YIIXCRM.Models.Internal;
 using YIIXCRM.Models.Request.Account;
 using YIIXCRM.Utils;
 using YIIXCRM.Models.Request.Info;
+using YIIXCRM.Services.Cache;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,12 @@ public class InitializationTests(YIIXCRMApplicationFactory factory)
     [Fact]
     public async Task PlatformDefaults_AreSeededAndServed()
     {
+        using (var cacheScope = factory.Services.CreateScope())
+        {
+            var cacheHelper = cacheScope.ServiceProvider.GetRequiredService<CacheHelper>();
+            await cacheHelper.RemoveAsync(CacheKey.ClientConfig, TestContext.Current.CancellationToken);
+        }
+
         var client = factory.CreateClient();
         var loginResponse = await client.PostAsJsonAsync("/api/Account/LogIn",
             new LoginModel { UserName = "admin", Password = "Admin@2022" }, IntegrationTestClient.JsonOptions,
