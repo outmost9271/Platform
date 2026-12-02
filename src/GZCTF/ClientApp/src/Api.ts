@@ -712,6 +712,16 @@ export interface HashPowChallenge {
   difficulty?: number;
 }
 
+import { apiLanguage } from "@Utils/I18n";
+import type {
+  AxiosInstance,
+  AxiosRequestConfig,
+  AxiosResponse,
+  HeadersDefaults,
+  ResponseType,
+} from "axios";
+import axios from "axios";
+
 export type QueryParamsType = Record<string | number, any>;
 
 export interface FullRequestParams
