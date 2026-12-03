@@ -7,9 +7,9 @@
       "add": "Add Employee"
     },
     "departments": {
-      "add": "Add Department",
-      "edit": "Edit Department",
-      "delete": "Delete Department"
+      "add": "新增使用者群組",
+      "edit": "編輯使用者群組",
+      "delete": "刪除使用者群組"
     }
   },
   "content": {
@@ -93,16 +93,16 @@
       "empty": "No employees in this scope"
     },
     "departments": {
-      "title": "Organization",
+      "title": "使用者群組",
       "all": "All Employees",
       "unassigned": "Unassigned",
       "summary": "{{count}} direct employees · Leader: {{leader}}",
       "filtered_summary": "{{count}} employees in the current view",
       "no_leader": "No leader assigned",
-      "root_hint": "Leave empty for a top-level department",
-      "delete_confirm": "Delete {{name}}? Child departments and members must be moved first.",
-      "no_results": "No matching departments",
-      "empty": "No departments yet. Use the plus button to create one.",
+      "root_hint": "留空代表頂層使用者群組",
+      "delete_confirm": "確定刪除「{{name}}」嗎？請先處理其下層使用者群組和成員。",
+      "no_results": "沒有符合的使用者群組",
+      "empty": "目前沒有使用者群組，可按上方加號建立。",
       "expand": "Expand",
       "collapse": "Collapse"
     }
@@ -117,13 +117,13 @@
       "last_visit": "最後訪問時間",
       "role": "用戶角色",
       "employee": "Employee",
-      "primary_department": "Primary Department",
+      "primary_department": "主要使用者群組",
       "position": "Position"
     },
     "departments": {
-      "name": "Department Name",
-      "parent": "Parent Department",
-      "leader": "Department Leader",
+      "name": "使用者群組名稱",
+      "parent": "上層使用者群組",
+      "leader": "使用者群組負責人",
       "sort_order": "Sort Order"
     }
   },
@@ -139,8 +139,8 @@
       "created": "Employee created"
     },
     "departments": {
-      "saved": "Department saved",
-      "deleted": "Department deleted"
+      "saved": "使用者群組已儲存",
+      "deleted": "使用者群組已刪除"
     }
   },
   "placeholder": {
@@ -158,7 +158,7 @@
       "search": "Search name, username, email, phone or position"
     },
     "departments": {
-      "search": "Search departments",
+      "search": "搜尋使用者群組",
       "leader": "Search by name or username"
     }
   },
@@ -179,8 +179,8 @@
     "title": "業務角色",
     "auto_save": "角色開關獨立儲存，不受下方儲存或取消影響。",
     "description": "為「{{name}}」直接分配業務角色。繼承的角色不受此處開關影響。",
-    "department_description": "為「{{name}}」直接分配業務角色。下級部門及其員工會繼承；繼承的角色請到上級部門調整。",
-    "inherited": "已從部門或角色群組繼承",
+    "department_description": "為「{{name}}」直接分配業務角色。下層使用者群組及其員工會繼承；繼承的角色請到上層使用者群組調整。",
+    "inherited": "已從使用者群組或角色群組繼承",
     "empty": "暫無可分配角色，請先在角色管理中新增角色。",
     "fetch_failed": "載入角色分配失敗",
     "update_failed": "更新角色分配失敗，請重試。"
@@ -222,6 +222,6 @@
     "permissions": "權限目錄",
     "logs": "系統日誌",
     "settings": "系統設置",
-    "users": "Departments & Employees"
+    "users": "使用者管理"
   }
 }

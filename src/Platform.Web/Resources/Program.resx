@@ -249,25 +249,25 @@
     <value>You cannot deactivate your own account</value>
   </data>
   <data name="Department_CircularReference" xml:space="preserve">
-    <value>A department cannot be moved beneath itself or one of its descendants</value>
+    <value>A user group cannot be moved beneath itself or one of its descendants</value>
   </data>
   <data name="Department_DuplicateName" xml:space="preserve">
-    <value>A department with the same name already exists at this level</value>
+    <value>A user group with the same name already exists at this level</value>
   </data>
   <data name="Department_HasChildren" xml:space="preserve">
-    <value>Move or delete child departments first</value>
+    <value>Move or delete child user groups first</value>
   </data>
   <data name="Department_HasUsers" xml:space="preserve">
-    <value>Reassign department members before deleting this department</value>
+    <value>Reassign the members before deleting this user group</value>
   </data>
   <data name="Department_NotFound" xml:space="preserve">
-    <value>Department not found</value>
+    <value>User group not found</value>
   </data>
   <data name="Department_RootProtected" xml:space="preserve">
     <value>The headquarters cannot be moved or deleted.</value>
   </data>
   <data name="Department_RelationNotFound" xml:space="preserve">
-    <value>The selected parent department or leader does not exist</value>
+    <value>The selected parent user group or leader does not exist</value>
   </data>
   <data name="Assets_DeleteFile" xml:space="preserve">
     <value>Deleting file [{0}]...</value>
