@@ -177,14 +177,29 @@
     "names": { "posts_create": "Create posts", "posts_update": "Edit posts", "posts_delete": "Delete posts" }
   },
   "roleAssignment": {
-    "title": "Assign Roles",
-    "close": "Close",
+    "title": "Business Roles",
+    "auto_save": "Role changes save immediately, independently of the form actions below.",
     "description": "Assign roles directly to {{name}}. These switches do not change inherited roles.",
     "department_description": "Assign roles directly to {{name}}. Subdepartments and employees inherit them; change inherited roles in the parent hierarchy.",
-    "inherited": "Inherited from the assigned department or an ancestor",
+    "inherited": "Inherited from a department or role group",
     "empty": "There are no roles to assign. Create a role in Roles first.",
     "fetch_failed": "Could not load role assignments",
     "update_failed": "Could not update the assignment. Please try again."
+  },
+  "roleGroups": {
+    "title": "Role hierarchy",
+    "all": "All roles",
+    "search": "Search role groups",
+    "name": "Role group name",
+    "role_group": "Role group",
+    "parent": "Parent role group",
+    "add": "Create role group",
+    "edit": "Edit role group",
+    "delete": "Delete role group",
+    "empty": "No matching role groups",
+    "assigned": "Role groups",
+    "assignment_hint": "A group grants roles from itself and its descendants. Assigning the root grants all grouped roles, but not unassigned roles.",
+    "delete_confirm": "Delete “{{name}}”? Move its child groups and roles and remove employee assignments first."
   },
   "roles": {
     "description": "Combine built-in permissions into business roles. System administrators do not need business roles.",

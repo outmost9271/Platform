@@ -34,10 +34,27 @@ public static class PermissionCatalog
         return grants.Select(grant => grant.RoleId);
     }
 
+    internal static IQueryable<Guid> GroupRoleIds(AppDbContext context, Guid userId)
+    {
+        var groups = context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM (
+                WITH RECURSIVE granted_groups AS (
+                    SELECT "GroupId" AS "Id" FROM "UserRoleGroupGrants" WHERE "UserId" = {userId}
+                    UNION
+                    SELECT child."Id" FROM "RoleGroups" child JOIN granted_groups parent ON child."ParentId" = parent."Id"
+                )
+                SELECT "Id" FROM granted_groups
+            ) AS role_group_descendants
+            """);
+        return context.Roles.Where(role => groups.Select(groupId => (Guid?)groupId).Contains(EF.Property<Guid?>(role, "GroupId")))
+            .Select(role => role.Id);
+    }
+
     internal static IQueryable<string> GrantedCodes(AppDbContext context, Guid userId)
     {
         var roleIds = context.UserRoles.Where(grant => grant.UserId == userId).Select(grant => grant.RoleId)
-            .Union(DepartmentRoleIds(context, userId: userId));
+            .Union(DepartmentRoleIds(context, userId: userId))
+            .Union(GroupRoleIds(context, userId));
         return context.RoleClaims.Where(claim => roleIds.Contains(claim.RoleId) && claim.ClaimType == ClaimType &&
             claim.ClaimValue != null).Select(claim => claim.ClaimValue!);
     }

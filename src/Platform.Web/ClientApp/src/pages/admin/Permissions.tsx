@@ -34,31 +34,26 @@ const Permissions: FC = () => {
   return (
     <AdminPage head={<Title order={2}>{t('admin.tab.permissions')}</Title>} isLoading={isLoading}>
       <Stack gap="md" w="100%" miw={0} mt="xs">
-        <Stack gap="sm">
-          <Text c="dimmed" size="sm">
-            {t('admin.permissions.description')}
-          </Text>
-          {error ? (
-            <Alert color="red" role="alert">
-              <Group justify="space-between">
-                <Text size="sm">{t('admin.permissions.fetch_failed')}</Text>
-                <Button variant="default" size="xs" loading={isValidating} onClick={() => void mutate()}>
-                  {t('common.button.retry')}
-                </Button>
-              </Group>
-            </Alert>
-          ) : (
-            <TextInput
-              classNames={{ input: controls.input, section: controls.section }}
-              maw={440}
-              aria-label={t('admin.permissions.search')}
-              placeholder={t('admin.permissions.search')}
-              leftSection={<Icon path={mdiMagnify} size={0.8} />}
-              value={search}
-              onChange={(event) => setSearch(event.currentTarget.value)}
-            />
-          )}
-        </Stack>
+        {error ? (
+          <Alert color="red" role="alert">
+            <Group justify="space-between">
+              <Text size="sm">{t('admin.permissions.fetch_failed')}</Text>
+              <Button variant="default" size="xs" loading={isValidating} onClick={() => void mutate()}>
+                {t('common.button.retry')}
+              </Button>
+            </Group>
+          </Alert>
+        ) : (
+          <TextInput
+            classNames={{ input: controls.input, section: controls.section }}
+            maw={440}
+            aria-label={t('admin.permissions.search')}
+            placeholder={t('admin.permissions.search')}
+            leftSection={<Icon path={mdiMagnify} size={0.8} />}
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
+        )}
 
         {data && (
           <Stack gap={0}>

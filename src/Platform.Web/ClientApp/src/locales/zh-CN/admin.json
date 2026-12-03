@@ -176,14 +176,29 @@
     "names": { "posts_create": "创建文章", "posts_update": "编辑文章", "posts_delete": "删除文章" }
   },
   "roleAssignment": {
-    "title": "分配角色",
-    "close": "关闭",
+    "title": "业务角色",
+    "auto_save": "角色开关单独保存，不受下方保存或取消影响。",
     "description": "为「{{name}}」直接分配业务角色。继承的角色不受此处开关影响。",
     "department_description": "为「{{name}}」直接分配业务角色。下级部门及其员工会继承；继承的角色请到上级部门调整。",
-    "inherited": "已从所属部门或上级部门继承",
+    "inherited": "已从部门或角色组继承",
     "empty": "暂无可分配角色，请先在角色管理中新建角色。",
     "fetch_failed": "角色分配加载失败",
     "update_failed": "角色分配未能更新，请重试。"
+  },
+  "roleGroups": {
+    "title": "角色架构",
+    "all": "全部角色",
+    "search": "搜索角色组",
+    "name": "角色组名称",
+    "role_group": "所属角色组",
+    "parent": "上级角色组",
+    "add": "新建角色组",
+    "edit": "编辑角色组",
+    "delete": "删除角色组",
+    "empty": "没有匹配的角色组",
+    "assigned": "角色组",
+    "assignment_hint": "分配角色组会授予该组及所有下级组的角色。分配顶层组会授予所有已分组角色，不包括未分配角色。",
+    "delete_confirm": "确定删除「{{name}}」吗？请先移出其中的子组和角色，并解除员工关联。"
   },
   "roles": {
     "description": "将内置权限组合成业务角色。系统管理员不需要分配业务角色。",

@@ -441,6 +441,10 @@ public class OrganizationTests(WebApplicationTestFactory factory)
             role: Role.User, token: TestContext.Current.CancellationToken);
         var department = await CreateDepartmentAsync(client, $"Led-{TestDataSeeder.RandomName(8)}",
             leaderId: leader.Id);
+        Assert.Equal(leader.UserName, department.LeaderUserName);
+        var before = await client.GetFromJsonAsync<DepartmentModel[]>("/api/admin/departments/tree", JsonOptions,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(leader.UserName, Assert.Single(before!, d => d.Id == department.Id).LeaderUserName);
 
         (await client.DeleteAsync($"/api/admin/users/{leader.Id}",
             TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
@@ -450,6 +454,7 @@ public class OrganizationTests(WebApplicationTestFactory factory)
         var updated = Assert.Single(tree!, d => d.Id == department.Id);
         Assert.Null(updated.LeaderId);
         Assert.Null(updated.LeaderName);
+        Assert.Null(updated.LeaderUserName);
 
         (await client.DeleteAsync($"/api/admin/departments/{department.Id}",
             TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();

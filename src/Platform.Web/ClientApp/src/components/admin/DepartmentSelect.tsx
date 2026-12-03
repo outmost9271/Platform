@@ -21,19 +21,20 @@ import {
   DepartmentTreeNode,
   filterDepartments,
   getDepartmentPickerExpanded,
+  OrganizationDepartment,
 } from '@Utils/Organization'
-import { DepartmentModel } from '@Api'
 import classes from '@Styles/OrganizationControls.module.css'
 
 interface DepartmentSelectProps {
-  departments: DepartmentModel[]
+  departments: OrganizationDepartment[]
+  roleGroups?: boolean
   label: string
   value: string | null
   onChange: (value: string | null) => void
   clearable?: boolean
 }
 
-const toTreeData = (nodes: DepartmentTreeNode<DepartmentModel>[]): TreeNodeData[] =>
+const toTreeData = (nodes: DepartmentTreeNode<OrganizationDepartment>[]): TreeNodeData[] =>
   nodes.map((node) => ({ value: node.id, label: node.name, children: toTreeData(node.children) }))
 
 // Keep the dropdown in the dialog's focus scope, but paint it above the dialog's scroll container.
@@ -42,8 +43,16 @@ const showInTopLayer = (element: HTMLDivElement | null) => {
   if (useTopLayer && element && !element.matches(':popover-open')) element.showPopover()
 }
 
-export const DepartmentSelect = ({ departments, label, value, onChange, clearable }: DepartmentSelectProps) => {
+export const DepartmentSelect = ({
+  departments,
+  label,
+  value,
+  onChange,
+  clearable,
+  roleGroups,
+}: DepartmentSelectProps) => {
   const { t } = useTranslation()
+  const searchLabel = t(roleGroups ? 'admin.roleGroups.search' : 'admin.placeholder.departments.search')
   const trigger = useRef<HTMLButtonElement>(null)
   const [opened, setOpened] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -143,8 +152,8 @@ export const DepartmentSelect = ({ departments, label, value, onChange, clearabl
         <TextInput
           data-autofocus
           size="xs"
-          aria-label={t('admin.placeholder.departments.search')}
-          placeholder={t('admin.placeholder.departments.search')}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
           leftSection={<Icon path={mdiMagnify} size={0.75} />}
           value={query}
           onKeyDown={(event) => {
@@ -204,7 +213,13 @@ export const DepartmentSelect = ({ departments, label, value, onChange, clearabl
           </ScrollArea.Autosize>
         ) : (
           <Text size="sm" c="dimmed" ta="center" py="xs">
-            {t(searching ? 'admin.content.departments.no_results' : 'admin.content.departments.empty')}
+            {t(
+              roleGroups
+                ? 'admin.roleGroups.empty'
+                : searching
+                  ? 'admin.content.departments.no_results'
+                  : 'admin.content.departments.empty'
+            )}
           </Text>
         )}
         {clearable && (

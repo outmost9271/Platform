@@ -15,6 +15,7 @@ public class DepartmentModel
     public Guid? ParentId { get; set; }
     public Guid? LeaderId { get; set; }
     public string? LeaderName { get; set; }
+    public string? LeaderUserName { get; set; }
     [Required]
     public int SortOrder { get; set; }
 
@@ -27,7 +28,7 @@ public class DepartmentModel
     [Required]
     public DateTimeOffset UpdatedAtUtc { get; set; }
 
-    internal static DepartmentModel FromDepartment(Department department, int memberCount, string? leaderName) =>
+    internal static DepartmentModel FromDepartment(Department department, int memberCount, string? leaderName, string? leaderUserName) =>
         new()
         {
             Id = department.Id,
@@ -35,6 +36,7 @@ public class DepartmentModel
             ParentId = department.ParentId,
             LeaderId = department.LeaderId,
             LeaderName = leaderName,
+            LeaderUserName = leaderUserName,
             SortOrder = department.SortOrder,
             MemberCount = memberCount,
             CreatedAtUtc = department.CreatedAtUtc,

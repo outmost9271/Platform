@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Platform.Web.Middlewares;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -19,12 +20,13 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
     public async Task<BusinessRoleModel[]> Roles(CancellationToken token)
     {
         var roles = await context.Roles.AsNoTracking().OrderBy(role => role.Name)
-            .Select(role => new { role.Id, role.Name }).ToArrayAsync(token);
+            .Select(role => new { role.Id, role.Name, GroupId = EF.Property<Guid?>(role, "GroupId") }).ToArrayAsync(token);
         var claims = await context.RoleClaims.AsNoTracking().Where(claim => claim.ClaimType == PermissionCatalog.ClaimType)
             .Select(claim => new { claim.RoleId, claim.ClaimValue }).ToArrayAsync(token);
         var byRole = claims.ToLookup(claim => claim.RoleId, claim => claim.ClaimValue!);
         return roles.Select(role => new BusinessRoleModel(role.Id, role.Name!,
-            byRole[role.Id].Where(PermissionCatalog.Contains).Distinct().Order(StringComparer.Ordinal).ToArray())).ToArray();
+            byRole[role.Id].Where(PermissionCatalog.Contains).Distinct().Order(StringComparer.Ordinal).ToArray(),
+            role.GroupId)).ToArray();
     }
 
     [HttpPost]
@@ -59,7 +61,10 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
         if (!await context.Users.AnyAsync(user => user.Id == userId, token)) return NotFound();
         return Ok(new RoleAssignmentModel(
             await context.UserRoles.Where(grant => grant.UserId == userId).Select(grant => grant.RoleId).ToArrayAsync(token),
-            await PermissionCatalog.DepartmentRoleIds(context, userId: userId).Distinct().ToArrayAsync(token)));
+            await PermissionCatalog.DepartmentRoleIds(context, userId: userId).Union(PermissionCatalog.GroupRoleIds(context, userId))
+                .ToArrayAsync(token),
+            await context.UserRoleGroupGrants.Where(grant => grant.UserId == userId)
+                .Select(grant => grant.GroupId).ToArrayAsync(token)));
     }
 
     [HttpGet("departments/{departmentId:guid}/assignment")]
@@ -142,6 +147,8 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
         var role = roleId is null ? new IdentityRole<Guid> { Id = Guid.CreateVersion7() }
             : await context.Roles.SingleOrDefaultAsync(role => role.Id == roleId, token);
         if (role is null) return NotFound();
+        if (model.GroupId is Guid groupId && !await context.RoleGroups.AnyAsync(group => group.Id == groupId, token))
+            return NotFound(new RequestResponse("Role group not found."));
         role.Name = name;
         role.NormalizedName = normalizedName;
         role.ConcurrencyStamp = Guid.NewGuid().ToString();
@@ -149,6 +156,10 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
         if (roleId is null) context.Roles.Add(role);
         else context.RoleClaims.RemoveRange(await context.RoleClaims.Where(claim => claim.RoleId == role.Id &&
             claim.ClaimType == PermissionCatalog.ClaimType).ToArrayAsync(token));
+
+        var groupProperty = context.Entry(role).Property<Guid?>("GroupId");
+        if (model.GroupIdSpecified) groupProperty.CurrentValue = model.GroupId;
+        else if (roleId is null) groupProperty.CurrentValue = RoleGroup.RootId;
 
         context.RoleClaims.AddRange(permissions.Select(code => new IdentityRoleClaim<Guid>
         {
@@ -169,13 +180,19 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
             return Conflict(new RequestResponse("A role with this name already exists."));
         }
 
-        return Ok(new BusinessRoleModel(role.Id, name, permissions));
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            return Conflict(new RequestResponse("The role group changed while saving."));
+        }
+
+        return Ok(new BusinessRoleModel(role.Id, name, permissions, groupProperty.CurrentValue));
     }
 }
 
-public sealed record BusinessRoleModel(Guid Id, string Name, string[] Permissions);
+public sealed record BusinessRoleModel(Guid Id, string Name, string[] Permissions, Guid? GroupId);
 
-public sealed record RoleAssignmentModel(Guid[] Direct, Guid[] Inherited);
+public sealed record RoleAssignmentModel(Guid[] Direct, Guid[] Inherited, Guid[]? Groups = null);
 
 public sealed class BusinessRoleEditModel
 {
@@ -184,4 +201,17 @@ public sealed class BusinessRoleEditModel
 
     [Required, MaxLength(256)]
     public string[] Permissions { get; set; } = [];
+
+    public Guid? GroupId
+    {
+        get;
+        set
+        {
+            field = value;
+            GroupIdSpecified = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool GroupIdSpecified { get; private set; }
 }

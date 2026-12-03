@@ -176,14 +176,29 @@
     "names": { "posts_create": "建立文章", "posts_update": "編輯文章", "posts_delete": "刪除文章" }
   },
   "roleAssignment": {
-    "title": "分配角色",
-    "close": "關閉",
+    "title": "業務角色",
+    "auto_save": "角色開關獨立儲存，不受下方儲存或取消影響。",
     "description": "為「{{name}}」直接分配業務角色。繼承的角色不受此處開關影響。",
     "department_description": "為「{{name}}」直接分配業務角色。下級部門及其員工會繼承；繼承的角色請到上級部門調整。",
-    "inherited": "已從所屬部門或上級部門繼承",
+    "inherited": "已從部門或角色群組繼承",
     "empty": "暫無可分配角色，請先在角色管理中新增角色。",
     "fetch_failed": "載入角色分配失敗",
     "update_failed": "更新角色分配失敗，請重試。"
+  },
+  "roleGroups": {
+    "title": "角色架構",
+    "all": "全部角色",
+    "search": "搜尋角色群組",
+    "name": "角色群組名稱",
+    "role_group": "所屬角色群組",
+    "parent": "上級角色群組",
+    "add": "新增角色群組",
+    "edit": "編輯角色群組",
+    "delete": "刪除角色群組",
+    "empty": "找不到符合的角色群組",
+    "assigned": "角色群組",
+    "assignment_hint": "分配角色群組會授予該群組及所有下級群組的角色。分配最上層群組會授予所有已分組的角色，不包含未分配角色。",
+    "delete_confirm": "確定刪除「{{name}}」嗎？請先移出下級群組及角色，並解除員工關聯。"
   },
   "roles": {
     "description": "將內建權限組合成業務角色。系統管理員無須分配業務角色。",

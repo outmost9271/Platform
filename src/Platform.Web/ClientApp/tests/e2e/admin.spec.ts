@@ -10,6 +10,34 @@ test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
   await expect(page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()
 })
 
+test('员工范围标题只在部门有负责人时显示姓名', async ({ page }) => {
+  await loginAdmin(page)
+  const request = page.context().request
+  const profile = await request.get('/api/account/profile')
+  expect(profile.ok()).toBeTruthy()
+  const { userId, realName, userName } = await profile.json()
+  const name = `负责人部门 ${Date.now()}`
+  const created = await request.post('/api/admin/departments', { data: { name, leaderId: userId } })
+  expect(created.ok()).toBeTruthy()
+  const { id } = await created.json()
+  try {
+    await expectMounted(page, '/admin/users')
+    const header = page.locator('header').filter({ has: page.locator('#employee-scope-heading') })
+    await expect(header.getByRole('heading', { name: '全部员工' })).toBeVisible()
+    await expect(header.locator('p')).toHaveCount(0)
+    const height = (await header.boundingBox())!.height
+    await page.getByRole('button', { name: '未分配', exact: true }).click()
+    await expect(header.getByRole('heading', { name: '未分配' })).toBeVisible()
+    await expect(header.locator('p')).toHaveCount(0)
+    await page.getByText(name, { exact: true }).click()
+    await expect(header.getByRole('heading', { name })).toBeVisible()
+    await expect(header.locator('p')).toHaveText(`${realName} (${userName})`)
+    expect((await header.boundingBox())!.height).toBeCloseTo(height, 0)
+  } finally {
+    await request.delete(`/api/admin/departments/${id}`)
+  }
+})
+
 test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
@@ -77,16 +105,19 @@ test('管理员可以给同一个员工分配和撤销业务角色', async ({ pa
   const roles: { id: string; name: string }[] = []
   try {
     for (const suffix of ['甲', '乙']) {
-      const response = await request.post('/api/admin/roles', { data: { name: `${userName}${suffix}`, permissions: [] } })
+      const response = await request.post('/api/admin/roles', {
+        data: { name: `${userName}${suffix}`, permissions: [] },
+      })
       expect(response.ok()).toBeTruthy()
       roles.push(await response.json())
     }
     await expectMounted(page, '/admin/users')
     await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(userName)
     const row = page.getByRole('row').filter({ hasText: `${userName}@example.local` })
-    await row.getByRole('button', { name: '分配角色' }).click()
-    const dialog = page.getByRole('dialog', { name: '分配角色' })
-    const [first, second] = roles.map((role) => dialog.getByRole('switch', { name: role.name }))
+    await expect(row.getByRole('button', { name: '分配角色' })).toHaveCount(0)
+    await row.getByRole('button', { name: '编辑用户' }).click()
+    const rolesSection = page.getByRole('dialog', { name: '编辑用户' }).getByRole('region', { name: '业务角色' })
+    const [first, second] = roles.map((role) => rolesSection.getByRole('switch', { name: role.name }))
     await first.click()
     await expect(first).toBeChecked()
     await second.click()
@@ -474,25 +505,90 @@ test('员工对话框可以拖动标题栏并在重新打开时居中', async ({
   const open = page.getByRole('button', { name: '新增员工' })
   const dialog = page.getByRole('dialog', { name: '新增员工' })
   await open.click()
-  const handle = dialog.getByRole('heading', { name: '新增员工' })
+  const handle = dialog.locator('header[data-drag-handle]')
   await expect(handle).toHaveCSS('cursor', 'grab')
-  await handle.hover()
+  await expect(handle.getByRole('button')).toHaveCSS('cursor', 'pointer')
   const title = await handle.boundingBox()
   const before = await dialog.boundingBox()
   if (!title || !before) throw new Error('新增员工对话框未显示')
 
-  await page.mouse.move(title.x + 20, title.y + title.height / 2)
+  await page.mouse.move(title.x + 10, title.y - 3)
+  await page.mouse.move(title.x + 10, title.y + 6)
   await page.mouse.down()
-  await page.mouse.move(title.x + 80, title.y + title.height / 2 + 20, { steps: 5 })
+  await page.mouse.move(title.x + 80, title.y + 26, { steps: 5 })
   await expect(dialog).toHaveCSS('filter', 'opacity(0.64)')
   await page.mouse.up()
   await expect(dialog).toHaveCSS('filter', 'none')
   await expect.poll(async () => (await dialog.boundingBox())!.x).toBeGreaterThan(before.x + 20)
 
-  await page.keyboard.press('Escape')
+  await handle.getByRole('button').click()
   await expect(dialog).toBeHidden()
   await open.click()
   await expect.poll(async () => (await dialog.boundingBox())!.x).toBeCloseTo(before.x, 0)
+  await handle.getByRole('button').click()
+  await expect(dialog).toBeHidden()
+})
+
+test('对话框可以部分拖出工作区但不会覆盖左侧导航', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/users')
+  await page.getByRole('button', { name: '新增员工' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增员工' })
+  const handle = dialog.locator('header[data-drag-handle]')
+  await expect(handle).toBeVisible()
+  const workspace = (await page.locator('[data-modal-drag-workspace]').boundingBox())!
+  const sidebar = (await page.locator('[data-modal-workspace-sidebar]').boundingBox())!
+  expect(workspace.x).toBeCloseTo(sidebar.x + sidebar.width, 0)
+  const from = (await handle.boundingBox())!
+  await page.mouse.move(from.x + from.width - 70, from.y + from.height / 2)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(1, from.y + from.height / 2, { steps: 12 })
+    await expect(dialog).toHaveCSS('filter', 'opacity(0.64)')
+  } finally {
+    await page.mouse.up()
+  }
+  const moved = (await handle.boundingBox())!
+  expect(moved.x).toBeLessThan(workspace.x)
+  expect(moved.x + moved.width - workspace.x).toBeGreaterThanOrEqual(71)
+  expect(
+    await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-modal-workspace-sidebar]'), {
+      x: sidebar.x + sidebar.width / 2,
+      y: moved.y + moved.height / 2,
+    })
+  ).toBe(true)
+})
+
+test('重置密码确认及结果对话框共用拖动和透明效果', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/users')
+  await page.route('**/api/admin/users/*/password', async (route) => {
+    await route.fulfill({ json: 'mock-reset-password' })
+  })
+  await page
+    .getByRole('button', { name: /重置密码/ })
+    .first()
+    .click()
+  const dialog = page.getByRole('dialog', { name: /重置密码/ })
+  const drag = async (target: typeof dialog) => {
+    const handle = target.locator('header[data-drag-handle]')
+    await expect(handle).toHaveCSS('cursor', 'grab')
+    const title = (await handle.boundingBox())!
+    await page.mouse.move(title.x + 12, title.y + title.height / 2)
+    await page.mouse.down()
+    try {
+      await page.mouse.move(title.x + 65, title.y + title.height / 2 + 15, { steps: 5 })
+      await expect(target).toHaveCSS('filter', 'opacity(0.64)')
+    } finally {
+      await page.mouse.up()
+    }
+    await expect(target).toHaveCSS('filter', 'none')
+  }
+  await drag(dialog)
+  await dialog.getByRole('button', { name: '确认', exact: true }).click()
+  const result = dialog.filter({ hasText: 'mock-reset-password' })
+  await expect(result).toBeVisible()
+  await drag(result)
 })
 
 test('管理员可以打开系统日志页面且无脚本错误', async ({ page }) => {

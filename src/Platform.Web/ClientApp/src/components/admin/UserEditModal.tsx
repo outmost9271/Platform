@@ -21,6 +21,7 @@ import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
+import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { useUser } from '@Hooks/useUser'
@@ -41,6 +42,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
   const { user, departments, onSaved, ...modalProps } = props
   const { user: self } = useUser()
   const [busy, setBusy] = useState(false)
+  const [rolesBusy, setRolesBusy] = useState(false)
   const [profile, setProfile] = useState<AdminUserInfoModel>(() => ({
     ...user,
     primaryDepartmentId: user.primaryDepartmentId ?? null,
@@ -54,7 +56,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
   })
 
   const save = async () => {
-    if (busy || !modalProps.opened || !user.id) return
+    if (busy || rolesBusy || !modalProps.opened || !user.id) return
     setBusy(true)
     try {
       const activationChanged = profile.active !== user.active
@@ -82,7 +84,14 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
   }
 
   return (
-    <DraggableModal {...modalProps} busy={busy} size="xl">
+    <DraggableModal
+      {...modalProps}
+      onClose={() => {
+        if (!rolesBusy) modalProps.onClose()
+      }}
+      busy={busy || rolesBusy}
+      size="xl"
+    >
       <Stack
         component="form"
         gap="md"
@@ -201,6 +210,15 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             </Text>
           </Group>
         </SimpleGrid>
+        {modalProps.opened && user.id && user.role === Role.User && profile.role === Role.User && (
+          <RoleAssignmentSection
+            key={user.id}
+            target="users"
+            id={user.id}
+            name={user.realName || user.userName || ''}
+            onBusyChange={setRolesBusy}
+          />
+        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={modalProps.onClose}>
             {t('common.modal.cancel')}

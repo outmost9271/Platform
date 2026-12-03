@@ -31,9 +31,8 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
 
         var leaderIds = departments.Where(d => d.LeaderId.HasValue)
             .Select(d => d.LeaderId!.Value).Distinct().ToArray();
-        var leaders = await context.Users.AsNoTracking()
-            .Where(u => leaderIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.RealName != string.Empty ? u.RealName : u.UserName ?? u.Email, token);
+        var leaders = await LeaderDetails(context.Users.AsNoTracking().Where(user => leaderIds.Contains(user.Id)))
+            .ToDictionaryAsync(leader => leader.Id, token);
 
         var memberCounts = await context.Users.AsNoTracking()
             .Where(u => u.PrimaryDepartmentId.HasValue)
@@ -41,9 +40,12 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
             .Select(g => new { DepartmentId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.DepartmentId, g => g.Count, token);
 
-        return Ok(departments.Select(d => DepartmentModel.FromDepartment(d,
-            memberCounts.GetValueOrDefault(d.Id),
-            d.LeaderId.HasValue ? leaders.GetValueOrDefault(d.LeaderId.Value) : null)).ToArray());
+        return Ok(departments.Select(department =>
+        {
+            var leader = department.LeaderId is Guid id ? leaders.GetValueOrDefault(id) : null;
+            return DepartmentModel.FromDepartment(department, memberCounts.GetValueOrDefault(department.Id),
+                leader?.Name, leader?.UserName);
+        }).ToArray());
     }
 
     /// <summary>
@@ -79,12 +81,8 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
         await context.Departments.AddAsync(department, token);
         await context.SaveChangesAsync(token);
 
-        var leaderName = model.LeaderId.HasValue
-            ? await context.Users.AsNoTracking().Where(u => u.Id == model.LeaderId)
-                .Select(u => u.RealName != string.Empty ? u.RealName : u.UserName ?? u.Email)
-                .SingleOrDefaultAsync(token)
-            : null;
-        return Ok(DepartmentModel.FromDepartment(department, 0, leaderName));
+        var leader = await GetLeaderAsync(department.LeaderId, token);
+        return Ok(DepartmentModel.FromDepartment(department, 0, leader?.Name, leader?.UserName));
     }
 
     /// <summary>
@@ -128,14 +126,9 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
         department.UpdatedAtUtc = DateTimeOffset.UtcNow;
         await context.SaveChangesAsync(token);
 
-        var leaderName = model.LeaderId.HasValue
-            ? await context.Users.AsNoTracking().Where(u => u.Id == model.LeaderId)
-                .Select(u => u.RealName != string.Empty ? u.RealName : u.UserName ?? u.Email)
-                .SingleOrDefaultAsync(token)
-            : null;
-
+        var leader = await GetLeaderAsync(department.LeaderId, token);
         var memberCount = await context.Users.CountAsync(u => u.PrimaryDepartmentId == id, token);
-        return Ok(DepartmentModel.FromDepartment(department, memberCount, leaderName));
+        return Ok(DepartmentModel.FromDepartment(department, memberCount, leader?.Name, leader?.UserName));
     }
 
     /// <summary>
@@ -165,6 +158,16 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
         await context.SaveChangesAsync(token);
         return Ok();
     }
+
+    private sealed record LeaderDetail(Guid Id, string? Name, string? UserName);
+
+    private static IQueryable<LeaderDetail> LeaderDetails(IQueryable<UserInfo> users) => users
+        .Select(user => new LeaderDetail(user.Id,
+            user.RealName != string.Empty ? user.RealName : user.UserName ?? user.Email, user.UserName));
+
+    private Task<LeaderDetail?> GetLeaderAsync(Guid? id, CancellationToken token) => id is Guid leaderId
+        ? LeaderDetails(context.Users.AsNoTracking().Where(user => user.Id == leaderId)).SingleOrDefaultAsync(token)
+        : Task.FromResult<LeaderDetail?>(null);
 
     private async Task<bool> HasDuplicateName(string name, Guid? parentId, Guid? excludedId,
         CancellationToken token)
