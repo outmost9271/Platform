@@ -72,6 +72,29 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
     }
 
     [Fact]
+    public async Task DisabledEmployee_LosesSessionAndCannotRegisterOrSignInUntilReactivated()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var admin = (await CreateAdminClientAsync()).Client;
+        var user = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(), TestPassword,
+            token: token);
+        using var employee = factory.CreateClient();
+        var login = new { userName = user.UserName, password = TestPassword };
+        (await employee.PostAsJsonAsync("/api/Account/LogIn", login, token)).EnsureSuccessStatusCode();
+        (await employee.GetAsync("/api/Account/Profile", token)).EnsureSuccessStatusCode();
+
+        var url = $"/api/admin/users/{user.Id}";
+        (await admin.PutAsJsonAsync(url, new { active = false }, token)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await employee.GetAsync("/api/Account/Profile", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await employee.PostAsJsonAsync("/api/Account/Register",
+            new { userName = user.UserName, email = user.Email, password = TestPassword }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await employee.PostAsJsonAsync("/api/Account/LogIn", login, token)).StatusCode);
+
+        (await admin.PutAsJsonAsync(url, new { active = true }, token)).EnsureSuccessStatusCode();
+        (await employee.PostAsJsonAsync("/api/Account/LogIn", login, token)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task DepartmentLifecycle_EnforcesHierarchyAndDeleteConstraints()
     {
         using var client = (await CreateAdminClientAsync()).Client;
@@ -174,14 +197,15 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
 
         var deactivate = await client.PutAsJsonAsync($"/api/admin/users/{employee.Id}", new
         {
-            emailConfirmed = false
+            active = false
         }, TestContext.Current.CancellationToken);
         deactivate.EnsureSuccessStatusCode();
 
         var afterPartialUpdate = await GetUsersAsync(client, $"&departmentId={root.Id}&active=false");
         var deactivated = Assert.Single(afterPartialUpdate.Data);
         Assert.Equal(child.Id, deactivated.PrimaryDepartmentId);
-        Assert.False(deactivated.EmailConfirmed);
+        Assert.False(deactivated.Active);
+        Assert.True(deactivated.EmailConfirmed);
 
         var clearDepartment = await client.PutAsJsonAsync($"/api/admin/users/{employee.Id}", new
         {
@@ -265,7 +289,7 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
 
             var deactivate = await client.PutAsJsonAsync($"/api/admin/users/{admin.Id}", new
             {
-                emailConfirmed = false
+                active = false
             }, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.BadRequest, deactivate.StatusCode);
         }

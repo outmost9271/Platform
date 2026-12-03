@@ -73,9 +73,11 @@ public class UserInfoModel
     public Role? Role { get; set; }
 
     /// <summary>
-    /// Is email confirmed (can log in)
+    /// Whether the email is confirmed
     /// </summary>
     public bool? EmailConfirmed { get; set; }
+
+    public bool Active { get; set; }
 
     internal static UserInfoModel FromUserInfo(UserInfo user) =>
         new()
@@ -93,6 +95,7 @@ public class UserInfoModel
             PrimaryDepartmentId = user.PrimaryDepartmentId,
             LastVisitedUtc = user.LastVisitedUtc,
             RegisterTimeUtc = user.RegisterTimeUtc,
+            Active = user.EmailConfirmed && !user.IsDisabled,
             EmailConfirmed = user.EmailConfirmed
         };
 }

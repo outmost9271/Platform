@@ -235,7 +235,7 @@ public class AdminController(
         }
 
         if (active.HasValue)
-            query = query.Where(u => u.EmailConfirmed == active.Value);
+            query = query.Where(u => (u.EmailConfirmed && !u.IsDisabled) == active.Value);
 
         var total = await query.CountAsync(token);
         var users = await query.OrderBy(u => u.Id).Skip(skip).Take(count).ToArrayAsync(token);
@@ -352,7 +352,7 @@ public class AdminController(
         if (currentUser!.Id == user.Id && model.Role.HasValue && model.Role.Value != user.Role)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Admin_SelfRoleChangeNotAllowed)]));
 
-        if (currentUser.Id == user.Id && model.EmailConfirmed is false)
+        if (currentUser.Id == user.Id && model.Active is false)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Admin_SelfDeactivationNotAllowed)]));
 
         if (model.PrimaryDepartmentIdSet && model.PrimaryDepartmentId.HasValue &&

@@ -97,6 +97,7 @@ public sealed class PasskeyTests : IDisposable
     }
 
     [Theory]
+    [InlineData("disabled")]
     [InlineData("banned")]
     [InlineData("unconfirmed")]
     [InlineData("locked")]
@@ -104,6 +105,7 @@ public sealed class PasskeyTests : IDisposable
     public async Task Login_DoesNotIssueCookie_WhenAccountOrPersistenceRejectsIt(string reason)
     {
         await Register();
+        if (reason == "disabled") _user.IsDisabled = true;
         if (reason == "banned") _user.Role = Role.Banned;
         if (reason == "unconfirmed") _user.EmailConfirmed = false;
         if (reason == "locked") _users.Locked = true;

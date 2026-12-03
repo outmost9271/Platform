@@ -11,6 +11,9 @@ internal static class IdentityExtension
         {
             builder.Services.AddDataProtection().PersistKeysToDbContext<AppDbContext>();
 
+            // Deactivation rotates the stamp. Validate it on the next authenticated request.
+            builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
+
             builder.Services.AddAuthentication(o =>
                 {
                     o.DefaultScheme = IdentityConstants.ApplicationScheme;

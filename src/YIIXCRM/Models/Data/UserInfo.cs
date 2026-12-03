@@ -63,6 +63,8 @@ public partial class UserInfo : IdentityUser<Guid>
     [MaxLength(Limits.MaxPositionLength)]
     public string Position { get; set; } = string.Empty;
 
+    public bool IsDisabled { get; set; }
+
     /// <summary>
     /// Primary department ID. Null means the employee is unassigned.
     /// </summary>
@@ -96,7 +98,12 @@ public partial class UserInfo : IdentityUser<Guid>
         Position = model.Position ?? Position;
         RealName = model.RealName ?? RealName;
         PhoneNumber = model.Phone ?? PhoneNumber;
-        EmailConfirmed = model.EmailConfirmed ?? EmailConfirmed;
+        if (model.Active is { } active)
+        {
+            IsDisabled = !active;
+            if (active) EmailConfirmed = true; // Admin approval also activates pending registrations.
+            else SecurityStamp = Guid.NewGuid().ToString(); // Revoke sessions even after reactivation.
+        }
 
         if (model.PrimaryDepartmentIdSet)
             PrimaryDepartmentId = model.PrimaryDepartmentId;

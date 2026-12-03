@@ -71,9 +71,9 @@ public class AdminUserInfoModel
     public bool PrimaryDepartmentIdSet { get; private set; }
 
     /// <summary>
-    /// Is email confirmed (can log in)
+    /// Approve or deactivate the account
     /// </summary>
-    public bool? EmailConfirmed { get; set; }
+    public bool? Active { get; set; }
 
     /// <summary>
     /// User role

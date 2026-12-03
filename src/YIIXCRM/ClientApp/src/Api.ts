@@ -334,8 +334,9 @@ export interface UserInfoModel {
   primaryDepartmentId?: string | null;
   /** User role */
   role?: Role | null;
-  /** Is email confirmed (can log in) */
+  /** Whether the email is confirmed */
   emailConfirmed?: boolean | null;
+  active?: boolean;
 }
 
 /** Batch user creation (Admin) */
@@ -420,8 +421,8 @@ export interface AdminUserInfoModel {
    * @format guid
    */
   primaryDepartmentId?: string | null;
-  /** Is email confirmed (can log in) */
-  emailConfirmed?: boolean | null;
+  /** Approve or deactivate the account */
+  active?: boolean | null;
   /** User role */
   role?: Role | null;
 }

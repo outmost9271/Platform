@@ -76,7 +76,7 @@ public class AccountController(
             if (current is null)
                 return HandleIdentityError(result.Errors);
 
-            if (await userManager.IsEmailConfirmedAsync(current))
+            if (current.IsDisabled || accountPolicy.Value.ActiveOnRegister || await userManager.IsEmailConfirmedAsync(current))
                 return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_UserExisting)]));
 
             user = current;
@@ -241,7 +241,7 @@ public class AccountController(
     {
         var user = await userManager.FindByEmailAsync(Codec.Base64.Decode(model.Email));
 
-        if (user is null || user.EmailConfirmed)
+        if (user is null || user.IsDisabled || user.EmailConfirmed)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_InvalidEmail)]));
 
         var result = await userManager.ConfirmEmailAsync(user, Codec.Base64.Decode(model.Token));
@@ -298,7 +298,7 @@ public class AccountController(
                 localizer[nameof(Resources.Program.Account_IncorrectUserNameOrPassword)],
                 StatusCodes.Status401Unauthorized));
 
-        if (user.Role == Role.Banned)
+        if (user.IsDisabled || user.Role == Role.Banned)
             return Unauthorized(new RequestResponse(localizer[nameof(Resources.Program.Account_UserDisabled)],
                 StatusCodes.Status401Unauthorized));
 

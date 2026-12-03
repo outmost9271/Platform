@@ -368,16 +368,16 @@ const Users: FC = () => {
                       <Table.Td>
                         <Switch
                           disabled={busy || user.id === currentUser?.userId}
-                          checked={user.emailConfirmed ?? false}
+                          checked={user.active ?? false}
                           onChange={async () => {
                             if (!user.id) return
                             setBusy(true)
                             try {
-                              await api.admin.adminUpdateUserInfo(user.id, { emailConfirmed: !user.emailConfirmed })
+                              await api.admin.adminUpdateUserInfo(user.id, { active: !user.active })
                               if (status === 'all') {
                                 updateUsers(
                                   (users ?? []).map((item) =>
-                                    item.id === user.id ? { ...item, emailConfirmed: !item.emailConfirmed } : item
+                                    item.id === user.id ? { ...item, active: !item.active } : item
                                   )
                                 )
                               } else {
