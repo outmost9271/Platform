@@ -86,6 +86,54 @@ test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
   await expect.poll(readHistory).toBeNull()
 })
 
+test('用户管理在慢请求和重复切换时不覆盖页面或移除已加载列表', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/roles')
+  const sidebar = await page.locator('[data-modal-workspace-sidebar]').elementHandle()
+  let release!: () => void
+  let held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/api\/admin\/(?:departments\/tree|users)(?:\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.evaluate(() => {
+    document.body.dataset.observedPageOverlays = '0'
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof Element)) continue
+          if (node.matches('.mantine-LoadingOverlay-root') || node.querySelector('.mantine-LoadingOverlay-root')) {
+            document.body.dataset.observedPageOverlays = '1'
+          }
+        }
+      }
+    }).observe(document.querySelector('main')!, { childList: true, subtree: true })
+  })
+  const user = page.getByRole('cell', { name: /xiaoshae/ })
+  try {
+    await page.getByRole('tab', { name: '用户管理' }).click()
+    await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '权限目录' })).toBeEnabled()
+    await expect(page.locator('table [aria-busy="true"], table .mantine-Loader-root')).toBeVisible()
+    release()
+    await expect(user).toBeVisible()
+    held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    for (const tab of ['权限目录', '角色管理', '权限目录']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await page.getByRole('tab', { name: '用户管理' }).click()
+      await expect(user).toBeVisible()
+      expect(await sidebar!.evaluate((node) => node.isConnected)).toBe(true)
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-observed-page-overlays', '0')
+  } finally {
+    release()
+  }
+})
+
 test('用户范围标题只在用户组有负责人时显示姓名', async ({ page }) => {
   await loginAdmin(page)
   const request = page.context().request

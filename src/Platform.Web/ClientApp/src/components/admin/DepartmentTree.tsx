@@ -5,6 +5,7 @@ import {
   getTreeExpandedState,
   Group,
   ScrollArea,
+  Skeleton,
   Stack,
   Text,
   TextInput,
@@ -39,6 +40,7 @@ export const UNASSIGNED_DEPARTMENT = 'unassigned'
 
 interface DepartmentTreeProps<T extends OrganizationDepartment> {
   departments: T[]
+  isLoading?: boolean
   variant?: 'departments' | 'roleGroups'
   selectedId: string
   onSelect: (id: string) => void
@@ -52,6 +54,7 @@ const toTreeData = (nodes: DepartmentTreeNode<OrganizationDepartment>[]): TreeNo
 
 export const DepartmentTree = <T extends OrganizationDepartment>({
   departments,
+  isLoading = false,
   variant = 'departments',
   selectedId,
   onSelect,
@@ -244,6 +247,8 @@ export const DepartmentTree = <T extends OrganizationDepartment>({
                 )
               }}
             />
+          ) : isLoading ? (
+            <Skeleton animate={false} h={32} aria-busy="true" />
           ) : (
             <Text className={classes.empty} size="sm" c="dimmed" ta="center">
               {t(

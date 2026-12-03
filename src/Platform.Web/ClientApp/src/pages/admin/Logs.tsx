@@ -5,12 +5,13 @@ import {
   Paper,
   ScrollArea,
   SegmentedControl,
+  Skeleton,
   Table,
   Text,
   useMantineTheme,
 } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
-import { mdiArrowLeftBold, mdiArrowRightBold, mdiCheck, mdiClose } from '@mdi/js'
+import { mdiArrowLeftBold, mdiArrowRightBold, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import * as signalR from '@microsoft/signalr'
 import cx from 'clsx'
@@ -41,40 +42,32 @@ const Logs: FC = () => {
   // realtime logs buffered on top of the fetched page, kept in state so it is
   // not read from a mutable ref during render
   const [newLogs, setNewLogs] = useState<LogMessageModel[]>([])
-  const [logs, setLogs] = useState<LogMessageModel[]>()
 
   const { t } = useTranslation()
   const { locale } = useLanguage()
   const viewport = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    viewport.current?.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [activePage, level, viewport])
-
-  useEffect(() => {
-    const fetchLogs = async () => {
-      // the freshly fetched first page already contains the buffered logs
-      if (activePage === 1) setNewLogs((prev) => (prev.length ? [] : prev))
-
-      try {
-        const res = await api.admin.adminLogs({
-          level,
-          count: ITEM_COUNT_PER_PAGE,
-          skip: (activePage - 1) * ITEM_COUNT_PER_PAGE,
-        })
-        setLogs(res.data)
-      } catch (err) {
+  const { data: logs, isLoading } = api.admin.useAdminLogs(
+    { level, count: ITEM_COUNT_PER_PAGE, skip: (activePage - 1) * ITEM_COUNT_PER_PAGE },
+    {
+      refreshInterval: 0,
+      keepPreviousData: false,
+      shouldRetryOnError: false,
+      onError: async (err) =>
         showNotification({
           color: 'red',
           title: t('admin.notification.logs.fetch_failed'),
           message: await handleAxiosError(err),
           icon: <Icon path={mdiClose} size={1} />,
-        })
-      }
+        }),
     }
+  )
 
-    fetchLogs()
-  }, [activePage, level])
+  const changePage = (page: number) => {
+    if (page === 1) setNewLogs([])
+    setPage(page)
+    viewport.current?.scrollTo({ top: 0, behavior: 'instant' })
+  }
 
   useEffect(() => {
     const connection = new signalR.HubConnectionBuilder()
@@ -87,24 +80,10 @@ const Logs: FC = () => {
     connection.serverTimeoutInMilliseconds = 60 * 1000 * 60 * 24
 
     connection.on('ReceivedLog', (message: LogMessageModel) => {
-      console.log(message)
-      setNewLogs((prev) => [message, ...prev])
+      setNewLogs((prev) => [message, ...prev].slice(0, ITEM_COUNT_PER_PAGE))
     })
 
-    const startConnection = async () => {
-      try {
-        await connection.start()
-        showNotification({
-          color: 'teal',
-          message: t('admin.notification.logs.connected'),
-          icon: <Icon path={mdiCheck} size={1} />,
-        })
-      } catch (err) {
-        console.error(err)
-      }
-    }
-
-    startConnection()
+    void connection.start().catch(console.error)
 
     return () => {
       connection.stop().catch((err) => {
@@ -113,13 +92,15 @@ const Logs: FC = () => {
     }
   }, [])
 
-  const rows = [...(activePage === 1 ? newLogs : []), ...(logs ?? [])]
+  const fetched = new Set(logs?.map((item) => JSON.stringify(item)))
+  const liveRows = activePage === 1 ? newLogs.filter((item) => !fetched.has(JSON.stringify(item))) : []
+  const rows = [...liveRows, ...(logs ?? [])]
     .filter((item) => level === 'All' || item.level === level)
     .map((item, i) => (
       <Table.Tr
         key={`${item.time}@${i}`}
         className={cx({
-          [tableClasses.fade]: i === 0 && activePage === 1 && newLogs.length > 0 && newLogs[0].level === level,
+          [tableClasses.fade]: i === 0 && liveRows.length > 0 && item === liveRows[0],
         })}
       >
         <Table.Td className={tableClasses.time}>
@@ -154,7 +135,6 @@ const Logs: FC = () => {
 
   return (
     <AdminPage
-      isLoading={!logs}
       head={
         <>
           <SegmentedControl
@@ -164,7 +144,7 @@ const Logs: FC = () => {
             onChange={(value) => {
               setLevel(value as LogLevel)
               // reset to the first page whenever the filter changes
-              setPage(1)
+              changePage(1)
             }}
             data={Object.entries(LogLevel).map((role) => ({
               value: role[1],
@@ -172,7 +152,7 @@ const Logs: FC = () => {
             }))}
           />
           <Group justify="right">
-            <ActionIcon size="lg" disabled={activePage <= 1} onClick={() => setPage(activePage - 1)}>
+            <ActionIcon size="lg" disabled={activePage <= 1} onClick={() => changePage(activePage - 1)}>
               <Icon path={mdiArrowLeftBold} size={1} />
             </ActionIcon>
             <Text fw="bold" size="sm">
@@ -180,8 +160,8 @@ const Logs: FC = () => {
             </Text>
             <ActionIcon
               size="lg"
-              disabled={logs && logs.length < ITEM_COUNT_PER_PAGE}
-              onClick={() => setPage(activePage + 1)}
+              disabled={!logs || logs.length < ITEM_COUNT_PER_PAGE}
+              onClick={() => changePage(activePage + 1)}
             >
               <Icon path={mdiArrowRightBold} size={1} />
             </ActionIcon>
@@ -201,7 +181,16 @@ const Logs: FC = () => {
                 <Table.Th w="6rem">{t('admin.label.logs.status')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
-            <Table.Tbody>{rows}</Table.Tbody>
+            <Table.Tbody>
+              {rows}
+              {isLoading && !logs && rows.length === 0 && (
+                <Table.Tr>
+                  <Table.Td colSpan={5}>
+                    <Skeleton animate={false} h={72} aria-busy="true" />
+                  </Table.Td>
+                </Table.Tr>
+              )}
+            </Table.Tbody>
           </Table>
         </ScrollArea>
       </Paper>
