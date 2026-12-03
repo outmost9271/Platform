@@ -117,6 +117,9 @@
       "profile": "Profile"
     },
     "admin": "Admin",
+    "admin_organization": "Users and Organization",
+    "admin_system": "System Management",
+    "switch_language": "Switch Page Language",
     "home": "Home",
     "post": "Posts",
     "theme": {
