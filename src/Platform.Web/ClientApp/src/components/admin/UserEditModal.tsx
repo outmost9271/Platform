@@ -29,8 +29,6 @@ import api, { AdminUserInfoModel, DepartmentModel, Role, UserInfoModel } from '@
 export const RoleColorMap = new Map<Role, string>([
   [Role.Admin, 'blue'],
   [Role.User, 'green'],
-  [Role.Monitor, 'yellow'],
-  [Role.Banned, 'red'],
 ])
 
 interface UserEditModalProps extends ModalProps {

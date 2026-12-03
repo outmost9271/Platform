@@ -24,7 +24,8 @@ import { WithRole } from '@Components/WithRole'
 import { showErrorMsg } from '@Utils/Shared'
 import { useIsMobile } from '@Utils/ThemeOverride'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
-import api, { PostEditModel, Role } from '@Api'
+import { Permission, usePermission } from '@Hooks/useUser'
+import api, { PostEditModel } from '@Api'
 
 const PostEdit: FC = () => {
   const { postId } = useParams()
@@ -32,6 +33,10 @@ const PostEdit: FC = () => {
   const navigate = useNavigate()
 
   const { t } = useTranslation()
+  const { allows } = usePermission()
+  const isNew = postId === 'new'
+  const canWrite = allows(isNew ? Permission.CreatePost : Permission.UpdatePost)
+  const canDelete = !isNew && allows(Permission.DeletePost)
 
   useEffect(() => {
     if (postId?.length !== 8 && postId !== 'new') {
@@ -67,6 +72,7 @@ const PostEdit: FC = () => {
   const { colorScheme } = useMantineColorScheme()
 
   const onUpdate = async () => {
+    if (!canWrite) return
     if (postId === 'new') {
       setDisabled(true)
 
@@ -79,7 +85,7 @@ const PostEdit: FC = () => {
           message: t('post.notification.created'),
           icon: <Icon path={mdiCheck} size={24} />,
         })
-        navigate(`/posts/${res.data}/edit`)
+        navigate(allows(Permission.UpdatePost) ? `/posts/${res.data}/edit` : `/posts/${res.data}`)
       } catch (e) {
         showErrorMsg(e, t)
       } finally {
@@ -111,7 +117,7 @@ const PostEdit: FC = () => {
   }
 
   const onDelete = async () => {
-    if (!postId) return
+    if (!postId || !canDelete) return
     setDisabled(true)
 
     try {
@@ -168,7 +174,7 @@ const PostEdit: FC = () => {
 
   return (
     <WithNavBar minWidth={0} withHeader stickyHeader>
-      <WithRole requiredRole={Role.Admin}>
+      <WithRole requiredPermission={isNew ? Permission.CreatePost : [Permission.UpdatePost, Permission.DeletePost]}>
         <Stack mt={isMobile ? 25 : 30}>
           <Group justify={isMobile ? 'right' : 'space-between'}>
             {!isMobile && (
@@ -179,28 +185,30 @@ const PostEdit: FC = () => {
             <Group justify="right">
               {postId?.length === 8 && (
                 <>
-                  <Button
-                    disabled={disabled}
-                    color="red"
-                    leftSection={<Icon path={mdiDeleteOutline} size={1} />}
-                    variant="outline"
-                    onClick={() =>
-                      modals.openConfirmModal({
-                        title: t('post.button.delete'),
-                        children: (
-                          <Text size="sm">
-                            {t('post.content.delete', {
-                              title: curPost?.title,
-                            })}
-                          </Text>
-                        ),
-                        onConfirm: onDelete,
-                        confirmProps: { color: 'red' },
-                      })
-                    }
-                  >
-                    {t('post.button.delete')}
-                  </Button>
+                  {canDelete && (
+                    <Button
+                      disabled={disabled}
+                      color="red"
+                      leftSection={<Icon path={mdiDeleteOutline} size={1} />}
+                      variant="outline"
+                      onClick={() =>
+                        modals.openConfirmModal({
+                          title: t('post.button.delete'),
+                          children: (
+                            <Text size="sm">
+                              {t('post.content.delete', {
+                                title: curPost?.title,
+                              })}
+                            </Text>
+                          ),
+                          onConfirm: onDelete,
+                          confirmProps: { color: 'red' },
+                        })
+                      }
+                    >
+                      {t('post.button.delete')}
+                    </Button>
+                  )}
                   <Button
                     disabled={disabled}
                     leftSection={<Icon path={mdiFileCheckOutline} size={1} />}
@@ -223,46 +231,52 @@ const PostEdit: FC = () => {
                   </Button>
                 </>
               )}
-              <Button
-                disabled={disabled}
-                leftSection={<Icon path={mdiContentSaveOutline} size={1} />}
-                onClick={onUpdate}
-              >
-                {postId === 'new' ? t('post.button.new') : t('post.button.save')}
-              </Button>
+              {canWrite && (
+                <Button
+                  disabled={disabled}
+                  leftSection={<Icon path={mdiContentSaveOutline} size={1} />}
+                  onClick={onUpdate}
+                >
+                  {postId === 'new' ? t('post.button.new') : t('post.button.save')}
+                </Button>
+              )}
             </Group>
           </Group>
-          {isMobile ? titlePart : <SimpleGrid cols={2}>{titlePart}</SimpleGrid>}
-          <Textarea
-            label={
-              <Group gap="sm">
-                <Text size="sm">{t('post.label.summary')}</Text>
-                <Text size="xs" c="dimmed">
-                  {t('admin.content.markdown_support')}
-                </Text>
-              </Group>
-            }
-            autosize
-            value={post.summary ?? ''}
-            onChange={(e) => setPost({ ...post, summary: e.currentTarget.value })}
-            minRows={5}
-            maxRows={5}
-          />
-          <Textarea
-            label={
-              <Group gap="sm">
-                <Text size="sm">{t('post.label.content')}</Text>
-                <Text size="xs" c="dimmed">
-                  {t('admin.content.markdown_support')}
-                </Text>
-              </Group>
-            }
-            autosize
-            value={post.content ?? ''}
-            onChange={(e) => setPost({ ...post, content: e.currentTarget.value })}
-            minRows={isMobile ? 14 : 16}
-            maxRows={isMobile ? 14 : 16}
-          />
+          {canWrite && (
+            <>
+              {isMobile ? titlePart : <SimpleGrid cols={2}>{titlePart}</SimpleGrid>}
+              <Textarea
+                label={
+                  <Group gap="sm">
+                    <Text size="sm">{t('post.label.summary')}</Text>
+                    <Text size="xs" c="dimmed">
+                      {t('admin.content.markdown_support')}
+                    </Text>
+                  </Group>
+                }
+                autosize
+                value={post.summary ?? ''}
+                onChange={(e) => setPost({ ...post, summary: e.currentTarget.value })}
+                minRows={5}
+                maxRows={5}
+              />
+              <Textarea
+                label={
+                  <Group gap="sm">
+                    <Text size="sm">{t('post.label.content')}</Text>
+                    <Text size="xs" c="dimmed">
+                      {t('admin.content.markdown_support')}
+                    </Text>
+                  </Group>
+                }
+                autosize
+                value={post.content ?? ''}
+                onChange={(e) => setPost({ ...post, content: e.currentTarget.value })}
+                minRows={isMobile ? 14 : 16}
+                maxRows={isMobile ? 14 : 16}
+              />
+            </>
+          )}
         </Stack>
       </WithRole>
     </WithNavBar>

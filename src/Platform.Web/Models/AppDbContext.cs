@@ -80,6 +80,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<UserInfo>(entity =>
         {
+            entity.ToTable(table => table.HasCheckConstraint("CK_AspNetUsers_AccountRole",
+                $"\"Role\" IN ({(int)Role.User}, {(int)Role.Admin})"));
+
             entity.Property(e => e.Role)
                 .HasConversion<int>();
 

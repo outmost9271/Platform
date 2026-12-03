@@ -115,7 +115,7 @@
     "users": {
       "active": "Activate",
       "last_visit": "Last Visit",
-      "role": "User Roles",
+      "role": "Account Type",
       "employee": "Employee",
       "primary_department": "Primary Department",
       "position": "Position"

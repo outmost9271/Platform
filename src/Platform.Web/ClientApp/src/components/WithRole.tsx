@@ -1,44 +1,38 @@
 import { Center, Loader } from '@mantine/core'
 import React, { FC, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { useUserRole } from '@Hooks/useUser'
+import { PermissionCode, usePermission } from '@Hooks/useUser'
 import { Role } from '@Api'
 
-interface WithRoleProps {
-  requiredRole: Role
-  children?: React.ReactNode
-}
+type WithRoleProps = { children?: React.ReactNode } & (
+  | { requiredRole: Role; requiredPermission?: never }
+  | { requiredRole?: never; requiredPermission: PermissionCode | readonly PermissionCode[] }
+)
 
-export const RoleMap = new Map<Role, number>([
-  [Role.Admin, 3],
-  [Role.Monitor, 1],
-  [Role.User, 0],
-  [Role.Banned, -1],
-])
+const RequireRole = (requiredRole: Role | undefined, role?: Role | null) =>
+  role === Role.Admin || (requiredRole === Role.User && role === Role.User)
 
-export const RequireRole = (requiredRole: Role, role?: Role | null) =>
-  RoleMap.get(role ?? Role.User)! >= RoleMap.get(requiredRole)!
-
-export const WithRole: FC<WithRoleProps> = ({ requiredRole, children }) => {
-  const { role, error } = useUserRole()
+export const WithRole: FC<WithRoleProps> = ({ requiredRole, requiredPermission, children }) => {
+  const { role, error, allows } = usePermission()
   const navigate = useNavigate()
   const location = useLocation()
 
-  const required = RoleMap.get(requiredRole)!
+  const allowed =
+    requiredPermission === undefined
+      ? RequireRole(requiredRole, role)
+      : typeof requiredPermission === 'string'
+        ? allows(requiredPermission)
+        : requiredPermission.some(allows)
 
   useEffect(() => {
-    if (error && error.status === 401) {
+    if (error?.status === 401) {
       navigate(`/account/login?from=${location.pathname}`, { replace: true })
+    } else if (role && !allowed) {
+      navigate('/404', { replace: true })
     }
+  }, [role, error, allowed, location.pathname, navigate])
 
-    if (!role) return
-
-    const current = RoleMap.get(role)!
-
-    if (current < required) navigate('/404')
-  }, [role, error, required, navigate])
-
-  if (role && RoleMap.get(role)! < required /* show loader before redirect */) {
+  if (!allowed) {
     return (
       <Center h="calc(100vh - 32px)">
         <Loader />

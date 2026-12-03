@@ -98,7 +98,6 @@ public sealed class PasskeyTests : IDisposable
 
     [Theory]
     [InlineData("disabled")]
-    [InlineData("banned")]
     [InlineData("unconfirmed")]
     [InlineData("locked")]
     [InlineData("save-failed")]
@@ -106,7 +105,6 @@ public sealed class PasskeyTests : IDisposable
     {
         await Register();
         if (reason == "disabled") _user.IsDisabled = true;
-        if (reason == "banned") _user.Role = Role.Banned;
         if (reason == "unconfirmed") _user.EmailConfirmed = false;
         if (reason == "locked") _users.Locked = true;
         if (reason == "save-failed") _users.FailSave = true;

@@ -3,28 +3,18 @@ using System.Text.Json.Serialization;
 namespace Platform.Web.Utils;
 
 /// <summary>
-/// User role enumeration
+/// Built-in account types, independent of assignable business roles.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Role>))]
 public enum Role : byte
 {
     /// <summary>
-    /// Banned user role
-    /// </summary>
-    Banned = 0,
-
-    /// <summary>
-    /// Regular user role
+    /// Standard account; business access requires an explicit grant.
     /// </summary>
     User = 1,
 
     /// <summary>
-    /// Monitor role, can query submission logs
-    /// </summary>
-    Monitor = 2,
-
-    /// <summary>
-    /// Admin role, can view system logs
+    /// Global system administrator.
     /// </summary>
     Admin = 3
 }

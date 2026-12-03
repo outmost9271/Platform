@@ -29,11 +29,9 @@ export enum TaskStatus {
   Pending = "Pending",
 }
 
-/** User role enumeration */
+/** Built-in account types. */
 export enum Role {
-  Banned = "Banned",
   User = "User",
-  Monitor = "Monitor",
   Admin = "Admin",
 }
 
@@ -220,8 +218,10 @@ export interface ProfileUserInfoModel {
    * @format guid
    */
   userId?: string;
-  /** User role */
+  /** Built-in account type. */
   role?: Role;
+  /** Business permissions granted to the signed-in standard account. */
+  permissions?: string[];
   /** Username */
   userName?: string | null;
   /** Email */

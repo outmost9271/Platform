@@ -17,10 +17,9 @@ import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
-import { RequireRole } from '@Components/WithRole'
 import { useLanguage } from '@Utils/I18n'
-import { useUserRole } from '@Hooks/useUser'
-import { PostInfoModel, Role } from '@Api'
+import { Permission, usePermission } from '@Hooks/useUser'
+import { PostInfoModel } from '@Api'
 
 export interface PostCardProps {
   post: PostInfoModel
@@ -29,7 +28,7 @@ export interface PostCardProps {
 
 export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const theme = useMantineTheme()
-  const { role } = useUserRole()
+  const { allows } = usePermission()
   const { t } = useTranslation()
   const { colorScheme } = useMantineColorScheme()
   const [disabled, setDisabled] = useState(false)
@@ -45,7 +44,7 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
           color={theme.colors[theme.primaryColor][colorScheme === 'dark' ? 7 : 5]}
         />
         <Stack gap="xs" w="calc(100% - 3rem)">
-          {RequireRole(Role.Admin, role) ? (
+          {allows(Permission.UpdatePost) ? (
             <Group justify="space-between" wrap="nowrap">
               <Title order={3}>
                 {post.isPinned && (

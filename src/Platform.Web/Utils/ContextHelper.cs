@@ -56,11 +56,12 @@ public static class ContextHelper
     {
         var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-        if (userId is null || !Guid.TryParse(userId, out var id))
+        if (context.User.Identity?.IsAuthenticated is not true || !Guid.TryParse(userId, out var id))
             return false;
 
         var dbContext = context.RequestServices.GetRequiredService<AppDbContext>();
-        return await dbContext.Users.AnyAsync(i => i.Id == id && i.Role >= privilege);
+        return await dbContext.Users.AnyAsync(user => user.Id == id && !user.IsDisabled &&
+            (user.Role == Role.Admin || user.Role == Role.User && privilege == Role.User), context.RequestAborted);
     }
 
     /// <summary>
@@ -85,13 +86,6 @@ public static class ContextHelper
     /// <param name="context">The request context.</param>
     /// <returns></returns>
     public static Task<bool> HasAdmin(HttpContext context) => HasPrivilege(context, Role.Admin);
-
-    /// <summary>
-    /// Checks if the current request has <see cref="Role.Monitor" /> privileges.
-    /// </summary>
-    /// <param name="context">The request context.</param>
-    /// <returns></returns>
-    public static Task<bool> HasMonitor(HttpContext context) => HasPrivilege(context, Role.Monitor);
 
     /// <summary>
     /// Checks if the current request has <see cref="Role.User" /> privileges.

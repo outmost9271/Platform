@@ -87,7 +87,8 @@ public class AdminUserInfoModel
     public bool? Active { get; set; }
 
     /// <summary>
-    /// User role
+    /// Built-in account type.
     /// </summary>
+    [EnumDataType(typeof(Role))]
     public Role? Role { get; set; }
 }

@@ -11,9 +11,14 @@ public class ProfileUserInfoModel
     public Guid UserId { get; set; }
 
     /// <summary>
-    /// User role
+    /// Built-in account type.
     /// </summary>
     public Role Role { get; set; }
+
+    /// <summary>
+    /// The business permissions granted to the signed-in standard account.
+    /// </summary>
+    public string[] Permissions { get; set; } = [];
 
     /// <summary>
     /// Username
