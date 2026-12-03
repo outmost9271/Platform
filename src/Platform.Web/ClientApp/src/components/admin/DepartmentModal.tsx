@@ -4,6 +4,7 @@ import { showNotification } from '@mantine/notifications'
 import { FC, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
@@ -94,9 +95,7 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
     return blocked
   }, [department, departments])
 
-  const parentOptions = departments
-    .filter((item) => !blockedParentIds.has(item.id))
-    .map((item) => ({ value: item.id, label: item.name }))
+  const parentOptions = departments.filter((item) => !blockedParentIds.has(item.id))
 
   const resolvedLeaderOptions = useMemo(() => {
     const query = leaderSearch.trim()
@@ -146,12 +145,9 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
             onChange={(event) => setModel({ ...model, name: event.currentTarget.value })}
           />
           {!isHeadquarters && (
-            <OrganizationSelect
-              formField
-              searchable
-              allowDeselect={false}
+            <DepartmentSelect
               label={t('admin.label.departments.parent')}
-              data={parentOptions}
+              departments={parentOptions}
               value={model.parentId ?? null}
               onChange={(parentId) => setModel({ ...model, parentId })}
             />

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildDepartmentTree, filterDepartments, OrganizationDepartment } from './Organization'
+import {
+  buildDepartmentTree,
+  filterDepartments,
+  getDepartmentPickerExpanded,
+  OrganizationDepartment,
+} from './Organization'
 
 const department = (id: string, name: string, parentId: string | null = null, sortOrder = 0) =>
   ({ id, name, parentId, sortOrder }) satisfies OrganizationDepartment
@@ -32,6 +37,23 @@ describe('buildDepartmentTree', () => {
 
     expect(tree).toHaveLength(2)
     expect(JSON.stringify(tree)).toContain('"id":"c"')
+  })
+})
+
+describe('getDepartmentPickerExpanded', () => {
+  const roots = buildDepartmentTree([
+    department('root', 'Headquarters'),
+    department('sales', 'Sales', 'root'),
+    department('inside', 'Inside Sales', 'sales'),
+    department('east', 'East Region', 'inside'),
+    department('engineering', 'Engineering', 'root'),
+    department('platform', 'Platform', 'engineering'),
+  ])
+
+  it('opens only the root by default and reveals the selected branch without opening its siblings', () => {
+    expect(getDepartmentPickerExpanded(roots, null)).toEqual({ root: true })
+    expect(getDepartmentPickerExpanded(roots, 'inside')).toEqual({ root: true, sales: true, inside: true })
+    expect(getDepartmentPickerExpanded(roots, 'east')).toEqual({ root: true, sales: true, inside: true })
   })
 })
 

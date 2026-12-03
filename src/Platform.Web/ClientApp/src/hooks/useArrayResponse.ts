@@ -26,10 +26,9 @@ export function useArrayResponse<T>() {
     setLength(res.length)
   }
 
-  const updateData = (newData: T[]) => {
-    setInnerData(newData)
-    setLength(newData.length)
+  const updateItems = (update: (item: T) => T) => {
+    setInnerData((previous) => previous?.map(update))
   }
 
-  return { data, total, length, setData, updateData }
+  return { data, total, length, setData, updateItems }
 }

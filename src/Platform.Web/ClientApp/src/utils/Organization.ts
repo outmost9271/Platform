@@ -61,6 +61,24 @@ export const buildDepartmentTree = <T extends OrganizationDepartment>(
   return roots
 }
 
+/** Opens the root and the selected branch while leaving unrelated branches collapsed. */
+export const getDepartmentPickerExpanded = <T extends OrganizationDepartment>(
+  roots: DepartmentTreeNode<T>[],
+  selected: string | null
+): Record<string, boolean> => {
+  const expanded: Record<string, boolean> = {}
+  const revealSelection = (node: DepartmentTreeNode<T>): boolean => {
+    if (node.id !== selected && !node.children.some(revealSelection)) return false
+    if (node.children.length) expanded[node.id] = true
+    return true
+  }
+  for (const root of roots) {
+    if (root.children.length) expanded[root.id] = true
+    revealSelection(root)
+  }
+  return expanded
+}
+
 /** Keeps matching departments and all of their ancestors so filtered results retain context. */
 export const filterDepartments = <T extends OrganizationDepartment>(departments: T[], query: string): T[] => {
   const normalized = query.trim().toLocaleLowerCase()

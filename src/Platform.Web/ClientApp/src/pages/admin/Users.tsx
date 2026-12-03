@@ -32,7 +32,7 @@ import {
   mdiRefresh,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useMemo, useState } from 'react'
+import { FC, useEffect, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
 import { AdminPage } from '@Components/admin/AdminPage'
@@ -62,12 +62,13 @@ const Users: FC = () => {
   const [createModalOpened, setCreateModalOpened] = useState(false)
   const [editModalOpened, setEditModalOpened] = useState(false)
   const [activeUser, setActiveUser] = useState<UserInfoModel>({})
-  const { data: users, total, setData: setUsers, updateData: updateUsers } = useArrayResponse<UserInfoModel>()
+  const { data: users, total, setData: setUsers, updateItems: updateUsers } = useArrayResponse<UserInfoModel>()
   const [usersLoading, setUsersLoading] = useState(true)
   const [hint, setHint] = useState('')
   const [debouncedHint] = useDebouncedValue(hint, 300)
   const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
-  const [busy, setBusy] = useState(false)
+  const pendingUserIds = useRef(new Set<string>())
+  const [pendingUsers, setPendingUsers] = useState<ReadonlySet<string>>(() => new Set())
 
   const modals = useModals()
   const { user: currentUser } = useUser()
@@ -151,10 +152,31 @@ const Users: FC = () => {
     setPage(nextPage)
   }
 
-  const onResetPassword = async (user: UserInfoModel) => {
-    setBusy(true)
+  const runUserAction = async (id: UserInfoModel['id'], action: (id: string) => Promise<void>) => {
+    if (!id || pendingUserIds.current.has(id)) return
+    pendingUserIds.current.add(id)
+    setPendingUsers(new Set(pendingUserIds.current))
     try {
-      const res = await api.admin.adminResetPassword(user.id!)
+      await action(id)
+    } catch (error) {
+      showErrorMsg(error, t)
+    } finally {
+      pendingUserIds.current.delete(id)
+      setPendingUsers(new Set(pendingUserIds.current))
+    }
+  }
+
+  const onToggleActivation = (user: UserInfoModel) =>
+    runUserAction(user.id, async (id) => {
+      const active = !user.active
+      await api.admin.adminUpdateUserInfo(id, { active })
+      updateUsers((item) => (item.id === id ? { ...item, active } : item))
+      setRefreshIndex((value) => value + 1)
+    })
+
+  const onResetPassword = (user: UserInfoModel) =>
+    runUserAction(user.id, async (id) => {
+      const res = await api.admin.adminResetPassword(id)
       modals.openModal({
         title: t('admin.content.users.reset.title', { name: user.realName || user.userName }),
         children: (
@@ -180,30 +202,18 @@ const Users: FC = () => {
           </Stack>
         ),
       })
-    } catch (error) {
-      showErrorMsg(error, t)
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
-  const onDelete = async (user: UserInfoModel) => {
-    if (!user.id) return
-    setBusy(true)
-    try {
-      await api.admin.adminDeleteUser(user.id)
+  const onDelete = (user: UserInfoModel) =>
+    runUserAction(user.id, async (id) => {
+      await api.admin.adminDeleteUser(id)
       showNotification({
         message: t('admin.notification.users.deleted', { name: user.realName || user.userName }),
         color: 'teal',
         icon: <Icon path={mdiCheck} size={1} />,
       })
       refreshAll()
-    } catch (error) {
-      showErrorMsg(error, t)
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   const onDeleteDepartment = (department: DepartmentModel) => {
     modals.openConfirmModal({
@@ -347,7 +357,7 @@ const Users: FC = () => {
                 </Table.Thead>
                 <Table.Tbody>
                   {users?.map((user) => (
-                    <Table.Tr key={user.id}>
+                    <Table.Tr key={user.id} aria-busy={pendingUsers.has(user.id ?? '') || undefined}>
                       <Table.Td>
                         <Group className={classes.employeeCell} wrap="nowrap" gap="sm">
                           <Avatar alt="avatar" src={user.avatar} radius="md">
@@ -386,34 +396,15 @@ const Users: FC = () => {
                           {user.role}
                         </Badge>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td inert={pendingUsers.has(user.id ?? '')}>
                         <Switch
-                          disabled={busy || user.id === currentUser?.userId || user.isBuiltInAdministrator}
+                          aria-label={t('admin.label.users.active')}
+                          disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
                           checked={user.active ?? false}
-                          onChange={async () => {
-                            if (!user.id) return
-                            setBusy(true)
-                            try {
-                              await api.admin.adminUpdateUserInfo(user.id, { active: !user.active })
-                              if (status === 'all') {
-                                updateUsers(
-                                  (users ?? []).map((item) =>
-                                    item.id === user.id ? { ...item, active: !item.active } : item
-                                  )
-                                )
-                              } else {
-                                setUsersLoading(true)
-                                setRefreshIndex((value) => value + 1)
-                              }
-                            } catch (error) {
-                              showErrorMsg(error, t)
-                            } finally {
-                              setBusy(false)
-                            }
-                          }}
+                          onChange={() => void onToggleActivation(user)}
                         />
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td inert={pendingUsers.has(user.id ?? '')}>
                         <Group wrap="nowrap" gap="xs" justify="flex-end">
                           <Tooltip label={t('admin.button.users.edit')}>
                             <ActionIcon
@@ -430,14 +421,13 @@ const Users: FC = () => {
                             iconPath={mdiLockReset}
                             color="orange"
                             message={t('admin.content.users.reset.message', { name: user.realName || user.userName })}
-                            disabled={busy}
                             onClick={() => onResetPassword(user)}
                           />
                           <ActionIconWithConfirm
                             iconPath={mdiDeleteOutline}
                             color="alert"
                             message={t('admin.content.users.delete', { name: user.realName || user.userName })}
-                            disabled={busy || user.id === currentUser?.userId || user.isBuiltInAdministrator}
+                            disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
                             onClick={() => onDelete(user)}
                           />
                         </Group>

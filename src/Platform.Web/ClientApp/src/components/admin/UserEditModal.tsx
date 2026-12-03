@@ -20,7 +20,7 @@ import dayjs from 'dayjs'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
-import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { useUser } from '@Hooks/useUser'
@@ -163,12 +163,10 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             value={profile.phone ?? ''}
             onChange={(event) => setProfile({ ...profile, phone: event.currentTarget.value })}
           />
-          <OrganizationSelect
-            formField
-            searchable
+          <DepartmentSelect
             clearable
             label={t('admin.label.users.primary_department')}
-            data={departments.map((department) => ({ value: department.id, label: department.name }))}
+            departments={departments}
             value={profile.primaryDepartmentId ?? null}
             onChange={(primaryDepartmentId) => setProfile({ ...profile, primaryDepartmentId })}
           />

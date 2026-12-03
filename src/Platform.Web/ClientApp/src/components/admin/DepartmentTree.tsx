@@ -73,11 +73,20 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
     [departments, query]
   )
   const tree = useTree({
+    selectedState: [selectedId],
     expandedState: searching
       ? { ...getTreeExpandedState(treeData, '*'), ...searchExpandedState }
       : { ...(rootId ? { [rootId]: true } : {}), ...expandedState },
     onExpandedStateChange: searching ? setSearchExpandedState : setExpandedState,
   })
+
+  const activateDepartment = (id: string, hasChildren: boolean) => {
+    if (id === selectedId) {
+      if (hasChildren) tree.toggleExpanded(id)
+    } else {
+      onSelect(id)
+    }
+  }
 
   const specialNode = (id: string, label: string, icon: string) => (
     <UnstyledButton
@@ -131,7 +140,15 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
               tree={tree}
               levelOffset={12}
               expandOnClick={false}
+              expandOnSpace={false}
               selectOnClick={false}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                const item = event.target
+                if (!(item instanceof HTMLElement) || !item.matches('[role=treeitem]') || !item.dataset.value) return
+                event.preventDefault()
+                activateDepartment(item.dataset.value, item.hasAttribute('aria-expanded'))
+              }}
               renderNode={({ node, hasChildren, expanded, elementProps }) => {
                 const department = departmentMap.get(node.value)
                 if (!department) return null
@@ -165,7 +182,7 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
                     data-active={selectedId === node.value || undefined}
                     onClick={(event) => {
                       elementProps.onClick(event)
-                      onSelect(node.value)
+                      activateDepartment(node.value, hasChildren)
                     }}
                   >
                     {!isHeadquarters && disclosure}

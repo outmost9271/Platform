@@ -118,7 +118,7 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
               maxLength={100}
               label={t('account.passkey.name')}
               value={name}
-              disabled={busy}
+              readOnly={busy}
               onChange={(event) => setName(event.currentTarget.value)}
             />
             {editing === 'new' && (
@@ -128,7 +128,7 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
                 label={t('account.label.password')}
                 description={t('account.passkey.confirm_password')}
                 value={password}
-                disabled={busy}
+                readOnly={busy}
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />
             )}
@@ -155,7 +155,7 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
           </Group>
         </Stack>
       ) : (
-        <Stack>
+        <Stack inert={busy} aria-busy={busy || undefined}>
           <Text size="sm" c="dimmed">
             {t('account.passkey.description')}
           </Text>
@@ -174,7 +174,6 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
                 <Button
                   size="xs"
                   variant="subtle"
-                  disabled={busy}
                   onClick={() => {
                     setName(passkey.name ?? '')
                     setEditing(passkey)
@@ -182,14 +181,14 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
                 >
                   {t('account.passkey.rename')}
                 </Button>
-                <Button size="xs" variant="subtle" color="red" disabled={busy} onClick={() => setRemoving(passkey)}>
+                <Button size="xs" variant="subtle" color="red" onClick={() => setRemoving(passkey)}>
                   {t('account.passkey.remove')}
                 </Button>
               </Group>
             </Group>
           ))}
           <Button
-            disabled={busy || !supportsPasskeys() || !passkeys || passkeys.length >= 10}
+            disabled={!supportsPasskeys() || !passkeys || passkeys.length >= 10}
             onClick={() => {
               setName('')
               setPassword('')

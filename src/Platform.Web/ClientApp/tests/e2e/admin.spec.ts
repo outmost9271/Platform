@@ -48,6 +48,78 @@ test('管理员可以搜索并编辑用户', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test('切换员工激活状态时不改变操作按钮样式，也不阻塞其他员工', async ({ page }) => {
+  await loginAdmin(page)
+  const prefix = `act${Date.now().toString(36)}`
+  const names = [`${prefix}a`, `${prefix}b`]
+  const response = await page.context().request.post('/api/admin/users', {
+    data: names.map((userName) => ({ userName, email: `${userName}@example.local`, password: 'Active!1234' })),
+  })
+  expect(response.ok()).toBeTruthy()
+  const people = await page.context().request.get(`/api/admin/users?keyword=${prefix}`)
+  const { data } = await people.json()
+  const firstId = data.find((user: { userName: string }) => user.userName === names[0]).id
+
+  const firstRequest = Promise.withResolvers<void>()
+  await page.route(`**/api/admin/users/${firstId}`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    await firstRequest.promise
+    await route.fulfill({ status: 400, json: { message: '模拟激活失败' } })
+  })
+
+  await expectMounted(page, '/admin/users')
+  await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(prefix)
+  const [first, second] = names.map((name) => page.getByRole('row').filter({ hasText: `${name}@example.local` }))
+  const firstSwitch = first.locator('input[role="switch"]')
+  const secondSwitch = second.getByRole('switch')
+  const readButtonStyles = () =>
+    page.locator('tbody button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { backgroundColor, color, opacity } = getComputedStyle(button)
+        return [button.hasAttribute('disabled'), backgroundColor, color, opacity]
+      })
+    )
+  await expect(firstSwitch).toBeChecked()
+  await expect(secondSwitch).toBeChecked()
+  const before = await readButtonStyles()
+  try {
+    await first.getByRole('switch').press('Space')
+    await expect(first).toHaveAttribute('aria-busy', 'true')
+    await expect(first.locator('td[inert]')).toHaveCount(2)
+    expect(await readButtonStyles()).toEqual(before)
+    await expect(secondSwitch).toBeEnabled()
+    await secondSwitch.press('Space')
+    await expect(secondSwitch).not.toBeChecked()
+    await expect(first).toHaveAttribute('aria-busy', 'true')
+  } finally {
+    firstRequest.resolve()
+  }
+  await expect(first).not.toHaveAttribute('aria-busy')
+  await expect(firstSwitch).toBeChecked()
+  await expect(secondSwitch).not.toBeChecked()
+})
+
+test('按激活状态筛选时切换开关会更新列表', async ({ page }) => {
+  await loginAdmin(page)
+  const userName = `filter${Date.now().toString(36)}`.slice(0, 15)
+  const response = await page.context().request.post('/api/admin/users', {
+    data: [{ userName, email: `${userName}@example.local`, password: 'Filter!1234' }],
+  })
+  expect(response.ok()).toBeTruthy()
+  await expectMounted(page, '/admin/users')
+  await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(userName)
+  const status = page.getByRole('combobox', { name: '全部状态' })
+  const row = page.getByRole('row').filter({ hasText: `${userName}@example.local` })
+  await status.click()
+  await page.getByRole('option', { name: '已激活', exact: true }).click()
+  await expect(row.getByRole('switch')).toBeChecked()
+  await row.getByRole('switch').press('Space')
+  await expect(row).toHaveCount(0)
+  await status.click()
+  await page.getByRole('option', { name: '未激活', exact: true }).click()
+  await expect(row.getByRole('switch')).not.toBeChecked()
+})
+
 test('新增员工时可留空选填项并选择不激活，编辑时可以清空手机号', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
@@ -127,6 +199,159 @@ test('提交部门时锁定表单但不改变字段样式，失败后可继续�
   await expect(name).toBeEditable()
 })
 
+test('部门下拉先选中再展开，确认才应用，并可取消或选未分配', async ({ page }) => {
+  await loginAdmin(page)
+  const departments = [
+    { id: 'root', name: '测试总部', parentId: null },
+    { id: 'sales', name: '测试销售部', parentId: 'root' },
+    { id: 'east', name: '测试华东组', parentId: 'sales' },
+    { id: 'product', name: '测试产品部', parentId: 'root' },
+  ]
+  await page.route('**/api/admin/departments/tree', (route) => route.fulfill({ json: departments }))
+  await expectMounted(page, '/admin/users')
+  await page.getByRole('button', { name: '新增员工' }).click()
+  const form = page.getByRole('dialog', { name: '新增员工' })
+  const trigger = form.getByRole('button', { name: '主属部门', exact: true })
+  await trigger.click()
+  const picker = page.getByRole('dialog', { name: '主属部门' })
+  const tree = picker.getByRole('tree')
+  const sales = tree.locator('[role="treeitem"][data-value="sales"]')
+  const salesLabel = sales.getByText('测试销售部', { exact: true })
+  const confirm = picker.getByRole('button', { name: '确认', exact: true })
+  const unassigned = picker.getByRole('button', { name: '未分配', exact: true })
+  await salesLabel.click()
+  await expect(sales).toHaveAttribute('aria-selected', 'true')
+  await expect(tree.getByText('测试华东组')).toBeHidden()
+  await expect(trigger).toHaveText('未分配')
+  await salesLabel.click()
+  await expect(tree.getByText('测试华东组')).toBeVisible()
+  await salesLabel.click()
+  await expect(tree.getByText('测试华东组')).toBeHidden()
+  await picker.getByRole('textbox', { name: '搜索部门' }).fill('华东组')
+  await expect(tree.getByText('测试总部')).toBeVisible()
+  await expect(tree.getByText('测试销售部')).toBeVisible()
+  await expect(tree.getByText('测试产品部')).toHaveCount(0)
+  const leaf = tree.getByText('测试华东组', { exact: true })
+  await leaf.click()
+  await leaf.click()
+  await expect(tree.locator('[role="treeitem"][aria-selected="true"]')).toHaveText('测试华东组')
+  await confirm.click()
+  await expect(trigger).toHaveText('测试华东组')
+  await trigger.click()
+  await unassigned.click()
+  await expect(unassigned).toHaveAttribute('aria-pressed', 'true')
+  await expect(trigger).toHaveText('测试华东组')
+  await picker.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(trigger).toHaveText('测试华东组')
+  await trigger.click()
+  await expect(unassigned).toHaveAttribute('aria-pressed', 'false')
+  await unassigned.click()
+  await confirm.click()
+  await expect(trigger).toHaveText('未分配')
+  await trigger.click()
+  await picker.getByRole('textbox', { name: '搜索部门' }).press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(form).toBeVisible()
+})
+
+test('侧栏再次点击当前部门时只展开或收起，不切换员工范围', async ({ page }) => {
+  await loginAdmin(page)
+  await page.route('**/api/admin/departments/tree', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'root', name: '测试总部', parentId: null },
+        { id: 'sales', name: '测试销售部', parentId: 'root' },
+        { id: 'east', name: '测试华东组', parentId: 'sales' },
+      ],
+    })
+  )
+  await page.route('**/api/admin/users?*', (route) => route.fulfill({ json: { data: [], length: 0, total: 0 } }))
+  await expectMounted(page, '/admin/users')
+  const sidebar = page.getByRole('complementary', { name: '组织架构' })
+  const sales = sidebar.getByText('测试销售部', { exact: true })
+  const child = sidebar.getByText('测试华东组', { exact: true })
+  const employeeScope = page.getByRole('region', { name: '测试销售部' })
+  await sales.click()
+  await expect(employeeScope).toBeVisible()
+  await expect(child).toBeHidden()
+  await sales.click()
+  await expect(child).toBeVisible()
+  await expect(employeeScope).toBeVisible()
+  await sales.click()
+  await expect(child).toBeHidden()
+  await expect(employeeScope).toBeVisible()
+})
+
+test('部门下拉不改变对话框尺寸，较矮窗口也能滚到最后一项', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 560 })
+  await loginAdmin(page)
+  const departments = [
+    { id: 'root', name: '测试总部', parentId: null, sortOrder: 0 },
+    ...Array.from({ length: 24 }, (_, i) => ({
+      id: `team-${i + 1}`,
+      name: i === 0 ? '初始测试小组' : `测试小组 ${i + 1}`,
+      parentId: 'root',
+      sortOrder: i + 1,
+    })),
+  ]
+  await page.route('**/api/admin/departments/tree', (route) => route.fulfill({ json: departments }))
+  await expectMounted(page, '/admin/users')
+  await page.getByRole('button', { name: '新增员工' }).click()
+  const form = page.getByRole('dialog', { name: '新增员工' })
+  const trigger = form.getByRole('button', { name: '主属部门', exact: true })
+  const picker = page.getByRole('dialog', { name: '主属部门', exact: true })
+  const scrollLayout = () =>
+    form.evaluate((element) => ({
+      width: element.clientWidth,
+      height: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+      scrollTop: element.scrollTop,
+    }))
+  await trigger.click()
+  await picker.getByText('初始测试小组', { exact: true }).click()
+  await picker.getByRole('button', { name: '确认', exact: true }).click()
+  await expect(picker).toBeHidden()
+  const closed = await scrollLayout()
+  await trigger.click()
+  await expect(picker).toBeVisible()
+  expect(await scrollLayout()).toEqual(closed)
+  const thumb = picker.locator('.mantine-ScrollArea-thumb')
+  await expect(thumb).toBeVisible()
+  await picker.getByText('测试小组 2', { exact: true }).hover()
+  const rowGap = await picker.locator('[role="treeitem"][aria-selected="true"]').evaluate((item) => {
+    const selectedRow = item.firstElementChild!
+    const hoveredRow = item.nextElementSibling!.firstElementChild!
+    return hoveredRow.getBoundingClientRect().top - selectedRow.getBoundingClientRect().bottom
+  })
+  expect(rowGap).toBeGreaterThanOrEqual(4)
+  const selectedEdges = () =>
+    picker.locator('[role="treeitem"][aria-selected="true"] > div').evaluate((row) => ({
+      row: row.getBoundingClientRect().right,
+      check: row.querySelector('svg:last-child')!.getBoundingClientRect().right,
+    }))
+  const edges = await selectedEdges()
+  const thumbLeft = await thumb.evaluate((element) => element.getBoundingClientRect().left)
+  expect(thumbLeft - edges.row).toBeGreaterThanOrEqual(12)
+  expect(thumbLeft - edges.row).toBeLessThanOrEqual(16)
+  expect(edges.row - edges.check).toBeGreaterThanOrEqual(10)
+  expect(edges.row - edges.check).toBeLessThanOrEqual(12)
+  const search = picker.getByRole('textbox', { name: '搜索部门' })
+  await search.fill('初始测试小组')
+  await expect(thumb).toBeHidden()
+  expect(await selectedEdges()).toEqual(edges)
+  await search.clear()
+  await expect(thumb).toBeVisible()
+  expect(await selectedEdges()).toEqual(edges)
+  const last = picker.getByText('测试小组 24', { exact: true })
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await last.click()
+  await picker.getByRole('button', { name: '确认', exact: true }).click()
+  await expect(trigger).toHaveText('测试小组 24')
+  await expect(picker).toBeHidden()
+  expect(await scrollLayout()).toEqual(closed)
+})
+
 test('部门负责人选中后可直接再次展开并替换', async ({ page }) => {
   await loginAdmin(page)
   const userName = `lead${Date.now().toString(36)}`.slice(0, 15)
@@ -184,6 +409,8 @@ test('管理员可以打开系统日志页面且无脚本错误', async ({ page 
   await expectMounted(page, '/admin/logs')
   await expect(page).toHaveTitle('系统日志 - YIIXCRM')
   await expect(page.getByRole('cell', { name: '信息', exact: true })).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: 'User successfully logged in' }).first()).toContainText('xiaoshae')
+  await expect(page.getByRole('row').filter({ hasText: 'User successfully logged in' }).first()).toContainText(
+    'xiaoshae'
+  )
   expect(errors).toEqual([])
 })
