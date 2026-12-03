@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "checkJs": true,
+    "allowImportingTsExtensions": true,
     "incremental": true,
     "lib": ["ESNext"],
     "module": "ESNext",
@@ -12,5 +13,5 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["plugins", "postcss.config.*", "prettier.config.*", "vite.config.*"]
+  "include": ["plugins", "postcss.config.*", "prettier.config.*", "vite.config.*", "playwright.config.*", "tests"]
 }

@@ -2,20 +2,25 @@ name: Integration Tests
 
 on:
   push:
-    branches: [ "work", "develop", "ci/*", "v*" ]
+    branches: [ "main", "work", "develop", "ci/*", "v*" ]
     paths:
       - "src/**"
+      - "tests/e2e/**"
       - ".github/workflows/integration-tests.yml"
   pull_request:
-    branches: [ "develop", "work" ]
+    branches: [ "main", "develop", "work" ]
     paths:
       - "src/**"
+      - "tests/e2e/**"
       - ".github/workflows/integration-tests.yml"
   workflow_dispatch:
 
 jobs:
   test:
     name: Run Tests (Local Mode)
+    permissions:
+      contents: read
+      checks: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -84,7 +89,7 @@ jobs:
 
       - name: Unit Test Report
         uses: dorny/test-reporter@v3
-        if: always()
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Unit Test Results
           path: src/YIIXCRM.Test/**/unit-test-results.trx
@@ -92,7 +97,7 @@ jobs:
 
       - name: Integration Test Report
         uses: dorny/test-reporter@v3
-        if: always()
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Integration Test Results (Local Mode)
           path: src/YIIXCRM.Integration.Test/**/integration-test-results.trx
@@ -108,10 +113,153 @@ jobs:
             src/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
           retention-days: 1
 
+  test-rustfs:
+    name: Run Tests (RustFS Mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: src/global.json
+
+      - name: Restore dependencies
+        working-directory: src
+        run: dotnet restore
+
+      - name: Build
+        working-directory: src
+        run: dotnet build --no-restore -c Release
+
+      - name: Run Integration Tests (RustFS Mode)
+        working-directory: src
+        env:
+          YIIXCRM_INTEGRATION_TEST_MODE: rustfs
+        run: dotnet test YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj --no-build
+          -c Release --logger "trx;LogFileName=integration-test-results-rustfs.trx"
+          --logger "console;verbosity=detailed" /p:CollectCoverage=true
+          /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/
+
+      - name: Upload Integration Test Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-results-rustfs
+          path: src/YIIXCRM.Integration.Test/**/integration-test-results-rustfs.trx
+          retention-days: 7
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-rustfs
+          path: src/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
+          retention-days: 1
+
+  frontend:
+    name: Frontend Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          version: latest
+
+      - name: Install dependencies
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript checks
+        working-directory: src/YIIXCRM/ClientApp
+        run: |
+          pnpm check
+          pnpm check:node
+
+      - name: Lint
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm exec oxlint
+
+      - name: Build frontend
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm exec vite build
+
+  browser:
+    name: Browser E2E Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: src/global.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          version: latest
+
+      - name: Publish application
+        working-directory: src/YIIXCRM
+        run: dotnet publish YIIXCRM.csproj -c Release -o publish/linux/amd64 --no-self-contained -m:1
+
+      - name: Build application image
+        run: docker build --build-arg INSTALL_SATORI=false -t yiixcrm/app:e2e src/YIIXCRM
+
+      - name: Start E2E environment
+        run: docker compose -f tests/e2e/compose.yml up -d --wait --wait-timeout 120
+
+      - name: Install frontend dependencies
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm install --frozen-lockfile
+
+      - name: Install browser
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm test:e2e:install --with-deps
+
+      - name: Run browser tests
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm test:e2e
+
+      - name: Upload browser artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: src/YIIXCRM/ClientApp/test-results
+          retention-days: 7
+
+      - name: Print E2E service logs
+        if: failure()
+        run: docker compose -f tests/e2e/compose.yml logs --no-color --tail 100
+
+      - name: Stop E2E environment
+        if: always()
+        run: docker compose -f tests/e2e/compose.yml down -v
+
   upload-coverage:
     name: Upload Coverage
     runs-on: ubuntu-latest
-    needs: [ test ]
+    needs: [ test, test-rustfs ]
     if: always()
 
     steps:
@@ -124,12 +272,20 @@ jobs:
           name: coverage-local
           path: coverage-local
 
+      - name: Download coverage artifacts (RustFS)
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: coverage-rustfs
+          path: coverage-rustfs
+
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: |
-            coverage-local/src/YIIXCRM.Test/coverage/coverage.cobertura.xml
-            coverage-local/src/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
+            coverage-local/YIIXCRM.Test/coverage/coverage.cobertura.xml
+            coverage-local/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
+            coverage-rustfs/coverage.cobertura.xml
           fail_ci_if_error: false
           verbose: true
