@@ -7,6 +7,7 @@ import {
   Group,
   Loader,
   ScrollArea,
+  Skeleton,
   Stack,
   Table,
   Text,
@@ -226,11 +227,11 @@ const Roles: FC = () => {
     <AdminPage
       head={<Title order={2}>{t('admin.tab.roles')}</Title>}
       headProps={{ h: 'auto', className: classes.pageHeading }}
-      isLoading={isLoading || groups.isLoading}
     >
       <Box className={classes.workspace}>
         <DepartmentTree
           variant="roleGroups"
+          isLoading={!groups.data && groups.isLoading}
           departments={tree}
           selectedId={activeId}
           onSelect={setSelected}
@@ -288,6 +289,9 @@ const Roles: FC = () => {
                 </Alert>
               )}
             </Stack>
+            {(!data || !groups.data) && (isLoading || groups.isLoading) && (
+              <Skeleton animate={false} h={112} mt="sm" aria-busy="true" />
+            )}
             {data && groups.data && (
               <>
                 <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present">

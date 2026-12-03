@@ -3,6 +3,7 @@ import {
   Button,
   Group,
   SimpleGrid,
+  Skeleton,
   Stack,
   TagsInput,
   Text,
@@ -45,12 +46,17 @@ const PostEdit: FC = () => {
     }
   }, [postId, navigate])
 
-  const { data: curPost } = api.info.useInfoGetPost(
+  const {
+    data: curPost,
+    error,
+    mutate: reloadPost,
+  } = api.info.useInfoGetPost(
     postId ?? '',
     {
       refreshInterval: 0,
       revalidateOnFocus: false,
       shouldRetryOnError: false,
+      keepPreviousData: false,
     },
     postId?.length === 8
   )
@@ -172,8 +178,26 @@ const PostEdit: FC = () => {
     </>
   )
 
+  if (!isNew && !curPost) {
+    return (
+      <WithNavBar withHeader stickyHeader>
+        <WithRole requiredPermission={[Permission.UpdatePost, Permission.DeletePost]}>
+          <Stack mt={isMobile ? 25 : 30}>
+            {error ? (
+              <Button variant="default" w="fit-content" onClick={() => void reloadPost()}>
+                {t('common.button.retry')}
+              </Button>
+            ) : (
+              <Skeleton animate={false} h={240} aria-busy="true" />
+            )}
+          </Stack>
+        </WithRole>
+      </WithNavBar>
+    )
+  }
+
   return (
-    <WithNavBar minWidth={0} withHeader stickyHeader>
+    <WithNavBar withHeader stickyHeader>
       <WithRole requiredPermission={isNew ? Permission.CreatePost : [Permission.UpdatePost, Permission.DeletePost]}>
         <Stack mt={isMobile ? 25 : 30}>
           <Group justify={isMobile ? 'right' : 'space-between'}>
@@ -283,4 +307,9 @@ const PostEdit: FC = () => {
   )
 }
 
-export default PostEdit
+const PostEditRoute: FC = () => {
+  const { postId } = useParams()
+  return <PostEdit key={postId} />
+}
+
+export default PostEditRoute

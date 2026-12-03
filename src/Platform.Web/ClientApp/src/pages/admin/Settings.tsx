@@ -9,6 +9,7 @@ import {
   Text,
   InputBase,
   SimpleGrid,
+  Skeleton,
   Stack,
   Switch,
   TextInput,
@@ -34,7 +35,7 @@ import api, { AccountPolicy, ConfigEditModel, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 const Configs: FC = () => {
-  const { data: configs, mutate } = api.admin.useAdminGetConfigs(OnceSWRConfig)
+  const { data: configs, error, mutate } = api.admin.useAdminGetConfigs(OnceSWRConfig)
   const { mutate: mutateCaptchaConfig } = useCaptchaConfig()
 
   const { mutate: mutateConfig } = useConfig()
@@ -94,8 +95,26 @@ const Configs: FC = () => {
 
   const colors = color && /^#[0-9A-F]{6}$/i.test(color) ? generateColors(color) : theme.colors.brand
 
+  if (!configs) {
+    return (
+      <AdminPage>
+        <Stack w="100%" gap="sm">
+          <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
+          <Divider />
+          {error ? (
+            <Button variant="default" onClick={() => void mutate()}>
+              {t('common.button.retry')}
+            </Button>
+          ) : (
+            <Skeleton animate={false} h={180} aria-busy="true" />
+          )}
+        </Stack>
+      </AdminPage>
+    )
+  }
+
   return (
-    <AdminPage isLoading={!configs}>
+    <AdminPage>
       <Button
         className={misc.fixedButton}
         __vars={{

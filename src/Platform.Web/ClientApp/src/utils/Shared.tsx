@@ -1,4 +1,3 @@
-import { OverlayProps } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import { mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -16,11 +15,6 @@ export const TaskStatusColorMap = new Map<TaskStatus | null, string>([
   [TaskStatus.Unhealthy, 'alert'],
   [null, 'gray'],
 ])
-
-export const DEFAULT_LOADING_OVERLAY: OverlayProps = {
-  backgroundOpacity: 0.5,
-  blur: 8,
-}
 
 export const IMAGE_MIME_TYPES = ['image/png', 'image/gif', 'image/jpeg', 'image/webp', 'image/avif', 'image/heic']
 

@@ -1,4 +1,4 @@
-import { Alert, Button, Group, ScrollArea, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Button, Group, ScrollArea, Skeleton, Stack, Table, Text, TextInput, Title } from '@mantine/core'
 import { mdiMagnify } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
@@ -32,9 +32,9 @@ const Permissions: FC = () => {
     )
 
   return (
-    <AdminPage head={<Title order={2}>{t('admin.tab.permissions')}</Title>} isLoading={isLoading}>
+    <AdminPage head={<Title order={2}>{t('admin.tab.permissions')}</Title>}>
       <Stack gap="md" w="100%" miw={0} mt="xs">
-        {error ? (
+        {error && !data ? (
           <Alert color="red" role="alert">
             <Group justify="space-between">
               <Text size="sm">{t('admin.permissions.fetch_failed')}</Text>
@@ -55,6 +55,7 @@ const Permissions: FC = () => {
           />
         )}
 
+        {!data && isLoading && <Skeleton animate={false} h={162} aria-busy="true" />}
         {data && (
           <Stack gap={0}>
             <ScrollArea.Autosize mah="max(240px, calc(100dvh - 300px))" scrollbarSize={5} offsetScrollbars="present">

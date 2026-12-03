@@ -4,9 +4,10 @@ import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
+import { clearNavigationHistory } from '@Components/admin/navigationHistory'
 import api, { Role } from '@Api'
 
-export const useUser = () => {
+export const useUser = ({ watchSession = false } = {}) => {
   const navigate = useNavigate()
   const { t } = useTranslation()
 
@@ -15,9 +16,12 @@ export const useUser = () => {
     error,
     mutate,
   } = api.account.useAccountProfile({
-    refreshInterval: 0,
+    refreshInterval: watchSession ? (profile) => (profile ? 60_000 : 0) : 0,
     shouldRetryOnError: false,
-    revalidateOnFocus: false,
+    revalidateOnFocus: true,
+    onError: (err) => {
+      if (err?.status === 401 || err?.status === 403) clearNavigationHistory()
+    },
     onErrorRetry: async (err, _key, _config, revalidate, { retryCount }) => {
       if (err?.status === 403) {
         await api.account.accountLogOut()
@@ -85,6 +89,7 @@ export const useLogOut = () => {
       navigate('/')
       mutateProfile(undefined, { revalidate: false })
     } finally {
+      clearNavigationHistory()
       await mutate((key) => typeof key === 'string' && key.startsWith('/api/passkey'), undefined, {
         revalidate: false,
       })

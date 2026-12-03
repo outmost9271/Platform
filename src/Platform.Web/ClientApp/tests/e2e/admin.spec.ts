@@ -10,20 +10,144 @@ test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
   await expect(page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()
 })
 
-test('员工范围标题只在部门有负责人时显示姓名', async ({ page }) => {
+test('侧栏在公共导航与后台分组之间切换，并显示语言提示', async ({ page }) => {
+  await loginAdmin(page)
+  const sidebar = page.locator('[data-modal-workspace-sidebar]')
+  const manage = sidebar.getByRole('button', { name: '管理', exact: true })
+  const language = sidebar.getByRole('button', { name: '切换页面语言' })
+  await language.hover()
+  await expect(page.getByRole('tooltip', { name: '切换页面语言' })).toBeVisible()
+  await language.click()
+  await expect(page.getByRole('menuitem', { name: /简体中文/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect((await manage.boundingBox())!.y).toBeLessThan((await language.boundingBox())!.y)
+
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/users$/)
+  const organization = sidebar.getByRole('link', { name: '用户与组织' })
+  const system = sidebar.getByRole('link', { name: '系统管理' })
+  await expect(organization).toHaveAttribute('aria-current', 'location')
+  await expect(page.getByRole('tab')).toHaveText(['用户管理', '角色管理', '权限目录'])
+  await system.hover()
+  await expect(page.getByRole('tooltip', { name: '系统管理' })).toBeVisible()
+  await system.click()
+  await expect(page).toHaveURL(/\/admin\/logs$/)
+  await expect(system).toHaveAttribute('aria-current', 'location')
+  await expect(page.getByRole('tab')).toHaveText(['系统日志', '系统设置'])
+  await page.getByRole('tab', { name: '系统设置' }).click()
+  await expect(page).toHaveURL(/\/admin\/settings$/)
+  await page.reload()
+  await expect(system).toHaveAttribute('aria-current', 'location')
+  await manage.click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(system).toHaveCount(0)
+})
+
+test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/about?view=public#version')
+  const sidebar = page.locator('[data-modal-workspace-sidebar]')
+  const manage = sidebar.getByRole('button', { name: '管理', exact: true })
+  const originalSidebar = await sidebar.elementHandle()
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/users$/)
+  const navigation = (await sidebar.boundingBox())!
+  const group = (await sidebar.getByRole('link', { name: '用户与组织' }).boundingBox())!
+  const heading = (await page.getByRole('heading', { name: '用户管理', exact: true }).boundingBox())!
+  expect(group.width).toBeCloseTo(40)
+  expect(Math.abs(group.y + group.height / 2 - navigation.y - navigation.height / 2)).toBeLessThan(navigation.height / 4)
+  expect(heading.x).toBeGreaterThan(navigation.x + navigation.width + 20)
+  await page.getByRole('tab', { name: '权限目录' }).click()
+  await sidebar.getByRole('link', { name: '系统管理' }).click()
+  await page.getByRole('tab', { name: '系统设置' }).click()
+  await manage.click()
+  await expect(page).toHaveURL(/\/about\?view=public#version$/)
+  expect(await originalSidebar!.evaluate((element) => element.isConnected)).toBe(true)
+
+  await page.reload()
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/settings$/)
+  await sidebar.getByRole('link', { name: '用户与组织' }).click()
+  await expect(page).toHaveURL(/\/admin\/permissions$/)
+
+  await loginAdmin(page)
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/users$/)
+})
+
+test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/admin/settings')
+  const readHistory = () => page.evaluate(() => sessionStorage.getItem('yiixcrm-navigation-history'))
+  await expect.poll(readHistory).toContain('/admin/settings')
+  await page.context().clearCookies()
+  await page.reload()
+  await expect(page).toHaveURL(/\/account\/login\?from=/)
+  await expect.poll(readHistory).toBeNull()
+})
+
+test('用户管理在慢请求和重复切换时不覆盖页面或移除已加载列表', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/roles')
+  const sidebar = await page.locator('[data-modal-workspace-sidebar]').elementHandle()
+  let release!: () => void
+  let held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/api\/admin\/(?:departments\/tree|users)(?:\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.evaluate(() => {
+    document.body.dataset.observedPageOverlays = '0'
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof Element)) continue
+          if (node.matches('.mantine-LoadingOverlay-root') || node.querySelector('.mantine-LoadingOverlay-root')) {
+            document.body.dataset.observedPageOverlays = '1'
+          }
+        }
+      }
+    }).observe(document.querySelector('main')!, { childList: true, subtree: true })
+  })
+  const user = page.getByRole('cell', { name: /xiaoshae/ })
+  try {
+    await page.getByRole('tab', { name: '用户管理' }).click()
+    await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '权限目录' })).toBeEnabled()
+    await expect(page.locator('table [aria-busy="true"], table .mantine-Loader-root')).toBeVisible()
+    release()
+    await expect(user).toBeVisible()
+    held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    for (const tab of ['权限目录', '角色管理', '权限目录']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await page.getByRole('tab', { name: '用户管理' }).click()
+      await expect(user).toBeVisible()
+      expect(await sidebar!.evaluate((node) => node.isConnected)).toBe(true)
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-observed-page-overlays', '0')
+  } finally {
+    release()
+  }
+})
+
+test('用户范围标题只在用户组有负责人时显示姓名', async ({ page }) => {
   await loginAdmin(page)
   const request = page.context().request
   const profile = await request.get('/api/account/profile')
   expect(profile.ok()).toBeTruthy()
   const { userId, realName, userName } = await profile.json()
-  const name = `负责人部门 ${Date.now()}`
+  const name = `负责人用户组 ${Date.now()}`
   const created = await request.post('/api/admin/departments', { data: { name, leaderId: userId } })
   expect(created.ok()).toBeTruthy()
   const { id } = await created.json()
   try {
     await expectMounted(page, '/admin/users')
     const header = page.locator('header').filter({ has: page.locator('#employee-scope-heading') })
-    await expect(header.getByRole('heading', { name: '全部员工' })).toBeVisible()
+    await expect(header.getByRole('heading', { name: '全部用户' })).toBeVisible()
     await expect(header.locator('p')).toHaveCount(0)
     const height = (await header.boundingBox())!.height
     await page.getByRole('button', { name: '未分配', exact: true }).click()
@@ -87,12 +211,12 @@ test('管理员可以新建角色、修改角色权限并删除角色', async ({
 
   await row.getByRole('button', { name: '删除角色' }).click()
   const remove = page.getByRole('dialog', { name: '删除角色' })
-  await expect(remove).toContainText('已分配该角色的员工将失去此角色授予的权限')
+  await expect(remove).toContainText('已分配该角色的用户将失去此角色授予的权限')
   await remove.getByRole('button', { name: '确认' }).click()
   await expect(row).toHaveCount(0)
 })
 
-test('管理员可以给同一个员工分配和撤销业务角色', async ({ page }) => {
+test('管理员可以给同一个用户分配和撤销业务角色', async ({ page }) => {
   await loginAdmin(page)
   const request = page.context().request
   const userName = `grant${Date.now().toString(36)}`.slice(0, 15)
@@ -172,7 +296,7 @@ test('管理员可以搜索并编辑用户', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('切换员工激活状态时不改变操作按钮样式，也不阻塞其他员工', async ({ page }) => {
+test('切换用户激活状态时不改变操作按钮样式，也不阻塞其他用户', async ({ page }) => {
   await loginAdmin(page)
   const prefix = `act${Date.now().toString(36)}`
   const names = [`${prefix}a`, `${prefix}b`]
@@ -244,12 +368,12 @@ test('按激活状态筛选时切换开关会更新列表', async ({ page }) => 
   await expect(row.getByRole('switch')).not.toBeChecked()
 })
 
-test('新增员工时可留空选填项并选择不激活，编辑时可以清空手机号', async ({ page }) => {
+test('新增用户时可留空选填项并选择不激活，编辑时可以清空手机号', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   const userName = `opt${Date.now().toString(36)}`.slice(0, 15)
-  await page.getByRole('button', { name: '新增员工' }).click()
-  const create = page.getByRole('dialog', { name: '新增员工' })
+  await page.getByRole('button', { name: '新增用户' }).click()
+  const create = page.getByRole('dialog', { name: '新增用户' })
   await create.getByLabel('姓名', { exact: true }).fill('选填项测试')
   await create.getByLabel('用户名', { exact: true }).fill(userName)
   await create.getByLabel('邮箱', { exact: true }).fill(`${userName}@example.local`)
@@ -281,7 +405,7 @@ test('新增员工时可留空选填项并选择不激活，编辑时可以清�
   await expect(row.getByRole('switch')).not.toBeChecked()
 })
 
-test('提交部门时锁定表单但不改变字段样式，失败后可继续编辑', async ({ page }) => {
+test('提交用户组时锁定表单但不改变字段样式，失败后可继续编辑', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   const { promise, resolve } = Promise.withResolvers<void>()
@@ -291,10 +415,10 @@ test('提交部门时锁定表单但不改变字段样式，失败后可继续�
     await route.fulfill({ status: 400, json: { message: '模拟保存失败' } })
   })
 
-  await page.getByRole('button', { name: '新建部门' }).click()
-  const dialog = page.getByRole('dialog', { name: '新建部门' })
-  const name = dialog.getByRole('textbox', { name: '部门名称' })
-  const leader = dialog.getByRole('combobox', { name: '部门负责人' })
+  await page.getByRole('button', { name: '新建用户组' }).click()
+  const dialog = page.getByRole('dialog', { name: '新建用户组' })
+  const name = dialog.getByRole('textbox', { name: '用户组名称' })
+  const leader = dialog.getByRole('combobox', { name: '用户组负责人' })
   await name.fill('提交状态回归')
   const fields = await Promise.all([name.elementHandle(), leader.elementHandle()])
   const readColors = () =>
@@ -323,7 +447,7 @@ test('提交部门时锁定表单但不改变字段样式，失败后可继续�
   await expect(name).toBeEditable()
 })
 
-test('部门下拉先选中再展开，确认才应用，并可取消或选未分配', async ({ page }) => {
+test('用户组下拉先选中再展开，确认才应用，并可取消或选未分配', async ({ page }) => {
   await loginAdmin(page)
   const departments = [
     { id: 'root', name: '测试总部', parentId: null },
@@ -333,11 +457,11 @@ test('部门下拉先选中再展开，确认才应用，并可取消或选未�
   ]
   await page.route('**/api/admin/departments/tree', (route) => route.fulfill({ json: departments }))
   await expectMounted(page, '/admin/users')
-  await page.getByRole('button', { name: '新增员工' }).click()
-  const form = page.getByRole('dialog', { name: '新增员工' })
-  const trigger = form.getByRole('button', { name: '主属部门', exact: true })
+  await page.getByRole('button', { name: '新增用户' }).click()
+  const form = page.getByRole('dialog', { name: '新增用户' })
+  const trigger = form.getByRole('button', { name: '主属用户组', exact: true })
   await trigger.click()
-  const picker = page.getByRole('dialog', { name: '主属部门' })
+  const picker = page.getByRole('dialog', { name: '主属用户组' })
   const tree = picker.getByRole('tree')
   const sales = tree.locator('[role="treeitem"][data-value="sales"]')
   const salesLabel = sales.getByText('测试销售部', { exact: true })
@@ -351,7 +475,7 @@ test('部门下拉先选中再展开，确认才应用，并可取消或选未�
   await expect(tree.getByText('测试华东组')).toBeVisible()
   await salesLabel.click()
   await expect(tree.getByText('测试华东组')).toBeHidden()
-  await picker.getByRole('textbox', { name: '搜索部门' }).fill('华东组')
+  await picker.getByRole('textbox', { name: '搜索用户组' }).fill('华东组')
   await expect(tree.getByText('测试总部')).toBeVisible()
   await expect(tree.getByText('测试销售部')).toBeVisible()
   await expect(tree.getByText('测试产品部')).toHaveCount(0)
@@ -373,12 +497,12 @@ test('部门下拉先选中再展开，确认才应用，并可取消或选未�
   await confirm.click()
   await expect(trigger).toHaveText('未分配')
   await trigger.click()
-  await picker.getByRole('textbox', { name: '搜索部门' }).press('Escape')
+  await picker.getByRole('textbox', { name: '搜索用户组' }).press('Escape')
   await expect(picker).toBeHidden()
   await expect(form).toBeVisible()
 })
 
-test('侧栏再次点击当前部门时只展开或收起，不切换员工范围', async ({ page }) => {
+test('侧栏再次点击当前用户组时只展开或收起，不切换用户范围', async ({ page }) => {
   await loginAdmin(page)
   await page.route('**/api/admin/departments/tree', (route) =>
     route.fulfill({
@@ -391,7 +515,7 @@ test('侧栏再次点击当前部门时只展开或收起，不切换员工范�
   )
   await page.route('**/api/admin/users?*', (route) => route.fulfill({ json: { data: [], length: 0, total: 0 } }))
   await expectMounted(page, '/admin/users')
-  const sidebar = page.getByRole('complementary', { name: '组织架构' })
+  const sidebar = page.getByRole('complementary', { name: '用户组' })
   const sales = sidebar.getByText('测试销售部', { exact: true })
   const child = sidebar.getByText('测试华东组', { exact: true })
   const employeeScope = page.getByRole('region', { name: '测试销售部' })
@@ -406,7 +530,7 @@ test('侧栏再次点击当前部门时只展开或收起，不切换员工范�
   await expect(employeeScope).toBeVisible()
 })
 
-test('部门下拉不改变对话框尺寸，较矮窗口也能滚到最后一项', async ({ page }) => {
+test('用户组下拉不改变对话框尺寸，较矮窗口也能滚到最后一项', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 })
   await loginAdmin(page)
   const departments = [
@@ -420,10 +544,10 @@ test('部门下拉不改变对话框尺寸，较矮窗口也能滚到最后一�
   ]
   await page.route('**/api/admin/departments/tree', (route) => route.fulfill({ json: departments }))
   await expectMounted(page, '/admin/users')
-  await page.getByRole('button', { name: '新增员工' }).click()
-  const form = page.getByRole('dialog', { name: '新增员工' })
-  const trigger = form.getByRole('button', { name: '主属部门', exact: true })
-  const picker = page.getByRole('dialog', { name: '主属部门', exact: true })
+  await page.getByRole('button', { name: '新增用户' }).click()
+  const form = page.getByRole('dialog', { name: '新增用户' })
+  const trigger = form.getByRole('button', { name: '主属用户组', exact: true })
+  const picker = page.getByRole('dialog', { name: '主属用户组', exact: true })
   const scrollLayout = () =>
     form.evaluate((element) => ({
       width: element.clientWidth,
@@ -459,7 +583,7 @@ test('部门下拉不改变对话框尺寸，较矮窗口也能滚到最后一�
   expect(thumbLeft - edges.row).toBeLessThanOrEqual(16)
   expect(edges.row - edges.check).toBeGreaterThanOrEqual(10)
   expect(edges.row - edges.check).toBeLessThanOrEqual(12)
-  const search = picker.getByRole('textbox', { name: '搜索部门' })
+  const search = picker.getByRole('textbox', { name: '搜索用户组' })
   await search.fill('初始测试小组')
   await expect(thumb).toBeHidden()
   expect(await selectedEdges()).toEqual(edges)
@@ -476,7 +600,7 @@ test('部门下拉不改变对话框尺寸，较矮窗口也能滚到最后一�
   expect(await scrollLayout()).toEqual(closed)
 })
 
-test('部门负责人选中后可直接再次展开并替换', async ({ page }) => {
+test('用户组负责人选中后可直接再次展开并替换', async ({ page }) => {
   await loginAdmin(page)
   const userName = `lead${Date.now().toString(36)}`.slice(0, 15)
   const response = await page.context().request.post('/api/Admin/Users', {
@@ -485,9 +609,9 @@ test('部门负责人选中后可直接再次展开并替换', async ({ page }) 
   expect(response.ok()).toBeTruthy()
 
   await expectMounted(page, '/admin/users')
-  await page.getByRole('button', { name: '新建部门' }).click()
-  const dialog = page.getByRole('dialog', { name: '新建部门' })
-  const leader = dialog.getByRole('combobox', { name: '部门负责人' })
+  await page.getByRole('button', { name: '新建用户组' }).click()
+  const dialog = page.getByRole('dialog', { name: '新建用户组' })
+  const leader = dialog.getByRole('combobox', { name: '用户组负责人' })
   await leader.fill(`${userName}@example.local`)
   await page.getByRole('option', { name: userName, exact: true }).click()
   await expect(leader).toHaveValue(userName)
@@ -499,18 +623,18 @@ test('部门负责人选中后可直接再次展开并替换', async ({ page }) 
   await expect(leader).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('员工对话框可以拖动标题栏并在重新打开时居中', async ({ page }) => {
+test('用户对话框可以拖动标题栏并在重新打开时居中', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
-  const open = page.getByRole('button', { name: '新增员工' })
-  const dialog = page.getByRole('dialog', { name: '新增员工' })
+  const open = page.getByRole('button', { name: '新增用户' })
+  const dialog = page.getByRole('dialog', { name: '新增用户' })
   await open.click()
   const handle = dialog.locator('header[data-drag-handle]')
   await expect(handle).toHaveCSS('cursor', 'grab')
   await expect(handle.getByRole('button')).toHaveCSS('cursor', 'pointer')
   const title = await handle.boundingBox()
   const before = await dialog.boundingBox()
-  if (!title || !before) throw new Error('新增员工对话框未显示')
+  if (!title || !before) throw new Error('新增用户对话框未显示')
 
   await page.mouse.move(title.x + 10, title.y - 3)
   await page.mouse.move(title.x + 10, title.y + 6)
@@ -532,8 +656,8 @@ test('员工对话框可以拖动标题栏并在重新打开时居中', async ({
 test('对话框可以部分拖出工作区但不会覆盖左侧导航', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
-  await page.getByRole('button', { name: '新增员工' }).click()
-  const dialog = page.getByRole('dialog', { name: '新增员工' })
+  await page.getByRole('button', { name: '新增用户' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增用户' })
   const handle = dialog.locator('header[data-drag-handle]')
   await expect(handle).toBeVisible()
   const workspace = (await page.locator('[data-modal-drag-workspace]').boundingBox())!

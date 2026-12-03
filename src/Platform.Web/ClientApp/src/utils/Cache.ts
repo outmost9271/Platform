@@ -13,7 +13,9 @@ const IDB_KEY = 'cache-map'
 
 type BinaryLike = Uint8Array | ArrayBuffer
 
-const isPasskeyCacheKey = (key: unknown) => typeof key === 'string' && key.startsWith('/api/passkey')
+const isMemoryOnlyCacheKey = (key: unknown) =>
+  typeof key === 'string' &&
+  (key.startsWith('/api/passkey') || key.startsWith('/api/admin/') || key.startsWith('@"/api/admin/'))
 
 class PersistentCache implements Cache<any> {
   private map = new Map<any, any>()
@@ -66,7 +68,7 @@ class PersistentCache implements Cache<any> {
     let added = 0
     let discarded = false
     for (const [k, v] of entries) {
-      if (isPasskeyCacheKey(k)) {
+      if (isMemoryOnlyCacheKey(k)) {
         discarded = true
         continue
       }
@@ -83,7 +85,7 @@ class PersistentCache implements Cache<any> {
   }
 
   snapshotEntries() {
-    return Array.from(this.map.entries()).filter(([key]) => !isPasskeyCacheKey(key))
+    return Array.from(this.map.entries()).filter(([key]) => !isMemoryOnlyCacheKey(key))
   }
 }
 

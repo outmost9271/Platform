@@ -46,7 +46,7 @@ const About: FC = () => {
   usePageTitle(t('common.title.about'))
 
   return (
-    <WithNavBar minWidth={0}>
+    <WithNavBar>
       <Box className={classes.root} data-mobile={isMobile || undefined}>
         <Box className={classes.backdrop} aria-hidden />
         <Stack align="center" gap="xl" className={classes.container}>

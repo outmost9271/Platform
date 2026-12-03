@@ -25,11 +25,13 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
-import React, { FC } from 'react'
+import { FC, startTransition, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { LogoBox } from '@Components/LogoBox'
-import { AppControlProps } from '@Components/WithNavbar'
+import type { AppControlProps } from '@Components/PageShell'
+import { adminGroups, getAdminGroup, matchesNavPath } from '@Components/admin/adminNavigation'
+import { getGroupDestination, getModeDestination, rememberNavigation } from '@Components/admin/navigationHistory'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
 import { useLogOut, useUser } from '@Hooks/useUser'
@@ -41,31 +43,32 @@ interface NavbarItem {
   icon: string
   label: string
   link: string
-  admin?: boolean
 }
 
-export interface NavbarLinkProps {
-  icon: string
-  label: string
-  link?: string
-  onClick?: () => void
-  isActive?: boolean
-}
+const publicItems: NavbarItem[] = [
+  { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
+  { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
+  { icon: mdiClipboardListOutline, label: 'common.tab.reports', link: '/reports' },
+  { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
+]
 
-const NavbarLink: FC<NavbarLinkProps> = (props: NavbarLinkProps) => {
+const tooltipEvents = { hover: true, focus: true, touch: false }
+
+const NavbarLink: FC<NavbarItem & { isActive: boolean }> = ({ icon, label, link, isActive }) => {
   const { t } = useTranslation()
+  const title = t(label)
 
   return (
-    <Tooltip label={t(props.label)} classNames={classes} position="right">
+    <Tooltip label={title} classNames={classes} position="right" events={tooltipEvents}>
       <ActionIcon
-        onClick={props.onClick}
         component={Link}
-        to={props.link ?? '#'}
-        aria-label={t(props.label)}
-        data-active={props.isActive || undefined}
+        to={link}
+        aria-label={title}
+        aria-current={isActive ? 'location' : undefined}
+        data-active={isActive || undefined}
         className={classes.link}
       >
-        <Icon path={props.icon} size={1} />
+        <Icon path={icon} size={1} />
       </ActionIcon>
     </Tooltip>
   )
@@ -73,6 +76,8 @@ const NavbarLink: FC<NavbarLinkProps> = (props: NavbarLinkProps) => {
 
 export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const location = useLocation()
+  const navigate = useNavigate()
+  const [languageOpened, setLanguageOpened] = useState(false)
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
 
   const logout = useLogOut()
@@ -80,30 +85,40 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const { t } = useTranslation()
   const { setLanguage, supportedLanguages } = useLanguage()
 
-  const items: NavbarItem[] = [
-    { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
-    { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
-    { icon: mdiClipboardListOutline, label: 'common.tab.reports', link: '/reports' },
-    { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
-    { icon: mdiWrenchOutline, label: 'common.tab.admin', link: '/admin/users', admin: true },
-  ]
-
-  const getLabel = (path: string) =>
-    items.find((item) =>
-      item.link === '/'
-        ? path === '/'
-        : item.link.startsWith('/admin')
-          ? path.startsWith('/admin')
-          : path.startsWith(item.link)
-    )?.label
-
-  const active = location.pathname === '/' ? items[0].label : (getLabel(location.pathname) ?? '')
-
-  const links = items
-    .filter((m) => !m.admin || user?.role === Role.Admin)
-    .map((link) => <NavbarLink key={link.label} {...link} isActive={link.label === active} />)
-
   const loggedIn = user && !error
+  const adminId = loggedIn && user.role === Role.Admin ? user.userId : undefined
+  const activeGroup = adminId ? getAdminGroup(location.pathname) : undefined
+  const adminMode = activeGroup !== undefined
+  const adminLabel = t('common.tab.admin')
+  const languageLabel = t('common.tab.switch_language')
+
+  useEffect(() => {
+    if (adminId) rememberNavigation(adminId, location)
+  }, [adminId, location])
+
+  const switchMode = () => {
+    if (!adminId) return
+    rememberNavigation(adminId, location)
+    const destination = getModeDestination(adminId, !adminMode)
+    startTransition(() => navigate(destination))
+  }
+
+  const links = adminId && adminMode
+    ? adminGroups.map((group) => {
+        const isActive = group === activeGroup
+        return (
+          <NavbarLink
+            key={group.label}
+            icon={group.icon}
+            label={group.label}
+            link={isActive ? `${location.pathname}${location.search}${location.hash}` : getGroupDestination(adminId, group)}
+            isActive={isActive}
+          />
+        )
+      })
+    : publicItems.map((item) => (
+        <NavbarLink key={item.label} {...item} isActive={matchesNavPath(location.pathname, item.link)} />
+      ))
 
   return (
     <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>
@@ -112,18 +127,40 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
         <LogoBox size="100%" className={classes.logo} component={Link} to="/" />
       </AppShell.Section>
 
-      {/* Common Nav */}
       <AppShell.Section className={cx(classes.section, misc.justifyCenter)}>{links}</AppShell.Section>
 
       <AppShell.Section className={cx(classes.section, misc.justifyEnd)}>
         <Stack w="100%" align="center" justify="center" gap={5}>
-          {/* Language */}
-          <Menu position="right" offset={24} width={160}>
-            <Menu.Target>
-              <ActionIcon className={classes.link}>
-                <Icon path={mdiTranslate} size={1} />
+          {adminId && (
+            <Tooltip label={adminLabel} classNames={classes} position="right" events={tooltipEvents}>
+              <ActionIcon
+                className={classes.link}
+                aria-label={adminLabel}
+                aria-pressed={adminMode}
+                data-active={adminMode || undefined}
+                data-admin-toggle
+                onClick={switchMode}
+              >
+                <Icon path={mdiWrenchOutline} size={1} />
               </ActionIcon>
-            </Menu.Target>
+            </Tooltip>
+          )}
+
+          {/* Language */}
+          <Menu position="right" offset={24} width={160} onChange={setLanguageOpened}>
+            <Tooltip
+              label={languageLabel}
+              classNames={classes}
+              position="right"
+              events={tooltipEvents}
+              disabled={languageOpened}
+            >
+              <Menu.Target>
+                <ActionIcon className={classes.link} aria-label={languageLabel}>
+                  <Icon path={mdiTranslate} size={1} />
+                </ActionIcon>
+              </Menu.Target>
+            </Tooltip>
 
             <Menu.Dropdown>
               {supportedLanguages.map((lang: SupportedLanguages) => (

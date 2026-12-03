@@ -4,13 +4,13 @@ import {
   Container,
   Divider,
   Group,
+  Skeleton,
   Stack,
   Text,
   Title,
   useMantineColorScheme,
   useMantineTheme,
 } from '@mantine/core'
-import { useScrollIntoView } from '@mantine/hooks'
 import { mdiPencilOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
@@ -35,22 +35,29 @@ const Post: FC = () => {
 
   useEffect(() => {
     if (postId?.length !== 8) {
-      navigate('/404')
+      navigate('/404', { replace: true })
       return
     }
   }, [postId, navigate])
 
-  const { data: post } = api.info.useInfoGetPost(
+  const {
+    data: post,
+    error,
+    mutate,
+  } = api.info.useInfoGetPost(
     postId ?? '',
     {
       refreshInterval: 0,
       revalidateOnFocus: false,
+      keepPreviousData: false,
+      shouldRetryOnError: false,
     },
     postId?.length === 8
   )
 
-  const { scrollIntoView, targetRef } = useScrollIntoView<HTMLDivElement>()
-  useEffect(() => scrollIntoView({ alignment: 'center' }), [scrollIntoView])
+  useEffect(() => {
+    if (error?.status === 404) navigate('/404', { replace: true })
+  }, [error, navigate])
 
   const { allows } = usePermission()
   const { colorScheme } = useMantineColorScheme()
@@ -59,11 +66,11 @@ const Post: FC = () => {
   usePageTitle(post?.title ?? 'Post')
 
   return (
-    <WithNavBar width="100%" isLoading={!post} minWidth={0} withFooter>
-      <div ref={targetRef} className={classes.root}>
+    <WithNavBar width="100%" withFooter>
+      <div className={classes.root}>
         <Stack gap={6} align="center" w="100%" p={`0 ${theme.spacing.xs}`} className={classes.container}>
           <Title order={2} pb="1.5rem" fz={36} className={classes.title}>
-            {post?.title}
+            {post?.title ?? <Skeleton animate={false} h={40} w="12ch" aria-busy={error ? undefined : true} />}
           </Title>
           <Avatar alt="avatar" src={post?.authorAvatar} color={theme.primaryColor} radius="xl" size="lg">
             {post?.authorName?.slice(0, 1) ?? 'A'}
@@ -71,12 +78,20 @@ const Post: FC = () => {
           <Text fw="bold">{post?.authorName ?? 'Anonym'}</Text>
           <Stack gap={2}>
             <Divider color={colorScheme === 'dark' ? 'white' : 'gray'} />
-            <Text fw={500}>{dayjs(post?.time).locale(locale).format('lll')}</Text>
+            <Text fw={500}>{post?.time ? dayjs(post.time).locale(locale).format('lll') : '\u00a0'}</Text>
           </Stack>
         </Stack>
       </div>
       <Container className={classes.content}>
-        <Markdown source={post?.content ?? ''} />
+        {post ? (
+          <Markdown source={post.content ?? ''} />
+        ) : error ? (
+          <Button variant="default" onClick={() => void mutate()}>
+            {t('common.button.retry')}
+          </Button>
+        ) : (
+          <Skeleton animate={false} h={144} aria-busy="true" />
+        )}
         {post?.tags && post.tags.length > 0 && (
           <Group justify="right">
             {post.tags.map((tag, idx) => (
@@ -86,19 +101,21 @@ const Post: FC = () => {
             ))}
           </Group>
         )}
-        <Group gap={5} my="lg" justify="right">
-          <Avatar alt="avatar" src={post?.authorAvatar} size="sm">
-            {post?.authorName?.slice(0, 1) ?? 'A'}
-          </Avatar>
-          <Text fw="bold">
-            {t('post.content.metadata', {
-              author: post?.authorName ?? 'Anonym',
-              date: dayjs(post?.time).locale(locale).format('LLL'),
-            })}
-          </Text>
-        </Group>
+        {post && (
+          <Group gap={5} my="lg" justify="right">
+            <Avatar alt="avatar" src={post?.authorAvatar} size="sm">
+              {post?.authorName?.slice(0, 1) ?? 'A'}
+            </Avatar>
+            <Text fw="bold">
+              {t('post.content.metadata', {
+                author: post?.authorName ?? 'Anonym',
+                date: dayjs(post?.time).locale(locale).format('LLL'),
+              })}
+            </Text>
+          </Group>
+        )}
       </Container>
-      {(allows(Permission.UpdatePost) || allows(Permission.DeletePost)) && (
+      {post && (allows(Permission.UpdatePost) || allows(Permission.DeletePost)) && (
         <Button
           component={Link}
           className={misc.fixedButton}

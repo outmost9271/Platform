@@ -15,7 +15,7 @@ export default function Reports() {
   usePageTitle(title)
 
   return (
-    <WithNavBar width="90%" minWidth={0}>
+    <WithNavBar width="90%">
       <Stack pt="md">
         <IconTabs
           withIcon

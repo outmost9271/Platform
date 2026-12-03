@@ -1,4 +1,4 @@
-import { Button, Group, Pagination, Stack } from '@mantine/core'
+import { Button, Group, Pagination, Skeleton, Stack } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
@@ -16,7 +16,7 @@ import misc from '@Styles/Misc.module.css'
 const ITEMS_PER_PAGE = 10
 
 const Posts: FC = () => {
-  const { data: posts, mutate } = api.info.useInfoGetPosts(OnceSWRConfig)
+  const { data: posts, error, mutate } = api.info.useInfoGetPosts(OnceSWRConfig)
 
   const [activePage, setPage] = useState(1)
   const { allows } = usePermission()
@@ -54,9 +54,17 @@ const Posts: FC = () => {
   }
 
   return (
-    <WithNavBar isLoading={!posts} minWidth={0} withHeader stickyHeader>
+    <WithNavBar withHeader stickyHeader>
       <Stack justify="space-between" mih="calc(100vh - 78px)">
         <Stack>
+          {!posts &&
+            (error ? (
+              <Button variant="default" w="fit-content" onClick={() => void mutate()}>
+                {t('common.button.retry')}
+              </Button>
+            ) : (
+              <Skeleton animate={false} h={150} aria-busy="true" />
+            ))}
           {posts?.slice((activePage - 1) * ITEMS_PER_PAGE, activePage * ITEMS_PER_PAGE).map((post) => (
             <PostCard key={post.id} post={post} onTogglePinned={onTogglePinned} />
           ))}

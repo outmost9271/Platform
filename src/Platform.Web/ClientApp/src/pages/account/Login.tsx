@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AccountView } from '@Components/AccountView'
 import { Captcha, useCaptchaRef } from '@Components/Captcha'
+import { clearNavigationHistory } from '@Components/admin/navigationHistory'
 import { encryptApiData } from '@Utils/Crypto'
 import { loginWithPasskey, showPasskeyError, supportsPasskeys } from '@Utils/Passkey'
 import { tryGetClientError } from '@Utils/Shared'
@@ -103,6 +104,7 @@ const Login: FC = () => {
         loading: false,
       })
       cleanUp(true)
+      clearNavigationHistory()
       setNeedRedirect(true)
       mutate()
     } catch (err: any) {
@@ -130,6 +132,7 @@ const Login: FC = () => {
     passkeyOperation.current = controller
     try {
       await loginWithPasskey(controller.signal)
+      clearNavigationHistory()
       showNotification({
         color: 'teal',
         title: t('account.notification.login.success.title'),

@@ -43,7 +43,6 @@ import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { UserCreateModal } from '@Components/admin/UserCreateModal'
 import { RoleColorMap, UserEditModal } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
-import { useArrayResponse } from '@Hooks/useArrayResponse'
 import { useUser } from '@Hooks/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
@@ -51,13 +50,11 @@ import controls from '@Styles/OrganizationControls.module.css'
 import classes from '@Styles/Users.module.css'
 
 const ITEM_COUNT_PER_PAGE = 30
+const listOptions = { refreshInterval: 0, shouldRetryOnError: false }
+const emptyDepartments: DepartmentModel[] = []
 
 const Users: FC = () => {
   const [page, setPage] = useState(1)
-  const [refreshIndex, setRefreshIndex] = useState(0)
-  const [departmentRefreshIndex, setDepartmentRefreshIndex] = useState(0)
-  const [departments, setDepartments] = useState<DepartmentModel[]>([])
-  const [departmentsLoading, setDepartmentsLoading] = useState(true)
   const [selectedDepartmentId, setSelectedDepartmentId] = useState(ALL_DEPARTMENTS)
   const [activeDepartment, setActiveDepartment] = useState<DepartmentModel | undefined>()
   const [departmentModalOpened, setDepartmentModalOpened] = useState(false)
@@ -65,8 +62,6 @@ const Users: FC = () => {
   const [editModalOpened, setEditModalOpened] = useState(false)
   const [resetResult, setResetResult] = useState<{ name?: string | null; password: string }>()
   const [activeUser, setActiveUser] = useState<UserInfoModel>({})
-  const { data: users, total, setData: setUsers, updateItems: updateUsers } = useArrayResponse<UserInfoModel>()
-  const [usersLoading, setUsersLoading] = useState(true)
   const [hint, setHint] = useState('')
   const [debouncedHint] = useDebouncedValue(hint, 300)
   const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
@@ -74,9 +69,38 @@ const Users: FC = () => {
   const [pendingUsers, setPendingUsers] = useState<ReadonlySet<string>>(() => new Set())
 
   const modals = useModals()
-  const { user: currentUser } = useUser()
+  const { user: currentUser, error: authError } = useUser()
   const clipboard = useClipboard()
   const { t } = useTranslation()
+  const canFetch = !authError && currentUser?.role === Role.Admin
+  const onError = (error: unknown) => showErrorMsg(error, t)
+  const {
+    data: departments = emptyDepartments,
+    isLoading: departmentsLoading,
+    mutate: reloadDepartments,
+  } = api.department.useDepartmentTree({ ...listOptions, onError }, canFetch)
+  const {
+    data: usersResponse,
+    isLoading: usersLoading,
+    mutate: reloadUsers,
+  } = api.admin.useAdminUsers(
+    {
+      count: ITEM_COUNT_PER_PAGE,
+      skip: (page - 1) * ITEM_COUNT_PER_PAGE,
+      keyword: debouncedHint.trim() || undefined,
+      departmentId:
+        selectedDepartmentId === ALL_DEPARTMENTS || selectedDepartmentId === UNASSIGNED_DEPARTMENT
+          ? undefined
+          : selectedDepartmentId,
+      includeChildren: true,
+      unassigned: selectedDepartmentId === UNASSIGNED_DEPARTMENT || undefined,
+      active: status === 'all' ? undefined : status === 'active',
+    },
+    { ...listOptions, onError },
+    canFetch
+  )
+  const users = usersResponse?.data
+  const total = usersResponse?.total ?? 0
 
   const currentDepartment = departments.find((department) => department.id === selectedDepartmentId)
   const leaderName = currentDepartment?.leaderName?.trim()
@@ -96,69 +120,19 @@ const Users: FC = () => {
   )
 
   const refreshAll = () => {
-    setUsersLoading(true)
-    setDepartmentsLoading(true)
-    setRefreshIndex((value) => value + 1)
-    setDepartmentRefreshIndex((value) => value + 1)
+    void Promise.allSettled([reloadUsers(), reloadDepartments()])
   }
 
   useEffect(() => {
-    let cancelled = false
-
-    api.department
-      .departmentTree()
-      .then((res) => {
-        if (!cancelled) setDepartments(res.data)
-      })
-      .catch((error) => showErrorMsg(error, t))
-      .finally(() => {
-        if (!cancelled) setDepartmentsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [departmentRefreshIndex])
-
-  useEffect(() => {
-    let cancelled = false
-
-    api.admin
-      .adminUsers({
-        count: ITEM_COUNT_PER_PAGE,
-        skip: (page - 1) * ITEM_COUNT_PER_PAGE,
-        keyword: debouncedHint.trim() || undefined,
-        departmentId: currentDepartment ? selectedDepartmentId : undefined,
-        includeChildren: true,
-        unassigned: selectedDepartmentId === UNASSIGNED_DEPARTMENT || undefined,
-        active: status === 'all' ? undefined : status === 'active',
-      })
-      .then((res) => {
-        if (cancelled) return
-        setUsers(res.data)
-        const pageCount = Math.max(1, Math.ceil((res.data.total ?? 0) / ITEM_COUNT_PER_PAGE))
-        if (page > pageCount) setPage(pageCount)
-      })
-      .catch((error) => showErrorMsg(error, t))
-      .finally(() => {
-        if (!cancelled) setUsersLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [page, refreshIndex, selectedDepartmentId, debouncedHint, status])
+    if (!usersResponse || usersLoading) return
+    const pageCount = Math.max(1, Math.ceil(total / ITEM_COUNT_PER_PAGE))
+    if (page > pageCount) setPage(pageCount)
+  }, [page, total, usersResponse, usersLoading])
 
   const selectDepartment = (id: string) => {
     if (id === selectedDepartmentId) return
-    setUsersLoading(true)
     setSelectedDepartmentId(id)
     setPage(1)
-  }
-
-  const changePage = (nextPage: number) => {
-    setUsersLoading(true)
-    setPage(nextPage)
   }
 
   const runUserAction = async (id: UserInfoModel['id'], action: (id: string) => Promise<void>) => {
@@ -179,8 +153,13 @@ const Users: FC = () => {
     runUserAction(user.id, async (id) => {
       const active = !user.active
       await api.admin.adminUpdateUserInfo(id, { active })
-      updateUsers((item) => (item.id === id ? { ...item, active } : item))
-      setRefreshIndex((value) => value + 1)
+      void reloadUsers(
+        (response) =>
+          response && {
+            ...response,
+            data: response.data.map((item) => (item.id === id ? { ...item, active } : item)),
+          }
+      ).catch(() => {})
     })
 
   const onResetPassword = (user: UserInfoModel) =>
@@ -223,11 +202,11 @@ const Users: FC = () => {
     <AdminPage
       head={<Title order={2}>{t('admin.tab.users')}</Title>}
       headProps={{ h: 'auto', className: classes.pageHeading }}
-      isLoading={departmentsLoading && departments.length === 0}
     >
       <Box className={classes.workspace}>
         <DepartmentTree
           departments={departments}
+          isLoading={departmentsLoading && departments.length === 0}
           selectedId={selectedDepartmentId}
           onSelect={selectDepartment}
           onCreate={() => {
@@ -280,7 +259,6 @@ const Users: FC = () => {
                 placeholder={t('admin.placeholder.users.search')}
                 value={hint}
                 onChange={(event) => {
-                  setUsersLoading(true)
                   setHint(event.currentTarget.value)
                   setPage(1)
                 }}
@@ -296,7 +274,6 @@ const Users: FC = () => {
                     { value: 'inactive', label: t('admin.content.users.status_inactive') },
                   ]}
                   onChange={(value) => {
-                    setUsersLoading(true)
                     setStatus((value ?? 'all') as typeof status)
                     setPage(1)
                   }}
@@ -419,7 +396,14 @@ const Users: FC = () => {
                       </Table.Td>
                     </Table.Tr>
                   ))}
-                  {users?.length === 0 && (
+                  {!users && usersLoading && (
+                    <Table.Tr>
+                      <Table.Td colSpan={8} ta="center" py="lg">
+                        <Loader size="sm" />
+                      </Table.Td>
+                    </Table.Tr>
+                  )}
+                  {users?.length === 0 && !usersLoading && (
                     <Table.Tr>
                       <Table.Td colSpan={8} className={classes.emptyCell}>
                         <Center h="100%">
@@ -448,12 +432,7 @@ const Users: FC = () => {
                 />
               </Text>
               {total > ITEM_COUNT_PER_PAGE && (
-                <Pagination
-                  size="sm"
-                  value={page}
-                  total={Math.ceil(total / ITEM_COUNT_PER_PAGE)}
-                  onChange={changePage}
-                />
+                <Pagination size="sm" value={page} total={Math.ceil(total / ITEM_COUNT_PER_PAGE)} onChange={setPage} />
               )}
             </Group>
           </Box>

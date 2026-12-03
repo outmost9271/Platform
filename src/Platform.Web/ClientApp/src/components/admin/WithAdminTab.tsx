@@ -1,64 +1,38 @@
-import { Group, GroupProps, LoadingOverlay, Stack } from '@mantine/core'
-import {
-  mdiAccountCogOutline,
-  mdiAccountKeyOutline,
-  mdiFileDocumentOutline,
-  mdiShieldKeyOutline,
-  mdiSitemapOutline,
-} from '@mdi/js'
+import { Group, GroupProps, Stack } from '@mantine/core'
 import { Icon } from '@mdi/react'
-import React, { FC, useEffect } from 'react'
+import React, { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
-import { DEFAULT_LOADING_OVERLAY } from '@Utils/Shared'
+import { adminGroups, getAdminGroup, matchesNavPath } from '@Components/admin/adminNavigation'
 import { usePageTitle } from '@Hooks/usePageTitle'
 
 export interface AdminTabProps extends React.PropsWithChildren {
   head?: React.ReactNode
-  isLoading?: boolean
   headProps?: GroupProps
 }
 
-export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, isLoading, children }) => {
+export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, children }) => {
   const navigate = useNavigate()
   const location = useLocation()
 
   const { t } = useTranslation()
 
-  const pages = [
-    { icon: mdiAccountCogOutline, title: t('admin.tab.users'), path: 'users' },
-    { icon: mdiAccountKeyOutline, title: t('admin.tab.roles'), path: 'roles' },
-    { icon: mdiShieldKeyOutline, title: t('admin.tab.permissions'), path: 'permissions' },
-    { icon: mdiFileDocumentOutline, title: t('admin.tab.logs'), path: 'logs' },
-    { icon: mdiSitemapOutline, title: t('admin.tab.settings'), path: 'settings' },
-  ]
-  const getTab = (path: string) => pages.findIndex((page) => path.startsWith(`/admin/${page.path}`))
-  const tabIndex = getTab(location.pathname)
-  const activeTab = tabIndex < 0 ? 0 : tabIndex
+  const { pages } = getAdminGroup(location.pathname) ?? adminGroups[0]
+  const activeTab = Math.max(0, pages.findIndex((page) => matchesNavPath(location.pathname, page.link)))
 
-  const onChange = (_active: number, tabKey: string) => {
-    navigate(`/admin/${tabKey}`)
-  }
-
-  useEffect(() => {
-    if (getTab(location.pathname) < 0) {
-      navigate(pages[0].path)
-    }
-  }, [location])
-
-  usePageTitle(pages[activeTab].title)
+  usePageTitle(t(pages[activeTab].label))
 
   return (
     <Stack gap="xs" align="center" pt="md">
       <IconTabs
         withIcon
         active={activeTab}
-        onTabChange={onChange}
-        tabs={pages.map((p) => ({
-          tabKey: p.path,
-          label: p.title,
-          icon: <Icon path={p.icon} size={1} />,
+        onTabChange={(_active, link) => navigate(link)}
+        tabs={pages.map((page) => ({
+          tabKey: page.link,
+          label: t(page.label),
+          icon: <Icon path={page.icon} size={1} />,
         }))}
       />
       {head && (
@@ -67,7 +41,6 @@ export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, isLoading, ch
         </Group>
       )}
       {children}
-      <LoadingOverlay visible={isLoading ?? false} overlayProps={DEFAULT_LOADING_OVERLAY} />
     </Stack>
   )
 }
