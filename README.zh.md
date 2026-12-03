@@ -14,21 +14,21 @@ YIIXCRM 是面向公司内部使用的客户管理系统基础平台，默认摘
 
 ```text
 src/
-├── YIIXCRM/                  # 主应用与 React 前端
-├── YIIXCRM.AppHost/          # Aspire 开发环境编排
-├── YIIXCRM.Test/             # 单元测试
-└── YIIXCRM.Integration.Test/ # 集成测试
+├── Platform.Web/              # 主应用与 React 前端
+├── Platform.AppHost/          # Aspire 开发环境编排
+├── Platform.UnitTests/       # 单元测试
+└── Platform.IntegrationTests/ # 集成测试
 ```
 
 ## 开发环境
 
-构建后端或运行后端测试前，请通过环境变量 `SixLaborsLicenseKey` 提供有效的 ImageSharp 许可证，或将 `SixLaborsLicenseFile` 指向工作区外的许可证文件。持续集成使用仓库密钥 `SIXLABORS_LICENSE`；请勿将许可证提交到仓库。
+构建后端或运行后端测试前，请通过环境变量 `SixLaborsLicenseKey` 提供有效的 ImageSharp 许可证，或将 `SixLaborsLicenseFile` 指向工作区外的许可证文件。持续集成使用仓库密钥 `SIXLABORS_LICENSE`。如果许可证绑定程序集名称，须覆盖 `Platform.Web`；请勿将许可证提交到仓库。
 
 需要 .NET SDK 11、Node.js 24+、pnpm 和 PostgreSQL。
 
 ```bash
 export YIIXCRM_ConnectionStrings__Database='Host=localhost;Database=yiixcrm;Username=postgres;Password=postgres'
-dotnet run --project src/YIIXCRM/YIIXCRM.csproj
+dotnet run --project src/Platform.Web/Platform.Web.csproj
 ```
 
 后端使用 `8080`，前端开发服务器使用 `63000`，健康检查与指标使用 `3000`。
@@ -45,7 +45,7 @@ dotnet run --project src/YIIXCRM/YIIXCRM.csproj
 ## 前端
 
 ```bash
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm install
 pnpm dev
 ```
@@ -59,11 +59,11 @@ pnpm genapi
 ## 测试
 
 ```bash
-dotnet build src/YIIXCRM.slnx -c Release -m:1
-dotnet test src/YIIXCRM.Test/YIIXCRM.Test.csproj -c Release -m:1
-dotnet test src/YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj -c Release -m:1
+dotnet build src/Platform.slnx -c Release -m:1
+dotnet test src/Platform.UnitTests/Platform.UnitTests.csproj -c Release -m:1
+dotnet test src/Platform.IntegrationTests/Platform.IntegrationTests.csproj -c Release -m:1
 
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm check
 pnpm test
 pnpm exec oxlint

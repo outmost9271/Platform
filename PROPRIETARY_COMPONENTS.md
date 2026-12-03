@@ -7,8 +7,8 @@ Identifier: LicenseRef-GZCTF-Restricted
 
 Current list:
 
-- src/YIIXCRM/ClientApp/src/hooks/useConfig.ts
-- src/YIIXCRM/ClientApp/src/components/Copyright.tsx
+- src/Platform.Web/ClientApp/src/hooks/useConfig.ts
+- src/Platform.Web/ClientApp/src/components/Copyright.tsx
 
 If a component listed here is absent from the public distribution,
 it may be delivered only to commercial licensees in source or binary form.

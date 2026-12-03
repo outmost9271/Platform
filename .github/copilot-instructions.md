@@ -4,13 +4,13 @@ YIIXCRM is the foundation for an internal customer relationship management syste
 
 ## Architecture
 
-- Backend `src/YIIXCRM`: ASP.NET Core 11, EF Core 11, PostgreSQL.
-- Frontend `src/YIIXCRM/ClientApp`: React 19, TypeScript, Vite, Mantine.
-- Development orchestration `src/YIIXCRM.AppHost`: PostgreSQL, Redis, and RustFS through Aspire.
-- Unit tests `src/YIIXCRM.Test`.
-- Integration tests `src/YIIXCRM.Integration.Test` using Testcontainers.
+- Backend `src/Platform.Web`: ASP.NET Core 11, EF Core 11, PostgreSQL.
+- Frontend `src/Platform.Web/ClientApp`: React 19, TypeScript, Vite, Mantine.
+- Development orchestration `src/Platform.AppHost`: PostgreSQL, Redis, and RustFS through Aspire.
+- Unit tests `src/Platform.UnitTests`.
+- Integration tests `src/Platform.IntegrationTests` using Testcontainers.
 
-The root namespace is `YIIXCRM`. The main assembly is `YIIXCRM.dll`, and the frontend package is `yiixcrm-client`. The platform display name is always `YIIXCRM` without a suffix.
+The main application root namespace is `Platform.Web`. The main assembly is `Platform.Web.dll`, and the frontend package is `platform-web-client`. The platform display name is always `YIIXCRM` without a suffix.
 
 ## Current backend modules
 
@@ -59,14 +59,14 @@ The development administrator username is lowercase `admin`. Its development pas
 ## Development and verification
 
 ```bash
-dotnet run --project src/YIIXCRM/YIIXCRM.csproj
-cd src/YIIXCRM/ClientApp && pnpm install && pnpm dev
+dotnet run --project src/Platform.Web/Platform.Web.csproj
+cd src/Platform.Web/ClientApp && pnpm install && pnpm dev
 
-dotnet build src/YIIXCRM.slnx -c Release -m:1
-dotnet test src/YIIXCRM.Test/YIIXCRM.Test.csproj -c Release -m:1
-dotnet test src/YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj -c Release -m:1
+dotnet build src/Platform.slnx -c Release -m:1
+dotnet test src/Platform.UnitTests/Platform.UnitTests.csproj -c Release -m:1
+dotnet test src/Platform.IntegrationTests/Platform.IntegrationTests.csproj -c Release -m:1
 
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm check
 pnpm test
 pnpm exec oxlint

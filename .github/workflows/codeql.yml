@@ -19,7 +19,7 @@ jobs:
       security-events: write
     defaults:
       run:
-        working-directory: src/YIIXCRM
+        working-directory: src/Platform.Web
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
 
@@ -53,7 +53,7 @@ jobs:
 
       - name: Build with dotnet
         run: |
-          dotnet build "YIIXCRM.csproj" -c Release -o build
+          dotnet build "Platform.Web.csproj" -c Release -o build
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

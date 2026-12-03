@@ -20,7 +20,7 @@ jobs:
       packages: write
     defaults:
       run:
-        working-directory: src/YIIXCRM
+        working-directory: src/Platform.Web
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
 
@@ -54,15 +54,15 @@ jobs:
 
       - name: Prebuild project
         run: |
-          dotnet build "YIIXCRM.csproj" -c Release -o build
+          dotnet build "Platform.Web.csproj" -c Release -o build
 
       - name: Publish project
         run: |
-          dotnet publish "YIIXCRM.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
+          dotnet publish "Platform.Web.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
 
           # ignore arm64 for non-release tags
           if [ "${{ env.RELEASE }}" = "true" ]; then
-            dotnet publish "YIIXCRM.csproj" -c Release -o publish/linux/arm64 -r linux-arm64 --no-self-contained /p:PublishReadyToRun=true /p:EFScaffoldModelStage=none
+            dotnet publish "Platform.Web.csproj" -c Release -o publish/linux/arm64 -r linux-arm64 --no-self-contained /p:PublishReadyToRun=true /p:EFScaffoldModelStage=none
           fi
         env:
           VITE_APP_BUILD_TIMESTAMP: ${{ steps.datetime.outputs.time }}
@@ -100,7 +100,7 @@ jobs:
       - name: Publish images
         uses: docker/build-push-action@v7
         with:
-          context: ./src/YIIXCRM
+          context: ./src/Platform.Web
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: ${{ env.RELEASE == 'true' && 'linux/amd64,linux/arm64' ||

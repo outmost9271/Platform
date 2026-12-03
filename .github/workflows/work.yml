@@ -17,7 +17,7 @@ jobs:
       packages: write
     defaults:
       run:
-        working-directory: src/YIIXCRM
+        working-directory: src/Platform.Web
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
 
@@ -51,11 +51,11 @@ jobs:
 
       - name: Prebuild project
         run: |
-          dotnet build "YIIXCRM.csproj" -c Release -o build
+          dotnet build "Platform.Web.csproj" -c Release -o build
 
       - name: Publish project
         run: |
-          dotnet publish "YIIXCRM.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
+          dotnet publish "Platform.Web.csproj" -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
         env:
           VITE_APP_BUILD_TIMESTAMP: ${{ steps.datetime.outputs.time }}
           VITE_APP_GIT_SHA: ${{ github.sha }}
@@ -86,7 +86,7 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: docker/build-push-action@v7
         with:
-          context: ./src/YIIXCRM
+          context: ./src/Platform.Web
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64

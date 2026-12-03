@@ -17,8 +17,8 @@ comment:
   require_changes: false
 
 ignore:
-  - "src/YIIXCRM/ClientApp/**"
-  - "src/YIIXCRM.AppHost/**"
+  - "src/Platform.Web/ClientApp/**"
+  - "src/Platform.AppHost/**"
   - "src/**/obj/**"
   - "src/**/bin/**"
   - "**/Migrations/**"

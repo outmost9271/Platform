@@ -57,7 +57,7 @@ jobs:
 
       - name: Run Unit Tests
         working-directory: src
-        run: dotnet test YIIXCRM.Test/YIIXCRM.Test.csproj --no-build -c Release --logger
+        run: dotnet test Platform.UnitTests/Platform.UnitTests.csproj --no-build -c Release --logger
           "trx;LogFileName=unit-test-results.trx" --logger
           "console;verbosity=detailed" /p:CollectCoverage=true
           /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/
@@ -66,7 +66,7 @@ jobs:
         working-directory: src
         env:
           YIIXCRM_INTEGRATION_TEST_MODE: local
-        run: dotnet test YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj --no-build
+        run: dotnet test Platform.IntegrationTests/Platform.IntegrationTests.csproj --no-build
           -c Release --logger "trx;LogFileName=integration-test-results.trx"
           --logger "console;verbosity=detailed" /p:CollectCoverage=true
           /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/
@@ -76,7 +76,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-results
-          path: src/YIIXCRM.Test/**/unit-test-results.trx
+          path: src/Platform.UnitTests/**/unit-test-results.trx
           retention-days: 7
 
       - name: Upload Integration Test Results
@@ -84,7 +84,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: integration-test-results-local
-          path: src/YIIXCRM.Integration.Test/**/integration-test-results.trx
+          path: src/Platform.IntegrationTests/**/integration-test-results.trx
           retention-days: 7
 
       - name: Unit Test Report
@@ -92,7 +92,7 @@ jobs:
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Unit Test Results
-          path: src/YIIXCRM.Test/**/unit-test-results.trx
+          path: src/Platform.UnitTests/**/unit-test-results.trx
           reporter: dotnet-trx
 
       - name: Integration Test Report
@@ -100,7 +100,7 @@ jobs:
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         with:
           name: Integration Test Results (Local Mode)
-          path: src/YIIXCRM.Integration.Test/**/integration-test-results.trx
+          path: src/Platform.IntegrationTests/**/integration-test-results.trx
           reporter: dotnet-trx
 
       - name: Upload coverage artifacts
@@ -109,8 +109,8 @@ jobs:
         with:
           name: coverage-local
           path: |
-            src/YIIXCRM.Test/coverage/coverage.cobertura.xml
-            src/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
+            src/Platform.UnitTests/coverage/coverage.cobertura.xml
+            src/Platform.IntegrationTests/coverage/coverage.cobertura.xml
           retention-days: 1
 
   test-rustfs:
@@ -139,7 +139,7 @@ jobs:
         working-directory: src
         env:
           YIIXCRM_INTEGRATION_TEST_MODE: rustfs
-        run: dotnet test YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj --no-build
+        run: dotnet test Platform.IntegrationTests/Platform.IntegrationTests.csproj --no-build
           -c Release --logger "trx;LogFileName=integration-test-results-rustfs.trx"
           --logger "console;verbosity=detailed" /p:CollectCoverage=true
           /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/
@@ -149,7 +149,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: integration-test-results-rustfs
-          path: src/YIIXCRM.Integration.Test/**/integration-test-results-rustfs.trx
+          path: src/Platform.IntegrationTests/**/integration-test-results-rustfs.trx
           retention-days: 7
 
       - name: Upload coverage artifacts
@@ -157,7 +157,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-rustfs
-          path: src/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
+          path: src/Platform.IntegrationTests/coverage/coverage.cobertura.xml
           retention-days: 1
 
   frontend:
@@ -178,25 +178,25 @@ jobs:
           version: latest
 
       - name: Install dependencies
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm install --frozen-lockfile
 
       - name: TypeScript checks
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: |
           pnpm check
           pnpm check:node
 
       - name: Lint
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm exec oxlint
 
       - name: Run frontend unit tests
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm test
 
       - name: Build frontend
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm exec vite build
 
   browser:
@@ -223,25 +223,25 @@ jobs:
           version: latest
 
       - name: Publish application
-        working-directory: src/YIIXCRM
-        run: dotnet publish YIIXCRM.csproj -c Release -o publish/linux/amd64 --no-self-contained -m:1
+        working-directory: src/Platform.Web
+        run: dotnet publish Platform.Web.csproj -c Release -o publish/linux/amd64 --no-self-contained -m:1
 
       - name: Build application image
-        run: docker build --build-arg INSTALL_SATORI=false -t yiixcrm/app:e2e src/YIIXCRM
+        run: docker build --build-arg INSTALL_SATORI=false -t yiixcrm/app:e2e src/Platform.Web
 
       - name: Start E2E environment
         run: docker compose -f tests/e2e/compose.yml up -d --wait --wait-timeout 120
 
       - name: Install frontend dependencies
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm install --frozen-lockfile
 
       - name: Install browser
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm test:e2e:install --with-deps
 
       - name: Run browser tests
-        working-directory: src/YIIXCRM/ClientApp
+        working-directory: src/Platform.Web/ClientApp
         run: pnpm test:e2e
 
       - name: Upload browser artifacts
@@ -249,7 +249,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: browser-test-results
-          path: src/YIIXCRM/ClientApp/test-results
+          path: src/Platform.Web/ClientApp/test-results
           retention-days: 7
 
       - name: Print E2E service logs
@@ -288,8 +288,8 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: |
-            coverage-local/YIIXCRM.Test/coverage/coverage.cobertura.xml
-            coverage-local/YIIXCRM.Integration.Test/coverage/coverage.cobertura.xml
+            coverage-local/Platform.UnitTests/coverage/coverage.cobertura.xml
+            coverage-local/Platform.IntegrationTests/coverage/coverage.cobertura.xml
             coverage-rustfs/coverage.cobertura.xml
           fail_ci_if_error: false
           verbose: true

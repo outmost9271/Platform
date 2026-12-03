@@ -14,10 +14,10 @@ YIIXCRM is the foundation for an internal customer relationship management syste
 
 ```text
 src/
-├── YIIXCRM/                  # Application and React client
-├── YIIXCRM.AppHost/          # Aspire development orchestration
-├── YIIXCRM.Test/             # Unit tests
-└── YIIXCRM.Integration.Test/ # Integration tests
+├── Platform.Web/              # Application and React client
+├── Platform.AppHost/          # Aspire development orchestration
+├── Platform.UnitTests/        # Unit tests
+└── Platform.IntegrationTests/ # Integration tests
 ```
 
 ## Development
@@ -26,7 +26,7 @@ Requirements: .NET SDK 11, Node.js 24+, pnpm, and PostgreSQL.
 
 ```bash
 export YIIXCRM_ConnectionStrings__Database='Host=localhost;Database=yiixcrm;Username=postgres;Password=postgres'
-dotnet run --project src/YIIXCRM/YIIXCRM.csproj
+dotnet run --project src/Platform.Web/Platform.Web.csproj
 ```
 
 The application listens on `8080`, the Vite development server on `63000`, and health checks and metrics on `3000`.
@@ -43,7 +43,7 @@ Set `YIIXCRM_ADMIN_PASSWORD` in production. The platform display name is `YIIXCR
 ## Client
 
 ```bash
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm install
 pnpm dev
 ```
@@ -53,11 +53,11 @@ With the development backend running, regenerate the API client using `pnpm gena
 ## Verification
 
 ```bash
-dotnet build src/YIIXCRM.slnx -c Release -m:1
-dotnet test src/YIIXCRM.Test/YIIXCRM.Test.csproj -c Release -m:1
-dotnet test src/YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj -c Release -m:1
+dotnet build src/Platform.slnx -c Release -m:1
+dotnet test src/Platform.UnitTests/Platform.UnitTests.csproj -c Release -m:1
+dotnet test src/Platform.IntegrationTests/Platform.IntegrationTests.csproj -c Release -m:1
 
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm check
 pnpm test
 pnpm exec oxlint

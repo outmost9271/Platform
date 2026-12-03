@@ -14,10 +14,10 @@ YIIXCRM は、社内顧客管理システムの基盤です。現在のコード
 
 ```text
 src/
-├── YIIXCRM/                  # 主アプリケーションと React フロントエンド
-├── YIIXCRM.AppHost/          # Aspire 開発環境
-├── YIIXCRM.Test/             # 単体テスト
-└── YIIXCRM.Integration.Test/ # 統合テスト
+├── Platform.Web/              # 主アプリケーションと React フロントエンド
+├── Platform.AppHost/          # Aspire 開発環境
+├── Platform.UnitTests/        # 単体テスト
+└── Platform.IntegrationTests/ # 統合テスト
 ```
 
 ## 開発環境
@@ -26,7 +26,7 @@ src/
 
 ```bash
 export YIIXCRM_ConnectionStrings__Database='Host=localhost;Database=yiixcrm;Username=postgres;Password=postgres'
-dotnet run --project src/YIIXCRM/YIIXCRM.csproj
+dotnet run --project src/Platform.Web/Platform.Web.csproj
 ```
 
 バックエンドは `8080`、Vite 開発サーバーは `63000`、ヘルスチェックとメトリクスは `3000` を使用します。
@@ -36,7 +36,7 @@ dotnet run --project src/YIIXCRM/YIIXCRM.csproj
 ## フロントエンド
 
 ```bash
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm install
 pnpm dev
 ```
@@ -46,11 +46,11 @@ pnpm dev
 ## 検証
 
 ```bash
-dotnet build src/YIIXCRM.slnx -c Release -m:1
-dotnet test src/YIIXCRM.Test/YIIXCRM.Test.csproj -c Release -m:1
-dotnet test src/YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj -c Release -m:1
+dotnet build src/Platform.slnx -c Release -m:1
+dotnet test src/Platform.UnitTests/Platform.UnitTests.csproj -c Release -m:1
+dotnet test src/Platform.IntegrationTests/Platform.IntegrationTests.csproj -c Release -m:1
 
-cd src/YIIXCRM/ClientApp
+cd src/Platform.Web/ClientApp
 pnpm check
 pnpm exec oxlint
 pnpm exec vite build
