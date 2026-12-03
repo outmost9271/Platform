@@ -4,7 +4,10 @@ using YIIXCRM.Models.Internal;
 using YIIXCRM.Services.Cache;
 using YIIXCRM.Services.Config;
 using YIIXCRM.Utils;
+using DotNet.Testcontainers.Builders;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -72,6 +75,40 @@ public class ConfigAndCacheTests(YIIXCRMApplicationFactory factory)
 
         Assert.Equal("released", result.Data);
         Assert.Null(await distributed.GetAsync(CacheKey.UpdateLock(key), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CacheHelper_ReleasesRedisUpdateLockWhenRequestIsCanceled()
+    {
+        var testToken = TestContext.Current.CancellationToken;
+        await using var redis = new ContainerBuilder("redis:7-alpine")
+            .WithPortBinding(6379, true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("redis-cli", "ping"))
+            .Build();
+        await redis.StartAsync(testToken);
+
+        using var distributed = new RedisCache(Options.Create(new RedisCacheOptions
+        {
+            Configuration = $"{redis.Hostname}:{redis.GetMappedPublicPort(6379)}"
+        }));
+        using var memory = new MemoryCache(Options.Create(new MemoryCacheOptions()));
+        var cache = new CacheHelper(distributed, memory);
+        const string key = "test-canceled-lock";
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(testToken);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetOrCreateAsync<string, CacheHelper>(
+            NullLogger<CacheHelper>.Instance, key, async _ =>
+            {
+                Assert.NotNull(await distributed.GetAsync(CacheKey.UpdateLock(key), testToken));
+                await request.CancelAsync();
+                request.Token.ThrowIfCancellationRequested();
+                return "not cached";
+            }, token: request.Token));
+
+        Assert.Null(await distributed.GetAsync(CacheKey.UpdateLock(key), testToken));
+        var result = await cache.GetOrCreateAsync(NullLogger<CacheHelper>.Instance, key,
+            _ => Task.FromResult("recovered"), token: testToken);
+        Assert.Equal("recovered", result);
     }
 
     [Fact]

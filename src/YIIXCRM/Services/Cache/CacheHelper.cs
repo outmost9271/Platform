@@ -105,8 +105,8 @@ public class CacheHelper(
         }
         finally
         {
-            // always release the lock
-            await ReleaseLockAsync(lockKey, token);
+            // Release the lock even if the request was canceled.
+            await distributedCache.RemoveAsync(lockKey, CancellationToken.None);
         }
 
         logger.SystemLog(StaticLocalizer[
@@ -155,10 +155,7 @@ public class CacheHelper(
 
     private Task SetLockAsync(string lockKey, CancellationToken token = default)
         => distributedCache.SetAsync(lockKey, [],
-            new DistributedCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(1) }, token);
-
-    private Task ReleaseLockAsync(string lockKey, CancellationToken token = default) =>
-        distributedCache.RemoveAsync(lockKey, token);
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1) }, token);
 }
 
 /// <summary>
