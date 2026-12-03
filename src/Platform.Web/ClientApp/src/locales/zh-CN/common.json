@@ -119,6 +119,9 @@
     "admin": "管理",
     "home": "主页",
     "post": "文章",
+    "reports": "汇报",
+    "daily_report": "日报",
+    "weekly_report": "周报",
     "theme": {
       "dark": "深色",
       "light": "浅色",

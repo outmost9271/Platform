@@ -119,6 +119,9 @@
     "admin": "管理",
     "home": "ホーム",
     "post": "記事",
+    "reports": "業務報告",
+    "daily_report": "日報",
+    "weekly_report": "週報",
     "theme": {
       "dark": "ダーク",
       "light": "ライト",

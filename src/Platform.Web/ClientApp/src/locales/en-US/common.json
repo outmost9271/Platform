@@ -119,6 +119,9 @@
     "admin": "Admin",
     "home": "Home",
     "post": "Posts",
+    "reports": "Reports",
+    "daily_report": "Daily Report",
+    "weekly_report": "Weekly Report",
     "theme": {
       "dark": "dark mode",
       "light": "light mode",

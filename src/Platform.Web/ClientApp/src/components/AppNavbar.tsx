@@ -11,6 +11,7 @@ import {
 import {
   mdiAccountCircleOutline,
   mdiCached,
+  mdiClipboardListOutline,
   mdiHomeVariantOutline,
   mdiInformationOutline,
   mdiLogin,
@@ -60,6 +61,7 @@ const NavbarLink: FC<NavbarLinkProps> = (props: NavbarLinkProps) => {
         onClick={props.onClick}
         component={Link}
         to={props.link ?? '#'}
+        aria-label={t(props.label)}
         data-active={props.isActive || undefined}
         className={classes.link}
       >
@@ -81,6 +83,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const items: NavbarItem[] = [
     { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
     { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
+    { icon: mdiClipboardListOutline, label: 'common.tab.reports', link: '/reports' },
     { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
     { icon: mdiWrenchOutline, label: 'common.tab.admin', link: '/admin/users', admin: true },
   ]

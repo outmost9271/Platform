@@ -119,6 +119,9 @@
     "admin": "Quản trị viên",
     "home": "Trang chủ",
     "post": "Bài đăng",
+    "reports": "Báo cáo",
+    "daily_report": "Báo cáo hằng ngày",
+    "weekly_report": "Báo cáo hằng tuần",
     "theme": {
       "dark": "chế độ tối",
       "light": "chế độ sáng",

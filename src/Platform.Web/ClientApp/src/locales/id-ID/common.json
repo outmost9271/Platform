@@ -119,6 +119,9 @@
     "admin": "Admin",
     "home": "Beranda",
     "post": "Postingan",
+    "reports": "Laporan",
+    "daily_report": "Laporan harian",
+    "weekly_report": "Laporan mingguan",
     "theme": {
       "dark": "mode gelap",
       "light": "mode terang",

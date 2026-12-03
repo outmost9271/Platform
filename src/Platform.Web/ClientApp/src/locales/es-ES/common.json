@@ -119,6 +119,9 @@
     "admin": "Administración",
     "home": "Inicio",
     "post": "Publicaciones",
+    "reports": "Informes",
+    "daily_report": "Informe diario",
+    "weekly_report": "Informe semanal",
     "theme": {
       "dark": "modo oscuro",
       "light": "modo claro",

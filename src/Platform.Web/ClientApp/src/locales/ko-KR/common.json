@@ -119,6 +119,9 @@
     "admin": "관리자",
     "home": "홈",
     "post": "게시글",
+    "reports": "업무 보고",
+    "daily_report": "일일 보고",
+    "weekly_report": "주간 보고",
     "theme": {
       "dark": "다크 모드",
       "light": "라이트 모드",

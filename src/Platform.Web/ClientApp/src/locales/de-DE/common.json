@@ -119,6 +119,9 @@
     "admin": "Admin",
     "home": "Startseite",
     "post": "Beiträge",
+    "reports": "Berichte",
+    "daily_report": "Tagesbericht",
+    "weekly_report": "Wochenbericht",
     "theme": {
       "dark": "dark mode",
       "light": "light mode",
