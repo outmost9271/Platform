@@ -179,7 +179,7 @@ const Login: FC = () => {
           </Button>
         </Grid.Col>
         <Grid.Col span={2}>
-          <Button fullWidth disabled={disabled} onClick={onLogin}>
+          <Button fullWidth disabled={disabled} type="submit" formNoValidate>
             {t('account.button.login')}
           </Button>
         </Grid.Col>
