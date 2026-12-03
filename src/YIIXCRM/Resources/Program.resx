@@ -164,6 +164,12 @@
   <data name="Account_PasswordReset" xml:space="preserve">
     <value>User password reset successful</value>
   </data>
+  <data name="Account_ReservedUserName" xml:space="preserve">
+    <value>The username is reserved or contains the reserved word “admin”.</value>
+  </data>
+  <data name="Account_BuiltInAdministratorProtected" xml:space="preserve">
+    <value>The built-in administrator and its identity details are protected.</value>
+  </data>
   <data name="Account_RegisterNotEnabled" xml:space="preserve">
     <value>Registration has been disabled</value>
   </data>
@@ -256,6 +262,9 @@
   </data>
   <data name="Department_NotFound" xml:space="preserve">
     <value>Department not found</value>
+  </data>
+  <data name="Department_RootProtected" xml:space="preserve">
+    <value>The headquarters cannot be moved or deleted.</value>
   </data>
   <data name="Department_RelationNotFound" xml:space="preserve">
     <value>The selected parent department or leader does not exist</value>

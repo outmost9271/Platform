@@ -1,9 +1,10 @@
-import { Button, Grid, Group, Modal, PasswordInput, Radio, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Grid, Group, Modal, PasswordInput, Radio, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RoleColorMap } from '@Components/admin/UserEditModal'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
+import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { RoleColorMap } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { DepartmentModel, Role, UserCreateModel } from '@Api'
@@ -101,7 +102,7 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               disabled={busy}
               onChange={(event) => setModel({ ...model, phone: event.currentTarget.value })}
             />
-            <Select
+            <OrganizationSelect
               searchable
               clearable
               label={t('admin.label.users.primary_department')}

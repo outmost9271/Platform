@@ -1,31 +1,67 @@
 .workspace {
   display: grid;
   grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--mantine-spacing-md);
   width: 100%;
-  align-items: start;
+  height: max(540px, calc(100dvh - 190px));
 }
 
 .content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
   min-width: 0;
+  min-height: 0;
 }
 
 .hero {
-  border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
   background:
-    radial-gradient(circle at 95% 0%, light-dark(var(--mantine-primary-color-1), var(--mantine-primary-color-9)), transparent 42%),
+    radial-gradient(
+      circle at 95% 0%,
+      light-dark(
+        var(--mantine-primary-color-0),
+        color-mix(in srgb, var(--mantine-primary-color-9) 55%, var(--mantine-color-dark-6))
+      ),
+      transparent 55%
+    ),
     light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
 }
 
 .tablePaper {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
-  border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
   background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
 }
 
 .toolbar {
   min-height: 68px;
-  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+}
+
+.employeeTable {
+  & thead th {
+    background-color: light-dark(
+      color-mix(in srgb, var(--mantine-primary-color-0) 40%, var(--mantine-color-gray-0)),
+      color-mix(in srgb, var(--mantine-color-dark-6) 96%, white)
+    );
+  }
+
+  & :is(th, td):first-child {
+    padding-inline-start: var(--mantine-spacing-md);
+  }
+
+  & :is(th, td):last-child {
+    padding-inline-end: var(--mantine-spacing-md);
+  }
+
+  & td {
+    white-space: nowrap;
+
+    & :where(p) {
+      text-wrap: nowrap;
+    }
+  }
 }
 
 .employeeCell {
@@ -37,12 +73,8 @@
   text-align: center;
 }
 
-.footer {
-  border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
-}
-
 @media (max-width: 1200px) {
   .workspace {
-    grid-template-columns: minmax(220px, 250px) minmax(0, 1fr);
+    grid-template-columns: minmax(250px, 270px) minmax(0, 1fr);
   }
 }

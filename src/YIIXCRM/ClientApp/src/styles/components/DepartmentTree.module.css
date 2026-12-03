@@ -1,38 +1,55 @@
 .panel {
-  height: calc(100vh - 190px);
-  min-height: 540px;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
   background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
 }
 
 .header {
-  min-height: 64px;
-  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+  padding-block: var(--mantine-spacing-md) var(--mantine-spacing-xs);
 }
 
 .search {
-  padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) var(--mantine-spacing-md);
 }
 
 .treeScroll {
-  height: calc(100% - 116px);
+  min-height: 0;
 }
 
 .specialNode,
 .node {
+  min-height: 36px;
   border-radius: var(--mantine-radius-md);
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .specialNode {
   width: 100%;
   padding: 8px 10px;
-  text-align: left;
+  text-align: start;
 }
 
 .node {
-  padding: 3px 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 3px;
+  padding-inline: calc(4px + var(--label-offset, 0px)) 6px;
+  cursor: pointer;
+}
+
+.node[data-headquarters] {
+  gap: var(--mantine-spacing-sm);
+  padding-inline-start: 10px;
+  margin-block-end: 2px;
+}
+
+.node[data-headquarters] .disclosure {
+  margin-inline-start: calc(4px - var(--mantine-spacing-sm));
 }
 
 .specialNode:hover,
@@ -46,20 +63,15 @@
   background: light-dark(var(--mantine-primary-color-0), var(--mantine-primary-color-9));
 }
 
-.specialNode[data-active] :where(p),
-.node[data-active] :where(p) {
-  color: inherit;
-}
-
-.specialNode[data-active] .muted,
-.node[data-active] .muted {
-  color: inherit;
-  opacity: 0.75;
-}
-
 .nodeContent {
   min-width: 0;
   flex: 1;
+}
+
+.nodeIcon,
+.disclosure,
+.nodeActions {
+  flex-shrink: 0;
 }
 
 .nodeActions {
@@ -68,8 +80,16 @@
 }
 
 .node:hover .nodeActions,
-.node[data-active] .nodeActions {
+.node:focus-within .nodeActions,
+.node[data-active] .nodeActions,
+.node[data-headquarters] .nodeActions {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .nodeActions {
+    opacity: 1;
+  }
 }
 
 .empty {

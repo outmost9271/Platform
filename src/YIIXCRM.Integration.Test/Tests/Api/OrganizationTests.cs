@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using YIIXCRM.Integration.Test.Base;
+using YIIXCRM.Models.Request.Account;
 using YIIXCRM.Models.Request.Admin;
 using YIIXCRM.Utils;
 using Xunit;
@@ -72,6 +73,83 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
     }
 
     [Fact]
+    public async Task BuiltInAdministrator_HasFixedIdentityAndAvatar()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var self = factory.CreateClient();
+        (await self.PostAsJsonAsync("/api/Account/LogIn", new { userName = "xiaoshae", password = "Admin@2022" }, token))
+            .EnsureSuccessStatusCode();
+
+        var profile = await self.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile", JsonOptions, token);
+        Assert.NotNull(profile);
+        Assert.Equal("xiaoshae", profile.UserName);
+        Assert.Equal("小沙鳄Crocodile", profile.RealName);
+        Assert.Equal("/assets/builtin-admin-avatar.png", profile.Avatar);
+        Assert.True(profile.IsBuiltInAdministrator);
+        using var avatar = await factory.CreateClient().GetAsync(profile.Avatar, token);
+        avatar.EnsureSuccessStatusCode();
+        Assert.Equal("image/png", avatar.Content.Headers.ContentType?.MediaType);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await self.PutAsJsonAsync("/api/Account/Update",
+            new { userName = "anothername" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await self.PutAsJsonAsync("/api/Account/Update",
+            new { realName = "另一个姓名" }, token)).StatusCode);
+        (await self.PutAsJsonAsync("/api/Account/Update", new { profile.UserName, profile.RealName }, token))
+            .EnsureSuccessStatusCode();
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(await avatar.Content.ReadAsByteArrayAsync(token)), "file", "avatar.png");
+        Assert.Equal(HttpStatusCode.BadRequest, (await self.PutAsync("/api/Account/Avatar", form, token)).StatusCode);
+
+        using var otherAdmin = (await CreateAdminClientAsync()).Client;
+        var url = $"/api/admin/users/{profile.UserId}";
+        Assert.Equal(HttpStatusCode.BadRequest, (await otherAdmin.PutAsJsonAsync(url,
+            new { realName = "另一个姓名" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await otherAdmin.PutAsJsonAsync(url,
+            new { userName = "anothername" }, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await otherAdmin.DeleteAsync(url, token)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("ADMIN")]
+    [InlineData("Admin")]
+    [InlineData("aDmIN")]
+    [InlineData("bAdmin")]
+    public async Task ReservedUsername_IsRejectedInRegistrationAndAdminCreation(string userName)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var admin = (await CreateAdminClientAsync()).Client;
+        using var anonymous = factory.CreateClient();
+        var payload = new { userName, email = $"{userName}@example.invalid", password = TestPassword };
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await anonymous.PostAsJsonAsync("/api/Account/Register", payload, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PostAsJsonAsync("/api/admin/users", new[] { payload }, token)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("bdmin")]
+    [InlineData("admim")]
+    public async Task SimilarUsername_IsAllowedButCannotBeRenamedToAReservedName(string userName)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var employee = factory.CreateClient();
+        using var admin = (await CreateAdminClientAsync()).Client;
+        var payload = new { userName, email = $"{userName}@example.invalid", password = TestPassword };
+        (await employee.PostAsJsonAsync("/api/Account/Register", payload, token)).EnsureSuccessStatusCode();
+        (await employee.PostAsJsonAsync("/api/Account/LogIn", new { userName, password = TestPassword }, token))
+            .EnsureSuccessStatusCode();
+        var profile = await employee.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile", JsonOptions, token);
+        Assert.NotNull(profile);
+        Assert.Equal(userName, profile.UserName);
+
+        var rename = new { userName = "bAdmin" };
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await employee.PutAsJsonAsync("/api/Account/Update", rename, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await admin.PutAsJsonAsync($"/api/admin/users/{profile.UserId}", rename, token)).StatusCode);
+    }
+
+    [Fact]
     public async Task DisabledEmployee_LosesSessionAndCannotRegisterOrSignInUntilReactivated()
     {
         var token = TestContext.Current.CancellationToken;
@@ -92,6 +170,40 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
 
         (await admin.PutAsJsonAsync(url, new { active = true }, token)).EnsureSuccessStatusCode();
         (await employee.PostAsJsonAsync("/api/Account/LogIn", login, token)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Headquarters_IsDefaultParentAndCanBeRenamedButNotMovedOrDeleted()
+    {
+        using var client = (await CreateAdminClientAsync()).Client;
+        var token = TestContext.Current.CancellationToken;
+        const string treeUrl = "/api/admin/departments/tree";
+        var initial = await client.GetFromJsonAsync<DepartmentModel[]>(treeUrl, JsonOptions, token);
+        var headquarters = Assert.Single(initial!, d => d.ParentId is null);
+        Assert.Equal("公司总部", headquarters.Name);
+        var url = $"/api/admin/departments/{headquarters.Id}";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync(url, token)).StatusCode);
+
+        var name = $"Company-{TestDataSeeder.RandomName(8)}";
+        var child = await CreateDepartmentAsync(client, $"Branch-{TestDataSeeder.RandomName(8)}");
+        try
+        {
+            Assert.Equal(headquarters.Id, child.ParentId);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.PutAsJsonAsync(url, new { name, parentId = child.Id }, token)).StatusCode);
+            (await client.PutAsJsonAsync(url, new { name }, token)).EnsureSuccessStatusCode();
+
+            var updated = await client.GetFromJsonAsync<DepartmentModel[]>(treeUrl, JsonOptions, token);
+            var renamed = Assert.Single(updated!, d => d.ParentId is null);
+            Assert.Equal(headquarters.Id, renamed.Id);
+            Assert.Equal(name, renamed.Name);
+            Assert.Contains(updated!, d => d.Id == child.Id && d.ParentId == renamed.Id);
+        }
+        finally
+        {
+            (await client.PutAsJsonAsync(url, new { name = headquarters.Name }, token)).EnsureSuccessStatusCode();
+            (await client.DeleteAsync($"/api/admin/departments/{child.Id}", token)).EnsureSuccessStatusCode();
+        }
     }
 
     [Fact]
@@ -127,7 +239,8 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
         var tree = await client.GetFromJsonAsync<DepartmentModel[]>("/api/admin/departments/tree", JsonOptions,
             TestContext.Current.CancellationToken);
         Assert.NotNull(tree);
-        Assert.Contains(tree, d => d.Id == root.Id && d.ParentId == null);
+        var headquarters = Assert.Single(tree, d => d.ParentId is null);
+        Assert.Contains(tree, d => d.Id == root.Id && d.ParentId == headquarters.Id);
         Assert.Contains(tree, d => d.Id == child.Id && d.ParentId == root.Id);
 
         (await client.DeleteAsync($"/api/admin/departments/{child.Id}",
@@ -250,6 +363,34 @@ public class OrganizationTests(YIIXCRMApplicationFactory factory)
 
         (await client.DeleteAsync($"/api/admin/departments/{department.Id}",
             TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task EmployeeSearch_ReturnsDefaultCandidatesForBlankHintAndMatchesTrimmedHint()
+    {
+        var (client, admin) = await CreateAdminClientAsync();
+        using (client)
+        {
+            const string url = "/api/admin/users/search";
+            var token = TestContext.Current.CancellationToken;
+
+            async Task<UserInfoModel[]> Search(string query)
+            {
+                using var response = await client.PostAsync(url + query, null, token);
+                response.EnsureSuccessStatusCode();
+                var result = await response.Content.ReadFromJsonAsync<UserListResponse>(JsonOptions, token);
+                Assert.NotNull(result);
+                return result.Data;
+            }
+
+            var candidates = await Search("");
+            Assert.InRange(candidates.Length, 1, 30);
+            Assert.Equal(candidates.Select(u => u.Id), (await Search("?hint=")).Select(u => u.Id));
+            Assert.Equal(candidates.Select(u => u.Id), (await Search("?hint=%20%20")).Select(u => u.Id));
+
+            var matched = await Search($"?hint=%20{Uri.EscapeDataString(admin.UserName.ToUpperInvariant())}%20");
+            Assert.Equal(admin.Id, Assert.Single(matched).Id);
+        }
     }
 
     [Fact]

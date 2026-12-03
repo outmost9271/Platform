@@ -45,6 +45,8 @@ public class ProfileUserInfoModel
     /// </summary>
     public string? Avatar { get; set; }
 
+    public bool IsBuiltInAdministrator { get; set; }
+
     internal static ProfileUserInfoModel FromUserInfo(UserInfo user) =>
         new()
         {
@@ -55,6 +57,7 @@ public class ProfileUserInfoModel
             RealName = user.RealName,
             Phone = user.PhoneNumber,
             Avatar = user.AvatarUrl,
+            IsBuiltInAdministrator = user.IsBuiltInAdministrator,
             Role = user.Role
         };
 }

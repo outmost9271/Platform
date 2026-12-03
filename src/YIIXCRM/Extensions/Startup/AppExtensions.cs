@@ -94,6 +94,9 @@ internal static class AppExtensions
 
             app.MapHealthCheck();
             app.MapControllers();
+            app.MapGet(UserInfo.BuiltInAdministratorAvatarUrl, () => Results.Stream(
+                typeof(Program).Assembly.GetManifestResourceStream("YIIXCRM.Resources.builtin-admin-avatar.png")!,
+                "image/png")).ExcludeFromDescription();
 
             app.MapHub<AdminHub>("/hub/admin");
 

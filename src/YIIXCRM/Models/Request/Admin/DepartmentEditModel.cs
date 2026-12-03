@@ -15,7 +15,8 @@ public class DepartmentEditModel
     public string Name { get; set; } = string.Empty;
 
     /// <summary>
-    /// Parent department ID. Null creates a root department.
+    /// Parent department ID. Null places a regular department under headquarters.
+    /// Headquarters itself must have a null parent.
     /// </summary>
     public Guid? ParentId { get; set; }
 

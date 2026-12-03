@@ -7,6 +7,9 @@ namespace YIIXCRM.Models.Data;
 /// </summary>
 public class Department
 {
+    internal static readonly Guid HeadquartersId = new("00000000-0000-0000-0000-000000000001");
+    internal const string DefaultHeadquartersName = "公司总部";
+
     /// <summary>
     /// Department ID.
     /// </summary>
@@ -19,7 +22,7 @@ public class Department
     public string Name { get; set; } = string.Empty;
 
     /// <summary>
-    /// Parent department ID. Null means a root department.
+    /// Parent department ID. Only the headquarters has no parent.
     /// </summary>
     public Guid? ParentId { get; set; }
 

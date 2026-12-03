@@ -34,7 +34,7 @@ dotnet run --project src/YIIXCRM/YIIXCRM.csproj
 开发环境默认管理员：
 
 ```text
-用户名：admin
+用户名：xiaoshae
 密码：Admin@2022
 ```
 

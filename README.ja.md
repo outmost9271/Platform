@@ -31,7 +31,7 @@ dotnet run --project src/YIIXCRM/YIIXCRM.csproj
 
 バックエンドは `8080`、Vite 開発サーバーは `63000`、ヘルスチェックとメトリクスは `3000` を使用します。
 
-開発環境の管理者は `admin`、初期パスワードは `Admin@2022` です。本番環境では `YIIXCRM_ADMIN_PASSWORD` を設定します。表示名は接尾辞のない `YIIXCRM` です。
+開発環境の管理者は `xiaoshae`、初期パスワードは `Admin@2022` です。本番環境では `YIIXCRM_ADMIN_PASSWORD` を設定します。表示名は接尾辞のない `YIIXCRM` です。
 
 ## フロントエンド
 

@@ -11,6 +11,23 @@ namespace YIIXCRM.Models.Data;
 [MemoryPackable]
 public partial class UserInfo : IdentityUser<Guid>
 {
+    internal const string BuiltInAdministratorName = "xiaoshae";
+    internal const string BuiltInAdministratorRealName = "小沙鳄Crocodile";
+    internal const string BuiltInAdministratorAvatarUrl = "/assets/builtin-admin-avatar.png";
+
+    [NotMapped]
+    [MemoryPackIgnore]
+    public bool IsBuiltInAdministrator =>
+        string.Equals(UserName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsReservedUserName(string userName) =>
+        userName.Contains("admin", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(userName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
+
+    internal bool ChangesBuiltInIdentity(string? userName, string? realName) =>
+        IsBuiltInAdministrator && (userName is not null && userName != UserName ||
+                                   realName is not null && realName != RealName);
+
     /// <summary>
     /// Override Guid to use Ulid
     /// </summary>
@@ -72,7 +89,9 @@ public partial class UserInfo : IdentityUser<Guid>
 
     [NotMapped]
     [MemoryPackIgnore]
-    public string? AvatarUrl => AvatarHash is null ? null : $"/assets/{AvatarHash}/avatar";
+    public string? AvatarUrl => IsBuiltInAdministrator
+        ? BuiltInAdministratorAvatarUrl
+        : AvatarHash is null ? null : $"/assets/{AvatarHash}/avatar";
 
     /// <summary>
     /// Update user's last visit time and IP address via HTTP request

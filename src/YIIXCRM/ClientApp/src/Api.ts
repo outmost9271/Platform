@@ -234,6 +234,7 @@ export interface ProfileUserInfoModel {
   realName?: string | null;
   /** Avatar URL */
   avatar?: string | null;
+  isBuiltInAdministrator?: boolean;
 }
 
 /** Global configuration update */
@@ -337,6 +338,7 @@ export interface UserInfoModel {
   /** Whether the email is confirmed */
   emailConfirmed?: boolean | null;
   active?: boolean;
+  isBuiltInAdministrator?: boolean;
 }
 
 /** Batch user creation (Admin) */
@@ -576,7 +578,8 @@ export interface DepartmentEditModel {
    */
   name: string;
   /**
-   * Parent department ID. Null creates a root department.
+   * Parent department ID. Null places a regular department under headquarters.
+   * Headquarters itself must have a null parent.
    * @format guid
    */
   parentId?: string | null;
@@ -1440,7 +1443,7 @@ export class Api<
       }),
 
     /**
-     * @description Use this API to search users, requires Admin permission
+     * @description Requires Admin permission. Omit the hint to get the first 30 users.
      *
      * @tags Admin
      * @name AdminSearchUsers

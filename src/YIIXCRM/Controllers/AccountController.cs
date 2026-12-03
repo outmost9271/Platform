@@ -52,6 +52,9 @@ public class AccountController(
         if (!accountPolicy.Value.AllowRegister)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_RegisterNotEnabled)]));
 
+        if (UserInfo.IsReservedUserName(model.UserName))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
         if (accountPolicy.Value.UseCaptcha && !await captcha.VerifyAsync(model, HttpContext, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_TokenValidationFailed)]));
 
@@ -354,8 +357,14 @@ public class AccountController(
     {
         var user = await userManager.GetUserAsync(User);
 
-        if (model.UserName is not null && model.UserName != user!.UserName)
+        if (user!.ChangesBuiltInIdentity(model.UserName, model.RealName))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
+        if (model.UserName is not null && model.UserName != user.UserName)
         {
+            if (UserInfo.IsReservedUserName(model.UserName))
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
             var oldName = user.UserName;
 
             var unameRes = await userManager.SetUserNameAsync(user, model.UserName);
@@ -367,7 +376,7 @@ public class AccountController(
                 user, TaskStatus.Success);
         }
 
-        user!.UpdateUserInfo(model);
+        user.UpdateUserInfo(model);
         var result = await userManager.UpdateAsync(user);
 
         if (!result.Succeeded)
@@ -530,6 +539,10 @@ public class AccountController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Avatar(IFormFile file, CancellationToken token)
     {
+        var user = await userManager.GetUserAsync(User);
+        if (user!.IsBuiltInAdministrator)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
         switch (file.Length)
         {
             case 0:
@@ -538,9 +551,7 @@ public class AccountController(
                 return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.File_SizeTooLarge)]));
         }
 
-        var user = await userManager.GetUserAsync(User);
-
-        if (user!.AvatarHash is not null)
+        if (user.AvatarHash is not null)
             await blobService.DeleteBlobByHash(user.AvatarHash, token);
 
         var avatar = await blobService.CreateOrUpdateImage(file, "avatar", 300, token);

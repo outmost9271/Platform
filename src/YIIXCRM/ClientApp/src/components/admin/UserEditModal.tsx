@@ -7,7 +7,6 @@ import {
   Modal,
   ModalProps,
   Radio,
-  Select,
   SimpleGrid,
   Stack,
   Text,
@@ -20,6 +19,7 @@ import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { useUser } from '@Hooks/useUser'
@@ -83,7 +83,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
               <TextInput
                 label={t('account.label.real_name')}
                 value={profile.realName ?? ''}
-                disabled={busy}
+                disabled={busy || user.isBuiltInAdministrator}
                 onChange={(event) => setProfile({ ...profile, realName: event.currentTarget.value })}
               />
               <TextInput
@@ -91,7 +91,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
                 value={profile.userName ?? ''}
                 minLength={3}
                 maxLength={15}
-                disabled={busy}
+                disabled={busy || user.isBuiltInAdministrator}
                 onChange={(event) => setProfile({ ...profile, userName: event.currentTarget.value })}
               />
             </SimpleGrid>
@@ -120,7 +120,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
                   </Text>
                 }
                 color={RoleColorMap.get(role)}
-                disabled={busy || isSelf}
+                disabled={busy || isSelf || user.isBuiltInAdministrator}
               />
             ))}
           </Group>
@@ -140,7 +140,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             disabled={busy}
             onChange={(event) => setProfile({ ...profile, phone: event.currentTarget.value })}
           />
-          <Select
+          <OrganizationSelect
             searchable
             clearable
             label={t('admin.label.users.primary_department')}

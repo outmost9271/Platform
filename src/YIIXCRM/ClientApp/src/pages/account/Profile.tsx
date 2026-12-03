@@ -37,6 +37,7 @@ import misc from '@Styles/Misc.module.css'
 const Profile: FC = () => {
   const [dropzoneOpened, setDropzoneOpened] = useState(false)
   const { user, mutate } = useUser()
+  const identityLocked = user?.isBuiltInAdministrator ?? false
 
   const [profile, setProfile] = useState<ProfileUpdateModel>({
     userName: user?.userName,
@@ -159,11 +160,17 @@ const Profile: FC = () => {
             type="text"
             w="100%"
             value={profile.userName ?? 'user'}
-            disabled={disabled}
+            disabled={disabled || identityLocked}
             onChange={(event) => setProfile({ ...profile, userName: event.target.value })}
           />
           <Center>
-            <Avatar alt="avatar" radius={40} size={80} src={user?.avatar} onClick={() => setDropzoneOpened(true)}>
+            <Avatar
+              alt="avatar"
+              radius={40}
+              size={80}
+              src={user?.avatar}
+              onClick={identityLocked ? undefined : () => setDropzoneOpened(true)}
+            >
               {user?.userName?.slice(0, 1) ?? 'U'}
             </Avatar>
           </Center>
@@ -190,7 +197,7 @@ const Profile: FC = () => {
             type="text"
             w="100%"
             value={profile.realName ?? ''}
-            disabled={disabled}
+            disabled={disabled || identityLocked}
             onChange={(event) => setProfile({ ...profile, realName: event.target.value })}
           />
         </SimpleGrid>

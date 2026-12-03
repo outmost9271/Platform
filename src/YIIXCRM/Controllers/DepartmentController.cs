@@ -58,17 +58,18 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
         if (name.Length == 0)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Model_ValidationFailed)]));
 
-        if (await HasDuplicateName(name, model.ParentId, null, token))
+        var parentId = model.ParentId ?? Department.HeadquartersId;
+        if (await HasDuplicateName(name, parentId, null, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_DuplicateName)]));
 
-        if (!await RelationsExist(model.ParentId, model.LeaderId, token))
+        if (!await RelationsExist(parentId, model.LeaderId, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_RelationNotFound)]));
 
         var now = DateTimeOffset.UtcNow;
         var department = new Department
         {
             Name = name,
-            ParentId = model.ParentId,
+            ParentId = parentId,
             LeaderId = model.LeaderId,
             SortOrder = model.SortOrder,
             CreatedAtUtc = now,
@@ -105,18 +106,23 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
         if (name.Length == 0)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Model_ValidationFailed)]));
 
-        if (await HasDuplicateName(name, model.ParentId, id, token))
+        var isHeadquarters = id == Department.HeadquartersId;
+        if (isHeadquarters && model.ParentId.HasValue)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_RootProtected)]));
+
+        Guid? parentId = isHeadquarters ? null : model.ParentId ?? Department.HeadquartersId;
+        if (await HasDuplicateName(name, parentId, id, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_DuplicateName)]));
 
-        if (!await RelationsExist(model.ParentId, model.LeaderId, token))
+        if (!await RelationsExist(parentId, model.LeaderId, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_RelationNotFound)]));
 
         var departments = await context.Departments.AsNoTracking().ToArrayAsync(token);
-        if (DepartmentHierarchy.WouldCreateCycle(id, model.ParentId, departments))
+        if (DepartmentHierarchy.WouldCreateCycle(id, parentId, departments))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_CircularReference)]));
 
         department.Name = name;
-        department.ParentId = model.ParentId;
+        department.ParentId = parentId;
         department.LeaderId = model.LeaderId;
         department.SortOrder = model.SortOrder;
         department.UpdatedAtUtc = DateTimeOffset.UtcNow;
@@ -145,6 +151,9 @@ public class DepartmentController(AppDbContext context, IStringLocalizer<Program
         if (department is null)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Department_NotFound)],
                 StatusCodes.Status404NotFound));
+
+        if (id == Department.HeadquartersId)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_RootProtected)]));
 
         if (await context.Departments.AnyAsync(d => d.ParentId == id, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_HasChildren)]));

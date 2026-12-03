@@ -10,7 +10,6 @@ import {
   Pagination,
   Paper,
   ScrollArea,
-  Select,
   Stack,
   Switch,
   Table,
@@ -40,13 +39,14 @@ import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
+import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { UserCreateModal } from '@Components/admin/UserCreateModal'
 import { RoleColorMap, UserEditModal } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useArrayResponse } from '@Hooks/useArrayResponse'
 import { useUser } from '@Hooks/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
-import tableClasses from '@Styles/Table.module.css'
+import controls from '@Styles/OrganizationControls.module.css'
 import classes from '@Styles/Users.module.css'
 
 const ITEM_COUNT_PER_PAGE = 30
@@ -76,7 +76,8 @@ const Users: FC = () => {
   const { t } = useTranslation()
 
   const currentDepartment = departments.find((department) => department.id === selectedDepartmentId)
-  const departmentName = currentDepartment?.name ??
+  const departmentName =
+    currentDepartment?.name ??
     (selectedDepartmentId === UNASSIGNED_DEPARTMENT
       ? t('admin.content.departments.unassigned')
       : t('admin.content.departments.all'))
@@ -244,8 +245,8 @@ const Users: FC = () => {
           onDelete={onDeleteDepartment}
         />
 
-        <Stack className={classes.content} gap="md">
-          <Paper className={classes.hero} radius="lg" p="lg">
+        <Box className={classes.content}>
+          <Paper className={classes.hero} radius="lg" shadow="sm" p="lg">
             <Group justify="space-between" wrap="nowrap">
               <Group wrap="nowrap">
                 <ThemeIcon size={46} radius="md" variant="light">
@@ -275,6 +276,7 @@ const Users: FC = () => {
           <Paper className={classes.tablePaper} radius="lg" shadow="sm">
             <Group className={classes.toolbar} px="md" justify="space-between" wrap="nowrap">
               <TextInput
+                classNames={{ input: controls.input, section: controls.section }}
                 style={{ flex: 1 }}
                 maw={440}
                 leftSection={<Icon path={mdiMagnify} size={0.85} />}
@@ -288,8 +290,9 @@ const Users: FC = () => {
                 }}
               />
               <Group gap="xs" wrap="nowrap">
-                <Select
+                <OrganizationSelect
                   w={140}
+                  aria-label={t('admin.content.users.status_all')}
                   value={status}
                   data={[
                     { value: 'all', label: t('admin.content.users.status_all') },
@@ -303,15 +306,28 @@ const Users: FC = () => {
                   }}
                 />
                 <Tooltip label={t('common.button.refresh')}>
-                  <ActionIcon variant="light" size="lg" onClick={refreshAll}>
+                  <ActionIcon
+                    className={controls.refresh}
+                    variant="default"
+                    size={40}
+                    aria-label={t('common.button.refresh')}
+                    onClick={refreshAll}
+                  >
                     <Icon path={mdiRefresh} size={0.85} />
                   </ActionIcon>
                 </Tooltip>
               </Group>
             </Group>
 
-            <ScrollArea h="calc(100vh - 405px)" mih={330} scrollbarSize={5} offsetScrollbars>
-              <Table className={tableClasses.table} miw={960} verticalSpacing="sm" highlightOnHover>
+            <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+              <Table
+                className={classes.employeeTable}
+                miw={960}
+                verticalSpacing="sm"
+                stickyHeader
+                withRowBorders={false}
+                highlightOnHover
+              >
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>{t('admin.label.users.employee')}</Table.Th>
@@ -367,7 +383,7 @@ const Users: FC = () => {
                       </Table.Td>
                       <Table.Td>
                         <Switch
-                          disabled={busy || user.id === currentUser?.userId}
+                          disabled={busy || user.id === currentUser?.userId || user.isBuiltInAdministrator}
                           checked={user.active ?? false}
                           onChange={async () => {
                             if (!user.id) return
@@ -416,7 +432,7 @@ const Users: FC = () => {
                             iconPath={mdiDeleteOutline}
                             color="alert"
                             message={t('admin.content.users.delete', { name: user.realName || user.userName })}
-                            disabled={busy || user.id === currentUser?.userId}
+                            disabled={busy || user.id === currentUser?.userId || user.isBuiltInAdministrator}
                             onClick={() => onDelete(user)}
                           />
                         </Group>
@@ -443,7 +459,7 @@ const Users: FC = () => {
               </Table>
             </ScrollArea>
 
-            <Group className={classes.footer} justify="space-between" px="md" py="sm">
+            <Group justify="space-between" px="md" py="sm">
               <Text fw={500} size="sm" c="dimmed">
                 <Trans i18nKey="admin.content.users.stats" values={{ current, total }}>
                   _<Badge variant="light">_</Badge>_
@@ -459,7 +475,7 @@ const Users: FC = () => {
               )}
             </Group>
           </Paper>
-        </Stack>
+        </Box>
       </Box>
 
       <DepartmentModal

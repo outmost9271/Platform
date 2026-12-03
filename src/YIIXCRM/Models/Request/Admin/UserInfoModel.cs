@@ -79,6 +79,8 @@ public class UserInfoModel
 
     public bool Active { get; set; }
 
+    public bool IsBuiltInAdministrator { get; set; }
+
     internal static UserInfoModel FromUserInfo(UserInfo user) =>
         new()
         {
@@ -96,6 +98,7 @@ public class UserInfoModel
             LastVisitedUtc = user.LastVisitedUtc,
             RegisterTimeUtc = user.RegisterTimeUtc,
             Active = user.EmailConfirmed && !user.IsDisabled,
+            IsBuiltInAdministrator = user.IsBuiltInAdministrator,
             EmailConfirmed = user.EmailConfirmed
         };
 }

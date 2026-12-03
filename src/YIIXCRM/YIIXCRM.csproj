@@ -98,6 +98,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\favicon.webp" />
+    <EmbeddedResource Include="Resources\builtin-admin-avatar.png" />
     <EmbeddedResource Update="Resources\Program.resx">
       <PublicClass>true</PublicClass>
       <CustomToolNamespace>YIIXCRM.Resources</CustomToolNamespace>

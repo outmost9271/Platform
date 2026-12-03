@@ -260,6 +260,9 @@ public class AdminController(
         if (model.Length == 0)
             return Ok();
 
+        if (model.Any(user => Models.Data.UserInfo.IsReservedUserName(user.UserName)))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
         var departmentIds = model.Where(m => m.PrimaryDepartmentId.HasValue)
             .Select(m => m.PrimaryDepartmentId!.Value).Distinct().ToArray();
         var existingDepartments = await context.Departments.CountAsync(d => departmentIds.Contains(d.Id), token);
@@ -304,24 +307,29 @@ public class AdminController(
     /// Search users
     /// </summary>
     /// <remarks>
-    /// Use this API to search users, requires Admin permission
+    /// Requires Admin permission. Omit the hint to get the first 30 users.
     /// </remarks>
     /// <response code="200">User list</response>
     /// <response code="401">Unauthorized user</response>
     /// <response code="403">Forbidden</response>
     [HttpPost("Users/Search")]
     [ProducesResponseType(typeof(ArrayResponse<UserInfoModel>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> SearchUsers([FromQuery] string hint, CancellationToken token = default)
+    public async Task<IActionResult> SearchUsers([FromQuery] string? hint, CancellationToken token = default)
     {
-        var loweredHint = hint.ToLower();
-        var data = await userManager.Users.Where(item =>
-            item.UserName!.ToLower().Contains(loweredHint) ||
-            item.Email!.ToLower().Contains(loweredHint) ||
-            item.PhoneNumber!.ToLower().Contains(loweredHint) ||
-            item.Id.ToString().ToLower().Contains(loweredHint) ||
-            item.RealName.ToLower().Contains(loweredHint) ||
-            item.Position.ToLower().Contains(loweredHint)
-        ).OrderBy(e => e.Id).Take(30).ToArrayAsync(token);
+        var query = userManager.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            var loweredHint = hint.Trim().ToLower();
+            query = query.Where(item =>
+                item.UserName!.ToLower().Contains(loweredHint) ||
+                item.Email!.ToLower().Contains(loweredHint) ||
+                item.PhoneNumber!.ToLower().Contains(loweredHint) ||
+                item.Id.ToString().ToLower().Contains(loweredHint) ||
+                item.RealName.ToLower().Contains(loweredHint) ||
+                item.Position.ToLower().Contains(loweredHint));
+        }
+
+        var data = await query.OrderBy(e => e.Id).Take(30).ToArrayAsync(token);
 
         return Ok(data.Select(UserInfoModel.FromUserInfo).ToResponse());
     }
@@ -348,6 +356,10 @@ public class AdminController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Admin_UserNotFound)],
                 StatusCodes.Status404NotFound));
 
+        if (user.ChangesBuiltInIdentity(model.UserName, model.RealName) ||
+            user.IsBuiltInAdministrator && (model.Active is false || model.Role.HasValue && model.Role != user.Role))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
         var currentUser = await userManager.GetUserAsync(User);
         if (currentUser!.Id == user.Id && model.Role.HasValue && model.Role.Value != user.Role)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Admin_SelfRoleChangeNotAllowed)]));
@@ -361,6 +373,9 @@ public class AdminController(
 
         if (model.UserName is not null && model.UserName != user.UserName)
         {
+            if (Models.Data.UserInfo.IsReservedUserName(model.UserName))
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
             var result = await userManager.SetUserNameAsync(user, model.UserName);
 
             if (!result.Succeeded)
@@ -436,6 +451,9 @@ public class AdminController(
         if (user is null)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Admin_UserNotFound)],
                 StatusCodes.Status404NotFound));
+
+        if (user.IsBuiltInAdministrator)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
 
         var ledDepartments = await context.Departments.Where(d => d.LeaderId == userid).ToArrayAsync(token);
         foreach (var department in ledDepartments)
