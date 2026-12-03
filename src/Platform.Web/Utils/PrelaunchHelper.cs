@@ -25,6 +25,15 @@ public static class PrelaunchHelper
                 await context.Database.MigrateAsync();
 
             await context.Database.EnsureCreatedAsync();
+            // EnsureCreated does not add tables to an already initialized installation.
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "DepartmentRoleGrants" (
+                    "DepartmentId" uuid NOT NULL REFERENCES "Departments" ("Id") ON DELETE CASCADE,
+                    "RoleId" uuid NOT NULL REFERENCES "AspNetRoles" ("Id") ON DELETE CASCADE,
+                    PRIMARY KEY ("DepartmentId", "RoleId")
+                );
+                CREATE INDEX IF NOT EXISTS "IX_DepartmentRoleGrants_RoleId" ON "DepartmentRoleGrants" ("RoleId");
+                """);
             await EnsureHeadquartersAsync(context);
 
             if (!await context.Posts.AnyAsync())

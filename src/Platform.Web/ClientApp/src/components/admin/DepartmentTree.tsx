@@ -17,6 +17,7 @@ import {
 import {
   mdiAccountGroupOutline,
   mdiAccountQuestionOutline,
+  mdiAccountKeyOutline,
   mdiChevronDown,
   mdiChevronRight,
   mdiDomain,
@@ -44,6 +45,7 @@ interface DepartmentTreeProps {
   onSelect: (id: string) => void
   onCreate: () => void
   onEdit: (department: DepartmentModel) => void
+  onAssignRoles: (department: DepartmentModel) => void
   onDelete: (department: DepartmentModel) => void
 }
 
@@ -56,6 +58,7 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
   onSelect,
   onCreate,
   onEdit,
+  onAssignRoles,
   onDelete,
 }) => {
   const [query, setQuery] = useState('')
@@ -202,6 +205,17 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
                       )}
                     </Group>
                     <Group className={classes.nodeActions} gap={0} wrap="nowrap">
+                      <ActionIcon
+                        size="sm"
+                        variant="subtle"
+                        aria-label={t('admin.roleAssignment.title')}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onAssignRoles(department)
+                        }}
+                      >
+                        <Icon path={mdiAccountKeyOutline} size={0.7} />
+                      </ActionIcon>
                       <ActionIcon
                         size="sm"
                         variant="subtle"

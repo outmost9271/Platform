@@ -548,6 +548,22 @@ export interface ProblemDetails {
 }
 
 /** Department list item. The client builds the tree from ParentId. */
+export type RoleAssignmentTarget = "users" | "departments";
+
+export interface RoleAssignmentModel {
+  direct: string[];
+  inherited: string[];
+}
+
+export interface BusinessRoleEditModel {
+  name: string;
+  permissions: string[];
+}
+
+export interface BusinessRoleModel extends BusinessRoleEditModel {
+  id: string;
+}
+
 export interface DepartmentModel {
   /**
    * @format guid
@@ -1195,6 +1211,33 @@ export class Api<
       }),
   };
   admin = {
+    useAdminRoleAssignment: (target: RoleAssignmentTarget, id: string, options?: SWRConfiguration) =>
+      useSWR<RoleAssignmentModel, RequestResponse>(`/api/admin/roles/${target}/${encodeURIComponent(id)}/assignment`, options),
+
+    adminSetRoleAssignment: (target: RoleAssignmentTarget, id: string, roleId: string, assigned: boolean) =>
+      this.request<void, RequestResponse>({
+        path: `/api/admin/roles/${target}/${encodeURIComponent(id)}/${encodeURIComponent(roleId)}`,
+        method: assigned ? "PUT" : "DELETE",
+      }),
+
+    useAdminRoles: (options?: SWRConfiguration) =>
+      useSWR<BusinessRoleModel[], RequestResponse>(`/api/admin/roles`, options),
+
+    adminSaveRole: (data: BusinessRoleEditModel, id?: string) =>
+      this.request<BusinessRoleModel, RequestResponse>({
+        path: id ? `/api/admin/roles/${encodeURIComponent(id)}` : `/api/admin/roles`,
+        method: id ? "PUT" : "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+      }),
+
+    adminDeleteRole: (id: string) =>
+      this.request<void, RequestResponse>({
+        path: `/api/admin/roles/${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+
     /** List all built-in permission codes. */
     useAdminPermissions: (options?: SWRConfiguration) =>
       useSWR<string[], RequestResponse>(`/api/admin/roles/permissions`, options),

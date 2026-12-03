@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     };
 
     public DbSet<Department> Departments { get; set; } = null!;
+    public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
     public DbSet<Post> Posts { get; set; } = null!;
     public DbSet<Config> Configs { get; set; } = null!;
     public DbSet<LogModel> Logs { get; set; } = null!;
@@ -109,6 +110,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
             entity.HasIndex(e => new { e.ParentId, e.Name })
                 .IsUnique();
+        });
+
+        builder.Entity<DepartmentRoleGrant>(entity =>
+        {
+            entity.HasKey(grant => new { grant.DepartmentId, grant.RoleId });
+            entity.HasOne<Department>().WithMany().HasForeignKey(grant => grant.DepartmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IdentityRole<Guid>>().WithMany().HasForeignKey(grant => grant.RoleId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Post>(entity =>

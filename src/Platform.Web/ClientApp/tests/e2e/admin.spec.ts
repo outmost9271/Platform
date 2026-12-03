@@ -33,6 +33,76 @@ test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
   await expect(table.getByRole('button')).toHaveCount(0)
 })
 
+test('管理员可以新建角色、修改角色权限并删除角色', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/users')
+  await page.getByRole('tab', { name: '角色管理' }).click()
+  await expect(page).toHaveURL(/\/admin\/roles$/)
+
+  const name = `测试角色 ${Date.now()}`
+  await page.getByRole('button', { name: '新建角色' }).click()
+  const create = page.getByRole('dialog', { name: '新建角色' })
+  await create.getByLabel('角色名称').fill(name)
+  await create.getByRole('checkbox', { name: '创建文章' }).check()
+  await create.getByRole('button', { name: '保存更改' }).click()
+  const row = page.getByRole('row').filter({ hasText: name })
+  await expect(row).toContainText('创建文章')
+
+  await row.getByRole('button', { name: '编辑角色' }).click()
+  const edit = page.getByRole('dialog', { name: '编辑角色' })
+  await expect(edit.getByRole('checkbox', { name: '创建文章' })).toBeChecked()
+  await edit.getByRole('checkbox', { name: '创建文章' }).uncheck()
+  await edit.getByRole('checkbox', { name: '编辑文章' }).check()
+  await edit.getByRole('button', { name: '保存更改' }).click()
+  await expect(row).toContainText('编辑文章')
+  await expect(row).not.toContainText('创建文章')
+
+  await row.getByRole('button', { name: '删除角色' }).click()
+  const remove = page.getByRole('dialog', { name: '删除角色' })
+  await expect(remove).toContainText('已分配该角色的员工将失去此角色授予的权限')
+  await remove.getByRole('button', { name: '确认' }).click()
+  await expect(row).toHaveCount(0)
+})
+
+test('管理员可以给同一个员工分配和撤销业务角色', async ({ page }) => {
+  await loginAdmin(page)
+  const request = page.context().request
+  const userName = `grant${Date.now().toString(36)}`.slice(0, 15)
+  const created = await request.post('/api/admin/users', {
+    data: [{ userName, email: `${userName}@example.local`, password: 'Grant!12345' }],
+  })
+  expect(created.ok()).toBeTruthy()
+  const { data } = await (await request.get(`/api/admin/users?keyword=${userName}`)).json()
+  const userId = data.find((user: { userName: string }) => user.userName === userName).id
+  const roles: { id: string; name: string }[] = []
+  try {
+    for (const suffix of ['甲', '乙']) {
+      const response = await request.post('/api/admin/roles', { data: { name: `${userName}${suffix}`, permissions: [] } })
+      expect(response.ok()).toBeTruthy()
+      roles.push(await response.json())
+    }
+    await expectMounted(page, '/admin/users')
+    await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(userName)
+    const row = page.getByRole('row').filter({ hasText: `${userName}@example.local` })
+    await row.getByRole('button', { name: '分配角色' }).click()
+    const dialog = page.getByRole('dialog', { name: '分配角色' })
+    const [first, second] = roles.map((role) => dialog.getByRole('switch', { name: role.name }))
+    await first.click()
+    await expect(first).toBeChecked()
+    await second.click()
+    await expect(second).toBeChecked()
+    const grants = async () => (await request.get(`/api/admin/roles/users/${userId}`)).json()
+    expect(await grants()).toEqual(expect.arrayContaining(roles.map((role) => role.id)))
+    await first.click()
+    await expect(first).not.toBeChecked()
+    await expect(second).toBeChecked()
+    expect(await grants()).toEqual([roles[1].id])
+  } finally {
+    await Promise.all(roles.map(({ id }) => request.delete(`/api/admin/roles/${id}`)))
+    await request.delete(`/api/admin/users/${userId}`)
+  }
+})
+
 test('管理员可以搜索并编辑用户', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -52,7 +122,7 @@ test('管理员可以搜索并编辑用户', async ({ page }) => {
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await expect(row).toBeVisible()
 
-  await row.getByRole('button').first().click()
+  await row.getByRole('button', { name: '编辑用户' }).click()
   const dialog = page.getByRole('dialog', { name: '编辑用户' })
   await dialog.getByLabel('姓名', { exact: true }).fill('浏览器测试用户')
   const activeSwitch = dialog.getByRole('switch', { name: '激活' })
@@ -66,7 +136,7 @@ test('管理员可以搜索并编辑用户', async ({ page }) => {
   await search.fill(userName)
   await search.press('Enter')
   await expect(row).toContainText('浏览器测试用户')
-  await row.getByRole('button').first().click()
+  await row.getByRole('button', { name: '编辑用户' }).click()
   await expect(activeSwitch).not.toBeChecked()
   expect(errors).toEqual([])
 })
@@ -166,13 +236,13 @@ test('新增员工时可留空选填项并选择不激活，编辑时可以清�
   await expect(row.getByRole('switch')).not.toBeChecked()
   const edit = page.getByRole('dialog', { name: '编辑用户' })
   const save = edit.getByRole('button', { name: '保存更改' })
-  await row.getByRole('button').first().click()
+  await row.getByRole('button', { name: '编辑用户' }).click()
   await edit.getByLabel('手机号').fill('13800138000')
   await save.click()
   await expect(edit).toBeHidden()
   await expect(row).toContainText('13800138000')
 
-  await row.getByRole('button').first().click()
+  await row.getByRole('button', { name: '编辑用户' }).click()
   await edit.getByLabel('手机号').fill('')
   await save.click()
   await expect(edit).toBeHidden()

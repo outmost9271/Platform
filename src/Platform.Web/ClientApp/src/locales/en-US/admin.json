@@ -176,7 +176,36 @@
     "modules": { "posts": "Posts" },
     "names": { "posts_create": "Create posts", "posts_update": "Edit posts", "posts_delete": "Delete posts" }
   },
+  "roleAssignment": {
+    "title": "Assign Roles",
+    "close": "Close",
+    "description": "Assign roles directly to {{name}}. These switches do not change inherited roles.",
+    "department_description": "Assign roles directly to {{name}}. Subdepartments and employees inherit them; change inherited roles in the parent hierarchy.",
+    "inherited": "Inherited from the assigned department or an ancestor",
+    "empty": "There are no roles to assign. Create a role in Roles first.",
+    "fetch_failed": "Could not load role assignments",
+    "update_failed": "Could not update the assignment. Please try again."
+  },
+  "roles": {
+    "description": "Combine built-in permissions into business roles. System administrators do not need business roles.",
+    "search": "Search by role name",
+    "name": "Role Name",
+    "permissions": "Granted Permissions",
+    "add": "Create Role",
+    "edit": "Edit Role",
+    "delete": "Delete Role",
+    "delete_confirm": "Delete “{{name}}”? Employees assigned this role will lose the permissions it grants.",
+    "none": "No permissions granted",
+    "empty": "No business roles",
+    "no_results": "No matching roles",
+    "fetch_failed": "Could not load the role list",
+    "saved": "Role saved",
+    "deleted": "Role deleted",
+    "count_one": "{{count}} role",
+    "count_other": "{{count}} roles"
+  },
   "tab": {
+    "roles": "Roles",
     "permissions": "Permissions",
     "logs": "Logs",
     "settings": "Settings",

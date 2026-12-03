@@ -175,7 +175,35 @@
     "modules": { "posts": "文章" },
     "names": { "posts_create": "建立文章", "posts_update": "編輯文章", "posts_delete": "刪除文章" }
   },
+  "roleAssignment": {
+    "title": "分配角色",
+    "close": "關閉",
+    "description": "為「{{name}}」直接分配業務角色。繼承的角色不受此處開關影響。",
+    "department_description": "為「{{name}}」直接分配業務角色。下級部門及其員工會繼承；繼承的角色請到上級部門調整。",
+    "inherited": "已從所屬部門或上級部門繼承",
+    "empty": "暫無可分配角色，請先在角色管理中新增角色。",
+    "fetch_failed": "載入角色分配失敗",
+    "update_failed": "更新角色分配失敗，請重試。"
+  },
+  "roles": {
+    "description": "將內建權限組合成業務角色。系統管理員無須分配業務角色。",
+    "search": "搜尋角色名稱",
+    "name": "角色名稱",
+    "permissions": "已設定權限",
+    "add": "新增角色",
+    "edit": "編輯角色",
+    "delete": "刪除角色",
+    "delete_confirm": "確定刪除「{{name}}」嗎？獲分配此角色的員工將失去此角色授予的權限。",
+    "none": "未設定權限",
+    "empty": "暫無業務角色",
+    "no_results": "找不到符合的角色",
+    "fetch_failed": "載入角色列表失敗",
+    "saved": "角色已儲存",
+    "deleted": "角色已刪除",
+    "count": "共 {{count}} 個角色"
+  },
   "tab": {
+    "roles": "角色管理",
     "permissions": "權限目錄",
     "logs": "系統日誌",
     "settings": "系統設置",

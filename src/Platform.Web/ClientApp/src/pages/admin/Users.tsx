@@ -23,6 +23,7 @@ import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import {
   mdiAccountGroupOutline,
+  mdiAccountKeyOutline,
   mdiAccountPlusOutline,
   mdiCheck,
   mdiDeleteOutline,
@@ -39,12 +40,13 @@ import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
 import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { RoleAssignmentModal } from '@Components/admin/RoleAssignmentModal'
 import { UserCreateModal } from '@Components/admin/UserCreateModal'
 import { RoleColorMap, UserEditModal } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useArrayResponse } from '@Hooks/useArrayResponse'
 import { useUser } from '@Hooks/useUser'
-import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
+import api, { DepartmentModel, Role, RoleAssignmentTarget, UserInfoModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
 import controls from '@Styles/OrganizationControls.module.css'
 import classes from '@Styles/Users.module.css'
@@ -63,6 +65,7 @@ const Users: FC = () => {
   const [createModalOpened, setCreateModalOpened] = useState(false)
   const [editModalOpened, setEditModalOpened] = useState(false)
   const [activeUser, setActiveUser] = useState<UserInfoModel>({})
+  const [assignment, setAssignment] = useState<{ target: RoleAssignmentTarget; id: string; name: string }>()
   const { data: users, total, setData: setUsers, updateItems: updateUsers } = useArrayResponse<UserInfoModel>()
   const [usersLoading, setUsersLoading] = useState(true)
   const [hint, setHint] = useState('')
@@ -250,6 +253,9 @@ const Users: FC = () => {
             setActiveDepartment(undefined)
             setDepartmentModalOpened(true)
           }}
+          onAssignRoles={(department) =>
+            setAssignment({ target: 'departments', id: department.id, name: department.name })
+          }
           onEdit={(department) => {
             setActiveDepartment(department)
             setDepartmentModalOpened(true)
@@ -407,8 +413,27 @@ const Users: FC = () => {
                       </Table.Td>
                       <Table.Td inert={pendingUsers.has(user.id ?? '')}>
                         <Group wrap="nowrap" gap="xs" justify="flex-end">
+                          {user.role === Role.User && user.id && (
+                            <Tooltip label={t('admin.roleAssignment.title')}>
+                              <ActionIcon
+                                aria-label={t('admin.roleAssignment.title')}
+                                color="teal"
+                                onClick={() => {
+                                  if (user.id)
+                                    setAssignment({
+                                      target: 'users',
+                                      id: user.id,
+                                      name: user.realName || user.userName || '',
+                                    })
+                                }}
+                              >
+                                <Icon path={mdiAccountKeyOutline} size={0.85} />
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
                           <Tooltip label={t('admin.button.users.edit')}>
                             <ActionIcon
+                              aria-label={t('admin.button.users.edit')}
                               color="blue"
                               onClick={() => {
                                 setActiveUser(user)
@@ -490,6 +515,7 @@ const Users: FC = () => {
         onClose={() => setCreateModalOpened(false)}
         onCreated={refreshAll}
       />
+      {assignment && <RoleAssignmentModal {...assignment} onClose={() => setAssignment(undefined)} />}
       <UserEditModal
         title={t('admin.button.users.edit')}
         user={activeUser}

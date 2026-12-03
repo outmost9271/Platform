@@ -52,6 +52,52 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
             .Select(grant => grant.RoleId).ToArrayAsync(token));
     }
 
+    [HttpGet("users/{userId:guid}/assignment")]
+    [ProducesResponseType<RoleAssignmentModel>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> UserAssignment(Guid userId, CancellationToken token)
+    {
+        if (!await context.Users.AnyAsync(user => user.Id == userId, token)) return NotFound();
+        return Ok(new RoleAssignmentModel(
+            await context.UserRoles.Where(grant => grant.UserId == userId).Select(grant => grant.RoleId).ToArrayAsync(token),
+            await PermissionCatalog.DepartmentRoleIds(context, userId: userId).Distinct().ToArrayAsync(token)));
+    }
+
+    [HttpGet("departments/{departmentId:guid}/assignment")]
+    [ProducesResponseType<RoleAssignmentModel>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DepartmentAssignment(Guid departmentId, CancellationToken token)
+    {
+        if (!await context.Departments.AnyAsync(department => department.Id == departmentId, token)) return NotFound();
+        return Ok(new RoleAssignmentModel(
+            await context.DepartmentRoleGrants.Where(grant => grant.DepartmentId == departmentId)
+                .Select(grant => grant.RoleId).ToArrayAsync(token),
+            await PermissionCatalog.DepartmentRoleIds(context, departmentId).Distinct().ToArrayAsync(token)));
+    }
+
+    [HttpPut("departments/{departmentId:guid}/{roleId:guid}")]
+    public async Task<IActionResult> AssignDepartment(Guid departmentId, Guid roleId, CancellationToken token)
+    {
+        try
+        {
+            await context.Database.ExecuteSqlAsync($"""
+                INSERT INTO "DepartmentRoleGrants" ("DepartmentId", "RoleId") VALUES ({departmentId}, {roleId})
+                ON CONFLICT ("DepartmentId", "RoleId") DO NOTHING
+                """, token);
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return NotFound();
+        }
+        return NoContent();
+    }
+
+    [HttpDelete("departments/{departmentId:guid}/{roleId:guid}")]
+    public async Task<IActionResult> RevokeDepartment(Guid departmentId, Guid roleId, CancellationToken token)
+    {
+        await context.DepartmentRoleGrants.Where(grant => grant.DepartmentId == departmentId && grant.RoleId == roleId)
+            .ExecuteDeleteAsync(token);
+        return NoContent();
+    }
+
     [HttpPut("users/{userId:guid}/{roleId:guid}")]
     public async Task<IActionResult> Assign(Guid userId, Guid roleId, CancellationToken token)
     {
@@ -128,6 +174,8 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
 }
 
 public sealed record BusinessRoleModel(Guid Id, string Name, string[] Permissions);
+
+public sealed record RoleAssignmentModel(Guid[] Direct, Guid[] Inherited);
 
 public sealed class BusinessRoleEditModel
 {
