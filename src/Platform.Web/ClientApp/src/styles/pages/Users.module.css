@@ -4,8 +4,6 @@
 }
 
 .workspace {
-  --org-control-surface: light-dark(#f8fafa, #373a3a);
-
   display: grid;
   grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);

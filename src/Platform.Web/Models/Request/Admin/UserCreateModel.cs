@@ -52,7 +52,11 @@ public class UserCreateModel
     /// </summary>
     [Phone(ErrorMessageResourceName = nameof(Resources.Program.Model_MalformedPhoneNumber),
         ErrorMessageResourceType = typeof(Resources.Program))]
-    public string? Phone { get; set; }
+    public string? Phone
+    {
+        get;
+        set => field = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
 
     /// <summary>
     /// Primary department ID. Null means unassigned.
@@ -64,6 +68,11 @@ public class UserCreateModel
     /// </summary>
     public Role Role { get; set; } = Role.User;
 
+    /// <summary>
+    /// Whether the account is activated immediately. Defaults to true.
+    /// </summary>
+    public bool Active { get; set; } = true;
+
     internal UserInfo ToUserInfo() =>
         new()
         {
@@ -74,7 +83,8 @@ public class UserCreateModel
             PrimaryDepartmentId = PrimaryDepartmentId,
             PhoneNumber = Phone,
             Role = Role,
-            EmailConfirmed = true,
+            EmailConfirmed = Active,
+            IsDisabled = !Active,
             RegisterTimeUtc = DateTimeOffset.UtcNow
         };
 }

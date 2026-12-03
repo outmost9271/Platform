@@ -1,12 +1,43 @@
 import { Select, SelectProps } from '@mantine/core'
 import classes from '@Styles/OrganizationControls.module.css'
 
-export const OrganizationSelect = (props: SelectProps) => (
+interface OrganizationSelectProps extends SelectProps {
+  formField?: boolean
+  onSearchInput?: (query: string) => void
+}
+
+export const OrganizationSelect = ({
+  formField = false,
+  onSearchInput,
+  onInput,
+  onDropdownClose,
+  onClear,
+  filter,
+  ...props
+}: OrganizationSelectProps) => (
   <Select
     {...props}
-    classNames={{ input: classes.input, section: classes.section, dropdown: classes.dropdown, option: classes.option }}
+    filter={filter ?? (onSearchInput ? ({ options }) => options : undefined)}
+    onInput={(event) => {
+      onInput?.(event)
+      onSearchInput?.(event.currentTarget.value)
+    }}
+    onDropdownClose={() => {
+      onSearchInput?.('')
+      onDropdownClose?.()
+    }}
+    onClear={() => {
+      onSearchInput?.('')
+      onClear?.()
+    }}
+    classNames={{
+      input: formField ? undefined : classes.input,
+      section: formField ? undefined : classes.section,
+      dropdown: classes.dropdown,
+      option: classes.option,
+    }}
     variant="default"
-    chevronColor="var(--org-control-icon-color)"
+    chevronColor={formField ? undefined : 'var(--org-control-icon-color)'}
     withCheckIcon
     withAlignedLabels
     checkIconPosition="right"

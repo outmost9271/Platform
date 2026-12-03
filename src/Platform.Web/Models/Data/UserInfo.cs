@@ -116,7 +116,8 @@ public partial class UserInfo : IdentityUser<Guid>
         Role = model.Role ?? Role;
         Position = model.Position ?? Position;
         RealName = model.RealName ?? RealName;
-        PhoneNumber = model.Phone ?? PhoneNumber;
+        if (model.PhoneSet)
+            PhoneNumber = model.Phone;
         if (model.Active is { } active)
         {
             IsDisabled = !active;

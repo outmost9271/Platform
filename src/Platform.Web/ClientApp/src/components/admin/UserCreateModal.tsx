@@ -1,7 +1,8 @@
-import { Button, Grid, Group, Modal, PasswordInput, Radio, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Grid, Group, PasswordInput, Radio, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DraggableModal } from '@Components/DraggableModal'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { RoleColorMap } from '@Components/admin/UserEditModal'
@@ -29,10 +30,11 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
     email: '',
     password: '',
     realName: '',
-    phone: '',
+    phone: null,
     position: '',
     primaryDepartmentId: defaultDepartmentId ?? null,
     role: Role.User,
+    active: true,
   })
   const [model, setModel] = useState<UserCreateModel>(initialModel)
   const [retypedPassword, setRetypedPassword] = useState('')
@@ -46,10 +48,10 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
   })
 
   const save = async () => {
-    if (model.password !== retypedPassword) return
+    if (busy || !opened || model.password !== retypedPassword) return
     setBusy(true)
     try {
-      await api.admin.adminAddUsers([model])
+      await api.admin.adminAddUsers([{ ...model, phone: model.phone?.trim() || null }])
       showNotification({ color: 'teal', message: t('admin.notification.users.created') })
       await onCreated()
       onClose()
@@ -61,7 +63,7 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} size="xl" title={t('admin.button.users.add')}>
+    <DraggableModal opened={opened} onClose={onClose} busy={busy} size="xl" title={t('admin.button.users.add')}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -75,7 +77,6 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               maxLength={128}
               label={t('account.label.real_name')}
               value={model.realName ?? ''}
-              disabled={busy}
               onChange={(event) => setModel({ ...model, realName: event.currentTarget.value })}
             />
             <TextInput
@@ -84,7 +85,6 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               maxLength={15}
               label={t('account.label.username')}
               value={model.userName}
-              disabled={busy}
               onChange={(event) => setModel({ ...model, userName: event.currentTarget.value })}
             />
             <TextInput
@@ -92,30 +92,27 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               type="email"
               label={t('account.label.email')}
               value={model.email}
-              disabled={busy}
               onChange={(event) => setModel({ ...model, email: event.currentTarget.value })}
             />
             <TextInput
               type="tel"
               label={t('account.label.phone')}
               value={model.phone ?? ''}
-              disabled={busy}
               onChange={(event) => setModel({ ...model, phone: event.currentTarget.value })}
             />
             <OrganizationSelect
+              formField
               searchable
               clearable
               label={t('admin.label.users.primary_department')}
               data={departments.map((department) => ({ value: department.id, label: department.name }))}
               value={model.primaryDepartmentId ?? null}
-              disabled={busy}
               onChange={(primaryDepartmentId) => setModel({ ...model, primaryDepartmentId })}
             />
             <TextInput
               maxLength={64}
               label={t('admin.label.users.position')}
               value={model.position ?? ''}
-              disabled={busy}
               onChange={(event) => setModel({ ...model, position: event.currentTarget.value })}
             />
           </SimpleGrid>
@@ -135,16 +132,19 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
                       {role}
                     </Text>
                   }
-                  disabled={busy}
                 />
               ))}
             </Group>
           </Radio.Group>
+          <Switch
+            label={t('admin.label.users.active')}
+            checked={model.active ?? true}
+            onChange={(event) => setModel({ ...model, active: event.currentTarget.checked })}
+          />
           <Grid grow>
             <Grid.Col span={6}>
               <StrengthPasswordInput
                 value={model.password}
-                disabled={busy}
                 onChange={(event) => setModel({ ...model, password: event.currentTarget.value })}
               />
             </Grid.Col>
@@ -154,13 +154,12 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
                 label={t('account.label.password_retype')}
                 value={retypedPassword}
                 error={retypedPassword.length > 0 && model.password !== retypedPassword}
-                disabled={busy}
                 onChange={(event) => setRetypedPassword(event.currentTarget.value)}
               />
             </Grid.Col>
           </Grid>
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose} disabled={busy}>
+            <Button variant="default" onClick={onClose}>
               {t('common.modal.cancel')}
             </Button>
             <Button
@@ -179,6 +178,6 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
           </Group>
         </Stack>
       </form>
-    </Modal>
+    </DraggableModal>
   )
 }

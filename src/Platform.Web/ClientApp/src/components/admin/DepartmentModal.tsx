@@ -1,8 +1,9 @@
-import { Button, Group, Modal, NumberInput, Stack, TextInput } from '@mantine/core'
+import { Button, Group, NumberInput, Stack, TextInput } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { FC, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DraggableModal } from '@Components/DraggableModal'
 import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
@@ -15,6 +16,14 @@ interface DepartmentModalProps {
   onClose: () => void
   onSaved: () => Promise<void> | void
 }
+
+interface LeaderOption {
+  value: string
+  label: string
+}
+
+const getLeaderOption = (department?: DepartmentModel): LeaderOption | null =>
+  department?.leaderId ? { value: department.leaderId, label: department.leaderName ?? department.leaderId } : null
 
 const getModel = (department?: DepartmentModel, rootId?: string): DepartmentEditModel =>
   department
@@ -33,12 +42,15 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
   const [busy, setBusy] = useState(false)
   const [leaderSearch, setLeaderSearch] = useState('')
   const [debouncedLeaderSearch] = useDebouncedValue(leaderSearch, 250)
-  const [leaderOptions, setLeaderOptions] = useState<{ value: string; label: string }[]>([])
+  const [defaultLeaderOptions, setDefaultLeaderOptions] = useState<LeaderOption[]>([])
+  const [leaderResults, setLeaderResults] = useState<{ query: string; options: LeaderOption[] }>()
+  const [selectedLeader, setSelectedLeader] = useState(() => getLeaderOption(department))
   const { t } = useTranslation()
 
   useSyncOnChange([opened, department, rootId], () => {
     if (!opened) return
     setModel(getModel(department, rootId))
+    setSelectedLeader(getLeaderOption(department))
     setLeaderSearch('')
   })
 
@@ -51,12 +63,12 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
       .adminSearchUsers(hint ? { hint } : undefined)
       .then((res) => {
         if (cancelled) return
-        setLeaderOptions(
-          res.data.data.map((user) => ({
-            value: user.id!,
-            label: user.realName ? `${user.realName} (${user.userName})` : (user.userName ?? user.email ?? user.id!),
-          }))
-        )
+        const options = res.data.data.map((user) => ({
+          value: user.id!,
+          label: user.realName ? `${user.realName} (${user.userName})` : (user.userName ?? user.email ?? user.id!),
+        }))
+        if (hint) setLeaderResults({ query: hint, options })
+        else setDefaultLeaderOptions(options)
       })
       .catch((error) => {
         if (!cancelled) showErrorMsg(error, t)
@@ -87,20 +99,14 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
     .map((item) => ({ value: item.id, label: item.name }))
 
   const resolvedLeaderOptions = useMemo(() => {
-    if (!department?.leaderId || leaderOptions.some((option) => option.value === department.leaderId))
-      return leaderOptions
-
-    return [
-      {
-        value: department.leaderId,
-        label: department.leaderName ?? department.leaderId,
-      },
-      ...leaderOptions,
-    ]
-  }, [department, leaderOptions])
+    const query = leaderSearch.trim()
+    const options = !query ? defaultLeaderOptions : leaderResults?.query === query ? leaderResults.options : []
+    if (!selectedLeader || options.some((option) => option.value === selectedLeader.value)) return options
+    return [selectedLeader, ...options]
+  }, [selectedLeader, defaultLeaderOptions, leaderResults, leaderSearch])
 
   const save = async () => {
-    if (!model.name.trim()) return
+    if (busy || !opened || !model.name.trim()) return
     setBusy(true)
     try {
       const payload = { ...model, name: model.name.trim() }
@@ -118,9 +124,10 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
   }
 
   return (
-    <Modal
+    <DraggableModal
       opened={opened}
       onClose={onClose}
+      busy={busy}
       size="lg"
       title={t(department ? 'admin.button.departments.edit' : 'admin.button.departments.add')}
     >
@@ -136,31 +143,32 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
             maxLength={64}
             label={t('admin.label.departments.name')}
             value={model.name}
-            disabled={busy}
             onChange={(event) => setModel({ ...model, name: event.currentTarget.value })}
           />
           {!isHeadquarters && (
             <OrganizationSelect
+              formField
               searchable
               allowDeselect={false}
               label={t('admin.label.departments.parent')}
               data={parentOptions}
               value={model.parentId ?? null}
-              disabled={busy}
               onChange={(parentId) => setModel({ ...model, parentId })}
             />
           )}
           <OrganizationSelect
+            formField
             searchable
             clearable
             label={t('admin.label.departments.leader')}
             placeholder={t('admin.placeholder.departments.leader')}
             data={resolvedLeaderOptions}
             value={model.leaderId ?? null}
-            searchValue={leaderSearch}
-            onSearchChange={setLeaderSearch}
-            disabled={busy}
-            onChange={(leaderId) => setModel({ ...model, leaderId })}
+            onSearchInput={setLeaderSearch}
+            onChange={(leaderId, option) => {
+              setModel({ ...model, leaderId })
+              setSelectedLeader(leaderId ? option : null)
+            }}
           />
           {!isHeadquarters && (
             <NumberInput
@@ -169,12 +177,11 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
               allowNegative={false}
               label={t('admin.label.departments.sort_order')}
               value={model.sortOrder ?? 0}
-              disabled={busy}
               onChange={(value) => setModel({ ...model, sortOrder: typeof value === 'number' ? value : 0 })}
             />
           )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose} disabled={busy}>
+            <Button variant="default" onClick={onClose}>
               {t('common.modal.cancel')}
             </Button>
             <Button type="submit" loading={busy} disabled={!model.name.trim()}>
@@ -183,6 +190,6 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
           </Group>
         </Stack>
       </form>
-    </Modal>
+    </DraggableModal>
   )
 }

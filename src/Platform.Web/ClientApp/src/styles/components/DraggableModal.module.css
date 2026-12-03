@@ -1,0 +1,20 @@
+.content {
+  & [data-drag-handle] {
+    flex: 1;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  &[data-dragging] {
+    filter: opacity(0.64);
+
+    & [data-drag-handle] {
+      cursor: grabbing;
+    }
+  }
+}
+
+.overlay[data-dragging] {
+  background: rgb(0 0 0 / 0.14);
+}

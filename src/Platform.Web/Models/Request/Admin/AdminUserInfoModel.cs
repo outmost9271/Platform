@@ -38,7 +38,18 @@ public class AdminUserInfoModel
     /// </summary>
     [Phone(ErrorMessageResourceName = nameof(Resources.Program.Model_MalformedPhoneNumber),
         ErrorMessageResourceType = typeof(Resources.Program))]
-    public string? Phone { get; set; }
+    public string? Phone
+    {
+        get;
+        set
+        {
+            field = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            PhoneSet = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool PhoneSet { get; private set; }
 
     /// <summary>
     /// Real name

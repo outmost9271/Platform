@@ -1,9 +1,10 @@
-import { Alert, Button, Group, Loader, Modal, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Group, Loader, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import dayjs from 'dayjs'
 import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SWRConfig } from 'swr'
+import { DraggableModal } from '@Components/DraggableModal'
 import { encryptApiData } from '@Utils/Crypto'
 import { passkeyHeaders, registerPasskey, showPasskeyError, supportsPasskeys } from '@Utils/Passkey'
 import { useConfig } from '@Hooks/useConfig'
@@ -98,7 +99,7 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
     : t(removing ? 'account.passkey.remove' : 'account.passkey.title')
 
   return (
-    <Modal
+    <DraggableModal
       opened
       onClose={editing ? closeEditor : removing ? closeConfirmation : onClose}
       title={title}
@@ -204,6 +205,6 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
           )}
         </Stack>
       )}
-    </Modal>
+    </DraggableModal>
   )
 }

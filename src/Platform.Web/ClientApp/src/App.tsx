@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { useRoutes } from 'react-router'
 import { SWRConfig } from 'swr'
 import routes from '~react-pages'
+import { useModalDrag } from '@Components/DraggableModal'
 import { ErrorFallback } from '@Components/ErrorFallback'
 import { localCacheProvider } from '@Utils/Cache'
 import { useLanguage } from '@Utils/I18n'
@@ -27,6 +28,7 @@ export const App: FC = () => {
   const { t } = useTranslation()
   const { locale } = useLanguage()
   const { theme } = useCustomTheme()
+  const modalProps = useModalDrag()
 
   return (
     <MantineProvider theme={theme} defaultColorScheme="dark" deduplicateInlineStyles stylesTransform={emotionTransform}>
@@ -34,7 +36,10 @@ export const App: FC = () => {
         <ErrorBoundary FallbackComponent={ErrorFallback}>
           <Notifications zIndex={5000} />
           <DatesProvider settings={{ locale }}>
-            <ModalsProvider labels={{ confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') }}>
+            <ModalsProvider
+              modalProps={modalProps}
+              labels={{ confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') }}
+            >
               <SWRConfig
                 value={{
                   refreshInterval: 10000,

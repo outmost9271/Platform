@@ -1,9 +1,10 @@
 import { generateColors } from '@mantine/colors-generator'
-import { Text, ColorInput, Group, Modal, ModalProps, Radio, Stack, InputBase, useMantineTheme } from '@mantine/core'
+import { Text, ColorInput, Group, ModalProps, Radio, Stack, InputBase, useMantineTheme } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { FC, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ColorPreview } from '@Components/ColorPreview'
+import { DraggableModal } from '@Components/DraggableModal'
 import { ColorProvider, CustomColor, useCustomColor } from '@Utils/ThemeOverride'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import misc from '@Styles/Misc.module.css'
@@ -29,7 +30,7 @@ export const CustomColorModal: FC<ModalProps> = (props) => {
   }, [debouncedColor])
 
   return (
-    <Modal title={t('common.content.color.title')} {...props}>
+    <DraggableModal title={t('common.content.color.title')} {...props}>
       <Stack>
         <Radio.Group
           label={t('common.content.color.provider.label')}
@@ -75,6 +76,6 @@ export const CustomColorModal: FC<ModalProps> = (props) => {
           onChange={(value) => setColor({ ...color, color: value })}
         />
       </Stack>
-    </Modal>
+    </DraggableModal>
   )
 }

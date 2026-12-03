@@ -382,6 +382,8 @@ export interface UserCreateModel {
   primaryDepartmentId?: string | null;
   /** Initial system role. */
   role?: Role;
+  /** Whether the account is activated immediately. Defaults to true. */
+  active?: boolean;
 }
 
 /** User information modification (Admin) */

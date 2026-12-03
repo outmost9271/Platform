@@ -1,4 +1,4 @@
-import { Button, Group, Modal, ModalProps, PasswordInput, Stack } from '@mantine/core'
+import { Button, Group, ModalProps, PasswordInput, Stack } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
@@ -6,6 +6,7 @@ import { Icon } from '@mdi/react'
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { DraggableModal } from '@Components/DraggableModal'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { encryptApiData } from '@Utils/Crypto'
 import { showErrorMsg } from '@Utils/Shared'
@@ -58,7 +59,7 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
   }
 
   return (
-    <Modal {...props}>
+    <DraggableModal {...props}>
       <Stack>
         <PasswordInput
           required
@@ -95,6 +96,6 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
           </Button>
         </Group>
       </Stack>
-    </Modal>
+    </DraggableModal>
   )
 }

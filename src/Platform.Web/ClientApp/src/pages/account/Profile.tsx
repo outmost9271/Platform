@@ -7,7 +7,6 @@ import {
   Grid,
   Group,
   Image,
-  Modal,
   Paper,
   SimpleGrid,
   Stack,
@@ -22,6 +21,7 @@ import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { DraggableModal } from '@Components/DraggableModal'
 import { PasskeyModal } from '@Components/PasskeyModal'
 import { PasswordChangeModal } from '@Components/PasswordChangeModal'
 import { WithNavBar } from '@Components/WithNavbar'
@@ -258,7 +258,11 @@ const Profile: FC = () => {
       />
       <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user?.userId} />
 
-      <Modal opened={mailEditOpened} onClose={() => setMailEditOpened(false)} title={t('account.button.update_email')}>
+      <DraggableModal
+        opened={mailEditOpened}
+        onClose={() => setMailEditOpened(false)}
+        title={t('account.button.update_email')}
+      >
         <Stack>
           <Text>
             <Trans i18nKey="account.content.profile.update_email_note"></Trans>
@@ -287,9 +291,14 @@ const Profile: FC = () => {
             </Button>
           </Group>
         </Stack>
-      </Modal>
+      </DraggableModal>
 
-      <Modal opened={dropzoneOpened} onClose={() => setDropzoneOpened(false)} withCloseButton={false}>
+      <DraggableModal
+        opened={dropzoneOpened}
+        onClose={() => setDropzoneOpened(false)}
+        withCloseButton={false}
+        title={t('common.avatar.save')}
+      >
         <Dropzone
           onDrop={(files) => setAvatarFile(files[0])}
           onReject={() => {
@@ -326,7 +335,7 @@ const Profile: FC = () => {
         <Button fullWidth variant="outline" disabled={disabled} onClick={onChangeAvatar}>
           {t('common.avatar.save')}
         </Button>
-      </Modal>
+      </DraggableModal>
     </WithNavBar>
   )
 }

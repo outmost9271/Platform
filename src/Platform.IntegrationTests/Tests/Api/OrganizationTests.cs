@@ -66,6 +66,96 @@ public class OrganizationTests(WebApplicationTestFactory factory)
         return result;
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task EmployeeOptionalFields_AcceptBlankPhoneAndClearItOnUpdate(string? blankPhone)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAdminClientAsync();
+        using var admin = client;
+        var userName = TestDataSeeder.RandomName();
+        var email = $"{userName}@example.local";
+        (await admin.PostAsJsonAsync("/api/admin/users", new[]
+        {
+            new { userName, email, password = TestPassword, phone = blankPhone, position = "", primaryDepartmentId = (Guid?)null }
+        }, token)).EnsureSuccessStatusCode();
+
+        async Task<UserInfoModel> GetEmployeeAsync() => Assert.Single((await GetUsersAsync(admin, $"&keyword={userName}")).Data);
+        var employee = await GetEmployeeAsync();
+        Assert.True(employee.Active);
+        Assert.Null(employee.Phone);
+        Assert.Null(employee.PrimaryDepartmentId);
+        Assert.Equal(string.Empty, employee.Position);
+        var url = $"/api/admin/users/{employee.Id}";
+
+        var invalid = await admin.PutAsJsonAsync(url, new { phone = "not a phone" }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Null((await GetEmployeeAsync()).Phone);
+        (await admin.PutAsJsonAsync(url, new { phone = " 13800138000 " }, token)).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync(url, new { bio = "" }, token)).EnsureSuccessStatusCode();
+        Assert.Equal("13800138000", (await GetEmployeeAsync()).Phone);
+        (await admin.PutAsJsonAsync(url, new { phone = blankPhone }, token)).EnsureSuccessStatusCode();
+        Assert.Null((await GetEmployeeAsync()).Phone);
+    }
+
+    [Fact]
+    public async Task NewEmployeeActivation_ControlsLoginAndStartsWithoutADepartmentWhenOmitted()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAdminClientAsync();
+        using var admin = client;
+        var name = TestDataSeeder.RandomName();
+        var email = $"{name}@example.local";
+        var credentials = new { userName = name, password = TestPassword };
+        var invalid = await admin.PostAsJsonAsync("/api/admin/users", new[]
+        {
+            new { userName = name, email, password = TestPassword, phone = "not a phone" }
+        }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        (await admin.PostAsJsonAsync("/api/admin/users", new[]
+        {
+            new { userName = name, email, password = TestPassword, active = false }
+        }, token)).EnsureSuccessStatusCode();
+        var employee = Assert.Single((await GetUsersAsync(admin, $"&keyword={name}&active=false&unassigned=true")).Data);
+        Assert.False(employee.Active);
+        Assert.Null(employee.Phone);
+
+        using var user = factory.CreateClient();
+        var before = await user.PostAsJsonAsync("/api/Account/LogIn", credentials, token);
+        Assert.Equal(HttpStatusCode.Unauthorized, before.StatusCode);
+        (await admin.PutAsJsonAsync($"/api/admin/users/{employee.Id}", new { active = true }, token)).EnsureSuccessStatusCode();
+        (await user.PostAsJsonAsync("/api/Account/LogIn", credentials, token)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task DepartmentOptionalFields_CanBeOmittedAndLeaderCanBeCleared()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, admin) = await CreateAdminClientAsync();
+        using var actor = client;
+        var name = $"Optional-{Guid.NewGuid():N}";
+        var created = await actor.PostAsJsonAsync("/api/admin/departments", new { name }, token);
+        created.EnsureSuccessStatusCode();
+        var department = await created.Content.ReadFromJsonAsync<DepartmentModel>(JsonOptions, token);
+        Assert.NotNull(department);
+        Assert.NotNull(department.ParentId);
+        Assert.Null(department.LeaderId);
+        Assert.Equal(0, department.SortOrder);
+
+        var url = $"/api/admin/departments/{department.Id}";
+        (await actor.PutAsJsonAsync(url, new { name, leaderId = admin.Id }, token)).EnsureSuccessStatusCode();
+        var cleared = await actor.PutAsJsonAsync(url, new { name, parentId = (Guid?)null, leaderId = (Guid?)null }, token);
+        cleared.EnsureSuccessStatusCode();
+        var updated = await cleared.Content.ReadFromJsonAsync<DepartmentModel>(JsonOptions, token);
+        Assert.NotNull(updated);
+        Assert.Equal(department.ParentId, updated.ParentId);
+        Assert.Null(updated.LeaderId);
+        Assert.Equal(0, updated.SortOrder);
+    }
+
     private sealed class UserListResponse
     {
         public UserInfoModel[] Data { get; set; } = [];
