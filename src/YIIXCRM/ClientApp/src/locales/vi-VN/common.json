@@ -11,7 +11,8 @@
     "retry": "Thử lại",
     "select_file": "Chọn tệp",
     "try_again": "Thử lại",
-    "uploading": "Đang tải lên"
+    "uploading": "Đang tải lên",
+    "refresh": "Refresh"
   },
   "content": {
     "404": {
@@ -97,7 +98,8 @@
   "label": {
     "ip": "IP",
     "time": "Thời gian",
-    "user": "Người dùng"
+    "user": "Người dùng",
+    "actions": "Actions"
   },
   "modal": {
     "cancel": "Hủy",

@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         TypeInfoResolver = new AppJsonSerializerContext()
     };
 
+    public DbSet<Department> Departments { get; set; } = null!;
     public DbSet<Post> Posts { get; set; } = null!;
     public DbSet<Config> Configs { get; set; } = null!;
     public DbSet<LogModel> Logs { get; set; } = null!;
@@ -84,6 +85,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
             entity.Property(e => e.UserName)
                 .HasMaxLength(16);
+
+            entity.HasOne(e => e.PrimaryDepartment)
+                .WithMany()
+                .HasForeignKey(e => e.PrimaryDepartmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Department>(entity =>
+        {
+            entity.HasOne(e => e.Parent)
+                .WithMany()
+                .HasForeignKey(e => e.ParentId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Leader)
+                .WithMany()
+                .HasForeignKey(e => e.LeaderId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(e => new { e.ParentId, e.Name })
+                .IsUnique();
         });
 
         builder.Entity<Post>(entity =>

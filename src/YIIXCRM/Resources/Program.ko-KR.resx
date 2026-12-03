@@ -632,9 +632,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>Solved</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>학번</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>제출</value>
   </data>
@@ -853,9 +850,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>실제 이름이 너무 깁니다.</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>학번이 너무 깁니다.</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>팀 bio 가 너무 깁니다.</value>

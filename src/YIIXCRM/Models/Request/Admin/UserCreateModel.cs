@@ -42,11 +42,10 @@ public class UserCreateModel
     public string? RealName { get; set; }
 
     /// <summary>
-    /// Student number
+    /// Position or job title.
     /// </summary>
-    [MaxLength(Limits.MaxStdNumberLength, ErrorMessageResourceName = nameof(Resources.Program.Model_StdNumberTooLong),
-        ErrorMessageResourceType = typeof(Resources.Program))]
-    public string? StdNumber { get; set; }
+    [MaxLength(Limits.MaxPositionLength)]
+    public string? Position { get; set; }
 
     /// <summary>
     /// Contact phone number
@@ -55,14 +54,27 @@ public class UserCreateModel
         ErrorMessageResourceType = typeof(Resources.Program))]
     public string? Phone { get; set; }
 
+    /// <summary>
+    /// Primary department ID. Null means unassigned.
+    /// </summary>
+    public Guid? PrimaryDepartmentId { get; set; }
+
+    /// <summary>
+    /// Initial system role.
+    /// </summary>
+    public Role Role { get; set; } = Role.User;
+
     internal UserInfo ToUserInfo() =>
         new()
         {
             Email = Email,
             UserName = UserName,
             RealName = RealName ?? "",
-            StdNumber = StdNumber ?? "",
+            Position = Position ?? "",
+            PrimaryDepartmentId = PrimaryDepartmentId,
             PhoneNumber = Phone,
-            EmailConfirmed = true
+            Role = Role,
+            EmailConfirmed = true,
+            RegisterTimeUtc = DateTimeOffset.UtcNow
         };
 }

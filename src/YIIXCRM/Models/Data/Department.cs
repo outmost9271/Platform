@@ -1,0 +1,55 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace YIIXCRM.Models.Data;
+
+/// <summary>
+/// A department in the organization hierarchy.
+/// </summary>
+public class Department
+{
+    /// <summary>
+    /// Department ID.
+    /// </summary>
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    /// <summary>
+    /// Department display name.
+    /// </summary>
+    [MaxLength(Limits.MaxDepartmentNameLength)]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Parent department ID. Null means a root department.
+    /// </summary>
+    public Guid? ParentId { get; set; }
+
+    /// <summary>
+    /// Parent department navigation.
+    /// </summary>
+    public Department? Parent { get; set; }
+
+    /// <summary>
+    /// Optional department leader. This is a business relation, not a system role.
+    /// </summary>
+    public Guid? LeaderId { get; set; }
+
+    /// <summary>
+    /// Department leader navigation.
+    /// </summary>
+    public UserInfo? Leader { get; set; }
+
+    /// <summary>
+    /// Display order among siblings.
+    /// </summary>
+    public int SortOrder { get; set; }
+
+    /// <summary>
+    /// Creation time.
+    /// </summary>
+    public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Last modification time.
+    /// </summary>
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+}

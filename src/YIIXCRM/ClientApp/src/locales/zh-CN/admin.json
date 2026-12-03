@@ -3,7 +3,13 @@
     "back": "返回上级",
     "save": "保存更改",
     "users": {
-      "edit": "编辑用户"
+      "edit": "编辑用户",
+      "add": "新增员工"
+    },
+    "departments": {
+      "add": "新建部门",
+      "edit": "编辑部门",
+      "delete": "删除部门"
     }
   },
   "content": {
@@ -79,7 +85,26 @@
         "message": "你确定重置用户 {{name}} 的密码吗？",
         "title": "为 {{name}} 重置密码"
       },
-      "stats": "已显示 <1>{{current}}</1>/<1>{{total}}</1> 用户"
+      "stats": "已显示 <1>{{current}}</1>/<1>{{total}}</1> 用户",
+      "unassigned_hint": "清空选择可将员工设为未分配",
+      "status_all": "全部状态",
+      "status_active": "已激活",
+      "status_inactive": "未激活",
+      "empty": "当前范围内暂无员工"
+    },
+    "departments": {
+      "title": "组织架构",
+      "all": "全部员工",
+      "unassigned": "未分配",
+      "summary": "直属员工 {{count}} 人 · 负责人：{{leader}}",
+      "filtered_summary": "当前范围共 {{count}} 名员工",
+      "no_leader": "未设置负责人",
+      "root_hint": "留空表示顶级部门",
+      "delete_confirm": "确定删除“{{name}}”吗？请先处理其下级部门和成员。",
+      "no_results": "没有匹配的部门",
+      "empty": "暂无部门，可点击上方加号创建。",
+      "expand": "展开",
+      "collapse": "收起"
     }
   },
   "label": {
@@ -90,7 +115,16 @@
     "users": {
       "active": "激活",
       "last_visit": "最后访问时间",
-      "role": "用户角色"
+      "role": "用户角色",
+      "employee": "员工",
+      "primary_department": "主属部门",
+      "position": "职位"
+    },
+    "departments": {
+      "name": "部门名称",
+      "parent": "上级部门",
+      "leader": "部门负责人",
+      "sort_order": "排序"
     }
   },
   "notification": {
@@ -101,7 +135,12 @@
     "users": {
       "deleted": "{{name}} 已删除",
       "password_copied": "密码已复制到剪贴板",
-      "updated": "用户信息已更新"
+      "updated": "用户信息已更新",
+      "created": "员工已创建"
+    },
+    "departments": {
+      "saved": "部门已保存",
+      "deleted": "部门已删除"
     }
   },
   "placeholder": {
@@ -116,13 +155,16 @@
     },
     "users": {
       "real_name": "用户未填写",
-      "search": "搜索用户ID/用户名/邮箱/学号/姓名",
-      "student_id": "00000000"
+      "search": "搜索姓名、用户名、邮箱、手机号或职位"
+    },
+    "departments": {
+      "search": "搜索部门",
+      "leader": "搜索姓名或用户名"
     }
   },
   "tab": {
     "logs": "系统日志",
     "settings": "系统设置",
-    "users": "用户管理"
+    "users": "部门与员工"
   }
 }

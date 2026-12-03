@@ -645,9 +645,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>Resuelto</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>Número de estudiante</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>Envío</value>
   </data>
@@ -866,9 +863,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>El nombre real es demasiado largo</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>El número de estudiante es demasiado largo</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>La biografía del equipo es demasiado larga</value>

@@ -11,7 +11,8 @@
     "retry": "다시 시도",
     "select_file": "파일 선택",
     "try_again": "다시 시도해주세요",
-    "uploading": "업로드 중"
+    "uploading": "업로드 중",
+    "refresh": "Refresh"
   },
   "content": {
     "404": {
@@ -97,7 +98,8 @@
   "label": {
     "ip": "IP",
     "time": "시간",
-    "user": "유저"
+    "user": "유저",
+    "actions": "Actions"
   },
   "modal": {
     "cancel": "취소",

@@ -41,11 +41,6 @@ public class ProfileUserInfoModel
     public string? RealName { get; set; }
 
     /// <summary>
-    /// Student ID
-    /// </summary>
-    public string? StdNumber { get; set; }
-
-    /// <summary>
     /// Avatar URL
     /// </summary>
     public string? Avatar { get; set; }
@@ -60,7 +55,6 @@ public class ProfileUserInfoModel
             RealName = user.RealName,
             Phone = user.PhoneNumber,
             Avatar = user.AvatarUrl,
-            StdNumber = user.StdNumber,
             Role = user.Role
         };
 }

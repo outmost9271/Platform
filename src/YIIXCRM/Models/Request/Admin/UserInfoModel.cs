@@ -23,9 +23,9 @@ public class UserInfoModel
     public string? RealName { get; set; }
 
     /// <summary>
-    /// Student number
+    /// Position or job title.
     /// </summary>
-    public string? StdNumber { get; set; }
+    public string? Position { get; set; }
 
     /// <summary>
     /// Contact phone number
@@ -63,6 +63,11 @@ public class UserInfoModel
     public string? Avatar { get; set; }
 
     /// <summary>
+    /// Primary department ID. Null means unassigned.
+    /// </summary>
+    public Guid? PrimaryDepartmentId { get; set; }
+
+    /// <summary>
     /// User role
     /// </summary>
     public Role? Role { get; set; }
@@ -84,7 +89,8 @@ public class UserInfoModel
             Avatar = user.AvatarUrl,
             RealName = user.RealName,
             UserName = user.UserName,
-            StdNumber = user.StdNumber,
+            Position = user.Position,
+            PrimaryDepartmentId = user.PrimaryDepartmentId,
             LastVisitedUtc = user.LastVisitedUtc,
             RegisterTimeUtc = user.RegisterTimeUtc,
             EmailConfirmed = user.EmailConfirmed

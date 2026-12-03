@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace YIIXCRM.Models.Request.Admin;
 
@@ -7,6 +8,8 @@ namespace YIIXCRM.Models.Request.Admin;
 /// </summary>
 public class AdminUserInfoModel
 {
+    private Guid? _primaryDepartmentId;
+
     /// <summary>
     /// Username
     /// </summary>
@@ -45,11 +48,27 @@ public class AdminUserInfoModel
     public string? RealName { get; set; }
 
     /// <summary>
-    /// Student number
+    /// Position or job title.
     /// </summary>
-    [MaxLength(Limits.MaxStdNumberLength, ErrorMessageResourceName = nameof(Resources.Program.Model_StdNumberTooLong),
-        ErrorMessageResourceType = typeof(Resources.Program))]
-    public string? StdNumber { get; set; }
+    [MaxLength(Limits.MaxPositionLength)]
+    public string? Position { get; set; }
+
+    /// <summary>
+    /// Primary department ID. Sending null explicitly clears the assignment;
+    /// omitting this property preserves the current assignment.
+    /// </summary>
+    public Guid? PrimaryDepartmentId
+    {
+        get => _primaryDepartmentId;
+        set
+        {
+            _primaryDepartmentId = value;
+            PrimaryDepartmentIdSet = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool PrimaryDepartmentIdSet { get; private set; }
 
     /// <summary>
     /// Is email confirmed (can log in)

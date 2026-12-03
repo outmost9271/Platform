@@ -11,7 +11,8 @@
     "retry": "重试",
     "select_file": "选择文件",
     "try_again": "再试一次",
-    "uploading": "上传中"
+    "uploading": "上传中",
+    "refresh": "刷新"
   },
   "content": {
     "404": {
@@ -97,7 +98,8 @@
   "label": {
     "ip": "IP",
     "time": "时间",
-    "user": "用户"
+    "user": "用户",
+    "actions": "操作"
   },
   "modal": {
     "cancel": "取消",
