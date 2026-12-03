@@ -85,7 +85,7 @@
         "message": "你確定重置用戶 {{name}} 的密碼嗎？",
         "title": "為 {{name}} 重置密碼"
       },
-      "stats": "已顯示 <1>{{current}}</1>/<1>{{total}}</1> 用戶",
+      "stats": "共 <count>{{total}}</count> 名員工",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

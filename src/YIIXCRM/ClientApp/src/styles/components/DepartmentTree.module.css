@@ -1,17 +1,18 @@
 .panel {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
+  border-inline-end: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
+  padding-inline-end: var(--mantine-spacing-lg);
 }
 
 .header {
-  padding-block: var(--mantine-spacing-md) var(--mantine-spacing-xs);
+  min-height: 40px;
 }
 
 .search {
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
 }
 
 .treeScroll {
@@ -54,7 +55,7 @@
 
 .specialNode:hover,
 .node:hover {
-  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  background: color-mix(in srgb, var(--mantine-color-text) 6%, transparent);
 }
 
 .specialNode[data-active],

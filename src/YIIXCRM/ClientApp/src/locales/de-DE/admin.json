@@ -85,7 +85,7 @@
         "message": "Sind Sie sicher, dass Sie das Passwort für {{name}} zurücksetzen möchten?",
         "title": "Passwort für {{name}} zurücksetzen"
       },
-      "stats": "<1>{{current}}</1> von <1>{{total}}</1> Benutzern angezeigt",
+      "stats": "Beschäftigte insgesamt: <count>{{total}}</count>",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

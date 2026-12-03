@@ -85,7 +85,7 @@
         "message": "你确定重置用户 {{name}} 的密码吗？",
         "title": "为 {{name}} 重置密码"
       },
-      "stats": "已显示 <1>{{current}}</1>/<1>{{total}}</1> 用户",
+      "stats": "共 <count>{{total}}</count> 名员工",
       "unassigned_hint": "清空选择可将员工设为未分配",
       "status_all": "全部状态",
       "status_active": "已激活",

@@ -85,7 +85,7 @@
         "message": "Are you sure you want to reset the password for {{name}}?",
         "title": "Reset password for {{name}}"
       },
-      "stats": "<1>{{current}}</1> out of <1>{{total}}</1> users displayed",
+      "stats": "Total employees: <count>{{total}}</count>",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

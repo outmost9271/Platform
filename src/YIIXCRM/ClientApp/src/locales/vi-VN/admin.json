@@ -85,7 +85,7 @@
         "message": "Bạn có chắc muốn đặt lại mật khẩu cho {{name}} không?",
         "title": "Đặt lại mật khẩu cho {{name}}."
       },
-      "stats": "<1>{{current}}</1> trên tổng số <1>{{total}}</1> người dùng được hiển thị.",
+      "stats": "Tổng số nhân viên: <count>{{total}}</count>",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

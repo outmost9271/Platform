@@ -85,7 +85,7 @@
         "message": "정말로 {{name}} 의 비밀번호를 초기화 하시겠습니까?",
         "title": "{{name}} 의 비밀번호 초기화"
       },
-      "stats": "<1>{{total}}</1> 명 중 <1>{{current}}</1> 명 표시됨",
+      "stats": "직원 총 <count>{{total}}</count>명",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

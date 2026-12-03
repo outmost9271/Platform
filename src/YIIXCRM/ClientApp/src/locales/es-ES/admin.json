@@ -85,7 +85,7 @@
         "message": "¿Estás seguro de que deseas restablecer la contraseña para {{name}}?",
         "title": "Restablecer contraseña para {{name}}"
       },
-      "stats": "<1>{{current}}</1> de <1>{{total}}</1> usuarios mostrados",
+      "stats": "Total de empleados: <count>{{total}}</count>",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

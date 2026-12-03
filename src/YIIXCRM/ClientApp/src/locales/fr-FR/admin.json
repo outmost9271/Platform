@@ -85,7 +85,7 @@
         "message": "Êtes-vous sûr de vouloir réinitialiser le mot de passe pour {{name}} ?",
         "title": "Réinitialiser le mot de passe pour {{name}}"
       },
-      "stats": "<1>{{current}}</1> sur <1>{{total}}</1> utilisateurs affichés",
+      "stats": "Total des salariés : <count>{{total}}</count>",
       "unassigned_hint": "Clear the selection to leave the employee unassigned",
       "status_all": "All statuses",
       "status_active": "Active",

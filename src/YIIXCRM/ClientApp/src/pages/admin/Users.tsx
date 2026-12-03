@@ -8,7 +8,6 @@ import {
   Group,
   Loader,
   Pagination,
-  Paper,
   ScrollArea,
   Stack,
   Switch,
@@ -225,10 +224,12 @@ const Users: FC = () => {
     })
   }
 
-  const current = users?.length ? (page - 1) * ITEM_COUNT_PER_PAGE + users.length : 0
-
   return (
-    <AdminPage isLoading={departmentsLoading && departments.length === 0}>
+    <AdminPage
+      head={<Title order={2}>{t('admin.tab.users')}</Title>}
+      headProps={{ h: 'auto', className: classes.pageHeading }}
+      isLoading={departmentsLoading && departments.length === 0}
+    >
       <Box className={classes.workspace}>
         <DepartmentTree
           departments={departments}
@@ -245,15 +246,17 @@ const Users: FC = () => {
           onDelete={onDeleteDepartment}
         />
 
-        <Box className={classes.content}>
-          <Paper className={classes.hero} radius="lg" shadow="sm" p="lg">
-            <Group justify="space-between" wrap="nowrap">
-              <Group wrap="nowrap">
-                <ThemeIcon size={46} radius="md" variant="light">
-                  <Icon path={mdiAccountGroupOutline} size={1.2} />
+        <Box component="section" aria-labelledby="employee-scope-heading" className={classes.content}>
+          <Box component="header" className={classes.scopeHeader}>
+            <Group justify="space-between" gap="md" wrap="nowrap">
+              <Group gap="sm" className={classes.scopeIdentity} wrap="nowrap">
+                <ThemeIcon size={40} variant="transparent" className={classes.scopeIcon}>
+                  <Icon path={mdiAccountGroupOutline} size={1.3} />
                 </ThemeIcon>
-                <Box>
-                  <Title order={3}>{departmentName}</Title>
+                <Box className={classes.scopeText}>
+                  <Title order={3} id="employee-scope-heading">
+                    {departmentName}
+                  </Title>
                   <Text size="sm" c="dimmed" mt={4}>
                     {currentDepartment
                       ? t('admin.content.departments.summary', {
@@ -265,19 +268,20 @@ const Users: FC = () => {
                 </Box>
               </Group>
               <Button
+                className={classes.addEmployee}
                 leftSection={<Icon path={mdiAccountPlusOutline} size={0.85} />}
                 onClick={() => setCreateModalOpened(true)}
               >
                 {t('admin.button.users.add')}
               </Button>
             </Group>
-          </Paper>
+          </Box>
 
-          <Paper className={classes.tablePaper} radius="lg" shadow="sm">
-            <Group className={classes.toolbar} px="md" justify="space-between" wrap="nowrap">
+          <Box className={classes.employeeList}>
+            <Group className={classes.toolbar} justify="space-between" wrap="nowrap">
               <TextInput
                 classNames={{ input: controls.input, section: controls.section }}
-                style={{ flex: 1 }}
+                className={classes.employeeSearch}
                 maw={440}
                 leftSection={<Icon path={mdiMagnify} size={0.85} />}
                 rightSection={usersLoading ? <Loader size="xs" /> : undefined}
@@ -319,13 +323,14 @@ const Users: FC = () => {
               </Group>
             </Group>
 
-            <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+            <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present">
               <Table
                 className={classes.employeeTable}
                 miw={960}
                 verticalSpacing="sm"
                 stickyHeader
                 withRowBorders={false}
+                striped
                 highlightOnHover
               >
                 <Table.Thead>
@@ -461,9 +466,11 @@ const Users: FC = () => {
 
             <Group justify="space-between" px="md" py="sm">
               <Text fw={500} size="sm" c="dimmed">
-                <Trans i18nKey="admin.content.users.stats" values={{ current, total }}>
-                  _<Badge variant="light">_</Badge>_
-                </Trans>
+                <Trans
+                  i18nKey="admin.content.users.stats"
+                  values={{ total }}
+                  components={{ count: <strong className={classes.totalCount} /> }}
+                />
               </Text>
               {total > ITEM_COUNT_PER_PAGE && (
                 <Pagination
@@ -474,7 +481,7 @@ const Users: FC = () => {
                 />
               )}
             </Group>
-          </Paper>
+          </Box>
         </Box>
       </Box>
 

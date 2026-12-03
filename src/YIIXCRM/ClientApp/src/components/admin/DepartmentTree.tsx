@@ -4,11 +4,11 @@ import {
   Box,
   getTreeExpandedState,
   Group,
-  Paper,
   ScrollArea,
   Stack,
   Text,
   TextInput,
+  Title,
   Tree,
   TreeNodeData,
   UnstyledButton,
@@ -95,11 +95,13 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
   )
 
   return (
-    <Paper className={classes.panel} radius="lg" shadow="sm">
-      <Group className={classes.header} justify="space-between" px="md" wrap="nowrap">
+    <Box component="aside" aria-labelledby="organization-heading" className={classes.panel}>
+      <Group className={classes.header} justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <Icon path={mdiDomain} size={1} />
-          <Text fw={700}>{t('admin.content.departments.title')}</Text>
+          <Title order={3} size="h4" id="organization-heading">
+            {t('admin.content.departments.title')}
+          </Title>
         </Group>
         <ActionIcon variant="light" aria-label={t('admin.button.departments.add')} onClick={onCreate}>
           <Icon path={mdiPlus} size={0.9} />
@@ -120,7 +122,7 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
         />
       </Box>
       <ScrollArea className={classes.treeScroll} scrollbarSize={5}>
-        <Stack gap={4} px="sm" pb="md">
+        <Stack gap={4} px={2} pb="md">
           {specialNode(ALL_DEPARTMENTS, t('admin.content.departments.all'), mdiAccountGroupOutline)}
           {specialNode(UNASSIGNED_DEPARTMENT, t('admin.content.departments.unassigned'), mdiAccountQuestionOutline)}
           {treeData.length > 0 ? (
@@ -221,6 +223,6 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
           )}
         </Stack>
       </ScrollArea>
-    </Paper>
+    </Box>
   )
 }
