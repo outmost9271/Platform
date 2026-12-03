@@ -15,3 +15,5 @@
 本分支固定部署到 `/docker/daily-and-weekly-reports/compose.yml`，访问入口为 <http://192.168.111.133:8081/reports>。常规更新从当前工作区运行 `/docker/daily-and-weekly-reports/deploy.sh`，只重建应用镜像并更新应用容器，保留独立的数据库、缓存容器和数据卷。只有明确要求重置时才清空数据。部署后检查容器健康状态和受影响的页面。
 
 当前缺少 `Platform.Web` 依赖的 ImageSharp 构建许可证，这套测试环境构建和部署应用时使用 `Debug` 编译模式（`dotnet publish -c Debug`），容器运行环境仍为 `Production`。取得有效许可证后可使用 `Release` 编译模式。
+
+同一主机上的浏览器登录 Cookie 不按端口隔离。部署时保留 `YIIXCRM_Identity__ApplicationCookieName` 的独立值，避免其他测试环境覆盖本环境的会话。

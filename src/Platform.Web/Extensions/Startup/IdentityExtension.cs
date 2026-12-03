@@ -14,6 +14,9 @@ internal static class IdentityExtension
             // Deactivation rotates the stamp. Validate it on the next authenticated request.
             builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
 
+            // Cookies are shared across ports on the same host; allow each deployment to use its own name.
+            var applicationCookieName = builder.Configuration["Identity:ApplicationCookieName"];
+
             builder.Services.AddAuthentication(o =>
                 {
                     o.DefaultScheme = IdentityConstants.ApplicationScheme;
@@ -23,7 +26,9 @@ internal static class IdentityExtension
                 {
                     options.ApplicationCookie?.Configure(auth =>
                     {
-                        auth.Cookie.Name = "YIIXCRM_Token";
+                        auth.Cookie.Name = string.IsNullOrWhiteSpace(applicationCookieName)
+                            ? "YIIXCRM_Token"
+                            : applicationCookieName;
                         auth.SlidingExpiration = true;
                         auth.ExpireTimeSpan = TimeSpan.FromDays(7);
                     });

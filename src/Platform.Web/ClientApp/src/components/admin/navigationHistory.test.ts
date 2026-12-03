@@ -30,6 +30,13 @@ describe('navigation history', () => {
     expect(getGroupDestination(owner, adminGroups[1])).toBe('/admin/settings?tab=mail')
   })
 
+  it('restores the selected reports tab when leaving admin mode', () => {
+    rememberNavigation(owner, { pathname: '/reports', search: '?tab=weekly', hash: '' })
+    rememberNavigation(owner, { pathname: '/admin/users', search: '', hash: '' })
+
+    expect(getModeDestination(owner, false)).toBe('/reports?tab=weekly')
+  })
+
   it('does not remember auth pages or reuse the history for another user', () => {
     rememberNavigation(owner, { pathname: '/admin/settings', search: '', hash: '' })
     rememberNavigation(owner, { pathname: '/account/login', search: '?from=/admin/settings', hash: '' })

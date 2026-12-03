@@ -14,7 +14,7 @@ let inMemory: NavigationHistory | undefined
 
 const pathnameOf = (page: string) => page.split(/[?#]/, 1)[0]
 const isPublicPage = (pathname: string) =>
-  pathname === '/' || ['/posts', '/about', '/account/profile'].some((path) => matchesNavPath(pathname, path))
+  pathname === '/' || ['/posts', '/reports', '/about', '/account/profile'].some((path) => matchesNavPath(pathname, path))
 
 function getHistory(userId: string): NavigationHistory {
   let history = inMemory
