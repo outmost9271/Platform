@@ -6,7 +6,7 @@ import { Role } from '@Api'
 
 export const AdminPage: FC<AdminTabProps> = (props) => {
   return (
-    <WithNavBar width="90%" minWidth={1080}>
+    <WithNavBar width="90%">
       <WithRole requiredRole={Role.Admin}>
         <WithAdminTab {...props} />
       </WithRole>

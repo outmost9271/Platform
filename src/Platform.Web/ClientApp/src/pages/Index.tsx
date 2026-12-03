@@ -50,7 +50,7 @@ const Home: FC = () => {
   usePageTitle()
 
   return (
-    <WithNavBar minWidth={0} withFooter withHeader stickyHeader>
+    <WithNavBar withFooter withHeader stickyHeader>
       <Stack justify="flex-start">
         <Stack align="center">
           <Group wrap="nowrap" gap={4} justify="space-between" align="flex-start" w="100%">

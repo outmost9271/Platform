@@ -173,7 +173,7 @@ const PostEdit: FC = () => {
   )
 
   return (
-    <WithNavBar minWidth={0} withHeader stickyHeader>
+    <WithNavBar withHeader stickyHeader>
       <WithRole requiredPermission={isNew ? Permission.CreatePost : [Permission.UpdatePost, Permission.DeletePost]}>
         <Stack mt={isMobile ? 25 : 30}>
           <Group justify={isMobile ? 'right' : 'space-between'}>

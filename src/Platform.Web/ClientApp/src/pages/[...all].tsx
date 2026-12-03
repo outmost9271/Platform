@@ -22,7 +22,7 @@ const Error404: FC = () => {
   }, [location])
 
   return (
-    <WithNavBar minWidth={0}>
+    <WithNavBar>
       <Stack gap={0} className={classes.board}>
         <Icon404 />
         <Title order={1}>{t('common.content.404.title')}</Title>

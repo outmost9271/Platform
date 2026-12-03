@@ -24,12 +24,13 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
-import { FC, useState } from 'react'
+import { FC, startTransition, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { LogoBox } from '@Components/LogoBox'
-import { AppControlProps } from '@Components/WithNavbar'
+import type { AppControlProps } from '@Components/PageShell'
 import { adminGroups, getAdminGroup, matchesNavPath } from '@Components/admin/adminNavigation'
+import { getGroupDestination, getModeDestination, rememberNavigation } from '@Components/admin/navigationHistory'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
 import { useLogOut, useUser } from '@Hooks/useUser'
@@ -83,13 +84,24 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const { setLanguage, supportedLanguages } = useLanguage()
 
   const loggedIn = user && !error
-  const isAdmin = loggedIn && user.role === Role.Admin
-  const activeGroup = isAdmin ? getAdminGroup(location.pathname) : undefined
+  const adminId = loggedIn && user.role === Role.Admin ? user.userId : undefined
+  const activeGroup = adminId ? getAdminGroup(location.pathname) : undefined
   const adminMode = activeGroup !== undefined
   const adminLabel = t('common.tab.admin')
   const languageLabel = t('common.tab.switch_language')
 
-  const links = adminMode
+  useEffect(() => {
+    if (adminId) rememberNavigation(adminId, location)
+  }, [adminId, location])
+
+  const switchMode = () => {
+    if (!adminId) return
+    rememberNavigation(adminId, location)
+    const destination = getModeDestination(adminId, !adminMode)
+    startTransition(() => navigate(destination))
+  }
+
+  const links = adminId && adminMode
     ? adminGroups.map((group) => {
         const isActive = group === activeGroup
         return (
@@ -97,7 +109,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
             key={group.label}
             icon={group.icon}
             label={group.label}
-            link={isActive ? `${location.pathname}${location.search}${location.hash}` : group.pages[0].link}
+            link={isActive ? `${location.pathname}${location.search}${location.hash}` : getGroupDestination(adminId, group)}
             isActive={isActive}
           />
         )
@@ -117,14 +129,15 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
 
       <AppShell.Section className={cx(classes.section, misc.justifyEnd)}>
         <Stack w="100%" align="center" justify="center" gap={5}>
-          {isAdmin && (
+          {adminId && (
             <Tooltip label={adminLabel} classNames={classes} position="right" events={tooltipEvents}>
               <ActionIcon
                 className={classes.link}
                 aria-label={adminLabel}
                 aria-pressed={adminMode}
                 data-active={adminMode || undefined}
-                onClick={() => navigate(adminMode ? '/' : adminGroups[0].pages[0].link)}
+                data-admin-toggle
+                onClick={switchMode}
               >
                 <Icon path={mdiWrenchOutline} size={1} />
               </ActionIcon>

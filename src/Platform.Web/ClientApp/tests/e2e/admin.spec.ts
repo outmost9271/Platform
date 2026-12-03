@@ -43,6 +43,49 @@ test('侧栏在公共导航与后台分组之间切换，并显示语言提示',
   await expect(system).toHaveCount(0)
 })
 
+test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/about?view=public#version')
+  const sidebar = page.locator('[data-modal-workspace-sidebar]')
+  const manage = sidebar.getByRole('button', { name: '管理', exact: true })
+  const originalSidebar = await sidebar.elementHandle()
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/users$/)
+  const navigation = (await sidebar.boundingBox())!
+  const group = (await sidebar.getByRole('link', { name: '用户与组织' }).boundingBox())!
+  const heading = (await page.getByRole('heading', { name: '用户管理', exact: true }).boundingBox())!
+  expect(group.width).toBeCloseTo(40)
+  expect(Math.abs(group.y + group.height / 2 - navigation.y - navigation.height / 2)).toBeLessThan(navigation.height / 4)
+  expect(heading.x).toBeGreaterThan(navigation.x + navigation.width + 20)
+  await page.getByRole('tab', { name: '权限目录' }).click()
+  await sidebar.getByRole('link', { name: '系统管理' }).click()
+  await page.getByRole('tab', { name: '系统设置' }).click()
+  await manage.click()
+  await expect(page).toHaveURL(/\/about\?view=public#version$/)
+  expect(await originalSidebar!.evaluate((element) => element.isConnected)).toBe(true)
+
+  await page.reload()
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/settings$/)
+  await sidebar.getByRole('link', { name: '用户与组织' }).click()
+  await expect(page).toHaveURL(/\/admin\/permissions$/)
+
+  await loginAdmin(page)
+  await manage.click()
+  await expect(page).toHaveURL(/\/admin\/users$/)
+})
+
+test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/admin/settings')
+  const readHistory = () => page.evaluate(() => sessionStorage.getItem('yiixcrm-navigation-history'))
+  await expect.poll(readHistory).toContain('/admin/settings')
+  await page.context().clearCookies()
+  await page.reload()
+  await expect(page).toHaveURL(/\/account\/login\?from=/)
+  await expect.poll(readHistory).toBeNull()
+})
+
 test('用户范围标题只在用户组有负责人时显示姓名', async ({ page }) => {
   await loginAdmin(page)
   const request = page.context().request

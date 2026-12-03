@@ -238,7 +238,7 @@ const Profile: FC = () => {
   )
 
   return (
-    <WithNavBar minWidth={0}>
+    <WithNavBar>
       {isMobile ? (
         <Box mt="md" p="sm">
           {context}

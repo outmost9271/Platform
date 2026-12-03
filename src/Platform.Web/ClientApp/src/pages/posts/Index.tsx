@@ -54,7 +54,7 @@ const Posts: FC = () => {
   }
 
   return (
-    <WithNavBar isLoading={!posts} minWidth={0} withHeader stickyHeader>
+    <WithNavBar isLoading={!posts} withHeader stickyHeader>
       <Stack justify="space-between" mih="calc(100vh - 78px)">
         <Stack>
           {posts?.slice((activePage - 1) * ITEMS_PER_PAGE, activePage * ITEMS_PER_PAGE).map((post) => (
