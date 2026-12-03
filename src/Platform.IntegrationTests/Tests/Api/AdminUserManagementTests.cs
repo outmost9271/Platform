@@ -106,7 +106,7 @@ public class AdminUserManagementTests(WebApplicationTestFactory factory)
             RealName = "Updated name",
             Position = "Sales manager",
             Phone = "10086",
-            Role = Role.Monitor
+            Role = Role.Admin
         }, IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -118,7 +118,7 @@ public class AdminUserManagementTests(WebApplicationTestFactory factory)
         Assert.Equal(newEmail, user.Email);
         Assert.Equal("Updated bio", user.Bio);
         Assert.Equal("Sales manager", user.Position);
-        Assert.Equal(Role.Monitor, user.Role);
+        Assert.Equal(Role.Admin, user.Role);
     }
 
     [Fact]

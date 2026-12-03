@@ -106,7 +106,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const loggedIn = user && !error
 
   return (
-    <AppShell.Navbar className={classes.navbar}>
+    <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>
       {/* Logo */}
       <AppShell.Section grow>
         <LogoBox size="100%" className={classes.logo} component={Link} to="/" />

@@ -29,11 +29,9 @@ export enum TaskStatus {
   Pending = "Pending",
 }
 
-/** User role enumeration */
+/** Built-in account types. */
 export enum Role {
-  Banned = "Banned",
   User = "User",
-  Monitor = "Monitor",
   Admin = "Admin",
 }
 
@@ -220,8 +218,10 @@ export interface ProfileUserInfoModel {
    * @format guid
    */
   userId?: string;
-  /** User role */
+  /** Built-in account type. */
   role?: Role;
+  /** Business permissions granted to the signed-in standard account. */
+  permissions?: string[];
   /** Username */
   userName?: string | null;
   /** Email */
@@ -548,6 +548,31 @@ export interface ProblemDetails {
 }
 
 /** Department list item. The client builds the tree from ParentId. */
+export type RoleAssignmentTarget = "users" | "departments";
+
+export interface RoleAssignmentModel {
+  direct: string[];
+  inherited: string[];
+  groups?: string[] | null;
+}
+
+export interface RoleGroupModel {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  memberCount?: number;
+}
+
+export interface BusinessRoleEditModel {
+  name: string;
+  permissions: string[];
+  groupId?: string | null;
+}
+
+export interface BusinessRoleModel extends BusinessRoleEditModel {
+  id: string;
+}
+
 export interface DepartmentModel {
   /**
    * @format guid
@@ -561,6 +586,7 @@ export interface DepartmentModel {
   /** @format guid */
   leaderId?: string | null;
   leaderName?: string | null;
+  leaderUserName?: string | null;
   /** @format int32 */
   sortOrder: number;
   /** @format int32 */
@@ -1195,6 +1221,58 @@ export class Api<
       }),
   };
   admin = {
+    useAdminRoleGroups: (options?: SWRConfiguration, enabled = true) =>
+      useSWR<RoleGroupModel[], RequestResponse>(enabled ? `/api/admin/role-groups` : null, options),
+
+    adminSaveRoleGroup: (data: Omit<RoleGroupModel, 'id' | 'memberCount'>, id?: string) =>
+      this.request<RoleGroupModel, RequestResponse>({
+        path: id ? `/api/admin/role-groups/${encodeURIComponent(id)}` : `/api/admin/role-groups`,
+        method: id ? "PUT" : "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+      }),
+
+    adminDeleteRoleGroup: (id: string) =>
+      this.request<void, RequestResponse>({ path: `/api/admin/role-groups/${encodeURIComponent(id)}`, method: "DELETE" }),
+
+    adminSetUserRoleGroup: (userId: string, groupId: string, assigned: boolean) =>
+      this.request<void, RequestResponse>({
+        path: `/api/admin/role-groups/users/${encodeURIComponent(userId)}/${encodeURIComponent(groupId)}`,
+        method: assigned ? "PUT" : "DELETE",
+      }),
+
+    useAdminRoleAssignment: (target: RoleAssignmentTarget, id: string, options?: SWRConfiguration) =>
+      useSWR<RoleAssignmentModel, RequestResponse>(`/api/admin/roles/${target}/${encodeURIComponent(id)}/assignment`, options),
+
+    adminSetRoleAssignment: (target: RoleAssignmentTarget, id: string, roleId: string, assigned: boolean) =>
+      this.request<void, RequestResponse>({
+        path: `/api/admin/roles/${target}/${encodeURIComponent(id)}/${encodeURIComponent(roleId)}`,
+        method: assigned ? "PUT" : "DELETE",
+      }),
+
+    useAdminRoles: (options?: SWRConfiguration) =>
+      useSWR<BusinessRoleModel[], RequestResponse>(`/api/admin/roles`, options),
+
+    adminSaveRole: (data: BusinessRoleEditModel, id?: string) =>
+      this.request<BusinessRoleModel, RequestResponse>({
+        path: id ? `/api/admin/roles/${encodeURIComponent(id)}` : `/api/admin/roles`,
+        method: id ? "PUT" : "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+      }),
+
+    adminDeleteRole: (id: string) =>
+      this.request<void, RequestResponse>({
+        path: `/api/admin/roles/${encodeURIComponent(id)}`,
+        method: "DELETE",
+      }),
+
+    /** List all built-in permission codes. */
+    useAdminPermissions: (options?: SWRConfiguration) =>
+      useSWR<string[], RequestResponse>(`/api/admin/roles/permissions`, options),
+
     /**
      * @description Use this API to add users in batch, requires Admin permission
      *

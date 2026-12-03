@@ -4,7 +4,7 @@ import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
-import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { RoleColorMap } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
@@ -100,12 +100,10 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               value={model.phone ?? ''}
               onChange={(event) => setModel({ ...model, phone: event.currentTarget.value })}
             />
-            <OrganizationSelect
-              formField
-              searchable
+            <DepartmentSelect
               clearable
               label={t('admin.label.users.primary_department')}
-              data={departments.map((department) => ({ value: department.id, label: department.name }))}
+              departments={departments}
               value={model.primaryDepartmentId ?? null}
               onChange={(primaryDepartmentId) => setModel({ ...model, primaryDepartmentId })}
             />

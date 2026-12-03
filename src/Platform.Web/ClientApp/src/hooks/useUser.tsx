@@ -4,7 +4,7 @@ import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
-import api from '@Api'
+import api, { Role } from '@Api'
 
 export const useUser = () => {
   const navigate = useNavigate()
@@ -45,6 +45,24 @@ export const useUser = () => {
 export const useUserRole = () => {
   const { user, error } = useUser()
   return { role: user?.role, error }
+}
+
+export const Permission = {
+  CreatePost: 'posts.create',
+  UpdatePost: 'posts.update',
+  DeletePost: 'posts.delete',
+} as const
+
+export type PermissionCode = (typeof Permission)[keyof typeof Permission]
+
+export const usePermission = () => {
+  const { user, error } = useUser()
+  return {
+    role: user?.role,
+    error,
+    allows: (code: PermissionCode) =>
+      user?.role === Role.Admin || (user?.role === Role.User && (user.permissions?.includes(code) ?? false)),
+  }
 }
 
 export const useLogOut = () => {

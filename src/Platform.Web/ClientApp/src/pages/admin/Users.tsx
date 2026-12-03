@@ -32,9 +32,10 @@ import {
   mdiRefresh,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useMemo, useState } from 'react'
+import { FC, useEffect, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
+import { DraggableModal } from '@Components/DraggableModal'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
@@ -45,6 +46,7 @@ import { showErrorMsg } from '@Utils/Shared'
 import { useArrayResponse } from '@Hooks/useArrayResponse'
 import { useUser } from '@Hooks/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
+import adminTable from '@Styles/AdminListTable.module.css'
 import controls from '@Styles/OrganizationControls.module.css'
 import classes from '@Styles/Users.module.css'
 
@@ -61,13 +63,15 @@ const Users: FC = () => {
   const [departmentModalOpened, setDepartmentModalOpened] = useState(false)
   const [createModalOpened, setCreateModalOpened] = useState(false)
   const [editModalOpened, setEditModalOpened] = useState(false)
+  const [resetResult, setResetResult] = useState<{ name?: string | null; password: string }>()
   const [activeUser, setActiveUser] = useState<UserInfoModel>({})
-  const { data: users, total, setData: setUsers, updateData: updateUsers } = useArrayResponse<UserInfoModel>()
+  const { data: users, total, setData: setUsers, updateItems: updateUsers } = useArrayResponse<UserInfoModel>()
   const [usersLoading, setUsersLoading] = useState(true)
   const [hint, setHint] = useState('')
   const [debouncedHint] = useDebouncedValue(hint, 300)
   const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
-  const [busy, setBusy] = useState(false)
+  const pendingUserIds = useRef(new Set<string>())
+  const [pendingUsers, setPendingUsers] = useState<ReadonlySet<string>>(() => new Set())
 
   const modals = useModals()
   const { user: currentUser } = useUser()
@@ -75,6 +79,12 @@ const Users: FC = () => {
   const { t } = useTranslation()
 
   const currentDepartment = departments.find((department) => department.id === selectedDepartmentId)
+  const leaderName = currentDepartment?.leaderName?.trim()
+  const leaderUserName = currentDepartment?.leaderUserName?.trim()
+  const leaderLabel =
+    leaderName && leaderUserName && leaderName !== leaderUserName
+      ? `${leaderName} (${leaderUserName})`
+      : leaderName || leaderUserName
   const departmentName =
     currentDepartment?.name ??
     (selectedDepartmentId === UNASSIGNED_DEPARTMENT
@@ -151,59 +161,44 @@ const Users: FC = () => {
     setPage(nextPage)
   }
 
-  const onResetPassword = async (user: UserInfoModel) => {
-    setBusy(true)
+  const runUserAction = async (id: UserInfoModel['id'], action: (id: string) => Promise<void>) => {
+    if (!id || pendingUserIds.current.has(id)) return
+    pendingUserIds.current.add(id)
+    setPendingUsers(new Set(pendingUserIds.current))
     try {
-      const res = await api.admin.adminResetPassword(user.id!)
-      modals.openModal({
-        title: t('admin.content.users.reset.title', { name: user.realName || user.userName }),
-        children: (
-          <Stack>
-            <Text>
-              <Trans i18nKey="admin.content.users.reset.content" />
-            </Text>
-            <Text fw="bold" ff="monospace">
-              {res.data}
-            </Text>
-            <Button
-              onClick={() => {
-                clipboard.copy(res.data)
-                showNotification({
-                  message: t('admin.notification.users.password_copied'),
-                  color: 'teal',
-                  icon: <Icon path={mdiCheck} size={1} />,
-                })
-              }}
-            >
-              {t('common.button.copy')}
-            </Button>
-          </Stack>
-        ),
-      })
+      await action(id)
     } catch (error) {
       showErrorMsg(error, t)
     } finally {
-      setBusy(false)
+      pendingUserIds.current.delete(id)
+      setPendingUsers(new Set(pendingUserIds.current))
     }
   }
 
-  const onDelete = async (user: UserInfoModel) => {
-    if (!user.id) return
-    setBusy(true)
-    try {
-      await api.admin.adminDeleteUser(user.id)
+  const onToggleActivation = (user: UserInfoModel) =>
+    runUserAction(user.id, async (id) => {
+      const active = !user.active
+      await api.admin.adminUpdateUserInfo(id, { active })
+      updateUsers((item) => (item.id === id ? { ...item, active } : item))
+      setRefreshIndex((value) => value + 1)
+    })
+
+  const onResetPassword = (user: UserInfoModel) =>
+    runUserAction(user.id, async (id) => {
+      const res = await api.admin.adminResetPassword(id)
+      setResetResult({ name: user.realName || user.userName, password: res.data })
+    })
+
+  const onDelete = (user: UserInfoModel) =>
+    runUserAction(user.id, async (id) => {
+      await api.admin.adminDeleteUser(id)
       showNotification({
         message: t('admin.notification.users.deleted', { name: user.realName || user.userName }),
         color: 'teal',
         icon: <Icon path={mdiCheck} size={1} />,
       })
       refreshAll()
-    } catch (error) {
-      showErrorMsg(error, t)
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   const onDeleteDepartment = (department: DepartmentModel) => {
     modals.openConfirmModal({
@@ -249,22 +244,19 @@ const Users: FC = () => {
         <Box component="section" aria-labelledby="employee-scope-heading" className={classes.content}>
           <Box component="header" className={classes.scopeHeader}>
             <Group justify="space-between" gap="md" wrap="nowrap">
-              <Group gap="sm" className={classes.scopeIdentity} wrap="nowrap">
+              <Group align="center" gap="sm" className={classes.scopeIdentity} wrap="nowrap">
                 <ThemeIcon size={40} variant="transparent" className={classes.scopeIcon}>
                   <Icon path={mdiAccountGroupOutline} size={1.3} />
                 </ThemeIcon>
                 <Box className={classes.scopeText}>
-                  <Title order={3} id="employee-scope-heading">
+                  <Title order={3} id="employee-scope-heading" title={departmentName}>
                     {departmentName}
                   </Title>
-                  <Text size="sm" c="dimmed" mt={4}>
-                    {currentDepartment
-                      ? t('admin.content.departments.summary', {
-                          leader: currentDepartment.leaderName || t('admin.content.departments.no_leader'),
-                          count: currentDepartment.memberCount ?? 0,
-                        })
-                      : t('admin.content.departments.filtered_summary', { count: total })}
-                  </Text>
+                  {leaderLabel && (
+                    <Text className={classes.scopeLeader} size="sm" c="dimmed" title={leaderLabel}>
+                      {leaderLabel}
+                    </Text>
+                  )}
                 </Box>
               </Group>
               <Button
@@ -325,7 +317,7 @@ const Users: FC = () => {
 
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present">
               <Table
-                className={classes.employeeTable}
+                className={`${adminTable.table} ${classes.employeeTable}`}
                 miw={960}
                 verticalSpacing="sm"
                 stickyHeader
@@ -347,7 +339,7 @@ const Users: FC = () => {
                 </Table.Thead>
                 <Table.Tbody>
                   {users?.map((user) => (
-                    <Table.Tr key={user.id}>
+                    <Table.Tr key={user.id} aria-busy={pendingUsers.has(user.id ?? '') || undefined}>
                       <Table.Td>
                         <Group className={classes.employeeCell} wrap="nowrap" gap="sm">
                           <Avatar alt="avatar" src={user.avatar} radius="md">
@@ -386,37 +378,19 @@ const Users: FC = () => {
                           {user.role}
                         </Badge>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td inert={pendingUsers.has(user.id ?? '')}>
                         <Switch
-                          disabled={busy || user.id === currentUser?.userId || user.isBuiltInAdministrator}
+                          aria-label={t('admin.label.users.active')}
+                          disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
                           checked={user.active ?? false}
-                          onChange={async () => {
-                            if (!user.id) return
-                            setBusy(true)
-                            try {
-                              await api.admin.adminUpdateUserInfo(user.id, { active: !user.active })
-                              if (status === 'all') {
-                                updateUsers(
-                                  (users ?? []).map((item) =>
-                                    item.id === user.id ? { ...item, active: !item.active } : item
-                                  )
-                                )
-                              } else {
-                                setUsersLoading(true)
-                                setRefreshIndex((value) => value + 1)
-                              }
-                            } catch (error) {
-                              showErrorMsg(error, t)
-                            } finally {
-                              setBusy(false)
-                            }
-                          }}
+                          onChange={() => void onToggleActivation(user)}
                         />
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td inert={pendingUsers.has(user.id ?? '')}>
                         <Group wrap="nowrap" gap="xs" justify="flex-end">
                           <Tooltip label={t('admin.button.users.edit')}>
                             <ActionIcon
+                              aria-label={t('admin.button.users.edit')}
                               color="blue"
                               onClick={() => {
                                 setActiveUser(user)
@@ -428,16 +402,17 @@ const Users: FC = () => {
                           </Tooltip>
                           <ActionIconWithConfirm
                             iconPath={mdiLockReset}
+                            title={t('admin.content.users.reset.title', { name: user.realName || user.userName })}
                             color="orange"
                             message={t('admin.content.users.reset.message', { name: user.realName || user.userName })}
-                            disabled={busy}
                             onClick={() => onResetPassword(user)}
                           />
                           <ActionIconWithConfirm
                             iconPath={mdiDeleteOutline}
+                            title={t('common.modal.delete')}
                             color="alert"
                             message={t('admin.content.users.delete', { name: user.realName || user.userName })}
-                            disabled={busy || user.id === currentUser?.userId || user.isBuiltInAdministrator}
+                            disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
                             onClick={() => onDelete(user)}
                           />
                         </Group>
@@ -485,6 +460,36 @@ const Users: FC = () => {
         </Box>
       </Box>
 
+      <DraggableModal
+        opened={!!resetResult}
+        onClose={() => setResetResult(undefined)}
+        title={t('admin.content.users.reset.title', { name: resetResult?.name })}
+      >
+        {resetResult && (
+          <Stack>
+            <Text>
+              <Trans i18nKey="admin.content.users.reset.content" />
+            </Text>
+            <Text fw="bold" ff="monospace">
+              {resetResult.password}
+            </Text>
+            <Group justify="flex-end">
+              <Button
+                onClick={() => {
+                  clipboard.copy(resetResult.password)
+                  showNotification({
+                    message: t('admin.notification.users.password_copied'),
+                    color: 'teal',
+                    icon: <Icon path={mdiCheck} size={1} />,
+                  })
+                }}
+              >
+                {t('common.button.copy')}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </DraggableModal>
       <DepartmentModal
         opened={departmentModalOpened}
         department={activeDepartment}

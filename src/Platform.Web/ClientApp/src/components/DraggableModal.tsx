@@ -1,6 +1,6 @@
 import { Modal, ModalProps } from '@mantine/core'
 import { useDrag } from '@use-gesture/react'
-import { useRef, useState } from 'react'
+import { type PointerEvent, useRef, useState } from 'react'
 import classes from '@Styles/DraggableModal.module.css'
 
 export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
@@ -16,30 +16,54 @@ export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
     },
     {
       enabled: draggable && (props?.opened ?? true),
-      filterTaps: true,
+      // The header contains the close button. A threshold avoids taps without capturing its clicks.
+      threshold: 3,
+      pointer: { keys: false },
       from: () => offset,
       bounds: () => {
-        const rect = contentRef.current?.getBoundingClientRect()
-        if (!rect) return {}
+        const content = contentRef.current
+        const workspace = content?.closest('[data-modal-drag-workspace]')?.getBoundingClientRect()
+        const rect = content?.getBoundingClientRect()
+        const header = content?.querySelector('[data-drag-handle]')?.getBoundingClientRect()
+        if (!workspace || !rect || !header) return {}
         const [x, y] = offset
-        const left = x - rect.left
-        const top = y - rect.top
+        const visibleWidth = Math.min(72, rect.width, workspace.width)
+        const visibleHeaderHeight = Math.min(28, header.height, workspace.height)
         return {
-          left,
-          top,
-          right: Math.max(left, x + window.innerWidth - rect.right),
-          bottom: Math.max(top, y + window.innerHeight - rect.bottom),
+          left: x + workspace.left + visibleWidth - rect.right,
+          right: x + workspace.right - visibleWidth - rect.left,
+          top: y + workspace.top + visibleHeaderHeight - header.bottom,
+          bottom: y + workspace.bottom - visibleHeaderHeight - header.top,
         }
       },
     }
   )
 
+  const handle = bind()
   return {
     attributes: {
       ...attributes,
-      title: { ...attributes?.title, ...(draggable ? { ...bind(), 'data-drag-handle': true } : {}) },
+      header: draggable
+        ? {
+            ...attributes?.header,
+            ...handle,
+            'data-drag-handle': true,
+            onPointerDown: (event: PointerEvent<HTMLElement>) => {
+              attributes?.header?.onPointerDown?.(event)
+              const target = event.target
+              if (
+                event.defaultPrevented ||
+                !(target instanceof Element) ||
+                target.closest('button, a, input, select, textarea, [role="button"], [contenteditable="true"]')
+              )
+                return
+              handle.onPointerDown?.(event)
+            },
+          }
+        : attributes?.header,
       content: { ...attributes?.content, ref: contentRef, 'data-dragging': dragging || undefined },
       overlay: { ...attributes?.overlay, 'data-dragging': dragging || undefined },
+      inner: { ...attributes?.inner, 'data-modal-drag-workspace': draggable || undefined },
     },
     classNames: (theme, modalProps, context) => {
       const original =
@@ -47,7 +71,10 @@ export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
       return {
         ...original,
         content: [original?.content, classes.content].filter(Boolean).join(' '),
-        overlay: [original?.overlay, classes.overlay].filter(Boolean).join(' '),
+        inner: [original?.inner, draggable && !modalProps.fullScreen && classes.inner].filter(Boolean).join(' '),
+        overlay: [original?.overlay, classes.overlay, draggable && !modalProps.fullScreen && classes.workspaceOverlay]
+          .filter(Boolean)
+          .join(' '),
       }
     },
     styles: (theme, modalProps, context) => {

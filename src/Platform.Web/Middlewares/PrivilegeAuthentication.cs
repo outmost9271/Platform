@@ -11,8 +11,10 @@ namespace Platform.Web.Middlewares;
 /// </summary>
 /// <param name="privilege"> The privilege required </param>
 /// <param name="allowToken"> Whether to allow token authentication </param>
+/// <param name="permission"> Optional business permission required for standard accounts </param>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false) : Attribute, IAsyncAuthorizationFilter
+public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false, string? permission = null)
+    : Attribute, IAsyncAuthorizationFilter
 {
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
@@ -49,16 +51,22 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false) 
         if (context.HttpContext.Connection.RemoteIpAddress is { } ip)
             diagnosticContext.Set("IP", ip);
 
-        if (DateTimeOffset.UtcNow - user.LastVisitedUtc > TimeSpan.FromSeconds(5))
+        var allowed = !user.IsDisabled && (user.Role == Role.Admin ||
+            user.Role == Role.User && privilege == Role.User &&
+            (permission is null || await PermissionCatalog.HasGrantAsync(dbContext, user.Id, permission,
+                context.HttpContext.RequestAborted)));
+
+        if (allowed)
         {
-            user.UpdateByHttpContext(context.HttpContext);
-            await dbContext.SaveChangesAsync(); // avoid to update ConcurrencyStamp
+            if (DateTimeOffset.UtcNow - user.LastVisitedUtc > TimeSpan.FromSeconds(5))
+            {
+                user.UpdateByHttpContext(context.HttpContext);
+                await dbContext.SaveChangesAsync(); // avoid to update ConcurrencyStamp
+            }
+            return;
         }
 
-        if (user.Role >= privilege)
-            return;
-
-        if (privilege > Role.User)
+        if (privilege == Role.Admin || permission is not null)
             logger.Log(
                 StaticLocalizer[nameof(Resources.Program.Auth_PathAccessForbidden),
                     context.HttpContext.Request.Path], user,
@@ -75,9 +83,9 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false) 
 public class RequireUserAttribute() : RequirePrivilegeAttribute(Role.User);
 
 /// <summary>
-/// Monitor role required
+/// An explicit business permission, or a global administrator account.
 /// </summary>
-public class RequireMonitorAttribute() : RequirePrivilegeAttribute(Role.Monitor);
+public sealed class RequirePermissionAttribute(string permission) : RequirePrivilegeAttribute(Role.User, permission: permission);
 
 /// <summary>
 /// Admin privilege required

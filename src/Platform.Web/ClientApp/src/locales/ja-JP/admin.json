@@ -162,7 +162,21 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "システムに組み込まれているすべての権限を表示します。閲覧専用です。",
+    "search": "権限名、コード、モジュールで検索",
+    "name": "権限名",
+    "code": "権限コード",
+    "module": "モジュール",
+    "count": "権限 {{count}} 件",
+    "empty": "組み込みの権限はありません",
+    "no_results": "一致する権限はありません",
+    "fetch_failed": "権限一覧の読み込みに失敗しました",
+    "modules": { "posts": "記事" },
+    "names": { "posts_create": "記事の作成", "posts_update": "記事の編集", "posts_delete": "記事の削除" }
+  },
   "tab": {
+    "permissions": "権限一覧",
     "logs": "システムログ",
     "settings": "システム設定",
     "users": "Departments & Employees"

@@ -7,12 +7,10 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
 import { PostCardProps } from '@Components/PostCard'
-import { RequireRole } from '@Components/WithRole'
-import { useUserRole } from '@Hooks/useUser'
-import { Role } from '@Api'
+import { Permission, usePermission } from '@Hooks/useUser'
 
 export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
-  const { role } = useUserRole()
+  const { allows } = usePermission()
   const [disabled, setDisabled] = useState(false)
 
   const { t } = useTranslation()
@@ -41,7 +39,7 @@ export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
               ))}
             </Group>
           )}
-          {RequireRole(Role.Admin, role) && (
+          {allows(Permission.UpdatePost) && (
             <Group justify="right">
               {onTogglePinned && (
                 <ActionIcon disabled={disabled} onClick={() => onTogglePinned(post, setDisabled)}>

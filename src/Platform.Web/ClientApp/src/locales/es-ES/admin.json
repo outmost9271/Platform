@@ -162,7 +162,22 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "Todos los permisos predefinidos se muestran aquí solo para consulta.",
+    "search": "Buscar por nombre, código o módulo",
+    "name": "Nombre del permiso",
+    "code": "Código del permiso",
+    "module": "Módulo",
+    "count_one": "{{count}} permiso",
+    "count_other": "{{count}} permisos",
+    "empty": "No hay permisos predefinidos",
+    "no_results": "No hay permisos que coincidan",
+    "fetch_failed": "No se pudo cargar el catálogo de permisos",
+    "modules": { "posts": "Artículos" },
+    "names": { "posts_create": "Crear artículos", "posts_update": "Editar artículos", "posts_delete": "Eliminar artículos" }
+  },
   "tab": {
+    "permissions": "Permisos",
     "logs": "Registros",
     "settings": "Configuración",
     "users": "Departments & Employees"

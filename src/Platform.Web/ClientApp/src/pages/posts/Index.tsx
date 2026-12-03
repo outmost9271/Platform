@@ -6,12 +6,11 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { PostCard } from '@Components/PostCard'
 import { WithNavBar } from '@Components/WithNavbar'
-import { RequireRole } from '@Components/WithRole'
 import { showErrorMsg } from '@Utils/Shared'
 import { OnceSWRConfig } from '@Hooks/useConfig'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { useUserRole } from '@Hooks/useUser'
-import api, { PostInfoModel, Role } from '@Api'
+import { Permission, usePermission } from '@Hooks/useUser'
+import api, { PostInfoModel } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 const ITEMS_PER_PAGE = 10
@@ -20,7 +19,7 @@ const Posts: FC = () => {
   const { data: posts, mutate } = api.info.useInfoGetPosts(OnceSWRConfig)
 
   const [activePage, setPage] = useState(1)
-  const { role } = useUserRole()
+  const { allows } = usePermission()
 
   const { t } = useTranslation()
 
@@ -79,7 +78,7 @@ const Posts: FC = () => {
           </Group>
         </Pagination.Root>
       </Stack>
-      {RequireRole(Role.Admin, role) && (
+      {allows(Permission.CreatePost) && (
         <Button
           component={Link}
           className={misc.fixedButton}

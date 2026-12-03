@@ -162,7 +162,21 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "Tất cả quyền tích hợp được liệt kê ở đây và chỉ có thể xem.",
+    "search": "Tìm theo tên, mã quyền hoặc mô-đun",
+    "name": "Tên quyền",
+    "code": "Mã quyền",
+    "module": "Mô-đun",
+    "count": "Tổng cộng {{count}} quyền",
+    "empty": "Không có quyền tích hợp",
+    "no_results": "Không tìm thấy quyền phù hợp",
+    "fetch_failed": "Không thể tải danh mục quyền",
+    "modules": { "posts": "Bài viết" },
+    "names": { "posts_create": "Tạo bài viết", "posts_update": "Chỉnh sửa bài viết", "posts_delete": "Xóa bài viết" }
+  },
   "tab": {
+    "permissions": "Danh mục quyền",
     "logs": "Nhật ký",
     "settings": "Cài đặt",
     "users": "Departments & Employees"

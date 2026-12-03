@@ -18,6 +18,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     };
 
     public DbSet<Department> Departments { get; set; } = null!;
+    public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
+    public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
+    public DbSet<UserRoleGroupGrant> UserRoleGroupGrants { get; set; } = null!;
     public DbSet<Post> Posts { get; set; } = null!;
     public DbSet<Config> Configs { get; set; } = null!;
     public DbSet<LogModel> Logs { get; set; } = null!;
@@ -80,6 +83,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<UserInfo>(entity =>
         {
+            entity.ToTable(table => table.HasCheckConstraint("CK_AspNetUsers_AccountRole",
+                $"\"Role\" IN ({(int)Role.User}, {(int)Role.Admin})"));
+
             entity.Property(e => e.Role)
                 .HasConversion<int>();
 
@@ -106,6 +112,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
             entity.HasIndex(e => new { e.ParentId, e.Name })
                 .IsUnique();
+        });
+
+        builder.Entity<DepartmentRoleGrant>(entity =>
+        {
+            entity.HasKey(grant => new { grant.DepartmentId, grant.RoleId });
+            entity.HasOne<Department>().WithMany().HasForeignKey(grant => grant.DepartmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IdentityRole<Guid>>().WithMany().HasForeignKey(grant => grant.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<RoleGroup>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_RoleGroups_Root",
+                $"(\"Id\" = '{RoleGroup.RootId}') = (\"ParentId\" IS NULL)"));
+            entity.HasOne<RoleGroup>().WithMany().HasForeignKey(group => group.ParentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(group => new { group.ParentId, group.Name }).IsUnique();
+        });
+
+        builder.Entity<IdentityRole<Guid>>().HasOne<RoleGroup>().WithMany()
+            .HasForeignKey("GroupId").OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<UserRoleGroupGrant>(entity =>
+        {
+            entity.HasKey(grant => new { grant.UserId, grant.GroupId });
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(grant => grant.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<RoleGroup>().WithMany().HasForeignKey(grant => grant.GroupId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Post>(entity =>

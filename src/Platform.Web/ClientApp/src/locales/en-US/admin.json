@@ -115,7 +115,7 @@
     "users": {
       "active": "Activate",
       "last_visit": "Last Visit",
-      "role": "User Roles",
+      "role": "Account Type",
       "employee": "Employee",
       "primary_department": "Primary Department",
       "position": "Position"
@@ -162,7 +162,66 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "All built-in permissions are listed here for reference only.",
+    "search": "Search by name, code, or module",
+    "name": "Permission Name",
+    "code": "Permission Code",
+    "module": "Module",
+    "count_one": "{{count}} permission",
+    "count_other": "{{count}} permissions",
+    "empty": "No built-in permissions",
+    "no_results": "No matching permissions",
+    "fetch_failed": "Could not load the permission catalog",
+    "modules": { "posts": "Posts" },
+    "names": { "posts_create": "Create posts", "posts_update": "Edit posts", "posts_delete": "Delete posts" }
+  },
+  "roleAssignment": {
+    "title": "Business Roles",
+    "auto_save": "Role changes save immediately, independently of the form actions below.",
+    "description": "Assign roles directly to {{name}}. These switches do not change inherited roles.",
+    "department_description": "Assign roles directly to {{name}}. Subdepartments and employees inherit them; change inherited roles in the parent hierarchy.",
+    "inherited": "Inherited from a department or role group",
+    "empty": "There are no roles to assign. Create a role in Roles first.",
+    "fetch_failed": "Could not load role assignments",
+    "update_failed": "Could not update the assignment. Please try again."
+  },
+  "roleGroups": {
+    "title": "Role hierarchy",
+    "all": "All roles",
+    "search": "Search role groups",
+    "name": "Role group name",
+    "role_group": "Role group",
+    "parent": "Parent role group",
+    "add": "Create role group",
+    "edit": "Edit role group",
+    "delete": "Delete role group",
+    "empty": "No matching role groups",
+    "assigned": "Role groups",
+    "assignment_hint": "A group grants roles from itself and its descendants. Assigning the root grants all grouped roles, but not unassigned roles.",
+    "delete_confirm": "Delete “{{name}}”? Move its child groups and roles and remove employee assignments first."
+  },
+  "roles": {
+    "description": "Combine built-in permissions into business roles. System administrators do not need business roles.",
+    "search": "Search by role name",
+    "name": "Role Name",
+    "permissions": "Granted Permissions",
+    "add": "Create Role",
+    "edit": "Edit Role",
+    "delete": "Delete Role",
+    "delete_confirm": "Delete “{{name}}”? Employees assigned this role will lose the permissions it grants.",
+    "none": "No permissions granted",
+    "empty": "No business roles",
+    "no_results": "No matching roles",
+    "fetch_failed": "Could not load the role list",
+    "saved": "Role saved",
+    "deleted": "Role deleted",
+    "count_one": "{{count}} role",
+    "count_other": "{{count}} roles"
+  },
   "tab": {
+    "roles": "Roles",
+    "permissions": "Permissions",
     "logs": "Logs",
     "settings": "Settings",
     "users": "Departments & Employees"

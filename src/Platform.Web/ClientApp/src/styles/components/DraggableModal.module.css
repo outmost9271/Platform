@@ -1,13 +1,21 @@
 .content {
   & [data-drag-handle] {
-    flex: 1;
     cursor: grab;
     touch-action: none;
     user-select: none;
   }
 
+  & [data-drag-handle] button {
+    cursor: pointer;
+  }
+
   &[data-dragging] {
     filter: opacity(0.64);
+    box-shadow: 0 4px 18px rgb(0 0 0 / 0.12);
+
+    & :is(input, textarea, :global(.mantine-Input-input)) {
+      border-color: color-mix(in srgb, var(--input-bd, var(--mantine-color-default-border)) 78%, transparent);
+    }
 
     & [data-drag-handle] {
       cursor: grabbing;
@@ -15,6 +23,27 @@
   }
 }
 
+.inner {
+  overflow: clip;
+}
+
+/* Mantine publishes the sidebar offset at the root, including the collapsed/mobile value. */
+:global(:root:has([data-modal-workspace-sidebar])) {
+  & .inner {
+    inset-inline: var(--app-shell-navbar-offset, 0px) 0;
+    width: auto;
+  }
+
+  & .workspaceOverlay {
+    inset-inline-start: var(--app-shell-navbar-offset, 0px);
+
+    &[data-dragging] {
+      mask-image: linear-gradient(to right, transparent, #000 clamp(0px, var(--app-shell-navbar-offset, 0px), 18px));
+    }
+  }
+}
+
 .overlay[data-dragging] {
-  background: rgb(0 0 0 / 0.14);
+  background: rgb(0 0 0 / 0.1);
+  backdrop-filter: blur(2px);
 }

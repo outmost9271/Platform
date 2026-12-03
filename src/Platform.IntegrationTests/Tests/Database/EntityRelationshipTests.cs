@@ -7,6 +7,7 @@ using Platform.Web.Storage.Interface;
 using Platform.Web.Utils;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
@@ -123,15 +124,16 @@ public class EntityRelationshipTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task ContextHelper_ChecksRoleHierarchy()
+    public async Task ContextHelper_ChecksBuiltInAccountTypesAndActivation()
     {
         var admin = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
             "P@ssw0rd!123", role: Role.Admin, token: TestContext.Current.CancellationToken);
-        var monitor = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
-            "P@ssw0rd!123", role: Role.Monitor, token: TestContext.Current.CancellationToken);
         var user = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
             "P@ssw0rd!123", role: Role.User, token: TestContext.Current.CancellationToken);
         using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
+        var disabled = await userManager.FindByIdAsync(admin.Id.ToString());
+        Assert.NotNull(disabled);
 
         DefaultHttpContext Context(Guid id) => new()
         {
@@ -140,16 +142,14 @@ public class EntityRelationshipTests(WebApplicationTestFactory factory)
         };
 
         Assert.True(await ContextHelper.HasAdmin(Context(admin.Id)));
-        Assert.True(await ContextHelper.HasMonitor(Context(admin.Id)));
         Assert.True(await ContextHelper.HasUser(Context(admin.Id)));
-
-        Assert.False(await ContextHelper.HasAdmin(Context(monitor.Id)));
-        Assert.True(await ContextHelper.HasMonitor(Context(monitor.Id)));
-        Assert.True(await ContextHelper.HasUser(Context(monitor.Id)));
-
         Assert.False(await ContextHelper.HasAdmin(Context(user.Id)));
-        Assert.False(await ContextHelper.HasMonitor(Context(user.Id)));
         Assert.True(await ContextHelper.HasUser(Context(user.Id)));
+
+        disabled.IsDisabled = true;
+        Assert.True((await userManager.UpdateAsync(disabled)).Succeeded);
+        Assert.False(await ContextHelper.HasAdmin(Context(admin.Id)));
+        Assert.False(await ContextHelper.HasUser(Context(admin.Id)));
         Assert.False(await ContextHelper.HasUser(new DefaultHttpContext { RequestServices = scope.ServiceProvider }));
     }
 

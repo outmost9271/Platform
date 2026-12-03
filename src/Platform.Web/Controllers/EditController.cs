@@ -12,7 +12,6 @@ namespace Platform.Web.Controllers;
 /// <summary>
 /// Data Modification APIs
 /// </summary>
-[RequireAdmin]
 [ApiController]
 [Route("api/[controller]")]
 [Produces(MediaTypeNames.Application.Json)]
@@ -27,11 +26,12 @@ public class EditController(
     /// Add Post
     /// </summary>
     /// <remarks>
-    /// Adding a post requires administrator privileges
+    /// Requires the posts.create permission or a global administrator account.
     /// </remarks>
     /// <param name="model"></param>
     /// <param name="token"></param>
     /// <response code="200">Successfully added post</response>
+    [RequirePermission(PermissionCatalog.CreatePost)]
     [HttpPost("Posts")]
     [ProducesResponseType(typeof(string), StatusCodes.Status200OK)]
     public async Task<IActionResult> AddPost([FromBody] PostEditModel model, CancellationToken token)
@@ -45,13 +45,14 @@ public class EditController(
     /// Update Post
     /// </summary>
     /// <remarks>
-    /// Updating a post requires administrator privileges
+    /// Requires the posts.update permission or a global administrator account.
     /// </remarks>
     /// <param name="id">Post ID</param>
     /// <param name="token"></param>
     /// <param name="model"></param>
     /// <response code="200">Successfully updated post</response>
     /// <response code="404">Post not found</response>
+    [RequirePermission(PermissionCatalog.UpdatePost)]
     [HttpPut("Posts/{id}")]
     [ProducesResponseType(typeof(PostDetailModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
@@ -74,12 +75,13 @@ public class EditController(
     /// Delete Post
     /// </summary>
     /// <remarks>
-    /// Deleting a post requires administrator privileges
+    /// Requires the posts.delete permission or a global administrator account.
     /// </remarks>
     /// <param name="id">Post ID</param>
     /// <param name="token"></param>
     /// <response code="200">Successfully deleted post</response>
     /// <response code="404">Post not found</response>
+    [RequirePermission(PermissionCatalog.DeletePost)]
     [HttpDelete("Posts/{id}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]

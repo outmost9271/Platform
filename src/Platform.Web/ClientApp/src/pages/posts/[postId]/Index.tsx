@@ -19,11 +19,10 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
 import { WithNavBar } from '@Components/WithNavbar'
-import { RequireRole } from '@Components/WithRole'
 import { useLanguage } from '@Utils/I18n'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { useUserRole } from '@Hooks/useUser'
-import api, { Role } from '@Api'
+import { Permission, usePermission } from '@Hooks/useUser'
+import api from '@Api'
 import classes from '@Styles/Banner.module.css'
 import misc from '@Styles/Misc.module.css'
 
@@ -53,7 +52,7 @@ const Post: FC = () => {
   const { scrollIntoView, targetRef } = useScrollIntoView<HTMLDivElement>()
   useEffect(() => scrollIntoView({ alignment: 'center' }), [scrollIntoView])
 
-  const { role } = useUserRole()
+  const { allows } = usePermission()
   const { colorScheme } = useMantineColorScheme()
   const { locale } = useLanguage()
 
@@ -99,7 +98,7 @@ const Post: FC = () => {
           </Text>
         </Group>
       </Container>
-      {RequireRole(Role.Admin, role) && (
+      {(allows(Permission.UpdatePost) || allows(Permission.DeletePost)) && (
         <Button
           component={Link}
           className={misc.fixedButton}
@@ -109,7 +108,7 @@ const Post: FC = () => {
           leftSection={<Icon path={mdiPencilOutline} size={1} />}
           to={`/posts/${postId}/edit`}
         >
-          {t('post.button.edit')}
+          {t(allows(Permission.UpdatePost) ? 'post.button.edit' : 'post.button.delete')}
         </Button>
       )}
     </WithNavBar>

@@ -281,11 +281,17 @@ public class AccountWorkflowTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task Login_RejectsBannedUserAndWrongPasswordButAcceptsEmail()
+    public async Task Login_RejectsDisabledUserAndWrongPasswordButAcceptsEmail()
     {
-        var banned = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
-            "Banned@123", role: Role.Banned, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(banned.UserName, banned.Password)).StatusCode);
+        var disabled = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
+            "Disabled@123", token: TestContext.Current.CancellationToken);
+        using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
+        var account = await userManager.FindByIdAsync(disabled.Id.ToString());
+        Assert.NotNull(account);
+        account.IsDisabled = true;
+        Assert.True((await userManager.UpdateAsync(account)).Succeeded);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(disabled.UserName, disabled.Password)).StatusCode);
 
         var user = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
             "User@12345", token: TestContext.Current.CancellationToken);

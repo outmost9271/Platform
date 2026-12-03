@@ -85,7 +85,7 @@ public class PasskeyController(
             return PasskeyFailure(StatusCodes.Status401Unauthorized);
 
         var user = assertion.User;
-        if (user.IsDisabled || user.Role == Role.Banned || !await signInManager.CanSignInAsync(user) ||
+        if (user.IsDisabled || user.Role is not (Role.Admin or Role.User) || !await signInManager.CanSignInAsync(user) ||
             await userManager.IsLockedOutAsync(user))
             return PasskeyFailure(StatusCodes.Status401Unauthorized);
 

@@ -597,8 +597,8 @@ public class PostControllerTests(WebApplicationTestFactory factory, ITestOutputH
         var post3Id = await CreatePostAsync(client, "Regular Post 2", isPinned: false);
         var post4Id = await CreatePostAsync(client, "Pinned Post 2", isPinned: true);
 
-        // Act: Get posts list
-        var response = await client.GetAsync("/api/Posts/Latest", TestContext.Current.CancellationToken);
+        // Use the full list: the latest endpoint is capped and other tests create pinned posts.
+        var response = await client.GetAsync("/api/Posts", TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
         var posts = await response.Content.ReadFromJsonAsync<PostInfoModel[]>(JsonOptions, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -617,6 +617,7 @@ public class PostControllerTests(WebApplicationTestFactory factory, ITestOutputH
 
         Assert.Equal(2, pinnedPosts.Count);
         Assert.Equal(2, regularPosts.Count);
+        Assert.Equal(new[] { true, true, false, false }, ourPosts.Select(post => post.IsPinned));
 
         output.WriteLine($"Posts retrieved correctly: {pinnedPosts.Count} pinned, {regularPosts.Count} regular");
     }

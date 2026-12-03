@@ -64,8 +64,9 @@ public class UserCreateModel
     public Guid? PrimaryDepartmentId { get; set; }
 
     /// <summary>
-    /// Initial system role.
+    /// Initial account type.
     /// </summary>
+    [EnumDataType(typeof(Role))]
     public Role Role { get; set; } = Role.User;
 
     /// <summary>

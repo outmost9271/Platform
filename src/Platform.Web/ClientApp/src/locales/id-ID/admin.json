@@ -162,7 +162,21 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "Semua izin bawaan ditampilkan di sini hanya untuk referensi.",
+    "search": "Cari berdasarkan nama, kode, atau modul",
+    "name": "Nama Izin",
+    "code": "Kode Izin",
+    "module": "Modul",
+    "count": "Total {{count}} izin",
+    "empty": "Tidak ada izin bawaan",
+    "no_results": "Tidak ada izin yang cocok",
+    "fetch_failed": "Gagal memuat katalog izin",
+    "modules": { "posts": "Artikel" },
+    "names": { "posts_create": "Buat artikel", "posts_update": "Edit artikel", "posts_delete": "Hapus artikel" }
+  },
   "tab": {
+    "permissions": "Izin",
     "logs": "Log",
     "settings": "Pengaturan",
     "users": "Departments & Employees"

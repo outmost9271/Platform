@@ -28,40 +28,43 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
-import { FC, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { buildDepartmentTree, DepartmentTreeNode, filterDepartments } from '@Utils/Organization'
-import { DepartmentModel } from '@Api'
+import { buildDepartmentTree, DepartmentTreeNode, filterDepartments, OrganizationDepartment } from '@Utils/Organization'
 import classes from '@Styles/DepartmentTree.module.css'
 import controls from '@Styles/OrganizationControls.module.css'
 
 export const ALL_DEPARTMENTS = 'all'
 export const UNASSIGNED_DEPARTMENT = 'unassigned'
 
-interface DepartmentTreeProps {
-  departments: DepartmentModel[]
+interface DepartmentTreeProps<T extends OrganizationDepartment> {
+  departments: T[]
+  variant?: 'departments' | 'roleGroups'
   selectedId: string
   onSelect: (id: string) => void
   onCreate: () => void
-  onEdit: (department: DepartmentModel) => void
-  onDelete: (department: DepartmentModel) => void
+  onEdit: (department: T) => void
+  onDelete: (department: T) => void
 }
 
-const toTreeData = (nodes: DepartmentTreeNode<DepartmentModel>[]): TreeNodeData[] =>
+const toTreeData = (nodes: DepartmentTreeNode<OrganizationDepartment>[]): TreeNodeData[] =>
   nodes.map((node) => ({ value: node.id, label: node.name, children: toTreeData(node.children) }))
 
-export const DepartmentTree: FC<DepartmentTreeProps> = ({
+export const DepartmentTree = <T extends OrganizationDepartment>({
   departments,
+  variant = 'departments',
   selectedId,
   onSelect,
   onCreate,
   onEdit,
   onDelete,
-}) => {
+}: DepartmentTreeProps<T>) => {
   const [query, setQuery] = useState('')
   const [expandedState, setExpandedState] = useState<Record<string, boolean>>({})
   const [searchExpandedState, setSearchExpandedState] = useState<Record<string, boolean>>({})
   const { t } = useTranslation()
+  const isRoleTree = variant === 'roleGroups'
+  const searchLabel = t(isRoleTree ? 'admin.roleGroups.search' : 'admin.placeholder.departments.search')
   const departmentMap = useMemo(
     () => new Map(departments.map((department) => [department.id, department])),
     [departments]
@@ -73,11 +76,20 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
     [departments, query]
   )
   const tree = useTree({
+    selectedState: [selectedId],
     expandedState: searching
       ? { ...getTreeExpandedState(treeData, '*'), ...searchExpandedState }
       : { ...(rootId ? { [rootId]: true } : {}), ...expandedState },
     onExpandedStateChange: searching ? setSearchExpandedState : setExpandedState,
   })
+
+  const activateDepartment = (id: string, hasChildren: boolean) => {
+    if (id === selectedId) {
+      if (hasChildren) tree.toggleExpanded(id)
+    } else {
+      onSelect(id)
+    }
+  }
 
   const specialNode = (id: string, label: string, icon: string) => (
     <UnstyledButton
@@ -100,10 +112,14 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
         <Group gap="xs" wrap="nowrap">
           <Icon path={mdiDomain} size={1} />
           <Title order={3} size="h4" id="organization-heading">
-            {t('admin.content.departments.title')}
+            {t(isRoleTree ? 'admin.roleGroups.title' : 'admin.content.departments.title')}
           </Title>
         </Group>
-        <ActionIcon variant="light" aria-label={t('admin.button.departments.add')} onClick={onCreate}>
+        <ActionIcon
+          variant="light"
+          aria-label={t(isRoleTree ? 'admin.roleGroups.add' : 'admin.button.departments.add')}
+          onClick={onCreate}
+        >
           <Icon path={mdiPlus} size={0.9} />
         </ActionIcon>
       </Group>
@@ -116,14 +132,18 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
             setQuery(event.currentTarget.value)
             setSearchExpandedState({})
           }}
-          aria-label={t('admin.placeholder.departments.search')}
-          placeholder={t('admin.placeholder.departments.search')}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
           leftSection={<Icon path={mdiMagnify} size={0.8} />}
         />
       </Box>
       <ScrollArea className={classes.treeScroll} scrollbarSize={5}>
         <Stack gap={4} px={2} pb="md">
-          {specialNode(ALL_DEPARTMENTS, t('admin.content.departments.all'), mdiAccountGroupOutline)}
+          {specialNode(
+            ALL_DEPARTMENTS,
+            t(isRoleTree ? 'admin.roleGroups.all' : 'admin.content.departments.all'),
+            mdiAccountGroupOutline
+          )}
           {specialNode(UNASSIGNED_DEPARTMENT, t('admin.content.departments.unassigned'), mdiAccountQuestionOutline)}
           {treeData.length > 0 ? (
             <Tree
@@ -131,7 +151,15 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
               tree={tree}
               levelOffset={12}
               expandOnClick={false}
+              expandOnSpace={false}
               selectOnClick={false}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                const item = event.target
+                if (!(item instanceof HTMLElement) || !item.matches('[role=treeitem]') || !item.dataset.value) return
+                event.preventDefault()
+                activateDepartment(item.dataset.value, item.hasAttribute('aria-expanded'))
+              }}
               renderNode={({ node, hasChildren, expanded, elementProps }) => {
                 const department = departmentMap.get(node.value)
                 if (!department) return null
@@ -165,7 +193,7 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
                     data-active={selectedId === node.value || undefined}
                     onClick={(event) => {
                       elementProps.onClick(event)
-                      onSelect(node.value)
+                      activateDepartment(node.value, hasChildren)
                     }}
                   >
                     {!isHeadquarters && disclosure}
@@ -188,7 +216,7 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        aria-label={t('admin.button.departments.edit')}
+                        aria-label={t(isRoleTree ? 'admin.roleGroups.edit' : 'admin.button.departments.edit')}
                         onClick={(event) => {
                           event.stopPropagation()
                           onEdit(department)
@@ -201,7 +229,7 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
                           size="sm"
                           variant="subtle"
                           color="red"
-                          aria-label={t('admin.button.departments.delete')}
+                          aria-label={t(isRoleTree ? 'admin.roleGroups.delete' : 'admin.button.departments.delete')}
                           onClick={(event) => {
                             event.stopPropagation()
                             onDelete(department)
@@ -218,7 +246,13 @@ export const DepartmentTree: FC<DepartmentTreeProps> = ({
             />
           ) : (
             <Text className={classes.empty} size="sm" c="dimmed" ta="center">
-              {t(searching ? 'admin.content.departments.no_results' : 'admin.content.departments.empty')}
+              {t(
+                isRoleTree
+                  ? 'admin.roleGroups.empty'
+                  : searching
+                    ? 'admin.content.departments.no_results'
+                    : 'admin.content.departments.empty'
+              )}
             </Text>
           )}
         </Stack>

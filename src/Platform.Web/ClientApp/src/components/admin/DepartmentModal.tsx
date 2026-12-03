@@ -4,7 +4,9 @@ import { showNotification } from '@mantine/notifications'
 import { FC, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { DepartmentEditModel, DepartmentModel } from '@Api'
@@ -40,6 +42,7 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
   const isHeadquarters = department !== undefined && department.id === rootId
   const [model, setModel] = useState<DepartmentEditModel>(() => getModel(department, rootId))
   const [busy, setBusy] = useState(false)
+  const [rolesBusy, setRolesBusy] = useState(false)
   const [leaderSearch, setLeaderSearch] = useState('')
   const [debouncedLeaderSearch] = useDebouncedValue(leaderSearch, 250)
   const [defaultLeaderOptions, setDefaultLeaderOptions] = useState<LeaderOption[]>([])
@@ -94,9 +97,7 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
     return blocked
   }, [department, departments])
 
-  const parentOptions = departments
-    .filter((item) => !blockedParentIds.has(item.id))
-    .map((item) => ({ value: item.id, label: item.name }))
+  const parentOptions = departments.filter((item) => !blockedParentIds.has(item.id))
 
   const resolvedLeaderOptions = useMemo(() => {
     const query = leaderSearch.trim()
@@ -106,7 +107,7 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
   }, [selectedLeader, defaultLeaderOptions, leaderResults, leaderSearch])
 
   const save = async () => {
-    if (busy || !opened || !model.name.trim()) return
+    if (busy || rolesBusy || !opened || !model.name.trim()) return
     setBusy(true)
     try {
       const payload = { ...model, name: model.name.trim() }
@@ -126,8 +127,10 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
   return (
     <DraggableModal
       opened={opened}
-      onClose={onClose}
-      busy={busy}
+      onClose={() => {
+        if (!rolesBusy) onClose()
+      }}
+      busy={busy || rolesBusy}
       size="lg"
       title={t(department ? 'admin.button.departments.edit' : 'admin.button.departments.add')}
     >
@@ -146,12 +149,9 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
             onChange={(event) => setModel({ ...model, name: event.currentTarget.value })}
           />
           {!isHeadquarters && (
-            <OrganizationSelect
-              formField
-              searchable
-              allowDeselect={false}
+            <DepartmentSelect
               label={t('admin.label.departments.parent')}
-              data={parentOptions}
+              departments={parentOptions}
               value={model.parentId ?? null}
               onChange={(parentId) => setModel({ ...model, parentId })}
             />
@@ -178,6 +178,15 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
               label={t('admin.label.departments.sort_order')}
               value={model.sortOrder ?? 0}
               onChange={(value) => setModel({ ...model, sortOrder: typeof value === 'number' ? value : 0 })}
+            />
+          )}
+          {opened && department && (
+            <RoleAssignmentSection
+              key={department.id}
+              target="departments"
+              id={department.id}
+              name={department.name}
+              onBusyChange={setRolesBusy}
             />
           )}
           <Group justify="flex-end">

@@ -9,6 +9,7 @@ using Platform.Web.Services.Mail;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 
@@ -301,7 +302,7 @@ public class AccountController(
                 localizer[nameof(Resources.Program.Account_IncorrectUserNameOrPassword)],
                 StatusCodes.Status401Unauthorized));
 
-        if (user.IsDisabled || user.Role == Role.Banned)
+        if (user.IsDisabled || user.Role is not (Role.Admin or Role.User))
             return Unauthorized(new RequestResponse(localizer[nameof(Resources.Program.Account_UserDisabled)],
                 StatusCodes.Status401Unauthorized));
 
@@ -521,11 +522,18 @@ public class AccountController(
     [ProducesResponseType(typeof(ProfileUserInfoModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> Profile()
+    public async Task<IActionResult> Profile([FromServices] AppDbContext context, CancellationToken token)
     {
-        var user = await userManager.GetUserAsync(User);
+        var user = (await userManager.GetUserAsync(User))!;
+        var profile = ProfileUserInfoModel.FromUserInfo(user);
+        if (user.Role == Role.User)
+        {
+            var knownCodes = PermissionCatalog.Codes.ToArray();
+            profile.Permissions = await PermissionCatalog.GrantedCodes(context, user.Id)
+                .Where(code => knownCodes.Contains(code)).Distinct().ToArrayAsync(token);
+        }
 
-        return Ok(ProfileUserInfoModel.FromUserInfo(user!));
+        return Ok(profile);
     }
 
     /// <summary>

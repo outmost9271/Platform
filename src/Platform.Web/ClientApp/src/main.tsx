@@ -21,7 +21,7 @@ i18n
     })
   )
   .init({
-    fallbackLng: convertLanguage,
+    fallbackLng: (language) => [...new Set([convertLanguage(language ?? 'en-US'), 'en-US'])],
     interpolation: {
       escapeValue: false,
     },
