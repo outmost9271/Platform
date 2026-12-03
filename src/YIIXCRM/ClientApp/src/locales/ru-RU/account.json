@@ -46,7 +46,6 @@
     "password_retype": "Подтверждение пароля",
     "phone": "Телефон",
     "real_name": "Имя",
-    "student_id": "СтудБилет",
     "username": "Имя пользователя",
     "username_or_email": "Логин или E-mail"
   },

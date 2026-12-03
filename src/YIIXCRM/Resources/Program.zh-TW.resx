@@ -632,9 +632,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>解題數量</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>學號</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>提交內容</value>
   </data>
@@ -853,9 +850,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>真實姓名過長</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>學工號過長</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>隊伍籤名過長</value>

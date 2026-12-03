@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "prettier": "prettier --write src --write plugins --write *.mjs --write *.mts",
-    "genapi": "swagger-typescript-api generate -p http://localhost:8080/openapi/v1.json -t template -o src --module-name-first-tag --sort-routes"
+    "genapi": "swagger-typescript-api generate -p http://localhost:8080/openapi/v1.json -t template -o src --module-name-first-tag --sort-routes",
+    "test": "vitest run src"
   },
   "dependencies": {
     "@babel/core": "^8.1.2",
@@ -78,6 +79,7 @@
     "vite-plugin-banner": "^0.8.1",
     "vite-plugin-optimize-css-modules": "^1.4.0",
     "vite-plugin-pages": "^0.33.3",
-    "vite-plugin-webfont-dl": "^3.14.1"
+    "vite-plugin-webfont-dl": "^3.14.1",
+    "vitest": "^5.1.2"
   }
 }

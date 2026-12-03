@@ -68,6 +68,7 @@ dotnet test src/YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj -c Rele
 
 cd src/YIIXCRM/ClientApp
 pnpm check
+pnpm test
 pnpm exec oxlint
 pnpm exec vite build
 ```

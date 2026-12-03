@@ -52,6 +52,9 @@ public class AccountController(
         if (!accountPolicy.Value.AllowRegister)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_RegisterNotEnabled)]));
 
+        if (UserInfo.IsReservedUserName(model.UserName))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
         if (accountPolicy.Value.UseCaptcha && !await captcha.VerifyAsync(model, HttpContext, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_TokenValidationFailed)]));
 
@@ -76,7 +79,7 @@ public class AccountController(
             if (current is null)
                 return HandleIdentityError(result.Errors);
 
-            if (await userManager.IsEmailConfirmedAsync(current))
+            if (current.IsDisabled || accountPolicy.Value.ActiveOnRegister || await userManager.IsEmailConfirmedAsync(current))
                 return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_UserExisting)]));
 
             user = current;
@@ -241,7 +244,7 @@ public class AccountController(
     {
         var user = await userManager.FindByEmailAsync(Codec.Base64.Decode(model.Email));
 
-        if (user is null || user.EmailConfirmed)
+        if (user is null || user.IsDisabled || user.EmailConfirmed)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_InvalidEmail)]));
 
         var result = await userManager.ConfirmEmailAsync(user, Codec.Base64.Decode(model.Token));
@@ -298,7 +301,7 @@ public class AccountController(
                 localizer[nameof(Resources.Program.Account_IncorrectUserNameOrPassword)],
                 StatusCodes.Status401Unauthorized));
 
-        if (user.Role == Role.Banned)
+        if (user.IsDisabled || user.Role == Role.Banned)
             return Unauthorized(new RequestResponse(localizer[nameof(Resources.Program.Account_UserDisabled)],
                 StatusCodes.Status401Unauthorized));
 
@@ -354,8 +357,15 @@ public class AccountController(
     {
         var user = await userManager.GetUserAsync(User);
 
-        if (model.UserName is not null && model.UserName != user!.UserName)
+        if (user!.ChangesBuiltInIdentity(model.UserName, model.RealName))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
+        var renamed = false;
+        if (model.UserName is not null && model.UserName != user.UserName)
         {
+            if (UserInfo.IsReservedUserName(model.UserName))
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
             var oldName = user.UserName;
 
             var unameRes = await userManager.SetUserNameAsync(user, model.UserName);
@@ -363,15 +373,19 @@ public class AccountController(
             if (!unameRes.Succeeded)
                 return HandleIdentityError(unameRes.Errors);
 
+            renamed = true;
             logger.Log(StaticLocalizer[nameof(Resources.Program.Account_UserUpdated), oldName!, user.UserName!],
                 user, TaskStatus.Success);
         }
 
-        user!.UpdateUserInfo(model);
+        user.UpdateUserInfo(model);
         var result = await userManager.UpdateAsync(user);
 
         if (!result.Succeeded)
             return HandleIdentityError(result.Errors);
+
+        if (renamed)
+            await signInManager.RefreshSignInAsync(user);
 
         return Ok();
     }
@@ -530,6 +544,10 @@ public class AccountController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Avatar(IFormFile file, CancellationToken token)
     {
+        var user = await userManager.GetUserAsync(User);
+        if (user!.IsBuiltInAdministrator)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
         switch (file.Length)
         {
             case 0:
@@ -538,9 +556,7 @@ public class AccountController(
                 return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.File_SizeTooLarge)]));
         }
 
-        var user = await userManager.GetUserAsync(User);
-
-        if (user!.AvatarHash is not null)
+        if (user.AvatarHash is not null)
             await blobService.DeleteBlobByHash(user.AvatarHash, token);
 
         var avatar = await blobService.CreateOrUpdateImage(file, "avatar", 300, token);

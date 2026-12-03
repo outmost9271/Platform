@@ -45,8 +45,7 @@
     "password_old": "Ursprüngliches Passwort",
     "password_retype": "Passwort bestätigen",
     "phone": "Telefonnummer",
-    "real_name": "Echter Name",
-    "student_id": "Studenten-ID",
+    "real_name": "Name",
     "username": "Benutzername",
     "username_or_email": "Benutzername oder E-Mail"
   },

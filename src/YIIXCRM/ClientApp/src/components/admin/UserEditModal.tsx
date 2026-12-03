@@ -19,10 +19,11 @@ import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { useUser } from '@Hooks/useUser'
-import api, { AdminUserInfoModel, Role, UserInfoModel } from '@Api'
+import api, { AdminUserInfoModel, DepartmentModel, Role, UserInfoModel } from '@Api'
 
 export const RoleColorMap = new Map<Role, string>([
   [Role.Admin, 'blue'],
@@ -33,84 +34,93 @@ export const RoleColorMap = new Map<Role, string>([
 
 interface UserEditModalProps extends ModalProps {
   user: UserInfoModel
-  mutateUser: (user: UserInfoModel) => void
+  departments: DepartmentModel[]
+  onSaved: () => void
 }
 
 export const UserEditModal: FC<UserEditModalProps> = (props) => {
-  const { user, mutateUser, ...modalProps } = props
+  const { user, departments, onSaved, ...modalProps } = props
   const { user: self } = useUser()
-
-  const [disabled, setDisabled] = useState(false)
-  const [profile, setProfile] = useState<AdminUserInfoModel>(() => ({ ...user }))
-
+  const [busy, setBusy] = useState(false)
+  const [profile, setProfile] = useState<AdminUserInfoModel>(() => ({
+    ...user,
+    primaryDepartmentId: user.primaryDepartmentId ?? null,
+  }))
   const { t } = useTranslation()
   const isSelf = self?.userId === user.id
 
-  useSyncOnChange([user], () => setProfile({ ...user }))
+  useSyncOnChange([user, modalProps.opened], () => {
+    if (!modalProps.opened) return
+    setProfile({ ...user, primaryDepartmentId: user.primaryDepartmentId ?? null })
+  })
 
-  const onChangeProfile = async () => {
+  const save = async () => {
     if (!user.id) return
-
-    setDisabled(true)
-
+    setBusy(true)
     try {
-      await api.admin.adminUpdateUserInfo(user.id, profile)
+      const payload = { ...profile, primaryDepartmentId: profile.primaryDepartmentId ?? null }
+      await api.admin.adminUpdateUserInfo(user.id, payload)
       showNotification({
         color: 'teal',
         message: t('admin.notification.users.updated'),
         icon: <Icon path={mdiCheck} size={1} />,
       })
-      mutateUser({ ...user, ...profile })
+      onSaved()
       modalProps.onClose()
-    } catch (e) {
-      showErrorMsg(e, t)
+    } catch (error) {
+      showErrorMsg(error, t)
     } finally {
-      setDisabled(false)
+      setBusy(false)
     }
   }
 
   return (
-    <Modal {...modalProps}>
-      {/* User Info */}
-      <Stack gap="md" m="auto" mt={15}>
-        <Grid grow>
-          <Grid.Col span={8}>
-            <TextInput
-              label={t('account.label.username')}
-              type="text"
-              w="100%"
-              value={profile.userName ?? 'user'}
-              disabled={disabled}
-              onChange={(event) => setProfile({ ...profile, userName: event.target.value })}
-            />
+    <Modal {...modalProps} size="xl">
+      <Stack gap="md" mt={15}>
+        <Grid grow align="center">
+          <Grid.Col span={9}>
+            <SimpleGrid cols={2}>
+              <TextInput
+                label={t('account.label.real_name')}
+                value={profile.realName ?? ''}
+                disabled={busy || user.isBuiltInAdministrator}
+                onChange={(event) => setProfile({ ...profile, realName: event.currentTarget.value })}
+              />
+              <TextInput
+                label={t('account.label.username')}
+                value={profile.userName ?? ''}
+                minLength={3}
+                maxLength={15}
+                disabled={busy || user.isBuiltInAdministrator}
+                onChange={(event) => setProfile({ ...profile, userName: event.currentTarget.value })}
+              />
+            </SimpleGrid>
           </Grid.Col>
-          <Grid.Col span={4}>
+          <Grid.Col span={3}>
             <Center>
               <Avatar alt="avatar" radius="xl" size={70} src={user.avatar}>
-                {user.userName?.slice(0, 1) ?? 'U'}
+                {(user.realName || user.userName)?.slice(0, 1) ?? 'U'}
               </Avatar>
             </Center>
           </Grid.Col>
         </Grid>
         <Radio.Group
           label={t('admin.label.users.role')}
-          value={profile.role as Role | undefined}
-          onChange={(value) => {
-            setProfile({ ...profile, role: value as Role })
-          }}
+          value={profile.role}
+          onChange={(role) => setProfile({ ...profile, role: role as Role })}
         >
           <Group grow mt="xs">
-            {Object.keys(Role).map((role) => (
+            {Object.values(Role).map((role) => (
               <Radio
                 key={role}
                 value={role}
                 label={
-                  <Text size="sm" fw="bold">
+                  <Text size="sm" fw={500}>
                     {role}
                   </Text>
                 }
-                color={RoleColorMap.get(role as Role)}
-                disabled={disabled || isSelf}
+                color={RoleColorMap.get(role)}
+                disabled={busy || isSelf || user.isBuiltInAdministrator}
               />
             ))}
           </Group>
@@ -119,53 +129,50 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
           <TextInput
             label={t('account.label.email')}
             type="email"
-            w="100%"
-            value={profile.email ?? 'user@example.invalid'}
-            disabled={disabled}
-            onChange={(event) => setProfile({ ...profile, email: event.target.value })}
+            value={profile.email ?? ''}
+            disabled={busy}
+            onChange={(event) => setProfile({ ...profile, email: event.currentTarget.value })}
           />
           <TextInput
             label={t('account.label.phone')}
             type="tel"
-            w="100%"
             value={profile.phone ?? ''}
-            disabled={disabled}
-            onChange={(event) => setProfile({ ...profile, phone: event.target.value })}
+            disabled={busy}
+            onChange={(event) => setProfile({ ...profile, phone: event.currentTarget.value })}
+          />
+          <OrganizationSelect
+            searchable
+            clearable
+            label={t('admin.label.users.primary_department')}
+            description={t('admin.content.users.unassigned_hint')}
+            data={departments.map((department) => ({ value: department.id, label: department.name }))}
+            value={profile.primaryDepartmentId ?? null}
+            disabled={busy}
+            onChange={(primaryDepartmentId) => setProfile({ ...profile, primaryDepartmentId })}
           />
           <TextInput
-            label={t('account.label.student_id')}
-            type="text"
-            w="100%"
-            value={profile.stdNumber ?? ''}
-            disabled={disabled}
-            onChange={(event) => setProfile({ ...profile, stdNumber: event.target.value })}
-          />
-          <TextInput
-            label={t('account.label.real_name')}
-            type="text"
-            w="100%"
-            value={profile.realName ?? ''}
-            disabled={disabled}
-            onChange={(event) => setProfile({ ...profile, realName: event.target.value })}
+            maxLength={64}
+            label={t('admin.label.users.position')}
+            value={profile.position ?? ''}
+            disabled={busy}
+            onChange={(event) => setProfile({ ...profile, position: event.currentTarget.value })}
           />
         </SimpleGrid>
         <Textarea
           label={t('account.label.bio')}
-          value={profile.bio ?? t('account.placeholder.bio')}
-          w="100%"
-          disabled={disabled}
+          value={profile.bio ?? ''}
           autosize
           minRows={2}
           maxRows={4}
-          onChange={(event) => setProfile({ ...profile, bio: event.target.value })}
+          disabled={busy}
+          onChange={(event) => setProfile({ ...profile, bio: event.currentTarget.value })}
         />
-
-        <Stack gap={2}>
+        <SimpleGrid cols={2}>
           <Group justify="space-between">
             <Text size="sm" fw={500}>
               {t('common.label.ip')}
             </Text>
-            <Text size="sm" span fw={500} ff="monospace">
+            <Text size="sm" ff="monospace">
               {user.ip}
             </Text>
           </Group>
@@ -173,14 +180,16 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             <Text size="sm" fw={500}>
               {t('admin.label.users.last_visit')}
             </Text>
-            <Text size="sm" span fw={500} ff="monospace">
+            <Text size="sm" ff="monospace">
               {dayjs(user.lastVisitedUtc).format('YYYY-MM-DD HH:mm:ss')}
             </Text>
           </Group>
-        </Stack>
-
-        <Group grow m="auto" w="100%">
-          <Button fullWidth disabled={disabled} onClick={onChangeProfile}>
+        </SimpleGrid>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={modalProps.onClose} disabled={busy}>
+            {t('common.modal.cancel')}
+          </Button>
+          <Button onClick={save} loading={busy}>
             {t('admin.button.save')}
           </Button>
         </Group>

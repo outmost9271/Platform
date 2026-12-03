@@ -36,11 +36,4 @@ public class ProfileUpdateModel
     [MaxLength(Limits.MaxUserDataLength, ErrorMessageResourceName = nameof(Resources.Program.Model_RealNameTooLong),
         ErrorMessageResourceType = typeof(Resources.Program))]
     public string? RealName { get; set; }
-
-    /// <summary>
-    /// Student ID
-    /// </summary>
-    [MaxLength(Limits.MaxStdNumberLength, ErrorMessageResourceName = nameof(Resources.Program.Model_StdNumberTooLong),
-        ErrorMessageResourceType = typeof(Resources.Program))]
-    public string? StdNumber { get; set; }
 }

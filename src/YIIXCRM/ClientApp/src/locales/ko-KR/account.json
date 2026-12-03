@@ -45,8 +45,7 @@
     "password_old": "기존 비밀번호",
     "password_retype": "비밀번호 재확인",
     "phone": "휴대전화",
-    "real_name": "실명",
-    "student_id": "학번",
+    "real_name": "이름",
     "username": "사용자명",
     "username_or_email": "사용자명 또는 이메일"
   },

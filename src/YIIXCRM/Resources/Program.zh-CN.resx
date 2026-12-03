@@ -164,6 +164,12 @@
   <data name="Account_PasswordReset" xml:space="preserve">
     <value>用户成功重置密码</value>
   </data>
+  <data name="Account_ReservedUserName" xml:space="preserve">
+    <value>该用户名已被保留，或包含保留词 admin（不区分大小写）。</value>
+  </data>
+  <data name="Account_BuiltInAdministratorProtected" xml:space="preserve">
+    <value>内置管理员账号及其身份资料固定，不可修改。</value>
+  </data>
   <data name="Account_RegisterNotEnabled" xml:space="preserve">
     <value>注册功能已禁用</value>
   </data>
@@ -235,6 +241,33 @@
   </data>
   <data name="Admin_UserNotFound" xml:space="preserve">
     <value>用户未找到</value>
+  </data>
+  <data name="Admin_SelfRoleChangeNotAllowed" xml:space="preserve">
+    <value>不能修改自己的角色</value>
+  </data>
+  <data name="Admin_SelfDeactivationNotAllowed" xml:space="preserve">
+    <value>不能停用自己的账户</value>
+  </data>
+  <data name="Department_CircularReference" xml:space="preserve">
+    <value>部门不能移动到自己或自己的下级部门之下</value>
+  </data>
+  <data name="Department_DuplicateName" xml:space="preserve">
+    <value>同级下已存在同名部门</value>
+  </data>
+  <data name="Department_HasChildren" xml:space="preserve">
+    <value>请先移动或删除下级部门</value>
+  </data>
+  <data name="Department_HasUsers" xml:space="preserve">
+    <value>请先将部门成员调整至其他部门</value>
+  </data>
+  <data name="Department_NotFound" xml:space="preserve">
+    <value>部门不存在</value>
+  </data>
+  <data name="Department_RootProtected" xml:space="preserve">
+    <value>组织架构的顶层部门不可移动或删除。</value>
+  </data>
+  <data name="Department_RelationNotFound" xml:space="preserve">
+    <value>所选上级部门或负责人不存在</value>
   </data>
   <data name="Assets_DeleteFile" xml:space="preserve">
     <value>删除文件 [{0}]...</value>
@@ -632,9 +665,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>解题数量</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>学号</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>提交内容</value>
   </data>
@@ -853,9 +883,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>真实姓名过长</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>学工号过长</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>队伍签名过长</value>

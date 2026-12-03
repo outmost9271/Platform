@@ -34,7 +34,7 @@ The application listens on `8080`, the Vite development server on `63000`, and h
 Development administrator:
 
 ```text
-Username: admin
+Username: xiaoshae
 Password: Admin@2022
 ```
 
@@ -59,6 +59,7 @@ dotnet test src/YIIXCRM.Integration.Test/YIIXCRM.Integration.Test.csproj -c Rele
 
 cd src/YIIXCRM/ClientApp
 pnpm check
+pnpm test
 pnpm exec oxlint
 pnpm exec vite build
 ```

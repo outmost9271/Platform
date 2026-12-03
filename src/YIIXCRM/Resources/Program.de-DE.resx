@@ -648,9 +648,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>Gelöst</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>Matrikelnummer</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>Eingabe</value>
   </data>
@@ -873,9 +870,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>Echter Name ist zu lang</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>Matrikelnummer ist zu lang</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>Team-Biografie ist zu lang</value>

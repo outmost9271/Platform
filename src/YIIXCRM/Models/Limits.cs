@@ -8,9 +8,14 @@ public static class Limits
     public const int MaxUserDataLength = 128;
 
     /// <summary>
-    /// 学工号最大长度
+    /// 部门名称最大长度
     /// </summary>
-    public const int MaxStdNumberLength = 64;
+    public const int MaxDepartmentNameLength = 64;
+
+    /// <summary>
+    /// 职位最大长度
+    /// </summary>
+    public const int MaxPositionLength = 64;
 
     /// <summary>
     /// 用户名最小长度

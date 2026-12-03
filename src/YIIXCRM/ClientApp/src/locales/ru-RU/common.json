@@ -11,7 +11,8 @@
     "retry": "Повторить",
     "select_file": "Выбрать файл",
     "try_again": "Повторить",
-    "uploading": "Загрузка"
+    "uploading": "Загрузка",
+    "refresh": "Refresh"
   },
   "content": {
     "404": {
@@ -97,7 +98,8 @@
   "label": {
     "ip": "IP",
     "time": "Время",
-    "user": "Игрок"
+    "user": "Игрок",
+    "actions": "Actions"
   },
   "modal": {
     "cancel": "Отменить",

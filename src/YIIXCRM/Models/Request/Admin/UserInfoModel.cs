@@ -23,9 +23,9 @@ public class UserInfoModel
     public string? RealName { get; set; }
 
     /// <summary>
-    /// Student number
+    /// Position or job title.
     /// </summary>
-    public string? StdNumber { get; set; }
+    public string? Position { get; set; }
 
     /// <summary>
     /// Contact phone number
@@ -63,14 +63,23 @@ public class UserInfoModel
     public string? Avatar { get; set; }
 
     /// <summary>
+    /// Primary department ID. Null means unassigned.
+    /// </summary>
+    public Guid? PrimaryDepartmentId { get; set; }
+
+    /// <summary>
     /// User role
     /// </summary>
     public Role? Role { get; set; }
 
     /// <summary>
-    /// Is email confirmed (can log in)
+    /// Whether the email is confirmed
     /// </summary>
     public bool? EmailConfirmed { get; set; }
+
+    public bool Active { get; set; }
+
+    public bool IsBuiltInAdministrator { get; set; }
 
     internal static UserInfoModel FromUserInfo(UserInfo user) =>
         new()
@@ -84,9 +93,12 @@ public class UserInfoModel
             Avatar = user.AvatarUrl,
             RealName = user.RealName,
             UserName = user.UserName,
-            StdNumber = user.StdNumber,
+            Position = user.Position,
+            PrimaryDepartmentId = user.PrimaryDepartmentId,
             LastVisitedUtc = user.LastVisitedUtc,
             RegisterTimeUtc = user.RegisterTimeUtc,
+            Active = user.EmailConfirmed && !user.IsDisabled,
+            IsBuiltInAdministrator = user.IsBuiltInAdministrator,
             EmailConfirmed = user.EmailConfirmed
         };
 }

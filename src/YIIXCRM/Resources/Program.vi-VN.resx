@@ -632,9 +632,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>Đã giải quyết</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>Mã số sinh viên</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>Các bài nộp</value>
   </data>
@@ -853,9 +850,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>Tên quá dài</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>Mã sinh viên quá dài</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>Giới thiệu đội quá dài</value>

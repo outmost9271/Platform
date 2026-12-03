@@ -11,7 +11,8 @@
     "retry": "Coba lagi",
     "select_file": "Pilih File",
     "try_again": "Coba Lagi",
-    "uploading": "Mengunggah"
+    "uploading": "Mengunggah",
+    "refresh": "Refresh"
   },
   "content": {
     "404": {
@@ -97,7 +98,8 @@
   "label": {
     "ip": "IP",
     "time": "Waktu",
-    "user": "Pengguna"
+    "user": "Pengguna",
+    "actions": "Actions"
   },
   "modal": {
     "cancel": "Batal",

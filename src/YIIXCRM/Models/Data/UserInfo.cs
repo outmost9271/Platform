@@ -11,6 +11,23 @@ namespace YIIXCRM.Models.Data;
 [MemoryPackable]
 public partial class UserInfo : IdentityUser<Guid>
 {
+    internal const string BuiltInAdministratorName = "xiaoshae";
+    internal const string BuiltInAdministratorRealName = "小沙鳄Crocodile";
+    internal const string BuiltInAdministratorAvatarUrl = "/assets/builtin-admin-avatar.png";
+
+    [NotMapped]
+    [MemoryPackIgnore]
+    public bool IsBuiltInAdministrator =>
+        string.Equals(UserName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsReservedUserName(string userName) =>
+        userName.Contains("admin", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(userName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
+
+    internal bool ChangesBuiltInIdentity(string? userName, string? realName) =>
+        IsBuiltInAdministrator && (userName is not null && userName != UserName ||
+                                   realName is not null && realName != RealName);
+
     /// <summary>
     /// Override Guid to use Ulid
     /// </summary>
@@ -58,15 +75,23 @@ public partial class UserInfo : IdentityUser<Guid>
     public string RealName { get; set; } = string.Empty;
 
     /// <summary>
-    /// Student ID
+    /// Position or job title within the primary department.
     /// </summary>
-    [MaxLength(Limits.MaxStdNumberLength)]
-    [ProtectedPersonalData]
-    public string StdNumber { get; set; } = string.Empty;
+    [MaxLength(Limits.MaxPositionLength)]
+    public string Position { get; set; } = string.Empty;
+
+    public bool IsDisabled { get; set; }
+
+    /// <summary>
+    /// Primary department ID. Null means the employee is unassigned.
+    /// </summary>
+    public Guid? PrimaryDepartmentId { get; set; }
 
     [NotMapped]
     [MemoryPackIgnore]
-    public string? AvatarUrl => AvatarHash is null ? null : $"/assets/{AvatarHash}/avatar";
+    public string? AvatarUrl => IsBuiltInAdministrator
+        ? BuiltInAdministratorAvatarUrl
+        : AvatarHash is null ? null : $"/assets/{AvatarHash}/avatar";
 
     /// <summary>
     /// Update user's last visit time and IP address via HTTP request
@@ -89,24 +114,18 @@ public partial class UserInfo : IdentityUser<Guid>
         // use SetUserNameAsync and SetEmailAsync to update UserName and Email
         Bio = model.Bio ?? Bio;
         Role = model.Role ?? Role;
-        StdNumber = model.StdNumber ?? StdNumber;
+        Position = model.Position ?? Position;
         RealName = model.RealName ?? RealName;
         PhoneNumber = model.Phone ?? PhoneNumber;
-        EmailConfirmed = model.EmailConfirmed ?? EmailConfirmed;
-    }
+        if (model.Active is { } active)
+        {
+            IsDisabled = !active;
+            if (active) EmailConfirmed = true; // Admin approval also activates pending registrations.
+            else SecurityStamp = Guid.NewGuid().ToString(); // Revoke sessions even after reactivation.
+        }
 
-    /// <summary>
-    /// Update user info by UserCreateModel
-    /// for batch creation
-    /// </summary>
-    /// <param name="model"></param>
-    internal void UpdateUserInfo(UserCreateModel model)
-    {
-        UserName = model.UserName;
-        Email = model.Email;
-        StdNumber = model.StdNumber ?? StdNumber;
-        RealName = model.RealName ?? RealName;
-        PhoneNumber = model.Phone ?? PhoneNumber;
+        if (model.PrimaryDepartmentIdSet)
+            PrimaryDepartmentId = model.PrimaryDepartmentId;
     }
 
     internal void UpdateUserInfo(ProfileUpdateModel model)
@@ -115,7 +134,6 @@ public partial class UserInfo : IdentityUser<Guid>
         Bio = model.Bio ?? Bio;
         PhoneNumber = model.Phone ?? PhoneNumber;
         RealName = model.RealName ?? RealName;
-        StdNumber = model.StdNumber ?? StdNumber;
     }
 
     #region Db Relationship
@@ -125,6 +143,12 @@ public partial class UserInfo : IdentityUser<Guid>
     /// </summary>
     [MaxLength(Limits.FileHashLength)]
     public string? AvatarHash { get; set; }
+
+    /// <summary>
+    /// Primary department navigation.
+    /// </summary>
+    [MemoryPackIgnore]
+    public Department? PrimaryDepartment { get; set; }
 
     #endregion
 }

@@ -245,7 +245,6 @@ public class AccountWorkflowTests(YIIXCRMApplicationFactory factory)
             UserName = newName,
             Bio = "CRM profile",
             RealName = "CRM User",
-            StdNumber = "CRM-100",
             Phone = "10086"
         }, IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
@@ -255,7 +254,6 @@ public class AccountWorkflowTests(YIIXCRMApplicationFactory factory)
         Assert.Equal(newName, profile!.UserName);
         Assert.Equal("CRM profile", profile.Bio);
         Assert.Equal("CRM User", profile.RealName);
-        Assert.Equal("CRM-100", profile.StdNumber);
         Assert.Equal("10086", profile.Phone);
 
         using var avatar = TestFiles.CreatePngUpload(formName: "file");

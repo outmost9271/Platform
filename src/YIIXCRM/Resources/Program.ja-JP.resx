@@ -632,9 +632,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>解問題数</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>ID 番号</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>提出内容</value>
   </data>
@@ -853,9 +850,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>本名が長すぎます</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>ID 番号が長すぎます。</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>チーム署名が長すぎます</value>

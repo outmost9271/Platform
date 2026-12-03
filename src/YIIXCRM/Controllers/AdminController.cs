@@ -193,12 +193,54 @@ public class AdminController(
     /// <response code="403">Forbidden</response>
     [HttpGet("Users")]
     [ProducesResponseType(typeof(ArrayResponse<UserInfoModel>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Users([FromQuery][Range(0, 500)] int count = 100, [FromQuery] int skip = 0,
-        CancellationToken token = default) =>
-        Ok((await userManager.Users.OrderBy(e => e.Id).Skip(skip).Take(count)
-                .Select(u => UserInfoModel.FromUserInfo(u))
-                .ToArrayAsync(token))
-            .ToResponse(await userManager.Users.CountAsync(token)));
+        [FromQuery] string? keyword = null, [FromQuery] Guid? departmentId = null,
+        [FromQuery] bool includeChildren = true, [FromQuery] bool unassigned = false,
+        [FromQuery] bool? active = null, CancellationToken token = default)
+    {
+        if (unassigned && departmentId.HasValue)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Model_ValidationFailed)]));
+
+        var query = userManager.Users.AsNoTracking();
+
+        if (unassigned)
+            query = query.Where(u => u.PrimaryDepartmentId == null);
+
+        if (departmentId.HasValue)
+        {
+            var departments = await context.Departments.AsNoTracking().ToArrayAsync(token);
+            if (departments.All(d => d.Id != departmentId.Value))
+                return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Department_NotFound)],
+                    StatusCodes.Status404NotFound));
+
+            var departmentIds = includeChildren
+                ? DepartmentHierarchy.GetSelfAndDescendants(departmentId.Value, departments).ToArray()
+                : [departmentId.Value];
+            query = query.Where(u => u.PrimaryDepartmentId.HasValue &&
+                                     departmentIds.Contains(u.PrimaryDepartmentId.Value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var loweredKeyword = keyword.Trim().ToLower();
+            query = query.Where(u =>
+                u.UserName!.ToLower().Contains(loweredKeyword) ||
+                u.Email!.ToLower().Contains(loweredKeyword) ||
+                u.PhoneNumber!.ToLower().Contains(loweredKeyword) ||
+                u.Id.ToString().ToLower().Contains(loweredKeyword) ||
+                u.RealName.ToLower().Contains(loweredKeyword) ||
+                u.Position.ToLower().Contains(loweredKeyword));
+        }
+
+        if (active.HasValue)
+            query = query.Where(u => (u.EmailConfirmed && !u.IsDisabled) == active.Value);
+
+        var total = await query.CountAsync(token);
+        var users = await query.OrderBy(u => u.Id).Skip(skip).Take(count).ToArrayAsync(token);
+        return Ok(users.Select(UserInfoModel.FromUserInfo).ToResponse(total));
+    }
 
     /// <summary>
     /// Add users in batch
@@ -215,8 +257,20 @@ public class AdminController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> AddUsers([FromBody] UserCreateModel[] model, CancellationToken token = default)
     {
+        if (model.Length == 0)
+            return Ok();
+
+        if (model.Any(user => Models.Data.UserInfo.IsReservedUserName(user.UserName)))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
+        var departmentIds = model.Where(m => m.PrimaryDepartmentId.HasValue)
+            .Select(m => m.PrimaryDepartmentId!.Value).Distinct().ToArray();
+        var existingDepartments = await context.Departments.CountAsync(d => departmentIds.Contains(d.Id), token);
+        if (existingDepartments != departmentIds.Length)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_RelationNotFound)]));
+
         var currentUser = await userManager.GetUserAsync(User);
-        var trans = await context.Database.BeginTransactionAsync(token);
+        await using var trans = await context.Database.BeginTransactionAsync(token);
 
         try
         {
@@ -226,28 +280,11 @@ public class AdminController(
                 var userInfo = user.ToUserInfo();
                 var result = await userManager.CreateAsync(userInfo, user.Password);
 
-                if (result.Succeeded)
-                {
-                    users.Add(userInfo);
-                    continue;
-                }
-
-                userInfo = result.Errors.FirstOrDefault()?.Code switch
-                {
-                    "DuplicateEmail" => await userManager.FindByEmailAsync(user.Email),
-                    "DuplicateUserName" => await userManager.FindByNameAsync(user.UserName),
-                    _ => null
-                };
-
-                if (userInfo is null)
+                if (!result.Succeeded)
                 {
                     await trans.RollbackAsync(token);
                     return HandleIdentityError(result.Errors);
                 }
-
-                userInfo.UpdateUserInfo(user);
-                var code = await userManager.GeneratePasswordResetTokenAsync(userInfo);
-                await userManager.ResetPasswordAsync(userInfo, code, user.Password);
 
                 users.Add(userInfo);
             }
@@ -270,24 +307,29 @@ public class AdminController(
     /// Search users
     /// </summary>
     /// <remarks>
-    /// Use this API to search users, requires Admin permission
+    /// Requires Admin permission. Omit the hint to get the first 30 users.
     /// </remarks>
     /// <response code="200">User list</response>
     /// <response code="401">Unauthorized user</response>
     /// <response code="403">Forbidden</response>
     [HttpPost("Users/Search")]
     [ProducesResponseType(typeof(ArrayResponse<UserInfoModel>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> SearchUsers([FromQuery] string hint, CancellationToken token = default)
+    public async Task<IActionResult> SearchUsers([FromQuery] string? hint, CancellationToken token = default)
     {
-        var loweredHint = hint.ToLower();
-        var data = await userManager.Users.Where(item =>
-            item.UserName!.ToLower().Contains(loweredHint) ||
-            item.StdNumber.ToLower().Contains(loweredHint) ||
-            item.Email!.ToLower().Contains(loweredHint) ||
-            item.PhoneNumber!.ToLower().Contains(loweredHint) ||
-            item.Id.ToString().ToLower().Contains(loweredHint) ||
-            item.RealName.ToLower().Contains(loweredHint)
-        ).OrderBy(e => e.Id).Take(30).ToArrayAsync(token);
+        var query = userManager.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            var loweredHint = hint.Trim().ToLower();
+            query = query.Where(item =>
+                item.UserName!.ToLower().Contains(loweredHint) ||
+                item.Email!.ToLower().Contains(loweredHint) ||
+                item.PhoneNumber!.ToLower().Contains(loweredHint) ||
+                item.Id.ToString().ToLower().Contains(loweredHint) ||
+                item.RealName.ToLower().Contains(loweredHint) ||
+                item.Position.ToLower().Contains(loweredHint));
+        }
+
+        var data = await query.OrderBy(e => e.Id).Take(30).ToArrayAsync(token);
 
         return Ok(data.Select(UserInfoModel.FromUserInfo).ToResponse());
     }
@@ -305,7 +347,8 @@ public class AdminController(
     [HttpPut("Users/{userid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateUserInfo(string userid, [FromBody] AdminUserInfoModel model)
+    public async Task<IActionResult> UpdateUserInfo(string userid, [FromBody] AdminUserInfoModel model,
+        CancellationToken token = default)
     {
         var user = await userManager.FindByIdAsync(userid);
 
@@ -313,8 +356,26 @@ public class AdminController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Admin_UserNotFound)],
                 StatusCodes.Status404NotFound));
 
+        if (user.ChangesBuiltInIdentity(model.UserName, model.RealName) ||
+            user.IsBuiltInAdministrator && (model.Active is false || model.Role.HasValue && model.Role != user.Role))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
+        var currentUser = await userManager.GetUserAsync(User);
+        if (currentUser!.Id == user.Id && model.Role.HasValue && model.Role.Value != user.Role)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Admin_SelfRoleChangeNotAllowed)]));
+
+        if (currentUser.Id == user.Id && model.Active is false)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Admin_SelfDeactivationNotAllowed)]));
+
+        if (model.PrimaryDepartmentIdSet && model.PrimaryDepartmentId.HasValue &&
+            !await context.Departments.AnyAsync(d => d.Id == model.PrimaryDepartmentId.Value, token))
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Department_RelationNotFound)]));
+
         if (model.UserName is not null && model.UserName != user.UserName)
         {
+            if (Models.Data.UserInfo.IsReservedUserName(model.UserName))
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_ReservedUserName)]));
+
             var result = await userManager.SetUserNameAsync(user, model.UserName);
 
             if (!result.Succeeded)
@@ -330,7 +391,9 @@ public class AdminController(
         }
 
         user.UpdateUserInfo(model);
-        await userManager.UpdateAsync(user);
+        var updateResult = await userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+            return HandleIdentityError(updateResult.Errors);
 
         return Ok();
     }
@@ -389,7 +452,19 @@ public class AdminController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Admin_UserNotFound)],
                 StatusCodes.Status404NotFound));
 
-        await userManager.DeleteAsync(user);
+        if (user.IsBuiltInAdministrator)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
+        var ledDepartments = await context.Departments.Where(d => d.LeaderId == userid).ToArrayAsync(token);
+        foreach (var department in ledDepartments)
+        {
+            department.LeaderId = null;
+            department.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
+
+        var result = await userManager.DeleteAsync(user);
+        if (!result.Succeeded)
+            return HandleIdentityError(result.Errors);
 
         return Ok();
     }

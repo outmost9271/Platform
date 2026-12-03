@@ -191,6 +191,10 @@ jobs:
         working-directory: src/YIIXCRM/ClientApp
         run: pnpm exec oxlint
 
+      - name: Run frontend unit tests
+        working-directory: src/YIIXCRM/ClientApp
+        run: pnpm test
+
       - name: Build frontend
         working-directory: src/YIIXCRM/ClientApp
         run: pnpm exec vite build

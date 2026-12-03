@@ -632,9 +632,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>Solved</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>Nomor siswa</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>Submission</value>
   </data>
@@ -853,9 +850,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>Nama asli terlalu panjang</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>Nomor siswa terlalu panjang</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>Bio tim terlalu panjang</value>

@@ -1,0 +1,116 @@
+.pageHeading {
+  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
+}
+
+.workspace {
+  --org-control-surface: light-dark(#f8fafa, #373a3a);
+
+  display: grid;
+  grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  width: 100%;
+  height: max(520px, calc(100dvh - 245px));
+  margin-block-start: var(--mantine-spacing-xs);
+}
+
+.content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+  min-height: 0;
+}
+
+.scopeHeader {
+  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
+}
+
+.scopeIdentity,
+.scopeText,
+.employeeList,
+.tableScroll {
+  min-width: 0;
+}
+
+.scopeText {
+  overflow-wrap: anywhere;
+}
+
+.scopeIcon,
+.addEmployee {
+  flex-shrink: 0;
+}
+
+.employeeList {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.toolbar {
+  margin-block-end: var(--mantine-spacing-md);
+}
+
+.employeeSearch {
+  flex: 1;
+  min-width: 0;
+}
+
+table.employeeTable {
+  --table-striped-color: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
+  --table-hover-color: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+
+  & thead th {
+    background-color: light-dark(
+      color-mix(in srgb, var(--mantine-color-body) 88%, #a7b9bc),
+      color-mix(in srgb, var(--mantine-color-body) 89%, #d6e2e2)
+    );
+
+    &:first-child {
+      border-start-start-radius: 6px;
+    }
+
+    &:last-child {
+      border-start-end-radius: 6px;
+    }
+  }
+
+  & :is(th, td):first-child {
+    padding-inline-start: var(--mantine-spacing-md);
+  }
+
+  & :is(th, td):last-child {
+    padding-inline-end: var(--mantine-spacing-md);
+  }
+
+  & td {
+    white-space: nowrap;
+
+    & :where(p) {
+      text-wrap: nowrap;
+    }
+  }
+}
+
+.employeeCell {
+  min-width: 150px;
+}
+
+.totalCount {
+  color: var(--mantine-color-text);
+  font-weight: 700;
+}
+
+.emptyCell {
+  height: 240px;
+  text-align: center;
+}
+
+@media (max-width: 1200px) {
+  .workspace {
+    grid-template-columns: minmax(250px, 270px) minmax(0, 1fr);
+  }
+}

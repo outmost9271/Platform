@@ -11,7 +11,8 @@
     "retry": "Erneut versuchen",
     "select_file": "Datei auswählen",
     "try_again": "Erneut versuchen",
-    "uploading": "Wird hochgeladen"
+    "uploading": "Wird hochgeladen",
+    "refresh": "Refresh"
   },
   "content": {
     "404": {
@@ -97,7 +98,8 @@
   "label": {
     "ip": "IP",
     "time": "Zeit",
-    "user": "Benutzer"
+    "user": "Benutzer",
+    "actions": "Actions"
   },
   "modal": {
     "cancel": "Abbrechen",

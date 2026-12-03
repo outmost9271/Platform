@@ -32,7 +32,7 @@ public class InitializationTests(YIIXCRMApplicationFactory factory)
 
         var client = factory.CreateClient();
         var loginResponse = await client.PostAsJsonAsync("/api/Account/LogIn",
-            new LoginModel { UserName = "admin", Password = "Admin@2022" }, IntegrationTestClient.JsonOptions,
+            new LoginModel { UserName = "xiaoshae", Password = "Admin@2022" }, IntegrationTestClient.JsonOptions,
             TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
@@ -51,17 +51,18 @@ public class InitializationTests(YIIXCRMApplicationFactory factory)
     }
 
     [Fact]
-    public async Task DefaultAdministrator_IsLowercaseAndUnique()
+    public async Task DefaultAdministrator_HasExpectedIdentityAndIsUnique()
     {
         using var scope = factory.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
-        var administrators = await userManager.Users.Where(user => user.UserName == "admin")
+        var administrators = await userManager.Users.Where(user => user.UserName == "xiaoshae")
             .ToArrayAsync(TestContext.Current.CancellationToken);
 
         var administrator = Assert.Single(administrators);
         Assert.Equal(Role.Admin, administrator.Role);
         Assert.True(administrator.EmailConfirmed);
-        Assert.Equal("admin@example.invalid", administrator.Email);
+        Assert.Equal("xiaoshae@example.invalid", administrator.Email);
+        Assert.Equal("小沙鳄Crocodile", administrator.RealName);
     }
 
     [Fact]
@@ -96,7 +97,7 @@ public class InitializationTests(YIIXCRMApplicationFactory factory)
 
         string[] expected =
         [
-            "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Files", "Logs", "Posts"
+            "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "Posts"
         ];
         foreach (var table in expected)
             Assert.Contains(table, tables);

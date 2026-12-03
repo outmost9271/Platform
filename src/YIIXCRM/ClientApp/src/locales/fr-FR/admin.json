@@ -3,7 +3,13 @@
     "back": "Retour",
     "save": "Enregistrer les modifications",
     "users": {
-      "edit": "Modifier l'utilisateur"
+      "edit": "Modifier l'utilisateur",
+      "add": "Add Employee"
+    },
+    "departments": {
+      "add": "Add Department",
+      "edit": "Edit Department",
+      "delete": "Delete Department"
     }
   },
   "content": {
@@ -79,7 +85,26 @@
         "message": "Êtes-vous sûr de vouloir réinitialiser le mot de passe pour {{name}} ?",
         "title": "Réinitialiser le mot de passe pour {{name}}"
       },
-      "stats": "<1>{{current}}</1> sur <1>{{total}}</1> utilisateurs affichés"
+      "stats": "Total des salariés : <count>{{total}}</count>",
+      "unassigned_hint": "Clear the selection to leave the employee unassigned",
+      "status_all": "All statuses",
+      "status_active": "Active",
+      "status_inactive": "Inactive",
+      "empty": "No employees in this scope"
+    },
+    "departments": {
+      "title": "Organization",
+      "all": "All Employees",
+      "unassigned": "Unassigned",
+      "summary": "{{count}} direct employees · Leader: {{leader}}",
+      "filtered_summary": "{{count}} employees in the current view",
+      "no_leader": "No leader assigned",
+      "root_hint": "Leave empty for a top-level department",
+      "delete_confirm": "Delete {{name}}? Child departments and members must be moved first.",
+      "no_results": "No matching departments",
+      "empty": "No departments yet. Use the plus button to create one.",
+      "expand": "Expand",
+      "collapse": "Collapse"
     }
   },
   "label": {
@@ -90,7 +115,16 @@
     "users": {
       "active": "Activer",
       "last_visit": "Dernière visite",
-      "role": "Rôles des utilisateurs"
+      "role": "Rôles des utilisateurs",
+      "employee": "Employee",
+      "primary_department": "Primary Department",
+      "position": "Position"
+    },
+    "departments": {
+      "name": "Department Name",
+      "parent": "Parent Department",
+      "leader": "Department Leader",
+      "sort_order": "Sort Order"
     }
   },
   "notification": {
@@ -101,7 +135,12 @@
     "users": {
       "deleted": "{{name}} a été supprimé",
       "password_copied": "Mot de passe copié dans le presse-papiers",
-      "updated": "Profil utilisateur mis à jour"
+      "updated": "Profil utilisateur mis à jour",
+      "created": "Employee created"
+    },
+    "departments": {
+      "saved": "Department saved",
+      "deleted": "Department deleted"
     }
   },
   "placeholder": {
@@ -116,13 +155,16 @@
     },
     "users": {
       "real_name": "Vide",
-      "search": "Rechercher par ID/nom d'utilisateur/email/ID étudiant/nom réel",
-      "student_id": "00000000"
+      "search": "Search name, username, email, phone or position"
+    },
+    "departments": {
+      "search": "Search departments",
+      "leader": "Search by name or username"
     }
   },
   "tab": {
     "logs": "Journaux",
     "settings": "Paramètres",
-    "users": "Utilisateurs"
+    "users": "Departments & Employees"
   }
 }

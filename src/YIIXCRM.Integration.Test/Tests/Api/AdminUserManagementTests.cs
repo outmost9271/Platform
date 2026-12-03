@@ -34,7 +34,7 @@ public class AdminUserManagementTests(YIIXCRMApplicationFactory factory)
     }
 
     [Fact]
-    public async Task AddUsers_CreatesAndUpdatesExistingAccounts()
+    public async Task AddUsers_RejectsDuplicateWithoutChangingExistingAccount()
     {
         var (client, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
         var userName = TestDataSeeder.RandomName();
@@ -52,16 +52,17 @@ public class AdminUserManagementTests(YIIXCRMApplicationFactory factory)
 
         model.Password = "Second@123";
         model.RealName = "Updated";
-        var update = await client.PostAsJsonAsync("/api/Admin/Users", new[] { model },
+        var duplicate = await client.PostAsJsonAsync("/api/Admin/Users", new[] { model },
             IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
 
         using var scope = factory.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
         var user = await userManager.FindByNameAsync(userName);
         Assert.NotNull(user);
-        Assert.Equal("Updated", user!.RealName);
-        Assert.True(await userManager.CheckPasswordAsync(user, model.Password));
+        Assert.Equal("Initial", user!.RealName);
+        Assert.True(await userManager.CheckPasswordAsync(user, "First@123"));
+        Assert.False(await userManager.CheckPasswordAsync(user, model.Password));
     }
 
     [Fact]
@@ -103,10 +104,9 @@ public class AdminUserManagementTests(YIIXCRMApplicationFactory factory)
             Email = newEmail,
             Bio = "Updated bio",
             RealName = "Updated name",
-            StdNumber = "CRM-001",
+            Position = "Sales manager",
             Phone = "10086",
-            Role = Role.Monitor,
-            EmailConfirmed = true
+            Role = Role.Monitor
         }, IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -117,7 +117,7 @@ public class AdminUserManagementTests(YIIXCRMApplicationFactory factory)
         Assert.Equal(newName, user.UserName);
         Assert.Equal(newEmail, user.Email);
         Assert.Equal("Updated bio", user.Bio);
-        Assert.Equal("CRM-001", user.StdNumber);
+        Assert.Equal("Sales manager", user.Position);
         Assert.Equal(Role.Monitor, user.Role);
     }
 

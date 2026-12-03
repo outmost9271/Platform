@@ -632,9 +632,6 @@
   <data name="Header_SolvedNumber" xml:space="preserve">
     <value>Решений</value>
   </data>
-  <data name="Header_StdNumber" xml:space="preserve">
-    <value>СтудБилет</value>
-  </data>
   <data name="Header_SubmitContent" xml:space="preserve">
     <value>Флаг</value>
   </data>
@@ -853,9 +850,6 @@
   </data>
   <data name="Model_RealNameTooLong" xml:space="preserve">
     <value>Настоящее имя слишком длинное</value>
-  </data>
-  <data name="Model_StdNumberTooLong" xml:space="preserve">
-    <value>Номер билета слишком длинный</value>
   </data>
   <data name="Model_TeamBioTooLong" xml:space="preserve">
     <value>Описание команды слишком длинное</value>
