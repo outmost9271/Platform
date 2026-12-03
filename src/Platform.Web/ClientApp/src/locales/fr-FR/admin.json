@@ -162,7 +162,22 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "Toutes les autorisations intégrées sont affichées ici en lecture seule.",
+    "search": "Rechercher par nom, code ou module",
+    "name": "Nom de l’autorisation",
+    "code": "Code de l’autorisation",
+    "module": "Module",
+    "count_one": "{{count}} autorisation",
+    "count_other": "{{count}} autorisations",
+    "empty": "Aucune autorisation intégrée",
+    "no_results": "Aucune autorisation correspondante",
+    "fetch_failed": "Échec du chargement du catalogue des autorisations",
+    "modules": { "posts": "Articles" },
+    "names": { "posts_create": "Créer des articles", "posts_update": "Modifier des articles", "posts_delete": "Supprimer des articles" }
+  },
   "tab": {
+    "permissions": "Autorisations",
     "logs": "Journaux",
     "settings": "Paramètres",
     "users": "Departments & Employees"

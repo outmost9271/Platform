@@ -162,7 +162,21 @@
       "leader": "搜索姓名或用户名"
     }
   },
+  "permissions": {
+    "description": "这里列出系统内置的全部权限，仅供查看。",
+    "search": "搜索权限名称、权限码或模块",
+    "name": "权限名称",
+    "code": "权限码",
+    "module": "模块",
+    "count": "共 {{count}} 项权限",
+    "empty": "暂无内置权限",
+    "no_results": "没有匹配的权限",
+    "fetch_failed": "权限目录加载失败",
+    "modules": { "posts": "文章" },
+    "names": { "posts_create": "创建文章", "posts_update": "编辑文章", "posts_delete": "删除文章" }
+  },
   "tab": {
+    "permissions": "权限目录",
     "logs": "系统日志",
     "settings": "系统设置",
     "users": "部门与员工"

@@ -162,7 +162,22 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "Alle integrierten Berechtigungen werden hier schreibgeschützt angezeigt.",
+    "search": "Nach Name, Code oder Modul suchen",
+    "name": "Name der Berechtigung",
+    "code": "Berechtigungscode",
+    "module": "Modul",
+    "count_one": "{{count}} Berechtigung",
+    "count_other": "{{count}} Berechtigungen",
+    "empty": "Keine integrierten Berechtigungen",
+    "no_results": "Keine passenden Berechtigungen",
+    "fetch_failed": "Berechtigungen konnten nicht geladen werden",
+    "modules": { "posts": "Beiträge" },
+    "names": { "posts_create": "Beiträge erstellen", "posts_update": "Beiträge bearbeiten", "posts_delete": "Beiträge löschen" }
+  },
   "tab": {
+    "permissions": "Berechtigungen",
     "logs": "Protokolle",
     "settings": "Einstellungen",
     "users": "Departments & Employees"

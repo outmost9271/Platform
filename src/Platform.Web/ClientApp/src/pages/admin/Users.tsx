@@ -45,6 +45,7 @@ import { showErrorMsg } from '@Utils/Shared'
 import { useArrayResponse } from '@Hooks/useArrayResponse'
 import { useUser } from '@Hooks/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
+import adminTable from '@Styles/AdminListTable.module.css'
 import controls from '@Styles/OrganizationControls.module.css'
 import classes from '@Styles/Users.module.css'
 
@@ -335,7 +336,7 @@ const Users: FC = () => {
 
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present">
               <Table
-                className={classes.employeeTable}
+                className={`${adminTable.table} ${classes.employeeTable}`}
                 miw={960}
                 verticalSpacing="sm"
                 stickyHeader

@@ -1,5 +1,5 @@
 import { Group, GroupProps, LoadingOverlay, Stack } from '@mantine/core'
-import { mdiAccountCogOutline, mdiFileDocumentOutline, mdiSitemapOutline } from '@mdi/js'
+import { mdiAccountCogOutline, mdiFileDocumentOutline, mdiShieldKeyOutline, mdiSitemapOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import React, { FC, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +22,7 @@ export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, isLoading, ch
 
   const pages = [
     { icon: mdiAccountCogOutline, title: t('admin.tab.users'), path: 'users' },
+    { icon: mdiShieldKeyOutline, title: t('admin.tab.permissions'), path: 'permissions' },
     { icon: mdiFileDocumentOutline, title: t('admin.tab.logs'), path: 'logs' },
     { icon: mdiSitemapOutline, title: t('admin.tab.settings'), path: 'settings' },
   ]

@@ -162,7 +162,21 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "這裡列出系統內建的所有權限，僅供查閱。",
+    "search": "搜尋權限名稱、權限碼或模組",
+    "name": "權限名稱",
+    "code": "權限碼",
+    "module": "模組",
+    "count": "共 {{count}} 項權限",
+    "empty": "暫無內建權限",
+    "no_results": "找不到符合的權限",
+    "fetch_failed": "載入權限目錄失敗",
+    "modules": { "posts": "文章" },
+    "names": { "posts_create": "建立文章", "posts_update": "編輯文章", "posts_delete": "刪除文章" }
+  },
   "tab": {
+    "permissions": "權限目錄",
     "logs": "系統日誌",
     "settings": "系統設置",
     "users": "Departments & Employees"

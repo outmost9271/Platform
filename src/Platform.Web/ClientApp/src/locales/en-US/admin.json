@@ -162,7 +162,22 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "All built-in permissions are listed here for reference only.",
+    "search": "Search by name, code, or module",
+    "name": "Permission Name",
+    "code": "Permission Code",
+    "module": "Module",
+    "count_one": "{{count}} permission",
+    "count_other": "{{count}} permissions",
+    "empty": "No built-in permissions",
+    "no_results": "No matching permissions",
+    "fetch_failed": "Could not load the permission catalog",
+    "modules": { "posts": "Posts" },
+    "names": { "posts_create": "Create posts", "posts_update": "Edit posts", "posts_delete": "Delete posts" }
+  },
   "tab": {
+    "permissions": "Permissions",
     "logs": "Logs",
     "settings": "Settings",
     "users": "Departments & Employees"

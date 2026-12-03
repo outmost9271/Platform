@@ -162,7 +162,24 @@
       "leader": "Search by name or username"
     }
   },
+  "permissions": {
+    "description": "Все встроенные разрешения показаны здесь только для просмотра.",
+    "search": "Поиск по названию, коду или модулю",
+    "name": "Название разрешения",
+    "code": "Код разрешения",
+    "module": "Модуль",
+    "count_one": "{{count}} разрешение",
+    "count_few": "{{count}} разрешения",
+    "count_many": "{{count}} разрешений",
+    "count_other": "{{count}} разрешения",
+    "empty": "Нет встроенных разрешений",
+    "no_results": "Подходящих разрешений нет",
+    "fetch_failed": "Не удалось загрузить каталог разрешений",
+    "modules": { "posts": "Статьи" },
+    "names": { "posts_create": "Создание статей", "posts_update": "Редактирование статей", "posts_delete": "Удаление статей" }
+  },
   "tab": {
+    "permissions": "Разрешения",
     "logs": "Журналы",
     "settings": "Настройки",
     "users": "Departments & Employees"

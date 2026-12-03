@@ -10,6 +10,29 @@ test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
   await expect(page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()
 })
 
+test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/users')
+  await page.getByRole('tab', { name: '权限目录' }).click()
+  await expect(page).toHaveURL(/\/admin\/permissions$/)
+  const table = page.getByRole('table')
+  const response = await page.context().request.get('/api/admin/roles/permissions')
+  expect(response.ok()).toBeTruthy()
+  const codes: string[] = await response.json()
+  expect(codes).toContain('posts.delete')
+  await expect(table.locator('tbody tr')).toHaveCount(codes.length)
+  for (const code of codes) await expect(table.getByRole('cell', { name: code, exact: true })).toBeVisible()
+
+  const search = page.getByRole('textbox', { name: '搜索权限名称、权限码或模块' })
+  await search.fill('删除文章')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(table.getByRole('cell', { name: 'posts.delete', exact: true })).toBeVisible()
+  await expect(page.getByText('共 1 项权限', { exact: true })).toBeVisible()
+  await search.fill('permission-that-does-not-exist')
+  await expect(table.getByText('没有匹配的权限')).toBeVisible()
+  await expect(table.getByRole('button')).toHaveCount(0)
+})
+
 test('管理员可以搜索并编辑用户', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))

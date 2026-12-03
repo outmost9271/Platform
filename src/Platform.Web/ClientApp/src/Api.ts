@@ -1195,6 +1195,10 @@ export class Api<
       }),
   };
   admin = {
+    /** List all built-in permission codes. */
+    useAdminPermissions: (options?: SWRConfiguration) =>
+      useSWR<string[], RequestResponse>(`/api/admin/roles/permissions`, options),
+
     /**
      * @description Use this API to add users in batch, requires Admin permission
      *

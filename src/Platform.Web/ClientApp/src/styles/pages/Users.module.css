@@ -58,32 +58,6 @@
 }
 
 table.employeeTable {
-  --table-striped-color: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
-  --table-hover-color: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
-
-  & thead th {
-    background-color: light-dark(
-      color-mix(in srgb, var(--mantine-color-body) 88%, #a7b9bc),
-      color-mix(in srgb, var(--mantine-color-body) 89%, #d6e2e2)
-    );
-
-    &:first-child {
-      border-start-start-radius: 6px;
-    }
-
-    &:last-child {
-      border-start-end-radius: 6px;
-    }
-  }
-
-  & :is(th, td):first-child {
-    padding-inline-start: var(--mantine-spacing-md);
-  }
-
-  & :is(th, td):last-child {
-    padding-inline-end: var(--mantine-spacing-md);
-  }
-
   & td {
     white-space: nowrap;
 
