@@ -4,7 +4,7 @@
     "save": "Save Changes",
     "users": {
       "edit": "Edit User",
-      "add": "Add Employee"
+      "add": "Add User"
     },
     "departments": {
       "add": "Add User Group",
@@ -85,19 +85,19 @@
         "message": "Are you sure you want to reset the password for {{name}}?",
         "title": "Reset password for {{name}}"
       },
-      "stats": "Total employees: <count>{{total}}</count>",
-      "unassigned_hint": "Clear the selection to leave the employee unassigned",
+      "stats": "Total users: <count>{{total}}</count>",
+      "unassigned_hint": "Clear the selection to leave the user unassigned",
       "status_all": "All statuses",
       "status_active": "Active",
       "status_inactive": "Inactive",
-      "empty": "No employees in this scope"
+      "empty": "No users in this scope"
     },
     "departments": {
       "title": "User Groups",
-      "all": "All Employees",
+      "all": "All Users",
       "unassigned": "Unassigned",
-      "summary": "{{count}} direct employees · Leader: {{leader}}",
-      "filtered_summary": "{{count}} employees in the current view",
+      "summary": "{{count}} direct users · Leader: {{leader}}",
+      "filtered_summary": "{{count}} users in the current view",
       "no_leader": "No leader assigned",
       "root_hint": "Leave empty for a top-level user group",
       "delete_confirm": "Delete {{name}}? Child user groups and members must be moved first.",
@@ -116,7 +116,7 @@
       "active": "Activate",
       "last_visit": "Last Visit",
       "role": "Account Type",
-      "employee": "Employee",
+      "employee": "User",
       "primary_department": "Primary User Group",
       "position": "Position"
     },
@@ -136,7 +136,7 @@
       "deleted": "{{name}} has been deleted",
       "password_copied": "Password copied to clipboard",
       "updated": "User profile updated",
-      "created": "Employee created"
+      "created": "User created"
     },
     "departments": {
       "saved": "User group saved",
@@ -180,7 +180,7 @@
     "title": "Business Roles",
     "auto_save": "Role changes save immediately, independently of the form actions below.",
     "description": "Assign roles directly to {{name}}. These switches do not change inherited roles.",
-    "department_description": "Assign roles directly to {{name}}. Child user groups and employees inherit them; change inherited roles in the parent hierarchy.",
+    "department_description": "Assign roles directly to {{name}}. Child user groups and users inherit them; change inherited roles in the parent hierarchy.",
     "inherited": "Inherited from a user group or role group",
     "empty": "There are no roles to assign. Create a role in Roles first.",
     "fetch_failed": "Could not load role assignments",
@@ -199,7 +199,7 @@
     "empty": "No matching role groups",
     "assigned": "Role groups",
     "assignment_hint": "A group grants roles from itself and its descendants. Assigning the root grants all grouped roles, but not unassigned roles.",
-    "delete_confirm": "Delete “{{name}}”? Move its child groups and roles and remove employee assignments first."
+    "delete_confirm": "Delete “{{name}}”? Move its child groups and roles and remove user assignments first."
   },
   "roles": {
     "description": "Combine built-in permissions into business roles. System administrators do not need business roles.",
@@ -209,7 +209,7 @@
     "add": "Create Role",
     "edit": "Edit Role",
     "delete": "Delete Role",
-    "delete_confirm": "Delete “{{name}}”? Employees assigned this role will lose the permissions it grants.",
+    "delete_confirm": "Delete “{{name}}”? Users assigned this role will lose the permissions it grants.",
     "none": "No permissions granted",
     "empty": "No business roles",
     "no_results": "No matching roles",

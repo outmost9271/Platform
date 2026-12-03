@@ -4,7 +4,7 @@
     "save": "Enregistrer les modifications",
     "users": {
       "edit": "Modifier l'utilisateur",
-      "add": "Add Employee"
+      "add": "Add User"
     },
     "departments": {
       "add": "Add User Group",
@@ -86,18 +86,18 @@
         "title": "Réinitialiser le mot de passe pour {{name}}"
       },
       "stats": "Total des salariés : <count>{{total}}</count>",
-      "unassigned_hint": "Clear the selection to leave the employee unassigned",
+      "unassigned_hint": "Clear the selection to leave the user unassigned",
       "status_all": "All statuses",
       "status_active": "Active",
       "status_inactive": "Inactive",
-      "empty": "No employees in this scope"
+      "empty": "No users in this scope"
     },
     "departments": {
       "title": "User Groups",
-      "all": "All Employees",
+      "all": "All Users",
       "unassigned": "Unassigned",
-      "summary": "{{count}} direct employees · Leader: {{leader}}",
-      "filtered_summary": "{{count}} employees in the current view",
+      "summary": "{{count}} direct users · Leader: {{leader}}",
+      "filtered_summary": "{{count}} users in the current view",
       "no_leader": "No leader assigned",
       "root_hint": "Leave empty for a top-level user group",
       "delete_confirm": "Delete {{name}}? Child user groups and members must be moved first.",
@@ -116,7 +116,7 @@
       "active": "Activer",
       "last_visit": "Dernière visite",
       "role": "Rôles des utilisateurs",
-      "employee": "Employee",
+      "employee": "User",
       "primary_department": "Primary User Group",
       "position": "Position"
     },
@@ -136,7 +136,7 @@
       "deleted": "{{name}} a été supprimé",
       "password_copied": "Mot de passe copié dans le presse-papiers",
       "updated": "Profil utilisateur mis à jour",
-      "created": "Employee created"
+      "created": "User created"
     },
     "departments": {
       "saved": "User group saved",

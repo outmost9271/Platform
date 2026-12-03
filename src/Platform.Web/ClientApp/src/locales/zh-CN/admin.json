@@ -4,7 +4,7 @@
     "save": "保存更改",
     "users": {
       "edit": "编辑用户",
-      "add": "新增员工"
+      "add": "新增用户"
     },
     "departments": {
       "add": "新建用户组",
@@ -85,19 +85,19 @@
         "message": "你确定重置用户 {{name}} 的密码吗？",
         "title": "为 {{name}} 重置密码"
       },
-      "stats": "共 <count>{{total}}</count> 名员工",
-      "unassigned_hint": "清空选择可将员工设为未分配",
+      "stats": "共 <count>{{total}}</count> 名用户",
+      "unassigned_hint": "清空选择可将用户设为未分配",
       "status_all": "全部状态",
       "status_active": "已激活",
       "status_inactive": "未激活",
-      "empty": "当前范围内暂无员工"
+      "empty": "当前范围内暂无用户"
     },
     "departments": {
       "title": "用户组",
-      "all": "全部员工",
+      "all": "全部用户",
       "unassigned": "未分配",
-      "summary": "直属员工 {{count}} 人 · 负责人：{{leader}}",
-      "filtered_summary": "当前范围共 {{count}} 名员工",
+      "summary": "直属用户 {{count}} 人 · 负责人：{{leader}}",
+      "filtered_summary": "当前范围共 {{count}} 名用户",
       "no_leader": "未设置负责人",
       "root_hint": "留空表示顶级用户组",
       "delete_confirm": "确定删除“{{name}}”吗？请先处理其下级用户组和成员。",
@@ -116,7 +116,7 @@
       "active": "激活",
       "last_visit": "最后访问时间",
       "role": "账号类型",
-      "employee": "员工",
+      "employee": "用户",
       "primary_department": "主属用户组",
       "position": "职位"
     },
@@ -136,7 +136,7 @@
       "deleted": "{{name}} 已删除",
       "password_copied": "密码已复制到剪贴板",
       "updated": "用户信息已更新",
-      "created": "员工已创建"
+      "created": "用户已创建"
     },
     "departments": {
       "saved": "用户组已保存",
@@ -179,7 +179,7 @@
     "title": "业务角色",
     "auto_save": "角色开关单独保存，不受下方保存或取消影响。",
     "description": "为「{{name}}」直接分配业务角色。继承的角色不受此处开关影响。",
-    "department_description": "为「{{name}}」直接分配业务角色。下级用户组及其员工会继承；继承的角色请到上级用户组调整。",
+    "department_description": "为「{{name}}」直接分配业务角色。下级用户组及其用户会继承；继承的角色请到上级用户组调整。",
     "inherited": "已从用户组或角色组继承",
     "empty": "暂无可分配角色，请先在角色管理中新建角色。",
     "fetch_failed": "角色分配加载失败",
@@ -198,7 +198,7 @@
     "empty": "没有匹配的角色组",
     "assigned": "角色组",
     "assignment_hint": "分配角色组会授予该组及所有下级组的角色。分配顶层组会授予所有已分组角色，不包括未分配角色。",
-    "delete_confirm": "确定删除「{{name}}」吗？请先移出其中的子组和角色，并解除员工关联。"
+    "delete_confirm": "确定删除「{{name}}」吗？请先移出其中的子组和角色，并解除用户关联。"
   },
   "roles": {
     "description": "将内置权限组合成业务角色。系统管理员不需要分配业务角色。",
@@ -208,7 +208,7 @@
     "add": "新建角色",
     "edit": "编辑角色",
     "delete": "删除角色",
-    "delete_confirm": "确定删除「{{name}}」吗？已分配该角色的员工将失去此角色授予的权限。",
+    "delete_confirm": "确定删除「{{name}}」吗？已分配该角色的用户将失去此角色授予的权限。",
     "none": "未配置权限",
     "empty": "暂无业务角色",
     "no_results": "没有匹配的角色",

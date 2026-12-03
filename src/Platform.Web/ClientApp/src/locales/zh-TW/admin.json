@@ -4,7 +4,7 @@
     "save": "保存更改",
     "users": {
       "edit": "編輯用戶",
-      "add": "Add Employee"
+      "add": "新增使用者"
     },
     "departments": {
       "add": "新增使用者群組",
@@ -85,19 +85,19 @@
         "message": "你確定重置用戶 {{name}} 的密碼嗎？",
         "title": "為 {{name}} 重置密碼"
       },
-      "stats": "共 <count>{{total}}</count> 名員工",
-      "unassigned_hint": "Clear the selection to leave the employee unassigned",
+      "stats": "共 <count>{{total}}</count> 名使用者",
+      "unassigned_hint": "清除選擇可將使用者設為未分配",
       "status_all": "All statuses",
       "status_active": "Active",
       "status_inactive": "Inactive",
-      "empty": "No employees in this scope"
+      "empty": "目前範圍內沒有使用者"
     },
     "departments": {
       "title": "使用者群組",
-      "all": "All Employees",
+      "all": "所有使用者",
       "unassigned": "Unassigned",
-      "summary": "{{count}} direct employees · Leader: {{leader}}",
-      "filtered_summary": "{{count}} employees in the current view",
+      "summary": "直屬使用者 {{count}} 人 · 負責人：{{leader}}",
+      "filtered_summary": "目前範圍共 {{count}} 名使用者",
       "no_leader": "No leader assigned",
       "root_hint": "留空代表頂層使用者群組",
       "delete_confirm": "確定刪除「{{name}}」嗎？請先處理其下層使用者群組和成員。",
@@ -116,7 +116,7 @@
       "active": "激活",
       "last_visit": "最後訪問時間",
       "role": "用戶角色",
-      "employee": "Employee",
+      "employee": "使用者",
       "primary_department": "主要使用者群組",
       "position": "Position"
     },
@@ -136,7 +136,7 @@
       "deleted": "{{name}} 已刪除",
       "password_copied": "密碼已複製到剪貼板",
       "updated": "用戶信息已更新",
-      "created": "Employee created"
+      "created": "使用者已建立"
     },
     "departments": {
       "saved": "使用者群組已儲存",
@@ -179,7 +179,7 @@
     "title": "業務角色",
     "auto_save": "角色開關獨立儲存，不受下方儲存或取消影響。",
     "description": "為「{{name}}」直接分配業務角色。繼承的角色不受此處開關影響。",
-    "department_description": "為「{{name}}」直接分配業務角色。下層使用者群組及其員工會繼承；繼承的角色請到上層使用者群組調整。",
+    "department_description": "為「{{name}}」直接分配業務角色。下層使用者群組及其使用者會繼承；繼承的角色請到上層使用者群組調整。",
     "inherited": "已從使用者群組或角色群組繼承",
     "empty": "暫無可分配角色，請先在角色管理中新增角色。",
     "fetch_failed": "載入角色分配失敗",
@@ -198,7 +198,7 @@
     "empty": "找不到符合的角色群組",
     "assigned": "角色群組",
     "assignment_hint": "分配角色群組會授予該群組及所有下級群組的角色。分配最上層群組會授予所有已分組的角色，不包含未分配角色。",
-    "delete_confirm": "確定刪除「{{name}}」嗎？請先移出下級群組及角色，並解除員工關聯。"
+    "delete_confirm": "確定刪除「{{name}}」嗎？請先移出下級群組及角色，並解除使用者關聯。"
   },
   "roles": {
     "description": "將內建權限組合成業務角色。系統管理員無須分配業務角色。",
@@ -208,7 +208,7 @@
     "add": "新增角色",
     "edit": "編輯角色",
     "delete": "刪除角色",
-    "delete_confirm": "確定刪除「{{name}}」嗎？獲分配此角色的員工將失去此角色授予的權限。",
+    "delete_confirm": "確定刪除「{{name}}」嗎？獲分配此角色的使用者將失去此角色授予的權限。",
     "none": "未設定權限",
     "empty": "暫無業務角色",
     "no_results": "找不到符合的角色",
