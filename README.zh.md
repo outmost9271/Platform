@@ -22,6 +22,8 @@ src/
 
 ## 开发环境
 
+构建后端或运行后端测试前，请通过环境变量 `SixLaborsLicenseKey` 提供有效的 ImageSharp 许可证，或将 `SixLaborsLicenseFile` 指向工作区外的许可证文件。持续集成使用仓库密钥 `SIXLABORS_LICENSE`；请勿将许可证提交到仓库。
+
 需要 .NET SDK 11、Node.js 24+、pnpm 和 PostgreSQL。
 
 ```bash
