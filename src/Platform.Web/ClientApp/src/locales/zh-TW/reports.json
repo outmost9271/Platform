@@ -1,0 +1,34 @@
+{
+  "create": {
+    "date": "日報日期",
+    "draft_cleared": "已清除目前草稿。",
+    "draft_failed": "草稿儲存失敗，請檢查瀏覽器的儲存設定。",
+    "draft_saved": "已在目前的分頁儲存草稿。",
+    "next_week_placeholder": "填寫下週計畫推進的事項",
+    "submit": "送出",
+    "switch_to_daily": "切換到新增日報",
+    "switch_to_weekly": "切換到新增週報",
+    "this_week_placeholder": "填寫本週工作目標",
+    "title": "新增日報",
+    "today_placeholder": "填寫今天的工作目標",
+    "tomorrow_placeholder": "填寫明天計畫推進的事項",
+    "week": "週報週期",
+    "weekly_title": "新增週報"
+  },
+  "follow_ups": "跟進內容",
+  "next_week_goal": "下週目標",
+  "no_follow_ups": "暫無引用紀錄",
+  "source": {
+    "customer_follow_up": "客戶跟進",
+    "implementation_ticket": "實施專案工單",
+    "service_ticket": "服務工單"
+  },
+  "this_week_goal": "本週目標",
+  "today_goal": "今日目標",
+  "tomorrow_goal": "明日目標",
+  "view": {
+    "switch_to_all": "切換到日報與週報",
+    "switch_to_daily": "切換到日報",
+    "switch_to_weekly": "切換到週報"
+  }
+}

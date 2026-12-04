@@ -1,0 +1,34 @@
+{
+  "create": {
+    "date": "日报日期",
+    "draft_cleared": "已清除当前草稿。",
+    "draft_failed": "草稿保存失败，请检查浏览器的存储设置。",
+    "draft_saved": "已在当前标签页保存草稿。",
+    "next_week_placeholder": "填写下周计划推进的事项",
+    "submit": "提交",
+    "switch_to_daily": "切换到新增日报",
+    "switch_to_weekly": "切换到新增周报",
+    "this_week_placeholder": "填写本周工作目标",
+    "title": "新增日报",
+    "today_placeholder": "填写今天的工作目标",
+    "tomorrow_placeholder": "填写明天计划推进的事项",
+    "week": "周报周期",
+    "weekly_title": "新增周报"
+  },
+  "follow_ups": "跟进内容",
+  "next_week_goal": "下周目标",
+  "no_follow_ups": "暂无引用记录",
+  "source": {
+    "customer_follow_up": "客户跟进",
+    "implementation_ticket": "实施项目工单",
+    "service_ticket": "服务工单"
+  },
+  "this_week_goal": "本周目标",
+  "today_goal": "今日目标",
+  "tomorrow_goal": "明日目标",
+  "view": {
+    "switch_to_all": "切换到日报与周报",
+    "switch_to_daily": "切换到日报",
+    "switch_to_weekly": "切换到周报"
+  }
+}

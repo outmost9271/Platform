@@ -1,0 +1,34 @@
+{
+  "create": {
+    "date": "Report date",
+    "draft_cleared": "Draft cleared.",
+    "draft_failed": "Could not save the draft. Check your browser storage settings.",
+    "draft_saved": "Draft saved in this browser tab.",
+    "next_week_placeholder": "Enter what you plan to work on next week",
+    "submit": "Submit",
+    "switch_to_daily": "Switch to a new daily report",
+    "switch_to_weekly": "Switch to a new weekly report",
+    "this_week_placeholder": "Enter this week's work goals",
+    "title": "New daily report",
+    "today_placeholder": "Enter today's work goals",
+    "tomorrow_placeholder": "Enter what you plan to work on tomorrow",
+    "week": "Report week",
+    "weekly_title": "New weekly report"
+  },
+  "follow_ups": "Follow-up records",
+  "next_week_goal": "Next week's goal",
+  "no_follow_ups": "No referenced records",
+  "source": {
+    "customer_follow_up": "Customer follow-up",
+    "implementation_ticket": "Implementation project ticket",
+    "service_ticket": "Service ticket"
+  },
+  "this_week_goal": "This week's goal",
+  "today_goal": "Today's goal",
+  "tomorrow_goal": "Tomorrow's goal",
+  "view": {
+    "switch_to_all": "Switch to daily and weekly reports",
+    "switch_to_daily": "Switch to daily reports",
+    "switch_to_weekly": "Switch to weekly reports"
+  }
+}
