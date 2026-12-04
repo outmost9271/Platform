@@ -1,4 +1,4 @@
-import { WeekPickerInput } from '@mantine/dates'
+import { DatePickerInput } from '@mantine/dates'
 import { mdiCalendarWeekOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
@@ -27,7 +27,7 @@ export function WeeklyReportPicker({
   const anchor = selectedWeek && currentWeek && selectedWeek.start === currentWeek.start ? today : date
 
   return (
-    <WeekPickerInput
+    <DatePickerInput
       label={t('reports.create.week')}
       firstDayOfWeek={1}
       weekendDays={[]}
@@ -39,7 +39,10 @@ export function WeeklyReportPicker({
       onClick={() => setCalendarDate(anchor)}
       onDateChange={setCalendarDate}
       onChange={(start) => {
-        if (currentWeek && start && start <= currentWeek.start) onChange(start)
+        if (currentWeek && start) {
+          const weekStart = getReportWeek(start).start
+          if (weekStart <= currentWeek.start) onChange(weekStart)
+        }
       }}
       maxDate={currentWeek ? currentWeek.end : undefined}
       valueFormatter={() => (selectedWeek ? formatReportRange(selectedWeek.start, selectedWeek.end) : '')}
@@ -48,11 +51,10 @@ export function WeeklyReportPicker({
         const dayNumber = Number(day.slice(-2))
         return day === today ? <span className={classes.weekPickerToday}>{dayNumber}</span> : dayNumber
       }}
-      getDayProps={(day) => ({ 'aria-current': day === today ? 'date' : undefined })}
-      getWeekControlProps={(start) => ({
-        'aria-label': formatReportRange(start, getReportWeek(start).end),
-        'aria-pressed': Boolean(selectedWeek && start === selectedWeek.start),
-        disabled: !currentWeek || start > currentWeek.start,
+      getDayProps={(day) => ({
+        'aria-current': day === today ? 'date' : undefined,
+        selected: Boolean(selectedWeek && getReportWeek(day).start === selectedWeek.start),
+        disabled: !currentWeek || getReportWeek(day).start > currentWeek.start,
       })}
       radius={inDialog ? undefined : 0}
       classNames={{
@@ -60,7 +62,6 @@ export function WeeklyReportPicker({
         month: classes.weekPickerMonth,
         monthRow: classes.weekPickerRow,
         day: classes.weekPickerDay,
-        weekControl: classes.weekPickerWeekControl,
       }}
       popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
       leftSection={<Icon path={mdiCalendarWeekOutline} size={0.72} aria-hidden="true" />}

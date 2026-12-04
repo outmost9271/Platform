@@ -201,15 +201,25 @@
   border-spacing: 0 4px;
 }
 
-.weekPickerRow:has([data-week-control][data-selected]) {
+.weekPickerRow > td:first-child {
+  border-start-start-radius: var(--mantine-radius-default);
+  border-end-start-radius: var(--mantine-radius-default);
+}
+
+.weekPickerRow > td:last-child {
+  border-start-end-radius: var(--mantine-radius-default);
+  border-end-end-radius: var(--mantine-radius-default);
+}
+
+.weekPickerRow:has([data-selected]) {
   & > td,
   &:hover > td {
     background-color: var(--mantine-primary-color-light);
   }
 }
 
-.weekPickerDay[data-selected],
-.weekPickerWeekControl[data-selected] {
+.weekPickerDay,
+.weekPickerDay[data-selected] {
   color: var(--mantine-color-text);
   background-color: transparent;
 }
@@ -230,7 +240,7 @@
 }
 
 @media (hover: hover) {
-  .weekPickerRow:has(button[data-week-control]:disabled):hover > td {
+  .weekPickerRow:not(:has([data-selected])):hover > td {
     background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
   }
 }
