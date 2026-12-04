@@ -31,7 +31,7 @@
     "week": "Report week",
     "weekly_title": "New weekly report"
   },
-  "empty": "No reports yet.",
+  "empty": "No data",
   "follow_ups": "Follow-up records",
   "load_failed": "Could not load reports. Please try again later.",
   "loading": "Loading reports…",
@@ -42,6 +42,7 @@
   "today_goal": "Today's goal",
   "tomorrow_goal": "Tomorrow's goal",
   "view": {
+    "filter": "Filter",
     "switch_to_all": "Switch to daily and weekly reports",
     "switch_to_daily": "Switch to daily reports",
     "switch_to_weekly": "Switch to weekly reports"

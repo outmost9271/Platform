@@ -31,7 +31,7 @@
     "week": "週報週期",
     "weekly_title": "新增週報"
   },
-  "empty": "暫無回報。",
+  "empty": "暫無資料",
   "follow_ups": "跟進內容",
   "load_failed": "回報載入失敗，請稍後重試。",
   "loading": "正在載入回報…",
@@ -42,6 +42,7 @@
   "today_goal": "今日目標",
   "tomorrow_goal": "明日目標",
   "view": {
+    "filter": "篩選",
     "switch_to_all": "切換到日報與週報",
     "switch_to_daily": "切換到日報",
     "switch_to_weekly": "切換到週報"

@@ -1,5 +1,5 @@
 import { Avatar, Text } from '@mantine/core'
-import { mdiCalendarBlankOutline, mdiCalendarWeekOutline } from '@mdi/js'
+import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown, mdiChevronUp, mdiInboxOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -96,6 +96,7 @@ export function ReportsWorkspace({
 }) {
   const { t } = useTranslation()
   const composerRef = useRef<DailyReportComposerHandle>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const { user, error: sessionError } = useUser()
   const userId = sessionError ? null : (user?.userId ?? null)
   const [selection, setSelection] = useState<{ userId: string | null; dates: Partial<Record<ReportMode, string>> }>()
@@ -148,12 +149,26 @@ export function ReportsWorkspace({
       className={classes.feed}
       aria-labelledby="reports-feed-title"
       data-list-mode={listMode}
+      data-filters-open={filtersOpen || undefined}
       onCopy={(event) => copyReportSelection(event.nativeEvent, event.currentTarget)}
     >
       <header className={classes.feedHeader}>
         <ReportModeSwitch target={nextReportListMode[listMode]} onToggle={onToggleList} />
-        <h1 id="reports-feed-title">{t(listTitles[listMode])}</h1>
+        <div className={classes.feedHeading}>
+          <h1 id="reports-feed-title">{t(listTitles[listMode])}</h1>
+          <button
+            type="button"
+            className={classes.feedFilter}
+            aria-expanded={filtersOpen}
+            aria-controls="reports-filter-panel"
+            onClick={() => setFiltersOpen((current) => !current)}
+          >
+            {t('reports.view.filter')}
+            <Icon path={filtersOpen ? mdiChevronUp : mdiChevronDown} size="1em" aria-hidden="true" />
+          </button>
+        </div>
       </header>
+      <div id="reports-filter-panel" className={classes.filterPanel} hidden={!filtersOpen} />
       <DailyReportComposer
         key={userId ?? 'preview'}
         ref={composerRef}
@@ -167,19 +182,19 @@ export function ReportsWorkspace({
         onRefresh={() => mutate()}
       />
       <div className={classes.feedList} aria-busy={!workspace && !error}>
-        {!reports.length && (
-          <Text size="sm" c="dimmed" px="md" role={error ? 'alert' : 'status'}>
-            {t(
-              error
-                ? 'reports.load_failed'
-                : !workspace
-                  ? 'reports.loading'
-                  : !userId
-                    ? 'reports.login_required'
-                    : 'reports.empty'
-            )}
-          </Text>
-        )}
+        {!reports.length &&
+          (error || !workspace || !userId ? (
+            <Text size="sm" c="dimmed" px="md" role={error ? 'alert' : 'status'}>
+              {t(error ? 'reports.load_failed' : !workspace ? 'reports.loading' : 'reports.login_required')}
+            </Text>
+          ) : (
+            <div className={classes.emptyState} role="status">
+              <Icon path={mdiInboxOutline} size={2} aria-hidden="true" />
+              <Text size="sm" className={classes.emptyStateLabel}>
+                {t('reports.empty')}
+              </Text>
+            </div>
+          ))}
         {getAuthorGroups(reports).map((entries) => {
           const first = entries[0].report
           const { author } = first

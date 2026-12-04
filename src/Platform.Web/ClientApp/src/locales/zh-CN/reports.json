@@ -31,7 +31,7 @@
     "week": "周报周期",
     "weekly_title": "新增周报"
   },
-  "empty": "暂无汇报。",
+  "empty": "暂无数据",
   "follow_ups": "跟进内容",
   "load_failed": "汇报加载失败，请稍后重试。",
   "loading": "正在加载汇报…",
@@ -42,6 +42,7 @@
   "today_goal": "今日目标",
   "tomorrow_goal": "明日目标",
   "view": {
+    "filter": "筛选",
     "switch_to_all": "切换到日报与周报",
     "switch_to_daily": "切换到日报",
     "switch_to_weekly": "切换到周报"

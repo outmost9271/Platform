@@ -55,11 +55,93 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   return { reports, weeklyReports, statuses, submissions, weeklySubmissions }
 }
 
+test('日报、周报及混合列表共用居中的暂无数据空态', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.goto('/reports')
+  const empty = page.getByRole('status').filter({ hasText: '暂无数据' })
+  const label = empty.getByText('暂无数据', { exact: true })
+  for (const [title, next] of [
+    ['日报', '周报'],
+    ['周报', '日报与周报'],
+    ['日报与周报', '日报'],
+  ]) {
+    const heading = page.getByRole('heading', { name: title, exact: true })
+    const modeSwitch = page.getByRole('button', { name: `切换到${next}`, exact: true })
+    await expect(heading).toBeVisible()
+    await expect(label).toBeVisible()
+    const panel = (await empty.boundingBox())!
+    const titleBox = (await heading.boundingBox())!
+    const buttonBox = (await modeSwitch.boundingBox())!
+    const filter = page.getByRole('button', { name: '筛选', exact: true })
+    const filterBox = (await filter.boundingBox())!
+    expect(titleBox.x - panel.x).toBeCloseTo(16, 0)
+    expect(buttonBox.x + buttonBox.width).toBeLessThan(titleBox.x)
+    expect(filterBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
+    await expect(filter).toHaveCSS('font-size', '14px')
+    await expect(filter).toHaveCSS('padding-top', '0px')
+    await expect(filter).toHaveCSS('padding-bottom', '0px')
+    const visibleBottomGap = await heading.evaluate((title) => {
+      const context = document.createElement('canvas').getContext('2d')!
+      const visibleBottom = (element: Element) => {
+        const probe = document.createElement('span')
+        probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'
+        element.appendChild(probe)
+        const baseline = probe.getBoundingClientRect().bottom
+        probe.remove()
+        const style = getComputedStyle(element)
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        return baseline + context.measureText(element.textContent!.trim()).actualBoundingBoxDescent
+      }
+      return Math.abs(visibleBottom(title) - visibleBottom(title.nextElementSibling!))
+    })
+    expect(visibleBottomGap).toBeLessThanOrEqual(2)
+    const icon = (await empty.locator('svg').boundingBox())!
+    const text = (await label.boundingBox())!
+    expect(panel.height).toBeGreaterThanOrEqual(256)
+    expect(text.y).toBeGreaterThan(icon.y + icon.height)
+    expect(icon.x + icon.width / 2).toBeCloseTo(panel.x + panel.width / 2, 0)
+    expect((icon.y + text.y + text.height) / 2).toBeCloseTo(panel.y + panel.height / 2, 0)
+    await modeSwitch.click()
+  }
+})
+
+test('筛选按钮展开通栏区块并将列表、右侧编辑区一同下移', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.goto('/reports')
+  const empty = page.getByRole('status').filter({ hasText: '暂无数据' })
+  const composer = page.getByRole('region', { name: '新增日报' })
+  const filter = page.getByRole('button', { name: '筛选', exact: true })
+  const panel = page.locator('#reports-filter-panel')
+  await expect(empty).toBeVisible()
+  await expect(filter).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel).toBeHidden()
+  const rowBefore = (await empty.boundingBox())!
+
+  await filter.click()
+  await expect(filter).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel).toBeVisible()
+  await expect(panel).toHaveCSS('position', 'static')
+  await expect(panel).toBeEmpty()
+  const filters = (await panel.boundingBox())!
+  const list = (await empty.boundingBox())!
+  const editor = (await composer.boundingBox())!
+  expect(filters.x).toBeCloseTo(list.x, 0)
+  expect(filters.x + filters.width).toBeCloseTo(editor.x + editor.width, 0)
+  expect(list.y).toBeGreaterThanOrEqual(filters.y + filters.height)
+  expect(list.y).toBeGreaterThan(rowBefore.y)
+  expect(editor.y).toBeCloseTo(list.y, 0)
+
+  await filter.press('Enter')
+  await expect(filter).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel).toBeHidden()
+  expect((await empty.boundingBox())!.y).toBeCloseTo(rowBefore.y, 0)
+})
+
 test('新增日报提交失败时保留输入，成功后加入列表并禁止重复提交', async ({ page }) => {
   const { statuses, submissions } = await mockWorkspace(page)
   statuses.push(500)
   await page.goto('/reports')
-  await expect(page.getByText('暂无汇报。')).toBeVisible()
+  await expect(page.getByText('暂无数据', { exact: true })).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(0)
   const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
   const goal = composer.getByLabel('今日目标')

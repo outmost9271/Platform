@@ -15,6 +15,10 @@
   max-inline-size: 112rem;
   padding-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
 
+  &[data-filters-open] {
+    grid-template-areas: 'header header' 'filters filters' 'list compose';
+  }
+
   &[data-list-mode='weekly'] {
     --report-date-width: 13rem;
   }
@@ -25,16 +29,85 @@
 }
 
 .feedHeader {
+  position: relative;
   grid-area: header;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--mantine-spacing-xs);
   padding-inline: var(--mantine-spacing-md);
+}
+
+.feedHeading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mantine-spacing-xs);
+  min-inline-size: 0;
 
   & h1 {
     margin: 0;
     font-size: var(--mantine-h2-font-size);
+  }
+}
+
+.feedFilter {
+  position: relative;
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 6px;
+  margin-inline: -6px;
+  background-color: transparent;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.25;
+  white-space: nowrap;
+  /* Optical offset for the visible glyph edges, independent of the button background. */
+  translate: 0 1.75px;
+
+  &::before {
+    /* Expand the hit area and background without moving the label. */
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -4px 0;
+    border-radius: inherit;
+  }
+
+  &:is(:hover, [aria-expanded='true']) {
+    color: var(--mantine-color-text);
+
+    &::before {
+      background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+
+  & > svg {
+    display: inline-block;
+    margin-inline-start: 3px;
+    vertical-align: -0.125em;
+  }
+}
+
+.filterPanel {
+  grid-area: filters;
+  min-block-size: var(--report-header-height);
+  background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
+}
+
+@mixin larger-than $mantine-breakpoint-xs {
+  .feedHeader > .modeSwitch {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: calc(100% - var(--mantine-spacing-md) + var(--mantine-spacing-xs));
+    translate: 0 -50%;
   }
 }
 
@@ -49,6 +122,28 @@
 .feedList {
   grid-area: list;
   min-inline-size: 0;
+
+  &:has(> .emptyState) {
+    align-self: stretch;
+    display: grid;
+  }
+}
+
+.emptyState {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-block-size: 16rem;
+  padding: var(--mantine-spacing-xl);
+  color: var(--mantine-color-dimmed);
+  text-align: center;
+  background-color: color-mix(in srgb, var(--mantine-color-text) 3%, var(--report-surface));
+}
+
+.emptyStateLabel {
+  font-family: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  font-weight: 600;
 }
 
 .composer {
@@ -381,6 +476,10 @@
   .feed {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'header' 'compose' 'list';
+
+    &[data-filters-open] {
+      grid-template-areas: 'header' 'filters' 'compose' 'list';
+    }
   }
 }
 
