@@ -1,11 +1,27 @@
 {
+  "actions": {
+    "close_editor": "關閉",
+    "confirm_delete": "確定刪除 {{date}} 的日報嗎？刪除後將從清單移除。",
+    "confirm_discard": "有未送出的修改。捨棄後，修改將不會保留。",
+    "confirm_discard_title": "捨棄未送出的修改？",
+    "delete": "刪除日報",
+    "delete_failed": "刪除日報失敗，請重試。",
+    "deleted": "日報已刪除。",
+    "discard": "捨棄修改",
+    "edit": "編輯日報",
+    "edit_failed": "儲存日報失敗，輸入已保留，請重試。",
+    "keep_editing": "繼續編輯",
+    "not_found": "這份日報已不存在。",
+    "saved": "日報修改已儲存。"
+  },
   "create": {
     "date": "日報日期",
-    "draft_cleared": "已清除目前草稿。",
-    "draft_failed": "草稿儲存失敗，請檢查瀏覽器的儲存設定。",
-    "draft_saved": "已在目前的分頁儲存草稿。",
+    "expand_daily": "放大新增日報",
+    "expand_edit_daily": "放大編輯日報",
     "next_week_placeholder": "填寫下週計畫推進的事項",
     "submit": "送出",
+    "submit_failed": "日報送出失敗，輸入已保留，請重試。",
+    "submitted": "日報已送出。",
     "switch_to_daily": "切換到新增日報",
     "switch_to_weekly": "切換到新增週報",
     "this_week_placeholder": "填寫本週工作目標",
@@ -15,14 +31,13 @@
     "week": "週報週期",
     "weekly_title": "新增週報"
   },
+  "empty": "暫無回報。",
   "follow_ups": "跟進內容",
+  "load_failed": "回報載入失敗，請稍後重試。",
+  "loading": "正在載入回報…",
+  "login_required": "請登入後查看及送出日報與週報。",
   "next_week_goal": "下週目標",
   "no_follow_ups": "暫無引用紀錄",
-  "source": {
-    "customer_follow_up": "客戶跟進",
-    "implementation_ticket": "實施專案工單",
-    "service_ticket": "服務工單"
-  },
   "this_week_goal": "本週目標",
   "today_goal": "今日目標",
   "tomorrow_goal": "明日目標",
@@ -30,5 +45,19 @@
     "switch_to_all": "切換到日報與週報",
     "switch_to_daily": "切換到日報",
     "switch_to_weekly": "切換到週報"
+  },
+  "weekly": {
+    "confirm_delete": "確定刪除 {{date}} 的週報嗎？刪除後將從清單移除。",
+    "delete": "刪除週報",
+    "delete_failed": "刪除週報失敗，請重試。",
+    "deleted": "週報已刪除。",
+    "edit": "編輯週報",
+    "edit_failed": "儲存週報失敗，輸入已保留，請重試。",
+    "expand_create": "放大新增週報",
+    "expand_edit": "放大編輯週報",
+    "not_found": "這份週報已不存在。",
+    "saved": "週報修改已儲存。",
+    "submit_failed": "週報送出失敗，輸入已保留，請重試。",
+    "submitted": "週報已送出。"
   }
 }

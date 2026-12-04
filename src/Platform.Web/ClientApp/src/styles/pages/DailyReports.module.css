@@ -60,6 +60,7 @@
 
 .composerHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--mantine-spacing-sm);
@@ -68,6 +69,10 @@
   & button {
     flex-shrink: 0;
   }
+}
+
+.composerActions {
+  margin-inline-start: auto;
 }
 
 .composerHeading {
@@ -96,16 +101,49 @@
   resize: none;
 }
 
+.weekPickerMonth {
+  border-collapse: separate;
+  border-spacing: 0 4px;
+}
+
+.weekPickerRow:has([data-week-control][data-selected]) {
+  & > td,
+  &:hover > td {
+    background-color: var(--mantine-primary-color-light);
+  }
+}
+
+.weekPickerDay[data-selected],
+.weekPickerWeekControl[data-selected] {
+  color: var(--mantine-color-text);
+  background-color: transparent;
+}
+
+.weekPickerDay[aria-current='date'] {
+  opacity: 1;
+}
+
+.weekPickerToday {
+  display: inline-grid;
+  place-items: center;
+  inline-size: calc(var(--day-size) * 0.72);
+  block-size: calc(var(--day-size) * 0.72);
+  border-radius: var(--mantine-radius-default);
+  background-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .weekPickerRow:has(button[data-week-control]:disabled):hover > td {
+    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+  }
+}
+
 .composerFollowUps .sources {
   margin-block-start: var(--mantine-spacing-sm);
   font-size: var(--mantine-font-size-sm);
   line-height: 1.65;
-
-  & h4 {
-    margin: 0;
-    font-size: inherit;
-    font-weight: 600;
-  }
 }
 
 .entries,
@@ -197,8 +235,7 @@
   }
 }
 
-.date,
-.sourceMeta {
+.date {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -244,14 +281,10 @@
   font-size: var(--mantine-font-size-sm);
   line-height: 1.7;
 
-  & h3,
-  & h4 {
+  & h3 {
     margin: 0;
     font-size: inherit;
     font-weight: 600;
-  }
-
-  & h3 {
     text-align: end;
   }
 }
@@ -275,27 +308,14 @@
   gap: var(--mantine-spacing-md);
 }
 
-.source {
-  display: grid;
-  gap: 2px;
-}
-
-.sourceMeta {
-  flex-wrap: wrap;
-  line-height: 1.4;
-}
-
-.reference {
-  font-family: var(--mantine-font-family-monospace);
-}
-
 @media (min-width: $mantine-breakpoint-lg) {
   .composer {
     --report-composer-top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-md));
 
     position: sticky;
     inset-block-start: var(--report-composer-top);
-    max-block-size: max(
+    /* Fill the visible column even when the report form has little content. */
+    block-size: max(
       0px,
       calc(
         100dvh - max(var(--report-composer-top), var(--report-composer-visible-top, var(--report-composer-top))) -

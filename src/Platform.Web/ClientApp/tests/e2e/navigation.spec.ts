@@ -71,30 +71,16 @@ for (const scheme of schemeCases) {
           '/reports',
           async () => {
             await expect(main.getByRole('heading', { name: '日报', exact: true })).toBeVisible()
-            const reports = main.getByRole('article')
-            await expect(reports).toHaveCount(60)
-            const authorGroup = main.getByRole('region', { name: '周雨彤', exact: true }).first()
-            await expect(authorGroup.getByRole('heading', { name: '周雨彤' })).toHaveCount(1)
-            await expect(authorGroup.getByRole('article')).toHaveCount(2)
-            await expect(reports.nth(2)).toHaveAccessibleName('周雨彤')
-            await expect(reports.nth(3)).toHaveAccessibleName('周雨彤')
-            await expect(reports.nth(2).locator('time')).toHaveText('2026年12月03日')
-            await expect(reports.nth(3).locator('time')).toHaveText('2026年12月02日')
-            const report = reports.filter({ hasText: 'FW-20261203-018' })
-            await expect(report.locator('time')).toHaveText('2026年12月03日')
-            await expect(report.getByRole('listitem')).toHaveCount(3)
-            await expect(
-              report.getByText('已在工单补充排查过程和核对结果，明早继续观察自动同步。', { exact: false })
-            ).toBeVisible()
-            await expect(report.getByRole('heading', { name: '明日目标' })).toBeVisible()
+            const composer = main.getByRole('region', { name: /^(新增|编辑)日报$/ })
+            await expect(composer.getByLabel('日报日期')).toHaveText(/^\d{4}年\d{2}月\d{2}日$/)
+            await expect(composer.getByRole('region', { name: '跟进内容' }).getByRole('listitem')).toHaveCount(1)
           },
         ],
         [
           '/reports?tab=weekly',
           async () => {
             await expect(main.getByRole('heading', { name: '周报', exact: true })).toBeVisible()
-            await expect(main.getByRole('article')).toHaveCount(8)
-            await expect(main.getByRole('article').first().locator('time')).toHaveText('2026年11月23日 – 11月29日')
+            await expect(main.getByText('跟进内容将在相关业务模块接入后自动引用。').first()).toBeVisible()
           },
         ],
         ['/posts', () => expect(main.getByRole('heading', { name: post.title, exact: true }).first()).toBeVisible()],

@@ -34,6 +34,26 @@ public static class PrelaunchHelper
                 );
                 CREATE INDEX IF NOT EXISTS "IX_DepartmentRoleGrants_RoleId" ON "DepartmentRoleGrants" ("RoleId");
                 """);
+            await context.Database.ExecuteSqlRawAsync("""
+                SELECT pg_advisory_xact_lock(1789402232);
+                CREATE TABLE IF NOT EXISTS "DailyReports" (
+                    "UserId" uuid NOT NULL REFERENCES "AspNetUsers" ("Id") ON DELETE CASCADE,
+                    "Date" date NOT NULL,
+                    "TodayGoal" varchar(4000) NOT NULL,
+                    "TomorrowGoal" varchar(4000) NOT NULL,
+                    CONSTRAINT "PK_DailyReports" PRIMARY KEY ("UserId", "Date")
+                );
+                CREATE INDEX IF NOT EXISTS "IX_DailyReports_Date" ON "DailyReports" ("Date");
+                CREATE TABLE IF NOT EXISTS "WeeklyReports" (
+                    "UserId" uuid NOT NULL REFERENCES "AspNetUsers" ("Id") ON DELETE CASCADE,
+                    "WeekStart" date NOT NULL,
+                    "ThisWeekGoal" varchar(4000) NOT NULL,
+                    "NextWeekGoal" varchar(4000) NOT NULL,
+                    CONSTRAINT "PK_WeeklyReports" PRIMARY KEY ("UserId", "WeekStart"),
+                    CONSTRAINT "CK_WeeklyReports_Monday" CHECK (EXTRACT(ISODOW FROM "WeekStart") = 1)
+                );
+                CREATE INDEX IF NOT EXISTS "IX_WeeklyReports_WeekStart" ON "WeeklyReports" ("WeekStart");
+                """);
             await EnsureRoleGroupsAsync(context);
             await EnsureHeadquartersAsync(context);
 

@@ -9,10 +9,12 @@ export function ReportModeSwitch({
   target,
   onToggle,
   composer = false,
+  disabled = false,
 }: {
   target: ReportListMode
   onToggle: () => void
   composer?: boolean
+  disabled?: boolean
 }) {
   const { t } = useTranslation()
   const label = t(`reports.${composer ? 'create' : 'view'}.switch_to_${target}`)
@@ -27,6 +29,7 @@ export function ReportModeSwitch({
         radius={0}
         aria-label={label}
         onClick={onToggle}
+        disabled={disabled}
       >
         <Icon path={mdiSwapHorizontal} size={0.9} aria-hidden="true" />
       </ActionIcon>

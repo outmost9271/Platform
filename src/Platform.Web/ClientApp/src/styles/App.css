@@ -6,6 +6,13 @@ html {
   scrollbar-gutter: stable;
 }
 
+@supports (scrollbar-gutter: stable) {
+  /* The root already reserves the scrollbar space; don't add it again when a modal locks scrolling. */
+  html > body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+}
+
 body {
   padding: 0;
   margin: 0;

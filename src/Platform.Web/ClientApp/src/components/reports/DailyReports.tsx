@@ -1,16 +1,19 @@
-import { Avatar } from '@mantine/core'
+import { Avatar, Text } from '@mantine/core'
 import { mdiCalendarBlankOutline, mdiCalendarWeekOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import useSWR from 'swr'
+import { useUser } from '@Hooks/useUser'
 import classes from '@Styles/DailyReports.module.css'
-import { DailyReportComposer } from './DailyReportComposer'
+import { ReportActions } from './DailyReportActions'
+import { DailyReportComposer, type DailyReportComposerHandle } from './DailyReportComposer'
 import { ReportFollowUps } from './ReportFollowUps'
 import { ReportModeSwitch } from './ReportModeSwitch'
 import { copyReportSelection } from './reportClipboard'
-import { formatReportDate, formatReportRange } from './reportDates'
-import { reportEntriesThrough, type DisplayReport } from './reportList'
+import { formatReportDate, formatReportRange, reportPeriodStart } from './reportDates'
 import { nextReportListMode, type ReportListMode, type ReportMode } from './reportModes'
+import { compareReports, loadReports, reportsUrl, type ReportEntry } from './reportsApi'
 
 const listTitles: Record<ReportListMode, string> = {
   daily: 'common.tab.daily_report',
@@ -18,15 +21,10 @@ const listTitles: Record<ReportListMode, string> = {
   all: 'common.tab.reports',
 }
 
-function localDate() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
+const reportKey = ({ mode, date, author }: ReportEntry) => `${mode}-${date}-${author.id}`
 
-function getAuthorGroups(reports: readonly DisplayReport[]) {
-  const groups: { report: DisplayReport; striped: boolean }[][] = []
+function getAuthorGroups(reports: readonly ReportEntry[]) {
+  const groups: { report: ReportEntry; striped: boolean }[][] = []
   reports.forEach((report, index) => {
     const entry = { report, striped: index % 2 === 0 }
     const previous = groups.at(-1)
@@ -42,42 +40,44 @@ function ReportItem({
   striped,
   isToday,
   showType,
+  followUp,
+  actions,
 }: {
-  report: DisplayReport
+  report: ReportEntry
   authorHeading: string
   striped: boolean
   isToday: boolean
   showType: boolean
+  followUp?: string
+  actions?: ReactNode
 }) {
   const { t } = useTranslation()
+  const weekly = report.mode === 'weekly'
 
   return (
     <article className={classes.report} aria-labelledby={authorHeading} data-striped={striped || undefined}>
       <header className={classes.reportHeader}>
-        {showType && <span className={classes.reportType}>{t(listTitles[report.weekStart ? 'weekly' : 'daily'])}</span>}
+        {showType && <span className={classes.reportType}>{t(listTitles[report.mode])}</span>}
         <time dateTime={report.date} className={classes.date} lang="zh-CN" aria-current={isToday ? 'date' : undefined}>
-          <Icon
-            path={report.weekStart ? mdiCalendarWeekOutline : mdiCalendarBlankOutline}
-            size="1em"
-            aria-hidden="true"
-          />
-          {report.weekStart ? formatReportRange(report.weekStart, report.date) : formatReportDate(report.date)}
+          <Icon path={weekly ? mdiCalendarWeekOutline : mdiCalendarBlankOutline} size="1em" aria-hidden="true" />
+          {weekly ? formatReportRange(report.date, report.endDate) : formatReportDate(report.date)}
         </time>
       </header>
 
       <div className={classes.details}>
         <section className={classes.field}>
-          <h3>{t(report.weekStart ? 'reports.this_week_goal' : 'reports.today_goal')}</h3>
-          <p className={classes.text}>{report.todayGoal}</p>
+          <h3>{t(weekly ? 'reports.this_week_goal' : 'reports.today_goal')}</h3>
+          <p className={classes.text}>{report.currentGoal}</p>
         </section>
         <section className={classes.field}>
           <h3>{t('reports.follow_ups')}</h3>
-          <ReportFollowUps items={report.followUps} />
+          <ReportFollowUps content={followUp} />
         </section>
         <section className={classes.field}>
-          <h3>{t(report.weekStart ? 'reports.next_week_goal' : 'reports.tomorrow_goal')}</h3>
-          <p className={classes.text}>{report.tomorrowGoal}</p>
+          <h3>{t(weekly ? 'reports.next_week_goal' : 'reports.tomorrow_goal')}</h3>
+          <p className={classes.text}>{report.nextGoal}</p>
         </section>
+        {actions}
       </div>
     </article>
   )
@@ -87,27 +87,61 @@ export function ReportsWorkspace({
   listMode,
   composerMode,
   onToggleList,
-  onToggleComposer,
+  onSelectComposerMode,
 }: {
   listMode: ReportListMode
   composerMode: ReportMode
   onToggleList: () => void
-  onToggleComposer: () => void
+  onSelectComposerMode: (mode: ReportMode) => void
 }) {
   const { t } = useTranslation()
-  const [today, setToday] = useState(localDate)
+  const composerRef = useRef<DailyReportComposerHandle>(null)
+  const { user, error: sessionError } = useUser()
+  const userId = sessionError ? null : (user?.userId ?? null)
+  const [selection, setSelection] = useState<{ userId: string | null; dates: Partial<Record<ReportMode, string>> }>()
+  const { data, error, mutate } = useSWR(
+    user || sessionError ? ([reportsUrl, userId] as const) : null,
+    ([url]) => loadReports(url),
+    { refreshInterval: 60_000 }
+  )
+  const workspace = data?.userId === userId ? data : undefined
+  const allReports = workspace?.reports ?? []
+  const reports = listMode === 'all' ? allReports : allReports.filter((report) => report.mode === listMode)
+  const ownReports = allReports.filter((report) => report.author.id === userId)
+  const today = workspace?.today
+  const selected = selection?.userId === userId ? selection.dates[composerMode] : undefined
+  const selectedDate = today && selected && selected <= today ? selected : today
+  const selectedPeriod = selectedDate && reportPeriodStart(composerMode, selectedDate)
+  const currentPeriods = today && { daily: today, weekly: reportPeriodStart('weekly', today) }
 
-  useEffect(() => {
-    const refresh = () => setToday(localDate())
-    const timer = window.setInterval(refresh, 60_000)
-    window.addEventListener('focus', refresh)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
+  const onSelectDate = (mode: ReportMode, date: string) => {
+    setSelection((previous) => ({
+      userId,
+      dates: { ...(previous?.userId === userId ? previous.dates : {}), [mode]: date === today ? undefined : date },
+    }))
+  }
 
-  const reports = reportEntriesThrough(listMode, today)
+  const onSubmitted = (created: ReportEntry) =>
+    mutate(
+      (current) =>
+        current && {
+          ...current,
+          reports: [created, ...current.reports.filter((report) => reportKey(report) !== reportKey(created))].sort(
+            compareReports
+          ),
+        },
+      { revalidate: false }
+    )
+
+  const onDeleted = (deleted: ReportEntry) =>
+    mutate(
+      (current) =>
+        current && {
+          ...current,
+          reports: current.reports.filter((report) => reportKey(report) !== reportKey(deleted)),
+        },
+      { revalidate: false }
+    )
 
   return (
     <section
@@ -120,15 +154,41 @@ export function ReportsWorkspace({
         <ReportModeSwitch target={nextReportListMode[listMode]} onToggle={onToggleList} />
         <h1 id="reports-feed-title">{t(listTitles[listMode])}</h1>
       </header>
-      <DailyReportComposer today={today} mode={composerMode} onToggle={onToggleComposer} />
-      <div className={classes.feedList}>
+      <DailyReportComposer
+        key={userId ?? 'preview'}
+        ref={composerRef}
+        workspace={workspace}
+        mode={composerMode}
+        ownReports={ownReports}
+        selectedDate={selectedDate}
+        onSelectDate={onSelectDate}
+        onSelectMode={onSelectComposerMode}
+        onSubmitted={onSubmitted}
+        onRefresh={() => mutate()}
+      />
+      <div className={classes.feedList} aria-busy={!workspace && !error}>
+        {!reports.length && (
+          <Text size="sm" c="dimmed" px="md" role={error ? 'alert' : 'status'}>
+            {t(
+              error
+                ? 'reports.load_failed'
+                : !workspace
+                  ? 'reports.loading'
+                  : !userId
+                    ? 'reports.login_required'
+                    : 'reports.empty'
+            )}
+          </Text>
+        )}
         {getAuthorGroups(reports).map((entries) => {
-          const { id, author } = entries[0].report
+          const first = entries[0].report
+          const { author } = first
+          const id = reportKey(first)
           const authorHeading = `${id}-author`
           return (
             <section key={id} className={classes.authorGroup} aria-labelledby={authorHeading}>
               <header className={classes.authorHeader}>
-                <Avatar src={author.avatarUrl} size={42} radius={0} aria-hidden="true">
+                <Avatar src={author.avatarUrl ?? undefined} size={42} radius={0} aria-hidden="true">
                   {Array.from(author.name)[0]}
                 </Avatar>
                 <div className={classes.author}>
@@ -138,13 +198,26 @@ export function ReportsWorkspace({
               </header>
               <ol className={classes.entries}>
                 {entries.map(({ report, striped }) => (
-                  <li key={report.id}>
+                  <li key={reportKey(report)}>
                     <ReportItem
                       report={report}
                       authorHeading={authorHeading}
                       striped={striped}
-                      isToday={report.date === today}
+                      isToday={Boolean(currentPeriods && report.date === currentPeriods[report.mode])}
                       showType={listMode === 'all'}
+                      followUp={workspace?.followUp}
+                      actions={
+                        report.author.id === userId &&
+                        workspace?.requestToken && (
+                          <ReportActions
+                            report={report}
+                            requestToken={workspace.requestToken}
+                            editDisabled={composerMode === report.mode && report.date === selectedPeriod}
+                            onEdit={() => composerRef.current?.openReport(report)}
+                            onDeleted={onDeleted}
+                          />
+                        )
+                      }
                     />
                   </li>
                 ))}

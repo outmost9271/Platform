@@ -6,12 +6,7 @@ import { useSearchParams } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { ReportsWorkspace } from '@Components/reports/DailyReports'
-import {
-  nextReportListMode,
-  nextReportMode,
-  readReportListMode,
-  type ReportListMode,
-} from '@Components/reports/reportModes'
+import { nextReportListMode, readReportListMode, type ReportListMode } from '@Components/reports/reportModes'
 import { usePageTitle } from '@Hooks/usePageTitle'
 
 export default function Reports() {
@@ -48,7 +43,7 @@ export default function Reports() {
           listMode={listMode}
           composerMode={composerMode}
           onToggleList={() => setMode('tab', nextReportListMode[listMode])}
-          onToggleComposer={() => setMode('compose', nextReportMode[composerMode])}
+          onSelectComposerMode={(mode) => setMode('compose', mode)}
         />
       </Stack>
     </WithNavBar>

@@ -1,11 +1,27 @@
 {
+  "actions": {
+    "close_editor": "Close",
+    "confirm_delete": "Delete the daily report for {{date}}? It will be removed from the list.",
+    "confirm_discard": "This report has unsaved changes. Discarding them will restore the saved version.",
+    "confirm_discard_title": "Discard unsaved changes?",
+    "delete": "Delete daily report",
+    "delete_failed": "Could not delete the daily report. Please try again.",
+    "deleted": "Daily report deleted.",
+    "discard": "Discard changes",
+    "edit": "Edit daily report",
+    "edit_failed": "Could not save the daily report. Your input was kept. Please try again.",
+    "keep_editing": "Keep editing",
+    "not_found": "This daily report no longer exists.",
+    "saved": "Daily report changes saved."
+  },
   "create": {
     "date": "Report date",
-    "draft_cleared": "Draft cleared.",
-    "draft_failed": "Could not save the draft. Check your browser storage settings.",
-    "draft_saved": "Draft saved in this browser tab.",
+    "expand_daily": "Expand the new daily report form",
+    "expand_edit_daily": "Expand the daily report editor",
     "next_week_placeholder": "Enter what you plan to work on next week",
     "submit": "Submit",
+    "submit_failed": "Could not submit the daily report. Your input was kept. Please try again.",
+    "submitted": "Daily report submitted.",
     "switch_to_daily": "Switch to a new daily report",
     "switch_to_weekly": "Switch to a new weekly report",
     "this_week_placeholder": "Enter this week's work goals",
@@ -15,14 +31,13 @@
     "week": "Report week",
     "weekly_title": "New weekly report"
   },
+  "empty": "No reports yet.",
   "follow_ups": "Follow-up records",
+  "load_failed": "Could not load reports. Please try again later.",
+  "loading": "Loading reports…",
+  "login_required": "Sign in to view and submit daily and weekly reports.",
   "next_week_goal": "Next week's goal",
   "no_follow_ups": "No referenced records",
-  "source": {
-    "customer_follow_up": "Customer follow-up",
-    "implementation_ticket": "Implementation project ticket",
-    "service_ticket": "Service ticket"
-  },
   "this_week_goal": "This week's goal",
   "today_goal": "Today's goal",
   "tomorrow_goal": "Tomorrow's goal",
@@ -30,5 +45,19 @@
     "switch_to_all": "Switch to daily and weekly reports",
     "switch_to_daily": "Switch to daily reports",
     "switch_to_weekly": "Switch to weekly reports"
+  },
+  "weekly": {
+    "confirm_delete": "Delete the weekly report for {{date}}? It will be removed from the list.",
+    "delete": "Delete weekly report",
+    "delete_failed": "Could not delete the weekly report. Please try again.",
+    "deleted": "Weekly report deleted.",
+    "edit": "Edit weekly report",
+    "edit_failed": "Could not save the weekly report. Your input was kept. Please try again.",
+    "expand_create": "Expand the new weekly report form",
+    "expand_edit": "Expand the weekly report editor",
+    "not_found": "This weekly report no longer exists.",
+    "saved": "Weekly report changes saved.",
+    "submit_failed": "Could not submit the weekly report. Your input was kept. Please try again.",
+    "submitted": "Weekly report submitted."
   }
 }

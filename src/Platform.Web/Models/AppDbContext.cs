@@ -22,6 +22,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
     public DbSet<UserRoleGroupGrant> UserRoleGroupGrants { get; set; } = null!;
     public DbSet<Post> Posts { get; set; } = null!;
+    public DbSet<DailyReport> DailyReports { get; set; } = null!;
+    public DbSet<WeeklyReport> WeeklyReports { get; set; } = null!;
     public DbSet<Config> Configs { get; set; } = null!;
     public DbSet<LogModel> Logs { get; set; } = null!;
     public DbSet<LocalFile> Files { get; set; } = null!;
@@ -137,6 +139,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasKey(grant => new { grant.UserId, grant.GroupId });
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(grant => grant.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<RoleGroup>().WithMany().HasForeignKey(grant => grant.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<DailyReport>(entity =>
+        {
+            entity.HasKey(report => new { report.UserId, report.Date });
+            entity.HasIndex(report => report.Date);
+            entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
+            entity.Property(report => report.TodayGoal).HasMaxLength(DailyReport.MaxGoalLength);
+            entity.Property(report => report.TomorrowGoal).HasMaxLength(DailyReport.MaxGoalLength);
+        });
+
+        builder.Entity<WeeklyReport>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_WeeklyReports_Monday", WeeklyReport.MondayConstraint));
+            entity.HasKey(report => new { report.UserId, report.WeekStart });
+            entity.HasIndex(report => report.WeekStart);
+            entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
+            entity.Property(report => report.ThisWeekGoal).HasMaxLength(WeeklyReport.MaxGoalLength);
+            entity.Property(report => report.NextWeekGoal).HasMaxLength(WeeklyReport.MaxGoalLength);
         });
 
         builder.Entity<Post>(entity =>

@@ -1,11 +1,27 @@
 {
+  "actions": {
+    "close_editor": "关闭",
+    "confirm_delete": "确定删除 {{date}} 的日报吗？删除后将从列表移除。",
+    "confirm_discard": "有未提交的修改。放弃后，修改不会保留。",
+    "confirm_discard_title": "放弃未提交的修改？",
+    "delete": "删除日报",
+    "delete_failed": "删除日报失败，请重试。",
+    "deleted": "日报已删除。",
+    "discard": "放弃修改",
+    "edit": "编辑日报",
+    "edit_failed": "保存日报失败，输入已保留，请重试。",
+    "keep_editing": "继续编辑",
+    "not_found": "这条日报已不存在。",
+    "saved": "日报修改已保存。"
+  },
   "create": {
     "date": "日报日期",
-    "draft_cleared": "已清除当前草稿。",
-    "draft_failed": "草稿保存失败，请检查浏览器的存储设置。",
-    "draft_saved": "已在当前标签页保存草稿。",
+    "expand_daily": "放大新增日报",
+    "expand_edit_daily": "放大编辑日报",
     "next_week_placeholder": "填写下周计划推进的事项",
     "submit": "提交",
+    "submit_failed": "日报提交失败，输入已保留，请重试。",
+    "submitted": "日报已提交。",
     "switch_to_daily": "切换到新增日报",
     "switch_to_weekly": "切换到新增周报",
     "this_week_placeholder": "填写本周工作目标",
@@ -15,14 +31,13 @@
     "week": "周报周期",
     "weekly_title": "新增周报"
   },
+  "empty": "暂无汇报。",
   "follow_ups": "跟进内容",
+  "load_failed": "汇报加载失败，请稍后重试。",
+  "loading": "正在加载汇报…",
+  "login_required": "请登录后查看和提交日报与周报。",
   "next_week_goal": "下周目标",
   "no_follow_ups": "暂无引用记录",
-  "source": {
-    "customer_follow_up": "客户跟进",
-    "implementation_ticket": "实施项目工单",
-    "service_ticket": "服务工单"
-  },
   "this_week_goal": "本周目标",
   "today_goal": "今日目标",
   "tomorrow_goal": "明日目标",
@@ -30,5 +45,19 @@
     "switch_to_all": "切换到日报与周报",
     "switch_to_daily": "切换到日报",
     "switch_to_weekly": "切换到周报"
+  },
+  "weekly": {
+    "confirm_delete": "确定删除 {{date}} 的周报吗？删除后将从列表移除。",
+    "delete": "删除周报",
+    "delete_failed": "删除周报失败，请重试。",
+    "deleted": "周报已删除。",
+    "edit": "编辑周报",
+    "edit_failed": "保存周报失败，输入已保留，请重试。",
+    "expand_create": "放大新增周报",
+    "expand_edit": "放大编辑周报",
+    "not_found": "这条周报已不存在。",
+    "saved": "周报修改已保存。",
+    "submit_failed": "周报提交失败，输入已保留，请重试。",
+    "submitted": "周报已提交。"
   }
 }
