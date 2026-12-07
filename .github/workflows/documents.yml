@@ -1,0 +1,33 @@
+name: Documentation Checks
+
+on:
+  push:
+    paths: ['**/*.md', 'scripts/**', 'src/Platform.Web/ClientApp/scripts/**', 'src/Platform.Web/ClientApp/package.json', 'src/Platform.Web/ClientApp/pnpm-lock.yaml', '.node-version', '.github/workflows/documents.yml']
+  pull_request:
+    paths: ['**/*.md', 'scripts/**', 'src/Platform.Web/ClientApp/scripts/**', 'src/Platform.Web/ClientApp/package.json', 'src/Platform.Web/ClientApp/pnpm-lock.yaml', '.node-version', '.github/workflows/documents.yml']
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: src/Platform.Web/ClientApp/package.json
+      - run: bash scripts/verify.sh docs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: documents-verification
+          include-hidden-files: true
+          path: .artifacts/verification
+          retention-days: 7

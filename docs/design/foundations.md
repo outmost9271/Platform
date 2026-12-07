@@ -8,7 +8,7 @@
 - [ThemeOverride.ts](../../src/Platform.Web/ClientApp/src/utils/ThemeOverride.ts)：平台配置、个人选择及主题应用。
 - [App.css](../../src/Platform.Web/ClientApp/src/styles/App.css)：全局表面、滚动和背景滚动锁定。
 - [App.tsx](../../src/Platform.Web/ClientApp/src/App.tsx)：主题入口，当前 `defaultColorScheme="light"`；已保存的个人选择可覆盖。
-- [PostCSS 配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)：样式侧断点。
+- [共享断点](../../src/Platform.Web/ClientApp/src/utils/breakpoints.ts)：主题与[PostCSS配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)共用的通用值和显式业务阈值。
 
 源码承载实际值；下面保留既有设计基线，不能据此假定所有历史页面状态已经浏览器核验。
 
@@ -30,6 +30,7 @@
 - 跟随平台时使用有效平台自定义色，否则回落 `brand`；个人默认配色固定使用 `brand`。自定义接受六位十六进制值并生成色阶，个人选择存于 `custom-theme`。颜色设置弹窗提供预览并防抖应用。
 - `gray`、`light`、`dark` 是不同色板，同下标不等义。组织工具栏局部色板见组件文档，不移作所有表单变量。
 - 成功通知通常 `teal`，日志成功 `green`；警告按场景使用 `yellow/orange`；错误和删除通常 `red`。账号类型 `Admin → blue`、`User → green`，停用另行表达。
+- 品牌实心主按钮保留底色，在共享主题层分别按普通和悬停背景选择对比度更高的纯黑或纯白文字，日夜及自定义品牌遵循同一策略；不逐页面覆写色值。禁用状态单独验证辨识性，加载状态保留可辨认的加载标记。
 - 颜色之外保留文字、图标或控件状态；选中与焦点区分。普通文字对比度目标 `4.5:1`，重要非文本控件与焦点 `3:1`。浅品牌底白字不自动满足要求，尤其避免照搬到小字。
 
 ## 字体、间距与形状
@@ -48,7 +49,7 @@
 
 ## 断点
 
-主题 `xs/sm/md/lg/xl` 为 `30/48/64/74/90em`；PostCSS 为 `36/48/62/75/88em`。这是当前实现差异，不是推荐新增第二套断点。脚本与样式共同控制同一区域时使用相同实际值，不仅依赖同名断点。统一断点属于后续代码变更，本轮未实施。
+主题与PostCSS的 `xs/sm/md/lg/xl` 共同读取 `breakpoints.ts`，值为 `36/48/62/75/88em`，沿用既有样式布局阈值，不再分别维护同名断点。汇报双栏使用显式业务阈值 `reports-workspace-wide: 75em`，矮屏仍为44rem；业务阈值不是新增通用档位。修改通用值时同时验证临界宽度前后、导航、后台布局及弹窗。
 
 ## 动效与背景
 

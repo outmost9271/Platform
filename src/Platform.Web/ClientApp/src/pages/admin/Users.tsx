@@ -32,7 +32,7 @@ import {
   mdiRefresh,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useMemo, useRef, useState } from 'react'
+import { FC, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
 import { DraggableModal } from '@Components/DraggableModal'
@@ -96,7 +96,16 @@ const Users: FC = () => {
       unassigned: selectedDepartmentId === UNASSIGNED_DEPARTMENT || undefined,
       active: status === 'all' ? undefined : status === 'active',
     },
-    { ...listOptions, onError },
+    {
+      ...listOptions,
+      onError,
+      // After deletion, an earlier page must refresh its items and total instead of reusing a recent request.
+      dedupingInterval: 0,
+      onSuccess: (response) => {
+        const pageCount = Math.max(1, Math.ceil((response.total ?? 0) / ITEM_COUNT_PER_PAGE))
+        setPage((current) => Math.min(current, pageCount))
+      },
+    },
     canFetch
   )
   const users = usersResponse?.data
@@ -122,12 +131,6 @@ const Users: FC = () => {
   const refreshAll = () => {
     void Promise.allSettled([reloadUsers(), reloadDepartments()])
   }
-
-  useEffect(() => {
-    if (!usersResponse || usersLoading) return
-    const pageCount = Math.max(1, Math.ceil(total / ITEM_COUNT_PER_PAGE))
-    if (page > pageCount) setPage(pageCount)
-  }, [page, total, usersResponse, usersLoading])
 
   const selectDepartment = (id: string) => {
     if (id === selectedDepartmentId) return

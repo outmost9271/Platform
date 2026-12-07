@@ -42,7 +42,7 @@ bash scripts/verify.sh all --plan
 
 完整范围、日志、非零退出码、独立测试环境及编译参数见[统一验证指南](verification.md)。默认Debug，Release需显式配置有效许可证。持续集成复用同一入口，不在工作流内另外维护一套检查顺序。
 
-`pnpm lint` 只检查，主动修复用 `pnpm lint:fix`。`check:node` 分别检查Node工具及继承DOM/别名的浏览器测试。共享组件、鉴权或数据库上下文修改按实际影响扩大回归；不要把定向验证描述为模块通过，或把模块验证描述为全项目通过。测试新增、临时验证清理及随业务更新的要求统一见[测试用例生命周期](verification.md#测试用例生命周期)，不另维护第二套规则。
+`pnpm lint` 只检查，使用 `--deny-warnings` 阻止新增警告；主动修复用 `pnpm lint:fix`。`check:node` 分别检查Node工具及继承DOM/别名的浏览器测试。共享组件、鉴权或数据库上下文修改按实际影响扩大回归；不要把定向验证描述为模块通过，或把模块验证描述为全项目通过。测试新增、临时验证清理及随业务更新的要求统一见[测试用例生命周期](verification.md#测试用例生命周期)，不另维护第二套规则。
 
 ## 接口与生成文件
 
@@ -50,4 +50,4 @@ bash scripts/verify.sh all --plan
 
 ## 文档变更
 
-纯文档变更检查链接、来源、过时说明和 `git diff --check`，无需部署。自动文档链接门禁仍未建立；UI展示、复用门禁及候选截图见[视觉回归](design/visual-regression.md)。
+纯文档变更运行 `scripts/verify.sh docs` 检查相对链接及标题锚点，另核对来源、过时说明和 `git diff --check`，无需构建应用或部署。独立文档工作流复用该入口；UI展示、复用门禁及候选截图见[视觉回归](design/visual-regression.md)。

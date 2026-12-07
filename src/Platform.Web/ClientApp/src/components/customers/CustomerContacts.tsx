@@ -36,7 +36,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       phones: (values) =>
         values.length < 1 ||
         values.length > 10 ||
-        values.some((value) => !/[0-9]/.test(value) || !/^\+?[0-9()][0-9 ()xX#.\-]{2,39}$/.test(value.trim()))
+        values.some((value) => !/[0-9]/.test(value) || !/^\+?[0-9()][0-9 ()xX#.-]{2,39}$/.test(value.trim()))
           ? t('customerModules.phone_error')
           : new Set(values.map((value) => value.trim())).size !== values.length
             ? t('customerModules.duplicate_phone')

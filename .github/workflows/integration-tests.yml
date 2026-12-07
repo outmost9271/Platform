@@ -11,7 +11,7 @@ on:
   workflow_call:
     secrets:
       SIXLABORS_LICENSE:
-        required: true
+        required: false
       CODECOV_TOKEN:
         required: false
 

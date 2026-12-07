@@ -1,4 +1,5 @@
 export const verificationTargets = [
+  'docs',
   'quick',
   'frontend',
   'backend',
@@ -115,6 +116,8 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
     return steps
   }
   install()
+  if (target === 'docs' || target === 'all') steps.push(client('documents', 'pnpm', 'check:docs'))
+  if (target === 'docs') return steps
   if (target === 'quick') {
     steps.push(
       client('frontend-types', 'pnpm', 'check'),

@@ -51,6 +51,7 @@ const requestedCase = params.get('case') ?? 'selects'
 const activeCase = Object.hasOwn(showcaseCases, requestedCase) ? (requestedCase as ShowcaseCase) : 'selects'
 const scheme = params.get('theme') === 'dark' ? 'dark' : 'light'
 const custom = params.get('brand') === 'custom'
+const customColor = params.get('color') ?? '#6655CC'
 const update = (key: string, value: string) => {
   const next = new URLSearchParams(window.location.search)
   next.set(key, value)
@@ -351,7 +352,7 @@ export function Showcase() {
   const Sample = samples[activeCase]
   return (
     <MantineProvider
-      theme={createAppTheme(custom ? '#6655CC' : null)}
+      theme={createAppTheme(custom ? customColor : null)}
       forceColorScheme={scheme}
       stylesTransform={emotionTransform}
     >

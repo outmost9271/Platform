@@ -118,7 +118,10 @@ it('分支、标签及手动发布统一经过验证与最终镜像门禁，不�
   }
   expect(workflow('ci.yml')).toContain("tags: ['v*']")
   const code = workflow('publish.yml')
-  expect(code).toContain('needs: [verify, visual]')
+  expect(code).toContain('needs: [verify, visual, documents]')
+  expect(code).toContain('needs: configuration')
+  expect(code).toContain('Missing SIXLABORS_LICENSE')
+  expect(code).toContain('Missing DOCKER_PASSWORD')
   expect(code).toContain('uses: ./.github/workflows/integration-tests.yml')
   expect(code).toContain('uses: ./.github/workflows/ui-regression.yml')
   expect(code).toContain('needs: [candidate, image-smoke]')

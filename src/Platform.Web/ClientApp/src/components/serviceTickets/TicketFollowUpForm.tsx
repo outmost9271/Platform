@@ -51,7 +51,7 @@ export function TicketFollowUpForm({
           : t('serviceTickets.travel_error'),
     },
   })
-  const submit = form.onSubmit(async (values) => {
+  const submit = async (values: FollowUpValues) => {
     if (submitting.current) return
     submitting.current = true
     setSaving(true)
@@ -79,9 +79,9 @@ export function TicketFollowUpForm({
       submitting.current = false
       setSaving(false)
     }
-  })
+  }
   return (
-    <form onSubmit={submit} aria-busy={saving}>
+    <form onSubmit={(event) => void form.onSubmit(submit)(event)} aria-busy={saving}>
       <Stack inert={saving || undefined} gap="sm">
         {saveError && (
           <Alert color="red" role="alert">

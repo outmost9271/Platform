@@ -17,6 +17,7 @@ async function mockTickets(page: Page) {
   const tickets: Ticket[] = []
   const followUps: FollowUp[] = []
   let failFollowUp = true
+  let followUpPosts = 0
   await page.route('**/api/product-lines/options**', (route) =>
     route.fulfill({ json: [{ id: 'product', name: '安全产品线' }] })
   )
@@ -44,6 +45,7 @@ async function mockTickets(page: Page) {
     if (url.pathname.endsWith('/follow-ups')) {
       if (request.method() === 'GET')
         return route.fulfill({ json: { items: followUps, total: followUps.length, page: 1 } })
+      followUpPosts++
       const input = request.postDataJSON()
       expect(input.followUpDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
       if (input.handlingMethod === 'on_site') {
@@ -89,12 +91,13 @@ async function mockTickets(page: Page) {
     }
     return route.fulfill({ json: { ticket: tickets[0], requestToken: 'csrf' } })
   })
+  return { followUpPosts: () => followUpPosts }
 }
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`工单选择关联资料、故障模块和跟进：${scheme}`, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
-    await mockTickets(page)
+    const mocked = await mockTickets(page)
     await page.goto('/reports?section=service-tickets')
     await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -158,12 +161,18 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(following.getByText('请至少选择一个时间段。')).toBeVisible()
     await following.getByRole('checkbox', { name: '上午', exact: true }).check()
     await following.getByRole('checkbox', { name: '晚上', exact: true }).check()
-    await following.getByRole('button', { name: '添加跟进', exact: true }).click()
+    await following.getByRole('button', { name: '添加跟进', exact: true }).evaluate((button) => {
+      const form = button.closest('form')!
+      form.requestSubmit()
+      form.requestSubmit()
+    })
     await expect(following.getByRole('alert')).toContainText('保存失败')
+    expect(mocked.followUpPosts()).toBe(1)
     await expect(following.getByLabel('跟进内容')).toHaveValue('已完成远程排查，持续跟进。')
     await following.getByRole('button', { name: '添加跟进', exact: true }).click()
     await expect(following.getByRole('listitem')).toContainText('已完成远程排查，持续跟进。')
     await expect(following.getByRole('listitem')).toContainText('测试员工')
+    expect(mocked.followUpPosts()).toBe(2)
     await expect(following.getByRole('listitem')).not.toContainText('Invalid Date')
     await expect(following.getByRole('listitem')).toContainText('上午、晚上')
     await expect(following.getByRole('listitem')).toContainText('现场')

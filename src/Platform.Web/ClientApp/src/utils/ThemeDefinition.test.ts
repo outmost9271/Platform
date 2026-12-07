@@ -1,5 +1,7 @@
+import { luminance } from '@mantine/core'
 import { expect, it } from 'vitest'
-import { baseTheme, createAppTheme } from './ThemeDefinition'
+import { baseTheme, createAppTheme, primaryButtonText } from './ThemeDefinition'
+import { commonBreakpoints, layoutBreakpoints, postcssBreakpoints } from './breakpoints'
 
 it('展示页与生产代码共用同一个默认主题，不复制色板和默认控件', () => {
   expect(createAppTheme()).toBe(baseTheme)
@@ -17,4 +19,28 @@ it('自定义品牌只扩展品牌色与头像默认色，不覆盖固定语义�
   expect(theme.breakpoints).toBe(baseTheme.breakpoints)
   expect(theme.components?.Modal).toBe(baseTheme.components?.Modal)
   expect(baseTheme.colors).not.toHaveProperty('custom')
+})
+
+it('品牌主操作的正常与悬停色阶均有至少4.5的文字对比度', () => {
+  for (const color of [undefined, '#6655CC', '#FFFFFF', '#000000', '#FFEE00', '#888888', '#FF0000', '#00FFFF']) {
+    const theme = createAppTheme(color)
+    const palette = theme.colors![theme.primaryColor!]!
+    for (const shade of [6, 7, 8, 9]) {
+      const background = palette[shade]
+      const a = luminance(background)
+      const b = luminance(primaryButtonText(background))
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${color}:${shade}`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})
+
+it('通用断点共用一份来源，汇报宽屏布局单独命名', async () => {
+  const { default: config } = await import(new URL('../../postcss.config.mjs', import.meta.url).href)
+  const actualVariables = config.plugins['postcss-simple-vars'].variables
+  for (const [name, value] of Object.entries(commonBreakpoints)) {
+    expect(baseTheme.breakpoints?.[name]).toBe(value)
+    expect(postcssBreakpoints[`mantine-breakpoint-${name}`]).toBe(value)
+    expect(actualVariables[`mantine-breakpoint-${name}`]).toBe(value)
+  }
+  expect(layoutBreakpoints['reports-workspace-wide']).toBe('75em')
 })

@@ -4,7 +4,7 @@
 
 项目规范以**当前工作树内、纳入版本控制的文档**为准，随代码一起评审和合并。不要从其他工作树或仓库外目录复制同名规范覆盖当前版本。本机环境约定只管理路径、工具运行环境和独立测试部署，不充当项目设计或业务规则的副本。
 
-- 文档职责与更新方法：[文档维护约定](docs/documentation.md)。
+- 文档职责与更新方法：[文档维护约定](docs/documentation.md)；当前整改与待确认项：[维护状态](docs/maintenance.md)。纯文档变更运行 `scripts/verify.sh docs`，不触发应用部署。
 - 代码定位：[架构与模块地图](docs/architecture.md)。
 - 开发和验证：[开发指南](docs/development.md)、[统一验证入口](docs/verification.md)。从工作树根目录运行 `scripts/verify.sh <目标>`，不把未执行步骤当通过；修复命令与检查分开。
 - 前端任务：先读[设计入口](frontend-design-style.md)，再按任务读取组件、页面模式和对应业务文档。

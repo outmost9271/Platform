@@ -3,6 +3,10 @@ import {
   ActionIcon,
   Avatar,
   Badge,
+  Button,
+  getPrimaryShade,
+  luminance,
+  parseThemeColor,
   Code,
   Loader,
   type MantineThemeOverride,
@@ -15,6 +19,12 @@ import {
   TooltipFloating,
 } from '@mantine/core'
 import tooltipClasses from '@Styles/Tooltip.module.css'
+import { commonBreakpoints } from './breakpoints'
+
+/** Choose the higher-contrast opaque foreground (minimum 4.58:1 for sRGB). */
+export function primaryButtonText(background: string) {
+  return luminance(background) > Math.sqrt(0.05 * 1.05) - 0.05 ? '#000000' : '#FFFFFF'
+}
 
 /** Production theme definition, also used by the offline component showcase. */
 export const baseTheme: MantineThemeOverride = {
@@ -87,11 +97,7 @@ export const baseTheme: MantineThemeOverride = {
     'JetBrains Mono, ui-monospace, SFMono-Regular, Monaco, Consolas, Courier New, monospace, sans-serif',
   headings: { fontFamily: 'Lexend, sans-serif' },
   breakpoints: {
-    xs: '30em',
-    sm: '48em',
-    md: '64em',
-    lg: '74em',
-    xl: '90em',
+    ...commonBreakpoints,
     w18: '1800px',
     w24: '2400px',
     w30: '3000px',
@@ -100,6 +106,23 @@ export const baseTheme: MantineThemeOverride = {
     w48: '4800px',
   },
   components: {
+    Button: Button.extend({
+      vars: (theme, props) => {
+        const parsed = parseThemeColor({ color: props.color ?? theme.primaryColor, theme })
+        if ((props.variant ?? 'filled') !== 'filled' || !['brand', 'custom'].includes(parsed.color)) return { root: {} }
+        const palette = theme.colors[parsed.color]
+        const foreground = (scheme: 'light' | 'dark', hover: boolean) => {
+          const shade = parsed.shade ?? getPrimaryShade(theme, scheme)
+          return primaryButtonText(palette[hover ? (shade === 9 ? 8 : shade + 1) : shade])
+        }
+        return {
+          root: {
+            '--button-color': `light-dark(${foreground('light', false)}, ${foreground('dark', false)})`,
+            '--button-hover-color': `light-dark(${foreground('light', true)}, ${foreground('dark', true)})`,
+          },
+        }
+      },
+    }),
     Loader: Loader.extend({ defaultProps: { type: 'bars' } }),
     Switch: Switch.extend({ styles: { body: { alignItems: 'center' }, labelWrapper: { display: 'flex' } } }),
     Modal: Modal.extend({ defaultProps: { centered: true, styles: { title: { fontWeight: 'bold' } } } }),

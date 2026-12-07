@@ -48,6 +48,7 @@ it('前端检查不要求数据库、Docker或后端，也不自动修复源码'
   expect(plan.find((step) => step.id === 'frontend-unit')?.command).toContain('--allowOnly=false')
   const packageJson = JSON.parse(readFileSync(join(repositoryRoot, 'src/Platform.Web/ClientApp/package.json'), 'utf8'))
   expect(packageJson.scripts.lint).not.toContain('--fix')
+  expect(packageJson.scripts.lint).toContain('--deny-warnings')
   expect(packageJson.scripts['lint:fix']).toContain('--fix')
   expect(plan.some((step) => step.id === 'production-isolation')).toBe(true)
 })
@@ -124,7 +125,9 @@ it('既有模块和完整计划保持原有阶段范围', () => {
     'browser',
   ])
   expect(verificationPlan({ ...defaults, target: 'all' }).map((step) => step.id)).toEqual([
-    ...frontend,
+    ...frontend.slice(0, 2),
+    'documents',
+    ...frontend.slice(2),
     'frontend-build',
     'production-isolation',
     'backend-build',
@@ -277,7 +280,7 @@ it('验证身份包含当前提交和工作区状态', () => {
 })
 
 it('持续集成统一读取版本来源，依赖更新以main为目标且不自动合并', () => {
-  for (const file of ['publish.yml', 'integration-tests.yml', 'codeql.yml', 'ui-regression.yml']) {
+  for (const file of ['publish.yml', 'integration-tests.yml', 'codeql.yml', 'ui-regression.yml', 'documents.yml']) {
     const code = readFileSync(join(repositoryRoot, '.github/workflows', file), 'utf8')
     expect(code, file).toContain('node-version-file: .node-version')
     expect(code, file).toContain('package_json_file: src/Platform.Web/ClientApp/package.json')

@@ -23,9 +23,11 @@ test.afterEach(() => {
   expect(unexpectedRequests, '展示页应完全使用本地资源和虚拟数据').toEqual([])
 })
 
-async function open(page: Page, info: TestInfo, sample: string, state = 'normal') {
+async function open(page: Page, info: TestInfo, sample: string, state = 'normal', color = '') {
   const { scheme, brand } = info.project.metadata
-  await page.goto(`/ui-showcase.html?case=${sample}&theme=${scheme}&brand=${brand}&state=${state}`)
+  await page.goto(
+    `/ui-showcase.html?case=${sample}&theme=${scheme}&brand=${brand}&state=${state}&color=${encodeURIComponent(color || '#6655CC')}`
+  )
   await expect(page.getByTestId('showcase-ready')).toBeVisible()
   await page.evaluate(async () => {
     await document.fonts.load('400 16px Lexend')
@@ -36,6 +38,45 @@ async function open(page: Page, info: TestInfo, sample: string, state = 'normal'
   })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
+
+test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ page }, info) => {
+  const colors =
+    info.project.metadata.brand === 'custom' ? ['#6655CC', '#FFFFFF', '#000000', '#FFEE00', '#888888'] : ['']
+  for (const color of colors) {
+    await open(page, info, 'forms', 'normal', color)
+    const button = page.getByRole('button', { name: '保存示例', exact: true })
+    const contrast = async () => {
+      const ratio = await button.evaluate((node) => {
+        const luminance = (value: string) => {
+          const rgb = value
+            .match(/[\d.]+/g)!
+            .slice(0, 3)
+            .map(Number)
+            .map((c) => {
+              const n = c / 255
+              return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+            })
+          return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+        }
+        const style = getComputedStyle(node)
+        const a = luminance(style.color)
+        const b = luminance(style.backgroundColor)
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      })
+      expect(ratio, `${info.project.name}:${color}`).toBeGreaterThanOrEqual(4.5)
+    }
+    await contrast()
+    await button.hover()
+    await contrast()
+    await page.mouse.down()
+    await contrast()
+    await page.mouse.up()
+    await page.mouse.move(0, 0)
+    await button.focus()
+    await expect(button).toBeFocused()
+    await contrast()
+  }
+})
 
 for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
   test(`${sample}基础呈现`, async ({ page }, info) => {
