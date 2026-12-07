@@ -185,6 +185,21 @@ it('最终镜像隔离启动和登录失败均传递非零，退出仅清理本�
   }
 })
 
+const deployScript = join(repositoryRoot, 'scripts/deploy.sh')
+
+it('部署要求显式选择环境目录并在缺少配置时提前退出', () => {
+  const root = directory()
+  for (const [args, message] of [
+    [[], '--env-dir'],
+    [['--env-dir', root], 'compose.yml'],
+  ] as const) {
+    const result = spawnSync('/bin/bash', [deployScript, ...args], { encoding: 'utf8', timeout: 5_000 })
+    expect(result.status, result.stderr).toBe(2)
+    expect(result.stderr).toContain(message)
+    expect(readdirSync(root)).toEqual([])
+  }
+})
+
 it('部署回退核对镜像身份、保留数据库并再次冒烟，失败如实记录', () => {
   for (const smokeExit of ['0', '9']) {
     const root = directory()
@@ -198,11 +213,8 @@ it('部署回退核对镜像身份、保留数据库并再次冒烟，失败如�
         resetServiceTickets: false,
       })
     )
-    const script = readFileSync(join(repositoryRoot, 'scripts/deploy.sh'), 'utf8')
-      .replace('root=/docker/daily-and-weekly-reports', `root=${root}`)
-      .replace(/^repo_dir=.*$/m, `repo_dir=${repositoryRoot}`)
-    const entry = join(root, 'deploy.sh')
-    writeFileSync(entry, script)
+    writeFileSync(join(root, 'compose.yml'), '')
+    writeFileSync(join(root, '.env'), '')
     writeFileSync(
       join(root, 'bash'),
       '#!/bin/sh\ncase "$*" in *--check-config*|*--check-browser*) exit 0;; *scripts/deployment-smoke.ts*) exit "$MOCK_SMOKE_EXIT";; esac\nexit 0\n',
@@ -224,7 +236,7 @@ esac
 `,
       { mode: 0o700 }
     )
-    const result = spawnSync('/bin/bash', [entry, '--rollback', original], {
+    const result = spawnSync('/bin/bash', [deployScript, '--env-dir', root, '--rollback', original], {
       encoding: 'utf8',
       timeout: 20_000,
       env: {
@@ -250,7 +262,9 @@ esac
       status: smokeExit === '0' ? 'passed' : 'failed',
       exitCode: Number(smokeExit),
     })
-    expect(readFileSync(log, 'utf8')).not.toMatch(/DROP TABLE| down | exec |build app/)
+    const commands = readFileSync(log, 'utf8')
+    expect(commands).toContain(`--env-file ${root}/.env -f ${root}/compose.yml config --quiet`)
+    expect(commands).not.toMatch(/DROP TABLE| down | exec |build app/)
     expect(readFileSync(state, 'utf8')).toBe(previous)
   }
 })

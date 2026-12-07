@@ -3,22 +3,32 @@ set -euo pipefail
 umask 077
 
 # Independent test deployment only. Run in the controlled .node-version environment.
-root=/docker/daily-and-weekly-reports
+usage() {
+  printf '用法：deploy.sh --env-dir 环境目录 [--rollback 部署编号]\n' >&2
+  exit 2
+}
+[[ $# -ge 2 && $1 == --env-dir && -n $2 && $2 != --* ]] || usage
+root=$(cd -- "$2" && pwd -P) || exit 2
+shift 2
+rollback=
+if [[ $# != 0 ]]; then
+  [[ $# == 2 && $1 == --rollback && $2 =~ ^[0-9TZ-]+$ ]] || usage
+  [[ ${CONFIRM_APPLICATION_ROLLBACK:-0} == 1 && ${RESET_SERVICE_TICKETS:-0} != 1 ]] || { echo '先核对应用与数据库兼容性，再设置CONFIRM_APPLICATION_ROLLBACK=1。' >&2; exit 1; }
+  rollback="$root/deployments/$2.json"
+fi
+for file in compose.yml .env; do
+  [[ -f $root/$file && -r $root/$file ]] || { printf '缺少可读的部署配置：%s/%s\n' "$root" "$file" >&2; exit 2; }
+done
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_dir="$repo_dir/src/Platform.Web"
 recorder="$source_dir/ClientApp/scripts/deployment-record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
 export CONFIGURATION=Debug
 export YIIXCRM_SMOKE_ENV_FILE=${YIIXCRM_SMOKE_ENV_FILE:-$root/smoke.env}
-rollback=
-if [[ $# != 0 ]]; then
-  [[ $# == 2 && $1 == --rollback && $2 =~ ^[0-9TZ-]+$ ]] || { echo '用法：deploy.sh [--rollback 部署编号]' >&2; exit 1; }
-  [[ ${CONFIRM_APPLICATION_ROLLBACK:-0} == 1 && ${RESET_SERVICE_TICKETS:-0} != 1 ]] || { echo '先核对应用与数据库兼容性，再设置CONFIRM_APPLICATION_ROLLBACK=1。' >&2; exit 1; }
-  rollback="$root/deployments/$2.json"
-fi
 
 exec 9>"$root/.deploy.lock"
 flock -x 9
+"${compose[@]}" config --quiet
 cd "$source_dir/ClientApp"
 bash "$repo_dir/scripts/with-toolchain.sh" pnpm install --frozen-lockfile
 bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-config
@@ -81,9 +91,10 @@ printf 'services:\n  app:\n    image: %s\n    pull_policy: never\n' "$DEPLOY_CAN
 application=("${compose[@]}" -f "$build_dir/application.yml")
 "${compose[@]}" up -d --no-build --no-recreate --wait db cache
 if [[ ${RESET_SERVICE_TICKETS:-0} == 1 ]]; then
+  "${compose[@]}" exec -T db sh -ec ': "${POSTGRES_USER:?}" "${POSTGRES_DB:?}"'
   "${compose[@]}" stop app
-  "${compose[@]}" exec -T db psql -U yiixcrm -d yiixcrm -v ON_ERROR_STOP=1 \
-    -c 'DROP TABLE IF EXISTS "ServiceTicketFollowUps", "FaultHandlingTickets", "ServiceTickets";'
+  "${compose[@]}" exec -T db sh -ec 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"' sh \
+    'DROP TABLE IF EXISTS "ServiceTicketFollowUps", "FaultHandlingTickets", "ServiceTickets";'
 fi
 "${application[@]}" up -d --no-build --no-deps --wait app
 container=$("${application[@]}" ps -q app)

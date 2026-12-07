@@ -4,23 +4,29 @@
 
 ## 环境与脚本边界
 
-[scripts/deploy.sh](../scripts/deploy.sh) 是**现有独立测试环境专用脚本**，不是通用生产部署工具。当前固定使用主机上的 `/docker/daily-and-weekly-reports/compose.yml` 及配套环境文件；应用源码始终来自脚本所在工作树。其他分支的测试实例不能直接套用此目标。
+[scripts/deploy.sh](../scripts/deploy.sh) 用于**更新已配置的独立测试环境**，不是通用生产部署工具。每次通过 `--env-dir` 显式选择仓库外的环境目录，脚本没有默认部署目标。该目录须包含 `compose.yml` 和 `.env`；应用源码始终来自脚本所在工作树。
 
-具体主机地址、测试账号及口令、工具运行环境在仓库外本机约定中维护；不在项目文档复制凭据。执行前确认当前工作树、部署目标和数据保留范围。纯文档变更无需部署。
+`TEST_ENV_DIR` 在下列示例中代表操作者选定的环境目录。环境目录、Compose 项目名、监听地址与端口、测试账号和凭据由部署环境自行配置，不在仓库中指定具体值。执行前核对工作树、目标和数据保留范围；已有实例若更改 Compose 项目名，须先确认数据卷仍指向预期的数据。纯文档变更无需部署。
 
-当前该测试环境缺少 ImageSharp 构建许可证，因此脚本以 Debug 发布，容器环境仍是 Production。保留该实例独立登录 Cookie 名称：浏览器 Cookie 不按端口隔离，避免同一主机的其他实例覆盖会话。
+本地测试部署脚本以 Debug 发布，不要求 ImageSharp 构建许可证；容器仍以 Production 运行。为每个实例配置独立的登录 Cookie 名称：浏览器 Cookie 不按端口隔离，避免同一主机的其他实例覆盖会话。
+
+## 首次配置独立测试环境
+
+1. 在仓库外创建专用环境目录。复制 [Compose 模板](../scripts/test-deploy/compose.yml)、[环境变量模板](../scripts/test-deploy/.env.example) 和[冒烟模板](../scripts/smoke.env.example)，分别保存为 `compose.yml`、`.env` 和 `smoke.env`。`.env` 与 `smoke.env` 设为权限 `0600`。
+2. 填入环境独有的实例名、全小写 Compose 项目名、监听地址和可用端口。模板用实例名派生容器、网络、数据卷名称及登录 Cookie；应用之外的服务不发布端口。数据库口令和应用密钥另行生成，勿复用管理员口令。
+3. 配置初始管理员口令，并在 `smoke.env` 填写同一实例的根地址和实际管理员凭据。核对实例名、Compose 项目名和端口未被其他环境使用，然后按下一节执行首次部署。首次启动会创建数据库与文件卷，后续使用同一环境目录保留数据。
 
 ## 常规更新
 
 在对应工作树根目录、完成相关检查后，按本机环境约定运行：
 
 ```bash
-fnm exec --using=26.14.0 -- bash scripts/deploy.sh
+fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 ```
 
 脚本读取仓库Node/pnpm版本，冻结安装依赖，持部署锁并在临时目录构建镜像。构建前用独立标签保留正在运行的上一版，构建后固定候选镜像ID，通过临时Compose覆盖只替换应用容器，并核对容器实际镜像身份；保留数据库、缓存容器及文件卷。不要把整库清空作为常规发布步骤。
 
-首次使用第四阶段脚本时，在环境目录配置权限0600的 `smoke.env`，或通过 `YIIXCRM_SMOKE_ENV_FILE`/进程环境显式提供站点、用户名和口令，见[模板](../scripts/smoke.env.example)。默认独立环境文件路径为 `/docker/daily-and-weekly-reports/smoke.env`，不在仓库内复制实际口令。缺失冒烟配置会在发布和替换应用前失败。
+首次使用时，在所选环境目录配置权限为 `0600` 的 `smoke.env`，也可通过 `YIIXCRM_SMOKE_ENV_FILE` 指定配置文件，或通过进程环境提供站点、用户名和口令，见[模板](../scripts/smoke.env.example)。核对冒烟站点与所选部署实例一致。缺失冒烟配置会在发布和替换应用前失败。
 
 ## 日常测试环境快速更新
 
@@ -37,10 +43,10 @@ fnm exec --using=26.14.0 -- bash scripts/deploy.sh
 当前工单及跟进结构、逻辑约束变化允许丢弃工单历史，直接重建相关表，不增加旧字段兜底或迁移兼容分支。命令只适用于上述独立测试环境：
 
 ```bash
-RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh
+RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 ```
 
-仅重建 `ServiceTickets`、`FaultHandlingTickets`、`ServiceTicketFollowUps`，保留客户、联系人、产品线、日报周报及其他数据。普通界面调整使用常规命令。出现正式上线或数据保留要求时先重新评估迁移策略。
+专项重建从数据库容器的 `POSTGRES_USER` 和 `POSTGRES_DB` 读取目标账号和库名。仅重建 `ServiceTickets`、`FaultHandlingTickets`、`ServiceTicketFollowUps`，保留客户、联系人、产品线、日报周报及其他数据。普通界面调整使用常规命令。出现正式上线或数据保留要求时先重新评估迁移策略。
 
 ## 部署验收
 
@@ -59,7 +65,7 @@ RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh
 
 ```bash
 # 部署编号来自环境目录deployments/<部署编号>.json，不是镜像的移动标签。
-CONFIRM_APPLICATION_ROLLBACK=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --rollback DEPLOYMENT_ID
+CONFIRM_APPLICATION_ROLLBACK=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR" --rollback DEPLOYMENT_ID
 ```
 
 脚本持同一部署锁，选择该记录的 `previous` 镜像，核对保留标签对应的镜像ID，再只替换应用并重新执行登录和业务读取冒烟。回退本身生成新的记录并保留回退前的镜像；冒烟失败仍返回非零，不假报恢复成功。

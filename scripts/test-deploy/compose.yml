@@ -1,0 +1,71 @@
+name: ${PLATFORM_PROJECT_NAME:?Set PLATFORM_PROJECT_NAME}
+
+services:
+  app:
+    container_name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-app
+    image: ${PLATFORM_PROJECT_NAME:?Set PLATFORM_PROJECT_NAME}-app:local
+    build:
+      context: ${APP_BUILD_CONTEXT:-.}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      YIIXCRM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?Set PLATFORM_ADMIN_PASSWORD}
+      YIIXCRM_Identity__ApplicationCookieName: .${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}
+      YIIXCRM_XorKey: ${PLATFORM_XOR_KEY:?Set PLATFORM_XOR_KEY}
+      YIIXCRM_ConnectionStrings__Database: Host=db;Database=${POSTGRES_DB:?Set POSTGRES_DB};Username=${POSTGRES_USER:?Set POSTGRES_USER};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      YIIXCRM_ConnectionStrings__RedisCache: cache:6379,abortConnect=false
+      YIIXCRM_ConnectionStrings__Storage: disk://path=./files
+      YIIXCRM_CaptchaConfig__Provider: None
+    ports:
+      - "${PLATFORM_LISTEN_HOST:?Set PLATFORM_LISTEN_HOST}:${PLATFORM_PORT:?Set PLATFORM_PORT}:8080"
+    volumes:
+      - files:/app/files
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+
+  db:
+    container_name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-db
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+
+  cache:
+    container_name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-cache
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+networks:
+  default:
+    name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-network
+
+volumes:
+  db:
+    name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-db
+  files:
+    name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-files
