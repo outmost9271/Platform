@@ -4,7 +4,7 @@ import LanguageDetector from 'i18next-browser-languagedetector'
 import resourcesToBackend from 'i18next-resources-to-backend'
 import ReactDOM from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
-import { BrowserRouter } from 'react-router'
+import { createBrowserRouter, RouterProvider } from 'react-router'
 import manifest from 'virtual:i18n-manifest'
 import { convertLanguage, LanguageProvider } from '@Utils/I18n'
 
@@ -32,10 +32,14 @@ i18n
 
 const app = ReactDOM.createRoot(document.getElementById('root')!)
 
-app.render(
-  <BrowserRouter>
-    <LanguageProvider>
-      <App />
-    </LanguageProvider>
-  </BrowserRouter>
-)
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>
+    ),
+  },
+])
+app.render(<RouterProvider router={router} />)

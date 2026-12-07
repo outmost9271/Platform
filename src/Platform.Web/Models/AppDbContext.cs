@@ -143,6 +143,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<DailyReport>(entity =>
         {
+            entity.ToTable(table => table.HasCheckConstraint("CK_DailyReports_Source", "\"SourceDate\" IS NULL OR \"SourceDate\" < \"Date\""));
             entity.HasKey(report => new { report.UserId, report.Date });
             entity.HasIndex(report => report.Date);
             entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
@@ -152,7 +153,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<WeeklyReport>(entity =>
         {
-            entity.ToTable(table => table.HasCheckConstraint("CK_WeeklyReports_Monday", WeeklyReport.MondayConstraint));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_WeeklyReports_Monday", WeeklyReport.MondayConstraint);
+                table.HasCheckConstraint("CK_WeeklyReports_Source", "\"SourceDate\" IS NULL OR (\"SourceDate\" < \"WeekStart\" AND EXTRACT(ISODOW FROM \"SourceDate\") = 1)");
+            });
             entity.HasKey(report => new { report.UserId, report.WeekStart });
             entity.HasIndex(report => report.WeekStart);
             entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);

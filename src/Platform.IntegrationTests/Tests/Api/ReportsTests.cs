@@ -1,5 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Platform.Web.Models.Data;
+using Platform.Web.Models;
+using Microsoft.EntityFrameworkCore;
+using Platform.Web.Services.Reports;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Models.Request.Reports;
 using Platform.Web.Utils;
@@ -10,6 +19,136 @@ namespace Platform.IntegrationTests.Tests.Api;
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class ReportsTests(WebApplicationTestFactory factory)
 {
+    [Fact]
+    public async Task CalendarPersistsVerifiedYearsAndReusesThemWhenTheSourceIsUnavailable()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var source = new CalendarSource();
+        var first = new ReportCalendarService(source, factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ReportCalendarService>.Instance);
+        var today = ReportCalendarService.ChinaDate(DateTimeOffset.UtcNow);
+        var user = new UserInfo { RegisterTimeUtc = DateTimeOffset.UtcNow.AddDays(-20) };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "Configs" ("ConfigKey", "Value") VALUES ('Reports:TrackingStart', '2099-01-01')
+                ON CONFLICT ("ConfigKey") DO UPDATE SET "Value" = '2099-01-01'
+                """, token);
+        }
+        var initial = await first.GetAsync(user, token);
+        Assert.True(initial.Workdays.Count >= 730);
+        Assert.Equal(ReportCalendarService.ChinaDate(user.RegisterTimeUtc), initial.TrackingStart);
+        Assert.True(source.Requests >= 3);
+
+        // A different service instance simulates an application rebuild; no in-memory cache survives.
+        source.Offline = true;
+        var restarted = new ReportCalendarService(source, factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ReportCalendarService>.Instance);
+        var cached = await restarted.GetAsync(user, token);
+        Assert.Equal(initial.TrackingStart, cached.TrackingStart);
+        Assert.Equal(initial.Workdays.OrderBy(x => x.Key), cached.Workdays.OrderBy(x => x.Key));
+        var registeredToday = await restarted.GetAsync(new UserInfo { RegisterTimeUtc = DateTimeOffset.UtcNow.AddDays(1) }, token);
+        Assert.Equal(today.AddDays(1), registeredToday.TrackingStart);
+    }
+
+    [Fact]
+    public async Task ReportSourcesAreValidatedPersistedAndPreservedAfterEditing()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (userClient, user, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using var client = userClient;
+        var workspace = await LoadAsync(client, token);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", workspace.RequestToken);
+        var monday = workspace.Today.AddDays(-(((int)workspace.Today.DayOfWeek + 6) % 7));
+        var previousMonday = monday.AddDays(-7);
+        using var dailySource = await client.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(workspace.Today.AddDays(-2), "历史", "原计划"), token);
+        using var weeklySource = await client.PostAsJsonAsync("/api/reports/weekly", new SubmitWeeklyReportModel(previousMonday, "历史", "原计划"), token);
+        Assert.Equal(HttpStatusCode.Created, dailySource.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, weeklySource.StatusCode);
+        using var invalidDaily = await client.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(workspace.Today, "目标", "明日计划", workspace.Today), token);
+        using var invalidWeekly = await client.PostAsJsonAsync("/api/reports/weekly", new SubmitWeeklyReportModel(monday, "目标", null, previousMonday.AddDays(-7)), token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDaily.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidWeekly.StatusCode);
+        using var daily = await client.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(workspace.Today, "手动改过的目标", "明日计划", workspace.Today.AddDays(-2)), token);
+        using var weekly = await client.PostAsJsonAsync("/api/reports/weekly", new SubmitWeeklyReportModel(monday, "手动改过的目标", null, previousMonday), token);
+        Assert.Equal(HttpStatusCode.Created, daily.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, weekly.StatusCode);
+        using var editedDaily = await client.PutAsJsonAsync($"{SubmitUrl}/{user.Id}/{workspace.Today:yyyy-MM-dd}", new EditDailyReportModel("再修改", "更新明日计划"), token);
+        using var editedWeekly = await client.PutAsJsonAsync($"/api/reports/weekly/{user.Id}/{monday:yyyy-MM-dd}", new EditWeeklyReportModel("再修改", null), token);
+        Assert.Equal(HttpStatusCode.OK, editedDaily.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, editedWeekly.StatusCode);
+        var persisted = await LoadAsync(client, token);
+        Assert.Equal(workspace.Today.AddDays(-2), Assert.Single(persisted.DailyReports, r => r.Author.Id == user.Id && r.Date == workspace.Today).SourceDate);
+        Assert.Equal(previousMonday, Assert.Single(persisted.WeeklyReports, r => r.Author.Id == user.Id && r.WeekStart == monday).SourceDate);
+    }
+
+    [Fact]
+    public async Task DailyTomorrowGoalIsRequiredAndLegacyEmptyGoalCanStillBeReferenced()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (userClient, user, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using var client = userClient;
+        var workspace = await LoadAsync(client, token);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", workspace.RequestToken);
+        var sourceDate = workspace.Today.AddDays(-1);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.DailyReports.Add(new DailyReport { UserId = user.Id, Date = sourceDate, TodayGoal = "旧日报", TomorrowGoal = "" });
+            await db.SaveChangesAsync(token);
+        }
+        foreach (var invalid in new string?[] { null, "", " \r\n " })
+        {
+            using var rejected = await client.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(workspace.Today, "今日目标", invalid, sourceDate), token);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        using var created = await client.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(workspace.Today, "", "  明日必填计划  ", sourceDate), token);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var report = Assert.IsType<DailyReportModel>(await created.Content.ReadJsonAsync<DailyReportModel>());
+        Assert.Equal(sourceDate, report.SourceDate);
+        Assert.Equal("", report.TodayGoal);
+        Assert.Equal("明日必填计划", report.TomorrowGoal);
+        var url = $"{SubmitUrl}/{user.Id}/{workspace.Today:yyyy-MM-dd}";
+        foreach (var invalid in new string?[] { null, "", "   " })
+        {
+            using var rejected = await client.PutAsJsonAsync(url, new EditDailyReportModel("修改目标", invalid), token);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        using var edited = await client.PutAsJsonAsync(url, new EditDailyReportModel("修改目标", "明日计划"), token);
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        Assert.Equal(sourceDate, Assert.IsType<DailyReportModel>(await edited.Content.ReadJsonAsync<DailyReportModel>()).SourceDate);
+    }
+
+    private sealed class CalendarSource : HttpMessageHandler, IHttpClientFactory
+    {
+        public bool Offline { get; set; }
+        public int Requests { get; private set; }
+        private readonly Dictionary<int, string> years = Enumerable.Range(DateTime.UtcNow.Year - 1, 3).ToDictionary(
+            year => year, year => JsonSerializer.Serialize(new
+            {
+                schema_version = 1, year, region = "CN", revision = 1,
+                days = Enumerable.Range(0, DateTime.IsLeapYear(year) ? 366 : 365).ToDictionary(
+                    offset => new DateOnly(year, 1, 1).AddDays(offset).ToString("yyyy-MM-dd"),
+                    offset => new { is_workday = new DateOnly(year, 1, 1).AddDays(offset).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) })
+            }));
+
+        public HttpClient CreateClient(string name) => new(this, false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            if (Offline) throw new HttpRequestException("Synthetic calendar outage");
+            var path = request.RequestUri!.AbsolutePath;
+            var json = path.EndsWith("index.json", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new { schema_version = 1, region = "CN", years = years.Select(pair => new
+                    { year = pair.Key, revision = 1, files = new Dictionary<string, string>
+                        { [$"{pair.Key}.days.json"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pair.Value))) } }) })
+                : years[int.Parse(Path.GetFileName(path).Split('.')[0])];
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
+        }
+    }
+
     private const string ListUrl = "/api/reports";
     private const string SubmitUrl = "/api/reports/daily";
 
@@ -28,7 +167,7 @@ public sealed class ReportsTests(WebApplicationTestFactory factory)
         using var author = ownerClient;
         var workspace = await LoadAsync(author, token);
         author.DefaultRequestHeaders.Add("X-CSRF-TOKEN", workspace.RequestToken);
-        var model = new SubmitDailyReportModel(workspace.Today, "初始目标", null);
+        var model = new SubmitDailyReportModel(workspace.Today, "初始目标", "初始明日目标");
         using var created = await author.PostAsJsonAsync(SubmitUrl, model, token);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var url = $"{SubmitUrl}/{owner.Id}/{model.Date:yyyy-MM-dd}";
@@ -101,7 +240,7 @@ public sealed class ReportsTests(WebApplicationTestFactory factory)
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         }
 
-        using var daily = await author.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(monday, "独立日报", null), token);
+        using var daily = await author.PostAsJsonAsync(SubmitUrl, new SubmitDailyReportModel(monday, "独立日报", "明日计划"), token);
         Assert.Equal(HttpStatusCode.Created, daily.StatusCode);
         using var created = await author.PostAsJsonAsync(weeklyUrl, model, token);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);

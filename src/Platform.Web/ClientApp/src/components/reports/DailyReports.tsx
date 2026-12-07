@@ -14,6 +14,7 @@ import { copyReportSelection } from './reportClipboard'
 import { formatReportDate, formatReportRange, reportPeriodStart } from './reportDates'
 import { nextReportListMode, type ReportListMode, type ReportMode } from './reportModes'
 import { compareReports, loadReports, reportsUrl, type ReportEntry } from './reportsApi'
+import { useReportCalendar } from './useReportCalendar'
 
 const listTitles: Record<ReportListMode, string> = {
   daily: 'common.tab.daily_report',
@@ -53,6 +54,7 @@ function ReportItem({
 }) {
   const { t } = useTranslation()
   const weekly = report.mode === 'weekly'
+  const goalLabel = t(weekly ? 'reports.this_week_goal' : 'reports.today_goal')
 
   return (
     <article className={classes.report} aria-labelledby={authorHeading} data-striped={striped || undefined}>
@@ -66,7 +68,7 @@ function ReportItem({
 
       <div className={classes.details}>
         <section className={classes.field}>
-          <h3>{t(weekly ? 'reports.this_week_goal' : 'reports.today_goal')}</h3>
+          <h3>{goalLabel}</h3>
           <p className={classes.text}>{report.currentGoal}</p>
         </section>
         <section className={classes.field}>
@@ -105,7 +107,16 @@ export function ReportsWorkspace({
     ([url]) => loadReports(url),
     { refreshInterval: 60_000 }
   )
-  const workspace = data?.userId === userId ? data : undefined
+  const [visibleYear, setVisibleYear] = useState<number>()
+  const { calendar, clock } = useReportCalendar(userId, visibleYear)
+  const workspace = data?.userId === userId ? { ...data, today: clock?.today ?? data.today } : undefined
+  // Pin the initial selection: a midnight refresh must never silently move an active draft.
+  const [openedOn, setOpenedOn] = useState<{ userId: string | null; date: string }>()
+  if (workspace?.today && openedOn?.userId !== userId) {
+    const initialDate = workspace.today
+    setOpenedOn({ userId, date: initialDate })
+    setSelection({ userId, dates: { daily: initialDate, weekly: initialDate } })
+  }
   const allReports = workspace?.reports ?? []
   const reports = listMode === 'all' ? allReports : allReports.filter((report) => report.mode === listMode)
   const ownReports = allReports.filter((report) => report.author.id === userId)
@@ -116,9 +127,10 @@ export function ReportsWorkspace({
   const currentPeriods = today && { daily: today, weekly: reportPeriodStart('weekly', today) }
 
   const onSelectDate = (mode: ReportMode, date: string) => {
+    setVisibleYear(Number(date.slice(0, 4)))
     setSelection((previous) => ({
       userId,
-      dates: { ...(previous?.userId === userId ? previous.dates : {}), [mode]: date === today ? undefined : date },
+      dates: { ...(previous?.userId === userId ? previous.dates : {}), [mode]: date },
     }))
   }
 
@@ -173,6 +185,9 @@ export function ReportsWorkspace({
         key={userId ?? 'preview'}
         ref={composerRef}
         workspace={workspace}
+        calendar={calendar}
+        clock={clock}
+        onCalendarYearChange={setVisibleYear}
         mode={composerMode}
         ownReports={ownReports}
         selectedDate={selectedDate}

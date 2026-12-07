@@ -51,6 +51,12 @@ internal static class ServicesExtension
             builder.Services.AddScoped<IPostRepository, PostRepository>();
             builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
 
+            builder.Services.AddHttpClient("report-calendar", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(8);
+                client.MaxResponseContentBufferSize = 1024 * 1024;
+            });
+            builder.Services.AddSingleton<Platform.Web.Services.Reports.ReportCalendarService>();
             builder.Services.AddSingleton<CacheHelper>();
             builder.Services.AddSingleton<IMailSender, MailSender>();
         }

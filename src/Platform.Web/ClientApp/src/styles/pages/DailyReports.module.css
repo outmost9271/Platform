@@ -180,6 +180,20 @@
 .composerTitle {
   margin: 0;
   font-size: var(--mantine-h3-font-size);
+
+  &[data-editing] {
+    color: light-dark(var(--mantine-primary-color-8), var(--mantine-primary-color-4));
+  }
+}
+
+.dateLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  & .dateReminder {
+    color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4));
+  }
 }
 
 .composer .composerInput {
@@ -194,6 +208,52 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   resize: none;
+}
+
+.calendarDay {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.calendarNumber {
+  translate: -1px 2px;
+}
+
+.calendarDateCell[data-outside]:not([data-disabled]) {
+  opacity: 1;
+
+  &:not([data-selected]) .calendarNumber:not(.weekPickerToday) {
+    color: var(--mantine-color-dimmed);
+    opacity: 0.5;
+  }
+}
+
+.calendarDateCell[data-selected] .calendarStatus svg path,
+.calendarDateCell[aria-current='date'] .calendarStatus svg path {
+  paint-order: stroke fill;
+  stroke: light-dark(var(--mantine-color-white), var(--mantine-color-dark-9));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.calendarStatus {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4));
+
+  &[data-status='missing'] {
+    color: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4));
+  }
 }
 
 .weekPickerMonth {

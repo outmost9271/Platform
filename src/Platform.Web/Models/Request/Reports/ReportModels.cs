@@ -6,16 +6,18 @@ namespace Platform.Web.Models.Request.Reports;
 public sealed record SubmitDailyReportModel(
     DateOnly Date,
     [StringLength(DailyReport.MaxGoalLength)] string? TodayGoal,
-    [StringLength(DailyReport.MaxGoalLength)] string? TomorrowGoal);
+    [Required, StringLength(DailyReport.MaxGoalLength)] string? TomorrowGoal,
+    DateOnly? SourceDate = null);
 
 public sealed record EditDailyReportModel(
     [StringLength(DailyReport.MaxGoalLength)] string? TodayGoal,
-    [StringLength(DailyReport.MaxGoalLength)] string? TomorrowGoal);
+    [Required, StringLength(DailyReport.MaxGoalLength)] string? TomorrowGoal);
 
 public sealed record SubmitWeeklyReportModel(
     DateOnly WeekStart,
     [StringLength(WeeklyReport.MaxGoalLength)] string? ThisWeekGoal,
-    [StringLength(WeeklyReport.MaxGoalLength)] string? NextWeekGoal);
+    [StringLength(WeeklyReport.MaxGoalLength)] string? NextWeekGoal,
+    DateOnly? SourceDate = null);
 
 public sealed record EditWeeklyReportModel(
     [StringLength(WeeklyReport.MaxGoalLength)] string? ThisWeekGoal,
@@ -28,19 +30,19 @@ public sealed record ReportAuthorModel(Guid Id, string Name, string Position, st
 }
 
 public sealed record DailyReportModel(
-    DateOnly Date, string TodayGoal, string TomorrowGoal, ReportAuthorModel Author)
+    DateOnly Date, string TodayGoal, string TomorrowGoal, ReportAuthorModel Author, DateOnly? SourceDate = null)
 {
     public static DailyReportModel FromReport(DailyReport report) => new(
         report.Date, report.TodayGoal, report.TomorrowGoal,
-        ReportAuthorModel.FromUser(report.Author));
+        ReportAuthorModel.FromUser(report.Author), report.SourceDate);
 }
 
 public sealed record WeeklyReportModel(
-    DateOnly WeekStart, DateOnly WeekEnd, string ThisWeekGoal, string NextWeekGoal, ReportAuthorModel Author)
+    DateOnly WeekStart, DateOnly WeekEnd, string ThisWeekGoal, string NextWeekGoal, ReportAuthorModel Author, DateOnly? SourceDate = null)
 {
     public static WeeklyReportModel FromReport(WeeklyReport report) => new(
         report.WeekStart, report.WeekStart.AddDays(6), report.ThisWeekGoal, report.NextWeekGoal,
-        ReportAuthorModel.FromUser(report.Author));
+        ReportAuthorModel.FromUser(report.Author), report.SourceDate);
 }
 
 public sealed record ReportsWorkspaceModel(

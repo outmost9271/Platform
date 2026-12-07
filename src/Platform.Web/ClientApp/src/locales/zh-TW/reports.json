@@ -12,7 +12,16 @@
     "edit_failed": "儲存日報失敗，輸入已保留，請重試。",
     "keep_editing": "繼續編輯",
     "not_found": "這份日報已不存在。",
-    "saved": "日報修改已儲存。"
+    "saved": "日報修改已儲存。",
+    "update": "更新"
+  },
+  "save_confirmation": {
+    "create_title": "確認送出{{type}}？",
+    "update_title": "確認更新{{type}}？",
+    "message": "請確認{{type}}的日期：{{date}}。",
+    "back": "返回修改",
+    "create_action": "確認送出",
+    "update_action": "確認更新"
   },
   "create": {
     "date": "日報日期",

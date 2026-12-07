@@ -2,7 +2,7 @@
   "actions": {
     "close_editor": "Close",
     "confirm_delete": "Delete the daily report for {{date}}? It will be removed from the list.",
-    "confirm_discard": "This report has unsaved changes. Discarding them will restore the saved version.",
+    "confirm_discard": "This content has not been saved and will be cleared when you leave.",
     "confirm_discard_title": "Discard unsaved changes?",
     "delete": "Delete daily report",
     "delete_failed": "Could not delete the daily report. Please try again.",
@@ -12,7 +12,16 @@
     "edit_failed": "Could not save the daily report. Your input was kept. Please try again.",
     "keep_editing": "Keep editing",
     "not_found": "This daily report no longer exists.",
-    "saved": "Daily report changes saved."
+    "saved": "Daily report changes saved.",
+    "update": "Update"
+  },
+  "save_confirmation": {
+    "create_title": "Submit {{type}}?",
+    "update_title": "Update {{type}}?",
+    "message": "Please confirm the report period: {{date}}.",
+    "back": "Back to editing",
+    "create_action": "Confirm submission",
+    "update_action": "Confirm update"
   },
   "create": {
     "date": "Report date",
@@ -30,6 +39,24 @@
     "tomorrow_placeholder": "Enter what you plan to work on tomorrow",
     "week": "Report week",
     "weekly_title": "New weekly report"
+  },
+  "guidance": {
+    "label": "Report date reminder",
+    "referenced_goal": "{{goal}} [from {{date}}]",
+    "selected_rest": "The selected date, {{selected}}, is a non-working day.",
+    "selected_calendar_unavailable": "The selected date is {{selected}}. The work calendar is unavailable; please check the report date.",
+    "calendar_unavailable": "Today is {{today}}. The work calendar is unavailable; please check the report period.",
+    "daily_rest": "Today, {{today}}, is a non-working day.",
+    "daily_missing": "Today is {{today}}. The daily report for the previous working day ({{previous}}) has not been submitted.",
+    "daily_rest_missing": "Today, {{today}}, is a non-working day. The daily report for the previous working day ({{previous}}) has not been submitted.",
+    "weekly_missing": "Today is {{today}}. Last week's report ({{start}} to {{end}}) has not been submitted.",
+    "weekly_rest_missing": "Today is {{today}}. This week has no working days. Last week's report ({{start}} to {{end}}) has not been submitted."
+  },
+  "calendar": {
+    "daily_submitted": "Daily report for {{date}} submitted",
+    "daily_missing": "Daily report for {{date}} not yet submitted",
+    "weekly_submitted": "Weekly report for {{date}} submitted",
+    "weekly_missing": "Weekly report for {{date}} not yet submitted"
   },
   "empty": "No data",
   "follow_ups": "Follow-up records",

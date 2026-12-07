@@ -42,6 +42,13 @@ public sealed class ReportsController(
             weeklyReports.Select(WeeklyReportModel.FromReport).ToArray());
     }
 
+    [HttpGet("calendar")]
+    [RequireUser]
+    public async Task<Platform.Web.Services.Reports.ReportCalendarSnapshot> Calendar(
+        [FromServices] Platform.Web.Services.Reports.ReportCalendarService calendar, CancellationToken token,
+        [FromQuery, System.ComponentModel.DataAnnotations.Range(2020, 2100)] int? year = null) =>
+        await calendar.GetAsync((await users.GetUserAsync(User))!, token, year);
+
     [HttpPost("daily")]
     [RequireUser]
     [ProducesResponseType<DailyReportModel>(StatusCodes.Status201Created)]
@@ -51,13 +58,17 @@ public sealed class ReportsController(
     {
         var todayGoal = model.TodayGoal?.Trim() ?? string.Empty;
         var tomorrowGoal = model.TomorrowGoal?.Trim() ?? string.Empty;
-        if (model.Date == default || model.Date > Today || (todayGoal.Length == 0 && tomorrowGoal.Length == 0))
-            return BadRequest(new RequestResponse("Select a valid report date and enter at least one goal."));
+        if (model.Date == default || model.Date > Today || tomorrowGoal.Length == 0)
+            return BadRequest(new RequestResponse("Select a valid report date and enter a goal for tomorrow."));
 
         var user = (await users.GetUserAsync(User))!;
+        if (model.SourceDate is { } source && (source >= model.Date || !await context.DailyReports
+            .AnyAsync(r => r.UserId == user.Id && r.Date == source, token)))
+            return BadRequest(new RequestResponse("Select a valid earlier daily report source."));
         var report = new DailyReport
         {
-            UserId = user.Id, Author = user, Date = model.Date, TodayGoal = todayGoal, TomorrowGoal = tomorrowGoal
+            UserId = user.Id, Author = user, Date = model.Date, TodayGoal = todayGoal, TomorrowGoal = tomorrowGoal,
+            SourceDate = model.SourceDate
         };
         context.DailyReports.Add(report);
         try
@@ -87,9 +98,10 @@ public sealed class ReportsController(
 
         var todayGoal = model.TodayGoal?.Trim() ?? string.Empty;
         var tomorrowGoal = model.TomorrowGoal?.Trim() ?? string.Empty;
-        if (todayGoal.Length == 0 && tomorrowGoal.Length == 0)
-            return BadRequest(new RequestResponse("Enter at least one goal."));
+        if (tomorrowGoal.Length == 0)
+            return BadRequest(new RequestResponse("Enter a goal for tomorrow."));
 
+        var sourceDate = await AuthorDailyReport(user.Id, date).Select(r => r.SourceDate).SingleOrDefaultAsync(token);
         var count = await AuthorDailyReport(user.Id, date).ExecuteUpdateAsync(update => update
             .SetProperty(report => report.TodayGoal, todayGoal)
             .SetProperty(report => report.TomorrowGoal, tomorrowGoal), token);
@@ -97,7 +109,7 @@ public sealed class ReportsController(
 
         return Ok(DailyReportModel.FromReport(new DailyReport
         {
-            UserId = user.Id, Author = user, Date = date, TodayGoal = todayGoal, TomorrowGoal = tomorrowGoal
+            UserId = user.Id, Author = user, Date = date, TodayGoal = todayGoal, TomorrowGoal = tomorrowGoal, SourceDate = sourceDate
         }));
     }
 
@@ -128,10 +140,13 @@ public sealed class ReportsController(
             return BadRequest(new RequestResponse("Select a valid week starting on Monday and enter at least one goal."));
 
         var user = (await users.GetUserAsync(User))!;
+        if (model.SourceDate is { } source && (source >= model.WeekStart || !await context.WeeklyReports
+            .AnyAsync(r => r.UserId == user.Id && r.WeekStart == source && r.NextWeekGoal != "", token)))
+            return BadRequest(new RequestResponse("Select a valid earlier weekly report source."));
         var report = new WeeklyReport
         {
             UserId = user.Id, Author = user, WeekStart = model.WeekStart,
-            ThisWeekGoal = thisWeekGoal, NextWeekGoal = nextWeekGoal
+            ThisWeekGoal = thisWeekGoal, NextWeekGoal = nextWeekGoal, SourceDate = model.SourceDate
         };
         context.WeeklyReports.Add(report);
         try
@@ -164,6 +179,7 @@ public sealed class ReportsController(
         if (thisWeekGoal.Length == 0 && nextWeekGoal.Length == 0)
             return BadRequest(new RequestResponse("Enter at least one goal."));
 
+        var sourceDate = await AuthorWeeklyReport(user.Id, weekStart).Select(r => r.SourceDate).SingleOrDefaultAsync(token);
         var count = await AuthorWeeklyReport(user.Id, weekStart).ExecuteUpdateAsync(update => update
             .SetProperty(report => report.ThisWeekGoal, thisWeekGoal)
             .SetProperty(report => report.NextWeekGoal, nextWeekGoal), token);
@@ -171,7 +187,7 @@ public sealed class ReportsController(
 
         return Ok(WeeklyReportModel.FromReport(new WeeklyReport
         {
-            UserId = user.Id, Author = user, WeekStart = weekStart, ThisWeekGoal = thisWeekGoal, NextWeekGoal = nextWeekGoal
+            UserId = user.Id, Author = user, WeekStart = weekStart, ThisWeekGoal = thisWeekGoal, NextWeekGoal = nextWeekGoal, SourceDate = sourceDate
         }));
     }
 

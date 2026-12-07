@@ -2,7 +2,7 @@
   "actions": {
     "close_editor": "关闭",
     "confirm_delete": "确定删除 {{date}} 的日报吗？删除后将从列表移除。",
-    "confirm_discard": "有未提交的修改。放弃后，修改不会保留。",
+    "confirm_discard": "当前内容尚未保存，离开后将清空。",
     "confirm_discard_title": "放弃未提交的修改？",
     "delete": "删除日报",
     "delete_failed": "删除日报失败，请重试。",
@@ -12,10 +12,19 @@
     "edit_failed": "保存日报失败，输入已保留，请重试。",
     "keep_editing": "继续编辑",
     "not_found": "这条日报已不存在。",
-    "saved": "日报修改已保存。"
+    "saved": "日报修改已保存。",
+    "update": "更新"
+  },
+  "save_confirmation": {
+    "create_title": "确认提交{{type}}？",
+    "update_title": "确认更新{{type}}？",
+    "message": "请确认{{type}}的日期：{{date}}。",
+    "back": "返回修改",
+    "create_action": "确认提交",
+    "update_action": "确认更新"
   },
   "create": {
-    "date": "日报日期",
+    "date": "日期",
     "expand_daily": "放大新增日报",
     "expand_edit_daily": "放大编辑日报",
     "next_week_placeholder": "填写下周计划推进的事项",
@@ -28,8 +37,26 @@
     "title": "新增日报",
     "today_placeholder": "填写今天的工作目标",
     "tomorrow_placeholder": "填写明天计划推进的事项",
-    "week": "周报周期",
+    "week": "日期",
     "weekly_title": "新增周报"
+  },
+  "guidance": {
+    "label": "日期提醒",
+    "referenced_goal": "{{goal}}〔引用 {{date}}〕",
+    "selected_rest": "当前选择的是{{selected}}，属于非工作日。",
+    "selected_calendar_unavailable": "当前选择的是{{selected}}。工作日历暂缺，日期提醒未完成判断。",
+    "calendar_unavailable": "今天是{{today}}。工作日历暂缺，日期提醒未完成判断，请核对报告归属日期。",
+    "daily_rest": "今天是{{today}}，属于非工作日。",
+    "daily_missing": "今天是{{today}}，上一工作日（{{previous}}）的日报尚未填写。",
+    "daily_rest_missing": "今天是{{today}}，属于非工作日。上一工作日（{{previous}}）的日报尚未填写。",
+    "weekly_missing": "今天是{{today}}。上周〔{{start}}至{{end}}〕周报尚未填写。",
+    "weekly_rest_missing": "今天是{{today}}，本周无工作日。上周〔{{start}}至{{end}}〕周报尚未填写。"
+  },
+  "calendar": {
+    "daily_submitted": "{{date}}日报已提交",
+    "daily_missing": "{{date}}日报尚未提交",
+    "weekly_submitted": "{{date}}周报已提交",
+    "weekly_missing": "{{date}}周报尚未提交"
   },
   "empty": "暂无数据",
   "follow_ups": "跟进内容",

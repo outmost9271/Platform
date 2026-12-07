@@ -18,6 +18,7 @@ export interface DailyReportEntry {
   todayGoal: string
   tomorrowGoal: string
   author: ReportAuthor
+  sourceDate?: string | null
 }
 
 export interface WeeklyReportEntry {
@@ -26,6 +27,7 @@ export interface WeeklyReportEntry {
   thisWeekGoal: string
   nextWeekGoal: string
   author: ReportAuthor
+  sourceDate?: string | null
 }
 
 export interface ReportEntry extends ReportGoals {
@@ -33,6 +35,7 @@ export interface ReportEntry extends ReportGoals {
   date: string
   endDate: string
   author: ReportAuthor
+  sourceDate?: string | null
 }
 
 export interface ReportsWorkspaceData {
@@ -51,21 +54,30 @@ type ReportsResponse = Omit<ReportsWorkspaceData, 'reports'> & {
 export const reportsUrl = '/api/reports'
 export const maxGoalLength = 4000
 
-const fromDaily = ({ date, todayGoal, tomorrowGoal, author }: DailyReportEntry): ReportEntry => ({
+const fromDaily = ({ date, todayGoal, tomorrowGoal, author, sourceDate }: DailyReportEntry): ReportEntry => ({
   mode: 'daily',
   date,
   endDate: date,
   currentGoal: todayGoal,
   nextGoal: tomorrowGoal,
   author,
+  sourceDate,
 })
-const fromWeekly = ({ weekStart, weekEnd, thisWeekGoal, nextWeekGoal, author }: WeeklyReportEntry): ReportEntry => ({
+const fromWeekly = ({
+  weekStart,
+  weekEnd,
+  thisWeekGoal,
+  nextWeekGoal,
+  author,
+  sourceDate,
+}: WeeklyReportEntry): ReportEntry => ({
   mode: 'weekly',
   date: weekStart,
   endDate: weekEnd,
   currentGoal: thisWeekGoal,
   nextGoal: nextWeekGoal,
   author,
+  sourceDate,
 })
 
 export const compareReports = (a: ReportEntry, b: ReportEntry) =>
@@ -84,17 +96,27 @@ const reportUrl = (report: ReportEntry) => `${reportsUrl}/${report.mode}/${repor
 const dailyGoals = ({ currentGoal, nextGoal }: ReportGoals) => ({ todayGoal: currentGoal, tomorrowGoal: nextGoal })
 const weeklyGoals = ({ currentGoal, nextGoal }: ReportGoals) => ({ thisWeekGoal: currentGoal, nextWeekGoal: nextGoal })
 
-export async function submitReport(mode: ReportMode, date: string, goals: ReportGoals, requestToken: string) {
+export async function submitReport(
+  mode: ReportMode,
+  date: string,
+  goals: ReportGoals,
+  requestToken: string,
+  sourceDate?: string
+) {
   const options = mutationOptions(requestToken)
   if (mode === 'weekly') {
     const response = await axios.post<WeeklyReportEntry>(
       `${reportsUrl}/weekly`,
-      { weekStart: date, ...weeklyGoals(goals) },
+      { weekStart: date, ...weeklyGoals(goals), ...(sourceDate ? { sourceDate } : {}) },
       options
     )
     return fromWeekly(response.data)
   }
-  const response = await axios.post<DailyReportEntry>(`${reportsUrl}/daily`, { date, ...dailyGoals(goals) }, options)
+  const response = await axios.post<DailyReportEntry>(
+    `${reportsUrl}/daily`,
+    { date, ...dailyGoals(goals), ...(sourceDate ? { sourceDate } : {}) },
+    options
+  )
   return fromDaily(response.data)
 }
 

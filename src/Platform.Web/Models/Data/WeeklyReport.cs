@@ -8,6 +8,7 @@ public sealed class WeeklyReport
     public Guid UserId { get; set; }
     public UserInfo Author { get; set; } = null!;
     public DateOnly WeekStart { get; set; }
+    public DateOnly? SourceDate { get; set; }
     public string ThisWeekGoal { get; set; } = string.Empty;
     public string NextWeekGoal { get; set; } = string.Empty;
 }

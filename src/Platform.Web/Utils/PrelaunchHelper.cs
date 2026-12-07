@@ -53,6 +53,17 @@ public static class PrelaunchHelper
                     CONSTRAINT "CK_WeeklyReports_Monday" CHECK (EXTRACT(ISODOW FROM "WeekStart") = 1)
                 );
                 CREATE INDEX IF NOT EXISTS "IX_WeeklyReports_WeekStart" ON "WeeklyReports" ("WeekStart");
+                ALTER TABLE "DailyReports" ADD COLUMN IF NOT EXISTS "SourceDate" date NULL;
+                ALTER TABLE "WeeklyReports" ADD COLUMN IF NOT EXISTS "SourceDate" date NULL;
+                DO $$ BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'CK_DailyReports_Source') THEN
+                        ALTER TABLE "DailyReports" ADD CONSTRAINT "CK_DailyReports_Source" CHECK ("SourceDate" IS NULL OR "SourceDate" < "Date");
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'CK_WeeklyReports_Source') THEN
+                        ALTER TABLE "WeeklyReports" ADD CONSTRAINT "CK_WeeklyReports_Source" CHECK ("SourceDate" IS NULL OR ("SourceDate" < "WeekStart" AND EXTRACT(ISODOW FROM "SourceDate") = 1));
+                    END IF;
+                END $$;
+                DELETE FROM "Configs" WHERE "ConfigKey" = 'Reports:TrackingStart';
                 """);
             await EnsureRoleGroupsAsync(context);
             await EnsureHeadquartersAsync(context);

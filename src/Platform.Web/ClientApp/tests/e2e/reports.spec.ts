@@ -1,11 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
 import { getReportWeek } from '../../src/components/reports/reportDates'
+import { shiftDate } from '../../src/components/reports/reportGuidance'
 import type { DailyReportEntry, WeeklyReportEntry } from '../../src/components/reports/reportsApi'
 
 const author = { id: '1', name: '测试人员', position: '', avatarUrl: null }
 const today = '2026-12-03'
 const followUp = '跟进内容将在相关业务模块接入后自动引用。'
 const requestToken = 'test-request-token'
+
+async function confirmSave(page: Page) {
+  await page
+    .getByRole('dialog', { name: /^确认(提交|更新)(日报|周报)？$/ })
+    .getByRole('button', { name: /^确认(提交|更新)$/ })
+    .click()
+}
 
 async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = false } = {}) {
   const reports: DailyReportEntry[] = []
@@ -17,6 +25,21 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
 
   await page.route('**/api/account/profile', (route) =>
     anonymous ? route.fulfill({ status: 401, json: {} }) : route.fulfill({ json: { userId: author.id } })
+  )
+  await page.route('**/api/reports/calendar**', (route) =>
+    route.fulfill({
+      json: {
+        serverTime: Date.parse(`${today}T15:00:00+08:00`),
+        trackingStart: today,
+        workdays: Object.fromEntries(
+          Array.from({ length: 50 }, (_, index) => {
+            const date = shiftDate('2026-11-01', index)
+            const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
+            return [date, weekday !== 0 && weekday !== 6]
+          })
+        ),
+      },
+    })
   )
   await page.route('**/api/reports', (route) =>
     route.fulfill({
@@ -146,17 +169,20 @@ test('新增日报提交失败时保留输入，成功后加入列表并禁止�
   const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
   const goal = composer.getByLabel('今日目标')
   const tomorrow = composer.getByLabel('明日目标')
-  const submit = composer.locator('header').getByRole('button', { name: '提交' })
-  await expect(composer.getByLabel('日报日期')).toHaveText('2026年12月03日')
+  const submit = composer.locator('header button[type="submit"]')
+  await expect(submit).toHaveText('提交')
+  await expect(composer.locator('[data-dates-input]')).toHaveText('2026年12月03日')
   await expect(submit).toBeDisabled()
   await goal.fill('核对进度')
   await tomorrow.fill('回访客户')
   await submit.click()
+  await confirmSave(page)
   await expect(composer.getByRole('alert')).toHaveText('日报提交失败，输入已保留，请重试。')
   await expect(goal).toHaveValue('核对进度')
   await expect(tomorrow).toHaveValue('回访客户')
   await expect(page.getByRole('article')).toHaveCount(0)
   await submit.click()
+  await confirmSave(page)
   const article = page.getByRole('article')
   await expect(article.getByText('核对进度')).toBeVisible()
   await expect(article.getByText('回访客户')).toBeVisible()
@@ -164,6 +190,7 @@ test('新增日报提交失败时保留输入，成功后加入列表并禁止�
   await expect(composer.getByRole('heading', { name: '编辑日报' })).toBeVisible()
   await expect(article.getByRole('button', { name: '编辑日报' })).toBeDisabled()
   await expect(composer.getByRole('status')).toHaveCount(0)
+  await expect(submit).toHaveText('更新')
   await expect(submit).toBeDisabled()
   expect(submissions).toEqual(Array(2).fill({ date: today, todayGoal: '核对进度', tomorrowGoal: '回访客户' }))
   await page.reload()
@@ -171,27 +198,31 @@ test('新增日报提交失败时保留输入，成功后加入列表并禁止�
   await expect(goal).toHaveValue('核对进度')
 })
 
-test('放大新增日报后共享输入，关闭保留草稿，提交成功后关闭弹窗', async ({ page }) => {
+test('放大新增日报共享输入，关闭前确认放弃，提交成功后关闭弹窗', async ({ page }) => {
   const { submissions } = await mockWorkspace(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
   const expand = composer.getByRole('button', { name: '放大新增日报' })
   const inlineGoal = composer.getByLabel('今日目标', { exact: true })
   const dialog = page.getByRole('dialog', { name: '新增日报' })
-  await expect(composer.getByLabel('日报日期')).toHaveText('2026年12月03日')
+  await expect(composer.locator('[data-dates-input]')).toHaveText('2026年12月03日')
   await inlineGoal.fill('内嵌编辑区的目标')
   await expand.click()
-  await expect(dialog.getByLabel('日报日期')).toHaveText('2026年12月03日')
+  await expect(dialog.locator('[data-dates-input]')).toHaveText('2026年12月03日')
   const expandedGoal = dialog.getByLabel('今日目标', { exact: true })
   await expect(expandedGoal).toHaveValue('内嵌编辑区的目标')
   await expandedGoal.fill('弹窗中的新目标')
   await dialog.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('dialog', { name: '放弃未提交的修改？' }).getByRole('button', { name: '放弃修改' }).click()
   await expect(dialog).toBeHidden()
-  await expect(inlineGoal).toHaveValue('弹窗中的新目标')
+  await expect(inlineGoal).toBeEmpty()
   expect(submissions).toHaveLength(0)
 
   await expand.click()
+  await expandedGoal.fill('弹窗中的新目标')
+  await dialog.getByLabel('明日目标').fill('明日计划')
   await dialog.getByRole('button', { name: '提交' }).click()
+  await confirmSave(page)
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('article').getByText('弹窗中的新目标')).toBeVisible()
   expect(submissions).toHaveLength(1)
@@ -244,7 +275,7 @@ test('放大窗口根据日期切换新增和编辑，手动换日期前确认�
   const edit = page.getByRole('dialog', { name: '编辑日报' })
   const confirm = page.getByRole('dialog', { name: '放弃未提交的修改？' })
   await composer.getByRole('button', { name: '放大新增日报' }).click()
-  await create.getByLabel('日报日期').click()
+  await create.locator('[data-dates-input]').click()
   await create.getByRole('button', { name: '2026年12月02日', exact: true }).click()
   const goal = edit.getByLabel('今日目标')
   await expect(goal).toHaveValue('已保存的日报')
@@ -253,7 +284,7 @@ test('放大窗口根据日期切换新增和编辑，手动换日期前确认�
   await goal.fill('未提交的修改')
 
   const chooseToday = async () => {
-    await edit.getByLabel('日报日期').click()
+    await edit.locator('[data-dates-input]').click()
     await edit.getByRole('button', { name: '2026年12月03日', exact: true }).click()
   }
   await chooseToday()
@@ -262,11 +293,11 @@ test('放大窗口根据日期切换新增和编辑，手动换日期前确认�
   await expect(backgroundEditor.locator('textarea').first()).toHaveValue('未提交的修改')
   await expect(confirm.getByRole('button', { name: '继续编辑' })).toBeFocused()
   await confirm.getByRole('button', { name: '继续编辑' }).click()
-  await expect(edit.getByLabel('日报日期')).toHaveText('2026年12月02日')
+  await expect(edit.locator('[data-dates-input]')).toHaveText('2026年12月02日')
   await expect(goal).toHaveValue('未提交的修改')
   await chooseToday()
   await confirm.getByRole('button', { name: '放弃修改' }).click()
-  await expect(create.getByLabel('日报日期')).toHaveText('2026年12月03日')
+  await expect(create.locator('[data-dates-input]')).toHaveText('2026年12月03日')
   await expect(create.getByLabel('今日目标')).toBeEmpty()
   expect(submissions).toHaveLength(0)
 })
@@ -284,10 +315,11 @@ test('选择已提交的日期后在编辑区编辑，只有实际改动才可�
 
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
-  const date = composer.getByLabel('日报日期')
+  const date = composer.locator('[data-dates-input]')
   const tomorrow = composer.getByLabel('明日目标', { exact: true })
   const edit = composer.getByRole('button', { name: '编辑', exact: true })
-  const submit = composer.getByRole('button', { name: '提交' })
+  const submit = composer.locator('button[type="submit"]')
+  await expect(submit).toHaveText('提交')
   await expect(date).toHaveText('2026年12月03日')
   await expect(edit).toHaveCount(0)
   await date.click()
@@ -296,6 +328,7 @@ test('选择已提交的日期后在编辑区编辑，只有实际改动才可�
   await expect(edit).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(composer.getByRole('heading', { name: '编辑日报' })).toBeVisible()
+  await expect(submit).toHaveText('更新')
   await expect(tomorrow).toBeEditable()
   await expect(submit).toBeDisabled()
   const selectedEdit = page
@@ -356,7 +389,8 @@ test('选择已提交的日期后在编辑区编辑，只有实际改动才可�
   await expect(tomorrow).toHaveValue('原计划')
   await composer.getByRole('button', { name: '放大编辑日报' }).click()
   await expandedTomorrow.fill('新计划')
-  await expanded.getByRole('button', { name: '提交' }).click()
+  await expanded.getByRole('button', { name: '更新' }).click()
+  await confirmSave(page)
   await expect(expanded).toBeHidden()
   await expect(page.getByRole('article').getByText('新计划')).toBeVisible()
   await expect(composer.getByRole('heading', { name: '编辑日报' })).toBeVisible()
@@ -378,7 +412,7 @@ test('只有作者看到编辑和删除按钮，删除需要确认', async ({ pa
     expect(request.headers()['x-csrf-token']).toBe(requestToken)
     if (request.method() === 'PUT') {
       editAttempts++
-      expect(request.postDataJSON()).toEqual({ todayGoal: '修改后的目标', tomorrowGoal: '' })
+      expect(request.postDataJSON()).toEqual({ todayGoal: '修改后的目标', tomorrowGoal: '明日计划' })
       if (editAttempts === 1) return route.fulfill({ status: 500, json: {} })
       reports[0] = { ...reports[0], ...request.postDataJSON() }
       return route.fulfill({ json: reports[0] })
@@ -400,16 +434,19 @@ test('只有作者看到编辑和删除按钮，删除需要确认', async ({ pa
   const edit = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
   await expect(edit.getByRole('heading', { name: '编辑日报' })).toBeVisible()
   const goal = edit.getByLabel('今日目标', { exact: true })
-  const save = edit.getByRole('button', { name: '提交' })
+  const save = edit.getByRole('button', { name: '更新' })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(goal).toHaveValue('我的目标')
   await expect(goal).toBeEditable()
   await expect(save).toBeDisabled()
   await goal.fill('修改后的目标')
+  await edit.getByLabel('明日目标').fill('明日计划')
   await save.click()
+  await confirmSave(page)
   await expect(edit.getByRole('alert')).toContainText('输入已保留')
   await expect(goal).toHaveValue('修改后的目标')
   await save.click()
+  await confirmSave(page)
   await expect(mine.getByText('修改后的目标')).toBeVisible()
   await expect(save).toBeDisabled()
 
@@ -439,7 +476,7 @@ test('未登录时可以看到固定跟进内容，但发布按钮停用', async
 test('周报日历整周选择，今天沿用日报选中色，禁用日期悬停仍有底色', async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
-  await page.getByLabel('日报日期').click()
+  await page.locator('[data-dates-input]').click()
   const dailySelected = page
     .locator('[data-dates-dropdown]')
     .getByRole('button', { name: '2026年12月03日', exact: true })
@@ -448,7 +485,7 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
 
   await page.goto('/reports?compose=weekly')
   const composer = page.getByRole('region', { name: '新增周报' })
-  const input = composer.getByLabel('周报周期')
+  const input = composer.locator('[data-dates-input]')
   await expect(input).toHaveText('2026年11月30日 – 12月06日')
   await input.click()
   const calendar = page.locator('[data-dates-dropdown]')
@@ -461,7 +498,7 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
   await expect(currentRow.locator('button[data-selected]')).toHaveCount(7)
   const currentDay = currentRow.getByRole('button', { name: '2026年12月03日', exact: true })
   await expect(currentDay).toHaveAttribute('aria-current', 'date')
-  const todayFill = currentDay.locator('span')
+  const todayFill = currentDay.locator('[data-calendar-number]')
   await expect(todayFill).toHaveCSS('background-color', selectedColor)
   expect((await todayFill.boundingBox())!.width).toBeLessThan((await currentDay.boundingBox())!.width)
   await expect(currentRow.locator('[aria-current="date"]')).toHaveCount(1)
@@ -488,7 +525,7 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
   await expect(input).toHaveText('2026年11月23日 – 11月29日')
   await expect(calendar).toBeHidden()
   await composer.getByRole('button', { name: '放大新增周报' }).click()
-  const dialogInput = page.getByRole('dialog', { name: '新增周报' }).getByLabel('周报周期')
+  const dialogInput = page.getByRole('dialog', { name: '新增周报' }).locator('[data-dates-input]')
   await expect(dialogInput).toHaveText('2026年11月23日 – 11月29日')
   await dialogInput.click()
   await expect(calendar.getByRole('columnheader')).toHaveCount(7)
@@ -522,14 +559,17 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
   const daily = page.getByRole('region', { name: '新增日报' })
   await daily.getByLabel('今日目标').fill('尚未提交的日报')
   await daily.getByRole('button', { name: '切换到新增周报' }).click()
+  await page.getByRole('dialog', { name: '放弃未提交的修改？' }).getByRole('button', { name: '放弃修改' }).click()
   const createWeekly = page.getByRole('region', { name: '新增周报' })
-  await expect(createWeekly.getByLabel('周报周期')).toHaveText('2026年11月30日 – 12月06日')
+  await expect(createWeekly.locator('[data-dates-input]')).toHaveText('2026年11月30日 – 12月06日')
   await expect(createWeekly.getByText(followUp)).toBeVisible()
   await createWeekly.getByRole('button', { name: '放大新增周报' }).click()
   const newDialog = page.getByRole('dialog', { name: '新增周报' })
-  await expect(newDialog.getByLabel('本周目标')).toHaveValue('旧版周报草稿')
+  await expect(newDialog.getByLabel('本周目标')).toBeEmpty()
+  await newDialog.getByLabel('本周目标').fill('新周报目标')
   await newDialog.getByLabel('下周目标').fill('下周工作')
   await newDialog.getByRole('button', { name: '提交' }).click()
+  await confirmSave(page)
   await expect(newDialog).toBeHidden()
   await expect(page.getByRole('article')).toHaveCount(1)
   await expect(page.getByRole('article').first()).toContainText('同日的日报')
@@ -537,12 +577,12 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
   await page.getByRole('button', { name: '切换到周报', exact: true }).click()
   const weeklyArticle = page.getByRole('article').filter({ hasText: '下周工作' })
   await expect(weeklyArticle.locator('time')).toHaveText('2026年11月30日 – 12月06日')
-  await expect(weeklyArticle.getByText('旧版周报草稿')).toBeVisible()
+  await expect(weeklyArticle.getByText('新周报目标')).toBeVisible()
   const weeklyEdit = weeklyArticle.getByRole('button', { name: '编辑周报' })
   await expect(weeklyEdit).toBeDisabled()
   const editWeekly = page.getByRole('region', { name: '编辑周报' })
   await editWeekly.getByRole('button', { name: '切换到新增日报' }).click()
-  await expect(daily.getByLabel('今日目标')).toHaveValue('尚未提交的日报')
+  await expect(daily.getByLabel('今日目标')).toBeEmpty()
   await weeklyEdit.click()
   await expect(weeklyEdit).toBeDisabled()
   await editWeekly.getByRole('button', { name: '放大编辑周报' }).click()
@@ -550,7 +590,8 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
   await editDialog.getByLabel('本周目标').fill('已调整的本周目标')
   await editDialog.getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByRole('dialog', { name: '放弃未提交的修改？' }).getByRole('button', { name: '继续编辑' }).click()
-  await editDialog.getByRole('button', { name: '提交' }).click()
+  await editDialog.getByRole('button', { name: '更新' }).click()
+  await confirmSave(page)
   await expect(weeklyArticle.getByText('已调整的本周目标')).toBeVisible()
   await expect(editDialog).toBeHidden()
 
@@ -561,29 +602,32 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
   await page.getByRole('dialog', { name: '删除周报' }).getByRole('button', { name: '删除周报' }).click()
   await expect(page.getByRole('article')).toHaveCount(1)
   await expect(page.getByRole('article').first()).toContainText('同日的日报')
-  expect(weeklySubmissions).toEqual([{ weekStart, thisWeekGoal: '旧版周报草稿', nextWeekGoal: '下周工作' }])
+  expect(weeklySubmissions).toEqual([{ weekStart, thisWeekGoal: '新周报目标', nextWeekGoal: '下周工作' }])
   expect(submissions).toHaveLength(0)
   expect(weeklyDeletes).toBe(1)
 })
 
-test('日报禁止选择未来日期，历史日期和今天的表单互不覆盖', async ({ page }) => {
+test('日报禁止选择未来日期，切换前确认放弃，返回不恢复旧输入', async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: '新增日报' })
-  const date = composer.getByLabel('日报日期')
+  const date = composer.locator('[data-dates-input]')
   const goal = composer.getByLabel('今日目标')
   await expect(date).toHaveText('2026年12月03日')
   await goal.fill('今天的目标')
   await date.click()
   await expect(page.getByRole('button', { name: '2026年12月04日', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '2026年12月02日', exact: true }).click()
+  await page.getByRole('dialog', { name: '放弃未提交的修改？' }).getByRole('button', { name: '放弃修改' }).click()
   await expect(goal).toBeEmpty()
   await goal.fill('昨天的目标')
+  await composer.getByLabel('明日目标').fill('明日计划')
   await composer.getByRole('button', { name: '提交' }).click()
+  await confirmSave(page)
   await expect(page.getByRole('article').getByText('昨天的目标')).toBeVisible()
   await date.click()
   await page.getByRole('button', { name: '2026年12月03日', exact: true }).click()
-  await expect(goal).toHaveValue('今天的目标')
+  await expect(goal).toHaveValue('明日计划')
 })
 
 test('桌面右侧编辑区内容较少时仍填满视口剩余高度，并随窗口缩放', async ({ page }) => {

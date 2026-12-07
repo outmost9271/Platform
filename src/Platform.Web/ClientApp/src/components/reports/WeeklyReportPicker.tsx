@@ -1,10 +1,13 @@
 import { DatePickerInput } from '@mantine/dates'
 import { mdiCalendarWeekOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import classes from '@Styles/DailyReports.module.css'
 import { formatReportDate, formatReportRange, getReportWeek } from './reportDates'
+import type { ReportCalendar } from './reportGuidance'
+import type { ReportEntry } from './reportsApi'
+import { useReportCalendarDays } from './useReportCalendarDays'
 
 export function WeeklyReportPicker({
   date,
@@ -12,7 +15,17 @@ export function WeeklyReportPicker({
   disabled,
   inDialog,
   onChange,
+  label,
+  calendar,
+  reports = [],
+  onCalendarYearChange,
+  hour = 0,
 }: {
+  hour?: number
+  calendar?: ReportCalendar
+  reports?: readonly ReportEntry[]
+  onCalendarYearChange?: (year: number) => void
+  label?: ReactNode
   date?: string
   today?: string
   disabled: boolean
@@ -21,6 +34,7 @@ export function WeeklyReportPicker({
 }) {
   const { t } = useTranslation()
   const [calendarDate, setCalendarDate] = useState<string>()
+  const { renderDay, getStatusProps } = useReportCalendarDays('weekly', today, calendar, reports, hour)
   const selectedWeek = date && getReportWeek(date)
   const currentWeek = today && getReportWeek(today)
   // When this week spans two months, open on today's month rather than Monday's month.
@@ -28,7 +42,7 @@ export function WeeklyReportPicker({
 
   return (
     <DatePickerInput
-      label={t('reports.create.week')}
+      label={label ?? t('reports.create.week')}
       firstDayOfWeek={1}
       weekendDays={[]}
       hideOutsideDates={false}
@@ -37,7 +51,10 @@ export function WeeklyReportPicker({
       disabled={disabled || !currentWeek}
       date={calendarDate ?? anchor}
       onClick={() => setCalendarDate(anchor)}
-      onDateChange={setCalendarDate}
+      onDateChange={(value) => {
+        setCalendarDate(value)
+        onCalendarYearChange?.(Number(value.slice(0, 4)))
+      }}
       onChange={(start) => {
         if (currentWeek && start) {
           const weekStart = getReportWeek(start).start
@@ -47,11 +64,9 @@ export function WeeklyReportPicker({
       maxDate={currentWeek ? currentWeek.end : undefined}
       valueFormatter={() => (selectedWeek ? formatReportRange(selectedWeek.start, selectedWeek.end) : '')}
       getDayAriaLabel={formatReportDate}
-      renderDay={(day) => {
-        const dayNumber = Number(day.slice(-2))
-        return day === today ? <span className={classes.weekPickerToday}>{dayNumber}</span> : dayNumber
-      }}
+      renderDay={renderDay}
       getDayProps={(day) => ({
+        ...getStatusProps(day),
         'aria-current': day === today ? 'date' : undefined,
         selected: Boolean(selectedWeek && getReportWeek(day).start === selectedWeek.start),
         disabled: !currentWeek || getReportWeek(day).start > currentWeek.start,
@@ -61,7 +76,7 @@ export function WeeklyReportPicker({
         input: inDialog ? undefined : classes.composerInput,
         month: classes.weekPickerMonth,
         monthRow: classes.weekPickerRow,
-        day: classes.weekPickerDay,
+        day: `${classes.calendarDateCell} ${classes.weekPickerDay}`,
       }}
       popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
       leftSection={<Icon path={mdiCalendarWeekOutline} size={0.72} aria-hidden="true" />}

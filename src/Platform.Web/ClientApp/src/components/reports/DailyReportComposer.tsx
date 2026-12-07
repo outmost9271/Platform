@@ -1,18 +1,39 @@
-import { ActionIcon, Button, getDefaultZIndex, Group, Input, Stack, Text, Textarea, Tooltip } from '@mantine/core'
+import {
+  ActionIcon,
+  Alert,
+  Button,
+  getDefaultZIndex,
+  Group,
+  Input,
+  Stack,
+  Text,
+  Textarea,
+  Tooltip,
+} from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { showNotification } from '@mantine/notifications'
-import { mdiArrowExpand, mdiCalendarBlankOutline, mdiChevronDown } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowExpand, mdiCalendarBlankOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
-import { type FormEvent, type Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import classes from '@Styles/DailyReports.module.css'
+import { ReportDateLabel } from './ReportDateLabel'
 import { ReportFollowUps } from './ReportFollowUps'
 import { ReportModeSwitch } from './ReportModeSwitch'
 import { WeeklyReportPicker } from './WeeklyReportPicker'
-import { formatReportDate, reportDateFormat, reportPeriodStart } from './reportDates'
+import { formatReportDate, formatReportRange, getReportWeek, reportDateFormat, reportPeriodStart } from './reportDates'
+import { clearLegacyReportDrafts } from './reportDrafts'
+import {
+  previousReport,
+  reportReferenceDate,
+  reportReferenceSource,
+  reportReminders,
+  type ReportCalendar,
+} from './reportGuidance'
 import { nextReportMode, type ReportMode } from './reportModes'
+import { captureReportSave, type ReportSaveConfirmation } from './reportSaveConfirmation'
 import {
   editReport,
   maxGoalLength,
@@ -22,41 +43,20 @@ import {
   type ReportsWorkspaceData,
 } from './reportsApi'
 import { useComposerScrollEnd } from './useComposerScrollEnd'
+import { useReportCalendarDays } from './useReportCalendarDays'
+import { useReportLeaveGuard } from './useReportLeaveGuard'
 
-interface DraftState {
-  pending?: ReportGoals
-  error?: 'submit_failed' | 'edit_failed' | 'not_found'
+interface EditorSession {
+  key: string
+  goals: ReportGoals
+  initial: ReportGoals
+  sourceDate?: string
 }
 
 type ComposerTransition =
   { type: 'date'; mode: ReportMode; date: string; focusEditor?: boolean } | { type: 'mode' } | { type: 'close' }
 
 const emptyDraft: ReportGoals = { currentGoal: '', nextGoal: '' }
-
-function readLegacyWeeklyDraft(key: string): ReportGoals {
-  try {
-    const saved: { todayGoal?: unknown; tomorrowGoal?: unknown } | null = JSON.parse(
-      sessionStorage.getItem(key) ?? 'null'
-    )
-    if (saved) {
-      return {
-        currentGoal: typeof saved.todayGoal === 'string' ? saved.todayGoal : '',
-        nextGoal: typeof saved.tomorrowGoal === 'string' ? saved.tomorrowGoal : '',
-      }
-    }
-  } catch {
-    // A blocked or unreadable draft does not prevent editing.
-  }
-  return emptyDraft
-}
-
-function clearLegacyWeeklyDraft(key: string) {
-  try {
-    sessionStorage.removeItem(key)
-  } catch {
-    // Publishing does not depend on local storage.
-  }
-}
 
 function useComposerViewport() {
   const ref = useRef<HTMLElement>(null)
@@ -102,6 +102,8 @@ export interface DailyReportComposerHandle {
 export function DailyReportComposer({
   ref,
   workspace,
+  calendar,
+  clock,
   mode,
   ownReports,
   selectedDate: date,
@@ -109,9 +111,13 @@ export function DailyReportComposer({
   onSelectMode,
   onSubmitted,
   onRefresh,
+  onCalendarYearChange,
 }: {
+  onCalendarYearChange: (year: number) => void
   ref?: Ref<DailyReportComposerHandle>
   workspace?: ReportsWorkspaceData
+  calendar?: ReportCalendar
+  clock?: { today: string; hour: number }
   mode: ReportMode
   ownReports: readonly ReportEntry[]
   selectedDate?: string
@@ -120,58 +126,110 @@ export function DailyReportComposer({
   onSubmitted: (report: ReportEntry) => Promise<unknown>
   onRefresh: () => Promise<unknown>
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { today, requestToken, userId, followUp } = workspace ?? {}
   const panelRef = useComposerViewport()
   const { bodyRef, listRef } = useComposerScrollEnd()
-  const [draftStates, setDraftStates] = useState<Record<string, DraftState>>({})
+  const [session, setSession] = useState<EditorSession>()
+  const [errorState, setErrorState] = useState<{
+    key: string
+    message: 'submit_failed' | 'edit_failed' | 'not_found'
+  }>()
   const submittingRef = useRef(false)
   const [submitting, setSubmitting] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [pendingTransition, setPendingTransition] = useState<ComposerTransition>()
+  const [saveConfirmation, setSaveConfirmation] = useState<ReportSaveConfirmation>()
   const focusInlineAfterSwitch = useRef(false)
   const inlineGoalRef = useRef<HTMLTextAreaElement>(null)
   const expandedGoalRef = useRef<HTMLTextAreaElement>(null)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
   const weekly = mode === 'weekly'
   const period = date && reportPeriodStart(mode, date)
-  const storageKey = `yiixcrm:${mode}-report-draft:${period}:${userId ?? 'preview'}`
+  const editorKey = `${mode}:${period}:${userId ?? 'preview'}`
+  const pendingSave = saveConfirmation?.key === editorKey ? saveConfirmation : undefined
+  if (saveConfirmation && !pendingSave) setSaveConfirmation(undefined)
   const existing = ownReports.find((report) => report.mode === mode && report.date === period)
   const editing = Boolean(existing)
-  const legacyDraft = useMemo(
-    () => (weekly && period && !editing ? readLegacyWeeklyDraft(storageKey) : emptyDraft),
-    [weekly, period, editing, storageKey]
+  const previous = period && previousReport(ownReports, mode, period)
+  const inherited = previous ? { currentGoal: previous.nextGoal, nextGoal: '' } : emptyDraft
+  const activeSession = session?.key === editorKey ? session : undefined
+  if (session && !activeSession) setSession(undefined)
+  const initial = existing ?? inherited
+  const draft = activeSession?.goals ?? initial
+  const candidateSource = activeSession
+    ? activeSession.sourceDate
+    : existing
+      ? existing.sourceDate
+      : previous
+        ? previous.date
+        : undefined
+  const sourceDate = period ? reportReferenceSource(ownReports, mode, period, candidateSource) : undefined
+  const state = errorState?.key === editorKey ? { error: errorState.message } : undefined
+  const dirty = Boolean(
+    activeSession &&
+    (draft.currentGoal !== activeSession.initial.currentGoal || draft.nextGoal !== activeSession.initial.nextGoal)
   )
-  const draftKey = editing ? `edit:${storageKey}` : storageKey
-  const state = draftStates[draftKey]
-  const draft = state?.pending ?? existing ?? legacyDraft
+  const { blocker, bypass } = useReportLeaveGuard(dirty, submitting)
+  const dailyDays = useReportCalendarDays('daily', today, calendar, ownReports, clock?.hour ?? 0)
+  useEffect(() => {
+    if (userId) clearLegacyReportDrafts(userId)
+  }, [userId])
+  const goalLabel = t(weekly ? 'reports.this_week_goal' : 'reports.today_goal')
+  const currentGoalLabel =
+    !editing && sourceDate
+      ? t('reports.guidance.referenced_goal', { goal: goalLabel, date: reportReferenceDate(sourceDate, i18n.language) })
+      : goalLabel
+  const reminders =
+    period && today && requestToken
+      ? reportReminders({
+          mode,
+          period,
+          editing,
+          today,
+          hour: clock?.hour ?? 0,
+          calendar,
+          reports: ownReports,
+          locale: i18n.language,
+        })
+      : []
   const hasContent = Boolean(draft.currentGoal.trim() || draft.nextGoal.trim())
   const editChanged =
     existing && (draft.currentGoal.trim() !== existing.currentGoal || draft.nextGoal.trim() !== existing.nextGoal)
-  const canSave = Boolean(period && requestToken && hasContent && !submitting && (!editing || editChanged))
+  const canSave = Boolean(
+    period &&
+    requestToken &&
+    hasContent &&
+    (weekly || draft.nextGoal.trim()) &&
+    !submitting &&
+    (!editing || editChanged)
+  )
 
   const applyTransition = (transition: ComposerTransition) => {
+    setSaveConfirmation(undefined)
+    setSession(undefined)
+    setErrorState(undefined)
     if (transition.type === 'close') {
       setExpanded(false)
       return
     }
     if (transition.type === 'mode') {
       setExpanded(false)
-      onSelectMode(nextReportMode[mode])
+      bypass(() => onSelectMode(nextReportMode[mode]))
       return
     }
     if (transition.focusEditor) focusInlineAfterSwitch.current = true
     onSelectDate(transition.mode, transition.date)
-    if (transition.mode !== mode) onSelectMode(transition.mode)
+    if (transition.mode !== mode) bypass(() => onSelectMode(transition.mode))
   }
 
   const requestTransition = (transition: ComposerTransition) => {
-    if (submittingRef.current || pendingTransition) return
+    if (submittingRef.current || pendingTransition || pendingSave) return
     if (transition.type === 'date' && transition.mode === mode && reportPeriodStart(mode, transition.date) === period) {
-      if (transition.date !== date) applyTransition(transition)
+      if (transition.date !== date) onSelectDate(transition.mode, transition.date)
       return
     }
-    if (editChanged) setPendingTransition(transition)
+    if (dirty) setPendingTransition(transition)
     else applyTransition(transition)
   }
 
@@ -182,67 +240,93 @@ export function DailyReportComposer({
     },
   }))
   useLayoutEffect(() => {
-    if (pendingTransition) keepEditingRef.current?.focus()
+    if (pendingTransition || blocker.state === 'blocked') keepEditingRef.current?.focus()
     else if (expanded) expandedGoalRef.current?.focus()
     else if (focusInlineAfterSwitch.current) {
       focusInlineAfterSwitch.current = false
       inlineGoalRef.current?.focus()
     }
-  }, [pendingTransition, expanded, date, weekly])
-
-  const updateDraftState = (patch: DraftState) => {
-    setDraftStates((current) => ({ ...current, [draftKey]: { ...current[draftKey], ...patch } }))
-  }
+  }, [pendingTransition, blocker.state, expanded, date, weekly])
 
   const confirmDiscard = () => {
+    if (submittingRef.current) return
+    setSaveConfirmation(undefined)
+    setSession(undefined)
+    setErrorState(undefined)
+    if (blocker.state === 'blocked') {
+      blocker.proceed()
+      return
+    }
     if (!pendingTransition) return
-    updateDraftState({ pending: undefined, error: undefined })
     if (!expanded) focusInlineAfterSwitch.current = true
     applyTransition(pendingTransition)
     setPendingTransition(undefined)
   }
 
-  const onGoalChange = (goal: keyof ReportGoals, value: string) =>
-    updateDraftState({
-      pending: { currentGoal: draft.currentGoal, nextGoal: draft.nextGoal, [goal]: value },
-      error: undefined,
+  const onGoalChange = (goal: keyof ReportGoals, value: string) => {
+    setSession({
+      key: editorKey,
+      initial: activeSession?.initial ?? { currentGoal: initial.currentGoal, nextGoal: initial.nextGoal },
+      goals: { currentGoal: draft.currentGoal, nextGoal: draft.nextGoal, [goal]: value },
+      sourceDate,
     })
+    setErrorState(undefined)
+  }
 
-  const save = async (event: FormEvent<HTMLFormElement>) => {
+  const requestSave = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!canSave || !period || !requestToken || submittingRef.current) return
+    if (
+      !canSave ||
+      !period ||
+      !requestToken ||
+      submittingRef.current ||
+      pendingSave ||
+      pendingTransition ||
+      blocker.state === 'blocked'
+    )
+      return
+    setSaveConfirmation(captureReportSave({ key: editorKey, mode, period, goals: draft, report: existing, sourceDate }))
+  }
 
+  const save = async () => {
+    const operation = pendingSave
+    if (!operation || !requestToken || submittingRef.current || blocker.state === 'blocked' || pendingTransition) return
+    const updating = Boolean(operation.report)
+    const isWeekly = operation.mode === 'weekly'
     submittingRef.current = true
     setSubmitting(true)
-    updateDraftState({ error: undefined })
+    setErrorState(undefined)
     try {
-      const report = existing
-        ? await editReport(existing, draft, requestToken)
-        : await submitReport(mode, period, draft, requestToken)
-      if (weekly) clearLegacyWeeklyDraft(storageKey)
+      const report = operation.report
+        ? await editReport(operation.report, operation.goals, requestToken)
+        : await submitReport(operation.mode, operation.period, operation.goals, requestToken, operation.sourceDate)
       await onSubmitted(report)
-      setDraftStates((current) => ({ ...current, [storageKey]: {}, [`edit:${storageKey}`]: {} }))
+      setSession(undefined)
       setExpanded(false)
       showNotification({
         color: 'teal',
         message: t(
-          weekly
-            ? `reports.weekly.${existing ? 'saved' : 'submitted'}`
-            : existing
+          isWeekly
+            ? `reports.weekly.${updating ? 'saved' : 'submitted'}`
+            : updating
               ? 'reports.actions.saved'
               : 'reports.create.submitted'
         ),
       })
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined
-      if (!existing && status === 409) {
+      if (!updating && status === 409) {
         await onRefresh().catch(() => undefined)
       } else {
-        updateDraftState({ error: existing ? (status === 404 ? 'not_found' : 'edit_failed') : 'submit_failed' })
+        setErrorState({
+          key: operation.key,
+          message: updating ? (status === 404 ? 'not_found' : 'edit_failed') : 'submit_failed',
+        })
       }
     } finally {
       submittingRef.current = false
       setSubmitting(false)
+      setSaveConfirmation(undefined)
     }
   }
 
@@ -255,14 +339,19 @@ export function DailyReportComposer({
         {weekly ? (
           <WeeklyReportPicker
             date={date}
+            label={<ReportDateLabel label={t('reports.create.week')} reminders={reminders} />}
             today={today}
+            calendar={calendar}
+            hour={clock?.hour ?? 0}
+            reports={ownReports}
+            onCalendarYearChange={onCalendarYearChange}
             disabled={submitting}
             inDialog={inDialog}
             onChange={(start) => requestTransition({ type: 'date', mode, date: start })}
           />
         ) : (
           <DatePickerInput
-            label={t('reports.create.date')}
+            label={<ReportDateLabel label={t('reports.create.date')} reminders={reminders} />}
             weekendDays={[]}
             value={date ?? null}
             disabled={!today || submitting}
@@ -273,7 +362,11 @@ export function DailyReportComposer({
             valueFormat={reportDateFormat}
             maxDate={today}
             getDayAriaLabel={formatReportDate}
+            renderDay={dailyDays.renderDay}
+            getDayProps={dailyDays.getStatusProps}
+            onDateChange={(value) => onCalendarYearChange(Number(value.slice(0, 4)))}
             {...inlineInput}
+            classNames={{ input: inDialog ? undefined : classes.composerInput, day: classes.calendarDateCell }}
             popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
             leftSection={<Icon path={mdiCalendarBlankOutline} size={0.72} aria-hidden="true" />}
             rightSection={<Icon path={mdiChevronDown} size={0.72} aria-hidden="true" />}
@@ -282,7 +375,7 @@ export function DailyReportComposer({
         )}
         <Textarea
           ref={inDialog ? expandedGoalRef : inlineGoalRef}
-          label={t(weekly ? 'reports.this_week_goal' : 'reports.today_goal')}
+          label={currentGoalLabel}
           placeholder={t(weekly ? 'reports.create.this_week_placeholder' : 'reports.create.today_placeholder')}
           value={draft.currentGoal}
           readOnly={!date || submitting}
@@ -294,6 +387,8 @@ export function DailyReportComposer({
         />
         <Textarea
           label={t(weekly ? 'reports.next_week_goal' : 'reports.tomorrow_goal')}
+          required={!weekly}
+          withAsterisk={false}
           placeholder={t(weekly ? 'reports.create.next_week_placeholder' : 'reports.create.tomorrow_placeholder')}
           value={draft.nextGoal}
           readOnly={!date || submitting}
@@ -324,11 +419,43 @@ export function DailyReportComposer({
   }
 
   const keepEditing = () => {
+    setSaveConfirmation(undefined)
     if (!expanded) focusInlineAfterSwitch.current = true
     setPendingTransition(undefined)
+    if (blocker.state === 'blocked') blocker.reset()
   }
   const closeEditor = () => requestTransition({ type: 'close' })
-  const confirming = Boolean(pendingTransition)
+  const confirming = Boolean(pendingTransition) || blocker.state === 'blocked'
+  const overlayConfirming = confirming || Boolean(pendingSave)
+  const confirmationType = t(pendingSave?.mode === 'weekly' ? 'common.tab.weekly_report' : 'common.tab.daily_report')
+  const confirmationTitle = t(
+    pendingSave?.report ? 'reports.save_confirmation.update_title' : 'reports.save_confirmation.create_title',
+    { type: confirmationType }
+  )
+  const confirmationDate = pendingSave
+    ? pendingSave.mode === 'weekly'
+      ? formatReportRange(pendingSave.period, getReportWeek(pendingSave.period).end)
+      : formatReportDate(pendingSave.period)
+    : ''
+  const confirmationReminders =
+    pendingSave && today
+      ? reportReminders({
+          mode: pendingSave.mode,
+          period: pendingSave.period,
+          editing: Boolean(pendingSave.report),
+          today,
+          hour: clock?.hour ?? 0,
+          calendar,
+          reports: ownReports,
+          locale: i18n.language,
+        })
+      : []
+  const confirmationWarning = confirmationReminders
+    .map((item) => t(`reports.guidance.${item.key}`, item.values ?? {}))
+    .join(' ')
+  const cancelSave = () => {
+    if (!submittingRef.current) setSaveConfirmation(undefined)
+  }
   const expandLabel = t(
     weekly
       ? `reports.weekly.${editing ? 'expand_edit' : 'expand_create'}`
@@ -345,11 +472,12 @@ export function DailyReportComposer({
         ? 'reports.actions.edit'
         : 'reports.create.title'
   )
+  const saveLabel = t(editing ? 'reports.actions.update' : 'reports.create.submit')
 
   return (
     <>
       <section ref={panelRef} className={classes.composer} aria-labelledby="daily-report-composer-title">
-        <form onSubmit={save} aria-busy={submitting}>
+        <form onSubmit={requestSave} aria-busy={submitting} inert={overlayConfirming || undefined}>
           <header className={classes.composerHeader}>
             <div className={classes.composerHeading}>
               <Tooltip label={expandLabel} events={{ hover: true, focus: true, touch: false }}>
@@ -367,7 +495,11 @@ export function DailyReportComposer({
                   <Icon path={mdiArrowExpand} size={0.9} aria-hidden="true" />
                 </ActionIcon>
               </Tooltip>
-              <h2 id="daily-report-composer-title" className={classes.composerTitle}>
+              <h2
+                id="daily-report-composer-title"
+                className={classes.composerTitle}
+                data-editing={editing || undefined}
+              >
                 {title}
               </h2>
               <ReportModeSwitch
@@ -384,7 +516,7 @@ export function DailyReportComposer({
               disabled={!canSave}
               loading={submitting}
             >
-              {t('reports.create.submit')}
+              {saveLabel}
             </Button>
           </header>
           {renderFields(false)}
@@ -393,17 +525,21 @@ export function DailyReportComposer({
       <DraggableModal
         centered
         size="lg"
-        title={title}
+        title={
+          <span className={classes.composerTitle} data-editing={editing || undefined}>
+            {title}
+          </span>
+        }
         opened={expanded}
         onClose={closeEditor}
-        trapFocus={!confirming}
-        closeOnEscape={!confirming}
-        closeOnClickOutside={!confirming}
-        attributes={{ content: { inert: confirming || undefined } }}
+        trapFocus={!overlayConfirming}
+        closeOnEscape={!overlayConfirming}
+        closeOnClickOutside={!overlayConfirming}
+        attributes={{ content: { inert: overlayConfirming || undefined } }}
         busy={submitting}
         withCloseButton={!submitting}
       >
-        <form onSubmit={save}>
+        <form onSubmit={requestSave}>
           <Stack gap="md">
             {renderFields(true)}
             <Group justify="flex-end">
@@ -411,11 +547,55 @@ export function DailyReportComposer({
                 {t(editing ? 'reports.actions.close_editor' : 'common.modal.cancel')}
               </Button>
               <Button type="submit" disabled={!canSave} loading={submitting}>
-                {t('reports.create.submit')}
+                {saveLabel}
               </Button>
             </Group>
           </Stack>
         </form>
+      </DraggableModal>
+      <DraggableModal
+        centered
+        size="sm"
+        zIndex={getDefaultZIndex('modal') + 1}
+        title={confirmationTitle}
+        opened={Boolean(pendingSave) && !confirming}
+        onClose={cancelSave}
+        busy={submitting}
+        withCloseButton={!submitting}
+        closeOnEscape={!submitting}
+        closeOnClickOutside={!submitting}
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            {t('reports.save_confirmation.message', { type: confirmationType, date: confirmationDate })}
+          </Text>
+          {confirmationWarning && (
+            <Alert
+              color="red"
+              title={t('reports.guidance.label')}
+              icon={<Icon path={mdiAlertCircleOutline} size={0.9} />}
+            >
+              {confirmationWarning}
+            </Alert>
+          )}
+          <Group justify="flex-end">
+            <Button type="button" variant="default" onClick={cancelSave} disabled={submitting} data-autofocus>
+              {t('reports.save_confirmation.back')}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void save()}
+              loading={submitting}
+              disabled={submitting || !pendingSave}
+            >
+              {t(
+                pendingSave?.report
+                  ? 'reports.save_confirmation.update_action'
+                  : 'reports.save_confirmation.create_action'
+              )}
+            </Button>
+          </Group>
+        </Stack>
       </DraggableModal>
       <DraggableModal
         centered
@@ -432,7 +612,7 @@ export function DailyReportComposer({
             <Button ref={keepEditingRef} type="button" variant="default" data-autofocus onClick={keepEditing}>
               {t('reports.actions.keep_editing')}
             </Button>
-            <Button type="button" color="red" onClick={confirmDiscard}>
+            <Button type="button" color="red" onClick={confirmDiscard} disabled={submitting}>
               {t('reports.actions.discard')}
             </Button>
           </Group>
