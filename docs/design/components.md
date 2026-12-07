@@ -1,0 +1,76 @@
+# 组件索引与交互契约
+
+[返回设计入口](../../frontend-design-style.md) · [页面模式](patterns.md) · [验收](verification.md)
+
+本索引记录当前实现和复用边界，不表示已建立独立组件库。先查看链接中的属性和真实用例，不复制出一份相近实现。普通 Mantine 基础控件直接沿用主题即可，无需全部包装。
+
+## 按用途选型
+
+| 用途 | 当前入口 | 复用边界与示例 |
+| --- | --- | --- |
+| 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavbar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
+| 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台宽屏和角色边界，不直接套给普通业务页 |
+| 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Customers](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx) |
+| 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [CreateTicketModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/CreateTicketModal.tsx)；共享拖动及叠层行为 |
+| 行级确认 | [ActionIconWithConfirm](../../src/Platform.Web/ClientApp/src/components/ActionIconWithConfirm.tsx) | 轻量编辑/删除等确认，危险动作使用语义色 |
+| 平级下拉 | [OrganizationSelect](../../src/Platform.Web/ClientApp/src/components/admin/OrganizationSelect.tsx) | 当前仍在 `admin/`；`formField` 区分表单与工具栏；不等于树形选择 |
+| 树形选择 | [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) | 组织层级专用，含暂选、确认和路径，不当作通用远程下拉 |
+| 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/components/serviceTickets/RemoteChoiceSelect.tsx) | 当前绑定工单文案、联系人展示及请求逻辑，不是纯通用控件 |
+| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 工单与跟进用例；当前反向依赖日报日历单元格及样式，尚未抽离 |
+| 日报/周报日历 | [ReportCalendarDay](../../src/Platform.Web/ClientApp/src/components/reports/ReportCalendarDay.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 含报告状态或整周选择；不能将业务规则带入所有日期输入 |
+| 空结果 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx) | 先确认是否适合所在页面模式；加载、错误、未登录不是空结果 |
+| 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
+| 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
+| 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
+
+后续抽离应遵循“业务组合共享层，共享层不导入业务模块”。本轮只标明问题，不移动文件、不修改组件属性或行为。
+
+## 基础控件
+
+- 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。提交状态防止重复请求。
+- `ActionIcon` 全局默认透明；独立上下文动作可浅底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
+- 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
+- `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
+- `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
+- `Pagination` 用于页码，`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换，不混用。
+- 全局 Loader 为条形。页面切换和后台刷新不遮住导航及标题；有数据时保留内容，首载在受影响区域占位。旧页面可能仍使用遮罩；本条是维护约定，不表示全部统一。既有遮罩默认值不作为推荐新方案。
+- 通知提供短结果反馈，成功常用青绿勾选、失败红色叉号；持续问题用区域 `Alert` 或字段错误。既有通知层级 `5000`。
+
+## 平级下拉与组织工具栏
+
+`OrganizationSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。
+
+[OrganizationControls.module.css](../../src/Platform.Web/ClientApp/src/styles/components/OrganizationControls.module.css) 是工具栏及选项面板局部样式，不是全站表单色板。工具栏高 `40px`、圆角 `8px`、静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。表单使用 `formField`，不把工具栏底色移入弹窗。
+
+| 局部用途 | 日间 | 夜间 |
+| --- | --- | --- |
+| 输入底色 | `#F8FAFA` | `#373A3A` |
+| 下拉面板 | `#FFFFFF` | `#323636` |
+| 文字/图标 | `#212529 / #495057` | `#E9ECEE / #C5CBCE` |
+| 弱化文字 | `#687078` | `#A9B1B5` |
+| 焦点/对勾 | `#008A77` | `#59CBB7` |
+| 悬停/键盘定位 | `#E4EAEC` | `#414747` |
+| 选中底色 | `#E0F7F2` | `#16453E` |
+| 阴影 | `0 4px 16px #203B4424` | `0 4px 16px #0006` |
+
+## 树形选择交互
+
+- 浮层与字段等宽：搜索、可滚动树、可选空项、右对齐取消/确认。先取消后确认，确认主按钮。
+- 首次点击暂选；再次点击已暂选且有下级的节点才展开/收起；再次点击叶子不清空。只有确认应用值；取消、Escape 和外部点击舍弃暂选。是否允许空项、选择自身或下级由业务决定。
+- 打开时回显已确认路径，展开选中分支；搜索保留匹配项的上级路径。行缩进 `14px`、至少高 `32px`，行间 `4px`，选中另有右侧对勾。
+- 浮层不推动外层弹窗；搜索和按钮固定，树区上限 `250px`，矮屏缩短。滚动条预留 `8px`、内容侧留白 `14px`。既有默认日间测量：绿色行到滑块约 `15.6px`，对勾距行右边 `10px`；这不是所有缩放下的固定测量承诺。有无滚动条均不横移。
+
+## 弹窗与提交状态
+
+- 直接渲染复用 `DraggableModal`；由 `ModalsProvider` 创建的确认框沿用现有拖动策略。菜单、Tooltip、下拉不是可拖动窗口。
+- 默认居中，标题上方、正文表单表面、底部动作右对齐。复用尺寸档位；用户表单既有 `xl`，用户组 `lg`，不按每次字段数任意计算宽度。
+- 拖动区覆盖顶部至标题栏底边，关闭按钮和其他交互控件不参与；正文输入不受影响。关闭再开复位；桌面以侧栏右侧工作区为边界，可部分拖出，但保留至少约 `72×28px` 的可拖回标题区域。
+- 拖动既有基线：窗口透明度 `0.64`，约 `78%` 描边色，弱化阴影；遮罩 `rgba(0,0,0,0.10)`、背景模糊 `2px`，侧栏侧柔和渐入。
+- 根元素 `scrollbar-gutter: stable` 负责槽位，锁滚动时不重复补宽；不支持时保留原补偿。打开、叠加、逐层关闭均不改变背景内容横坐标和宽度，最后一层关闭恢复背景滚动。
+- 提交时临时锁定主体，使用 `inert/aria-busy` 等已有策略，不让整个表单因临时 `disabled` 闪灰。真正的权限限制仍禁用。失败保留输入并解锁，成功行为由业务定义。叠层只允许最上层交互，不争抢焦点。
+
+## 日历外观
+
+日报与周报既有日历基线：`40px` 日期格、`16px` 成套圆圈轮廓状态图标，距上/右各 `2px`；图标无填充底，数字稍向左下。已提交绿色、待提交蓝色，日间8阶、夜间4阶。跨月仅淡化未选数字，不淡化状态图标；选中和今天高亮时细轮廓增强图标对比。
+
+日期风险图标为标题旁红色圆圈感叹号，支持悬停、聚焦、触屏；日间红8、夜间红4。编辑标题用主题色8/4阶。何时展示及日期限制见[日报业务](../business/reports.md)，不能照搬到工单日期。

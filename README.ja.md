@@ -1,59 +1,29 @@
 # YIIXCRM
 
-YIIXCRM は、社内顧客管理システムの基盤です。現在のコードは、アカウント、投稿、ユーザー管理、ログ、ファイル保存、システム設定、API トークンなどの共通機能を提供します。
+YIIXCRM は社内向け顧客管理システムです。顧客、連絡先、独立した製品ライン、サービスチケットと対応記録、日報・週報に加え、アカウント、組織、ロール、投稿、ログ、ファイル、設定、API トークンを提供します。
+
+[中文说明](README.zh.md) · [English](README.md)
 
 ## 技術スタック
 
 - .NET 11、ASP.NET Core、EF Core、PostgreSQL
 - React、TypeScript、Vite、Mantine
-- Redis、SignalR
-- ローカルディスク、S3、RustFS
-- xUnit、Testcontainers、Playwright
+- Redis、SignalR、ローカルディスク・S3・RustFS
+- xUnit、Testcontainers、Vitest、Playwright
 
-## プロジェクト構成
+## 開発と保守
 
-```text
-src/
-├── Platform.Web/              # 主アプリケーションと React フロントエンド
-├── Platform.AppHost/          # Aspire 開発環境
-├── Platform.UnitTests/        # 単体テスト
-└── Platform.IntegrationTests/ # 統合テスト
-```
+以下のバージョン管理された文書を正本とします（現在は中国語）。環境、コマンド、業務ルールを各言語の入口に重複して記載しません。
 
-## 開発環境
+- [開発エージェント向け規約](AGENTS.md)
+- [構成とモジュール](docs/architecture.md)
+- [開発・検証・API 生成](docs/development.md)
+- [フロントエンド設計とコンポーネント再利用](frontend-design-style.md)
+- [デプロイとデータ保持](docs/deployment.md)
+- [文書の管理方法](docs/documentation.md)
 
-.NET SDK 11、Node.js 24 以降、pnpm、PostgreSQL が必要です。
+Release ビルドには ImageSharp ライセンスが必要です。独立したローカルテスト環境では現在 Debug ビルドを Production 環境で実行します。詳細は上記ガイドを参照してください。
 
-```bash
-export YIIXCRM_ConnectionStrings__Database='Host=localhost;Database=yiixcrm;Username=postgres;Password=postgres'
-dotnet run --project src/Platform.Web/Platform.Web.csproj
-```
+## ライセンス
 
-バックエンドは `8080`、Vite 開発サーバーは `63000`、ヘルスチェックとメトリクスは `3000` を使用します。
-
-開発環境の管理者は `xiaoshae`、初期パスワードは `Admin@2022` です。本番環境では `YIIXCRM_ADMIN_PASSWORD` を設定します。表示名は接尾辞のない `YIIXCRM` です。
-
-## フロントエンド
-
-```bash
-cd src/Platform.Web/ClientApp
-pnpm install
-pnpm dev
-```
-
-開発用バックエンドの起動後、`pnpm genapi` で API クライアントを再生成できます。
-
-## 検証
-
-```bash
-dotnet build src/Platform.slnx -c Release -m:1
-dotnet test src/Platform.UnitTests/Platform.UnitTests.csproj -c Release -m:1
-dotnet test src/Platform.IntegrationTests/Platform.IntegrationTests.csproj -c Release -m:1
-
-cd src/Platform.Web/ClientApp
-pnpm check
-pnpm exec oxlint
-pnpm exec vite build
-```
-
-ライセンスと原本の attribution については、`LICENSE.txt`、`NOTICE`、`LICENSE_ADDENDUM.txt` などを参照してください。
+[LICENSE.txt](LICENSE.txt)、[NOTICE](NOTICE)、[LICENSE_ADDENDUM.txt](LICENSE_ADDENDUM.txt)、[PROPRIETARY_COMPONENTS.md](PROPRIETARY_COMPONENTS.md) を参照してください。

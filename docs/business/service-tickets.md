@@ -1,0 +1,34 @@
+# 服务工单与产品线业务
+
+[模块地图](../architecture.md) · [部署与数据边界](../deployment.md)
+
+## 产品线
+
+- 产品线独立维护名称和描述，入口 `/product-lines`，不是某个客户的子表。
+- 名称必填，去首尾空格后数据库唯一；描述可空，保存为空字符串。长度以请求模型为准。
+- 被故障工单引用的产品线不能直接删除；并发重复返回冲突、记录消失返回未找到。
+
+## 工单与跟进
+
+- 入口 `/reports?section=service-tickets`，与日报周报共享模块导航，但数据独立；报告跟进仍是占位内容，未自动关联工单。
+- 客户、产品线、工单接口当前要求有效登录；写入要求防伪令牌，尚未按业务角色、负责人或记录范围细分权限。
+- 当前仅支持 `fault` 工单，要求已有客户、非默认处理开始日期、故障等级和已有产品线。联系人可不选；选择时必须属于所选客户。
+- 故障等级使用 `FaultHandlingCatalog.Levels` 的9项固定值，不由前端显示文案生成业务值。
+- 客户/联系人/产品线候选默认至多30项；可补取当前已选项以回显，联系人补取仍校验客户归属。保存时后端重新验证，数据库外键处理查询后发生的并发删除。
+- 每个工单每天只允许一条跟进，数据库唯一索引处理并发冲突；不同工单同一天可各有记录。
+- 跟进正文必填、去首尾空格，最长4000字符；日期非默认；时段为 `morning/afternoon/evening` 中1至3个不重复值，保存时按固定顺序排列。
+- `remote` 不填交通工时；`on_site` 必填1至24的整数交通工时。这是跟进属性，不回填到工单主表。
+- 作者编号和显示名由服务端当前用户确定，不接收前端冒充作者。
+- 工单和跟进列表当前每页30条；跟进按业务日期倒序，日历日期接口返回全量已记录日期，不仅是当前分页。
+- 当前工单接口以创建、查询和追加跟进为主；不要把尚未实现的编辑、删除、流转、负责人或状态管理写成已有功能。
+
+## 数据修改
+
+工单结构和逻辑约束变更遵守专项重建规则：仅重建 `ServiceTickets`、`FaultHandlingTickets`、`ServiceTicketFollowUps`；保留客户、联系人、产品线、日报周报等数据。普通界面调整不重建数据。操作方式见[部署指南](../deployment.md)。
+
+## 实现与验证入口
+
+- [ServiceTicketsController](../../src/Platform.Web/Controllers/ServiceTicketsController.cs)、[ProductLinesController](../../src/Platform.Web/Controllers/ProductLinesController.cs)。
+- [请求与响应模型及等级目录](../../src/Platform.Web/Models/Request/ServiceTickets/TicketModels.cs)、[实体](../../src/Platform.Web/Models/Data/ServiceTickets.cs)、[约束](../../src/Platform.Web/Models/AppDbContext.cs)、[工单建表逻辑](../../src/Platform.Web/Utils/ServiceTicketSchema.cs)。
+- [工单前端](../../src/Platform.Web/ClientApp/src/components/serviceTickets)、[产品线前端](../../src/Platform.Web/ClientApp/src/components/productLines)。
+- [ServiceTicketsTests](../../src/Platform.IntegrationTests/Tests/Api/ServiceTicketsTests.cs)、[工单浏览器测试](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts)、[产品线浏览器测试](../../src/Platform.Web/ClientApp/tests/e2e/product-lines.spec.ts)。

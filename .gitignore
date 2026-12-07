@@ -236,8 +236,9 @@ _Pvt_Extensions
 # FAKE - F# Make
 .fake/
 
-# Docs
+# Ignore nested generated docs, but version the repository's maintenance guides.
 docs
+!/docs/
 
 **/appsettings.json
 **/appsettings.*.json

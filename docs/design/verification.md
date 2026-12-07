@@ -1,0 +1,32 @@
+# 设计验收
+
+[返回设计入口](../../frontend-design-style.md) · [开发检查命令](../development.md)
+
+## 每次界面修改
+
+1. **复用**：说明采用的页面模式、共享组件和新增变体理由；不因业务不同复制相同视觉。
+2. **主题**：日间、夜间、至少一个非绿色自定义主题；检查默认/悬停/选中/焦点/禁用/提交状态，包含浮层和弱化文字。
+3. **状态**：首载、保留数据的刷新、空结果、错误、未登录；慢请求与失败保留输入，提交不重复，不用全屏遮罩阻塞导航。
+4. **键盘**：Tab、可见焦点、Enter、Escape；图标按钮有名称，下拉可键盘选择。暂选/取消/确认行为按组件契约执行。
+5. **布局**：长文本、分页、滚动条出现与消失；后台1080px和1200px附近、常用桌面、公共业务窄屏及48em切换；双栏另测75em及低于44rem的矮屏。
+6. **浮层**：打开、叠加、关闭均不推动页面；背景正确锁滚动，只有顶层交互。拖动不覆盖侧栏，矮屏、窄屏和视口缩放后仍可操作。
+7. **边界**：空选填、清空、非法输入、选中后重开、搜索无结果。业务允许值按对应业务文档，不写入全站视觉规则。
+
+## 已有自动化入口
+
+相对路径均在 [浏览器测试目录](../../src/Platform.Web/ClientApp/tests/e2e)。以下描述现有覆盖目的，不代替实际运行结果。
+
+| 场景 | 用例 |
+| --- | --- |
+| 导航与布局稳定 | [navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
+| 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts) |
+| 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
+| 产品线与工单 | [product-lines.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/product-lines.spec.ts)、[service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
+| 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |
+| 浮层点击、裁切和视口边界 | [ui-popovers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/ui-popovers.spec.ts) |
+
+树选择另测长列表、1440×560px、搜索引起滚动条变化，核对行与对勾不横移。汇报另测列表/编辑独立切换、单层与叠层弹窗前后的横坐标/宽度、滚到底后的最后一行、复制单段及多段。
+
+## 当前限制
+
+Playwright 已配置失败截图与追踪，部分用例另存截图及测量布局；**保存截图不等于截图基线回归**。当前未建立组件展示页和 `toHaveScreenshot` 视觉基线，本轮不宣称已自动保障风格一致。后续先使用真实生产组件建立稳定展示场景，再人工确认日夜基线；不自动接受所有新截图。

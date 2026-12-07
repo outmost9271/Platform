@@ -1,35 +1,5 @@
-# 账号类型与业务权限
+# 账号与权限文档入口
 
-系统账号类型只有 `Admin` 和 `User`。`Admin` 是全局管理员；启用的 `User` 可以使用登录和个人资料等基础功能，业务权限只来自分配给他的角色。停用是独立的账号状态，两类账号停用后都不得通过账号鉴权。
+权威规则已迁至 [docs/business/permissions.md](docs/business/permissions.md)，覆盖账号类型、业务角色、继承授权和管理接口。
 
-- `PermissionCatalog` 由代码声明权限码。新增或调整权限点需要发布代码，管理接口只读目录，角色只能引用目录中的值。
-- 业务角色、角色权限、用户角色关系分别使用 `AspNetRoles`、`AspNetRoleClaims` 和 `AspNetUserRoles`。总部和各用户组可通过 `DepartmentRoleGrants` 分配业务角色。普通用户的生效角色为个人直接分配、主属用户组及其各级上级用户组分配的角色并集；未分配用户组的用户只获得直接分配的角色。调岗、组织架构调整和授权撤销均在下一次服务端鉴权时生效。
-- 角色架构有一个固定顶层和多级角色组；角色可属于一个组，也可为「未分配」；已有角色保留原归属。普通用户可直接关联多个角色组，取得每个组及其所有下级组中的角色，不反向取得上级组的角色。角色组授权与个人角色、用户组授权取并集；移动角色或角色组后，下一次服务端鉴权按新架构计算。顶层授权覆盖所有已分组角色，不包含未分配角色，也不会使用户成为 `Admin`。未分配角色仍可直接授予用户或用户组。
-- 业务入口使用 `RequirePermission`，每次请求依据当前数据库授权判定。无授权默认不允许；撤销角色分配不需要用户重新登录。系统管理接口继续使用 `RequireAdmin`。
-- 首批权限点为 `posts.create`、`posts.update`、`posts.delete`；现阶段按操作授权，不包含记录范围或字段权限。新增可委派的模块时，需要明确为对应业务操作接入权限检查。
-
-## 管理接口
-
-只有 `Admin` 可调用以下接口：
-
-| 方法 | 路径 | 用途 |
-| --- | --- | --- |
-| `GET` | `/api/admin/roles/permissions` | 查看内置权限目录 |
-| `GET` | `/api/admin/roles` | 查看已有业务角色 |
-| `POST` | `/api/admin/roles` | 创建角色，提交 `name`、`permissions` |
-| `PUT` | `/api/admin/roles/{roleId}` | 修改角色名称和权限集合 |
-| `DELETE` | `/api/admin/roles/{roleId}` | 删除角色及其分配 |
-| `GET` | `/api/admin/roles/users/{userId}` | 查看用户分配的角色编号 |
-| `PUT` | `/api/admin/roles/users/{userId}/{roleId}` | 给普通账号分配角色 |
-| `DELETE` | `/api/admin/roles/users/{userId}/{roleId}` | 撤销直接分配 |
-| `GET` | `/api/admin/roles/users/{userId}/assignment` | 查看用户的直接及继承角色 |
-| `GET` | `/api/admin/roles/departments/{departmentId}/assignment` | 查看用户组的直接及继承角色 |
-| `PUT` | `/api/admin/roles/departments/{departmentId}/{roleId}` | 给总部或用户组直接分配角色 |
-| `DELETE` | `/api/admin/roles/departments/{departmentId}/{roleId}` | 撤销用户组的直接分配 |
-| `GET / POST` | `/api/admin/role-groups` | 查看角色组树或新建角色组 |
-| `PUT / DELETE` | `/api/admin/role-groups/{groupId}` | 编辑、移动或删除角色组 |
-| `PUT / DELETE` | `/api/admin/role-groups/users/{userId}/{groupId}` | 为用户分配或撤销角色组 |
-
-管理员可以在「管理 → 权限目录」（`/admin/permissions`）查看全部内置权限，按名称、权限码或模块搜索。该页面仅供查看。在「管理 → 角色管理」（`/admin/roles`）可以创建、编辑和删除业务角色，并从内置目录选择权限。「全部角色」与「未分配」是列表筛选，不是角色组；新建、编辑角色时可用「未分配」清空所属组。在「用户管理」中打开普通用户、总部或用户组的编辑对话框，即可在「业务角色」区分配或撤销多个角色。界面标注继承角色，开关只控制直接分配并独立保存，不受同一表单的保存或取消影响；同一角色仍有其他来源时，撤销某一处不会移除其生效权限。
-
-`GET /api/Account/Profile` 会返回当前普通账号已生效的权限，用于决定界面显示哪些操作。前端的显示状态不取代服务端鉴权。现有数据库会在启动时补齐角色组结构，保留角色与授权；新数据库由现有初始化流程建立。
+组织工作台布局见[页面模式](docs/design/patterns.md)，下拉和树形选择交互见[组件契约](docs/design/components.md)。本文件仅保留旧入口，不重复维护正文。
