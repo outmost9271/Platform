@@ -368,7 +368,10 @@ export function DailyReportComposer({
             getDayProps={dailyDays.getStatusProps}
             onDateChange={(value) => onCalendarYearChange(Number(value.slice(0, 4)))}
             {...inlineInput}
-            classNames={{ input: inDialog ? undefined : inputClasses.inline, day: calendarClasses.cell }}
+            classNames={{
+              input: inDialog ? undefined : inputClasses.inline,
+              day: `${calendarClasses.cell} ${calendarClasses.singleCell}`,
+            }}
             popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
             leftSection={<Icon path={mdiCalendarBlankOutline} size={0.72} aria-hidden="true" />}
             rightSection={<Icon path={mdiChevronDown} size={0.72} aria-hidden="true" />}

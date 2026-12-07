@@ -8,6 +8,7 @@ import useSWR from 'swr'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
+import { getTicketToday } from './ticketDates'
 
 interface FollowUpValues {
   content: string
@@ -31,15 +32,14 @@ export function TicketFollowUpForm({
   const [saveError, setSaveError] = useState('')
   const { data: submittedDates, error: datesError, mutate: refreshDates } = useSWR(`${url}/dates`, loadModule<string[]>)
   const form = useForm<FollowUpValues>({
-    initialValues: { content: '', followUpDate: null, timeSlots: [], handlingMethod: '', travelHours: 2 },
+    initialValues: { content: '', followUpDate: getTicketToday(), timeSlots: [], handlingMethod: '', travelHours: 2 },
     validate: {
       content: (value) => (value.trim() ? null : t('serviceTickets.follow_up_required')),
-      followUpDate: (value) =>
-        !value
-          ? t('serviceTickets.required')
-          : submittedDates?.includes(value)
-            ? t('serviceTickets.duplicate_date')
-            : null,
+      followUpDate: (value) => {
+        if (!value) return t('serviceTickets.required')
+        if (value > getTicketToday()) return t('serviceTickets.future_date')
+        return submittedDates?.includes(value) ? t('serviceTickets.duplicate_date') : null
+      },
       timeSlots: (value) =>
         value.length > 0 && value.every((slot) => ['morning', 'afternoon', 'evening'].includes(slot))
           ? null
@@ -66,6 +66,7 @@ export function TicketFollowUpForm({
         },
         moduleMutationOptions(requestToken)
       )
+      form.setInitialValues({ ...form.getInitialValues(), followUpDate: getTicketToday() })
       form.reset()
       notifications.show({ message: t('serviceTickets.follow_up_saved'), color: 'teal' })
       void refreshDates().catch(() => {})
@@ -103,6 +104,7 @@ export function TicketFollowUpForm({
           label={t('serviceTickets.follow_up_date')}
           aria-label={t('serviceTickets.follow_up_date')}
           required
+          maxDate={getTicketToday()}
           {...form.getInputProps('followUpDate')}
           error={
             form.errors.followUpDate ||

@@ -21,6 +21,40 @@
   }
 }
 
+.cell.singleCell {
+  position: relative;
+  isolation: isolate;
+
+  &,
+  &:hover,
+  &:active {
+    background-color: transparent;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--day-size) * 0.125);
+    z-index: -1;
+    border-radius: var(--mantine-radius-default);
+    pointer-events: none;
+  }
+
+  &[data-selected]::before {
+    background-color: var(--mantine-primary-color-filled);
+  }
+
+  &:is(:active, :focus-visible):not(:disabled, [data-selected])::before {
+    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled, [data-selected])::before {
+      background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+    }
+  }
+}
+
 .cell[data-selected] .status svg path,
 .cell[aria-current='date'] .status svg path {
   paint-order: stroke fill;

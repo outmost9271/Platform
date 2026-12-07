@@ -42,6 +42,7 @@ public sealed record CreateServiceTicketInput(Guid CustomerId, Guid? ContactId,
         if (ContactId == Guid.Empty) yield return new("Select a valid contact or leave it empty.", [nameof(ContactId)]);
         if (Type != "fault") yield return new("Select a supported ticket type.", [nameof(Type)]);
         if (StartDate == default) yield return new("Select a start date.", [nameof(StartDate)]);
+        else if (StartDate > BusinessDate.Today) yield return new("The start date must not be in the future.", [nameof(StartDate)]);
     }
 }
 public static class FollowUpTimeSlots
@@ -55,6 +56,7 @@ public sealed record CreateFollowUpInput([Required, StringLength(4000)] string C
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (FollowUpDate == default) yield return new("Select a follow-up date.", [nameof(FollowUpDate)]);
+        else if (FollowUpDate > BusinessDate.Today) yield return new("The follow-up date must not be in the future.", [nameof(FollowUpDate)]);
         if (TimeSlots is not null && (TimeSlots.Any(slot => !FollowUpTimeSlots.Values.Contains(slot)) || TimeSlots.Distinct().Count() != TimeSlots.Length))
             yield return new("Select one or more distinct valid time slots.", [nameof(TimeSlots)]);
         if (HandlingMethod is not ("remote" or "on_site")) yield return new("Select a handling method.", [nameof(HandlingMethod)]);

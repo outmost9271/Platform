@@ -12,6 +12,7 @@ import { moduleMutationOptions } from '@Utils/ModuleApi'
 import { FaultHandlingFields } from './FaultHandlingFields'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import { loadProblemLevels, ticketsUrl, type Ticket } from './serviceTicketsApi'
+import { getTicketToday } from './ticketDates'
 
 interface TicketFormValues {
   customerId: string | null
@@ -43,13 +44,13 @@ export function CreateTicketModal({
       customerId: null,
       contactId: null,
       type: '',
-      startDate: null,
+      startDate: getTicketToday(),
       faultHandling: { problemLevel: null, productLineId: null },
     },
     validate: {
       customerId: (value) => (value ? null : required),
       type: (value) => (value === 'fault' ? null : required),
-      startDate: (value) => (value ? null : required),
+      startDate: (value) => (!value ? required : value > getTicketToday() ? t('serviceTickets.future_date') : null),
       faultHandling: {
         problemLevel: (value, values) =>
           values.type !== 'fault' || levels?.some((level) => level.value === value) ? null : required,
@@ -142,6 +143,7 @@ export function CreateTicketModal({
             label={t('serviceTickets.start_date')}
             aria-label={t('serviceTickets.start_date')}
             required
+            maxDate={getTicketToday()}
             {...form.getInputProps('startDate')}
           />
           <FormActions

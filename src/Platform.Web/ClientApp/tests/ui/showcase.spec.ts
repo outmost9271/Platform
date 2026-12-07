@@ -117,6 +117,21 @@ test('跟进日期浮层及禁用语义', async ({ page }, info) => {
   await page.getByLabel('跟进日期', { exact: true }).click()
   await expect(page.getByRole('button', { name: '2026-12-08', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '2026-12-07', exact: true })).toBeEnabled()
+  const selected = page.getByRole('button', { name: '2026-12-09', exact: true })
+  const adjacent = page.getByRole('button', { name: '2026-12-10', exact: true })
+  await selected.click()
+  await page.getByLabel('跟进日期', { exact: true }).click()
+  await adjacent.hover()
+  await expect(selected).toHaveAttribute('data-selected', 'true')
+  for (const day of [selected, adjacent]) {
+    await expect(day).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const { inset, background } = await day.evaluate((node) => {
+      const style = getComputedStyle(node, '::before')
+      return { inset: parseFloat(style.insetInlineStart), background: style.backgroundColor }
+    })
+    expect(inset).toBeGreaterThanOrEqual(4.5)
+    expect(background).not.toBe('rgba(0, 0, 0, 0)')
+  }
   await expect(page).toHaveScreenshot('calendar-open.png')
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dates-dropdown]')).toBeHidden()

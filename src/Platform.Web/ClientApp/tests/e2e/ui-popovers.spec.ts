@@ -8,6 +8,7 @@ const cases = [
 
 for (const { scheme, width, height } of cases) {
   test(`日期浮层实际可点击且无裁切：${scheme}-${width}`, async ({ page }, testInfo) => {
+    await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
     await page.setViewportSize({ width, height })
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await page.route('**/api/service-tickets**', (route) =>
@@ -21,7 +22,7 @@ for (const { scheme, width, height } of cases) {
     await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
     const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
     const date = modal.getByLabel('处理开始时间', { exact: true })
-    await expect(date).toContainText('请选择日期')
+    await expect(date).toHaveText('2026年12月11日')
     await date.click()
     const dropdown = page.locator('.mantine-Popover-dropdown').filter({ visible: true })
     const header = page.locator('.mantine-DatePickerInput-calendarHeaderLevel')
@@ -41,12 +42,8 @@ for (const { scheme, width, height } of cases) {
     await header.click()
     await expect(page.getByRole('button', { name: '12月', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '12月', exact: true }).click()
-    await page
-      .getByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
-      .and(page.locator('button:enabled'))
-      .first()
-      .click()
-    await expect(date).toContainText('年')
+    await page.getByRole('button', { name: '2026-12-10', exact: true }).click()
+    await expect(date).toHaveText('2026年12月10日')
     await expect(modal).toBeVisible()
     await date.click()
     await expect(dropdown).toBeVisible()

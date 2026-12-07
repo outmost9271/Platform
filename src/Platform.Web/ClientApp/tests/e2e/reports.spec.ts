@@ -481,7 +481,7 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
     .locator('[data-dates-dropdown]')
     .getByRole('button', { name: '2026年12月03日', exact: true })
   await expect(dailySelected).toHaveAttribute('data-selected', 'true')
-  const selectedColor = await dailySelected.evaluate((day) => getComputedStyle(day).backgroundColor)
+  const selectedColor = await dailySelected.evaluate((day) => getComputedStyle(day, '::before').backgroundColor)
 
   await page.goto('/reports?compose=weekly')
   const composer = page.getByRole('region', { name: '新增周报' })

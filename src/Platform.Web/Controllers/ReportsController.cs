@@ -19,7 +19,7 @@ public sealed class ReportsController(
     private const string FollowUp = "跟进内容将在相关业务模块接入后自动引用。";
 
     // Reports use the organization's China calendar regardless of server or browser time zone.
-    private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).DateTime);
+    private static DateOnly Today => BusinessDate.Today;
 
     [HttpGet]
     public async Task<ReportsWorkspaceModel> List(CancellationToken token)

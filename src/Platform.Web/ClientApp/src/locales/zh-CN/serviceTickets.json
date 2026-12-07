@@ -10,6 +10,7 @@
   "remote": "远程",
   "on_site": "现场",
   "follow_up_date": "跟进日期",
+  "future_date": "请选择今天或更早的日期。",
   "duplicate_date": "当天已有跟进记录，请选择其他日期。",
   "has_follow_up": "{{date}} 已有跟进记录",
   "dates_error": "跟进日期标记加载失败，请重试。",

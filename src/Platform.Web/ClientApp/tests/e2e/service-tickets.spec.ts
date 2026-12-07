@@ -13,6 +13,12 @@ const levels = [
   ['p4_consultation', 'P4-咨询类问题'],
 ].map(([value, label]) => ({ value, label }))
 
+// Beijing is already on the 11th while UTC is still on the 10th.
+const today = '2026-12-11'
+const yesterday = '2026-12-10'
+const tomorrow = '2026-12-12'
+const dayButton = (page: Page, day: string) => page.getByRole('button', { name: day, exact: true })
+
 async function mockTickets(page: Page) {
   const tickets: Ticket[] = []
   const followUps: FollowUp[] = []
@@ -47,7 +53,7 @@ async function mockTickets(page: Page) {
         return route.fulfill({ json: { items: followUps, total: followUps.length, page: 1 } })
       followUpPosts++
       const input = request.postDataJSON()
-      expect(input.followUpDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(input.followUpDate).toBe(input.handlingMethod === 'on_site' ? today : yesterday)
       if (input.handlingMethod === 'on_site') {
         expect(input.timeSlots).toEqual(['morning', 'evening'])
         expect(input.travelHours).toBe(24)
@@ -77,7 +83,7 @@ async function mockTickets(page: Page) {
       expect(input.contactId).toBeNull()
       expect(input.faultHandling).toEqual({ problemLevel: 'p1_data_loss', productLineId: 'product' })
       expect('handlingMethod' in input).toBe(false)
-      expect(input.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(input.startDate).toBe(yesterday)
       const ticket: Ticket = {
         id: 'ticket',
         ...input,
@@ -96,11 +102,13 @@ async function mockTickets(page: Page) {
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`工单选择关联资料、故障模块和跟进：${scheme}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     const mocked = await mockTickets(page)
     await page.goto('/reports?section=service-tickets')
     await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('处理开始时间', { exact: true })).toHaveText('2026年12月11日')
     await expect(dialog.getByLabel('联系人', { exact: true })).toBeDisabled()
     await expect(dialog.getByLabel('问题等级', { exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('link')).toHaveCount(0)
@@ -127,10 +135,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog.getByText('处理方式', { exact: true })).toHaveCount(0)
     await dialog.getByLabel('处理开始时间', { exact: true }).click()
     await expect(page.locator('[data-status="submitted"], [data-status="missing"]')).toHaveCount(0)
-    const ticketDay = page
-      .getByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
-      .and(page.locator('button:enabled'))
-      .first()
+    await expect(dayButton(page, today)).toHaveAttribute('data-selected', 'true')
+    await expect(dayButton(page, tomorrow)).toBeDisabled()
+    const ticketDay = dayButton(page, yesterday)
     const ticketCell = (await ticketDay.boundingBox())!
     expect(ticketCell.width).toBe(40)
     expect(ticketCell.height).toBe(40)
@@ -144,13 +151,13 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(basic).not.toContainText('登记状态')
     await expect(basic).not.toContainText('处理方式')
     const following = page.getByRole('region', { name: '跟进记录', exact: true })
-    await following.getByLabel('跟进日期', { exact: true }).click()
+    const followUpDate = following.getByLabel('跟进日期', { exact: true })
+    await expect(followUpDate).toHaveText('2026年12月11日')
+    await followUpDate.click()
+    await expect(dayButton(page, today)).toHaveAttribute('data-selected', 'true')
+    await expect(dayButton(page, tomorrow)).toBeDisabled()
     await expect(page.locator('[data-status="missing"]')).toHaveCount(0)
-    await page
-      .getByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
-      .and(page.locator('button:enabled'))
-      .first()
-      .click()
+    await page.keyboard.press('Escape')
     await following.getByRole('radio', { name: '现场', exact: true }).check()
     await expect(following.getByLabel('路程时间（小时）', { exact: true })).toHaveValue('2 小时')
     await following.getByLabel('路程时间（小时）', { exact: true }).click()
@@ -177,7 +184,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(following.getByRole('listitem')).toContainText('上午、晚上')
     await expect(following.getByRole('listitem')).toContainText('现场')
     await expect(following.getByRole('listitem')).toContainText('路程 24 小时')
-    await following.getByLabel('跟进日期', { exact: true }).click()
+    await expect(followUpDate).toHaveText('2026年12月11日')
+    await expect(following.getByText('当天已有跟进记录，请选择其他日期。')).toBeVisible()
+    await followUpDate.click()
     const marked = page
       .getByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
       .filter({ has: page.locator('[data-status="submitted"]') })
@@ -187,11 +196,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const icon = (await marked.locator('svg').boundingBox())!
     expect(icon.width).toBe(16)
     expect(icon.height).toBe(16)
-    await page
-      .getByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
-      .and(page.locator('button:enabled'))
-      .first()
-      .click()
+    await dayButton(page, yesterday).click()
     await following.getByRole('checkbox', { name: '下午', exact: true }).check()
     await following.getByRole('radio', { name: '远程', exact: true }).check()
     await expect(following.getByLabel('路程时间（小时）', { exact: true })).toHaveCount(0)

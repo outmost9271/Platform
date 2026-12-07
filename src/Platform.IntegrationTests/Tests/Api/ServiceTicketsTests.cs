@@ -29,7 +29,8 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         var product = (await productResponse.Content.ReadFromJsonAsync<ProductLineModel>(token))!;
         return new(client, customer, other, contact, product);
     }
-    private static CreateServiceTicketInput Input(Fixture f) => new(f.Customer.Id, f.Contact.Id, "fault", new DateOnly(2026, 12, 7), new("p1_data_loss", f.Product.Id));
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+    private static CreateServiceTicketInput Input(Fixture f) => new(f.Customer.Id, f.Contact.Id, "fault", Today, new("p1_data_loss", f.Product.Id));
 
     [Fact]
     public async Task ExistingCustomerAndContactSelectionsAreScopedAndDoNotExposeExtraCustomerInformation()
@@ -52,32 +53,33 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     {
         var token = TestContext.Current.CancellationToken;
         var f = await Setup(); using var client = f.Client;
-        using var response = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
+        var input = Input(f);
+        using var response = await client.PostAsJsonAsync("/api/service-tickets", input, token);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var ticket = (await response.Content.ReadJsonAsync<ServiceTicketModel>())!;
         Assert.Equal(f.Customer.ShortName, ticket.CustomerName);
         Assert.Equal(f.Contact.Id, ticket.Contact!.Id);
         Assert.Equal("p1_data_loss", ticket.FaultHandling.ProblemLevel);
         Assert.Equal(f.Product.Id, ticket.FaultHandling.ProductLineId);
-        Assert.Equal(new DateOnly(2026, 12, 7), ticket.StartDate);
+        Assert.Equal(input.StartDate, ticket.StartDate);
         var persisted = (await client.GetFromJsonAsync<TicketDetailsModel>($"/api/service-tickets/{ticket.Id}", IntegrationTestClient.JsonOptions, token))!;
         Assert.Equal(f.Product.Name, persisted.Ticket.FaultHandling.ProductLineName);
         using var noContact = await client.PostAsJsonAsync("/api/service-tickets", Input(f) with { ContactId = null }, token);
         Assert.Equal(HttpStatusCode.Created, noContact.StatusCode);
         Assert.Null((await noContact.Content.ReadJsonAsync<ServiceTicketModel>())!.Contact);
-        using var followUp = await client.PostAsJsonAsync($"/api/service-tickets/{ticket.Id}/follow-ups", new CreateFollowUpInput("  已完成远程排查，继续跟进。  ", new DateOnly(2026, 12, 8), ["evening", "morning"], "remote"), token);
+        using var followUp = await client.PostAsJsonAsync($"/api/service-tickets/{ticket.Id}/follow-ups", new CreateFollowUpInput("  已完成远程排查，继续跟进。  ", input.StartDate, ["evening", "morning"], "remote"), token);
         Assert.Equal(HttpStatusCode.Created, followUp.StatusCode);
         var record = (await followUp.Content.ReadJsonAsync<FollowUpModel>())!;
         Assert.Equal("已完成远程排查，继续跟进。", record.Content);
         Assert.NotEmpty(record.AuthorName);
-        Assert.Equal(new DateOnly(2026, 12, 8), record.FollowUpDate);
+        Assert.Equal(input.StartDate, record.FollowUpDate);
         Assert.Equal(new[] { "morning", "evening" }, record.TimeSlots);
         Assert.Equal("remote", record.HandlingMethod);
         Assert.Null(record.TravelHours);
         Assert.Null(typeof(ServiceTicketModel).GetProperty("HandlingMethod"));
         var history = (await client.GetFromJsonAsync<FollowUpListModel>($"/api/service-tickets/{ticket.Id}/follow-ups", IntegrationTestClient.JsonOptions, token))!;
         Assert.Equal(record.Id, Assert.Single(history.Items).Id);
-        using var blank = await client.PostAsJsonAsync($"/api/service-tickets/{ticket.Id}/follow-ups", new CreateFollowUpInput("   ", new DateOnly(2026, 12, 8), ["morning"], "remote"), token);
+        using var blank = await client.PostAsJsonAsync($"/api/service-tickets/{ticket.Id}/follow-ups", new CreateFollowUpInput("   ", input.StartDate, ["morning"], "remote"), token);
         Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
     }
 
@@ -89,9 +91,10 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
         var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
         var url = $"/api/service-tickets/{ticket.Id}/follow-ups";
-        var valid = new CreateFollowUpInput("现场排查", new DateOnly(2026, 12, 8), ["morning", "afternoon"], "on_site", 2);
+        var valid = new CreateFollowUpInput("现场排查", Today, ["morning", "afternoon"], "on_site", 2);
         foreach (var invalid in new[] {
-            valid with { FollowUpDate = default }, valid with { TimeSlots = [] },
+            valid with { FollowUpDate = default }, valid with { FollowUpDate = valid.FollowUpDate.AddDays(1) },
+            valid with { TimeSlots = [] },
             valid with { TimeSlots = ["morning", "morning"] }, valid with { TimeSlots = ["invalid"] },
             valid with { HandlingMethod = "" }, valid with { HandlingMethod = "other" },
             valid with { TravelHours = null }, valid with { TravelHours = 0 }, valid with { TravelHours = 25 },
@@ -100,18 +103,18 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
             using var response = await client.PostAsJsonAsync(url, invalid, token);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
-        using var fractional = await client.PostAsJsonAsync(url, new { content = "非整数", followUpDate = "2026-12-08", timeSlots = new[] { "morning" }, handlingMethod = "on_site", travelHours = 1.5 }, token);
+        using var fractional = await client.PostAsJsonAsync(url, new { content = "非整数", followUpDate = valid.FollowUpDate, timeSlots = new[] { "morning" }, handlingMethod = "on_site", travelHours = 1.5 }, token);
         Assert.Equal(HttpStatusCode.BadRequest, fractional.StatusCode);
         foreach (var hours in new[] { 1, 2, 24 })
         {
-            using var response = await client.PostAsJsonAsync(url, valid with { TravelHours = hours, FollowUpDate = valid.FollowUpDate.AddDays(hours) }, token);
+            using var response = await client.PostAsJsonAsync(url, valid with { TravelHours = hours, FollowUpDate = valid.FollowUpDate.AddDays(-hours) }, token);
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             Assert.Equal(hours, (await response.Content.ReadJsonAsync<FollowUpModel>())!.TravelHours);
         }
-        var remoteDay = valid.FollowUpDate.AddDays(100);
+        var remoteDay = valid.FollowUpDate.AddDays(-100);
         foreach (var slots in new string[][] { ["morning"], ["afternoon"], ["evening"], ["morning", "afternoon", "evening"] })
         {
-            using var response = await client.PostAsJsonAsync(url, valid with { TimeSlots = slots, HandlingMethod = "remote", TravelHours = null, FollowUpDate = remoteDay = remoteDay.AddDays(1) }, token);
+            using var response = await client.PostAsJsonAsync(url, valid with { TimeSlots = slots, HandlingMethod = "remote", TravelHours = null, FollowUpDate = remoteDay = remoteDay.AddDays(-1) }, token);
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         }
     }
@@ -124,7 +127,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
         var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
         var url = $"/api/service-tickets/{ticket.Id}/follow-ups";
-        var day = new DateOnly(2026, 12, 8);
+        var day = Today.AddDays(-31);
         var input = new CreateFollowUpInput("同日并发测试", day, ["morning"], "remote");
         var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsJsonAsync(url, input, token)));
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
@@ -162,7 +165,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
             valid with { FaultHandling = new("unknown", f.Product.Id) },
             valid with { FaultHandling = new("p4_consultation", Guid.Empty) },
             valid with { FaultHandling = new("p4_consultation", Guid.NewGuid()) },
-            valid with { StartDate = default } })
+            valid with { StartDate = default }, valid with { StartDate = valid.StartDate.AddDays(1) } })
         {
             using var response = await client.PostAsJsonAsync("/api/service-tickets", invalid, token);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

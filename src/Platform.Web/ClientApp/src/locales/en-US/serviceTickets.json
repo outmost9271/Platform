@@ -10,6 +10,7 @@
   "remote": "Remote",
   "on_site": "On site",
   "follow_up_date": "Follow-up date",
+  "future_date": "Select today or an earlier date.",
   "duplicate_date": "This ticket already has a follow-up for this date. Select another date.",
   "has_follow_up": "{{date}} already has a follow-up",
   "dates_error": "Failed to load follow-up date markers. Please try again.",
