@@ -1,5 +1,13 @@
 # 仓库约定
 
+## 前端设计
+
+新增或调整前端界面前，先阅读 [前端设计风格](frontend-design-style.md)，沿用项目现有的布局、日夜主题、组件样式和交互约定。
+
+## 提交前同步规范文档
+
+每次提交前，先将本文件所在目录中的 `AGENTS.md` 和 `frontend-design-style.md` 复制到本次提交所在的 worktree 仓库根目录，覆盖同名文件，并将同步产生的变更一并纳入本次提交。
+
 ## 提交说明
 
 提交标题用一句话概括本次的主要目的；正文简要说明为什么改、改了哪些关键内容。涉及多个方面时，用短条目分别说明。写到读者不看差异也能理解改动意图和范围即可，不逐文件罗列，也不堆砌实现细节。
@@ -10,10 +18,14 @@
 
 正式上线或出现数据保留要求时，重新评估迁移策略。
 
-## `daily-and-weekly-reports` 部署
+## `roles-and-permissions` 部署
 
-本分支固定部署到 `/docker/daily-and-weekly-reports/compose.yml`，访问入口为 <http://192.168.111.133:8081/reports>。每次代码修改完成并通过相关检查后，直接从当前工作区运行 `/docker/daily-and-weekly-reports/deploy.sh`，无需另行确认。常规更新只重建应用镜像并更新应用容器，保留独立的数据库、缓存容器和数据卷。只有明确要求重置时才清空数据。部署后检查容器健康状态和受影响的页面。
+本分支的测试部署固定使用 `/docker/roles-and-permissions/compose.yml`，后台入口为 <http://192.168.111.133:8081/admin/users>。后续更新部署到同一环境，常规更新只重建应用容器，保留数据库和文件卷；只有明确要求重置时才清空数据。部署后检查容器健康状态和受影响的页面。
+
+## `daily-and-weekly-reports` 测试部署
 
 当前缺少 `Platform.Web` 依赖的 ImageSharp 构建许可证，这套测试环境构建和部署应用时使用 `Debug` 编译模式（`dotnet publish -c Debug`），容器运行环境仍为 `Production`。取得有效许可证后可使用 `Release` 编译模式。
 
-同一主机上的浏览器登录 Cookie 不按端口隔离。部署时保留 `YIIXCRM_Identity__ApplicationCookieName` 的独立值，避免其他测试环境覆盖本环境的会话。
+### 测试管理员账号
+
+部署到 `/docker/daily-and-weekly-reports/compose.yml` 时，测试管理员 `xiaoshae` 的密码固定为 `Hunan@2026`。首次部署或明确重置数据库时，用该值初始化管理员；保留数据库更新时，部署后验证该账号可用此密码登录，必要时通过应用修改密码，不清空数据库。此约定仅适用于这套独立测试环境。
