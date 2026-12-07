@@ -1,0 +1,15 @@
+{
+  "title": "产品线管理",
+  "name": "名称",
+  "description": "描述",
+  "add": "新增产品线",
+  "edit": "编辑产品线",
+  "delete": "删除产品线",
+  "delete_confirm": "确定删除产品线「{{name}}」吗？",
+  "saved": "产品线已保存",
+  "name_error": "请输入不超过 100 个字符的产品线名称。",
+  "duplicate": "产品线名称已存在，请勿重复新增。",
+  "in_use": "该产品线已被工单使用，请保留记录。",
+  "delete_error": "删除失败，请稍后重试。",
+  "total": "共 {{count}} 条产品线"
+}

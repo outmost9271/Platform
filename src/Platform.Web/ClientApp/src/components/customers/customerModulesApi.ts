@@ -1,0 +1,31 @@
+import axios from 'axios'
+import type { Customer } from './customersApi'
+
+export interface CustomerDetailsData {
+  customer: Customer
+  requestToken: string
+}
+export interface ContactInput {
+  name: string
+  position: string
+  phones: string[]
+  salutation: string
+  notes: string
+}
+export interface Contact extends Omit<ContactInput, 'position' | 'salutation' | 'notes'> {
+  id: string
+  customerId: string
+  position: string | null
+  salutation: string | null
+  notes: string | null
+}
+export interface ContactsData {
+  items: Contact[]
+  total: number
+  page: number
+}
+export const loadDetails = async (url: string) => (await axios.get<CustomerDetailsData>(url)).data
+export const loadContacts = async (url: string) => (await axios.get<ContactsData>(url)).data
+export const csrfOptions = (token: string) => ({ headers: { 'X-CSRF-TOKEN': token } })
+export const saveContact = (url: string, input: ContactInput, token: string, id?: string) =>
+  id ? axios.put(`${url}/${id}`, input, csrfOptions(token)) : axios.post(url, input, csrfOptions(token))

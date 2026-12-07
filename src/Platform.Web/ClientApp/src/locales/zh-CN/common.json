@@ -14,6 +14,7 @@
     "uploading": "上传中",
     "refresh": "刷新"
   },
+  "date_picker": { "placeholder": "请选择日期" },
   "content": {
     "404": {
       "text": "一处荒芜，为何于此驻足",
@@ -120,9 +121,14 @@
     "admin_organization": "用户与组织",
     "admin_system": "系统管理",
     "switch_language": "切换页面语言",
+    "menu": "打开导航菜单",
     "home": "主页",
     "post": "文章",
+    "reporting": "汇报",
+    "service_tickets": "服务工单",
     "reports": "日报与周报",
+    "customer_management": "客户管理",
+    "customers": "客户",
     "daily_report": "日报",
     "weekly_report": "周报",
     "theme": {

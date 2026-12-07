@@ -10,7 +10,10 @@ export function useReportLeaveGuard(dirty: boolean, submitting: boolean) {
           currentLocation.pathname !== nextLocation.pathname ||
           new URLSearchParams(currentLocation.search).get('compose') !==
             new URLSearchParams(nextLocation.search).get('compose')
-        return !bypassing.current && (dirty || submitting) && changingEditor
+        const changingSection =
+          new URLSearchParams(currentLocation.search).get('section') !==
+          new URLSearchParams(nextLocation.search).get('section')
+        return !bypassing.current && (dirty || submitting) && (changingEditor || changingSection)
       },
       [dirty, submitting]
     )

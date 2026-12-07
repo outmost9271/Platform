@@ -2,6 +2,7 @@ import { Burger, Group, Menu, useMantineColorScheme, AppShell, ActionIcon } from
 import {
   mdiAccountCircleOutline,
   mdiCached,
+  mdiHandshakeOutline,
   mdiLogout,
   mdiPalette,
   mdiTranslate,
@@ -37,8 +38,8 @@ export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
   return (
     <AppShell.Header hidden={!isMobile} h={isMobile ? 60 : 0} className={classes.header}>
       <Group h="100%" p="0 1rem" justify="space-between" wrap="nowrap">
-        <LogoHeader onClick={() => navigate('/')} />
-        <Group justify="flex-end" wrap="nowrap">
+        <LogoHeader className={classes.brand} onClick={() => navigate('/')} />
+        <Group justify="flex-end" wrap="nowrap" style={{ flexShrink: 0 }}>
           <Menu position="bottom-end" offset={24} width={160}>
             <Menu.Target>
               <ActionIcon className={classes.button}>
@@ -56,9 +57,13 @@ export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
           </Menu>
           <Menu shadow="md" opened={opened} onClose={() => setOpened(false)} width={200} offset={13}>
             <Menu.Target>
-              <Burger opened={opened} onClick={() => setOpened((o) => !o)} />
+              <Burger aria-label={t('common.tab.menu')} opened={opened} onClick={() => setOpened((o) => !o)} />
             </Menu.Target>
             <Menu.Dropdown>
+              <Menu.Item component={Link} to="/customers" leftSection={<Icon path={mdiHandshakeOutline} size={1} />}>
+                {t('common.tab.customer_management')}
+              </Menu.Item>
+              <Menu.Divider />
               {user && !error ? (
                 <>
                   <Menu.Item

@@ -1,0 +1,21 @@
+.day {
+  --work-calendar-day-size: 2.5rem;
+
+  &[data-disabled] {
+    opacity: 1;
+
+    & [data-calendar-number] {
+      opacity: 0.5;
+    }
+  }
+
+  @media (max-width: 22.5em) {
+    --work-calendar-day-size: 2.25rem;
+  }
+}
+
+.input {
+  border: 0;
+  border-radius: 0;
+  background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
+}

@@ -1,0 +1,33 @@
+{
+  "add": "Add customer",
+  "edit": "Edit customer",
+  "delete": "Delete customer",
+  "delete_confirm": "Delete customer “{{name}}” and its short name and contacts? This action is permanent.",
+  "updated": "Customer updated",
+  "deleted": "Customer deleted",
+  "not_found": "This customer has been deleted. Refresh the list.",
+  "delete_error": "Deletion failed. Customer information has been preserved. Please try again.",
+  "full_name": "Full name",
+  "short_name": "Short name",
+  "registration_status": "Registration status",
+  "save": "Save",
+  "created": "Customer added",
+  "duplicate": "A customer with this full name already exists.",
+  "save_error": "Saving failed. Your input has been preserved. Please try again.",
+  "load_error": "Failed to load customers. Please try again.",
+  "retry": "Retry",
+  "loading": "Loading customers…",
+  "login": "Sign in to view and add customers",
+  "name_error": "Enter a full name of up to 200 characters.",
+  "short_name_error": "Use no more than 100 characters for the short name.",
+  "status_error": "Select a valid registration status.",
+  "total": "{{count}} customers",
+  "status": {
+    "normal": "Normal",
+    "cancelled": "Deregistered",
+    "revoked": "Revoked",
+    "revoked_not_cancelled": "Revoked, not deregistered",
+    "abnormal": "Abnormal operations",
+    "other_abnormal": "Other abnormal status"
+  }
+}

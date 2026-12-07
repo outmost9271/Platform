@@ -1,0 +1,47 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Platform.Web.Models.Data;
+
+// Independent catalog, shared by any business module.
+public sealed class ProductLine
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    [MaxLength(100)] public string Name { get; set; } = string.Empty;
+    [MaxLength(1000)] public string Description { get; set; } = string.Empty;
+}
+
+public sealed class ServiceTicket
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid CustomerId { get; set; }
+    public Customer Customer { get; set; } = null!;
+    public Guid? ContactId { get; set; }
+    public CustomerContact? Contact { get; set; }
+    [MaxLength(32)] public string Type { get; set; } = "fault";
+    public DateOnly StartDate { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public FaultHandlingTicket FaultHandling { get; set; } = null!;
+}
+
+// Ticket-type submodule. New types get their own linked table and input contract.
+public sealed class FaultHandlingTicket
+{
+    public Guid TicketId { get; set; }
+    [MaxLength(32)] public string ProblemLevel { get; set; } = string.Empty;
+    public Guid ProductLineId { get; set; }
+    public ProductLine ProductLine { get; set; } = null!;
+}
+
+public sealed class ServiceTicketFollowUp
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TicketId { get; set; }
+    [MaxLength(4000)] public string Content { get; set; } = string.Empty;
+    public DateOnly FollowUpDate { get; set; }
+    public string[] TimeSlots { get; set; } = [];
+    [MaxLength(16)] public string HandlingMethod { get; set; } = string.Empty;
+    public int? TravelHours { get; set; }
+    [MaxLength(100)] public string AuthorName { get; set; } = string.Empty;
+    public Guid? AuthorId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

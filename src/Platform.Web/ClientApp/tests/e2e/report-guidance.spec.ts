@@ -69,6 +69,27 @@ async function workspace(
   return { daily, weekly, submissions }
 }
 
+test('切换服务工单先确认放弃修改，取消时保持日报标签选中', async ({ page }) => {
+  await workspace(page)
+  await page.goto('/reports')
+  await editor(page).getByLabel('明日目标').fill('未提交的测试目标')
+  const reports = page.getByRole('tab', { name: '日报与周报', exact: true })
+  const tickets = page.getByRole('tab', { name: '服务工单', exact: true })
+  await tickets.click()
+  const confirm = page.getByRole('dialog', { name: '放弃未提交的修改？' })
+  await expect(confirm).toBeVisible()
+  await expect(reports).toHaveAttribute('aria-selected', 'true')
+  await expect(tickets).toHaveAttribute('aria-selected', 'false')
+  await confirm.getByRole('button', { name: '继续编辑' }).click()
+  await expect(editor(page).getByLabel('明日目标')).toHaveValue('未提交的测试目标')
+  await tickets.click()
+  await discard(page)
+  await expect(tickets).toHaveAttribute('aria-selected', 'true')
+  await expect(editor(page)).toHaveCount(0)
+  await reports.click()
+  await expect(editor(page).getByLabel('明日目标')).not.toHaveValue('未提交的测试目标')
+})
+
 const editor = (page: Page) => page.getByRole('region', { name: /^(新增|编辑)(日报|周报)$/ })
 async function chooseDay(page: Page, date: string) {
   await editor(page).locator('[data-dates-input]').click()
@@ -203,7 +224,7 @@ test('新建切换日期先确认，放弃后不保存草稿，回来重新自�
 test('切换到文章和浏览器后退都受离开确认保护，返回不恢复未保存内容', async ({ page }) => {
   await workspace(page)
   await page.goto('/posts')
-  await page.getByRole('link', { name: '日报与周报', exact: true }).click()
+  await page.getByRole('link', { name: '汇报', exact: true }).click()
   await expect(editor(page).getByLabel('今日目标')).toHaveValue('来自4日')
   await editor(page).getByLabel('明日目标').fill('将被丢弃')
   await page.getByRole('link', { name: '文章', exact: true }).click()

@@ -1,0 +1,157 @@
+import { Alert, Button, Group, Select, Stack } from '@mantine/core'
+import { useForm } from '@mantine/form'
+import axios from 'axios'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import useSWR from 'swr'
+import { DraggableModal } from '@Components/DraggableModal'
+import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { moduleMutationOptions } from '@Utils/ModuleApi'
+import { FaultHandlingFields } from './FaultHandlingFields'
+import { RemoteChoiceSelect } from './RemoteChoiceSelect'
+import { loadProblemLevels, ticketsUrl, type Ticket } from './serviceTicketsApi'
+
+interface TicketFormValues {
+  customerId: string | null
+  contactId: string | null
+  type: string
+  startDate: string | null
+  faultHandling: { problemLevel: string | null; productLineId: string | null }
+}
+export function CreateTicketModal({
+  requestToken,
+  onClose,
+  onSaved,
+}: {
+  requestToken: string
+  onClose: () => void
+  onSaved: (ticket: Ticket) => void
+}) {
+  const { t } = useTranslation()
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const {
+    data: levels,
+    error: levelsError,
+    mutate: reloadLevels,
+  } = useSWR(`${ticketsUrl}/options/problem-levels`, loadProblemLevels)
+  const required = t('serviceTickets.required')
+  const form = useForm<TicketFormValues>({
+    initialValues: {
+      customerId: null,
+      contactId: null,
+      type: '',
+      startDate: null,
+      faultHandling: { problemLevel: null, productLineId: null },
+    },
+    validate: {
+      customerId: (value) => (value ? null : required),
+      type: (value) => (value === 'fault' ? null : required),
+      startDate: (value) => (value ? null : required),
+      faultHandling: {
+        problemLevel: (value, values) =>
+          values.type !== 'fault' || levels?.some((level) => level.value === value) ? null : required,
+        productLineId: (value, values) => (values.type !== 'fault' || value ? null : required),
+      },
+    },
+  })
+  const submit = form.onSubmit(async (values) => {
+    if (saving || !levels) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      const ticket = (await axios.post<Ticket>(ticketsUrl, values, moduleMutationOptions(requestToken))).data
+      onSaved(ticket)
+    } catch (error) {
+      setSaveError(
+        t(
+          axios.isAxiosError(error) && [400, 409].includes(error.response?.status ?? 0)
+            ? 'serviceTickets.selection_changed'
+            : 'customers.save_error'
+        )
+      )
+    } finally {
+      setSaving(false)
+    }
+  })
+  return (
+    <DraggableModal
+      title={t('serviceTickets.add')}
+      opened
+      onClose={() => {
+        if (!saving) onClose()
+      }}
+      size="xl"
+      closeOnClickOutside={!saving}
+      closeOnEscape={!saving}
+      withCloseButton={!saving}
+    >
+      <form onSubmit={submit} aria-busy={saving}>
+        <Stack inert={saving || undefined}>
+          {saveError && (
+            <Alert color="red" role="alert">
+              {saveError}
+            </Alert>
+          )}
+          <RemoteChoiceSelect
+            url={`${ticketsUrl}/options/customers`}
+            label={t('serviceTickets.customer')}
+            value={form.values.customerId}
+            required
+            error={form.errors.customerId}
+            onChange={(value) => {
+              form.setFieldValue('customerId', value)
+              form.setFieldValue('contactId', null)
+            }}
+          />
+          <RemoteChoiceSelect
+            key={form.values.customerId ?? 'no-customer'}
+            url={form.values.customerId ? `${ticketsUrl}/options/contacts?customerId=${form.values.customerId}` : null}
+            label={t('serviceTickets.contact')}
+            value={form.values.contactId}
+            contacts
+            error={form.errors.contactId}
+            onChange={(value) => form.setFieldValue('contactId', value)}
+          />
+          <Select
+            label={t('serviceTickets.type')}
+            aria-label={t('serviceTickets.type')}
+            required
+            allowDeselect={false}
+            placeholder={t('serviceTickets.select')}
+            data={[{ value: 'fault', label: t('serviceTickets.fault') }]}
+            {...form.getInputProps('type')}
+          />
+          {form.values.type === 'fault' && (
+            <FaultHandlingFields
+              value={form.values.faultHandling}
+              onChange={(field, value) => form.setFieldValue(`faultHandling.${field}`, value)}
+              errors={{
+                problemLevel: form.errors['faultHandling.problemLevel'],
+                productLineId: form.errors['faultHandling.productLineId'],
+              }}
+              levels={levels ?? []}
+              loadError={Boolean(levelsError)}
+              onRetry={() => void reloadLevels().catch(() => {})}
+            />
+          )}
+          <WorkDatePickerInput
+            inDialog
+            label={t('serviceTickets.start_date')}
+            aria-label={t('serviceTickets.start_date')}
+            required
+            {...form.getInputProps('startDate')}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common.modal.cancel')}
+            </Button>
+            <Button type="submit" loading={saving} disabled={!levels}>
+              {t('serviceTickets.save_start')}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </DraggableModal>
+  )
+}

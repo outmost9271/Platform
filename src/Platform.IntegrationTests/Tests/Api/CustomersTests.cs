@@ -1,0 +1,171 @@
+using System.Net;
+using System.Net.Http.Json;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Models.Request.Customers;
+using Platform.Web.Utils;
+using Xunit;
+
+namespace Platform.IntegrationTests.Tests.Api;
+
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class CustomersTests(WebApplicationTestFactory factory)
+{
+    [Fact]
+    public async Task CustomersRequireLoginAndCsrf()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var anonymous = factory.CreateClient();
+        using var denied = await anonymous.GetAsync("/api/customers", token);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (client)
+        {
+            using var response = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel("客户", null), token);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var edit = await client.PutAsJsonAsync($"/api/customers/{Guid.NewGuid()}", new CreateCustomerModel("客户", null), token);
+            using var delete = await client.DeleteAsync($"/api/customers/{Guid.NewGuid()}", token);
+            Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, delete.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task EditAndDeletePersistChangesAndReportMissingCustomers()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (client)
+        {
+            var initial = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", initial.RequestToken);
+            var original = $"编辑测试{Guid.NewGuid():N}";
+            using var created = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel(original, "原简称", "revoked"), token);
+            var customer = (await created.Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            var url = $"/api/customers/{customer.Id}";
+            using var edited = await client.PutAsJsonAsync(url, new CreateCustomerModel($"  {original}更新  ", "  ", "normal"), token);
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+            var updated = (await edited.Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            Assert.Equal(customer.Id, updated.Id);
+            Assert.Equal($"{original}更新", updated.FullName);
+            Assert.Null(updated.ShortName);
+            Assert.Equal("normal", updated.RegistrationStatus);
+            var list = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            Assert.Contains(list.Items, c => c.Id == customer.Id && c.FullName == updated.FullName && c.ShortName == null);
+            using var deleted = await client.DeleteAsync(url, token);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            using var repeated = await client.DeleteAsync(url, token);
+            Assert.Equal(HttpStatusCode.NotFound, repeated.StatusCode);
+            using var gone = await client.PutAsJsonAsync(url, new CreateCustomerModel(original, null), token);
+            Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+            var after = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            Assert.Equal(initial.Total, after.Total);
+            Assert.DoesNotContain(after.Items, c => c.Id == customer.Id);
+        }
+    }
+
+    [Fact]
+    public async Task EditRejectsDuplicatesAndInvalidInputWithoutChangingTheCustomer()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
+        using (client)
+        {
+            var initial = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", initial.RequestToken);
+            var prefix = Guid.NewGuid().ToString("N");
+            using var first = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel(prefix + "A", null), token);
+            using var second = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel(prefix + "B", null), token);
+            var customer = (await second.Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            var url = $"/api/customers/{customer.Id}";
+            using var duplicate = await client.PutAsJsonAsync(url, new CreateCustomerModel(prefix + "A", null), token);
+            Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+            foreach (var input in new[] {
+                new CreateCustomerModel("   ", null),
+                new CreateCustomerModel(new string('a', 201), null),
+                new CreateCustomerModel(prefix + "B", new string('a', 101)),
+                new CreateCustomerModel(prefix + "B", null, "invalid") })
+            {
+                using var invalid = await client.PutAsJsonAsync(url, input, token);
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            }
+            var after = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            Assert.Contains(after.Items, c => c.Id == customer.Id && c.FullName == prefix + "B");
+        }
+    }
+
+    [Fact]
+    public async Task CreateNormalizesNamesPersistsStatusAndRejectsConcurrentDuplicates()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (client)
+        {
+            var initial = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", initial.RequestToken);
+            var name = $"测试客户{Guid.NewGuid():N}";
+            var input = new CreateCustomerModel($"  {name}  ", "  客户简称  ", "revoked");
+            var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsJsonAsync("/api/customers", input, token)));
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+            var created = (await responses.Single(r => r.StatusCode == HttpStatusCode.Created).Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            Assert.Equal(name, created.FullName);
+            Assert.Equal("客户简称", created.ShortName);
+            Assert.Equal("revoked", created.RegistrationStatus);
+            var list = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            Assert.Contains(list.Items, c => c.Id == created.Id && c.FullName == name);
+            foreach (var response in responses) response.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ExistingCustomersArePagedWithoutOverlappingRows()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
+        using (client)
+        {
+            var initial = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", initial.RequestToken);
+            var prefix = Guid.NewGuid().ToString("N");
+            for (var i = 0; i < 31; i++)
+            {
+                using var created = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"分页客户{prefix}-{i}", null), token);
+                Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            }
+            var first = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers?page=1", token))!;
+            var second = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers?page=2", token))!;
+            Assert.Equal(initial.Total + 31, first.Total);
+            Assert.Equal(30, first.Items.Length);
+            Assert.NotEmpty(second.Items);
+            Assert.Empty(first.Items.Select(c => c.Id).Intersect(second.Items.Select(c => c.Id)));
+        }
+    }
+
+    [Fact]
+    public async Task RejectsInvalidInputAndAllowsOptionalShortName()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
+        using (client)
+        {
+            var initial = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", initial.RequestToken);
+            foreach (var invalid in new[] {
+                new CreateCustomerModel("   ", null),
+                new CreateCustomerModel(new string('a', 201), null),
+                new CreateCustomerModel("客户", new string('a', 101)),
+                new CreateCustomerModel("客户", null, "unknown") })
+            {
+                using var response = await client.PostAsJsonAsync("/api/customers", invalid, token);
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }
+            using var created = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"客户{Guid.NewGuid():N}", "   "), token);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var customer = (await created.Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            Assert.Null(customer.ShortName);
+            Assert.Equal("normal", customer.RegistrationStatus);
+            using var invalidPage = await client.GetAsync("/api/customers?page=0", token);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidPage.StatusCode);
+        }
+    }
+}

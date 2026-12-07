@@ -21,6 +21,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
     public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
     public DbSet<UserRoleGroupGrant> UserRoleGroupGrants { get; set; } = null!;
+    public DbSet<ProductLine> ProductLines { get; set; } = null!;
+    public DbSet<ServiceTicket> ServiceTickets { get; set; } = null!;
+    public DbSet<FaultHandlingTicket> FaultHandlingTickets { get; set; } = null!;
+    public DbSet<ServiceTicketFollowUp> ServiceTicketFollowUps { get; set; } = null!;
+    public DbSet<Customer> Customers { get; set; } = null!;
+    public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
+    public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
     public DbSet<Post> Posts { get; set; } = null!;
     public DbSet<DailyReport> DailyReports { get; set; } = null!;
     public DbSet<WeeklyReport> WeeklyReports { get; set; } = null!;
@@ -139,6 +146,74 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasKey(grant => new { grant.UserId, grant.GroupId });
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(grant => grant.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<RoleGroup>().WithMany().HasForeignKey(grant => grant.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Customer>(entity =>
+        {
+            entity.HasIndex(customer => customer.FullName).IsUnique();
+            entity.HasIndex(customer => new { customer.CreatedAt, customer.Id });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Customers_FullName", "length(btrim(\"FullName\")) > 0");
+                table.HasCheckConstraint("CK_Customers_RegistrationStatus",
+                    "\"RegistrationStatus\" IN ('normal', 'cancelled', 'revoked', 'revoked_not_cancelled', 'abnormal', 'other_abnormal')");
+            });
+        });
+
+        builder.Entity<CustomerAlias>(entity =>
+        {
+            entity.HasKey(alias => alias.CustomerId);
+            entity.HasOne<Customer>().WithOne(customer => customer.Alias)
+                .HasForeignKey<CustomerAlias>(alias => alias.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table => table.HasCheckConstraint("CK_CustomerAliases_Name", "length(btrim(\"Name\")) > 0"));
+        });
+        builder.Entity<CustomerContact>(entity =>
+        {
+            entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(contact => contact.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(contact => new { contact.CustomerId, contact.CreatedAt, contact.Id });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_CustomerContacts_Name", "length(btrim(\"Name\")) > 0");
+                table.HasCheckConstraint("CK_CustomerContacts_Phones", "cardinality(\"Phones\") BETWEEN 1 AND 10 AND array_position(\"Phones\", NULL) IS NULL");
+            });
+        });
+
+        builder.Entity<ProductLine>(entity =>
+        {
+            entity.HasIndex(line => line.Name).IsUnique();
+            entity.ToTable(table => table.HasCheckConstraint("CK_ProductLines_Name", "length(btrim(\"Name\")) > 0"));
+        });
+        builder.Entity<ServiceTicket>(entity =>
+        {
+            entity.HasOne(ticket => ticket.Customer).WithMany().HasForeignKey(ticket => ticket.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(ticket => ticket.Contact).WithMany().HasForeignKey(ticket => new { ticket.ContactId, ticket.CustomerId })
+                .HasPrincipalKey(contact => new { contact.Id, contact.CustomerId }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(ticket => new { ticket.CreatedAt, ticket.Id });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ServiceTickets_Type", "\"Type\" = 'fault'");
+                table.HasCheckConstraint("CK_ServiceTickets_StartDate", "\"StartDate\" >= DATE '0001-01-02'");
+            });
+        });
+        builder.Entity<FaultHandlingTicket>(entity =>
+        {
+            entity.HasKey(fault => fault.TicketId);
+            entity.HasOne<ServiceTicket>().WithOne(ticket => ticket.FaultHandling).HasForeignKey<FaultHandlingTicket>(fault => fault.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(fault => fault.ProductLine).WithMany().HasForeignKey(fault => fault.ProductLineId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_FaultHandlingTickets_Level", "\"ProblemLevel\" IN ('p1_data_loss', 'p1_security', 'p1_complaint', 'p1_key_function', 'p2_function_hardware', 'p2_network_business', 'p2_virus', 'p3_analysis', 'p4_consultation')"));
+        });
+        builder.Entity<ServiceTicketFollowUp>(entity =>
+        {
+            entity.HasOne<ServiceTicket>().WithMany().HasForeignKey(followUp => followUp.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(followUp => followUp.AuthorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(followUp => new { followUp.TicketId, followUp.CreatedAt, followUp.Id });
+            entity.HasIndex(followUp => new { followUp.TicketId, followUp.FollowUpDate }).IsUnique();
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ServiceTicketFollowUps_Content", "length(btrim(\"Content\")) > 0");
+                table.HasCheckConstraint("CK_ServiceTicketFollowUps_Schedule", "\"FollowUpDate\" >= DATE '0001-01-02' AND cardinality(\"TimeSlots\") BETWEEN 1 AND 3 AND \"TimeSlots\" <@ ARRAY['morning', 'afternoon', 'evening']::text[] AND array_position(\"TimeSlots\", NULL) IS NULL AND ((\"HandlingMethod\" = 'remote' AND \"TravelHours\" IS NULL) OR (\"HandlingMethod\" = 'on_site' AND \"TravelHours\" IS NOT NULL AND \"TravelHours\" BETWEEN 1 AND 24))");
+            });
         });
 
         builder.Entity<DailyReport>(entity =>

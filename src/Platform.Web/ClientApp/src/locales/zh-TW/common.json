@@ -14,6 +14,7 @@
     "uploading": "上傳中",
     "refresh": "Refresh"
   },
+  "date_picker": { "placeholder": "請選擇日期" },
   "content": {
     "404": {
       "text": "一處荒蕪，為何於此駐足",
@@ -120,9 +121,14 @@
     "admin_organization": "使用者與組織",
     "admin_system": "系統管理",
     "switch_language": "切換頁面語言",
+    "menu": "開啟導覽選單",
     "home": "主頁",
     "post": "文章",
+    "reporting": "彙報",
+    "service_tickets": "服務工單",
     "reports": "日報與週報",
+    "customer_management": "客戶管理",
+    "customers": "客戶",
     "daily_report": "日報",
     "weekly_report": "週報",
     "theme": {

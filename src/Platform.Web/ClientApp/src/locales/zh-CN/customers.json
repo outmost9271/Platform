@@ -1,0 +1,33 @@
+{
+  "add": "新增客户",
+  "edit": "编辑客户",
+  "delete": "删除客户",
+  "delete_confirm": "确定删除客户「{{name}}」吗？其简称和联系人将一并删除，删除后不可恢复。",
+  "updated": "客户更新成功",
+  "deleted": "客户删除成功",
+  "not_found": "该客户已被删除，请刷新列表。",
+  "delete_error": "删除失败，请稍后重试。客户信息已保留。",
+  "full_name": "客户全称",
+  "short_name": "客户简称",
+  "registration_status": "登记状态",
+  "save": "保存",
+  "created": "客户新增成功",
+  "duplicate": "该客户全称已存在，请勿重复新增。",
+  "save_error": "保存失败，请稍后重试。输入内容已保留。",
+  "load_error": "客户信息加载失败，请重试。",
+  "retry": "重试",
+  "loading": "正在加载客户信息…",
+  "login": "登录后查看和新增客户",
+  "name_error": "请输入不超过 200 个字符的客户全称。",
+  "short_name_error": "客户简称请控制在 100 个字符以内。",
+  "status_error": "请选择有效的登记状态。",
+  "total": "共 {{count}} 位客户",
+  "status": {
+    "normal": "正常",
+    "cancelled": "注销",
+    "revoked": "吊销",
+    "revoked_not_cancelled": "吊销，未注销",
+    "abnormal": "经营异常",
+    "other_abnormal": "其他异常"
+  }
+}

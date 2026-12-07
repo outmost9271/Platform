@@ -1,0 +1,33 @@
+{
+  "add": "新增客戶",
+  "edit": "編輯客戶",
+  "delete": "刪除客戶",
+  "delete_confirm": "確定刪除客戶「{{name}}」嗎？其簡稱和聯絡人將一併刪除，刪除後不可恢復。",
+  "updated": "客戶更新成功",
+  "deleted": "客戶刪除成功",
+  "not_found": "該客戶已被刪除，請重新整理清單。",
+  "delete_error": "刪除失敗，請稍後重試。客戶資訊已保留。",
+  "full_name": "客戶全稱",
+  "short_name": "客戶簡稱",
+  "registration_status": "登記狀態",
+  "save": "儲存",
+  "created": "客戶新增成功",
+  "duplicate": "該客戶全稱已存在，請勿重複新增。",
+  "save_error": "儲存失敗，請稍後重試。輸入內容已保留。",
+  "load_error": "客戶資訊載入失敗，請重試。",
+  "retry": "重試",
+  "loading": "正在載入客戶資訊…",
+  "login": "登入後查看和新增客戶",
+  "name_error": "請輸入不超過 200 個字元的客戶全稱。",
+  "short_name_error": "客戶簡稱請控制在 100 個字元以內。",
+  "status_error": "請選擇有效的登記狀態。",
+  "total": "共 {{count}} 位客戶",
+  "status": {
+    "normal": "正常",
+    "cancelled": "註銷",
+    "revoked": "吊銷",
+    "revoked_not_cancelled": "吊銷，未註銷",
+    "abnormal": "經營異常",
+    "other_abnormal": "其他異常"
+  }
+}

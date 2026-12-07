@@ -3,6 +3,7 @@ import { useModals } from '@mantine/modals'
 import { Icon } from '@mdi/react'
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
+import classes from '@Styles/ActionIcons.module.css'
 
 export interface ActionIconWithConfirmProps {
   iconPath: string
@@ -31,6 +32,7 @@ export const ActionIconWithConfirm: FC<ActionIconWithConfirmProps> = ({
       <ActionIcon
         aria-label={title}
         color={color}
+        className={color === 'red' ? classes.danger : undefined}
         disabled={disabled}
         size={size}
         onClick={() =>

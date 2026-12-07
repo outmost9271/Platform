@@ -1,17 +1,9 @@
-import {
-  ActionIcon,
-  AppShell,
-  Avatar,
-  Menu,
-  MenuDivider,
-  Stack,
-  Tooltip,
-  useMantineColorScheme,
-} from '@mantine/core'
+import { ActionIcon, AppShell, Avatar, Menu, MenuDivider, Stack, Tooltip, useMantineColorScheme } from '@mantine/core'
 import {
   mdiAccountCircleOutline,
   mdiCached,
-  mdiClipboardListOutline,
+  mdiFileChartOutline,
+  mdiHandshakeOutline,
   mdiHomeVariantOutline,
   mdiInformationOutline,
   mdiLogin,
@@ -48,7 +40,8 @@ interface NavbarItem {
 const publicItems: NavbarItem[] = [
   { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
   { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
-  { icon: mdiClipboardListOutline, label: 'common.tab.reports', link: '/reports' },
+  { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' },
+  { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
   { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
 ]
 
@@ -103,22 +96,27 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
     startTransition(() => navigate(destination))
   }
 
-  const links = adminId && adminMode
-    ? adminGroups.map((group) => {
-        const isActive = group === activeGroup
-        return (
-          <NavbarLink
-            key={group.label}
-            icon={group.icon}
-            label={group.label}
-            link={isActive ? `${location.pathname}${location.search}${location.hash}` : getGroupDestination(adminId, group)}
-            isActive={isActive}
-          />
-        )
-      })
-    : publicItems.map((item) => (
-        <NavbarLink key={item.label} {...item} isActive={matchesNavPath(location.pathname, item.link)} />
-      ))
+  const links =
+    adminId && adminMode
+      ? adminGroups.map((group) => {
+          const isActive = group === activeGroup
+          return (
+            <NavbarLink
+              key={group.label}
+              icon={group.icon}
+              label={group.label}
+              link={
+                isActive
+                  ? `${location.pathname}${location.search}${location.hash}`
+                  : getGroupDestination(adminId, group)
+              }
+              isActive={isActive}
+            />
+          )
+        })
+      : publicItems.map((item) => (
+          <NavbarLink key={item.label} {...item} isActive={matchesNavPath(location.pathname, item.link)} />
+        ))
 
   return (
     <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>

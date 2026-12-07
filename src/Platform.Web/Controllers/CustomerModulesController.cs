@@ -1,0 +1,115 @@
+using System.ComponentModel.DataAnnotations;
+using Platform.Web.Middlewares;
+using Platform.Web.Models.Request.Customers;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Platform.Web.Controllers;
+
+[ApiController]
+[Route("api/customers/{customerId:guid}")]
+[RequireUser]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[AutoValidateAntiforgeryToken]
+[ApiAntiforgeryFailure]
+public sealed class CustomerModulesController(AppDbContext context, IAntiforgery antiforgery) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> Details(Guid customerId, CancellationToken token)
+    {
+        var customer = await context.Customers.AsNoTracking().Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == customerId, token);
+        return customer is null ? Missing() : Ok(new CustomerDetailsModel(CustomerModel.FromCustomer(customer),
+            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!));
+    }
+
+    [HttpPut("base")]
+    public async Task<IActionResult> EditBase(Guid customerId, CustomerBaseInput input, CancellationToken token)
+    {
+        var customer = await context.Customers.Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == customerId, token);
+        if (customer is null) return Missing();
+        customer.FullName = input.FullName.Trim();
+        customer.RegistrationStatus = input.RegistrationStatus;
+        try { await context.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { return Missing(); }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Customers_FullName" })
+        {
+            return Conflict(new RequestResponse("A customer with this full name already exists.", 409));
+        }
+        return Ok(CustomerModel.FromCustomer(customer));
+    }
+
+    [HttpPut("alias")]
+    public async Task<IActionResult> SaveAlias(Guid customerId, CustomerAliasInput input, CancellationToken token)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(token);
+        if (!await LockCustomer(customerId, token)) return Missing();
+        var name = input.Name?.Trim();
+        if (string.IsNullOrEmpty(name))
+            await context.CustomerAliases.Where(a => a.CustomerId == customerId).ExecuteDeleteAsync(token);
+        else
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "CustomerAliases" ("CustomerId", "Name") VALUES ({customerId}, {name})
+                ON CONFLICT ("CustomerId") DO UPDATE SET "Name" = EXCLUDED."Name"
+                """, token);
+        await transaction.CommitAsync(token);
+        return NoContent();
+    }
+
+    [HttpGet("contacts")]
+    public async Task<IActionResult> Contacts(Guid customerId, CancellationToken token, [FromQuery, Range(1, 1000000)] int page = 1)
+    {
+        if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return Missing();
+        var query = context.CustomerContacts.AsNoTracking().Where(c => c.CustomerId == customerId);
+        var total = await query.CountAsync(token);
+        var contacts = await query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Skip((page - 1) * 30).Take(30).ToArrayAsync(token);
+        return Ok(new CustomerContactsModel(contacts.Select(CustomerContactModel.FromContact).ToArray(), total, page));
+    }
+
+    [HttpPost("contacts")]
+    public Task<IActionResult> AddContact(Guid customerId, CustomerContactInput input, CancellationToken token) =>
+        SaveContact(customerId, null, input, token);
+
+    [HttpPut("contacts/{contactId:guid}")]
+    public Task<IActionResult> EditContact(Guid customerId, Guid contactId, CustomerContactInput input, CancellationToken token) =>
+        SaveContact(customerId, contactId, input, token);
+
+    private async Task<IActionResult> SaveContact(Guid customerId, Guid? contactId, CustomerContactInput input, CancellationToken token)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(token);
+        // Serialize module writes against concurrent customer deletion.
+        if (!await LockCustomer(customerId, token)) return Missing();
+        var contact = contactId is null ? new CustomerContact { CustomerId = customerId } :
+            await context.CustomerContacts.SingleOrDefaultAsync(c => c.CustomerId == customerId && c.Id == contactId, token);
+        if (contact is null) return Missing();
+        input.Apply(contact);
+        if (contactId is null) context.CustomerContacts.Add(contact);
+        await context.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+        return StatusCode(contactId is null ? StatusCodes.Status201Created : StatusCodes.Status200OK, CustomerContactModel.FromContact(contact));
+    }
+
+    [HttpDelete("contacts/{contactId:guid}")]
+    public async Task<IActionResult> DeleteContact(Guid customerId, Guid contactId, CancellationToken token)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(token);
+        if (!await LockCustomer(customerId, token)) return Missing();
+        try
+        {
+            var count = await context.CustomerContacts.Where(c => c.CustomerId == customerId && c.Id == contactId).ExecuteDeleteAsync(token);
+            await transaction.CommitAsync(token);
+            return count == 0 ? Missing() : NoContent();
+        }
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation)
+        { return Conflict(new RequestResponse("This contact has associated service tickets.", 409)); }
+    }
+
+    private async Task<bool> LockCustomer(Guid id, CancellationToken token) =>
+        (await context.Customers.FromSqlInterpolated($"SELECT * FROM \"Customers\" WHERE \"Id\" = {id} FOR UPDATE")
+            .AsNoTracking().ToArrayAsync(token)).Length == 1;
+
+    private NotFoundObjectResult Missing() => NotFound(new RequestResponse("The customer or contact no longer exists.", 404));
+}

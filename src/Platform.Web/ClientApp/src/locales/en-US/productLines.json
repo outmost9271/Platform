@@ -1,0 +1,15 @@
+{
+  "title": "Product lines",
+  "name": "Name",
+  "description": "Description",
+  "add": "Add product line",
+  "edit": "Edit product line",
+  "delete": "Delete product line",
+  "delete_confirm": "Delete product line “{{name}}”?",
+  "saved": "Product line saved",
+  "name_error": "Enter a product line name of up to 100 characters.",
+  "duplicate": "A product line with this name already exists.",
+  "in_use": "This product line is in use by tickets and must be retained.",
+  "delete_error": "Deletion failed. Please try again.",
+  "total": "{{count}} product lines"
+}

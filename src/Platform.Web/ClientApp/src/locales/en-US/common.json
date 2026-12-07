@@ -14,6 +14,7 @@
     "uploading": "Uploading",
     "refresh": "Refresh"
   },
+  "date_picker": { "placeholder": "Select a date" },
   "content": {
     "404": {
       "text": "A desolation, why is it here",
@@ -120,9 +121,14 @@
     "admin_organization": "Users and Organization",
     "admin_system": "System Management",
     "switch_language": "Switch Page Language",
+    "menu": "Open navigation menu",
     "home": "Home",
     "post": "Posts",
+    "reporting": "Reporting",
+    "service_tickets": "Service Tickets",
     "reports": "Daily and Weekly Reports",
+    "customer_management": "Customer Management",
+    "customers": "Customers",
     "daily_report": "Daily Report",
     "weekly_report": "Weekly Report",
     "theme": {

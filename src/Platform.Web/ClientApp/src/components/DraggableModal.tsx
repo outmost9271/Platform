@@ -1,6 +1,6 @@
 import { Modal, ModalProps } from '@mantine/core'
 import { useDrag } from '@use-gesture/react'
-import { type PointerEvent, useRef, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import classes from '@Styles/DraggableModal.module.css'
 
 export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
@@ -8,6 +8,12 @@ export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
   const contentRef = useRef<HTMLElement>(null)
   const [offset, setOffset] = useState<[number, number]>([0, 0])
   const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    // A desktop drag offset must not leave the dialog off-screen after resizing or rotating.
+    const resetPosition = () => setOffset([0, 0])
+    window.addEventListener('resize', resetPosition)
+    return () => window.removeEventListener('resize', resetPosition)
+  }, [])
   const draggable = !props || (!props.fullScreen && Boolean(props.title))
   const bind = useDrag(
     ({ offset: nextOffset, active }) => {
