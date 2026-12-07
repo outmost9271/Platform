@@ -107,7 +107,7 @@ bash scripts/verify.sh smoke --check-config
 
 每次运行写入独立 `.artifacts/verification/<时间>-<进程>/`：
 
-- `summary.json` 原子更新，记录目标配置、每步命令、状态、退出码、时长和日志路径。
+- `summary.json` 原子更新，记录目标配置、完整提交和工作区未提交状态、Node/pnpm版本来源及实际Node版本、.NET SDK声明、工作流运行身份、开始结束时间、每步命令、状态、退出码、时长和日志路径。本地脏工作区允许验证但明确标记，不作为已提交版本的发布凭证。
 - 阶段执行期间整体状态为 `running`；结束为 `passed`、`failed` 或 `interrupted`。后续未运行步骤明确为 `skipped`，不要只看摘要中的初始退出码判断通过。
 - 各阶段完整文本保存在编号日志，默认终端只显示阶段结果和测试计数；失败打印末尾诊断并保留日志原文（凭据值脱敏）。
 - 首个失败后停止，保留其非零退出码。中断转发到子进程组；单阶段默认15分钟超时，给予最多15秒退出时间后终止残留进程组，并保留中断结果，不伪装为成功。
@@ -120,6 +120,19 @@ bash scripts/verify.sh smoke --check-config
 [scripts/test-browser.sh](../scripts/test-browser.sh) 从当前工作树发布应用，为每次运行建立唯一镜像和Compose项目，分配随机回环端口。它不使用部署实例的数据库，不复用调用方的测试URL；使用独立测试口令，不传播部署口令。独立功能回归Compose关闭限流，避免大量页面请求共享桥接地址后排队，限流策略由独立单元测试验证；部署实例的设置不变。
 
 成功、失败和正常中断均清理自己创建的容器及镜像标签；只清理该次项目。失败的服务日志、截图和追踪保留在本次验证目录；`browser-environment.json` 记录本次项目、镜像和地址。强制终止整个宿主进程可能绕过清理，需按该文件的唯一项目名清理，不执行全局容器或数据卷清空。
+
+## 最终镜像验证
+
+[scripts/test-image.sh](../scripts/test-image.sh) 只验证既有不可变镜像，不重新编译或构建。它复用隔离Compose和真实登录/业务读取冒烟，创建独立数据库、随机回环端口和符合账号规则的随机测试口令，不继承部署凭据或站点。核对提交、平台、运行时标记和容器实际镜像ID后接受结果；退出仅清理本次环境，脱敏服务日志及身份/冒烟结果留在指定目录。
+
+在已准备锁定依赖及浏览器的受控环境中：
+
+```bash
+IMAGE=REGISTRY/IMAGE@sha256:DIGEST EXPECTED_REVISION=COMMIT IMAGE_PLATFORM=linux/amd64 \
+  VERIFY_ARTIFACT_DIR=/tmp/image-verification bash scripts/test-image.sh
+```
+
+本地也接受Docker镜像ID（`sha256:...`）。持续集成使用候选仓库摘要，逐个发布架构执行；本机Debug及单架构结果不扩大为Release或多架构已通过。候选、提升和回退约定见[部署指南](deployment.md#镜像发布门禁)。
 
 ## 部署冒烟
 
@@ -141,7 +154,7 @@ YIIXCRM_TEST_ADMIN_PASSWORD=PASSWORD
 
 ## 持续集成与依赖升级
 
-- 前端、后端、业务浏览器及视觉任务复用同一验证入口；镜像发布和CodeQL也统一读取Node/pnpm来源。
+- 前端、后端、业务浏览器及视觉任务复用同一验证入口；镜像发布和CodeQL也统一读取Node/pnpm来源。发布调用可复用的集成与视觉工作流，候选构建依赖两者成功；最终镜像所有发布架构冒烟通过后才提升标签，规则见[镜像发布门禁](deployment.md#镜像发布门禁)。
 - 后端在 `local/rustfs` 矩阵运行，PostgreSQL测试固定18主版本，与浏览器测试一致。
 - 验证日志上传为独立产物。视觉基线仍为候选，复用统一入口不改变其审核状态。
 - [Renovate配置](../renovate.json) 面向 `main`，保留依赖面板审批，关闭自动合并，设置3天发布观察期；运行时/包管理器和浏览器/视觉工具链分别分组。

@@ -6,6 +6,7 @@ RUN cp -r /build/${TARGETPLATFORM} /publish
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS final
 ARG TARGETPLATFORM
 ARG INSTALL_SATORI=true
+LABEL io.yiixcrm.install-satori=$INSTALL_SATORI
 
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     LC_ALL=en_US.UTF-8

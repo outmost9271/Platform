@@ -20,7 +20,7 @@
 | `docs/architecture.md` | 模块入口和实际技术结构 | 重复完整实现 |
 | `docs/development.md` | 开发环境与启动入口 | 本机部署口令 |
 | `docs/verification.md` | 验证分层与选择、测试生命周期、统一计划和结果、工具版本及冒烟规则 | 独立维护第二套CI检查顺序 |
-| `docs/deployment.md` | 部署行为、数据范围及验收 | 主机专属凭据 |
+| `docs/deployment.md` | 发布门禁、产物身份与保留、应用回退、部署行为及数据验收 | 主机专属凭据 |
 
 根目录的 `REPORT_DATE_GUIDANCE.md`、`ACCOUNT_TYPES_AND_PERMISSIONS.md` 保留为旧入口，正文各自只有一个权威版本。
 

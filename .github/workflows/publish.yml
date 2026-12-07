@@ -1,0 +1,210 @@
+name: Verified Image Publication
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        required: true
+        type: string
+    secrets:
+      SIXLABORS_LICENSE:
+        required: true
+      DOCKER_PASSWORD:
+        required: false
+      CODECOV_TOKEN:
+        required: false
+
+# Serialize tag changes, including manual runs. Never cancel a promotion midway.
+concurrency:
+  group: verified-image-publication
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    uses: ./.github/workflows/integration-tests.yml
+    secrets: inherit
+    permissions:
+      contents: read
+
+  visual:
+    uses: ./.github/workflows/ui-regression.yml
+    permissions:
+      contents: read
+
+  candidate:
+    needs: [verify, visual]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image: ${{ steps.identity.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+      matrix: ${{ steps.identity.outputs.matrix }}
+      tags: ${{ steps.meta.outputs.tags }}
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
+      GH_TOKEN: ${{ github.token }}
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: src/global.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: src/Platform.Web/ClientApp/package.json
+      - name: Determine immutable candidate and platform scope
+        id: identity
+        shell: bash
+        run: |
+          [[ "$CHANNEL" == release || "$CHANNEL" == work ]]
+          [[ -n "$SixLaborsLicenseKey" ]]
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/platform/yiixcrm"
+          release=false
+          matrix='{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","arch":"amd64"}]}'
+          platforms=linux/amd64
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-patch\.[0-9]+)?$ && "$CHANNEL" == release ]]; then
+            release=true
+            platforms=linux/amd64,linux/arm64
+            matrix='{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","arch":"amd64"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","arch":"arm64"}]}'
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "candidate=$image:candidate-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "platforms=$platforms" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
+      - name: Publish application files
+        working-directory: src/Platform.Web
+        shell: bash
+        env:
+          RELEASE: ${{ steps.identity.outputs.release }}
+          VITE_APP_BUILD_TIMESTAMP: ${{ steps.identity.outputs.timestamp }}
+          VITE_APP_GIT_SHA: ${{ github.sha }}
+          VITE_APP_GIT_NAME: ${{ github.ref_name }}
+        run: |
+          dotnet publish Platform.Web.csproj -c Release -o publish/linux/amd64 -r linux-x64 --no-self-contained /p:PublishReadyToRun=true
+          if [[ "$RELEASE" == true ]]; then
+            dotnet publish Platform.Web.csproj -c Release -o publish/linux/arm64 -r linux-arm64 --no-self-contained /p:PublishReadyToRun=true /p:EFScaffoldModelStage=none
+          fi
+      - name: Confirm build did not change the selected source
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: |
+            ${{ steps.identity.outputs.image }}
+            name=outmost9271/yiixcrm,enable=${{ inputs.channel == 'release' }}
+          flavor: latest=${{ steps.identity.outputs.release }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=match,enable=${{ steps.identity.outputs.release }},pattern=^(v\d+)\.,group=1
+            type=match,enable=${{ steps.identity.outputs.release }},pattern=^(v\d+\.\d+)\.,group=1
+            type=match,enable=${{ steps.identity.outputs.release }},pattern=^(v\d+\.\d+\.\d+),group=1
+      - name: Build candidate only (stable tags remain unchanged)
+        uses: docker/build-push-action@v7
+        id: build
+        with:
+          context: ./src/Platform.Web
+          platforms: ${{ steps.identity.outputs.platforms }}
+          build-args: INSTALL_SATORI=true
+          tags: ${{ steps.identity.outputs.candidate }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: true
+
+  image-smoke:
+    needs: candidate
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.candidate.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: src/Platform.Web/ClientApp/package.json
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: Prepare browser
+        working-directory: src/Platform.Web/ClientApp
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test:e2e:install --with-deps
+      - name: Smoke the exact candidate digest on its native architecture
+        env:
+          IMAGE: ${{ needs.candidate.outputs.image }}@${{ needs.candidate.outputs.digest }}
+          IMAGE_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_REVISION: ${{ github.sha }}
+          VERIFY_ARTIFACT_DIR: ${{ github.workspace }}/.artifacts/image-smoke
+        run: bash scripts/test-image.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          include-hidden-files: true
+          name: image-smoke-${{ matrix.arch }}
+          path: .artifacts/image-smoke
+          retention-days: 30
+
+  promote:
+    needs: [candidate, image-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: src/Platform.Web/ClientApp/package.json
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - uses: docker/login-action@v4
+        if: inputs.channel == 'release'
+        with:
+          username: outmost9271
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Preserve previous manifests and promote verified digest without rebuilding
+        env:
+          IMAGE: ${{ needs.candidate.outputs.image }}@${{ needs.candidate.outputs.digest }}
+          RELEASE_TAGS: ${{ needs.candidate.outputs.tags }}
+          VERIFY_ARTIFACT_DIR: ${{ github.workspace }}/.artifacts/publication
+        run: bash scripts/promote-image.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          include-hidden-files: true
+          name: publication-record
+          path: .artifacts/publication
+          retention-days: 90

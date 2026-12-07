@@ -2,12 +2,18 @@ name: Integration Tests
 
 on:
   push:
-    branches: [main, work, develop, 'ci/*', 'v*']
-    paths: ['src/**', 'scripts/**', 'tests/e2e/**', '.node-version', '.github/workflows/integration-tests.yml']
+    branches: [main]
+    paths: ['src/**', 'scripts/**', 'tests/e2e/**', '.node-version', '.github/workflows/**']
   pull_request:
     branches: [main, develop, work]
-    paths: ['src/**', 'scripts/**', 'tests/e2e/**', '.node-version', '.github/workflows/integration-tests.yml']
+    paths: ['src/**', 'scripts/**', 'tests/e2e/**', '.node-version', '.github/workflows/**']
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      SIXLABORS_LICENSE:
+        required: true
+      CODECOV_TOKEN:
+        required: false
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -44,6 +50,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: backend-${{ matrix.mode }}
           path: |
             .artifacts/verification
@@ -78,6 +85,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: frontend-verification
           path: .artifacts/verification
           retention-days: 7
@@ -110,6 +118,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: browser-test-results
           path: .artifacts/verification
           retention-days: 7

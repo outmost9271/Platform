@@ -1,39 +1,96 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 # Independent test deployment only. Run in the controlled .node-version environment.
 root=/docker/daily-and-weekly-reports
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_dir="$repo_dir/src/Platform.Web"
+recorder="$source_dir/ClientApp/scripts/deployment-record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
 export CONFIGURATION=Debug
 export YIIXCRM_SMOKE_ENV_FILE=${YIIXCRM_SMOKE_ENV_FILE:-$root/smoke.env}
+rollback=
+if [[ $# != 0 ]]; then
+  [[ $# == 2 && $1 == --rollback && $2 =~ ^[0-9TZ-]+$ ]] || { echo '用法：deploy.sh [--rollback 部署编号]' >&2; exit 1; }
+  [[ ${CONFIRM_APPLICATION_ROLLBACK:-0} == 1 && ${RESET_SERVICE_TICKETS:-0} != 1 ]] || { echo '先核对应用与数据库兼容性，再设置CONFIRM_APPLICATION_ROLLBACK=1。' >&2; exit 1; }
+  rollback="$root/deployments/$2.json"
+fi
 
 exec 9>"$root/.deploy.lock"
 flock -x 9
 cd "$source_dir/ClientApp"
 bash "$repo_dir/scripts/with-toolchain.sh" pnpm install --frozen-lockfile
-# Missing credentials fail before publishing or replacing the running application.
 bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-config
 bash "$repo_dir/scripts/with-toolchain.sh" pnpm test:e2e:install
 bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-browser
 
+id="$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID"
+mkdir -p "$root/deployments"
+record="$root/deployments/$id.json"
 build_dir=$(mktemp -d "$root/image.XXXXXX")
-trap 'rm -rf -- "$build_dir"' EXIT
-cp -- "$source_dir/Dockerfile" "$build_dir/Dockerfile"
-cd "$repo_dir"
-bash scripts/with-toolchain.sh dotnet publish src/Platform.Web/Platform.Web.csproj -c Debug -m:1 \
-  -o "$build_dir/publish/linux/amd64"
-
-APP_BUILD_CONTEXT="$build_dir" "${compose[@]}" build app
+export APP_BUILD_CONTEXT=$build_dir
+cleanup() {
+  result=$?
+  trap - EXIT INT TERM
+  if [[ -f $record ]]; then
+    node "$recorder" finish "$record" "$result" || result=1
+    echo "部署记录：$record"
+  fi
+  rm -rf -- "$build_dir"
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+export DEPLOY_PREVIOUS_REF="yiixcrm/deployment:$id-previous"
+export DEPLOY_PREVIOUS_ID=
+container=$("${compose[@]}" ps -a -q app)
+if [[ -n $container ]]; then
+  DEPLOY_PREVIOUS_ID=$(docker inspect "$container" --format '{{.Image}}')
+  # Pin the previous image before the build can overwrite the ordinary local tag.
+  docker image tag "$DEPLOY_PREVIOUS_ID" "$DEPLOY_PREVIOUS_REF"
+fi
+export DEPLOY_CANDIDATE_REF="yiixcrm/deployment:$id-candidate"
+export DEPLOY_CANDIDATE_ID
+if [[ -n $rollback ]]; then
+  selected=$(node "$recorder" rollback-ref "$rollback")
+  expected=$(node "$recorder" rollback-id "$rollback")
+  DEPLOY_CANDIDATE_ID=$(docker image inspect "$selected" --format '{{.Id}}')
+  [[ $DEPLOY_CANDIDATE_ID == "$expected" ]] || { echo '上一版镜像身份不匹配。' >&2; exit 1; }
+  docker image tag "$DEPLOY_CANDIDATE_ID" "$DEPLOY_CANDIDATE_REF"
+  export DEPLOY_ROLLBACK_OF=$rollback
+else
+  unset DEPLOY_ROLLBACK_OF
+  cp -- "$source_dir/Dockerfile" "$build_dir/Dockerfile"
+  cd "$repo_dir"
+  bash scripts/with-toolchain.sh dotnet publish src/Platform.Web/Platform.Web.csproj -c Debug -m:1 \
+    -o "$build_dir/publish/linux/amd64"
+  APP_BUILD_CONTEXT="$build_dir" "${compose[@]}" build app
+  built_image=$(APP_BUILD_CONTEXT="$build_dir" "${compose[@]}" config --format json | node --input-type=module -e '
+    let data=""; for await (const chunk of process.stdin) data+=chunk;
+    const image=JSON.parse(data).services.app.image;
+    if (!image) process.exit(1); console.log(image);
+  ')
+  DEPLOY_CANDIDATE_ID=$(docker image inspect "$built_image" --format '{{.Id}}')
+  docker image tag "$DEPLOY_CANDIDATE_ID" "$DEPLOY_CANDIDATE_REF"
+fi
+node "$recorder" create "$record"
+# Every replacement, including rollback, uses the recorded immutable local image.
+printf 'services:\n  app:\n    image: %s\n    pull_policy: never\n' "$DEPLOY_CANDIDATE_REF" > "$build_dir/application.yml"
+application=("${compose[@]}" -f "$build_dir/application.yml")
 "${compose[@]}" up -d --no-build --no-recreate --wait db cache
 if [[ ${RESET_SERVICE_TICKETS:-0} == 1 ]]; then
-  # Only reset the ticket aggregate. Shared customer, contact and product-line catalogs are retained.
   "${compose[@]}" stop app
   "${compose[@]}" exec -T db psql -U yiixcrm -d yiixcrm -v ON_ERROR_STOP=1 \
     -c 'DROP TABLE IF EXISTS "ServiceTicketFollowUps", "FaultHandlingTickets", "ServiceTickets";'
 fi
-"${compose[@]}" up -d --no-build --no-deps --wait app
-"${compose[@]}" ps
-# Read-only browser/API smoke; errors propagate, never reset data or rewrite passwords.
-bash scripts/verify.sh smoke --smoke-scope "${DEPLOY_SMOKE_SCOPE:-all}"
+"${application[@]}" up -d --no-build --no-deps --wait app
+container=$("${application[@]}" ps -q app)
+[[ $(docker inspect "$container" --format '{{.Image}}') == "$DEPLOY_CANDIDATE_ID" ]] || exit 1
+"${application[@]}" ps
+cd "$repo_dir"
+export VERIFY_ARTIFACT_DIR="$root/deployments/$id-smoke"
+# Retain the exact smoke result beside its deployment record.
+cd "$source_dir/ClientApp"
+bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --scope "${DEPLOY_SMOKE_SCOPE:-all}"

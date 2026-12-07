@@ -5,7 +5,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { assertNodeVersion, repositoryRoot, toolchain } from '../../scripts/check-toolchain'
 import { smokeConfig, smokePages } from '../../scripts/deployment-smoke'
 import { verificationPlan, type VerificationOptions } from '../../scripts/verification-plan'
-import { parseVerificationArguments, redactOutput, redactSummary, runVerification } from '../../scripts/verify'
+import {
+  parseVerificationArguments,
+  redactOutput,
+  redactSummary,
+  runVerification,
+  sourceIdentity,
+} from '../../scripts/verify'
 
 const temporary: string[] = []
 afterEach(() => {
@@ -263,8 +269,15 @@ it('冒烟配置不猜测口令，仓库外dotenv只作数据读取，进程环�
   expect(smokePages.map((item) => item.api)).toContain('/api/service-tickets')
 })
 
+it('验证身份包含当前提交和工作区状态', () => {
+  expect(sourceIdentity(repositoryRoot)).toMatchObject({
+    commit: expect.stringMatching(/^[a-f0-9]{40}$/),
+    dirty: expect.any(Boolean),
+  })
+})
+
 it('持续集成统一读取版本来源，依赖更新以main为目标且不自动合并', () => {
-  for (const file of ['ci.yml', 'work.yml', 'integration-tests.yml', 'codeql.yml', 'ui-regression.yml']) {
+  for (const file of ['publish.yml', 'integration-tests.yml', 'codeql.yml', 'ui-regression.yml']) {
     const code = readFileSync(join(repositoryRoot, '.github/workflows', file), 'utf8')
     expect(code, file).toContain('node-version-file: .node-version')
     expect(code, file).toContain('package_json_file: src/Platform.Web/ClientApp/package.json')

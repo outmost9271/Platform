@@ -74,9 +74,18 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
         errors.push(`HTTP ${response.status()} ${url.pathname}`)
     })
     await page.goto('/account/login')
+    await page.waitForLoadState('networkidle')
     await page.getByLabel('用户名或邮箱').fill(config.username)
     await page.locator('#your-password').fill(config.password)
-    await page.getByRole('button', { name: '登录', exact: true }).click()
+    const [login] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname.toLowerCase() === '/api/account/login' &&
+          response.request().method() === 'POST'
+      ),
+      page.getByRole('button', { name: '登录', exact: true }).click(),
+    ])
+    if (login.status() !== 200) throw new Error(`登录接口HTTP ${login.status()}`)
     await page.waitForURL((url) => !url.pathname.startsWith('/account/login'))
     const profile = await context.request.get('/api/Account/Profile')
     if (profile.status() !== 200 || !(await profile.json()).userId) throw new Error('登录后的身份接口验证失败。')
@@ -105,7 +114,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
     // Never persist authentication traces, storage state, request bodies or password values.
     const message = clean(
       phase === 'login'
-        ? '管理员登录失败；检查账号、口令及登录页面。'
+        ? `管理员登录失败；${error instanceof Error && /^登录接口HTTP \d+$/.test(error.message) ? error.message : '检查账号、口令及登录页面。'}`
         : error instanceof Error
           ? error.message
           : String(error)

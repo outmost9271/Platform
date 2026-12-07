@@ -1,9 +1,9 @@
-import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
-import { assertNodeVersion, clientRoot, repositoryRoot } from './check-toolchain.ts'
+import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from './check-toolchain.ts'
 import {
   verificationPlan,
   verificationTargets,
@@ -51,6 +51,16 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
   return { options, plan }
 }
 
+export function sourceIdentity(root: string) {
+  const commit = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' })
+  const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  if (commit.status !== 0 || status.status !== 0) throw new Error('读取代码版本身份失败。')
+  return { commit: commit.stdout.trim(), dirty: status.stdout.length > 0 }
+}
+
 export function redactOutput(text: string, env: NodeJS.ProcessEnv) {
   let result = stripVTControlCharacters(text)
   const values = Object.entries(env)
@@ -94,12 +104,15 @@ export async function runVerification(
   mkdirSync(settings.output, { recursive: true, mode: 0o700 })
   chmodSync(settings.output, 0o700)
   const results: StepResult[] = steps.map((step) => ({ id: step.id, status: 'skipped', command: step.command }))
+  const startedAt = new Date().toISOString()
   let exitCode = 0
   let status: 'running' | 'passed' | 'failed' | 'interrupted' = 'running'
   const prefix = settings.prefix ?? ['bash', resolve(settings.root, 'scripts/with-toolchain.sh')]
   const save = () => {
     const summary = {
       status,
+      startedAt,
+      endedAt: status === 'running' ? null : new Date().toISOString(),
       metadata: settings.metadata,
       exitCode,
       passed: results.filter((r) => r.status === 'passed').length,
@@ -214,7 +227,22 @@ async function main() {
     root: repositoryRoot,
     client: clientRoot,
     output,
-    metadata: { ...options, startedAt: new Date().toISOString() },
+    metadata: {
+      ...options,
+      source: sourceIdentity(repositoryRoot),
+      toolchain: {
+        ...toolchain(),
+        actualNode: process.versions.node,
+        dotnetDeclaration: JSON.parse(readFileSync(resolve(repositoryRoot, 'src/global.json'), 'utf8')).sdk,
+      },
+      workflow: process.env.GITHUB_RUN_ID
+        ? {
+            run: process.env.GITHUB_RUN_ID,
+            attempt: process.env.GITHUB_RUN_ATTEMPT,
+            repository: process.env.GITHUB_REPOSITORY,
+          }
+        : null,
+    },
   })
   process.exitCode = result.exitCode
 }

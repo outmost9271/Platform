@@ -7,15 +7,16 @@ on:
       - 'docs/design/**'
       - 'scripts/**'
       - '.node-version'
-      - '.github/workflows/ui-regression.yml'
+      - '.github/workflows/**'
   push:
-    branches: [main, develop, work, 'ci/*']
+    branches: [main]
     paths:
       - 'src/Platform.Web/ClientApp/**'
       - 'scripts/**'
       - '.node-version'
-      - '.github/workflows/ui-regression.yml'
+      - '.github/workflows/**'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -51,6 +52,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: ui-regression-results
           path: |
             .artifacts/verification
