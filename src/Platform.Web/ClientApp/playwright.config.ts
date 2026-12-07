@@ -9,7 +9,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: 'list',
   use: {
-    baseURL: process.env.YIIXCRM_TEST_BASE_URL ?? 'http://127.0.0.1:18080',
+    baseURL: process.env.PLATFORM_TEST_BASE_URL ?? 'http://127.0.0.1:18080',
     headless: true,
     locale: 'zh-CN',
     viewport: { width: 1440, height: 900 },

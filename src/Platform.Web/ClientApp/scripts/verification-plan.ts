@@ -71,7 +71,7 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
         id,
         cwd: 'repository',
         command: command.map((part) => (part === `${project}/${project}.csproj` ? `src/${part}` : part)),
-        env: { YIIXCRM_INTEGRATION_TEST_MODE: integrationMode },
+        env: { PLATFORM_INTEGRATION_TEST_MODE: integrationMode },
       })
     }
     if (includeUnit) test('Platform.UnitTests', 'unit-test', unitFilter)

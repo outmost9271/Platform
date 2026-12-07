@@ -1,6 +1,6 @@
-# YIIXCRM
+# Platform
 
-YIIXCRM is an internal customer management system with customers, contacts, independent product lines, service tickets and follow-ups, daily/weekly reports, and platform capabilities for accounts, organization, roles, posts, logs, files, settings, and API tokens.
+Platform is an internal customer management system with customers, contacts, independent product lines, service tickets and follow-ups, daily/weekly reports, and platform capabilities for accounts, organization, roles, posts, logs, files, settings, and API tokens.
 
 [中文说明](README.zh.md) · [日本語](README.ja.md)
 

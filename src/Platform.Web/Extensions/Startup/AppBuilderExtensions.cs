@@ -39,7 +39,7 @@ internal static class AppBuilderExtensions
             builder.Logging.SetMinimumLevel(LogLevel.Trace);
             builder.Logging.AddSerilog(dispose: true);
             builder.Host.UseSerilog(dispose: true);
-            builder.Configuration.AddEnvironmentVariables("YIIXCRM_");
+            builder.Configuration.AddEnvironmentVariables("PLATFORM_");
 
             builder.Services.AddServiceDiscovery();
             builder.Services.ConfigureHttpClientDefaults(http =>
@@ -71,7 +71,7 @@ internal static class AppBuilderExtensions
 
                 signalrBuilder.AddStackExchangeRedis(connectionString, options =>
                 {
-                    options.Configuration.ChannelPrefix = new RedisChannel("YIIXCRM", RedisChannel.PatternMode.Literal);
+                    options.Configuration.ChannelPrefix = new RedisChannel("Platform", RedisChannel.PatternMode.Literal);
                 });
             }
 

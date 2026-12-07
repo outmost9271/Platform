@@ -4,7 +4,7 @@ trim = true
 
 header = """
 # Changelog\n
-All notable changes to [**YIIXCRM**](https://github.com/outmost9271/Platform) will be documented in this file.\n
+All notable changes to [**Platform**](https://github.com/outmost9271/Platform) will be documented in this file.\n
 """
 
 body = """
@@ -39,7 +39,7 @@ body = """
 
 footer = """
 ---
-YIIXCRM
+Platform
 """
 
 postprocessors = [

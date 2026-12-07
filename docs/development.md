@@ -13,7 +13,7 @@
 在已启用仓库Node版本的终端中：
 
 ```bash
-export YIIXCRM_ConnectionStrings__Database='Host=localhost;Database=yiixcrm;Username=postgres;Password=postgres'
+export PLATFORM_ConnectionStrings__Database='Host=localhost;Database=platform;Username=postgres;Password=postgres'
 bash scripts/with-toolchain.sh dotnet run --project src/Platform.Web/Platform.Web.csproj
 # 另一个终端，从工作树根目录进入前端
 cd src/Platform.Web/ClientApp
@@ -23,9 +23,9 @@ bash ../../../scripts/with-toolchain.sh pnpm dev
 
 Pi本机命令通过 `fnm exec --using=26.14.0 --` 执行；SDK可通过PATH或 `DOTNET_ROOT` 指定。应用8080、前端63000、健康检查和指标3000，准确绑定以启动配置为准。
 
-新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `YIIXCRM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。初始化实现见 [PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)，独立测试账号另见仓库外环境约定。
+新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。初始化实现见 [PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)，独立测试账号另见仓库外环境约定。
 
-环境变量前缀为 `YIIXCRM_`。私有贡献者读取凭据 `GH_TOKEN/GITHUB_TOKEN` 只用于构建，不放入浏览器可见的 `VITE_*`；读取失败应警告并继续构建。
+环境变量前缀为 `PLATFORM_`。私有贡献者读取凭据 `GH_TOKEN/GITHUB_TOKEN` 只用于构建，不放入浏览器可见的 `VITE_*`；读取失败应警告并继续构建。
 
 ## 检查入口
 

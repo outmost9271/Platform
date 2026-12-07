@@ -9,7 +9,7 @@ import { parseVerificationArguments } from '../../scripts/verify'
 const temporary: string[] = []
 afterEach(() => temporary.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 function fixture(files: Record<string, string>) {
-  const root = mkdtempSync(join(tmpdir(), 'yiixcrm-documents-'))
+  const root = mkdtempSync(join(tmpdir(), 'platform-documents-'))
   temporary.push(root)
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, file)), { recursive: true })

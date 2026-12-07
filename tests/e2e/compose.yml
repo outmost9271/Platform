@@ -1,17 +1,17 @@
-name: yiixcrm-e2e
+name: platform-e2e
 
 services:
   app:
-    image: yiixcrm/app:e2e
+    image: platform/app:e2e
     environment:
-      YIIXCRM_ConnectionStrings__Database: Host=db:5432;Database=yiixcrm;Username=postgres;Password=postgres
-      YIIXCRM_ConnectionStrings__RedisCache: cache:6379,abortConnect=false
-      YIIXCRM_ConnectionStrings__Storage: disk://path=./files
-      YIIXCRM_XorKey: e2e-test-xor-key
-      YIIXCRM_ADMIN_PASSWORD: ${YIIXCRM_TEST_ADMIN_PASSWORD:-LocalE2eOnly!926}
-      YIIXCRM_CaptchaConfig__Provider: None
+      PLATFORM_ConnectionStrings__Database: Host=db:5432;Database=platform;Username=postgres;Password=postgres
+      PLATFORM_ConnectionStrings__RedisCache: cache:6379,abortConnect=false
+      PLATFORM_ConnectionStrings__Storage: disk://path=./files
+      PLATFORM_XorKey: e2e-test-xor-key
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_TEST_ADMIN_PASSWORD:-LocalE2eOnly!926}
+      PLATFORM_CaptchaConfig__Provider: None
       # Functional UI suites share a bridge address; test rate limiting separately.
-      YIIXCRM_DisableRateLimit: "true"
+      PLATFORM_DisableRateLimit: "true"
       YES_I_KNOW_FILES_ARE_NOT_PERSISTED_GO_AHEAD_PLEASE: "true"
     ports:
       - "127.0.0.1:18080:8080"
@@ -30,11 +30,11 @@ services:
   db:
     image: postgres:18-alpine
     environment:
-      POSTGRES_DB: yiixcrm
+      POSTGRES_DB: platform
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d yiixcrm"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d platform"]
       interval: 5s
       timeout: 3s
       retries: 20

@@ -4,7 +4,7 @@ import { expectMounted, loginAdmin } from './helpers'
 test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
   await loginAdmin(page)
   const cookies = await page.context().cookies()
-  expect(cookies.some((cookie) => cookie.name === 'YIIXCRM_Token')).toBeTruthy()
+  expect(cookies.some((cookie) => cookie.name === 'Platform_Token')).toBeTruthy()
 
   await expectMounted(page, '/admin/users')
   await expect(page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()
@@ -80,7 +80,7 @@ test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page 
 test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/admin/settings')
-  const readHistory = () => page.evaluate(() => sessionStorage.getItem('yiixcrm-navigation-history'))
+  const readHistory = () => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))
   await expect.poll(readHistory).toContain('/admin/settings')
   await page.context().clearCookies()
   await page.reload()

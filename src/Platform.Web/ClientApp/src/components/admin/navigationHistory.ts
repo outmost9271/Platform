@@ -1,7 +1,7 @@
 import type { Location } from 'react-router'
 import { adminGroups, getAdminGroup, matchesNavPath } from './adminNavigation'
 
-const storageKey = 'yiixcrm-navigation-history'
+const storageKey = 'platform-navigation-history'
 
 interface NavigationHistory {
   userId: string

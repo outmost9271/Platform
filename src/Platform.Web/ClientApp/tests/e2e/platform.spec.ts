@@ -21,7 +21,7 @@ test('首页、默认文章和关于页使用正确的平台默认内容', async
       const databases = await page.evaluate<{ name?: string }[]>('indexedDB.databases()')
       return databases.map((database) => database.name)
     })
-    .toContain('yiixcrm-cache')
+    .toContain('platform-cache')
 
   await welcomePost.getByRole('link', { name: /查看详情/ }).click()
   await expect(page).toHaveURL(/\/posts\/[\w-]{8}$/)

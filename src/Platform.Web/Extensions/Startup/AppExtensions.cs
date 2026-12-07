@@ -32,7 +32,7 @@ internal static class AppExtensions
             try
             {
                 var version = typeof(Server).Assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description;
-                logger.SystemLog(version ?? "YIIXCRM", TaskStatus.Pending, LogLevel.Debug);
+                logger.SystemLog(version ?? "Platform", TaskStatus.Pending, LogLevel.Debug);
                 await app.RunAsync();
             }
             catch (Exception exception)

@@ -27,7 +27,7 @@ internal static class IdentityExtension
                     options.ApplicationCookie?.Configure(auth =>
                     {
                         auth.Cookie.Name = string.IsNullOrWhiteSpace(applicationCookieName)
-                            ? "YIIXCRM_Token"
+                            ? "Platform_Token"
                             : applicationCookieName;
                         auth.SlidingExpiration = true;
                         auth.ExpireTimeSpan = TimeSpan.FromDays(7);

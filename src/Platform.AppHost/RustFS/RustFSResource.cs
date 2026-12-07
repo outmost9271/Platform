@@ -45,10 +45,10 @@ internal class RustFSResource(string name, string? accessKey = null, string? sec
 
     public ReferenceExpression ConnectionStringExpression =>
         ReferenceExpression.Create(
-            $"s3://accessKey={AccessKey};secretKey={SecretKey};bucket=yiixcrm;forcePathStyle=true;useHttp=true;" +
+            $"s3://accessKey={AccessKey};secretKey={SecretKey};bucket=platform;forcePathStyle=true;useHttp=true;" +
             $"endpoint=http://{(ApiEndpoint.Host is "localhost" ? "127.0.0.1" : ApiEndpoint.Host)}:{ApiEndpoint.Property(EndpointProperty.Port)}");
 
-    public string AccessKey { get; } = accessKey ?? "yiixcrm-apphost";
+    public string AccessKey { get; } = accessKey ?? "platform-apphost";
     public string SecretKey { get; } = secretKey ?? Guid.NewGuid().ToString("N");
 
     public string ConnectionStringEnvironmentVariable => "ConnectionStrings__Storage";

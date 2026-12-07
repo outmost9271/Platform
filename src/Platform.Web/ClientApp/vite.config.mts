@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
   const current = new Date()
 
   const BANNER =
-    `/* The YIIXCRM Project @${env.VITE_APP_GIT_NAME ?? 'unknown'}\n * \n` +
+    `/* The Platform Project @${env.VITE_APP_GIT_NAME ?? 'unknown'}\n * \n` +
     ` * License   : GNU Affero General Public License v3.0 (Core)\n` +
     ` * License   : LicenseRef-GZCTF-Restricted (Restricted components)\n` +
     ` * Commit    : ${env.VITE_APP_GIT_SHA ?? 'Unofficial build version'}\n` +

@@ -27,7 +27,7 @@ const defaults: VerificationOptions = {
   checkConfig: false,
 }
 const directory = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yiixcrm-verification-'))
+  const dir = mkdtempSync(join(tmpdir(), 'platform-verification-'))
   temporary.push(dir)
   return dir
 }
@@ -258,16 +258,16 @@ it('阶段超时返回非零并留下中断状态，不把未完成当通过', a
 it('冒烟配置要求显式账号和口令，仓库外dotenv只作数据读取，进程环境优先', () => {
   expect(() => smokeConfig({ SMOKE_BASE_URL: 'http://localhost:8080' }, 'all')).toThrow('显式')
   expect(() =>
-    smokeConfig({ SMOKE_BASE_URL: 'http://localhost:8080', YIIXCRM_TEST_ADMIN_PASSWORD: 'example' }, 'all')
+    smokeConfig({ SMOKE_BASE_URL: 'http://localhost:8080', PLATFORM_TEST_ADMIN_PASSWORD: 'example' }, 'all')
   ).toThrow('用户名')
   const root = directory()
   const file = join(root, 'smoke.env')
   writeFileSync(
     file,
-    'SMOKE_BASE_URL=http://localhost:8080\nYIIXCRM_TEST_ADMIN_USERNAME=file-admin\nYIIXCRM_TEST_ADMIN_PASSWORD="file-password"\nNODE_OPTIONS=ignored\n'
+    'SMOKE_BASE_URL=http://localhost:8080\nPLATFORM_TEST_ADMIN_USERNAME=file-admin\nPLATFORM_TEST_ADMIN_PASSWORD="file-password"\nNODE_OPTIONS=ignored\n'
   )
   expect(
-    smokeConfig({ YIIXCRM_SMOKE_ENV_FILE: file, YIIXCRM_TEST_ADMIN_PASSWORD: 'process-password' }, 'customers')
+    smokeConfig({ PLATFORM_SMOKE_ENV_FILE: file, PLATFORM_TEST_ADMIN_PASSWORD: 'process-password' }, 'customers')
   ).toMatchObject({
     baseUrl: 'http://localhost:8080',
     username: 'file-admin',
@@ -278,8 +278,8 @@ it('冒烟配置要求显式账号和口令，仓库外dotenv只作数据读取�
     smokeConfig(
       {
         SMOKE_BASE_URL: 'http://user:password@localhost',
-        YIIXCRM_TEST_ADMIN_USERNAME: 'test-admin',
-        YIIXCRM_TEST_ADMIN_PASSWORD: 'example',
+        PLATFORM_TEST_ADMIN_USERNAME: 'test-admin',
+        PLATFORM_TEST_ADMIN_PASSWORD: 'example',
       },
       'all'
     )

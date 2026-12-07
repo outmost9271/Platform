@@ -24,9 +24,9 @@
 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 ```
 
-脚本读取仓库Node/pnpm版本，冻结安装依赖，持部署锁并在临时目录构建镜像。构建前用独立标签保留正在运行的上一版，构建后固定候选镜像ID，通过临时Compose覆盖只替换应用容器，并核对容器实际镜像身份；保留数据库、缓存容器及文件卷。不要把整库清空作为常规发布步骤。
+脚本读取仓库Node/pnpm版本，冻结安装依赖，持部署锁并在临时目录构建镜像。应用基础镜像使用 `<实例镜像仓库>:local`；候选镜像和上一版镜像沿用同一仓库，分别使用 `<部署编号>-candidate` 和 `<部署编号>-previous` 标签。脚本通过临时Compose覆盖只替换应用容器，并核对容器实际镜像ID；保留数据库、缓存容器及文件卷。不要把整库清空作为常规发布步骤。
 
-首次使用时，在所选环境目录配置权限为 `0600` 的 `smoke.env`，也可通过 `YIIXCRM_SMOKE_ENV_FILE` 指定配置文件，或通过进程环境提供站点、用户名和口令，见[模板](../scripts/smoke.env.example)。核对冒烟站点与所选部署实例一致。缺失冒烟配置会在发布和替换应用前失败。
+首次使用时，在所选环境目录配置权限为 `0600` 的 `smoke.env`，也可通过 `PLATFORM_SMOKE_ENV_FILE` 指定配置文件，或通过进程环境提供站点、用户名和口令，见[模板](../scripts/smoke.env.example)。核对冒烟站点与所选部署实例一致。缺失冒烟配置会在发布和替换应用前失败。
 
 本机部署脚本固定使用 `/user/nodejs-usage/tool/cache/ms-playwright` 作为 Playwright 浏览器缓存。安装预检、启动检查和部署后冒烟共用该路径，不使用部署账号的默认缓存。部署用户需对受管缓存目录有写入权限；已缓存的锁定版本不重复下载。
 
@@ -70,13 +70,13 @@ RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env
 CONFIRM_APPLICATION_ROLLBACK=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR" --rollback DEPLOYMENT_ID
 ```
 
-脚本持同一部署锁，选择该记录的 `previous` 镜像，核对保留标签对应的镜像ID，再只替换应用并重新执行登录和业务读取冒烟。回退本身生成新的记录并保留回退前的镜像；冒烟失败仍返回非零，不假报恢复成功。
+脚本持同一部署锁，选择该记录的 `previous` 镜像，核对镜像仓库属于当前实例、保留标签对应的镜像ID与记录一致，再只替换应用并重新执行登录和业务读取冒烟。回退本身生成新的记录并保留回退前的镜像；冒烟失败仍返回非零，不假报恢复成功。
 
-首次部署没有上一版时不执行回退；记录标注专项工单重建时也不直接回退，先单独评估结构与数据状态。`CONFIRM_APPLICATION_ROLLBACK=1` 表示人工已核对兼容性，不代表脚本恢复了数据。不要对仍被记录引用的 `yiixcrm/deployment:*` 标签执行清理。
+首次部署没有上一版时不执行回退；记录标注专项工单重建时也不直接回退，先单独评估结构与数据状态。`CONFIRM_APPLICATION_ROLLBACK=1` 表示人工已核对兼容性，不代表脚本恢复了数据。不要清理仍被记录引用的实例镜像标签。旧命名的回退记录不会被新脚本采用。
 
 ## 镜像发布门禁
 
-分支发布、`v*` 标签及手动发布由 `ci.yml` 或 `work.yml` 调用唯一的 [publish.yml](../.github/workflows/publish.yml)。工作分支仅更新原GHCR路径；其他发布沿用GHCR和Docker Hub目标，不迁移镜像仓库。
+分支发布、`v*` 标签及手动发布由 `ci.yml` 或 `work.yml` 调用唯一的 [publish.yml](../.github/workflows/publish.yml)。工作分支仅推送 `ghcr.io/<仓库所有者>/platform`；其他发布还推送 `outmost9271/platform` 至 Docker Hub。发布流程不会迁移旧镜像仓库中的标签。
 
 ```text
 前置核对Release许可证及目标仓库凭据

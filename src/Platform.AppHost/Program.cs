@@ -16,7 +16,7 @@ var redis = builder.AddRedis("redis").WithDataVolume();
 
 var storage = builder.AddRustFS("rustfs");
 
-var web = builder.AddDotnetProject("yiixcrm", "../Platform.Web/Platform.Web.csproj")
+var web = builder.AddDotnetProject("platform", "../Platform.Web/Platform.Web.csproj")
     .WithReference(database)
     .WaitFor(database)
     .WithReference(redis)
@@ -25,7 +25,7 @@ var web = builder.AddDotnetProject("yiixcrm", "../Platform.Web/Platform.Web.cspr
     .WaitFor(storage)
     .WithEnvironment("Telemetry__OpenTelemetry__Enable", "true")
     .WithEnvironment("Telemetry__Prometheus__Enable", "true")
-    .WithEnvironment("XorKey", "yiixcrm-xor-key")
+    .WithEnvironment("XorKey", "platform-xor-key")
     .WithEndpoint("http", e => e.IsProxied = false)
     .WithOtlpExporter();
 

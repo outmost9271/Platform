@@ -95,7 +95,7 @@ jobs:
         run: |
           [[ "$CHANNEL" == release || "$CHANNEL" == work ]]
           [[ -n "$SixLaborsLicenseKey" ]]
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/platform/yiixcrm"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/platform"
           release=false
           matrix='{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","arch":"amd64"}]}'
           platforms=linux/amd64
@@ -140,7 +140,7 @@ jobs:
         with:
           images: |
             ${{ steps.identity.outputs.image }}
-            name=outmost9271/yiixcrm,enable=${{ inputs.channel == 'release' }}
+            name=outmost9271/platform,enable=${{ inputs.channel == 'release' }}
           flavor: latest=${{ steps.identity.outputs.release }}
           tags: |
             type=ref,event=branch

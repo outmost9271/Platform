@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-const adminPassword = process.env.YIIXCRM_TEST_ADMIN_PASSWORD ?? 'LocalE2eOnly!926'
+const adminPassword = process.env.PLATFORM_TEST_ADMIN_PASSWORD ?? 'LocalE2eOnly!926'
 
 export async function loginAdmin(page: Page) {
   await page.goto('/account/login')

@@ -8,7 +8,7 @@ public static class PermissionCatalog
     public const string UpdatePost = "posts.update";
     public const string DeletePost = "posts.delete";
 
-    internal const string ClaimType = "yiixcrm.permission";
+    internal const string ClaimType = "platform.permission";
     public static IReadOnlyList<string> Codes { get; } = Array.AsReadOnly(new[] { CreatePost, UpdatePost, DeletePost });
 
     public static bool Contains(string code) => Codes.Contains(code, StringComparer.Ordinal);

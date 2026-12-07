@@ -30,7 +30,7 @@ public class AdminConfigurationTests(WebApplicationTestFactory factory, ITestOut
         {
             var response = await client.PutAsJsonAsync("/api/Admin/Config", new ConfigEditModel
             {
-                GlobalConfig = new GlobalConfig { Title = "YIIXCRM-TEST", Slogan = "测试标语" },
+                GlobalConfig = new GlobalConfig { Title = "Platform-TEST", Slogan = "测试标语" },
                 AccountPolicy = new AccountPolicy { AllowRegister = false, EmailDomainList = "example.local" }
             }, IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -38,13 +38,13 @@ public class AdminConfigurationTests(WebApplicationTestFactory factory, ITestOut
             var configs = await client.GetFromJsonAsync<ConfigEditModel>("/api/Admin/Config",
                 IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
             output.WriteLine($"Updated config: {configs!.GlobalConfig!.Title}, AllowRegister={configs.AccountPolicy!.AllowRegister}");
-            Assert.Equal("YIIXCRM-TEST", configs.GlobalConfig.Title);
+            Assert.Equal("Platform-TEST", configs.GlobalConfig.Title);
             Assert.False(configs.AccountPolicy!.AllowRegister);
             Assert.Equal("example.local", configs.AccountPolicy.EmailDomainList);
 
             var clientConfig = await client.GetStringAsync("/api/Config", TestContext.Current.CancellationToken);
             using var json = JsonDocument.Parse(clientConfig);
-            Assert.Equal("YIIXCRM-TEST", json.RootElement.GetProperty("title").GetString());
+            Assert.Equal("Platform-TEST", json.RootElement.GetProperty("title").GetString());
             Assert.Equal("测试标语", json.RootElement.GetProperty("slogan").GetString());
 
             using var registerClient = factory.CreateClient();

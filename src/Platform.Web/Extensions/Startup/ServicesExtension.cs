@@ -102,8 +102,8 @@ internal static class ServicesExtension
             {
                 settings.DocumentName = "v1";
                 settings.Version = "v1";
-                settings.Title = "YIIXCRM Server API";
-                settings.Description = "YIIXCRM Server API Document";
+                settings.Title = "Platform Server API";
+                settings.Description = "Platform Server API Document";
                 settings.UseControllerSummaryAsTagDescription = true;
                 settings.SchemaSettings.TypeMappers.Add(new OpenApiDateTimeOffsetToUIntMapper());
                 settings.SchemaSettings.TypeMappers.Add(new OpenApiIPAddressToStringMapper());

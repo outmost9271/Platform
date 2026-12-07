@@ -36,7 +36,7 @@ public class InitializationTests(WebApplicationTestFactory factory)
             TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
-        Assert.Contains("YIIXCRM_Token", string.Join(';', loginResponse.Headers.GetValues("Set-Cookie")));
+        Assert.Contains("Platform_Token", string.Join(';', loginResponse.Headers.GetValues("Set-Cookie")));
 
         var config = await client.GetAsync("/api/Config", TestContext.Current.CancellationToken);
         var configText = await config.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

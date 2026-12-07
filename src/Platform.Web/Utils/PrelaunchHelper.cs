@@ -261,7 +261,7 @@ public static class PrelaunchHelper
         private bool CacheCheck(ILogger<Program> logger)
         {
             var version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown";
-            var cacheVersion = $"YIIXCRM@{version}";
+            var cacheVersion = $"Platform@{version}";
 
             try
             {

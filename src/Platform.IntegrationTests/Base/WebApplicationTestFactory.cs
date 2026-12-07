@@ -18,7 +18,7 @@ namespace Platform.IntegrationTests.Base;
 
 /// <summary>
 /// Test application factory for integration tests with PostgresSQL test container.
-/// Set YIIXCRM_INTEGRATION_TEST_MODE=rustfs to use RustFS instead of local storage.
+/// Set PLATFORM_INTEGRATION_TEST_MODE=rustfs to use RustFS instead of local storage.
 /// </summary>
 // ReSharper disable once ClassNeverInstantiated.Global
 // ReSharper disable once InconsistentNaming
@@ -27,7 +27,7 @@ public class WebApplicationTestFactory : WebApplicationFactory<global::Program>,
     private const string TestStorageCredential = "rustfs-test-credential";
 
     private readonly PostgreSqlContainer _postgresContainer = new PostgreSqlBuilder("postgres:18-alpine")
-        .WithDatabase("yiixcrm_test")
+        .WithDatabase("platform_test")
         .WithUsername("postgres")
         .WithPassword("postgres")
         .WithCleanUp(true)
@@ -42,7 +42,7 @@ public class WebApplicationTestFactory : WebApplicationFactory<global::Program>,
 
     public WebApplicationTestFactory()
     {
-        var testMode = Environment.GetEnvironmentVariable("YIIXCRM_INTEGRATION_TEST_MODE")?.ToLowerInvariant() ?? "local";
+        var testMode = Environment.GetEnvironmentVariable("PLATFORM_INTEGRATION_TEST_MODE")?.ToLowerInvariant() ?? "local";
         _useRustfsStorage = testMode == "rustfs";
 
         Console.WriteLine($@"[WebApplicationTestFactory] Test mode: {testMode}");
@@ -153,7 +153,7 @@ public class WebApplicationTestFactory : WebApplicationFactory<global::Program>,
         await _rustfsContainer.StartAsync();
         var rustfsEndpoint = $"http://{_rustfsContainer.Hostname}:{_rustfsContainer.GetMappedPublicPort(9000)}";
         _storageConnectionString =
-            $"s3://bucket=yiixcrm-test;endpoint={rustfsEndpoint};accessKey={TestStorageCredential};secretKey={TestStorageCredential};forcePathStyle=true;useHttp=true;";
+            $"s3://bucket=platform-test;endpoint={rustfsEndpoint};accessKey={TestStorageCredential};secretKey={TestStorageCredential};forcePathStyle=true;useHttp=true;";
     }
 
     public async ValueTask InitializeAsync()
@@ -166,7 +166,7 @@ public class WebApplicationTestFactory : WebApplicationFactory<global::Program>,
         await InitializePostgresAsync();
 
         // Set environment variable so it's available during configuration
-        Environment.SetEnvironmentVariable("YIIXCRM_ConnectionStrings__Database", _connectionString);
+        Environment.SetEnvironmentVariable("PLATFORM_ConnectionStrings__Database", _connectionString);
 
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
         optionsBuilder.UseNpgsql(_connectionString);

@@ -23,7 +23,10 @@ export interface DeploymentRecord {
   rollbackOf?: string
 }
 function validateImage(image: DeploymentImage) {
-  if (!/^yiixcrm\/deployment:[a-zA-Z0-9-]+$/.test(image.ref) || !/^sha256:[a-f0-9]{64}$/.test(image.id))
+  if (
+    !/^[a-z0-9]+(?:[._-]+[a-z0-9]+)*:[a-zA-Z0-9-]+-(?:previous|candidate)$/.test(image.ref) ||
+    !/^sha256:[a-f0-9]{64}$/.test(image.id)
+  )
     throw new Error('部署镜像记录无效。')
   return image
 }

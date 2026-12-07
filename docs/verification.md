@@ -147,11 +147,11 @@ IMAGE=REGISTRY/IMAGE@sha256:DIGEST EXPECTED_REVISION=COMMIT IMAGE_PLATFORM=linux
 
 ```text
 SMOKE_BASE_URL=http://HOST:PORT
-YIIXCRM_TEST_ADMIN_USERNAME=USERNAME
-YIIXCRM_TEST_ADMIN_PASSWORD=PASSWORD
+PLATFORM_TEST_ADMIN_USERNAME=USERNAME
+PLATFORM_TEST_ADMIN_PASSWORD=PASSWORD
 ```
 
-通过 `YIIXCRM_SMOKE_ENV_FILE` 指定文件；同名进程环境优先。只将dotenv作为数据解析，不执行其中的Shell，不读取它来改变PATH或Node选项。地址不得携带口令或查询参数；缺失配置提前失败，不猜测已存在账号的密码。
+通过 `PLATFORM_SMOKE_ENV_FILE` 指定文件；同名进程环境优先。只将dotenv作为数据解析，不执行其中的Shell，不读取它来改变PATH或Node选项。地址不得携带口令或查询参数；缺失配置提前失败，不猜测已存在账号的密码。
 
 检查会实际登录并读取身份接口，再读取选定范围的API、打开页面并验证标题、脚本错误及接口错误；只使用GET读取业务数据。登录会产生正常会话及访问记录，不修改客户、工单、汇报等业务记录。
 

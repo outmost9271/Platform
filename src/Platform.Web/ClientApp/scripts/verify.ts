@@ -15,7 +15,7 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
   const options: VerificationOptions = {
     target: args[0] as VerificationOptions['target'],
     configuration: (env.CONFIGURATION ?? 'Debug') as 'Debug' | 'Release',
-    integrationMode: (env.YIIXCRM_INTEGRATION_TEST_MODE ?? 'local') as 'local' | 'rustfs',
+    integrationMode: (env.PLATFORM_INTEGRATION_TEST_MODE ?? 'local') as 'local' | 'rustfs',
     visualMode: env.UI_BASELINE_ENV === 'playwright-1.56.1-noble' ? 'current' : 'container',
     smokeScope: 'all',
     checkConfig: false,

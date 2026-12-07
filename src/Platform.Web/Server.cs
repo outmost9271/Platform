@@ -33,10 +33,10 @@ public class Server
 
     internal static void Banner()
     {
-        // YIIXCRM Banner ASCII Art
+        // Platform Banner ASCII Art
         // Core: AGPLv3; Restricted components: LicenseRef-GZCTF-Restricted
         // Refer to NOTICE / LICENSE_ADDENDUM.txt for licensing & trademark policy.
-        const string banner = "YIIXCRM\n";
+        const string banner = "Platform\n";
         Console.WriteLine(banner);
 
         var versionStr = "";
@@ -47,7 +47,7 @@ public class Server
         var currentYear = DateTime.Now.Year;
 
         // ReSharper disable once LocalizableElement
-        Console.WriteLine($"YIIXCRM © 2022-{currentYear} GZTimeWalker {versionStr,33}\n");
+        Console.WriteLine($"Platform © 2022-{currentYear} GZTimeWalker {versionStr,33}\n");
 
         // Show warning if a language is machine translated
         string[] machineTranslated = ["de-DE", "fr-FR", "es-ES"];

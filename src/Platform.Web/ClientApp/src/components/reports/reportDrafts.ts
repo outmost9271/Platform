@@ -4,7 +4,7 @@ export function clearLegacyReportDrafts(userId: string) {
     try {
       const storage = window[name]
       for (const key of Object.keys(storage)) {
-        if (/^(edit:)?yiixcrm:(daily|weekly)-report-draft:/.test(key) && key.endsWith(`:${userId}`))
+        if (/^(edit:)?platform:(daily|weekly)-report-draft:/.test(key) && key.endsWith(`:${userId}`))
           storage.removeItem(key)
       }
     } catch {

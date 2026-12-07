@@ -6,8 +6,8 @@ import type { Cache } from 'swr'
 // SWR Persistent Cache (Improved)
 // -----------------------------------------
 
-const LEGACY_CACHE_KEY = 'yiixcrm-cache'
-const IDB_DB_NAME = 'yiixcrm-cache'
+const LEGACY_CACHE_KEY = 'platform-cache'
+const IDB_DB_NAME = 'platform-cache'
 const IDB_STORE = 'swr'
 const IDB_KEY = 'cache-map'
 

@@ -8,11 +8,11 @@ platform=${IMAGE_PLATFORM:-linux/amd64}
 [[ $IMAGE =~ ^([^[:space:]]+@)?sha256:[a-f0-9]{64}$ ]] || { echo '镜像必须使用摘要或本地镜像ID。' >&2; exit 1; }
 [[ $EXPECTED_REVISION =~ ^[a-f0-9]{40}$ ]] || exit 1
 [[ $platform == linux/amd64 || $platform == linux/arm64 ]] || exit 1
-artifact=${VERIFY_ARTIFACT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/yiixcrm-image.XXXXXX")}
+artifact=${VERIFY_ARTIFACT_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/platform-image.XXXXXX")}
 mkdir -p -- "$artifact"
 artifact=$(cd -- "$artifact" && pwd)
 context=$(mktemp -d "$artifact/environment.XXXXXX")
-project="yiixcrm-image-${BASHPID}-${RANDOM}"
+project="platform-image-${BASHPID}-${RANDOM}"
 compose=(docker compose -p "$project" -f "$repo_dir/tests/e2e/compose.yml" -f "$context/image.yml")
 started=0
 cleanup() {
@@ -34,10 +34,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # Ignore deployment credentials and URLs, even if inherited from an interactive shell.
-unset YIIXCRM_SMOKE_ENV_FILE
-export YIIXCRM_TEST_ADMIN_USERNAME=xiaoshae
-export YIIXCRM_TEST_ADMIN_PASSWORD
-YIIXCRM_TEST_ADMIN_PASSWORD=$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("hex") + "Aa1!")')
+unset PLATFORM_SMOKE_ENV_FILE
+export PLATFORM_TEST_ADMIN_USERNAME=xiaoshae
+export PLATFORM_TEST_ADMIN_PASSWORD
+PLATFORM_TEST_ADMIN_PASSWORD=$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("hex") + "Aa1!")')
 export SMOKE_BASE_URL=http://127.0.0.1
 cd "$repo_dir/src/Platform.Web/ClientApp"
 bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-browser
@@ -46,7 +46,7 @@ actual_platform=$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architectur
 [[ $actual_platform == "$platform" ]] || { echo '镜像架构不匹配。' >&2; exit 1; }
 revision=$(docker image inspect "$IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 [[ $revision == "$EXPECTED_REVISION" ]] || { echo '镜像提交标签不匹配。' >&2; exit 1; }
-[[ $(docker image inspect "$IMAGE" --format '{{index .Config.Labels "io.yiixcrm.install-satori"}}') == true ]] || { echo '最终镜像必须包含发布运行时。' >&2; exit 1; }
+[[ $(docker image inspect "$IMAGE" --format '{{index .Config.Labels "io.platform.install-satori"}}') == true ]] || { echo '最终镜像必须包含发布运行时。' >&2; exit 1; }
 export IMAGE_PLATFORM=$platform
 export VERIFIED_IMAGE_ID
 VERIFIED_IMAGE_ID=$(docker image inspect "$IMAGE" --format '{{.Id}}')

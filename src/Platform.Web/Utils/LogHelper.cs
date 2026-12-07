@@ -185,7 +185,7 @@ public static class LogHelper
             {
                 loggerConfig = loggerConfig.WriteTo.GrafanaLoki(
                     uri: lokiOptions.EndpointUri,
-                    labels: lokiOptions.Labels ?? [new() { Key = "app", Value = "yiixcrm" }],
+                    labels: lokiOptions.Labels ?? [new() { Key = "app", Value = "platform" }],
                     propertiesAsLabels: lokiOptions.PropertiesAsLabels,
                     credentials: lokiOptions.Credentials,
                     tenant: lokiOptions.Tenant,

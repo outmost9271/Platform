@@ -25,11 +25,21 @@ recorder="$source_dir/ClientApp/scripts/deployment-record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
 export CONFIGURATION=Debug
 export PLAYWRIGHT_BROWSERS_PATH=/user/nodejs-usage/tool/cache/ms-playwright
-export YIIXCRM_SMOKE_ENV_FILE=${YIIXCRM_SMOKE_ENV_FILE:-$root/smoke.env}
+export PLATFORM_SMOKE_ENV_FILE=${PLATFORM_SMOKE_ENV_FILE:-$root/smoke.env}
 
 exec 9>"$root/.deploy.lock"
 flock -x 9
 "${compose[@]}" config --quiet
+built_image=$("${compose[@]}" config --format json | node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  const image = JSON.parse(readFileSync(0, "utf8")).services?.app?.image;
+  if (typeof image === "string") console.log(image);
+')
+[[ $built_image =~ ^([a-z0-9]+([._-]+[a-z0-9]+)*):local$ ]] || {
+  echo '应用服务须使用本地实例镜像名，格式为 <实例镜像仓库>:local。' >&2
+  exit 1
+}
+image_repository=${BASH_REMATCH[1]}
 cd "$source_dir/ClientApp"
 bash "$repo_dir/scripts/with-toolchain.sh" pnpm install --frozen-lockfile
 bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-config
@@ -54,7 +64,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-export DEPLOY_PREVIOUS_REF="yiixcrm/deployment:$id-previous"
+export DEPLOY_PREVIOUS_REF="$image_repository:$id-previous"
 export DEPLOY_PREVIOUS_ID=
 container=$("${compose[@]}" ps -a -q app)
 if [[ -n $container ]]; then
@@ -62,10 +72,11 @@ if [[ -n $container ]]; then
   # Pin the previous image before the build can overwrite the ordinary local tag.
   docker image tag "$DEPLOY_PREVIOUS_ID" "$DEPLOY_PREVIOUS_REF"
 fi
-export DEPLOY_CANDIDATE_REF="yiixcrm/deployment:$id-candidate"
+export DEPLOY_CANDIDATE_REF="$image_repository:$id-candidate"
 export DEPLOY_CANDIDATE_ID
 if [[ -n $rollback ]]; then
   selected=$(node "$recorder" rollback-ref "$rollback")
+  [[ $selected == "$image_repository:"* ]] || { echo '回退镜像不属于当前实例的镜像仓库。' >&2; exit 1; }
   expected=$(node "$recorder" rollback-id "$rollback")
   DEPLOY_CANDIDATE_ID=$(docker image inspect "$selected" --format '{{.Id}}')
   [[ $DEPLOY_CANDIDATE_ID == "$expected" ]] || { echo '上一版镜像身份不匹配。' >&2; exit 1; }
@@ -78,11 +89,6 @@ else
   bash scripts/with-toolchain.sh dotnet publish src/Platform.Web/Platform.Web.csproj -c Debug -m:1 \
     -o "$build_dir/publish/linux/amd64"
   APP_BUILD_CONTEXT="$build_dir" "${compose[@]}" build app
-  built_image=$(APP_BUILD_CONTEXT="$build_dir" "${compose[@]}" config --format json | node --input-type=module -e '
-    let data=""; for await (const chunk of process.stdin) data+=chunk;
-    const image=JSON.parse(data).services.app.image;
-    if (!image) process.exit(1); console.log(image);
-  ')
   DEPLOY_CANDIDATE_ID=$(docker image inspect "$built_image" --format '{{.Id}}')
   docker image tag "$DEPLOY_CANDIDATE_ID" "$DEPLOY_CANDIDATE_REF"
 fi

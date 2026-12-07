@@ -12,11 +12,11 @@ export interface SmokeConfig {
   scope: SmokeScope
 }
 export function smokeConfig(env: NodeJS.ProcessEnv, scope: SmokeScope): SmokeConfig {
-  const file = env.YIIXCRM_SMOKE_ENV_FILE
+  const file = env.PLATFORM_SMOKE_ENV_FILE
   const values = file && existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {}
   const base = env.SMOKE_BASE_URL ?? values.SMOKE_BASE_URL
-  const password = env.YIIXCRM_TEST_ADMIN_PASSWORD ?? values.YIIXCRM_TEST_ADMIN_PASSWORD
-  const username = env.YIIXCRM_TEST_ADMIN_USERNAME ?? values.YIIXCRM_TEST_ADMIN_USERNAME
+  const password = env.PLATFORM_TEST_ADMIN_PASSWORD ?? values.PLATFORM_TEST_ADMIN_PASSWORD
+  const username = env.PLATFORM_TEST_ADMIN_USERNAME ?? values.PLATFORM_TEST_ADMIN_USERNAME
   if (!base || !password || !username)
     throw new Error('冒烟检查需要显式配置站点地址、测试管理员用户名和口令；使用环境变量或仓库外smoke.env配置。')
   const url = new URL(base)

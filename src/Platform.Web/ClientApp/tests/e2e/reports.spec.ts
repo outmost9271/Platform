@@ -553,7 +553,7 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
     weeklyReports.shift()
     return route.fulfill({ status: 204 })
   })
-  const legacyKey = `yiixcrm:weekly-report-draft:${weekStart}:${author.id}`
+  const legacyKey = `platform:weekly-report-draft:${weekStart}:${author.id}`
   await page.addInitScript(
     (key) => sessionStorage.setItem(key, JSON.stringify({ todayGoal: '旧版周报草稿' })),
     legacyKey

@@ -81,7 +81,7 @@ public sealed class PasskeyTests : IDisposable
 
         var options = Assert.IsType<ContentResult>(await Request(c => c.RequestOptions()));
         Assert.IsType<OkResult>(await Request(c => c.LogIn(new() { CredentialJson = Assertion(options.Content!) })));
-        Assert.Contains("YIIXCRM_Token", _cookies.Keys);
+        Assert.Contains("Platform_Token", _cookies.Keys);
         Assert.Equal(1u, passkey.SignCount);
         Assert.True(_user.LastSignedInUtc > DateTimeOffset.UtcNow.AddMinutes(-1));
 
@@ -110,7 +110,7 @@ public sealed class PasskeyTests : IDisposable
         if (reason == "save-failed") _users.FailSave = true;
         var options = Assert.IsType<ContentResult>(await Request(c => c.RequestOptions()));
         AssertStatus(401, await Request(c => c.LogIn(new() { CredentialJson = Assertion(options.Content!) })));
-        Assert.DoesNotContain("YIIXCRM_Token", _cookies.Keys);
+        Assert.DoesNotContain("Platform_Token", _cookies.Keys);
     }
 
     [Theory]
@@ -124,7 +124,7 @@ public sealed class PasskeyTests : IDisposable
         var options = Assert.IsType<ContentResult>(await Request(c => c.RequestOptions()));
         var credential = Assertion(options.Content!, failure);
         AssertStatus(401, await Request(c => c.LogIn(new() { CredentialJson = credential })));
-        Assert.DoesNotContain("YIIXCRM_Token", _cookies.Keys);
+        Assert.DoesNotContain("Platform_Token", _cookies.Keys);
     }
 
     [Fact]

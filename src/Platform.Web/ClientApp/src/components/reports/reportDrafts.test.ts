@@ -4,9 +4,9 @@ import { clearLegacyReportDrafts } from './reportDrafts'
 afterEach(() => vi.unstubAllGlobals())
 
 it('停用草稿保存，只清理当前用户的旧日报和周报草稿', () => {
-  const daily = 'yiixcrm:daily-report-draft:2026-12-06:owner'
-  const weekly = 'edit:yiixcrm:weekly-report-draft:2026-11-30:owner'
-  const other = 'yiixcrm:daily-report-draft:2026-12-06:other'
+  const daily = 'platform:daily-report-draft:2026-12-06:owner'
+  const weekly = 'edit:platform:weekly-report-draft:2026-11-30:owner'
+  const other = 'platform:daily-report-draft:2026-12-06:other'
   const storage: Record<string, unknown> = {
     [daily]: '旧草稿',
     [weekly]: '旧编辑',

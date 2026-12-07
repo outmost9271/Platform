@@ -10,15 +10,15 @@ import { sourceIdentity } from '../../scripts/verify'
 
 const temporary: string[] = []
 const directory = () => {
-  const root = mkdtempSync(join(tmpdir(), 'yiixcrm-publication-'))
+  const root = mkdtempSync(join(tmpdir(), 'platform-publication-'))
   temporary.push(root)
   return root
 }
 afterEach(() => temporary.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 const digest = `sha256:${'a'.repeat(64)}`
 const previous = `sha256:${'b'.repeat(64)}`
-const image = `ghcr.io/owner/platform/yiixcrm@${digest}`
-const tag = 'ghcr.io/owner/platform/yiixcrm:latest'
+const image = `ghcr.io/owner/platform@${digest}`
+const tag = 'ghcr.io/owner/platform:latest'
 function fixture() {
   const output = directory()
   const entries = new Map([
@@ -42,7 +42,7 @@ it('先保留上一版再提升同一摘要，发布结果可追溯', () => {
   const f = fixture()
   const record = promoteImage(f.options, f.registry)
   expect(f.copies).toEqual([
-    [`ghcr.io/owner/platform/yiixcrm@${previous}`, 'ghcr.io/owner/platform/yiixcrm:rollback-123-1-latest'],
+    [`ghcr.io/owner/platform@${previous}`, 'ghcr.io/owner/platform:rollback-123-1-latest'],
     [image, tag],
   ])
   expect(record).toMatchObject({
@@ -98,7 +98,7 @@ it('提升失败或摘要漂移留下失败记录，不报告全部发布成功'
 
 it('普通应用回退只选择记录中的保留镜像，专项重建和缺失上一版需先处理', () => {
   const record = {
-    previous: { ref: 'yiixcrm/deployment:123-previous', id: previous },
+    previous: { ref: 'platform-main-8081-app:123-previous', id: previous },
     resetServiceTickets: false,
   } as DeploymentRecord
   expect(rollbackImage(record)).toEqual(record.previous)
@@ -145,14 +145,14 @@ function imageSmoke(overrides: NodeJS.ProcessEnv = {}) {
     `#!/bin/sh
 printf '%s\\n' "$*" >> "$MOCK_DOCKER_LOG"
 case "$*" in
-  *io.yiixcrm.install-satori*) echo true;;
+  *io.platform.install-satori*) echo true;;
   *org.opencontainers.image.revision*) echo "$EXPECTED_REVISION";;
   *'{{.Os}}/{{.Architecture}}'*) echo linux/amd64;;
   *'{{.Id}}'*|*'{{.Image}}'*) echo "$MOCK_IMAGE_ID";;
-  *' up '*) case "$YIIXCRM_TEST_ADMIN_PASSWORD" in *[A-Z]*) ;; *) exit 88;; esac; exit "\${MOCK_START_EXIT:-0}";;
+  *' up '*) case "$PLATFORM_TEST_ADMIN_PASSWORD" in *[A-Z]*) ;; *) exit 88;; esac; exit "\${MOCK_START_EXIT:-0}";;
   *' port app '*) echo 127.0.0.1:12345;;
   *' ps -q app'*) echo isolated-container;;
-  *' logs '*) echo "$YIIXCRM_TEST_ADMIN_PASSWORD";;
+  *' logs '*) echo "$PLATFORM_TEST_ADMIN_PASSWORD";;
 esac
 `,
     { mode: 0o700 }
@@ -179,7 +179,7 @@ it('最终镜像隔离启动和登录失败均传递非零，退出仅清理本�
     const { result, log, root } = imageSmoke(overrides)
     expect(result.status, result.stderr).toBe(Number(overrides.MOCK_START_EXIT ?? overrides.MOCK_SMOKE_EXIT ?? 0))
     expect(log).toContain('down --timeout 3 --volumes --remove-orphans')
-    expect(log).toContain('-p yiixcrm-image-')
+    expect(log).toContain('-p platform-image-')
     expect(log).not.toMatch(/(?:^|\s)(?:prune|build)(?:\s|$)/)
     expect(readFileSync(join(root, 'image-services.log'), 'utf8')).toContain('[REDACTED]')
   }
@@ -200,8 +200,12 @@ it('部署要求显式选择环境目录并在缺少配置时提前退出', () =
   }
 })
 
-it('部署回退核对镜像身份、保留数据库并再次冒烟，失败如实记录', () => {
-  for (const smokeExit of ['0', '9']) {
+it('部署回退核对镜像归属与身份、保留数据库并再次冒烟，失败如实记录', () => {
+  for (const [imageRepository, smokeExit] of [
+    ['platform-main-8081-app', '0'],
+    ['platform-main-8081-app', '9'],
+    ['platform-other-8082-app', '0'],
+  ]) {
     const root = directory()
     const records = join(root, 'deployments')
     mkdirSync(records)
@@ -209,7 +213,7 @@ it('部署回退核对镜像身份、保留数据库并再次冒烟，失败如�
     writeFileSync(
       join(records, `${original}.json`),
       JSON.stringify({
-        previous: { ref: 'yiixcrm/deployment:123-previous', id: previous },
+        previous: { ref: `${imageRepository}:123-previous`, id: previous },
         resetServiceTickets: false,
       })
     )
@@ -228,6 +232,7 @@ it('部署回退核对镜像身份、保留数据库并再次冒烟，失败如�
       `#!/bin/sh
 printf '%s\\n' "$*" >> "$MOCK_DOCKER_LOG"
 case "$*" in
+  *' config --format json') echo '{"services":{"app":{"image":"platform-main-8081-app:local"}}}';;
   *' ps -a -q app'*|*' ps -q app'*) echo isolated-container;;
   inspect*) cat "$MOCK_IMAGE_STATE";;
   *'image inspect'*) echo "$MOCK_PREVIOUS";;
@@ -250,6 +255,14 @@ esac
         MOCK_PREVIOUS: previous,
       },
     })
+    const commands = readFileSync(log, 'utf8')
+    if (imageRepository !== 'platform-main-8081-app') {
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('回退镜像不属于当前实例')
+      expect(commands).not.toMatch(/image inspect| up /)
+      expect(readFileSync(state, 'utf8')).toBe(digest)
+      continue
+    }
     expect(result.status, result.stderr).toBe(Number(smokeExit))
     const created = readdirSync(records).find((file) => file.endsWith('.json') && file !== `${original}.json`)!
     const record = JSON.parse(readFileSync(join(records, created), 'utf8'))
@@ -257,12 +270,11 @@ esac
       operation: 'rollback',
       source: null,
       rollbackOf: join(records, `${original}.json`),
-      candidate: { id: previous },
-      previous: { id: digest },
+      candidate: { id: previous, ref: expect.stringMatching(/^platform-main-8081-app:.*-candidate$/) },
+      previous: { id: digest, ref: expect.stringMatching(/^platform-main-8081-app:.*-previous$/) },
       status: smokeExit === '0' ? 'passed' : 'failed',
       exitCode: Number(smokeExit),
     })
-    const commands = readFileSync(log, 'utf8')
     expect(commands).toContain(`--env-file ${root}/.env -f ${root}/compose.yml config --quiet`)
     expect(commands).not.toMatch(/DROP TABLE| down | exec |build app/)
     expect(readFileSync(state, 'utf8')).toBe(previous)

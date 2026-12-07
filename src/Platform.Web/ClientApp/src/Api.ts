@@ -981,10 +981,10 @@ export class HttpClient<SecurityDataType = unknown> {
 import useSWR, { MutatorOptions, SWRConfiguration, mutate } from "swr";
 
 /**
- * @title YIIXCRM Server API
+ * @title Platform Server API
  * @version v1
  *
- * YIIXCRM Server API Document
+ * Platform Server API Document
  */
 export class Api<
   SecurityDataType extends unknown,
