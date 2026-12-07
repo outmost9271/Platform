@@ -46,6 +46,90 @@ it('前端检查不要求数据库、Docker或后端，也不自动修复源码'
   expect(plan.some((step) => step.id === 'production-isolation')).toBe(true)
 })
 
+it('轻量计划仅执行必要静态检查及指定测试，不构建应用或启动容器', () => {
+  const testFiles = ['src/design-system/verification.test.ts', 'src/components/reports/reportGuidance.test.ts']
+  const plan = verificationPlan({ ...defaults, target: 'quick', testFiles })
+  expect(plan.map((step) => step.id)).toEqual([
+    'toolchain',
+    'dependencies',
+    'frontend-types',
+    'tooling-types',
+    'ui-boundaries',
+    'lint',
+    'targeted-unit',
+  ])
+  expect(plan.at(-1)?.command).toEqual([
+    'pnpm',
+    'exec',
+    'vitest',
+    'run',
+    ...testFiles,
+    '--allowOnly=false',
+    '--passWithNoTests=false',
+  ])
+  expect(plan.every((step) => step.cwd === 'client')).toBe(true)
+  expect(plan.some((step) => step.command.includes('--fix'))).toBe(false)
+})
+
+it('轻量过滤必填且只用于轻量目标，范围记录在解析结果中', () => {
+  const file = 'src/design-system/verification.test.ts'
+  expect(parseVerificationArguments(['quick', '--test-file', file, '--test-file', file, '--plan'], {})).toMatchObject({
+    plan: true,
+    options: { target: 'quick', testFiles: [file, file] },
+  })
+  expect(() => parseVerificationArguments(['quick'], {})).toThrow('至少一个')
+  expect(() => parseVerificationArguments(['quick', '--test-file'], {})).toThrow('缺少')
+  expect(() => parseVerificationArguments(['quick', '--test-file', '--plan'], {})).toThrow('缺少')
+  expect(() => parseVerificationArguments(['frontend', '--test-file', file], {})).toThrow('只用于quick')
+  for (const invalid of [
+    '../outside.test.ts',
+    'src/../outside.test.ts',
+    'src/**/*.test.ts',
+    'src/example.ts',
+    '--help',
+  ]) {
+    expect(() => parseVerificationArguments(['quick', '--test-file', invalid], {})).toThrow()
+  }
+})
+
+it('既有模块和完整计划保持原有阶段范围', () => {
+  const frontend = [
+    'toolchain',
+    'dependencies',
+    'frontend-types',
+    'tooling-types',
+    'ui-boundaries',
+    'lint',
+    'frontend-unit',
+  ]
+  for (const target of ['customers', 'service-tickets'] as const) {
+    expect(verificationPlan({ ...defaults, target }).map((step) => step.id)).toEqual([
+      ...frontend,
+      'backend-build',
+      'integration-test',
+      'browser',
+    ])
+  }
+  expect(verificationPlan({ ...defaults, target: 'reports' }).map((step) => step.id)).toEqual([
+    ...frontend,
+    'backend-build',
+    'unit-test',
+    'integration-test',
+    'browser',
+  ])
+  expect(verificationPlan({ ...defaults, target: 'all' }).map((step) => step.id)).toEqual([
+    ...frontend,
+    'frontend-build',
+    'production-isolation',
+    'backend-build',
+    'unit-test',
+    'integration-test',
+    'browser',
+    'showcase-build',
+    'visual',
+  ])
+})
+
 it('模块计划包含对应集成过滤和浏览器用例，不把其他模块标成已验证', () => {
   const plan = verificationPlan({ ...defaults, target: 'customers' })
   expect(plan.find((step) => step.id === 'integration-test')?.command).toContain(
@@ -117,11 +201,18 @@ it('成功执行返回零，汇总通过步骤数', async () => {
   const root = directory()
   const result = await runVerification(
     [{ id: 'ok', cwd: 'client', command: [process.execPath, '-e', 'console.log("complete")'] }],
-    { root, client: root, output: join(root, 'out'), prefix: [] }
+    {
+      root,
+      client: root,
+      output: join(root, 'out'),
+      prefix: [],
+      metadata: { target: 'quick', testFiles: ['src/example.test.ts'] },
+    }
   )
   expect(result.exitCode).toBe(0)
   expect(JSON.parse(readFileSync(join(root, 'out/summary.json'), 'utf8'))).toMatchObject({
     status: 'passed',
+    metadata: { target: 'quick', testFiles: ['src/example.test.ts'] },
     passed: 1,
     failed: 0,
     skipped: 0,

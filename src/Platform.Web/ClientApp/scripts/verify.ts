@@ -19,6 +19,7 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
     visualMode: env.UI_BASELINE_ENV === 'playwright-1.56.1-noble' ? 'current' : 'container',
     smokeScope: 'all',
     checkConfig: false,
+    testFiles: [],
   }
   let plan = false
   if (!verificationTargets.includes(options.target))
@@ -29,7 +30,11 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
     const arg = args[index]
     if (arg === '--plan') plan = true
     else if (arg === '--check-config') options.checkConfig = true
-    else if (arg === '--configuration') options.configuration = args[++index] as typeof options.configuration
+    else if (arg === '--test-file') {
+      const file = args[++index]
+      if (!file || file.startsWith('-')) throw new Error('--test-file缺少文件路径。')
+      options.testFiles!.push(file)
+    } else if (arg === '--configuration') options.configuration = args[++index] as typeof options.configuration
     else if (arg === '--integration-mode') options.integrationMode = args[++index] as typeof options.integrationMode
     else if (arg === '--smoke-scope') options.smokeScope = args[++index] as typeof options.smokeScope
     else throw new Error(`未知参数：${arg}`)
@@ -41,6 +46,8 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
   )
     throw new Error('验证配置参数无效。')
   if (options.checkConfig && options.target !== 'smoke') throw new Error('--check-config只用于smoke。')
+  // Validate selection even for read-only plans; execution uses the same rules.
+  verificationPlan(options)
   return { options, plan }
 }
 

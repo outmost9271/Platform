@@ -1,4 +1,5 @@
 export const verificationTargets = [
+  'quick',
   'frontend',
   'backend',
   'customers',
@@ -17,6 +18,7 @@ export interface VerificationOptions {
   visualMode: 'container' | 'current'
   smokeScope: 'all' | 'customers' | 'service-tickets' | 'reports'
   checkConfig: boolean
+  testFiles?: string[]
 }
 export interface VerificationStep {
   id: string
@@ -30,6 +32,11 @@ const repository = (id: string, ...command: string[]): VerificationStep => ({ id
 export function verificationPlan(options: VerificationOptions): VerificationStep[] {
   const { target, configuration, integrationMode } = options
   if (!verificationTargets.includes(target)) throw new Error('未知验证目标')
+  const testFiles = options.testFiles ?? []
+  if (target === 'quick' && !testFiles.length) throw new Error('quick需要至少一个--test-file。')
+  if (target !== 'quick' && testFiles.length) throw new Error('--test-file只用于quick。')
+  if (testFiles.some((file) => !/^src\/(?:[\w-]+\/)*[\w.-]+\.test\.tsx?$/.test(file)))
+    throw new Error('--test-file应为客户端src下的测试文件路径，不使用通配符或上级目录。')
   const steps: VerificationStep[] = [client('toolchain', 'pnpm', 'check:toolchain')]
   const install = () => steps.push(client('dependencies', 'pnpm', 'install', '--frozen-lockfile'))
   const checks = () =>
@@ -108,6 +115,25 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
     return steps
   }
   install()
+  if (target === 'quick') {
+    steps.push(
+      client('frontend-types', 'pnpm', 'check'),
+      client('tooling-types', 'pnpm', 'check:node'),
+      client('ui-boundaries', 'pnpm', 'check:ui'),
+      client('lint', 'pnpm', 'lint'),
+      client(
+        'targeted-unit',
+        'pnpm',
+        'exec',
+        'vitest',
+        'run',
+        ...testFiles,
+        '--allowOnly=false',
+        '--passWithNoTests=false'
+      )
+    )
+    return steps
+  }
   if (target === 'frontend' || target === 'all' || target in modules || target === 'ui') checks()
   if (target === 'frontend' || target === 'all')
     steps.push(
