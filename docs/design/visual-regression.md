@@ -34,17 +34,13 @@ pnpm preview:ui
 
 源码入口：[Showcase.tsx](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。案例选择和数据只是展示夹具，不能复制成业务规则。
 
-## 不是生产业务入口
+## 随业务发布与独立静态预览
 
-展示页有[独立Vite配置](../../src/Platform.Web/ClientApp/vite.showcase.config.mts)，输出为 `build-ui`；正常应用仍输出 `build`。它不位于文件路由目录，不加入导航，不随默认应用构建发布。
+默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务路由或导航，不要求登录。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。
 
-正常应用构建后执行：
+`pnpm check:ui:production` 验证正常应用构建包含可独立打开的展示页、其专用资源和字体许可，并确认业务首页不引用展示资源。
 
-```bash
-pnpm check:ui:production
-```
-
-检查正常构建中没有独立展示HTML、专用入口和展示页面标记。展示页的开发服务只用于本机或受控测试；需要他人预览时提供独立静态构建，不把开发服务器嵌入业务应用。
+`pnpm build:ui` 仍通过[独立 Vite 配置](../../src/Platform.Web/ClientApp/vite.showcase.config.mts)输出 `build-ui/`，可用独立静态服务器直接提供 `/ui-showcase.html`，无需后端或开发服务器。独立服务应对 HTML 重新验证缓存，不将缺失资源回退到业务首页。
 
 ## 当前候选基线
 
@@ -104,7 +100,7 @@ pnpm check:ui
 
 ## 持续集成与限制
 
-[独立UI工作流](../../.github/workflows/ui-regression.yml) 不依赖后端许可证或数据库，在固定镜像中运行类型、边界、单元、构建及截图检查，上传差异和可预览的静态展示包。现有前端任务也加入复用门禁和生产隔离检查。
+[独立UI工作流](../../.github/workflows/ui-regression.yml) 不依赖后端许可证或数据库，在固定镜像中运行类型、边界、单元、构建及截图检查，上传差异和可预览的静态展示包。现有前端任务也检查复用边界和展示页发布产物。
 
 当前覆盖共享组件场景，不等于全部业务页面的视觉基线，也不替代原有API、权限、键盘、滚动和业务端到端测试。第二批记录的后台遗留失败已在[第四阶段跟进](shared-ui-decisions.md#原有回归问题的边界)中修复，后续全量验证见[历史执行记录](../verification.md#历史执行记录)；旧失败记录保留背景，不再作为当前限制。
 

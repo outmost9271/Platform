@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   server: { host: '127.0.0.1', port: 63010, strictPort: true },
   preview: { host: '127.0.0.1', port: 64010, strictPort: true },
-  build: { outDir: 'build-ui', rolldownOptions: { input: 'ui-showcase.html' } },
+  build: { outDir: 'build-ui', assetsDir: 'showcase-assets', rolldownOptions: { input: 'ui-showcase.html' } },
   plugins: [
     react(),
     optimizeCssModules(),

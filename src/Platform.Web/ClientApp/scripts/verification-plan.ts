@@ -140,8 +140,8 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
   if (target === 'frontend' || target === 'all' || target in modules || target === 'ui') checks()
   if (target === 'frontend' || target === 'all')
     steps.push(
-      client('frontend-build', 'pnpm', 'exec', 'vite', 'build'),
-      client('production-isolation', 'pnpm', 'check:ui:production')
+      client('frontend-build', 'pnpm', 'build:bundle'),
+      client('production-showcase', 'pnpm', 'check:ui:production')
     )
   if (target === 'backend' || target === 'all') backend()
   if (target in modules) {

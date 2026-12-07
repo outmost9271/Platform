@@ -50,7 +50,8 @@ it('前端检查不要求数据库、Docker或后端，也不自动修复源码'
   expect(packageJson.scripts.lint).not.toContain('--fix')
   expect(packageJson.scripts.lint).toContain('--deny-warnings')
   expect(packageJson.scripts['lint:fix']).toContain('--fix')
-  expect(plan.some((step) => step.id === 'production-isolation')).toBe(true)
+  expect(plan.find((step) => step.id === 'frontend-build')?.command).toEqual(['pnpm', 'build:bundle'])
+  expect(plan.find((step) => step.id === 'production-showcase')?.command).toEqual(['pnpm', 'check:ui:production'])
 })
 
 it('轻量计划仅执行必要静态检查及指定测试，不构建应用或启动容器', () => {
@@ -129,7 +130,7 @@ it('既有模块和完整计划保持原有阶段范围', () => {
     'documents',
     ...frontend.slice(2),
     'frontend-build',
-    'production-isolation',
+    'production-showcase',
     'backend-build',
     'unit-test',
     'integration-test',

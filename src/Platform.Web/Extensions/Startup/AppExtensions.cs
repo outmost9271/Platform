@@ -11,11 +11,9 @@ internal static class AppExtensions
     {
         OnPrepareResponse = ctx =>
         {
-            ctx.Context.Response.GetTypedHeaders().CacheControl = new()
-            {
-                Public = true,
-                MaxAge = TimeSpan.FromDays(7)
-            };
+            ctx.Context.Response.GetTypedHeaders().CacheControl = ctx.Context.Request.Path == "/ui-showcase.html"
+                ? new() { NoCache = true }
+                : new() { Public = true, MaxAge = TimeSpan.FromDays(7) };
         }
     };
 

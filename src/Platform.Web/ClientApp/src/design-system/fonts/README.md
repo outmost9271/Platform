@@ -1,6 +1,6 @@
 # 展示页字体资产
 
-`lexend-latin.woff2` 仅供独立展示页加载，生产应用仍使用原有字体下载与加载策略。中文回退字体来自固定 Playwright noble 镜像；本机和持续集成比较截图时须使用同一镜像。
+`lexend-latin.woff2` 仅由展示页加载，无论展示页独立托管还是随业务发布；业务首页仍使用原有字体下载与加载策略。中文回退字体来自固定 Playwright noble 镜像；本机和持续集成比较截图时须使用同一镜像。
 
 - 字体：Lexend，Google Fonts v26，可变字重100–900，Latin子集。
 - 来源：<https://fonts.gstatic.com/s/lexend/v26/wlpwgwvFAVdoq2_v-6QU.woff2>
