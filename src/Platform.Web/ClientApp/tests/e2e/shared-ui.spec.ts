@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test'
+
+for (const theme of ['light', 'dark', 'custom'] as const) {
+  test(`共享下拉和客户状态跨页面一致：${theme}`, async ({ page }) => {
+    await page.addInitScript((theme) => {
+      localStorage.setItem('mantine-color-scheme-value', theme === 'dark' ? 'dark' : 'light')
+      localStorage.setItem('custom-theme', theme === 'custom' ? '#6655CC' : 'brand')
+    }, theme)
+    const customer = {
+      id: 'status-customer',
+      fullName: '状态一致性客户',
+      shortName: null,
+      registrationStatus: 'abnormal',
+    }
+    await page.route('**/api/customers**', (route) =>
+      route.fulfill({
+        json: new URL(route.request().url()).pathname.endsWith('/contacts')
+          ? { items: [], total: 0, page: 1 }
+          : new URL(route.request().url()).pathname === '/api/customers'
+            ? { items: [customer], total: 31, page: 1, requestToken: 'token' }
+            : { customer, requestToken: 'token' },
+      })
+    )
+    await page.goto('/customers')
+    const row = page.getByRole('listitem').filter({ hasText: customer.fullName })
+    const listColor = await row.locator('.mantine-Badge-root').evaluate((node) => getComputedStyle(node).color)
+    await expect(page.locator('.mantine-Pagination-root')).toBeVisible()
+    await row.getByRole('link').click()
+    const basic = page.getByRole('region', { name: '基础信息', exact: true })
+    await expect(basic.locator('.mantine-Badge-root')).toHaveCSS('color', listColor)
+    await basic.getByRole('button', { name: '编辑基础信息' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('登记状态').click()
+    const option = page.getByRole('option', { name: '正常', exact: true })
+    const layout = await option.evaluate((node) => {
+      const last = node.lastElementChild!
+      return { width: last.getBoundingClientRect().width, columns: getComputedStyle(node).gridTemplateColumns }
+    })
+    expect(layout.width).toBeCloseTo(16)
+    expect(layout.columns.split(' ')).toHaveLength(2)
+    await option.click()
+    await expect(dialog.getByLabel('登记状态')).toHaveValue('正常')
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    await expect(basic.locator('.mantine-Badge-root')).toHaveCSS('color', listColor)
+  })
+}
+
+test('自定义长选项保留正文宽度和右侧对勾，而不是把正文挤进图标列', async ({ page }) => {
+  const label = 'P1-产品关键功能不可用，但无业务影响，长选项仍需完整换行展示'
+  await page.route('**/api/service-tickets**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    return route.fulfill({
+      json: path.endsWith('/problem-levels')
+        ? [{ value: 'p1_key_function', label }]
+        : path.includes('/options/')
+          ? []
+          : { items: [], total: 0, page: 1, requestToken: 'token' },
+    })
+  })
+  await page.goto('/reports?section=service-tickets')
+  await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
+  const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
+  await modal.getByLabel('工单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '故障处理', exact: true }).click()
+  await modal.getByLabel('问题等级', { exact: true }).click()
+  const option = page.getByRole('option', { name: label, exact: true })
+  await expect(option).toBeVisible()
+  const widths = await option.evaluate((node) => [...node.children].map((child) => child.getBoundingClientRect().width))
+  expect(widths[0]).toBeGreaterThan(80)
+  expect(widths[1]).toBeCloseTo(16)
+  await option.click()
+  await modal.getByLabel('问题等级', { exact: true }).click()
+  await expect(page.getByRole('option', { name: label, exact: true }).locator('svg')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(modal).toBeVisible()
+})

@@ -2,7 +2,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { AppSelect } from '@Components/ui/AppSelect'
 import { loadModule } from '@Utils/ModuleApi'
 
 interface Choice {
@@ -36,8 +36,7 @@ export function RemoteChoiceSelect({
   const key = url ? `${url}${url.includes('?') ? '&' : '?'}${params}` : null
   const { data, error: loadError, isLoading, mutate } = useSWR(key, loadModule<Choice[]>, { keepPreviousData: false })
   return (
-    <OrganizationSelect
-      formField
+    <AppSelect
       searchable
       clearable={!required}
       required={required}

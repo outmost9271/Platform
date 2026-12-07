@@ -19,7 +19,7 @@
 
 修改单行时只锁该行操作，不阻塞其他行；后台刷新保留现有数据，失败恢复原状态。计数写实际含义，如“共1项权限”，不要混淆树直属人数和右侧筛选总数。
 
-客户与产品线当前是各自业务实现，见 [Customers](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[ProductLinesWorkspace](../../src/Platform.Web/ClientApp/src/components/productLines/ProductLinesWorkspace.tsx)。尚未有统一工作台组件；参考布局不等于复制业务数据逻辑。
+客户、联系人、产品线、工单和跟进使用 [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx) 与共享列表样式，普通计数分页使用 [ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx)。业务行内容、操作和请求保持独立；跟进记录无总数文案的页脚、后台紧凑表格分页不强行套用同一组件。仍未引入管理全套请求和表单的万能工作台。
 
 ## 组织树加列表
 

@@ -23,9 +23,12 @@
 | 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 产品线与工单 | [product-lines.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/product-lines.spec.ts)、[service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |
+| 共享下拉、长选项和跨页面状态 | [shared-ui.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/shared-ui.spec.ts)，覆盖日间、夜间和非绿色品牌色 |
 | 浮层点击、裁切和视口边界 | [ui-popovers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/ui-popovers.spec.ts) |
 
 树选择另测长列表、1440×560px、搜索引起滚动条变化，核对行与对勾不横移。汇报另测列表/编辑独立切换、单层与叠层弹窗前后的横坐标/宽度、滚到底后的最后一行、复制单段及多段。
+
+共享UI的呈现和反向依赖另由 [sharedUi.test.tsx](../../src/Platform.Web/ClientApp/src/components/ui/sharedUi.test.tsx)、[boundaries.test.ts](../../src/Platform.Web/ClientApp/src/components/ui/boundaries.test.ts) 检查。边界测试是定向检查，不是完整导入图分析。
 
 ## 当前限制
 

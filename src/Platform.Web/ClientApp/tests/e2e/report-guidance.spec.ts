@@ -321,7 +321,9 @@ test('周报日历保持七列，每周仅周一标记，跨月周一也显示�
   })
   await page.goto('/reports?compose=weekly')
   await editor(page).locator('[data-dates-input]').click()
-  await expect(page.getByRole('columnheader')).toHaveCount(7)
+  const weekdays = page.locator('[data-dates-dropdown] thead tr').first().locator('th, td')
+  await expect(weekdays).toHaveCount(7)
+  await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
   const monday = page.getByRole('button', { name: '2026年11月30日', exact: true })
   await expect(monday.locator('[data-status="submitted"]')).toHaveCount(1)
   await expect(

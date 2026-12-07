@@ -42,7 +42,7 @@ pnpm test
 pnpm exec vite build
 ```
 
-`pnpm lint` 当前带 `--fix`，检查用 `pnpm exec oxlint`，避免验证时意外修改文件。前端纯逻辑测试在 `src`，浏览器测试在 `tests/e2e`。独立浏览器环境的启动、运行和清理见[端到端测试说明](../tests/e2e/README.md)；只在隔离测试数据上运行，清理卷前确认目标。
+`check:node` 依次检查纯Node配置/插件与独立的 `tsconfig.e2e.json`；浏览器测试继承前端DOM及路径别名，不按纯Node类型环境检查。`pnpm lint` 当前带 `--fix`，检查用 `pnpm exec oxlint`，避免验证时意外修改文件。前端纯逻辑测试在 `src`，浏览器测试在 `tests/e2e`。独立浏览器环境的启动、运行和清理见[端到端测试说明](../tests/e2e/README.md)；只在隔离测试数据上运行，清理卷前确认目标。
 
 持续集成已有单元测试、集成测试、前端检查和浏览器任务，见 [integration-tests.yml](../.github/workflows/integration-tests.yml)。共享组件、鉴权或数据库上下文变化扩大回归范围；模块测试入口见对应业务文档。当前没有统一 `verify.sh`，也未加入自动文档链接门禁或视觉基线，不能把建议命令当成现成脚本。
 

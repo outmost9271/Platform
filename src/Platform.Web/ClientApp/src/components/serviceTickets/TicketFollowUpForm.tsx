@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Group, Radio, Select, Stack, Textarea } from '@mantine/core'
+import { Alert, Button, Checkbox, Group, Radio, Stack, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import axios from 'axios'
@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { AppSelect } from '@Components/ui/AppSelect'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
 
 interface FollowUpValues {
@@ -138,7 +139,7 @@ export function TicketFollowUpForm({
           </Group>
         </Radio.Group>
         {form.values.handlingMethod === 'on_site' && (
-          <Select
+          <AppSelect
             required
             label={t('serviceTickets.travel_hours')}
             aria-label={t('serviceTickets.travel_hours')}

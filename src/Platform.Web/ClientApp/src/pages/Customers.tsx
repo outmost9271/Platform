@@ -1,19 +1,4 @@
-import {
-  ActionIcon,
-  Alert,
-  Anchor,
-  Badge,
-  Box,
-  Button,
-  Group,
-  Pagination,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Alert, Anchor, Button, Group, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountBoxMultipleOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
@@ -29,6 +14,7 @@ import { Empty } from '@Components/Empty'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { CustomerDetails } from '@Components/customers/CustomerDetails'
+import { CustomerStatus } from '@Components/customers/CustomerStatus'
 import {
   createCustomer,
   customersUrl,
@@ -39,8 +25,12 @@ import {
   type Customer,
   type RegistrationStatus,
 } from '@Components/customers/customersApi'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
+import { ListFooter } from '@Components/ui/ListFooter'
+import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import classes from '@Styles/Customers.module.css'
+import classes from '@Styles/RecordList.module.css'
 
 export default function Customers() {
   const [params] = useSearchParams()
@@ -178,9 +168,9 @@ function CustomerListPage() {
         {data && !loginRequired && (
           <>
             {data.items.length ? (
-              <Box component="ul" className={classes.list} aria-label={title}>
+              <RecordList aria-label={title}>
                 {data.items.map((customer) => (
-                  <li key={customer.id} className={classes.row}>
+                  <RecordListItem key={customer.id}>
                     <div className={classes.name}>
                       <Anchor component={Link} to={`/customers?customer=${customer.id}`} fw={600} c="inherit">
                         {customer.shortName || customer.fullName}
@@ -192,19 +182,7 @@ function CustomerListPage() {
                       )}
                     </div>
                     <Group gap="xs" wrap="nowrap" className={classes.actions}>
-                      {customer.registrationStatus !== 'normal' && (
-                        <Badge
-                          variant="light"
-                          color={
-                            ['cancelled', 'revoked', 'revoked_not_cancelled'].includes(customer.registrationStatus)
-                              ? 'red'
-                              : 'orange'
-                          }
-                          className={classes.status}
-                        >
-                          {t(`customers.status.${customer.registrationStatus}`)}
-                        </Badge>
-                      )}
+                      <CustomerStatus status={customer.registrationStatus} />
                       <Group
                         gap={4}
                         wrap="nowrap"
@@ -239,18 +217,15 @@ function CustomerListPage() {
                         />
                       </Group>
                     </Group>
-                  </li>
+                  </RecordListItem>
                 ))}
-              </Box>
+              </RecordList>
             ) : (
               <Empty mdiPath={mdiAccountBoxMultipleOutline} />
             )}
-            <Group justify="space-between">
-              <Text size="sm" c="dimmed">
-                {t('customers.total', { count: data.total })}
-              </Text>
-              {data.total > 30 && <Pagination total={Math.ceil(data.total / 30)} value={page} onChange={setPage} />}
-            </Group>
+            <ListFooter total={data.total} page={page} onPageChange={setPage}>
+              {t('customers.total', { count: data.total })}
+            </ListFooter>
           </>
         )}
       </Stack>
@@ -279,7 +254,7 @@ function CustomerListPage() {
               data-autofocus
               {...form.getInputProps('fullName')}
             />
-            <Select
+            <AppSelect
               label={t('customers.registration_status')}
               required
               allowDeselect={false}
@@ -288,14 +263,13 @@ function CustomerListPage() {
             />
             <Title order={4}>{t('customerModules.alias')}</Title>
             <TextInput label={t('customers.short_name')} maxLength={100} {...form.getInputProps('shortName')} />
-            <Group justify="flex-end" mt="md">
-              <Button variant="default" onClick={() => setOpened(false)}>
-                {t('common.modal.cancel')}
-              </Button>
-              <Button type="submit" loading={saving}>
-                {t('customers.save')}
-              </Button>
-            </Group>
+            <FormActions
+              onCancel={() => setOpened(false)}
+              cancelLabel={t('common.modal.cancel')}
+              submitLabel={t('customers.save')}
+              saving={saving}
+              mt="md"
+            />
           </Stack>
         </form>
       </DraggableModal>

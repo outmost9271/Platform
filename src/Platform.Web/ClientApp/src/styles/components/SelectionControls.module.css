@@ -1,0 +1,86 @@
+.input,
+.section,
+.dropdown,
+.refresh {
+  --org-control-background: light-dark(#f8fafa, #373a3a);
+  --org-control-dropdown: light-dark(var(--mantine-color-white), #323636);
+  --org-control-dropdown-shadow: light-dark(#203b4424, #0006);
+  --org-control-color: light-dark(#212529, #e9ecee);
+  --org-control-icon-color: light-dark(#495057, #c5cbce);
+  --org-control-muted: light-dark(#687078, #a9b1b5);
+  --org-control-focus: light-dark(#008a77, #59cbb7);
+  --org-control-hover: light-dark(#e4eaec, #414747);
+  --org-control-selected: light-dark(#e0f7f2, #16453e);
+}
+
+input.input,
+button.refresh {
+  height: 40px;
+  min-height: 40px;
+  color: var(--org-control-color);
+  background-color: var(--org-control-background);
+  border: 1px solid transparent;
+  border-radius: 8px;
+
+  &:is(:focus-visible, [aria-expanded='true']) {
+    border-color: var(--org-control-focus);
+  }
+}
+
+.input {
+  &::placeholder {
+    color: var(--org-control-muted);
+  }
+
+  &:disabled {
+    color: var(--org-control-muted);
+    background-color: var(--org-control-hover);
+  }
+}
+
+.section {
+  color: var(--org-control-icon-color);
+}
+
+.refresh {
+  width: 40px;
+  min-width: 40px;
+  flex-shrink: 0;
+
+  &:hover {
+    background-color: var(--org-control-hover);
+  }
+}
+
+div.dropdown {
+  color: var(--org-control-color);
+  background-color: var(--org-control-dropdown);
+  border-color: transparent;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px var(--org-control-dropdown-shadow);
+}
+
+div.option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 8px;
+
+  > :last-child {
+    width: 16px;
+    min-width: 16px;
+    height: 16px;
+    color: var(--org-control-focus);
+    opacity: 1;
+  }
+
+  &:is(:hover, [data-combobox-selected]):not([data-checked]) {
+    color: var(--org-control-color);
+    background-color: var(--org-control-hover);
+  }
+
+  &[data-checked] {
+    color: var(--org-control-color);
+    background-color: var(--org-control-selected);
+  }
+}

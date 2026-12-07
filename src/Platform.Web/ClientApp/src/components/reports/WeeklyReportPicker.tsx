@@ -3,6 +3,7 @@ import { mdiCalendarWeekOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import calendarClasses from '@Styles/CalendarDay.module.css'
 import classes from '@Styles/DailyReports.module.css'
 import { formatReportDate, formatReportRange, getReportWeek } from './reportDates'
 import type { ReportCalendar } from './reportGuidance'
@@ -76,7 +77,7 @@ export function WeeklyReportPicker({
         input: inDialog ? undefined : classes.composerInput,
         month: classes.weekPickerMonth,
         monthRow: classes.weekPickerRow,
-        day: `${classes.calendarDateCell} ${classes.weekPickerDay}`,
+        day: `${calendarClasses.cell} ${classes.weekPickerDay}`,
       }}
       popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
       leftSection={<Icon path={mdiCalendarWeekOutline} size={0.72} aria-hidden="true" />}

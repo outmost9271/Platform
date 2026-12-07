@@ -1,0 +1,56 @@
+.day {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.number {
+  translate: -1px 2px;
+}
+
+.cell[data-outside]:not([data-disabled]) {
+  opacity: 1;
+
+  &:not([data-selected]) .number:not(.today) {
+    color: var(--mantine-color-dimmed);
+    opacity: 0.5;
+  }
+}
+
+.cell[data-selected] .status svg path,
+.cell[aria-current='date'] .status svg path {
+  paint-order: stroke fill;
+  stroke: light-dark(var(--mantine-color-white), var(--mantine-color-dark-9));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.status {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4));
+
+  &[data-status='missing'] {
+    color: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4));
+  }
+}
+
+.today {
+  display: inline-grid;
+  place-items: center;
+  inline-size: calc(var(--day-size) * 0.72);
+  block-size: calc(var(--day-size) * 0.72);
+  border-radius: var(--mantine-radius-default);
+  background-color: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+  font-weight: 700;
+}

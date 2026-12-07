@@ -2,8 +2,8 @@ import { DatePickerInput, type DatePickerInputProps } from '@mantine/dates'
 import { mdiCalendarBlankOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
-import { ReportCalendarDay } from '@Components/reports/ReportCalendarDay'
-import calendarClasses from '@Styles/DailyReports.module.css'
+import { CalendarDay } from '@Components/ui/CalendarDay'
+import calendarClasses from '@Styles/CalendarDay.module.css'
 import classes from '@Styles/WorkDatePicker.module.css'
 
 type Props = Omit<DatePickerInputProps, 'renderDay' | 'getDayProps' | 'classNames'> & {
@@ -13,7 +13,7 @@ type Props = Omit<DatePickerInputProps, 'renderDay' | 'getDayProps' | 'className
   inDialog?: boolean
 }
 
-// Same 40px date cells, 16px corner icons and theme colors as the daily report calendar.
+// Shared calendar presentation; available dates and status labels come from the caller.
 export function WorkDatePickerInput({
   submittedDates = [],
   submittedLabel,
@@ -31,7 +31,7 @@ export function WorkDatePickerInput({
       weekendDays={[]}
       valueFormat="YYYY年MM月DD日"
       getDayAriaLabel={(date) => date}
-      renderDay={(date) => <ReportCalendarDay day={date} status={dates.has(date) ? 'submitted' : undefined} />}
+      renderDay={(date) => <CalendarDay day={date} status={dates.has(date) ? 'submitted' : undefined} />}
       getDayProps={(date) => ({
         disabled: excludeSubmittedDates && dates.has(date),
         title: dates.has(date) ? submittedLabel?.(date) : undefined,
@@ -40,7 +40,7 @@ export function WorkDatePickerInput({
       })}
       classNames={{
         input: inDialog ? undefined : classes.input,
-        day: `${calendarClasses.calendarDateCell} ${classes.day}`,
+        day: `${calendarClasses.cell} ${classes.day}`,
       }}
       popoverProps={{
         // A portal keeps the calendar above sticky modal headers and outside scroll clipping.

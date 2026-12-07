@@ -1,45 +1,10 @@
-import { Select, SelectProps } from '@mantine/core'
-import classes from '@Styles/OrganizationControls.module.css'
+import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 
-interface OrganizationSelectProps extends SelectProps {
+interface OrganizationSelectProps extends Omit<AppSelectProps, 'appearance'> {
   formField?: boolean
-  onSearchInput?: (query: string) => void
 }
 
-export const OrganizationSelect = ({
-  formField = false,
-  onSearchInput,
-  onInput,
-  onDropdownClose,
-  onClear,
-  filter,
-  ...props
-}: OrganizationSelectProps) => (
-  <Select
-    {...props}
-    filter={filter ?? (onSearchInput ? ({ options }) => options : undefined)}
-    onInput={(event) => {
-      onInput?.(event)
-      onSearchInput?.(event.currentTarget.value)
-    }}
-    onDropdownClose={() => {
-      onSearchInput?.('')
-      onDropdownClose?.()
-    }}
-    onClear={() => {
-      onSearchInput?.('')
-      onClear?.()
-    }}
-    classNames={{
-      input: formField ? undefined : classes.input,
-      section: formField ? undefined : classes.section,
-      dropdown: classes.dropdown,
-      option: classes.option,
-    }}
-    variant="default"
-    chevronColor={formField ? undefined : 'var(--org-control-icon-color)'}
-    withCheckIcon
-    withAlignedLabels
-    checkIconPosition="right"
-  />
+/** Compatibility entry for existing organization screens. */
+export const OrganizationSelect = ({ formField = false, ...props }: OrganizationSelectProps) => (
+  <AppSelect {...props} appearance={formField ? 'form' : 'toolbar'} />
 )

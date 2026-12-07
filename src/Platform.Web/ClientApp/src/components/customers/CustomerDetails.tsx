@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Group, Select, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Group, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountBoxMultipleOutline, mdiArrowLeft } from '@mdi/js'
@@ -11,8 +11,11 @@ import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { CustomerContacts } from './CustomerContacts'
+import { CustomerStatus } from './CustomerStatus'
 import { csrfOptions, loadDetails } from './customerModulesApi'
 import { registrationStatuses } from './customersApi'
 
@@ -137,13 +140,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
               </Text>
               <Group gap="xs">
                 <Text>{t('customers.registration_status')}：</Text>
-                {data.customer.registrationStatus === 'normal' ? (
-                  <Text c="dimmed">{t('customers.status.normal')}</Text>
-                ) : (
-                  <Badge color="red" variant="light">
-                    {t(`customers.status.${data.customer.registrationStatus}`)}
-                  </Badge>
-                )}
+                <CustomerStatus status={data.customer.registrationStatus} showNormal />
               </Group>
             </Stack>
             <Stack component="section" aria-label={t('customerModules.alias')} gap="sm">
@@ -186,7 +183,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
                     label={t('customers.full_name')}
                     {...form.getInputProps('fullName')}
                   />
-                  <Select
+                  <AppSelect
                     required
                     allowDeselect={false}
                     label={t('customers.registration_status')}
@@ -202,14 +199,12 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
                   {...form.getInputProps('shortName')}
                 />
               )}
-              <Group justify="flex-end">
-                <Button variant="default" onClick={() => setMode(null)}>
-                  {t('common.modal.cancel')}
-                </Button>
-                <Button loading={saving} type="submit">
-                  {t('customers.save')}
-                </Button>
-              </Group>
+              <FormActions
+                onCancel={() => setMode(null)}
+                cancelLabel={t('common.modal.cancel')}
+                submitLabel={t('customers.save')}
+                saving={saving}
+              />
             </Stack>
           </form>
         </DraggableModal>

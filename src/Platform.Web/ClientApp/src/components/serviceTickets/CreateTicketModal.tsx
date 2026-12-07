@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Select, Stack } from '@mantine/core'
+import { Alert, Stack } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import axios from 'axios'
 import { useState } from 'react'
@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
 import { moduleMutationOptions } from '@Utils/ModuleApi'
 import { FaultHandlingFields } from './FaultHandlingFields'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
@@ -113,7 +115,7 @@ export function CreateTicketModal({
             error={form.errors.contactId}
             onChange={(value) => form.setFieldValue('contactId', value)}
           />
-          <Select
+          <AppSelect
             label={t('serviceTickets.type')}
             aria-label={t('serviceTickets.type')}
             required
@@ -142,14 +144,13 @@ export function CreateTicketModal({
             required
             {...form.getInputProps('startDate')}
           />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
-              {t('common.modal.cancel')}
-            </Button>
-            <Button type="submit" loading={saving} disabled={!levels}>
-              {t('serviceTickets.save_start')}
-            </Button>
-          </Group>
+          <FormActions
+            onCancel={onClose}
+            cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('serviceTickets.save_start')}
+            saving={saving}
+            submitDisabled={!levels}
+          />
         </Stack>
       </form>
     </DraggableModal>

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Box, Button, Group, Pagination, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
@@ -7,7 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Components/Empty'
-import classes from '@Styles/Customers.module.css'
+import { ListFooter } from '@Components/ui/ListFooter'
+import { RecordList, RecordListItem } from '@Components/ui/RecordList'
+import classes from '@Styles/RecordList.module.css'
 import { CreateTicketModal } from './CreateTicketModal'
 import { TicketDetails } from './TicketDetails'
 import { loadProblemLevels, loadTickets, ticketsUrl } from './serviceTicketsApi'
@@ -73,9 +75,9 @@ export function ServiceTicketsWorkspace() {
       {data && !loginRequired && (
         <>
           {data.items.length ? (
-            <Box component="ul" className={classes.list} aria-label={t('common.tab.service_tickets')}>
+            <RecordList aria-label={t('common.tab.service_tickets')}>
               {data.items.map((ticket) => (
-                <li key={ticket.id} className={classes.row}>
+                <RecordListItem key={ticket.id}>
                   <Stack gap={4} className={classes.name}>
                     <Anchor component="button" ta="left" fw={600} c="inherit" onClick={() => select(ticket.id)}>
                       {ticket.customerName}
@@ -94,18 +96,15 @@ export function ServiceTicketsWorkspace() {
                   <Button variant="subtle" onClick={() => select(ticket.id)} className={classes.actions}>
                     {t('serviceTickets.follow')}
                   </Button>
-                </li>
+                </RecordListItem>
               ))}
-            </Box>
+            </RecordList>
           ) : (
             <Empty />
           )}
-          <Group justify="space-between">
-            <Text size="sm" c="dimmed">
-              {t('serviceTickets.total', { count: data.total })}
-            </Text>
-            {data.total > 30 && <Pagination value={page} onChange={setPage} total={Math.ceil(data.total / 30)} />}
-          </Group>
+          <ListFooter total={data.total} page={page} onPageChange={setPage}>
+            {t('serviceTickets.total', { count: data.total })}
+          </ListFooter>
         </>
       )}
       {opened && data && (

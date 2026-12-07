@@ -1,17 +1,4 @@
-import {
-  ActionIcon,
-  Alert,
-  Box,
-  Button,
-  Group,
-  Pagination,
-  Stack,
-  Text,
-  Textarea,
-  TextInput,
-  Title,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Alert, Button, Group, Stack, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
@@ -23,8 +10,11 @@ import useSWR from 'swr'
 import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
+import { FormActions } from '@Components/ui/FormActions'
+import { ListFooter } from '@Components/ui/ListFooter'
+import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import actionClasses from '@Styles/ActionIcons.module.css'
-import classes from '@Styles/Customers.module.css'
+import classes from '@Styles/RecordList.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from './customerModulesApi'
 
 const emptyContact = { name: '', phones: [''], salutation: '', position: '', notes: '' }
@@ -144,9 +134,9 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       {data && (
         <>
           {data.items.length ? (
-            <Box component="ul" className={classes.list} aria-label={t('customerModules.contacts')}>
+            <RecordList aria-label={t('customerModules.contacts')}>
               {data.items.map((contact) => (
-                <li key={contact.id} className={classes.row}>
+                <RecordListItem key={contact.id}>
                   <Stack gap={4} className={classes.name}>
                     <Group gap="xs">
                       <Text fw={600}>{contact.name}</Text>
@@ -209,18 +199,15 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       onClick={() => remove(contact)}
                     />
                   </Group>
-                </li>
+                </RecordListItem>
               ))}
-            </Box>
+            </RecordList>
           ) : (
             <Empty description={t('customerModules.empty_contacts')} />
           )}
-          <Group justify="space-between">
-            <Text size="sm" c="dimmed">
-              {t('customerModules.total', { count: data.total })}
-            </Text>
-            {data.total > 30 && <Pagination value={page} onChange={setPage} total={Math.ceil(data.total / 30)} />}
-          </Group>
+          <ListFooter total={data.total} page={page} onPageChange={setPage}>
+            {t('customerModules.total', { count: data.total })}
+          </ListFooter>
         </>
       )}
       <DraggableModal
@@ -300,14 +287,12 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
               minRows={3}
               {...form.getInputProps('notes')}
             />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setOpened(false)}>
-                {t('common.modal.cancel')}
-              </Button>
-              <Button type="submit" loading={saving}>
-                {t('customers.save')}
-              </Button>
-            </Group>
+            <FormActions
+              onCancel={() => setOpened(false)}
+              cancelLabel={t('common.modal.cancel')}
+              submitLabel={t('customers.save')}
+              saving={saving}
+            />
           </Stack>
         </form>
       </DraggableModal>

@@ -1,6 +1,7 @@
-import { Alert, Button, Select, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AppSelect } from '@Components/ui/AppSelect'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import type { ProblemLevel } from './serviceTicketsApi'
 
@@ -35,7 +36,7 @@ export function FaultHandlingFields({
           </Button>
         </Alert>
       )}
-      <Select
+      <AppSelect
         label={t('serviceTickets.problem_level')}
         aria-label={t('serviceTickets.problem_level')}
         required

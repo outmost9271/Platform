@@ -420,7 +420,13 @@ test('提交用户组时锁定表单但不改变字段样式，失败后可继�
   const name = dialog.getByRole('textbox', { name: '用户组名称' })
   const leader = dialog.getByRole('combobox', { name: '用户组负责人' })
   await name.fill('提交状态回归')
-  const fields = await Promise.all([name.elementHandle(), leader.elementHandle()])
+  const fields = await Promise.all(
+    [name, leader].map(async (field) => {
+      const element = await field.elementHandle()
+      if (!element) throw new Error('Expected the dialog field to be mounted')
+      return element
+    })
+  )
   const readColors = () =>
     Promise.all(
       fields.map((field) =>

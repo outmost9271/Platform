@@ -1,0 +1,82 @@
+import { MantineProvider } from '@mantine/core'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import selectionClasses from '@Styles/SelectionControls.module.css'
+import { AppSelect } from './AppSelect'
+import { CalendarDay } from './CalendarDay'
+import { FormActions } from './FormActions'
+import { ListFooter } from './ListFooter'
+import { RecordList, RecordListItem } from './RecordList'
+
+const render = (children: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{children}</MantineProvider>)
+
+describe('共享UI呈现契约', () => {
+  it('日期角标由调用方决定，不自行推算日报或工单状态', () => {
+    const plain = renderToStaticMarkup(<CalendarDay day="2026-12-07" />)
+    expect(plain).toContain('>7</span>')
+    expect(plain).not.toContain('data-status')
+    expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="submitted" />)).toContain(
+      'data-status="submitted"'
+    )
+    expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="missing" />)).toContain('data-status="missing"')
+  })
+
+  it('列表保留原生列表语义、可访问名称和调用方属性', () => {
+    const html = renderToStaticMarkup(
+      <RecordList aria-label="产品线" className="custom-list">
+        <RecordListItem aria-busy="true" className="custom-row">
+          产品说明
+        </RecordListItem>
+      </RecordList>
+    )
+    expect(html).toContain('<ul aria-label="产品线"')
+    expect(html).toContain('<li aria-busy="true"')
+    expect(html).toContain('custom-list')
+    expect(html).toContain('custom-row')
+  })
+
+  it('单页不生成分页，多页按显式页大小计算，不改变统计文案', () => {
+    const single = render(
+      <ListFooter total={30} page={1} onPageChange={() => {}}>
+        共30项
+      </ListFooter>
+    )
+    expect(single).toContain('共30项')
+    expect(single).not.toContain('mantine-Pagination-root')
+    const multiple = render(
+      <ListFooter total={31} page={1} onPageChange={() => {}}>
+        共31项
+      </ListFooter>
+    )
+    expect(multiple).toContain('mantine-Pagination-root')
+    const custom = render(
+      <ListFooter total={10} page={1} pageSize={10} onPageChange={() => {}}>
+        联系人
+      </ListFooter>
+    )
+    expect(custom).not.toContain('mantine-Pagination-root')
+  })
+
+  it('表单按钮区只提供布局，取消不提交，提交保留业务文案与禁用状态', () => {
+    const html = render(
+      <FormActions onCancel={() => {}} cancelLabel="返回修改" submitLabel="保存并开始跟进" submitDisabled />
+    )
+    expect(html).toContain('type="button"')
+    expect(html).toContain('type="submit"')
+    expect(html).toContain('返回修改')
+    expect(html).toContain('保存并开始跟进')
+    expect(html).toContain('disabled')
+  })
+
+  it('下拉合并调用方类名，工具栏与表单保持独立外观', () => {
+    const common = { data: ['选项'], value: '选项', label: '选择', classNames: { input: 'custom-input' } }
+    const form = render(<AppSelect {...common} />)
+    const toolbar = render(<AppSelect {...common} appearance="toolbar" />)
+    expect(form).toContain('custom-input')
+    expect(toolbar).toContain('custom-input')
+    expect(form).not.toContain(selectionClasses.input)
+    expect(toolbar).toContain(selectionClasses.input)
+    const functional = render(<AppSelect {...common} classNames={() => ({ input: 'function-input' })} />)
+    expect(functional).toContain('function-input')
+  })
+})

@@ -13,17 +13,20 @@
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Customers](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx) |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [CreateTicketModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/CreateTicketModal.tsx)；共享拖动及叠层行为 |
 | 行级确认 | [ActionIconWithConfirm](../../src/Platform.Web/ClientApp/src/components/ActionIconWithConfirm.tsx) | 轻量编辑/删除等确认，危险动作使用语义色 |
-| 平级下拉 | [OrganizationSelect](../../src/Platform.Web/ClientApp/src/components/admin/OrganizationSelect.tsx) | 当前仍在 `admin/`；`formField` 区分表单与工具栏；不等于树形选择 |
+| 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption`；原 OrganizationSelect 仅保留兼容转发 |
 | 树形选择 | [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) | 组织层级专用，含暂选、确认和路径，不当作通用远程下拉 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/components/serviceTickets/RemoteChoiceSelect.tsx) | 当前绑定工单文案、联系人展示及请求逻辑，不是纯通用控件 |
-| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 工单与跟进用例；当前反向依赖日报日历单元格及样式，尚未抽离 |
+| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 通用日期不再依赖日报；状态由调用方计算，保留工单/汇报各自浮层与日期规则 |
 | 日报/周报日历 | [ReportCalendarDay](../../src/Platform.Web/ClientApp/src/components/reports/ReportCalendarDay.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 含报告状态或整周选择；不能将业务规则带入所有日期输入 |
 | 空结果 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx) | 先确认是否适合所在页面模式；加载、错误、未登录不是空结果 |
 | 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
+| 普通业务列表 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 客户、联系人、产品线、工单及跟进共用表面与列表语义；内容、操作、请求、分页状态和特殊页脚仍由业务拥有 |
+| 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 仅复用取消/提交布局、文案与提交状态，不接管校验、关闭、请求和独立自动保存 |
+| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；列表省略正常，详情明确展示；不与工单优先级合并 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
 
-后续抽离应遵循“业务组合共享层，共享层不导入业务模块”。本轮只标明问题，不移动文件、不修改组件属性或行为。
+遵循“业务组合共享层，共享层不导入业务模块”。本轮已落实的共享能力和明确保留的差异见[第二批决策](shared-ui-decisions.md)。共享不是把所有页面变成同一个模板。
 
 ## 基础控件
 
@@ -38,9 +41,9 @@
 
 ## 平级下拉与组织工具栏
 
-`OrganizationSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。
+`AppSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。自定义选项内容由共享层补齐右侧对勾列，不在调用方重复实现图标。类名支持对象与函数，均与共享类名组合。
 
-[OrganizationControls.module.css](../../src/Platform.Web/ClientApp/src/styles/components/OrganizationControls.module.css) 是工具栏及选项面板局部样式，不是全站表单色板。工具栏高 `40px`、圆角 `8px`、静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。表单使用 `formField`，不把工具栏底色移入弹窗。
+[SelectionControls.module.css](../../src/Platform.Web/ClientApp/src/styles/components/SelectionControls.module.css) 承载共享下拉面板和工具栏表面；[OrganizationControls.module.css](../../src/Platform.Web/ClientApp/src/styles/components/OrganizationControls.module.css) 通过 CSS Modules 组合继续服务现有组织界面，并保留树选择专用样式。工具栏高 `40px`、圆角 `8px`、静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。表单采用默认 `appearance="form"`，不把工具栏底色移入弹窗。
 
 | 局部用途 | 日间 | 夜间 |
 | --- | --- | --- |

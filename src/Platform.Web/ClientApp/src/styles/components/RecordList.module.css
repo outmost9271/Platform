@@ -21,7 +21,6 @@
   overflow-wrap: anywhere;
 }
 
-.status,
 .actions {
   flex-shrink: 0;
 }

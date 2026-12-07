@@ -1,17 +1,4 @@
-import {
-  ActionIcon,
-  Alert,
-  Box,
-  Button,
-  Group,
-  Pagination,
-  Stack,
-  Text,
-  Textarea,
-  TextInput,
-  Title,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Alert, Button, Group, Stack, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
@@ -23,8 +10,11 @@ import useSWR from 'swr'
 import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
+import { FormActions } from '@Components/ui/FormActions'
+import { ListFooter } from '@Components/ui/ListFooter'
+import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { moduleMutationOptions } from '@Utils/ModuleApi'
-import classes from '@Styles/Customers.module.css'
+import classes from '@Styles/RecordList.module.css'
 import { loadProductLines, productLinesUrl, type ProductLine } from './productLinesApi'
 
 export function ProductLinesWorkspace() {
@@ -121,9 +111,9 @@ export function ProductLinesWorkspace() {
       {data && (
         <>
           {data.items.length ? (
-            <Box component="ul" className={classes.list} aria-label={t('productLines.title')}>
+            <RecordList aria-label={t('productLines.title')}>
               {data.items.map((line) => (
-                <li key={line.id} className={classes.row}>
+                <RecordListItem key={line.id}>
                   <Stack gap={4} className={classes.name}>
                     <Text fw={600}>{line.name}</Text>
                     {line.description && (
@@ -157,18 +147,15 @@ export function ProductLinesWorkspace() {
                       onClick={() => remove(line)}
                     />
                   </Group>
-                </li>
+                </RecordListItem>
               ))}
-            </Box>
+            </RecordList>
           ) : (
             <Empty />
           )}
-          <Group justify="space-between">
-            <Text size="sm" c="dimmed">
-              {t('productLines.total', { count: data.total })}
-            </Text>
-            {data.total > 30 && <Pagination value={page} onChange={setPage} total={Math.ceil(data.total / 30)} />}
-          </Group>
+          <ListFooter total={data.total} page={page} onPageChange={setPage}>
+            {t('productLines.total', { count: data.total })}
+          </ListFooter>
         </>
       )}
       <DraggableModal
@@ -202,14 +189,12 @@ export function ProductLinesWorkspace() {
               minRows={3}
               {...form.getInputProps('description')}
             />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setOpened(false)}>
-                {t('common.modal.cancel')}
-              </Button>
-              <Button type="submit" loading={saving}>
-                {t('customers.save')}
-              </Button>
-            </Group>
+            <FormActions
+              onCancel={() => setOpened(false)}
+              cancelLabel={t('common.modal.cancel')}
+              submitLabel={t('customers.save')}
+              saving={saving}
+            />
           </Stack>
         </form>
       </DraggableModal>

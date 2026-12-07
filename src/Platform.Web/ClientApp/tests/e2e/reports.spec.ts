@@ -489,10 +489,13 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
   await expect(input).toHaveText('2026年11月30日 – 12月06日')
   await input.click()
   const calendar = page.locator('[data-dates-dropdown]')
-  await expect(calendar.getByRole('columnheader')).toHaveCount(7)
-  await expect(calendar.getByRole('columnheader', { name: '#', exact: true })).toHaveCount(0)
+  const weekdays = calendar.locator('thead tr').first().locator('th, td')
+  await expect(weekdays).toHaveCount(7)
+  await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
   const currentWeek = calendar.getByRole('button', { name: '2026年11月30日', exact: true })
-  const currentRow = calendar.locator('tr').filter({ has: currentWeek })
+  const currentRow = calendar
+    .locator('tr')
+    .filter({ has: page.getByRole('button', { name: '2026年11月30日', exact: true }) })
   await expect(currentWeek).toHaveAttribute('data-selected', 'true')
   await expect(currentRow.getByRole('cell')).toHaveCount(7)
   await expect(currentRow.locator('button[data-selected]')).toHaveCount(7)
@@ -528,8 +531,8 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
   const dialogInput = page.getByRole('dialog', { name: '新增周报' }).locator('[data-dates-input]')
   await expect(dialogInput).toHaveText('2026年11月23日 – 11月29日')
   await dialogInput.click()
-  await expect(calendar.getByRole('columnheader')).toHaveCount(7)
-  await expect(calendar.getByRole('columnheader', { name: '#', exact: true })).toHaveCount(0)
+  await expect(weekdays).toHaveCount(7)
+  await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
 })
 
 test('周报与日报独立，可提交、放大编辑、在混合列表查看并删除周报', async ({ page }) => {
@@ -610,7 +613,7 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
 test('日报禁止选择未来日期，切换前确认放弃，返回不恢复旧输入', async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
-  const composer = page.getByRole('region', { name: '新增日报' })
+  const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
   const date = composer.locator('[data-dates-input]')
   const goal = composer.getByLabel('今日目标')
   await expect(date).toHaveText('2026年12月03日')

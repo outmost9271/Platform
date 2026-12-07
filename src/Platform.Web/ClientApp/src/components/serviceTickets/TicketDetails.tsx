@@ -2,7 +2,8 @@ import { Alert, Badge, Button, Group, Pagination, Stack, Text, Title } from '@ma
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import classes from '@Styles/Customers.module.css'
+import { RecordList, RecordListItem } from '@Components/ui/RecordList'
+import classes from '@Styles/RecordList.module.css'
 import { TicketFollowUpForm } from './TicketFollowUpForm'
 import { loadFollowUps, loadProblemLevels, loadTicketDetails, ticketsUrl } from './serviceTicketsApi'
 
@@ -101,9 +102,9 @@ export function TicketDetails({ id, onBack }: { id: string; onBack: () => void }
             {followUps.data && (
               <>
                 {followUps.data.items.length ? (
-                  <ul className={classes.list} aria-label={t('serviceTickets.follow_ups')}>
+                  <RecordList aria-label={t('serviceTickets.follow_ups')}>
                     {followUps.data.items.map((item) => (
-                      <li key={item.id} className={classes.row}>
+                      <RecordListItem key={item.id}>
                         <Stack gap="xs" className={classes.name}>
                           <Text size="sm" fw={500}>
                             {item.followUpDate} · {item.timeSlots.map((slot) => t(`serviceTickets.${slot}`)).join('、')}{' '}
@@ -118,9 +119,9 @@ export function TicketDetails({ id, onBack }: { id: string; onBack: () => void }
                           </Text>
                           <Text style={{ whiteSpace: 'pre-wrap' }}>{item.content}</Text>
                         </Stack>
-                      </li>
+                      </RecordListItem>
                     ))}
-                  </ul>
+                  </RecordList>
                 ) : (
                   <Text c="dimmed">{t('serviceTickets.no_follow_ups')}</Text>
                 )}

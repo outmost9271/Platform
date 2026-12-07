@@ -1,6 +1,4 @@
-import { mdiAlertCircleOutline, mdiCheckCircleOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
-import classes from '@Styles/DailyReports.module.css'
+import { CalendarDay } from '@Components/ui/CalendarDay'
 import type { CalendarStatus } from './reportCalendarStatus'
 
 export function ReportCalendarDay({
@@ -14,21 +12,5 @@ export function ReportCalendarDay({
   today?: string
   weekly?: boolean
 }) {
-  return (
-    <span className={classes.calendarDay}>
-      <span
-        data-calendar-number
-        className={[classes.calendarNumber, weekly && day === today && classes.weekPickerToday]
-          .filter(Boolean)
-          .join(' ')}
-      >
-        {Number(day.slice(-2))}
-      </span>
-      {status && (
-        <span className={classes.calendarStatus} data-status={status} aria-hidden="true">
-          <Icon path={status === 'submitted' ? mdiCheckCircleOutline : mdiAlertCircleOutline} size="1rem" />
-        </span>
-      )}
-    </span>
-  )
+  return <CalendarDay day={day} status={status} highlighted={weekly && day === today} />
 }
