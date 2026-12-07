@@ -50,6 +50,15 @@ pnpm dev
 
 With the development backend running, regenerate the API client using `pnpm genapi`.
 
+Repository: https://github.com/outmost9271/Platform. For private-repository contributor data,
+set `GH_TOKEN` (or `GITHUB_TOKEN`) with repository read access in the build environment.
+Do not use a `VITE_*` variable for this credential: it is only consumed by the build plugin.
+Without access, contributor fetching logs a warning and the application still builds.
+
+The image publishing workflows use `GHCR_PACKAGE: platform/yiixcrm` for both publishing
+and cleanup (`ghcr.io/outmost9271/platform/yiixcrm`). Existing images under the previous
+repository path are not migrated by these workflows. Docker Hub remains `outmost9271/yiixcrm`.
+
 ## Verification
 
 ```bash

@@ -22,6 +22,7 @@ jobs:
         working-directory: src/Platform.Web
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
+      GH_TOKEN: ${{ github.token }}
 
     strategy:
       fail-fast: false

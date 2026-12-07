@@ -4,7 +4,7 @@ trim = true
 
 header = """
 # Changelog\n
-All notable changes to [**YIIXCRM**](https://github.com/outmost9271/yxa) will be documented in this file.\n
+All notable changes to [**YIIXCRM**](https://github.com/outmost9271/Platform) will be documented in this file.\n
 """
 
 body = """
@@ -43,7 +43,7 @@ YIIXCRM
 """
 
 postprocessors = [
-  { pattern = '\$REPO', replace = "https://github.com/outmost9271/yxa" },
+  { pattern = '\$REPO', replace = "https://github.com/outmost9271/Platform" },
 ]
 
 [git]

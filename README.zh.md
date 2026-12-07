@@ -56,6 +56,10 @@ pnpm dev
 pnpm genapi
 ```
 
+仓库地址为 <https://github.com/outmost9271/Platform>。私有仓库的贡献者数据需要在构建环境设置具有仓库读取权限的 `GH_TOKEN` 或 `GITHUB_TOKEN`。令牌只供构建插件使用，不要使用会暴露到前端的 `VITE_*` 变量；访问失败时输出警告并继续构建。
+
+镜像工作流通过 `GHCR_PACKAGE: platform/yiixcrm` 统一发布与清理目标，即 `ghcr.io/outmost9271/platform/yiixcrm`。工作流不会迁移旧仓库路径下的镜像；Docker Hub 目标仍为 `outmost9271/yiixcrm`。
+
 ## 测试
 
 ```bash

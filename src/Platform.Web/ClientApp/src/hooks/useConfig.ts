@@ -18,7 +18,7 @@ const RepoMeta = {
   rawTag: import.meta.env.VITE_APP_GIT_NAME ?? 'unknown',
   timestamp: import.meta.env.VITE_APP_BUILD_TIMESTAMP ?? '',
   buildTime: import.meta.env.DEV ? dayjs() : dayjs(import.meta.env.VITE_APP_BUILD_TIMESTAMP),
-  repo: 'https://github.com/outmost9271/yxa',
+  repo: 'https://github.com/outmost9271/Platform',
 }
 
 export const useConfig = () => {

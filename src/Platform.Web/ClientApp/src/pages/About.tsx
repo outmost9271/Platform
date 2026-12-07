@@ -76,7 +76,7 @@ const About: FC = () => {
                 </Title>
               </Group>
               <Stack gap={4} className={classes.cardBody}>
-                <ResourceLink icon={mdiFileDocumentOutline} href="https://github.com/outmost9271/yxa">
+                <ResourceLink icon={mdiFileDocumentOutline} href="https://github.com/outmost9271/Platform">
                   {t('common.content.about.documentation')}
                 </ResourceLink>
                 <ResourceLink icon={mdiGithub} href={repo}>
@@ -91,7 +91,7 @@ const About: FC = () => {
                 </ResourceLink>
                 <ResourceLink
                   icon={mdiScaleBalance}
-                  href="https://github.com/outmost9271/yxa/blob/main/license/LicenseRef-GZCTF-Restricted.txt"
+                  href="https://github.com/outmost9271/Platform/blob/main/license/LicenseRef-GZCTF-Restricted.txt"
                   prefix={<span className={classes.resourcePrefix}>Licensed under&nbsp;</span>}
                 >
                   LicenseRef-GZCTF-Restricted

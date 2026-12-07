@@ -135,7 +135,7 @@ export const LanguageProvider = ({ children }: PropsWithChildren) => {
                 </List.Item>
                 <List.Item>
                   Contact us on{' '}
-                  <Anchor href="https://github.com/outmost9271/yxa" target="_blank" rel="noreferrer">
+                  <Anchor href="https://github.com/outmost9271/Platform" target="_blank" rel="noreferrer">
                     GitHub
                   </Anchor>
                 </List.Item>

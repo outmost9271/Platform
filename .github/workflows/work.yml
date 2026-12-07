@@ -9,6 +9,9 @@ on:
     paths: [ "src/**" ]
   workflow_dispatch:
 
+env:
+  GHCR_PACKAGE: platform/yiixcrm
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,6 +23,7 @@ jobs:
         working-directory: src/Platform.Web
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}
+      GH_TOKEN: ${{ github.token }}
 
     steps:
       - uses: actions/checkout@v7
@@ -78,7 +82,7 @@ jobs:
         uses: docker/metadata-action@v6
         id: meta
         with:
-          images: ghcr.io/${{ github.repository }}/yiixcrm
+          images: ghcr.io/${{ github.repository_owner }}/${{ env.GHCR_PACKAGE }}
           tags: |
             type=raw,value=work
 
@@ -104,7 +108,8 @@ jobs:
         uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          package: outmost9271/yiixcrm
+          owner: ${{ github.repository_owner }}
+          package: ${{ env.GHCR_PACKAGE }}
           exclude-tags: latest,develop,work,v*
           validate: true
           dry-run: false
