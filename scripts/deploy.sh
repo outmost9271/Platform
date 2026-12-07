@@ -24,6 +24,7 @@ source_dir="$repo_dir/src/Platform.Web"
 recorder="$source_dir/ClientApp/scripts/deployment-record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
 export CONFIGURATION=Debug
+export PLAYWRIGHT_BROWSERS_PATH=/user/nodejs-usage/tool/cache/ms-playwright
 export YIIXCRM_SMOKE_ENV_FILE=${YIIXCRM_SMOKE_ENV_FILE:-$root/smoke.env}
 
 exec 9>"$root/.deploy.lock"

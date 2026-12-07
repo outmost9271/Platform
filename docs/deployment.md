@@ -28,6 +28,8 @@ fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 
 首次使用时，在所选环境目录配置权限为 `0600` 的 `smoke.env`，也可通过 `YIIXCRM_SMOKE_ENV_FILE` 指定配置文件，或通过进程环境提供站点、用户名和口令，见[模板](../scripts/smoke.env.example)。核对冒烟站点与所选部署实例一致。缺失冒烟配置会在发布和替换应用前失败。
 
+本机部署脚本固定使用 `/user/nodejs-usage/tool/cache/ms-playwright` 作为 Playwright 浏览器缓存。安装预检、启动检查和部署后冒烟共用该路径，不使用部署账号的默认缓存。部署用户需对受管缓存目录有写入权限；已缓存的锁定版本不重复下载。
+
 ## 日常测试环境快速更新
 
 日常联调与正式发布分开。完成一次可体验的改动并通过与风险匹配的必要检查后，可更新已授权的现有测试实例，不要求每次部署前运行全量回归或先推送远端。
