@@ -1,0 +1,14 @@
+{
+  "status": "candidate-awaiting-owner-review",
+  "reviewNote": "初始候选基线由实现者检查，不代表项目负责人已确认设计。调整时先区分明确差异和遗漏统一。",
+  "environment": "playwright-1.56.1-noble",
+  "image": "mcr.microsoft.com/playwright@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a",
+  "nodeMajor": 26,
+  "browser": "chromium",
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai",
+  "lexendSha256": "b7e7538f59bff1812841d7627f8e49e70fe86438f9f7b397a028c0d05301c874",
+  "projects": ["light-desktop", "dark-desktop", "custom-light", "custom-dark", "light-mobile", "custom-mobile", "dark-short"],
+  "snapshotsPerProject": 10,
+  "snapshotCount": 70
+}

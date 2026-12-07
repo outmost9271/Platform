@@ -4,6 +4,7 @@ import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { CalendarDay } from '@Components/ui/CalendarDay'
 import calendarClasses from '@Styles/CalendarDay.module.css'
+import inputClasses from '@Styles/DateInputSurfaces.module.css'
 import classes from '@Styles/WorkDatePicker.module.css'
 
 type Props = Omit<DatePickerInputProps, 'renderDay' | 'getDayProps' | 'classNames'> & {
@@ -39,7 +40,7 @@ export function WorkDatePickerInput({
         style: { '--day-size': 'var(--work-calendar-day-size)' },
       })}
       classNames={{
-        input: inDialog ? undefined : classes.input,
+        input: inDialog ? undefined : inputClasses.inline,
         day: `${calendarClasses.cell} ${classes.day}`,
       }}
       popoverProps={{

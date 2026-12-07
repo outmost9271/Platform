@@ -13,9 +13,3 @@
     --work-calendar-day-size: 2.25rem;
   }
 }
-
-.input {
-  border: 0;
-  border-radius: 0;
-  background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
-}

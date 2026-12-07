@@ -1,0 +1,412 @@
+import {
+  ActionIcon,
+  Alert,
+  Button,
+  Group,
+  Loader,
+  MantineProvider,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { DatesProvider } from '@mantine/dates'
+import { MantineEmotionProvider, emotionTransform } from '@mantine/emotion'
+import { mdiPencilOutline } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { useState } from 'react'
+import { DraggableModal } from '@Components/DraggableModal'
+import { Empty } from '@Components/Empty'
+import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { CustomerStatus } from '@Components/customers/CustomerStatus'
+import { WeeklyReportPicker } from '@Components/reports/WeeklyReportPicker'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { CalendarDay } from '@Components/ui/CalendarDay'
+import { FormActions } from '@Components/ui/FormActions'
+import { ListFooter } from '@Components/ui/ListFooter'
+import { RecordList, RecordListItem } from '@Components/ui/RecordList'
+import { createAppTheme } from '@Utils/ThemeDefinition'
+import calendarClasses from '@Styles/CalendarDay.module.css'
+import listClasses from '@Styles/RecordList.module.css'
+
+const examples = [
+  { value: 'alpha', label: '示例产品线 Alpha' },
+  { value: 'beta', label: '示例产品线 Beta' },
+  { value: 'long', label: '名称较长的示例产品线，用于检查完整换行、选项对齐和右侧对勾预留空间' },
+]
+
+export const showcaseCases = {
+  selects: '下拉与选项',
+  calendars: '日期与状态',
+  lists: '列表与分页',
+  forms: '表单与弹窗',
+  feedback: '加载、空态与错误',
+} as const
+
+type ShowcaseCase = keyof typeof showcaseCases
+const params = new URLSearchParams(window.location.search)
+const requestedCase = params.get('case') ?? 'selects'
+const activeCase = Object.hasOwn(showcaseCases, requestedCase) ? (requestedCase as ShowcaseCase) : 'selects'
+const scheme = params.get('theme') === 'dark' ? 'dark' : 'light'
+const custom = params.get('brand') === 'custom'
+const update = (key: string, value: string) => {
+  const next = new URLSearchParams(window.location.search)
+  next.set(key, value)
+  window.location.search = next.toString()
+}
+
+function SelectSample() {
+  const [value, setValue] = useState<string | null>('alpha')
+  const [query, setQuery] = useState('')
+  return (
+    <div className="specimen-grid">
+      <div className="specimen-stack">
+        <Title order={3}>同一外观，不同表面</Title>
+        <AppSelect label="表单选项" data={examples} value={value} onChange={setValue} />
+        <AppSelect appearance="toolbar" label="工具栏筛选" data={examples} value={value} onChange={setValue} />
+        <Text size="sm" c="dimmed">
+          工具栏保留40px浅底；表单保留默认输入表面，不强行统一高度和底色。
+        </Text>
+        <AppSelect
+          label="长选项"
+          data={examples}
+          defaultValue="long"
+          maxDropdownHeight={350}
+          renderOption={({ option }) => (
+            <Text size="sm" style={{ whiteSpace: 'normal' }}>
+              {option.label}
+            </Text>
+          )}
+        />
+      </div>
+      <div className="specimen-stack">
+        <Title order={3}>交互状态</Title>
+        <AppSelect
+          label="搜索选项"
+          searchable
+          clearable
+          data={examples.filter((item) => item.label.includes(query))}
+          onSearchInput={setQuery}
+          nothingFoundMessage="没有匹配的示例"
+          placeholder="输入不存在的内容查看空结果"
+        />
+        <AppSelect label="校验失败" data={examples} error="请选择一个有效选项" placeholder="请选择" />
+        <AppSelect label="权限禁用" data={examples} value="alpha" disabled />
+        <AppSelect label="候选加载中" data={[]} rightSection={<Loader size="xs" />} placeholder="正在加载示例" />
+      </div>
+    </div>
+  )
+}
+
+function CalendarSample() {
+  const [date, setDate] = useState<string | null>('2026-12-07')
+  const [week, setWeek] = useState('2026-11-30')
+  return (
+    <div className="specimen-grid">
+      <div className="specimen-stack">
+        <Title order={3}>普通日期与跟进日期</Title>
+        <WorkDatePickerInput
+          label="普通业务日期"
+          value={date}
+          onChange={(value) => setDate(value as string | null)}
+          defaultDate="2026-12-07"
+        />
+        <WorkDatePickerInput
+          label="跟进日期"
+          defaultDate="2026-12-07"
+          submittedDates={['2026-12-04', '2026-12-08']}
+          submittedLabel={(day) => `${day}已有跟进记录`}
+          excludeSubmittedDates
+        />
+        <WorkDatePickerInput label="禁用日期输入" value="2026-12-07" disabled />
+        <Text size="sm" c="dimmed">
+          跟进的已记录日期禁用；普通日期不继承日报的缺报判断。
+        </Text>
+      </div>
+      <div className="specimen-stack">
+        <Title order={3}>整周选择与角标</Title>
+        <WeeklyReportPicker
+          label="周报周期"
+          date={week}
+          today="2026-12-07"
+          disabled={false}
+          inDialog={false}
+          onChange={setWeek}
+        />
+        <div className="specimen-calendar" aria-label="日期呈现状态">
+          {(
+            [
+              { day: '2026-12-04', status: 'submitted' },
+              { day: '2026-12-07', status: 'missing' },
+              { day: '2026-12-08' },
+              { day: '2026-12-09', status: 'submitted', selected: true },
+              { day: '2026-12-10', highlighted: true },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.day}
+              type="button"
+              className={`specimen-day ${calendarClasses.cell}`}
+              data-selected={'selected' in item ? true : undefined}
+              aria-label={`日期示例 ${item.day}`}
+            >
+              <CalendarDay
+                day={item.day}
+                status={'status' in item ? item.status : undefined}
+                highlighted={'highlighted' in item}
+              />
+            </button>
+          ))}
+        </div>
+        <Text size="sm" c="dimmed">
+          整周底色、今天强调与状态角标保留各自语义；日期固定，不读取设备当前时间。
+        </Text>
+      </div>
+    </div>
+  )
+}
+
+function ListSample() {
+  const [page, setPage] = useState(1)
+  return (
+    <Stack>
+      <Title order={3}>业务内容不同，列表骨架相同</Title>
+      <RecordList aria-label="虚拟业务列表">
+        <RecordListItem>
+          <Stack gap={4} className={listClasses.name}>
+            <Text fw={600}>示例客户 Alpha</Text>
+            <Text c="dimmed" size="sm">
+              正常状态在列表省略，详情明确显示。
+            </Text>
+          </Stack>
+          <div className={`specimen-actions ${listClasses.actions}`}>
+            <CustomerStatus status="normal" />
+            <Tooltip label="编辑示例">
+              <ActionIcon aria-label="编辑示例">
+                <Icon path={mdiPencilOutline} size={0.85} />
+              </ActionIcon>
+            </Tooltip>
+          </div>
+        </RecordListItem>
+        <RecordListItem>
+          <Stack gap={4} className={listClasses.name}>
+            <Text fw={600}>名称较长的示例客户，用于检查窄屏换行与操作区位置</Text>
+            <Text c="dimmed" size="sm">
+              独立描述可以有多行，不强制采用用户表格的单行截断。
+            </Text>
+          </Stack>
+          <Group className={listClasses.actions}>
+            <CustomerStatus status="abnormal" />
+            <Button variant="subtle">查看详情</Button>
+          </Group>
+        </RecordListItem>
+        <RecordListItem>
+          <div className={listClasses.name}>
+            <Text fw={600}>示例联系人</Text>
+            <Text size="sm">示例电话：000-00000000</Text>
+            <Text size="sm" c="dimmed">
+              备注保留换行与可读性。
+            </Text>
+          </div>
+          <Group className={listClasses.actions}>
+            <Button variant="subtle">编辑联系人</Button>
+          </Group>
+        </RecordListItem>
+      </RecordList>
+      <ListFooter total={61} page={page} onPageChange={setPage}>
+        共61项示例，第{page}页
+      </ListFooter>
+      <Group>
+        <Text>详情中的正常状态：</Text>
+        <CustomerStatus status="normal" showNormal />
+        <Text>吊销客户：</Text>
+        <CustomerStatus status="revoked" />
+      </Group>
+    </Stack>
+  )
+}
+
+function FormSample() {
+  const [mode, setMode] = useState<string | null>(params.get('state') ?? 'normal')
+  const [opened, setOpened] = useState(false)
+  const [name, setName] = useState('示例客户 Alpha')
+  const [message, setMessage] = useState('')
+  const saving = mode === 'saving'
+  const fields = (
+    <Stack inert={saving || undefined}>
+      {mode === 'error' && (
+        <Alert color="red" role="alert">
+          保存失败，保留已填写内容，可继续修改。
+        </Alert>
+      )}
+      <TextInput label="示例名称" required value={name} onChange={(event) => setName(event.currentTarget.value)} />
+      <AppSelect label="示例类别" data={examples} defaultValue="alpha" />
+      <WorkDatePickerInput inDialog label="弹窗表单日期" defaultDate="2026-12-07" defaultValue="2026-12-07" />
+      <Textarea label="说明" defaultValue="固定虚拟数据，不会请求真实接口。" minRows={2} />
+      <FormActions
+        onCancel={() => {
+          setOpened(false)
+          setMessage('已取消示例操作')
+        }}
+        saving={saving}
+        cancelLabel="取消"
+        submitLabel="保存示例"
+      />
+    </Stack>
+  )
+  return (
+    <div className="specimen-grid">
+      <div className="specimen-stack">
+        <Title order={3}>表单布局与状态</Title>
+        <AppSelect
+          label="表单状态"
+          value={mode}
+          onChange={setMode}
+          data={[
+            { value: 'normal', label: '普通' },
+            { value: 'error', label: '失败后保留输入' },
+            { value: 'saving', label: '提交中，不闪灰' },
+          ]}
+        />
+        <Button onClick={() => setOpened(true)} disabled={saving}>
+          打开表单弹窗
+        </Button>
+        <Text size="sm" c="dimmed">
+          只演示生产组件。关闭限制和保存结果仍由业务拥有，不合并独立授权或日报确认流程。
+        </Text>
+      </div>
+      <form
+        aria-label="示例表单"
+        aria-busy={saving}
+        onSubmit={(event) => {
+          event.preventDefault()
+          setMessage('示例保存完成，未发送请求')
+        }}
+      >
+        {!opened && fields}
+        {message && (
+          <Text role="status" mt="sm">
+            {message}
+          </Text>
+        )}
+      </form>
+      <DraggableModal title="示例表单弹窗" opened={opened} size="lg" busy={saving} onClose={() => setOpened(false)}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            setOpened(false)
+            setMessage('示例保存完成，未发送请求')
+          }}
+        >
+          {opened && fields}
+        </form>
+      </DraggableModal>
+    </div>
+  )
+}
+
+function FeedbackSample() {
+  return (
+    <div className="specimen-grid">
+      <div className="specimen-stack">
+        <Title order={3}>普通列表空态</Title>
+        <Empty description="暂无示例记录" />
+        <Text size="sm" c="dimmed">
+          空态不是加载失败或未登录。日报区域填充空态、后台紧凑空态仍保留各自设计。
+        </Text>
+      </div>
+      <div className="specimen-stack">
+        <Title order={3}>加载与失败</Title>
+        <Group role="status">
+          <Loader size="sm" />
+          <Text>正在加载示例</Text>
+        </Group>
+        <Alert color="red" title="示例加载失败">
+          <Stack gap="xs">
+            <Text size="sm">当前区域可重试，不覆盖页面导航。</Text>
+            <Button variant="default" onClick={() => {}}>
+              重试示例
+            </Button>
+          </Stack>
+        </Alert>
+        <Text c="dimmed" size="sm">
+          这是紧凑提示，不能一律替换为大图标空态。
+        </Text>
+      </div>
+    </div>
+  )
+}
+
+const samples = {
+  selects: SelectSample,
+  calendars: CalendarSample,
+  lists: ListSample,
+  forms: FormSample,
+  feedback: FeedbackSample,
+}
+
+export function Showcase() {
+  const Sample = samples[activeCase]
+  return (
+    <MantineProvider
+      theme={createAppTheme(custom ? '#6655CC' : null)}
+      forceColorScheme={scheme}
+      stylesTransform={emotionTransform}
+    >
+      <MantineEmotionProvider>
+        <DatesProvider settings={{ locale: 'zh' }}>
+          <main className="showcase" data-testid="showcase-ready">
+            <header className="showcase-header">
+              <Title order={1}>YIIXCRM 组件设计展示</Title>
+              <Text c="dimmed" size="sm">
+                候选设计基线：明确差异保留，遗漏统一修正。以下仅使用固定虚拟数据，不连接业务接口。
+              </Text>
+              <Group align="end">
+                <AppSelect
+                  label="日夜主题"
+                  value={scheme}
+                  data={[
+                    { value: 'light', label: '日间' },
+                    { value: 'dark', label: '夜间' },
+                  ]}
+                  onChange={(value) => update('theme', value ?? 'light')}
+                />
+                <AppSelect
+                  label="品牌色"
+                  value={custom ? 'custom' : 'default'}
+                  data={[
+                    { value: 'default', label: '默认品牌' },
+                    { value: 'custom', label: '紫色品牌' },
+                  ]}
+                  onChange={(value) => update('brand', value ?? 'default')}
+                />
+              </Group>
+              <nav className="showcase-navigation" aria-label="组件分类">
+                {Object.entries(showcaseCases).map(([key, label]) => {
+                  const next = new URLSearchParams(window.location.search)
+                  next.set('case', key)
+                  return (
+                    <Button
+                      key={key}
+                      component="a"
+                      href={`?${next}`}
+                      variant={key === activeCase ? 'filled' : 'subtle'}
+                      aria-current={key === activeCase ? 'page' : undefined}
+                    >
+                      {label}
+                    </Button>
+                  )
+                })}
+              </nav>
+            </header>
+            <section className="specimen" data-testid="specimen" aria-label={showcaseCases[activeCase]}>
+              <Sample />
+            </section>
+          </main>
+        </DatesProvider>
+      </MantineEmotionProvider>
+    </MantineProvider>
+  )
+}

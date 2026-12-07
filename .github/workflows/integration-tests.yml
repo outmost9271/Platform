@@ -190,6 +190,10 @@ jobs:
           pnpm check
           pnpm check:node
 
+      - name: UI boundaries and shared component usage
+        working-directory: src/Platform.Web/ClientApp
+        run: pnpm check:ui
+
       - name: Lint
         working-directory: src/Platform.Web/ClientApp
         run: pnpm exec oxlint
@@ -201,6 +205,10 @@ jobs:
       - name: Build frontend
         working-directory: src/Platform.Web/ClientApp
         run: pnpm exec vite build
+
+      - name: Verify showcase stays out of production build
+        working-directory: src/Platform.Web/ClientApp
+        run: pnpm check:ui:production
 
   browser:
     name: Browser E2E Tests

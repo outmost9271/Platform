@@ -10,6 +10,7 @@
 | 找已有控件、确认适用边界 | [组件索引与交互契约](docs/design/components.md) |
 | 列表、双栏、表单、导航的组合方式 | [页面模式](docs/design/patterns.md) |
 | 日夜、窄屏、键盘、浮层和滚动验收 | [设计验收](docs/design/verification.md) |
+| 查真实组件示例、比较截图、检查复用边界 | [组件展示与视觉回归](docs/design/visual-regression.md) |
 | 权限、日期计算、校验及保存规则 | [业务文档入口](docs/architecture.md#业务模块) |
 
 ## 修改前的约定
@@ -21,4 +22,4 @@
 - 当前默认主题为日间；保存过的用户选择可覆盖。日间、夜间及自定义品牌色均需检查。
 - 本入口和 `docs/` 随当前工作树代码维护，不再引用其他分支目录或从仓库外覆盖。维护方式见[文档维护约定](docs/documentation.md)。
 
-文档治理以 `9335fb9` 为起点；当前共享层和回归范围见[第二批决策](docs/design/shared-ui-decisions.md)。文档中的尺寸和行为是既有基线或明确约定，不表示所有历史页面已完成统一。组件展示页、全量依赖门禁及截图基线仍属于后续治理。
+文档治理以 `9335fb9` 为起点；共享层范围见[第二批决策](docs/design/shared-ui-decisions.md)，展示页、复用门禁和候选截图见[第三批指南](docs/design/visual-regression.md)。候选基线尚待负责人确认，不表示所有现有外观已被认可，也不表示全部业务页面已有视觉覆盖。

@@ -1,0 +1,118 @@
+# 第三批：组件展示、视觉回归与复用门禁
+
+[设计入口](../../frontend-design-style.md) · [组件契约](components.md) · [设计验收](verification.md)
+
+## 展示页
+
+在 `src/Platform.Web/ClientApp` 下、项目要求的Node.js 26环境中运行：
+
+```bash
+pnpm dev:ui
+# 打开 http://127.0.0.1:63010/ui-showcase.html
+
+pnpm build:ui
+pnpm preview:ui
+# 构建后的静态展示：http://127.0.0.1:64010/ui-showcase.html
+```
+
+本机Pi环境执行命令使用 `fnm exec --using=26 --` 前缀。Linux/WSL需要本机检查固定镜像截图时运行下文容器命令。
+
+展示页使用真实生产组件、[同一主题定义](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)、本地中文文案和固定虚拟数据；没有登录、数据库、业务请求、远程字体或贡献者请求。主题、品牌、类别和表单状态记录在URL中，方便共享同一个场景：
+
+```text
+/ui-showcase.html?case=selects&theme=dark&brand=custom
+/ui-showcase.html?case=forms&theme=light&state=saving
+```
+
+| 分类 | 覆盖范围 |
+| --- | --- |
+| 下拉 | 表单/工具栏、搜索、长选项、加载、错误、禁用及右侧对勾 |
+| 日期 | 普通日期、跟进日期、整周选择、角标、禁用与浮层 |
+| 列表 | 单行、多行、长名称、操作区、分页、登记状态 |
+| 表单 | 普通、失败保留输入、提交中、弹窗与日期叠层 |
+| 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
+
+源码入口：[Showcase.tsx](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。案例选择和数据只是展示夹具，不能复制成业务规则。
+
+## 不是生产业务入口
+
+展示页有[独立Vite配置](../../src/Platform.Web/ClientApp/vite.showcase.config.mts)，输出为 `build-ui`；正常应用仍输出 `build`。它不位于文件路由目录，不加入导航，不随默认应用构建发布。
+
+正常应用构建后执行：
+
+```bash
+pnpm check:ui:production
+```
+
+检查正常构建中没有独立展示HTML、专用入口和展示页面标记。展示页的开发服务只用于本机或受控测试；需要他人预览时提供独立静态构建，不把开发服务器嵌入业务应用。
+
+## 当前候选基线
+
+[基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json) 明确标注 `candidate-awaiting-owner-review`。初始截图已由实现者检查，但**不是项目负责人已经确认的最终设计**，不能把比较通过等同于设计最优。
+
+- 7种环境：日间桌面、夜间桌面、紫色日间、紫色夜间、日间窄屏、紫色窄屏、夜间矮屏。
+- 每种10张，共70张；包括基础场景、提交/失败状态、展开下拉、日期浮层和弹窗。
+- 固定Playwright 1.56.1 noble镜像及摘要、Chromium、中文回退字体、语言、时区和设备比例；Lexend本地资产与许可见[字体说明](../../src/Platform.Web/ClientApp/src/design-system/fonts/README.md)。
+- 固定虚拟数据和日期，截图等待字体，关闭动画和光标；每张最多容忍50个差异像素，像素阈值0.2，不通过大比例容差掩盖布局变化。
+- 本批发现周报内嵌日期外观依赖日报容器，已提取 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)。修正的是外观耦合，不改变整周规则、日期限制和浮层挂载方式。
+
+负责人确认前仍需特别审查浅色主按钮白字的对比度、局部固定绿色选项与自定义品牌色的关系等既有选择。本批保留其证据与候选截图，不静默宣称这些取舍已获认可。
+
+## 日常比较与显式更新
+
+Linux/WSL安装依赖后，推荐使用运行器：它挂载当前受控Node.js 26二进制，不采用镜像内的默认Node版本。
+
+```bash
+pnpm check:ui
+pnpm test:ui:container
+# 只检查某个场景
+pnpm test:ui:container --project=light-mobile -g 长选项
+```
+
+已处于相同固定镜像、Node.js 26及浏览器环境中，可直接 `pnpm test:ui`。其他系统本地运行得到的字体或抗锯齿差异，不直接用于更新Linux基线。
+
+变更流程：
+
+1. 看实际差异、失败截图和交互测试，先判断是意外回归、遗漏统一还是明确设计变化。
+2. 意外回归修代码；遗漏统一修改共享层并说明影响；明确差异保留，按场景扩展，而非复制新控件。
+3. 确认设计变化后，在固定环境中**定向**更新，不运行无理由的全量接受：
+
+   ```bash
+   pnpm test:ui:container --project=light-mobile -g 长选项 --update-snapshots
+   ```
+
+4. 审查旧图、新图、差异图，确认关联主题和视口；重新运行不带更新参数的比较。设计取舍写入本目录文档，截图变化与源码一起评审。
+5. 初始候选得到负责人确认后，更新清单审核状态及说明；如展示页提示随之调整，也应审查相应截图变化。
+
+配置默认 `updateSnapshots: 'none'`，缺基线和视觉变化都会失败。持续集成禁止更新参数，不自动接受新图。报告和差异在 `playwright-report/ui`、`test-results/ui`，均为临时产物；只有 `tests/ui/baselines` 的基线图是版本化资产。
+
+## 复用门禁
+
+```bash
+pnpm check:ui
+```
+
+[实现](../../src/Platform.Web/ClientApp/scripts/ui-boundary-rules.ts) 使用Babel AST解析脚本、PostCSS解析样式，检查：
+
+- 共享UI与通用日期的本地传递依赖，不得反向到业务组件、页面、业务hooks、生成API和页面样式。
+- 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
+- JSX中直接使用原生 `Select/Modal/DatePickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
+- 适配例外逐文件写在 `uiAdapters` 中并附理由。当前保留普通日期、周报和日报编辑的明确策略差异，不全目录豁免。
+- 跨文件相同样式声明只提示核对，不自动合并、不直接阻塞。相同声明不是同一设计语义的充分证据。
+
+这不是完整程序证明：运行时计算出的模块路径、任意值传递、所有相似样式与可访问性仍需要评审和浏览器验证。默认Mantine基础控件、业务插槽和有依据的局部差异不被一刀切禁止。
+
+## 持续集成与限制
+
+[独立UI工作流](../../.github/workflows/ui-regression.yml) 不依赖后端许可证或数据库，在固定镜像中运行类型、边界、单元、构建及截图检查，上传差异和可预览的静态展示包。现有前端任务也加入复用门禁和生产隔离检查。
+
+当前覆盖共享组件场景，不等于全部业务页面的视觉基线，也不替代原有API、权限、键盘、滚动和业务端到端测试。第二批记录的后台遗留失败仍按原范围维护。
+
+## 本批执行记录
+
+- 类型检查、复用门禁与73项单元测试通过；正常应用、独立展示均构建成功，正常产物隔离检查通过。
+- 固定镜像下生成70张候选图，随后以持续集成只比较模式重复通过70项视觉/交互检查；不依赖更新参数取得通过结果。
+- 临时故障注入改变背景色时，截图比较按预期失败，原基线哈希保持不变；探针已移除。持续集成更新参数的保护也已实测。
+- 独立测试环境53项相关业务浏览器回归通过；应用更新保留原数据，管理员实际登录与受影响日夜页面检查通过。
+- 构建和检查仍保留原有许可证、弃用API及3条代码检查警告；不将本次记录描述为零警告或全量后台测试全绿。
+- 初始基线保持候选审核状态，截图生成/检查不代表负责人已经认可所有设计取舍。

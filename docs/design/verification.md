@@ -28,8 +28,8 @@
 
 树选择另测长列表、1440×560px、搜索引起滚动条变化，核对行与对勾不横移。汇报另测列表/编辑独立切换、单层与叠层弹窗前后的横坐标/宽度、滚到底后的最后一行、复制单段及多段。
 
-共享UI的呈现和反向依赖另由 [sharedUi.test.tsx](../../src/Platform.Web/ClientApp/src/components/ui/sharedUi.test.tsx)、[boundaries.test.ts](../../src/Platform.Web/ClientApp/src/components/ui/boundaries.test.ts) 检查。边界测试是定向检查，不是完整导入图分析。
+共享UI呈现由 [sharedUi.test.tsx](../../src/Platform.Web/ClientApp/src/components/ui/sharedUi.test.tsx) 等单元测试检查，扩展边界门禁为 `pnpm check:ui`，支持本地传递依赖及原生控件入口。截图与交互见 [showcase.spec.ts](../../src/Platform.Web/ClientApp/tests/ui/showcase.spec.ts)，固定镜像运行方式见[视觉回归指南](visual-regression.md)。
 
 ## 当前限制
 
-Playwright 已配置失败截图与追踪，部分用例另存截图及测量布局；**保存截图不等于截图基线回归**。当前未建立组件展示页和 `toHaveScreenshot` 视觉基线，本轮不宣称已自动保障风格一致。后续先使用真实生产组件建立稳定展示场景，再人工确认日夜基线；不自动接受所有新截图。
+共享展示页已有7种主题/视口、70张候选基线；初始状态明确为待负责人确认。默认仅比较，缺失和变化均失败，持续集成禁止更新基线。业务端到端测试原先保存的截图仍不是全业务视觉基线；当前覆盖不能替代页面交互、业务和可访问性验收，也不自动接受所有新截图。

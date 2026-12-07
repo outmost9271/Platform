@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import classes from '@Styles/DailyReports.module.css'
+import inputClasses from '@Styles/DateInputSurfaces.module.css'
 import { formatReportDate, formatReportRange, getReportWeek } from './reportDates'
 import type { ReportCalendar } from './reportGuidance'
 import type { ReportEntry } from './reportsApi'
@@ -74,7 +75,7 @@ export function WeeklyReportPicker({
       })}
       radius={inDialog ? undefined : 0}
       classNames={{
-        input: inDialog ? undefined : classes.composerInput,
+        input: inDialog ? undefined : inputClasses.inline,
         month: classes.weekPickerMonth,
         monthRow: classes.weekPickerRow,
         day: `${calendarClasses.cell} ${classes.weekPickerDay}`,

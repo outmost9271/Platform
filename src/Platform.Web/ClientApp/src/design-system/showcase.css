@@ -1,0 +1,88 @@
+@font-face {
+  font-family: Lexend;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('./fonts/lexend-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.showcase {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: var(--mantine-spacing-xl);
+}
+
+.showcase-header {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  margin-block-end: var(--mantine-spacing-xl);
+}
+
+.showcase-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+}
+
+.specimen {
+  padding: var(--mantine-spacing-lg);
+  background: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
+}
+
+.specimen-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-xl);
+  align-items: start;
+}
+
+.specimen-stack {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  min-inline-size: 0;
+}
+
+.specimen-calendar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+}
+
+.specimen-day {
+  --day-size: 2.5rem;
+  inline-size: var(--day-size);
+  block-size: var(--day-size);
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  border-radius: var(--mantine-radius-default);
+  background: transparent;
+  color: var(--mantine-color-text);
+}
+
+.specimen-day[data-selected] {
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+}
+
+.specimen-actions {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  flex-shrink: 0;
+}
+
+@media (max-width: 48em) {
+  .showcase {
+    padding: var(--mantine-spacing-sm);
+  }
+  .specimen {
+    padding: var(--mantine-spacing-sm);
+  }
+  .specimen-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

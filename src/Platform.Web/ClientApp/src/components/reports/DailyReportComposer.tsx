@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import classes from '@Styles/DailyReports.module.css'
+import inputClasses from '@Styles/DateInputSurfaces.module.css'
 import { ReportDateLabel } from './ReportDateLabel'
 import { ReportFollowUps } from './ReportFollowUps'
 import { ReportModeSwitch } from './ReportModeSwitch'
@@ -367,7 +368,7 @@ export function DailyReportComposer({
             getDayProps={dailyDays.getStatusProps}
             onDateChange={(value) => onCalendarYearChange(Number(value.slice(0, 4)))}
             {...inlineInput}
-            classNames={{ input: inDialog ? undefined : classes.composerInput, day: calendarClasses.cell }}
+            classNames={{ input: inDialog ? undefined : inputClasses.inline, day: calendarClasses.cell }}
             popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
             leftSection={<Icon path={mdiCalendarBlankOutline} size={0.72} aria-hidden="true" />}
             rightSection={<Icon path={mdiChevronDown} size={0.72} aria-hidden="true" />}

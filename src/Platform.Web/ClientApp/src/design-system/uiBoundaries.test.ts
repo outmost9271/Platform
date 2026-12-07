@@ -1,0 +1,109 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, expect, it } from 'vitest'
+import { auditUiBoundaries, repeatedUiStyles } from '../../scripts/ui-boundary-rules'
+
+const temporary: string[] = []
+afterEach(() => temporary.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+function fixture(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), 'yiixcrm-ui-boundaries-'))
+  temporary.push(root)
+  const contents = {
+    'tsconfig.app.json': JSON.stringify({
+      compilerOptions: {
+        paths: {
+          '@Components/*': ['./src/components/*'],
+          '@Utils/*': ['./src/utils/*'],
+          '@Styles/*': ['./src/styles/components/*', './src/styles/pages/*'],
+        },
+      },
+    }),
+    ...files,
+  }
+  for (const [name, code] of Object.entries(contents)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true })
+    writeFileSync(join(root, name), code)
+  }
+  return root
+}
+
+it('当前共享入口和反向依赖满足规范', () => {
+  expect(auditUiBoundaries(fileURLToPath(new URL('../../', import.meta.url)))).toEqual([])
+})
+
+it('相对路径、工具函数和重导出不能藏住业务依赖', () => {
+  const root = fixture({
+    'src/components/ui/Field.tsx': "import { data } from '@Utils/barrel'; export const Field = () => <div>{data}</div>",
+    'src/utils/barrel.ts': "export { data } from '../components/reports/data'",
+    'src/components/reports/data.ts': 'export const data = 1',
+  })
+  expect(auditUiBoundaries(root)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        rule: 'dependency',
+        message: expect.stringContaining('utils/barrel.ts → components/reports/data.ts'),
+      }),
+    ])
+  )
+})
+
+it('动态导入和CSS组合也检查边界', () => {
+  const root = fixture({
+    'src/components/ui/Field.tsx': "import './field.css'; export const load = () => import('../customers/data')",
+    'src/components/ui/field.css': ".field { composes: row from '../../styles/pages/Business.module.css'; }",
+    'src/components/customers/data.ts': 'export const data = 1',
+    'src/styles/pages/Business.module.css': '.row {}',
+  })
+  const failures = auditUiBoundaries(root).filter((item) => item.rule === 'dependency')
+  expect(failures).toHaveLength(3)
+  expect(failures.some((item) => item.message.includes('components/customers/data.ts'))).toBe(true)
+  expect(failures.some((item) => item.message.includes('styles/pages/Business.module.css'))).toBe(true)
+})
+
+it('识别控件导入别名、命名空间与直接重导出', () => {
+  const root = fixture({
+    'src/components/Example.tsx':
+      "import { Select as Raw } from '@mantine/core'; import * as M from '@mantine/core'; export const Example = () => <><Raw /><M.Modal /></>",
+    'src/utils/shortcut.ts': "export { Select as Shortcut } from '@mantine/core'",
+  })
+  expect(auditUiBoundaries(root).filter((item) => item.rule === 'reuse')).toHaveLength(3)
+})
+
+it('纯样式默认配置和注释不误报为原生控件使用', () => {
+  const root = fixture({
+    'src/utils/theme.ts': "import { Modal } from '@mantine/core'; export const theme = Modal.extend({}); // <Modal />",
+    'src/components/ui/Field.tsx': "// import '../reports/data'\nexport const Field = () => <div />",
+  })
+  expect(auditUiBoundaries(root)).toEqual([])
+})
+
+it('样式重复只提醒核对，不擅自合并差异化设计或阻塞门禁', () => {
+  const root = fixture({
+    'src/styles/components/Shared.module.css': '.first { color: red; border: 0; padding: 4px; margin: 0; }',
+    'src/styles/pages/Business.module.css': '.second { margin: 0; padding: 4px; border: 0; color: red; }',
+  })
+  expect(repeatedUiStyles(root)).toHaveLength(1)
+  expect(repeatedUiStyles(root)[0]).toContain('不自动合并')
+  expect(auditUiBoundaries(root)).toEqual([])
+})
+
+it('允许纯UI工具hooks，但拒绝用户会话与平台配置依赖', () => {
+  const root = fixture({
+    'src/components/ui/Field.tsx': "import '../../hooks/useSyncOnChange'; export const Field = () => <div />",
+    'src/hooks/useSyncOnChange.ts': 'export const useSyncOnChange = () => undefined',
+  })
+  expect(auditUiBoundaries(root)).toEqual([])
+  writeFileSync(
+    join(root, 'src/components/ui/Field.tsx'),
+    "import '../../hooks/useUser'; export const Field = () => <div />"
+  )
+  writeFileSync(join(root, 'src/hooks/useUser.ts'), 'export const useUser = () => undefined')
+  expect(auditUiBoundaries(root)).toEqual([expect.objectContaining({ rule: 'dependency' })])
+})
+
+it('缺失的本地依赖不会静默跳过', () => {
+  const root = fixture({ 'src/components/ui/Field.tsx': "export { value } from '@Utils/missing'" })
+  expect(auditUiBoundaries(root)).toEqual([expect.objectContaining({ rule: 'unresolved' })])
+})

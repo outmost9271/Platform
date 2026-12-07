@@ -4,7 +4,8 @@
 
 ## 权威实现
 
-- [ThemeOverride.ts](../../src/Platform.Web/ClientApp/src/utils/ThemeOverride.ts)：色板、字体、主题断点、组件默认样式。
+- [ThemeDefinition.ts](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)：无业务请求的色板、字体、断点和组件默认样式；生产应用与展示页共用。
+- [ThemeOverride.ts](../../src/Platform.Web/ClientApp/src/utils/ThemeOverride.ts)：平台配置、个人选择及主题应用。
 - [App.css](../../src/Platform.Web/ClientApp/src/styles/App.css)：全局表面、滚动和背景滚动锁定。
 - [App.tsx](../../src/Platform.Web/ClientApp/src/App.tsx)：主题入口，当前 `defaultColorScheme="light"`；已保存的个人选择可覆盖。
 - [PostCSS 配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)：样式侧断点。

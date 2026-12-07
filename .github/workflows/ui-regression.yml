@@ -1,0 +1,70 @@
+name: UI Design Regression
+
+on:
+  pull_request:
+    paths:
+      - 'src/Platform.Web/ClientApp/**'
+      - 'docs/design/**'
+      - '.github/workflows/ui-regression.yml'
+  push:
+    branches: [main, develop, work, 'ci/*']
+    paths:
+      - 'src/Platform.Web/ClientApp/**'
+      - '.github/workflows/ui-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Playwright 1.56.1 noble, including fixed Chromium and CJK fallback fonts.
+    container:
+      image: mcr.microsoft.com/playwright@sha256:f1e7e01021efd65dd1a2c56064be399f3e4de00fd021ac561325f2bfbb2b837a
+      options: --ipc=host
+    env:
+      CI: 'true'
+      UI_BASELINE_ENV: playwright-1.56.1-noble
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    defaults:
+      run:
+        working-directory: src/Platform.Web/ClientApp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.26.0
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check types and UI boundaries
+        run: |
+          pnpm check
+          pnpm check:node
+          pnpm check:ui
+      - name: Run unit tests
+        run: pnpm test
+      - name: Build offline showcase
+        run: pnpm build:ui
+      - name: Compare screenshots and interactions
+        # No snapshot update flag: missing or changed baselines must fail.
+        run: pnpm test:ui
+      - name: Upload visual differences and traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-regression-results
+          path: |
+            src/Platform.Web/ClientApp/test-results/ui
+            src/Platform.Web/ClientApp/playwright-report/ui
+          retention-days: 7
+      - name: Upload offline showcase
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-showcase
+          path: src/Platform.Web/ClientApp/build-ui
+          retention-days: 7

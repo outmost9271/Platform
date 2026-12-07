@@ -13,5 +13,5 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["plugins", "postcss.config.*", "prettier.config.*", "vite.config.*", "playwright.config.*"]
+  "include": ["plugins", "scripts", "postcss.config.*", "prettier.config.*", "vite*.config.*", "playwright*.config.*"]
 }
