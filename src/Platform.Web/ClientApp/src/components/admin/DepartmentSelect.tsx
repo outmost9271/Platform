@@ -85,6 +85,8 @@ export const DepartmentSelect = ({
     setOpened(false)
     trigger.current?.focus({ preventScroll: true })
   }
+  // Modal handles Escape on window capture, before React capture handlers run.
+  // Mark every focusable picker target with Mantine's opt-out, then close only this picker.
   const handleEscape = (event: KeyboardEvent) => {
     if (!opened || event.key !== 'Escape') return
     event.preventDefault()
@@ -137,6 +139,7 @@ export const DepartmentSelect = ({
           rightSectionPointerEvents="none"
           rightSection={<Icon path={opened ? mdiChevronUp : mdiChevronDown} size={0.85} />}
           onClick={toggle}
+          data-mantine-stop-propagation={opened ? 'true' : undefined}
           onKeyDown={handleEscape}
         >
           <span className={classes.departmentValue} data-placeholder={!selected || undefined}>
@@ -150,6 +153,7 @@ export const DepartmentSelect = ({
         onKeyDownCapture={handleEscape}
       >
         <TextInput
+          data-mantine-stop-propagation="true"
           data-autofocus
           size="xs"
           aria-label={searchLabel}
@@ -175,6 +179,7 @@ export const DepartmentSelect = ({
             overscrollBehavior="contain"
           >
             <Tree
+              attributes={{ node: { 'data-mantine-stop-propagation': 'true' } }}
               aria-label={label}
               data={treeData}
               tree={tree}
@@ -225,6 +230,7 @@ export const DepartmentSelect = ({
         {clearable && (
           <UnstyledButton
             type="button"
+            data-mantine-stop-propagation="true"
             className={classes.departmentClear}
             aria-pressed={draft === null}
             onClick={() => setDraft(null)}
@@ -235,10 +241,22 @@ export const DepartmentSelect = ({
           </UnstyledButton>
         )}
         <Group justify="flex-end" gap="xs" mt="xs" wrap="nowrap">
-          <Button type="button" size="xs" variant="default" onClick={closeAndFocus}>
+          <Button
+            type="button"
+            data-mantine-stop-propagation="true"
+            size="xs"
+            variant="default"
+            onClick={closeAndFocus}
+          >
             {t('common.modal.cancel')}
           </Button>
-          <Button type="button" size="xs" onClick={confirm} disabled={draft === null && !clearable}>
+          <Button
+            type="button"
+            data-mantine-stop-propagation="true"
+            size="xs"
+            onClick={confirm}
+            disabled={draft === null && !clearable}
+          >
             {t('common.modal.confirm')}
           </Button>
         </Group>

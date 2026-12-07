@@ -1,9 +1,22 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":dependencyDashboardApproval"],
-  "baseBranchPatterns": ["work"],
-  "automerge": true,
+  "baseBranchPatterns": ["main"],
+  "automerge": false,
+  "minimumReleaseAge": "3 days",
   "packageRules": [
+    {
+      "description": "运行时和包管理器需要与验证入口共同审核，不自动合并。",
+      "matchPackageNames": ["node", "pnpm"],
+      "groupName": "runtime toolchain",
+      "automerge": false
+    },
+    {
+      "description": "浏览器版本、固定镜像与候选截图应一起评审，不自动更新基线。",
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "browser and visual baseline",
+      "automerge": false
+    },
     {
       "matchPackageNames": ["pdfjs-dist"],
       "allowedVersions": "<=5.4.296"

@@ -1,15 +1,22 @@
 # 浏览器端到端测试
 
-从仓库根目录运行。需要与 `src/global.json` 匹配的 .NET SDK、Node.js、pnpm 和 Docker Compose。镜像发布命令与持续集成一样，面向 Linux AMD64。
+推荐从工作树根目录使用统一入口：
 
 ```bash
-(cd src/Platform.Web && dotnet publish Platform.Web.csproj -c Release -o publish/linux/amd64 --no-self-contained -m:1)
-docker build --build-arg INSTALL_SATORI=false -t yiixcrm/app:e2e src/Platform.Web
-docker compose -f tests/e2e/compose.yml up -d --wait --wait-timeout 120
-(cd src/Platform.Web/ClientApp && pnpm install --frozen-lockfile && pnpm test:e2e:install && pnpm test:e2e)
-docker compose -f tests/e2e/compose.yml down -v
+# 已启用仓库.node-version；Pi本机加 fnm exec --using=26.14.0 -- 前缀
+bash scripts/verify.sh browser
+# 按业务模块：前端检查、后端模块测试及浏览器回归
+bash scripts/verify.sh customers
+bash scripts/verify.sh service-tickets
+bash scripts/verify.sh reports
 ```
 
-应用只监听宿主机的 `127.0.0.1:18080`，数据库和 Redis 不映射宿主机端口。测试会写入用户与文章数据，只应对独立测试环境运行。若要覆盖测试管理员口令，启动 Compose 和运行 Playwright 前都设置 `YIIXCRM_TEST_ADMIN_PASSWORD`。测试截图保存在 `src/Platform.Web/ClientApp/test-results/`。
+需要与 `src/global.json` 匹配的SDK、锁定Node/pnpm及Docker。默认Debug，显式Release需有效ImageSharp许可证。运行器始终从自身工作树发布，不使用其他分支源码。
 
-测试失败时，可在清理前运行 `docker compose -f tests/e2e/compose.yml logs` 查看服务日志。`down -v` 会删除该测试项目的数据卷。
+每次运行创建唯一Compose项目、镜像和随机回环端口，自动设置浏览器测试地址及独立测试口令；不使用部署环境数据库或调用方已有的测试URL。成功、失败和正常中断清理本次容器及镜像标签。
+
+日志、截图、追踪、服务日志及 `browser-environment.json` 在 `.artifacts/verification/<本次运行>/`。强制终止宿主进程时可能残留容器，按该文件的唯一项目名处理，不全局清理Docker或部署数据。
+
+直接调用 `ClientApp` 的 `pnpm test:e2e` 仍可用于已知的独立测试环境，但不会替你构建和启动应用；统一入口不依赖默认18080端口。展示页的固定视觉回归是另一套无后端测试，见[视觉回归指南](../../docs/design/visual-regression.md)。
+
+范围、参数、失败退出码和完整报告格式见[统一验证指南](../../docs/verification.md)。部署站点只运行单独的只读 `smoke`，不把会创建用户或文章的端到端用例指向部署环境。

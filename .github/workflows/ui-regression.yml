@@ -5,11 +5,15 @@ on:
     paths:
       - 'src/Platform.Web/ClientApp/**'
       - 'docs/design/**'
+      - 'scripts/**'
+      - '.node-version'
       - '.github/workflows/ui-regression.yml'
   push:
     branches: [main, develop, work, 'ci/*']
     paths:
       - 'src/Platform.Web/ClientApp/**'
+      - 'scripts/**'
+      - '.node-version'
       - '.github/workflows/ui-regression.yml'
   workflow_dispatch:
 
@@ -35,30 +39,21 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
-          node-version: 26
+          node-version-file: .node-version
       - uses: pnpm/action-setup@v6
         with:
-          version: 12.26.0
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Check types and UI boundaries
-        run: |
-          pnpm check
-          pnpm check:node
-          pnpm check:ui
-      - name: Run unit tests
-        run: pnpm test
-      - name: Build offline showcase
-        run: pnpm build:ui
-      - name: Compare screenshots and interactions
-        # No snapshot update flag: missing or changed baselines must fail.
-        run: pnpm test:ui
+          package_json_file: src/Platform.Web/ClientApp/package.json
+      - name: Verify UI through the shared entry
+        working-directory: .
+        # The fixed container selects comparison mode, never baseline updates.
+        run: bash scripts/verify.sh ui
       - name: Upload visual differences and traces
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ui-regression-results
           path: |
+            .artifacts/verification
             src/Platform.Web/ClientApp/test-results/ui
             src/Platform.Web/ClientApp/playwright-report/ui
           retention-days: 7

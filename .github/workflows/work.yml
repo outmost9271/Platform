@@ -3,10 +3,10 @@ name: Work Branch CI
 on:
   pull_request:
     branches: [ "work" ]
-    paths: [ "src/**" ]
+    paths: [ "src/**", "scripts/**", ".node-version" ]
   push:
     branches: [ "work" ]
-    paths: [ "src/**" ]
+    paths: [ "src/**", "scripts/**", ".node-version" ]
   workflow_dispatch:
 
 env:
@@ -34,12 +34,12 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 26
+          node-version-file: .node-version
 
       - uses: pnpm/action-setup@v6
         name: Install pnpm
         with:
-          version: latest
+          package_json_file: src/Platform.Web/ClientApp/package.json
 
       - name: Restore dependencies
         run: dotnet restore

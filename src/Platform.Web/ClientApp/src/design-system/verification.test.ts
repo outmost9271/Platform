@@ -1,0 +1,185 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { assertNodeVersion, repositoryRoot, toolchain } from '../../scripts/check-toolchain'
+import { smokeConfig, smokePages } from '../../scripts/deployment-smoke'
+import { verificationPlan, type VerificationOptions } from '../../scripts/verification-plan'
+import { parseVerificationArguments, redactOutput, redactSummary, runVerification } from '../../scripts/verify'
+
+const temporary: string[] = []
+afterEach(() => {
+  temporary.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  vi.restoreAllMocks()
+})
+const defaults: VerificationOptions = {
+  target: 'frontend',
+  configuration: 'Debug',
+  integrationMode: 'local',
+  visualMode: 'container',
+  smokeScope: 'all',
+  checkConfig: false,
+}
+const directory = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'yiixcrm-verification-'))
+  temporary.push(dir)
+  return dir
+}
+
+it('工具版本来自仓库声明，错误Node版本明确失败', () => {
+  const declaredNode = readFileSync(join(repositoryRoot, '.node-version'), 'utf8').trim()
+  const packageJson = JSON.parse(readFileSync(join(repositoryRoot, 'src/Platform.Web/ClientApp/package.json'), 'utf8'))
+  expect(toolchain()).toMatchObject({ node: declaredNode, packageManager: packageJson.packageManager })
+  expect(toolchain().pnpm).toBe(packageJson.packageManager.slice('pnpm@'.length))
+  expect(() => assertNodeVersion('0.0.0', declaredNode)).toThrow(`Node.js版本应为${declaredNode}`)
+})
+
+it('前端检查不要求数据库、Docker或后端，也不自动修复源码', () => {
+  const plan = verificationPlan(defaults)
+  expect(plan.some((step) => step.command.includes('dotnet') || step.command.includes('test:ui:container'))).toBe(false)
+  expect(plan.find((step) => step.id === 'lint')?.command).toEqual(['pnpm', 'lint'])
+  expect(plan.some((step) => step.command.includes('--fix'))).toBe(false)
+  expect(plan.find((step) => step.id === 'frontend-unit')?.command).toContain('--allowOnly=false')
+  const packageJson = JSON.parse(readFileSync(join(repositoryRoot, 'src/Platform.Web/ClientApp/package.json'), 'utf8'))
+  expect(packageJson.scripts.lint).not.toContain('--fix')
+  expect(packageJson.scripts['lint:fix']).toContain('--fix')
+  expect(plan.some((step) => step.id === 'production-isolation')).toBe(true)
+})
+
+it('模块计划包含对应集成过滤和浏览器用例，不把其他模块标成已验证', () => {
+  const plan = verificationPlan({ ...defaults, target: 'customers' })
+  expect(plan.find((step) => step.id === 'integration-test')?.command).toContain(
+    'FullyQualifiedName~CustomersTests|FullyQualifiedName~CustomerModulesTests'
+  )
+  expect(plan.find((step) => step.id === 'browser')?.command).toContain('customer-modules.spec.ts')
+  expect(plan.find((step) => step.id === 'browser')?.command).not.toContain('reports.spec.ts')
+  expect(plan.some((step) => step.id === 'unit-test')).toBe(false)
+})
+
+it('完整计划保留全部浏览器回归，固定视觉镜像内不再套Docker', () => {
+  const all = verificationPlan({ ...defaults, target: 'all' })
+  expect(all.find((step) => step.id === 'browser')?.command).toEqual(['bash', 'scripts/test-browser.sh'])
+  expect(all.find((step) => step.id === 'visual')?.command).toContain('test:ui:container')
+  expect(all.find((step) => step.id === 'visual')?.command).toContain('--forbid-only')
+  expect(
+    verificationPlan({ ...defaults, target: 'browser', configuration: 'Release' }).find((step) => step.id === 'browser')
+      ?.env?.CONFIGURATION
+  ).toBe('Release')
+  expect(
+    verificationPlan({ ...defaults, target: 'ui', visualMode: 'current' }).find((step) => step.id === 'visual')?.command
+  ).toContain('test:ui')
+})
+
+it('计划和配置参数严格解析，默认Debug，Release显式传递', () => {
+  expect(parseVerificationArguments(['reports', '--plan'], {}).plan).toBe(true)
+  expect(
+    parseVerificationArguments(['backend', '--configuration', 'Release', '--integration-mode', 'rustfs'], {}).options
+  ).toMatchObject({ configuration: 'Release', integrationMode: 'rustfs' })
+  expect(() => parseVerificationArguments(['unknown'], {})).toThrow('用法')
+  expect(() => parseVerificationArguments(['frontend', '--configuration', 'invalid'], {})).toThrow('无效')
+  expect(() => parseVerificationArguments(['frontend', '--check-config'], {})).toThrow('只用于smoke')
+})
+
+it('失败保留完整脱敏日志、原退出码和摘要，后续步骤为未执行', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const root = directory()
+  const steps = [
+    {
+      id: 'failed',
+      cwd: 'repository' as const,
+      command: [process.execPath, '-e', 'console.log(process.env.TEST_SECRET); process.exit(7)'],
+    },
+    { id: 'later', cwd: 'repository' as const, command: [process.execPath, '-e', 'process.exit(0)'] },
+  ]
+  const result = await runVerification(steps, {
+    root,
+    client: root,
+    output: join(root, 'out'),
+    prefix: [],
+    env: { TEST_SECRET: 'example-sensitive-value' },
+  })
+  expect(result.exitCode).toBe(7)
+  expect(result.results.map((step) => step.status)).toEqual(['failed', 'skipped'])
+  const log = readFileSync(join(root, 'out/01-failed.log'), 'utf8')
+  expect(log).toContain('[REDACTED]')
+  expect(log).not.toContain('example-sensitive-value')
+  expect(JSON.parse(readFileSync(join(root, 'out/summary.json'), 'utf8'))).toMatchObject({
+    status: 'failed',
+    exitCode: 7,
+    failed: 1,
+    skipped: 1,
+  })
+})
+
+it('成功执行返回零，汇总通过步骤数', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const root = directory()
+  const result = await runVerification(
+    [{ id: 'ok', cwd: 'client', command: [process.execPath, '-e', 'console.log("complete")'] }],
+    { root, client: root, output: join(root, 'out'), prefix: [] }
+  )
+  expect(result.exitCode).toBe(0)
+  expect(JSON.parse(readFileSync(join(root, 'out/summary.json'), 'utf8'))).toMatchObject({
+    status: 'passed',
+    passed: 1,
+    failed: 0,
+    skipped: 0,
+  })
+})
+
+it('密钥在日志和命令摘要中均按值脱敏', () => {
+  expect(redactOutput('Bearer abcdef and xyz123', { AUTH_TOKEN: 'abcdef', TEST_PASSWORD: 'xyz123' })).toBe(
+    'Bearer [REDACTED] and [REDACTED]'
+  )
+})
+
+it('摘要逐字段脱敏，不破坏布尔值或包含转义字符的JSON', () => {
+  const secret = 'quoted-"value'
+  const cleaned = redactSummary(
+    { passed: true, detail: secret, nested: [secret] },
+    { TEST_SECRET: secret, OTHER_TOKEN: 'true' }
+  )
+  expect(JSON.parse(JSON.stringify(cleaned))).toEqual({ passed: true, detail: '[REDACTED]', nested: ['[REDACTED]'] })
+})
+
+it('阶段超时返回非零并留下中断状态，不把未完成当通过', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const root = directory()
+  const result = await runVerification(
+    [{ id: 'timeout', cwd: 'client', command: [process.execPath, '-e', 'setInterval(() => {}, 1000)'] }],
+    { root, client: root, output: join(root, 'out'), prefix: [], timeoutMs: 100 }
+  )
+  expect(result.exitCode).toBe(143)
+  expect(JSON.parse(readFileSync(join(root, 'out/summary.json'), 'utf8')).status).toBe('interrupted')
+})
+
+it('冒烟配置不猜测口令，仓库外dotenv只作数据读取，进程环境优先', () => {
+  expect(() => smokeConfig({ SMOKE_BASE_URL: 'http://localhost:8080' }, 'all')).toThrow('显式')
+  const root = directory()
+  const file = join(root, 'smoke.env')
+  writeFileSync(
+    file,
+    'SMOKE_BASE_URL=http://localhost:8080\nYIIXCRM_TEST_ADMIN_PASSWORD="file-password"\nNODE_OPTIONS=ignored\n'
+  )
+  expect(
+    smokeConfig({ YIIXCRM_SMOKE_ENV_FILE: file, YIIXCRM_TEST_ADMIN_PASSWORD: 'process-password' }, 'customers')
+  ).toMatchObject({ baseUrl: 'http://localhost:8080', password: 'process-password', scope: 'customers' })
+  expect(() =>
+    smokeConfig({ SMOKE_BASE_URL: 'http://user:password@localhost', YIIXCRM_TEST_ADMIN_PASSWORD: 'example' }, 'all')
+  ).toThrow('不含凭据')
+  expect(smokePages.map((item) => item.api)).toContain('/api/service-tickets')
+})
+
+it('持续集成统一读取版本来源，依赖更新以main为目标且不自动合并', () => {
+  for (const file of ['ci.yml', 'work.yml', 'integration-tests.yml', 'codeql.yml', 'ui-regression.yml']) {
+    const code = readFileSync(join(repositoryRoot, '.github/workflows', file), 'utf8')
+    expect(code, file).toContain('node-version-file: .node-version')
+    expect(code, file).toContain('package_json_file: src/Platform.Web/ClientApp/package.json')
+    expect(code, file).not.toContain('version: latest')
+  }
+  const renovate = JSON.parse(readFileSync(join(repositoryRoot, 'renovate.json'), 'utf8'))
+  expect(renovate.baseBranchPatterns).toEqual(['main'])
+  expect(renovate.automerge).toBe(false)
+})

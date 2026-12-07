@@ -26,7 +26,7 @@ public class WebApplicationTestFactory : WebApplicationFactory<global::Program>,
 {
     private const string TestStorageCredential = "rustfs-test-credential";
 
-    private readonly PostgreSqlContainer _postgresContainer = new PostgreSqlBuilder("postgres:alpine")
+    private readonly PostgreSqlContainer _postgresContainer = new PostgreSqlBuilder("postgres:18-alpine")
         .WithDatabase("yiixcrm_test")
         .WithUsername("postgres")
         .WithPassword("postgres")

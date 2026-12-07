@@ -7,11 +7,7 @@ if [[ $(uname -s) != Linux ]]; then
   printf '%s\n' '此运行器需要Linux或WSL；其他平台可使用固定镜像的持续集成任务。' >&2
   exit 1
 fi
-node_major=$(node -p 'process.versions.node.split(".")[0]')
-if [[ $node_major != 26 ]]; then
-  printf '%s\n' '请先启用项目要求的Node.js 26，再运行容器截图检查。' >&2
-  exit 1
-fi
+node scripts/check-toolchain.ts --node-only
 node_binary=$(node -p 'require("node:fs").realpathSync(process.execPath)')
 image=$(node -p 'JSON.parse(require("node:fs").readFileSync("tests/ui/baselines/manifest.json", "utf8")).image')
 

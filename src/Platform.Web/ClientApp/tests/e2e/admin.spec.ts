@@ -55,7 +55,9 @@ test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page 
   const group = (await sidebar.getByRole('link', { name: '用户与组织' }).boundingBox())!
   const heading = (await page.getByRole('heading', { name: '用户管理', exact: true }).boundingBox())!
   expect(group.width).toBeCloseTo(40)
-  expect(Math.abs(group.y + group.height / 2 - navigation.y - navigation.height / 2)).toBeLessThan(navigation.height / 4)
+  expect(Math.abs(group.y + group.height / 2 - navigation.y - navigation.height / 2)).toBeLessThan(
+    navigation.height / 4
+  )
   expect(heading.x).toBeGreaterThan(navigation.x + navigation.width + 20)
   await page.getByRole('tab', { name: '权限目录' }).click()
   await sidebar.getByRole('link', { name: '系统管理' }).click()
@@ -111,7 +113,7 @@ test('用户管理在慢请求和重复切换时不覆盖页面或移除已加�
       }
     }).observe(document.querySelector('main')!, { childList: true, subtree: true })
   })
-  const user = page.getByRole('cell', { name: /xiaoshae/ })
+  const user = page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })
   try {
     await page.getByRole('tab', { name: '用户管理' }).click()
     await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
@@ -192,7 +194,7 @@ test('管理员可以新建角色、修改角色权限并删除角色', async ({
   await expect(page).toHaveURL(/\/admin\/roles$/)
 
   const name = `测试角色 ${Date.now()}`
-  await page.getByRole('button', { name: '新建角色' }).click()
+  await page.getByRole('button', { name: '新建角色', exact: true }).click()
   const create = page.getByRole('dialog', { name: '新建角色' })
   await create.getByLabel('角色名称').fill(name)
   await create.getByRole('checkbox', { name: '创建文章' }).check()
@@ -374,11 +376,11 @@ test('新增用户时可留空选填项并选择不激活，编辑时可以清�
   const userName = `opt${Date.now().toString(36)}`.slice(0, 15)
   await page.getByRole('button', { name: '新增用户' }).click()
   const create = page.getByRole('dialog', { name: '新增用户' })
-  await create.getByLabel('姓名', { exact: true }).fill('选填项测试')
-  await create.getByLabel('用户名', { exact: true }).fill(userName)
-  await create.getByLabel('邮箱', { exact: true }).fill(`${userName}@example.local`)
-  await create.getByLabel('密码', { exact: true }).fill('Optional!123')
-  await create.getByLabel('确认密码', { exact: true }).fill('Optional!123')
+  await create.getByRole('textbox', { name: /^姓名/ }).fill('选填项测试')
+  await create.getByRole('textbox', { name: /^用户名/ }).fill(userName)
+  await create.getByRole('textbox', { name: /^邮箱/ }).fill(`${userName}@example.local`)
+  await create.getByLabel(/^密码/).fill('Optional!123')
+  await create.getByLabel(/^确认密码/).fill('Optional!123')
   const activation = create.getByRole('switch', { name: '激活' })
   await expect(activation).toBeChecked()
   await activation.uncheck()
@@ -506,6 +508,13 @@ test('用户组下拉先选中再展开，确认才应用，并可取消或选�
   await picker.getByRole('textbox', { name: '搜索用户组' }).press('Escape')
   await expect(picker).toBeHidden()
   await expect(form).toBeVisible()
+  await trigger.click()
+  await tree.locator('[role="treeitem"][data-value="root"]').focus()
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(form).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(form).toBeHidden()
 })
 
 test('侧栏再次点击当前用户组时只展开或收起，不切换用户范围', async ({ page }) => {
@@ -638,6 +647,15 @@ test('用户对话框可以拖动标题栏并在重新打开时居中', async ({
   const handle = dialog.locator('header[data-drag-handle]')
   await expect(handle).toHaveCSS('cursor', 'grab')
   await expect(handle.getByRole('button')).toHaveCSS('cursor', 'pointer')
+  await expect(dialog).toHaveCSS('opacity', '1')
+  await handle.evaluate(async (node) => {
+    await Promise.allSettled(
+      node
+        .closest('[role="dialog"]')!
+        .getAnimations()
+        .map((animation) => animation.finished)
+    )
+  })
   const title = await handle.boundingBox()
   const before = await dialog.boundingBox()
   if (!title || !before) throw new Error('新增用户对话框未显示')
@@ -645,9 +663,12 @@ test('用户对话框可以拖动标题栏并在重新打开时居中', async ({
   await page.mouse.move(title.x + 10, title.y - 3)
   await page.mouse.move(title.x + 10, title.y + 6)
   await page.mouse.down()
-  await page.mouse.move(title.x + 80, title.y + 26, { steps: 5 })
-  await expect(dialog).toHaveCSS('filter', 'opacity(0.64)')
-  await page.mouse.up()
+  try {
+    await page.mouse.move(title.x + 80, title.y + 26, { steps: 5 })
+    await expect(dialog).toHaveCSS('filter', 'opacity(0.64)')
+  } finally {
+    await page.mouse.up()
+  }
   await expect(dialog).toHaveCSS('filter', 'none')
   await expect.poll(async () => (await dialog.boundingBox())!.x).toBeGreaterThan(before.x + 20)
 

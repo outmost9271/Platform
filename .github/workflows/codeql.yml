@@ -45,12 +45,12 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 26
+          node-version-file: .node-version
 
       - uses: pnpm/action-setup@v6
         name: Install pnpm
         with:
-          version: latest
+          package_json_file: src/Platform.Web/ClientApp/package.json
 
       - name: Build with dotnet
         run: |

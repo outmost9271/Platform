@@ -6,7 +6,7 @@
 
 - 文档职责与更新方法：[文档维护约定](docs/documentation.md)。
 - 代码定位：[架构与模块地图](docs/architecture.md)。
-- 开发和验证：[开发指南](docs/development.md)。
+- 开发和验证：[开发指南](docs/development.md)、[统一验证入口](docs/verification.md)。从工作树根目录运行 `scripts/verify.sh <目标>`，不把未执行步骤当通过；修复命令与检查分开。
 - 前端任务：先读[设计入口](frontend-design-style.md)，再按任务读取组件、页面模式和对应业务文档。
 - 业务规则：[客户](docs/business/customers.md)、[服务工单与产品线](docs/business/service-tickets.md)、[日报周报](docs/business/reports.md)、[账号与权限](docs/business/permissions.md)。
 - 部署：[部署与数据约定](docs/deployment.md)。本机环境地址、账号及路径另见仓库外约定。
@@ -18,6 +18,12 @@
 3. 视觉和通用交互写入设计文档；权限、校验、日期及保存规则写入业务文档。模块特例不自动升级为全站规则。
 4. 已有界面只代表现状，不自动视为最优规范。保留有明确用途的差异化设计；对遗漏统一、重复实现和同一业务语义不一致的部分，依据设计原则收敛并补回归。不要仅凭截图相似就合并，也不要因某处已经如此实现就保留混乱。
 5. 按[设计验收](docs/design/verification.md)和[开发指南](docs/development.md)验证；共享组件修改扩大回归范围。先用[组件展示及视觉回归](docs/design/visual-regression.md)查真实用例，再运行 `check:ui` 与固定环境截图比较。基线变化必须解释，不自动接受全部新图。
+
+## 工具与部署验证
+
+Node版本以根目录 `.node-version` 为准，pnpm版本以客户端 `packageManager` 为准；本地、持续集成和发布共用声明及锁文件。使用受控运行时执行，`scripts/with-toolchain.sh` 为子进程提供同一包管理器。默认Debug验证，Release须有有效许可证。
+
+普通验证不部署，浏览器回归自动创建独立容器和随机端口。部署后执行真实登录和读取业务的冒烟检查；凭据仅从环境变量或仓库外环境文件读取，不写入参数、报告或提交。依赖升级需审批，不自动合并或接受新截图。
 
 ## 数据库
 

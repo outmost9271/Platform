@@ -18,7 +18,8 @@
 | `docs/design/verification.md` | 视觉、可访问性和交互验收 | 完整开发环境说明 |
 | `docs/business/` | 校验、权限、日期、保存及数据约束 | 通用色值和按钮尺寸 |
 | `docs/architecture.md` | 模块入口和实际技术结构 | 重复完整实现 |
-| `docs/development.md` | 环境、检查命令及当前限制 | 本机部署口令 |
+| `docs/development.md` | 开发环境与启动入口 | 本机部署口令 |
+| `docs/verification.md` | 统一验证范围、计划、结果、工具版本和冒烟规则 | 独立维护第二套CI检查顺序 |
 | `docs/deployment.md` | 部署行为、数据范围及验收 | 主机专属凭据 |
 
 根目录的 `REPORT_DATE_GUIDANCE.md`、`ACCOUNT_TYPES_AND_PERMISSIONS.md` 保留为旧入口，正文各自只有一个权威版本。

@@ -16,7 +16,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <SpaProxyServerUrl>http://localhost:63000</SpaProxyServerUrl>
-    <SpaProxyLaunchCommand>npm run dev -- --host</SpaProxyLaunchCommand>
+    <SpaProxyLaunchCommand>pnpm dev --host</SpaProxyLaunchCommand>
     <Configurations>Debug;Release</Configurations>
     <ReleaseVersion>1.9.0</ReleaseVersion>
     <WarningLevel>4</WarningLevel>
@@ -106,44 +106,18 @@
   </ItemGroup>
 
   <Target Name="DetectNodeEnv">
-    <!-- Ensure Node.js is installed -->
-    <Exec Command="node --version" ContinueOnError="true">
-      <Output TaskParameter="ExitCode" PropertyName="ErrorCode" />
-    </Exec>
-    <Error Condition="'$(ErrorCode)' != '0'" Text="Node.js is required to build and run this project. To continue, please install Node.js from https://nodejs.org/, and then restart your command prompt or IDE." />
-
-    <PropertyGroup>
-      <NodePackageManager>pnpm</NodePackageManager>
-      <NodePackageInstallArgs></NodePackageInstallArgs>
-    </PropertyGroup>
-
-    <!-- Check if pnpm is installed -->
-    <Exec Command="pnpm --version" ContinueOnError="true">
-      <Output TaskParameter="ExitCode" PropertyName="ErrorCode" />
-    </Exec>
-
-    <!-- Fallback to npm if pnpm is not installed -->
-    <PropertyGroup Condition="'$(ErrorCode)' != '0'">
-      <NodePackageManager>npm</NodePackageManager>
-      <NodePackageInstallArgs>--legacy-peer-deps</NodePackageInstallArgs>
-    </PropertyGroup>
-    <Message Condition="'$(NodePackageManager)' == 'npm'" Importance="high" Text="Falling back to npm for dependency management. For better performance, consider installing pnpm from https://pnpm.io/installation/." />
+    <!-- The same version check is used by local verification, CI and publishing. -->
+    <Exec WorkingDirectory="$(SpaRoot)" Command="node scripts/check-toolchain.ts" />
   </Target>
 
   <Target Name="DebugEnsureNodeEnv" BeforeTargets="Build" DependsOnTargets="DetectNodeEnv" Condition=" '$(Configuration)' == 'Debug' And !Exists('$(SpaRoot)node_modules') ">
-    <Exec Command="$(NodePackageManager) --version" ContinueOnError="true">
-      <Output TaskParameter="ExitCode" PropertyName="ErrorCode" />
-    </Exec>
-    <Error Condition="'$(ErrorCode)' != '0'" Text="pnpm is required to build and run this project. To continue, please install pnpm from https://pnpm.io/installation/, and then restart your command prompt or IDE." />
-
-    <Message Importance="high" Text="Restoring dependencies using '$(NodePackageManager)'. This may take several minutes..." />
-    <Exec WorkingDirectory="$(SpaRoot)" Command="$(NodePackageManager) install $(NodePackageInstallArgs)" />
+    <Exec WorkingDirectory="$(SpaRoot)" Command="pnpm install --frozen-lockfile" />
   </Target>
 
   <Target Name="PublishFrontend" AfterTargets="ComputeFilesToPublish" DependsOnTargets="DetectNodeEnv">
     <!-- As part of publishing, ensure the JS resources are freshly built in production mode -->
-    <Exec WorkingDirectory="$(SpaRoot)" Command="$(NodePackageManager) install $(NodePackageInstallArgs)" />
-    <Exec WorkingDirectory="$(SpaRoot)" Command="$(NodePackageManager) run build" />
+    <Exec WorkingDirectory="$(SpaRoot)" Command="pnpm install --frozen-lockfile" />
+    <Exec WorkingDirectory="$(SpaRoot)" Command="pnpm run build" />
 
     <!-- Include the newly-built files in the publish output -->
     <ItemGroup>

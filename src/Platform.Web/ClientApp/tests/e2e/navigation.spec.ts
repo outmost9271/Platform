@@ -63,8 +63,8 @@ for (const scheme of schemeCases) {
       const routes: [string, () => Promise<void>][] = [
         ['/admin/roles', () => expect(main.getByRole('heading', { name: '全部角色' })).toBeVisible()],
         ['/admin/permissions', () => expect(main.getByRole('cell', { name: 'posts.create' })).toBeVisible()],
-        ['/admin/users', () => expect(main.getByRole('cell', { name: /xiaoshae/ })).toBeVisible()],
-        ['/admin/logs', () => expect(main.getByRole('columnheader', { name: '信息' })).toBeVisible()],
+        ['/admin/users', () => expect(main.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()],
+        ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
         ['/about', () => expect(main.getByRole('heading', { name: '相关资源' })).toBeVisible()],
         [
@@ -72,7 +72,9 @@ for (const scheme of schemeCases) {
           async () => {
             await expect(main.getByRole('heading', { name: '日报', exact: true })).toBeVisible()
             const composer = main.getByRole('region', { name: /^(新增|编辑)日报$/ })
-            await expect(composer.getByLabel('日报日期')).toHaveText(/^\d{4}年\d{2}月\d{2}日$/)
+            await expect(composer.getByRole('button', { name: '日期', exact: true })).toHaveText(
+              /^\d{4}年\d{2}月\d{2}日$/
+            )
             await expect(composer.getByRole('region', { name: '跟进内容' }).getByRole('listitem')).toHaveCount(1)
           },
         ],

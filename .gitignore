@@ -262,3 +262,7 @@ docs
 
 # Node package lock files (npm)
 **/package-lock.json
+
+# Local verification logs, reports and screenshots
+/.artifacts/
+**/smoke.env
