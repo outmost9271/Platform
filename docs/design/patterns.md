@@ -19,14 +19,14 @@
 
 修改单行时只锁该行操作，不阻塞其他行；后台刷新保留现有数据，失败恢复原状态。计数写实际含义，如“共1项权限”，不要混淆树直属人数和右侧筛选总数。
 
-客户、联系人和产品线使用 [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx) 及共享列表样式，普通计数分页使用 [ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx)。服务工单继续复用分页，但列表对齐网格及跟进时间轴是该模块的专用呈现，见[工单设计](service-ticket-redesign.md)。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
+客户、联系人和产品线复用 [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx) 及共享行样式。工单复用 `RecordList` 容器和列表语义，但保留专用的对齐网格行与跟进时间轴，见[工单设计](service-ticket-redesign.md)。普通计数与分页使用 [ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx)，用户管理保留后台表格，页脚使用 `appearance="compact"`。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
 
 ## 组织树加列表
 
-参考 [Users.module.css](../../src/Platform.Web/ClientApp/src/styles/pages/Users.module.css)、[DepartmentTree](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentTree.tsx)。
+新模块的侧栏树直接用共享 [NavigationTree](../../src/Platform.Web/ClientApp/src/components/ui/NavigationTree.tsx)。[DepartmentTree](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentTree.tsx) 是用户组和角色组的业务适配，负责提供组织数据、文案、计数与操作。组织工作台尺寸参考 [Users.module.css](../../src/Platform.Web/ClientApp/src/styles/pages/Users.module.css)。
 
 - 左栏250–290px，视口不大于1200px时上限270px；右栏 `minmax(0,1fr)`，高度基线 `max(520px, calc(100dvh - 245px))`。两栏按现有细线和留白分开，不套两张阴影卡片。
-- 树行至少36px，缩进12px；特殊筛选在树顶，选中用浅主题底和主题字。点击未选节点切换范围；重复点击已选节点只展开/收起；独立箭头不切换范围。
+- 树行至少36px，缩进12px；特殊筛选在树顶，选中用浅主题底和主题字。点击未选节点立即切换范围；重复点击已选节点只展开或收起；独立箭头不切换范围。需要暂选并在确认后应用时用 [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx)，不使用侧栏树。
 - 行级操作在悬停、焦点或选中时显示，无悬停设备始终可见。
 - 右侧预留两行标题高度，避免切换时列表上下跳。搜索可伸缩，状态宽140px，刷新40×40px。当前用户检索防抖300ms、每页30条是模块现状，不强加给所有列表。
 - 权限目录是只读列表，不加操作列；角色管理沿用组织工作台模式。角色继承、分组、保护账号等规则见[权限业务](../business/permissions.md)。

@@ -37,6 +37,15 @@ pnpm preview:ui
 | 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
 | 工单 | `?view=fixture&case=tickets&state=list`（列表及筛选空态）、`state=detail`（详情、跟进和完结历史）、`state=recovery`（表单、占用日期、冲突及结果未知）；均仅使用虚拟数据 |
 
+新增页面或控件前，可直接用以下固定场景核对共享入口及其交互。它们使用虚拟数据，无需登录，也不发送业务写入请求。
+
+| 独立演示 | 展示入口 |
+| --- | --- |
+| 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
+| 通用日期字段：日期上下界、状态角标、弹窗内浮层 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
+| 行操作与表单：编辑、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
+| 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
+
 源码入口：[实时预览](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcase.tsx)和[截图夹具](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。固定场景的数据不是业务规则。
 
 ## 随业务发布与独立静态预览
@@ -85,7 +94,7 @@ pnpm test:ui:container --project=light-mobile -g 长选项
 4. 审查旧图、新图、差异图，确认关联主题和视口；重新运行不带更新参数的比较。设计取舍写入本目录文档，截图变化与源码一起评审。
 5. 初始候选得到负责人确认后，更新清单审核状态及说明；如展示页提示随之调整，也应审查相应截图变化。
 
-配置默认 `updateSnapshots: 'none'`，缺基线和视觉变化都会失败。持续集成禁止更新参数，不自动接受新图。报告和差异在 `playwright-report/ui`、`test-results/ui`，均为临时产物；只有 `tests/ui/baselines` 的基线图是版本化资产。
+配置默认 `updateSnapshots: 'none'`，缺少基线或视觉差异超过规定容差时失败。持续集成禁止更新参数，不自动接受新图。报告和差异在 `playwright-report/ui`、`test-results/ui`，均为临时产物；只有 `tests/ui/baselines` 的基线图是版本化资产。
 
 ## 复用门禁
 
