@@ -1,6 +1,5 @@
 import {
   Avatar,
-  Button,
   Center,
   Grid,
   Group,
@@ -20,6 +19,7 @@ import dayjs from 'dayjs'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { FormActions } from '@Components/ui/FormActions'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
@@ -219,14 +219,8 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             onBusyChange={setRolesBusy}
           />
         )}
-        <Group justify="flex-end" data-form-actions>
-          <Button variant="default" onClick={modalProps.onClose}>
-            {t('common.modal.cancel')}
-          </Button>
-          <Button type="submit" loading={busy}>
-            {t('admin.button.save')}
-          </Button>
-        </Group>
+        <FormActions onCancel={modalProps.onClose} cancelLabel={t('common.modal.cancel')}
+          submitLabel={t('admin.button.save')} saving={busy} />
       </Stack>
     </DraggableModal>
   )

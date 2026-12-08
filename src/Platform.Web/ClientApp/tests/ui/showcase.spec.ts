@@ -159,6 +159,34 @@ test('共享工具栏尺寸及通用树选择的暂选、确认和焦点', async
   await expect(picker).toHaveText('门户')
 })
 
+test('行操作尺寸、确认取消及表单原生提交', async ({ page }, info) => {
+  await open(page, info, 'lists', 'actions')
+  const edit = page.getByRole('button', { name: '编辑示例' })
+  const remove = page.getByRole('button', { name: '删除示例' })
+  const reset = page.getByRole('button', { name: '重置示例' })
+  for (const button of [edit, remove]) await expect(button).toHaveCSS('width', '28px')
+  await expect(reset).toHaveCSS('width', '22px')
+  await expect(reset).toBeDisabled()
+  await remove.click()
+  const confirmation = page.getByRole('dialog', { name: '删除示例' })
+  await confirmation.getByRole('button', { name: '取消' }).click()
+  await expect(confirmation).toBeHidden()
+  await expect(page.getByRole('status')).toHaveText('尚未执行（确认删除 0 次）')
+  await remove.click()
+  await confirmation.getByRole('button', { name: '确认' }).click()
+  await expect(confirmation).toBeHidden()
+  await expect(page.getByRole('status')).toHaveText('已确认删除（确认删除 1 次）')
+
+  await edit.click()
+  const form = page.getByRole('dialog', { name: '编辑示例' })
+  await form.getByRole('button', { name: '取消' }).click()
+  await expect(page.getByRole('status')).toHaveText('已确认删除（确认删除 1 次）')
+  await edit.click()
+  await form.getByRole('textbox', { name: '名称' }).press('Enter')
+  await expect(form).toBeHidden()
+  await expect(page.getByRole('status')).toHaveText('已保存（确认删除 1 次）')
+})
+
 for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
   test(`${sample}基础呈现`, async ({ page }, info) => {
     await open(page, info, sample)

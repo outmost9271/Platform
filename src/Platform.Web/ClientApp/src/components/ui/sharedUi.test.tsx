@@ -7,6 +7,7 @@ import { CalendarDay } from './CalendarDay'
 import { FormActions } from './FormActions'
 import { ListFooter } from './ListFooter'
 import { RecordList, RecordListItem } from './RecordList'
+import { RowAction } from './RowAction'
 
 const render = (children: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{children}</MantineProvider>)
 
@@ -65,6 +66,20 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain('type="submit"')
     expect(html).toContain('返回修改')
     expect(html).toContain('保存并开始跟进')
+    expect(html).toContain('disabled')
+  })
+
+  it('非表单操作仍用普通按钮，不悄悄转成表单提交', () => {
+    const html = render(<FormActions onCancel={() => {}} cancelLabel="取消" submitLabel="更新" onSubmitClick={() => {}} />)
+    expect(html).not.toContain('type="submit"')
+    expect(html.match(/type="button"/g)).toHaveLength(2)
+  })
+
+  it('行操作有可访问名称、保留禁用且不会提交外层表单', () => {
+    const html = render(<RowAction action="delete" label="删除示例" disabled onClick={() => {}} />)
+    expect(html).toContain('type="button"')
+    expect(html).toContain('aria-label="删除示例"')
+    expect(html).toContain('aria-hidden="true"')
     expect(html).toContain('disabled')
   })
 

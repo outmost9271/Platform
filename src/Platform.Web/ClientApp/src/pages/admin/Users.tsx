@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Avatar,
   Badge,
   Box,
@@ -15,23 +14,19 @@ import {
   Text,
   ThemeIcon,
   Title,
-  Tooltip,
 } from '@mantine/core'
 import { useClipboard, useDebouncedValue } from '@mantine/hooks'
-import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import {
   mdiAccountGroupOutline,
   mdiAccountPlusOutline,
   mdiCheck,
-  mdiDeleteOutline,
-  mdiLockReset,
-  mdiPencilOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
+import { ConfirmRowAction, useActionConfirmation } from '@Components/ui/ConfirmRowAction'
+import { RowAction } from '@Components/ui/RowAction'
 import { DraggableModal } from '@Components/DraggableModal'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
@@ -66,7 +61,7 @@ const Users: FC = () => {
   const pendingUserIds = useRef(new Set<string>())
   const [pendingUsers, setPendingUsers] = useState<ReadonlySet<string>>(() => new Set())
 
-  const modals = useModals()
+  const confirmAction = useActionConfirmation()
   const { user: currentUser, error: authError } = useUser()
   const clipboard = useClipboard()
   const { t } = useTranslation()
@@ -181,11 +176,10 @@ const Users: FC = () => {
     })
 
   const onDeleteDepartment = (department: DepartmentModel) => {
-    modals.openConfirmModal({
+    confirmAction({
+      action: 'delete',
       title: t('admin.button.departments.delete'),
-      children: <Text size="sm">{t('admin.content.departments.delete_confirm', { name: department.name })}</Text>,
-      labels: { confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') },
-      confirmProps: { color: 'red' },
+      message: t('admin.content.departments.delete_confirm', { name: department.name }),
       onConfirm: async () => {
         try {
           await api.department.departmentDelete(department.id)
@@ -355,32 +349,22 @@ const Users: FC = () => {
                       </Table.Td>
                       <Table.Td inert={pendingUsers.has(user.id ?? '')}>
                         <Group wrap="nowrap" gap="xs" justify="flex-end">
-                          <Tooltip label={t('admin.button.users.edit')}>
-                            <ActionIcon
-                              aria-label={t('admin.button.users.edit')}
-                              color="blue"
-                              onClick={() => {
-                                setActiveUser(user)
-                                setEditModalOpened(true)
-                              }}
-                            >
-                              <Icon path={mdiPencilOutline} size={0.85} />
-                            </ActionIcon>
-                          </Tooltip>
-                          <ActionIconWithConfirm
-                            iconPath={mdiLockReset}
-                            title={t('admin.content.users.reset.title', { name: user.realName || user.userName })}
-                            color="orange"
+                          <RowAction action="edit" label={t('admin.button.users.edit')} onClick={() => {
+                            setActiveUser(user)
+                            setEditModalOpened(true)
+                          }} />
+                          <ConfirmRowAction
+                            action="reset"
+                            label={t('admin.content.users.reset.title', { name: user.realName || user.userName })}
                             message={t('admin.content.users.reset.message', { name: user.realName || user.userName })}
-                            onClick={() => onResetPassword(user)}
+                            onConfirm={() => onResetPassword(user)}
                           />
-                          <ActionIconWithConfirm
-                            iconPath={mdiDeleteOutline}
-                            title={t('common.modal.delete')}
-                            color="alert"
+                          <ConfirmRowAction
+                            action="delete"
+                            label={t('common.modal.delete')}
                             message={t('admin.content.users.delete', { name: user.realName || user.userName })}
                             disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
-                            onClick={() => onDelete(user)}
+                            onConfirm={() => onDelete(user)}
                           />
                         </Group>
                       </Table.Td>

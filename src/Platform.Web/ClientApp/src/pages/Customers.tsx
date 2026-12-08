@@ -1,14 +1,15 @@
-import { ActionIcon, Alert, Anchor, Button, Group, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
+import { Alert, Anchor, Button, Group, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
-import { mdiAccountBoxMultipleOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiAccountBoxMultipleOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
-import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
+import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
+import { RowAction } from '@Components/ui/RowAction'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { IconTabs } from '@Components/IconTabs'
@@ -188,32 +189,28 @@ function CustomerListPage() {
                         wrap="nowrap"
                         aria-busy={deleting.has(customer.id) || (saving && editing?.id === customer.id)}
                       >
-                        <Tooltip label={t('customers.edit')}>
-                          <ActionIcon
-                            aria-label={t('customers.edit')}
-                            disabled={deleting.has(customer.id) || (saving && editing?.id === customer.id)}
-                            onClick={() => {
-                              setEditing(customer)
-                              form.setValues({
-                                fullName: customer.fullName,
-                                shortName: customer.shortName ?? '',
-                                registrationStatus: customer.registrationStatus,
-                              })
-                              form.clearErrors()
-                              setSaveError('')
-                              setOpened(true)
-                            }}
-                          >
-                            <Icon path={mdiPencilOutline} size={0.85} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <ActionIconWithConfirm
-                          iconPath={mdiDeleteOutline}
-                          color="red"
-                          title={t('customers.delete')}
+                        <RowAction
+                          action="edit"
+                          label={t('customers.edit')}
+                          disabled={deleting.has(customer.id) || (saving && editing?.id === customer.id)}
+                          onClick={() => {
+                            setEditing(customer)
+                            form.setValues({
+                              fullName: customer.fullName,
+                              shortName: customer.shortName ?? '',
+                              registrationStatus: customer.registrationStatus,
+                            })
+                            form.clearErrors()
+                            setSaveError('')
+                            setOpened(true)
+                          }}
+                        />
+                        <ConfirmRowAction
+                          action="delete"
+                          label={t('customers.delete')}
                           message={t('customers.delete_confirm', { name: customer.fullName })}
                           disabled={deleting.has(customer.id) || (saving && editing?.id === customer.id)}
-                          onClick={() => remove(customer)}
+                          onConfirm={() => remove(customer)}
                         />
                       </Group>
                     </Group>

@@ -22,6 +22,7 @@ import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { FormActions } from '@Components/ui/FormActions'
 import { PasskeyModal } from '@Components/PasskeyModal'
 import { PasswordChangeModal } from '@Components/PasswordChangeModal'
 import { WithNavBar } from '@Components/WithNavbar'
@@ -276,20 +277,16 @@ const Profile: FC = () => {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <Group justify="right" data-form-actions>
-            <Button
-              variant="default"
-              onClick={() => {
-                setEmail(user?.email ?? '')
-                setMailEditOpened(false)
-              }}
-            >
-              {t('common.modal.cancel')}
-            </Button>
-            <Button color="orange" onClick={onChangeEmail}>
-              {t('common.modal.confirm')}
-            </Button>
-          </Group>
+          <FormActions
+            onCancel={() => {
+              setEmail(user?.email ?? '')
+              setMailEditOpened(false)
+            }}
+            cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('common.modal.confirm')}
+            submitColor="orange"
+            onSubmitClick={onChangeEmail}
+          />
         </Stack>
       </DraggableModal>
 

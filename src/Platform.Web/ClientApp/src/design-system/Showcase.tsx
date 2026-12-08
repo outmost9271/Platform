@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Alert,
   Button,
   Group,
@@ -10,14 +9,12 @@ import {
   Textarea,
   TextInput,
   Title,
-  Tooltip,
 } from '@mantine/core'
 import { DatesProvider } from '@mantine/dates'
 import { MantineEmotionProvider, emotionTransform } from '@mantine/emotion'
-import { mdiPencilOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { ModalsProvider } from '@mantine/modals'
 import { useState } from 'react'
-import { DraggableModal } from '@Components/DraggableModal'
+import { DraggableModal, useModalDrag } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { CustomerStatus } from '@Components/customers/CustomerStatus'
@@ -26,6 +23,8 @@ import { WeeklyReportPicker } from '@Components/reports/WeeklyReportPicker'
 import type { ReportEntry } from '@Components/reports/reportsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { CalendarDay } from '@Components/ui/CalendarDay'
+import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
+import { RowAction } from '@Components/ui/RowAction'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
@@ -234,8 +233,41 @@ function CalendarSample() {
   )
 }
 
+function RowActionSample() {
+  const modalProps = useModalDrag()
+  const [editing, setEditing] = useState(false)
+  const [result, setResult] = useState('尚未执行')
+  const [count, setCount] = useState(0)
+  return (
+    <ModalsProvider modalProps={modalProps}>
+      <Stack>
+        <Group>
+          <RowAction action="edit" label="编辑示例" onClick={() => setEditing(true)} />
+          <ConfirmRowAction action="delete" label="删除示例" message="删除这条固定演示记录？"
+            onConfirm={() => { setCount((value) => value + 1); setResult('已确认删除') }} />
+          <RowAction action="reset" label="重置示例" appearance="compact" disabled onClick={() => {}} />
+        </Group>
+        <Text role="status">{result}（确认删除 {count} 次）</Text>
+        <DraggableModal title="编辑示例" opened={editing} onClose={() => setEditing(false)}>
+          <form onSubmit={(event) => {
+            event.preventDefault()
+            setResult('已保存')
+            setEditing(false)
+          }}>
+            <Stack>
+              <TextInput label="名称" defaultValue="虚拟记录" required />
+              <FormActions cancelLabel="取消" submitLabel="保存" onCancel={() => setEditing(false)} />
+            </Stack>
+          </form>
+        </DraggableModal>
+      </Stack>
+    </ModalsProvider>
+  )
+}
+
 function ListSample() {
   const [page, setPage] = useState(1)
+  if (params.get('state') === 'actions') return <RowActionSample />
   return (
     <Stack>
       <Title order={3}>业务内容不同，列表骨架相同</Title>
@@ -249,11 +281,7 @@ function ListSample() {
           </Stack>
           <div className={`specimen-actions ${listClasses.actions}`}>
             <CustomerStatus status="normal" />
-            <Tooltip label="编辑示例">
-              <ActionIcon aria-label="编辑示例">
-                <Icon path={mdiPencilOutline} size={0.85} />
-              </ActionIcon>
-            </Tooltip>
+            <RowAction action="edit" label="编辑示例" onClick={() => update('state', 'actions')} />
           </div>
         </RecordListItem>
         <RecordListItem>

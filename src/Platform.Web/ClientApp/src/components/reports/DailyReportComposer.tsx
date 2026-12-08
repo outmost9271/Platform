@@ -17,6 +17,7 @@ import { isAxiosError } from 'axios'
 import { type FormEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/DailyReports.module.css'
 import { DailyReportPicker } from './DailyReportPicker'
 import { ReportDateLabel } from './ReportDateLabel'
@@ -530,14 +531,8 @@ export function DailyReportComposer({
         <form onSubmit={requestSave}>
           <Stack gap="md">
             {renderFields(true)}
-            <Group justify="flex-end" data-form-actions>
-              <Button type="button" variant="default" onClick={closeEditor}>
-                {t(editing ? 'reports.actions.close_editor' : 'common.modal.cancel')}
-              </Button>
-              <Button type="submit" disabled={!canSave} loading={submitting}>
-                {saveLabel}
-              </Button>
-            </Group>
+            <FormActions onCancel={closeEditor} cancelLabel={t(editing ? 'reports.actions.close_editor' : 'common.modal.cancel')}
+              submitLabel={saveLabel} submitDisabled={!canSave} saving={submitting} />
           </Stack>
         </form>
       </DraggableModal>

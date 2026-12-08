@@ -1,11 +1,11 @@
-import { ActionIcon, Button, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { Group, Stack, Text } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
-import { mdiDeleteOutline, mdiPencilOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
 import { type FormEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { FormActions } from '@Components/ui/FormActions'
+import { RowAction } from '@Components/ui/RowAction'
 import { formatReportDate, formatReportRange } from './reportDates'
 import { deleteReport, type ReportEntry } from './reportsApi'
 
@@ -58,23 +58,11 @@ export function ReportActions({
   return (
     <>
       <Group gap={4} justify="flex-end">
-        <Tooltip label={t(`${actions}.edit`)}>
-          <ActionIcon aria-label={t(`${actions}.edit`)} disabled={editDisabled} onClick={onEdit}>
-            <Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label={t(`${actions}.delete`)}>
-          <ActionIcon
-            color="red"
-            aria-label={t(`${actions}.delete`)}
-            onClick={() => {
-              setError(undefined)
-              setOpened(true)
-            }}
-          >
-            <Icon path={mdiDeleteOutline} size={0.85} aria-hidden="true" />
-          </ActionIcon>
-        </Tooltip>
+        <RowAction action="edit" label={t(`${actions}.edit`)} disabled={editDisabled} onClick={onEdit} />
+        <RowAction action="delete" label={t(`${actions}.delete`)} onClick={() => {
+          setError(undefined)
+          setOpened(true)
+        }} />
       </Group>
       <DraggableModal
         appearance="compact"
@@ -93,14 +81,8 @@ export function ReportActions({
                 {t(`${actions}.${error}`)}
               </Text>
             )}
-            <Group justify="flex-end">
-              <Button type="button" variant="default" onClick={close}>
-                {t('common.modal.cancel')}
-              </Button>
-              <Button type="submit" color="red" loading={busy} disabled={busy}>
-                {t(`${actions}.delete`)}
-              </Button>
-            </Group>
+            <FormActions onCancel={close} cancelLabel={t('common.modal.cancel')} submitLabel={t(`${actions}.delete`)}
+              submitColor="red" saving={busy} submitDisabled={busy} />
           </Stack>
         </form>
       </DraggableModal>

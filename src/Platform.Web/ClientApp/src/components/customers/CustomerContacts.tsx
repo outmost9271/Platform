@@ -1,19 +1,19 @@
-import { ActionIcon, Alert, Button, Group, Stack, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core'
+import { Alert, Button, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
-import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
+import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
+import { RowAction } from '@Components/ui/RowAction'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
-import actionClasses from '@Styles/ActionIcons.module.css'
 import classes from '@Styles/RecordList.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from './customerModulesApi'
 
@@ -169,35 +169,23 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                     )}
                   </Stack>
                   <Group gap={4} wrap="nowrap" className={classes.actions} aria-busy={deleting.has(contact.id)}>
-                    <Tooltip label={t('customerModules.edit_contact')}>
-                      <ActionIcon
-                        aria-label={t('customerModules.edit_contact')}
-                        disabled={deleting.has(contact.id)}
-                        onClick={() => {
-                          setEditing(contact)
-                          form.setValues({
-                            name: contact.name,
-                            position: contact.position ?? '',
-                            phones: contact.phones.length ? [...contact.phones] : [''],
-                            salutation: contact.salutation ?? '',
-                            notes: contact.notes ?? '',
-                          })
-                          form.clearErrors()
-                          setSaveError('')
-                          setOpened(true)
-                        }}
-                      >
-                        <Icon path={mdiPencilOutline} size={0.85} />
-                      </ActionIcon>
-                    </Tooltip>
-                    <ActionIconWithConfirm
-                      title={t('customerModules.delete_contact')}
+                    <RowAction action="edit" label={t('customerModules.edit_contact')} disabled={deleting.has(contact.id)}
+                      onClick={() => {
+                        setEditing(contact)
+                        form.setValues({
+                          name: contact.name,
+                          position: contact.position ?? '',
+                          phones: contact.phones.length ? [...contact.phones] : [''],
+                          salutation: contact.salutation ?? '',
+                          notes: contact.notes ?? '',
+                        })
+                        form.clearErrors()
+                        setSaveError('')
+                        setOpened(true)
+                      }} />
+                    <ConfirmRowAction action="delete" label={t('customerModules.delete_contact')}
                       message={t('customerModules.delete_confirm', { name: contact.name })}
-                      iconPath={mdiDeleteOutline}
-                      color="red"
-                      disabled={deleting.has(contact.id)}
-                      onClick={() => remove(contact)}
-                    />
+                      disabled={deleting.has(contact.id)} onConfirm={() => remove(contact)} />
                   </Group>
                 </RecordListItem>
               ))}
@@ -247,17 +235,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                     style={{ flex: 1 }}
                     {...form.getInputProps(`phones.${index}`)}
                   />
-                  <Tooltip label={t('customerModules.remove_phone')}>
-                    <ActionIcon
-                      color="red"
-                      className={actionClasses.danger}
-                      aria-label={t('customerModules.remove_phone')}
-                      disabled={form.values.phones.length === 1}
-                      onClick={() => form.removeListItem('phones', index)}
-                    >
-                      <Icon path={mdiDeleteOutline} size={0.85} />
-                    </ActionIcon>
-                  </Tooltip>
+                  <RowAction action="delete" label={t('customerModules.remove_phone')}
+                    disabled={form.values.phones.length === 1} onClick={() => form.removeListItem('phones', index)} />
                 </Group>
               ))}
               {form.errors.phones && (

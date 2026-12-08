@@ -1,12 +1,13 @@
-import { ActionIcon, Alert, Button, Group, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { Alert, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import { ActionIconWithConfirm } from '@Components/ActionIconWithConfirm'
+import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
+import { RowAction } from '@Components/ui/RowAction'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { FormActions } from '@Components/ui/FormActions'
@@ -120,29 +121,17 @@ export function ProductLinesWorkspace() {
                     )}
                   </Stack>
                   <Group gap={4} wrap="nowrap" className={classes.actions}>
-                    <Tooltip label={t('productLines.edit')}>
-                      <ActionIcon
-                        aria-label={t('productLines.edit')}
-                        disabled={deleting.has(line.id)}
-                        onClick={() => {
-                          setEditing(line)
-                          form.setValues({ name: line.name, description: line.description })
-                          form.clearErrors()
-                          setSaveError('')
-                          setOpened(true)
-                        }}
-                      >
-                        <Icon path={mdiPencilOutline} size={0.85} />
-                      </ActionIcon>
-                    </Tooltip>
-                    <ActionIconWithConfirm
-                      title={t('productLines.delete')}
+                    <RowAction action="edit" label={t('productLines.edit')} disabled={deleting.has(line.id)}
+                      onClick={() => {
+                        setEditing(line)
+                        form.setValues({ name: line.name, description: line.description })
+                        form.clearErrors()
+                        setSaveError('')
+                        setOpened(true)
+                      }} />
+                    <ConfirmRowAction action="delete" label={t('productLines.delete')}
                       message={t('productLines.delete_confirm', { name: line.name })}
-                      iconPath={mdiDeleteOutline}
-                      color="red"
-                      disabled={deleting.has(line.id)}
-                      onClick={() => remove(line)}
-                    />
+                      disabled={deleting.has(line.id)} onConfirm={() => remove(line)} />
                   </Group>
                 </RecordListItem>
               ))}

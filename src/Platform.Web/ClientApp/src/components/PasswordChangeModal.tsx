@@ -1,4 +1,4 @@
-import { Button, Group, ModalProps, PasswordInput, Stack } from '@mantine/core'
+import { ModalProps, PasswordInput, Stack } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
+import { FormActions } from '@Components/ui/FormActions'
 import { encryptApiData } from '@Utils/Crypto'
 import { showErrorMsg } from '@Utils/Shared'
 import { useConfig } from '@Hooks/useConfig'
@@ -79,22 +80,18 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
           onChange={setRetypedPwd}
         />
 
-        <Group justify="right" data-form-actions>
-          <Button
-            variant="default"
-            onClick={() => {
-              setOldPwd('')
-              setPwd('')
-              setRetypedPwd('')
-              props.onClose()
-            }}
-          >
-            {t('common.modal.cancel')}
-          </Button>
-          <Button color="orange" onClick={onChangePwd}>
-            {t('common.modal.confirm_update')}
-          </Button>
-        </Group>
+        <FormActions
+          onCancel={() => {
+            setOldPwd('')
+            setPwd('')
+            setRetypedPwd('')
+            props.onClose()
+          }}
+          cancelLabel={t('common.modal.cancel')}
+          submitLabel={t('common.modal.confirm_update')}
+          submitColor="orange"
+          onSubmitClick={onChangePwd}
+        />
       </Stack>
     </DraggableModal>
   )

@@ -1,4 +1,4 @@
-import { Button, Group, NumberInput, Stack, TextInput } from '@mantine/core'
+import { NumberInput, Stack, TextInput } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { FC, useEffect, useMemo, useState } from 'react'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
 import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
@@ -188,14 +189,8 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
               onBusyChange={setRolesBusy}
             />
           )}
-          <Group justify="flex-end" data-form-actions>
-            <Button variant="default" onClick={onClose}>
-              {t('common.modal.cancel')}
-            </Button>
-            <Button type="submit" loading={busy} disabled={!model.name.trim()}>
-              {t('common.modal.confirm')}
-            </Button>
-          </Group>
+          <FormActions onCancel={onClose} cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('common.modal.confirm')} saving={busy} submitDisabled={!model.name.trim()} />
         </Stack>
       </form>
     </DraggableModal>

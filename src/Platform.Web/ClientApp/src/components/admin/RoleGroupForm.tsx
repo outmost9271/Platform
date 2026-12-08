@@ -1,8 +1,9 @@
-import { Button, Group, Stack, TextInput } from '@mantine/core'
+import { Stack, TextInput } from '@mantine/core'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
+import { FormActions } from '@Components/ui/FormActions'
 import { subtreeIds } from '@Utils/Organization'
 import { showErrorMsg } from '@Utils/Shared'
 import api, { RoleGroupModel } from '@Api'
@@ -68,14 +69,8 @@ export const RoleGroupForm: FC<RoleGroupFormProps> = ({ groups, activeId, group,
             onChange={setParentId}
           />
         )}
-        <Group justify="flex-end" data-form-actions>
-          <Button variant="default" onClick={onClose}>
-            {t('common.modal.cancel')}
-          </Button>
-          <Button type="submit" loading={busy} disabled={!name.trim()}>
-            {t('admin.button.save')}
-          </Button>
-        </Group>
+        <FormActions onCancel={onClose} cancelLabel={t('common.modal.cancel')}
+          submitLabel={t('admin.button.save')} saving={busy} submitDisabled={!name.trim()} />
       </Stack>
     </DraggableModal>
   )

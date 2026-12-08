@@ -12,7 +12,7 @@
 | 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台宽屏和角色边界，不直接套给普通业务页 |
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Customers](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx) |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketEditorModal.tsx)；共享拖动及叠层行为 |
-| 行级确认 | [ActionIconWithConfirm](../../src/Platform.Web/ClientApp/src/components/ActionIconWithConfirm.tsx) | 轻量编辑/删除等确认，危险动作使用语义色 |
+| 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/components/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/components/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/components/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/components/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
 | 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption` |
 | 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
@@ -23,7 +23,7 @@
 | 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
 | 普通业务列表 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 客户、联系人、产品线、工单及跟进共用表面与列表语义；内容、操作、请求、分页状态和特殊页脚仍由业务拥有 |
-| 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 仅复用取消/提交布局、文案与提交状态，不接管校验、关闭、请求和独立自动保存 |
+| 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；列表省略正常，详情明确展示；不与工单优先级合并 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
 

@@ -510,6 +510,7 @@ test('只有作者看到编辑和删除按钮，删除需要确认', async ({ pa
     }
     expect(request.method()).toBe('DELETE')
     deleteAttempts++
+    if (deleteAttempts === 1) return route.fulfill({ status: 500, json: {} })
     reports.shift()
     return route.fulfill({ status: 204 })
   })
@@ -548,10 +549,16 @@ test('只有作者看到编辑和删除按钮，删除需要确认', async ({ pa
   await expect(confirmation).toBeHidden()
   expect(deleteAttempts).toBe(0)
   await remove.click()
-  await confirmation.getByRole('button', { name: '删除日报' }).click()
+  const submitDelete = confirmation.getByRole('button', { name: '删除日报' })
+  await submitDelete.click()
+  await expect(confirmation.getByRole('alert')).toContainText('删除日报失败')
+  await expect(mine).toBeVisible()
+  expect(deleteAttempts).toBe(1)
+  await submitDelete.click()
+  await expect(confirmation).toBeHidden()
   await expect(mine).toHaveCount(0)
   await expect(other).toBeVisible()
-  expect(deleteAttempts).toBe(1)
+  expect(deleteAttempts).toBe(2)
 })
 
 test('未登录时可以看到固定跟进内容，但发布按钮停用', async ({ page }) => {

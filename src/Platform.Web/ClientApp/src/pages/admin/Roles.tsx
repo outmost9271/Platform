@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Alert,
   Box,
   Button,
@@ -14,11 +13,9 @@ import {
   TextInput,
   ThemeIcon,
   Title,
-  Tooltip,
 } from '@mantine/core'
-import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
-import { mdiAccountKeyOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiAccountKeyOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +28,9 @@ import { subtreeIds } from '@Utils/Organization'
 import { showErrorMsg } from '@Utils/Shared'
 import api, { BusinessRoleModel, RoleGroupModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
+import { ConfirmRowAction, useActionConfirmation } from '@Components/ui/ConfirmRowAction'
+import { FormActions } from '@Components/ui/FormActions'
+import { RowAction } from '@Components/ui/RowAction'
 import { SearchInput } from '@Components/ui/SearchInput'
 import classes from '@Styles/Users.module.css'
 
@@ -134,14 +134,8 @@ const RoleForm: FC<RoleFormProps> = ({ groups, activeGroupId, role, onClose, onS
           ) : (
             <Loader size="sm" />
           )}
-          <Group justify="flex-end" data-form-actions>
-            <Button variant="default" onClick={onClose}>
-              {t('common.modal.cancel')}
-            </Button>
-            <Button type="submit" loading={saving} disabled={!name.trim() || !catalog.data || !!catalog.error}>
-              {t('admin.button.save')}
-            </Button>
-          </Group>
+          <FormActions onCancel={onClose} cancelLabel={t('common.modal.cancel')} submitLabel={t('admin.button.save')}
+            saving={saving} submitDisabled={!name.trim() || !catalog.data || !!catalog.error} />
         </Stack>
       </form>
     </DraggableModal>
@@ -151,7 +145,7 @@ const RoleForm: FC<RoleFormProps> = ({ groups, activeGroupId, role, onClose, onS
 const Roles: FC = () => {
   const { t, i18n } = useTranslation()
   const permissionList = new Intl.ListFormat(i18n.resolvedLanguage)
-  const modals = useModals()
+  const confirmAction = useActionConfirmation()
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<BusinessRoleModel | 'new' | null>(null)
   const [selected, setSelected] = useState(ALL_DEPARTMENTS)
@@ -180,11 +174,10 @@ const Roles: FC = () => {
   )
 
   const removeGroup = (group: RoleGroupModel) => {
-    modals.openConfirmModal({
+    confirmAction({
+      action: 'delete',
       title: t('admin.roleGroups.delete'),
-      children: <Text size="sm">{t('admin.roleGroups.delete_confirm', { name: group.name })}</Text>,
-      labels: { confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') },
-      confirmProps: { color: 'red' },
+      message: t('admin.roleGroups.delete_confirm', { name: group.name }),
       onConfirm: async () => {
         try {
           await api.admin.adminDeleteRoleGroup(group.id)
@@ -196,25 +189,17 @@ const Roles: FC = () => {
     })
   }
 
-  const remove = (role: BusinessRoleModel) => {
-    modals.openConfirmModal({
-      title: t('admin.roles.delete'),
-      children: <Text size="sm">{t('admin.roles.delete_confirm', { name: role.name })}</Text>,
-      labels: { confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') },
-      confirmProps: { color: 'red' },
-      onConfirm: async () => {
-        setDeleting(role.id)
-        try {
-          await api.admin.adminDeleteRole(role.id)
-          await mutate((roles) => roles?.filter(({ id }) => id !== role.id))
-          showNotification({ color: 'teal', message: t('admin.roles.deleted') })
-        } catch (error) {
-          showErrorMsg(error, t)
-        } finally {
-          setDeleting(null)
-        }
-      },
-    })
+  const remove = async (role: BusinessRoleModel) => {
+    setDeleting(role.id)
+    try {
+      await api.admin.adminDeleteRole(role.id)
+      await mutate((roles) => roles?.filter(({ id }) => id !== role.id))
+      showNotification({ color: 'teal', message: t('admin.roles.deleted') })
+    } catch (error) {
+      showErrorMsg(error, t)
+    } finally {
+      setDeleting(null)
+    }
   }
 
   const updateList = (saved: BusinessRoleModel) => {
@@ -341,27 +326,11 @@ const Roles: FC = () => {
                           </Table.Td>
                           <Table.Td>
                             <Group gap="xs" justify="flex-end" wrap="nowrap">
-                              <Tooltip label={t('admin.roles.edit')}>
-                                <ActionIcon
-                                  aria-label={t('admin.roles.edit')}
-                                  color="blue"
-                                  disabled={deleting === role.id}
-                                  onClick={() => setEditing(role)}
-                                >
-                                  <Icon path={mdiPencilOutline} size={0.85} />
-                                </ActionIcon>
-                              </Tooltip>
-                              <Tooltip label={t('admin.roles.delete')}>
-                                <ActionIcon
-                                  aria-label={t('admin.roles.delete')}
-                                  color="alert"
-                                  loading={deleting === role.id}
-                                  disabled={deleting !== null}
-                                  onClick={() => remove(role)}
-                                >
-                                  <Icon path={mdiDeleteOutline} size={0.85} />
-                                </ActionIcon>
-                              </Tooltip>
+                              <RowAction action="edit" label={t('admin.roles.edit')} disabled={deleting === role.id}
+                                onClick={() => setEditing(role)} />
+                              <ConfirmRowAction action="delete" label={t('admin.roles.delete')}
+                                message={t('admin.roles.delete_confirm', { name: role.name })}
+                                loading={deleting === role.id} disabled={deleting !== null} onConfirm={() => remove(role)} />
                             </Group>
                           </Table.Td>
                         </Table.Tr>

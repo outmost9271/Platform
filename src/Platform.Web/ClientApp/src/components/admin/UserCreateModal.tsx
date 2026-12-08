@@ -1,8 +1,9 @@
-import { Button, Grid, Group, PasswordInput, Radio, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Grid, Group, PasswordInput, Radio, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
+import { FormActions } from '@Components/ui/FormActions'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { RoleColorMap } from '@Components/admin/UserEditModal'
@@ -156,24 +157,13 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               />
             </Grid.Col>
           </Grid>
-          <Group justify="flex-end" data-form-actions>
-            <Button variant="default" onClick={onClose}>
-              {t('common.modal.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              loading={busy}
-              disabled={
-                !model.realName ||
-                !model.userName ||
-                !model.email ||
-                !model.password ||
-                model.password !== retypedPassword
-              }
-            >
-              {t('common.modal.confirm')}
-            </Button>
-          </Group>
+          <FormActions
+            onCancel={onClose}
+            cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('common.modal.confirm')}
+            saving={busy}
+            submitDisabled={!model.realName || !model.userName || !model.email || !model.password || model.password !== retypedPassword}
+          />
         </Stack>
       </form>
     </DraggableModal>

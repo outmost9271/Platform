@@ -5,6 +5,7 @@ import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SWRConfig } from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
+import { FormActions } from '@Components/ui/FormActions'
 import { encryptApiData } from '@Utils/Crypto'
 import { passkeyHeaders, registerPasskey, showPasskeyError, supportsPasskeys } from '@Utils/Passkey'
 import { useConfig } from '@Hooks/useConfig'
@@ -133,27 +134,16 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />
             )}
-            <Group justify="end" data-form-actions>
-              <Button variant="default" onClick={closeEditor}>
-                {t('common.modal.cancel')}
-              </Button>
-              <Button type="submit" loading={busy} disabled={!name.trim() || (editing === 'new' && !password)}>
-                {t('common.modal.confirm')}
-              </Button>
-            </Group>
+            <FormActions onCancel={closeEditor} cancelLabel={t('common.modal.cancel')}
+              submitLabel={t('common.modal.confirm')} saving={busy}
+              submitDisabled={!name.trim() || (editing === 'new' && !password)} />
           </Stack>
         </form>
       ) : removing ? (
         <Stack>
           <Text>{t('account.passkey.remove_confirm', { name: removing.name || t('account.passkey.unnamed') })}</Text>
-          <Group justify="end">
-            <Button variant="default" onClick={closeConfirmation}>
-              {t('common.modal.cancel')}
-            </Button>
-            <Button color="red" loading={busy} onClick={remove}>
-              {t('account.passkey.remove')}
-            </Button>
-          </Group>
+          <FormActions onCancel={closeConfirmation} cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('account.passkey.remove')} submitColor="red" saving={busy} onSubmitClick={remove} />
         </Stack>
       ) : (
         <Stack inert={busy} aria-busy={busy || undefined}>

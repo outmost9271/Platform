@@ -21,9 +21,7 @@ import {
   mdiChevronRight,
   mdiDomain,
   mdiFolderOutline,
-  mdiPencilOutline,
   mdiPlus,
-  mdiTrashCanOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
@@ -31,6 +29,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { buildDepartmentTree, DepartmentTreeNode, filterDepartments, OrganizationDepartment } from '@Utils/Organization'
 import classes from '@Styles/DepartmentTree.module.css'
+import { RowAction } from '@Components/ui/RowAction'
 import { SearchInput } from '@Components/ui/SearchInput'
 
 export const ALL_DEPARTMENTS = 'all'
@@ -211,30 +210,19 @@ export const DepartmentTree = <T extends OrganizationDepartment>({
                       )}
                     </Group>
                     <Group className={classes.nodeActions} gap={0} wrap="nowrap">
-                      <ActionIcon
-                        size="sm"
-                        variant="subtle"
-                        aria-label={t(isRoleTree ? 'admin.roleGroups.edit' : 'admin.button.departments.edit')}
+                      <RowAction action="edit" appearance="compact"
+                        label={t(isRoleTree ? 'admin.roleGroups.edit' : 'admin.button.departments.edit')}
                         onClick={(event) => {
                           event.stopPropagation()
                           onEdit(department)
-                        }}
-                      >
-                        <Icon path={mdiPencilOutline} size={0.7} />
-                      </ActionIcon>
+                        }} />
                       {!isHeadquarters && (
-                        <ActionIcon
-                          size="sm"
-                          variant="subtle"
-                          color="red"
-                          aria-label={t(isRoleTree ? 'admin.roleGroups.delete' : 'admin.button.departments.delete')}
+                        <RowAction action="delete" appearance="compact"
+                          label={t(isRoleTree ? 'admin.roleGroups.delete' : 'admin.button.departments.delete')}
                           onClick={(event) => {
                             event.stopPropagation()
                             onDelete(department)
-                          }}
-                        >
-                          <Icon path={mdiTrashCanOutline} size={0.7} />
-                        </ActionIcon>
+                          }} />
                       )}
                     </Group>
                     {isHeadquarters && disclosure}
