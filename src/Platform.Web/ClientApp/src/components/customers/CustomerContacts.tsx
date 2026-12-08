@@ -222,18 +222,17 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             />
             <Stack gap="xs" role="group" aria-label={t('customerModules.phone')}>
               {form.values.phones.map((_, index) => (
-                <Group key={index} align="flex-end" wrap="nowrap">
-                  <TextInput
-                    required
-                    label={t('customerModules.phone_number', { number: index + 1 })}
-                    aria-label={t('customerModules.phone_number', { number: index + 1 })}
-                    maxLength={40}
-                    style={{ flex: 1 }}
-                    {...form.getInputProps(`phones.${index}`)}
-                  />
-                  <RowAction action="delete" label={t('customerModules.remove_phone')}
-                    disabled={form.values.phones.length === 1} onClick={() => form.removeListItem('phones', index)} />
-                </Group>
+                <TextInput
+                  key={index}
+                  required
+                  label={t('customerModules.phone_number', { number: index + 1 })}
+                  aria-label={t('customerModules.phone_number', { number: index + 1 })}
+                  maxLength={40}
+                  rightSectionWidth={40}
+                  rightSection={<RowAction action="delete" label={t('customerModules.remove_phone')}
+                    disabled={form.values.phones.length === 1} onClick={() => form.removeListItem('phones', index)} />}
+                  {...form.getInputProps(`phones.${index}`)}
+                />
               ))}
               {form.errors.phones && (
                 <Text c="red" size="sm" role="alert">
@@ -260,7 +259,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             <Textarea
               label={t('customerModules.notes')}
               maxLength={1000}
-              minRows={3}
+              rows={3}
+              resize="vertical"
               {...form.getInputProps('notes')}
             />
             <FormActions

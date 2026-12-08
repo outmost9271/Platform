@@ -14,7 +14,7 @@
     "custom-mobile",
     "dark-short"
   ],
-  "reviewNote": "候选基线由实现者检查，不代表项目负责人已确认设计。本轮定向更新三张自定义品牌下拉截图，确认选中底与对勾跟随品牌；默认配色与其余基线未更新。",
+  "reviewNote": "字段对齐收尾时抽查日夜及矮屏的主按钮，以及自定义品牌下拉选中态（含窄屏）。本次未替换候选截图；实现者复核不代表负责人已确认设计。",
   "snapshotCount": 79,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {

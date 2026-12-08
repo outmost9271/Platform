@@ -145,6 +145,27 @@ test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => 
   const lastPhone = dialog.getByLabel('电话 8', { exact: true })
   await lastPhone.fill('13900139000')
   await expect(lastPhone).toHaveValue('13900139000')
+  await expect(lastPhone).toHaveCSS('height', '36px')
+  await expect(lastPhone).toHaveCSS('border-radius', '8px')
+  const remarks = dialog.getByRole('textbox', { name: '备注' })
+  expect((await remarks.boundingBox())!.height).toBeGreaterThan(36)
+  await expect(remarks).toHaveCSS('border-radius', '8px')
+  await dialog.getByRole('textbox', { name: /联系人姓名/ }).fill('窄屏联系人')
+  for (let number = 1; number < 8; number++) {
+    await dialog.getByLabel(`电话 ${number}`, { exact: true }).fill(`1390013900${number}`)
+  }
+  await lastPhone.fill('abc')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByText(/请填写至少一个有效电话/)).toBeVisible()
+  await lastPhone.focus()
+  await page.keyboard.press('Tab')
+  const remove = dialog.getByRole('button', { name: '移除电话' }).last()
+  await expect(remove).toBeFocused()
+  const inputRect = (await lastPhone.boundingBox())!
+  const removeRect = (await remove.boundingBox())!
+  expect(Math.abs(inputRect.y + inputRect.height / 2 - removeRect.y - removeRect.height / 2)).toBeLessThan(1)
+  await page.keyboard.press('Enter')
+  await expect(lastPhone).toHaveCount(0)
   expect(await dialog.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
   await expect(dialog.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
   await dialog.getByRole('button', { name: '取消', exact: true }).click()

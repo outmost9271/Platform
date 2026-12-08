@@ -77,6 +77,57 @@ test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page 
   await expect(page).toHaveURL(/\/admin\/users$/)
 })
 
+test('用户管理同排搜索、状态和刷新在桌面及宽屏临界范围内对齐', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/users')
+  const search = page.getByRole('textbox', { name: '搜索姓名、用户名、邮箱、手机号或职位' })
+  const status = page.getByRole('combobox', { name: '全部状态' })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  for (const width of [1440, 1120]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(search).toBeVisible()
+    const y = (await search.boundingBox())!.y
+    for (const control of [search, status, refresh]) {
+      await expect(control).toHaveCSS('height', '40px')
+      await expect(control).toHaveCSS('border-radius', '8px')
+      expect(Math.abs((await control.boundingBox())!.y - y)).toBeLessThan(1)
+    }
+  }
+})
+
+test('系统设置文本与文件字段对齐，不随帮助文字和长文件名改变', async ({ page }) => {
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/settings')
+  const name = page.getByRole('textbox', { name: '平台名称', exact: true })
+  const slogan = page.getByRole('textbox', { name: '平台标语', exact: true })
+  const logo = page.getByRole('button', { name: '平台 Logo', exact: true })
+  const checkRow = async () => {
+    await expect(name).toBeVisible()
+    const y = (await name.boundingBox())!.y
+    for (const field of [name, slogan, logo]) {
+      await expect(field).toHaveCSS('height', '36px')
+      await expect(field).toHaveCSS('border-radius', '8px')
+      expect(Math.abs((await field.boundingBox())!.y - y)).toBeLessThan(1)
+    }
+  }
+  await checkRow()
+  await page.getByText('用于页面标题和系统展示', { exact: true }).evaluate((description) => {
+    description.textContent = '用于页面标题和系统展示。'.repeat(12)
+  })
+  await checkRow()
+  await slogan.focus()
+  await page.keyboard.press('Tab')
+  await expect(logo).toBeFocused()
+  const filename = `logo-${'long-name-'.repeat(12)}.png`
+  await page.locator('input[type="file"]').setInputFiles({
+    name: filename,
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X/e1sAAAAASUVORK5CYII=', 'base64'),
+  })
+  await expect(logo).toContainText(filename)
+  await checkRow()
+})
+
 test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/admin/settings')
@@ -383,8 +434,18 @@ test('新增用户时可留空选填项并选择不激活，编辑时可以清�
   await create.getByRole('textbox', { name: /^姓名/ }).fill('选填项测试')
   await create.getByRole('textbox', { name: /^用户名/ }).fill(userName)
   await create.getByRole('textbox', { name: /^邮箱/ }).fill(`${userName}@example.local`)
-  await create.getByLabel(/^密码/).fill('Optional!123')
-  await create.getByLabel(/^确认密码/).fill('Optional!123')
+  for (const field of await create.locator('.mantine-PasswordInput-input').all()) {
+    await expect(field).toHaveCSS('height', '36px')
+    await expect(field).toHaveCSS('border-radius', '8px')
+  }
+  await expect(create.locator('.mantine-PasswordInput-input')).toHaveCount(2)
+  const password = create.getByLabel(/^密码/)
+  const confirmation = create.getByLabel(/^确认密码/)
+  await password.fill('Optional!123')
+  await confirmation.fill('Different!123')
+  await expect(confirmation).toHaveAttribute('data-invalid', 'true')
+  expect(Math.abs((await password.boundingBox())!.y - (await confirmation.boundingBox())!.y)).toBeLessThan(1)
+  await confirmation.fill('Optional!123')
   const activation = create.getByRole('switch', { name: '激活' })
   await expect(activation).toBeChecked()
   await activation.uncheck()
@@ -426,6 +487,10 @@ test('提交用户组时锁定表单但不改变字段样式，失败后可继�
   await expect(dialog.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
   const name = dialog.getByRole('textbox', { name: '用户组名称' })
   const leader = dialog.getByRole('combobox', { name: '用户组负责人' })
+  for (const field of [name, leader, dialog.getByLabel('排序', { exact: true })]) {
+    await expect(field).toHaveCSS('height', '36px')
+    await expect(field).toHaveCSS('border-radius', '8px')
+  }
   await name.fill('提交状态回归')
   const fields = await Promise.all(
     [name, leader].map(async (field) => {

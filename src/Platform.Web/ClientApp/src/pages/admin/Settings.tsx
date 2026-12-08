@@ -8,6 +8,7 @@ import {
   Group,
   Text,
   InputBase,
+  type InputWrapperProps,
   SimpleGrid,
   Skeleton,
   Stack,
@@ -33,6 +34,9 @@ import { OnceSWRConfig, useCaptchaConfig, useConfig } from '@Hooks/useConfig'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { AccountPolicy, ConfigEditModel, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
+
+// Explanations can wrap without shifting a field away from its neighbours.
+const platformFieldOrder: InputWrapperProps['inputWrapperOrder'] = ['label', 'input', 'description', 'error']
 
 const Configs: FC = () => {
   const { data: configs, error, mutate } = api.admin.useAdminGetConfigs(OnceSWRConfig)
@@ -144,9 +148,10 @@ const Configs: FC = () => {
         <Stack gap="sm">
           <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
           <Divider />
-          <Grid columns={4} align="center">
+          <Grid columns={4} align="flex-start">
             <Grid.Col span={1}>
               <TextInput
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.name.label')}
                 description={t('admin.content.settings.platform.name.description')}
                 placeholder="YIIXCRM"
@@ -159,6 +164,7 @@ const Configs: FC = () => {
             </Grid.Col>
             <Grid.Col span={1}>
               <TextInput
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.slogan.label')}
                 description={t('admin.content.settings.platform.slogan.description')}
                 placeholder="客户管理系统"
@@ -172,6 +178,7 @@ const Configs: FC = () => {
             <Grid.Col span={1}>
               <FileInput
                 size="sm"
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.logo.label')}
                 description={t('admin.content.settings.platform.logo.description')}
                 placeholder={
@@ -206,6 +213,7 @@ const Configs: FC = () => {
             </Grid.Col>
             <Grid.Col span={2}>
               <TextInput
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.description.label')}
                 description={t('admin.content.settings.platform.description.description')}
                 placeholder="YIIXCRM 客户管理系统"
@@ -219,6 +227,7 @@ const Configs: FC = () => {
             <Grid.Col span={1}>
               <ColorInput
                 size="sm"
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.color.label')}
                 description={t('admin.content.settings.platform.color.description')}
                 placeholder={t('common.content.color.custom.placeholder')}
@@ -229,6 +238,7 @@ const Configs: FC = () => {
             </Grid.Col>
             <Grid.Col span={1}>
               <InputBase
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.color_palette.label')}
                 description={t('admin.content.settings.platform.color_palette.description')}
                 h="100%"
