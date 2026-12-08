@@ -30,6 +30,7 @@ public class RoleGroupTests(WebApplicationTestFactory factory)
         var root = Assert.Single((await admin.GetFromJsonAsync<RoleGroup[]>(groups, token))!, group => group.ParentId is null);
         var parent = await Create<RoleGroup>(groups, new { name = TestDataSeeder.RandomName() });
         var leaf = await Create<RoleGroup>(groups, new { name = TestDataSeeder.RandomName(), parentId = parent.Id });
+        var destination = await Create<RoleGroup>(groups, new { name = TestDataSeeder.RandomName() });
         var roleName = TestDataSeeder.RandomName();
         var permissions = new[] { PermissionCatalog.CreatePost };
         var role = await Create<BusinessRoleModel>(roles, new { name = roleName, permissions, groupId = leaf.Id });
@@ -51,11 +52,11 @@ public class RoleGroupTests(WebApplicationTestFactory factory)
         Assert.Contains(role.Id, assignment.Inherited);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
 
-        (await admin.PutAsJsonAsync($"{roles}/{role.Id}", new { name = roleName, permissions, groupId = root.Id }, token))
+        (await admin.PutAsJsonAsync($"{roles}/{role.Id}", new { name = roleName, permissions, groupId = destination.Id }, token))
             .EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
-        var rootGrant = $"{groups}/users/{user.Id}/{root.Id}";
-        (await admin.PutAsync(rootGrant, null, token)).EnsureSuccessStatusCode();
+        var destinationGrant = $"{groups}/users/{user.Id}/{destination.Id}";
+        (await admin.PutAsync(destinationGrant, null, token)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
         using var unassigned = await admin.PutAsJsonAsync($"{roles}/{role.Id}",
             new { name = roleName, permissions, groupId = (Guid?)null }, token);
@@ -65,7 +66,7 @@ public class RoleGroupTests(WebApplicationTestFactory factory)
         Assert.Null(Assert.Single(allRoles!, item => item.Id == role.Id).GroupId);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
         (await admin.PutAsync(directGrant, null, token)).EnsureSuccessStatusCode();
-        (await admin.DeleteAsync(rootGrant, token)).EnsureSuccessStatusCode();
+        (await admin.DeleteAsync(destinationGrant, token)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
         (await admin.DeleteAsync(directGrant, token)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
