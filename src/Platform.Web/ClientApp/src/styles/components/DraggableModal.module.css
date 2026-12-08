@@ -27,31 +27,33 @@
   overflow: clip;
 }
 
-.formHeader { border-block-end: 0; }
-.formHeader :global(.mantine-Modal-title) { font-weight: 650; }
+.modalHeader { border-block-end: 0; }
+.modalHeader :global(.mantine-Modal-title) { font-weight: 650; }
 .formBody { padding-block-start: var(--mantine-spacing-md); }
-.formBody :where(form) :global(.mantine-Input-input):not(:disabled, [data-disabled], [aria-disabled='true']) {
+.formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled'])
+  > :global(.mantine-Input-input):not(:disabled, [data-disabled], [aria-disabled='true']) {
   background-color: light-dark(color-mix(in srgb, var(--mantine-color-light-1), var(--mantine-color-light-2)),
     color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5)));
 }
 @media (hover: hover) {
-  .formBody :where(form) :global(.mantine-Input-input):hover:not(:disabled, [data-disabled], [aria-disabled='true']) {
+  .formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled'])
+    > :global(.mantine-Input-input):hover:not(:disabled, [data-disabled], [aria-disabled='true']) {
     background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-dark-5));
   }
 }
-.formBody :where(form) :global(.mantine-Input-wrapper):not([data-error], [data-success])
+.formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled'], [data-error], [data-success])
   > :global(.mantine-Input-input):not(:focus, :focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
   border-color: transparent;
 }
-.formBody :where(form) :global(.mantine-Input-input):focus-visible {
+.formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled']) > :global(.mantine-Input-input):focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -1px;
 }
-.formBody :where(form) :global(.mantine-Input-wrapper)[data-error] > :global(.mantine-Input-input):focus-visible,
-.formBody :where(form) :global(.mantine-Input-input)[data-error]:focus-visible {
+.formBody :global(.mantine-Input-wrapper)[data-error] > :global(.mantine-Input-input):focus-visible,
+.formBody :global(.mantine-Input-input)[data-error]:focus-visible {
   outline-color: var(--mantine-color-error);
 }
-.formBody :where(form) [data-form-actions] {
+.formBody [data-form-actions] {
   position: sticky;
   z-index: 1;
   inset-block-end: 0;

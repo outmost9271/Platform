@@ -68,7 +68,7 @@ export const RoleGroupForm: FC<RoleGroupFormProps> = ({ groups, activeId, group,
             onChange={setParentId}
           />
         )}
-        <Group justify="flex-end">
+        <Group justify="flex-end" data-form-actions>
           <Button variant="default" onClick={onClose}>
             {t('common.modal.cancel')}
           </Button>

@@ -77,6 +77,7 @@ export function ReportActions({
         </Tooltip>
       </Group>
       <DraggableModal
+        appearance="compact"
         centered
         opened={opened}
         onClose={close}

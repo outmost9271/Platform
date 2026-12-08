@@ -3,7 +3,9 @@ import { useDrag } from '@use-gesture/react'
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import classes from '@Styles/DraggableModal.module.css'
 
-export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
+type ModalAppearance = 'form' | 'compact'
+
+export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = 'compact'): Partial<ModalProps> => {
   const { attributes, styles, onExitTransitionEnd } = props ?? {}
   const contentRef = useRef<HTMLElement>(null)
   const [offset, setOffset] = useState<[number, number]>([0, 0])
@@ -76,6 +78,8 @@ export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
         typeof props?.classNames === 'function' ? props.classNames(theme, modalProps, context) : props?.classNames
       return {
         ...original,
+        header: [original?.header, classes.modalHeader].filter(Boolean).join(' '),
+        body: [original?.body, appearance === 'form' && classes.formBody].filter(Boolean).join(' '),
         content: [original?.content, classes.content].filter(Boolean).join(' '),
         inner: [original?.inner, draggable && !modalProps.fullScreen && classes.inner].filter(Boolean).join(' '),
         overlay: [original?.overlay, classes.overlay, draggable && !modalProps.fullScreen && classes.workspaceOverlay]
@@ -103,21 +107,12 @@ export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
 
 interface DraggableModalProps extends ModalProps {
   busy?: boolean
-  appearance?: 'default' | 'form'
+  appearance?: ModalAppearance
 }
 
-export const DraggableModal = ({ busy = false, appearance = 'default', ...props }: DraggableModalProps) => {
-  const formAppearance = appearance === 'form'
+export const DraggableModal = ({ busy = false, appearance = 'form', ...props }: DraggableModalProps) => {
   const dragProps = useModalDrag({
     ...props,
-    classNames: formAppearance ? (theme, modalProps, context) => {
-      const original = typeof props.classNames === 'function' ? props.classNames(theme, modalProps, context) : props.classNames
-      return {
-        ...original,
-        header: [original?.header, classes.formHeader].filter(Boolean).join(' '),
-        body: [original?.body, classes.formBody].filter(Boolean).join(' '),
-      }
-    } : props.classNames,
     attributes: {
       ...props.attributes,
       content: { ...props.attributes?.content, 'aria-busy': busy || undefined },
@@ -126,6 +121,6 @@ export const DraggableModal = ({ busy = false, appearance = 'default', ...props 
         inert: busy || !props.opened || props.attributes?.body?.inert || undefined,
       },
     },
-  })
-  return <Modal {...(formAppearance ? { padding: 'lg', radius: 'lg' } : {})} {...props} {...dragProps} />
+  }, appearance)
+  return <Modal padding={appearance === 'form' ? 'lg' : 'md'} {...props} {...dragProps} />
 }

@@ -100,6 +100,7 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <DraggableModal
+      appearance={editing ? 'form' : 'compact'}
       opened
       onClose={editing ? closeEditor : removing ? closeConfirmation : onClose}
       title={title}
@@ -132,7 +133,7 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />
             )}
-            <Group justify="end">
+            <Group justify="end" data-form-actions>
               <Button variant="default" onClick={closeEditor}>
                 {t('common.modal.cancel')}
               </Button>

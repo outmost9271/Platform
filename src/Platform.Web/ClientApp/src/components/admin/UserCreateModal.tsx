@@ -156,7 +156,7 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
               />
             </Grid.Col>
           </Grid>
-          <Group justify="flex-end">
+          <Group justify="flex-end" data-form-actions>
             <Button variant="default" onClick={onClose}>
               {t('common.modal.cancel')}
             </Button>

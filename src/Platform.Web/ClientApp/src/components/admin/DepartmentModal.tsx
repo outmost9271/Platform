@@ -189,7 +189,7 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
               onBusyChange={setRolesBusy}
             />
           )}
-          <Group justify="flex-end">
+          <Group justify="flex-end" data-form-actions>
             <Button variant="default" onClick={onClose}>
               {t('common.modal.cancel')}
             </Button>

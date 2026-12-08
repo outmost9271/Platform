@@ -443,6 +443,7 @@ const Users: FC = () => {
       </Box>
 
       <DraggableModal
+        appearance="compact"
         opened={!!resetResult}
         onClose={() => setResetResult(undefined)}
         title={t('admin.content.users.reset.title', { name: resetResult?.name })}

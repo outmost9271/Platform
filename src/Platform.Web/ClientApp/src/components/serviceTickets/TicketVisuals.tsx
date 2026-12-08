@@ -51,11 +51,10 @@ export function TicketEmpty({ icon, title, description, action, compact }: {
   </div>
 }
 
-export function TicketDialog({ title, icon, tone, appearance, ...props }: Omit<ComponentProps<typeof DraggableModal>, 'title'> & {
+export function TicketDialog({ title, icon, tone, appearance = 'compact', ...props }: Omit<ComponentProps<typeof DraggableModal>, 'title'> & {
   title: string; icon: string; tone?: 'warning' | 'danger' | 'success'
 }) {
-  return <DraggableModal {...props} appearance={appearance}
-    classNames={appearance === 'form' ? undefined : { header: styles.dialogHeader, body: styles.dialogBody }} title={
+  return <DraggableModal {...props} appearance={appearance} title={
     <span className={styles.dialogIdentity}><span className={styles.dialogMark} data-tone={tone}><TicketIcon path={icon} /></span>{title}</span>
   } />
 }

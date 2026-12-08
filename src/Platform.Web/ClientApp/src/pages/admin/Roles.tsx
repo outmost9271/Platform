@@ -134,7 +134,7 @@ const RoleForm: FC<RoleFormProps> = ({ groups, activeGroupId, role, onClose, onS
           ) : (
             <Loader size="sm" />
           )}
-          <Group justify="flex-end">
+          <Group justify="flex-end" data-form-actions>
             <Button variant="default" onClick={onClose}>
               {t('common.modal.cancel')}
             </Button>

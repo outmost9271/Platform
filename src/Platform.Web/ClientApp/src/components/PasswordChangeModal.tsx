@@ -79,7 +79,7 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
           onChange={setRetypedPwd}
         />
 
-        <Group justify="right">
+        <Group justify="right" data-form-actions>
           <Button
             variant="default"
             onClick={() => {

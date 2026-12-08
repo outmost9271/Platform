@@ -125,7 +125,7 @@ export const baseTheme: MantineThemeOverride = {
     }),
     Loader: Loader.extend({ defaultProps: { type: 'bars' } }),
     Switch: Switch.extend({ styles: { body: { alignItems: 'center' }, labelWrapper: { display: 'flex' } } }),
-    Modal: Modal.extend({ defaultProps: { centered: true, styles: { title: { fontWeight: 'bold' } } } }),
+    Modal: Modal.extend({ defaultProps: { centered: true, radius: 'lg' } }),
     Popover: Popover.extend({ defaultProps: { withinPortal: true } }),
     ActionIcon: ActionIcon.extend({ defaultProps: { variant: 'transparent' } }),
     Badge: Badge.extend({ defaultProps: { variant: 'outline' } }),

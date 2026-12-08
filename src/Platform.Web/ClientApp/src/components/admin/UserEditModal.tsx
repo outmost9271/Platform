@@ -219,7 +219,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             onBusyChange={setRolesBusy}
           />
         )}
-        <Group justify="flex-end">
+        <Group justify="flex-end" data-form-actions>
           <Button variant="default" onClick={modalProps.onClose}>
             {t('common.modal.cancel')}
           </Button>

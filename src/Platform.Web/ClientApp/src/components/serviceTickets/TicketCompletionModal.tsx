@@ -41,7 +41,7 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
   const draft = useTicketDraft(owner, `${ticket.id}:${action.type}`, dirty, value, () => value, setValue, register)
   const title = t(complete ? 'serviceTickets.complete' : reopen ? 'serviceTickets.reopen' : deletion ? 'serviceTickets.delete_ticket' : 'serviceTickets.delete_follow_up')
   return <>
-    <TicketDialog opened title={title} icon={complete ? mdiCheckCircleOutline : reopen ? mdiRefresh : mdiDeleteOutline}
+    <TicketDialog appearance={writingText ? 'form' : 'compact'} opened title={title} icon={complete ? mdiCheckCircleOutline : reopen ? mdiRefresh : mdiDeleteOutline}
       tone={complete ? 'success' : writingText ? undefined : 'danger'} size={writingText ? 'lg' : 'md'} onClose={close} withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>
       <Stack>
         <MutationFeedback mutation={mutation} copyText={() => value} onCompare={() => {
@@ -76,7 +76,7 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
               {deletion && <TextInput label={t('serviceTickets.confirmation')} withAsterisk autoComplete="off" data-autofocus
                 value={value} onChange={(event) => setValue(event.currentTarget.value)} error={touched && invalid ? t('serviceTickets.confirmation_error') : undefined} />}
             </Stack>
-            <FormActions className={styles.dialogFooter} onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')}
+            <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')}
               submitLabel={t(complete ? 'serviceTickets.confirm_complete' : reopen ? 'serviceTickets.confirm_reopen' : 'serviceTickets.permanent_delete')}
               saving={mutation.busy} submitDisabled={locked || incompatible || (deletion && invalid)} submitColor={writingText ? undefined : 'red'} />
           </Stack>

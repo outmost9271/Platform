@@ -530,7 +530,7 @@ export function DailyReportComposer({
         <form onSubmit={requestSave}>
           <Stack gap="md">
             {renderFields(true)}
-            <Group justify="flex-end">
+            <Group justify="flex-end" data-form-actions>
               <Button type="button" variant="default" onClick={closeEditor}>
                 {t(editing ? 'reports.actions.close_editor' : 'common.modal.cancel')}
               </Button>
@@ -542,6 +542,7 @@ export function DailyReportComposer({
         </form>
       </DraggableModal>
       <DraggableModal
+        appearance="compact"
         centered
         size="sm"
         zIndex={getDefaultZIndex('modal') + 1}
@@ -586,6 +587,7 @@ export function DailyReportComposer({
         </Stack>
       </DraggableModal>
       <DraggableModal
+        appearance="compact"
         centered
         size="sm"
         zIndex={getDefaultZIndex('modal') + 1}

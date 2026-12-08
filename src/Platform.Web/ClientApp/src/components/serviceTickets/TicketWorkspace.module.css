@@ -125,17 +125,7 @@
 .choices { min-block-size: 36px; padding-block: 6px; }
 .composerActions { justify-content: flex-end; padding-block-start: var(--mantine-spacing-xs); }
 .editorMeta { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--ticket-subtle, var(--mantine-color-default-hover)); border-radius: var(--mantine-radius-default); overflow-wrap: anywhere; }
-.dialogHeader { border-block-end: 1px solid var(--mantine-color-default-border); }
 .dialogIdentity { font-weight: 650; }
-.dialogBody { padding-block-start: var(--mantine-spacing-md); }
-.dialogFooter {
-  position: sticky;
-  z-index: 1;
-  inset-block-end: 0;
-  padding-block: var(--mantine-spacing-sm);
-  border-block-start: 1px solid var(--mantine-color-default-border);
-  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
-}
 .message { border-inline-start: 3px solid var(--alert-color); }
 .messageActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 

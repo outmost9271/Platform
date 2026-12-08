@@ -113,7 +113,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
             <Text size="xs" c="dimmed" ta="end" mt={3}>{form.values.content.length} / 4000</Text></div>
           {item && <Text size="xs" className={styles.editorMeta}>{t('serviceTickets.author')}: {item.authorName} · {ticketTime(item.createdAt)} {t('serviceTickets.beijing')}</Text>}
         </Stack>
-        {onClose ? <FormActions className={styles.dialogFooter} onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t('serviceTickets.save_changes')}
+        {onClose ? <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t('serviceTickets.save_changes')}
           saving={mutation.busy} submitDisabled={locked || disabled || Boolean(detail.ticket.completedAt) || !dirty} /> :
           <div className={styles.composerActions}><Button variant="subtle" onClick={onCollapse} disabled={locked}>{t('serviceTickets.collapse')}</Button>
             <Button type="submit" leftSection={<TicketIcon path={mdiCheck} />} loading={mutation.busy} disabled={locked || disabled || Boolean(detail.ticket.completedAt)}>{t('serviceTickets.save_follow_up')}</Button></div>}
@@ -121,7 +121,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     </form>
   </Stack>
   return <>
-    {item ? <TicketDialog icon={mdiPencilOutline} opened onClose={close} size="lg" title={t('serviceTickets.edit_follow_up')}
+    {item ? <TicketDialog appearance="form" icon={mdiPencilOutline} opened onClose={close} size="lg" title={t('serviceTickets.edit_follow_up')}
       withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>{body}</TicketDialog> : body}
     {onClose && <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />}
     <TicketDialog icon={mdiCompare} opened={Boolean(latest)} onClose={() => setLatest(undefined)} title={t('serviceTickets.compare')} size="xl">

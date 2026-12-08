@@ -196,6 +196,7 @@ test('管理员可以新建角色、修改角色权限并删除角色', async ({
   const name = `测试角色 ${Date.now()}`
   await page.getByRole('button', { name: '新建角色', exact: true }).click()
   const create = page.getByRole('dialog', { name: '新建角色' })
+  await expect(create.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
   await create.getByLabel('角色名称').fill(name)
   await create.getByRole('checkbox', { name: '创建文章' }).check()
   await create.getByRole('button', { name: '保存更改' }).click()
@@ -213,6 +214,7 @@ test('管理员可以新建角色、修改角色权限并删除角色', async ({
 
   await row.getByRole('button', { name: '删除角色' }).click()
   const remove = page.getByRole('dialog', { name: '删除角色' })
+  await expect(remove.locator('[data-form-actions]')).toHaveCount(0)
   await expect(remove).toContainText('已分配该角色的用户将失去此角色授予的权限')
   await remove.getByRole('button', { name: '确认' }).click()
   await expect(row).toHaveCount(0)
@@ -376,6 +378,8 @@ test('新增用户时可留空选填项并选择不激活，编辑时可以清�
   const userName = `opt${Date.now().toString(36)}`.slice(0, 15)
   await page.getByRole('button', { name: '新增用户' }).click()
   const create = page.getByRole('dialog', { name: '新增用户' })
+  await expect(create.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
+  await expect(create.getByRole('textbox', { name: /^邮箱/ })).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
   await create.getByRole('textbox', { name: /^姓名/ }).fill('选填项测试')
   await create.getByRole('textbox', { name: /^用户名/ }).fill(userName)
   await create.getByRole('textbox', { name: /^邮箱/ }).fill(`${userName}@example.local`)
@@ -419,6 +423,7 @@ test('提交用户组时锁定表单但不改变字段样式，失败后可继�
 
   await page.getByRole('button', { name: '新建用户组' }).click()
   const dialog = page.getByRole('dialog', { name: '新建用户组' })
+  await expect(dialog.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
   const name = dialog.getByRole('textbox', { name: '用户组名称' })
   const leader = dialog.getByRole('combobox', { name: '用户组负责人' })
   await name.fill('提交状态回归')
@@ -740,6 +745,19 @@ test('重置密码确认及结果对话框共用拖动和透明效果', async ({
   const result = dialog.filter({ hasText: 'mock-reset-password' })
   await expect(result).toBeVisible()
   await drag(result)
+})
+
+test('账号密码弹窗复用统一表单样式，关闭不提交', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/account/profile')
+  const open = page.getByRole('button', { name: '更改密码', exact: true })
+  await open.click()
+  const modal = page.getByRole('dialog', { name: '更改密码', exact: true })
+  await expect(modal.getByLabel(/^原密码/)).toBeVisible()
+  await expect(modal.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
+  await modal.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(modal).not.toBeVisible()
+  await expect(open).toBeVisible()
 })
 
 test('管理员可以打开系统日志页面且无脚本错误', async ({ page }) => {

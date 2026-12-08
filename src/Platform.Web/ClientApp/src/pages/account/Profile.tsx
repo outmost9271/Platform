@@ -276,7 +276,7 @@ const Profile: FC = () => {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <Group justify="right">
+          <Group justify="right" data-form-actions>
             <Button
               variant="default"
               onClick={() => {
@@ -294,6 +294,7 @@ const Profile: FC = () => {
       </DraggableModal>
 
       <DraggableModal
+        appearance="compact"
         opened={dropzoneOpened}
         onClose={() => setDropzoneOpened(false)}
         withCloseButton={false}
