@@ -45,16 +45,17 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
     initialValues: createValues(today, baseline),
     validateInputOnBlur: true,
     validate: {
-      type: (value) => value === 'fault' ? null : need,
       customerId: (value) => value ? null : need,
+      type: (value) => value === 'fault' ? null : need,
       startDate: (value) => !value ? need : !isBusinessDate(value) || value > today || (detail?.earliestFollowUpDate && value > detail.earliestFollowUpDate)
         ? t('serviceTickets.start_date_error') : null,
       faultHandling: {
-        problemLevel: (value) => levels?.some((level) => level.value === value) ? null : need,
-        productLineId: (value) => value ? null : need,
+        productLineId: (value, values) => values.type !== 'fault' || value ? null : need,
+        problemLevel: (value, values) => values.type !== 'fault' || levels?.some((level) => level.value === value) ? null : need,
       },
     },
   })
+  const hasFaultHandling = form.values.type === 'fault'
   const dirty = JSON.stringify(form.values) !== JSON.stringify(form.getInitialValues())
   const draft = useTicketDraft(owner, detail ? `${detail.ticket.id}:edit` : 'create', dirty, form.values,
     () => '', form.setValues, register)
@@ -66,7 +67,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
       data: form.values, etag: baseline?.etag, type: baseline ? 'ticket.update' : 'ticket.create' })
   }
   const submit = form.onSubmit((values) => {
-    if (locked || unavailable || !levels) return
+    if (locked || unavailable || (hasFaultHandling && !levels)) return
     if (detail && detail.followUpCount > 0 && (values.customerId !== baseline?.ticket.customerId || values.faultHandling.productLineId !== baseline.ticket.faultHandling.productLineId)) setConfirm(true)
     else void save()
   }, (errors) => form.getInputNode(Object.keys(errors)[0])?.focus())
@@ -90,28 +91,12 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
         {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
         {baseline && baseline.etag !== detail?.etag && !comparison && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
         {draft.banner}
-        {levelsError && <TicketLoadError retry={() => void reloadLevels().catch(() => {})} />}
         <form onSubmit={submit} noValidate aria-busy={mutation.busy}>
           <Stack gap="sm">
             <Stack inert={locked || undefined}>
               {detail && <Text className={styles.editorMeta} size="sm"><strong>{detail.ticket.displayNumber}</strong> · {t('serviceTickets.edit_existing_note')}</Text>}
-              <section aria-labelledby="ticket-issue-fields" className={styles.editorGroup}>
-              <Text id="ticket-issue-fields" className={styles.formSectionTitle}>{t('serviceTickets.issue_fields')}</Text>
-              <div className={styles.formGrid}>
-                <AppSelect label={t('serviceTickets.problem_level')} aria-label={t('serviceTickets.problem_level')} withAsterisk allowDeselect={false}
-                  data={levelOptions} withScrollArea={false}
-                  classNames={{ dropdown: styles.levelDropdown }} comboboxProps={{ width: 'max-content', position: 'bottom-start', middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
-                  renderOption={({ option }) => {
-                    const level = levelOptions.find(({ value }) => value === option.value)
-                    return level && <TicketLevelLabel option={level} singleLine />
-                  }}
-                  {...form.getInputProps('faultHandling.problemLevel')} error={form.errors['faultHandling.problemLevel'] || serverError('faultHandling.problemLevel')} />
-                <WorkDatePickerInput type="default" inDialog label={t('serviceTickets.start_date')} aria-label={t('serviceTickets.start_date')} required minDate="0001-01-02"
-                  popoverProps={{ middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
-                  maxDate={detail?.earliestFollowUpDate ?? today} {...form.getInputProps('startDate')} error={form.errors.startDate || serverError('startDate')} />
-              </div></section>
-              <section aria-labelledby="ticket-reference-fields" className={styles.editorGroup}>
-              <Text id="ticket-reference-fields" className={styles.formSectionTitle}>{t('serviceTickets.reference_fields')}</Text>
+              <section aria-labelledby="ticket-base-fields" className={styles.editorGroup}>
+              <Text id="ticket-base-fields" className={styles.formSectionTitle}>{t('serviceTickets.base_fields')}</Text>
               <div className={styles.formGrid}>
                 <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} value={form.values.customerId}
                   required error={form.errors.customerId || serverError('customerId')} onChange={(value) => {
@@ -123,15 +108,32 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
                   url={form.values.customerId ? `${ticketsUrl}/options/contacts?customerId=${form.values.customerId}` : null}
                   value={form.values.contactId} onChange={(value) => { form.setFieldValue('contactId', value); setContactCleared(false) }}
                   error={serverError('contactId')} description={contactCleared ? t('serviceTickets.contact_cleared') : undefined} />
+                <AppSelect label={t('serviceTickets.type')} aria-label={t('serviceTickets.type')} withAsterisk allowDeselect={false} data={[{ value: 'fault', label: t('serviceTickets.fault') }]}
+                  {...form.getInputProps('type')} error={form.errors.type || serverError('type')} />
+                <WorkDatePickerInput type="default" inDialog label={t('serviceTickets.start_time')} aria-label={t('serviceTickets.start_time')} required minDate="0001-01-02"
+                  popoverProps={{ middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
+                  maxDate={detail?.earliestFollowUpDate ?? today} {...form.getInputProps('startDate')} error={form.errors.startDate || serverError('startDate')} />
+              </div></section>
+              {hasFaultHandling && <section aria-labelledby="ticket-fault-fields" className={styles.editorGroup}>
+              <Text id="ticket-fault-fields" className={styles.formSectionTitle}>{t('serviceTickets.fault')}</Text>
+              <div className={styles.formGrid}>
                 <RemoteChoiceSelect url="/api/product-lines/options" label={t('serviceTickets.product_line')} required
                   value={form.values.faultHandling.productLineId} onChange={(value) => form.setFieldValue('faultHandling.productLineId', value)}
                   error={form.errors['faultHandling.productLineId'] || serverError('faultHandling.productLineId')} />
-                <AppSelect label={t('serviceTickets.type')} aria-label={t('serviceTickets.type')} withAsterisk allowDeselect={false} data={[{ value: 'fault', label: t('serviceTickets.fault') }]}
-                  {...form.getInputProps('type')} error={form.errors.type || serverError('type')} />
-              </div></section>
+                <AppSelect label={t('serviceTickets.problem_type')} aria-label={t('serviceTickets.problem_type')} withAsterisk allowDeselect={false}
+                  data={levelOptions} withScrollArea={false}
+                  classNames={{ dropdown: styles.levelDropdown }} comboboxProps={{ width: 'max-content', position: 'bottom-start', middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
+                  renderOption={({ option }) => {
+                    const level = levelOptions.find(({ value }) => value === option.value)
+                    return level && <TicketLevelLabel option={level} singleLine />
+                  }}
+                  {...form.getInputProps('faultHandling.problemLevel')} error={form.errors['faultHandling.problemLevel'] || serverError('faultHandling.problemLevel')} />
+              </div>
+              {levelsError && <TicketLoadError retry={() => void reloadLevels().catch(() => {})} />}
+              </section>}
             </Stack>
             <FormActions className={styles.dialogFooter} onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t(detail ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
-              saving={mutation.busy} submitDisabled={locked || unavailable || !levels || Boolean(detail && !dirty)} />
+              saving={mutation.busy} submitDisabled={locked || unavailable || (hasFaultHandling && !levels) || Boolean(detail && !dirty)} />
           </Stack>
         </form>
       </Stack>
@@ -147,7 +149,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
       {comparison && <Stack>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           {[{ label: t('serviceTickets.your_input'), values: form.values }, { label: t('serviceTickets.latest_record'), values: createValues(today, comparison) }].map(({ label, values }) => <div key={label}>
-            <Text fw={600}>{label}</Text><Text size="sm">{t('serviceTickets.start_date')}：{values.startDate}</Text>
+            <Text fw={600}>{label}</Text><Text size="sm">{t('serviceTickets.start_time')}：{values.startDate}</Text>
             {values.faultHandling.problemLevel && <TicketLevel value={values.faultHandling.problemLevel} levels={levels} />}
             <Text size="sm" className={styles.wrap}>{[values.customerId, values.contactId, values.faultHandling.productLineId].filter(Boolean).join(' · ')}</Text>
           </div>)}

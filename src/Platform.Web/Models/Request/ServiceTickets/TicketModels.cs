@@ -45,13 +45,14 @@ public sealed record FaultHandlingInput([Required, StringLength(32)] string Prob
 }
 public sealed record CreateServiceTicketInput(Guid CustomerId, Guid? ContactId,
     [Required, StringLength(32)] string Type,
-    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling) : IValidatableObject
+    DateOnly StartDate, FaultHandlingInput? FaultHandling) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (CustomerId == Guid.Empty) yield return new("Select a customer.", [nameof(CustomerId)]);
         if (ContactId == Guid.Empty) yield return new("Select a valid contact or leave it empty.", [nameof(ContactId)]);
-        if (Type != "fault") yield return new("Select a supported ticket type.", [nameof(Type)]);
+        if (Type != "fault") yield return new("请选择支持的工单类型。", [nameof(Type)]);
+        else if (FaultHandling is null) yield return new("请填写故障处理的产品线和问题类型。", [nameof(FaultHandling)]);
         if (StartDate == default) yield return new("Select a start date.", [nameof(StartDate)]);
         else if (StartDate > BusinessDate.Today) yield return new("The start date must not be in the future.", [nameof(StartDate)]);
     }

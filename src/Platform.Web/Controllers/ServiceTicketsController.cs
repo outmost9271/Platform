@@ -145,7 +145,7 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
     {
         return Writes.Apply(id is null ? "ticket.create" : "ticket.update", id, null, input, true, async (existing, actor) =>
         {
-            var ticket = existing ?? new ServiceTicket { CreatedAt = actor.Now, ModifiedAt = actor.Now, CreatorId = actor.Id, CreatorName = actor.Name, FaultHandling = new() };
+            var ticket = existing ?? new ServiceTicket { Type = input.Type, CreatedAt = actor.Now, ModifiedAt = actor.Now, CreatorId = actor.Id, CreatorName = actor.Name, FaultHandling = new() };
             if (!await db.Customers.AnyAsync(c => c.Id == input.CustomerId, ct))
                 return new(ticket, Failure: Fail(400, "reference_invalid", "请选择有效的客户。", "customerId"));
             if (input.ContactId is { } contact && !await db.CustomerContacts.AnyAsync(c => c.Id == contact && c.CustomerId == input.CustomerId, ct))

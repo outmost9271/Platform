@@ -34,12 +34,13 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
         return (await response.Content.ReadJsonAsync<T>())!;
     }
-    private static async Task Code(HttpResponseMessage response, HttpStatusCode status, string code)
+    private static async Task<JsonElement> Code(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);
         var body = (await response.Content.ReadJsonAsync<JsonElement>());
         Assert.Equal(code, body.GetProperty("code").GetString());
         Assert.False(string.IsNullOrEmpty(body.GetProperty("requestId").GetString()));
+        return body;
     }
 
     private async Task<Fixture> Setup()
@@ -147,14 +148,20 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     {
         var f = await Setup(); using var client = f.Client;
         var input = Input(f);
-        var missingType = new { input.CustomerId, input.ContactId, input.StartDate, input.FaultHandling };
+        var missingType = new { input.CustomerId, input.ContactId, input.StartDate };
         using var invalid = await Write(client, HttpMethod.Post, Root, missingType);
-        await Code(invalid, HttpStatusCode.BadRequest, "validation_failed");
+        var typeErrors = (await Code(invalid, HttpStatusCode.BadRequest, "validation_failed")).GetProperty("fieldErrors");
+        Assert.True(typeErrors.TryGetProperty("type", out _));
+        Assert.False(typeErrors.TryGetProperty("faultHandling", out _));
+        using var missingDetails = await Write(client, HttpMethod.Post, Root, input with { FaultHandling = null });
+        var faultErrors = (await Code(missingDetails, HttpStatusCode.BadRequest, "validation_failed")).GetProperty("fieldErrors");
+        Assert.True(faultErrors.TryGetProperty("faultHandling", out _));
         using var created = await Write(client, HttpMethod.Post, Root, new { input.CustomerId, input.ContactId, input.StartDate, input.FaultHandling, input.Type });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var receipt = await Response<TicketOperationReceipt>(created);
         var detail = await Read<TicketDetailsModel>(client, Url(receipt.TicketId));
         Assert.Equal("fault", detail.Ticket.Type);
+        Assert.Equal((f.Product.Id, input.FaultHandling!.ProblemLevel), (detail.Ticket.FaultHandling.ProductLineId, detail.Ticket.FaultHandling.ProblemLevel));
         var ticket = (await Read<JsonElement>(client, Url(receipt.TicketId))).GetProperty("ticket");
         Assert.False(ticket.TryGetProperty("title", out _));
         Assert.False(ticket.TryGetProperty("description", out _));
