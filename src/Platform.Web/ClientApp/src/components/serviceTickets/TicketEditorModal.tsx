@@ -21,15 +21,12 @@ interface TicketFormValues {
   startDate: string | null
   faultHandling: { problemLevel: string | null; productLineId: string | null }
 }
-export function CreateTicketModal({
-  requestToken,
-  onClose,
-  onSaved,
-}: {
-  requestToken: string
-  onClose: () => void
-  onSaved: (ticket: Ticket) => void
-}) {
+type TicketEditorProps = { requestToken: string; onClose: () => void } & (
+  { ticket: Ticket; onSaved: () => void } | { ticket?: undefined; onSaved: (ticket: Ticket) => void }
+)
+
+export function TicketEditorModal(props: TicketEditorProps) {
+  const { requestToken, onClose, ticket } = props
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -41,11 +38,14 @@ export function CreateTicketModal({
   const required = t('serviceTickets.required')
   const form = useForm<TicketFormValues>({
     initialValues: {
-      customerId: null,
-      contactId: null,
-      type: '',
-      startDate: getTicketToday(),
-      faultHandling: { problemLevel: null, productLineId: null },
+      customerId: ticket?.customerId ?? null,
+      contactId: ticket?.contact?.id ?? null,
+      type: ticket?.type ?? '',
+      startDate: ticket?.startDate ?? getTicketToday(),
+      faultHandling: {
+        problemLevel: ticket?.faultHandling.problemLevel ?? null,
+        productLineId: ticket?.faultHandling.productLineId ?? null,
+      },
     },
     validate: {
       customerId: (value) => (value ? null : required),
@@ -63,8 +63,13 @@ export function CreateTicketModal({
     setSaving(true)
     setSaveError('')
     try {
-      const ticket = (await axios.post<Ticket>(ticketsUrl, values, moduleMutationOptions(requestToken))).data
-      onSaved(ticket)
+      if (props.ticket) {
+        await axios.put(`${ticketsUrl}/${props.ticket.id}`, values, moduleMutationOptions(requestToken))
+        props.onSaved()
+      } else {
+        const created = await axios.post<Ticket>(ticketsUrl, values, moduleMutationOptions(requestToken))
+        props.onSaved(created.data)
+      }
     } catch (error) {
       setSaveError(
         t(
@@ -79,7 +84,7 @@ export function CreateTicketModal({
   })
   return (
     <DraggableModal
-      title={t('serviceTickets.add')}
+      title={t(ticket ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')}
       opened
       onClose={() => {
         if (!saving) onClose()
@@ -149,7 +154,7 @@ export function CreateTicketModal({
           <FormActions
             onCancel={onClose}
             cancelLabel={t('common.modal.cancel')}
-            submitLabel={t('serviceTickets.save_start')}
+            submitLabel={t(ticket ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
             saving={saving}
             submitDisabled={!levels}
           />

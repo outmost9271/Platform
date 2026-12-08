@@ -20,6 +20,9 @@ public sealed class ServiceTicket
     [MaxLength(32)] public string Type { get; set; } = "fault";
     public DateOnly StartDate { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? WithdrawnAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    [MaxLength(4000)] public string? CompletionDetails { get; set; }
     public FaultHandlingTicket FaultHandling { get; set; } = null!;
 }
 
@@ -44,4 +47,5 @@ public sealed class ServiceTicketFollowUp
     [MaxLength(100)] public string AuthorName { get; set; } = string.Empty;
     public Guid? AuthorId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? WithdrawnAt { get; set; }
 }

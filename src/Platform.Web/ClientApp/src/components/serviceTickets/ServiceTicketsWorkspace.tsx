@@ -1,17 +1,17 @@
-import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Components/Empty'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import classes from '@Styles/RecordList.module.css'
-import { CreateTicketModal } from './CreateTicketModal'
 import { TicketDetails } from './TicketDetails'
+import { TicketEditorModal } from './TicketEditorModal'
 import { loadProblemLevels, loadTickets, ticketsUrl } from './serviceTicketsApi'
 
 export function ServiceTicketsWorkspace() {
@@ -31,7 +31,25 @@ export function ServiceTicketsWorkspace() {
       else next.delete('ticket')
       return next
     })
-  if (selectedId) return <TicketDetails key={selectedId} id={selectedId} onBack={() => select()} />
+  const { mutate: invalidate } = useSWRConfig()
+  if (selectedId) {
+    return (
+      <TicketDetails
+        key={selectedId}
+        id={selectedId}
+        onBack={() => select()}
+        onChanged={(removed) => {
+          void invalidate((key) => typeof key === 'string' && key.startsWith(`${ticketsUrl}?page=`), undefined, {
+            revalidate: false,
+          })
+          if (removed) {
+            setPage(1)
+            select()
+          }
+        }}
+      />
+    )
+  }
   const loginRequired = axios.isAxiosError(error) && error.response?.status === 401
   return (
     <Stack>
@@ -82,9 +100,21 @@ export function ServiceTicketsWorkspace() {
                     <Anchor component="button" ta="left" fw={600} c="inherit" onClick={() => select(ticket.id)}>
                       {ticket.customerName}
                     </Anchor>
-                    <Text size="sm">
-                      {t('serviceTickets.fault')} · {ticket.faultHandling.productLineName}
-                    </Text>
+                    <Group gap="xs">
+                      <Text size="sm">
+                        {t('serviceTickets.fault')} · {ticket.faultHandling.productLineName}
+                      </Text>
+                      {ticket.completedAt && (
+                        <Badge color="teal" variant="light">
+                          {t('serviceTickets.completed')}
+                        </Badge>
+                      )}
+                      {ticket.withdrawnAt && (
+                        <Badge color="gray" variant="light">
+                          {t('serviceTickets.withdrawn')}
+                        </Badge>
+                      )}
+                    </Group>
                     <Text size="sm" c="dimmed">
                       {levels?.find((level) => level.value === ticket.faultHandling.problemLevel)?.label ??
                         ticket.faultHandling.problemLevel}
@@ -108,7 +138,7 @@ export function ServiceTicketsWorkspace() {
         </>
       )}
       {opened && data && (
-        <CreateTicketModal
+        <TicketEditorModal
           requestToken={data.requestToken}
           onClose={() => setOpened(false)}
           onSaved={(ticket) => {

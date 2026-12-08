@@ -22,6 +22,13 @@ public static class ServiceTicketSchema
             "Type" varchar(32) NOT NULL,
             "StartDate" date NOT NULL,
             "CreatedAt" timestamp with time zone NOT NULL,
+            "WithdrawnAt" timestamp with time zone NULL,
+            "CompletedAt" timestamp with time zone NULL,
+            "CompletionDetails" varchar(4000) NULL,
+            CONSTRAINT "CK_ServiceTickets_Completion" CHECK (
+                ("CompletedAt" IS NULL AND "CompletionDetails" IS NULL)
+                OR ("CompletedAt" IS NOT NULL AND "WithdrawnAt" IS NULL AND "CompletionDetails" IS NOT NULL AND length(btrim("CompletionDetails")) > 0)
+            ),
             FOREIGN KEY ("ContactId", "CustomerId") REFERENCES "CustomerContacts" ("Id", "CustomerId") ON DELETE RESTRICT,
             CONSTRAINT "CK_ServiceTickets_Type" CHECK ("Type" = 'fault'),
             CONSTRAINT "CK_ServiceTickets_StartDate" CHECK ("StartDate" >= DATE '0001-01-02')
@@ -49,6 +56,7 @@ public static class ServiceTicketSchema
             "AuthorName" varchar(100) NOT NULL,
             "AuthorId" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
             "CreatedAt" timestamp with time zone NOT NULL,
+            "WithdrawnAt" timestamp with time zone NULL,
             CONSTRAINT "CK_ServiceTicketFollowUps_Content" CHECK (length(btrim("Content")) > 0),
             CONSTRAINT "CK_ServiceTicketFollowUps_Schedule" CHECK (
                 "FollowUpDate" >= DATE '0001-01-02'

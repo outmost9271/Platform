@@ -71,6 +71,7 @@ async function mockTickets(page: Page) {
         ...input,
         authorName: '测试员工',
         createdAt: Date.now(),
+        withdrawnAt: null,
       }
       followUps.push(item)
       return route.fulfill({ status: 201, json: item })
@@ -90,12 +91,36 @@ async function mockTickets(page: Page) {
         customerName: '客户乙',
         contact: null,
         createdAt: Date.now(),
+        withdrawnAt: null,
+        completedAt: null,
+        completionDetails: null,
         faultHandling: { ...input.faultHandling, productLineName: '安全产品线' },
       }
       tickets.push(ticket)
       return route.fulfill({ status: 201, json: ticket })
     }
-    return route.fulfill({ json: { ticket: tickets[0], requestToken: 'csrf' } })
+    const [, , , , segment, rowId] = url.pathname.split('/')
+    if (segment === 'follow-ups') {
+      const index = followUps.findIndex((item) => item.id === rowId)
+      if (request.method() === 'PUT') Object.assign(followUps[index], request.postDataJSON())
+      else if (request.method() === 'DELETE') followUps.splice(index, 1)
+      else followUps[index].withdrawnAt = url.pathname.endsWith('/withdraw') ? Date.now() : null
+      return route.fulfill({ status: 204 })
+    }
+    const ticket = tickets[0]
+    if (request.method() === 'PUT')
+      ticket.faultHandling.problemLevel = request.postDataJSON().faultHandling.problemLevel
+    else if (request.method() === 'DELETE') tickets.length = 0
+    else if (segment === 'complete') {
+      ticket.completedAt = Date.now()
+      ticket.completionDetails = request.postDataJSON().completionDetails
+    } else if (segment === 'reopen') {
+      ticket.completedAt = null
+      ticket.completionDetails = null
+    } else if (segment === 'withdraw' || segment === 'restore') {
+      ticket.withdrawnAt = segment === 'withdraw' ? Date.now() : null
+    } else return route.fulfill({ json: { ticket, requestToken: 'csrf' } })
+    return route.fulfill({ status: 204 })
   })
   return { followUpPosts: () => followUpPosts }
 }
@@ -210,5 +235,65 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(following.getByRole('listitem').filter({ hasText: '远程继续跟进' })).toContainText('下午 · 远程')
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+
+    const choose = async (menu: ReturnType<Page['getByRole']>, action: string) => {
+      await menu.click()
+      await page.getByRole('menuitem', { name: action, exact: true }).click()
+    }
+    const confirm = () => dialog.getByRole('button', { name: '确认', exact: true }).click()
+    const ticketMenu = page.getByRole('button', { name: '工单操作', exact: true })
+    await choose(ticketMenu, '编辑工单')
+    await expect(dialog.getByLabel('客户名称')).toHaveValue('客户乙')
+    await dialog.getByLabel('问题等级').click()
+    await page.getByRole('option', { name: levels[8].label }).click()
+    await dialog.getByRole('button', { name: '保存修改' }).click()
+    await expect(page.getByText(levels[8].label, { exact: true })).toBeVisible()
+
+    const first = following.getByRole('listitem').filter({ hasText: '已完成远程排查' })
+    await choose(first.getByRole('button', { name: '跟进操作' }), '编辑跟进')
+    await expect(dialog.getByLabel('跟进内容')).toHaveValue('已完成远程排查，持续跟进。')
+    await dialog.getByLabel('跟进内容').fill('现场跟进已补正')
+    await dialog.getByRole('button', { name: '保存修改' }).click()
+    const corrected = following.getByRole('listitem').filter({ hasText: '现场跟进已补正' })
+    const rowMenu = corrected.getByRole('button', { name: '跟进操作' })
+    await choose(rowMenu, '撤回跟进')
+    await confirm()
+    await expect(corrected.getByText('已撤回')).toBeVisible()
+    const add = following.getByRole('button', { name: '添加跟进', exact: true })
+    await expect(add).toBeDisabled()
+    await choose(rowMenu, '恢复跟进')
+    await confirm()
+    await expect(corrected.getByText('已撤回')).toHaveCount(0)
+    await choose(rowMenu, '删除跟进')
+    await confirm()
+    await expect(corrected).toHaveCount(0)
+    await expect(add).toBeEnabled()
+
+    await choose(ticketMenu, '撤回工单')
+    await confirm()
+    await expect(page.getByText('已撤回', { exact: true })).toBeVisible()
+    await expect(add).toHaveCount(0)
+    await choose(ticketMenu, '恢复工单')
+    await confirm()
+    await expect(add).toBeVisible()
+    await page.getByRole('button', { name: '完结工单', exact: true }).click()
+    await dialog.getByLabel('工单详情').fill('   ')
+    await dialog.getByRole('button', { name: '确认完结' }).click()
+    await expect(dialog.getByText('此项为必填项。')).toBeVisible()
+    await dialog.getByLabel('工单详情').fill('故障已排除，客户确认恢复。')
+    await dialog.getByRole('button', { name: '确认完结' }).click()
+    const completion = page.getByRole('region', { name: '工单详情' })
+    await expect(completion).toContainText('故障已排除，客户确认恢复。')
+    await expect(add).toHaveCount(0)
+    await page.getByRole('button', { name: '返回服务工单' }).click()
+    await expect(page.getByRole('listitem').getByText('已完结')).toBeVisible()
+    await page.getByRole('button', { name: '查看与跟进' }).click()
+    await choose(ticketMenu, '撤销完结')
+    await confirm()
+    await expect(completion).toHaveCount(0)
+    await expect(following.getByRole('listitem')).toHaveCount(1)
+    await choose(ticketMenu, '删除工单')
+    await confirm()
+    await expect(page.getByRole('button', { name: '查看与跟进' })).toHaveCount(0)
   })
 }
