@@ -158,6 +158,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
           </>
         )}
         <DraggableModal
+          appearance="form"
           opened={mode !== null}
           title={t(mode === 'base' ? 'customerModules.edit_base' : 'customerModules.edit_alias')}
           onClose={() => {

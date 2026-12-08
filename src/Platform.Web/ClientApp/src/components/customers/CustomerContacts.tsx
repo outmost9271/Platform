@@ -211,6 +211,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
         </>
       )}
       <DraggableModal
+        appearance="form"
         title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
         opened={opened}
         onClose={() => {

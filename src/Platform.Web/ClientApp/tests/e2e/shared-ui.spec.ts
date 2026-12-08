@@ -30,6 +30,8 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
     await expect(basic.locator('.mantine-Badge-root')).toHaveCSS('color', listColor)
     await basic.getByRole('button', { name: '编辑基础信息' }).click()
     const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
+    await expect(dialog.getByLabel('登记状态')).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
     await dialog.getByLabel('登记状态').click()
     const option = page.getByRole('option', { name: '正常', exact: true })
     const layout = await option.evaluate((node) => {

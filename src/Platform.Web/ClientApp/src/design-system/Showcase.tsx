@@ -327,7 +327,7 @@ function FormSample() {
           </Text>
         )}
       </form>
-      <DraggableModal title="示例表单弹窗" opened={opened} size="lg" busy={saving} onClose={() => setOpened(false)}>
+      <DraggableModal appearance="form" title="示例表单弹窗" opened={opened} size="lg" busy={saving} onClose={() => setOpened(false)}>
         <form
           onSubmit={(event) => {
             event.preventDefault()

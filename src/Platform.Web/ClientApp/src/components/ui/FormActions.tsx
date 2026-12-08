@@ -21,7 +21,7 @@ export function FormActions({
   submitColor?: string
 }) {
   return (
-    <Group justify="flex-end" {...groupProps}>
+    <Group justify="flex-end" {...groupProps} data-form-actions>
       <Button type="button" variant="default" onClick={onCancel} disabled={cancelDisabled}>
         {cancelLabel}
       </Button>

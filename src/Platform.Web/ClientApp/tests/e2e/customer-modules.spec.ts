@@ -132,3 +132,22 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 }
+
+test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 560 })
+  await mockModules(page)
+  await page.goto('/customers')
+  await page.getByRole('link', { name: '演示客户', exact: true }).click()
+  await page.getByRole('button', { name: '新增联系人' }).click()
+  const dialog = page.getByRole('dialog')
+  const addPhone = dialog.getByRole('button', { name: '添加电话', exact: true })
+  for (let i = 0; i < 7; i++) await addPhone.click()
+  const lastPhone = dialog.getByLabel('电话 8', { exact: true })
+  await lastPhone.fill('13900139000')
+  await expect(lastPhone).toHaveValue('13900139000')
+  expect(await dialog.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+  await expect(dialog.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})

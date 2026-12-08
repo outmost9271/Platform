@@ -230,6 +230,7 @@ function CustomerListPage() {
         )}
       </Stack>
       <DraggableModal
+        appearance="form"
         opened={opened}
         onClose={() => {
           if (!saving) setOpened(false)
@@ -268,7 +269,6 @@ function CustomerListPage() {
               cancelLabel={t('common.modal.cancel')}
               submitLabel={t('customers.save')}
               saving={saving}
-              mt="md"
             />
           </Stack>
         </form>

@@ -83,7 +83,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   }
   const levelOptions = levels ?? []
   return <>
-    <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketConfirmationOutline} opened onClose={close} size="xl" editorAppearance padding="lg" radius="lg"
+    <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketConfirmationOutline} opened onClose={close} size="xl" appearance="form"
       closeOnClickOutside={!locked} closeOnEscape={!locked} withCloseButton={!locked}>
       <Stack gap="sm">
         <MutationFeedback mutation={mutation}
@@ -132,7 +132,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
               {levelsError && <TicketLoadError retry={() => void reloadLevels().catch(() => {})} />}
               </section>}
             </Stack>
-            <FormActions className={styles.dialogFooter} onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t(detail ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
+            <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t(detail ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
               saving={mutation.busy} submitDisabled={locked || unavailable || (hasFaultHandling && !levels) || Boolean(detail && !dirty)} />
           </Stack>
         </form>

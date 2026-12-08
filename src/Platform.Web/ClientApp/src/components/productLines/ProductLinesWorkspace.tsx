@@ -156,6 +156,7 @@ export function ProductLinesWorkspace() {
         </>
       )}
       <DraggableModal
+        appearance="form"
         title={t(editing ? 'productLines.edit' : 'productLines.add')}
         opened={opened}
         onClose={() => {

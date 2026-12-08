@@ -234,6 +234,7 @@ function FormPreview() {
       {validated && <Text role="status">表单校验通过，未保存业务数据。</Text>}
       {!opened && fields}
       <DraggableModal
+        appearance="form"
         title={t('productLines.add')}
         opened={opened}
         onClose={() => { if (!saving) setOpened(false) }}

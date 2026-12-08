@@ -103,11 +103,21 @@ export const useModalDrag = (props?: ModalProps): Partial<ModalProps> => {
 
 interface DraggableModalProps extends ModalProps {
   busy?: boolean
+  appearance?: 'default' | 'form'
 }
 
-export const DraggableModal = ({ busy = false, ...props }: DraggableModalProps) => {
+export const DraggableModal = ({ busy = false, appearance = 'default', ...props }: DraggableModalProps) => {
+  const formAppearance = appearance === 'form'
   const dragProps = useModalDrag({
     ...props,
+    classNames: formAppearance ? (theme, modalProps, context) => {
+      const original = typeof props.classNames === 'function' ? props.classNames(theme, modalProps, context) : props.classNames
+      return {
+        ...original,
+        header: [original?.header, classes.formHeader].filter(Boolean).join(' '),
+        body: [original?.body, classes.formBody].filter(Boolean).join(' '),
+      }
+    } : props.classNames,
     attributes: {
       ...props.attributes,
       content: { ...props.attributes?.content, 'aria-busy': busy || undefined },
@@ -117,5 +127,5 @@ export const DraggableModal = ({ busy = false, ...props }: DraggableModalProps) 
       },
     },
   })
-  return <Modal {...props} {...dragProps} />
+  return <Modal {...(formAppearance ? { padding: 'lg', radius: 'lg' } : {})} {...props} {...dragProps} />
 }
