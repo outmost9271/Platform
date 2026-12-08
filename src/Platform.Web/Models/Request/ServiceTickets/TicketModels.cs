@@ -69,9 +69,9 @@ public sealed record TicketContactModel(Guid Id, string Name, string[] Phones, s
 public sealed record FaultHandlingModel(string ProblemLevel, Guid ProductLineId, string ProductLineName);
 public sealed record ServiceTicketModel(Guid Id, Guid CustomerId, string CustomerName, TicketContactModel? Contact,
     string Type, DateOnly StartDate, DateTimeOffset CreatedAt, FaultHandlingModel FaultHandling,
-    DateTimeOffset? WithdrawnAt, DateTimeOffset? CompletedAt, string? CompletionDetails);
+    DateTimeOffset? CompletedAt, string? CompletionDetails);
 public sealed record TicketListModel(ServiceTicketModel[] Items, int Total, int Page, string RequestToken);
 public sealed record TicketDetailsModel(ServiceTicketModel Ticket, string RequestToken);
 public sealed record FollowUpModel(Guid Id, string Content, string AuthorName, DateTimeOffset CreatedAt,
-    DateOnly FollowUpDate, string[] TimeSlots, string HandlingMethod, int? TravelHours, DateTimeOffset? WithdrawnAt);
+    DateOnly FollowUpDate, string[] TimeSlots, string HandlingMethod, int? TravelHours);
 public sealed record FollowUpListModel(FollowUpModel[] Items, int Total, int Page);

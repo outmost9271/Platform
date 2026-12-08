@@ -12,7 +12,6 @@ export interface Ticket {
   type: string
   startDate: string
   createdAt: number
-  withdrawnAt: number | null
   completedAt: number | null
   completionDetails: string | null
   faultHandling: { problemLevel: string; productLineId: string; productLineName: string }
@@ -32,7 +31,6 @@ export interface FollowUp {
   content: string
   authorName: string
   createdAt: number
-  withdrawnAt: number | null
   followUpDate: string
   timeSlots: string[]
   handlingMethod: 'remote' | 'on_site'

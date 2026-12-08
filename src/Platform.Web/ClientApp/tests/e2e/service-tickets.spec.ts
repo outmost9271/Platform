@@ -71,7 +71,6 @@ async function mockTickets(page: Page) {
         ...input,
         authorName: '测试员工',
         createdAt: Date.now(),
-        withdrawnAt: null,
       }
       followUps.push(item)
       return route.fulfill({ status: 201, json: item })
@@ -91,7 +90,6 @@ async function mockTickets(page: Page) {
         customerName: '客户乙',
         contact: null,
         createdAt: Date.now(),
-        withdrawnAt: null,
         completedAt: null,
         completionDetails: null,
         faultHandling: { ...input.faultHandling, productLineName: '安全产品线' },
@@ -102,9 +100,8 @@ async function mockTickets(page: Page) {
     const [, , , , segment, rowId] = url.pathname.split('/')
     if (segment === 'follow-ups') {
       const index = followUps.findIndex((item) => item.id === rowId)
-      if (request.method() === 'PUT') Object.assign(followUps[index], request.postDataJSON())
-      else if (request.method() === 'DELETE') followUps.splice(index, 1)
-      else followUps[index].withdrawnAt = url.pathname.endsWith('/withdraw') ? Date.now() : null
+      expect(request.method()).toBe('PUT')
+      Object.assign(followUps[index], request.postDataJSON())
       return route.fulfill({ status: 204 })
     }
     const ticket = tickets[0]
@@ -117,8 +114,6 @@ async function mockTickets(page: Page) {
     } else if (segment === 'reopen') {
       ticket.completedAt = null
       ticket.completionDetails = null
-    } else if (segment === 'withdraw' || segment === 'restore') {
-      ticket.withdrawnAt = segment === 'withdraw' ? Date.now() : null
     } else return route.fulfill({ json: { ticket, requestToken: 'csrf' } })
     return route.fulfill({ status: 204 })
   })
@@ -242,7 +237,9 @@ for (const scheme of ['light', 'dark'] as const) {
     }
     const confirm = () => dialog.getByRole('button', { name: '确认', exact: true }).click()
     const ticketMenu = page.getByRole('button', { name: '工单操作', exact: true })
-    await choose(ticketMenu, '编辑工单')
+    await ticketMenu.click()
+    await expect(page.getByRole('menuitem')).toHaveText(['编辑工单', '删除工单'])
+    await page.getByRole('menuitem', { name: '编辑工单', exact: true }).click()
     await expect(dialog.getByLabel('客户名称')).toHaveValue('客户乙')
     await dialog.getByLabel('问题等级').click()
     await page.getByRole('option', { name: levels[8].label }).click()
@@ -250,32 +247,15 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByText(levels[8].label, { exact: true })).toBeVisible()
 
     const first = following.getByRole('listitem').filter({ hasText: '已完成远程排查' })
-    await choose(first.getByRole('button', { name: '跟进操作' }), '编辑跟进')
+    await expect(first.getByRole('button')).toHaveText(['编辑跟进'])
+    await first.getByRole('button', { name: '编辑跟进', exact: true }).click()
     await expect(dialog.getByLabel('跟进内容')).toHaveValue('已完成远程排查，持续跟进。')
     await dialog.getByLabel('跟进内容').fill('现场跟进已补正')
     await dialog.getByRole('button', { name: '保存修改' }).click()
     const corrected = following.getByRole('listitem').filter({ hasText: '现场跟进已补正' })
-    const rowMenu = corrected.getByRole('button', { name: '跟进操作' })
-    await choose(rowMenu, '撤回跟进')
-    await confirm()
-    await expect(corrected.getByText('已撤回')).toBeVisible()
+    await expect(corrected).toBeVisible()
     const add = following.getByRole('button', { name: '添加跟进', exact: true })
     await expect(add).toBeDisabled()
-    await choose(rowMenu, '恢复跟进')
-    await confirm()
-    await expect(corrected.getByText('已撤回')).toHaveCount(0)
-    await choose(rowMenu, '删除跟进')
-    await confirm()
-    await expect(corrected).toHaveCount(0)
-    await expect(add).toBeEnabled()
-
-    await choose(ticketMenu, '撤回工单')
-    await confirm()
-    await expect(page.getByText('已撤回', { exact: true })).toBeVisible()
-    await expect(add).toHaveCount(0)
-    await choose(ticketMenu, '恢复工单')
-    await confirm()
-    await expect(add).toBeVisible()
     await page.getByRole('button', { name: '完结工单', exact: true }).click()
     await dialog.getByLabel('工单详情').fill('   ')
     await dialog.getByRole('button', { name: '确认完结' }).click()
@@ -291,7 +271,8 @@ for (const scheme of ['light', 'dark'] as const) {
     await choose(ticketMenu, '重新打开工单')
     await confirm()
     await expect(completion).toHaveCount(0)
-    await expect(following.getByRole('listitem')).toHaveCount(1)
+    await expect(following.getByRole('listitem')).toHaveCount(2)
+    await expect(corrected.getByRole('button', { name: '编辑跟进', exact: true })).toBeVisible()
     await choose(ticketMenu, '删除工单')
     await confirm()
     await expect(page.getByRole('button', { name: '查看与跟进' })).toHaveCount(0)

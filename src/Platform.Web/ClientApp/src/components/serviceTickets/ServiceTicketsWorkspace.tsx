@@ -109,11 +109,6 @@ export function ServiceTicketsWorkspace() {
                           {t('serviceTickets.completed')}
                         </Badge>
                       )}
-                      {ticket.withdrawnAt && (
-                        <Badge color="gray" variant="light">
-                          {t('serviceTickets.withdrawn')}
-                        </Badge>
-                      )}
                     </Group>
                     <Text size="sm" c="dimmed">
                       {levels?.find((level) => level.value === ticket.faultHandling.problemLevel)?.label ??

@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Group, Pagination, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR, { useSWRConfig } from 'swr'
+import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import classes from '@Styles/RecordList.module.css'
@@ -31,9 +31,8 @@ export function TicketDetails({
   const [savingFollowUp, setSavingFollowUp] = useState(false)
   const followUpUrl = `${url}/follow-ups`
   const followUps = useSWR(data ? `${followUpUrl}?page=${page}` : null, loadFollowUps, { keepPreviousData: false })
-  const { mutate: invalidate } = useSWRConfig()
   const ticket = data?.ticket
-  const active = Boolean(ticket && !ticket.withdrawnAt && !ticket.completedAt)
+  const active = Boolean(ticket && !ticket.completedAt)
   const refreshTicket = () => void mutate().catch(() => {})
   const refreshFollowUps = () => void followUps.mutate().catch(() => {})
   const refreshFirstPage = () => {
@@ -67,14 +66,8 @@ export function TicketDetails({
           <Group justify="space-between">
             <Group gap="xs">
               <Title order={2}>{ticket.customerName}</Title>
-              <Badge color={ticket.completedAt ? 'teal' : ticket.withdrawnAt ? 'gray' : 'blue'} variant="light">
-                {t(
-                  ticket.completedAt
-                    ? 'serviceTickets.completed'
-                    : ticket.withdrawnAt
-                      ? 'serviceTickets.withdrawn'
-                      : 'serviceTickets.active'
-                )}
+              <Badge color={active ? 'blue' : 'teal'} variant="light">
+                {t(active ? 'serviceTickets.active' : 'serviceTickets.completed')}
               </Badge>
             </Group>
             <Group gap="xs">
@@ -86,24 +79,9 @@ export function TicketDetails({
                 onChanged={ticketChanged}
                 onRefresh={refreshTicket}
                 actions={[
-                  ...(active
-                    ? [
-                        { label: 'serviceTickets.edit_ticket', open: () => setEditTicket(true) },
-                        {
-                          label: 'serviceTickets.withdraw_ticket',
-                          suffix: 'withdraw',
-                          message: 'serviceTickets.withdraw_ticket_note',
-                        },
-                      ]
-                    : ticket.withdrawnAt
-                      ? [
-                          {
-                            label: 'serviceTickets.restore_ticket',
-                            suffix: 'restore',
-                            message: 'serviceTickets.restore_ticket_note',
-                          },
-                        ]
-                      : [{ label: 'serviceTickets.reopen', suffix: 'reopen', message: 'serviceTickets.reopen_note' }]),
+                  active
+                    ? { label: 'serviceTickets.edit_ticket', open: () => setEditTicket(true) }
+                    : { label: 'serviceTickets.reopen', suffix: 'reopen', message: 'serviceTickets.reopen_note' },
                   {
                     label: 'serviceTickets.delete_ticket',
                     suffix: '',
@@ -200,55 +178,17 @@ export function TicketDetails({
                           <Text size="sm" c="dimmed">
                             {item.authorName} · {new Date(item.createdAt).toLocaleString()}
                           </Text>
-                          {item.withdrawnAt && (
-                            <Badge variant="light" color="gray">
-                              {t('serviceTickets.withdrawn')}
-                            </Badge>
-                          )}
                           <Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.content}</Text>
                         </Stack>
                         {active && (
-                          <Group className={classes.actions}>
-                            <TicketActionsMenu
-                              scope="serviceTickets.follow_up_actions"
-                              url={`${followUpUrl}/${item.id}`}
-                              requestToken={data.requestToken}
-                              onRefresh={() => {
-                                refreshTicket()
-                                refreshFollowUps()
-                              }}
-                              onChanged={(removed) => {
-                                if (removed) void invalidate(`${followUpUrl}/dates`).catch(() => {})
-                                if (removed && page > 1 && followUps.data?.items.length === 1) setPage(page - 1)
-                                else refreshFollowUps()
-                              }}
-                              actions={[
-                                ...(item.withdrawnAt
-                                  ? [
-                                      {
-                                        label: 'serviceTickets.restore_follow_up',
-                                        suffix: 'restore',
-                                        message: 'serviceTickets.restore_follow_up_note',
-                                      },
-                                    ]
-                                  : [
-                                      { label: 'serviceTickets.edit_follow_up', open: () => setEditFollowUp(item) },
-                                      {
-                                        label: 'serviceTickets.withdraw_follow_up',
-                                        suffix: 'withdraw',
-                                        message: 'serviceTickets.withdraw_follow_up_note',
-                                      },
-                                    ]),
-                                {
-                                  label: 'serviceTickets.delete_follow_up',
-                                  suffix: '',
-                                  remove: true,
-                                  danger: true,
-                                  message: 'serviceTickets.delete_follow_up_note',
-                                },
-                              ]}
-                            />
-                          </Group>
+                          <Button
+                            variant="subtle"
+                            size="compact-sm"
+                            className={classes.actions}
+                            onClick={() => setEditFollowUp(item)}
+                          >
+                            {t('serviceTickets.edit_follow_up')}
+                          </Button>
                         )}
                       </RecordListItem>
                     ))}

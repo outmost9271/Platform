@@ -192,7 +192,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(ticket => new { ticket.CreatedAt, ticket.Id });
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("CK_ServiceTickets_Completion", "(\"CompletedAt\" IS NULL AND \"CompletionDetails\" IS NULL) OR (\"CompletedAt\" IS NOT NULL AND \"WithdrawnAt\" IS NULL AND \"CompletionDetails\" IS NOT NULL AND length(btrim(\"CompletionDetails\")) > 0)");
+                table.HasCheckConstraint("CK_ServiceTickets_Completion", "(\"CompletedAt\" IS NULL AND \"CompletionDetails\" IS NULL) OR (\"CompletedAt\" IS NOT NULL AND \"CompletionDetails\" IS NOT NULL AND length(btrim(\"CompletionDetails\")) > 0)");
                 table.HasCheckConstraint("CK_ServiceTickets_Type", "\"Type\" = 'fault'");
                 table.HasCheckConstraint("CK_ServiceTickets_StartDate", "\"StartDate\" >= DATE '0001-01-02'");
             });

@@ -20,7 +20,7 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
         ticket.Contact is null ? null : new(ticket.Contact.Id, ticket.Contact.Name, ticket.Contact.Phones, ticket.Contact.Salutation),
         ticket.Type, ticket.StartDate, ticket.CreatedAt,
         new(ticket.FaultHandling.ProblemLevel, ticket.FaultHandling.ProductLineId, ticket.FaultHandling.ProductLine.Name),
-        ticket.WithdrawnAt, ticket.CompletedAt, ticket.CompletionDetails);
+        ticket.CompletedAt, ticket.CompletionDetails);
 
     [HttpGet]
     public async Task<TicketListModel> List(CancellationToken token, [FromQuery, Range(1, 1000000)] int page = 1)
@@ -95,7 +95,7 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
 
     private BadRequestObjectResult InvalidReferences() => BadRequest(new RequestResponse("Select an existing customer, its contact and a product line."));
     private ConflictObjectResult InvalidState() => Conflict(new RequestResponse("The ticket or follow-up state no longer allows this action.", 409));
-    private static bool IsActive(ServiceTicket ticket) => ticket.CompletedAt is null && ticket.WithdrawnAt is null;
+    private static bool IsActive(ServiceTicket ticket) => ticket.CompletedAt is null;
 
     // Serialize lifecycle and follow-up changes on the same ticket before checking its current state.
     private async Task<IActionResult> WithLockedTicket(Guid id, CancellationToken token, Func<ServiceTicket, Task<IActionResult>> change)
@@ -135,22 +135,6 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
         return Task.FromResult<IActionResult>(NoContent());
     });
 
-    [HttpPost("{id:guid}/withdraw")]
-    public Task<IActionResult> Withdraw(Guid id, CancellationToken token) => WithLockedTicket(id, token, ticket =>
-    {
-        if (!IsActive(ticket)) return Task.FromResult<IActionResult>(InvalidState());
-        ticket.WithdrawnAt = DateTimeOffset.UtcNow;
-        return Task.FromResult<IActionResult>(NoContent());
-    });
-
-    [HttpPost("{id:guid}/restore")]
-    public Task<IActionResult> Restore(Guid id, CancellationToken token) => WithLockedTicket(id, token, ticket =>
-    {
-        if (ticket.WithdrawnAt is null) return Task.FromResult<IActionResult>(InvalidState());
-        ticket.WithdrawnAt = null;
-        return Task.FromResult<IActionResult>(NoContent());
-    });
-
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, CompleteTicketInput input, CancellationToken token) => WithLockedTicket(id, token, ticket =>
     {
@@ -178,7 +162,7 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
         var items = await query.OrderByDescending(f => f.FollowUpDate)
             .ThenByDescending(f => f.CreatedAt).ThenBy(f => f.Id).Skip((page - 1) * 30).Take(30)
             .Select(f => new FollowUpModel(f.Id, f.Content, f.AuthorName, f.CreatedAt,
-                f.FollowUpDate, f.TimeSlots, f.HandlingMethod, f.TravelHours, f.WithdrawnAt)).ToArrayAsync(token);
+                f.FollowUpDate, f.TimeSlots, f.HandlingMethod, f.TravelHours)).ToArrayAsync(token);
         return Ok(new FollowUpListModel(items, total, page));
     }
 
@@ -201,7 +185,7 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
         ApplyFollowUp(followUp, input);
         context.ServiceTicketFollowUps.Add(followUp);
         return StatusCode(201, new FollowUpModel(followUp.Id, followUp.Content, followUp.AuthorName, followUp.CreatedAt,
-            followUp.FollowUpDate, followUp.TimeSlots, followUp.HandlingMethod, followUp.TravelHours, followUp.WithdrawnAt));
+            followUp.FollowUpDate, followUp.TimeSlots, followUp.HandlingMethod, followUp.TravelHours));
     });
 
     private static void ApplyFollowUp(ServiceTicketFollowUp followUp, CreateFollowUpInput input)
@@ -213,46 +197,14 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
         followUp.TravelHours = input.TravelHours;
     }
 
-    private Task<IActionResult> ChangeFollowUp(Guid id, Guid followUpId, CancellationToken token, Func<ServiceTicketFollowUp, IActionResult> change) =>
+    [HttpPut("{id:guid}/follow-ups/{followUpId:guid}")]
+    public Task<IActionResult> EditFollowUp(Guid id, Guid followUpId, CreateFollowUpInput input, CancellationToken token) =>
         WithLockedTicket(id, token, async ticket =>
         {
             if (!IsActive(ticket)) return InvalidState();
             var item = await context.ServiceTicketFollowUps.SingleOrDefaultAsync(f => f.TicketId == id && f.Id == followUpId, token);
-            return item is null ? NotFound() : change(item);
-        });
-
-    [HttpPut("{id:guid}/follow-ups/{followUpId:guid}")]
-    public Task<IActionResult> EditFollowUp(Guid id, Guid followUpId, CreateFollowUpInput input, CancellationToken token) =>
-        ChangeFollowUp(id, followUpId, token, item =>
-        {
-            if (item.WithdrawnAt is not null) return InvalidState();
+            if (item is null) return NotFound();
             ApplyFollowUp(item, input);
-            return NoContent();
-        });
-
-    [HttpPost("{id:guid}/follow-ups/{followUpId:guid}/withdraw")]
-    public Task<IActionResult> WithdrawFollowUp(Guid id, Guid followUpId, CancellationToken token) =>
-        ChangeFollowUp(id, followUpId, token, item =>
-        {
-            if (item.WithdrawnAt is not null) return InvalidState();
-            item.WithdrawnAt = DateTimeOffset.UtcNow;
-            return NoContent();
-        });
-
-    [HttpPost("{id:guid}/follow-ups/{followUpId:guid}/restore")]
-    public Task<IActionResult> RestoreFollowUp(Guid id, Guid followUpId, CancellationToken token) =>
-        ChangeFollowUp(id, followUpId, token, item =>
-        {
-            if (item.WithdrawnAt is null) return InvalidState();
-            item.WithdrawnAt = null;
-            return NoContent();
-        });
-
-    [HttpDelete("{id:guid}/follow-ups/{followUpId:guid}")]
-    public Task<IActionResult> DeleteFollowUp(Guid id, Guid followUpId, CancellationToken token) =>
-        ChangeFollowUp(id, followUpId, token, item =>
-        {
-            context.ServiceTicketFollowUps.Remove(item);
             return NoContent();
         });
 }
