@@ -29,7 +29,7 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
         t.Contact is null ? null : new(t.Contact.Id, t.Contact.Name, t.Contact.Phones, t.Contact.Salutation),
         t.Type, t.StartDate, t.CreatedAt.ToString("O"),
         new(t.FaultHandling.ProblemLevel, t.FaultHandling.ProductLineId, t.FaultHandling.ProductLine.Name),
-        t.CompletedAt?.ToString("O"), t.CompletionDetails, Number(t.Number), DisplayNumber(t.Number), t.Title, t.Description,
+        t.CompletedAt?.ToString("O"), t.CompletionDetails, Number(t.Number), DisplayNumber(t.Number),
         t.Customer.FullName, Number(t.Version), t.CreatorName, t.ModifiedByName, t.ModifiedAt.ToString("O"));
     private static FollowUpModel Model(ServiceTicketFollowUp f) => new(f.Id, f.Content, f.AuthorName, f.CreatedAt.ToString("O"),
         f.FollowUpDate, f.TimeSlots, f.HandlingMethod, f.TravelHours, f.ModifiedByName, f.ModifiedAt?.ToString("O"));
@@ -73,8 +73,7 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
             var digits = prefixed ? term[3..] : term;
             var number = long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var candidate) && candidate > 0 &&
                 (!prefixed || string.Equals(term, DisplayNumber(candidate), StringComparison.OrdinalIgnoreCase)) ? candidate : 0;
-            query = number > 0 ? query.Where(t => t.Number == number) : query.Where(t => EF.Functions.ILike(t.Title, pattern, "\\") ||
-                EF.Functions.ILike(t.Customer.FullName, pattern, "\\") || t.Customer.Alias != null && EF.Functions.ILike(t.Customer.Alias.Name, pattern, "\\"));
+            query = number > 0 ? query.Where(t => t.Number == number) : query.Where(t => EF.Functions.ILike(t.Customer.FullName, pattern, "\\") || t.Customer.Alias != null && EF.Functions.ILike(t.Customer.Alias.Name, pattern, "\\"));
         }
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var total = await query.CountAsync(ct);
@@ -142,9 +141,8 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
     [HttpPut("{id:guid}")]
     public Task<IActionResult> Edit(Guid id, CreateServiceTicketInput input, CancellationToken ct) => SaveTicket(id, input, ct);
 
-    private Task<IActionResult> SaveTicket(Guid? id, CreateServiceTicketInput raw, CancellationToken ct)
+    private Task<IActionResult> SaveTicket(Guid? id, CreateServiceTicketInput input, CancellationToken ct)
     {
-        var input = raw with { Title = TicketText.Title(raw.Title ?? ""), Description = TicketText.Normalize(raw.Description ?? "") };
         return Writes.Apply(id is null ? "ticket.create" : "ticket.update", id, null, input, true, async (existing, actor) =>
         {
             var ticket = existing ?? new ServiceTicket { CreatedAt = actor.Now, ModifiedAt = actor.Now, CreatorId = actor.Id, CreatorName = actor.Name, FaultHandling = new() };
@@ -161,8 +159,6 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
                     return new(ticket, Failure: Invalid("startDate", "开始日期不得晚于最早跟进日期。"));
                 await db.Entry(ticket).Reference(t => t.FaultHandling).LoadAsync(ct);
             }
-            ticket.Title = input.Title!;
-            ticket.Description = input.Description!;
             ticket.CustomerId = input.CustomerId;
             ticket.ContactId = input.ContactId;
             ticket.StartDate = input.StartDate;

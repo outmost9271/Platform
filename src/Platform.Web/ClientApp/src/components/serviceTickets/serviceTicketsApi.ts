@@ -11,8 +11,6 @@ export interface Ticket {
   id: string
   number: string
   displayNumber: string
-  title: string
-  description: string
   version: string
   customerId: string
   customerName: string

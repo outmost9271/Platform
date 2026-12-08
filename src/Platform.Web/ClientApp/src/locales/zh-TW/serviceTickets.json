@@ -7,6 +7,7 @@
   "filtered_empty_hint": "可清除篩選，或改用其他關鍵字。",
   "empty_hint": "建立工單後，即可在同一頁面記錄後續處理過程。",
   "issue_fields": "問題與處理",
+  "search": "搜尋編號或客戶",
   "reference_fields": "關聯資料",
   "edit_existing_note": "修改基本資料不會變更既有跟進紀錄。",
   "save_follow_up": "儲存跟進",

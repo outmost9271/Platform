@@ -2,11 +2,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Utils;
 
-// Initializes ticket tables and applies the compatible optional-title constraint change.
+// Fresh-schema initialization only. Rebuild ticket tables explicitly when their structure changes.
 public static class ServiceTicketSchema
 {
     internal const string IdentityCheck = """
-        "Number" > 0 AND "Version" > 0 AND "Title" !~ '[\r\n]'
+        "Number" > 0 AND "Version" > 0
         """;
     internal const string EventCheck = """
         "TicketVersion" > 1 AND length(btrim("Details")) > 0 AND ("Type" = 'completed' OR ("Type" = 'reopened' AND length("Details") <= 1000))
@@ -34,15 +34,13 @@ public static class ServiceTicketSchema
         CREATE TABLE IF NOT EXISTS "ServiceTickets" (
             "Id" uuid NOT NULL PRIMARY KEY,
             "Number" bigint NOT NULL DEFAULT nextval('"ServiceTicketNumbers"'),
-            "Title" varchar(120) NOT NULL,
-            "Description" varchar(4000) NOT NULL,
             "Version" bigint NOT NULL,
             "CreatorId" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
             "CreatorName" varchar(100) NOT NULL,
             "ModifiedById" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
             "ModifiedByName" varchar(100) NULL,
             "ModifiedAt" timestamp with time zone NOT NULL,
-            CONSTRAINT "CK_ServiceTickets_IdentityWithOptionalTitle" CHECK ({IdentityCheck}),
+            CONSTRAINT "CK_ServiceTickets_Identity" CHECK ({IdentityCheck}),
             "CustomerId" uuid NOT NULL REFERENCES "Customers" ("Id") ON DELETE RESTRICT,
             "ContactId" uuid NULL,
             "Type" varchar(32) NOT NULL,
@@ -59,9 +57,9 @@ public static class ServiceTicketSchema
             CONSTRAINT "CK_ServiceTickets_StartDate" CHECK ("StartDate" >= DATE '0001-01-02')
         );
         DO $$ BEGIN
-            IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"ServiceTickets"'::regclass AND conname = 'CK_ServiceTickets_Identity') THEN
-                ALTER TABLE "ServiceTickets" DROP CONSTRAINT "CK_ServiceTickets_Identity",
-                    ADD CONSTRAINT "CK_ServiceTickets_IdentityWithOptionalTitle" CHECK ({IdentityCheck});
+            IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = '"ServiceTickets"'::regclass
+                AND NOT attisdropped AND attname IN ('Title', 'Description')) THEN
+                RAISE EXCEPTION '旧工单表结构仍存在，请备份后执行工单专项重建。';
             END IF;
         END $$;
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_ServiceTickets_Number" ON "ServiceTickets" ("Number");

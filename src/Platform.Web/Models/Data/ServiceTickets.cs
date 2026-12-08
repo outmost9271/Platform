@@ -14,8 +14,6 @@ public sealed class ServiceTicket
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public long Number { get; set; }
-    [MaxLength(120)] public string Title { get; set; } = string.Empty;
-    [MaxLength(4000)] public string Description { get; set; } = string.Empty;
     public long Version { get; set; } = 1;
     public Guid? CreatorId { get; set; }
     [MaxLength(100)] public string CreatorName { get; set; } = string.Empty;

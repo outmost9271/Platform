@@ -7,7 +7,6 @@ internal static class TicketText
     // Same trimming rules as JavaScript String.trim; textarea line endings are stored as LF.
     private static readonly char[] TrimCharacters = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff".ToCharArray();
     public static string Normalize(string input) => input.Replace("\r\n", "\n").Replace('\r', '\n').Trim(TrimCharacters);
-    public static string Title(string input) => input.Trim(TrimCharacters);
 }
 
 public sealed record ProblemLevelOption(string Value, string Label)
@@ -46,14 +45,10 @@ public sealed record FaultHandlingInput([Required, StringLength(32)] string Prob
 }
 public sealed record CreateServiceTicketInput(Guid CustomerId, Guid? ContactId,
     [Required, StringLength(32)] string Type,
-    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling, string? Title = null, string? Description = null) : IValidatableObject
+    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Title is not null && (TicketText.Title(Title).Length > 120 || Title.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029', '\0']) >= 0))
-            yield return new("问题标题可留空，填写时须为一行且不超过 120。", [nameof(Title)]);
-        if (Description is not null && (TicketText.Normalize(Description).Length > 4000 || Description.Contains('\0')))
-            yield return new("问题描述无效或超过 4000。", [nameof(Description)]);
         if (CustomerId == Guid.Empty) yield return new("Select a customer.", [nameof(CustomerId)]);
         if (ContactId == Guid.Empty) yield return new("Select a valid contact or leave it empty.", [nameof(ContactId)]);
         if (Type != "fault") yield return new("Select a supported ticket type.", [nameof(Type)]);
@@ -89,8 +84,7 @@ public sealed record TicketContactModel(Guid Id, string Name, string[] Phones, s
 public sealed record FaultHandlingModel(string ProblemLevel, Guid ProductLineId, string ProductLineName);
 public sealed record ServiceTicketModel(Guid Id, Guid CustomerId, string CustomerName, TicketContactModel? Contact,
     string Type, DateOnly StartDate, string CreatedAt, FaultHandlingModel FaultHandling,
-    string? CompletedAt, string? CompletionDetails, string Number, string DisplayNumber, string Title,
-    string Description, string CustomerFullName, string Version, string CreatorName, string? ModifiedByName, string ModifiedAt);
+    string? CompletedAt, string? CompletionDetails, string Number, string DisplayNumber, string CustomerFullName, string Version, string CreatorName, string? ModifiedByName, string ModifiedAt);
 public sealed record TicketListModel(ServiceTicketModel[] Items, int Total, int Page, string RequestToken, DateOnly BusinessToday, int PageSize = 30);
 public sealed record TicketDetailsModel(ServiceTicketModel Ticket, string RequestToken, string Etag, DateOnly BusinessToday,
     int FollowUpCount, DateOnly? EarliestFollowUpDate, Guid? TodayFollowUpId, string? CompletedByName);

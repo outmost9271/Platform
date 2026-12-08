@@ -101,8 +101,6 @@
 .summary > div:nth-child(4n) { border-inline-end: 0; }
 .summary dt { margin-block-end: 3px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 .summary dd { margin: 0; font-size: var(--mantine-font-size-sm); }
-.summaryDescription { padding: var(--mantine-spacing-sm) var(--ticket-pad); }
-.summaryDescription:empty { display: none; }
 .completionNote { border-inline-start: 3px solid var(--mantine-color-green-filled); }
 .todayRow { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--ticket-subtle); border: 1px solid var(--ticket-rule); border-radius: var(--mantine-radius-default); }
 
@@ -122,7 +120,6 @@
 .formSectionTitle { display: block; margin-block-end: var(--mantine-spacing-xs); color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); font-weight: 650; }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg); }
 .formGrid > * { min-inline-size: 0; }
-.span { grid-column: 1 / -1; }
 .composerGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg); }
 .composerGrid > * { min-inline-size: 0; }
 .editorComposer { grid-template-columns: minmax(0, 1fr); }

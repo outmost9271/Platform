@@ -29,12 +29,9 @@ export function TicketLevelLabel({ option, singleLine, compact }: { option: Prob
     <Text size={compact ? 'xs' : 'sm'} className={singleLine ? styles.levelText : styles.wrap} lh={1.45}>{option.label.replace(/^[^-]+-/, '')}</Text></div>
 }
 
-export const ticketHeading = (ticket: Ticket) => ticket.title || ticket.customerName
-
 export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: ProblemLevel[] }) {
   const { t } = useTranslation()
-  return <>
-    <dl className={styles.summary}>
+  return <dl className={styles.summary}>
       <Box><dt>{t('serviceTickets.customer')}</dt><dd><Link className={`${styles.link} ${styles.customerLink}`} to={customerPath(ticket.customerId)}>{ticket.customerName}</Link>
         {ticket.customerName !== ticket.customerFullName && <Text size="sm" c="dimmed">{ticket.customerFullName}</Text>}</dd></Box>
       <Box><dt>{t('serviceTickets.contact')}</dt><dd>{ticket.contact ? <>
@@ -47,9 +44,7 @@ export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: Pro
       <Box><dt>{t('serviceTickets.type')}</dt><dd>{t('serviceTickets.fault')}</dd></Box>
       <Box><dt>{t('serviceTickets.created')}</dt><dd>{ticket.creatorName} · {ticketTime(ticket.createdAt)} {t('serviceTickets.beijing')}</dd></Box>
       <Box><dt>{t('serviceTickets.modified')}</dt><dd>{ticket.modifiedByName ? `${ticket.modifiedByName} · ${ticketTime(ticket.modifiedAt)} ${t('serviceTickets.beijing')}` : '—'}</dd></Box>
-    </dl>
-    {ticket.description && <div className={styles.summaryDescription}><Text size="xs" c="dimmed" mb={3}>{t('serviceTickets.description')}</Text><Text className={styles.prose} size="sm">{ticket.description}</Text></div>}
-  </>
+  </dl>
 }
 
 async function copyNumber(value: string) {

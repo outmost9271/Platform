@@ -22,7 +22,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
     private sealed record Fixture(HttpClient Client, CustomerModel Customer, CustomerModel Other, CustomerContactModel Contact, ProductLineModel Product);
     private static CreateServiceTicketInput Input(Fixture f) => new(f.Customer.Id, f.Contact.Id, "fault", Today.AddDays(-45),
-        new("p1_data_loss", f.Product.Id), "  测试问题  ", " 排查背景\n续行 ");
+        new("p1_data_loss", f.Product.Id));
     private static CreateFollowUpInput Follow(DateOnly day) => new("  排查记录  ", day, ["evening", "morning", "morning"], "remote");
     private static string Url(Guid? id) => $"{Root}/{id}";
     private static string Operations(Guid id) => $"{Root}/operations/{id}";
@@ -101,12 +101,11 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task NormalizationValidationAndLiteralCombinedFilters()
+    public async Task ValidationAndLiteralCombinedCustomerFilters()
     {
         var f = await Setup(); using var client = f.Client;
         var input = Input(f);
-        var invalid = new[] { input with { Title = "标题\n" }, input with { Title = string.Concat(Enumerable.Repeat("😀", 61)) },
-            input with { Description = new string('字', 4001) }, input with { Type = "other" }, input with { StartDate = default },
+        var invalid = new[] { input with { Type = "other" }, input with { StartDate = default },
             input with { StartDate = Today.AddDays(1) }, input with { FaultHandling = null }, input with { FaultHandling = new("other", f.Product.Id) } };
         foreach (var value in invalid)
         {
@@ -119,19 +118,21 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
             await Code(response, HttpStatusCode.BadRequest, "reference_invalid");
         }
         var nonce = Guid.NewGuid().ToString("N")[..12];
-        var ticket = await Create(f, input with { Title = $"  ALPHA%_{nonce}  " });
-        await Create(f, input with { Title = $"ALPHAxx{nonce}", ContactId = null });
-        Assert.Equal($"ALPHA%_{nonce}", ticket.Ticket.Title);
-        Assert.Equal("排查背景\n续行", ticket.Ticket.Description);
+        using var matching = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"客户{nonce}", $"ALPHA%_{nonce}"), Ct);
+        using var decoy = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"ALPHAxx{nonce}", null), Ct);
+        var customer = await Response<CustomerModel>(matching);
+        var ticket = await Create(f, input with { CustomerId = customer.Id, ContactId = null });
+        await Create(f, input with { CustomerId = (await Response<CustomerModel>(decoy)).Id, ContactId = null });
         Assert.Equal("1", ticket.Ticket.Version);
-        Assert.Equal(f.Customer.FullName, ticket.Ticket.CustomerFullName);
+        Assert.Equal(customer.FullName, ticket.Ticket.CustomerFullName);
         Assert.NotEmpty(ticket.Ticket.CreatorName);
         var result = await Read<TicketListModel>(client, $"{Root}?q={Uri.EscapeDataString($"alpha%_{nonce}")}&status=active&priority=P1&productLineId={f.Product.Id}&startFrom={input.StartDate:yyyy-MM-dd}&startTo={input.StartDate:yyyy-MM-dd}&page=42");
         Assert.Equal(1, result.Page);
         Assert.Equal(ticket.Ticket.Id, Assert.Single(result.Items).Id);
         foreach (var identifier in new[] { ticket.Ticket.Number, ticket.Ticket.DisplayNumber.ToLowerInvariant() })
             Assert.Equal(ticket.Ticket.Id, Assert.Single((await Read<TicketListModel>(client, $"{Root}?q={identifier}")).Items).Id);
-        result = await Read<TicketListModel>(client, $"{Root}?q={f.Customer.ShortName}&priority=P4&page=23");
+        Assert.Equal(ticket.Ticket.Id, Assert.Single((await Read<TicketListModel>(client, $"{Root}?q={Uri.EscapeDataString(customer.FullName)}")).Items).Id);
+        result = await Read<TicketListModel>(client, $"{Root}?q={Uri.EscapeDataString(customer.FullName)}&priority=P4&page=23");
         Assert.Empty(result.Items);
         Assert.Equal(1, result.Page);
         foreach (var query in new[] { "page=0", "page=1.2", "status=unknown", "priority=unknown", "startFrom=2026-12-11&startTo=2026-12-10", "productLineId=bad" })
@@ -142,7 +143,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task CreationAcceptsMissingTitleAndDescriptionButRequiresExplicitType()
+    public async Task TicketContractOmitsRemovedFieldsAndRequiresExplicitType()
     {
         var f = await Setup(); using var client = f.Client;
         var input = Input(f);
@@ -152,11 +153,12 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         using var created = await Write(client, HttpMethod.Post, Root, new { input.CustomerId, input.ContactId, input.StartDate, input.FaultHandling, input.Type });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var receipt = await Response<TicketOperationReceipt>(created);
-        var ticket = await Read<TicketDetailsModel>(client, Url(receipt.TicketId));
-        Assert.Equal("", ticket.Ticket.Title);
-        Assert.Equal("", ticket.Ticket.Description);
-        Assert.Equal("fault", ticket.Ticket.Type);
-        using var edited = await Write(client, HttpMethod.Put, Url(receipt.TicketId), input with { Title = "  ", Description = null }, ticket.Etag);
+        var detail = await Read<TicketDetailsModel>(client, Url(receipt.TicketId));
+        Assert.Equal("fault", detail.Ticket.Type);
+        var ticket = (await Read<JsonElement>(client, Url(receipt.TicketId))).GetProperty("ticket");
+        Assert.False(ticket.TryGetProperty("title", out _));
+        Assert.False(ticket.TryGetProperty("description", out _));
+        using var edited = await Write(client, HttpMethod.Put, Url(receipt.TicketId), input with { ContactId = null }, detail.Etag);
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
     }
 
@@ -349,7 +351,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         var receipt = receipts[0];
         Assert.All(receipts, r => Assert.Equal(receipt.TicketId, r.TicketId));
         foreach (var response in simultaneous) response.Dispose();
-        using var different = await Write(client, HttpMethod.Post, Root, input with { Title = "不同请求" }, operation: operation);
+        using var different = await Write(client, HttpMethod.Post, Root, input with { StartDate = input.StartDate.AddDays(-1) }, operation: operation);
         await Code(different, HttpStatusCode.Conflict, "operation_key_reused");
         var (other, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
         using (other)
@@ -361,7 +363,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
         using var deleteAgain = await Write(client, HttpMethod.Delete, Url(receipt.TicketId), etag: ticket.Etag, operation: deleteOperation, confirmation: ticket.Ticket.DisplayNumber);
         Assert.True((await Response<TicketOperationReceipt>(deleteAgain)).Replayed);
-        using var replay = await Write(client, HttpMethod.Post, Root, input with { Title = input.Title!.Trim() }, operation: operation);
+        using var replay = await Write(client, HttpMethod.Post, Root, input, operation: operation);
         Assert.True((await Response<TicketOperationReceipt>(replay)).Replayed);
         Assert.Equal(receipt.TicketId, (await Read<TicketOperationReceipt>(client, Operations(operation))).TicketId);
         using var stillGone = await client.GetAsync(Url(receipt.TicketId), Ct);
@@ -457,7 +459,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
             INSERT INTO "ServiceTicketOperations" ("ActorId", "OperationId", "Outcome", "RecordedAt")
                 VALUES ({actorId}, {operationId}, 'not_applied', now());
             """, Ct);
-        var ticket = new ServiceTicket { CustomerId = customerId, Title = "重建前", CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
+        var ticket = new ServiceTicket { CustomerId = customerId, CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
             FaultHandling = new() { ProductLineId = productId, ProblemLevel = "p4_consultation" } };
         db.ServiceTickets.Add(ticket);
         await db.SaveChangesAsync(Ct);
@@ -474,7 +476,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Empty(await db.ServiceTickets.ToListAsync(Ct));
         Assert.True(await db.ProductLines.AnyAsync(p => p.Id == productId, Ct));
         Assert.True(await db.ServiceTicketOperations.AnyAsync(o => o.OperationId == operationId, Ct));
-        var after = new ServiceTicket { CustomerId = customerId, Title = "重建后", CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
+        var after = new ServiceTicket { CustomerId = customerId, CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
             FaultHandling = new() { ProductLineId = productId, ProblemLevel = "p4_consultation" } };
         db.ServiceTickets.Add(after);
         await db.SaveChangesAsync(Ct);

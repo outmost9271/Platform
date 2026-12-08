@@ -28,7 +28,7 @@ async function fixture(page: Page) {
   const contact = await post<{ id: string }>(`/api/customers/${customer.id}/contacts`, { name: '甲联系人', salutation: '黎工', phones: ['13800138000', '13800138001'] })
   const product = await post<{ id: string; name: string }>('/api/product-lines', { name: `产品线-${suffix}` })
   const input = {
-    title: `排查-${suffix}`, description: '原始问题\n多行描述', customerId: customer.id, contactId: contact.id,
+    customerId: customer.id, contactId: contact.id,
     type: 'fault', startDate: dayOffset(businessToday, -40), faultHandling: { problemLevel: 'p1_data_loss', productLineId: product.id },
   }
   const create = async (data = input) => {
@@ -44,13 +44,12 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }, testInfo) => {
     const f = await fixture(page)
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
-    const existing = await f.create({ ...f.input, title: `终端策略同步异常 · ${f.suffix}` })
+    const existing = await f.create()
     const existingDetails = await (await page.request.get(existing.api)).json() as TicketDetailsData
     await page.goto(listPath)
     await expect(page.getByText('按创建时间倒序')).toHaveCount(0)
     const row = page.getByRole('listitem').filter({ hasText: existingDetails.ticket.displayNumber })
     await expect(row.getByRole('link', { name: f.customer.shortName })).toHaveAttribute('href', existing.path)
-    await expect(row).not.toContainText(existingDetails.ticket.title)
     await expect(row.getByText('数据丢失或损坏（配置/日志/文件/快照/元数据）')).toHaveCSS('white-space', 'nowrap')
     expect(await row.getByRole('region', { name: '问题等级' }).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath('01-list.png'), animations: 'disabled', fullPage: true })
@@ -158,9 +157,9 @@ for (const scheme of ['light', 'dark'] as const) {
 test('筛选地址、分页、返回和详情深链接可恢复', async ({ page }) => {
   const f = await fixture(page)
   const rows: Awaited<ReturnType<typeof f.create>>[] = []
-  for (let i = 0; i < 31; i++) rows.push(await f.create({ ...f.input, title: `${f.input.title}-${i}` }))
+  for (let i = 0; i < 31; i++) rows.push(await f.create())
   await page.goto(listPath)
-  await label(page, '搜索编号、标题或客户').fill(f.suffix)
+  await label(page, '搜索编号或客户').fill(f.suffix)
   await expect(page).toHaveURL(new RegExp(`q=${f.suffix}`))
   await expect(page.getByText('共 31 条 · 每页 30 条')).toBeVisible()
   await page.getByRole('button', { name: '2', exact: true }).click()
@@ -173,7 +172,7 @@ test('筛选地址、分页、返回和详情深链接可恢复', async ({ page 
   await link.click()
   await expect(page).toHaveURL(path!)
   await page.reload()
-  await expect(page.getByRole('heading', { name: new RegExp(f.input.title) })).toBeVisible()
+  await expect(page.getByRole('heading', { name: f.customer.shortName, exact: true })).toBeVisible()
   await page.getByRole('link', { name: /返回工单列表/ }).click()
   await expect(page).toHaveURL(/q=.+&page=2/)
   await expect(row).toHaveCount(1)
@@ -200,22 +199,23 @@ test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑�
   await button(page, '工单操作').click()
   await page.getByRole('menuitem', { name: '编辑工单', exact: true }).click()
   await dialog(page).getByRole('button', { name: '保存后继续' }).click()
-  await expect(dialog(page).getByLabel('问题标题', { exact: true })).toBeVisible()
+  await expect(dialog(page).getByLabel('问题标题', { exact: true })).toHaveCount(0)
+  await expect(dialog(page).getByLabel('问题描述', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('listitem').filter({ hasText: '待保留的协作记录' })).toHaveCount(1)
-  await dialog(page).getByLabel('问题标题', { exact: true }).fill('我的修改')
+  await pick(page, '问题等级', /^P2\s*产品功能效果不达预期/)
   const snapshot = await (await page.request.get(ticket.api)).json() as TicketDetailsData
-  const write = await page.request.put(ticket.api, { data: { ...f.input, title: '别人已修改' }, headers: {
+  const write = await page.request.put(ticket.api, { data: { ...f.input, faultHandling: { ...f.input.faultHandling, problemLevel: 'p3_analysis' } }, headers: {
     ...f.headers, 'If-Match': snapshot.etag, 'Idempotency-Key': randomUUID(),
   } })
   expect(write.ok(), await write.text()).toBe(true)
   await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
   await expect(dialog(page).getByText('记录已被更新，本次修改未保存。')).toBeVisible()
-  await expect(dialog(page).getByLabel('问题标题', { exact: true })).toHaveValue('我的修改')
+  await expect(dialog(page).getByLabel('问题等级', { exact: true })).toHaveValue(/^P2-/)
   await dialog(page).getByRole('button', { name: '核对最新记录' }).click()
-  await expect(dialog(page).getByText(/别人已修改/)).toBeVisible()
+  await expect(dialog(page).getByText('对业务影响有限的排查或分析类问题', { exact: true })).toBeVisible()
   await dialog(page).getByRole('button', { name: '以最新版本为基准继续编辑' }).click()
   await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '我的修改', exact: true })).toBeVisible()
+  await expect(page.getByText('产品功能效果不达预期或关键配件硬件故障', { exact: true })).toBeVisible()
 })
 
 test('跟进深链接定位末页，编辑后移动到新页，删除释放日期', async ({ page }) => {

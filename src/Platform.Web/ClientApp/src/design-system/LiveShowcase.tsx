@@ -78,7 +78,7 @@ function TicketDatesPreview() {
       <WorkDatePickerInput inDialog label={t('serviceTickets.start_date')} required value={start} onChange={setStart} maxDate={today} />
       <AppSelect
         label="用于读取跟进日期的工单"
-        data={(data?.items ?? []).map((item) => ({ value: item.id, label: `${item.displayNumber} · ${item.title} · ${item.customerName}` }))}
+        data={(data?.items ?? []).map((item) => ({ value: item.id, label: `${item.displayNumber} · ${item.customerName}` }))}
         disabled={!data?.items.length}
         placeholder={isLoading ? '正在读取工单' : '没有可选工单'}
         error={error ? t('customers.load_error') : undefined}
