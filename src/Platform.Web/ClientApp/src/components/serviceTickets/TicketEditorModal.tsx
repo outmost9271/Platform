@@ -1,6 +1,6 @@
 import { Alert, Button, Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { mdiAccountSwitchOutline, mdiPencilOutline, mdiCompare, mdiTicketOutline } from '@mdi/js'
+import { mdiAccountSwitchOutline, mdiPencilOutline, mdiCompare, mdiTicketConfirmationOutline } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
@@ -83,7 +83,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   }
   const levelOptions = levels ?? []
   return <>
-    <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketOutline} opened onClose={close} size="xl"
+    <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketConfirmationOutline} opened onClose={close} size="xl"
       closeOnClickOutside={!locked} closeOnEscape={!locked} withCloseButton={!locked}>
       <Stack gap="sm">
         <MutationFeedback mutation={mutation}
