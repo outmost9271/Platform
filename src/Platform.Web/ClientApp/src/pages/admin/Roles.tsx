@@ -18,7 +18,7 @@ import {
 } from '@mantine/core'
 import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
-import { mdiAccountKeyOutline, mdiDeleteOutline, mdiMagnify, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiAccountKeyOutline, mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +31,7 @@ import { subtreeIds } from '@Utils/Organization'
 import { showErrorMsg } from '@Utils/Shared'
 import api, { BusinessRoleModel, RoleGroupModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
-import controls from '@Styles/OrganizationControls.module.css'
+import { SearchInput } from '@Components/ui/SearchInput'
 import classes from '@Styles/Users.module.css'
 
 const catalogOptions = { refreshInterval: 0, shouldRetryOnError: false }
@@ -264,12 +264,10 @@ const Roles: FC = () => {
           </Box>
           <Box className={classes.employeeList}>
             <Stack gap="sm" className={classes.toolbar}>
-              <TextInput
-                classNames={{ input: controls.input, section: controls.section }}
+              <SearchInput
                 maw={440}
                 aria-label={t('admin.roles.search')}
                 placeholder={t('admin.roles.search')}
-                leftSection={<Icon path={mdiMagnify} size={0.8} />}
                 value={search}
                 onChange={(event) => setSearch(event.currentTarget.value)}
               />

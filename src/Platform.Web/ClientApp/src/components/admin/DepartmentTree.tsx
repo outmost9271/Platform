@@ -8,7 +8,6 @@ import {
   Skeleton,
   Stack,
   Text,
-  TextInput,
   Title,
   Tree,
   TreeNodeData,
@@ -22,7 +21,6 @@ import {
   mdiChevronRight,
   mdiDomain,
   mdiFolderOutline,
-  mdiMagnify,
   mdiPencilOutline,
   mdiPlus,
   mdiTrashCanOutline,
@@ -33,7 +31,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { buildDepartmentTree, DepartmentTreeNode, filterDepartments, OrganizationDepartment } from '@Utils/Organization'
 import classes from '@Styles/DepartmentTree.module.css'
-import controls from '@Styles/OrganizationControls.module.css'
+import { SearchInput } from '@Components/ui/SearchInput'
 
 export const ALL_DEPARTMENTS = 'all'
 export const UNASSIGNED_DEPARTMENT = 'unassigned'
@@ -127,9 +125,7 @@ export const DepartmentTree = <T extends OrganizationDepartment>({
         </ActionIcon>
       </Group>
       <Box className={classes.search}>
-        <TextInput
-          size="sm"
-          classNames={{ input: controls.input, section: controls.section }}
+        <SearchInput
           value={query}
           onChange={(event) => {
             setQuery(event.currentTarget.value)
@@ -137,7 +133,6 @@ export const DepartmentTree = <T extends OrganizationDepartment>({
           }}
           aria-label={searchLabel}
           placeholder={searchLabel}
-          leftSection={<Icon path={mdiMagnify} size={0.8} />}
         />
       </Box>
       <ScrollArea className={classes.treeScroll} scrollbarSize={5}>

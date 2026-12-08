@@ -1,12 +1,10 @@
-import { Alert, Button, Group, ScrollArea, Skeleton, Stack, Table, Text, TextInput, Title } from '@mantine/core'
-import { mdiMagnify } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { Alert, Button, Group, ScrollArea, Skeleton, Stack, Table, Text, Title } from '@mantine/core'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AdminPage } from '@Components/admin/AdminPage'
 import api from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
-import controls from '@Styles/OrganizationControls.module.css'
+import { SearchInput } from '@Components/ui/SearchInput'
 
 const Permissions: FC = () => {
   const { t } = useTranslation()
@@ -44,12 +42,10 @@ const Permissions: FC = () => {
             </Group>
           </Alert>
         ) : (
-          <TextInput
-            classNames={{ input: controls.input, section: controls.section }}
+          <SearchInput
             maw={440}
             aria-label={t('admin.permissions.search')}
             placeholder={t('admin.permissions.search')}
-            leftSection={<Icon path={mdiMagnify} size={0.8} />}
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
           />

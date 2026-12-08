@@ -81,14 +81,34 @@ test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ pa
 test('页面和弹窗字段使用共享底色与焦点', async ({ page }, info) => {
   await open(page, info, 'forms')
   const dark = info.project.metadata.scheme === 'dark'
-  const normalFocus = dark ? 'rgb(0, 127, 110)' : 'rgb(24, 203, 158)'
-  const focusEdge = dark ? 'rgb(24, 203, 158)' : 'rgb(0, 127, 110)'
+  const defaultFocus = dark ? 'rgb(0, 127, 110)' : 'rgb(24, 203, 158)'
+  const normalFocus = await page.evaluate(() => {
+    const comparison = document.createElement('span')
+    comparison.style.color = 'var(--mantine-primary-color-filled)'
+    document.body.append(comparison)
+    const color = getComputedStyle(comparison).color
+    comparison.remove()
+    return color
+  })
+  if (info.project.metadata.brand === 'custom') expect(normalFocus).not.toBe(defaultFocus)
+  else expect(normalFocus).toBe(defaultFocus)
+  const luminance = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).reduce((sum, channel, index) => {
+    const n = Number(channel) / 255
+    return sum + [0.2126, 0.7152, 0.0722][index] * (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+  }, 0)
+  const verifyEdge = async (input: typeof pageField, background: string) => {
+    const shadow = await input.evaluate((el) => getComputedStyle(el).boxShadow)
+    expect(shadow).toMatch(/^rgb\(.*\) 0px 0px 0px 1px$/)
+    const a = luminance(shadow)
+    const b = luminance(background)
+    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
+  }
   const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
   await expect(pageField).toHaveCSS('background-color', dark ? 'rgb(55, 58, 58)' : 'rgb(248, 250, 250)')
   await pageField.click()
   await expect(pageField).toHaveCSS('outline', `${normalFocus} solid 2px`)
   await expect(pageField).toHaveCSS('outline-offset', '-1px')
-  await expect(pageField).toHaveCSS('box-shadow', `${focusEdge} 0px 0px 0px 1px`)
+  await verifyEdge(pageField, dark ? 'rgb(37, 37, 37)' : 'rgb(239, 239, 239)')
 
   await page.getByRole('button', { name: '打开表单弹窗' }).click()
   const dialog = page.getByRole('dialog', { name: '示例表单弹窗', exact: true })
@@ -106,7 +126,37 @@ test('页面和弹窗字段使用共享底色与焦点', async ({ page }, info) 
   base.forEach((value, index) => expect(Math.abs(value - expected[index])).toBeLessThanOrEqual(1))
   await input.focus()
   await expect(input).toHaveCSS('outline', `${normalFocus} solid 2px`)
-  await expect(input).toHaveCSS('box-shadow', `${focusEdge} 0px 0px 0px 1px`)
+  await verifyEdge(input, surface)
+})
+
+test('共享工具栏尺寸及通用树选择的暂选、确认和焦点', async ({ page }, info) => {
+  await open(page, info, 'selects', 'tree')
+  const refresh = page.getByRole('button', { name: '刷新示例' })
+  for (const control of [page.getByLabel('搜索示例'), page.getByRole('combobox', { name: '筛选示例' }), refresh]) {
+    await expect(control).toHaveCSS('height', '40px')
+    await expect(control).toHaveCSS('border-radius', '8px')
+  }
+  await expect(refresh).toHaveCSS('width', '40px')
+  await refresh.click()
+  await expect(page.getByRole('status')).toHaveText('刷新完成')
+  await page.getByRole('button', { name: '打开分类设置' }).click()
+  const dialog = page.getByRole('dialog', { name: '分类设置' })
+  const picker = dialog.getByRole('button', { name: '分类', exact: true })
+  await expect(picker).toHaveText('传感器')
+  await picker.click()
+  const search = page.getByRole('textbox', { name: '搜索分类' })
+  await expect(search).toHaveCSS('height', '30px')
+  await search.fill('门户')
+  await page.getByRole('treeitem', { name: '门户' }).click()
+  await expect(picker).toHaveText('传感器')
+  await page.keyboard.press('Escape')
+  await expect(search).toBeHidden()
+  await expect(picker).toBeFocused()
+  await picker.click()
+  await search.fill('门户')
+  await page.getByRole('treeitem', { name: '门户' }).click()
+  await page.getByRole('button', { name: '确认', exact: true }).click()
+  await expect(picker).toHaveText('门户')
 })
 
 for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {

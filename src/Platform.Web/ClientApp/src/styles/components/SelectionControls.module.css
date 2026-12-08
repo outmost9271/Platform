@@ -3,7 +3,7 @@
 .dropdown,
 .refresh {
   --org-control-background: var(--app-page-field);
-  --org-control-dropdown: light-dark(var(--mantine-color-white), #323636);
+  --org-control-dropdown: var(--app-picker-surface);
   --org-control-dropdown-shadow: light-dark(#203b4424, #0006);
   --org-control-color: light-dark(#212529, #e9ecee);
   --org-control-icon-color: light-dark(#495057, #c5cbce);
@@ -15,8 +15,8 @@
 
 input.input,
 button.refresh {
-  height: 40px;
-  min-height: 40px;
+  height: var(--app-toolbar-field-size);
+  min-height: var(--app-toolbar-field-size);
   color: var(--org-control-color);
   background-color: var(--org-control-background);
   border: 1px solid transparent;
@@ -43,8 +43,8 @@ button.refresh {
 }
 
 .refresh {
-  width: 40px;
-  min-width: 40px;
+  width: var(--app-toolbar-field-size);
+  min-width: var(--app-toolbar-field-size);
   flex-shrink: 0;
 
   &:hover {

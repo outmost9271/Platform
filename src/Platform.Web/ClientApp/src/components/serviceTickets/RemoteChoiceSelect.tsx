@@ -4,7 +4,7 @@ import { mdiMagnify } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import { AppSelect } from '@Components/ui/AppSelect'
+import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 import { loadModule } from '@Utils/ModuleApi'
 import { TicketIcon } from './TicketVisuals'
 
@@ -16,7 +16,7 @@ interface Choice {
   phones?: string[]
   salutation?: string | null
 }
-export function RemoteChoiceSelect({ url, label, value, onChange, required, error, contacts = false, description }: {
+export function RemoteChoiceSelect({ url, label, value, onChange, required, error, contacts = false, description, appearance }: {
   url: string | null
   label: string
   value: string | null
@@ -25,6 +25,7 @@ export function RemoteChoiceSelect({ url, label, value, onChange, required, erro
   error?: React.ReactNode
   contacts?: boolean
   description?: string
+  appearance?: AppSelectProps['appearance']
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
@@ -45,6 +46,7 @@ export function RemoteChoiceSelect({ url, label, value, onChange, required, erro
     : item.fullName !== primary(item) ? item.fullName : undefined
   return <div>
     <AppSelect
+      appearance={appearance}
       searchable
       leftSection={<TicketIcon path={mdiMagnify} size={.72} />}
       clearable={!required}

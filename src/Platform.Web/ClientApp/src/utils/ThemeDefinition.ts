@@ -27,33 +27,52 @@ export function primaryButtonText(background: string) {
   return luminance(background) > Math.sqrt(0.05 * 1.05) - 0.05 ? '#000000' : '#FFFFFF'
 }
 
-const fieldFocus = { light: '#18CB9E', dark: '#007F6E' }
+export function focusEdgeColor(candidate: string, background: string) {
+  const a = luminance(candidate)
+  const b = luminance(background)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3
+    ? candidate
+    : primaryButtonText(background)
+}
 
 /** Public field surfaces shared by production and the component showcase. */
-export const appCssVariables: CSSVariablesResolver = () => ({
-  variables: {
-    '--app-field-focus-width': '2px',
-    '--app-field-focus-offset': '-1px',
-  },
-  light: {
-    '--app-page-surface': 'var(--mantine-color-light-2)',
-    '--app-page-field': '#F8FAFA',
-    '--app-dialog-surface': 'var(--app-page-field)',
-    '--app-dialog-field': 'var(--app-page-surface)',
-    '--app-dialog-field-hover': 'var(--app-dialog-field)',
-    '--app-field-focus': fieldFocus.light,
-    '--app-field-focus-edge': fieldFocus.dark,
-  },
-  dark: {
-    '--app-page-surface': 'var(--mantine-color-gray-7)',
-    '--app-page-field': '#373A3A',
-    '--app-dialog-surface': 'var(--mantine-color-dark-7)',
-    '--app-dialog-field': 'color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5))',
-    '--app-dialog-field-hover': 'var(--mantine-color-dark-5)',
-    '--app-field-focus': fieldFocus.dark,
-    '--app-field-focus-edge': fieldFocus.light,
-  },
-})
+export const appCssVariables: CSSVariablesResolver = (theme) => {
+  const palette = theme.colors[theme.primaryColor]
+  const lightAccent = palette[getPrimaryShade(theme, 'light')]
+  const darkAccent = palette[getPrimaryShade(theme, 'dark')]
+  const lightFieldSurface = '#F8FAFA'
+  const darkPickerSurface = '#323636'
+  return {
+    variables: {
+      '--app-toolbar-field-size': '40px',
+      '--app-field-focus-width': '2px',
+      '--app-field-focus-offset': '-1px',
+      '--app-field-focus': 'var(--mantine-primary-color-filled)',
+    },
+    light: {
+      '--app-page-surface': 'var(--mantine-color-light-2)',
+      '--app-page-field': lightFieldSurface,
+      '--app-dialog-surface': 'var(--app-page-field)',
+      '--app-dialog-field': 'var(--app-page-surface)',
+      '--app-dialog-field-hover': 'var(--app-dialog-field)',
+      '--app-picker-surface': theme.white,
+      '--app-page-focus-edge': focusEdgeColor(darkAccent, theme.colors.light[2]),
+      '--app-dialog-focus-edge': focusEdgeColor(darkAccent, lightFieldSurface),
+      '--app-picker-focus-edge': focusEdgeColor(darkAccent, theme.white),
+    },
+    dark: {
+      '--app-page-surface': 'var(--mantine-color-gray-7)',
+      '--app-page-field': '#373A3A',
+      '--app-dialog-surface': 'var(--mantine-color-dark-7)',
+      '--app-dialog-field': 'color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5))',
+      '--app-dialog-field-hover': 'var(--mantine-color-dark-5)',
+      '--app-picker-surface': darkPickerSurface,
+      '--app-page-focus-edge': focusEdgeColor(lightAccent, theme.colors.gray[7]),
+      '--app-dialog-focus-edge': focusEdgeColor(lightAccent, theme.colors.dark[7]),
+      '--app-picker-focus-edge': focusEdgeColor(lightAccent, darkPickerSurface),
+    },
+  }
+}
 
 /** Production theme definition, also used by the offline component showcase. */
 export const baseTheme: MantineThemeOverride = {

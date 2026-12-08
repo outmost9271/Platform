@@ -1,21 +1,8 @@
-/* Compatibility classes for organization-specific layouts. */
-.input {
-  composes: input from './SelectionControls.module.css';
-}
-
-.section {
-  composes: section from './SelectionControls.module.css';
-}
-
 .dropdown {
   composes: dropdown from './SelectionControls.module.css';
 }
 
-.refresh {
-  composes: refresh from './SelectionControls.module.css';
-}
-
-.departmentValue {
+.treeValue {
   display: block;
   overflow: hidden;
   text-align: start;
@@ -27,31 +14,31 @@
   }
 }
 
-.departmentDropdown {
+.treeDropdown {
   display: flex;
   flex-direction: column;
   inset: auto;
-  max-height: var(--department-picker-available-height, 70dvh);
+  max-height: var(--tree-select-available-height, 70dvh);
   margin: 0;
   padding: var(--mantine-spacing-xs);
   overflow: hidden;
 
-  > :not(.departmentOptions) {
+  > :not(.treeOptions) {
     flex-shrink: 0;
   }
 }
 
-.departmentOptions {
+.treeOptions {
   min-height: 0;
   max-height: 250px;
   margin-top: 6px;
 }
 
-.departmentOptionsContent {
+.treeOptionsContent {
   padding-inline-end: 14px;
 }
 
-.departmentOption {
+.treeOption {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) 16px;
   align-items: center;
@@ -73,11 +60,22 @@
   }
 }
 
-.departmentCheck {
+.treeCheck {
   color: var(--org-control-focus);
 }
 
-.departmentClear {
+.treeLabelIcon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-end: 4px;
+}
+
+.treeClearIcon {
+  display: grid;
+  place-items: center start;
+}
+
+.treeClear {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) 16px;
   align-items: center;

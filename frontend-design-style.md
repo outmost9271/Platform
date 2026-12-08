@@ -7,7 +7,7 @@
 | 任务 | 权威文档 |
 | --- | --- |
 | 配色、主题、字体、间距、断点 | [设计基础](docs/design/foundations.md) |
-| 找已有控件、确认适用边界 | [组件索引与交互契约](docs/design/components.md) |
+| 找已有控件、确认适用边界 | [组件索引与交互契约](docs/design/components.md)、[基础控件盘点与迁移](docs/design/control-inventory.md) |
 | 列表、双栏、表单、导航的组合方式 | [页面模式](docs/design/patterns.md) |
 | 日夜、窄屏、键盘、浮层和滚动验收 | [设计验收](docs/design/verification.md) |
 | 查真实组件示例、比较截图、检查复用边界 | [组件展示与视觉回归](docs/design/visual-regression.md) |

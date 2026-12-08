@@ -5,7 +5,7 @@ import { FC, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
-import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { AppSelect } from '@Components/ui/AppSelect'
 import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
@@ -156,8 +156,7 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
               onChange={(parentId) => setModel({ ...model, parentId })}
             />
           )}
-          <OrganizationSelect
-            formField
+          <AppSelect
             searchable
             clearable
             label={t('admin.label.departments.leader')}

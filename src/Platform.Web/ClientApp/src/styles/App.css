@@ -28,6 +28,7 @@ body {
 [data-field-surface='page'] {
   --app-field-background: var(--app-page-field);
   --app-field-hover-background: var(--app-page-field);
+  --app-field-focus-edge: var(--app-page-focus-edge);
 }
 
 [data-field-surface='dialog'],
@@ -36,8 +37,13 @@ body {
   --app-field-hover-background: var(--app-dialog-field);
 }
 
+[data-field-surface='picker'] {
+  --app-field-focus-edge: var(--app-picker-focus-edge);
+}
+
 [data-field-surface='dialog'] {
   --app-field-hover-background: var(--app-dialog-field-hover);
+  --app-field-focus-edge: var(--app-dialog-focus-edge);
 }
 
 [data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])

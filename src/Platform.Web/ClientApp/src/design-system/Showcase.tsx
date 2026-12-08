@@ -29,6 +29,9 @@ import { CalendarDay } from '@Components/ui/CalendarDay'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
+import { RefreshButton } from '@Components/ui/RefreshButton'
+import { SearchInput } from '@Components/ui/SearchInput'
+import { TreeSelect, type TreeSelectNode } from '@Components/ui/TreeSelect'
 import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import listClasses from '@Styles/RecordList.module.css'
@@ -63,9 +66,37 @@ const update = (key: string, value: string) => {
   window.location.search = next.toString()
 }
 
+const categoryNodes: TreeSelectNode[] = [
+  { value: 'products', label: '产品分类', children: [
+    { value: 'hardware', label: '硬件', children: [{ value: 'sensor', label: '传感器' }] },
+    { value: 'software', label: '软件', children: [{ value: 'portal', label: '门户' }] },
+  ] },
+]
+
+function TreeToolsSample() {
+  const [value, setValue] = useState<string | null>('sensor')
+  const [opened, setOpened] = useState(false)
+  const [refreshed, setRefreshed] = useState(false)
+  return <Stack>
+    <Group align="end">
+      <SearchInput label="搜索示例" />
+      <AppSelect appearance="toolbar" label="筛选示例" data={examples} />
+      <RefreshButton label="刷新示例" onClick={() => setRefreshed(true)} />
+    </Group>
+    {refreshed && <Text role="status">刷新完成</Text>}
+    <Group><Button onClick={() => setOpened(true)}>打开分类设置</Button></Group>
+    <DraggableModal title="分类设置" opened={opened} onClose={() => setOpened(false)}>
+      <TreeSelect nodes={categoryNodes} label="分类" searchLabel="搜索分类" emptyLabel="暂无分类"
+        noResultsLabel="没有匹配的分类" cancelLabel="取消" confirmLabel="确认"
+        placeholder="请选择分类" clearOption={{ label: '不分类' }} value={value} onChange={setValue} />
+    </DraggableModal>
+  </Stack>
+}
+
 function SelectSample() {
   const [value, setValue] = useState<string | null>('alpha')
   const [query, setQuery] = useState('')
+  if (params.get('state') === 'tree') return <TreeToolsSample />
   return (
     <div className="specimen-grid">
       <div className="specimen-stack">

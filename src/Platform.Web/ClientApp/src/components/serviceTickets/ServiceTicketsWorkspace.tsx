@@ -1,5 +1,5 @@
-import { ActionIcon, Alert, Button, Collapse, Group, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
-import { mdiFilterVariant, mdiMagnify, mdiPlus, mdiRefresh, mdiTicketConfirmationOutline } from '@mdi/js'
+import { Alert, Button, Collapse, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
+import { mdiFilterVariant, mdiMagnify, mdiPlus, mdiTicketConfirmationOutline } from '@mdi/js'
 import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,8 @@ import useSWR, { useSWRConfig } from 'swr'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { RefreshButton } from '@Components/ui/RefreshButton'
+import { SearchInput } from '@Components/ui/SearchInput'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
@@ -94,8 +96,8 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
     <TicketPageHeader title={t('common.tab.service_tickets')} icon={mdiTicketConfirmationOutline} actions={<>
       <Button leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
-      <ActionIcon variant="default" size="lg" aria-label={t('serviceTickets.refresh')} title={t('serviceTickets.refresh')}
-        loading={Boolean(data && isValidating)} disabled={badRange} onClick={() => void mutate().catch(() => {})}><TicketIcon path={mdiRefresh} /></ActionIcon>
+      <RefreshButton label={t('serviceTickets.refresh')} loading={Boolean(data && isValidating)}
+        disabled={badRange} onClick={() => void mutate().catch(() => {})} />
     </>} />
     {!editor && <MutationFeedback mutation={mutation} />}
     <section aria-label={t('serviceTickets.filters')} className={`${styles.panel} ${styles.filterBar}`}>
@@ -104,22 +106,22 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       {filtered && <Button variant="subtle" size="compact-xs" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>}
     </div>
     <div className={styles.filters}>
-      <TextInput label={t('serviceTickets.search')} leftSection={<TicketIcon path={mdiMagnify} />} value={search} onChange={(event) => {
+      <SearchInput label={t('serviceTickets.search')} value={search} onChange={(event) => {
         const value = event.currentTarget.value.slice(0, 120)
         setSearch(value)
         clearTimeout(timer.current)
         timer.current = setTimeout(() => changeFilters({ q: value.trim() }, true), 300)
       }} />
-      <AppSelect label={t('serviceTickets.status')} value={filters.status || 'all'} allowDeselect={false}
+      <AppSelect appearance="toolbar" label={t('serviceTickets.status')} value={filters.status || 'all'} allowDeselect={false}
         data={['all', 'active', 'completed'].map((value) => ({ value, label: t(`serviceTickets.${value}`) }))}
         onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
-      <RemoteChoiceSelect url="/api/product-lines/options" label={t('serviceTickets.product_line')} value={filters.productLineId || null}
+      <RemoteChoiceSelect appearance="toolbar" url="/api/product-lines/options" label={t('serviceTickets.product_line')} value={filters.productLineId || null}
         onChange={(productLineId) => changeFilters({ productLineId: productLineId ?? '' })} />
-      <Button variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>{t('serviceTickets.more_filters')}</Button>
+      <Button h="var(--app-toolbar-field-size)" variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>{t('serviceTickets.more_filters')}</Button>
     </div>
     <Collapse expanded={more}>
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} className={styles.advanced}>
-        <AppSelect label={t('serviceTickets.problem_level')} clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
+        <AppSelect appearance="toolbar" label={t('serviceTickets.problem_level')} clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
           onChange={(priority) => changeFilters({ priority: priority ?? '' })} />
         <WorkDatePickerInput label={t('serviceTickets.start_from')} clearable value={filters.startFrom || null} minDate="0001-01-02"
           onChange={(startFrom) => changeFilters({ startFrom: startFrom ?? '' })} />

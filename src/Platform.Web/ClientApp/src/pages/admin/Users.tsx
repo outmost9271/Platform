@@ -13,7 +13,6 @@ import {
   Switch,
   Table,
   Text,
-  TextInput,
   ThemeIcon,
   Title,
   Tooltip,
@@ -27,9 +26,7 @@ import {
   mdiCheck,
   mdiDeleteOutline,
   mdiLockReset,
-  mdiMagnify,
   mdiPencilOutline,
-  mdiRefresh,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useMemo, useRef, useState } from 'react'
@@ -39,14 +36,15 @@ import { DraggableModal } from '@Components/DraggableModal'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
-import { OrganizationSelect } from '@Components/admin/OrganizationSelect'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { RefreshButton } from '@Components/ui/RefreshButton'
+import { SearchInput } from '@Components/ui/SearchInput'
 import { UserCreateModal } from '@Components/admin/UserCreateModal'
 import { RoleColorMap, UserEditModal } from '@Components/admin/UserEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useUser } from '@Hooks/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
-import controls from '@Styles/OrganizationControls.module.css'
 import classes from '@Styles/Users.module.css'
 
 const ITEM_COUNT_PER_PAGE = 30
@@ -253,12 +251,10 @@ const Users: FC = () => {
 
           <Box className={classes.employeeList}>
             <Group className={classes.toolbar} justify="space-between" wrap="nowrap">
-              <TextInput
-                classNames={{ input: controls.input, section: controls.section }}
+              <SearchInput
                 className={classes.employeeSearch}
                 maw={440}
-                leftSection={<Icon path={mdiMagnify} size={0.85} />}
-                rightSection={usersLoading ? <Loader size="xs" /> : undefined}
+                loading={usersLoading}
                 placeholder={t('admin.placeholder.users.search')}
                 value={hint}
                 onChange={(event) => {
@@ -267,7 +263,8 @@ const Users: FC = () => {
                 }}
               />
               <Group gap="xs" wrap="nowrap">
-                <OrganizationSelect
+                <AppSelect
+                  appearance="toolbar"
                   w={140}
                   aria-label={t('admin.content.users.status_all')}
                   value={status}
@@ -281,17 +278,7 @@ const Users: FC = () => {
                     setPage(1)
                   }}
                 />
-                <Tooltip label={t('common.button.refresh')}>
-                  <ActionIcon
-                    className={controls.refresh}
-                    variant="default"
-                    size={40}
-                    aria-label={t('common.button.refresh')}
-                    onClick={refreshAll}
-                  >
-                    <Icon path={mdiRefresh} size={0.85} />
-                  </ActionIcon>
-                </Tooltip>
+                <RefreshButton label={t('common.button.refresh')} onClick={refreshAll} />
               </Group>
             </Group>
 
