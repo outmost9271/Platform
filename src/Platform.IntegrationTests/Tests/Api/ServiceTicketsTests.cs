@@ -168,6 +168,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
         using var added = await client.PostAsJsonAsync(url + "/follow-ups", followUp, token);
         Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        var record = (await added.Content.ReadJsonAsync<FollowUpModel>())!;
         await AssertRouteRemoved(client, HttpMethod.Post, url + "/withdraw", token);
         await AssertRouteRemoved(client, HttpMethod.Post, url + "/restore", token);
         foreach (var invalid in new[] { "   ", new string('字', 4001) })
@@ -188,6 +189,8 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Equal("p4_consultation", completed.FaultHandling.ProblemLevel);
         using var late = await client.PostAsJsonAsync(url + "/follow-ups", followUp with { FollowUpDate = Today.AddDays(-1) }, token);
         Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        using var deleteAfterCompletion = await client.DeleteAsync($"{url}/follow-ups/{record.Id}", token);
+        Assert.Equal(HttpStatusCode.Conflict, deleteAfterCompletion.StatusCode);
         using var reopened = await client.PostAsync(url + "/reopen", null, token);
         Assert.Equal(HttpStatusCode.NoContent, reopened.StatusCode);
         Assert.Null((await client.GetFromJsonAsync<TicketDetailsModel>(url, IntegrationTestClient.JsonOptions, token))!.Ticket.CompletionDetails);
@@ -221,7 +224,6 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
         await AssertRouteRemoved(client, HttpMethod.Post, row + "/withdraw", token);
         await AssertRouteRemoved(client, HttpMethod.Post, row + "/restore", token);
-        await AssertRouteRemoved(client, HttpMethod.Delete, row, token);
         var history = (await client.GetFromJsonAsync<FollowUpListModel>(url, IntegrationTestClient.JsonOptions, token))!;
         var saved = Assert.Single(history.Items, item => item.Id == record.Id);
         Assert.Equal("已补正", saved.Content);
@@ -230,6 +232,17 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         using var duplicate = await client.PostAsJsonAsync(url, input, token);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Contains(input.FollowUpDate, (await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token))!);
+        using var deleted = await client.DeleteAsync(row, token);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var alreadyDeleted = await client.DeleteAsync(row, token);
+        Assert.Equal(HttpStatusCode.NotFound, alreadyDeleted.StatusCode);
+        Assert.Equal(new[] { input.FollowUpDate.AddDays(-1) }, await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token));
+        using var replaced = await client.PostAsJsonAsync(url, input with { Content = "同日重新提交" }, token);
+        Assert.Equal(HttpStatusCode.Created, replaced.StatusCode);
+        var replacement = (await replaced.Content.ReadJsonAsync<FollowUpModel>())!;
+        Assert.NotEqual(record.Id, replacement.Id);
+        using var duplicateAgain = await client.PostAsJsonAsync(url, input, token);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateAgain.StatusCode);
     }
 
     private static async Task AssertRouteRemoved(HttpClient client, HttpMethod method, string url, CancellationToken token)

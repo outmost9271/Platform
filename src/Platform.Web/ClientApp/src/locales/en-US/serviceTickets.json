@@ -1,6 +1,7 @@
 {
   "add": "New service ticket",
   "ticket_actions": "Ticket actions",
+  "follow_up_actions": "Follow-up actions",
   "active": "In progress",
   "completed": "Completed",
   "edit_ticket": "Edit ticket",
@@ -8,6 +9,8 @@
   "save_changes": "Save changes",
   "delete_ticket": "Delete ticket",
   "delete_ticket_note": "This permanently deletes the ticket and all its follow-ups.",
+  "delete_follow_up": "Delete follow-up",
+  "delete_follow_up_note": "This permanently deletes this follow-up. You can then submit a new follow-up for the same date.",
   "complete": "Complete ticket",
   "confirm_complete": "Confirm completion",
   "completion_details": "Ticket details",

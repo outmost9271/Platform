@@ -197,14 +197,21 @@ public sealed class ServiceTicketsController(AppDbContext context, IAntiforgery 
         followUp.TravelHours = input.TravelHours;
     }
 
-    [HttpPut("{id:guid}/follow-ups/{followUpId:guid}")]
-    public Task<IActionResult> EditFollowUp(Guid id, Guid followUpId, CreateFollowUpInput input, CancellationToken token) =>
+    private Task<IActionResult> ChangeFollowUp(Guid id, Guid followUpId, CancellationToken token, Action<ServiceTicketFollowUp> change) =>
         WithLockedTicket(id, token, async ticket =>
         {
             if (!IsActive(ticket)) return InvalidState();
             var item = await context.ServiceTicketFollowUps.SingleOrDefaultAsync(f => f.TicketId == id && f.Id == followUpId, token);
             if (item is null) return NotFound();
-            ApplyFollowUp(item, input);
+            change(item);
             return NoContent();
         });
+
+    [HttpPut("{id:guid}/follow-ups/{followUpId:guid}")]
+    public Task<IActionResult> EditFollowUp(Guid id, Guid followUpId, CreateFollowUpInput input, CancellationToken token) =>
+        ChangeFollowUp(id, followUpId, token, item => ApplyFollowUp(item, input));
+
+    [HttpDelete("{id:guid}/follow-ups/{followUpId:guid}")]
+    public Task<IActionResult> DeleteFollowUp(Guid id, Guid followUpId, CancellationToken token) =>
+        ChangeFollowUp(id, followUpId, token, item => context.ServiceTicketFollowUps.Remove(item));
 }

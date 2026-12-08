@@ -67,7 +67,7 @@ async function mockTickets(page: Page) {
         return route.fulfill({ status: 500, json: {} })
       }
       const item = {
-        id: `follow-up-${followUps.length}`,
+        id: `follow-up-${followUpPosts}`,
         ...input,
         authorName: '测试员工',
         createdAt: Date.now(),
@@ -100,8 +100,11 @@ async function mockTickets(page: Page) {
     const [, , , , segment, rowId] = url.pathname.split('/')
     if (segment === 'follow-ups') {
       const index = followUps.findIndex((item) => item.id === rowId)
-      expect(request.method()).toBe('PUT')
-      Object.assign(followUps[index], request.postDataJSON())
+      if (request.method() === 'DELETE') followUps.splice(index, 1)
+      else {
+        expect(request.method()).toBe('PUT')
+        Object.assign(followUps[index], request.postDataJSON())
+      }
       return route.fulfill({ status: 204 })
     }
     const ticket = tickets[0]
@@ -247,14 +250,36 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByText(levels[8].label, { exact: true })).toBeVisible()
 
     const first = following.getByRole('listitem').filter({ hasText: '已完成远程排查' })
-    await expect(first.getByRole('button')).toHaveText(['编辑跟进'])
-    await first.getByRole('button', { name: '编辑跟进', exact: true }).click()
+    await choose(first.getByRole('button', { name: '跟进操作', exact: true }), '编辑跟进')
     await expect(dialog.getByLabel('跟进内容')).toHaveValue('已完成远程排查，持续跟进。')
     await dialog.getByLabel('跟进内容').fill('现场跟进已补正')
     await dialog.getByRole('button', { name: '保存修改' }).click()
     const corrected = following.getByRole('listitem').filter({ hasText: '现场跟进已补正' })
     await expect(corrected).toBeVisible()
     const add = following.getByRole('button', { name: '添加跟进', exact: true })
+    await expect(add).toBeDisabled()
+    const rowMenu = corrected.getByRole('button', { name: '跟进操作', exact: true })
+    await choose(rowMenu, '删除跟进')
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(corrected).toBeVisible()
+    await expect(add).toBeDisabled()
+    await choose(rowMenu, '删除跟进')
+    await confirm()
+    await expect(corrected).toHaveCount(0)
+    await expect(add).toBeEnabled()
+    await followUpDate.click()
+    await expect(dayButton(page, today)).toBeEnabled()
+    await expect(dayButton(page, yesterday)).toBeDisabled()
+    await dayButton(page, today).click()
+    await following.getByRole('checkbox', { name: '上午', exact: true }).check()
+    await following.getByRole('checkbox', { name: '晚上', exact: true }).check()
+    await following.getByRole('radio', { name: '现场', exact: true }).check()
+    await following.getByLabel('路程时间（小时）', { exact: true }).click()
+    await page.getByRole('option', { name: '24 小时', exact: true }).click()
+    await following.getByLabel('跟进内容').fill('同日重新提交')
+    await add.click()
+    const replacement = following.getByRole('listitem').filter({ hasText: '同日重新提交' })
+    await expect(replacement).toBeVisible()
     await expect(add).toBeDisabled()
     await page.getByRole('button', { name: '完结工单', exact: true }).click()
     await dialog.getByLabel('工单详情').fill('   ')
@@ -272,7 +297,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await confirm()
     await expect(completion).toHaveCount(0)
     await expect(following.getByRole('listitem')).toHaveCount(2)
-    await expect(corrected.getByRole('button', { name: '编辑跟进', exact: true })).toBeVisible()
+    await expect(replacement.getByRole('button', { name: '跟进操作', exact: true })).toBeVisible()
     await choose(ticketMenu, '删除工单')
     await confirm()
     await expect(page.getByRole('button', { name: '查看与跟进' })).toHaveCount(0)
