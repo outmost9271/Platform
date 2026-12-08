@@ -1,4 +1,4 @@
-import { Alert, Button, MantineProvider, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Group, MantineProvider, Stack, Text, Title } from '@mantine/core'
 import { DatesProvider } from '@mantine/dates'
 import { MantineEmotionProvider, emotionTransform } from '@mantine/emotion'
 import { useState } from 'react'
@@ -25,6 +25,8 @@ import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import listClasses from '@Styles/RecordList.module.css'
 import { loadModule } from '@Utils/ModuleApi'
 import { useCustomTheme } from '@Utils/ThemeOverride'
+import { createAppTheme } from '@Utils/ThemeDefinition'
+import { CalendarStatesPreview, CustomerRecordsPreview, FeedbackStatesPreview, SelectStatesPreview } from './LiveShowcaseExamples'
 import { showcaseCases } from './Showcase'
 
 function SelectPreview() {
@@ -32,25 +34,28 @@ function SelectPreview() {
   const [customer, setCustomer] = useState<string | null>(null)
   const [contact, setContact] = useState<string | null>(null)
   return (
-    <div className="specimen-grid">
-      <RemoteChoiceSelect
-        url={`${ticketsUrl}/options/customers`}
-        label={t('serviceTickets.customer')}
-        value={customer}
-        onChange={(value) => {
-          setCustomer(value)
-          setContact(null)
-        }}
-        required
-      />
-      <RemoteChoiceSelect
-        url={customer ? `${ticketsUrl}/options/contacts?${new URLSearchParams({ customerId: customer })}` : null}
-        label={t('serviceTickets.contact')}
-        value={contact}
-        onChange={setContact}
-        contacts
-      />
-    </div>
+    <Stack gap="xl">
+      <div className="specimen-grid">
+        <RemoteChoiceSelect
+          url={`${ticketsUrl}/options/customers`}
+          label={t('serviceTickets.customer')}
+          value={customer}
+          onChange={(value) => {
+            setCustomer(value)
+            setContact(null)
+          }}
+          required
+        />
+        <RemoteChoiceSelect
+          url={customer ? `${ticketsUrl}/options/contacts?${new URLSearchParams({ customerId: customer })}` : null}
+          label={t('serviceTickets.contact')}
+          value={contact}
+          onChange={setContact}
+          contacts
+        />
+      </div>
+      <SelectStatesPreview />
+    </Stack>
   )
 }
 
@@ -92,6 +97,7 @@ function TicketDatesPreview() {
         excludeSubmittedDates
         error={datesError ? t('customers.load_error') : followUp && dates?.includes(followUp) ? t('serviceTickets.duplicate_date') : undefined}
       />
+      <WorkDatePickerInput label="禁用日期输入" value={today} disabled />
       <Text size="sm" c="dimmed">选中工单后，日历会标记并禁用它已有跟进的日期。</Text>
     </Stack>
   )
@@ -136,6 +142,7 @@ function DatesPreview() {
           />
         ) : <Text role={error ? 'alert' : 'status'}>{error ? '汇报日期加载失败' : '正在读取业务日期'}</Text>}
         <Text size="sm" c="dimmed">工作日历和提交状态来自业务接口；登录后可查看当前账号的记录。</Text>
+        <CalendarStatesPreview today={workspace?.today ?? getTicketToday()} />
       </Stack>
     </div>
   )
@@ -181,18 +188,62 @@ function FormPreview() {
   const { t } = useTranslation()
   const form = useProductLineForm()
   const [opened, setOpened] = useState(false)
+  const [dateOpened, setDateOpened] = useState(false)
+  const [state, setState] = useState('normal')
   const [validated, setValidated] = useState(false)
+  const saving = state === 'saving'
+  const fields = (
+    <form aria-label="产品线表单演示" aria-busy={saving} onSubmit={form.onSubmit(() => {
+      if (saving || state === 'error') return
+      setValidated(true)
+      setOpened(false)
+    })}>
+      <Stack>
+        <Stack inert={saving || undefined}>
+          {state === 'error' && <Alert color="red" role="alert">保存失败，保留已填写内容，可继续修改。</Alert>}
+          <ProductLineFields form={form} />
+          <FormActions
+            onCancel={() => { if (opened) setOpened(false); else form.reset() }}
+            cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('customers.save')}
+            saving={saving}
+          />
+        </Stack>
+        {state !== 'normal' && <Button variant="subtle" onClick={() => setState('normal')}>恢复普通状态</Button>}
+      </Stack>
+    </form>
+  )
   return (
     <Stack align="start">
-      <Button onClick={() => { form.reset(); setValidated(false); setOpened(true) }}>{t('productLines.add')}</Button>
+      <AppSelect
+        label="表单演示状态"
+        value={state}
+        onChange={(value) => setState(value ?? 'normal')}
+        data={[
+          { value: 'normal', label: '普通' },
+          { value: 'error', label: '保存失败' },
+          { value: 'saving', label: '保存中' },
+        ]}
+      />
+      <Group>
+        <Button onClick={() => { form.reset(); setValidated(false); setOpened(true) }}>{t('productLines.add')}</Button>
+        <Button variant="default" onClick={() => setDateOpened(true)}>打开表单弹窗</Button>
+      </Group>
       {validated && <Text role="status">表单校验通过，未保存业务数据。</Text>}
-      <DraggableModal title={t('productLines.add')} opened={opened} onClose={() => setOpened(false)} size="lg">
-        <form onSubmit={form.onSubmit(() => { setValidated(true); setOpened(false) })}>
-          <Stack>
-            <ProductLineFields form={form} />
-            <FormActions onCancel={() => setOpened(false)} cancelLabel={t('common.modal.cancel')} submitLabel={t('customers.save')} />
-          </Stack>
-        </form>
+      {!opened && fields}
+      <DraggableModal
+        title={t('productLines.add')}
+        opened={opened}
+        onClose={() => { if (!saving) setOpened(false) }}
+        size="lg"
+        closeOnClickOutside={!saving}
+        closeOnEscape={!saving}
+        withCloseButton={!saving}
+      >
+        {opened && fields}
+      </DraggableModal>
+      <DraggableModal title="表单日期浮层" opened={dateOpened} onClose={() => setDateOpened(false)} size="lg">
+        <WorkDatePickerInput inDialog label="弹窗表单日期" maxDate={getTicketToday()} defaultValue={getTicketToday()} />
       </DraggableModal>
     </Stack>
   )
@@ -201,27 +252,49 @@ function FormPreview() {
 const previews = {
   selects: SelectPreview,
   calendars: DatesPreview,
-  lists: () => <ProductDataPreview list />,
+  lists: () => <Stack gap="xl"><ProductDataPreview list /><CustomerRecordsPreview /></Stack>,
   forms: FormPreview,
-  feedback: ProductDataPreview,
+  feedback: () => <Stack gap="xl"><ProductDataPreview /><FeedbackStatesPreview /></Stack>,
 }
 const categories = Object.keys(previews) as (keyof typeof previews)[]
 
 export function LiveShowcase() {
   const { theme } = useCustomTheme()
-  const category = categories.find((key) => key === new URLSearchParams(window.location.search).get('case')) ?? 'selects'
+  const params = new URLSearchParams(window.location.search)
+  const category = categories.find((key) => key === params.get('case')) ?? 'selects'
+  const scheme = params.get('theme')
+  const brand = params.get('brand')
   const Preview = previews[category]
+  const updateOption = (key: string, value: string | null) => {
+    if (!value || value === 'business') params.delete(key)
+    else params.set(key, value)
+    window.location.search = params.toString()
+  }
   return (
-    <MantineProvider theme={theme} defaultColorScheme="light" deduplicateInlineStyles stylesTransform={emotionTransform}>
+    <MantineProvider
+      theme={brand === 'custom' ? createAppTheme('#6655CC') : brand === 'default' ? createAppTheme() : theme}
+      forceColorScheme={scheme === 'light' || scheme === 'dark' ? scheme : undefined}
+      defaultColorScheme="light"
+      deduplicateInlineStyles
+      stylesTransform={emotionTransform}
+    >
       <MantineEmotionProvider>
         <DatesProvider settings={{ locale: 'zh' }}>
           <main className="showcase" data-testid="showcase-ready">
             <header className="showcase-header">
               <Title order={1}>YIIXCRM 组件设计展示</Title>
               <Text size="sm" c="dimmed">只展示业务组件，读取实时数据；操作仅在展示页生效，不会修改业务记录。<a href="/account/login">登录业务账号</a></Text>
+              <Group align="end">
+                <AppSelect label="日夜主题" value={scheme ?? 'business'} onChange={(value) => updateOption('theme', value)} data={[
+                  { value: 'business', label: '跟随业务' }, { value: 'light', label: '日间' }, { value: 'dark', label: '夜间' },
+                ]} />
+                <AppSelect label="品牌色" value={brand ?? 'business'} onChange={(value) => updateOption('brand', value)} data={[
+                  { value: 'business', label: '跟随业务' }, { value: 'default', label: '默认品牌' }, { value: 'custom', label: '紫色品牌' },
+                ]} />
+              </Group>
               <nav className="showcase-navigation" aria-label="组件分类">
                 {categories.map((key) => (
-                  <Button key={key} component="a" href={`?case=${key}`} variant={key === category ? 'filled' : 'subtle'} aria-current={key === category ? 'page' : undefined}>
+                  <Button key={key} component="a" href={`?${new URLSearchParams({ ...Object.fromEntries(params), case: key })}`} variant={key === category ? 'filled' : 'subtle'} aria-current={key === category ? 'page' : undefined}>
                     {showcaseCases[key]}
                   </Button>
                 ))}
