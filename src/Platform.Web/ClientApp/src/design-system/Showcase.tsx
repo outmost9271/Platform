@@ -21,7 +21,9 @@ import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { CustomerStatus } from '@Components/customers/CustomerStatus'
+import { DailyReportPicker } from '@Components/reports/DailyReportPicker'
 import { WeeklyReportPicker } from '@Components/reports/WeeklyReportPicker'
+import type { ReportEntry } from '@Components/reports/reportsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { CalendarDay } from '@Components/ui/CalendarDay'
 import { FormActions } from '@Components/ui/FormActions'
@@ -101,21 +103,41 @@ function SelectSample() {
   )
 }
 
+const sampleToday = '2026-12-11'
+const sampleReportCalendar = {
+  serverTime: Date.UTC(2026, 11, 11, 11),
+  trackingStart: '2026-12-04',
+  workdays: { '2026-12-04': true, '2026-12-07': true, '2026-12-08': true, '2026-12-09': true },
+}
+const sampleReports: ReportEntry[] = [
+  {
+    mode: 'daily',
+    date: '2026-12-04',
+    endDate: '2026-12-04',
+    currentGoal: '示例日报',
+    nextGoal: '',
+    author: { id: 'example', name: '示例用户', position: '', avatarUrl: null },
+  },
+]
+
 function CalendarSample() {
   const [date, setDate] = useState<string | null>('2026-12-07')
+  const [reportDate, setReportDate] = useState('2026-12-07')
   const [week, setWeek] = useState('2026-11-30')
   return (
     <div className="specimen-grid">
       <div className="specimen-stack">
-        <Title order={3}>普通日期与跟进日期</Title>
+        <Title order={3}>服务工单</Title>
         <WorkDatePickerInput
-          label="普通业务日期"
+          label="开始日期"
+          maxDate={sampleToday}
           value={date}
           onChange={(value) => setDate(value as string | null)}
           defaultDate="2026-12-07"
         />
         <WorkDatePickerInput
           label="跟进日期"
+          maxDate={sampleToday}
           defaultDate="2026-12-07"
           submittedDates={['2026-12-04', '2026-12-08']}
           submittedLabel={(day) => `${day}已有跟进记录`}
@@ -123,11 +145,20 @@ function CalendarSample() {
         />
         <WorkDatePickerInput label="禁用日期输入" value="2026-12-07" disabled />
         <Text size="sm" c="dimmed">
-          跟进的已记录日期禁用；普通日期不继承日报的缺报判断。
+          开始日期和跟进日期不晚于示例中的今天；已有跟进的日期不可选。
         </Text>
       </div>
       <div className="specimen-stack">
-        <Title order={3}>整周选择与角标</Title>
+        <Title order={3}>日报与周报</Title>
+        <DailyReportPicker
+          label="选择日报日期"
+          date={reportDate}
+          today={sampleToday}
+          calendar={sampleReportCalendar}
+          reports={sampleReports}
+          hour={19}
+          onChange={setReportDate}
+        />
         <WeeklyReportPicker
           label="周报周期"
           date={week}

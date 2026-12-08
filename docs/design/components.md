@@ -17,7 +17,7 @@
 | 树形选择 | [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) | 组织层级专用，含暂选、确认和路径，不当作通用远程下拉 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/components/serviceTickets/RemoteChoiceSelect.tsx) | 当前绑定工单文案、联系人展示及请求逻辑，不是纯通用控件 |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 通用日期不再依赖日报；状态由调用方计算，保留工单/汇报各自浮层与日期规则 |
-| 日报/周报日历 | [ReportCalendarDay](../../src/Platform.Web/ClientApp/src/components/reports/ReportCalendarDay.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 含报告状态或整周选择；不能将业务规则带入所有日期输入 |
+| 日报/周报日历 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx)、[ReportCalendarDay](../../src/Platform.Web/ClientApp/src/components/reports/ReportCalendarDay.tsx) | 含报告状态或整周选择；不能将业务规则带入所有日期输入 |
 | 空结果 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx) | 先确认是否适合所在页面模式；加载、错误、未登录不是空结果 |
 | 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
