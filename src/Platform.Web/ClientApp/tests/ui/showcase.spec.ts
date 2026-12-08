@@ -78,6 +78,37 @@ test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ pa
   }
 })
 
+test('页面和弹窗字段使用共享底色与焦点', async ({ page }, info) => {
+  await open(page, info, 'forms')
+  const dark = info.project.metadata.scheme === 'dark'
+  const normalFocus = dark ? 'rgb(0, 127, 110)' : 'rgb(24, 203, 158)'
+  const focusEdge = dark ? 'rgb(24, 203, 158)' : 'rgb(0, 127, 110)'
+  const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
+  await expect(pageField).toHaveCSS('background-color', dark ? 'rgb(55, 58, 58)' : 'rgb(248, 250, 250)')
+  await pageField.click()
+  await expect(pageField).toHaveCSS('outline', `${normalFocus} solid 2px`)
+  await expect(pageField).toHaveCSS('outline-offset', '-1px')
+  await expect(pageField).toHaveCSS('box-shadow', `${focusEdge} 0px 0px 0px 1px`)
+
+  await page.getByRole('button', { name: '打开表单弹窗' }).click()
+  const dialog = page.getByRole('dialog', { name: '示例表单弹窗', exact: true })
+  const input = dialog.getByLabel('示例名称')
+  const surface = dark ? 'rgb(29, 30, 30)' : 'rgb(248, 250, 250)'
+  await expect(dialog).toHaveCSS('background-color', surface)
+  await expect(dialog.locator('[data-form-actions]')).toHaveCSS('background-color', surface)
+  const base = await input.evaluate((el) => {
+    const context = document.createElement('canvas').getContext('2d')!
+    context.fillStyle = getComputedStyle(el).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  })
+  const expected = dark ? [48, 49, 49] : [239, 239, 239]
+  base.forEach((value, index) => expect(Math.abs(value - expected[index])).toBeLessThanOrEqual(1))
+  await input.focus()
+  await expect(input).toHaveCSS('outline', `${normalFocus} solid 2px`)
+  await expect(input).toHaveCSS('box-shadow', `${focusEdge} 0px 0px 0px 1px`)
+})
+
 for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
   test(`${sample}基础呈现`, async ({ page }, info) => {
     await open(page, info, sample)

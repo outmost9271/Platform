@@ -23,7 +23,12 @@ export const WithNavBar: FC<WithNavBarProps> = ({
 
   return (
     <>
-      <Stack data-mobile={isMobile || undefined} data-pb={withFooter || undefined} className={classes.main}>
+      <Stack
+        data-mobile={isMobile || undefined}
+        data-pb={withFooter || undefined}
+        data-field-surface="page"
+        className={classes.main}
+      >
         {withHeader && <IconHeader px={isMobile ? '2%' : '10%'} sticky={stickyHeader} />}
         <Box w={width ?? (isMobile ? '96%' : '80%')} style={{ zIndex: 20 }}>
           {children}

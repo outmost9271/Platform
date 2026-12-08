@@ -1,5 +1,5 @@
 .feed {
-  --report-surface: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
+  --report-surface: var(--app-page-surface);
   --report-header-height: calc(42px + 2 * var(--mantine-spacing-md));
   --report-label-width: 7rem;
   --report-column-gap: 32px;
@@ -275,7 +275,7 @@
   --report-surface: color-mix(
     in srgb,
     var(--mantine-color-text) 3%,
-    light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7))
+    var(--app-page-surface)
   );
 
   background-color: var(--report-surface);

@@ -25,6 +25,54 @@ body {
   }
 }
 
+[data-field-surface='page'] {
+  --app-field-background: var(--app-page-field);
+  --app-field-hover-background: var(--app-page-field);
+}
+
+[data-field-surface='dialog'],
+[data-field-surface='picker'] {
+  --app-field-background: var(--app-dialog-field);
+  --app-field-hover-background: var(--app-dialog-field);
+}
+
+[data-field-surface='dialog'] {
+  --app-field-hover-background: var(--app-dialog-field-hover);
+}
+
+[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+  > .mantine-Input-input:not(:disabled, [data-disabled], [aria-disabled='true']) {
+  background-color: var(--app-field-background);
+}
+
+@media (hover: hover) {
+  [data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+    > .mantine-Input-input:hover:not(:disabled, [data-disabled], [aria-disabled='true']) {
+    background-color: var(--app-field-hover-background);
+  }
+}
+
+[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'], [data-error], [data-success])
+  > .mantine-Input-input:not(:focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
+  border-color: transparent;
+}
+
+[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+  > .mantine-Input-input:focus-within:not(:disabled, [data-disabled], [aria-disabled='true']) {
+  outline: var(--app-field-focus-width) solid var(--app-field-focus);
+  outline-offset: var(--app-field-focus-offset);
+  /* The inset accent can be low-contrast on neutral surfaces. Keep a separate visible edge. */
+  box-shadow: 0 0 0 1px var(--app-field-focus-edge);
+}
+
+[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])[data-error]
+  > .mantine-Input-input:focus-within:not(:disabled, [data-disabled], [aria-disabled='true']),
+[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+  > .mantine-Input-input[data-error]:focus-within:not(:disabled, [data-disabled], [aria-disabled='true']) {
+  outline-color: var(--mantine-color-error);
+  box-shadow: none;
+}
+
 ::-webkit-scrollbar {
   height: 6px;
   width: 6px;

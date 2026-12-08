@@ -47,7 +47,7 @@ export function WorkDatePickerInput({
         }
       }}
       classNames={{
-        input: inDialog ? undefined : inputClasses.inline,
+        input: inDialog ? undefined : inputClasses.inlineWorkDate,
         day: `${calendarClasses.cell} ${calendarClasses.singleCell} ${classes.day}`,
       }}
       popoverProps={{

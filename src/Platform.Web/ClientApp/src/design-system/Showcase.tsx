@@ -29,7 +29,7 @@ import { CalendarDay } from '@Components/ui/CalendarDay'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
-import { createAppTheme } from '@Utils/ThemeDefinition'
+import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import listClasses from '@Styles/RecordList.module.css'
 
@@ -73,7 +73,7 @@ function SelectSample() {
         <AppSelect label="表单选项" data={examples} value={value} onChange={setValue} />
         <AppSelect appearance="toolbar" label="工具栏筛选" data={examples} value={value} onChange={setValue} />
         <Text size="sm" c="dimmed">
-          工具栏保留40px浅底；表单保留默认输入表面，不强行统一高度和底色。
+          工具栏保留 40px 高度；字段共用底色和焦点规则。
         </Text>
         <AppSelect
           label="长选项"
@@ -388,12 +388,13 @@ export function Showcase() {
   return (
     <MantineProvider
       theme={createAppTheme(custom ? customColor : null)}
+      cssVariablesResolver={appCssVariables}
       forceColorScheme={scheme}
       stylesTransform={emotionTransform}
     >
       <MantineEmotionProvider>
         <DatesProvider settings={{ locale: 'zh' }}>
-          <main className="showcase" data-testid="showcase-ready">
+          <main className="showcase" data-field-surface="page" data-testid="showcase-ready">
             <header className="showcase-header">
               <Title order={1}>YIIXCRM 组件设计展示</Title>
               <Text c="dimmed" size="sm">

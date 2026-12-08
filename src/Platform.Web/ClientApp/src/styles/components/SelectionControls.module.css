@@ -2,7 +2,7 @@
 .section,
 .dropdown,
 .refresh {
-  --org-control-background: light-dark(#f8fafa, #373a3a);
+  --org-control-background: var(--app-page-field);
   --org-control-dropdown: light-dark(var(--mantine-color-white), #323636);
   --org-control-dropdown-shadow: light-dark(#203b4424, #0006);
   --org-control-color: light-dark(#212529, #e9ecee);

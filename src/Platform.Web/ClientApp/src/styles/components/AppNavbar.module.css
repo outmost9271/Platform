@@ -87,7 +87,7 @@
   position: relative;
   z-index: 10;
   box-shadow: var(--mantine-shadow-sm);
-  background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
+  background-color: var(--app-page-surface);
   min-height: 100vh;
 
   &[data-mobile] {

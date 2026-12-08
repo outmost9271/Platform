@@ -8,6 +8,7 @@ import {
   luminance,
   parseThemeColor,
   Code,
+  type CSSVariablesResolver,
   Loader,
   type MantineThemeOverride,
   Menu,
@@ -25,6 +26,34 @@ import { commonBreakpoints } from './breakpoints'
 export function primaryButtonText(background: string) {
   return luminance(background) > Math.sqrt(0.05 * 1.05) - 0.05 ? '#000000' : '#FFFFFF'
 }
+
+const fieldFocus = { light: '#18CB9E', dark: '#007F6E' }
+
+/** Public field surfaces shared by production and the component showcase. */
+export const appCssVariables: CSSVariablesResolver = () => ({
+  variables: {
+    '--app-field-focus-width': '2px',
+    '--app-field-focus-offset': '-1px',
+  },
+  light: {
+    '--app-page-surface': 'var(--mantine-color-light-2)',
+    '--app-page-field': '#F8FAFA',
+    '--app-dialog-surface': 'var(--app-page-field)',
+    '--app-dialog-field': 'var(--app-page-surface)',
+    '--app-dialog-field-hover': 'var(--app-dialog-field)',
+    '--app-field-focus': fieldFocus.light,
+    '--app-field-focus-edge': fieldFocus.dark,
+  },
+  dark: {
+    '--app-page-surface': 'var(--mantine-color-gray-7)',
+    '--app-page-field': '#373A3A',
+    '--app-dialog-surface': 'var(--mantine-color-dark-7)',
+    '--app-dialog-field': 'color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5))',
+    '--app-dialog-field-hover': 'var(--mantine-color-dark-5)',
+    '--app-field-focus': fieldFocus.dark,
+    '--app-field-focus-edge': fieldFocus.light,
+  },
+})
 
 /** Production theme definition, also used by the offline component showcase. */
 export const baseTheme: MantineThemeOverride = {

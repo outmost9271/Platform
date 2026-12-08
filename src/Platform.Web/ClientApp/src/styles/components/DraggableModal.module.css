@@ -30,35 +30,15 @@
 .modalHeader { border-block-end: 0; }
 .modalHeader :global(.mantine-Modal-title) { font-weight: 650; }
 .formBody { padding-block-start: var(--mantine-spacing-md); }
-.formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled'])
-  > :global(.mantine-Input-input):not(:disabled, [data-disabled], [aria-disabled='true']) {
-  background-color: light-dark(color-mix(in srgb, var(--mantine-color-light-1), var(--mantine-color-light-2)),
-    color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5)));
-}
-@media (hover: hover) {
-  .formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled'])
-    > :global(.mantine-Input-input):hover:not(:disabled, [data-disabled], [aria-disabled='true']) {
-    background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-dark-5));
-  }
-}
-.formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled'], [data-error], [data-success])
-  > :global(.mantine-Input-input):not(:focus, :focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
-  border-color: transparent;
-}
-.formBody :global(.mantine-Input-wrapper):not([data-variant='unstyled']) > :global(.mantine-Input-input):focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
-  outline-offset: -1px;
-}
-.formBody :global(.mantine-Input-wrapper)[data-error] > :global(.mantine-Input-input):focus-visible,
-.formBody :global(.mantine-Input-input)[data-error]:focus-visible {
-  outline-color: var(--mantine-color-error);
+.formContent {
+  --mantine-color-body: var(--app-dialog-surface);
 }
 .formBody [data-form-actions] {
   position: sticky;
   z-index: 1;
   inset-block-end: 0;
   padding-block: var(--mantine-spacing-md) var(--mantine-spacing-sm);
-  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
+  background: var(--app-dialog-surface);
 }
 
 /* Mantine publishes the sidebar offset at the root, including the collapsed/mobile value. */

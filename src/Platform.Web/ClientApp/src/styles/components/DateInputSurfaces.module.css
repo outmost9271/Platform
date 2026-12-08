@@ -1,6 +1,12 @@
-/* Inline date fields share a surface without depending on a report-page ancestor. */
-.inline {
+.inline,
+.inlineWorkDate {
   border: 0;
   border-radius: 0;
-  background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
+}
+
+/* In-flow report calendars stay flush with their reading surface. */
+.inline {
+  --app-field-background: var(--app-page-surface);
+  --app-field-hover-background: var(--app-page-surface);
+  background-color: var(--app-page-surface);
 }

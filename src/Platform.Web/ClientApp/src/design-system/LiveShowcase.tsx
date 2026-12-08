@@ -25,7 +25,7 @@ import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import listClasses from '@Styles/RecordList.module.css'
 import { loadModule } from '@Utils/ModuleApi'
 import { useCustomTheme } from '@Utils/ThemeOverride'
-import { createAppTheme } from '@Utils/ThemeDefinition'
+import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
 import { CalendarStatesPreview, CustomerRecordsPreview, FeedbackStatesPreview, SelectStatesPreview } from './LiveShowcaseExamples'
 import { showcaseCases } from './Showcase'
 import { TicketShowcase } from './TicketShowcase'
@@ -277,6 +277,7 @@ export function LiveShowcase() {
   return (
     <MantineProvider
       theme={brand === 'custom' ? createAppTheme('#6655CC') : brand === 'default' ? createAppTheme() : theme}
+      cssVariablesResolver={appCssVariables}
       forceColorScheme={scheme === 'light' || scheme === 'dark' ? scheme : undefined}
       defaultColorScheme="light"
       deduplicateInlineStyles
@@ -284,7 +285,7 @@ export function LiveShowcase() {
     >
       <MantineEmotionProvider>
         <DatesProvider settings={{ locale: 'zh' }}>
-          <main className="showcase" data-testid="showcase-ready">
+          <main className="showcase" data-field-surface="page" data-testid="showcase-ready">
             <header className="showcase-header">
               <Title order={1}>YIIXCRM 组件设计展示</Title>
               <Text size="sm" c="dimmed">只展示业务组件，读取实时数据；操作仅在展示页生效，不会修改业务记录。<a href="/account/login">登录业务账号</a></Text>

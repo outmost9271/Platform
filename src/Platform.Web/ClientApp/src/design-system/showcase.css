@@ -29,7 +29,7 @@
 
 .specimen {
   padding: var(--mantine-spacing-lg);
-  background: light-dark(var(--mantine-color-light-2), var(--mantine-color-gray-7));
+  background: var(--app-page-surface);
 }
 
 .specimen-grid {

@@ -80,7 +80,7 @@ export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = '
         ...original,
         header: [original?.header, classes.modalHeader].filter(Boolean).join(' '),
         body: [original?.body, appearance === 'form' && classes.formBody].filter(Boolean).join(' '),
-        content: [original?.content, classes.content].filter(Boolean).join(' '),
+        content: [original?.content, classes.content, appearance === 'form' && classes.formContent].filter(Boolean).join(' '),
         inner: [original?.inner, draggable && !modalProps.fullScreen && classes.inner].filter(Boolean).join(' '),
         overlay: [original?.overlay, classes.overlay, draggable && !modalProps.fullScreen && classes.workspaceOverlay]
           .filter(Boolean)
@@ -118,6 +118,7 @@ export const DraggableModal = ({ busy = false, appearance = 'form', ...props }: 
       content: { ...props.attributes?.content, 'aria-busy': busy || undefined },
       body: {
         ...props.attributes?.body,
+        ...(appearance === 'form' ? { 'data-field-surface': 'dialog' } : {}),
         inert: busy || !props.opened || props.attributes?.body?.inert || undefined,
       },
     },

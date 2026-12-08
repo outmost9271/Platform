@@ -149,6 +149,7 @@ export const DepartmentSelect = ({
       </Popover.Target>
       <Popover.Dropdown
         ref={showInTopLayer}
+        data-field-surface="picker"
         popover={useTopLayer ? 'manual' : undefined}
         onKeyDownCapture={handleEscape}
       >

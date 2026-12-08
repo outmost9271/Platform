@@ -22,6 +22,7 @@ import { useLanguage } from '@Utils/I18n'
 import { useCustomTheme } from '@Utils/ThemeOverride'
 import { useBanner } from '@Hooks/useConfig'
 import { fetcher } from '@Api'
+import { appCssVariables } from '@Utils/ThemeDefinition'
 import './styles/App.css'
 
 const TicketReports = lazy(() => import('./pages/Reports'))
@@ -57,7 +58,13 @@ export const App: FC = () => {
   const modalProps = useModalDrag()
 
   return (
-    <MantineProvider theme={theme} defaultColorScheme="light" deduplicateInlineStyles stylesTransform={emotionTransform}>
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={appCssVariables}
+      defaultColorScheme="light"
+      deduplicateInlineStyles
+      stylesTransform={emotionTransform}
+    >
       <MantineEmotionProvider>
         <ErrorBoundary FallbackComponent={ErrorFallback}>
           <Notifications zIndex={5000} />
