@@ -26,7 +26,7 @@ test.afterEach(() => {
 async function open(page: Page, info: TestInfo, sample: string, state = 'normal', color = '') {
   const { scheme, brand } = info.project.metadata
   await page.goto(
-    `/ui-showcase.html?case=${sample}&theme=${scheme}&brand=${brand}&state=${state}&color=${encodeURIComponent(color || '#6655CC')}`
+    `/ui-showcase.html?view=fixture&case=${sample}&theme=${scheme}&brand=${brand}&state=${state}&color=${encodeURIComponent(color || '#6655CC')}`
   )
   await expect(page.getByTestId('showcase-ready')).toBeVisible()
   await page.evaluate(async () => {

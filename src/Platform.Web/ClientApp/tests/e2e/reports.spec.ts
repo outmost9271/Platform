@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getReportWeek } from '../../src/components/reports/reportDates'
+import { formatReportDate, formatReportRange, getReportWeek } from '../../src/components/reports/reportDates'
 import { shiftDate } from '../../src/components/reports/reportGuidance'
 import type { DailyReportEntry, WeeklyReportEntry } from '../../src/components/reports/reportsApi'
 
@@ -15,7 +15,7 @@ async function confirmSave(page: Page) {
     .click()
 }
 
-async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = false } = {}) {
+async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = false, currentDay = today } = {}) {
   const reports: DailyReportEntry[] = []
   const weeklyReports: WeeklyReportEntry[] = []
   const weeklySubmissions: unknown[] = []
@@ -29,11 +29,11 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   await page.route('**/api/reports/calendar**', (route) =>
     route.fulfill({
       json: {
-        serverTime: Date.parse(`${today}T15:00:00+08:00`),
-        trackingStart: today,
+        serverTime: Date.parse(`${currentDay}T15:00:00+08:00`),
+        trackingStart: currentDay,
         workdays: Object.fromEntries(
           Array.from({ length: 50 }, (_, index) => {
-            const date = shiftDate('2026-11-01', index)
+            const date = shiftDate(shiftDate(currentDay, -32), index)
             const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
             return [date, weekday !== 0 && weekday !== 6]
           })
@@ -44,7 +44,7 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   await page.route('**/api/reports', (route) =>
     route.fulfill({
       json: {
-        today,
+        today: currentDay,
         userId: anonymous ? null : author.id,
         requestToken: anonymous ? null : requestToken,
         followUp: content,
@@ -77,6 +77,44 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   })
   return { reports, weeklyReports, statuses, submissions, weeklySubmissions }
 }
+
+for (const currentDay of ['2027-01-13', '2027-02-10']) {
+  test(`实时展示按业务日期选择周报和日报：${currentDay}`, async ({ page }) => {
+    await mockWorkspace(page, { currentDay })
+    await page.goto('/ui-showcase.html?case=calendars')
+    const weekly = page.frameLocator('iframe[title="周报周期"]')
+    const field = weekly.getByRole('region', { name: '新增周报' }).locator('[data-dates-input]')
+    const week = getReportWeek(currentDay)
+    await expect(field).toHaveText(formatReportRange(week.start, week.end))
+    await field.click()
+    const calendar = weekly.locator('[data-dates-dropdown]')
+    await expect(calendar.locator('[aria-current="date"]')).toHaveAccessibleName(formatReportDate(currentDay))
+    const previous = getReportWeek(shiftDate(currentDay, -7))
+    await calendar.getByRole('button', { name: formatReportDate(previous.start), exact: true }).click()
+    await expect(field).toHaveText(formatReportRange(previous.start, previous.end))
+    await page.getByRole('link', { name: '选择日报日期', exact: true }).click()
+    const daily = page.frameLocator('iframe[title="选择日报日期"]')
+    await expect(daily.getByRole('region', { name: '新增日报' }).locator('[data-dates-input]')).toHaveText(
+      formatReportDate(currentDay)
+    )
+  })
+}
+
+test('实时展示的下拉、列表、表单和反馈分类都打开真实业务路由', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.goto('/ui-showcase.html')
+  const categories = page.getByRole('navigation', { name: '组件分类' })
+  for (const [category, title, route, heading] of [
+    ['下拉与选项', '工单下拉', '/reports?section=service-tickets', '服务工单'],
+    ['列表与分页', '客户列表', '/customers', '客户'],
+    ['表单与弹窗', '产品线表单', '/product-lines', '产品线管理'],
+    ['加载、空态与错误', '汇报反馈', '/reports', '日报'],
+  ]) {
+    await categories.getByRole('link', { name: category, exact: true }).click()
+    await expect(page.getByTitle(title, { exact: true })).toHaveAttribute('src', route)
+    await expect(page.frameLocator(`iframe[title="${title}"]`).getByRole('heading', { name: heading, exact: true })).toBeVisible()
+  }
+})
 
 test('日报、周报及混合列表共用居中的暂无数据空态', async ({ page }) => {
   await mockWorkspace(page)

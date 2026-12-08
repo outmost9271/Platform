@@ -75,6 +75,17 @@
   flex-shrink: 0;
 }
 
+.showcase-live {
+  max-inline-size: none;
+}
+
+.showcase-business-frame {
+  display: block;
+  inline-size: 100%;
+  block-size: max(38rem, 75dvh);
+  border: 1px solid var(--mantine-color-default-border);
+}
+
 @media (max-width: 48em) {
   .showcase {
     padding: var(--mantine-spacing-sm);
