@@ -288,7 +288,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: '返回服务工单' }).click()
     await expect(page.getByRole('listitem').getByText('已完结')).toBeVisible()
     await page.getByRole('button', { name: '查看与跟进' }).click()
-    await choose(ticketMenu, '撤销完结')
+    await choose(ticketMenu, '重新打开工单')
     await confirm()
     await expect(completion).toHaveCount(0)
     await expect(following.getByRole('listitem')).toHaveCount(1)

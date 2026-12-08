@@ -23,7 +23,7 @@
   "complete": "Complete ticket",
   "confirm_complete": "Confirm completion",
   "completion_details": "Ticket details",
-  "reopen": "Undo completion",
+  "reopen": "Reopen ticket",
   "reopen_note": "This returns the ticket to In progress and clears the details entered at completion. Existing follow-ups are retained.",
   "no_follow_up_history": "No follow-ups yet.",
   "state_changed": "The record or its status has changed. Refresh and retry.",
