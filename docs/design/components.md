@@ -11,7 +11,7 @@
 | 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavbar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
 | 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台宽屏和角色边界，不直接套给普通业务页 |
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Customers](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx) |
-| 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [CreateTicketModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/CreateTicketModal.tsx)；共享拖动及叠层行为 |
+| 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级确认 | [ActionIconWithConfirm](../../src/Platform.Web/ClientApp/src/components/ActionIconWithConfirm.tsx) | 轻量编辑/删除等确认，危险动作使用语义色 |
 | 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption`；原 OrganizationSelect 仅保留兼容转发 |
 | 树形选择 | [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) | 组织层级专用，含暂选、确认和路径，不当作通用远程下拉 |

@@ -12,6 +12,8 @@ export interface Ticket {
   type: string
   startDate: string
   createdAt: number
+  completedAt: number | null
+  completionDetails: string | null
   faultHandling: { problemLevel: string; productLineId: string; productLineName: string }
 }
 export interface TicketList {

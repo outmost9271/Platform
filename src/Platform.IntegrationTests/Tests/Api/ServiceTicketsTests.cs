@@ -153,6 +153,106 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task TicketLifecycleValidatesCompletionAndProtectsFollowUpHistory()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var f = await Setup(); using var client = f.Client;
+        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
+        var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
+        var url = $"/api/service-tickets/{ticket.Id}";
+        var followUp = new CreateFollowUpInput("原跟进", Today, ["morning"], "remote");
+        var updated = Input(f) with { CustomerId = f.Other.Id, ContactId = null, FaultHandling = new("p4_consultation", f.Product.Id) };
+        using var invalidContact = await client.PutAsJsonAsync(url, updated with { ContactId = f.Contact.Id }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidContact.StatusCode);
+        using var edited = await client.PutAsJsonAsync(url, updated, token);
+        Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
+        using var added = await client.PostAsJsonAsync(url + "/follow-ups", followUp, token);
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        var record = (await added.Content.ReadJsonAsync<FollowUpModel>())!;
+        await AssertRouteRemoved(client, HttpMethod.Post, url + "/withdraw", token);
+        await AssertRouteRemoved(client, HttpMethod.Post, url + "/restore", token);
+        foreach (var invalid in new[] { "   ", new string('字', 4001) })
+        {
+            using var rejected = await client.PostAsJsonAsync(url + "/complete", new CompleteTicketInput(invalid), token);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        var completions = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            client.PostAsJsonAsync(url + "/complete", new CompleteTicketInput("  已解决  "), token)));
+        Assert.Single(completions, r => r.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(completions, r => r.StatusCode == HttpStatusCode.Conflict);
+        foreach (var response in completions) response.Dispose();
+        var completed = (await client.GetFromJsonAsync<TicketDetailsModel>(url, IntegrationTestClient.JsonOptions, token))!.Ticket;
+        Assert.NotNull(completed.CompletedAt);
+        Assert.Equal("已解决", completed.CompletionDetails);
+        Assert.Equal(f.Other.Id, completed.CustomerId);
+        Assert.Null(completed.Contact);
+        Assert.Equal("p4_consultation", completed.FaultHandling.ProblemLevel);
+        using var late = await client.PostAsJsonAsync(url + "/follow-ups", followUp with { FollowUpDate = Today.AddDays(-1) }, token);
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        using var deleteAfterCompletion = await client.DeleteAsync($"{url}/follow-ups/{record.Id}", token);
+        Assert.Equal(HttpStatusCode.Conflict, deleteAfterCompletion.StatusCode);
+        using var reopened = await client.PostAsync(url + "/reopen", null, token);
+        Assert.Equal(HttpStatusCode.NoContent, reopened.StatusCode);
+        Assert.Null((await client.GetFromJsonAsync<TicketDetailsModel>(url, IntegrationTestClient.JsonOptions, token))!.Ticket.CompletionDetails);
+        Assert.Single((await client.GetFromJsonAsync<FollowUpListModel>(url + "/follow-ups", IntegrationTestClient.JsonOptions, token))!.Items);
+        using var deleted = await client.DeleteAsync(url, token);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var missing = await client.GetAsync(url + "/follow-ups", token);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var product = $"/api/product-lines/{f.Product.Id}";
+        using var removedProduct = await client.DeleteAsync(product, token);
+        Assert.Equal(HttpStatusCode.NoContent, removedProduct.StatusCode);
+    }
+
+    [Fact]
+    public async Task FollowUpChangesKeepAtMostOneRecordPerTicketAndDate()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var f = await Setup(); using var client = f.Client;
+        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
+        var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
+        var url = $"/api/service-tickets/{ticket.Id}/follow-ups";
+        var input = new CreateFollowUpInput("原跟进", Today, ["morning"], "remote");
+        using var added = await client.PostAsJsonAsync(url, input, token);
+        var record = (await added.Content.ReadJsonAsync<FollowUpModel>())!;
+        var row = $"{url}/{record.Id}";
+        using var another = await client.PostAsJsonAsync(url, input with { FollowUpDate = input.FollowUpDate.AddDays(-1) }, token);
+        Assert.Equal(HttpStatusCode.Created, another.StatusCode);
+        using var conflict = await client.PutAsJsonAsync(row, input with { FollowUpDate = input.FollowUpDate.AddDays(-1) }, token);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        using var edited = await client.PutAsJsonAsync(row, input with { Content = "  已补正  " }, token);
+        Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
+        await AssertRouteRemoved(client, HttpMethod.Post, row + "/withdraw", token);
+        await AssertRouteRemoved(client, HttpMethod.Post, row + "/restore", token);
+        var history = (await client.GetFromJsonAsync<FollowUpListModel>(url, IntegrationTestClient.JsonOptions, token))!;
+        var saved = Assert.Single(history.Items, item => item.Id == record.Id);
+        Assert.Equal("已补正", saved.Content);
+        Assert.Equal(record.AuthorName, saved.AuthorName);
+        Assert.Equal(record.CreatedAt.ToUnixTimeMilliseconds(), saved.CreatedAt.ToUnixTimeMilliseconds());
+        using var duplicate = await client.PostAsJsonAsync(url, input, token);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Contains(input.FollowUpDate, (await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token))!);
+        using var deleted = await client.DeleteAsync(row, token);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var alreadyDeleted = await client.DeleteAsync(row, token);
+        Assert.Equal(HttpStatusCode.NotFound, alreadyDeleted.StatusCode);
+        Assert.Equal(new[] { input.FollowUpDate.AddDays(-1) }, await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token));
+        using var replaced = await client.PostAsJsonAsync(url, input with { Content = "同日重新提交" }, token);
+        Assert.Equal(HttpStatusCode.Created, replaced.StatusCode);
+        var replacement = (await replaced.Content.ReadJsonAsync<FollowUpModel>())!;
+        Assert.NotEqual(record.Id, replacement.Id);
+        using var duplicateAgain = await client.PostAsJsonAsync(url, input, token);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateAgain.StatusCode);
+    }
+
+    private static async Task AssertRouteRemoved(HttpClient client, HttpMethod method, string url, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        using var response = await client.SendAsync(request, token);
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+    }
+
+    [Fact]
     public async Task InvalidRequiredFieldsAndCrossCustomerContactsAreRejected()
     {
         var token = TestContext.Current.CancellationToken;

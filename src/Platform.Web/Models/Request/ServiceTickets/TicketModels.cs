@@ -64,10 +64,12 @@ public sealed record CreateFollowUpInput([Required, StringLength(4000)] string C
         if (HandlingMethod == "remote" && TravelHours is not null) yield return new("Remote service has no travel time.", [nameof(TravelHours)]);
     }
 }
+public sealed record CompleteTicketInput([Required, StringLength(4000)] string CompletionDetails);
 public sealed record TicketContactModel(Guid Id, string Name, string[] Phones, string? Salutation);
 public sealed record FaultHandlingModel(string ProblemLevel, Guid ProductLineId, string ProductLineName);
 public sealed record ServiceTicketModel(Guid Id, Guid CustomerId, string CustomerName, TicketContactModel? Contact,
-    string Type, DateOnly StartDate, DateTimeOffset CreatedAt, FaultHandlingModel FaultHandling);
+    string Type, DateOnly StartDate, DateTimeOffset CreatedAt, FaultHandlingModel FaultHandling,
+    DateTimeOffset? CompletedAt, string? CompletionDetails);
 public sealed record TicketListModel(ServiceTicketModel[] Items, int Total, int Page, string RequestToken);
 public sealed record TicketDetailsModel(ServiceTicketModel Ticket, string RequestToken);
 public sealed record FollowUpModel(Guid Id, string Content, string AuthorName, DateTimeOffset CreatedAt,

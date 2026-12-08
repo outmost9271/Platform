@@ -7,7 +7,9 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
+import type { FollowUp } from './serviceTicketsApi'
 import { getTicketToday } from './ticketDates'
 
 interface FollowUpValues {
@@ -21,18 +23,33 @@ export function TicketFollowUpForm({
   url,
   requestToken,
   onSaved,
+  item,
+  onCancel,
+  onSavingChange,
 }: {
   url: string
   requestToken: string
   onSaved: () => void
+  item?: FollowUp
+  onCancel?: () => void
+  onSavingChange?: (saving: boolean) => void
 }) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
   const submitting = useRef(false)
   const [saveError, setSaveError] = useState('')
-  const { data: submittedDates, error: datesError, mutate: refreshDates } = useSWR(`${url}/dates`, loadModule<string[]>)
+  const { data: dates, error: datesError, mutate: refreshDates } = useSWR(`${url}/dates`, loadModule<string[]>)
+  const submittedDates = dates?.filter((date) => date !== item?.followUpDate)
   const form = useForm<FollowUpValues>({
-    initialValues: { content: '', followUpDate: getTicketToday(), timeSlots: [], handlingMethod: '', travelHours: 2 },
+    initialValues: item
+      ? {
+          content: item.content,
+          followUpDate: item.followUpDate,
+          timeSlots: item.timeSlots,
+          handlingMethod: item.handlingMethod,
+          travelHours: item.travelHours,
+        }
+      : { content: '', followUpDate: getTicketToday(), timeSlots: [], handlingMethod: '', travelHours: 2 },
     validate: {
       content: (value) => (value.trim() ? null : t('serviceTickets.follow_up_required')),
       followUpDate: (value) => {
@@ -55,30 +72,35 @@ export function TicketFollowUpForm({
     if (submitting.current) return
     submitting.current = true
     setSaving(true)
+    onSavingChange?.(true)
     setSaveError('')
+    const payload = {
+      ...values,
+      content: values.content.trim(),
+      travelHours: values.handlingMethod === 'on_site' ? values.travelHours : null,
+    }
     try {
-      await axios.post(
-        url,
-        {
-          ...values,
-          content: values.content.trim(),
-          travelHours: values.handlingMethod === 'on_site' ? values.travelHours : null,
-        },
-        moduleMutationOptions(requestToken)
-      )
-      form.setInitialValues({ ...form.getInitialValues(), followUpDate: getTicketToday() })
-      form.reset()
+      if (item) {
+        await axios.put(`${url}/${item.id}`, payload, moduleMutationOptions(requestToken))
+      } else {
+        await axios.post(url, payload, moduleMutationOptions(requestToken))
+        form.setInitialValues({ ...form.getInitialValues(), followUpDate: getTicketToday() })
+        form.reset()
+      }
       notifications.show({ message: t('serviceTickets.follow_up_saved'), color: 'teal' })
       void refreshDates().catch(() => {})
       onSaved()
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 409) {
-        setSaveError(t('serviceTickets.duplicate_date'))
-        void refreshDates().catch(() => {})
+        const updated = await refreshDates().catch(() => undefined)
+        const duplicate =
+          values.followUpDate && values.followUpDate !== item?.followUpDate && updated?.includes(values.followUpDate)
+        setSaveError(t(duplicate ? 'serviceTickets.duplicate_date' : 'serviceTickets.state_changed'))
       } else setSaveError(t('customers.save_error'))
     } finally {
       submitting.current = false
       setSaving(false)
+      onSavingChange?.(false)
     }
   }
   return (
@@ -98,6 +120,7 @@ export function TicketFollowUpForm({
           </Alert>
         )}
         <WorkDatePickerInput
+          inDialog={Boolean(item)}
           submittedDates={submittedDates ?? []}
           submittedLabel={(date) => t('serviceTickets.has_follow_up', { date })}
           excludeSubmittedDates
@@ -163,14 +186,24 @@ export function TicketFollowUpForm({
           minRows={4}
           {...form.getInputProps('content')}
         />
-        <Button
-          type="submit"
-          loading={saving}
-          disabled={Boolean(form.values.followUpDate && submittedDates?.includes(form.values.followUpDate))}
-          style={{ alignSelf: 'flex-end' }}
-        >
-          {t('serviceTickets.add_follow_up')}
-        </Button>
+        {onCancel ? (
+          <FormActions
+            onCancel={onCancel}
+            cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('serviceTickets.save_changes')}
+            saving={saving}
+            submitDisabled={Boolean(form.values.followUpDate && submittedDates?.includes(form.values.followUpDate))}
+          />
+        ) : (
+          <Button
+            type="submit"
+            loading={saving}
+            disabled={Boolean(form.values.followUpDate && submittedDates?.includes(form.values.followUpDate))}
+            style={{ alignSelf: 'flex-end' }}
+          >
+            {t('serviceTickets.add_follow_up')}
+          </Button>
+        )}
       </Stack>
     </form>
   )
