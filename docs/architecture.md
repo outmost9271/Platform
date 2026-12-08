@@ -22,6 +22,10 @@
 
 账户、文章、日志、文件、设置、接口令牌、Passkey 仍属于通用平台，入口见 [Controllers](../src/Platform.Web/Controllers)。文件存储支持本地或S3兼容存储；Redis用于缓存和SignalR，未配置时部分缓存回落内存。`AdminHub` 提供后台实时日志；保留已有健康检查、OpenTelemetry及结构化日志配置。
 
+## 已决策的模块重设计
+
+服务工单的[设计开发总方案](design/service-ticket-redesign.md)和[目标业务规则](business/service-ticket-redesign.md)已形成，尚待实施。上表与源码链接仍描述当前结构；方案中的新详情路由、接口和数据表不代表已存在。
+
 ## 跨层定位
 
 一次业务变更按“页面 → 模块组件及接口封装 → 请求模型 → 控制器 → 实体/约束 → 测试”核对。

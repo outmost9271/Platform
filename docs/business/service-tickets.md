@@ -2,6 +2,8 @@
 
 [模块地图](../architecture.md) · [部署与数据边界](../deployment.md)
 
+> 本文描述当前实现。已决策、待实施的服务工单重设计见[设计开发总方案](../design/service-ticket-redesign.md)及[目标业务规则](service-ticket-redesign.md)。新增编号与标题、完结历史、日期下界、并发版本及幂等回执尚未上线，不将目标方案混同为现有能力。
+
 ## 产品线
 
 - 产品线独立维护名称和描述，入口 `/product-lines`，不是某个客户的子表。
