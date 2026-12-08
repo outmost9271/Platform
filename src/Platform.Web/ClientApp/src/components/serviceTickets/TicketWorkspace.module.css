@@ -116,9 +116,23 @@
 .emptyIcon { display: grid; place-items: center; inline-size: 48px; block-size: 48px; color: var(--ticket-accent); background: var(--mantine-primary-color-light); border-radius: var(--mantine-radius-md); }
 
 .editorGroup { margin: 0; padding: 0; min-inline-size: 0; border: 0; }
-.editorGroup + .editorGroup { padding-block-start: var(--mantine-spacing-sm); border-block-start: 1px solid var(--ticket-rule, var(--mantine-color-default-border)); }
-.formSectionTitle { display: block; margin-block-end: var(--mantine-spacing-xs); color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); font-weight: 650; }
-.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg); }
+.editorGroup + .editorGroup { padding-block-start: var(--mantine-spacing-xs); }
+.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-md) var(--mantine-spacing-lg); }
+.formGrid :global(.mantine-Input-input):not(:disabled, [data-disabled], [aria-disabled='true']) {
+  background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-dark-5));
+}
+.formGrid :global(.mantine-Input-wrapper):not([data-error], [data-success])
+  > :global(.mantine-Input-input):not(:focus, :focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
+  border-color: transparent;
+}
+.formGrid :global(.mantine-Input-input):focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -1px;
+}
+.formGrid :global(.mantine-Input-wrapper)[data-error] > :global(.mantine-Input-input):focus-visible,
+.formGrid :global(.mantine-Input-input)[data-error]:focus-visible {
+  outline-color: var(--mantine-color-error);
+}
 .formGrid > * { min-inline-size: 0; }
 .composerGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg); }
 .composerGrid > * { min-inline-size: 0; }
@@ -137,6 +151,8 @@
   border-block-start: 1px solid var(--mantine-color-default-border);
   background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
 }
+.editorDialog .dialogHeader, .editorDialog .dialogFooter { border: 0; }
+.editorDialog .dialogFooter { padding-block-start: var(--mantine-spacing-md); }
 .message { border-inline-start: 3px solid var(--alert-color); }
 .messageActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 

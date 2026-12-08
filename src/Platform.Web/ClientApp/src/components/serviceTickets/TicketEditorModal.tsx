@@ -1,4 +1,4 @@
-import { Alert, Button, Group, SimpleGrid, Stack, Text } from '@mantine/core'
+import { Alert, Button, Group, SimpleGrid, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { mdiAccountSwitchOutline, mdiPencilOutline, mdiCompare, mdiTicketConfirmationOutline } from '@mdi/js'
 import { useState } from 'react'
@@ -83,7 +83,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   }
   const levelOptions = levels ?? []
   return <>
-    <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketConfirmationOutline} opened onClose={close} size="xl"
+    <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketConfirmationOutline} opened onClose={close} size="xl" editorAppearance padding="lg" radius="lg"
       closeOnClickOutside={!locked} closeOnEscape={!locked} withCloseButton={!locked}>
       <Stack gap="sm">
         <MutationFeedback mutation={mutation}
@@ -96,7 +96,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
             <Stack inert={locked || undefined}>
               {detail && <Text className={styles.editorMeta} size="sm"><strong>{detail.ticket.displayNumber}</strong> · {t('serviceTickets.edit_existing_note')}</Text>}
               <section aria-labelledby="ticket-base-fields" className={styles.editorGroup}>
-              <Text id="ticket-base-fields" className={styles.formSectionTitle}>{t('serviceTickets.base_fields')}</Text>
+              <VisuallyHidden id="ticket-base-fields">{t('serviceTickets.base_fields')}</VisuallyHidden>
               <div className={styles.formGrid}>
                 <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} value={form.values.customerId}
                   required error={form.errors.customerId || serverError('customerId')} onChange={(value) => {
@@ -115,7 +115,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
                   maxDate={detail?.earliestFollowUpDate ?? today} {...form.getInputProps('startDate')} error={form.errors.startDate || serverError('startDate')} />
               </div></section>
               {hasFaultHandling && <section aria-labelledby="ticket-fault-fields" className={styles.editorGroup}>
-              <Text id="ticket-fault-fields" className={styles.formSectionTitle}>{t('serviceTickets.fault')}</Text>
+              <VisuallyHidden id="ticket-fault-fields">{t('serviceTickets.fault')}</VisuallyHidden>
               <div className={styles.formGrid}>
                 <RemoteChoiceSelect url="/api/product-lines/options" label={t('serviceTickets.product_line')} required
                   value={form.values.faultHandling.productLineId} onChange={(value) => form.setFieldValue('faultHandling.productLineId', value)}
