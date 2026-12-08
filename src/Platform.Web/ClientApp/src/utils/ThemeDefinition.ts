@@ -55,6 +55,9 @@ export const appCssVariables: CSSVariablesResolver = (theme) => {
   return {
     variables: {
       '--app-toolbar-field-size': '40px',
+      '--app-form-field-size': 'calc(2.25rem * var(--mantine-scale))',
+      '--app-compact-field-size': 'calc(1.875rem * var(--mantine-scale))',
+      '--app-field-radius': 'var(--mantine-radius-default)',
       '--app-field-focus-width': '2px',
       '--app-field-focus-offset': '-1px',
       '--app-field-focus': 'var(--mantine-primary-color-filled)',

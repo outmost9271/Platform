@@ -217,6 +217,11 @@ test('筛选地址、分页、返回和详情深链接可恢复', async ({ page 
   await page.getByRole('link', { name: /返回工单列表/ }).click()
   await expect(page).toHaveURL(/q=.+&page=2/)
   await expect(row).toHaveCount(1)
+  await button(page, '更多筛选').click()
+  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '开始日期起'), button(page, '开始日期止')]) {
+    await expect(control).toHaveCSS('height', '40px')
+    await expect(control).toHaveCSS('border-radius', '8px')
+  }
   await page.goto(`${listPath}&startFrom=2026-12-30&startTo=2026-12-01`)
   await expect(page.getByRole('alert').filter({ hasText: '开始日期止不得早于开始日期起' })).toBeVisible()
 })

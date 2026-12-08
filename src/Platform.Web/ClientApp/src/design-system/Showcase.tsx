@@ -39,6 +39,7 @@ import { type UiTreeNode } from '@Components/ui/treeModel'
 import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import listClasses from '@Styles/RecordList.module.css'
+import geometry from '@Styles/FieldGeometry.module.css'
 
 const examples = [
   { value: 'alpha', label: '示例产品线 Alpha' },
@@ -97,10 +98,32 @@ function TreeToolsSample() {
   </Stack>
 }
 
+function FieldGeometrySample() {
+  return <Stack gap="lg">
+    <Stack gap="xs">
+      <Title order={3}>工具栏字段</Title>
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <TextInput label="工具栏文本" classNames={{ input: geometry.toolbar }} />
+        <SearchInput label="工具栏搜索" />
+        <AppSelect appearance="toolbar" label="工具栏选项" data={examples} />
+        <WorkDatePickerInput appearance="toolbar" label="工具栏日期" defaultValue="2026-12-08" clearable />
+      </SimpleGrid>
+    </Stack>
+    <Stack gap="xs">
+      <Title order={3}>表单字段</Title>
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <TextInput label="表单文本" error="请输入示例名称" />
+        <SearchInput appearance="form" label="表单搜索" />
+      </SimpleGrid>
+    </Stack>
+  </Stack>
+}
+
 function SelectSample() {
   const [value, setValue] = useState<string | null>('alpha')
   const [query, setQuery] = useState('')
   if (params.get('state') === 'tree') return <TreeToolsSample />
+  if (params.get('state') === 'field-geometry') return <FieldGeometrySample />
   return (
     <div className="specimen-grid">
       <div className="specimen-stack">

@@ -1,10 +1,11 @@
 import { Loader, TextInput, type TextInputProps } from '@mantine/core'
 import { mdiMagnify } from '@mdi/js'
 import { Icon } from '@mdi/react'
+import geometry from '@Styles/FieldGeometry.module.css'
 import classes from '@Styles/SelectionControls.module.css'
 
 interface SearchInputProps extends Omit<TextInputProps, 'leftSection' | 'rightSection' | 'size' | 'classNames'> {
-  appearance?: 'toolbar' | 'compact'
+  appearance?: 'toolbar' | 'form' | 'compact'
   loading?: boolean
 }
 
@@ -15,9 +16,9 @@ export function SearchInput({ appearance = 'toolbar', loading, ...props }: Searc
     <TextInput
       {...props}
       aria-label={props['aria-label'] ?? (props.label ? undefined : props.placeholder)}
-      size={toolbar ? 'sm' : 'xs'}
-      classNames={toolbar ? { input: classes.input, section: classes.section } : undefined}
-      leftSection={<Icon path={mdiMagnify} size={toolbar ? 0.8 : 0.75} aria-hidden="true" />}
+      size={appearance === 'compact' ? 'xs' : 'sm'}
+      classNames={toolbar ? { input: classes.input, section: classes.section } : { input: geometry[appearance] }}
+      leftSection={<Icon path={mdiMagnify} size={appearance === 'compact' ? 0.75 : 0.8} aria-hidden="true" />}
       rightSection={loading ? <Loader size="xs" /> : undefined}
     />
   )

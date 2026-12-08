@@ -125,9 +125,9 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} className={styles.advanced}>
         <AppSelect appearance="toolbar" label={t('serviceTickets.problem_level')} clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
           onChange={(priority) => changeFilters({ priority: priority ?? '' })} />
-        <WorkDatePickerInput label={t('serviceTickets.start_from')} clearable value={filters.startFrom || null} minDate="0001-01-02"
+        <WorkDatePickerInput appearance="toolbar" label={t('serviceTickets.start_from')} clearable value={filters.startFrom || null} minDate="0001-01-02"
           onChange={(startFrom) => changeFilters({ startFrom: startFrom ?? '' })} />
-        <WorkDatePickerInput label={t('serviceTickets.start_to')} clearable value={filters.startTo || null} minDate="0001-01-02"
+        <WorkDatePickerInput appearance="toolbar" label={t('serviceTickets.start_to')} clearable value={filters.startTo || null} minDate="0001-01-02"
           onChange={(startTo) => changeFilters({ startTo: startTo ?? '' })} error={badRange ? t('serviceTickets.bad_range') : undefined} />
       </SimpleGrid>
     </Collapse>

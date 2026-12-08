@@ -129,6 +129,36 @@ test('页面和弹窗字段使用共享底色与焦点', async ({ page }, info) 
   await verifyEdge(input, surface)
 })
 
+test('同组字段尺寸对齐，日期只调整触发框', async ({ page }, info) => {
+  await open(page, info, 'selects', 'field-geometry')
+  const date = page.getByRole('button', { name: '工具栏日期' })
+  const toolbar = [page.getByLabel('工具栏文本'), page.getByLabel('工具栏搜索'), page.getByRole('combobox', { name: '工具栏选项' }), date]
+  const form = [page.getByLabel('表单文本'), page.getByLabel('表单搜索')]
+  for (const [fields, height] of [[toolbar, '40px'], [form, '36px']] as const) {
+    for (const field of fields) {
+      await expect(field).toHaveCSS('height', height)
+      await expect(field).toHaveCSS('border-radius', '8px')
+    }
+    const first = (await fields[0].boundingBox())!
+    const second = (await fields[1].boundingBox())!
+    if (info.project.name.includes('mobile')) {
+      expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
+    } else {
+      expect(Math.abs(second.y - first.y)).toBeLessThan(1)
+    }
+  }
+  await expect(page.getByText('请输入示例名称')).toBeVisible()
+  await date.focus()
+  await expect(date).toHaveCSS('outline-width', '2px')
+  await page.keyboard.press('Enter')
+  const dropdown = page.locator('[data-dates-dropdown]')
+  await expect(dropdown).toBeVisible()
+  await expect(dropdown).toHaveCSS('border-radius', '0px')
+  await expect(dropdown).toHaveCSS('border-top-width', '0px')
+  await page.keyboard.press('Escape')
+  await expect(dropdown).toBeHidden()
+})
+
 test('共享工具栏尺寸及通用树选择的暂选、确认和焦点', async ({ page }, info) => {
   await open(page, info, 'selects', 'tree')
   const refresh = page.getByRole('button', { name: '刷新示例' })

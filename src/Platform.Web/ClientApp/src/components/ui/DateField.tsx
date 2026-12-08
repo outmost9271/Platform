@@ -3,10 +3,13 @@ import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown } from 
 import { Icon } from '@mdi/react'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import inputClasses from '@Styles/DateInputSurfaces.module.css'
+import geometry from '@Styles/FieldGeometry.module.css'
 import { CalendarDay, type CalendarDayStatus } from './CalendarDay'
 
 export type DateFieldProps = DatePickerInputProps & {
   surface?: 'default' | 'square' | 'flush'
+  /** Overrides trigger dimensions only; popup styling still follows surface. */
+  appearance?: 'toolbar'
   dayLayout?: 'single' | 'continuous'
   getDayAppearance?: (day: string) => { status?: CalendarDayStatus; highlighted?: boolean }
 }
@@ -14,6 +17,7 @@ export type DateFieldProps = DatePickerInputProps & {
 /** Calendar shell only: callers own limits, status, selection and popup mounting. */
 export function DateField({
   surface = 'default',
+  appearance,
   dayLayout = 'single',
   classNames,
   popoverProps,
@@ -21,7 +25,9 @@ export function DateField({
   renderDay,
   ...props
 }: DateFieldProps) {
-  const input = surface === 'flush' ? inputClasses.flush : surface === 'square' ? inputClasses.square : undefined
+  const input = surface === 'flush' ? inputClasses.flush
+    : appearance === 'toolbar' ? geometry.toolbar
+      : surface === 'square' ? inputClasses.square : undefined
   const singleDay = dayLayout === 'single'
   const calendarIcon = singleDay ? mdiCalendarBlankOutline : mdiCalendarWeekOutline
   return (

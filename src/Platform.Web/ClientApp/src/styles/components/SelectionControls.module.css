@@ -1,3 +1,11 @@
+.input {
+  composes: toolbar from './FieldGeometry.module.css';
+}
+
+.refresh {
+  composes: toolbar from './FieldGeometry.module.css';
+}
+
 .input,
 .section,
 .dropdown,
@@ -15,12 +23,9 @@
 
 input.input,
 button.refresh {
-  height: var(--app-toolbar-field-size);
-  min-height: var(--app-toolbar-field-size);
   color: var(--org-control-color);
   background-color: var(--org-control-background);
   border: 1px solid transparent;
-  border-radius: 8px;
 
   &:is(:focus-visible, [aria-expanded='true']) {
     border-color: var(--org-control-focus);

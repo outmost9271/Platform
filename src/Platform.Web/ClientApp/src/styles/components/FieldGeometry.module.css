@@ -1,0 +1,18 @@
+.toolbar {
+  height: var(--app-toolbar-field-size);
+  min-height: var(--app-toolbar-field-size);
+}
+
+.form {
+  min-height: var(--app-form-field-size);
+}
+
+.compact {
+  min-height: var(--app-compact-field-size);
+}
+
+.toolbar,
+.form,
+.compact {
+  border-radius: var(--app-field-radius);
+}
