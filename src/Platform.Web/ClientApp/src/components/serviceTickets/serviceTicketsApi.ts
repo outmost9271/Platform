@@ -97,6 +97,8 @@ export interface TicketError {
   retryAfter?: string
 }
 export const ticketsUrl = '/api/service-tickets'
+export const productLinesUrl = '/api/product-lines'
+export const productLineOptionsUrl = `${productLinesUrl}/options`
 export const ticketListPath = '/reports?section=service-tickets'
 export const ticketPath = (id: string) => `/reports/service-tickets/${id}`
 export const loadTickets = (url: string, signal?: AbortSignal) => axios.get<TicketList>(url, { signal }).then(({ data }) => data)

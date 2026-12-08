@@ -12,7 +12,7 @@ import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import { MutationFeedback, TicketDiscardDialog, TicketLoadError } from './TicketFeedback'
-import { loadProblemLevels, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
+import { loadProblemLevels, productLineOptionsUrl, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
 import { isBusinessDate } from './ticketFilters'
 import { type DraftRegistration, useTicketDraft } from './useTicketDraft'
 import type { TicketMutation } from './useTicketMutation'
@@ -117,7 +117,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
               {hasFaultHandling && <section aria-labelledby="ticket-fault-fields" className={styles.editorGroup}>
               <VisuallyHidden id="ticket-fault-fields">{t('serviceTickets.fault')}</VisuallyHidden>
               <div className={styles.formGrid}>
-                <RemoteChoiceSelect url="/api/product-lines/options" label={t('serviceTickets.product_line')} required
+                <RemoteChoiceSelect url={productLineOptionsUrl} label={t('serviceTickets.product_line')} required
                   value={form.values.faultHandling.productLineId} onChange={(value) => form.setFieldValue('faultHandling.productLineId', value)}
                   error={form.errors['faultHandling.productLineId'] || serverError('faultHandling.productLineId')} />
                 <AppSelect label={t('serviceTickets.problem_type')} aria-label={t('serviceTickets.problem_type')} withAsterisk allowDeselect={false}

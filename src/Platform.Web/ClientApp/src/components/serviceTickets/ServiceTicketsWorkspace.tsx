@@ -12,6 +12,7 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { SearchInput } from '@Components/ui/SearchInput'
+import { ProductLinesModal } from './ProductLinesModal'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
@@ -20,7 +21,7 @@ import { showTicketSuccess, TicketIcon, TicketPageHeader } from './TicketVisuals
 import styles from './TicketWorkspace.module.css'
 import { deleteTicketDraft } from './ticketDrafts'
 import { invalidRange, readTicketFilters, type TicketFilters, writeTicketFilters } from './ticketFilters'
-import { loadProblemLevels, loadTickets, type OperationReceipt, ticketPath, ticketsUrl } from './serviceTicketsApi'
+import { loadProblemLevels, loadTickets, type OperationReceipt, productLineOptionsUrl, ticketPath, ticketsUrl } from './serviceTicketsApi'
 import type { DraftControl, DraftRegistration } from './useTicketDraft'
 import { useTicketBusinessDay } from './useTicketBusinessDay'
 import { useTicketMutation } from './useTicketMutation'
@@ -43,6 +44,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const setSearch = (text: string) => setInput({ original: filters.q, text })
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [editor, showEditor] = useState(false)
+  const [catalog, showCatalog] = useState(false)
   const committedNavigation = useRef(false)
   const [draft, setDraft] = useState<DraftControl | null>(null)
   const register = useCallback<DraftRegistration>((_, control) => setDraft(control), [])
@@ -95,9 +97,15 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const unauthorized = axios.isAxiosError(error) && error.response?.status === 401
   const filtered = (listSearch !== 'section=service-tickets') && Object.entries(filters).some(([key, value]) => key !== 'page' && Boolean(value))
   const openEditor = () => { mutation.clearError(); showEditor(true) }
+  const catalogChanged = (deletedId?: string) => {
+    void mutateCache((key) => typeof key === 'string' && key.startsWith(`${productLineOptionsUrl}?`), undefined, { revalidate: true }).catch(() => {})
+    if (deletedId && filters.productLineId === deletedId) changeFilters({ productLineId: '' }, true)
+    else void mutateCache((key) => typeof key === 'string' && key.startsWith(`${ticketsUrl}?`)).catch(() => {})
+  }
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
     <TicketPageHeader title={t('common.tab.service_tickets')} icon={mdiTicketConfirmationOutline} actions={<>
-      <Button type="button" variant="default" leftSection={<TicketIcon path={mdiPackageVariantClosed} />}>
+      <Button type="button" variant="default" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPackageVariantClosed} />}
+        onClick={() => showCatalog(true)}>
         {t('serviceTickets.product_line_management')}
       </Button>
       <Button leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
@@ -120,7 +128,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       <AppSelect appearance="toolbar" label={t('serviceTickets.status')} value={filters.status || 'all'} allowDeselect={false}
         data={['all', 'active', 'completed'].map((value) => ({ value, label: t(`serviceTickets.${value}`) }))}
         onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
-      <RemoteChoiceSelect appearance="toolbar" url="/api/product-lines/options" label={t('serviceTickets.product_line')} value={filters.productLineId || null}
+      <RemoteChoiceSelect appearance="toolbar" url={productLineOptionsUrl} label={t('serviceTickets.product_line')} value={filters.productLineId || null}
         onChange={(productLineId) => changeFilters({ productLineId: productLineId ?? '' })} />
       <Button h="var(--app-toolbar-field-size)" variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>{t('serviceTickets.more_filters')}</Button>
     </div>
@@ -158,6 +166,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
               : <Button variant="light" leftSection={<TicketIcon path={mdiPlus} />} onClick={openEditor} disabled={locked}>{t('serviceTickets.add')}</Button>} />
         </section>}
       </Stack>}
+    <ProductLinesModal opened={catalog} onClose={() => showCatalog(false)} onChanged={catalogChanged} />
     {editor && data && <TicketEditorModal owner={owner} today={data.businessToday} mutation={mutation} register={register}
       onClose={() => { mutation.clearError(); showEditor(false) }} />}
     <TicketLeaveDialog dirty={Boolean(draft)} locked={locked} onKeep={() => draft?.keep()} onDiscard={() => draft?.discard()}

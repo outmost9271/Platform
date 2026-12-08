@@ -9,6 +9,7 @@ const dayOffset = (day: string, offset: number) => new Date(Date.parse(`${day}T0
 const dialog = (page: Page) => page.getByRole('dialog').last()
 const label = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const productLineDeletion = (page: Page) => page.getByRole('dialog', { name: '删除产品线', exact: true })
 async function pick(page: Page, field: string, option: string | RegExp) {
   await dialog(page).getByLabel(field, { exact: true }).click()
   await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click()
@@ -40,7 +41,7 @@ async function fixture(page: Page) {
   return { headers, businessToday, customer, other, product, input, create, suffix }
 }
 
-test('工单列表保留产品线管理占位按钮，旧页面入口已移除', async ({ page }) => {
+test('产品线管理在窄屏打开页内弹窗，关闭后保留工单筛选', async ({ page }) => {
   await loginAdmin(page)
   const filteredPath = `${listPath}&q=product-management-test`
   await page.goto(filteredPath)
@@ -58,15 +59,110 @@ test('工单列表保留产品线管理占位按钮，旧页面入口已移除',
   page.on('request', (request) => {
     if (/^\/(?:api\/)?product-lines\/?$/.test(new URL(request.url()).pathname)) managementRequests.push(request.url())
   })
-  await manage.click()
-  await expect(page).toHaveURL((url) => url.pathname + url.search === filteredPath)
-  await manage.press('Enter')
-  await expect(page).toHaveURL((url) => url.pathname + url.search === filteredPath)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(label(page, '搜索编号或客户')).toHaveValue('product-management-test')
   expect(managementRequests).toEqual([])
+  await manage.press('Enter')
+  const catalog = page.getByRole('dialog', { name: '产品线管理' })
+  await expect(catalog.getByRole('button', { name: '新增产品线' })).toBeEnabled()
+  const bounds = (await catalog.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+  expect(managementRequests).toHaveLength(1)
+  await expect(page).toHaveURL((url) => url.pathname + url.search === filteredPath)
+  await page.keyboard.press('Escape')
+  await expect(catalog).toBeHidden()
+  await expect(manage).toBeFocused()
+  await expect(label(page, '搜索编号或客户')).toHaveValue('product-management-test')
   await page.goto('/product-lines')
-  await expect(page).toHaveURL(/\/404$/)
+  await expect(page.getByRole('heading', { name: '页面不存在', exact: true })).toBeVisible()
+})
+
+test('产品线可新增、处理重名、编辑和删除，工单筛选同步更新', async ({ page }) => {
+  await loginAdmin(page)
+  const name = `000-目录-${randomUUID().slice(0, 8)}`
+  const renamed = `${name}-新名称`
+  await page.goto(listPath)
+  const add = () => dialog(page).getByRole('button', { name: '新增产品线', exact: true }).click()
+  const catalog = page.getByRole('dialog', { name: '产品线管理' })
+  const row = (text: string) => catalog.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) })
+  const productName = () => dialog(page).getByRole('textbox', { name: '产品线名称', exact: true })
+  const save = () => dialog(page).getByRole('button', { name: '保存', exact: true }).click()
+  await button(page, '产品线管理').click()
+  await add()
+  await expect(productName()).toBeFocused()
+  await productName().fill(`  ${name}  `)
+  await dialog(page).getByLabel('描述（选填）', { exact: true }).fill('说明第一行\n说明第二行')
+  await save()
+  await expect(row(name)).toContainText('说明第二行')
+  await add()
+  await productName().fill(name)
+  await save()
+  await expect(dialog(page).getByText('已存在同名产品线。')).toBeVisible()
+  await expect(productName()).toHaveValue(name)
+  await dialog(page).getByRole('button', { name: '取消', exact: true }).click()
+  await row(name).getByRole('button', { name: '编辑产品线' }).click()
+  await productName().fill(renamed)
+  await save()
+  await expect(row(renamed)).toBeVisible()
+  await page.keyboard.press('Escape')
+  const filter = page.getByRole('combobox', { name: '产品线', exact: true })
+  await filter.click()
+  await filter.fill(renamed)
+  await page.getByRole('option', { name: renamed, exact: true }).click()
+  await expect(page).toHaveURL(/productLineId=/)
+  await button(page, '产品线管理').click()
+  await row(renamed).getByRole('button', { name: '删除产品线' }).click()
+  await productLineDeletion(page).getByRole('button', { name: '取消', exact: true }).click()
+  await expect(row(renamed)).toBeVisible()
+  await row(renamed).getByRole('button', { name: '删除产品线' }).click()
+  await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
+  await expect(row(renamed)).toHaveCount(0)
+  await expect(page).not.toHaveURL(/productLineId=/)
+  await expect(catalog).toBeVisible()
+})
+
+test('产品线被工单引用时保留记录并提示删除冲突', async ({ page }) => {
+  const f = await fixture(page)
+  await f.create()
+  await page.goto(listPath)
+  await button(page, '产品线管理').click()
+  const catalog = page.getByRole('dialog', { name: '产品线管理' })
+  const row = catalog.getByRole('listitem').filter({ hasText: f.product.name })
+  await row.getByRole('button', { name: '删除产品线' }).click()
+  await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
+  await expect(page.getByText('该产品线已被服务工单引用，无法删除。')).toBeVisible()
+  await expect(row.getByRole('button', { name: '删除产品线' })).toBeEnabled()
+})
+
+test('产品线管理加载失败可重试，删除最后一页末条后返回前一页', async ({ page }) => {
+  await loginAdmin(page)
+  let readFails = true
+  let deleted = false
+  const first = { id: randomUUID(), name: '首页产品线', description: '' }
+  const last = { id: randomUUID(), name: '末页产品线', description: '' }
+  await page.route((url) => url.pathname === '/api/product-lines', (route) => {
+    if (readFails) return route.fulfill({ status: 500, json: {} })
+    const number = Number(new URL(route.request().url()).searchParams.get('page'))
+    return route.fulfill({ json: { page: number, total: deleted ? 30 : 31, requestToken: 'fixture',
+      items: number === 1 ? [first] : deleted ? [] : [last] } })
+  })
+  await page.route(`**/api/product-lines/${last.id}`, (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    deleted = true
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto(listPath)
+  await button(page, '产品线管理').click()
+  const catalog = page.getByRole('dialog', { name: '产品线管理' })
+  await expect(catalog.getByRole('alert')).toContainText('产品线加载失败')
+  readFails = false
+  await catalog.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(catalog.getByText(first.name, { exact: true })).toBeVisible()
+  await catalog.getByRole('button', { name: '2', exact: true }).click()
+  await expect(catalog.getByText(last.name, { exact: true })).toBeVisible()
+  await catalog.getByRole('button', { name: '删除产品线' }).click()
+  await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
+  await expect(catalog.getByText(first.name, { exact: true })).toBeVisible()
+  await expect(catalog.getByText('共 30 条产品线', { exact: true })).toBeVisible()
 })
 
 test('工单列表刷新失败保留旧记录，共享重试恢复读取', async ({ page }) => {

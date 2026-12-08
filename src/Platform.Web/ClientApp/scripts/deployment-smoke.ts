@@ -114,6 +114,13 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
       checked.push(item.path)
       console.log(`页面与读取接口通过：${item.path}`)
       if (item.api === '/api/service-tickets') {
+        await page.getByRole('button', { name: '产品线管理', exact: true }).click()
+        const catalog = page.getByRole('dialog', { name: '产品线管理' })
+        await catalog.getByRole('button', { name: '新增产品线', exact: true }).and(catalog.locator(':enabled')).waitFor()
+        await catalog.getByRole('button', { name: '关闭产品线窗口', exact: true }).click()
+        await catalog.waitFor({ state: 'hidden' })
+        checked.push('product-lines-dialog')
+        console.log('产品线管理弹窗及列表读取通过')
         if (body.pageSize !== 30 || !/^\d{4}-\d{2}-\d{2}$/.test(body.businessToday) || typeof body.requestToken !== 'string')
           throw new Error('工单列表读模型异常。')
         const ticket = body.items[0] as { id: string; customerName: string } | undefined
