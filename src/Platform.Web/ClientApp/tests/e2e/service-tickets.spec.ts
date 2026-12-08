@@ -40,6 +40,29 @@ async function fixture(page: Page) {
   return { headers, businessToday, customer, other, product, input, create, suffix }
 }
 
+test('工单列表可从新增按钮左侧管理产品线，返回保留筛选', async ({ page }) => {
+  await loginAdmin(page)
+  const filteredPath = `${listPath}&q=product-management-test`
+  await page.goto(filteredPath)
+  const manage = page.getByRole('link', { name: '产品线管理', exact: true })
+  const add = button(page, '新增服务工单')
+  await expect(add).toBeEnabled()
+  const manageRect = (await manage.boundingBox())!
+  const addRect = (await add.boundingBox())!
+  expect(manageRect.x + manageRect.width).toBeLessThan(addRect.x)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(manage).toBeVisible()
+  await expect(add).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await manage.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/product-lines$/)
+  await expect(page.getByRole('heading', { name: '产品线管理' })).toBeVisible()
+  await page.getByRole('link', { name: '返回工单列表' }).click()
+  await expect(page).toHaveURL(new RegExp(`${filteredPath.replace('?', '\\?')}$`))
+  await expect(label(page, '搜索编号或客户')).toHaveValue('product-management-test')
+})
+
 test('工单列表刷新失败保留旧记录，共享重试恢复读取', async ({ page }) => {
   const f = await fixture(page)
   const { api } = await f.create()

@@ -1,5 +1,5 @@
 import { Alert, Button, Collapse, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
-import { mdiFilterVariant, mdiMagnify, mdiPlus, mdiTicketConfirmationOutline } from '@mdi/js'
+import { mdiFilterVariant, mdiMagnify, mdiPackageVariantClosed, mdiPlus, mdiTicketConfirmationOutline } from '@mdi/js'
 import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -97,6 +97,8 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const openEditor = () => { mutation.clearError(); showEditor(true) }
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
     <TicketPageHeader title={t('common.tab.service_tickets')} icon={mdiTicketConfirmationOutline} actions={<>
+      <Button component={Link} to="/product-lines" state={{ ticketListSearch: listSearch }} variant="default"
+        leftSection={<TicketIcon path={mdiPackageVariantClosed} />}>{t('productLines.title')}</Button>
       <Button leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
       <RefreshButton label={t('serviceTickets.refresh')} loading={Boolean(data && isValidating)}
         disabled={badRange} onClick={() => void mutate().catch(() => {})} />

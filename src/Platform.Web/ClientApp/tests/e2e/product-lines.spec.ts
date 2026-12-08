@@ -35,4 +35,5 @@ test('产品线目录独立维护名称和描述', async ({ page }) => {
   await expect(dialog.locator('[data-form-actions]')).toHaveCount(0)
   await dialog.getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByText('共 0 条产品线')).toBeVisible()
+  await expect(page.getByRole('link', { name: '返回工单列表' })).toHaveAttribute('href', '/reports?section=service-tickets')
 })
