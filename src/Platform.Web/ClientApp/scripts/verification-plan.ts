@@ -94,7 +94,7 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
     },
     'service-tickets': {
       integration: 'FullyQualifiedName~ServiceTicketsTests',
-      files: ['service-tickets.spec.ts', 'product-lines.spec.ts', 'ui-popovers.spec.ts', 'shared-ui.spec.ts', 'reporting-navigation.spec.ts'],
+      files: ['service-tickets.spec.ts', 'ui-popovers.spec.ts', 'shared-ui.spec.ts', 'reporting-navigation.spec.ts'],
     },
     reports: {
       integration: 'FullyQualifiedName~ReportsTests',

@@ -4,7 +4,7 @@
 
 ## 产品线
 
-产品线独立于客户，维护入口为 `/product-lines`。名称去首尾空白后必填且唯一；描述可空，保存为空字符串。故障工单引用的产品线、客户与客户联系人受关联删除保护；并发重复返回冲突，记录消失返回未找到。
+产品线独立于客户。前端管理页已移除，工单仍可选择产品线，产品线后台接口保持原有契约。名称去首尾空白后必填且唯一；描述可空，保存为空字符串。故障工单引用的产品线、客户与客户联系人受关联删除保护；并发重复返回冲突，记录消失返回未找到。
 
 ## 工单与查询
 
@@ -67,5 +67,5 @@
 
 - [工单接口](../../src/Platform.Web/Controllers/ServiceTicketsController.cs)、[版本与写入回执](../../src/Platform.Web/Services/ServiceTicketWrites.cs)、[接口模型与等级](../../src/Platform.Web/Models/Request/ServiceTickets/TicketModels.cs)。
 - [数据库约束](../../src/Platform.Web/Models/AppDbContext.cs)、[初始化 SQL](../../src/Platform.Web/Utils/ServiceTicketSchema.cs)、[专项重建](../deployment.md#工单专项重建)。
-- [工单前端](../../src/Platform.Web/ClientApp/src/components/serviceTickets)、[产品线前端](../../src/Platform.Web/ClientApp/src/components/productLines)。
+- [工单前端](../../src/Platform.Web/ClientApp/src/components/serviceTickets)、[产品线接口](../../src/Platform.Web/Controllers/ProductLinesController.cs)。
 - [真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/ServiceTicketsTests.cs)、[浏览器测试](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts)、[统一验证](../verification.md)。

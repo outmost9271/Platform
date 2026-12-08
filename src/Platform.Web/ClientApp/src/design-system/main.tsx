@@ -8,7 +8,6 @@ import '@mantine/core/styles.css'
 import '@mantine/dates/styles.css'
 import common from '../locales/zh-CN/common.json'
 import customers from '../locales/zh-CN/customers.json'
-import productLines from '../locales/zh-CN/productLines.json'
 import reports from '../locales/zh-CN/reports.json'
 import serviceTickets from '../locales/zh-CN/serviceTickets.json'
 import '../styles/App.css'
@@ -20,7 +19,7 @@ const i18n = i18next.createInstance()
 await i18n.use(initReactI18next).init({
   lng: 'zh-CN',
   fallbackLng: 'zh-CN',
-  resources: { 'zh-CN': { translation: { common, customers, productLines, reports, serviceTickets } } },
+  resources: { 'zh-CN': { translation: { common, customers, reports, serviceTickets } } },
   interpolation: { escapeValue: false },
 })
 

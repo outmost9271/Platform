@@ -15,7 +15,7 @@
 | 模块 | 前端入口 | 后端入口 | 业务规则 |
 | --- | --- | --- | --- |
 | 客户与联系人 | [Customers](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[customers](../src/Platform.Web/ClientApp/src/components/customers) | [CustomersController](../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Controllers/CustomerModulesController.cs) | [客户](business/customers.md) |
-| 产品线 | [product-lines](../src/Platform.Web/ClientApp/src/pages/product-lines.tsx)、[productLines](../src/Platform.Web/ClientApp/src/components/productLines) | [ProductLinesController](../src/Platform.Web/Controllers/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
+| 产品线 | 管理页已移除；工单保留产品线选择 | [ProductLinesController](../src/Platform.Web/Controllers/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
 | 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/components/reports) | [ReportsController](../src/Platform.Web/Controllers/ReportsController.cs)、[日历服务](../src/Platform.Web/Services/Reports) | [汇报](business/reports.md) |
 | 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/components/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Controllers/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Services/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |
 | 用户、组织、角色 | [后台组件](../src/Platform.Web/ClientApp/src/components/admin) | [AdminController](../src/Platform.Web/Controllers/AdminController.cs)、[DepartmentController](../src/Platform.Web/Controllers/DepartmentController.cs)、[BusinessRoleController](../src/Platform.Web/Controllers/BusinessRoleController.cs)、[RoleGroupController](../src/Platform.Web/Controllers/RoleGroupController.cs) | [账号与权限](business/permissions.md) |
@@ -30,7 +30,7 @@
 
 一次业务变更按“页面 → 模块组件及接口封装 → 请求模型 → 控制器 → 实体/约束 → 测试”核对。
 
-- 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、产品线、工单、汇报还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
+- 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、工单、汇报还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
 - 数据层包括 [Repositories](../src/Platform.Web/Repositories) 和直接使用 `AppDbContext` 的控制器，不强称全项目统一仓储模式。
 - 结构入口为 [AppDbContext](../src/Platform.Web/Models/AppDbContext.cs)、[PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)、[ServiceTicketSchema](../src/Platform.Web/Utils/ServiceTicketSchema.cs)。新库初始化与既有库补齐逻辑并存；数据保留边界见[部署指南](deployment.md)。
 - 前端共享代码仍与业务目录存在部分耦合，见[组件索引](design/components.md)；本轮不声明已经完成分层重构。

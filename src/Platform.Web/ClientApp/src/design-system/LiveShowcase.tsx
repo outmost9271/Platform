@@ -1,15 +1,13 @@
-import { Alert, Button, Group, MantineProvider, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Group, MantineProvider, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { DatesProvider } from '@mantine/dates'
 import { MantineEmotionProvider, emotionTransform } from '@mantine/emotion'
+import { useForm } from '@mantine/form'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import api from '@Api'
 import { DraggableModal } from '@Components/DraggableModal'
-import { Empty } from '@Components/Empty'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
-import { ProductLineFields, useProductLineForm } from '@Components/productLines/ProductLineFields'
-import { loadProductLines, productLinesUrl } from '@Components/productLines/productLinesApi'
 import { DailyReportPicker } from '@Components/reports/DailyReportPicker'
 import { WeeklyReportPicker } from '@Components/reports/WeeklyReportPicker'
 import type { ReportEntry } from '@Components/reports/reportsApi'
@@ -20,9 +18,6 @@ import { type FollowUpDates, loadTickets, ticketsUrl } from '@Components/service
 import { getTicketToday } from '@Components/serviceTickets/ticketDates'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
-import { ListFooter } from '@Components/ui/ListFooter'
-import { RecordList, RecordListItem } from '@Components/ui/RecordList'
-import listClasses from '@Styles/RecordList.module.css'
 import { loadModule } from '@Utils/ModuleApi'
 import { useCustomTheme } from '@Utils/ThemeOverride'
 import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
@@ -150,52 +145,19 @@ function DatesPreview() {
   )
 }
 
-function ProductDataPreview({ list = false }: { list?: boolean }) {
-  const { t } = useTranslation()
-  const [page, setPage] = useState(1)
-  const { data, error, isLoading, mutate } = useSWR(`${productLinesUrl}?page=${page}`, loadProductLines)
-  return (
-    <Stack>
-      {isLoading && !data && <Text c="dimmed" role="status">{t('customers.loading')}</Text>}
-      {error && (
-        <Alert color="red" role="alert">
-          <Text>{t('customers.load_error')}</Text>
-          <Button variant="default" onClick={() => void mutate().catch(() => undefined)}>{t('customers.retry')}</Button>
-        </Alert>
-      )}
-      {data?.items.length === 0 && <Empty />}
-      {data && list && (
-        <>
-          {data.items.length > 0 && (
-            <RecordList aria-label={t('productLines.title')}>
-              {data.items.map((item) => (
-                <RecordListItem key={item.id}>
-                  <Stack gap={4} className={listClasses.name}>
-                    <Text fw={600}>{item.name}</Text>
-                    {item.description && <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>}
-                  </Stack>
-                </RecordListItem>
-              ))}
-            </RecordList>
-          )}
-          <ListFooter total={data.total} page={page} onPageChange={setPage}>{t('productLines.total', { count: data.total })}</ListFooter>
-        </>
-      )}
-      {data && !list && data.items.length > 0 && <Text size="sm" c="dimmed">接口已返回记录，当前没有加载、空态或错误提示。</Text>}
-    </Stack>
-  )
-}
-
 function FormPreview() {
   const { t } = useTranslation()
-  const form = useProductLineForm()
+  const form = useForm({
+    initialValues: { title: '', notes: '' },
+    validate: { title: (value) => value.trim() ? null : '请输入示例标题' },
+  })
   const [opened, setOpened] = useState(false)
   const [dateOpened, setDateOpened] = useState(false)
   const [state, setState] = useState('normal')
   const [validated, setValidated] = useState(false)
   const saving = state === 'saving'
   const fields = (
-    <form aria-label="产品线表单演示" aria-busy={saving} onSubmit={form.onSubmit(() => {
+    <form aria-label="通用表单演示" aria-busy={saving} onSubmit={form.onSubmit(() => {
       if (saving || state === 'error') return
       setValidated(true)
       setOpened(false)
@@ -203,7 +165,8 @@ function FormPreview() {
       <Stack>
         <Stack inert={saving || undefined}>
           {state === 'error' && <Alert color="red" role="alert">保存失败，保留已填写内容，可继续修改。</Alert>}
-          <ProductLineFields form={form} />
+          <TextInput label="示例标题" withAsterisk {...form.getInputProps('title')} />
+          <Textarea label="示例备注" rows={3} {...form.getInputProps('notes')} />
           <FormActions
             onCancel={() => { if (opened) setOpened(false); else form.reset() }}
             cancelLabel={t('common.modal.cancel')}
@@ -228,14 +191,14 @@ function FormPreview() {
         ]}
       />
       <Group>
-        <Button onClick={() => { form.reset(); setValidated(false); setOpened(true) }}>{t('productLines.add')}</Button>
+        <Button onClick={() => { form.reset(); setValidated(false); setOpened(true) }}>打开演示表单</Button>
         <Button variant="default" onClick={() => setDateOpened(true)}>打开表单弹窗</Button>
       </Group>
       {validated && <Text role="status">表单校验通过，未保存业务数据。</Text>}
       {!opened && fields}
       <DraggableModal
         appearance="form"
-        title={t('productLines.add')}
+        title="通用表单演示"
         opened={opened}
         onClose={() => { if (!saving) setOpened(false) }}
         size="lg"
@@ -255,9 +218,9 @@ function FormPreview() {
 const previews = {
   selects: SelectPreview,
   calendars: DatesPreview,
-  lists: () => <Stack gap="xl"><ProductDataPreview list /><CustomerRecordsPreview /></Stack>,
+  lists: CustomerRecordsPreview,
   forms: FormPreview,
-  feedback: () => <Stack gap="xl"><ProductDataPreview /><FeedbackStatesPreview /></Stack>,
+  feedback: FeedbackStatesPreview,
   tickets: () => <TicketShowcase state={new URLSearchParams(location.search).get('state') ?? 'list'} />,
 }
 const categories = Object.keys(previews) as (keyof typeof previews)[]

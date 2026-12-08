@@ -34,7 +34,6 @@ export function smokeConfig(env: NodeJS.ProcessEnv, scope: SmokeScope): SmokeCon
 }
 export const smokePages = [
   { scope: 'customers', path: '/customers', api: '/api/customers', heading: '客户' },
-  { scope: 'service-tickets', path: '/product-lines', api: '/api/product-lines', heading: '产品线管理' },
   {
     scope: 'service-tickets',
     path: '/reports?section=service-tickets',
@@ -94,6 +93,14 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
     checked.push('administrator-login')
     console.log('测试管理员实际登录和身份接口通过')
     phase = 'pages'
+    if (config.scope === 'all' || config.scope === 'service-tickets') {
+      const api = '/api/product-lines'
+      const response = await context.request.get(api)
+      if (response.status() !== 200 || !Array.isArray((await response.json()).items))
+        throw new Error(`产品线读取接口异常：HTTP ${response.status()} ${api}`)
+      checked.push(api)
+      console.log(`读取接口通过：${api}`)
+    }
     for (const item of smokePages.filter((item) => config.scope === 'all' || item.scope === config.scope)) {
       const api = await context.request.get(item.api)
       if (api.status() !== 200) throw new Error(`HTTP ${api.status()} ${item.api}`)

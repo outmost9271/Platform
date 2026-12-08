@@ -10,7 +10,7 @@ it('共享UI和通用日期不反向导入业务组件或页面样式', () => {
   for (const file of files) {
     const code = readFileSync(file, 'utf8')
     expect(code, file.pathname).not.toMatch(
-      /from\s+['"]@Components\/(admin|customers|productLines|reports|serviceTickets)\//
+      /from\s+['"]@Components\/(admin|customers|reports|serviceTickets)\//
     )
     expect(code, file.pathname).not.toMatch(/from\s+['"]@Styles\/(DailyReports|Customers|Users)\.module\.css/)
   }

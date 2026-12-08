@@ -6,7 +6,6 @@ import { Empty } from '@Components/Empty'
 import { CustomerStatus } from '@Components/customers/CustomerStatus'
 import { loadContacts } from '@Components/customers/customerModulesApi'
 import { customersUrl, loadCustomers } from '@Components/customers/customersApi'
-import { loadProductLines, productLinesUrl } from '@Components/productLines/productLinesApi'
 import { shiftDate } from '@Components/reports/reportGuidance'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { CalendarDay, type CalendarDayStatus } from '@Components/ui/CalendarDay'
@@ -16,12 +15,12 @@ import calendarClasses from '@Styles/CalendarDay.module.css'
 import listClasses from '@Styles/RecordList.module.css'
 
 export function SelectStatesPreview() {
-  const { data, error } = useSWR(productLinesUrl, loadProductLines)
+  const { data, error } = useSWR(customersUrl, loadCustomers)
   const [value, setValue] = useState<string | null>(null)
   const [state, setState] = useState('normal')
   const [customLabel, setCustomLabel] = useState('')
   const [longValue, setLongValue] = useState<string | null>(null)
-  const options = (data?.items ?? []).map(({ id, name }) => ({ value: id, label: name }))
+  const options = (data?.items ?? []).map(({ id, fullName }) => ({ value: id, label: fullName }))
   const fields = {
     data: state === 'loading' ? [] : options,
     value,
@@ -29,7 +28,7 @@ export function SelectStatesPreview() {
     disabled: state === 'disabled',
     error: state === 'error' ? '请选择一个有效选项' : undefined,
     rightSection: state === 'loading' ? <Loader size="xs" /> : undefined,
-    nothingFoundMessage: '没有匹配的产品线',
+    nothingFoundMessage: '没有匹配的客户',
   }
   return (
     <Stack>
@@ -67,7 +66,7 @@ export function SelectStatesPreview() {
         </Stack>
       </div>
       <Text c="dimmed" size="sm">
-        {error ? '产品线加载失败。' : '选项来自产品线目录；可搜索实际选项，或切换上方状态查看校验、禁用和加载。'}
+        {error ? '客户加载失败。' : '选项来自客户列表；可搜索实际选项，或切换上方状态查看校验、禁用和加载。'}
       </Text>
     </Stack>
   )
