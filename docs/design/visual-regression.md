@@ -17,7 +17,7 @@ pnpm preview:ui
 
 本机Pi环境执行命令使用 `fnm exec --using=26 --` 前缀。Linux/WSL需要本机检查固定镜像截图时运行下文容器命令。
 
-部署后的 `/ui-showcase.html` 默认使用实时预览：按组件分类打开同站的业务页面，不重写组件或业务流程。日期分类可在周报、日报和服务工单间切换；周报按业务系统当前日期进入当周，真实主题、登录权限、数据和提交行为由业务页面决定。可用 `case` 和 `example` 分享预览入口，例如 `/ui-showcase.html?case=calendars&example=weekly`。
+部署后的 `/ui-showcase.html` 默认只实时预览组件，不嵌入业务页面。下拉、日期、列表、表单和反馈复用业务组件与主题。日期分类直接展示周报、日报和服务工单的控件；周报按业务系统当前日期进入当周，状态与选项从业务接口读取。表单复用字段和校验，完成演示时不发出写入请求。可用 `case` 分享预览入口，例如 `/ui-showcase.html?case=calendars`。
 
 独立静态预览和截图回归显式传 `view=fixture`。固定场景复用生产组件与[同一主题定义](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)，使用本地中文文案和虚拟数据，不访问业务接口。主题、品牌、类别和表单状态记录在URL中；自定义品牌可用 `color=%23FFFFFF` 等六位色值覆盖测试样例：
 

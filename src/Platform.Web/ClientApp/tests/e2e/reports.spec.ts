@@ -82,38 +82,47 @@ for (const currentDay of ['2027-01-13', '2027-02-10']) {
   test(`实时展示按业务日期选择周报和日报：${currentDay}`, async ({ page }) => {
     await mockWorkspace(page, { currentDay })
     await page.goto('/ui-showcase.html?case=calendars')
-    const weekly = page.frameLocator('iframe[title="周报周期"]')
-    const field = weekly.getByRole('region', { name: '新增周报' }).locator('[data-dates-input]')
+    await expect(page.locator('iframe')).toHaveCount(0)
+    const field = page.getByLabel('周报周期', { exact: true })
     const week = getReportWeek(currentDay)
     await expect(field).toHaveText(formatReportRange(week.start, week.end))
     await field.click()
-    const calendar = weekly.locator('[data-dates-dropdown]')
+    const calendar = page.locator('[data-dates-dropdown]')
     await expect(calendar.locator('[aria-current="date"]')).toHaveAccessibleName(formatReportDate(currentDay))
     const previous = getReportWeek(shiftDate(currentDay, -7))
     await calendar.getByRole('button', { name: formatReportDate(previous.start), exact: true }).click()
     await expect(field).toHaveText(formatReportRange(previous.start, previous.end))
-    await page.getByRole('link', { name: '选择日报日期', exact: true }).click()
-    const daily = page.frameLocator('iframe[title="选择日报日期"]')
-    await expect(daily.getByRole('region', { name: '新增日报' }).locator('[data-dates-input]')).toHaveText(
-      formatReportDate(currentDay)
-    )
+    await expect(calendar).toBeHidden()
+    const daily = page.getByLabel('选择日报日期', { exact: true })
+    await expect(daily).toHaveText(formatReportDate(currentDay))
+    await daily.click()
+    await expect(calendar.getByRole('button', { name: formatReportDate(shiftDate(currentDay, 1)), exact: true })).toBeDisabled()
   })
 }
 
-test('实时展示的下拉、列表、表单和反馈分类都打开真实业务路由', async ({ page }) => {
-  await mockWorkspace(page)
+test('展示页只渲染组件，读取业务选项和列表，表单不会写入', async ({ page }) => {
+  const writes: string[] = []
+  await page.route('**/api/product-lines**', (route) => {
+    if (route.request().method() !== 'GET') writes.push(route.request().method())
+    return route.fulfill({ json: { items: [{ id: 'line', name: '接口返回的产品线' }], total: 1, page: 1 } })
+  })
+  await page.route('**/api/service-tickets/options/customers**', (route) =>
+    route.fulfill({ json: [{ id: 'customer', name: '接口返回的客户' }] })
+  )
   await page.goto('/ui-showcase.html')
+  await page.getByLabel('客户名称', { exact: true }).click()
+  await expect(page.getByRole('option', { name: '接口返回的客户' })).toBeVisible()
   const categories = page.getByRole('navigation', { name: '组件分类' })
-  for (const [category, title, route, heading] of [
-    ['下拉与选项', '工单下拉', '/reports?section=service-tickets', '服务工单'],
-    ['列表与分页', '客户列表', '/customers', '客户'],
-    ['表单与弹窗', '产品线表单', '/product-lines', '产品线管理'],
-    ['加载、空态与错误', '汇报反馈', '/reports', '日报'],
-  ]) {
-    await categories.getByRole('link', { name: category, exact: true }).click()
-    await expect(page.getByTitle(title, { exact: true })).toHaveAttribute('src', route)
-    await expect(page.frameLocator(`iframe[title="${title}"]`).getByRole('heading', { name: heading, exact: true })).toBeVisible()
-  }
+  await categories.getByRole('link', { name: '列表与分页', exact: true }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: '接口返回的产品线' })).toBeVisible()
+  await categories.getByRole('link', { name: '表单与弹窗', exact: true }).click()
+  await page.getByRole('button', { name: '新增产品线' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增产品线' })
+  await dialog.getByRole('textbox', { name: '名称', exact: true }).fill('只供演示')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('表单校验通过，未保存业务数据。')
+  expect(writes).toEqual([])
+  await expect(page.locator('iframe')).toHaveCount(0)
 })
 
 test('日报、周报及混合列表共用居中的暂无数据空态', async ({ page }) => {

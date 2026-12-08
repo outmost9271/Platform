@@ -1,5 +1,4 @@
-import { ActionIcon, Alert, Button, Group, Stack, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core'
-import { useForm } from '@mantine/form'
+import { ActionIcon, Alert, Button, Group, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -15,6 +14,7 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { moduleMutationOptions } from '@Utils/ModuleApi'
 import classes from '@Styles/RecordList.module.css'
+import { ProductLineFields, useProductLineForm } from './ProductLineFields'
 import { loadProductLines, productLinesUrl, type ProductLine } from './productLinesApi'
 
 export function ProductLinesWorkspace() {
@@ -29,10 +29,7 @@ export function ProductLinesWorkspace() {
   const [saveError, setSaveError] = useState('')
   const pending = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
-  const form = useForm({
-    initialValues: { name: '', description: '' },
-    validate: { name: (value) => (!value.trim() || value.length > 100 ? t('productLines.name_error') : null) },
-  })
+  const form = useProductLineForm()
   const refresh = async () => {
     const latest = await mutate().catch(() => undefined)
     if (latest) setPage((current) => Math.min(current, Math.max(1, Math.ceil(latest.total / 30))))
@@ -176,19 +173,7 @@ export function ProductLinesWorkspace() {
                 {saveError}
               </Alert>
             )}
-            <TextInput
-              label={t('productLines.name')}
-              aria-label={t('productLines.name')}
-              required
-              maxLength={100}
-              {...form.getInputProps('name')}
-            />
-            <Textarea
-              label={t('productLines.description')}
-              maxLength={1000}
-              minRows={3}
-              {...form.getInputProps('description')}
-            />
+            <ProductLineFields form={form} />
             <FormActions
               onCancel={() => setOpened(false)}
               cancelLabel={t('common.modal.cancel')}
