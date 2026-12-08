@@ -1,6 +1,8 @@
 # 第二批：共享层与差异化设计决策
 
-[设计入口](../../frontend-design-style.md) · [组件索引](components.md) · [验收](verification.md)
+> 历史归档：记录第二批改造及当时的验证结果。现行复用边界见[组件契约](../design/components.md#共享层边界)。
+
+[设计入口](../../frontend-design-style.md) · [组件索引](../design/components.md) · [验收](../design/verification.md)
 
 ## 判定原则
 
@@ -22,7 +24,7 @@
 | `FormActions` | 取消/提交按钮布局与状态显示 | 校验、请求、取消、成功跳转、关闭限制、角色独立自动保存及日报叠层确认仍归业务 |
 | `CustomerStatus` | 列表和详情的同一登记状态共用语义色：注销/吊销红、异常橙 | 列表省略正常，详情明确显示正常文字；不与工单等级、账号类型合并 |
 
-当时原 `OrganizationSelect` 为组织页面保留兼容转发。后续[基础控件迁移](control-inventory.md)已删除该入口，将树选择和工具栏移入共享层；选项面板的局部色板仍保留。
+当时原 `OrganizationSelect` 为组织页面保留兼容转发。后续已删除该入口，将树选择和工具栏移入共享层；选项面板的局部色板仍保留，现行入口见[基础控件清单](../design/control-inventory.md)。
 
 新业务应直接选共享组件或组合业务封装，不在 `ui/` 导入业务目录。共享组件不持有接口地址、用户身份、权限判断、工作日历或业务保存状态。
 

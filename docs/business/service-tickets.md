@@ -1,6 +1,6 @@
 # 服务工单与产品线业务
 
-[模块地图](../architecture.md) · [设计决策与接口](../design/service-ticket-redesign.md) · [部署与数据边界](../deployment.md)
+[模块地图](../architecture.md) · [页面与交互](../design/patterns.md#服务工单) · [部署与数据边界](../deployment.md)
 
 ## 产品线
 

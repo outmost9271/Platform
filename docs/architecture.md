@@ -24,7 +24,7 @@
 
 ## 已决策的模块重设计
 
-服务工单的页面、写入恢复和数据库方案见[设计开发总方案](design/service-ticket-redesign.md)。业务规则统一维护于[工单文档](business/service-tickets.md)，实际验收以执行记录为准。
+服务工单的布局见[页面模式](design/patterns.md#服务工单)；写入恢复、数据约束、源码与测试入口见[工单业务文档](business/service-tickets.md)。
 
 ## 跨层定位
 

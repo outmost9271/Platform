@@ -29,7 +29,11 @@
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；列表省略正常，详情明确展示；不与工单优先级合并 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
 
-遵循“业务组合共享层，共享层不导入业务模块”。本轮已落实的共享能力和明确保留的差异见[第二批决策](shared-ui-decisions.md)。共享不是把所有页面变成同一个模板。
+## 共享层边界
+
+- 业务组件组合共享组件；共享组件不反向依赖业务模块，也不持有接口地址、用户身份、权限判断、工作日历或业务保存流程。
+- 同一语义的选项对齐、日期格、列表容器、分页和表单操作区统一复用。数据、文案、校验和动作由调用方传入。
+- 保留影响操作含义的差异：侧栏树即时切换与表单树暂选确认、普通确认与失败留窗重试、单日与整周选择不能只因外观相似就合并。
 
 ## 基础控件
 
