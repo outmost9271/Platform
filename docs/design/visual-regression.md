@@ -52,7 +52,7 @@ pnpm preview:ui
 [基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json) 明确标注 `candidate-awaiting-owner-review`。初始截图已由实现者检查，但**不是项目负责人已经确认的最终设计**，不能把比较通过等同于设计最优。
 
 - 7种环境：日间桌面、夜间桌面、紫色日间、紫色夜间、日间窄屏、紫色窄屏、夜间矮屏。
-- 共享场景每种10张，共70张；工单另外在日间桌面、夜间桌面、紫色窄屏各3张，合计79张。工单链接使用高对比正文颜色，品牌色用于下划线，不依赖浅色正文标识链接。另有主按钮计算样式对比度和日报日期交互检查，不生成额外截图。
+- 共享场景每种10张，共70张；工单另外在日间桌面、夜间桌面、紫色窄屏各3张，合计79张。工单链接使用对比度较高的文字，聚焦或悬停时以主题色和下划线强调；表格和时间轴使用中性主题表面。业务浏览器测试另保存已填数据的真实页截图，不由展示页截图替代。另有主按钮计算样式对比度和日报日期交互检查，不生成额外截图。
 - 固定Playwright 1.56.1 noble镜像及摘要、Chromium、中文回退字体、语言、时区和设备比例；Lexend本地资产与许可见[字体说明](../../src/Platform.Web/ClientApp/src/design-system/fonts/README.md)。
 - 固定虚拟数据和日期，截图等待字体，关闭动画和光标；每张最多容忍50个差异像素，像素阈值0.2，不通过大比例容差掩盖布局变化。
 - 本批发现周报内嵌日期外观依赖日报容器，已提取 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)。修正的是外观耦合，不改变整周规则、日期限制和浮层挂载方式。

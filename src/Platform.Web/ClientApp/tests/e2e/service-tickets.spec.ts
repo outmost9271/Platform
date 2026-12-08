@@ -41,11 +41,16 @@ async function fixture(page: Page) {
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }) => {
+  test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }, testInfo) => {
     const f = await fixture(page)
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
+    await f.create({ ...f.input, title: `终端策略同步异常 · ${f.suffix}` })
     await page.goto(listPath)
+    await expect(page.getByRole('link', { name: `终端策略同步异常 · ${f.suffix}` })).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('01-list.png'), animations: 'disabled', fullPage: true })
     await button(page, '新增服务工单').first().click()
+    await expect(dialog(page).getByLabel('问题标题')).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('02-editor.png'), animations: 'disabled' })
     await dialog(page).getByRole('button', { name: '创建并开始跟进' }).click()
     await expect(dialog(page).getByText(/请输入一行/)).toBeVisible()
     await expect(dialog(page).getByLabel('联系人', { exact: true })).toBeDisabled()
@@ -68,6 +73,15 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page).toHaveURL(/\/reports\/service-tickets\/[\da-f-]{36}$/)
     await expect(page.getByRole('heading', { name: f.input.title })).toBeVisible()
     await expect(page.getByText('完结工单前须至少记录一条跟进。')).toBeVisible()
+    const api = `${root}/${new URL(page.url()).pathname.split('/').at(-1)}`
+    for (const [offset, content] of [[-2, '初步确认受影响范围，采集现场日志并复现。'], [-1, '远程核对配置和日志，定位部分终端未接收策略。']] as const) {
+      const snapshot = await (await page.request.get(api)).json() as TicketDetailsData
+      const response = await page.request.post(`${api}/follow-ups`, { headers: { ...f.headers, 'If-Match': snapshot.etag, 'Idempotency-Key': randomUUID() },
+        data: { content, followUpDate: dayOffset(f.businessToday, offset), timeSlots: ['morning'], handlingMethod: 'remote' } })
+      expect(response.ok(), await response.text()).toBe(true)
+    }
+    await page.reload()
+    await expect(page.getByText('远程核对配置和日志，定位部分终端未接收策略。')).toBeVisible()
     await expect(label(page, '跟进日期')).toBeVisible()
     await page.getByRole('radio', { name: '现场', exact: true }).check()
     await expect(label(page, '交通工时（小时）')).toHaveValue('')
@@ -78,7 +92,8 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(label(page, '交通工时（小时）')).toHaveValue('24')
     await page.getByRole('checkbox', { name: '上午', exact: true }).check()
     await label(page, '跟进内容').fill('当天现场检查')
-    await button(page, '添加跟进').click()
+    await page.screenshot({ path: testInfo.outputPath('03-active.png'), animations: 'disabled', fullPage: true })
+    await button(page, '保存跟进').click()
     await expect(page.getByText('今天已记录跟进')).toBeVisible()
     await expect(page.getByRole('listitem').filter({ hasText: '当天现场检查' })).toContainText('24 小时')
     await button(page, '补录其他日期').click()
@@ -93,17 +108,25 @@ for (const scheme of ['light', 'dark'] as const) {
     await dialog(page).getByLabel('完结说明', { exact: true }).fill('第一轮结论')
     await dialog(page).getByRole('button', { name: '确认完结' }).click()
     await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
-    await expect(button(page, '编辑工单')).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('04-completed.png'), animations: 'disabled', fullPage: true,
+      style: '.mantine-Notification-root { visibility: hidden; }' })
+    await button(page, '工单操作').click()
+    await expect(page.getByRole('menuitem', { name: '编辑工单', exact: true })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await expect(label(page, '跟进内容')).toHaveCount(0)
     await button(page, '重新打开工单').click()
     await dialog(page).getByLabel('重新打开原因', { exact: true }).fill('现场回访')
     await dialog(page).getByRole('button', { name: '确认重新打开' }).click()
-    await expect(button(page, '编辑工单')).toBeVisible()
+    await expect(button(page, '重新打开工单')).toHaveCount(0)
+    await expect(page.getByText('今天已记录跟进')).toBeVisible()
     await button(page, '查看处理历史').click()
     await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
     await expect(page.getByText('现场回访', { exact: true })).toBeVisible()
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: testInfo.outputPath('05-narrow.png'), animations: 'disabled', fullPage: true,
+      style: '.mantine-Notification-root { visibility: hidden; }' })
     const number = (await page.getByRole('button', { name: /^复制工单编号 ST-/ }).textContent())!.trim()
     await button(page, '工单操作').click()
     await page.getByRole('menuitem', { name: '删除工单', exact: true }).click()
@@ -159,7 +182,8 @@ test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑�
   await expect(label(page, '跟进内容')).toHaveValue('待保留的协作记录')
   await page.getByRole('checkbox', { name: '上午' }).check()
   await page.getByRole('radio', { name: '远程' }).check()
-  await button(page, '编辑工单').click()
+  await button(page, '工单操作').click()
+  await page.getByRole('menuitem', { name: '编辑工单', exact: true }).click()
   await dialog(page).getByRole('button', { name: '保存后继续' }).click()
   await expect(dialog(page).getByLabel('问题标题', { exact: true })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: '待保留的协作记录' })).toHaveCount(1)
@@ -234,7 +258,7 @@ test('响应丢失后重载只查询原操作，重复提交不产生第二条�
   await page.getByRole('radio', { name: '远程' }).check()
   await page.getByRole('checkbox', { name: '下午' }).check()
   await label(page, '跟进内容').fill('收到回执前的正文')
-  await button(page, '添加跟进').evaluate((node) => {
+  await button(page, '保存跟进').evaluate((node) => {
     node.closest('form')!.requestSubmit(); node.closest('form')!.requestSubmit()
   })
   await expect(page.getByText('提交结果待确认', { exact: true })).toBeVisible()
@@ -267,16 +291,16 @@ test('刷新后只有操作引用，明确终结未应用操作才重新解锁',
   await page.getByRole('radio', { name: '远程' }).check()
   await page.getByRole('checkbox', { name: '上午' }).check()
   await label(page, '跟进内容').fill('未传给服务端')
-  await button(page, '添加跟进').click()
+  await button(page, '保存跟进').click()
   await expect(page.getByText('提交结果待确认', { exact: true })).toBeVisible()
   page.on('dialog', (prompt) => prompt.accept())
   await page.reload()
-  await expect(button(page, '添加跟进')).toBeDisabled()
+  await expect(button(page, '保存跟进')).toBeDisabled()
   await expect(button(page, '重试原请求')).toHaveCount(0)
   await button(page, '核对并结束等待').click()
   await expect(page.getByText('原操作已终结且未应用，可重新提交。')).toBeVisible()
   await expect(label(page, '跟进内容')).toHaveValue('')
-  await expect(button(page, '添加跟进')).toBeEnabled()
+  await expect(button(page, '保存跟进')).toBeEnabled()
   const receipt = await (await page.request.get(`${root}/operations/${operation}`)).json() as OperationReceipt
   expect(receipt.outcome).toBe('not_applied')
 })

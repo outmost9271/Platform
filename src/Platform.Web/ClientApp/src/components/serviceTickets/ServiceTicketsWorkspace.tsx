@@ -1,19 +1,19 @@
-import { Alert, Button, Collapse, Group, SimpleGrid, Skeleton, Stack, TextInput, Title } from '@mantine/core'
-import { notifications } from '@mantine/notifications'
+import { ActionIcon, Alert, Button, Collapse, Group, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
+import { mdiFilterVariant, mdiMagnify, mdiPlus, mdiRefresh, mdiTicketOutline } from '@mdi/js'
 import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
-import { Empty } from '@Components/Empty'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
-import { RecordList } from '@Components/ui/RecordList'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
 import { TicketListHeader, TicketListRow } from './TicketListRow'
+import { showTicketSuccess, TicketEmpty, TicketIcon, TicketPageHeader } from './TicketVisuals'
+import styles from './TicketWorkspace.module.css'
 import { deleteTicketDraft } from './ticketDrafts'
 import { invalidRange, readTicketFilters, type TicketFilters, writeTicketFilters } from './ticketFilters'
 import { loadProblemLevels, loadTickets, type OperationReceipt, ticketPath, ticketsUrl } from './serviceTicketsApi'
@@ -59,7 +59,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
     showEditor(false)
     void mutateCache((key) => typeof key === 'string' && key.startsWith(`${ticketsUrl}?`)).catch(() => {})
     if (receipt.ticketId) {
-      notifications.show({ message: t('serviceTickets.created_ok'), color: 'teal' })
+      showTicketSuccess(t('serviceTickets.created_ok'))
       committedNavigation.current = true
       void navigate(ticketPath(receipt.ticketId), { state: { ...origin(), focusTicketComposer: true } })
       queueMicrotask(() => { committedNavigation.current = false })
@@ -89,17 +89,22 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const clear = () => { clearTimeout(timer.current); setSearch(''); setParams('section=service-tickets') }
   const locked = mutation.busy || Boolean(mutation.pending)
   const unauthorized = axios.isAxiosError(error) && error.response?.status === 401
-  return <Stack gap="md" pb="xl">
-    <Group justify="space-between">
-      <Title order={1} size="h2">{t('common.tab.service_tickets')}</Title>
-      <Group>
-        <Button disabled={!data || locked || unauthorized} onClick={() => { mutation.clearError(); showEditor(true) }}>{t('serviceTickets.add')}</Button>
-        <Button variant="default" loading={Boolean(data && isValidating)} disabled={badRange} onClick={() => void mutate().catch(() => {})}>{t('serviceTickets.refresh')}</Button>
-      </Group>
-    </Group>
+  const filtered = (listSearch !== 'section=service-tickets') && Object.entries(filters).some(([key, value]) => key !== 'page' && Boolean(value))
+  const openEditor = () => { mutation.clearError(); showEditor(true) }
+  return <Stack gap="sm" pb="xl" className={styles.workspace}>
+    <TicketPageHeader title={t('common.tab.service_tickets')} description={t('serviceTickets.sort_created')} icon={mdiTicketOutline} actions={<>
+      <Button leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
+      <ActionIcon variant="default" size="lg" aria-label={t('serviceTickets.refresh')} title={t('serviceTickets.refresh')}
+        loading={Boolean(data && isValidating)} disabled={badRange} onClick={() => void mutate().catch(() => {})}><TicketIcon path={mdiRefresh} /></ActionIcon>
+    </>} />
     {!editor && <MutationFeedback mutation={mutation} />}
-    <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
-      <TextInput label={t('serviceTickets.search')} value={search} onChange={(event) => {
+    <section aria-label={t('serviceTickets.filters')} className={`${styles.panel} ${styles.filterBar}`}>
+    <div className={styles.filterHeader}>
+      <Group gap={6}><TicketIcon path={mdiFilterVariant} /><Text size="sm" fw={650}>{t('serviceTickets.filters')}</Text></Group>
+      {filtered && <Button variant="subtle" size="compact-xs" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>}
+    </div>
+    <div className={styles.filters}>
+      <TextInput label={t('serviceTickets.search')} leftSection={<TicketIcon path={mdiMagnify} />} value={search} onChange={(event) => {
         const value = event.currentTarget.value.slice(0, 120)
         setSearch(value)
         clearTimeout(timer.current)
@@ -110,26 +115,26 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
       <RemoteChoiceSelect url="/api/product-lines/options" label={t('serviceTickets.product_line')} value={filters.productLineId || null}
         onChange={(productLineId) => changeFilters({ productLineId: productLineId ?? '' })} />
-      <Button variant="default" style={{ alignSelf: 'end' }} aria-expanded={more} onClick={() => setMore(!more)}>{t('serviceTickets.more_filters')}</Button>
-    </SimpleGrid>
+      <Button variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>{t('serviceTickets.more_filters')}</Button>
+    </div>
     <Collapse expanded={more}>
-      <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
+      <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} className={styles.advanced}>
         <AppSelect label={t('serviceTickets.problem_level')} clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
           onChange={(priority) => changeFilters({ priority: priority ?? '' })} />
         <WorkDatePickerInput label={t('serviceTickets.start_from')} clearable value={filters.startFrom || null} minDate="0001-01-02"
           onChange={(startFrom) => changeFilters({ startFrom: startFrom ?? '' })} />
         <WorkDatePickerInput label={t('serviceTickets.start_to')} clearable value={filters.startTo || null} minDate="0001-01-02"
           onChange={(startTo) => changeFilters({ startTo: startTo ?? '' })} error={badRange ? t('serviceTickets.bad_range') : undefined} />
-        <Button style={{ alignSelf: 'end' }} variant="default" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>
       </SimpleGrid>
     </Collapse>
+    </section>
     {badRange ? <Alert color="yellow">{t('serviceTickets.bad_range')}</Alert> : unauthorized ? <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>
       : <Stack aria-busy={isValidating}>
         {error && <TicketLoadError retry={() => void mutate().catch(() => {})}>{data ? t('serviceTickets.stale_list') : undefined}</TicketLoadError>}
         {!data && !error && <Stack>{[1, 2, 3, 4].map((i) => <Skeleton key={i} height={56} />)}</Stack>}
-        {data?.items.length ? <>
+        {data?.items.length ? <section className={styles.panel} aria-label={t('serviceTickets.results')}>
           <TicketListHeader />
-          <RecordList aria-label={t('common.tab.service_tickets')}>
+          <ul className={styles.tableList} aria-label={t('common.tab.service_tickets')}>
             {data.items.map((item) => <TicketListRow key={item.id} item={item} levels={levels} onOpen={(event) => {
               if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return
               event.preventDefault()
@@ -137,13 +142,14 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
               if (scrollPositions.size > 40) scrollPositions.delete(scrollPositions.keys().next().value!)
               void navigate(ticketPath(item.id), { state: origin() })
             }} />)}
-          </RecordList>
-          <ListFooter total={data.total} page={data.page} onPageChange={(page) => changeFilters({ page })}>{t('serviceTickets.total_page', { count: data.total })}</ListFooter>
-        </> : data && !error && !isValidating && <Stack align="center" py="xl">
-          <Empty description={t(listSearch === 'section=service-tickets' ? 'serviceTickets.empty' : 'serviceTickets.filtered_empty')} />
-          {listSearch === 'section=service-tickets' ? <Button onClick={() => showEditor(true)} disabled={locked}>{t('serviceTickets.add')}</Button>
-            : <Button variant="default" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>}
-        </Stack>}
+          </ul>
+          <div className={styles.footer}><ListFooter total={data.total} page={data.page} onPageChange={(page) => changeFilters({ page })}>{t('serviceTickets.total_page', { count: data.total })}</ListFooter></div>
+        </section> : data && !error && !isValidating && <section className={styles.panel} aria-label={t('serviceTickets.results')}>
+          <TicketEmpty icon={filtered ? mdiMagnify : mdiTicketOutline} title={t(filtered ? 'serviceTickets.filtered_empty' : 'serviceTickets.empty')}
+            description={t(filtered ? 'serviceTickets.filtered_empty_hint' : 'serviceTickets.empty_hint')}
+            action={filtered ? <Button variant="default" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>
+              : <Button variant="light" leftSection={<TicketIcon path={mdiPlus} />} onClick={openEditor} disabled={locked}>{t('serviceTickets.add')}</Button>} />
+        </section>}
       </Stack>}
     {editor && data && <TicketEditorModal owner={owner} today={data.businessToday} mutation={mutation} register={register}
       onClose={() => { mutation.clearError(); showEditor(false) }} />}

@@ -1,7 +1,7 @@
 import { Alert, Group, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { mdiClipboardTextClockOutline, mdiHistory, mdiLockOutline, mdiMagnify } from '@mdi/js'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
-import { Empty } from '@Components/Empty'
 import { TicketDateField } from '@Components/serviceTickets/TicketDateField'
 import { MutationFeedback } from '@Components/serviceTickets/TicketFeedback'
 import { TicketListHeader, TicketListRow } from '@Components/serviceTickets/TicketListRow'
@@ -9,7 +9,8 @@ import { TicketStatus, TicketSummary } from '@Components/serviceTickets/TicketPr
 import { FollowUpTimeline } from '@Components/serviceTickets/TicketTimeline'
 import type { FollowUp, ProblemLevel, Ticket } from '@Components/serviceTickets/serviceTicketsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
-import { RecordList } from '@Components/ui/RecordList'
+import { TicketEmpty, TicketPanel } from '@Components/serviceTickets/TicketVisuals'
+import styles from '@Components/serviceTickets/TicketWorkspace.module.css'
 
 const levels: ProblemLevel[] = [
   { priority: 'P1', groupLabel: 'P1', value: 'p1_data_loss', label: 'P1-数据丢失或损坏（配置/日志/文件/快照/元数据）' },
@@ -35,24 +36,29 @@ const followUp: FollowUp = { id: '00000000-0000-4000-9000-000000000006', content
 export function TicketShowcase({ state }: { state: string }) {
   const [date, setDate] = useState<string | null>('2026-12-09')
   const preventLink = (event: React.MouseEvent) => event.preventDefault()
-  return <MemoryRouter><Stack gap="lg">
+  return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
       <Title order={3}>列表与筛选空态</Title>
-      <div><TicketListHeader /><RecordList>
+      <div className={styles.panel}><TicketListHeader /><ul className={styles.tableList}>
         <TicketListRow item={base} levels={levels} onOpen={preventLink} />
         <TicketListRow item={completed} levels={levels} onOpen={preventLink} />
-      </RecordList></div>
-      <Empty description="没有符合条件的工单" />
+      </ul></div>
+      <div className={styles.panel}><TicketEmpty icon={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" /></div>
     </> : state === 'detail' ? <>
-      <Group><Title order={3}>{base.title}</Title><TicketStatus completed={false} /></Group>
-      <TicketSummary ticket={base} levels={levels} />
-      <Title order={4}>跟进记录（1）</Title>
-      <FollowUpTimeline data={{ items: [followUp], total: 1, page: 1, pageSize: 30, ticketVersion: '4' }}
-        active locked={false} focused={null} error={undefined} setPage={() => {}} refresh={() => {}} onEdit={() => {}} onDelete={() => {}} />
-      <Group><Title order={4}>完结说明</Title><TicketStatus completed /></Group>
-      <Text>{completed.completionDetails}</Text>
-      <Title order={4}>处理历史</Title>
-      <RecordList><li>2026-12-09 完结：复核配置后恢复接入</li><li>2026-12-08 重新打开：复查接入范围</li><li>2026-12-07 完结：临时恢复</li></RecordList>
+      <section className={styles.panel}>
+        <header className={styles.detailHeader}><Group><Title order={3}>{base.title}</Title><TicketStatus completed={false} /></Group></header>
+        <TicketSummary ticket={base} levels={levels} />
+      </section>
+      <TicketPanel title="跟进记录（1）" icon={mdiClipboardTextClockOutline} description="按跟进日期倒序">
+        <FollowUpTimeline data={{ items: [followUp], total: 1, page: 1, pageSize: 30, ticketVersion: '4' }}
+          active locked={false} focused={null} error={undefined} setPage={() => {}} refresh={() => {}} onEdit={() => {}} onDelete={() => {}} />
+      </TicketPanel>
+      <TicketPanel className={styles.completionNote} title="完结说明" icon={mdiLockOutline} aside={<TicketStatus completed />}>
+        <Text>{completed.completionDetails}</Text>
+      </TicketPanel>
+      <TicketPanel title="处理历史" icon={mdiHistory}>
+        <ol className={styles.eventList}>{['2026-12-09 完结：复核配置后恢复接入', '2026-12-08 重新打开：复查接入范围', '2026-12-07 完结：临时恢复'].map((item) => <li className={styles.followUp} key={item}>{item}</li>)}</ol>
+      </TicketPanel>
     </> : <>
       <Title order={3}>表单、日期与恢复</Title>
       <TextInput label="问题标题" withAsterisk defaultValue={base.title} />

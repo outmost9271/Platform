@@ -1,13 +1,15 @@
 import { Alert, Button, Code, Group, Stack, Text } from '@mantine/core'
+import { mdiAlertCircleOutline, mdiAlertOutline, mdiClockOutline } from '@mdi/js'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBeforeUnload, useBlocker } from 'react-router'
-import { DraggableModal } from '@Components/DraggableModal'
+import { TicketDialog, TicketIcon } from './TicketVisuals'
+import styles from './TicketWorkspace.module.css'
 import type { TicketMutation } from './useTicketMutation'
 
 export function TicketLoadError({ retry, children }: { retry: () => unknown; children?: ReactNode }) {
   const { t } = useTranslation()
-  return <Alert color="red" role="alert"><Group justify="space-between">
+  return <Alert color="red" variant="light" className={styles.message} icon={<TicketIcon path={mdiAlertCircleOutline} />} role="alert"><Group justify="space-between">
     <Text size="sm">{children ?? t('serviceTickets.load_error')}</Text>
     <Button variant="subtle" onClick={retry}>{t('customers.retry')}</Button>
   </Group></Alert>
@@ -24,7 +26,7 @@ export function TicketLeaveDialog({ dirty, locked, onKeep, onDiscard, allowNavig
   })
   useBeforeUnload((event) => { if (dirty || locked) { event.preventDefault(); event.returnValue = '' } })
   if (blocker.state !== 'blocked') return null
-  return <DraggableModal opened onClose={blocker.reset} title={t('serviceTickets.unsaved')}>
+  return <TicketDialog opened icon={mdiAlertOutline} tone="warning" onClose={blocker.reset} title={t('serviceTickets.unsaved')}>
     <Stack>
       <Text>{t(locked ? 'serviceTickets.pending_leave' : 'serviceTickets.draft_note')}</Text>
       <Group justify="flex-end">
@@ -33,17 +35,17 @@ export function TicketLeaveDialog({ dirty, locked, onKeep, onDiscard, allowNavig
         {!locked && <Button color="red" onClick={() => { onDiscard(); blocker.proceed() }}>{t('serviceTickets.discard_leave')}</Button>}
       </Group>
     </Stack>
-  </DraggableModal>
+  </TicketDialog>
 }
 
 export function TicketDiscardDialog({ opened, close, discard }: { opened: boolean; close: () => void; discard: () => void }) {
   const { t } = useTranslation()
-  return <DraggableModal opened={opened} onClose={close} title={t('serviceTickets.unsaved')}>
+  return <TicketDialog opened={opened} icon={mdiAlertOutline} tone="warning" onClose={close} title={t('serviceTickets.unsaved')}>
     <Group justify="flex-end">
       <Button variant="default" onClick={close}>{t('serviceTickets.continue_editing')}</Button>
       <Button color="red" onClick={discard}>{t('serviceTickets.discard')}</Button>
     </Group>
-  </DraggableModal>
+  </TicketDialog>
 }
 
 export function MutationFeedback({ mutation, onCompare, onOccupied, copyText }: {
@@ -55,18 +57,19 @@ export function MutationFeedback({ mutation, onCompare, onOccupied, copyText }: 
   const conflict = error?.code === 'ticket_version_mismatch' || error?.code === 'ticket_state_changed'
   const followUpId = error?.context?.followUpId
   return <>
-    {pending && <Alert color="yellow" role="status" title={t('serviceTickets.pending')}>
+    {pending && <Alert color="orange" variant="light" className={styles.message} icon={<TicketIcon path={mdiClockOutline} />} role="status" title={t('serviceTickets.pending')}>
       <Stack gap="xs">
         <Text size="sm">{t('serviceTickets.pending_note')}</Text>
         <Code style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{pending.id}</Code>
-        <Group>
-          <Button variant="light" disabled={busy} onClick={() => void recover('query')}>{t('serviceTickets.query_receipt')}</Button>
-          {canRetry && <Button variant="default" disabled={busy} onClick={() => void recover('retry')}>{t('serviceTickets.retry_original')}</Button>}
-          <Button variant="default" disabled={busy} onClick={() => void recover('resolve')}>{t('serviceTickets.resolve_operation')}</Button>
-        </Group>
+        <div className={styles.messageActions}>
+          <Button size="compact-sm" variant="light" disabled={busy} onClick={() => void recover('query')}>{t('serviceTickets.query_receipt')}</Button>
+          {canRetry && <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void recover('retry')}>{t('serviceTickets.retry_original')}</Button>}
+          <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void recover('resolve')}>{t('serviceTickets.resolve_operation')}</Button>
+        </div>
       </Stack>
     </Alert>}
-    {error && <Alert color="red" role="alert">
+    {error && <Alert color={conflict || followUpId ? 'orange' : 'red'} variant="light" className={styles.message}
+      icon={<TicketIcon path={mdiAlertCircleOutline} />} role="alert">
       <Stack gap="xs">
         <Text size="sm">{t(`serviceTickets.error_${error.status === 401 || error.status === 403 ? error.status : error.code ?? error.status ?? 'generic'}`,  { defaultValue: t('serviceTickets.error_generic') })}</Text>
         {error.status === 429 && error.retryAfter && <Text size="sm">{t('serviceTickets.retry_after', { value: error.retryAfter })}</Text>}

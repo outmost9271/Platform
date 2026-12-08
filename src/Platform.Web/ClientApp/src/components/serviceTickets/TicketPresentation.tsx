@@ -1,8 +1,10 @@
-import { Badge, Box, Button, Group, Menu, Stack, Text } from '@mantine/core'
+import { Badge, Box, Button, Menu, Text } from '@mantine/core'
+import { mdiCheckCircleOutline, mdiChevronDown, mdiClockOutline, mdiContentCopy, mdiDeleteOutline, mdiPencilOutline, mdiRefresh } from '@mdi/js'
 import { notifications } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { ProblemLevel, Ticket } from './serviceTicketsApi'
+import { TicketIcon } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 
 export const ticketTime = (date: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(new Date(date))
@@ -10,22 +12,24 @@ export const customerPath = (id: string) => `/customers?${new URLSearchParams({ 
 
 export function TicketStatus({ completed }: { completed: boolean }) {
   const { t } = useTranslation()
-  return <Badge variant="light" color={completed ? 'green' : undefined}><span aria-hidden="true">{completed ? '✓' : '•'} </span>{t(completed ? 'serviceTickets.completed' : 'serviceTickets.active')}</Badge>
+  return <Badge variant="light" color={completed ? 'green' : undefined} size="md"><span className={styles.statusText}>
+    <TicketIcon path={completed ? mdiCheckCircleOutline : mdiClockOutline} size={.64} />{t(completed ? 'serviceTickets.completed' : 'serviceTickets.active')}
+  </span></Badge>
 }
 
-export function TicketLevel({ value, levels }: { value: string; levels?: ProblemLevel[] }) {
+export function TicketLevel({ value, levels, compact }: { value: string; levels?: ProblemLevel[]; compact?: boolean }) {
   const option = levels?.find((level) => level.value === value)
   if (!option) return null
   const color = ({ P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' } as Record<string, string>)[option.priority]
-  return <Group gap="xs" wrap="wrap"><Badge variant="light" color={color}>{option.groupLabel}</Badge>
-    <Text size="sm" className={styles.wrap}>{option.label.replace(/^[^-]+-/, '')}</Text></Group>
+  return <div className={styles.levelInline}><Badge className={styles.priority} variant="light" size="md" color={color}>{option.groupLabel}</Badge>
+    <Text size={compact ? 'xs' : 'sm'} className={styles.wrap} lh={1.45} title={option.label}>{option.label.replace(/^[^-]+-/, '')}</Text></div>
 }
 
 export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: ProblemLevel[] }) {
   const { t } = useTranslation()
-  return <Stack gap="md">
+  return <>
     <dl className={styles.summary}>
-      <Box><dt>{t('serviceTickets.customer')}</dt><dd><Link className={styles.link} to={customerPath(ticket.customerId)}>{ticket.customerName}</Link>
+      <Box><dt>{t('serviceTickets.customer')}</dt><dd><Link className={`${styles.link} ${styles.customerLink}`} to={customerPath(ticket.customerId)}>{ticket.customerName}</Link>
         {ticket.customerName !== ticket.customerFullName && <Text size="sm" c="dimmed">{ticket.customerFullName}</Text>}</dd></Box>
       <Box><dt>{t('serviceTickets.contact')}</dt><dd>{ticket.contact ? <>
         {[ticket.contact.name, ticket.contact.salutation].filter(Boolean).join(' · ')}
@@ -36,10 +40,10 @@ export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: Pro
       <Box><dt>{t('serviceTickets.start_date')}</dt><dd>{ticket.startDate}</dd></Box>
       <Box><dt>{t('serviceTickets.type')}</dt><dd>{t('serviceTickets.fault')}</dd></Box>
       <Box><dt>{t('serviceTickets.created')}</dt><dd>{ticket.creatorName} · {ticketTime(ticket.createdAt)} {t('serviceTickets.beijing')}</dd></Box>
-      {ticket.modifiedByName && <Box><dt>{t('serviceTickets.modified')}</dt><dd>{ticket.modifiedByName} · {ticketTime(ticket.modifiedAt)} {t('serviceTickets.beijing')}</dd></Box>}
+      <Box><dt>{t('serviceTickets.modified')}</dt><dd>{ticket.modifiedByName ? `${ticket.modifiedByName} · ${ticketTime(ticket.modifiedAt)} ${t('serviceTickets.beijing')}` : '—'}</dd></Box>
     </dl>
-    {ticket.description && <div><Text size="sm" fw={600}>{t('serviceTickets.description')}</Text><Text className={styles.prose}>{ticket.description}</Text></div>}
-  </Stack>
+    {ticket.description && <div className={styles.summaryDescription}><Text size="xs" c="dimmed" mb={3}>{t('serviceTickets.description')}</Text><Text className={styles.prose} size="sm">{ticket.description}</Text></div>}
+  </>
 }
 
 async function copyNumber(value: string) {
@@ -60,19 +64,25 @@ async function copyNumber(value: string) {
 
 export function CopyTicketNumber({ value }: { value: string }) {
   const { t } = useTranslation()
-  return <Button variant="subtle" size="compact-sm" aria-label={`${t('serviceTickets.copy_number')} ${value}`} onClick={() => {
+  return <Button variant="light" size="compact-sm" rightSection={<TicketIcon path={mdiContentCopy} size={.62} />} aria-label={`${t('serviceTickets.copy_number')} ${value}`} onClick={() => {
     void copyNumber(value).then(() => notifications.show({ message: t('serviceTickets.copied') }),
       () => notifications.show({ color: 'red', message: t('serviceTickets.copy_failed') }))
   }}>{value}</Button>
 }
 
-export function TicketMore({ label, edit, remove, disabled }: { label: string; edit?: () => void; remove: () => void; disabled: boolean }) {
+export function TicketMore({ label, edit, remove, refresh, disabled, scope = 'ticket' }: {
+  label: string; edit?: () => void; remove: () => void; refresh?: () => void; disabled: boolean; scope?: 'ticket' | 'follow-up'
+}) {
   const { t } = useTranslation()
+  const followUp = scope === 'follow-up'
   return <Menu withinPortal position="bottom-end">
-    <Menu.Target><Button variant="default" size="compact-sm" disabled={disabled} aria-label={label}>{t('serviceTickets.more')}</Button></Menu.Target>
+    <Menu.Target><Button variant="default" size={followUp ? 'compact-sm' : 'sm'} rightSection={<TicketIcon path={mdiChevronDown} size={.7} />}
+      disabled={disabled} aria-label={label}>{t(followUp ? 'serviceTickets.follow_up_actions' : 'serviceTickets.ticket_actions')}</Button></Menu.Target>
     <Menu.Dropdown>
-      {edit && <><Menu.Item onClick={edit}>{t('serviceTickets.edit_follow_up')}</Menu.Item><Menu.Divider /></>}
-      <Menu.Item color="red" onClick={remove}>{t(edit ? 'serviceTickets.delete_follow_up' : 'serviceTickets.delete_ticket')}</Menu.Item>
+      {edit && <Menu.Item leftSection={<TicketIcon path={mdiPencilOutline} />} onClick={edit}>{t(followUp ? 'serviceTickets.edit_follow_up' : 'serviceTickets.edit_ticket')}</Menu.Item>}
+      {refresh && <Menu.Item leftSection={<TicketIcon path={mdiRefresh} />} onClick={refresh}>{t('serviceTickets.refresh')}</Menu.Item>}
+      {(edit || refresh) && <Menu.Divider />}
+      <Menu.Item leftSection={<TicketIcon path={mdiDeleteOutline} />} color="red" onClick={remove}>{t(followUp ? 'serviceTickets.delete_follow_up' : 'serviceTickets.delete_ticket')}</Menu.Item>
     </Menu.Dropdown>
   </Menu>
 }

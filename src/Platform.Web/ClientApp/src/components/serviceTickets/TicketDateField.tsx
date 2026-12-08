@@ -22,7 +22,8 @@ export function TicketDateField({ value, onChange, ...props }: Props) {
       value={value ?? ''} onChange={(event) => onChange(event.currentTarget.value || null)} onBlur={props.onBlur} data-path={props['data-path']}
       error={props.error} description={t('serviceTickets.date_format')} disabled={props.disabled} />
       : <WorkDatePickerInput aria-label={ariaLabel} unavailableLabel={(_, reason) => t(`serviceTickets.date_${reason}_limit`)}
-        {...props} value={dateValue} onChange={onChange} />}
+        {...props} popoverProps={{ ...props.popoverProps, middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
+        value={dateValue} onChange={onChange} />}
     <Button variant="subtle" size="compact-xs" style={{ alignSelf: 'flex-start' }} disabled={props.disabled}
       onClick={() => {
         if (manualActive && value && !dateValue) onChange(null)

@@ -1,10 +1,12 @@
 import { Button, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
+import { mdiMagnify } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { loadModule } from '@Utils/ModuleApi'
+import { TicketIcon } from './TicketVisuals'
 
 interface Choice {
   id: string
@@ -44,6 +46,7 @@ export function RemoteChoiceSelect({ url, label, value, onChange, required, erro
   return <div>
     <AppSelect
       searchable
+      leftSection={<TicketIcon path={mdiMagnify} size={.72} />}
       clearable={!required}
       withAsterisk={required}
       label={label}
