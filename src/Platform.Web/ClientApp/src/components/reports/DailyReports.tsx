@@ -3,7 +3,6 @@ import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown, mdiChe
 import { Icon } from '@mdi/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR from 'swr'
 import { useUser } from '@Hooks/useUser'
 import classes from '@Styles/DailyReports.module.css'
 import { ReportActions } from './DailyReportActions'
@@ -13,8 +12,8 @@ import { ReportModeSwitch } from './ReportModeSwitch'
 import { copyReportSelection } from './reportClipboard'
 import { formatReportDate, formatReportRange, reportPeriodStart } from './reportDates'
 import { nextReportListMode, type ReportListMode, type ReportMode } from './reportModes'
-import { compareReports, loadReports, reportsUrl, type ReportEntry } from './reportsApi'
-import { useReportCalendar } from './useReportCalendar'
+import { compareReports, type ReportEntry } from './reportsApi'
+import { useReportWorkspace } from './useReportWorkspace'
 
 const listTitles: Record<ReportListMode, string> = {
   daily: 'common.tab.daily_report',
@@ -102,14 +101,12 @@ export function ReportsWorkspace({
   const { user, error: sessionError } = useUser()
   const userId = sessionError ? null : (user?.userId ?? null)
   const [selection, setSelection] = useState<{ userId: string | null; dates: Partial<Record<ReportMode, string>> }>()
-  const { data, error, mutate } = useSWR(
-    user || sessionError ? ([reportsUrl, userId] as const) : null,
-    ([url]) => loadReports(url),
-    { refreshInterval: 60_000 }
-  )
   const [visibleYear, setVisibleYear] = useState<number>()
-  const { calendar, clock } = useReportCalendar(userId, visibleYear)
-  const workspace = data?.userId === userId ? { ...data, today: clock?.today ?? data.today } : undefined
+  const { workspace, calendar, clock, error, mutate } = useReportWorkspace(
+    userId,
+    Boolean(user || sessionError),
+    visibleYear
+  )
   // Pin the initial selection: a midnight refresh must never silently move an active draft.
   const [openedOn, setOpenedOn] = useState<{ userId: string | null; date: string }>()
   if (workspace?.today && openedOn?.userId !== userId) {

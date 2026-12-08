@@ -17,7 +17,7 @@ export const uiAdapters: Record<string, { files: string[]; reason: string }> = {
     files: [
       'components/WorkDatePickerInput.tsx',
       'components/reports/WeeklyReportPicker.tsx',
-      'components/reports/DailyReportComposer.tsx',
+      'components/reports/DailyReportPicker.tsx',
     ],
     reason: '普通业务日期、整周选择与日报编辑保留各自日期和浮层策略',
   },

@@ -10,22 +10,20 @@ import {
   Textarea,
   Tooltip,
 } from '@mantine/core'
-import { DatePickerInput } from '@mantine/dates'
 import { showNotification } from '@mantine/notifications'
-import { mdiAlertCircleOutline, mdiArrowExpand, mdiCalendarBlankOutline, mdiChevronDown } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiArrowExpand } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
 import { type FormEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
-import calendarClasses from '@Styles/CalendarDay.module.css'
 import classes from '@Styles/DailyReports.module.css'
-import inputClasses from '@Styles/DateInputSurfaces.module.css'
+import { DailyReportPicker } from './DailyReportPicker'
 import { ReportDateLabel } from './ReportDateLabel'
 import { ReportFollowUps } from './ReportFollowUps'
 import { ReportModeSwitch } from './ReportModeSwitch'
 import { WeeklyReportPicker } from './WeeklyReportPicker'
-import { formatReportDate, formatReportRange, getReportWeek, reportDateFormat, reportPeriodStart } from './reportDates'
+import { formatReportDate, formatReportRange, getReportWeek, reportPeriodStart } from './reportDates'
 import { clearLegacyReportDrafts } from './reportDrafts'
 import {
   previousReport,
@@ -45,7 +43,6 @@ import {
   type ReportsWorkspaceData,
 } from './reportsApi'
 import { useComposerScrollEnd } from './useComposerScrollEnd'
-import { useReportCalendarDays } from './useReportCalendarDays'
 import { useReportLeaveGuard } from './useReportLeaveGuard'
 
 interface EditorSession {
@@ -173,7 +170,6 @@ export function DailyReportComposer({
     (draft.currentGoal !== activeSession.initial.currentGoal || draft.nextGoal !== activeSession.initial.nextGoal)
   )
   const { blocker, bypass } = useReportLeaveGuard(dirty, submitting)
-  const dailyDays = useReportCalendarDays('daily', today, calendar, ownReports, clock?.hour ?? 0)
   useEffect(() => {
     if (userId) clearLegacyReportDrafts(userId)
   }, [userId])
@@ -352,30 +348,17 @@ export function DailyReportComposer({
             onChange={(start) => requestTransition({ type: 'date', mode, date: start })}
           />
         ) : (
-          <DatePickerInput
+          <DailyReportPicker
             label={<ReportDateLabel label={t('reports.create.date')} reminders={reminders} />}
-            weekendDays={[]}
-            value={date ?? null}
-            disabled={!today || submitting}
-            onChange={(value) => {
-              if (!today || !value || value > today) return
-              requestTransition({ type: 'date', mode, date: value })
-            }}
-            valueFormat={reportDateFormat}
-            maxDate={today}
-            getDayAriaLabel={formatReportDate}
-            renderDay={dailyDays.renderDay}
-            getDayProps={dailyDays.getStatusProps}
-            onDateChange={(value) => onCalendarYearChange(Number(value.slice(0, 4)))}
-            {...inlineInput}
-            classNames={{
-              input: inDialog ? undefined : inputClasses.inline,
-              day: `${calendarClasses.cell} ${calendarClasses.singleCell}`,
-            }}
-            popoverProps={inDialog ? { withinPortal: false } : { radius: 0, styles: { dropdown: { border: 0 } } }}
-            leftSection={<Icon path={mdiCalendarBlankOutline} size={0.72} aria-hidden="true" />}
-            rightSection={<Icon path={mdiChevronDown} size={0.72} aria-hidden="true" />}
-            rightSectionPointerEvents="none"
+            date={date}
+            today={today}
+            calendar={calendar}
+            reports={ownReports}
+            hour={clock?.hour ?? 0}
+            disabled={submitting}
+            inDialog={inDialog}
+            onCalendarYearChange={onCalendarYearChange}
+            onChange={(value) => requestTransition({ type: 'date', mode, date: value })}
           />
         )}
         <Textarea

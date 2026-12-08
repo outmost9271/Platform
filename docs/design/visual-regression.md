@@ -8,46 +8,50 @@
 
 ```bash
 pnpm dev:ui
-# 打开 http://127.0.0.1:63010/ui-showcase.html
+# 打开 http://127.0.0.1:63010/ui-showcase.html?view=fixture
 
 pnpm build:ui
 pnpm preview:ui
-# 构建后的静态展示：http://127.0.0.1:64010/ui-showcase.html
+# 不接业务后端的固定场景：http://127.0.0.1:64010/ui-showcase.html?view=fixture
 ```
 
 本机Pi环境执行命令使用 `fnm exec --using=26 --` 前缀。Linux/WSL需要本机检查固定镜像截图时运行下文容器命令。
 
-展示页使用真实生产组件、[同一主题定义](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)、本地中文文案和固定虚拟数据；没有登录、数据库、业务请求、远程字体或贡献者请求。主题、品牌、类别和表单状态记录在URL中；自定义品牌还可用 `color=%23FFFFFF` 等六位色值覆盖测试样例。这些参数方便共享同一个场景：
+部署后的 `/ui-showcase.html` 默认只实时预览组件，不嵌入业务页面。下拉、日期、列表、表单和反馈复用业务组件与主题。日期分类直接展示周报、日报和服务工单的控件；周报按业务系统当前日期进入当周，状态与选项从业务接口读取。表单复用字段和校验，完成演示时不发出写入请求。默认跟随业务的主题与品牌，打开日夜和品牌选择可以只切换展示页。可用 `case` 分享预览入口，例如 `/ui-showcase.html?case=calendars`。
+
+实际选项、列表、联系人和日历状态读取业务接口；真实记录为空时不补假数据。组件旁同时提供可点击的状态演示，包括下拉的校验、禁用和加载，日期格的选中与角标，表单的保存中、失败保留输入及弹窗日期浮层，还有加载、空态和错误提示。这些演示状态不会替换实际业务数据或发出写入请求。
+
+独立静态预览和截图回归显式传 `view=fixture`。固定场景复用生产组件与[同一主题定义](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)，使用本地中文文案和虚拟数据，不访问业务接口。主题、品牌、类别和表单状态记录在URL中；自定义品牌可用 `color=%23FFFFFF` 等六位色值覆盖测试样例：
 
 ```text
-/ui-showcase.html?case=selects&theme=dark&brand=custom
-/ui-showcase.html?case=forms&theme=light&state=saving
+/ui-showcase.html?view=fixture&case=selects&theme=dark&brand=custom
+/ui-showcase.html?view=fixture&case=forms&theme=light&state=saving
 ```
 
-| 分类 | 覆盖范围 |
+| 固定场景分类 | 覆盖范围 |
 | --- | --- |
 | 下拉 | 表单/工具栏、搜索、长选项、加载、错误、禁用及右侧对勾 |
-| 日期 | 普通日期、跟进日期、整周选择、角标、禁用与浮层 |
+| 日期 | 工单开始日期、工单跟进日期、日报单日、周报整周、角标、禁用与浮层；工单和日报使用固定日期演示未来日期限制 |
 | 列表 | 单行、多行、长名称、操作区、分页、登记状态 |
 | 表单 | 普通、失败保留输入、提交中、弹窗与日期叠层 |
 | 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
 
-源码入口：[Showcase.tsx](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。案例选择和数据只是展示夹具，不能复制成业务规则。
+源码入口：[实时预览](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcase.tsx)和[截图夹具](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。固定场景的数据不是业务规则。
 
 ## 随业务发布与独立静态预览
 
-默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务路由或导航，不要求登录。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。
+默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务导航。实时预览不绕过业务页面原有的登录或权限要求；固定场景不需要登录。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。
 
 `pnpm check:ui:production` 验证正常应用构建包含可独立打开的展示页、其专用资源和字体许可，并确认业务首页不引用展示资源。
 
-`pnpm build:ui` 仍通过[独立 Vite 配置](../../src/Platform.Web/ClientApp/vite.showcase.config.mts)输出 `build-ui/`，可用独立静态服务器直接提供 `/ui-showcase.html`，无需后端或开发服务器。独立服务应对 HTML 重新验证缓存，不将缺失资源回退到业务首页。
+`pnpm build:ui` 仍通过[独立 Vite 配置](../../src/Platform.Web/ClientApp/vite.showcase.config.mts)输出 `build-ui/`，可用独立静态服务器提供 `/ui-showcase.html?view=fixture`，此模式无需后端。独立服务应对 HTML 重新验证缓存，不将缺失资源回退到业务首页。
 
 ## 当前候选基线
 
 [基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json) 明确标注 `candidate-awaiting-owner-review`。初始截图已由实现者检查，但**不是项目负责人已经确认的最终设计**，不能把比较通过等同于设计最优。
 
 - 7种环境：日间桌面、夜间桌面、紫色日间、紫色夜间、日间窄屏、紫色窄屏、夜间矮屏。
-- 每种10张，共70张；包括基础场景、提交/失败状态、展开下拉、日期浮层和弹窗。另有每项目一项主按钮计算样式对比度检查，不生成额外截图。
+- 每种10张，共70张；包括基础场景、提交/失败状态、展开下拉、日期浮层和弹窗。另有主按钮计算样式对比度和日报日期交互检查，各在每个项目执行，不生成额外截图。
 - 固定Playwright 1.56.1 noble镜像及摘要、Chromium、中文回退字体、语言、时区和设备比例；Lexend本地资产与许可见[字体说明](../../src/Platform.Web/ClientApp/src/design-system/fonts/README.md)。
 - 固定虚拟数据和日期，截图等待字体，关闭动画和光标；每张最多容忍50个差异像素，像素阈值0.2，不通过大比例容差掩盖布局变化。
 - 本批发现周报内嵌日期外观依赖日报容器，已提取 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)。修正的是外观耦合，不改变整周规则、日期限制和浮层挂载方式。

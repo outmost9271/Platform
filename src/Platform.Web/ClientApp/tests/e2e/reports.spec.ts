@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getReportWeek } from '../../src/components/reports/reportDates'
+import { formatReportDate, formatReportRange, getReportWeek } from '../../src/components/reports/reportDates'
 import { shiftDate } from '../../src/components/reports/reportGuidance'
 import type { DailyReportEntry, WeeklyReportEntry } from '../../src/components/reports/reportsApi'
 
@@ -15,7 +15,7 @@ async function confirmSave(page: Page) {
     .click()
 }
 
-async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = false } = {}) {
+async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = false, currentDay = today } = {}) {
   const reports: DailyReportEntry[] = []
   const weeklyReports: WeeklyReportEntry[] = []
   const weeklySubmissions: unknown[] = []
@@ -29,11 +29,11 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   await page.route('**/api/reports/calendar**', (route) =>
     route.fulfill({
       json: {
-        serverTime: Date.parse(`${today}T15:00:00+08:00`),
-        trackingStart: today,
+        serverTime: Date.parse(`${currentDay}T15:00:00+08:00`),
+        trackingStart: currentDay,
         workdays: Object.fromEntries(
           Array.from({ length: 50 }, (_, index) => {
-            const date = shiftDate('2026-11-01', index)
+            const date = shiftDate(shiftDate(currentDay, -32), index)
             const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
             return [date, weekday !== 0 && weekday !== 6]
           })
@@ -44,7 +44,7 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   await page.route('**/api/reports', (route) =>
     route.fulfill({
       json: {
-        today,
+        today: currentDay,
         userId: anonymous ? null : author.id,
         requestToken: anonymous ? null : requestToken,
         followUp: content,
@@ -77,6 +77,95 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
   })
   return { reports, weeklyReports, statuses, submissions, weeklySubmissions }
 }
+
+for (const currentDay of ['2027-01-13', '2027-02-10']) {
+  test(`实时展示按业务日期选择周报和日报：${currentDay}`, async ({ page }) => {
+    await mockWorkspace(page, { currentDay })
+    await page.goto('/ui-showcase.html?case=calendars')
+    await expect(page.locator('iframe')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '禁用日期输入' })).toBeDisabled()
+    const states = page.getByRole('button', { name: `今天高亮 ${currentDay}`, exact: true })
+    await states.click()
+    await expect(states).toHaveAttribute('aria-pressed', 'true')
+    const field = page.getByLabel('周报周期', { exact: true })
+    const week = getReportWeek(currentDay)
+    await expect(field).toHaveText(formatReportRange(week.start, week.end))
+    await field.click()
+    const calendar = page.locator('[data-dates-dropdown]')
+    await expect(calendar.locator('[aria-current="date"]')).toHaveAccessibleName(formatReportDate(currentDay))
+    const previous = getReportWeek(shiftDate(currentDay, -7))
+    await calendar.getByRole('button', { name: formatReportDate(previous.start), exact: true }).click()
+    await expect(field).toHaveText(formatReportRange(previous.start, previous.end))
+    await expect(calendar).toBeHidden()
+    const daily = page.getByLabel('选择日报日期', { exact: true })
+    await expect(daily).toHaveText(formatReportDate(currentDay))
+    await daily.click()
+    await expect(calendar.getByRole('button', { name: formatReportDate(shiftDate(currentDay, 1)), exact: true })).toBeDisabled()
+  })
+}
+
+test('展示页只渲染组件，读取业务选项和列表，表单不会写入', async ({ page }) => {
+  const writes: string[] = []
+  await page.route('**/api/product-lines**', (route) => {
+    if (route.request().method() !== 'GET') writes.push(route.request().method())
+    return route.fulfill({ json: { items: [{ id: 'line', name: '接口返回的产品线' }], total: 1, page: 1 } })
+  })
+  await page.route('**/api/service-tickets/options/customers**', (route) =>
+    route.fulfill({ json: [{ id: 'customer', name: '接口返回的客户' }] })
+  )
+  await page.route('**/api/customers?*', (route) => route.fulfill({ json: {
+    items: [{ id: 'customer', fullName: '客户列表接口数据', registrationStatus: 'revoked' }], total: 1, page: 1,
+  } }))
+  await page.route('**/api/customers/customer/contacts', (route) => route.fulfill({ json: {
+    items: [{ id: 'contact', name: '联系人接口数据', phones: [] }], total: 1, page: 1,
+  } }))
+  await page.goto('/ui-showcase.html?theme=dark')
+  await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark')
+  await expect(page.getByRole('combobox', { name: '工具栏筛选', exact: true })).toBeVisible()
+  const longLabel = '用于检查长选项是否换行并且保留右侧图标空间的一条自定义展示文本'
+  await page.getByRole('textbox', { name: '自填长选项（仅演示）', exact: true }).fill(longLabel)
+  await page.getByRole('combobox', { name: '长选项与换行', exact: true }).click()
+  await expect(page.getByRole('option', { name: longLabel, exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByLabel('客户名称', { exact: true }).click()
+  await expect(page.getByRole('option', { name: '接口返回的客户' })).toBeVisible()
+  const categories = page.getByRole('navigation', { name: '组件分类' })
+  await categories.getByRole('link', { name: '列表与分页', exact: true }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: '接口返回的产品线' })).toBeVisible()
+  const customer = page.getByRole('listitem').filter({ hasText: '客户列表接口数据' })
+  await expect(customer).toContainText('吊销')
+  await customer.getByRole('button', { name: '查看联系人' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: '联系人接口数据' })).toBeVisible()
+  await categories.getByRole('link', { name: '表单与弹窗', exact: true }).click()
+  await page.getByRole('button', { name: '打开表单弹窗' }).click()
+  const calendarDialog = page.getByRole('dialog', { name: '表单日期浮层' })
+  await calendarDialog.getByLabel('弹窗表单日期').click()
+  await expect(page.locator('[data-dates-dropdown]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(calendarDialog).toBeVisible()
+  await expect(page.locator('[data-dates-dropdown]')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(calendarDialog).toBeHidden()
+  await page.getByRole('button', { name: '新增产品线' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增产品线' })
+  await dialog.getByRole('textbox', { name: '名称', exact: true }).fill('只供演示')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('表单校验通过，未保存业务数据。')
+  await page.getByRole('combobox', { name: '表单演示状态', exact: true }).click()
+  await page.getByRole('option', { name: '保存失败', exact: true }).click()
+  const inlineForm = page.getByRole('form', { name: '产品线表单演示' })
+  await inlineForm.getByRole('textbox', { name: '名称', exact: true }).fill('失败时保留的名称')
+  await inlineForm.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(inlineForm.getByRole('alert')).toContainText('保留已填写内容')
+  await expect(inlineForm.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('失败时保留的名称')
+  await categories.getByRole('link', { name: '加载、空态与错误', exact: true }).click()
+  await page.getByRole('button', { name: '查看加载失败' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByRole('status')).toBeVisible()
+  expect(writes).toEqual([])
+  await expect(page.locator('iframe')).toHaveCount(0)
+})
 
 test('日报、周报及混合列表共用居中的暂无数据空态', async ({ page }) => {
   await mockWorkspace(page)
