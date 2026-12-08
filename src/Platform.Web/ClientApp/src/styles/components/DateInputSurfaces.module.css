@@ -1,11 +1,11 @@
-.inline,
-.inlineWorkDate {
+.flush,
+.square {
   border: 0;
   border-radius: 0;
 }
 
-/* In-flow report calendars stay flush with their reading surface. */
-.inline {
+/* Flush fields follow the reading surface instead of the normal field background. */
+.flush {
   --app-field-background: var(--app-page-surface);
   --app-field-hover-background: var(--app-page-surface);
   background-color: var(--app-page-surface);

@@ -23,6 +23,7 @@ import { WeeklyReportPicker } from '@Components/reports/WeeklyReportPicker'
 import type { ReportEntry } from '@Components/reports/reportsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { CalendarDay } from '@Components/ui/CalendarDay'
+import { DateField } from '@Components/ui/DateField'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
 import { FormActions } from '@Components/ui/FormActions'
@@ -153,7 +154,28 @@ const sampleReports: ReportEntry[] = [
   },
 ]
 
+function DateFieldSample() {
+  const [date, setDate] = useState<string | null>('2026-12-08')
+  const [opened, setOpened] = useState(false)
+  const limits = { minDate: '2026-12-01', maxDate: sampleToday, getDayAriaLabel: (day: string) => day }
+  return (
+    <Stack>
+      <DateField {...limits} label="示例日期" surface="square" value={date} onChange={setDate} clearable
+        getDayAppearance={(day) => ({ status: day === '2026-12-07' ? 'submitted' : undefined })} />
+      <Text role="status">{date ?? '未选择'}</Text>
+      <Group><Button onClick={() => setOpened(true)}>打开日期弹窗</Button></Group>
+      <DraggableModal title="日期演示" opened={opened} onClose={() => setOpened(false)}>
+        <DateField {...limits} label="弹窗日期" defaultValue="2026-12-08" popoverProps={{ withinPortal: false }} />
+      </DraggableModal>
+    </Stack>
+  )
+}
+
 function CalendarSample() {
+  return params.get('state') === 'field' ? <DateFieldSample /> : <BusinessCalendarSample />
+}
+
+function BusinessCalendarSample() {
   const [date, setDate] = useState<string | null>('2026-12-07')
   const [reportDate, setReportDate] = useState('2026-12-07')
   const [week, setWeek] = useState('2026-11-30')

@@ -71,6 +71,17 @@ it('识别控件导入别名、命名空间与直接重导出', () => {
   expect(auditUiBoundaries(root).filter((item) => item.rule === 'reuse')).toHaveLength(3)
 })
 
+it('日期原生控件只允许在共享 DateField 中渲染', () => {
+  const source = "import { DatePickerInput } from '@mantine/dates'; export const Field = () => <DatePickerInput />"
+  const root = fixture({
+    'src/components/ui/DateField.tsx': source,
+    'src/components/reports/Date.tsx': source,
+  })
+  expect(auditUiBoundaries(root)).toEqual([
+    expect.objectContaining({ rule: 'reuse', file: 'components/reports/Date.tsx' }),
+  ])
+})
+
 it('纯样式默认配置和注释不误报为原生控件使用', () => {
   const root = fixture({
     'src/utils/theme.ts': "import { Modal } from '@mantine/core'; export const theme = Modal.extend({}); // <Modal />",

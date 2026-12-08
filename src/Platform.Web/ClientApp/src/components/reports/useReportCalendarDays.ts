@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next'
-import { ReportCalendarDay } from './ReportCalendarDay'
 import { reportCalendarStatus } from './reportCalendarStatus'
 import { formatReportRange, getReportWeek } from './reportDates'
 import { guidanceDate, type ReportCalendar } from './reportGuidance'
@@ -16,9 +15,7 @@ export function useReportCalendarDays(
   const { t, i18n } = useTranslation()
   const status = (day: string) => reportCalendarStatus(mode, day, today, calendar, reports, hour)
   return {
-    renderDay: (day: string) => (
-      <ReportCalendarDay day={day} status={status(day)} today={today} weekly={mode === 'weekly'} />
-    ),
+    getAppearance: (day: string) => ({ status: status(day), highlighted: mode === 'weekly' && day === today }),
     getStatusProps: (day: string) => {
       const state = status(day)
       const week = getReportWeek(day)

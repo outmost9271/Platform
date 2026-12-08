@@ -17,8 +17,9 @@
 | 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption` |
 | 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/components/serviceTickets/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
-| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 日期上下界、禁用说明和状态由业务传入；工单开始日期直接复用日历，跟进日期另用 [TicketDateField](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketDateField.tsx) 组合手动录入 |
-| 日报/周报日历 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx)、[ReportCalendarDay](../../src/Platform.Web/ClientApp/src/components/reports/ReportCalendarDay.tsx) | 含报告状态或整周选择；不能将业务规则带入所有日期输入 |
+| 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 共用触发图标、浮层外观、日期格和状态角标；调用方传日期限制、选中逻辑、状态与浮层挂载。`DateField` 是原生日期选择的唯一入口 |
+| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketDateField.tsx) 附加手动录入 |
+| 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 组合 `DateField`；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx) | 先确认是否适合所在页面模式；加载、错误、未登录不是空结果 |
 | 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
@@ -83,6 +84,6 @@
 
 日报与周报既有日历基线：`40px` 日期格、`16px` 成套圆圈轮廓状态图标，距上/右各 `2px`；图标无填充底，数字稍向左下。已提交绿色、待提交蓝色，日间8阶、夜间4阶。跨月仅淡化未选数字，不淡化状态图标；选中和今天高亮时细轮廓增强图标对比。普通单日和日报日历保留原日期点击面积，选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白；周报仍使用连续整周底色。
 
-内嵌日期输入表面共用 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)，不依赖日报容器才生效；弹窗日期保留默认表单外观。周报、日报和工单仍各自决定日期及浮层规则。
+`DateField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
 
 日期风险图标为标题旁红色圆圈感叹号，支持悬停、聚焦、触屏；日间红8、夜间红4。编辑标题用主题色8/4阶。何时展示及日期限制见[日报业务](../business/reports.md)，不能照搬到工单日期。

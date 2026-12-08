@@ -1,13 +1,8 @@
-import { DatePickerInput, type DatePickerInputProps } from '@mantine/dates'
-import { mdiCalendarBlankOutline, mdiChevronDown } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
-import { CalendarDay } from '@Components/ui/CalendarDay'
-import calendarClasses from '@Styles/CalendarDay.module.css'
-import inputClasses from '@Styles/DateInputSurfaces.module.css'
+import { DateField, type DateFieldProps } from '@Components/ui/DateField'
 import classes from '@Styles/WorkDatePicker.module.css'
 
-type Props = Omit<DatePickerInputProps, 'renderDay' | 'getDayProps' | 'classNames'> & {
+type Props = Omit<DateFieldProps, 'renderDay' | 'getDayProps' | 'classNames' | 'getDayAppearance' | 'dayLayout' | 'surface'> & {
   submittedDates?: readonly string[]
   submittedLabel?: (date: string) => string
   excludeSubmittedDates?: boolean
@@ -28,13 +23,13 @@ export function WorkDatePickerInput({
   const { t } = useTranslation()
   const dates = new Set(submittedDates)
   return (
-    <DatePickerInput
+    <DateField
       {...props}
+      surface={inDialog ? 'default' : 'square'}
       placeholder={props.placeholder ?? t('common.date_picker.placeholder')}
-      weekendDays={[]}
       valueFormat="YYYY年MM月DD日"
       getDayAriaLabel={(date) => date}
-      renderDay={(date) => <CalendarDay day={date} status={dates.has(date) ? 'submitted' : undefined} />}
+      getDayAppearance={(date) => ({ status: dates.has(date) ? 'submitted' : undefined })}
       getDayProps={(date) => {
         const help = dates.has(date) ? submittedLabel?.(date)
           : typeof props.minDate === 'string' && date < props.minDate ? unavailableLabel?.(date, 'before')
@@ -46,21 +41,14 @@ export function WorkDatePickerInput({
           style: { '--day-size': 'var(--work-calendar-day-size)' },
         }
       }}
-      classNames={{
-        input: inDialog ? undefined : inputClasses.inlineWorkDate,
-        day: `${calendarClasses.cell} ${calendarClasses.singleCell} ${classes.day}`,
-      }}
+      classNames={{ day: classes.day }}
       popoverProps={{
         // A portal keeps the calendar above sticky modal headers and outside scroll clipping.
         withinPortal: true,
         position: 'bottom-start',
         middlewares: { flip: true, shift: { padding: 12 } },
-        ...(!inDialog ? { radius: 0, styles: { dropdown: { border: 0 } } } : {}),
         ...popoverProps,
       }}
-      leftSection={<Icon path={mdiCalendarBlankOutline} size={0.72} aria-hidden="true" />}
-      rightSection={<Icon path={mdiChevronDown} size={0.72} aria-hidden="true" />}
-      rightSectionPointerEvents="none"
     />
   )
 }

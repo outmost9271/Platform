@@ -235,6 +235,26 @@ test('长选项与键盘选择', async ({ page }, info) => {
   await expect(page.getByRole('combobox', { name: '长选项', exact: true })).toHaveValue('示例产品线 Beta')
 })
 
+test('共享日期字段可独立选择，并按调用方指定位置挂载浮层', async ({ page }, info) => {
+  await open(page, info, 'calendars', 'field')
+  await page.getByLabel('示例日期', { exact: true }).click()
+  const selectable = page.getByRole('button', { name: '2026-12-07', exact: true })
+  await expect(selectable.locator('[data-status="submitted"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()
+  await selectable.click()
+  await expect(page.getByRole('status')).toHaveText('2026-12-07')
+
+  await page.getByRole('button', { name: '打开日期弹窗' }).click()
+  const modal = page.getByRole('dialog', { name: '日期演示', exact: true })
+  const field = modal.getByLabel('弹窗日期', { exact: true })
+  await field.click()
+  const inModalDay = modal.getByRole('button', { name: '2026-12-09', exact: true })
+  await expect(inModalDay).toBeVisible()
+  await inModalDay.click()
+  await expect(field).toContainText('9')
+  await expect(modal).toBeVisible()
+})
+
 test('工单开始日期和跟进日期的浮层及禁用语义', async ({ page }, info) => {
   await open(page, info, 'calendars')
   await page.getByLabel('开始日期', { exact: true }).click()
