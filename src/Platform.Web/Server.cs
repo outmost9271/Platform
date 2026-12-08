@@ -64,6 +64,13 @@ public class Server
 
     internal static IActionResult InvalidModelStateHandler(ActionContext context)
     {
+        if (context.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller) && controller == "ServiceTickets")
+        {
+            var fields = context.ModelState.Where(e => e.Value is { Errors.Count: > 0 })
+                .GroupBy(e => string.Join('.', e.Key.TrimStart('$', '.').Split('.').Select(System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName)))
+                .ToDictionary(g => g.Key, _ => new[] { "请检查此字段的值与格式。" });
+            return new BadRequestObjectResult(new { code = "validation_failed", message = "请检查输入。", fieldErrors = fields, requestId = context.HttpContext.TraceIdentifier });
+        }
         var localizer =
             context.HttpContext.RequestServices.GetRequiredService<IStringLocalizer<Program>>();
         if (context.ModelState.ErrorCount <= 0)

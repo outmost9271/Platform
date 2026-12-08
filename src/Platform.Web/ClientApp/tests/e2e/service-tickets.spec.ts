@@ -1,305 +1,282 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import type { FollowUp, Ticket } from '../../src/components/serviceTickets/serviceTicketsApi'
+import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/components/serviceTickets/serviceTicketsApi'
+import { loginAdmin } from './helpers'
 
-const levels = [
-  ['p1_data_loss', 'P1-数据丢失或损坏（配置/日志/文件/快照/元数据）'],
-  ['p1_security', 'P1-被通报或有严重安全事件（信息泄露、勒索、银狐等）'],
-  ['p1_complaint', 'P1-客户投诉、遭到舆论影响或经济损失'],
-  ['p1_key_function', 'P1-产品关键功能不可用，但无业务影响'],
-  ['p2_function_hardware', 'P2-产品功能效果不达预期或关键配件硬件故障'],
-  ['p2_network_business', 'P2-部分网络或业务有显著影响'],
-  ['p2_virus', 'P2-较多终端遭受病毒感染'],
-  ['p3_analysis', 'P3-对业务影响有限的排查或分析类问题'],
-  ['p4_consultation', 'P4-咨询类问题'],
-].map(([value, label]) => ({ value, label }))
-
-// Beijing is already on the 11th while UTC is still on the 10th.
-const today = '2026-12-11'
-const yesterday = '2026-12-10'
-const tomorrow = '2026-12-12'
-const dayButton = (page: Page, day: string) => page.getByRole('button', { name: day, exact: true })
-
-async function mockTickets(page: Page) {
-  const tickets: Ticket[] = []
-  const followUps: FollowUp[] = []
-  let failFollowUp = true
-  let followUpPosts = 0
-  await page.route('**/api/product-lines/options**', (route) =>
-    route.fulfill({ json: [{ id: 'product', name: '安全产品线' }] })
-  )
-  await page.route('**/api/service-tickets**', (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    if (url.pathname.endsWith('/options/problem-levels')) return route.fulfill({ json: levels })
-    if (url.pathname.endsWith('/options/customers'))
-      return route.fulfill({
-        json: [
-          { id: 'customer-a', name: '客户甲' },
-          { id: 'customer-b', name: '客户乙' },
-        ],
-      })
-    if (url.pathname.endsWith('/options/contacts'))
-      return route.fulfill({
-        json:
-          url.searchParams.get('customerId') === 'customer-a'
-            ? [{ id: 'contact-a', name: '甲联系人', phones: ['13800138000'], salutation: '黎工' }]
-            : [],
-      })
-    if (request.method() !== 'GET') expect(request.headers()['x-csrf-token']).toBe('csrf')
-    if (url.pathname.endsWith('/follow-ups/dates'))
-      return route.fulfill({ json: followUps.map((item) => item.followUpDate).filter(Boolean) })
-    if (url.pathname.endsWith('/follow-ups')) {
-      if (request.method() === 'GET')
-        return route.fulfill({ json: { items: followUps, total: followUps.length, page: 1 } })
-      followUpPosts++
-      const input = request.postDataJSON()
-      expect(input.followUpDate).toBe(input.handlingMethod === 'on_site' ? today : yesterday)
-      if (input.handlingMethod === 'on_site') {
-        expect(input.timeSlots).toEqual(['morning', 'evening'])
-        expect(input.travelHours).toBe(24)
-      } else {
-        expect(input.handlingMethod).toBe('remote')
-        expect(input.timeSlots).toEqual(['afternoon'])
-        expect(input.travelHours).toBeNull()
-      }
-      if (failFollowUp) {
-        failFollowUp = false
-        return route.fulfill({ status: 500, json: {} })
-      }
-      const item = {
-        id: `follow-up-${followUpPosts}`,
-        ...input,
-        authorName: '测试员工',
-        createdAt: Date.now(),
-      }
-      followUps.push(item)
-      return route.fulfill({ status: 201, json: item })
-    }
-    if (url.pathname === '/api/service-tickets') {
-      if (request.method() === 'GET')
-        return route.fulfill({ json: { items: tickets, total: tickets.length, page: 1, requestToken: 'csrf' } })
-      const input = request.postDataJSON()
-      expect(input.customerId).toBe('customer-b')
-      expect(input.contactId).toBeNull()
-      expect(input.faultHandling).toEqual({ problemLevel: 'p1_data_loss', productLineId: 'product' })
-      expect('handlingMethod' in input).toBe(false)
-      expect(input.startDate).toBe(yesterday)
-      const ticket: Ticket = {
-        id: 'ticket',
-        ...input,
-        customerName: '客户乙',
-        contact: null,
-        createdAt: Date.now(),
-        completedAt: null,
-        completionDetails: null,
-        faultHandling: { ...input.faultHandling, productLineName: '安全产品线' },
-      }
-      tickets.push(ticket)
-      return route.fulfill({ status: 201, json: ticket })
-    }
-    const [, , , , segment, rowId] = url.pathname.split('/')
-    if (segment === 'follow-ups') {
-      const index = followUps.findIndex((item) => item.id === rowId)
-      if (request.method() === 'DELETE') followUps.splice(index, 1)
-      else {
-        expect(request.method()).toBe('PUT')
-        Object.assign(followUps[index], request.postDataJSON())
-      }
-      return route.fulfill({ status: 204 })
-    }
-    const ticket = tickets[0]
-    if (request.method() === 'PUT')
-      ticket.faultHandling.problemLevel = request.postDataJSON().faultHandling.problemLevel
-    else if (request.method() === 'DELETE') tickets.length = 0
-    else if (segment === 'complete') {
-      ticket.completedAt = Date.now()
-      ticket.completionDetails = request.postDataJSON().completionDetails
-    } else if (segment === 'reopen') {
-      ticket.completedAt = null
-      ticket.completionDetails = null
-    } else return route.fulfill({ json: { ticket, requestToken: 'csrf' } })
-    return route.fulfill({ status: 204 })
-  })
-  return { followUpPosts: () => followUpPosts }
+const root = '/api/service-tickets'
+const listPath = '/reports?section=service-tickets'
+const dayOffset = (day: string, offset: number) => new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10)
+const dialog = (page: Page) => page.getByRole('dialog').last()
+const label = (page: Page, name: string) => page.getByLabel(name, { exact: true })
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+async function pick(page: Page, field: string, option: string | RegExp) {
+  await dialog(page).getByLabel(field, { exact: true }).click()
+  await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click()
+}
+async function fixture(page: Page) {
+  await loginAdmin(page)
+  const { requestToken, businessToday } = await (await page.request.get(root)).json() as TicketList
+  const suffix = randomUUID().slice(0, 8)
+  const headers = { 'X-CSRF-TOKEN': requestToken }
+  const post = async <T>(url: string, data: object): Promise<T> => {
+    const response = await page.request.post(url, { headers, data })
+    expect(response.ok(), await response.text()).toBe(true)
+    return await response.json() as T
+  }
+  const customer = await post<{ id: string; fullName: string; shortName: string }>('/api/customers', { fullName: `客户甲公司-${suffix}`, shortName: `客户甲-${suffix}` })
+  const other = await post<{ id: string; fullName: string }>('/api/customers', { fullName: `客户乙-${suffix}` })
+  const contact = await post<{ id: string }>(`/api/customers/${customer.id}/contacts`, { name: '甲联系人', salutation: '黎工', phones: ['13800138000', '13800138001'] })
+  const product = await post<{ id: string; name: string }>('/api/product-lines', { name: `产品线-${suffix}` })
+  const input = {
+    title: `排查-${suffix}`, description: '原始问题\n多行描述', customerId: customer.id, contactId: contact.id,
+    type: 'fault', startDate: dayOffset(businessToday, -40), faultHandling: { problemLevel: 'p1_data_loss', productLineId: product.id },
+  }
+  const create = async (data = input) => {
+    const reply = await page.request.post(root, { headers: { ...headers, 'Idempotency-Key': randomUUID() }, data })
+    expect(reply.status(), await reply.text()).toBe(201)
+    const receipt = await reply.json() as OperationReceipt
+    return { id: receipt.ticketId!, path: `/reports/service-tickets/${receipt.ticketId}`, api: `${root}/${receipt.ticketId}` }
+  }
+  return { headers, businessToday, customer, other, product, input, create, suffix }
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`工单选择关联资料、故障模块和跟进：${scheme}`, async ({ page }) => {
-    await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
+  test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }) => {
+    const f = await fixture(page)
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
-    const mocked = await mockTickets(page)
-    await page.goto('/reports?section=service-tickets')
-    await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog.getByLabel('处理开始时间', { exact: true })).toHaveText('2026年12月11日')
-    await expect(dialog.getByLabel('联系人', { exact: true })).toBeDisabled()
-    await expect(dialog.getByLabel('问题等级', { exact: true })).toHaveCount(0)
-    await expect(dialog.getByRole('link')).toHaveCount(0)
-    await expect(dialog.getByRole('button', { name: /新增客户|新增联系人/ })).toHaveCount(0)
-    await dialog.getByLabel('客户名称', { exact: true }).click()
-    await page.getByRole('option', { name: '客户甲', exact: true }).click()
-    await dialog.getByLabel('联系人', { exact: true }).click()
-    await page.getByRole('option', { name: /甲联系人/ }).click()
-    await expect(dialog.getByLabel('联系人', { exact: true })).toHaveValue(/甲联系人/)
-    await dialog.getByLabel('客户名称', { exact: true }).click()
-    await page.getByRole('option', { name: '客户乙', exact: true }).click()
-    await expect(dialog.getByLabel('联系人', { exact: true })).toHaveValue('')
-    await dialog.getByLabel('联系人', { exact: true }).click()
-    await expect(page.getByRole('option', { name: /甲联系人/ })).toHaveCount(0)
-    await dialog.getByLabel('工单类型', { exact: true }).click()
-    await page.getByRole('option', { name: '故障处理', exact: true }).click()
-    await dialog.getByLabel('问题等级', { exact: true }).click()
+    await page.goto(listPath)
+    await button(page, '新增服务工单').first().click()
+    await dialog(page).getByRole('button', { name: '创建并开始跟进' }).click()
+    await expect(dialog(page).getByText(/请输入一行/)).toBeVisible()
+    await expect(dialog(page).getByLabel('联系人', { exact: true })).toBeDisabled()
+    await dialog(page).getByLabel('问题标题', { exact: true }).fill(f.input.title)
+    await dialog(page).getByLabel('问题描述', { exact: true }).fill(f.input.description)
+    await pick(page, '客户名称', new RegExp(f.customer.shortName))
+    await pick(page, '联系人', /甲联系人/)
+    await expect(dialog(page).getByLabel('联系人', { exact: true })).toHaveValue(/甲联系人/)
+    await pick(page, '客户名称', f.other.fullName)
+    await expect(dialog(page).getByLabel('联系人', { exact: true })).toHaveValue('')
+    await expect(dialog(page).getByText('客户已变更，原联系人已清空。')).toBeVisible()
+    await pick(page, '产品线', f.product.name)
+    await dialog(page).getByLabel('问题等级', { exact: true }).click()
     await expect(page.getByRole('option')).toHaveCount(9)
-    for (const level of levels) await expect(page.getByRole('option', { name: level.label, exact: true })).toBeVisible()
-    await page.getByRole('option', { name: levels[0].label, exact: true }).click()
-    await dialog.getByLabel('产品线', { exact: true }).click()
-    await page.getByRole('option', { name: '安全产品线', exact: true }).click()
-    await expect(dialog.getByRole('radio')).toHaveCount(0)
-    await expect(dialog.getByText('处理方式', { exact: true })).toHaveCount(0)
-    await dialog.getByLabel('处理开始时间', { exact: true }).click()
-    await expect(page.locator('[data-status="submitted"], [data-status="missing"]')).toHaveCount(0)
-    await expect(dayButton(page, today)).toHaveAttribute('data-selected', 'true')
-    await expect(dayButton(page, tomorrow)).toBeDisabled()
-    const ticketDay = dayButton(page, yesterday)
-    const ticketCell = (await ticketDay.boundingBox())!
-    expect(ticketCell.width).toBe(40)
-    expect(ticketCell.height).toBe(40)
-    await ticketDay.click()
-    await dialog.getByRole('button', { name: '保存并开始跟进', exact: true }).click()
-    await expect(dialog).not.toBeVisible()
-    await expect(page).toHaveURL(/ticket=ticket/)
-    const basic = page.getByRole('region', { name: '工单基础信息', exact: true })
-    await expect(basic).toContainText('客户乙')
-    await expect(basic).toContainText('未选择联系人')
-    await expect(basic).not.toContainText('登记状态')
-    await expect(basic).not.toContainText('处理方式')
-    const following = page.getByRole('region', { name: '跟进记录', exact: true })
-    const followUpDate = following.getByLabel('跟进日期', { exact: true })
-    await expect(followUpDate).toHaveText('2026年12月11日')
-    await followUpDate.click()
-    await expect(dayButton(page, today)).toHaveAttribute('data-selected', 'true')
-    await expect(dayButton(page, tomorrow)).toBeDisabled()
-    await expect(page.locator('[data-status="missing"]')).toHaveCount(0)
+    await page.getByRole('option', { name: /^P1-数据丢失/ }).click()
+    await dialog(page).getByRole('button', { name: '手动输入日期' }).click()
+    await dialog(page).getByLabel('处理开始日期', { exact: true }).fill(f.input.startDate)
+    await expect(dialog(page).getByText('故障处理', { exact: true })).toBeVisible()
+    await dialog(page).getByRole('button', { name: '创建并开始跟进' }).click()
+    await expect(page).toHaveURL(/\/reports\/service-tickets\/[\da-f-]{36}$/)
+    await expect(page.getByRole('heading', { name: f.input.title })).toBeVisible()
+    await expect(page.getByText('完结工单前须至少记录一条跟进。')).toBeVisible()
+    await expect(label(page, '跟进日期')).toBeVisible()
+    await page.getByRole('radio', { name: '现场', exact: true }).check()
+    await expect(label(page, '交通工时（小时）')).toHaveValue('')
+    await label(page, '交通工时（小时）').fill('24')
+    await page.getByRole('radio', { name: '远程', exact: true }).check()
+    await expect(label(page, '交通工时（小时）')).toHaveCount(0)
+    await page.getByRole('radio', { name: '现场', exact: true }).check()
+    await expect(label(page, '交通工时（小时）')).toHaveValue('24')
+    await page.getByRole('checkbox', { name: '上午', exact: true }).check()
+    await label(page, '跟进内容').fill('当天现场检查')
+    await button(page, '添加跟进').click()
+    await expect(page.getByText('今天已记录跟进')).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: '当天现场检查' })).toContainText('24 小时')
+    await button(page, '补录其他日期').click()
+    await expect(label(page, '跟进日期')).not.toContainText(f.businessToday.replace(/-(\d+)-(\d+)/, '年$1月$2日'))
+    await label(page, '跟进日期').click()
+    const todayCell = button(page, f.businessToday)
+    await expect(todayCell).toBeDisabled()
+    await expect(todayCell.locator('[data-status="submitted"]')).toBeVisible()
     await page.keyboard.press('Escape')
-    await following.getByRole('radio', { name: '现场', exact: true }).check()
-    await expect(following.getByLabel('路程时间（小时）', { exact: true })).toHaveValue('2 小时')
-    await following.getByLabel('路程时间（小时）', { exact: true }).click()
-    await expect(page.getByRole('option')).toHaveCount(24)
-    await page.getByRole('option', { name: '24 小时', exact: true }).click()
-    await following.getByLabel('跟进内容').fill('已完成远程排查，持续跟进。')
-    await following.getByRole('button', { name: '添加跟进', exact: true }).click()
-    await expect(following.getByText('请至少选择一个时间段。')).toBeVisible()
-    await following.getByRole('checkbox', { name: '上午', exact: true }).check()
-    await following.getByRole('checkbox', { name: '晚上', exact: true }).check()
-    await following.getByRole('button', { name: '添加跟进', exact: true }).evaluate((button) => {
-      const form = button.closest('form')!
-      form.requestSubmit()
-      form.requestSubmit()
-    })
-    await expect(following.getByRole('alert')).toContainText('保存失败')
-    expect(mocked.followUpPosts()).toBe(1)
-    await expect(following.getByLabel('跟进内容')).toHaveValue('已完成远程排查，持续跟进。')
-    await following.getByRole('button', { name: '添加跟进', exact: true }).click()
-    await expect(following.getByRole('listitem')).toContainText('已完成远程排查，持续跟进。')
-    await expect(following.getByRole('listitem')).toContainText('测试员工')
-    expect(mocked.followUpPosts()).toBe(2)
-    await expect(following.getByRole('listitem')).not.toContainText('Invalid Date')
-    await expect(following.getByRole('listitem')).toContainText('上午、晚上')
-    await expect(following.getByRole('listitem')).toContainText('现场')
-    await expect(following.getByRole('listitem')).toContainText('路程 24 小时')
-    await expect(followUpDate).toHaveText('2026年12月11日')
-    await expect(following.getByText('当天已有跟进记录，请选择其他日期。')).toBeVisible()
-    await followUpDate.click()
-    const marked = page
-      .getByRole('button', { name: /^\d{4}-\d{2}-\d{2}$/ })
-      .filter({ has: page.locator('[data-status="submitted"]') })
-    await expect(marked).toHaveCount(1)
-    await expect(marked).toBeDisabled()
-    await expect(page.locator('[data-status="missing"]')).toHaveCount(0)
-    const icon = (await marked.locator('svg').boundingBox())!
-    expect(icon.width).toBe(16)
-    expect(icon.height).toBe(16)
-    await dayButton(page, yesterday).click()
-    await following.getByRole('checkbox', { name: '下午', exact: true }).check()
-    await following.getByRole('radio', { name: '远程', exact: true }).check()
-    await expect(following.getByLabel('路程时间（小时）', { exact: true })).toHaveCount(0)
-    await following.getByLabel('跟进内容').fill('远程继续跟进')
-    await following.getByRole('button', { name: '添加跟进', exact: true }).click()
-    await expect(following.getByRole('listitem')).toHaveCount(2)
-    await page.reload()
-    await expect(following.getByRole('listitem').filter({ hasText: '已完成远程排查，持续跟进。' })).toContainText(
-      '路程 24 小时'
-    )
-    await expect(following.getByRole('listitem').filter({ hasText: '远程继续跟进' })).toContainText('下午 · 远程')
+    await button(page, '收起').click()
+    await button(page, '完结工单').click()
+    await dialog(page).getByLabel('完结说明', { exact: true }).fill('第一轮结论')
+    await dialog(page).getByRole('button', { name: '确认完结' }).click()
+    await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
+    await expect(button(page, '编辑工单')).toHaveCount(0)
+    await expect(label(page, '跟进内容')).toHaveCount(0)
+    await button(page, '重新打开工单').click()
+    await dialog(page).getByLabel('重新打开原因', { exact: true }).fill('现场回访')
+    await dialog(page).getByRole('button', { name: '确认重新打开' }).click()
+    await expect(button(page, '编辑工单')).toBeVisible()
+    await button(page, '查看处理历史').click()
+    await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
+    await expect(page.getByText('现场回访', { exact: true })).toBeVisible()
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
-
-    const choose = async (menu: ReturnType<Page['getByRole']>, action: string) => {
-      await menu.click()
-      await page.getByRole('menuitem', { name: action, exact: true }).click()
-    }
-    const confirm = () => dialog.getByRole('button', { name: '确认', exact: true }).click()
-    const ticketMenu = page.getByRole('button', { name: '工单操作', exact: true })
-    await ticketMenu.click()
-    await expect(page.getByRole('menuitem')).toHaveText(['编辑工单', '删除工单'])
-    await page.getByRole('menuitem', { name: '编辑工单', exact: true }).click()
-    await expect(dialog.getByLabel('客户名称')).toHaveValue('客户乙')
-    await dialog.getByLabel('问题等级').click()
-    await page.getByRole('option', { name: levels[8].label }).click()
-    await dialog.getByRole('button', { name: '保存修改' }).click()
-    await expect(page.getByText(levels[8].label, { exact: true })).toBeVisible()
-
-    const first = following.getByRole('listitem').filter({ hasText: '已完成远程排查' })
-    await choose(first.getByRole('button', { name: '跟进操作', exact: true }), '编辑跟进')
-    await expect(dialog.getByLabel('跟进内容')).toHaveValue('已完成远程排查，持续跟进。')
-    await dialog.getByLabel('跟进内容').fill('现场跟进已补正')
-    await dialog.getByRole('button', { name: '保存修改' }).click()
-    const corrected = following.getByRole('listitem').filter({ hasText: '现场跟进已补正' })
-    await expect(corrected).toBeVisible()
-    const add = following.getByRole('button', { name: '添加跟进', exact: true })
-    await expect(add).toBeDisabled()
-    const rowMenu = corrected.getByRole('button', { name: '跟进操作', exact: true })
-    await choose(rowMenu, '删除跟进')
-    await dialog.getByRole('button', { name: '取消', exact: true }).click()
-    await expect(corrected).toBeVisible()
-    await expect(add).toBeDisabled()
-    await choose(rowMenu, '删除跟进')
-    await confirm()
-    await expect(corrected).toHaveCount(0)
-    await expect(add).toBeEnabled()
-    await followUpDate.click()
-    await expect(dayButton(page, today)).toBeEnabled()
-    await expect(dayButton(page, yesterday)).toBeDisabled()
-    await dayButton(page, today).click()
-    await following.getByRole('checkbox', { name: '上午', exact: true }).check()
-    await following.getByRole('checkbox', { name: '晚上', exact: true }).check()
-    await following.getByRole('radio', { name: '现场', exact: true }).check()
-    await following.getByLabel('路程时间（小时）', { exact: true }).click()
-    await page.getByRole('option', { name: '24 小时', exact: true }).click()
-    await following.getByLabel('跟进内容').fill('同日重新提交')
-    await add.click()
-    const replacement = following.getByRole('listitem').filter({ hasText: '同日重新提交' })
-    await expect(replacement).toBeVisible()
-    await expect(add).toBeDisabled()
-    await page.getByRole('button', { name: '完结工单', exact: true }).click()
-    await dialog.getByLabel('工单详情').fill('   ')
-    await dialog.getByRole('button', { name: '确认完结' }).click()
-    await expect(dialog.getByText('此项为必填项。')).toBeVisible()
-    await dialog.getByLabel('工单详情').fill('故障已排除，客户确认恢复。')
-    await dialog.getByRole('button', { name: '确认完结' }).click()
-    const completion = page.getByRole('region', { name: '工单详情' })
-    await expect(completion).toContainText('故障已排除，客户确认恢复。')
-    await expect(add).toHaveCount(0)
-    await page.getByRole('button', { name: '返回服务工单' }).click()
-    await expect(page.getByRole('listitem').getByText('已完结')).toBeVisible()
-    await page.getByRole('button', { name: '查看与跟进' }).click()
-    await choose(ticketMenu, '重新打开工单')
-    await confirm()
-    await expect(completion).toHaveCount(0)
-    await expect(following.getByRole('listitem')).toHaveCount(2)
-    await expect(replacement.getByRole('button', { name: '跟进操作', exact: true })).toBeVisible()
-    await choose(ticketMenu, '删除工单')
-    await confirm()
-    await expect(page.getByRole('button', { name: '查看与跟进' })).toHaveCount(0)
+    const number = (await page.getByRole('button', { name: /^复制工单编号 ST-/ }).textContent())!.trim()
+    await button(page, '工单操作').click()
+    await page.getByRole('menuitem', { name: '删除工单', exact: true }).click()
+    await dialog(page).getByLabel('输入完整工单编号确认').fill('ST-000000')
+    await expect(dialog(page).getByRole('button', { name: '永久删除', exact: true })).toBeDisabled()
+    await dialog(page).getByLabel('输入完整工单编号确认').fill(number.toLowerCase())
+    await dialog(page).getByRole('button', { name: '永久删除', exact: true }).click()
+    await expect(page).toHaveURL(listPath)
+    expect((await page.request.get(`/api/customers/${f.other.id}`)).ok()).toBe(true)
+    const products = await page.request.get(`/api/product-lines/options?selectedId=${f.product.id}`)
+    expect(await products.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: f.product.id })]))
   })
 }
+
+test('筛选地址、分页、返回和详情深链接可恢复', async ({ page }) => {
+  const f = await fixture(page)
+  const rows = await Promise.all(Array.from({ length: 31 }, (_, i) => f.create({ ...f.input, title: `${f.input.title}-${i}` })))
+  await page.goto(listPath)
+  await label(page, '搜索编号、标题或客户').fill(f.suffix)
+  await expect(page).toHaveURL(new RegExp(`q=${f.suffix}`))
+  await expect(page.getByText('共 31 条 · 每页 30 条')).toBeVisible()
+  await page.getByRole('button', { name: '2', exact: true }).click()
+  await expect(page).toHaveURL(/page=2/)
+  const row = page.getByRole('listitem').filter({ hasText: f.input.title })
+  await expect(row).toHaveCount(1)
+  const link = row.getByRole('link', { name: new RegExp(f.input.title) })
+  const path = await link.getAttribute('href')
+  expect(rows.some((ticket) => ticket.path === path)).toBe(true)
+  await link.click()
+  await expect(page).toHaveURL(path!)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: new RegExp(f.input.title) })).toBeVisible()
+  await page.getByRole('link', { name: /返回工单列表/ }).click()
+  await expect(page).toHaveURL(/q=.+&page=2/)
+  await expect(row).toHaveCount(1)
+  await page.goto(`${listPath}&startFrom=2026-12-30&startTo=2026-12-01`)
+  await expect(page.getByRole('alert').filter({ hasText: '开始日期止不得早于开始日期起' })).toBeVisible()
+})
+
+test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑需要明确核对', async ({ page }) => {
+  const f = await fixture(page)
+  const ticket = await f.create()
+  await page.goto(ticket.path)
+  await label(page, '跟进内容').fill('待保留的协作记录')
+  await page.getByRole('tab', { name: '日报与周报' }).click()
+  await dialog(page).getByRole('button', { name: '保留本次输入并离开' }).click()
+  await expect(page).toHaveURL(/\/reports\?tab=all$/)
+  await expect(page.getByRole('region', { name: '日报与周报', exact: true })).toBeVisible()
+  await page.evaluate(() => window.history.back())
+  await expect(page).toHaveURL(ticket.path)
+  await expect(page.getByRole('alert').filter({ hasText: '有上次保留的输入' })).toBeVisible()
+  await button(page, '恢复输入').click()
+  await expect(label(page, '跟进内容')).toHaveValue('待保留的协作记录')
+  await page.getByRole('checkbox', { name: '上午' }).check()
+  await page.getByRole('radio', { name: '远程' }).check()
+  await button(page, '编辑工单').click()
+  await dialog(page).getByRole('button', { name: '保存后继续' }).click()
+  await expect(dialog(page).getByLabel('问题标题', { exact: true })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: '待保留的协作记录' })).toHaveCount(1)
+  await dialog(page).getByLabel('问题标题', { exact: true }).fill('我的修改')
+  const snapshot = await (await page.request.get(ticket.api)).json() as TicketDetailsData
+  const write = await page.request.put(ticket.api, { data: { ...f.input, title: '别人已修改' }, headers: {
+    ...f.headers, 'If-Match': snapshot.etag, 'Idempotency-Key': randomUUID(),
+  } })
+  expect(write.ok(), await write.text()).toBe(true)
+  await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(dialog(page).getByText('记录已被更新，本次修改未保存。')).toBeVisible()
+  await expect(dialog(page).getByLabel('问题标题', { exact: true })).toHaveValue('我的修改')
+  await dialog(page).getByRole('button', { name: '核对最新记录' }).click()
+  await expect(dialog(page).getByText(/别人已修改/)).toBeVisible()
+  await dialog(page).getByRole('button', { name: '以最新版本为基准继续编辑' }).click()
+  await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '我的修改', exact: true })).toBeVisible()
+})
+
+test('跟进深链接定位末页，编辑后移动到新页，删除释放日期', async ({ page }) => {
+  const f = await fixture(page)
+  const ticket = await f.create()
+  let oldest: string | null = null
+  for (let i = 31; i >= 1; i--) {
+    const snapshot = await (await page.request.get(ticket.api)).json() as TicketDetailsData
+    const response = await page.request.post(`${ticket.api}/follow-ups`, { headers: { ...f.headers, 'If-Match': snapshot.etag,
+      'Idempotency-Key': randomUUID() }, data: { content: `补录-${i}`, followUpDate: dayOffset(f.businessToday, -i), timeSlots: ['morning'], handlingMethod: 'remote' } })
+    expect(response.ok(), await response.text()).toBe(true)
+    if (i === 31) oldest = ((await response.json()) as OperationReceipt).followUpId
+  }
+  expect(oldest).toBeTruthy()
+  const oldestDay = dayOffset(f.businessToday, -31)
+  await page.goto(`${ticket.path}?followUpId=${oldest}`)
+  const row = page.getByRole('listitem').filter({ hasText: '补录-31' })
+  await expect(row).toBeFocused()
+  await expect(page.getByRole('list', { name: '跟进记录', exact: true }).getByRole('listitem')).toHaveCount(1)
+  await row.getByRole('button', { name: `跟进操作 ${oldestDay}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: '编辑跟进', exact: true }).click()
+  await dialog(page).getByLabel('跟进日期', { exact: true }).click()
+  await expect(button(page, oldestDay)).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await dialog(page).getByRole('button', { name: '手动输入日期', exact: true }).click()
+  await dialog(page).getByLabel('跟进日期', { exact: true }).fill(f.businessToday)
+  await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(row).toBeFocused()
+  await expect(row).toContainText(f.businessToday)
+  await expect(page.getByRole('list', { name: '跟进记录', exact: true }).getByRole('listitem')).toHaveCount(30)
+  await row.getByRole('button', { name: `跟进操作 ${f.businessToday}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: '删除跟进', exact: true }).click()
+  await dialog(page).getByRole('button', { name: '永久删除', exact: true }).click()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '跟进记录 (30)' })).toBeVisible()
+})
+
+test('响应丢失后重载只查询原操作，重复提交不产生第二条跟进', async ({ page }) => {
+  const f = await fixture(page)
+  const ticket = await f.create()
+  await page.goto(ticket.path)
+  let writes = 0
+  let reveal = false
+  let key: string | undefined
+  await page.route('**/api/service-tickets/operations/*', (route) => reveal ? route.continue() : route.fulfill({ status: 404, json: {} }))
+  await page.route('**/api/service-tickets/*/follow-ups', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    key = route.request().headers()['idempotency-key']
+    expect(key).toMatch(/^[\da-f-]{36}$/)
+    const result = await route.fetch()
+    expect(result.ok()).toBe(true)
+    await route.abort('failed')
+  })
+  await page.getByRole('radio', { name: '远程' }).check()
+  await page.getByRole('checkbox', { name: '下午' }).check()
+  await label(page, '跟进内容').fill('收到回执前的正文')
+  await button(page, '添加跟进').evaluate((node) => {
+    node.closest('form')!.requestSubmit(); node.closest('form')!.requestSubmit()
+  })
+  await expect(page.getByText('提交结果待确认', { exact: true })).toBeVisible()
+  await expect(label(page, '跟进内容')).toHaveValue('收到回执前的正文')
+  expect(writes).toBe(1)
+  expect(await page.evaluate(() => sessionStorage.getItem('service-ticket:pending'))).not.toContain('收到回执前的正文')
+  page.on('dialog', (prompt) => prompt.accept())
+  await page.reload()
+  await expect(page.getByText('提交结果待确认', { exact: true })).toBeVisible()
+  await expect(button(page, '重试原请求')).toHaveCount(0)
+  reveal = true
+  await button(page, '查询回执').click()
+  await expect(page.getByText('提交结果待确认', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('listitem').filter({ hasText: '收到回执前的正文' })).toBeVisible()
+  const list = await (await page.request.get(`${ticket.api}/follow-ups`)).json() as FollowUpList
+  expect(list.total).toBe(1)
+  expect(writes).toBe(1)
+})
+
+test('刷新后只有操作引用，明确终结未应用操作才重新解锁', async ({ page }) => {
+  const f = await fixture(page)
+  const ticket = await f.create()
+  let operation: string | undefined
+  await page.route('**/api/service-tickets/*/follow-ups', (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    operation = route.request().headers()['idempotency-key']
+    return route.abort('failed')
+  })
+  await page.goto(ticket.path)
+  await page.getByRole('radio', { name: '远程' }).check()
+  await page.getByRole('checkbox', { name: '上午' }).check()
+  await label(page, '跟进内容').fill('未传给服务端')
+  await button(page, '添加跟进').click()
+  await expect(page.getByText('提交结果待确认', { exact: true })).toBeVisible()
+  page.on('dialog', (prompt) => prompt.accept())
+  await page.reload()
+  await expect(button(page, '添加跟进')).toBeDisabled()
+  await expect(button(page, '重试原请求')).toHaveCount(0)
+  await button(page, '核对并结束等待').click()
+  await expect(page.getByText('原操作已终结且未应用，可重新提交。')).toBeVisible()
+  await expect(label(page, '跟进内容')).toHaveValue('')
+  await expect(button(page, '添加跟进')).toBeEnabled()
+  const receipt = await (await page.request.get(`${root}/operations/${operation}`)).json() as OperationReceipt
+  expect(receipt.outcome).toBe('not_applied')
+})

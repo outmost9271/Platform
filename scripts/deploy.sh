@@ -100,8 +100,18 @@ application=("${compose[@]}" -f "$build_dir/application.yml")
 if [[ ${RESET_SERVICE_TICKETS:-0} == 1 ]]; then
   "${compose[@]}" exec -T db sh -ec ': "${POSTGRES_USER:?}" "${POSTGRES_DB:?}"'
   "${compose[@]}" stop app
-  "${compose[@]}" exec -T db sh -ec 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"' sh \
-    'DROP TABLE IF EXISTS "ServiceTicketFollowUps", "FaultHandlingTickets", "ServiceTickets";'
+  backup="$root/deployments/$id-before-ticket-reset.dump"
+  if ! "${compose[@]}" exec -T db sh -ec 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup" || [[ ! -s $backup ]]; then
+    rm -f -- "$backup"
+    echo '数据库快照失败，工单表未删除。' >&2
+    exit 1
+  fi
+  "${compose[@]}" exec -T db sh -ec 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -1 -f -' <<'SQL'
+DROP TABLE IF EXISTS "ServiceTicketLifecycleEvents";
+DROP TABLE IF EXISTS "ServiceTicketFollowUps";
+DROP TABLE IF EXISTS "FaultHandlingTickets";
+DROP TABLE IF EXISTS "ServiceTickets";
+SQL
 fi
 "${application[@]}" up -d --no-build --no-deps --wait app
 container=$("${application[@]}" ps -q app)

@@ -25,6 +25,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicket> ServiceTickets { get; set; } = null!;
     public DbSet<FaultHandlingTicket> FaultHandlingTickets { get; set; } = null!;
     public DbSet<ServiceTicketFollowUp> ServiceTicketFollowUps { get; set; } = null!;
+    public DbSet<ServiceTicketLifecycleEvent> ServiceTicketLifecycleEvents { get; set; } = null!;
+    public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
@@ -184,8 +186,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(line => line.Name).IsUnique();
             entity.ToTable(table => table.HasCheckConstraint("CK_ProductLines_Name", "length(btrim(\"Name\")) > 0"));
         });
+        builder.HasSequence<long>("ServiceTicketNumbers");
         builder.Entity<ServiceTicket>(entity =>
         {
+            entity.Property(ticket => ticket.Number).HasDefaultValueSql("nextval('\"ServiceTicketNumbers\"')");
+            entity.HasIndex(ticket => ticket.Number).IsUnique();
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(ticket => ticket.CreatorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(ticket => ticket.ModifiedById).OnDelete(DeleteBehavior.SetNull);
             entity.HasOne(ticket => ticket.Customer).WithMany().HasForeignKey(ticket => ticket.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(ticket => ticket.Contact).WithMany().HasForeignKey(ticket => new { ticket.ContactId, ticket.CustomerId })
                 .HasPrincipalKey(contact => new { contact.Id, contact.CustomerId }).OnDelete(DeleteBehavior.Restrict);
@@ -193,6 +200,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_ServiceTickets_Completion", "(\"CompletedAt\" IS NULL AND \"CompletionDetails\" IS NULL) OR (\"CompletedAt\" IS NOT NULL AND \"CompletionDetails\" IS NOT NULL AND length(btrim(\"CompletionDetails\")) > 0)");
+                table.HasCheckConstraint("CK_ServiceTickets_Identity", "\"Number\" > 0 AND \"Version\" > 0 AND length(btrim(\"Title\")) > 0 AND \"Title\" !~ '[\\r\\n]'");
                 table.HasCheckConstraint("CK_ServiceTickets_Type", "\"Type\" = 'fault'");
                 table.HasCheckConstraint("CK_ServiceTickets_StartDate", "\"StartDate\" >= DATE '0001-01-02'");
             });
@@ -208,6 +216,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.HasOne<ServiceTicket>().WithMany().HasForeignKey(followUp => followUp.TicketId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(followUp => followUp.AuthorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(followUp => followUp.ModifiedById).OnDelete(DeleteBehavior.SetNull);
             entity.HasIndex(followUp => new { followUp.TicketId, followUp.CreatedAt, followUp.Id });
             entity.HasIndex(followUp => new { followUp.TicketId, followUp.FollowUpDate }).IsUnique();
             entity.ToTable(table =>
@@ -215,6 +224,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_ServiceTicketFollowUps_Content", "length(btrim(\"Content\")) > 0");
                 table.HasCheckConstraint("CK_ServiceTicketFollowUps_Schedule", "\"FollowUpDate\" >= DATE '0001-01-02' AND cardinality(\"TimeSlots\") BETWEEN 1 AND 3 AND \"TimeSlots\" <@ ARRAY['morning', 'afternoon', 'evening']::text[] AND array_position(\"TimeSlots\", NULL) IS NULL AND ((\"HandlingMethod\" = 'remote' AND \"TravelHours\" IS NULL) OR (\"HandlingMethod\" = 'on_site' AND \"TravelHours\" IS NOT NULL AND \"TravelHours\" BETWEEN 1 AND 24))");
             });
+        });
+
+        builder.Entity<ServiceTicketLifecycleEvent>(entity =>
+        {
+            entity.HasOne<ServiceTicket>().WithMany().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(e => e.ActorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(e => new { e.TicketId, e.TicketVersion }).IsUnique();
+            entity.HasIndex(e => new { e.TicketId, e.OccurredAt, e.Id });
+            entity.ToTable(table => table.HasCheckConstraint("CK_ServiceTicketLifecycleEvents_Event", ServiceTicketSchema.EventCheck));
+        });
+        builder.Entity<ServiceTicketOperation>(entity =>
+        {
+            entity.HasKey(o => new { o.ActorId, o.OperationId });
+            entity.ToTable(table => table.HasCheckConstraint("CK_ServiceTicketOperations_Outcome", ServiceTicketSchema.OperationCheck));
         });
 
         builder.Entity<DailyReport>(entity =>

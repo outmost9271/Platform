@@ -8,7 +8,7 @@ import { DatesProvider } from '@mantine/dates'
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion'
 import { ModalsProvider } from '@mantine/modals'
 import { Notifications } from '@mantine/notifications'
-import { FC, Suspense } from 'react'
+import { FC, lazy, Suspense } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useRoutes } from 'react-router'
@@ -24,11 +24,14 @@ import { useBanner } from '@Hooks/useConfig'
 import { fetcher } from '@Api'
 import './styles/App.css'
 
+const TicketReports = lazy(() => import('./pages/Reports'))
+const appRoutes = [{ path: '/reports/service-tickets/:ticketId', element: <TicketReports /> }, ...routes]
+
 const standaloneAccountRoute = /^\/account\/(login|register|confirm|pending|recovery|reset|verify)\/?$/i
 
 const AppRoutes: FC = () => {
   const { pathname } = useLocation()
-  const page = useRoutes(routes)
+  const page = useRoutes(appRoutes)
   const standalone = standaloneAccountRoute.test(pathname)
   const content = (
     <Suspense

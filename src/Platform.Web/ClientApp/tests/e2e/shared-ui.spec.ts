@@ -48,21 +48,21 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
 
 test('自定义长选项保留正文宽度和右侧对勾，而不是把正文挤进图标列', async ({ page }) => {
   const label = 'P1-产品关键功能不可用，但无业务影响，长选项仍需完整换行展示'
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'showcase-test-user' } }))
   await page.route('**/api/service-tickets**', (route) => {
     const path = new URL(route.request().url()).pathname
     return route.fulfill({
       json: path.endsWith('/problem-levels')
-        ? [{ value: 'p1_key_function', label }]
+        ? [{ value: 'p1_key_function', label, priority: 'P1', groupLabel: 'P1' }]
         : path.includes('/options/')
           ? []
-          : { items: [], total: 0, page: 1, requestToken: 'token' },
+          : { items: [], total: 0, page: 1, requestToken: 'token', businessToday: '2026-12-11' },
     })
   })
   await page.goto('/reports?section=service-tickets')
-  await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
+  await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
   const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
-  await modal.getByLabel('工单类型', { exact: true }).click()
-  await page.getByRole('option', { name: '故障处理', exact: true }).click()
+  await expect(modal.getByText('故障处理', { exact: true })).toBeVisible()
   await modal.getByLabel('问题等级', { exact: true }).click()
   const option = page.getByRole('option', { name: label, exact: true })
   await expect(option).toBeVisible()

@@ -1,165 +1,161 @@
-import { Alert, Stack } from '@mantine/core'
+import { Alert, Button, Group, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import axios from 'axios'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
-import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { TicketDateField } from './TicketDateField'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
-import { moduleMutationOptions } from '@Utils/ModuleApi'
-import { FaultHandlingFields } from './FaultHandlingFields'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
-import { loadProblemLevels, ticketsUrl, type Ticket } from './serviceTicketsApi'
-import { getTicketToday } from './ticketDates'
+import { MutationFeedback, TicketDiscardDialog, TicketLoadError } from './TicketFeedback'
+import { loadProblemLevels, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
+import { isBusinessDate } from './ticketFilters'
+import { normalizeTicketText } from './ticketText'
+import { type DraftRegistration, useTicketDraft } from './useTicketDraft'
+import type { TicketMutation } from './useTicketMutation'
 
-interface TicketFormValues {
-  customerId: string | null
-  contactId: string | null
-  type: string
-  startDate: string | null
-  faultHandling: { problemLevel: string | null; productLineId: string | null }
-}
-type TicketEditorProps = { requestToken: string; onClose: () => void } & (
-  { ticket: Ticket; onSaved: () => void } | { ticket?: undefined; onSaved: (ticket: Ticket) => void }
-)
+const createValues = (today: string, detail?: TicketDetailsData) => ({
+  title: detail?.ticket.title ?? '',
+  description: detail?.ticket.description ?? '',
+  customerId: detail?.ticket.customerId ?? null as string | null,
+  contactId: detail?.ticket.contact?.id ?? null as string | null,
+  type: 'fault',
+  startDate: detail?.ticket.startDate ?? today as string | null,
+  faultHandling: {
+    problemLevel: detail?.ticket.faultHandling.problemLevel ?? null as string | null,
+    productLineId: detail?.ticket.faultHandling.productLineId ?? null as string | null,
+  },
+})
+const normalized = (value: ReturnType<typeof createValues>) => ({ ...value, title: value.title.trim(), description: normalizeTicketText(value.description) })
 
-export function TicketEditorModal(props: TicketEditorProps) {
-  const { requestToken, onClose, ticket } = props
+export function TicketEditorModal({ owner, detail, today, mutation, onClose, register, reload, unavailable }: {
+  owner: string; detail?: TicketDetailsData; today: string; mutation: TicketMutation; onClose: () => void
+  register: DraftRegistration; reload?: () => Promise<TicketDetailsData | undefined>; unavailable?: boolean
+}) {
   const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState('')
-  const {
-    data: levels,
-    error: levelsError,
-    mutate: reloadLevels,
-  } = useSWR(`${ticketsUrl}/options/problem-levels`, loadProblemLevels)
-  const required = t('serviceTickets.required')
-  const form = useForm<TicketFormValues>({
-    initialValues: {
-      customerId: ticket?.customerId ?? null,
-      contactId: ticket?.contact?.id ?? null,
-      type: ticket?.type ?? '',
-      startDate: ticket?.startDate ?? getTicketToday(),
-      faultHandling: {
-        problemLevel: ticket?.faultHandling.problemLevel ?? null,
-        productLineId: ticket?.faultHandling.productLineId ?? null,
-      },
-    },
+  const [baseline, setBaseline] = useState(detail)
+  const [discard, setDiscard] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [comparison, setComparison] = useState<TicketDetailsData>()
+  const [compareError, setCompareError] = useState(false)
+  const [contactCleared, setContactCleared] = useState(false)
+  const { data: levels, error: levelsError, mutate: reloadLevels } = useSWR(`${ticketsUrl}/options/problem-levels`, loadProblemLevels)
+  const need = t('serviceTickets.required')
+  const form = useForm({
+    initialValues: createValues(today, baseline),
+    validateInputOnBlur: true,
     validate: {
-      customerId: (value) => (value ? null : required),
-      type: (value) => (value === 'fault' ? null : required),
-      startDate: (value) => (!value ? required : value > getTicketToday() ? t('serviceTickets.future_date') : null),
+      title: (value) => value.trim().length < 1 || value.trim().length > 120 || /[\r\n\u0085\u2028\u2029\0]/.test(value) ? t('serviceTickets.title_error') : null,
+      description: (value) => normalizeTicketText(value).length > 4000 || value.includes('\0') ? t('serviceTickets.length_error', { max: 4000 }) : null,
+      customerId: (value) => value ? null : need,
+      startDate: (value) => !value ? need : !isBusinessDate(value) || value > today || (detail?.earliestFollowUpDate && value > detail.earliestFollowUpDate)
+        ? t('serviceTickets.start_date_error') : null,
       faultHandling: {
-        problemLevel: (value, values) =>
-          values.type !== 'fault' || levels?.some((level) => level.value === value) ? null : required,
-        productLineId: (value, values) => (values.type !== 'fault' || value ? null : required),
+        problemLevel: (value) => levels?.some((level) => level.value === value) ? null : need,
+        productLineId: (value) => value ? null : need,
       },
     },
   })
-  const submit = form.onSubmit(async (values) => {
-    if (saving || !levels) return
-    setSaving(true)
-    setSaveError('')
-    try {
-      if (props.ticket) {
-        await axios.put(`${ticketsUrl}/${props.ticket.id}`, values, moduleMutationOptions(requestToken))
-        props.onSaved()
-      } else {
-        const created = await axios.post<Ticket>(ticketsUrl, values, moduleMutationOptions(requestToken))
-        props.onSaved(created.data)
-      }
-    } catch (error) {
-      setSaveError(
-        t(
-          axios.isAxiosError(error) && [400, 409].includes(error.response?.status ?? 0)
-            ? 'serviceTickets.selection_changed'
-            : 'customers.save_error'
-        )
-      )
-    } finally {
-      setSaving(false)
-    }
-  })
-  return (
-    <DraggableModal
-      title={t(ticket ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')}
-      opened
-      onClose={() => {
-        if (!saving) onClose()
-      }}
-      size="xl"
-      closeOnClickOutside={!saving}
-      closeOnEscape={!saving}
-      withCloseButton={!saving}
-    >
-      <form onSubmit={submit} aria-busy={saving}>
-        <Stack inert={saving || undefined}>
-          {saveError && (
-            <Alert color="red" role="alert">
-              {saveError}
-            </Alert>
-          )}
-          <RemoteChoiceSelect
-            url={`${ticketsUrl}/options/customers`}
-            label={t('serviceTickets.customer')}
-            value={form.values.customerId}
-            required
-            error={form.errors.customerId}
-            onChange={(value) => {
-              form.setFieldValue('customerId', value)
-              form.setFieldValue('contactId', null)
-            }}
-          />
-          <RemoteChoiceSelect
-            key={form.values.customerId ?? 'no-customer'}
-            url={form.values.customerId ? `${ticketsUrl}/options/contacts?customerId=${form.values.customerId}` : null}
-            label={t('serviceTickets.contact')}
-            value={form.values.contactId}
-            contacts
-            error={form.errors.contactId}
-            onChange={(value) => form.setFieldValue('contactId', value)}
-          />
-          <AppSelect
-            label={t('serviceTickets.type')}
-            aria-label={t('serviceTickets.type')}
-            required
-            allowDeselect={false}
-            placeholder={t('serviceTickets.select')}
-            data={[{ value: 'fault', label: t('serviceTickets.fault') }]}
-            {...form.getInputProps('type')}
-          />
-          {form.values.type === 'fault' && (
-            <FaultHandlingFields
-              value={form.values.faultHandling}
-              onChange={(field, value) => form.setFieldValue(`faultHandling.${field}`, value)}
-              errors={{
-                problemLevel: form.errors['faultHandling.problemLevel'],
-                productLineId: form.errors['faultHandling.productLineId'],
-              }}
-              levels={levels ?? []}
-              loadError={Boolean(levelsError)}
-              onRetry={() => void reloadLevels().catch(() => {})}
-            />
-          )}
-          <WorkDatePickerInput
-            inDialog
-            label={t('serviceTickets.start_date')}
-            aria-label={t('serviceTickets.start_date')}
-            required
-            maxDate={getTicketToday()}
-            {...form.getInputProps('startDate')}
-          />
-          <FormActions
-            onCancel={onClose}
-            cancelLabel={t('common.modal.cancel')}
-            submitLabel={t(ticket ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
-            saving={saving}
-            submitDisabled={!levels}
-          />
-        </Stack>
-      </form>
+  const dirty = JSON.stringify(normalized(form.values)) !== JSON.stringify(normalized(form.getInitialValues()))
+  const draft = useTicketDraft(owner, detail ? `${detail.ticket.id}:edit` : 'create', dirty, form.values,
+    () => `${form.values.title}\n${form.values.description}`, form.setValues, register)
+  const locked = mutation.busy || Boolean(mutation.pending)
+  const close = () => { if (!locked) { if (dirty) setDiscard(true); else onClose() } }
+  const save = async () => {
+    setConfirm(false)
+    await mutation.submit({ method: baseline ? 'put' : 'post', url: baseline ? `${ticketsUrl}/${baseline.ticket.id}` : ticketsUrl,
+      data: normalized(form.values), etag: baseline?.etag, type: baseline ? 'ticket.update' : 'ticket.create' })
+  }
+  const submit = form.onSubmit((values) => {
+    if (locked || unavailable || !levels) return
+    if (detail && detail.followUpCount > 0 && (values.customerId !== baseline?.ticket.customerId || values.faultHandling.productLineId !== baseline.ticket.faultHandling.productLineId)) setConfirm(true)
+    else void save()
+  }, (errors) => form.getInputNode(Object.keys(errors)[0])?.focus())
+  const serverError = (field: string) => mutation.error?.fieldErrors?.[field]?.[0] ? t('serviceTickets.check_field') : undefined
+  const changeBaseline = (keep: boolean) => {
+    if (!comparison) return
+    const latest = createValues(today, comparison)
+    setBaseline(comparison)
+    form.setInitialValues(latest)
+    if (!keep) form.setValues(latest)
+    mutation.clearError()
+    setComparison(undefined)
+  }
+  const levelGroups = [...new Set(levels?.map((level) => level.priority))].map((priority) => ({
+    group: levels?.find((level) => level.priority === priority)?.groupLabel ?? priority,
+    items: (levels ?? []).filter((level) => level.priority === priority).map(({ value, label }) => ({ value, label })),
+  }))
+  return <>
+    <DraggableModal title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} opened onClose={close} size="xl"
+      closeOnClickOutside={!locked} closeOnEscape={!locked} withCloseButton={!locked}>
+      <Stack gap="sm">
+        <MutationFeedback mutation={mutation} copyText={() => `${form.values.title}\n${form.values.description}`}
+          onCompare={reload && (() => { setCompareError(false); void reload().then(setComparison).catch(() => setCompareError(true)) })} />
+        {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
+        {baseline && baseline.etag !== detail?.etag && !comparison && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
+        {draft.banner}
+        {levelsError && <TicketLoadError retry={() => void reloadLevels().catch(() => {})} />}
+        <form onSubmit={submit} noValidate aria-busy={mutation.busy}>
+          <Stack gap="sm">
+            <Stack gap="sm" inert={locked || undefined}>
+              <TextInput label={t('serviceTickets.title')} aria-label={t('serviceTickets.title')} withAsterisk description={`${form.values.title.length} / 120`}
+                {...form.getInputProps('title')} error={form.errors.title || serverError('title')} onPaste={(event) => {
+                  if (/[\r\n\u0085\u2028\u2029]/.test(event.clipboardData.getData('text'))) {
+                    event.preventDefault()
+                    form.setFieldError('title', t('serviceTickets.title_error'))
+                  }
+                }} />
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} value={form.values.customerId}
+                  required error={form.errors.customerId || serverError('customerId')} onChange={(value) => {
+                    if (value === form.values.customerId) return
+                    if (form.values.contactId) setContactCleared(true)
+                    form.setFieldValue('customerId', value); form.setFieldValue('contactId', null)
+                  }} />
+                <RemoteChoiceSelect key={form.values.customerId ?? 'none'} contacts label={t('serviceTickets.contact')}
+                  url={form.values.customerId ? `${ticketsUrl}/options/contacts?customerId=${form.values.customerId}` : null}
+                  value={form.values.contactId} onChange={(value) => { form.setFieldValue('contactId', value); setContactCleared(false) }}
+                  error={serverError('contactId')} description={contactCleared ? t('serviceTickets.contact_cleared') : undefined} />
+                <RemoteChoiceSelect url="/api/product-lines/options" label={t('serviceTickets.product_line')} required
+                  value={form.values.faultHandling.productLineId} onChange={(value) => form.setFieldValue('faultHandling.productLineId', value)}
+                  error={form.errors['faultHandling.productLineId'] || serverError('faultHandling.productLineId')} />
+                <AppSelect label={t('serviceTickets.problem_level')} aria-label={t('serviceTickets.problem_level')} withAsterisk allowDeselect={false} data={levelGroups}
+                  renderOption={({ option }) => <Text size="sm" style={{ whiteSpace: 'normal' }}>{option.label}</Text>}
+                  {...form.getInputProps('faultHandling.problemLevel')} error={form.errors['faultHandling.problemLevel'] || serverError('faultHandling.problemLevel')} />
+                <TicketDateField inDialog label={t('serviceTickets.start_date')} required minDate="0001-01-02"
+                  maxDate={detail?.earliestFollowUpDate ?? today} {...form.getInputProps('startDate')} error={form.errors.startDate || serverError('startDate')} />
+                <div><Text size="sm" fw={500}>{t('serviceTickets.type')}</Text><Text>{t('serviceTickets.fault')}</Text></div>
+              </SimpleGrid>
+              <Textarea label={t('serviceTickets.description')} minRows={3} description={`${form.values.description.length} / 4000`}
+                {...form.getInputProps('description')} error={form.errors.description || serverError('description')} />
+            </Stack>
+            <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t(detail ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
+              saving={mutation.busy} submitDisabled={locked || unavailable || !levels || Boolean(detail && !dirty)} />
+          </Stack>
+        </form>
+      </Stack>
     </DraggableModal>
-  )
+    <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />
+    <DraggableModal opened={confirm} title={t('serviceTickets.confirm_references')} onClose={() => setConfirm(false)}>
+      <Stack><Text>{t('serviceTickets.confirm_references_note')}</Text><Group justify="flex-end">
+        <Button variant="default" onClick={() => setConfirm(false)}>{t('common.modal.cancel')}</Button>
+        <Button onClick={() => void save()}>{t('serviceTickets.save_changes')}</Button>
+      </Group></Stack>
+    </DraggableModal>
+    <DraggableModal opened={Boolean(comparison)} title={t('serviceTickets.compare')} onClose={() => setComparison(undefined)} size="xl">
+      {comparison && <Stack>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          {[{ label: t('serviceTickets.your_input'), values: form.values }, { label: t('serviceTickets.latest_record'), values: createValues(today, comparison) }].map(({ label, values }) => <div key={label}>
+            <Text fw={600}>{label}</Text><Text>{values.title} · {values.startDate}</Text><Text style={{ whiteSpace: 'pre-wrap' }}>{values.description}</Text>
+            <Text size="sm">{[values.customerId, values.contactId, values.faultHandling.productLineId, values.faultHandling.problemLevel].filter(Boolean).join(' · ')}</Text>
+          </div>)}
+        </SimpleGrid>
+        <Group>
+          <Button variant="default" onClick={() => changeBaseline(false)}>{t('serviceTickets.load_latest')}</Button>
+          <Button onClick={() => changeBaseline(true)}>{t('serviceTickets.keep_latest')}</Button>
+        </Group>
+      </Stack>}
+    </DraggableModal>
+  </>
 }

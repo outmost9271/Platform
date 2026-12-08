@@ -54,6 +54,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
   const browser = await chromium.launch({ headless: true })
   let page: Page | undefined
   let phase = 'login'
+  let expectedMissingPath: string | undefined
   try {
     const context = await browser.newContext({
       baseURL: config.baseUrl,
@@ -70,6 +71,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
         url.origin === config.baseUrl &&
         url.pathname.startsWith('/api/') &&
         response.status() >= 400
+        && !(url.pathname === expectedMissingPath && response.status() === 404 && response.request().method() === 'GET')
       )
         errors.push(`HTTP ${response.status()} ${url.pathname}`)
     })
@@ -104,6 +106,31 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
       if (errors.length) throw new Error(errors.join('; '))
       checked.push(item.path)
       console.log(`页面与读取接口通过：${item.path}`)
+      if (item.api === '/api/service-tickets') {
+        if (body.pageSize !== 30 || !/^\d{4}-\d{2}-\d{2}$/.test(body.businessToday) || typeof body.requestToken !== 'string')
+          throw new Error('工单列表读模型异常。')
+        const ticket = body.items[0] as { id: string; title: string } | undefined
+        const id = ticket?.id ?? '00000000-0000-4000-8000-000000000001'
+        const detailApi = `${item.api}/${id}`
+        const detailPath = `/reports/service-tickets/${id}`
+        const response = await context.request.get(detailApi)
+        if (ticket) {
+          if (response.status() !== 200 || (await response.json()).ticket?.id !== id || !response.headers().etag)
+            throw new Error('工单详情读模型或版本响应异常。')
+        } else {
+          if (response.status() !== 404 || (await response.json()).code !== 'ticket_not_found') throw new Error('空库工单详情缺失契约异常。')
+          expectedMissingPath = detailApi
+        }
+        await page.goto(detailPath)
+        if (ticket) await page.getByRole('heading', { name: ticket.title, exact: true }).first().waitFor()
+        else await page.getByText('该工单不存在或已被删除。', { exact: true }).waitFor()
+        await page.getByRole('link', { name: /返回工单列表/ }).waitFor()
+        await page.waitForLoadState('networkidle')
+        expectedMissingPath = undefined
+        if (errors.length) throw new Error(errors.join('; '))
+        checked.push(ticket ? '/reports/service-tickets/:ticketId' : '/reports/service-tickets/:ticketId (missing)')
+        console.log('工单详情深链接及读取契约通过')
+      }
     }
     writeFileSync(
       resolve(output, 'smoke-summary.json'),

@@ -5,7 +5,19 @@ namespace Platform.Web.Utils;
 // Fresh-schema initialization only. During development, reset ticket tables for structural changes.
 public static class ServiceTicketSchema
 {
-    public static Task EnsureAsync(AppDbContext context) => context.Database.ExecuteSqlRawAsync("""
+    internal const string EventCheck = """
+        "TicketVersion" > 1 AND length(btrim("Details")) > 0 AND ("Type" = 'completed' OR ("Type" = 'reopened' AND length("Details") <= 1000))
+        """;
+    internal const string OperationCheck = """
+        ("Outcome" = 'applied' AND "RequestHash" IS NOT NULL AND "OperationType" IS NOT NULL AND "TicketId" IS NOT NULL
+         AND "OriginalStatus" IS NOT NULL AND "OriginalStatus" IN (200, 201)
+         AND (("OperationType" = 'ticket.delete' AND "ResultingVersion" IS NULL) OR
+              ("OperationType" <> 'ticket.delete' AND "ResultingVersion" IS NOT NULL AND "ResultingVersion" > 0)))
+        OR ("Outcome" = 'not_applied' AND "RequestHash" IS NULL AND "OperationType" IS NULL AND "TicketId" IS NULL
+            AND "FollowUpId" IS NULL AND "ResultingVersion" IS NULL AND "OriginalStatus" IS NULL)
+        """;
+
+    private const string Schema = $"""
         SELECT pg_advisory_xact_lock(1789402235);
         CREATE UNIQUE INDEX IF NOT EXISTS "AK_CustomerContacts_Id_CustomerId" ON "CustomerContacts" ("Id", "CustomerId");
         CREATE TABLE IF NOT EXISTS "ProductLines" (
@@ -15,8 +27,19 @@ public static class ServiceTicketSchema
             CONSTRAINT "CK_ProductLines_Name" CHECK (length(btrim("Name")) > 0)
         );
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductLines_Name" ON "ProductLines" ("Name");
+        CREATE SEQUENCE IF NOT EXISTS "ServiceTicketNumbers" AS bigint;
         CREATE TABLE IF NOT EXISTS "ServiceTickets" (
             "Id" uuid NOT NULL PRIMARY KEY,
+            "Number" bigint NOT NULL DEFAULT nextval('"ServiceTicketNumbers"'),
+            "Title" varchar(120) NOT NULL,
+            "Description" varchar(4000) NOT NULL,
+            "Version" bigint NOT NULL,
+            "CreatorId" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
+            "CreatorName" varchar(100) NOT NULL,
+            "ModifiedById" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
+            "ModifiedByName" varchar(100) NULL,
+            "ModifiedAt" timestamp with time zone NOT NULL,
+            CONSTRAINT "CK_ServiceTickets_Identity" CHECK ("Number" > 0 AND "Version" > 0 AND length(btrim("Title")) > 0 AND "Title" !~ '[\r\n]'),
             "CustomerId" uuid NOT NULL REFERENCES "Customers" ("Id") ON DELETE RESTRICT,
             "ContactId" uuid NULL,
             "Type" varchar(32) NOT NULL,
@@ -32,6 +55,9 @@ public static class ServiceTicketSchema
             CONSTRAINT "CK_ServiceTickets_Type" CHECK ("Type" = 'fault'),
             CONSTRAINT "CK_ServiceTickets_StartDate" CHECK ("StartDate" >= DATE '0001-01-02')
         );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_ServiceTickets_Number" ON "ServiceTickets" ("Number");
+        CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_CreatorId" ON "ServiceTickets" ("CreatorId");
+        CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_ModifiedById" ON "ServiceTickets" ("ModifiedById");
         CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_CustomerId" ON "ServiceTickets" ("CustomerId");
         CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_ContactId_CustomerId" ON "ServiceTickets" ("ContactId", "CustomerId");
         CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_CreatedAt_Id" ON "ServiceTickets" ("CreatedAt", "Id");
@@ -55,6 +81,9 @@ public static class ServiceTicketSchema
             "AuthorName" varchar(100) NOT NULL,
             "AuthorId" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
             "CreatedAt" timestamp with time zone NOT NULL,
+            "ModifiedById" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
+            "ModifiedByName" varchar(100) NULL,
+            "ModifiedAt" timestamp with time zone NULL,
             CONSTRAINT "CK_ServiceTicketFollowUps_Content" CHECK (length(btrim("Content")) > 0),
             CONSTRAINT "CK_ServiceTicketFollowUps_Schedule" CHECK (
                 "FollowUpDate" >= DATE '0001-01-02'
@@ -69,5 +98,36 @@ public static class ServiceTicketSchema
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_ServiceTicketFollowUps_TicketId_FollowUpDate"
             ON "ServiceTicketFollowUps" ("TicketId", "FollowUpDate");
         CREATE INDEX IF NOT EXISTS "IX_ServiceTicketFollowUps_AuthorId" ON "ServiceTicketFollowUps" ("AuthorId");
-        """);
+        CREATE INDEX IF NOT EXISTS "IX_ServiceTicketFollowUps_ModifiedById" ON "ServiceTicketFollowUps" ("ModifiedById");
+        CREATE TABLE IF NOT EXISTS "ServiceTicketLifecycleEvents" (
+            "Id" uuid NOT NULL PRIMARY KEY,
+            "TicketId" uuid NOT NULL REFERENCES "ServiceTickets" ("Id") ON DELETE CASCADE,
+            "Type" varchar(16) NOT NULL,
+            "OccurredAt" timestamp with time zone NOT NULL,
+            "ActorId" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
+            "ActorName" varchar(100) NOT NULL,
+            "Details" varchar(4000) NOT NULL,
+            "TicketVersion" bigint NOT NULL,
+            CONSTRAINT "CK_ServiceTicketLifecycleEvents_Event" CHECK ({EventCheck})
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_ServiceTicketLifecycleEvents_TicketId_TicketVersion" ON "ServiceTicketLifecycleEvents" ("TicketId", "TicketVersion");
+        CREATE INDEX IF NOT EXISTS "IX_ServiceTicketLifecycleEvents_TicketId_OccurredAt_Id" ON "ServiceTicketLifecycleEvents" ("TicketId", "OccurredAt", "Id");
+        CREATE INDEX IF NOT EXISTS "IX_ServiceTicketLifecycleEvents_ActorId" ON "ServiceTicketLifecycleEvents" ("ActorId");
+        CREATE TABLE IF NOT EXISTS "ServiceTicketOperations" (
+            "ActorId" uuid NOT NULL,
+            "OperationId" uuid NOT NULL,
+            "Outcome" varchar(16) NOT NULL,
+            "RequestHash" varchar(64) NULL,
+            "OperationType" varchar(32) NULL,
+            "TicketId" uuid NULL,
+            "FollowUpId" uuid NULL,
+            "ResultingVersion" bigint NULL,
+            "OriginalStatus" integer NULL,
+            "RecordedAt" timestamp with time zone NOT NULL,
+            PRIMARY KEY ("ActorId", "OperationId"),
+            CONSTRAINT "CK_ServiceTicketOperations_Outcome" CHECK ({OperationCheck})
+        );
+        """;
+
+    public static Task EnsureAsync(AppDbContext context) => context.Database.ExecuteSqlRawAsync(Schema);
 }

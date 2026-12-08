@@ -15,7 +15,7 @@ type BinaryLike = Uint8Array | ArrayBuffer
 
 const isMemoryOnlyCacheKey = (key: unknown) =>
   typeof key === 'string' &&
-  (key.startsWith('/api/passkey') || key.startsWith('/api/admin/') || key.startsWith('@"/api/admin/'))
+  (key.startsWith('/api/passkey') || key.startsWith('/api/service-tickets') || key.startsWith('/api/admin/') || key.startsWith('@"/api/admin/'))
 
 class PersistentCache implements Cache<any> {
   private map = new Map<any, any>()

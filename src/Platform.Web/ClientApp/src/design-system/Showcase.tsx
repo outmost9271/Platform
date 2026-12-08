@@ -39,12 +39,15 @@ const examples = [
   { value: 'long', label: '名称较长的示例产品线，用于检查完整换行、选项对齐和右侧对勾预留空间' },
 ]
 
+import { TicketShowcase } from './TicketShowcase'
+
 export const showcaseCases = {
   selects: '下拉与选项',
   calendars: '日期与状态',
   lists: '列表与分页',
   forms: '表单与弹窗',
   feedback: '加载、空态与错误',
+  tickets: '服务工单',
 } as const
 
 type ShowcaseCase = keyof typeof showcaseCases
@@ -377,6 +380,7 @@ const samples = {
   lists: ListSample,
   forms: FormSample,
   feedback: FeedbackSample,
+  tickets: () => <TicketShowcase state={new URLSearchParams(location.search).get('state') ?? 'list'} />,
 }
 
 export function Showcase() {
@@ -416,7 +420,7 @@ export function Showcase() {
                 />
               </Group>
               <nav className="showcase-navigation" aria-label="组件分类">
-                {Object.entries(showcaseCases).map(([key, label]) => {
+                {Object.entries(showcaseCases).filter(([key]) => key !== 'tickets' || activeCase === 'tickets').map(([key, label]) => {
                   const next = new URLSearchParams(window.location.search)
                   next.set('case', key)
                   return (

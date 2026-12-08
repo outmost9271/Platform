@@ -5,23 +5,27 @@ import type { ReactNode } from 'react'
 export function FormActions({
   onCancel,
   cancelLabel,
+  cancelDisabled,
   submitLabel,
   saving,
   submitDisabled,
+  submitColor,
   ...groupProps
 }: Omit<GroupProps, 'children'> & {
   onCancel: () => void
   cancelLabel: ReactNode
+  cancelDisabled?: boolean
   submitLabel: ReactNode
   saving?: boolean
   submitDisabled?: boolean
+  submitColor?: string
 }) {
   return (
     <Group justify="flex-end" {...groupProps}>
-      <Button type="button" variant="default" onClick={onCancel}>
+      <Button type="button" variant="default" onClick={onCancel} disabled={cancelDisabled}>
         {cancelLabel}
       </Button>
-      <Button type="submit" loading={saving} disabled={submitDisabled}>
+      <Button type="submit" color={submitColor} loading={saving} disabled={submitDisabled}>
         {submitLabel}
       </Button>
     </Group>

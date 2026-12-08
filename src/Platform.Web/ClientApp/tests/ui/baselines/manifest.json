@@ -15,8 +15,12 @@
     "dark-short"
   ],
   "reviewNote": "候选基线由实现者检查，不代表项目负责人已确认设计。本轮品牌按钮保留底色，分别为普通与悬停背景选黑白文字；通用断点沿用样式阈值。定向更新相关截图后仍需负责人审核。",
-  "snapshotCount": 70,
+  "snapshotCount": 79,
   "snapshotsPerProject": 10,
+  "ticketSnapshots": {
+    "projects": ["light-desktop", "dark-desktop", "custom-mobile"],
+    "files": ["tickets-list.png", "tickets-detail.png", "tickets-recovery.png"]
+  },
   "status": "candidate-awaiting-owner-review",
   "timezone": "Asia/Shanghai"
 }

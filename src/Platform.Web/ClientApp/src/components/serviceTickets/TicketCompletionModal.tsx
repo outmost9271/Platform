@@ -1,89 +1,91 @@
-import { Alert, Stack, Textarea } from '@mantine/core'
-import { useForm } from '@mantine/form'
-import axios from 'axios'
+import { Alert, Button, Group, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
-import { moduleMutationOptions } from '@Utils/ModuleApi'
+import { MutationFeedback, TicketDiscardDialog } from './TicketFeedback'
+import type { FollowUp, TicketDetailsData } from './serviceTicketsApi'
+import { normalizeTicketText } from './ticketText'
+import { type DraftRegistration, useTicketDraft } from './useTicketDraft'
+import type { TicketMutation } from './useTicketMutation'
 
-export function TicketCompletionModal({
-  url,
-  requestToken,
-  onClose,
-  onSaved,
-}: {
-  url: string
-  requestToken: string
-  onClose: () => void
-  onSaved: () => void
+export type LifecycleAction = { type: 'complete' | 'reopen' | 'delete' } | { type: 'remove_follow_up'; item: FollowUp }
+export function TicketCompletionModal({ action, owner, register, detail, url, onClose, mutation, reload }: {
+  action: LifecycleAction; owner: string; register: DraftRegistration; detail: TicketDetailsData; url: string; onClose: () => void
+  mutation: TicketMutation; reload: () => Promise<TicketDetailsData | undefined>
 }) {
   const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const form = useForm({
-    initialValues: { completionDetails: '' },
-    validate: { completionDetails: (value) => (value.trim() ? null : t('serviceTickets.required')) },
-  })
-  const close = () => {
-    if (!saving) onClose()
-  }
-  return (
-    <DraggableModal
-      opened
-      title={t('serviceTickets.complete')}
-      onClose={close}
-      closeOnClickOutside={!saving}
-      closeOnEscape={!saving}
-      withCloseButton={!saving}
-    >
-      <form
-        aria-busy={saving}
-        onSubmit={form.onSubmit(async ({ completionDetails }) => {
-          if (saving) return
-          setSaving(true)
-          setError('')
-          try {
-            await axios.post(
-              `${url}/complete`,
-              { completionDetails: completionDetails.trim() },
-              moduleMutationOptions(requestToken)
-            )
-            onSaved()
-          } catch (failure) {
-            setError(
-              t(
-                axios.isAxiosError(failure) && failure.response?.status === 409
-                  ? 'serviceTickets.state_changed'
-                  : 'customers.save_error'
-              )
-            )
-          } finally {
-            setSaving(false)
-          }
-        })}
-      >
-        <Stack inert={saving || undefined}>
-          {error && (
-            <Alert color="red" role="alert">
-              {error}
-            </Alert>
-          )}
-          <Textarea
-            label={t('serviceTickets.completion_details')}
-            required
-            minRows={4}
-            maxLength={4000}
-            {...form.getInputProps('completionDetails')}
-          />
-          <FormActions
-            onCancel={close}
-            cancelLabel={t('common.modal.cancel')}
-            submitLabel={t('serviceTickets.confirm_complete')}
-            saving={saving}
-          />
-        </Stack>
-      </form>
+  const ticket = detail.ticket
+  const [etag, setEtag] = useState(detail.etag)
+  const [value, setValue] = useState('')
+  const [touched, setTouched] = useState(false)
+  const [discard, setDiscard] = useState(false)
+  const [latest, setLatest] = useState<TicketDetailsData>()
+  const [compareError, setCompareError] = useState(false)
+  const complete = action.type === 'complete'
+  const reopen = action.type === 'reopen'
+  const deletion = action.type === 'delete'
+  const item = action.type === 'remove_follow_up' ? action.item : undefined
+  const writingText = complete || reopen
+  const text = normalizeTicketText(value)
+  const dirty = writingText && Boolean(text)
+  const max = complete ? 4000 : 1000
+  const invalid = writingText ? !text || text.length > max || value.includes('\0')
+    : deletion && ticket.displayNumber.toUpperCase() !== value.trim().toUpperCase()
+  const locked = mutation.busy || Boolean(mutation.pending)
+  const incompatible = complete ? Boolean(ticket.completedAt) || detail.followUpCount === 0
+    : reopen ? !ticket.completedAt : Boolean(item && ticket.completedAt)
+  const close = () => { if (!locked) { if (dirty) setDiscard(true); else onClose() } }
+  const draft = useTicketDraft(owner, `${ticket.id}:${action.type}`, dirty, value, () => value, setValue, register)
+  const title = t(complete ? 'serviceTickets.complete' : reopen ? 'serviceTickets.reopen' : deletion ? 'serviceTickets.delete_ticket' : 'serviceTickets.delete_follow_up')
+  return <>
+    <DraggableModal opened title={title} onClose={close} withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>
+      <Stack>
+        <MutationFeedback mutation={mutation} copyText={() => value} onCompare={() => {
+          setCompareError(false); void reload().then(setLatest).catch(() => setCompareError(true))
+        }} />
+        {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
+        {incompatible && <Alert color="yellow">{t(complete && detail.followUpCount === 0 ? 'serviceTickets.completion_needs_follow_up' : 'serviceTickets.error_ticket_state_changed')}</Alert>}
+        {draft.banner}
+        <form noValidate aria-busy={mutation.busy} onSubmit={(event) => {
+          event.preventDefault()
+          setTouched(true)
+          if (invalid || locked || incompatible) return
+          void mutation.submit({ method: writingText ? 'post' : 'delete', etag,
+            url: writingText ? `${url}/${action.type}` : item ? `${url}/follow-ups/${item.id}` : url,
+            data: complete ? { completionDetails: text } : reopen ? { reason: text } : undefined,
+            confirmation: deletion ? value.trim() : undefined,
+            type: item ? 'follow_up.delete' : `ticket.${action.type}` })
+        }}>
+          <Stack>
+            <Stack inert={locked || undefined}>
+              <Text fw={600}>{ticket.displayNumber} · {ticket.title}</Text>
+              {!item && <Text size="sm">{ticket.customerName} · {t('serviceTickets.follow_up_count', { count: detail.followUpCount })}</Text>}
+              {item && <><Text fw={500}>{item.followUpDate}</Text><Text lineClamp={2}>{item.content}</Text></>}
+              {(reopen || deletion || item) && <Text size="sm">{t(reopen ? 'serviceTickets.reopen_note' : deletion ? 'serviceTickets.delete_ticket_note' : 'serviceTickets.delete_follow_up_note')}</Text>}
+              {writingText && <Textarea minRows={4} label={t(complete ? 'serviceTickets.completion_details' : 'serviceTickets.reopen_reason')}
+                aria-label={t(complete ? 'serviceTickets.completion_details' : 'serviceTickets.reopen_reason')} withAsterisk
+                value={value} onChange={(event) => setValue(event.currentTarget.value)} onBlur={() => setTouched(true)}
+                description={`${value.length} / ${max}`} error={touched && invalid ? t('serviceTickets.length_error', { max }) : undefined} />}
+              {deletion && <TextInput label={t('serviceTickets.confirmation')} withAsterisk autoComplete="off" data-autofocus
+                value={value} onChange={(event) => setValue(event.currentTarget.value)} error={touched && invalid ? t('serviceTickets.confirmation_error') : undefined} />}
+            </Stack>
+            <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')}
+              submitLabel={t(complete ? 'serviceTickets.confirm_complete' : reopen ? 'serviceTickets.confirm_reopen' : 'serviceTickets.permanent_delete')}
+              saving={mutation.busy} submitDisabled={locked || incompatible || (deletion && invalid)} submitColor={writingText ? undefined : 'red'} />
+          </Stack>
+        </form>
+      </Stack>
     </DraggableModal>
-  )
+    <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />
+    <DraggableModal opened={Boolean(latest)} onClose={() => setLatest(undefined)} title={t('serviceTickets.compare')}>
+      {latest && <Stack>
+        <Text>{t('serviceTickets.your_input')}: {value}</Text>
+        <Text>{t('serviceTickets.latest_record')}: {latest.ticket.title} · {t(latest.ticket.completedAt ? 'serviceTickets.completed' : 'serviceTickets.active')} · {t('serviceTickets.follow_up_count', { count: latest.followUpCount })}</Text>
+        {latest.ticket.completionDetails && <Text>{latest.ticket.completionDetails}</Text>}
+        <Group><Button variant="default" onClick={() => { setValue(''); setEtag(latest.etag); mutation.clearError(); setLatest(undefined) }}>{t('serviceTickets.load_latest')}</Button>
+          <Button onClick={() => { setEtag(latest.etag); mutation.clearError(); setLatest(undefined) }}>{t('serviceTickets.keep_latest')}</Button></Group>
+      </Stack>}
+    </DraggableModal>
+  </>
 }

@@ -18,7 +18,10 @@ public sealed class ApiAntiforgeryFailureAttribute : Attribute, IAlwaysRunResult
             return;
 
         var localizer = context.HttpContext.RequestServices.GetRequiredService<IStringLocalizer<Program>>();
-        context.Result = RequestResponse.Result(localizer[nameof(Resources.Program.Auth_InvalidRequestToken)]);
+        var message = localizer[nameof(Resources.Program.Auth_InvalidRequestToken)].Value;
+        context.Result = context.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller) && controller == "ServiceTickets"
+            ? Platform.Web.Services.ServiceTicketWrites.Error(context.HttpContext, 400, "antiforgery_failed", message)
+            : RequestResponse.Result(message);
     }
 
     public void OnResultExecuted(ResultExecutedContext context) { }

@@ -35,6 +35,7 @@ pnpm preview:ui
 | 列表 | 单行、多行、长名称、操作区、分页、登记状态 |
 | 表单 | 普通、失败保留输入、提交中、弹窗与日期叠层 |
 | 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
+| 工单 | `?view=fixture&case=tickets&state=list`（列表及筛选空态）、`state=detail`（详情、跟进和完结历史）、`state=recovery`（表单、占用日期、冲突及结果未知）；均仅使用虚拟数据 |
 
 源码入口：[实时预览](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcase.tsx)和[截图夹具](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。固定场景的数据不是业务规则。
 
@@ -51,7 +52,7 @@ pnpm preview:ui
 [基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json) 明确标注 `candidate-awaiting-owner-review`。初始截图已由实现者检查，但**不是项目负责人已经确认的最终设计**，不能把比较通过等同于设计最优。
 
 - 7种环境：日间桌面、夜间桌面、紫色日间、紫色夜间、日间窄屏、紫色窄屏、夜间矮屏。
-- 每种10张，共70张；包括基础场景、提交/失败状态、展开下拉、日期浮层和弹窗。另有主按钮计算样式对比度和日报日期交互检查，各在每个项目执行，不生成额外截图。
+- 共享场景每种10张，共70张；工单另外在日间桌面、夜间桌面、紫色窄屏各3张，合计79张。工单链接使用高对比正文颜色，品牌色用于下划线，不依赖浅色正文标识链接。另有主按钮计算样式对比度和日报日期交互检查，不生成额外截图。
 - 固定Playwright 1.56.1 noble镜像及摘要、Chromium、中文回退字体、语言、时区和设备比例；Lexend本地资产与许可见[字体说明](../../src/Platform.Web/ClientApp/src/design-system/fonts/README.md)。
 - 固定虚拟数据和日期，截图等待字体，关闭动画和光标；每张最多容忍50个差异像素，像素阈值0.2，不通过大比例容差掩盖布局变化。
 - 本批发现周报内嵌日期外观依赖日报容器，已提取 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)。修正的是外观耦合，不改变整周规则、日期限制和浮层挂载方式。

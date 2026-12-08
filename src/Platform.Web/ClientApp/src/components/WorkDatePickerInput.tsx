@@ -11,6 +11,7 @@ type Props = Omit<DatePickerInputProps, 'renderDay' | 'getDayProps' | 'className
   submittedDates?: readonly string[]
   submittedLabel?: (date: string) => string
   excludeSubmittedDates?: boolean
+  unavailableLabel?: (date: string, reason: 'before' | 'after') => string
   inDialog?: boolean
 }
 
@@ -19,6 +20,7 @@ export function WorkDatePickerInput({
   submittedDates = [],
   submittedLabel,
   excludeSubmittedDates = false,
+  unavailableLabel,
   inDialog = false,
   popoverProps,
   ...props
@@ -33,12 +35,17 @@ export function WorkDatePickerInput({
       valueFormat="YYYY年MM月DD日"
       getDayAriaLabel={(date) => date}
       renderDay={(date) => <CalendarDay day={date} status={dates.has(date) ? 'submitted' : undefined} />}
-      getDayProps={(date) => ({
-        ...(excludeSubmittedDates && dates.has(date) ? { disabled: true } : {}),
-        title: dates.has(date) ? submittedLabel?.(date) : undefined,
-        'aria-description': dates.has(date) ? submittedLabel?.(date) : undefined,
-        style: { '--day-size': 'var(--work-calendar-day-size)' },
-      })}
+      getDayProps={(date) => {
+        const help = dates.has(date) ? submittedLabel?.(date)
+          : typeof props.minDate === 'string' && date < props.minDate ? unavailableLabel?.(date, 'before')
+          : typeof props.maxDate === 'string' && date > props.maxDate ? unavailableLabel?.(date, 'after') : undefined
+        return {
+          ...(excludeSubmittedDates && dates.has(date) ? { disabled: true } : {}),
+          title: help,
+          'aria-description': help,
+          style: { '--day-size': 'var(--work-calendar-day-size)' },
+        }
+      }}
       classNames={{
         input: inDialog ? undefined : inputClasses.inline,
         day: `${calendarClasses.cell} ${calendarClasses.singleCell} ${classes.day}`,

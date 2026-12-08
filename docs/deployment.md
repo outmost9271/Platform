@@ -48,7 +48,9 @@ fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 ```
 
-专项重建从数据库容器的 `POSTGRES_USER` 和 `POSTGRES_DB` 读取目标账号和库名。仅重建 `ServiceTickets`、`FaultHandlingTickets`、`ServiceTicketFollowUps`，保留客户、联系人、产品线、日报周报及其他数据。普通界面调整使用常规命令。出现正式上线或数据保留要求时先重新评估迁移策略。
+专项重建从数据库容器的 `POSTGRES_USER` 和 `POSTGRES_DB` 读取目标账号和库名。停止应用后先保存重建前数据库快照 `deployments/<部署编号>-before-ticket-reset.dump`；快照失败时不删除任何表。随后在单一事务中按依赖顺序删除 `ServiceTicketLifecycleEvents`、`ServiceTicketFollowUps`、`FaultHandlingTickets`、`ServiceTickets`，不使用无范围级联。应用启动时初始化目标结构。
+
+保留独立编号序列 `ServiceTicketNumbers`、技术回执 `ServiceTicketOperations`、客户、联系人、产品线、日报周报、用户权限、缓存及文件卷。普通界面调整使用常规命令。重建后核对保留数据并执行登录与只读冒烟；专项重建不承诺保留旧工单内容。出现正式上线或数据保留要求时先制定迁移与应用／数据库配套恢复方案。快照留在环境目录，不提交仓库。
 
 ## 部署验收
 

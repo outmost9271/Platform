@@ -1,3 +1,4 @@
+import { Button, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,19 +8,13 @@ import { loadModule } from '@Utils/ModuleApi'
 
 interface Choice {
   id: string
-  name: string
+  name?: string
+  displayName?: string
+  fullName?: string
   phones?: string[]
   salutation?: string | null
 }
-export function RemoteChoiceSelect({
-  url,
-  label,
-  value,
-  onChange,
-  required,
-  error,
-  contacts = false,
-}: {
+export function RemoteChoiceSelect({ url, label, value, onChange, required, error, contacts = false, description }: {
   url: string | null
   label: string
   value: string | null
@@ -27,37 +22,49 @@ export function RemoteChoiceSelect({
   required?: boolean
   error?: React.ReactNode
   contacts?: boolean
+  description?: string
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const [query] = useDebouncedValue(search, 250)
-  const params = new URLSearchParams({ search: query.slice(0, 200) })
-  if (value) params.set('selectedId', value)
-  const key = url ? `${url}${url.includes('?') ? '&' : '?'}${params}` : null
-  const { data, error: loadError, isLoading, mutate } = useSWR(key, loadModule<Choice[]>, { keepPreviousData: false })
-  return (
+  const [query] = useDebouncedValue(search, 300)
+  const separator = url?.includes('?') ? '&' : '?'
+  const key = url ? `${url}${separator}${new URLSearchParams({ search: query.slice(0, 200) })}` : null
+  const selectedKey = url && value ? `${url}${separator}${new URLSearchParams({ selectedId: value })}` : null
+  const fetched = useSWR(key, loadModule<Choice[]>, { shouldRetryOnError: false })
+  const selected = useSWR(selectedKey, loadModule<Choice[]>, { shouldRetryOnError: false })
+  const found = selected.data?.find((item) => item.id === value)
+  const items = fetched.data ?? []
+  const options = found && !items.some((item) => item.id === found.id) ? [found, ...items] : items
+  const failed = fetched.error || selected.error
+  const retry = () => { void Promise.allSettled([fetched.mutate(), selected.mutate()]) }
+  const primary = (item: Choice) => contacts ? [item.name, item.salutation].filter(Boolean).join(' · ') : item.displayName ?? item.name ?? ''
+  const details = (item: Choice) => contacts
+    ? item.phones && item.phones.length > 1 ? t('serviceTickets.phone_count', { count: item.phones.length }) : item.phones?.[0]
+    : item.fullName !== primary(item) ? item.fullName : undefined
+  return <div>
     <AppSelect
       searchable
       clearable={!required}
-      required={required}
+      withAsterisk={required}
       label={label}
       aria-label={label}
+      description={description || (items.length === 30 ? t('serviceTickets.narrow_options') : undefined)}
       value={value}
       onChange={onChange}
       disabled={!url}
+      autoComplete="off"
       onSearchInput={setSearch}
-      onDropdownOpen={() => {
-        setSearch('')
-        void mutate().catch(() => {})
+      onDropdownOpen={() => { setSearch(''); retry() }}
+      data={options.map((item) => ({ value: item.id, label: primary(item) }))}
+      renderOption={({ option }) => {
+        const item = options.find((choice) => choice.id === option.value)!
+        return <Stack gap={0}><Text size="sm">{primary(item)}</Text>{details(item) && <Text size="xs" c="dimmed">{details(item)}</Text>}</Stack>
       }}
-      data={(data ?? []).map((item) => ({
-        value: item.id,
-        label: contacts ? [item.name, item.salutation, ...(item.phones ?? [])].filter(Boolean).join(' · ') : item.name,
-      }))}
-      error={error || (loadError ? t('serviceTickets.options_error') : undefined)}
+      error={error || (failed ? t('serviceTickets.options_error') : value && selected.data && !found ? t('serviceTickets.error_reference_invalid') : undefined)}
       placeholder={t(!url ? 'serviceTickets.choose_customer_first' : 'serviceTickets.select')}
-      nothingFoundMessage={t(isLoading ? 'serviceTickets.loading_options' : 'serviceTickets.no_options')}
+      nothingFoundMessage={t(fetched.isLoading ? 'serviceTickets.loading_options' : 'serviceTickets.no_options')}
       maxDropdownHeight={260}
     />
-  )
+    {failed && <Button size="compact-xs" variant="subtle" onClick={retry}>{t('customers.retry')}</Button>}
+  </div>
 }

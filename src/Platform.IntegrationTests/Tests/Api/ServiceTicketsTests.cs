@@ -1,6 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Models;
+using Platform.Web.Models.Data;
 using Platform.Web.Models.Request.Customers;
 using Platform.Web.Models.Request.ServiceTickets;
 using Platform.Web.Utils;
@@ -11,310 +17,477 @@ namespace Platform.IntegrationTests.Tests.Api;
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
 {
+    private const string Root = "/api/service-tickets";
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
     private sealed record Fixture(HttpClient Client, CustomerModel Customer, CustomerModel Other, CustomerContactModel Contact, ProductLineModel Product);
+    private static CreateServiceTicketInput Input(Fixture f) => new(f.Customer.Id, f.Contact.Id, "fault", Today.AddDays(-45),
+        new("p1_data_loss", f.Product.Id), "  测试问题  ", " 排查背景\n续行 ");
+    private static CreateFollowUpInput Follow(DateOnly day) => new("  排查记录  ", day, ["evening", "morning", "morning"], "remote");
+    private static string Url(Guid? id) => $"{Root}/{id}";
+    private static string Operations(Guid id) => $"{Root}/operations/{id}";
+
+    private static async Task<T> Read<T>(HttpClient client, string url) =>
+        (await client.GetFromJsonAsync<T>(url, IntegrationTestClient.JsonOptions, Ct))!;
+    private static async Task<T> Response<T>(HttpResponseMessage response)
+    {
+        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadJsonAsync<T>())!;
+    }
+    private static async Task Code(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        var body = (await response.Content.ReadJsonAsync<JsonElement>());
+        Assert.Equal(code, body.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrEmpty(body.GetProperty("requestId").GetString()));
+    }
+
     private async Task<Fixture> Setup()
     {
-        var token = TestContext.Current.CancellationToken;
         var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
-        var list = (await client.GetFromJsonAsync<TicketListModel>("/api/service-tickets", IntegrationTestClient.JsonOptions, token))!;
-        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", list.RequestToken);
+        await AddCsrf(client);
         var prefix = Guid.NewGuid().ToString("N");
-        using var customerResponse = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"工单客户{prefix}", $"简称{prefix}"), token);
-        var customer = (await customerResponse.Content.ReadFromJsonAsync<CustomerModel>(token))!;
-        using var otherResponse = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"另一客户{prefix}", null), token);
-        var other = (await otherResponse.Content.ReadFromJsonAsync<CustomerModel>(token))!;
-        using var contactResponse = await client.PostAsJsonAsync($"/api/customers/{customer.Id}/contacts", new CustomerContactInput("客户联系人", ["13800138000"], "黎工"), token);
-        var contact = (await contactResponse.Content.ReadFromJsonAsync<CustomerContactModel>(token))!;
-        using var productResponse = await client.PostAsJsonAsync("/api/product-lines", new ProductLineInput($"产品线{prefix}", "产品描述"), token);
-        var product = (await productResponse.Content.ReadFromJsonAsync<ProductLineModel>(token))!;
-        return new(client, customer, other, contact, product);
+        using var customer = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"工单客户{prefix}", $"简称{prefix}"), Ct);
+        using var other = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"另一客户{prefix}", null), Ct);
+        var c = await Response<CustomerModel>(customer);
+        using var contact = await client.PostAsJsonAsync($"/api/customers/{c.Id}/contacts", new CustomerContactInput("客户联系人", ["13800138000"], "黎工"), Ct);
+        using var product = await client.PostAsJsonAsync("/api/product-lines", new ProductLineInput($"产品线{prefix}", "产品描述"), Ct);
+        return new(client, c, await Response<CustomerModel>(other), await Response<CustomerContactModel>(contact), await Response<ProductLineModel>(product));
     }
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
-    private static CreateServiceTicketInput Input(Fixture f) => new(f.Customer.Id, f.Contact.Id, "fault", Today, new("p1_data_loss", f.Product.Id));
-
-    [Fact]
-    public async Task ExistingCustomerAndContactSelectionsAreScopedAndDoNotExposeExtraCustomerInformation()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var f = await Setup(); using var client = f.Client;
-        var choices = (await client.GetFromJsonAsync<ChoiceModel[]>($"/api/service-tickets/options/customers?selectedId={f.Customer.Id}", token))!;
-        Assert.Contains(choices, c => c.Id == f.Customer.Id && c.Name == f.Customer.ShortName);
-        var contacts = (await client.GetFromJsonAsync<ContactChoiceModel[]>($"/api/service-tickets/options/contacts?customerId={f.Customer.Id}", token))!;
-        Assert.Equal(f.Contact.Id, Assert.Single(contacts).Id);
-        Assert.Empty((await client.GetFromJsonAsync<ContactChoiceModel[]>($"/api/service-tickets/options/contacts?customerId={f.Other.Id}&selectedId={f.Contact.Id}", token))!);
-        var levels = (await client.GetFromJsonAsync<ProblemLevelOption[]>("/api/service-tickets/options/problem-levels", token))!;
-        Assert.Equal(9, levels.Length);
-        Assert.Contains(levels, level => level.Label == "P1-产品关键功能不可用，但无业务影响");
-        Assert.Null(typeof(ChoiceModel).GetProperty("RegistrationStatus"));
-    }
-
-    [Fact]
-    public async Task TicketsPersistFaultSubmoduleAndAllowOptionalContactsAndFollowUps()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var f = await Setup(); using var client = f.Client;
-        var input = Input(f);
-        using var response = await client.PostAsJsonAsync("/api/service-tickets", input, token);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var ticket = (await response.Content.ReadJsonAsync<ServiceTicketModel>())!;
-        Assert.Equal(f.Customer.ShortName, ticket.CustomerName);
-        Assert.Equal(f.Contact.Id, ticket.Contact!.Id);
-        Assert.Equal("p1_data_loss", ticket.FaultHandling.ProblemLevel);
-        Assert.Equal(f.Product.Id, ticket.FaultHandling.ProductLineId);
-        Assert.Equal(input.StartDate, ticket.StartDate);
-        var persisted = (await client.GetFromJsonAsync<TicketDetailsModel>($"/api/service-tickets/{ticket.Id}", IntegrationTestClient.JsonOptions, token))!;
-        Assert.Equal(f.Product.Name, persisted.Ticket.FaultHandling.ProductLineName);
-        using var noContact = await client.PostAsJsonAsync("/api/service-tickets", Input(f) with { ContactId = null }, token);
-        Assert.Equal(HttpStatusCode.Created, noContact.StatusCode);
-        Assert.Null((await noContact.Content.ReadJsonAsync<ServiceTicketModel>())!.Contact);
-        using var followUp = await client.PostAsJsonAsync($"/api/service-tickets/{ticket.Id}/follow-ups", new CreateFollowUpInput("  已完成远程排查，继续跟进。  ", input.StartDate, ["evening", "morning"], "remote"), token);
-        Assert.Equal(HttpStatusCode.Created, followUp.StatusCode);
-        var record = (await followUp.Content.ReadJsonAsync<FollowUpModel>())!;
-        Assert.Equal("已完成远程排查，继续跟进。", record.Content);
-        Assert.NotEmpty(record.AuthorName);
-        Assert.Equal(input.StartDate, record.FollowUpDate);
-        Assert.Equal(new[] { "morning", "evening" }, record.TimeSlots);
-        Assert.Equal("remote", record.HandlingMethod);
-        Assert.Null(record.TravelHours);
-        Assert.Null(typeof(ServiceTicketModel).GetProperty("HandlingMethod"));
-        var history = (await client.GetFromJsonAsync<FollowUpListModel>($"/api/service-tickets/{ticket.Id}/follow-ups", IntegrationTestClient.JsonOptions, token))!;
-        Assert.Equal(record.Id, Assert.Single(history.Items).Id);
-        using var blank = await client.PostAsJsonAsync($"/api/service-tickets/{ticket.Id}/follow-ups", new CreateFollowUpInput("   ", input.StartDate, ["morning"], "remote"), token);
-        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
-    }
-
-    [Fact]
-    public async Task FollowUpScheduleValidatesSlotsMethodAndIntegerTravelHours()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var f = await Setup(); using var client = f.Client;
-        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
-        var url = $"/api/service-tickets/{ticket.Id}/follow-ups";
-        var valid = new CreateFollowUpInput("现场排查", Today, ["morning", "afternoon"], "on_site", 2);
-        foreach (var invalid in new[] {
-            valid with { FollowUpDate = default }, valid with { FollowUpDate = valid.FollowUpDate.AddDays(1) },
-            valid with { TimeSlots = [] },
-            valid with { TimeSlots = ["morning", "morning"] }, valid with { TimeSlots = ["invalid"] },
-            valid with { HandlingMethod = "" }, valid with { HandlingMethod = "other" },
-            valid with { TravelHours = null }, valid with { TravelHours = 0 }, valid with { TravelHours = 25 },
-            valid with { HandlingMethod = "remote", TravelHours = 2 } })
-        {
-            using var response = await client.PostAsJsonAsync(url, invalid, token);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-        using var fractional = await client.PostAsJsonAsync(url, new { content = "非整数", followUpDate = valid.FollowUpDate, timeSlots = new[] { "morning" }, handlingMethod = "on_site", travelHours = 1.5 }, token);
-        Assert.Equal(HttpStatusCode.BadRequest, fractional.StatusCode);
-        foreach (var hours in new[] { 1, 2, 24 })
-        {
-            using var response = await client.PostAsJsonAsync(url, valid with { TravelHours = hours, FollowUpDate = valid.FollowUpDate.AddDays(-hours) }, token);
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-            Assert.Equal(hours, (await response.Content.ReadJsonAsync<FollowUpModel>())!.TravelHours);
-        }
-        var remoteDay = valid.FollowUpDate.AddDays(-100);
-        foreach (var slots in new string[][] { ["morning"], ["afternoon"], ["evening"], ["morning", "afternoon", "evening"] })
-        {
-            using var response = await client.PostAsJsonAsync(url, valid with { TimeSlots = slots, HandlingMethod = "remote", TravelHours = null, FollowUpDate = remoteDay = remoteDay.AddDays(-1) }, token);
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        }
-    }
-
-    [Fact]
-    public async Task FollowUpsAreUniquePerTicketAndDayAndCalendarIncludesAllPages()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var f = await Setup(); using var client = f.Client;
-        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
-        var url = $"/api/service-tickets/{ticket.Id}/follow-ups";
-        var day = Today.AddDays(-31);
-        var input = new CreateFollowUpInput("同日并发测试", day, ["morning"], "remote");
-        var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsJsonAsync(url, input, token)));
-        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
-        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
-        foreach (var response in responses) response.Dispose();
-        using var another = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        var other = (await another.Content.ReadJsonAsync<ServiceTicketModel>())!;
-        using var sameDayOtherTicket = await client.PostAsJsonAsync($"/api/service-tickets/{other.Id}/follow-ups", input, token);
-        Assert.Equal(HttpStatusCode.Created, sameDayOtherTicket.StatusCode);
-        for (var i = 1; i <= 31; i++)
-        {
-            using var response = await client.PostAsJsonAsync(url, input with { FollowUpDate = day.AddDays(i) }, token);
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        }
-        var firstPage = (await client.GetFromJsonAsync<FollowUpListModel>(url, IntegrationTestClient.JsonOptions, token))!;
-        Assert.Equal(32, firstPage.Total);
-        Assert.Equal(30, firstPage.Items.Length);
-        Assert.DoesNotContain(firstPage.Items, item => item.FollowUpDate == day);
-        var dates = (await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token))!;
-        Assert.Equal(32, dates.Length);
-        Assert.Contains(day, dates);
-        Assert.Equal(dates.Length, dates.Distinct().Count());
-    }
-
-    [Fact]
-    public async Task TicketLifecycleValidatesCompletionAndProtectsFollowUpHistory()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var f = await Setup(); using var client = f.Client;
-        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
-        var url = $"/api/service-tickets/{ticket.Id}";
-        var followUp = new CreateFollowUpInput("原跟进", Today, ["morning"], "remote");
-        var updated = Input(f) with { CustomerId = f.Other.Id, ContactId = null, FaultHandling = new("p4_consultation", f.Product.Id) };
-        using var invalidContact = await client.PutAsJsonAsync(url, updated with { ContactId = f.Contact.Id }, token);
-        Assert.Equal(HttpStatusCode.BadRequest, invalidContact.StatusCode);
-        using var edited = await client.PutAsJsonAsync(url, updated, token);
-        Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
-        using var added = await client.PostAsJsonAsync(url + "/follow-ups", followUp, token);
-        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
-        var record = (await added.Content.ReadJsonAsync<FollowUpModel>())!;
-        await AssertRouteRemoved(client, HttpMethod.Post, url + "/withdraw", token);
-        await AssertRouteRemoved(client, HttpMethod.Post, url + "/restore", token);
-        foreach (var invalid in new[] { "   ", new string('字', 4001) })
-        {
-            using var rejected = await client.PostAsJsonAsync(url + "/complete", new CompleteTicketInput(invalid), token);
-            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-        }
-        var completions = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
-            client.PostAsJsonAsync(url + "/complete", new CompleteTicketInput("  已解决  "), token)));
-        Assert.Single(completions, r => r.StatusCode == HttpStatusCode.NoContent);
-        Assert.Single(completions, r => r.StatusCode == HttpStatusCode.Conflict);
-        foreach (var response in completions) response.Dispose();
-        var completed = (await client.GetFromJsonAsync<TicketDetailsModel>(url, IntegrationTestClient.JsonOptions, token))!.Ticket;
-        Assert.NotNull(completed.CompletedAt);
-        Assert.Equal("已解决", completed.CompletionDetails);
-        Assert.Equal(f.Other.Id, completed.CustomerId);
-        Assert.Null(completed.Contact);
-        Assert.Equal("p4_consultation", completed.FaultHandling.ProblemLevel);
-        using var late = await client.PostAsJsonAsync(url + "/follow-ups", followUp with { FollowUpDate = Today.AddDays(-1) }, token);
-        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
-        using var deleteAfterCompletion = await client.DeleteAsync($"{url}/follow-ups/{record.Id}", token);
-        Assert.Equal(HttpStatusCode.Conflict, deleteAfterCompletion.StatusCode);
-        using var reopened = await client.PostAsync(url + "/reopen", null, token);
-        Assert.Equal(HttpStatusCode.NoContent, reopened.StatusCode);
-        Assert.Null((await client.GetFromJsonAsync<TicketDetailsModel>(url, IntegrationTestClient.JsonOptions, token))!.Ticket.CompletionDetails);
-        Assert.Single((await client.GetFromJsonAsync<FollowUpListModel>(url + "/follow-ups", IntegrationTestClient.JsonOptions, token))!.Items);
-        using var deleted = await client.DeleteAsync(url, token);
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        using var missing = await client.GetAsync(url + "/follow-ups", token);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        var product = $"/api/product-lines/{f.Product.Id}";
-        using var removedProduct = await client.DeleteAsync(product, token);
-        Assert.Equal(HttpStatusCode.NoContent, removedProduct.StatusCode);
-    }
-
-    [Fact]
-    public async Task FollowUpChangesKeepAtMostOneRecordPerTicketAndDate()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var f = await Setup(); using var client = f.Client;
-        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        var ticket = (await created.Content.ReadJsonAsync<ServiceTicketModel>())!;
-        var url = $"/api/service-tickets/{ticket.Id}/follow-ups";
-        var input = new CreateFollowUpInput("原跟进", Today, ["morning"], "remote");
-        using var added = await client.PostAsJsonAsync(url, input, token);
-        var record = (await added.Content.ReadJsonAsync<FollowUpModel>())!;
-        var row = $"{url}/{record.Id}";
-        using var another = await client.PostAsJsonAsync(url, input with { FollowUpDate = input.FollowUpDate.AddDays(-1) }, token);
-        Assert.Equal(HttpStatusCode.Created, another.StatusCode);
-        using var conflict = await client.PutAsJsonAsync(row, input with { FollowUpDate = input.FollowUpDate.AddDays(-1) }, token);
-        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        using var edited = await client.PutAsJsonAsync(row, input with { Content = "  已补正  " }, token);
-        Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
-        await AssertRouteRemoved(client, HttpMethod.Post, row + "/withdraw", token);
-        await AssertRouteRemoved(client, HttpMethod.Post, row + "/restore", token);
-        var history = (await client.GetFromJsonAsync<FollowUpListModel>(url, IntegrationTestClient.JsonOptions, token))!;
-        var saved = Assert.Single(history.Items, item => item.Id == record.Id);
-        Assert.Equal("已补正", saved.Content);
-        Assert.Equal(record.AuthorName, saved.AuthorName);
-        Assert.Equal(record.CreatedAt.ToUnixTimeMilliseconds(), saved.CreatedAt.ToUnixTimeMilliseconds());
-        using var duplicate = await client.PostAsJsonAsync(url, input, token);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        Assert.Contains(input.FollowUpDate, (await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token))!);
-        using var deleted = await client.DeleteAsync(row, token);
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        using var alreadyDeleted = await client.DeleteAsync(row, token);
-        Assert.Equal(HttpStatusCode.NotFound, alreadyDeleted.StatusCode);
-        Assert.Equal(new[] { input.FollowUpDate.AddDays(-1) }, await client.GetFromJsonAsync<DateOnly[]>(url + "/dates", token));
-        using var replaced = await client.PostAsJsonAsync(url, input with { Content = "同日重新提交" }, token);
-        Assert.Equal(HttpStatusCode.Created, replaced.StatusCode);
-        var replacement = (await replaced.Content.ReadJsonAsync<FollowUpModel>())!;
-        Assert.NotEqual(record.Id, replacement.Id);
-        using var duplicateAgain = await client.PostAsJsonAsync(url, input, token);
-        Assert.Equal(HttpStatusCode.Conflict, duplicateAgain.StatusCode);
-    }
-
-    private static async Task AssertRouteRemoved(HttpClient client, HttpMethod method, string url, CancellationToken token)
+    private static async Task AddCsrf(HttpClient client) => client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await Read<TicketListModel>(client, Root)).RequestToken);
+    private static async Task<HttpResponseMessage> Write(HttpClient client, HttpMethod method, string url, object? data = null,
+        string? etag = null, Guid? operation = null, string? confirmation = null)
     {
         using var request = new HttpRequestMessage(method, url);
-        using var response = await client.SendAsync(request, token);
-        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        if (data is not null) request.Content = JsonContent.Create(data);
+        if (etag is not null) request.Headers.TryAddWithoutValidation("If-Match", etag);
+        request.Headers.Add("Idempotency-Key", (operation ?? Guid.NewGuid()).ToString());
+        if (confirmation is not null) request.Headers.Add("X-Ticket-Confirmation", confirmation);
+        return await client.SendAsync(request, Ct);
+    }
+    private static async Task<TicketDetailsModel> Create(Fixture f, CreateServiceTicketInput? input = null)
+    {
+        using var result = await Write(f.Client, HttpMethod.Post, Root, input ?? Input(f));
+        var receipt = await Response<TicketOperationReceipt>(result);
+        Assert.Equal(HttpStatusCode.Created, result.StatusCode);
+        Assert.Equal(Url(receipt.TicketId), result.Headers.Location?.OriginalString);
+        return await Read<TicketDetailsModel>(f.Client, Url(receipt.TicketId));
+    }
+    private static async Task<TicketOperationReceipt> Add(HttpClient client, TicketDetailsModel ticket, CreateFollowUpInput input)
+    {
+        using var result = await Write(client, HttpMethod.Post, Url(ticket.Ticket.Id) + "/follow-ups", input, ticket.Etag);
+        return await Response<TicketOperationReceipt>(result);
     }
 
     [Fact]
-    public async Task InvalidRequiredFieldsAndCrossCustomerContactsAreRejected()
+    public async Task ReferencesAndCatalogAreScopedAndDeletionProtectsReferencedRecords()
     {
-        var token = TestContext.Current.CancellationToken;
         var f = await Setup(); using var client = f.Client;
-        var valid = Input(f);
-        foreach (var invalid in new[] {
-            valid with { CustomerId = Guid.Empty }, valid with { CustomerId = Guid.NewGuid() },
-            valid with { CustomerId = f.Other.Id }, valid with { ContactId = Guid.NewGuid() },
-            valid with { Type = "unknown" }, valid with { FaultHandling = null },
-            valid with { FaultHandling = new("unknown", f.Product.Id) },
-            valid with { FaultHandling = new("p4_consultation", Guid.Empty) },
-            valid with { FaultHandling = new("p4_consultation", Guid.NewGuid()) },
-            valid with { StartDate = default }, valid with { StartDate = valid.StartDate.AddDays(1) } })
+        var choices = await Read<CustomerChoiceModel[]>(client, $"{Root}/options/customers?selectedId={f.Customer.Id}&search=nonmatching");
+        var choice = Assert.Single(choices);
+        Assert.Equal((f.Customer.Id, f.Customer.ShortName, f.Customer.FullName), (choice.Id, choice.DisplayName, choice.FullName));
+        var contacts = await Read<ContactChoiceModel[]>(client, $"{Root}/options/contacts?customerId={f.Customer.Id}");
+        Assert.Equal(f.Contact.Id, Assert.Single(contacts).Id);
+        Assert.Empty(await Read<ContactChoiceModel[]>(client, $"{Root}/options/contacts?customerId={f.Other.Id}&selectedId={f.Contact.Id}"));
+        var levels = await Read<ProblemLevelOption[]>(client, $"{Root}/options/problem-levels");
+        Assert.Equal(new[] { 4, 3, 1, 1 }, levels.GroupBy(level => level.Priority).Select(g => g.Count()));
+        foreach (var option in levels)
+            await Create(f, Input(f) with { FaultHandling = new(option.Value, f.Product.Id) });
+        foreach (var path in new[] { $"/api/product-lines/{f.Product.Id}", $"/api/customers/{f.Customer.Id}", $"/api/customers/{f.Customer.Id}/contacts/{f.Contact.Id}" })
         {
-            using var response = await client.PostAsJsonAsync("/api/service-tickets", invalid, token);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-        foreach (var level in FaultHandlingCatalog.Levels)
-        {
-            using var response = await client.PostAsJsonAsync("/api/service-tickets", valid with { FaultHandling = new(level.Value, f.Product.Id) }, token);
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            using var response = await client.DeleteAsync(path, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         }
     }
 
     [Fact]
-    public async Task ProductLineCatalogIsIndependentAndReferencedRecordsAreProtected()
+    public async Task NormalizationValidationAndLiteralCombinedFilters()
     {
-        var token = TestContext.Current.CancellationToken;
         var f = await Setup(); using var client = f.Client;
-        using var duplicate = await client.PostAsJsonAsync("/api/product-lines", new ProductLineInput(f.Product.Name), token);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        using var edited = await client.PutAsJsonAsync($"/api/product-lines/{f.Product.Id}", new ProductLineInput(f.Product.Name, "新描述"), token);
-        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
-        using var created = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        using var productDelete = await client.DeleteAsync($"/api/product-lines/{f.Product.Id}", token);
-        using var customerDelete = await client.DeleteAsync($"/api/customers/{f.Customer.Id}", token);
-        using var contactDelete = await client.DeleteAsync($"/api/customers/{f.Customer.Id}/contacts/{f.Contact.Id}", token);
-        Assert.Equal(HttpStatusCode.Conflict, productDelete.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, customerDelete.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, contactDelete.StatusCode);
-        using var unused = await client.PostAsJsonAsync("/api/product-lines", new ProductLineInput(Guid.NewGuid().ToString("N")), token);
-        var line = (await unused.Content.ReadFromJsonAsync<ProductLineModel>(token))!;
-        using var removed = await client.DeleteAsync($"/api/product-lines/{line.Id}", token);
-        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        var input = Input(f);
+        var invalid = new[] { input with { Title = "  " }, input with { Title = "标题\n" }, input with { Title = string.Concat(Enumerable.Repeat("😀", 61)) },
+            input with { Description = new string('字', 4001) }, input with { Type = "other" }, input with { StartDate = default },
+            input with { StartDate = Today.AddDays(1) }, input with { FaultHandling = null }, input with { FaultHandling = new("other", f.Product.Id) } };
+        foreach (var value in invalid)
+        {
+            using var response = await Write(client, HttpMethod.Post, Root, value);
+            await Code(response, HttpStatusCode.BadRequest, "validation_failed");
+        }
+        foreach (var value in new[] { input with { CustomerId = Guid.NewGuid() }, input with { CustomerId = f.Other.Id }, input with { FaultHandling = new("p1_data_loss", Guid.NewGuid()) } })
+        {
+            using var response = await Write(client, HttpMethod.Post, Root, value);
+            await Code(response, HttpStatusCode.BadRequest, "reference_invalid");
+        }
+        var nonce = Guid.NewGuid().ToString("N")[..12];
+        var ticket = await Create(f, input with { Title = $"  ALPHA%_{nonce}  " });
+        await Create(f, input with { Title = $"ALPHAxx{nonce}", ContactId = null });
+        Assert.Equal($"ALPHA%_{nonce}", ticket.Ticket.Title);
+        Assert.Equal("排查背景\n续行", ticket.Ticket.Description);
+        Assert.Equal("1", ticket.Ticket.Version);
+        Assert.Equal(f.Customer.FullName, ticket.Ticket.CustomerFullName);
+        Assert.NotEmpty(ticket.Ticket.CreatorName);
+        var result = await Read<TicketListModel>(client, $"{Root}?q={Uri.EscapeDataString($"alpha%_{nonce}")}&status=active&priority=P1&productLineId={f.Product.Id}&startFrom={input.StartDate:yyyy-MM-dd}&startTo={input.StartDate:yyyy-MM-dd}&page=42");
+        Assert.Equal(1, result.Page);
+        Assert.Equal(ticket.Ticket.Id, Assert.Single(result.Items).Id);
+        foreach (var identifier in new[] { ticket.Ticket.Number, ticket.Ticket.DisplayNumber.ToLowerInvariant() })
+            Assert.Equal(ticket.Ticket.Id, Assert.Single((await Read<TicketListModel>(client, $"{Root}?q={identifier}")).Items).Id);
+        result = await Read<TicketListModel>(client, $"{Root}?q={f.Customer.ShortName}&priority=P4&page=23");
+        Assert.Empty(result.Items);
+        Assert.Equal(1, result.Page);
+        foreach (var query in new[] { "page=0", "page=1.2", "status=unknown", "priority=unknown", "startFrom=2026-12-11&startTo=2026-12-10", "productLineId=bad" })
+        {
+            using var response = await client.GetAsync($"{Root}?{query}", Ct);
+            await Code(response, HttpStatusCode.BadRequest, "validation_failed");
+        }
     }
 
     [Fact]
-    public async Task TicketAndCatalogEndpointsRequireLoginAndMutationsRequireCsrf()
+    public async Task ScheduleUsesStartDateIntegerTravelAndAggregateConcurrency()
     {
-        var token = TestContext.Current.CancellationToken;
+        var f = await Setup(); using var client = f.Client;
+        var ticket = await Create(f);
+        var url = Url(ticket.Ticket.Id);
+        var follow = url + "/follow-ups";
+        var input = Follow(Today);
+        foreach (var value in new[] { input with { FollowUpDate = ticket.Ticket.StartDate.AddDays(-1) }, input with { FollowUpDate = Today.AddDays(1) },
+                     input with { Content = "   " }, input with { HandlingMethod = "on_site" }, input with { TravelHours = 2 },
+                     input with { HandlingMethod = "on_site", TravelHours = 25 }, input with { TimeSlots = ["unknown"] }, input with { TimeSlots = [] } })
+        {
+            using var result = await Write(client, HttpMethod.Post, follow, value, ticket.Etag);
+            await Code(result, HttpStatusCode.BadRequest, "validation_failed");
+        }
+        using var fraction = await Write(client, HttpMethod.Post, follow, new { input.Content, input.FollowUpDate, input.TimeSlots, handlingMethod = "on_site", travelHours = 1.5 }, ticket.Etag);
+        await Code(fraction, HttpStatusCode.BadRequest, "validation_failed");
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Write(client, HttpMethod.Post, follow, input, ticket.Etag)));
+        using var success = Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
+        using var stale = Assert.Single(results, r => r.StatusCode == HttpStatusCode.PreconditionFailed);
+        await Code(stale, HttpStatusCode.PreconditionFailed, "ticket_version_mismatch");
+        var receipt = await Response<TicketOperationReceipt>(success);
+        var snapshot = await Read<TicketDetailsModel>(client, url);
+        Assert.Equal("2", snapshot.Ticket.Version);
+        Assert.Equal(receipt.FollowUpId, snapshot.TodayFollowUpId);
+        using var occupied = await Write(client, HttpMethod.Post, follow, input, snapshot.Etag);
+        await Code(occupied, HttpStatusCode.Conflict, "follow_up_date_occupied");
+        var original = Assert.Single((await Read<FollowUpListModel>(client, follow)).Items);
+        Assert.Equal(new[] { "morning", "evening" }, original.TimeSlots);
+        Assert.Equal("排查记录", original.Content);
+        Assert.Null(original.TravelHours);
+        Assert.Null(original.ModifiedByName);
+        var (otherClient, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (otherClient)
+        {
+            await AddCsrf(otherClient);
+            using var edited = await Write(otherClient, HttpMethod.Put, $"{follow}/{original.Id}", input with { HandlingMethod = "on_site", TravelHours = 24 }, snapshot.Etag);
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        }
+        var updated = Assert.Single((await Read<FollowUpListModel>(client, follow)).Items);
+        Assert.Equal((original.AuthorName, original.CreatedAt), (updated.AuthorName, updated.CreatedAt));
+        Assert.NotEqual(original.AuthorName, updated.ModifiedByName);
+        Assert.NotNull(updated.ModifiedAt);
+        Assert.Equal(24, updated.TravelHours);
+        snapshot = await Read<TicketDetailsModel>(client, url);
+        using var removed = await Write(client, HttpMethod.Delete, $"{follow}/{original.Id}", etag: snapshot.Etag);
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        var replacement = await Add(client, await Read<TicketDetailsModel>(client, url), input);
+        Assert.NotEqual(receipt.FollowUpId, replacement.FollowUpId);
+    }
+
+    [Fact]
+    public async Task StartDateChangeAndEarlierFollowUpSerializeAndDateIndexSupportsMultiplePages()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var ticket = await Create(f);
+        var url = Url(ticket.Ticket.Id);
+        var follow = url + "/follow-ups";
+        var earlier = Today.AddDays(-35);
+        var writes = await Task.WhenAll(Write(client, HttpMethod.Put, url, Input(f) with { StartDate = earlier.AddDays(1) }, ticket.Etag),
+            Write(client, HttpMethod.Post, follow, Follow(earlier), ticket.Etag));
+        Assert.Single(writes, r => r.IsSuccessStatusCode);
+        Assert.Single(writes, r => r.StatusCode == HttpStatusCode.PreconditionFailed);
+        foreach (var response in writes) response.Dispose();
+        ticket = await Read<TicketDetailsModel>(client, url);
+        if (ticket.EarliestFollowUpDate is not null)
+        {
+            using var invalid = await Write(client, HttpMethod.Put, url, Input(f) with { StartDate = earlier.AddDays(1) }, ticket.Etag);
+            await Code(invalid, HttpStatusCode.BadRequest, "validation_failed");
+        }
+        else
+        {
+            using var invalid = await Write(client, HttpMethod.Post, follow, Follow(earlier), ticket.Etag);
+            await Code(invalid, HttpStatusCode.BadRequest, "validation_failed");
+        }
+        Guid? oldest = null;
+        for (var i = 34; i >= 1; i--)
+        {
+            var receipt = await Add(client, await Read<TicketDetailsModel>(client, url), Follow(Today.AddDays(-i)));
+            oldest ??= receipt.FollowUpId;
+        }
+        var first = await Read<FollowUpListModel>(client, follow);
+        Assert.Equal(30, first.Items.Length);
+        Assert.DoesNotContain(first.Items, f => f.Id == oldest);
+        Assert.Equal(2, (await Read<FollowUpListModel>(client, follow + "?page=99")).Page);
+        var dates = await Read<JsonElement>(client, follow + "/dates");
+        Assert.Equal(first.Total, dates.GetProperty("items").GetArrayLength());
+        Assert.Equal(first.TicketVersion, dates.GetProperty("ticketVersion").GetString());
+        Assert.Equal(2, (await Read<JsonElement>(client, $"{follow}/{oldest}")).GetProperty("page").GetInt32());
+        ticket = await Read<TicketDetailsModel>(client, url);
+        using var moved = await Write(client, HttpMethod.Put, $"{follow}/{oldest}", Follow(Today), ticket.Etag);
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        Assert.Equal(1, (await Read<JsonElement>(client, $"{follow}/{oldest}")).GetProperty("page").GetInt32());
+        // Uniqueness is scoped to a single work order, not the calendar day globally.
+        await Add(client, await Create(f), Follow(Today));
+    }
+
+    [Fact]
+    public async Task CompleteReopenAndDeleteEnforceVersionAndPreserveImmutableHistoryUntilDeletion()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var ticket = await Create(f);
+        var id = ticket.Ticket.Id;
+        var url = Url(id);
+        using var missingVersion = await Write(client, HttpMethod.Post, url + "/complete", new CompleteTicketInput("尚未跟进"));
+        await Code(missingVersion, (HttpStatusCode)428, "ticket_version_required");
+        using var noFollowUp = await Write(client, HttpMethod.Post, url + "/complete", new CompleteTicketInput("尚未跟进"), ticket.Etag);
+        await Code(noFollowUp, HttpStatusCode.Conflict, "completion_requires_follow_up");
+        var added = await Add(client, ticket, Follow(Today));
+        var active = await Read<TicketDetailsModel>(client, url);
+        using var blank = await Write(client, HttpMethod.Post, url + "/complete", new CompleteTicketInput("  "), active.Etag);
+        await Code(blank, HttpStatusCode.BadRequest, "validation_failed");
+        using var completed = await Write(client, HttpMethod.Post, url + "/complete", new CompleteTicketInput(" 原结论 "), active.Etag);
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        var done = await Read<TicketDetailsModel>(client, url);
+        Assert.Equal("原结论", done.Ticket.CompletionDetails);
+        Assert.NotNull(done.CompletedByName);
+        using var frozen = await Write(client, HttpMethod.Delete, $"{url}/follow-ups/{added.FollowUpId}", etag: active.Etag);
+        await Code(frozen, HttpStatusCode.Conflict, "ticket_state_changed");
+        using var noReason = await Write(client, HttpMethod.Post, url + "/reopen", new ReopenTicketInput(" "), done.Etag);
+        await Code(noReason, HttpStatusCode.BadRequest, "validation_failed");
+        using var reopened = await Write(client, HttpMethod.Post, url + "/reopen", new ReopenTicketInput("  补查  "), done.Etag);
+        Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
+        var current = await Read<TicketDetailsModel>(client, url);
+        Assert.Null(current.Ticket.CompletedAt);
+        Assert.Null(current.Ticket.CompletionDetails);
+        Assert.Equal(1, current.FollowUpCount);
+        using var again = await Write(client, HttpMethod.Post, url + "/complete", new CompleteTicketInput("新结论"), current.Etag);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var history = (await Read<JsonElement>(client, url + "/history")).GetProperty("items");
+        Assert.Equal(new[] { "新结论", "补查", "原结论" }, history.EnumerateArray().Select(e => e.GetProperty("details").GetString()));
+        using var stale = await Write(client, HttpMethod.Delete, url, etag: current.Etag, confirmation: ticket.Ticket.DisplayNumber);
+        await Code(stale, HttpStatusCode.PreconditionFailed, "ticket_version_mismatch");
+        current = await Read<TicketDetailsModel>(client, url);
+        using var wrongNumber = await Write(client, HttpMethod.Delete, url, etag: current.Etag, confirmation: "ST-000000");
+        await Code(wrongNumber, HttpStatusCode.BadRequest, "validation_failed");
+        using var deleted = await Write(client, HttpMethod.Delete, url, etag: current.Etag, confirmation: $" {ticket.Ticket.DisplayNumber.ToLowerInvariant()} ");
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db.FaultHandlingTickets.AnyAsync(fault => fault.TicketId == id, Ct));
+        Assert.False(await db.ServiceTicketLifecycleEvents.AnyAsync(e => e.TicketId == id, Ct));
+        Assert.False(await db.ServiceTicketFollowUps.AnyAsync(e => e.TicketId == id, Ct));
+        Assert.True(await db.ProductLines.AnyAsync(p => p.Id == f.Product.Id, Ct));
+        Assert.True(await db.Customers.AnyAsync(c => c.Id == f.Customer.Id, Ct));
+        Assert.True(await db.CustomerContacts.AnyAsync(c => c.Id == f.Contact.Id, Ct));
+    }
+
+    [Fact]
+    public async Task CompleteAndDeletingTheLastFollowUpCannotBothSucceed()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var ticket = await Create(f);
+        var url = Url(ticket.Ticket.Id);
+        var added = await Add(client, ticket, Follow(Today));
+        var snapshot = await Read<TicketDetailsModel>(client, url);
+        var completions = await Task.WhenAll(
+            Write(client, HttpMethod.Post, url + "/complete", new CompleteTicketInput("已结论"), snapshot.Etag),
+            Write(client, HttpMethod.Delete, $"{url}/follow-ups/{added.FollowUpId}", etag: snapshot.Etag));
+        using var complete = completions[0]; using var delete = completions[1];
+        Assert.Single(completions, r => r.IsSuccessStatusCode);
+        var latest = await Read<TicketDetailsModel>(client, url);
+        if (complete.IsSuccessStatusCode)
+        {
+            await Code(delete, HttpStatusCode.Conflict, "ticket_state_changed");
+            Assert.Equal(1, latest.FollowUpCount);
+            Assert.NotNull(latest.Ticket.CompletedAt);
+        }
+        else
+        {
+            await Code(complete, HttpStatusCode.PreconditionFailed, "ticket_version_mismatch");
+            Assert.Equal(0, latest.FollowUpCount);
+            Assert.Null(latest.Ticket.CompletedAt);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentOperationsReplayOnlyOnceAndRemainReadableAfterDeletion()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var operation = Guid.NewGuid();
+        var input = Input(f);
+        var simultaneous = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Write(client, HttpMethod.Post, Root, input, operation: operation)));
+        var receipts = await Task.WhenAll(simultaneous.Select(Response<TicketOperationReceipt>));
+        Assert.Single(simultaneous, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Single(receipts, r => !r.Replayed);
+        var receipt = receipts[0];
+        Assert.All(receipts, r => Assert.Equal(receipt.TicketId, r.TicketId));
+        foreach (var response in simultaneous) response.Dispose();
+        using var different = await Write(client, HttpMethod.Post, Root, input with { Title = "不同请求" }, operation: operation);
+        await Code(different, HttpStatusCode.Conflict, "operation_key_reused");
+        var (other, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (other)
+        using (var missing = await other.GetAsync(Operations(operation), Ct))
+            await Code(missing, HttpStatusCode.NotFound, "operation_not_found");
+        var ticket = await Read<TicketDetailsModel>(client, Url(receipt.TicketId));
+        var deleteOperation = Guid.NewGuid();
+        using var deleted = await Write(client, HttpMethod.Delete, Url(receipt.TicketId), etag: ticket.Etag, operation: deleteOperation, confirmation: ticket.Ticket.DisplayNumber);
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        using var deleteAgain = await Write(client, HttpMethod.Delete, Url(receipt.TicketId), etag: ticket.Etag, operation: deleteOperation, confirmation: ticket.Ticket.DisplayNumber);
+        Assert.True((await Response<TicketOperationReceipt>(deleteAgain)).Replayed);
+        using var replay = await Write(client, HttpMethod.Post, Root, input with { Title = input.Title.Trim() }, operation: operation);
+        Assert.True((await Response<TicketOperationReceipt>(replay)).Replayed);
+        Assert.Equal(receipt.TicketId, (await Read<TicketOperationReceipt>(client, Operations(operation))).TicketId);
+        using var stillGone = await client.GetAsync(Url(receipt.TicketId), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, stillGone.StatusCode);
+        var created = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Create(f)));
+        Assert.Equal(4, created.Select(x => x.Ticket.Number).Distinct().Count());
+        Assert.All(created, x => Assert.True(long.Parse(x.Ticket.Number) > long.Parse(ticket.Ticket.Number)));
+    }
+
+    [Fact]
+    public async Task ResolveAndLateWriteAreSerializedWithoutInventingASuccessReceipt()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var key = Guid.NewGuid();
+        using var notFound = await client.GetAsync(Operations(key), Ct);
+        await Code(notFound, HttpStatusCode.NotFound, "operation_not_found");
+        using var resolved = await client.PostAsync(Operations(key) + "/resolve", null, Ct);
+        var terminal = await Response<TicketOperationReceipt>(resolved);
+        Assert.Equal("not_applied", terminal.Outcome);
+        Assert.Null(terminal.TicketId);
+        Assert.NotNull(terminal.FinalizedAt);
+        using var late = await Write(client, HttpMethod.Post, Root, Input(f), operation: key);
+        await Code(late, HttpStatusCode.Conflict, "operation_finalized");
+        Assert.Equal(terminal, await Read<TicketOperationReceipt>(client, Operations(key)));
+        var racing = Guid.NewGuid();
+        var results = await Task.WhenAll(client.PostAsync(Operations(racing) + "/resolve", null, Ct), Write(client, HttpMethod.Post, Root, Input(f), operation: racing));
+        using var resolve = results[0]; using var apply = results[1];
+        var final = await Response<TicketOperationReceipt>(resolve);
+        if (final.Outcome == "applied") Assert.Equal((await Response<TicketOperationReceipt>(apply)).TicketId, final.TicketId);
+        else await Code(apply, HttpStatusCode.Conflict, "operation_finalized");
+        Assert.Equal(final, await Read<TicketOperationReceipt>(client, Operations(racing)));
+    }
+
+    [Fact]
+    public async Task RemovingAnActorPreservesBusinessSnapshotsAndOperationDeduplication()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var (actorClient, actor, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using var editor = actorClient;
+        await AddCsrf(editor);
+        var created = await Create(f with { Client = editor });
+        var added = await Add(editor, created, Follow(Today));
+        var id = created.Ticket.Id;
+        var url = Url(id);
+        var current = await Read<TicketDetailsModel>(editor, url);
+        using var complete = await Write(editor, HttpMethod.Post, url + "/complete", new CompleteTicketInput("原结论"), current.Etag);
+        Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
+        var user = await users.FindByIdAsync(actor.Id.ToString());
+        Assert.NotNull(user);
+        user.RealName = "新署名";
+        Assert.True((await users.UpdateAsync(user)).Succeeded);
+        Assert.Equal(created.Ticket.CreatorName, (await Read<TicketDetailsModel>(client, url)).Ticket.CreatorName);
+        Assert.True((await users.DeleteAsync(user)).Succeeded);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ticket = await db.ServiceTickets.AsNoTracking().SingleAsync(t => t.Id == id, Ct);
+        Assert.Null(ticket.CreatorId);
+        Assert.Null(ticket.ModifiedById);
+        Assert.Equal(created.Ticket.CreatorName, ticket.CreatorName);
+        var follow = await db.ServiceTicketFollowUps.AsNoTracking().SingleAsync(t => t.TicketId == id, Ct);
+        Assert.Null(follow.AuthorId);
+        Assert.Equal(created.Ticket.CreatorName, follow.AuthorName);
+        var history = await db.ServiceTicketLifecycleEvents.AsNoTracking().SingleAsync(t => t.TicketId == id, Ct);
+        Assert.Null(history.ActorId);
+        Assert.Equal(created.Ticket.CreatorName, history.ActorName);
+        Assert.True(await db.ServiceTicketOperations.AnyAsync(o => o.ActorId == actor.Id && o.OperationId == added.OperationId, Ct));
+    }
+
+    [Fact]
+    public async Task StartupSqlCreatesTargetSchemaAndRebuildPreservesIndependentSequenceAndReceipts()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(Ct);
+        // Use an isolated schema and roll it back; the integration fixture's tables are never dropped.
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE SCHEMA ticket_rebuild_test;
+            SET LOCAL search_path TO ticket_rebuild_test, pg_catalog;
+            CREATE TABLE "Customers" ("Id" uuid PRIMARY KEY);
+            CREATE TABLE "CustomerContacts" ("Id" uuid PRIMARY KEY, "CustomerId" uuid NOT NULL REFERENCES "Customers" ("Id"));
+            CREATE TABLE "AspNetUsers" ("Id" uuid PRIMARY KEY);
+            """, Ct);
+        await ServiceTicketSchema.EnsureAsync(db);
+        var customerId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var operationId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Customers" VALUES ({customerId});
+            INSERT INTO "AspNetUsers" VALUES ({actorId});
+            INSERT INTO "ProductLines" ("Id", "Name", "Description") VALUES ({productId}, '保留产品线', '');
+            INSERT INTO "ServiceTicketOperations" ("ActorId", "OperationId", "Outcome", "RecordedAt")
+                VALUES ({actorId}, {operationId}, 'not_applied', now());
+            """, Ct);
+        var ticket = new ServiceTicket { CustomerId = customerId, Title = "重建前", CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
+            FaultHandling = new() { ProductLineId = productId, ProblemLevel = "p4_consultation" } };
+        db.ServiceTickets.Add(ticket);
+        await db.SaveChangesAsync(Ct);
+        var before = ticket.Number;
+        Assert.True(before > 0);
+        await db.Database.ExecuteSqlRawAsync("""
+            DROP TABLE "ServiceTicketLifecycleEvents";
+            DROP TABLE "ServiceTicketFollowUps";
+            DROP TABLE "FaultHandlingTickets";
+            DROP TABLE "ServiceTickets";
+            """, Ct);
+        db.ChangeTracker.Clear();
+        await ServiceTicketSchema.EnsureAsync(db);
+        Assert.Empty(await db.ServiceTickets.ToListAsync(Ct));
+        Assert.True(await db.ProductLines.AnyAsync(p => p.Id == productId, Ct));
+        Assert.True(await db.ServiceTicketOperations.AnyAsync(o => o.OperationId == operationId, Ct));
+        var after = new ServiceTicket { CustomerId = customerId, Title = "重建后", CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
+            FaultHandling = new() { ProductLineId = productId, ProblemLevel = "p4_consultation" } };
+        db.ServiceTickets.Add(after);
+        await db.SaveChangesAsync(Ct);
+        Assert.True(after.Number > before);
+        await tx.RollbackAsync(Ct);
+    }
+
+    [Fact]
+    public async Task AuthenticationAndAntiforgeryStillGateTicketsAndOperations()
+    {
         using var anonymous = factory.CreateClient();
-        foreach (var url in new[] { "/api/service-tickets", "/api/product-lines", "/api/service-tickets/options/customers" })
+        foreach (var url in new[] { Root, "/api/product-lines", Root + "/options/customers", Operations(Guid.NewGuid()) })
         {
-            using var response = await anonymous.GetAsync(url, token);
+            using var response = await anonymous.GetAsync(url, Ct);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
         var f = await Setup(); using var client = f.Client;
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
-        using var ticket = await client.PostAsJsonAsync("/api/service-tickets", Input(f), token);
-        using var product = await client.PostAsJsonAsync("/api/product-lines", new ProductLineInput("CSRF"), token);
-        Assert.Equal(HttpStatusCode.BadRequest, ticket.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, product.StatusCode);
+        using var ticket = await Write(client, HttpMethod.Post, Root, Input(f));
+        await Code(ticket, HttpStatusCode.BadRequest, "antiforgery_failed");
+        using var resolve = await client.PostAsync(Operations(Guid.NewGuid()) + "/resolve", null, Ct);
+        await Code(resolve, HttpStatusCode.BadRequest, "antiforgery_failed");
+        var (otherClient, actor, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using var disabledClient = otherClient;
+        await AddCsrf(disabledClient);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
+        var user = await users.FindByIdAsync(actor.Id.ToString());
+        Assert.NotNull(user);
+        user.IsDisabled = true;
+        Assert.True((await users.UpdateAsync(user)).Succeeded);
+        using var disabled = await Write(disabledClient, HttpMethod.Post, Root, Input(f));
+        await Code(disabled, HttpStatusCode.Forbidden, "forbidden");
     }
 }

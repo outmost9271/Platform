@@ -16,7 +16,7 @@ import type { ReportEntry } from '@Components/reports/reportsApi'
 import type { ReportCalendar } from '@Components/reports/reportGuidance'
 import { useReportWorkspace } from '@Components/reports/useReportWorkspace'
 import { RemoteChoiceSelect } from '@Components/serviceTickets/RemoteChoiceSelect'
-import { loadTickets, ticketsUrl } from '@Components/serviceTickets/serviceTicketsApi'
+import { type FollowUpDates, loadTickets, ticketsUrl } from '@Components/serviceTickets/serviceTicketsApi'
 import { getTicketToday } from '@Components/serviceTickets/ticketDates'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
@@ -28,6 +28,7 @@ import { useCustomTheme } from '@Utils/ThemeOverride'
 import { createAppTheme } from '@Utils/ThemeDefinition'
 import { CalendarStatesPreview, CustomerRecordsPreview, FeedbackStatesPreview, SelectStatesPreview } from './LiveShowcaseExamples'
 import { showcaseCases } from './Showcase'
+import { TicketShowcase } from './TicketShowcase'
 
 function SelectPreview() {
   const { t } = useTranslation()
@@ -66,17 +67,18 @@ function TicketDatesPreview() {
   const [followUp, setFollowUp] = useState<string | null>(today)
   const [ticket, setTicket] = useState<string | null>(null)
   const { data, error, isLoading } = useSWR(ticketsUrl, loadTickets)
-  const { data: dates, error: datesError } = useSWR(
+  const { data: dateResult, error: datesError } = useSWR(
     ticket ? `${ticketsUrl}/${encodeURIComponent(ticket)}/follow-ups/dates` : null,
-    loadModule<string[]>
+    loadModule<FollowUpDates>
   )
+  const dates = dateResult?.items.map(({ date }) => date)
   return (
     <Stack>
       <Title order={3}>服务工单</Title>
       <WorkDatePickerInput inDialog label={t('serviceTickets.start_date')} required value={start} onChange={setStart} maxDate={today} />
       <AppSelect
         label="用于读取跟进日期的工单"
-        data={(data?.items ?? []).map((item) => ({ value: item.id, label: `${item.customerName} · ${item.faultHandling.productLineName} · ${item.startDate} · ${item.id}` }))}
+        data={(data?.items ?? []).map((item) => ({ value: item.id, label: `${item.displayNumber} · ${item.title} · ${item.customerName}` }))}
         disabled={!data?.items.length}
         placeholder={isLoading ? '正在读取工单' : '没有可选工单'}
         error={error ? t('customers.load_error') : undefined}
@@ -255,6 +257,7 @@ const previews = {
   lists: () => <Stack gap="xl"><ProductDataPreview list /><CustomerRecordsPreview /></Stack>,
   forms: FormPreview,
   feedback: () => <Stack gap="xl"><ProductDataPreview /><FeedbackStatesPreview /></Stack>,
+  tickets: () => <TicketShowcase state={new URLSearchParams(location.search).get('state') ?? 'list'} />,
 }
 const categories = Object.keys(previews) as (keyof typeof previews)[]
 

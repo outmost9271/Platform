@@ -12,7 +12,7 @@
 | 日夜、窄屏、键盘、浮层和滚动验收 | [设计验收](docs/design/verification.md) |
 | 查真实组件示例、比较截图、检查复用边界 | [组件展示与视觉回归](docs/design/visual-regression.md) |
 | 权限、日期计算、校验及保存规则 | [业务文档入口](docs/architecture.md#业务模块) |
-| 服务工单重设计（已决策、待实施） | [设计开发总方案](docs/design/service-ticket-redesign.md)、[目标业务规则](docs/business/service-ticket-redesign.md) |
+| 服务工单 | [设计开发总方案](docs/design/service-ticket-redesign.md)、[业务规则](docs/business/service-tickets.md) |
 
 ## 修改前的约定
 

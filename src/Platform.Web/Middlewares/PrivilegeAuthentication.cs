@@ -40,8 +40,7 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false, 
 
         if (user is null)
         {
-            context.Result = RequestResponse.Result(localizer[nameof(Resources.Program.Auth_LoginRequired)],
-                StatusCodes.Status401Unauthorized);
+            context.Result = AccessError(context, StatusCodes.Status401Unauthorized, "login_required", localizer[nameof(Resources.Program.Auth_LoginRequired)]);
             return;
         }
 
@@ -72,9 +71,13 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false, 
                     context.HttpContext.Request.Path], user,
                 TaskStatus.Denied);
 
-        context.Result = RequestResponse.Result(localizer[nameof(Resources.Program.Auth_AccessForbidden)],
-            StatusCodes.Status403Forbidden);
+        context.Result = AccessError(context, StatusCodes.Status403Forbidden, "forbidden", localizer[nameof(Resources.Program.Auth_AccessForbidden)]);
     }
+
+    private static Microsoft.AspNetCore.Mvc.IActionResult AccessError(AuthorizationFilterContext context, int status, string code, string message) =>
+        context.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller) && controller == "ServiceTickets"
+            ? Platform.Web.Services.ServiceTicketWrites.Error(context.HttpContext, status, code, message)
+            : RequestResponse.Result(message, status);
 }
 
 /// <summary>

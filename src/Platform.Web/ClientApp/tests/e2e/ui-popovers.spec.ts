@@ -11,17 +11,18 @@ for (const { scheme, width, height } of cases) {
     await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
     await page.setViewportSize({ width, height })
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
+    await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'popover-test-user' } }))
     await page.route('**/api/service-tickets**', (route) =>
       route.fulfill({
         json: route.request().url().includes('/options/')
           ? []
-          : { items: [], total: 0, page: 1, requestToken: 'token' },
+          : { items: [], total: 0, page: 1, requestToken: 'token', businessToday: '2026-12-11' },
       })
     )
     await page.goto('/reports?section=service-tickets')
-    await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
+    await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
     const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
-    const date = modal.getByLabel('处理开始时间', { exact: true })
+    const date = modal.getByLabel('处理开始日期', { exact: true })
     await expect(date).toHaveText('2026年12月11日')
     await date.click()
     const dropdown = page.locator('.mantine-Popover-dropdown').filter({ visible: true })
@@ -66,6 +67,7 @@ for (const { scheme, width, height } of cases) {
     }
     const menu = page.getByRole('button', { name: '打开导航菜单', exact: true })
     await modal.getByRole('button', { name: '取消', exact: true }).click()
+    await page.getByRole('dialog', { name: '有未保存内容' }).getByRole('button', { name: '放弃修改', exact: true }).click()
     await expect(modal).not.toBeVisible()
     await expect(menu).toBeVisible()
     const menuRect = (await menu.boundingBox())!

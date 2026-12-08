@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
 import { clearNavigationHistory } from '@Components/admin/navigationHistory'
+import { clearTicketDrafts } from '@Components/serviceTickets/ticketDrafts'
+import { clearTicketOperationReferences } from '@Components/serviceTickets/useTicketMutation'
 import api, { Role } from '@Api'
 
 export const useUser = ({ watchSession = false } = {}) => {
@@ -90,7 +92,9 @@ export const useLogOut = () => {
       mutateProfile(undefined, { revalidate: false })
     } finally {
       clearNavigationHistory()
-      await mutate((key) => typeof key === 'string' && key.startsWith('/api/passkey'), undefined, {
+      clearTicketDrafts()
+      clearTicketOperationReferences()
+      await mutate((key) => typeof key === 'string' && (key.startsWith('/api/passkey') || key.startsWith('/api/service-tickets')), undefined, {
         revalidate: false,
       })
     }

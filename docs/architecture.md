@@ -17,14 +17,14 @@
 | 客户与联系人 | [Customers](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[customers](../src/Platform.Web/ClientApp/src/components/customers) | [CustomersController](../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Controllers/CustomerModulesController.cs) | [客户](business/customers.md) |
 | 产品线 | [product-lines](../src/Platform.Web/ClientApp/src/pages/product-lines.tsx)、[productLines](../src/Platform.Web/ClientApp/src/components/productLines) | [ProductLinesController](../src/Platform.Web/Controllers/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
 | 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/components/reports) | [ReportsController](../src/Platform.Web/Controllers/ReportsController.cs)、[日历服务](../src/Platform.Web/Services/Reports) | [汇报](business/reports.md) |
-| 服务工单 | `Reports` 的 `section=service-tickets`、[serviceTickets](../src/Platform.Web/ClientApp/src/components/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Controllers/ServiceTicketsController.cs) | [工单](business/service-tickets.md) |
+| 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/components/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Controllers/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Services/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |
 | 用户、组织、角色 | [后台组件](../src/Platform.Web/ClientApp/src/components/admin) | [AdminController](../src/Platform.Web/Controllers/AdminController.cs)、[DepartmentController](../src/Platform.Web/Controllers/DepartmentController.cs)、[BusinessRoleController](../src/Platform.Web/Controllers/BusinessRoleController.cs)、[RoleGroupController](../src/Platform.Web/Controllers/RoleGroupController.cs) | [账号与权限](business/permissions.md) |
 
 账户、文章、日志、文件、设置、接口令牌、Passkey 仍属于通用平台，入口见 [Controllers](../src/Platform.Web/Controllers)。文件存储支持本地或S3兼容存储；Redis用于缓存和SignalR，未配置时部分缓存回落内存。`AdminHub` 提供后台实时日志；保留已有健康检查、OpenTelemetry及结构化日志配置。
 
 ## 已决策的模块重设计
 
-服务工单的[设计开发总方案](design/service-ticket-redesign.md)和[目标业务规则](business/service-ticket-redesign.md)已形成，尚待实施。上表与源码链接仍描述当前结构；方案中的新详情路由、接口和数据表不代表已存在。
+服务工单的页面、写入恢复和数据库方案见[设计开发总方案](design/service-ticket-redesign.md)。业务规则统一维护于[工单文档](business/service-tickets.md)，实际验收以执行记录为准。
 
 ## 跨层定位
 

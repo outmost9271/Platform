@@ -8,6 +8,7 @@ const manifest = JSON.parse(readFileSync(new URL('manifest.json', baseline), 'ut
   image: string
   projects: string[]
   snapshotsPerProject: number
+  ticketSnapshots: { projects: string[]; files: string[] }
   snapshotCount: number
   lexendSha256: string
 }
@@ -17,9 +18,10 @@ it('候选基线具有明确审核状态，所有项目截图齐全，不拿缺�
   let count = 0
   for (const project of manifest.projects) {
     const files = readdirSync(new URL(`${project}/`, baseline)).filter((name) => name.endsWith('.png'))
-    expect(files, project).toHaveLength(manifest.snapshotsPerProject)
+    const ticketFiles = manifest.ticketSnapshots.projects.includes(project) ? manifest.ticketSnapshots.files : []
+    expect(files, project).toHaveLength(manifest.snapshotsPerProject + ticketFiles.length)
     expect(files).toEqual(
-      expect.arrayContaining(['select-open.png', 'calendar-open.png', 'form-dialog.png', 'form-saving.png'])
+      expect.arrayContaining(['select-open.png', 'calendar-open.png', 'form-dialog.png', 'form-saving.png', ...ticketFiles])
     )
     count += files.length
   }

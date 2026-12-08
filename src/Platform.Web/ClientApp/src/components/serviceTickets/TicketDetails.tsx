@@ -1,286 +1,261 @@
-import { Alert, Badge, Button, Group, Pagination, Stack, Text, Title } from '@mantine/core'
-import { useState } from 'react'
+import { Alert, Button, Group, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import axios from 'axios'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
-import { RecordList, RecordListItem } from '@Components/ui/RecordList'
-import classes from '@Styles/RecordList.module.css'
-import { TicketActionsMenu } from './TicketActionsMenu'
-import { TicketCompletionModal } from './TicketCompletionModal'
+import { loadModule } from '@Utils/ModuleApi'
+import type { TicketListOrigin } from './ServiceTicketsWorkspace'
+import { type LifecycleAction, TicketCompletionModal } from './TicketCompletionModal'
 import { TicketEditorModal } from './TicketEditorModal'
-import { TicketFollowUpForm } from './TicketFollowUpForm'
-import { type FollowUp, loadFollowUps, loadProblemLevels, loadTicketDetails, ticketsUrl } from './serviceTicketsApi'
+import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
+import { addFollowUpFormId, TicketFollowUpForm } from './TicketFollowUpForm'
+import { CopyTicketNumber, TicketMore, TicketStatus, TicketSummary, ticketTime } from './TicketPresentation'
+import { FollowUpTimeline, TicketLifecycleHistory } from './TicketTimeline'
+import { isTicketId } from './ticketFilters'
+import { deleteTicketDraft, deleteTicketDraftsFor, getTicketDraft } from './ticketDrafts'
+import { type FollowUp, type FollowUpDates, type FollowUpLocation, loadFollowUps, loadProblemLevels, loadTicketDetails,
+  type OperationReceipt, ticketListPath, ticketsUrl } from './serviceTicketsApi'
+import type { DraftControl, DraftRegistration } from './useTicketDraft'
+import { useTicketBusinessDay } from './useTicketBusinessDay'
+import { useTicketMutation } from './useTicketMutation'
+import styles from './TicketWorkspace.module.css'
 
-export function TicketDetails({
-  id,
-  onBack,
-  onChanged,
-}: {
-  id: string
-  onBack: () => void
-  onChanged: (removed: boolean) => void
-}) {
+type Action = { type: 'edit' } | { type: 'edit_follow_up'; item: FollowUp } | LifecycleAction
+const status = (error: unknown) => axios.isAxiosError(error) ? error.response?.status : undefined
+
+export function TicketDetails({ owner, id }: { owner: string; id: string }) {
   const { t } = useTranslation()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const { mutate: mutateCache } = useSWRConfig()
   const url = `${ticketsUrl}/${id}`
-  const { data, error, mutate } = useSWR(url, loadTicketDetails)
-  const { data: levels } = useSWR(`${ticketsUrl}/options/problem-levels`, loadProblemLevels)
+  const followUrl = `${url}/follow-ups`
+  const deepLink = params.get('followUpId') ?? ''
+  const invalidId = !isTicketId(id)
   const [page, setPage] = useState(1)
-  const [editTicket, setEditTicket] = useState(false)
-  const [complete, setComplete] = useState(false)
-  const [editFollowUp, setEditFollowUp] = useState<FollowUp | null>(null)
-  const [savingFollowUp, setSavingFollowUp] = useState(false)
-  const followUpUrl = `${url}/follow-ups`
-  const { mutate: refreshCache } = useSWRConfig()
-  const followUps = useSWR(data ? `${followUpUrl}?page=${page}` : null, loadFollowUps, { keepPreviousData: false })
-  const ticket = data?.ticket
-  const active = Boolean(ticket && !ticket.completedAt)
-  const refreshTicket = () => void mutate().catch(() => {})
-  const refreshFollowUps = () => void followUps.mutate().catch(() => {})
-  const refreshFirstPage = () => {
-    if (page === 1) refreshFollowUps()
-    else setPage(1)
+  const [focused, setFocused] = useState<string | null>(null)
+  const [mode, setMode] = useState<'auto' | 'closed' | 'open' | 'backfill'>('auto')
+  const [formEpoch, setFormEpoch] = useState(0)
+  const [action, setAction] = useState<Action | null>(null)
+  const [nextAction, setNextAction] = useState<Action | null>(null)
+  const continueAfterSave = useRef<Action | null>(null)
+  const [refreshFailed, setRefreshFailed] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [drafts, setDrafts] = useState<Record<string, DraftControl>>({})
+  const [locateError, setLocateError] = useState(false)
+  const focusAfterRefresh = useRef(Boolean(state?.focusTicketComposer))
+  const committedNavigation = useRef(false)
+  const composerKey = `${id}:follow-up`
+  const register = useCallback<DraftRegistration>((key, control) => setDrafts((previous) => {
+    if (control) return { ...previous, [key]: control }
+    if (!(key in previous)) return previous
+    const next = { ...previous }; delete next[key]; return next
+  }), [])
+
+  const detail = useSWR(invalidId ? null : url, loadTicketDetails, { shouldRetryOnError: false })
+  const data = detail.data
+  const dates = useSWR(data ? `${followUrl}/dates` : null, loadModule<FollowUpDates>, { shouldRetryOnError: false })
+  const followUps = useSWR(data ? `${followUrl}?page=${page}` : null, loadFollowUps, { shouldRetryOnError: false })
+  const { data: levels } = useSWR(data ? `${ticketsUrl}/options/problem-levels` : null, loadProblemLevels)
+  const listState = state as Partial<TicketListOrigin> | null
+  const listUrl = typeof listState?.ticketList === 'string' && /^\/reports\?section=service-tickets(?:&|$)/.test(listState.ticketList) ? listState.ticketList : ticketListPath
+  const backState = { ticketScroll: listState?.ticketScroll }
+  const refresh = async () => {
+    setRefreshFailed(false)
+    const results = await Promise.allSettled([detail.mutate(), dates.mutate(), followUps.mutate(),
+      mutateCache((key) => typeof key === 'string' && (key.startsWith(`${ticketsUrl}?`) || key.startsWith(`${url}/history?`)))])
+    if (results.some((result) => result.status === 'rejected')) setRefreshFailed(true)
+    return results[0].status === 'fulfilled' ? results[0].value : undefined
   }
-  const ticketChanged = (removed: boolean) => {
-    if (!removed) refreshTicket()
-    onChanged(removed)
+  const recheckDetails = useCallback(() => { void detail.mutate().catch(() => {}) }, [detail.mutate])
+  useTicketBusinessDay(recheckDetails)
+  useEffect(() => {
+    if (!data) return
+    const other = [dates.data?.ticketVersion, followUps.data?.ticketVersion].filter(Boolean)
+    if (other.some((version) => version !== data.ticket.version)) {
+      void Promise.allSettled([detail.mutate(), dates.mutate(), followUps.mutate()])
+    }
+  }, [data?.ticket.version, dates.data?.ticketVersion, followUps.data?.ticketVersion, detail.mutate, dates.mutate, followUps.mutate])
+  useEffect(() => {
+    if (!deepLink) return
+    if (!isTicketId(deepLink)) return
+    const controller = new AbortController()
+    void axios.get<FollowUpLocation>(`${followUrl}/${deepLink}`, { signal: controller.signal }).then(({ data: item }) => {
+      setLocateError(false); setPage(item.page); setFocused(deepLink)
+    }, (error) => { if (!axios.isCancel(error)) setLocateError(true) })
+    return () => controller.abort()
+  }, [deepLink, followUrl])
+  useEffect(() => { window.scrollTo(0, 0) }, [id])
+  const goToFollowUp = (target: string) => {
+    setLocateError(false)
+    if (deepLink === target) {
+      void loadModule<FollowUpLocation>(`${followUrl}/${target}`).then(({ page }) => {
+        setPage(page); setFocused(target)
+        document.getElementById(`follow-up-${target}`)?.focus()
+      }, () => setLocateError(true))
+    } else setParams({ followUpId: target }, { replace: true, state, preventScrollReset: true })
   }
-  return (
-    <Stack gap="lg">
-      <Button variant="subtle" onClick={onBack} style={{ alignSelf: 'flex-start' }}>
-        {t('serviceTickets.back')}
-      </Button>
-      {error && (
-        <Alert color="red">
-          <Text>{t('serviceTickets.load_error')}</Text>
-          <Button variant="default" onClick={() => void mutate().catch(() => {})}>
-            {t('customers.retry')}
-          </Button>
-        </Alert>
-      )}
-      {!data && !error && (
-        <Text c="dimmed" role="status">
-          {t('customers.loading')}
-        </Text>
-      )}
-      {ticket && data && (
-        <>
-          <Group justify="space-between">
-            <Group gap="xs">
-              <Title order={2}>{ticket.customerName}</Title>
-              <Badge color={active ? 'blue' : 'teal'} variant="light">
-                {t(active ? 'serviceTickets.active' : 'serviceTickets.completed')}
-              </Badge>
-            </Group>
-            <Group gap="xs">
-              {active && <Button onClick={() => setComplete(true)}>{t('serviceTickets.complete')}</Button>}
-              <TicketActionsMenu
-                scope="serviceTickets.ticket_actions"
-                url={url}
-                requestToken={data.requestToken}
-                onChanged={ticketChanged}
-                onRefresh={refreshTicket}
-                actions={[
-                  active
-                    ? { label: 'serviceTickets.edit_ticket', open: () => setEditTicket(true) }
-                    : { label: 'serviceTickets.reopen', suffix: 'reopen', message: 'serviceTickets.reopen_note' },
-                  {
-                    label: 'serviceTickets.delete_ticket',
-                    suffix: '',
-                    remove: true,
-                    danger: true,
-                    message: 'serviceTickets.delete_ticket_note',
-                  },
-                ]}
-              />
-            </Group>
-          </Group>
-          {ticket.completedAt && (
-            <Stack component="section" gap="xs" aria-label={t('serviceTickets.completion_details')}>
-              <Title order={3}>{t('serviceTickets.completion_details')}</Title>
-              <Text size="sm" c="dimmed">
-                {new Date(ticket.completedAt).toLocaleString()}
-              </Text>
-              <Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{ticket.completionDetails}</Text>
-            </Stack>
-          )}
-          <Stack component="section" aria-label={t('serviceTickets.basic')} gap="xs">
-            <Title order={3}>{t('serviceTickets.basic')}</Title>
-            <Text>
-              {t('serviceTickets.customer')}：{ticket.customerName}
-            </Text>
-            <Text>
-              {t('serviceTickets.contact')}：
-              {ticket.contact
-                ? [ticket.contact.name, ticket.contact.salutation, ...ticket.contact.phones].filter(Boolean).join(' · ')
-                : t('serviceTickets.no_contact')}
-            </Text>
-            <Text>
-              {t('serviceTickets.type')}：{t('serviceTickets.fault')}
-            </Text>
-            <Text>
-              {t('serviceTickets.start_date')}：{ticket.startDate}
-            </Text>
-          </Stack>
-          <Stack component="section" aria-label={t('serviceTickets.fault')} gap="xs">
-            <Title order={3}>{t('serviceTickets.fault')}</Title>
-            <Group gap="xs">
-              <Badge
-                color={
-                  ticket.faultHandling.problemLevel.startsWith('p1')
-                    ? 'red'
-                    : ticket.faultHandling.problemLevel.startsWith('p2')
-                      ? 'orange'
-                      : ticket.faultHandling.problemLevel.startsWith('p3')
-                        ? 'blue'
-                        : 'gray'
-                }
-                variant="light"
-              >
-                {ticket.faultHandling.problemLevel.split('_')[0].toUpperCase()}
-              </Badge>
-              <Text>
-                {levels?.find((level) => level.value === ticket.faultHandling.problemLevel)?.label ??
-                  ticket.faultHandling.problemLevel}
-              </Text>
-            </Group>
-            <Text>
-              {t('serviceTickets.product_line')}：{ticket.faultHandling.productLineName}
-            </Text>
-          </Stack>
-          <Stack component="section" aria-label={t('serviceTickets.follow_ups')}>
-            <Title order={3}>{t('serviceTickets.follow_ups')}</Title>
-            {active && (
-              <TicketFollowUpForm url={followUpUrl} requestToken={data.requestToken} onSaved={refreshFirstPage} />
-            )}
-            {followUps.error && (
-              <Alert color="red">
-                <Text>{t('serviceTickets.load_error')}</Text>
-                <Button variant="default" onClick={() => void followUps.mutate().catch(() => {})}>
-                  {t('customers.retry')}
-                </Button>
-              </Alert>
-            )}
-            {followUps.isLoading && !followUps.data && <Text c="dimmed">{t('customers.loading')}</Text>}
-            {followUps.data && (
-              <>
-                {followUps.data.items.length ? (
-                  <RecordList aria-label={t('serviceTickets.follow_ups')}>
-                    {followUps.data.items.map((item) => (
-                      <RecordListItem key={item.id}>
-                        <Stack gap="xs" className={classes.name}>
-                          <Text size="sm" fw={500}>
-                            {item.followUpDate} · {item.timeSlots.map((slot) => t(`serviceTickets.${slot}`)).join('、')}{' '}
-                            ·{' '}
-                            {t(item.handlingMethod === 'on_site' ? 'serviceTickets.on_site' : 'serviceTickets.remote')}
-                            {item.handlingMethod === 'on_site' &&
-                              item.travelHours !== null &&
-                              ` · ${t('serviceTickets.travel_label')} ${t('serviceTickets.hours', { count: item.travelHours })}`}
-                          </Text>
-                          <Text size="sm" c="dimmed">
-                            {item.authorName} · {new Date(item.createdAt).toLocaleString()}
-                          </Text>
-                          <Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.content}</Text>
-                        </Stack>
-                        {active && (
-                          <Group className={classes.actions}>
-                            <TicketActionsMenu
-                              scope="serviceTickets.follow_up_actions"
-                              url={`${followUpUrl}/${item.id}`}
-                              requestToken={data.requestToken}
-                              onRefresh={() => {
-                                refreshTicket()
-                                refreshFollowUps()
-                                void refreshCache(`${followUpUrl}/dates`).catch(() => {})
-                              }}
-                              onChanged={() => {
-                                void refreshCache<string[]>(`${followUpUrl}/dates`, (dates) =>
-                                  dates?.filter((date) => date !== item.followUpDate)
-                                ).catch(() => {})
-                                void followUps
-                                  .mutate()
-                                  .then((result) => {
-                                    if (result)
-                                      setPage((current) =>
-                                        current === page
-                                          ? Math.min(current, Math.max(1, Math.ceil(result.total / 30)))
-                                          : current
-                                      )
-                                  })
-                                  .catch(() => {})
-                              }}
-                              actions={[
-                                { label: 'serviceTickets.edit_follow_up', open: () => setEditFollowUp(item) },
-                                {
-                                  label: 'serviceTickets.delete_follow_up',
-                                  suffix: '',
-                                  remove: true,
-                                  danger: true,
-                                  message: 'serviceTickets.delete_follow_up_note',
-                                },
-                              ]}
-                            />
-                          </Group>
-                        )}
-                      </RecordListItem>
-                    ))}
-                  </RecordList>
-                ) : (
-                  <Text c="dimmed">
-                    {t(active ? 'serviceTickets.no_follow_ups' : 'serviceTickets.no_follow_up_history')}
-                  </Text>
-                )}
-                {followUps.data.total > 30 && (
-                  <Pagination value={page} onChange={setPage} total={Math.ceil(followUps.data.total / 30)} />
-                )}
-              </>
-            )}
-          </Stack>
-          {editTicket && (
-            <TicketEditorModal
-              ticket={ticket}
-              requestToken={data.requestToken}
-              onClose={() => setEditTicket(false)}
-              onSaved={() => {
-                setEditTicket(false)
-                ticketChanged(false)
-              }}
-            />
-          )}
-          {complete && (
-            <TicketCompletionModal
-              url={url}
-              requestToken={data.requestToken}
-              onClose={() => setComplete(false)}
-              onSaved={() => {
-                setComplete(false)
-                ticketChanged(false)
-              }}
-            />
-          )}
-          {editFollowUp && (
-            <DraggableModal
-              opened
-              title={t('serviceTickets.edit_follow_up')}
-              onClose={() => setEditFollowUp(null)}
-              closeOnClickOutside={!savingFollowUp}
-              closeOnEscape={!savingFollowUp}
-              withCloseButton={!savingFollowUp}
-            >
-              <TicketFollowUpForm
-                item={editFollowUp}
-                url={followUpUrl}
-                requestToken={data.requestToken}
-                onCancel={() => setEditFollowUp(null)}
-                onSavingChange={setSavingFollowUp}
-                onSaved={() => {
-                  setEditFollowUp(null)
-                  refreshFirstPage()
-                }}
-              />
-            </DraggableModal>
-          )}
-        </>
-      )}
-    </Stack>
-  )
+  const focusComposer = () => {
+    window.requestAnimationFrame(() => document.getElementById('ticket-composer-heading')?.focus())
+  }
+  useEffect(() => {
+    if (data && !data.ticket.completedAt && focusAfterRefresh.current) {
+      focusAfterRefresh.current = false
+      focusComposer()
+    }
+  }, [data])
+  const applied = (receipt: OperationReceipt) => {
+    setSaved(true)
+    setAction(null)
+    const kind = receipt.operationType
+    const draftKey = kind === 'follow_up.create' ? composerKey : kind === 'follow_up.update' ? `${id}:${receipt.followUpId}` :
+      kind === 'ticket.update' ? `${id}:edit` : `${id}:${kind?.split('.')[1]}`
+    deleteTicketDraft(draftKey)
+    if (kind === 'ticket.delete') {
+      deleteTicketDraftsFor(id)
+      void mutateCache((key) => typeof key === 'string' && key.startsWith(url), undefined, { revalidate: false })
+      notifications.show({ color: 'teal', message: t('serviceTickets.deleted_ok') })
+      committedNavigation.current = true
+      void navigate(listUrl, { replace: true, state: backState })
+      queueMicrotask(() => { committedNavigation.current = false })
+      return
+    }
+    notifications.show({ color: 'teal', message: t(kind?.startsWith('follow_up.') && kind !== 'follow_up.delete' ? 'serviceTickets.follow_up_saved' : 'serviceTickets.saved_ok') })
+    setFormEpoch((current) => current + 1)
+    if (kind === 'follow_up.create' || kind === 'ticket.reopen' || kind === 'follow_up.delete') setMode('auto')
+    if (kind === 'ticket.reopen') focusAfterRefresh.current = true
+    const next = continueAfterSave.current
+    continueAfterSave.current = null
+    setNextAction(null)
+    if (kind === 'follow_up.delete' && deepLink === receipt.followUpId) {
+      setFocused(null); setParams({}, { replace: true, state, preventScrollReset: true })
+    }
+    void refresh().then((latest) => {
+      if (kind === 'follow_up.create' || kind === 'follow_up.update') {
+        if (receipt.followUpId) goToFollowUp(receipt.followUpId)
+      }
+      if (kind === 'follow_up.delete') document.getElementById('ticket-follow-up-heading')?.focus()
+      if (next && latest) setAction(next)
+    })
+  }
+  const mutation = useTicketMutation(owner, id, applied)
+  const locked = mutation.busy || Boolean(mutation.pending)
+  useEffect(() => {
+    if (mutation.error && !mutation.pending) continueAfterSave.current = null
+    const code = mutation.error?.code
+    if (code === 'ticket_state_changed' || code === 'ticket_not_found' || code === 'follow_up_not_found') {
+      void Promise.allSettled([detail.mutate(), dates.mutate(), followUps.mutate()])
+    }
+  }, [mutation.error, mutation.pending, detail.mutate, dates.mutate, followUps.mutate])
+  const openAction = (requested: Action) => {
+    if (locked) return
+    if (drafts[composerKey]) setNextAction(requested)
+    else { mutation.clearError(); setAction(requested) }
+  }
+  const close = () => { mutation.clearError(); setAction(null) }
+  const goToComposer = () => { setMode(data?.todayFollowUpId ? 'backfill' : 'open'); focusComposer() }
+  const renderMissing = invalidId || status(detail.error) === 404
+  const unauthorized = status(detail.error) === 401
+  const occupiedDates = (dates.data?.items ?? []).map(({ date }) => date)
+  const followUpReload = async (item?: FollowUp) => {
+    const latest = await detail.mutate()
+    if (!latest) return
+    if (!item) return { detail: latest }
+    const found = await loadModule<FollowUpLocation>(`${followUrl}/${item.id}`)
+    return found.ticketVersion === latest.ticket.version ? { detail: latest, item: found.item } : undefined
+  }
+  const active = Boolean(data && !data.ticket.completedAt)
+  const dirtyComposer = Boolean(drafts[composerKey])
+  const rememberedDraft = Boolean(getTicketDraft(owner, composerKey))
+  const showComposer = (dirtyComposer || rememberedDraft || active && (mode !== 'auto' || !data?.todayFollowUpId)) && Boolean(data)
+  const waitingOnDates = !dates.data || dates.data.ticketVersion !== data?.ticket.version
+  const stalePage = detail.error && !renderMissing && !unauthorized
+  return <Stack gap="lg" pb="xl">
+    <Button component={Link} to={listUrl} state={backState} variant="subtle" size="compact-sm" style={{ alignSelf: 'flex-start' }}>← {t('serviceTickets.back')}</Button>
+    {(!data || (!action && !showComposer)) && <MutationFeedback mutation={mutation} />}
+    {renderMissing && <Alert color="yellow">{t('serviceTickets.error_ticket_not_found')}</Alert>}
+    {unauthorized && <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>}
+    {!data && !detail.error && !renderMissing && <Stack><Skeleton h={45} /><Skeleton h={170} /></Stack>}
+    {stalePage && <TicketLoadError retry={() => void refresh()} />}
+    {refreshFailed && <TicketLoadError retry={() => void refresh()}>{t(saved ? 'serviceTickets.saved_refresh_failed' : 'serviceTickets.load_error')}</TicketLoadError>}
+    {data && !renderMissing && <>
+      <Group justify="space-between" align="flex-start">
+        <Stack gap={4}>
+          <Group gap="xs"><CopyTicketNumber value={data.ticket.displayNumber} /><TicketStatus completed={!active} /></Group>
+          <Title order={1} size="h2" className={styles.wrap}>{data.ticket.title}</Title>
+          <Text c="dimmed" className={styles.wrap}>{data.ticket.customerName}{data.ticket.customerFullName !== data.ticket.customerName && ` · ${data.ticket.customerFullName}`}</Text>
+        </Stack>
+        <Group gap="xs">
+          {active ? <><Button variant="default" onClick={() => openAction({ type: 'edit' })} disabled={locked || unauthorized}>{t('serviceTickets.edit_ticket')}</Button>
+            {data.followUpCount > 0 ? <Button disabled={locked || unauthorized} onClick={() => openAction({ type: 'complete' })}>{t('serviceTickets.complete')}</Button>
+              : <Button variant="light" disabled={locked || unauthorized} onClick={goToComposer}>{t('serviceTickets.add_first')}</Button>}</>
+            : <Button variant="default" disabled={locked || unauthorized} onClick={() => openAction({ type: 'reopen' })}>{t('serviceTickets.reopen')}</Button>}
+          <TicketMore label={t('serviceTickets.ticket_actions')} disabled={locked || unauthorized} remove={() => openAction({ type: 'delete' })} />
+          <Button variant="subtle" onClick={() => void refresh()}>{t('serviceTickets.refresh')}</Button>
+        </Group>
+      </Group>
+      <TicketSummary ticket={data.ticket} levels={levels} />
+      {!active && <Stack id="ticket-completion" className={styles.section} gap="xs">
+        <Title order={2} size="h4">{t('serviceTickets.completion_details')}</Title>
+        <Text size="sm" c="dimmed">{t('serviceTickets.read_only')} · {data.completedByName} · {ticketTime(data.ticket.completedAt!)} {t('serviceTickets.beijing')}</Text>
+        <Text className={styles.prose}>{data.ticket.completionDetails}</Text>
+      </Stack>}
+      {(active || dirtyComposer || rememberedDraft) && <Stack className={styles.section} gap="sm">
+        <Title order={2} size="h4" id="ticket-composer-heading" tabIndex={-1}>{t('serviceTickets.new_follow_up')}</Title>
+        {active && data.followUpCount === 0 && <Text size="sm" c="dimmed">{t('serviceTickets.completion_needs_follow_up')}</Text>}
+        {active && data.todayFollowUpId && <Group>
+          <Text size="sm">{t('serviceTickets.today_exists')}</Text>
+          <Button variant="light" onClick={() => goToFollowUp(data.todayFollowUpId!)}>{t('serviceTickets.view_today')}</Button>
+          {mode !== 'backfill' && <Button variant="subtle" disabled={locked || dirtyComposer} onClick={() => { setMode('backfill'); setFormEpoch((key) => key + 1); focusComposer() }}>{t('serviceTickets.backfill')}</Button>}
+        </Group>}
+        {dates.error && <TicketLoadError retry={() => void dates.mutate().catch(() => {})}>{t('serviceTickets.dates_error')}</TicketLoadError>}
+        {mode === 'closed' && <Button variant="subtle" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('open')}>{t('serviceTickets.new_follow_up')}{dirtyComposer && ` · ${t('serviceTickets.unsaved')}`}</Button>}
+        {showComposer && <TicketFollowUpForm key={formEpoch} owner={owner} register={register} url={followUrl} detail={data}
+          initialDate={mode === 'backfill' || data.todayFollowUpId ? null : data.businessToday} occupiedDates={occupiedDates}
+          mutation={mutation} reload={() => followUpReload()} disabled={waitingOnDates || unauthorized || Boolean(action)} showOccupied={goToFollowUp}
+          onInvalid={() => { continueAfterSave.current = null }} showFeedback={!action}
+          collapsed={mode === 'closed' && !locked && !mutation.error} onCollapse={() => setMode('closed')} />}
+      </Stack>}
+      <Stack className={styles.section} gap="sm">
+        <Title order={2} size="h4" tabIndex={-1} id="ticket-follow-up-heading">{t('serviceTickets.follow_ups')} ({data.followUpCount})</Title>
+        {(locateError || Boolean(deepLink && !isTicketId(deepLink))) && <Alert color="yellow">{t('serviceTickets.error_follow_up_not_found')}</Alert>}
+        <FollowUpTimeline data={followUps.data} error={followUps.error} refresh={() => void followUps.mutate().catch(() => {})}
+          setPage={(next) => { setPage(next); setFocused(null); if (deepLink) setParams({}, { replace: true, state, preventScrollReset: true }) }}
+          active={active} locked={locked || unauthorized || followUps.data?.ticketVersion !== data.ticket.version} focused={focused}
+          onEdit={(item) => openAction({ type: 'edit_follow_up', item })} onDelete={(item) => openAction({ type: 'remove_follow_up', item })} />
+      </Stack>
+      <TicketLifecycleHistory url={url} version={data.ticket.version} completed={!active} onMismatch={recheckDetails} />
+      {action?.type === 'edit' && <TicketEditorModal owner={owner} detail={data} today={data.businessToday} mutation={mutation} register={register}
+        unavailable={!active || unauthorized} reload={detail.mutate} onClose={close} />}
+      {action?.type === 'edit_follow_up' && <TicketFollowUpForm owner={owner} register={register} url={followUrl} detail={data}
+        occupiedDates={occupiedDates} item={action.item} mutation={mutation} disabled={waitingOnDates || unauthorized} onClose={close}
+        reload={() => followUpReload(action.item)} showOccupied={goToFollowUp} />}
+      {action && action.type !== 'edit' && action.type !== 'edit_follow_up' && <TicketCompletionModal owner={owner} register={register}
+        action={action} detail={data} url={url} mutation={mutation} reload={detail.mutate} onClose={close} />}
+      <DraggableModal opened={Boolean(nextAction)} onClose={() => setNextAction(null)} title={t('serviceTickets.unsaved')}>
+        <Stack><Text>{t('serviceTickets.before_action')}</Text><Group>
+          <Button variant="default" onClick={() => setNextAction(null)}>{t('serviceTickets.continue_editing')}</Button>
+          <Button disabled={!active || waitingOnDates} onClick={() => {
+            if (!nextAction) return
+            const form = document.getElementById(addFollowUpFormId) as HTMLFormElement | null
+            continueAfterSave.current = nextAction; setNextAction(null)
+            if (mode === 'closed') setMode('open')
+            window.requestAnimationFrame(() => form?.requestSubmit())
+          }}>{t('serviceTickets.save_continue')}</Button>
+          <Button color="red" variant="light" onClick={() => {
+            if (!nextAction) return
+            drafts[composerKey]?.discard(); mutation.clearError(); setFormEpoch((current) => current + 1)
+            setAction(nextAction); setNextAction(null)
+          }}>{t('serviceTickets.discard_continue')}</Button>
+        </Group></Stack>
+      </DraggableModal>
+    </>}
+    <TicketLeaveDialog dirty={Object.keys(drafts).length > 0} locked={locked}
+      onKeep={() => Object.values(drafts).forEach((draft) => draft.keep())} onDiscard={() => Object.values(drafts).forEach((draft) => draft.discard())}
+      allowNavigation={() => committedNavigation.current} />
+  </Stack>
 }

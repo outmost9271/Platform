@@ -2,7 +2,19 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Platform.Web.Models.Request.ServiceTickets;
 
-public sealed record ProblemLevelOption(string Value, string Label);
+internal static class TicketText
+{
+    // Same trimming rules as JavaScript String.trim; textarea line endings are stored as LF.
+    private static readonly char[] TrimCharacters = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff".ToCharArray();
+    public static string Normalize(string input) => input.Replace("\r\n", "\n").Replace('\r', '\n').Trim(TrimCharacters);
+    public static string Title(string input) => input.Trim(TrimCharacters);
+}
+
+public sealed record ProblemLevelOption(string Value, string Label)
+{
+    public string Priority => Value[..2].ToUpperInvariant();
+    public string GroupLabel => Priority;
+}
 public static class FaultHandlingCatalog
 {
     public static readonly ProblemLevelOption[] Levels = [
@@ -34,10 +46,14 @@ public sealed record FaultHandlingInput([Required, StringLength(32)] string Prob
 }
 public sealed record CreateServiceTicketInput(Guid CustomerId, Guid? ContactId,
     [Required, StringLength(32)] string Type,
-    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling) : IValidatableObject
+    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling, string Title = "", string? Description = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (Title is null || TicketText.Title(Title).Length is < 1 or > 120 || Title.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029', '\0']) >= 0)
+            yield return new("问题标题须为一行，且长度为 1–120。", [nameof(Title)]);
+        if (Description is not null && (TicketText.Normalize(Description).Length > 4000 || Description.Contains('\0')))
+            yield return new("问题描述无效或超过 4000。", [nameof(Description)]);
         if (CustomerId == Guid.Empty) yield return new("Select a customer.", [nameof(CustomerId)]);
         if (ContactId == Guid.Empty) yield return new("Select a valid contact or leave it empty.", [nameof(ContactId)]);
         if (Type != "fault") yield return new("Select a supported ticket type.", [nameof(Type)]);
@@ -49,29 +65,37 @@ public static class FollowUpTimeSlots
 {
     public static readonly string[] Values = ["morning", "afternoon", "evening"];
 }
-public sealed record CreateFollowUpInput([Required, StringLength(4000)] string Content, DateOnly FollowUpDate,
-    [Required, MinLength(1), MaxLength(3)] string[] TimeSlots,
+public sealed record CreateFollowUpInput([Required] string Content, DateOnly FollowUpDate,
+    [Required, MinLength(1)] string[] TimeSlots,
     [Required, StringLength(16)] string HandlingMethod, [Range(1, 24)] int? TravelHours = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (FollowUpDate == default) yield return new("Select a follow-up date.", [nameof(FollowUpDate)]);
         else if (FollowUpDate > BusinessDate.Today) yield return new("The follow-up date must not be in the future.", [nameof(FollowUpDate)]);
-        if (TimeSlots is not null && (TimeSlots.Any(slot => !FollowUpTimeSlots.Values.Contains(slot)) || TimeSlots.Distinct().Count() != TimeSlots.Length))
-            yield return new("Select one or more distinct valid time slots.", [nameof(TimeSlots)]);
+        if (Content is not null && (TicketText.Normalize(Content).Length is < 1 or > 4000 || Content.Contains('\0')))
+            yield return new("跟进内容无效或超过 4000。", [nameof(Content)]);
+        if (TimeSlots is not null && TimeSlots.Any(slot => !FollowUpTimeSlots.Values.Contains(slot)))
+            yield return new("请选择有效的时间段。", [nameof(TimeSlots)]);
         if (HandlingMethod is not ("remote" or "on_site")) yield return new("Select a handling method.", [nameof(HandlingMethod)]);
         if (HandlingMethod == "on_site" && TravelHours is null) yield return new("Enter travel hours for on-site service.", [nameof(TravelHours)]);
         if (HandlingMethod == "remote" && TravelHours is not null) yield return new("Remote service has no travel time.", [nameof(TravelHours)]);
     }
 }
-public sealed record CompleteTicketInput([Required, StringLength(4000)] string CompletionDetails);
+public sealed record CompleteTicketInput([Required] string CompletionDetails);
+public sealed record ReopenTicketInput([Required] string Reason);
+public sealed record CustomerChoiceModel(Guid Id, string DisplayName, string FullName);
 public sealed record TicketContactModel(Guid Id, string Name, string[] Phones, string? Salutation);
 public sealed record FaultHandlingModel(string ProblemLevel, Guid ProductLineId, string ProductLineName);
 public sealed record ServiceTicketModel(Guid Id, Guid CustomerId, string CustomerName, TicketContactModel? Contact,
-    string Type, DateOnly StartDate, DateTimeOffset CreatedAt, FaultHandlingModel FaultHandling,
-    DateTimeOffset? CompletedAt, string? CompletionDetails);
-public sealed record TicketListModel(ServiceTicketModel[] Items, int Total, int Page, string RequestToken);
-public sealed record TicketDetailsModel(ServiceTicketModel Ticket, string RequestToken);
-public sealed record FollowUpModel(Guid Id, string Content, string AuthorName, DateTimeOffset CreatedAt,
-    DateOnly FollowUpDate, string[] TimeSlots, string HandlingMethod, int? TravelHours);
-public sealed record FollowUpListModel(FollowUpModel[] Items, int Total, int Page);
+    string Type, DateOnly StartDate, string CreatedAt, FaultHandlingModel FaultHandling,
+    string? CompletedAt, string? CompletionDetails, string Number, string DisplayNumber, string Title,
+    string Description, string CustomerFullName, string Version, string CreatorName, string? ModifiedByName, string ModifiedAt);
+public sealed record TicketListModel(ServiceTicketModel[] Items, int Total, int Page, string RequestToken, DateOnly BusinessToday, int PageSize = 30);
+public sealed record TicketDetailsModel(ServiceTicketModel Ticket, string RequestToken, string Etag, DateOnly BusinessToday,
+    int FollowUpCount, DateOnly? EarliestFollowUpDate, Guid? TodayFollowUpId, string? CompletedByName);
+public sealed record FollowUpModel(Guid Id, string Content, string AuthorName, string CreatedAt,
+    DateOnly FollowUpDate, string[] TimeSlots, string HandlingMethod, int? TravelHours, string? ModifiedByName, string? ModifiedAt);
+public sealed record FollowUpListModel(FollowUpModel[] Items, int Total, int Page, string TicketVersion, int PageSize = 30);
+public sealed record TicketOperationReceipt(Guid OperationId, string? OperationType, string Outcome, int? OriginalStatus,
+    Guid? TicketId, Guid? FollowUpId, string? ResultingVersion, string? AppliedAt, string? FinalizedAt, bool Replayed);

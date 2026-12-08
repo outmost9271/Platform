@@ -85,6 +85,20 @@ for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
   })
 }
 
+for (const state of ['list', 'detail', 'recovery']) {
+  test(`工单重设计 ${state}`, async ({ page }, info) => {
+    test.skip(!['light-desktop', 'dark-desktop', 'custom-mobile'].includes(info.project.name), '工单场景用日间、夜间和紫色窄屏作为代表视口')
+    await open(page, info, 'tickets', state)
+    if (state === 'recovery') {
+      await page.getByLabel('跟进日期', { exact: true }).click()
+      await expect(page.getByRole('button', { name: '2026-12-08', exact: true })).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('alert', { name: '记录已被更新，本次修改未保存' })).toBeVisible()
+    }
+    await expect(page.getByTestId('specimen')).toHaveScreenshot(`tickets-${state}.png`)
+  })
+}
+
 for (const state of ['error', 'saving']) {
   test(`表单${state}状态`, async ({ page }, info) => {
     await open(page, info, 'forms', state)
