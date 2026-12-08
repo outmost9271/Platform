@@ -1,7 +1,27 @@
-.box[data-border] {
-  border-style: dashed;
-  border-color: gray;
-  border-width: thick;
-  border-radius: 1rem;
-  padding: 1rem;
+.box {
+  text-align: center;
+}
+
+.box:is([data-empty-appearance='panel'], [data-empty-appearance='compact']) {
+  display: grid;
+  justify-content: stretch;
+  justify-items: center;
+  align-content: center;
+  gap: var(--mantine-spacing-sm);
+  min-block-size: 225px;
+  padding: var(--empty-panel-padding, var(--mantine-spacing-md));
+}
+
+.box[data-empty-appearance='compact'] {
+  min-block-size: 100px;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  color: light-dark(var(--mantine-primary-color-9), var(--mantine-primary-color-2));
+  background: var(--mantine-primary-color-light);
+  border-radius: var(--mantine-radius-md);
 }

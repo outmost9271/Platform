@@ -58,29 +58,6 @@ export const buildDepartmentTree = <T extends OrganizationDepartment>(department
   return roots
 }
 
-/** Keeps matching departments and all of their ancestors so filtered results retain context. */
-export const filterDepartments = <T extends OrganizationDepartment>(departments: T[], query: string): T[] => {
-  const normalized = query.trim().toLocaleLowerCase()
-  if (!normalized) return departments
-
-  const byId = new Map(departments.map((department) => [department.id, department]))
-  const included = new Set<string>()
-
-  for (const department of departments) {
-    if (!department.name.toLocaleLowerCase().includes(normalized)) continue
-
-    let current: T | undefined = department
-    const visited = new Set<string>()
-    while (current && !visited.has(current.id)) {
-      included.add(current.id)
-      visited.add(current.id)
-      current = current.parentId ? byId.get(current.parentId) : undefined
-    }
-  }
-
-  return departments.filter((department) => included.has(department.id))
-}
-
 export const subtreeIds = (nodes: OrganizationDepartment[], root: string): Set<string> => {
   const children = new Map<string, string[]>()
   for (const node of nodes) {

@@ -29,6 +29,7 @@ import {
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/RecordList.module.css'
@@ -44,7 +45,7 @@ function CustomerListPage() {
   const title = t('common.tab.customers')
   usePageTitle(title)
   const [page, setPage] = useState(1)
-  const { data, error, isLoading, mutate } = useSWR(`${customersUrl}?page=${page}`, loadCustomers, {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(`${customersUrl}?page=${page}`, loadCustomers, {
     keepPreviousData: false,
   })
   const [opened, setOpened] = useState(false)
@@ -150,22 +151,15 @@ function CustomerListPage() {
             {t('customers.loading')}
           </Text>
         )}
-        {error && (
-          <Alert color={loginRequired ? 'gray' : 'red'}>
-            {loginRequired ? (
-              <Anchor component={Link} to="/account/login?from=/customers">
-                {t('customers.login')}
-              </Anchor>
-            ) : (
-              <Stack gap="xs">
-                <Text>{t('customers.load_error')}</Text>
-                <Button variant="default" onClick={() => void mutate().catch(() => {})}>
-                  {t('customers.retry')}
-                </Button>
-              </Stack>
-            )}
-          </Alert>
-        )}
+        {error && (loginRequired ? (
+          <Alert color="gray"><Anchor component={Link} to="/account/login?from=/customers">
+            {t('customers.login')}
+          </Anchor></Alert>
+        ) : (
+          <RetryNotice loading={isValidating} onRetry={() => void mutate().catch(() => {})} retryLabel={t('customers.retry')}>
+            {t('customers.load_error')}
+          </RetryNotice>
+        ))}
         {data && !loginRequired && (
           <>
             {data.items.length ? (

@@ -41,16 +41,6 @@ export function TicketPanel({ title, headingId, icon, aside, description, childr
   </section>
 }
 
-export function TicketEmpty({ icon, title, description, action, compact }: {
-  icon: string; title: string; description?: string; action?: ReactNode; compact?: boolean
-}) {
-  return <div className={styles.emptyState} data-compact={compact || undefined}>
-    <span className={styles.emptyIcon}><TicketIcon path={icon} size={1.15} /></span>
-    <div><Text fw={650}>{title}</Text>{description && <Text size="sm" c="dimmed" mt={3}>{description}</Text>}</div>
-    {action}
-  </div>
-}
-
 export function TicketDialog({ title, icon, tone, appearance = 'compact', ...props }: Omit<ComponentProps<typeof DraggableModal>, 'title'> & {
   title: string; icon: string; tone?: 'warning' | 'danger' | 'success'
 }) {

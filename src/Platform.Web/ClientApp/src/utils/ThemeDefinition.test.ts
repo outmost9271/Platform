@@ -1,6 +1,6 @@
-import { luminance } from '@mantine/core'
+import { DEFAULT_THEME, luminance, mergeMantineTheme } from '@mantine/core'
 import { expect, it } from 'vitest'
-import { baseTheme, createAppTheme, primaryButtonText } from './ThemeDefinition'
+import { appCssVariables, baseTheme, createAppTheme, primaryButtonText } from './ThemeDefinition'
 import { commonBreakpoints, layoutBreakpoints, postcssBreakpoints } from './breakpoints'
 
 it('展示页与生产代码共用同一个默认主题，不复制色板和默认控件', () => {
@@ -30,6 +30,17 @@ it('品牌主操作的正常与悬停色阶均有至少4.5的文字对比度', (
       const a = luminance(background)
       const b = luminance(primaryButtonText(background))
       expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${color}:${shade}`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})
+
+it('默认与自定义品牌的选中对勾在实际选中底上至少 3:1', () => {
+  for (const color of [undefined, '#6655CC', '#000000', '#FFFFFF', '#FFFF00', '#FF0000', '#00FFFF']) {
+    const tokens = appCssVariables(mergeMantineTheme(DEFAULT_THEME, createAppTheme(color)))
+    for (const scheme of ['light', 'dark'] as const) {
+      const a = luminance(tokens[scheme]['--app-option-selected'])
+      const b = luminance(tokens[scheme]['--app-option-check'])
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${color}:${scheme}`).toBeGreaterThanOrEqual(3)
     }
   }
 })

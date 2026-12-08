@@ -2,8 +2,9 @@ import { mdiAccountOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TreeSelect, type TreeSelectNode } from '@Components/ui/TreeSelect'
-import { buildDepartmentTree, type DepartmentTreeNode, type OrganizationDepartment } from '@Utils/Organization'
+import { TreeSelect } from '@Components/ui/TreeSelect'
+import type { OrganizationDepartment } from '@Utils/Organization'
+import { organizationTreeNodes } from './organizationTreeNodes'
 
 interface DepartmentSelectProps {
   departments: OrganizationDepartment[]
@@ -14,13 +15,10 @@ interface DepartmentSelectProps {
   clearable?: boolean
 }
 
-const toNodes = (nodes: DepartmentTreeNode<OrganizationDepartment>[]): TreeSelectNode[] =>
-  nodes.map(({ id, name, children }) => ({ value: id, label: name, children: toNodes(children) }))
-
 /** Supplies business data, translations and the unassigned option to the shared tree picker. */
 export function DepartmentSelect({ departments, roleGroups, clearable, ...props }: DepartmentSelectProps) {
   const { t } = useTranslation()
-  const nodes = useMemo(() => toNodes(buildDepartmentTree(departments)), [departments])
+  const nodes = useMemo(() => organizationTreeNodes(departments), [departments])
   const unassigned = t('admin.content.departments.unassigned')
   return (
     <TreeSelect

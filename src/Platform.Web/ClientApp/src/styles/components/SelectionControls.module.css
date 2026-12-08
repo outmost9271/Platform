@@ -8,9 +8,9 @@
   --org-control-color: light-dark(#212529, #e9ecee);
   --org-control-icon-color: light-dark(#495057, #c5cbce);
   --org-control-muted: light-dark(#687078, #a9b1b5);
-  --org-control-focus: light-dark(#008a77, #59cbb7);
+  --org-control-focus: var(--app-option-check);
   --org-control-hover: light-dark(#e4eaec, #414747);
-  --org-control-selected: light-dark(#e0f7f2, #16453e);
+  --org-control-selected: var(--app-option-selected);
 }
 
 input.input,

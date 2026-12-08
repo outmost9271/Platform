@@ -7,7 +7,8 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { loadModule } from '@Utils/ModuleApi'
 import { TicketLoadError } from './TicketFeedback'
 import { TicketMore, ticketTime } from './TicketPresentation'
-import { TicketEmpty, TicketIcon, TicketPanel } from './TicketVisuals'
+import { Empty } from '@Components/Empty'
+import { TicketIcon, TicketPanel } from './TicketVisuals'
 import { type FollowUp, type FollowUpList, type LifecycleHistory } from './serviceTicketsApi'
 import styles from './TicketWorkspace.module.css'
 
@@ -24,7 +25,7 @@ export function FollowUpTimeline({ data, error, refresh, setPage, active, locked
   return <Stack gap="sm">
     {Boolean(error) && <TicketLoadError retry={refresh} />}
     {!error && !data && <Skeleton height={85} />}
-    {data && (data.total === 0 ? <TicketEmpty compact icon={mdiFileDocumentOutline} title={t('serviceTickets.no_follow_up_history')} /> : <>
+    {data && (data.total === 0 ? <Empty appearance="compact" className={styles.emptyPanel} mdiPath={mdiFileDocumentOutline} title={t('serviceTickets.no_follow_up_history')} /> : <>
       <ol className={styles.eventList} aria-label={t('serviceTickets.follow_ups')}>
         {data.items.map((item) => <li className={styles.followUp} key={item.id} id={`follow-up-${item.id}`} tabIndex={-1}>
           <Stack gap={6}>

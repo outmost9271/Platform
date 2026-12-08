@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Anchor,
   Avatar,
   Card,
@@ -10,28 +9,22 @@ import {
   useMantineColorScheme,
   useMantineTheme,
 } from '@mantine/core'
-import { mdiFormatQuoteOpen, mdiPencilOutline, mdiPinOffOutline, mdiPinOutline } from '@mdi/js'
+import { mdiFormatQuoteOpen } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
-import { FC, useState } from 'react'
+import type { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
 import { useLanguage } from '@Utils/I18n'
 import { Permission, usePermission } from '@Hooks/useUser'
-import { PostInfoModel } from '@Api'
-
-export interface PostCardProps {
-  post: PostInfoModel
-  onTogglePinned?: (post: PostInfoModel, setDisabled: (value: boolean) => void) => void
-}
+import { PostCardActions, type PostCardProps } from './PostCardActions'
 
 export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const theme = useMantineTheme()
   const { allows } = usePermission()
   const { t } = useTranslation()
   const { colorScheme } = useMantineColorScheme()
-  const [disabled, setDisabled] = useState(false)
 
   const { locale } = useLanguage()
 
@@ -54,16 +47,7 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
                 )}
                 {post.title}
               </Title>
-              <Group justify="right">
-                {onTogglePinned && (
-                  <ActionIcon disabled={disabled} onClick={() => onTogglePinned(post, setDisabled)}>
-                    {post.isPinned ? <Icon path={mdiPinOffOutline} size={1} /> : <Icon path={mdiPinOutline} size={1} />}
-                  </ActionIcon>
-                )}
-                <ActionIcon component={Link} to={`/posts/${post.id}/edit`}>
-                  <Icon path={mdiPencilOutline} size={1} />
-                </ActionIcon>
-              </Group>
+              <PostCardActions post={post} onTogglePinned={onTogglePinned} />
             </Group>
           ) : (
             <Title order={3}>

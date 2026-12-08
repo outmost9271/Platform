@@ -1,17 +1,14 @@
-import { ActionIcon, Avatar, Box, Card, Group, Stack, Text, Title, useMantineTheme } from '@mantine/core'
-import { mdiPencilOutline, mdiPinOffOutline, mdiPinOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { Avatar, Box, Card, Group, Stack, Text, Title, useMantineTheme } from '@mantine/core'
 import dayjs from 'dayjs'
-import { FC, useState } from 'react'
+import type { FC } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
-import { PostCardProps } from '@Components/PostCard'
+import { PostCardActions, type PostCardProps } from '@Components/PostCardActions'
 import { Permission, usePermission } from '@Hooks/useUser'
 
 export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const { allows } = usePermission()
-  const [disabled, setDisabled] = useState(false)
 
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -39,18 +36,7 @@ export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
               ))}
             </Group>
           )}
-          {allows(Permission.UpdatePost) && (
-            <Group justify="right">
-              {onTogglePinned && (
-                <ActionIcon disabled={disabled} onClick={() => onTogglePinned(post, setDisabled)}>
-                  {post.isPinned ? <Icon path={mdiPinOffOutline} size={1} /> : <Icon path={mdiPinOutline} size={1} />}
-                </ActionIcon>
-              )}
-              <ActionIcon component={Link} to={`/posts/${post.id}/edit`}>
-                <Icon path={mdiPencilOutline} size={1} />
-              </ActionIcon>
-            </Group>
-          )}
+          {allows(Permission.UpdatePost) && <PostCardActions post={post} onTogglePinned={onTogglePinned} />}
         </Group>
         <Group gap={5} justify="left">
           <Avatar alt="avatar" src={post.authorAvatar} size="sm">

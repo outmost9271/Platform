@@ -43,13 +43,13 @@
   cursor: pointer;
 }
 
-.node[data-headquarters] {
+.node[data-featured] {
   gap: var(--mantine-spacing-sm);
   padding-inline-start: 10px;
   margin-block-end: 2px;
 }
 
-.node[data-headquarters] .disclosure {
+.node[data-featured] .disclosure {
   margin-inline-start: calc(4px - var(--mantine-spacing-sm));
 }
 
@@ -75,6 +75,8 @@
   flex-shrink: 0;
 }
 
+.nodeIcon { display: flex; }
+
 .nodeActions {
   opacity: 0;
   transition: opacity 120ms ease;
@@ -83,7 +85,7 @@
 .node:hover .nodeActions,
 .node:focus-within .nodeActions,
 .node[data-active] .nodeActions,
-.node[data-headquarters] .nodeActions {
+.node[data-featured] .nodeActions {
   opacity: 1;
 }
 

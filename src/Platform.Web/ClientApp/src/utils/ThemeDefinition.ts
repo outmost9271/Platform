@@ -7,6 +7,7 @@ import {
   getPrimaryShade,
   luminance,
   parseThemeColor,
+  toRgba,
   Code,
   type CSSVariablesResolver,
   Loader,
@@ -35,6 +36,15 @@ export function focusEdgeColor(candidate: string, background: string) {
     : primaryButtonText(background)
 }
 
+/** Use a subdued brand tint and a readable checkmark on that actual selected surface. */
+function selectionColors(surface: string, accent: string, ink: string, tint: number) {
+  const base = toRgba(surface)
+  const color = toRgba(accent)
+  const mix = (channel: 'r' | 'g' | 'b') => Math.round(base[channel] * (1 - tint) + color[channel] * tint)
+  const fill = `rgb(${mix('r')}, ${mix('g')}, ${mix('b')})`
+  return { '--app-option-selected': fill, '--app-option-check': focusEdgeColor(ink, fill) }
+}
+
 /** Public field surfaces shared by production and the component showcase. */
 export const appCssVariables: CSSVariablesResolver = (theme) => {
   const palette = theme.colors[theme.primaryColor]
@@ -56,6 +66,9 @@ export const appCssVariables: CSSVariablesResolver = (theme) => {
       '--app-dialog-field': 'var(--app-page-surface)',
       '--app-dialog-field-hover': 'var(--app-dialog-field)',
       '--app-picker-surface': theme.white,
+      ...(theme.primaryColor === 'brand'
+        ? { '--app-option-selected': '#E0F7F2', '--app-option-check': '#008A77' }
+        : selectionColors(theme.white, lightAccent, palette[8], 0.15)),
       '--app-page-focus-edge': focusEdgeColor(darkAccent, theme.colors.light[2]),
       '--app-dialog-focus-edge': focusEdgeColor(darkAccent, lightFieldSurface),
       '--app-picker-focus-edge': focusEdgeColor(darkAccent, theme.white),
@@ -67,6 +80,9 @@ export const appCssVariables: CSSVariablesResolver = (theme) => {
       '--app-dialog-field': 'color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5))',
       '--app-dialog-field-hover': 'var(--mantine-color-dark-5)',
       '--app-picker-surface': darkPickerSurface,
+      ...(theme.primaryColor === 'brand'
+        ? { '--app-option-selected': '#16453E', '--app-option-check': '#59CBB7' }
+        : selectionColors(darkPickerSurface, darkAccent, palette[2], 0.35)),
       '--app-page-focus-edge': focusEdgeColor(lightAccent, theme.colors.gray[7]),
       '--app-dialog-focus-edge': focusEdgeColor(lightAccent, theme.colors.dark[7]),
       '--app-picker-focus-edge': focusEdgeColor(lightAccent, darkPickerSurface),

@@ -6,7 +6,6 @@ import {
   Center,
   Group,
   Loader,
-  Pagination,
   ScrollArea,
   Stack,
   Switch,
@@ -27,7 +26,9 @@ import { FC, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ConfirmRowAction, useActionConfirmation } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
+import { ListFooter } from '@Components/ui/ListFooter'
 import { DraggableModal } from '@Components/DraggableModal'
+import { Empty } from '@Components/Empty'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
@@ -381,14 +382,10 @@ const Users: FC = () => {
                     <Table.Tr>
                       <Table.Td colSpan={8} className={classes.emptyCell}>
                         <Center h="100%">
-                          <Stack align="center" gap="xs">
-                            <ThemeIcon size={46} radius="xl" variant="light" color="gray">
+                          <Empty gap="xs" fontSize="sm" description={t('admin.content.users.empty')}
+                            illustration={<ThemeIcon size={46} radius="xl" variant="light" color="gray" aria-hidden="true">
                               <Icon path={mdiAccountGroupOutline} size={1.1} />
-                            </ThemeIcon>
-                            <Text c="dimmed" size="sm">
-                              {t('admin.content.users.empty')}
-                            </Text>
-                          </Stack>
+                            </ThemeIcon>} />
                         </Center>
                       </Table.Td>
                     </Table.Tr>
@@ -397,18 +394,14 @@ const Users: FC = () => {
               </Table>
             </ScrollArea>
 
-            <Group justify="space-between" px="md" py="sm">
-              <Text fw={500} size="sm" c="dimmed">
-                <Trans
-                  i18nKey="admin.content.users.stats"
-                  values={{ total }}
-                  components={{ count: <strong className={classes.totalCount} /> }}
-                />
-              </Text>
-              {total > ITEM_COUNT_PER_PAGE && (
-                <Pagination size="sm" value={page} total={Math.ceil(total / ITEM_COUNT_PER_PAGE)} onChange={setPage} />
-              )}
-            </Group>
+            <ListFooter appearance="compact" total={total} page={page} pageSize={ITEM_COUNT_PER_PAGE}
+              onPageChange={setPage} px="md" py="sm">
+              <Trans
+                i18nKey="admin.content.users.stats"
+                values={{ total }}
+                components={{ count: <strong className={classes.totalCount} /> }}
+              />
+            </ListFooter>
           </Box>
         </Box>
       </Box>

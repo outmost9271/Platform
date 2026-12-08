@@ -1,5 +1,6 @@
 import { Avatar, Text } from '@mantine/core'
 import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown, mdiChevronUp, mdiInboxOutline } from '@mdi/js'
+import { Empty } from '@Components/Empty'
 import { Icon } from '@mdi/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -200,12 +201,9 @@ export function ReportsWorkspace({
               {t(error ? 'reports.load_failed' : !workspace ? 'reports.loading' : 'reports.login_required')}
             </Text>
           ) : (
-            <div className={classes.emptyState} role="status">
-              <Icon path={mdiInboxOutline} size={2} aria-hidden="true" />
-              <Text size="sm" className={classes.emptyStateLabel}>
-                {t('reports.empty')}
-              </Text>
-            </div>
+            <Empty className={classes.emptyState} fontSize="sm"
+              illustration={<Icon path={mdiInboxOutline} size={2} aria-hidden="true" />}
+              description={<span className={classes.emptyStateLabel}>{t('reports.empty')}</span>} />
           ))}
         {getAuthorGroups(reports).map((entries) => {
           const first = entries[0].report

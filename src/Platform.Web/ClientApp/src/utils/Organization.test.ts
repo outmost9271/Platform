@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildDepartmentTree,
-  filterDepartments,
-  OrganizationDepartment,
-} from './Organization'
+import { buildDepartmentTree, type OrganizationDepartment } from './Organization'
 
 const department = (id: string, name: string, parentId: string | null = null, sortOrder = 0) =>
   ({ id, name, parentId, sortOrder }) satisfies OrganizationDepartment
@@ -36,30 +32,5 @@ describe('buildDepartmentTree', () => {
 
     expect(tree).toHaveLength(2)
     expect(JSON.stringify(tree)).toContain('"id":"c"')
-  })
-})
-
-describe('filterDepartments', () => {
-  const departments = [
-    department('root', 'Headquarters'),
-    department('sales', 'Sales', 'root'),
-    department('inside', 'Inside Sales', 'sales'),
-    department('engineering', 'Engineering', 'root'),
-  ]
-
-  it('keeps matching nodes and their ancestors', () => {
-    expect(filterDepartments(departments, 'inside').map((node) => node.id)).toEqual(['root', 'sales', 'inside'])
-  })
-
-  it('matches case-insensitively and preserves every matching branch', () => {
-    expect(filterDepartments(departments, 'SALES').map((node) => node.id)).toEqual(['root', 'sales', 'inside'])
-  })
-
-  it('returns the complete collection for an empty query', () => {
-    expect(filterDepartments(departments, '  ')).toBe(departments)
-  })
-
-  it('returns an empty collection when nothing matches', () => {
-    expect(filterDepartments(departments, 'missing')).toEqual([])
   })
 })

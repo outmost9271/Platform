@@ -185,7 +185,7 @@ const Configs: FC = () => {
                 onChange={setLogoFile}
                 rightSection={
                   <Tooltip label={t('common.button.reset')}>
-                    <ActionIcon onClick={onResetLogo}>
+                    <ActionIcon type="button" aria-label={t('common.button.reset')} onClick={onResetLogo}>
                       <Icon path={mdiRestore} size={0.85} />
                     </ActionIcon>
                   </Tooltip>

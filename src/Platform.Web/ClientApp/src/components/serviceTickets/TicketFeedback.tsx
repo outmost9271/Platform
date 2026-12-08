@@ -3,16 +3,16 @@ import { mdiAlertCircleOutline, mdiAlertOutline, mdiClockOutline } from '@mdi/js
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBeforeUnload, useBlocker } from 'react-router'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 import type { TicketMutation } from './useTicketMutation'
 
 export function TicketLoadError({ retry, children }: { retry: () => unknown; children?: ReactNode }) {
   const { t } = useTranslation()
-  return <Alert color="red" variant="light" className={styles.message} icon={<TicketIcon path={mdiAlertCircleOutline} />} role="alert"><Group justify="space-between">
-    <Text size="sm">{children ?? t('serviceTickets.load_error')}</Text>
-    <Button variant="subtle" onClick={retry}>{t('customers.retry')}</Button>
-  </Group></Alert>
+  return <RetryNotice appearance="quiet" className={styles.message} onRetry={retry} retryLabel={t('customers.retry')}>
+    {children ?? t('serviceTickets.load_error')}
+  </RetryNotice>
 }
 
 export function TicketLeaveDialog({ dirty, locked, onKeep, onDiscard, allowNavigation }: {

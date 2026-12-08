@@ -40,6 +40,29 @@ async function fixture(page: Page) {
   return { headers, businessToday, customer, other, product, input, create, suffix }
 }
 
+test('工单列表刷新失败保留旧记录，共享重试恢复读取', async ({ page }) => {
+  const f = await fixture(page)
+  const { api } = await f.create()
+  const { ticket } = await (await page.request.get(api)).json() as TicketDetailsData
+  let failed = false
+  await page.route((url) => url.pathname === root, (route) => {
+    if (failed && route.request().method() === 'GET') return route.fulfill({ status: 500, json: {} })
+    return route.continue()
+  })
+  await page.goto(listPath)
+  const row = page.getByRole('listitem').filter({ hasText: ticket.displayNumber })
+  await expect(row).toBeVisible()
+  failed = true
+  await button(page, '刷新').click()
+  const error = page.getByRole('alert').filter({ has: page.getByRole('button', { name: '重试', exact: true }) })
+  await expect(error).toBeVisible()
+  await expect(row).toBeVisible()
+  failed = false
+  await error.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(error).toBeHidden()
+  await expect(row).toBeVisible()
+})
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }, testInfo) => {
     const f = await fixture(page)

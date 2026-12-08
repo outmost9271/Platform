@@ -5,16 +5,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import { Empty } from '@Components/Empty'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { RecordList } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { RemoteChoiceSelect } from './RemoteChoiceSelect'
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
 import { TicketListHeader, TicketListRow } from './TicketListRow'
-import { showTicketSuccess, TicketEmpty, TicketIcon, TicketPageHeader } from './TicketVisuals'
+import { showTicketSuccess, TicketIcon, TicketPageHeader } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 import { deleteTicketDraft } from './ticketDrafts'
 import { invalidRange, readTicketFilters, type TicketFilters, writeTicketFilters } from './ticketFilters'
@@ -136,7 +138,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         {!data && !error && <Stack>{[1, 2, 3, 4].map((i) => <Skeleton key={i} height={56} />)}</Stack>}
         {data?.items.length ? <section className={`${styles.panel} ${styles.resultsPanel}`} aria-label={t('serviceTickets.results')}>
           <TicketListHeader />
-          <ul className={styles.tableList} aria-label={t('common.tab.service_tickets')}>
+          <RecordList aria-label={t('common.tab.service_tickets')}>
             {data.items.map((item) => <TicketListRow key={item.id} item={item} levels={levels} onOpen={(event) => {
               if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return
               event.preventDefault()
@@ -144,10 +146,10 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
               if (scrollPositions.size > 40) scrollPositions.delete(scrollPositions.keys().next().value!)
               void navigate(ticketPath(item.id), { state: origin() })
             }} />)}
-          </ul>
+          </RecordList>
           <div className={styles.footer}><ListFooter total={data.total} page={data.page} onPageChange={(page) => changeFilters({ page })}>{t('serviceTickets.total_page', { count: data.total })}</ListFooter></div>
         </section> : data && !error && !isValidating && <section className={styles.panel} aria-label={t('serviceTickets.results')}>
-          <TicketEmpty icon={filtered ? mdiMagnify : mdiTicketConfirmationOutline} title={t(filtered ? 'serviceTickets.filtered_empty' : 'serviceTickets.empty')}
+          <Empty appearance="panel" className={styles.emptyPanel} mdiPath={filtered ? mdiMagnify : mdiTicketConfirmationOutline} title={t(filtered ? 'serviceTickets.filtered_empty' : 'serviceTickets.empty')}
             description={t(filtered ? 'serviceTickets.filtered_empty_hint' : 'serviceTickets.empty_hint')}
             action={filtered ? <Button variant="default" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>
               : <Button variant="light" leftSection={<TicketIcon path={mdiPlus} />} onClick={openEditor} disabled={locked}>{t('serviceTickets.add')}</Button>} />

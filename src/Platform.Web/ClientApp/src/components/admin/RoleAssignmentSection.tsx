@@ -1,6 +1,7 @@
-import { Alert, Button, Group, Loader, ScrollArea, Stack, Switch, Text } from '@mantine/core'
+import { Alert, Loader, ScrollArea, Stack, Switch, Text } from '@mantine/core'
 import { FC, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { namedTreePaths } from '@Utils/Organization'
 import api, { RoleAssignmentTarget } from '@Api'
 
@@ -73,20 +74,11 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
         {t('admin.roleAssignment.auto_save')}
       </Text>
       {roles.error || grants.error || groups.error ? (
-        <Alert color="red" role="alert">
-          <Group justify="space-between">
-            <Text size="sm">{t('admin.roleAssignment.fetch_failed')}</Text>
-            <Button
-              type="button"
-              variant="default"
-              size="xs"
-              loading={roles.isValidating || grants.isValidating || groups.isValidating}
-              onClick={() => void Promise.allSettled([roles.mutate(), grants.mutate(), groups.mutate()])}
-            >
-              {t('common.button.retry')}
-            </Button>
-          </Group>
-        </Alert>
+        <RetryNotice loading={roles.isValidating || grants.isValidating || groups.isValidating}
+          onRetry={() => void Promise.allSettled([roles.mutate(), grants.mutate(), groups.mutate()])}
+          retryLabel={t('common.button.retry')}>
+          {t('admin.roleAssignment.fetch_failed')}
+        </RetryNotice>
       ) : !roles.data || !assignment ? (
         <Loader size="sm" />
       ) : roles.data.length === 0 ? (

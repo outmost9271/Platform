@@ -1,5 +1,4 @@
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
@@ -30,6 +29,7 @@ import api, { BusinessRoleModel, RoleGroupModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
 import { ConfirmRowAction, useActionConfirmation } from '@Components/ui/ConfirmRowAction'
 import { FormActions } from '@Components/ui/FormActions'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RowAction } from '@Components/ui/RowAction'
 import { SearchInput } from '@Components/ui/SearchInput'
 import classes from '@Styles/Users.module.css'
@@ -98,19 +98,9 @@ const RoleForm: FC<RoleFormProps> = ({ groups, activeGroupId, role, onClose, onS
             onChange={setGroupId}
           />
           {catalog.error ? (
-            <Alert color="red" role="alert">
-              <Group justify="space-between">
-                <Text size="sm">{t('admin.permissions.fetch_failed')}</Text>
-                <Button
-                  variant="default"
-                  size="xs"
-                  loading={catalog.isValidating}
-                  onClick={() => void catalog.mutate()}
-                >
-                  {t('common.button.retry')}
-                </Button>
-              </Group>
-            </Alert>
+            <RetryNotice loading={catalog.isValidating} onRetry={() => void catalog.mutate()} retryLabel={t('common.button.retry')}>
+              {t('admin.permissions.fetch_failed')}
+            </RetryNotice>
           ) : catalog.data ? (
             <Checkbox.Group label={t('admin.roles.permissions')} value={permissions} onChange={setPermissions}>
               <ScrollArea.Autosize mah={280} offsetScrollbars="present" scrollbarSize={5}>
@@ -257,19 +247,10 @@ const Roles: FC = () => {
                 onChange={(event) => setSearch(event.currentTarget.value)}
               />
               {(error || groups.error) && (
-                <Alert color="red" role="alert">
-                  <Group justify="space-between">
-                    <Text size="sm">{t('admin.roles.fetch_failed')}</Text>
-                    <Button
-                      variant="default"
-                      size="xs"
-                      loading={isValidating || groups.isValidating}
-                      onClick={() => void Promise.allSettled([mutate(), groups.mutate()])}
-                    >
-                      {t('common.button.retry')}
-                    </Button>
-                  </Group>
-                </Alert>
+                <RetryNotice loading={isValidating || groups.isValidating} retryLabel={t('common.button.retry')}
+                  onRetry={() => void Promise.allSettled([mutate(), groups.mutate()])}>
+                  {t('admin.roles.fetch_failed')}
+                </RetryNotice>
               )}
             </Stack>
             {(!data || !groups.data) && (isLoading || groups.isLoading) && (

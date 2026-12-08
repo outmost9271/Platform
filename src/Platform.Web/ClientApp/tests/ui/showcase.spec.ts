@@ -187,6 +187,35 @@ test('行操作尺寸、确认取消及表单原生提交', async ({ page }, inf
   await expect(page.getByRole('status')).toHaveText('已保存（确认删除 1 次）')
 })
 
+test('共享侧栏立即导航，行操作不选中节点；反馈保留记录，分页独立', async ({ page }, info) => {
+  await open(page, info, 'lists', 'workspace')
+  const sidebar = page.getByRole('complementary', { name: '目录侧栏' })
+  await sidebar.getByText('硬件', { exact: true }).click()
+  await expect(page.getByText('当前范围：hardware')).toBeVisible()
+  await sidebar.getByText('硬件', { exact: true }).click()
+  await expect(sidebar.getByText('传感器', { exact: true })).toBeVisible()
+  await sidebar.getByText('软件', { exact: true }).hover()
+  await sidebar.getByRole('button', { name: '编辑 software' }).focus()
+  await sidebar.getByRole('button', { name: '编辑 software' }).press('Enter')
+  await expect(page.getByText('已编辑 software')).toBeVisible()
+  await expect(page.getByText('当前范围：hardware')).toBeVisible()
+  await sidebar.getByRole('textbox', { name: '搜索目录' }).fill('门户')
+  await expect(sidebar.getByText('软件', { exact: true })).toBeVisible()
+  await expect(sidebar.getByText('硬件', { exact: true })).toBeHidden()
+  await sidebar.locator('[role=treeitem][data-value="portal"]').press('Enter')
+  await expect(page.getByText('当前范围：portal')).toBeVisible()
+
+  await page.getByRole('button', { name: '模拟刷新失败' }).click()
+  await expect(page.getByRole('alert')).toContainText('刷新失败')
+  await expect(page.getByText('第 1 页的记录')).toBeVisible()
+  await page.getByRole('button', { name: '重试示例' }).click()
+  await expect(page.getByText('已重试')).toBeVisible()
+  await expect(page.getByRole('alert')).toBeHidden()
+  await page.locator('.mantine-Pagination-control').filter({ hasText: /^2$/ }).click()
+  await expect(page.getByText('第 2 页的记录')).toBeVisible()
+  await expect(page.getByText('暂无补充说明')).toBeVisible()
+})
+
 for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
   test(`${sample}基础呈现`, async ({ page }, info) => {
     await open(page, info, sample)
@@ -229,6 +258,10 @@ test('长选项与键盘选择', async ({ page }, info) => {
   const widths = await long.evaluate((node) => [...node.children].map((child) => child.getBoundingClientRect().width))
   expect(widths[0]).toBeGreaterThan(80)
   expect(widths[1]).toBeCloseTo(16)
+  const selectedColor = await long.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(22, 69, 62)' : 'rgb(224, 247, 242)'
+  if (info.project.metadata.brand === 'custom') expect(selectedColor).not.toBe(defaultColor)
+  else expect(selectedColor).toBe(defaultColor)
   await expect(page).toHaveScreenshot('select-open.png')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Enter')

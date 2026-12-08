@@ -4,6 +4,7 @@ import {
   Group,
   Loader,
   MantineProvider,
+  SimpleGrid,
   Stack,
   Text,
   Textarea,
@@ -26,12 +27,15 @@ import { CalendarDay } from '@Components/ui/CalendarDay'
 import { DateField } from '@Components/ui/DateField'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
+import { NavigationTree } from '@Components/ui/NavigationTree'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { SearchInput } from '@Components/ui/SearchInput'
-import { TreeSelect, type TreeSelectNode } from '@Components/ui/TreeSelect'
+import { TreeSelect } from '@Components/ui/TreeSelect'
+import { type UiTreeNode } from '@Components/ui/treeModel'
 import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import listClasses from '@Styles/RecordList.module.css'
@@ -66,7 +70,7 @@ const update = (key: string, value: string) => {
   window.location.search = next.toString()
 }
 
-const categoryNodes: TreeSelectNode[] = [
+const categoryNodes: UiTreeNode[] = [
   { value: 'products', label: '产品分类', children: [
     { value: 'hardware', label: '硬件', children: [{ value: 'sensor', label: '传感器' }] },
     { value: 'software', label: '软件', children: [{ value: 'portal', label: '门户' }] },
@@ -287,9 +291,40 @@ function RowActionSample() {
   )
 }
 
+function WorkspaceSample() {
+  const [selected, setSelected] = useState('all')
+  const [page, setPage] = useState(1)
+  const [message, setMessage] = useState('尚未执行')
+  const [error, setError] = useState(false)
+  return (
+    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <NavigationTree nodes={categoryNodes} selectedId={selected} onSelect={setSelected}
+        title="目录侧栏" searchLabel="搜索目录" emptyLabel="暂无目录" noResultsLabel="未找到目录"
+        expandLabel="展开节点" collapseLabel="折叠节点" featuredNode="products"
+        quickItems={[{ value: 'all', label: '全部目录' }]}
+        renderNodeActions={(value) => <RowAction action="edit" appearance="compact" label={`编辑 ${value}`}
+          onClick={() => setMessage(`已编辑 ${value}`)} />} />
+      <Stack>
+        <Text role="status">当前范围：{selected}</Text>
+        <Text role="status">{message}</Text>
+        <form onSubmit={(event) => { event.preventDefault(); setMessage('意外提交') }}>
+          <Button type="button" onClick={() => setError(true)}>模拟刷新失败</Button>
+          {error && <RetryNotice retryLabel="重试示例" onRetry={() => { setMessage('已重试'); setError(false) }}>
+            刷新失败，已保留原记录
+          </RetryNotice>}
+        </form>
+        <RecordList aria-label="原记录"><RecordListItem>第 {page} 页的记录</RecordListItem></RecordList>
+        <ListFooter appearance="compact" total={6} pageSize={3} page={page} onPageChange={setPage}>共 6 项</ListFooter>
+        <Empty appearance="compact" description="暂无补充说明" />
+      </Stack>
+    </SimpleGrid>
+  )
+}
+
 function ListSample() {
   const [page, setPage] = useState(1)
   if (params.get('state') === 'actions') return <RowActionSample />
+  if (params.get('state') === 'workspace') return <WorkspaceSample />
   return (
     <Stack>
       <Title order={3}>业务内容不同，列表骨架相同</Title>

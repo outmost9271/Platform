@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { FormActions } from '@Components/ui/FormActions'
@@ -22,7 +23,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const url = `/api/customers/${customerId}/contacts`
-  const { data, error, isLoading, mutate } = useSWR(`${url}?page=${page}`, loadContacts, { keepPreviousData: false })
+  const { data, error, isLoading, isValidating, mutate } = useSWR(`${url}?page=${page}`, loadContacts, { keepPreviousData: false })
   const [opened, setOpened] = useState(false)
   const [editing, setEditing] = useState<Contact | null>(null)
   const [saving, setSaving] = useState(false)
@@ -122,14 +123,9 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
         </Text>
       )}
       {error && (
-        <Alert color="red">
-          <Group>
-            <Text>{t('customers.load_error')}</Text>
-            <Button variant="default" onClick={() => void refresh()}>
-              {t('customers.retry')}
-            </Button>
-          </Group>
-        </Alert>
+        <RetryNotice loading={isValidating} onRetry={() => void refresh()} retryLabel={t('customers.retry')}>
+          {t('customers.load_error')}
+        </RetryNotice>
       )}
       {data && (
         <>

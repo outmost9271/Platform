@@ -17,13 +17,10 @@ import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'r
 import { SearchInput } from './SearchInput'
 import classes from '@Styles/TreeSelect.module.css'
 
-export type TreeSelectNode = Omit<TreeNodeData, 'children' | 'label'> & {
-  label: string
-  children?: TreeSelectNode[]
-}
+import { filterTree, openTreePath, type UiTreeNode } from './treeModel'
 
 interface TreeSelectProps {
-  nodes: TreeSelectNode[]
+  nodes: UiTreeNode[]
   label: string
   searchLabel: string
   emptyLabel: string
@@ -35,32 +32,6 @@ interface TreeSelectProps {
   value: string | null
   onChange: (value: string | null) => void
   renderNodeIcon?: (node: TreeNodeData) => ReactNode
-}
-
-export function filterTree(nodes: TreeSelectNode[], query: string): TreeSelectNode[] {
-  const normalized = query.trim().toLocaleLowerCase()
-  if (!normalized) return nodes
-  const filterNodes = (items: TreeSelectNode[]): TreeSelectNode[] => items.flatMap((node) => {
-    const children = node.children ? filterNodes(node.children) : []
-    return children.length || node.label.toLocaleLowerCase().includes(normalized) ? [{ ...node, children }] : []
-  })
-  return filterNodes(nodes)
-}
-
-export function openTreePath(nodes: TreeSelectNode[], value: string | null) {
-  const expanded: Record<string, boolean> = {}
-  let selected: TreeSelectNode | undefined
-  const visit = (node: TreeSelectNode): boolean => {
-    if (node.value === value) selected = node
-    const containsSelection = node.value === value || (node.children?.some(visit) ?? false)
-    if (containsSelection && node.children?.length) expanded[node.value] = true
-    return containsSelection
-  }
-  for (const root of nodes) {
-    if (root.children?.length) expanded[root.value] = true
-    if (!selected) visit(root)
-  }
-  return { selected, expanded }
 }
 
 // Keep the dropdown in the dialog's focus scope, but paint it above the dialog's scroll container.

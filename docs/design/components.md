@@ -16,14 +16,15 @@
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/components/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/components/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
 | 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption` |
 | 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
+| 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/components/ui/NavigationTree.tsx) | 点击立即切换范围，重复点击已选分组只展开或收起；节点图标、计数与行操作由调用方提供 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/components/serviceTickets/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
 | 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 共用触发图标、浮层外观、日期格和状态角标；调用方传日期限制、选中逻辑、状态与浮层挂载。`DateField` 是原生日期选择的唯一入口 |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketDateField.tsx) 附加手动录入 |
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 组合 `DateField`；日报缺报和周报整周规则仍归汇报业务 |
-| 空结果 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx) | 先确认是否适合所在页面模式；加载、错误、未登录不是空结果 |
+| 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/components/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
-| 普通业务列表 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 客户、联系人、产品线、工单及跟进共用表面与列表语义；内容、操作、请求、分页状态和特殊页脚仍由业务拥有 |
+| 业务列表与分页 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 列表共用语义容器，普通行共用表面；工单仍保留网格行，后台仍用表格及紧凑页脚。内容、操作、请求与分页状态由业务拥有 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；列表省略正常，详情明确展示；不与工单优先级合并 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
@@ -53,10 +54,12 @@
 | 下拉面板 | `#FFFFFF` | `#323636` |
 | 文字/图标 | `#212529 / #495057` | `#E9ECEE / #C5CBCE` |
 | 弱化文字 | `#687078` | `#A9B1B5` |
-| 焦点/对勾 | `#008A77` | `#59CBB7` |
+| 默认品牌对勾 | `#008A77` | `#59CBB7` |
 | 悬停/键盘定位 | `#E4EAEC` | `#414747` |
-| 选中底色 | `#E0F7F2` | `#16453E` |
+| 默认品牌选中底色 | `#E0F7F2` | `#16453E` |
 | 阴影 | `0 4px 16px #203B4424` | `0 4px 16px #0006` |
+
+自定义品牌时，平级下拉和树形下拉共用淡化后的品牌选中底色；对勾按实际底色选择至少 `3:1` 的颜色。字段聚焦轮廓与选中态仍分开。
 
 ## 树形选择交互
 

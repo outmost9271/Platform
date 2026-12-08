@@ -1,9 +1,10 @@
-import { Alert, Button, Group, ScrollArea, Skeleton, Stack, Table, Text, Title } from '@mantine/core'
+import { ScrollArea, Skeleton, Stack, Table, Text, Title } from '@mantine/core'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AdminPage } from '@Components/admin/AdminPage'
 import api from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
 
 const Permissions: FC = () => {
@@ -33,14 +34,9 @@ const Permissions: FC = () => {
     <AdminPage head={<Title order={2}>{t('admin.tab.permissions')}</Title>}>
       <Stack gap="md" w="100%" miw={0} mt="xs">
         {error && !data ? (
-          <Alert color="red" role="alert">
-            <Group justify="space-between">
-              <Text size="sm">{t('admin.permissions.fetch_failed')}</Text>
-              <Button variant="default" size="xs" loading={isValidating} onClick={() => void mutate()}>
-                {t('common.button.retry')}
-              </Button>
-            </Group>
-          </Alert>
+          <RetryNotice loading={isValidating} onRetry={() => void mutate()} retryLabel={t('common.button.retry')}>
+            {t('admin.permissions.fetch_failed')}
+          </RetryNotice>
         ) : (
           <SearchInput
             maw={440}

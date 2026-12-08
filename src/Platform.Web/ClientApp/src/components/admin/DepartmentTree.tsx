@@ -1,36 +1,12 @@
-import {
-  ActionIcon,
-  Badge,
-  Box,
-  getTreeExpandedState,
-  Group,
-  ScrollArea,
-  Skeleton,
-  Stack,
-  Text,
-  Title,
-  Tree,
-  TreeNodeData,
-  UnstyledButton,
-  useTree,
-} from '@mantine/core'
-import {
-  mdiAccountGroupOutline,
-  mdiAccountQuestionOutline,
-  mdiChevronDown,
-  mdiChevronRight,
-  mdiDomain,
-  mdiFolderOutline,
-  mdiPlus,
-} from '@mdi/js'
+import { Badge } from '@mantine/core'
+import { mdiAccountGroupOutline, mdiAccountQuestionOutline, mdiDomain } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import cx from 'clsx'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { buildDepartmentTree, DepartmentTreeNode, filterDepartments, OrganizationDepartment } from '@Utils/Organization'
-import classes from '@Styles/DepartmentTree.module.css'
+import { NavigationTree } from '@Components/ui/NavigationTree'
 import { RowAction } from '@Components/ui/RowAction'
-import { SearchInput } from '@Components/ui/SearchInput'
+import type { OrganizationDepartment } from '@Utils/Organization'
+import { organizationTreeNodes } from './organizationTreeNodes'
 
 export const ALL_DEPARTMENTS = 'all'
 export const UNASSIGNED_DEPARTMENT = 'unassigned'
@@ -46,205 +22,48 @@ interface DepartmentTreeProps<T extends OrganizationDepartment> {
   onDelete: (department: T) => void
 }
 
-const toTreeData = (nodes: DepartmentTreeNode<OrganizationDepartment>[]): TreeNodeData[] =>
-  nodes.map((node) => ({ value: node.id, label: node.name, children: toTreeData(node.children) }))
-
-export const DepartmentTree = <T extends OrganizationDepartment>({
-  departments,
-  isLoading = false,
-  variant = 'departments',
-  selectedId,
-  onSelect,
-  onCreate,
-  onEdit,
-  onDelete,
-}: DepartmentTreeProps<T>) => {
-  const [query, setQuery] = useState('')
-  const [expandedState, setExpandedState] = useState<Record<string, boolean>>({})
-  const [searchExpandedState, setSearchExpandedState] = useState<Record<string, boolean>>({})
+export function DepartmentTree<T extends OrganizationDepartment>({
+  departments, isLoading, variant = 'departments', selectedId, onSelect, onCreate, onEdit, onDelete,
+}: DepartmentTreeProps<T>) {
   const { t } = useTranslation()
-  const isRoleTree = variant === 'roleGroups'
-  const searchLabel = t(isRoleTree ? 'admin.roleGroups.search' : 'admin.placeholder.departments.search')
-  const departmentMap = useMemo(
-    () => new Map(departments.map((department) => [department.id, department])),
-    [departments]
-  )
+  const roles = variant === 'roleGroups'
   const rootId = departments.find((department) => !department.parentId)?.id
-  const searching = !!query.trim()
-  const treeData = useMemo(
-    () => toTreeData(buildDepartmentTree(filterDepartments(departments, query))),
-    [departments, query]
-  )
-  const tree = useTree({
-    selectedState: [selectedId],
-    expandedState: searching
-      ? { ...getTreeExpandedState(treeData, '*'), ...searchExpandedState }
-      : { ...(rootId ? { [rootId]: true } : {}), ...expandedState },
-    onExpandedStateChange: searching ? setSearchExpandedState : setExpandedState,
-  })
-
-  const activateDepartment = (id: string, hasChildren: boolean) => {
-    if (id === selectedId) {
-      if (hasChildren) tree.toggleExpanded(id)
-    } else {
-      onSelect(id)
-    }
-  }
-
-  const specialNode = (id: string, label: string, icon: string) => (
-    <UnstyledButton
-      className={classes.specialNode}
-      data-active={selectedId === id || undefined}
-      onClick={() => onSelect(id)}
-    >
-      <Group gap="sm" wrap="nowrap">
-        <Icon path={icon} size={0.85} />
-        <Text size="sm" fw={500}>
-          {label}
-        </Text>
-      </Group>
-    </UnstyledButton>
-  )
+  const nodes = useMemo(() => organizationTreeNodes(departments), [departments])
+  const byId = useMemo(() => new Map(departments.map((department) => [department.id, department])), [departments])
 
   return (
-    <Box component="aside" aria-labelledby="organization-heading" className={classes.panel}>
-      <Group className={classes.header} justify="space-between" wrap="nowrap">
-        <Group gap="xs" wrap="nowrap">
-          <Icon path={mdiDomain} size={1} />
-          <Title order={3} size="h4" id="organization-heading">
-            {t(isRoleTree ? 'admin.roleGroups.title' : 'admin.content.departments.title')}
-          </Title>
-        </Group>
-        <ActionIcon
-          variant="light"
-          aria-label={t(isRoleTree ? 'admin.roleGroups.add' : 'admin.button.departments.add')}
-          onClick={onCreate}
-        >
-          <Icon path={mdiPlus} size={0.9} />
-        </ActionIcon>
-      </Group>
-      <Box className={classes.search}>
-        <SearchInput
-          value={query}
-          onChange={(event) => {
-            setQuery(event.currentTarget.value)
-            setSearchExpandedState({})
-          }}
-          aria-label={searchLabel}
-          placeholder={searchLabel}
-        />
-      </Box>
-      <ScrollArea className={classes.treeScroll} scrollbarSize={5}>
-        <Stack gap={4} px={2} pb="md">
-          {specialNode(
-            ALL_DEPARTMENTS,
-            t(isRoleTree ? 'admin.roleGroups.all' : 'admin.content.departments.all'),
-            mdiAccountGroupOutline
-          )}
-          {specialNode(UNASSIGNED_DEPARTMENT, t('admin.content.departments.unassigned'), mdiAccountQuestionOutline)}
-          {treeData.length > 0 ? (
-            <Tree
-              data={treeData}
-              tree={tree}
-              levelOffset={12}
-              expandOnClick={false}
-              expandOnSpace={false}
-              selectOnClick={false}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return
-                const item = event.target
-                if (!(item instanceof HTMLElement) || !item.matches('[role=treeitem]') || !item.dataset.value) return
-                event.preventDefault()
-                activateDepartment(item.dataset.value, item.hasAttribute('aria-expanded'))
-              }}
-              renderNode={({ node, hasChildren, expanded, elementProps }) => {
-                const department = departmentMap.get(node.value)
-                if (!department) return null
-
-                const isHeadquarters = node.value === rootId
-                const disclosure = (
-                  <ActionIcon
-                    className={classes.disclosure}
-                    size="sm"
-                    variant="transparent"
-                    disabled={!hasChildren}
-                    aria-expanded={hasChildren ? expanded : undefined}
-                    aria-label={
-                      expanded ? t('admin.content.departments.collapse') : t('admin.content.departments.expand')
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      tree.toggleExpanded(node.value)
-                    }}
-                    style={{ visibility: hasChildren ? undefined : 'hidden' }}
-                  >
-                    <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.75} />
-                  </ActionIcon>
-                )
-
-                return (
-                  <div
-                    {...elementProps}
-                    className={cx(elementProps.className, classes.node)}
-                    data-headquarters={isHeadquarters || undefined}
-                    data-active={selectedId === node.value || undefined}
-                    onClick={(event) => {
-                      elementProps.onClick(event)
-                      activateDepartment(node.value, hasChildren)
-                    }}
-                  >
-                    {!isHeadquarters && disclosure}
-                    <Icon
-                      className={classes.nodeIcon}
-                      path={isHeadquarters ? mdiDomain : mdiFolderOutline}
-                      size={0.85}
-                    />
-                    <Group className={classes.nodeContent} gap={4} wrap="nowrap">
-                      <Text size="sm" fw={isHeadquarters ? 700 : 500} truncate style={{ flex: 1 }}>
-                        {department.name}
-                      </Text>
-                      {!isHeadquarters && (
-                        <Badge size="sm" variant="light">
-                          {department.memberCount ?? 0}
-                        </Badge>
-                      )}
-                    </Group>
-                    <Group className={classes.nodeActions} gap={0} wrap="nowrap">
-                      <RowAction action="edit" appearance="compact"
-                        label={t(isRoleTree ? 'admin.roleGroups.edit' : 'admin.button.departments.edit')}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onEdit(department)
-                        }} />
-                      {!isHeadquarters && (
-                        <RowAction action="delete" appearance="compact"
-                          label={t(isRoleTree ? 'admin.roleGroups.delete' : 'admin.button.departments.delete')}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onDelete(department)
-                          }} />
-                      )}
-                    </Group>
-                    {isHeadquarters && disclosure}
-                  </div>
-                )
-              }}
-            />
-          ) : isLoading ? (
-            <Skeleton animate={false} h={32} aria-busy="true" />
-          ) : (
-            <Text className={classes.empty} size="sm" c="dimmed" ta="center">
-              {t(
-                isRoleTree
-                  ? 'admin.roleGroups.empty'
-                  : searching
-                    ? 'admin.content.departments.no_results'
-                    : 'admin.content.departments.empty'
-              )}
-            </Text>
-          )}
-        </Stack>
-      </ScrollArea>
-    </Box>
+    <NavigationTree
+      nodes={nodes}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      loading={isLoading}
+      title={t(roles ? 'admin.roleGroups.title' : 'admin.content.departments.title')}
+      icon={<Icon path={mdiDomain} size={1} aria-hidden="true" />}
+      searchLabel={t(roles ? 'admin.roleGroups.search' : 'admin.placeholder.departments.search')}
+      emptyLabel={t(roles ? 'admin.roleGroups.empty' : 'admin.content.departments.empty')}
+      noResultsLabel={t(roles ? 'admin.roleGroups.empty' : 'admin.content.departments.no_results')}
+      expandLabel={t('admin.content.departments.expand')}
+      collapseLabel={t('admin.content.departments.collapse')}
+      featuredNode={rootId}
+      create={{ label: t(roles ? 'admin.roleGroups.add' : 'admin.button.departments.add'), onClick: onCreate }}
+      quickItems={[
+        { value: ALL_DEPARTMENTS, label: t(roles ? 'admin.roleGroups.all' : 'admin.content.departments.all'),
+          icon: <Icon path={mdiAccountGroupOutline} size={0.85} aria-hidden="true" /> },
+        { value: UNASSIGNED_DEPARTMENT, label: t('admin.content.departments.unassigned'),
+          icon: <Icon path={mdiAccountQuestionOutline} size={0.85} aria-hidden="true" /> },
+      ]}
+      renderNodeIcon={(id) => id === rootId ? <Icon path={mdiDomain} size={0.85} /> : null}
+      renderNodeMeta={(id) => id === rootId ? null : <Badge size="sm" variant="light">{byId.get(id)?.memberCount ?? 0}</Badge>}
+      renderNodeActions={(id) => {
+        const department = byId.get(id)
+        if (!department) return null
+        return <>
+          <RowAction action="edit" appearance="compact"
+            label={t(roles ? 'admin.roleGroups.edit' : 'admin.button.departments.edit')} onClick={() => onEdit(department)} />
+          {id !== rootId && <RowAction action="delete" appearance="compact"
+            label={t(roles ? 'admin.roleGroups.delete' : 'admin.button.departments.delete')} onClick={() => onDelete(department)} />}
+        </>
+      }}
+    />
   )
 }

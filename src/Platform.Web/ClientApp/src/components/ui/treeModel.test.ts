@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { filterTree, openTreePath, type TreeSelectNode } from './TreeSelect'
+import { filterTree, openTreePath, type UiTreeNode } from './treeModel'
 
-const nodes: TreeSelectNode[] = [{
+const nodes: UiTreeNode[] = [{
   value: 'products', label: 'Products', children: [
     { value: 'hardware', label: 'Hardware', children: [{ value: 'sensor', label: 'Sensor' }] },
     { value: 'software', label: 'Software', children: [{ value: 'portal', label: 'Portal' }] },

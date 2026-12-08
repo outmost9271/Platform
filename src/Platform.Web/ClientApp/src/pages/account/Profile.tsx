@@ -166,11 +166,16 @@ const Profile: FC = () => {
           />
           <Center>
             <Avatar
-              alt="avatar"
+              component="button"
+              type="button"
+              aria-label={t('common.avatar.save')}
+              disabled={identityLocked}
+              alt=""
               radius={40}
               size={80}
               src={user?.avatar}
-              onClick={identityLocked ? undefined : () => setDropzoneOpened(true)}
+              style={{ padding: 0, border: 0 }}
+              onClick={() => setDropzoneOpened(true)}
             >
               {user?.userName?.slice(0, 1) ?? 'U'}
             </Avatar>

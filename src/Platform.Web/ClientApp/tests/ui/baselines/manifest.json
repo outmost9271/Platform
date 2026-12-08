@@ -14,7 +14,7 @@
     "custom-mobile",
     "dark-short"
   ],
-  "reviewNote": "候选基线由实现者检查，不代表项目负责人已确认设计。共享字段统一页面与弹窗的底色和焦点，定向更新下拉、日期、表单及工单恢复场景；基线仍待负责人审核。",
+  "reviewNote": "候选基线由实现者检查，不代表项目负责人已确认设计。本轮定向更新三张自定义品牌下拉截图，确认选中底与对勾跟随品牌；默认配色与其余基线未更新。",
   "snapshotCount": 79,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {

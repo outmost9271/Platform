@@ -2,6 +2,8 @@
   "button": {
     "delete": "Delete Post",
     "edit": "Edit Post",
+    "pin": "Pin Post",
+    "unpin": "Unpin Post",
     "goto": "Go to Post",
     "new": "New Post",
     "save": "Save Post"

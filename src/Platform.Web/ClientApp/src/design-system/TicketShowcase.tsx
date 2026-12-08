@@ -9,7 +9,9 @@ import { CopyTicketNumber, TicketStatus, TicketSummary } from '@Components/servi
 import { FollowUpTimeline } from '@Components/serviceTickets/TicketTimeline'
 import type { FollowUp, ProblemLevel, Ticket } from '@Components/serviceTickets/serviceTicketsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
-import { TicketEmpty, TicketPanel } from '@Components/serviceTickets/TicketVisuals'
+import { Empty } from '@Components/Empty'
+import { RecordList } from '@Components/ui/RecordList'
+import { TicketPanel } from '@Components/serviceTickets/TicketVisuals'
 import styles from '@Components/serviceTickets/TicketWorkspace.module.css'
 
 const levels: ProblemLevel[] = [
@@ -38,11 +40,11 @@ export function TicketShowcase({ state }: { state: string }) {
   return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
       <Title order={3}>列表与筛选空态</Title>
-      <div className={`${styles.panel} ${styles.resultsPanel}`}><TicketListHeader /><ul className={styles.tableList}>
+      <div className={`${styles.panel} ${styles.resultsPanel}`}><TicketListHeader /><RecordList>
         <TicketListRow item={base} levels={levels} onOpen={preventLink} />
         <TicketListRow item={completed} levels={levels} onOpen={preventLink} />
-      </ul></div>
-      <div className={styles.panel}><TicketEmpty icon={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" /></div>
+      </RecordList></div>
+      <div className={styles.panel}><Empty appearance="panel" className={styles.emptyPanel} mdiPath={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" /></div>
     </> : state === 'detail' ? <>
       <section className={styles.panel}>
         <header className={styles.detailHeader}><Group><Title order={3}>{base.customerName}</Title><CopyTicketNumber value={base.displayNumber} /><TicketStatus completed={false} /></Group></header>

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { FormActions } from '@Components/ui/FormActions'
@@ -21,7 +22,7 @@ import { loadProductLines, productLinesUrl, type ProductLine } from './productLi
 export function ProductLinesWorkspace() {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
-  const { data, error, isLoading, mutate } = useSWR(`${productLinesUrl}?page=${page}`, loadProductLines, {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(`${productLinesUrl}?page=${page}`, loadProductLines, {
     keepPreviousData: false,
   })
   const [opened, setOpened] = useState(false)
@@ -99,12 +100,9 @@ export function ProductLinesWorkspace() {
       </Group>
       {isLoading && !data && <Text c="dimmed">{t('customers.loading')}</Text>}
       {error && (
-        <Alert color="red">
-          <Text>{t('customers.load_error')}</Text>
-          <Button variant="default" onClick={() => void refresh()}>
-            {t('customers.retry')}
-          </Button>
-        </Alert>
+        <RetryNotice loading={isValidating} onRetry={() => void refresh()} retryLabel={t('customers.retry')}>
+          {t('customers.load_error')}
+        </RetryNotice>
       )}
       {data && (
         <>
