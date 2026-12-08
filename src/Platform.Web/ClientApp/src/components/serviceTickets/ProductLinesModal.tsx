@@ -135,14 +135,11 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
           submitLabel={t('customers.save')} saving={saving} />
       </Stack>
     </form> : <Stack>
-      <Group justify="space-between" align="center">
-        <Text size="sm" c="dimmed" style={{ flex: '1 1 12rem' }}>{t('serviceTickets.catalog_hint')}</Text>
-        <Group gap="xs">
-          <RefreshButton label={t('serviceTickets.refresh')} loading={isValidating} onClick={refresh} />
-          <Button ref={addButton} disabled={!data} leftSection={<TicketIcon path={mdiPlus} />} onClick={() => edit()}>
-            {t('serviceTickets.catalog_add')}
-          </Button>
-        </Group>
+      <Group gap="xs" justify="flex-end">
+        <RefreshButton label={t('serviceTickets.refresh')} loading={isValidating} onClick={refresh} />
+        <Button ref={addButton} disabled={!data} leftSection={<TicketIcon path={mdiPlus} />} onClick={() => edit()}>
+          {t('serviceTickets.catalog_add')}
+        </Button>
       </Group>
       {error && <RetryNotice loading={isValidating} onRetry={refresh} retryLabel={t('customers.retry')}>
         {t('serviceTickets.catalog_load_error')}

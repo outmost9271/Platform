@@ -90,7 +90,7 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   await add()
   await expect(productName()).toBeFocused()
   await productName().fill(`  ${name}  `)
-  await dialog(page).getByLabel('描述（选填）', { exact: true }).fill('说明第一行\n说明第二行')
+  await dialog(page).getByLabel('描述', { exact: true }).fill('说明第一行\n说明第二行')
   await save()
   await expect(row(name)).toContainText('说明第二行')
   await add()
