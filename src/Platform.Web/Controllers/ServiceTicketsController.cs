@@ -144,7 +144,7 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
 
     private Task<IActionResult> SaveTicket(Guid? id, CreateServiceTicketInput raw, CancellationToken ct)
     {
-        var input = raw with { Title = TicketText.Title(raw.Title), Description = TicketText.Normalize(raw.Description ?? "") };
+        var input = raw with { Title = TicketText.Title(raw.Title ?? ""), Description = TicketText.Normalize(raw.Description ?? "") };
         return Writes.Apply(id is null ? "ticket.create" : "ticket.update", id, null, input, true, async (existing, actor) =>
         {
             var ticket = existing ?? new ServiceTicket { CreatedAt = actor.Now, ModifiedAt = actor.Now, CreatorId = actor.Id, CreatorName = actor.Name, FaultHandling = new() };
@@ -161,7 +161,7 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
                     return new(ticket, Failure: Invalid("startDate", "开始日期不得晚于最早跟进日期。"));
                 await db.Entry(ticket).Reference(t => t.FaultHandling).LoadAsync(ct);
             }
-            ticket.Title = input.Title;
+            ticket.Title = input.Title!;
             ticket.Description = input.Description!;
             ticket.CustomerId = input.CustomerId;
             ticket.ContactId = input.ContactId;
@@ -271,7 +271,7 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
                 await db.ServiceTicketFollowUps.SingleOrDefaultAsync(f => f.TicketId == id && f.Id == followUpId, ct);
             if (item is null) return new(ticket, Failure: MissingFollowUp());
             if (input.FollowUpDate < ticket.StartDate || input.FollowUpDate > BusinessDate.Today)
-                return new(ticket, Failure: Invalid("followUpDate", "跟进日期须在处理开始日期和北京时间当天之间。"));
+                return new(ticket, Failure: Invalid("followUpDate", "跟进日期须在开始日期和北京时间当天之间。"));
             var occupied = await FollowUpQuery(id).Where(f => f.FollowUpDate == input.FollowUpDate && f.Id != item.Id).Select(f => (Guid?)f.Id).SingleOrDefaultAsync(ct);
             if (occupied is not null) return new(ticket, Failure: Fail(409, "follow_up_date_occupied", "该日期已有跟进。", "followUpDate",
                 new { date = input.FollowUpDate, followUpId = occupied, currentVersion = Number(ticket.Version) }));

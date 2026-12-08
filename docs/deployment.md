@@ -42,7 +42,7 @@ fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 
 ## 工单专项重建
 
-当前工单及跟进结构、逻辑约束变化允许丢弃工单历史，直接重建相关表，不增加旧字段兜底或迁移兼容分支。命令只适用于上述独立测试环境：
+开发阶段，对明确可丢弃的工单及跟进数据，可显式重建相关表。将标题放宽为选填是就地更新约束，应用启动时完成，使用常规更新并保留工单历史。以下重建命令只适用于上述独立测试环境：
 
 ```bash
 RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"

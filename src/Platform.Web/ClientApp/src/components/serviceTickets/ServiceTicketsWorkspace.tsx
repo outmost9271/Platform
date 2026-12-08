@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Collapse, Group, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
-import { mdiFilterVariant, mdiMagnify, mdiPlus, mdiRefresh, mdiTicketOutline } from '@mdi/js'
+import { mdiFilterVariant, mdiMagnify, mdiPlus, mdiRefresh, mdiTicketConfirmationOutline, mdiTicketOutline } from '@mdi/js'
 import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -92,7 +92,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const filtered = (listSearch !== 'section=service-tickets') && Object.entries(filters).some(([key, value]) => key !== 'page' && Boolean(value))
   const openEditor = () => { mutation.clearError(); showEditor(true) }
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
-    <TicketPageHeader title={t('common.tab.service_tickets')} description={t('serviceTickets.sort_created')} icon={mdiTicketOutline} actions={<>
+    <TicketPageHeader title={t('common.tab.service_tickets')} icon={mdiTicketConfirmationOutline} actions={<>
       <Button leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
       <ActionIcon variant="default" size="lg" aria-label={t('serviceTickets.refresh')} title={t('serviceTickets.refresh')}
         loading={Boolean(data && isValidating)} disabled={badRange} onClick={() => void mutate().catch(() => {})}><TicketIcon path={mdiRefresh} /></ActionIcon>
@@ -132,7 +132,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       : <Stack aria-busy={isValidating}>
         {error && <TicketLoadError retry={() => void mutate().catch(() => {})}>{data ? t('serviceTickets.stale_list') : undefined}</TicketLoadError>}
         {!data && !error && <Stack>{[1, 2, 3, 4].map((i) => <Skeleton key={i} height={56} />)}</Stack>}
-        {data?.items.length ? <section className={styles.panel} aria-label={t('serviceTickets.results')}>
+        {data?.items.length ? <section className={`${styles.panel} ${styles.resultsPanel}`} aria-label={t('serviceTickets.results')}>
           <TicketListHeader />
           <ul className={styles.tableList} aria-label={t('common.tab.service_tickets')}>
             {data.items.map((item) => <TicketListRow key={item.id} item={item} levels={levels} onOpen={(event) => {

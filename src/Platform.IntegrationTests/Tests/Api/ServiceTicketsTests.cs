@@ -105,7 +105,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     {
         var f = await Setup(); using var client = f.Client;
         var input = Input(f);
-        var invalid = new[] { input with { Title = "  " }, input with { Title = "标题\n" }, input with { Title = string.Concat(Enumerable.Repeat("😀", 61)) },
+        var invalid = new[] { input with { Title = "标题\n" }, input with { Title = string.Concat(Enumerable.Repeat("😀", 61)) },
             input with { Description = new string('字', 4001) }, input with { Type = "other" }, input with { StartDate = default },
             input with { StartDate = Today.AddDays(1) }, input with { FaultHandling = null }, input with { FaultHandling = new("other", f.Product.Id) } };
         foreach (var value in invalid)
@@ -139,6 +139,25 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
             using var response = await client.GetAsync($"{Root}?{query}", Ct);
             await Code(response, HttpStatusCode.BadRequest, "validation_failed");
         }
+    }
+
+    [Fact]
+    public async Task CreationAcceptsMissingTitleAndDescriptionButRequiresExplicitType()
+    {
+        var f = await Setup(); using var client = f.Client;
+        var input = Input(f);
+        var missingType = new { input.CustomerId, input.ContactId, input.StartDate, input.FaultHandling };
+        using var invalid = await Write(client, HttpMethod.Post, Root, missingType);
+        await Code(invalid, HttpStatusCode.BadRequest, "validation_failed");
+        using var created = await Write(client, HttpMethod.Post, Root, new { input.CustomerId, input.ContactId, input.StartDate, input.FaultHandling, input.Type });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var receipt = await Response<TicketOperationReceipt>(created);
+        var ticket = await Read<TicketDetailsModel>(client, Url(receipt.TicketId));
+        Assert.Equal("", ticket.Ticket.Title);
+        Assert.Equal("", ticket.Ticket.Description);
+        Assert.Equal("fault", ticket.Ticket.Type);
+        using var edited = await Write(client, HttpMethod.Put, Url(receipt.TicketId), input with { Title = "  ", Description = null }, ticket.Etag);
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
     }
 
     [Fact]
@@ -342,7 +361,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
         using var deleteAgain = await Write(client, HttpMethod.Delete, Url(receipt.TicketId), etag: ticket.Etag, operation: deleteOperation, confirmation: ticket.Ticket.DisplayNumber);
         Assert.True((await Response<TicketOperationReceipt>(deleteAgain)).Replayed);
-        using var replay = await Write(client, HttpMethod.Post, Root, input with { Title = input.Title.Trim() }, operation: operation);
+        using var replay = await Write(client, HttpMethod.Post, Root, input with { Title = input.Title!.Trim() }, operation: operation);
         Assert.True((await Response<TicketOperationReceipt>(replay)).Replayed);
         Assert.Equal(receipt.TicketId, (await Read<TicketOperationReceipt>(client, Operations(operation))).TicketId);
         using var stillGone = await client.GetAsync(Url(receipt.TicketId), Ct);

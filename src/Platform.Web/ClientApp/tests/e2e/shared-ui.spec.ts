@@ -46,8 +46,8 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
   })
 }
 
-test('自定义长选项保留正文宽度和右侧对勾，而不是把正文挤进图标列', async ({ page }) => {
-  const label = 'P1-产品关键功能不可用，但无业务影响，长选项仍需完整换行展示'
+test('长问题等级选项单行展示，保留等级徽标和右侧对勾', async ({ page }) => {
+  const label = 'P1-产品关键功能不可用，但无业务影响，长选项仍需完整单行展示'
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'showcase-test-user' } }))
   await page.route('**/api/service-tickets**', (route) => {
     const path = new URL(route.request().url()).pathname
@@ -62,16 +62,21 @@ test('自定义长选项保留正文宽度和右侧对勾，而不是把正文�
   await page.goto('/reports?section=service-tickets')
   await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
   const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
-  await expect(modal.getByText('故障处理', { exact: true })).toBeVisible()
-  await modal.getByLabel('问题等级', { exact: true }).click()
-  const option = page.getByRole('option', { name: label, exact: true })
-  await expect(option).toBeVisible()
+  await expect(modal.getByLabel('工单类型', { exact: true })).toHaveValue('')
+  const field = modal.getByLabel('问题等级', { exact: true })
+  await field.click()
+  const option = page.getByRole('option', { name: /^P1\s*产品关键功能不可用/ })
+  await expect(option.locator('.mantine-Badge-root')).toHaveText('P1')
+  await expect(option.getByText(label.slice(3))).toHaveCSS('white-space', 'nowrap')
+  const popup = page.getByRole('listbox')
+  expect((await popup.boundingBox())!.width).toBeGreaterThan((await field.boundingBox())!.width)
+  expect(await popup.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
   const widths = await option.evaluate((node) => [...node.children].map((child) => child.getBoundingClientRect().width))
   expect(widths[0]).toBeGreaterThan(80)
   expect(widths[1]).toBeCloseTo(16)
   await option.click()
   await modal.getByLabel('问题等级', { exact: true }).click()
-  await expect(page.getByRole('option', { name: label, exact: true }).locator('svg')).toBeVisible()
+  await expect(option.locator('svg')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(modal).toBeVisible()
 })

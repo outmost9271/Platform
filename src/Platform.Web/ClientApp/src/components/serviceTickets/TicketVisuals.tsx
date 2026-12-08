@@ -14,11 +14,11 @@ export function showTicketSuccess(message: string) {
   notifications.show({ id, message, color: 'teal', icon: <TicketIcon path={mdiCheckCircleOutline} />, position: 'top-right', autoClose: 3000 })
 }
 
-export function TicketPageHeader({ title, description, icon, actions }: { title: string; description: string; icon: string; actions: ReactNode }) {
+export function TicketPageHeader({ title, icon, actions }: { title: string; icon: string; actions: ReactNode }) {
   return <header className={styles.pageHeader}>
     <div className={styles.pageIdentity}>
       <span className={styles.pageMark}><TicketIcon path={icon} size={1.2} /></span>
-      <div><Title order={1} size="h2">{title}</Title><Text size="sm" c="dimmed">{description}</Text></div>
+      <Title order={1} size="h2">{title}</Title>
     </div>
     <div className={styles.detailActions}>{actions}</div>
   </header>

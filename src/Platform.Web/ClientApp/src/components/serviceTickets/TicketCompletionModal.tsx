@@ -2,6 +2,7 @@ import { Alert, Button, Group, Stack, Text, TextInput, Textarea } from '@mantine
 import { mdiCheckCircleOutline, mdiDeleteOutline, mdiRefresh, mdiCompare } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ticketHeading } from './TicketPresentation'
 import { TicketDialog } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 import { FormActions } from '@Components/ui/FormActions'
@@ -63,7 +64,7 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
           <Stack>
             <Stack inert={locked || undefined}>
               <div className={styles.editorMeta}>
-                <Text size="sm" fw={650}>{ticket.title}</Text>
+                <Text size="sm" fw={650}>{ticketHeading(ticket)}</Text>
                 <Text size="xs" c="dimmed">{ticket.displayNumber} · {ticket.customerName} · {t('serviceTickets.follow_up_count', { count: detail.followUpCount })}</Text>
                 {item && <><Text size="sm" mt={6} fw={600}>{item.followUpDate}</Text><Text size="sm" lineClamp={2}>{item.content}</Text></>}
               </div>
@@ -87,7 +88,7 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
     <TicketDialog icon={mdiCompare} opened={Boolean(latest)} onClose={() => setLatest(undefined)} title={t('serviceTickets.compare')}>
       {latest && <Stack>
         <Text>{t('serviceTickets.your_input')}: {value}</Text>
-        <Text>{t('serviceTickets.latest_record')}: {latest.ticket.title} · {t(latest.ticket.completedAt ? 'serviceTickets.completed' : 'serviceTickets.active')} · {t('serviceTickets.follow_up_count', { count: latest.followUpCount })}</Text>
+        <Text>{t('serviceTickets.latest_record')}: {ticketHeading(latest.ticket)} · {t(latest.ticket.completedAt ? 'serviceTickets.completed' : 'serviceTickets.active')} · {t('serviceTickets.follow_up_count', { count: latest.followUpCount })}</Text>
         {latest.ticket.completionDetails && <Text>{latest.ticket.completionDetails}</Text>}
         <Group><Button variant="default" onClick={() => { setValue(''); setEtag(latest.etag); mutation.clearError(); setLatest(undefined) }}>{t('serviceTickets.load_latest')}</Button>
           <Button onClick={() => { setEtag(latest.etag); mutation.clearError(); setLatest(undefined) }}>{t('serviceTickets.keep_latest')}</Button></Group>

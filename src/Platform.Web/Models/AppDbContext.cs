@@ -200,7 +200,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_ServiceTickets_Completion", "(\"CompletedAt\" IS NULL AND \"CompletionDetails\" IS NULL) OR (\"CompletedAt\" IS NOT NULL AND \"CompletionDetails\" IS NOT NULL AND length(btrim(\"CompletionDetails\")) > 0)");
-                table.HasCheckConstraint("CK_ServiceTickets_Identity", "\"Number\" > 0 AND \"Version\" > 0 AND length(btrim(\"Title\")) > 0 AND \"Title\" !~ '[\\r\\n]'");
+                table.HasCheckConstraint("CK_ServiceTickets_IdentityWithOptionalTitle", ServiceTicketSchema.IdentityCheck);
                 table.HasCheckConstraint("CK_ServiceTickets_Type", "\"Type\" = 'fault'");
                 table.HasCheckConstraint("CK_ServiceTickets_StartDate", "\"StartDate\" >= DATE '0001-01-02'");
             });

@@ -22,7 +22,7 @@ for (const { scheme, width, height } of cases) {
     await page.goto('/reports?section=service-tickets')
     await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
     const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
-    const date = modal.getByLabel('处理开始日期', { exact: true })
+    const date = modal.getByLabel('开始日期', { exact: true })
     await expect(date).toHaveText('2026年12月11日')
     await date.click()
     const dropdown = page.locator('.mantine-Popover-dropdown').filter({ visible: true })

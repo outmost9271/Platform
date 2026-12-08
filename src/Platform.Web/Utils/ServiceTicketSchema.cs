@@ -2,9 +2,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Utils;
 
-// Fresh-schema initialization only. During development, reset ticket tables for structural changes.
+// Initializes ticket tables and applies the compatible optional-title constraint change.
 public static class ServiceTicketSchema
 {
+    internal const string IdentityCheck = """
+        "Number" > 0 AND "Version" > 0 AND "Title" !~ '[\r\n]'
+        """;
     internal const string EventCheck = """
         "TicketVersion" > 1 AND length(btrim("Details")) > 0 AND ("Type" = 'completed' OR ("Type" = 'reopened' AND length("Details") <= 1000))
         """;
@@ -39,7 +42,7 @@ public static class ServiceTicketSchema
             "ModifiedById" uuid NULL REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL,
             "ModifiedByName" varchar(100) NULL,
             "ModifiedAt" timestamp with time zone NOT NULL,
-            CONSTRAINT "CK_ServiceTickets_Identity" CHECK ("Number" > 0 AND "Version" > 0 AND length(btrim("Title")) > 0 AND "Title" !~ '[\r\n]'),
+            CONSTRAINT "CK_ServiceTickets_IdentityWithOptionalTitle" CHECK ({IdentityCheck}),
             "CustomerId" uuid NOT NULL REFERENCES "Customers" ("Id") ON DELETE RESTRICT,
             "ContactId" uuid NULL,
             "Type" varchar(32) NOT NULL,
@@ -55,6 +58,12 @@ public static class ServiceTicketSchema
             CONSTRAINT "CK_ServiceTickets_Type" CHECK ("Type" = 'fault'),
             CONSTRAINT "CK_ServiceTickets_StartDate" CHECK ("StartDate" >= DATE '0001-01-02')
         );
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"ServiceTickets"'::regclass AND conname = 'CK_ServiceTickets_Identity') THEN
+                ALTER TABLE "ServiceTickets" DROP CONSTRAINT "CK_ServiceTickets_Identity",
+                    ADD CONSTRAINT "CK_ServiceTickets_IdentityWithOptionalTitle" CHECK ({IdentityCheck});
+            END IF;
+        END $$;
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_ServiceTickets_Number" ON "ServiceTickets" ("Number");
         CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_CreatorId" ON "ServiceTickets" ("CreatorId");
         CREATE INDEX IF NOT EXISTS "IX_ServiceTickets_ModifiedById" ON "ServiceTickets" ("ModifiedById");

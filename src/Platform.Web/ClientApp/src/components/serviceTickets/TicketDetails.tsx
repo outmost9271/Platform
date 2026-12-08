@@ -11,7 +11,7 @@ import { type LifecycleAction, TicketCompletionModal } from './TicketCompletionM
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
 import { addFollowUpFormId, TicketFollowUpForm } from './TicketFollowUpForm'
-import { CopyTicketNumber, TicketMore, TicketStatus, TicketSummary, ticketTime } from './TicketPresentation'
+import { CopyTicketNumber, TicketMore, TicketStatus, TicketSummary, ticketHeading, ticketTime } from './TicketPresentation'
 import { FollowUpTimeline, TicketLifecycleHistory } from './TicketTimeline'
 import { showTicketSuccess, TicketDialog, TicketIcon, TicketPanel } from './TicketVisuals'
 import { isTicketId } from './ticketFilters'
@@ -193,7 +193,7 @@ export function TicketDetails({ owner, id }: { owner: string; id: string }) {
         <header className={styles.detailHeader}>
           <div>
             <div className={styles.detailHeading}>
-              <Title order={1} size="h2" id="ticket-title">{data.ticket.title}</Title>
+              <Title order={1} size="h2" id="ticket-title">{ticketHeading(data.ticket)}</Title>
               <CopyTicketNumber value={data.ticket.displayNumber} />
               <TicketStatus completed={!active} />
             </div>

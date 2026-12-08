@@ -46,12 +46,12 @@ public sealed record FaultHandlingInput([Required, StringLength(32)] string Prob
 }
 public sealed record CreateServiceTicketInput(Guid CustomerId, Guid? ContactId,
     [Required, StringLength(32)] string Type,
-    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling, string Title = "", string? Description = null) : IValidatableObject
+    DateOnly StartDate, [Required] FaultHandlingInput? FaultHandling, string? Title = null, string? Description = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Title is null || TicketText.Title(Title).Length is < 1 or > 120 || Title.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029', '\0']) >= 0)
-            yield return new("问题标题须为一行，且长度为 1–120。", [nameof(Title)]);
+        if (Title is not null && (TicketText.Title(Title).Length > 120 || Title.IndexOfAny(['\r', '\n', '\u0085', '\u2028', '\u2029', '\0']) >= 0))
+            yield return new("问题标题可留空，填写时须为一行且不超过 120。", [nameof(Title)]);
         if (Description is not null && (TicketText.Normalize(Description).Length > 4000 || Description.Contains('\0')))
             yield return new("问题描述无效或超过 4000。", [nameof(Description)]);
         if (CustomerId == Guid.Empty) yield return new("Select a customer.", [nameof(CustomerId)]);

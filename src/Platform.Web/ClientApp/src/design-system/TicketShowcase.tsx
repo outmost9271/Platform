@@ -39,7 +39,7 @@ export function TicketShowcase({ state }: { state: string }) {
   return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
       <Title order={3}>列表与筛选空态</Title>
-      <div className={styles.panel}><TicketListHeader /><ul className={styles.tableList}>
+      <div className={`${styles.panel} ${styles.resultsPanel}`}><TicketListHeader /><ul className={styles.tableList}>
         <TicketListRow item={base} levels={levels} onOpen={preventLink} />
         <TicketListRow item={completed} levels={levels} onOpen={preventLink} />
       </ul></div>
@@ -61,7 +61,7 @@ export function TicketShowcase({ state }: { state: string }) {
       </TicketPanel>
     </> : <>
       <Title order={3}>表单、日期与恢复</Title>
-      <TextInput label="问题标题" withAsterisk defaultValue={base.title} />
+      <TextInput label="问题标题" defaultValue={base.title} />
       <AppSelect label="客户名称" defaultValue="example" data={[{ value: 'example', label: base.customerFullName }]} />
       <TicketDateField label="跟进日期" inDialog value={date} onChange={setDate} required minDate={base.startDate} maxDate="2026-12-11"
         submittedDates={['2026-12-08', '2026-12-10']} excludeSubmittedDates submittedLabel={(day) => `${day} 已有跟进`} />

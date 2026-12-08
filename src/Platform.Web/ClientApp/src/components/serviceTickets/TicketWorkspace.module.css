@@ -53,9 +53,10 @@
 .footer > * { flex: 1; }
 .footer { min-block-size: 52px; padding: var(--mantine-spacing-xs) var(--ticket-pad); border-block-start: 1px solid var(--ticket-rule); }
 
+.resultsPanel { container-type: inline-size; }
 .listHeader, .ticketRow {
   display: grid;
-  grid-template-columns: minmax(10rem, 2fr) minmax(6rem, 1.05fr) minmax(6rem, 1fr) minmax(11rem, 1.65fr) minmax(6em, .8fr) minmax(5.4rem, .65fr) 5.1rem;
+  grid-template-columns: minmax(8rem, 1.5fr) minmax(6rem, 1fr) minmax(25rem, 2fr) minmax(7rem, .75fr) 6rem 5.1rem;
   align-items: center;
   gap: var(--mantine-spacing-sm);
   padding: var(--mantine-spacing-xs) var(--ticket-pad);
@@ -78,6 +79,11 @@
 .fieldLabel { display: none; }
 .priority { min-inline-size: 2.25rem; flex: none; }
 .levelInline { display: flex; gap: 7px; align-items: flex-start; min-inline-size: 0; }
+.levelText { white-space: nowrap; }
+.rowLevelContent { overflow-x: auto; }
+.levelDropdown { max-inline-size: calc(100vw - 16px); }
+.levelDropdown [role='listbox'] { max-block-size: min(20rem, 42dvh); overflow: auto; }
+.levelDropdown [role='option'] { min-inline-size: max-content; }
 .statusText { display: inline-flex; align-items: center; gap: 5px; }
 .link { color: var(--ticket-ink); text-decoration: none; overflow-wrap: anywhere; }
 .link:hover, .link:focus-visible { color: var(--ticket-accent); text-decoration: underline; text-underline-offset: 3px; -webkit-line-clamp: unset; }
@@ -141,26 +147,31 @@
   .summary > div { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr); align-items: baseline; gap: 5px; }
   .summary dt { margin-block-end: 0; }
 }
-@media (max-width: 74.999em) {
-  .listHeader, .ticketRow { grid-template-columns: minmax(8rem, 1.6fr) minmax(5.5rem, 1fr) minmax(5.5rem, .9fr) minmax(8rem, 1.45fr) minmax(5.7em, .75fr) minmax(5em, .65fr) 5.1rem; gap: 8px; }
+@container (max-width: 64rem) {
+  .listHeader { display: none; }
+  .ticketRow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rowIdentity { grid-column: 1 / -2; }
+  .rowLevel { grid-column: 1 / -1; }
+  .rowAction { grid-column: -2; grid-row: 1; justify-self: end; }
+  .fieldLabel { display: block; }
+}
+@container (max-width: 36rem) {
+  .ticketRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 61.999em) {
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .listHeader { display: none; }
-  .ticketRow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .rowIdentity { grid-column: span 2; }
-  .rowAction { grid-column: 3; grid-row: 1; justify-self: end; }
-  .fieldLabel { display: block; }
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary > div:nth-child(2n) { border-inline-end: 0; }
+}
+@media (max-width: 30em) {
+  .rowLevelContent .levelInline, .levelDropdown .levelInline { gap: 5px; }
+  .rowLevelContent .levelText, .levelDropdown .levelText { font-size: clamp(0.625rem, 2.85vw, var(--mantine-font-size-xs)); }
+  .rowLevelContent .priority, .levelDropdown .priority { min-inline-size: 1.75rem; padding-inline: 4px; }
 }
 @media (max-width: 47.999em) {
   .pageHeader { align-items: flex-start; }
   .pageMark { inline-size: 38px; block-size: 38px; }
   .filters, .formGrid, .composerGrid { grid-template-columns: minmax(0, 1fr); }
-  .ticketRow { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--mantine-spacing-xs); }
-  .rowIdentity { grid-column: 1 / -1; }
-  .rowAction { grid-column: auto; grid-row: auto; }
   .summary > div { padding-inline: var(--mantine-spacing-xs); }
   .detailActions { width: 100%; }
   .eventList { padding-inline-start: 18px; }

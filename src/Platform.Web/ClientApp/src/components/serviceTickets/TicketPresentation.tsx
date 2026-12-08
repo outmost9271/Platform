@@ -20,10 +20,16 @@ export function TicketStatus({ completed }: { completed: boolean }) {
 export function TicketLevel({ value, levels, compact }: { value: string; levels?: ProblemLevel[]; compact?: boolean }) {
   const option = levels?.find((level) => level.value === value)
   if (!option) return null
-  const color = ({ P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' } as Record<string, string>)[option.priority]
-  return <div className={styles.levelInline}><Badge className={styles.priority} variant="light" size="md" color={color}>{option.groupLabel}</Badge>
-    <Text size={compact ? 'xs' : 'sm'} className={styles.wrap} lh={1.45} title={option.label}>{option.label.replace(/^[^-]+-/, '')}</Text></div>
+  return <TicketLevelLabel option={option} singleLine={compact} compact={compact} />
 }
+
+export function TicketLevelLabel({ option, singleLine, compact }: { option: ProblemLevel; singleLine?: boolean; compact?: boolean }) {
+  const color = ({ P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' } as Record<string, string>)[option.priority]
+  return <div className={styles.levelInline}><Badge className={styles.priority} variant="light" size="md" color={color}>{option.priority}</Badge>
+    <Text size={compact ? 'xs' : 'sm'} className={singleLine ? styles.levelText : styles.wrap} lh={1.45}>{option.label.replace(/^[^-]+-/, '')}</Text></div>
+}
+
+export const ticketHeading = (ticket: Ticket) => ticket.title || ticket.customerName
 
 export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: ProblemLevel[] }) {
   const { t } = useTranslation()

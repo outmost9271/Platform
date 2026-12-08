@@ -109,7 +109,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
       if (item.api === '/api/service-tickets') {
         if (body.pageSize !== 30 || !/^\d{4}-\d{2}-\d{2}$/.test(body.businessToday) || typeof body.requestToken !== 'string')
           throw new Error('工单列表读模型异常。')
-        const ticket = body.items[0] as { id: string; title: string } | undefined
+        const ticket = body.items[0] as { id: string; title: string; customerName: string } | undefined
         const id = ticket?.id ?? '00000000-0000-4000-8000-000000000001'
         const detailApi = `${item.api}/${id}`
         const detailPath = `/reports/service-tickets/${id}`
@@ -122,7 +122,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
           expectedMissingPath = detailApi
         }
         await page.goto(detailPath)
-        if (ticket) await page.getByRole('heading', { name: ticket.title, exact: true }).first().waitFor()
+        if (ticket) await page.getByRole('heading', { name: ticket.title || ticket.customerName, exact: true }).first().waitFor()
         else await page.getByText('该工单不存在或已被删除。', { exact: true }).waitFor()
         await page.getByRole('link', { name: /返回工单列表/ }).waitFor()
         await page.waitForLoadState('networkidle')
