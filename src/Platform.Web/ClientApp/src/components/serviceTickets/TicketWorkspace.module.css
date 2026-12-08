@@ -119,7 +119,13 @@
 .editorGroup + .editorGroup { padding-block-start: var(--mantine-spacing-xs); }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-md) var(--mantine-spacing-lg); }
 .formGrid :global(.mantine-Input-input):not(:disabled, [data-disabled], [aria-disabled='true']) {
-  background-color: light-dark(var(--mantine-color-light-2), var(--mantine-color-dark-5));
+  background-color: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-6));
+}
+@media (hover: hover) {
+  .formGrid :global(.mantine-Input-input):hover:not(:disabled, [data-disabled], [aria-disabled='true']) {
+    background-color: light-dark(color-mix(in srgb, var(--mantine-color-light-1), var(--mantine-color-light-2)),
+      color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5)));
+  }
 }
 .formGrid :global(.mantine-Input-wrapper):not([data-error], [data-success])
   > :global(.mantine-Input-input):not(:focus, :focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
