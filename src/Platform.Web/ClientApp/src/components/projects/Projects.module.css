@@ -1,0 +1,101 @@
+.workspace {
+  padding: 28px 0 48px;
+}
+.eyebrow {
+  color: var(--mantine-primary-color-light-color);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  margin-bottom: 6px;
+}
+.search {
+  flex: 1;
+  min-width: 220px;
+}
+.surface {
+  background: var(--mantine-color-default);
+  padding: 24px;
+  border-radius: 8px;
+  min-width: 0;
+}
+.detailGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.stages {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  padding: 20px 0;
+}
+.stage {
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mantine-color-default);
+  color: var(--mantine-color-dimmed);
+  padding: 16px 8px;
+  font: inherit;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.stage span {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  background: var(--mantine-color-default-hover);
+}
+.stage[data-active='true'],
+.stage[data-done='true'] {
+  color: var(--mantine-primary-color-light-color);
+}
+.stage[data-active='true'] {
+  background: var(--mantine-primary-color-light);
+  font-weight: 700;
+}
+.stage[data-done='true'] {
+  cursor: pointer;
+}
+.stage:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+}
+.approvalStep {
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+  padding-inline-start: 16px;
+}
+.quoteLine {
+  padding: 16px;
+  background: var(--mantine-color-default-hover);
+  border-radius: 6px;
+}
+.actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding: 16px 0;
+  margin-top: 24px;
+  z-index: 2;
+}
+@media (max-width: 75em) {
+  .detailGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 48em) {
+  .workspace {
+    padding-top: 16px;
+  }
+  .stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .surface {
+    padding: 16px;
+  }
+}

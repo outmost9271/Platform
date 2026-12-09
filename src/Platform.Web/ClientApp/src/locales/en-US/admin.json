@@ -174,7 +174,7 @@
     "no_results": "No matching permissions",
     "fetch_failed": "Could not load the permission catalog",
     "modules": { "posts": "Posts" },
-    "names": { "posts_create": "Create posts", "posts_update": "Edit posts", "posts_delete": "Delete posts" }
+    "names": { "posts_create": "Create posts", "posts_update": "Edit posts", "posts_delete": "Delete posts", "projects_access": "Access and maintain projects", "projects_approve": "Approve quotations" }
   },
   "roleAssignment": {
     "title": "Business Roles",

@@ -3,6 +3,7 @@ import {
   mdiAccountCircleOutline,
   mdiCached,
   mdiFileChartOutline,
+  mdiFolderOutline,
   mdiHandshakeOutline,
   mdiHomeVariantOutline,
   mdiInformationOutline,
@@ -42,6 +43,7 @@ const publicItems: NavbarItem[] = [
   { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
   { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' },
   { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
+  { icon: mdiFolderOutline, label: '项目管理', link: '/projects' },
   { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
 ]
 

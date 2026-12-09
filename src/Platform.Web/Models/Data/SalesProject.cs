@@ -1,0 +1,94 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+
+namespace Platform.Web.Models.Data;
+
+// A project is a transaction boundary: stages, quote revisions and audit events are
+// persisted together. Queryable identity/ownership/state fields remain relational.
+public sealed class SalesProject
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    [MaxLength(40)] public string Code { get; set; } = "XM" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+    [MaxLength(200)] public string Name { get; set; } = "";
+    public Guid CustomerId { get; set; }
+    public Guid OwnerId { get; set; }
+    public Guid? LeadId { get; set; }
+    public int Stage { get; set; } = 1;
+    [MaxLength(16)] public string Result { get; set; } = "open";
+    public DateOnly ExpectedDate { get; set; }
+    public DateOnly? CompletedDate { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public long Version { get; set; } = 1;
+    public string Content { get; set; } = "{}";
+    public ProjectContent Read() => JsonSerializer.Deserialize<ProjectContent>(Content, ProjectJson.Options)!;
+    public void Write(ProjectContent content) => Content = JsonSerializer.Serialize(content, ProjectJson.Options);
+}
+
+public sealed class SalesLead
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    [MaxLength(40)] public string Code { get; set; } = "XS" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+    [MaxLength(200)] public string Name { get; set; } = "";
+    public Guid CustomerId { get; set; }
+    public Guid OwnerId { get; set; }
+    [MaxLength(4000)] public string Requirement { get; set; } = "";
+    [MaxLength(2000)] public string Budget { get; set; } = "";
+    public DateOnly ExpectedDate { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class SalesApprovalConfiguration
+{
+    public int Id { get; set; } = 1;
+    public long Version { get; set; } = 1;
+    public string Content { get; set; } = "[]";
+}
+
+public static class ProjectJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+}
+
+public sealed class ProjectContent
+{
+    public string Requirement { get; set; } = "";
+    public string Budget { get; set; } = "";
+    public Dictionary<int, ProjectStageData> Stages { get; set; } = new();
+    public List<ProjectQuote> Quotes { get; set; } = [];
+    public List<ProjectEvent> Events { get; set; } = [];
+    public string CompletionNote { get; set; } = "";
+    public Guid? CompletedBy { get; set; }
+}
+
+public sealed class ProjectStageData
+{
+    public Dictionary<string, string> Fields { get; set; } = new();
+    public List<string> CompletedTasks { get; set; } = [];
+}
+
+public sealed class ProjectQuote
+{
+    public int Revision { get; set; }
+    public string Status { get; set; } = "draft";
+    public string Note { get; set; } = "";
+    public List<ProjectQuoteLine> Lines { get; set; } = [];
+    public decimal Total { get; set; }
+    public Guid? SubmittedBy { get; set; }
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public string CustomerName { get; set; } = "";
+    public List<ProjectApprovalStep> Steps { get; set; } = [];
+}
+
+public sealed record ProjectQuoteLine(string Name, string Specification, decimal Quantity, string Unit, decimal UnitPrice);
+public sealed record ProjectApprover(string Label, Guid UserId);
+public sealed class ProjectApprovalStep
+{
+    public string Label { get; set; } = "";
+    public Guid UserId { get; set; }
+    public string UserName { get; set; } = "";
+    public string Status { get; set; } = "waiting";
+    public string Opinion { get; set; } = "";
+    public DateTimeOffset? DecidedAt { get; set; }
+}
+public sealed record ProjectEvent(DateTimeOffset Time, Guid UserId, string UserName, string Type, string Description);
