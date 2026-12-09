@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiSmoke } from '../../../scripts/deployment-api-smoke'
+import { apiSmoke } from '../../scripts/deployment-api-smoke'
 
 const directories: string[] = []
 afterEach(() => {
@@ -11,7 +11,7 @@ afterEach(() => {
   directories.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 })
 function setup() {
-  const output = mkdtempSync(join(tmpdir(), 'project-api-smoke-'))
+  const output = mkdtempSync(join(tmpdir(), 'deployment-api-smoke-'))
   directories.push(output)
   vi.stubEnv('SMOKE_BASE_URL', 'http://example.test')
   vi.stubEnv('PLATFORM_TEST_ADMIN_USERNAME', 'test-account')
@@ -39,14 +39,5 @@ describe('HTTP deployment smoke', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }))
     await expect(apiSmoke()).rejects.toThrow('401')
     expect(report()).toMatchObject({ passed: false, checked: [] })
-  })
-  it('fails for a broken project response contract', async () => {
-    const report = setup()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      if (String(url).endsWith('/LogIn')) return new Response('{}', { headers: { 'set-cookie': 'session=fixture' } })
-      return Response.json(String(url).endsWith('/Profile') ? { userId: 'user' } : {})
-    })
-    await expect(apiSmoke()).rejects.toThrow('项目列表结构异常')
-    expect(report().passed).toBe(false)
   })
 })

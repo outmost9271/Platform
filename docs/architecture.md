@@ -14,7 +14,7 @@
 
 | 模块 | 前端入口 | 后端入口 | 业务规则 |
 | --- | --- | --- | --- |
-| 项目与报价审批 | [Projects](../src/Platform.Web/ClientApp/src/pages/Projects.tsx)、[projects](../src/Platform.Web/ClientApp/src/components/projects) | [SalesProjectsController](../src/Platform.Web/Controllers/SalesProjectsController.cs) | [项目管理](business/projects.md) |
+| 项目与报价审批 | 无（仅保留后端 API） | [SalesProjectsController](../src/Platform.Web/Controllers/SalesProjectsController.cs) | [项目管理](business/projects.md) |
 | 客户与联系人 | [Customers](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[customers](../src/Platform.Web/ClientApp/src/components/customers) | [CustomersController](../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Controllers/CustomerModulesController.cs) | [客户](business/customers.md) |
 | 产品线 | [product-lines](../src/Platform.Web/ClientApp/src/pages/product-lines.tsx)、[productLines](../src/Platform.Web/ClientApp/src/components/productLines) | [ProductLinesController](../src/Platform.Web/Controllers/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
 | 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/components/reports) | [ReportsController](../src/Platform.Web/Controllers/ReportsController.cs)、[日历服务](../src/Platform.Web/Services/Reports) | [汇报](business/reports.md) |

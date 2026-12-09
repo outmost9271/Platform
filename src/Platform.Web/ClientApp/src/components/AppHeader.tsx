@@ -63,9 +63,6 @@ export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
               <Menu.Item component={Link} to="/customers" leftSection={<Icon path={mdiHandshakeOutline} size={1} />}>
                 {t('common.tab.customer_management')}
               </Menu.Item>
-              <Menu.Item component={Link} to="/projects" leftSection={<Icon path={mdiHandshakeOutline} size={1} />}>
-                项目管理
-              </Menu.Item>
               <Menu.Divider />
               {user && !error ? (
                 <>
