@@ -42,6 +42,9 @@ export const smokePages = [
   },
   { scope: 'reports', path: '/reports', api: '/api/reports', heading: /^(日报|周报|日报与周报)$/ },
   { scope: 'all', path: '/admin/users', api: '/api/admin/users', heading: '用户管理' },
+  { scope: 'all', path: '/projects', api: '/api/sales-projects', heading: '全部项目' },
+  { scope: 'all', path: '/projects/leads', api: '/api/sales-projects/leads', heading: '线索池' },
+  { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '报价审批' },
 ] as const
 
 export async function deploymentSmoke(config: SmokeConfig, output: string) {

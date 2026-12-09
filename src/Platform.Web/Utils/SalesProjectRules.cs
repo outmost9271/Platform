@@ -1,0 +1,46 @@
+namespace Platform.Web.Utils;
+
+public sealed record SalesStageDefinition(int Number, string Name, string[] Fields, string[] Tasks);
+
+public static class SalesProjectRules
+{
+    public static readonly SalesStageDefinition[] Stages = [
+        new(1, "需求识别", [], ["客户需求已梳理", "时间规划已明确", "预算或资金情况已确认", "负责销售已确认"]),
+        new(2, "价值认可", ["方案与产品价值", "客户反馈", "关键需求匹配"], ["已沟通方案与产品价值", "已记录客户反馈", "已确认关键需求匹配"]),
+        new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["已明确客户决策与审批流程", "已跟进预算安排", "已确认客户立项安排"]),
+        new(4, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["采购方式已明确", "采购要求已确认", "关键时间已确认", "投标准备要求已梳理"]),
+        new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["投标策略已制定", "投标材料已准备完成"])
+    ];
+
+    public static bool StageReady(int stage, ProjectContent content)
+    {
+        if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
+        var definition = Stages[stage - 1];
+        return definition.Tasks.All(data.CompletedTasks.Contains) && definition.Fields.All(f =>
+            data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value)) &&
+            (stage != 1 || !string.IsNullOrWhiteSpace(content.Requirement) && !string.IsNullOrWhiteSpace(content.Budget));
+    }
+
+    public static bool CanComplete(int stage, ProjectContent content) => stage == 5 &&
+        Enumerable.Range(1, 5).All(s => StageReady(s, content)) &&
+        content.Quotes.LastOrDefault() is { Status: "approved", Steps.Count: >= 2 } quote &&
+        quote.Steps.All(s => s.Status == "approved");
+
+    public static decimal QuoteTotal(IReadOnlyList<ProjectQuoteLine> lines)
+    {
+        if (lines.Count is < 1 or > 100) throw new ArgumentException("请填写 1 至 100 条报价明细");
+        decimal total = 0;
+        foreach (var line in lines)
+        {
+            if (line is null || string.IsNullOrWhiteSpace(line.Name) || line.Name.Length > 200 ||
+                line.Specification is null || line.Specification.Length > 1000 ||
+                string.IsNullOrWhiteSpace(line.Unit) || line.Unit.Length > 20 ||
+                line.Quantity <= 0 || line.Quantity > 1000000 || decimal.Round(line.Quantity, 3) != line.Quantity ||
+                line.UnitPrice < 0 || line.UnitPrice > 100000000 || decimal.Round(line.UnitPrice, 2) != line.UnitPrice)
+                throw new ArgumentException("请核对产品名称、单位、数量（最多三位小数）与单价（最多两位小数）");
+            total += decimal.Round(line.Quantity * line.UnitPrice, 2, MidpointRounding.AwayFromZero);
+        }
+        if (total <= 0 || total > 1000000000000) throw new ArgumentException("报价总额须大于零且不超过一万亿元");
+        return total;
+    }
+}

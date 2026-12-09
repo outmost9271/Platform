@@ -43,8 +43,14 @@ image_repository=${BASH_REMATCH[1]}
 cd "$source_dir/ClientApp"
 bash "$repo_dir/scripts/with-toolchain.sh" pnpm install --frozen-lockfile
 bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-config
-bash "$repo_dir/scripts/with-toolchain.sh" pnpm test:e2e:install
-bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-browser
+case ${DEPLOY_SMOKE_MODE:-browser} in
+  browser)
+    bash "$repo_dir/scripts/with-toolchain.sh" pnpm test:e2e:install
+    bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --check-browser
+    ;;
+  api) echo '本次使用接口冒烟；浏览器页面由远程浏览器单独验收。' ;;
+  *) echo 'DEPLOY_SMOKE_MODE 仅支持 browser 或 api。' >&2; exit 2 ;;
+esac
 
 id="$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID"
 mkdir -p "$root/deployments"
@@ -121,4 +127,8 @@ cd "$repo_dir"
 export VERIFY_ARTIFACT_DIR="$root/deployments/$id-smoke"
 # Retain the exact smoke result beside its deployment record.
 cd "$source_dir/ClientApp"
-bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --scope "${DEPLOY_SMOKE_SCOPE:-all}"
+if [[ ${DEPLOY_SMOKE_MODE:-browser} == api ]]; then
+  bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-api-smoke.ts
+else
+  bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --scope "${DEPLOY_SMOKE_SCOPE:-all}"
+fi

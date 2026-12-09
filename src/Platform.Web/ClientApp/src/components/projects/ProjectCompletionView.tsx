@@ -1,0 +1,463 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  Divider,
+  Group,
+  Radio,
+  Stack,
+  Text,
+  Textarea,
+  Title,
+} from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import {
+  mdiArrowLeft,
+  mdiCheckCircleOutline,
+  mdiInformationOutline,
+} from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { type FormEvent, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { FormActions } from '@Components/ui/FormActions'
+import classes from '@Styles/Projects.module.css'
+import { ActivityTypeBadge, ConflictAlert, ProjectResultBadge, QuoteStatusBadge } from './ProjectBadges'
+import {
+  formatDateTime,
+  formatMoney,
+  getApiErrorMessage,
+  getBusinessToday,
+  isConflictError,
+  type ProjectDetail,
+  type ProjectMetadata,
+  resolveUserName,
+  toBusinessDate,
+  writeProjects,
+} from './projectApi'
+
+type CompletionOutcome = 'won' | 'lost' | 'invalid'
+
+export function ProjectCompletionForm({
+  project,
+  metadata,
+  onCancel,
+  onCompleted,
+  onReloadProject,
+}: {
+  project: ProjectDetail
+  metadata: ProjectMetadata
+  onCancel: () => void
+  onCompleted: (updated: ProjectDetail) => void
+  onReloadProject: () => Promise<ProjectDetail | undefined>
+}) {
+  const { t } = useTranslation()
+  const minDate = toBusinessDate(project.createdAt)
+  const maxDate = getBusinessToday()
+
+  const [result, setResult] = useState<CompletionOutcome>('won')
+  const [date, setDate] = useState<string | null>(maxDate)
+  const [note, setNote] = useState('')
+  const [baseVersion, setBaseVersion] = useState<number>(project.version)
+  const [saving, setSaving] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [serverConflictMsg, setServerConflictMsg] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+
+  const hasVersionDrift = project.version !== baseVersion
+  const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
+  const hasConflict = Boolean(conflictMsg)
+  const latestQuote = project.content.quotes.at(-1)
+
+  if (!project.canComplete) {
+    return (
+      <Stack gap="md">
+        <Alert color="orange" role="alert">
+          <Stack gap="xs">
+            <Text size="sm">{t('projects.detail.complete.not_ready')}</Text>
+            <div>
+              <Button type="button" size="xs" variant="default" onClick={onCancel}>
+                {t('projects.common.back_to_project')}
+              </Button>
+            </div>
+          </Stack>
+        </Alert>
+      </Stack>
+    )
+  }
+
+  const handleExplicitRefresh = async () => {
+    setRefreshing(true)
+    try {
+      const latest = await onReloadProject()
+      if (latest) {
+        setBaseVersion(latest.version)
+        setResult('won')
+        setDate(maxDate)
+        setNote('')
+        setServerConflictMsg('')
+        setErrorMsg('')
+      } else {
+        setErrorMsg(t('projects.common.load_error'))
+      }
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (saving || hasConflict) return
+    if (!date || date < minDate || date > maxDate) {
+      setErrorMsg(t('projects.detail.complete.date_error', { min: minDate, max: maxDate }))
+      return
+    }
+    if (!note.trim() || note.trim().length > 500) {
+      setErrorMsg(t('projects.detail.complete.note_error'))
+      return
+    }
+    setSaving(true)
+    setErrorMsg('')
+    setServerConflictMsg('')
+    try {
+      const updated = await writeProjects<ProjectDetail>(
+        `/${project.id}/complete`,
+        {
+          version: baseVersion,
+          result,
+          date,
+          note: note.trim(),
+        },
+        metadata.requestToken,
+        'post'
+      )
+      setBaseVersion(updated.version)
+      notifications.show({ message: t('projects.detail.complete.success'), color: 'teal' })
+      onCompleted(updated)
+    } catch (err) {
+      if (isConflictError(err)) {
+        setServerConflictMsg(getApiErrorMessage(err, t('projects.common.conflict_hint')))
+      } else {
+        setErrorMsg(getApiErrorMessage(err, t('projects.common.load_error')))
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const outcomeCards: { value: CompletionOutcome; label: string; desc: string }[] = [
+    { value: 'won', label: t('projects.results.won'), desc: t('projects.detail.complete.won_desc') },
+    { value: 'lost', label: t('projects.results.lost'), desc: t('projects.detail.complete.lost_desc') },
+    { value: 'invalid', label: t('projects.results.invalid'), desc: t('projects.detail.complete.invalid_desc') },
+  ]
+
+  return (
+    <form onSubmit={handleSubmit} aria-busy={saving}>
+      <Stack gap="md">
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+          <Stack gap={2}>
+            <Title order={3}>{t('projects.detail.complete.title')}</Title>
+            <Text size="sm" c="dimmed">
+              {t('projects.detail.complete.subtitle')}
+            </Text>
+          </Stack>
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            disabled={saving}
+            leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
+            onClick={onCancel}
+          >
+            {t('projects.common.back_to_project')}
+          </Button>
+        </Group>
+
+        {conflictMsg && (
+          <ConflictAlert message={conflictMsg} onRefresh={handleExplicitRefresh} refreshing={refreshing} />
+        )}
+        {errorMsg && (
+          <Alert color="red" role="alert">
+            {errorMsg}
+          </Alert>
+        )}
+
+        <div className={classes.twoCol} inert={saving || undefined}>
+          <Stack gap="md" className={classes.panel}>
+            <Title order={4}>{t('projects.detail.complete.select_result')}</Title>
+
+            <Radio.Group
+              aria-label={t('projects.detail.complete.select_result')}
+              value={result}
+              onChange={(val) => setResult(val as CompletionOutcome)}
+            >
+              <div className={classes.outcomeGrid}>
+                {outcomeCards.map((item) => (
+                  <Radio.Card
+                    key={item.value}
+                    value={item.value}
+                    radius="md"
+                    p="sm"
+                    className={classes.outcomeCard}
+                  >
+                    <Group wrap="nowrap" align="flex-start" gap="xs">
+                      <Radio.Indicator mt={2} />
+                      <Stack gap={2}>
+                        <Text size="sm" fw={600}>
+                          {item.label}
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {item.desc}
+                        </Text>
+                      </Stack>
+                    </Group>
+                  </Radio.Card>
+                ))}
+              </div>
+            </Radio.Group>
+
+            <WorkDatePickerInput
+              label={t('projects.detail.complete.date')}
+              description={t('projects.detail.complete.date_range_hint', { min: minDate, max: maxDate })}
+              required
+              minDate={minDate}
+              maxDate={maxDate}
+              value={date}
+              onChange={setDate}
+            />
+
+            <Stack gap={4}>
+              <Textarea
+                label={t('projects.detail.complete.note')}
+                placeholder={t('projects.detail.complete.note_placeholder')}
+                description={t('projects.detail.complete.note_hint')}
+                required
+                maxLength={500}
+                autosize
+                minRows={4}
+                value={note}
+                onChange={(e) => setNote(e.currentTarget.value)}
+              />
+              <Text size="xs" c="dimmed" ta="right">
+                {note.length} / 500
+              </Text>
+            </Stack>
+          </Stack>
+
+          <Stack gap="md" className={classes.panel}>
+            <Title order={4}>{t('projects.detail.complete.summary_title')}</Title>
+            <dl className={classes.kvList}>
+              <dt>{t('projects.create.name')}</dt>
+              <dd>{project.name}</dd>
+              <dt>{t('projects.detail.basic.source_type')}</dt>
+              <dd>{project.leadCode ? `${t('projects.source.lead')}（${project.leadCode}）` : t('projects.source.sales')}</dd>
+              <dt>{t('projects.create.customer')}</dt>
+              <dd>{project.customerName}</dd>
+              <dt>{t('projects.create.owner')}</dt>
+              <dd>{project.ownerName}</dd>
+              <dt>{t('projects.create.expected_date')}</dt>
+              <dd>{project.expectedDate}</dd>
+              {latestQuote && (
+                <>
+                  <dt>{t('projects.detail.completed.final_quote')}</dt>
+                  <dd>
+                    {project.code}-R{latestQuote.revision} · {formatMoney(latestQuote.total)}
+                  </dd>
+                </>
+              )}
+            </dl>
+
+            <Divider />
+
+            <Stack gap="xs">
+              <Group gap={6} wrap="nowrap">
+                <Icon path={mdiCheckCircleOutline} size={0.8} color="var(--mantine-color-teal-6)" aria-hidden="true" />
+                <Text size="sm">{t('projects.detail.stage.gate_stages')}</Text>
+              </Group>
+              <Group gap={6} wrap="nowrap">
+                <Icon path={mdiCheckCircleOutline} size={0.8} color="var(--mantine-color-teal-6)" aria-hidden="true" />
+                <Text size="sm">{t('projects.detail.stage.gate_quote')}</Text>
+              </Group>
+            </Stack>
+
+            <Alert color="blue" variant="light" icon={<Icon path={mdiInformationOutline} size={0.85} aria-hidden="true" />}>
+              <Text size="xs">{t('projects.detail.complete.summary_tip')}</Text>
+            </Alert>
+          </Stack>
+        </div>
+
+        <Group justify="space-between" align="center" wrap="wrap" className={classes.actionBar}>
+          <Text size="sm" c="dimmed">
+            {t('projects.common.unsaved_hint')}
+          </Text>
+          <FormActions
+            onCancel={onCancel}
+            cancelLabel={t('projects.common.back_to_project')}
+            cancelDisabled={saving}
+            submitLabel={t('projects.detail.complete.submit')}
+            saving={saving}
+            submitDisabled={hasConflict}
+          />
+        </Group>
+      </Stack>
+    </form>
+  )
+}
+
+export function CompletedSummaryPanel({
+  project,
+  metadata,
+  onOpenQuoteTab,
+  onOpenHistoryTab,
+}: {
+  project: ProjectDetail
+  metadata: ProjectMetadata
+  onOpenQuoteTab: () => void
+  onOpenHistoryTab: () => void
+}) {
+  const { t } = useTranslation()
+  const finalQuote = project.content.quotes.at(-1)
+  const completedEvent = [...project.content.events].reverse().find((evt) => evt.type === 'complete')
+  const operatorName = project.content.completedBy
+    ? resolveUserName(metadata.users, project.content.completedBy, completedEvent?.userName ?? project.ownerName)
+    : completedEvent?.userName ?? project.ownerName
+
+  const milestoneEvents = project.content.events
+    .filter((evt) => ['create', 'advance', 'submit', 'approval', 'complete'].includes(evt.type))
+    .slice(-5)
+
+  return (
+    <Stack gap="md">
+      <div className={classes.twoCol}>
+        <Stack gap="md" className={classes.panel}>
+          <Title order={4}>{t('projects.detail.completed.info_title')}</Title>
+          <div className={classes.summaryStrip}>
+            <div>
+              <Text size="xs" c="dimmed">
+                {t('projects.detail.completed.result')}
+              </Text>
+              <Group mt={4}>
+                <ProjectResultBadge result={project.result} />
+              </Group>
+            </div>
+            <div>
+              <Text size="xs" c="dimmed">
+                {t('projects.detail.completed.date')}
+              </Text>
+              <Text size="sm" fw={600} ff="monospace" mt={4}>
+                {project.completedDate ?? '—'}
+              </Text>
+            </div>
+            <div>
+              <Text size="xs" c="dimmed">
+                {t('projects.detail.completed.operator')}
+              </Text>
+              <Text size="sm" fw={500} mt={4}>
+                {operatorName}
+              </Text>
+            </div>
+          </div>
+
+          <Divider />
+
+          <Stack gap={4}>
+            <Text size="xs" c="dimmed">
+              {t('projects.detail.completed.note')}
+            </Text>
+            <Text size="sm" className={classes.preserveLines}>
+              {project.content.completionNote || '—'}
+            </Text>
+          </Stack>
+        </Stack>
+
+        <Stack gap="md" className={classes.panel}>
+          <Title order={4}>{t('projects.detail.completed.final_quote')}</Title>
+          {finalQuote ? (
+            <>
+              <dl className={classes.kvList}>
+                <dt>{t('projects.detail.quote.revision_label', { rev: finalQuote.revision })}</dt>
+                <dd>
+                  <Badge variant="outline" color="gray" ff="monospace">
+                    {project.code}-R{finalQuote.revision}
+                  </Badge>
+                </dd>
+                <dt>{t('projects.detail.quote.title')}</dt>
+                <dd>
+                  <QuoteStatusBadge status={finalQuote.status} />
+                </dd>
+                <dt>{t('projects.detail.quote.total')}</dt>
+                <dd>
+                  <Text fw={700} ff="monospace">
+                    {formatMoney(finalQuote.total)}
+                  </Text>
+                </dd>
+                <dt>{t('projects.detail.quote.snapshot_customer')}</dt>
+                <dd>{finalQuote.customerName || project.customerName}</dd>
+              </dl>
+              <Button type="button" size="xs" variant="default" onClick={onOpenQuoteTab}>
+                {t('projects.detail.completed.view_quote_records')}
+              </Button>
+            </>
+          ) : (
+            <Text size="sm" c="dimmed">
+              {t('projects.common.no_data')}
+            </Text>
+          )}
+        </Stack>
+      </div>
+
+      <div className={classes.twoCol}>
+        <Stack gap="sm" className={classes.panel}>
+          <Title order={4}>{t('projects.detail.completed.basic_summary')}</Title>
+          <dl className={classes.kvList}>
+            <dt>{t('projects.create.name')}</dt>
+            <dd>{project.name}</dd>
+            <dt>{t('projects.create.customer')}</dt>
+            <dd>{project.customerName}</dd>
+            <dt>{t('projects.create.owner')}</dt>
+            <dd>{project.ownerName}</dd>
+            <dt>{t('projects.detail.basic.source_type')}</dt>
+            <dd>{project.leadCode ? `${t('projects.source.lead')}（${project.leadCode}）` : t('projects.source.sales')}</dd>
+            <dt>{t('projects.create.requirement')}</dt>
+            <dd className={classes.preserveLines}>{project.content.requirement}</dd>
+            <dt>{t('projects.create.budget')}</dt>
+            <dd className={classes.preserveLines}>{project.content.budget}</dd>
+          </dl>
+        </Stack>
+
+        <Stack gap="sm" className={classes.panel}>
+          <Group justify="space-between" align="center">
+            <Title order={4}>{t('projects.detail.completed.timeline')}</Title>
+            <Button type="button" size="xs" variant="subtle" onClick={onOpenHistoryTab}>
+              {t('projects.detail.completed.view_all_history')}
+            </Button>
+          </Group>
+          <Stack gap="xs">
+            {milestoneEvents.map((evt, index) => (
+              <Group key={`${evt.time}-${index}`} align="flex-start" gap="xs" wrap="nowrap">
+                <Text size="xs" ff="monospace" c="dimmed" w={118} style={{ flexShrink: 0 }}>
+                  {formatDateTime(evt.time)}
+                </Text>
+                <Stack gap={2} miw={0}>
+                  <Group gap={6} wrap="wrap">
+                    <ActivityTypeBadge type={evt.type} />
+                    <Text size="xs" fw={600}>
+                      {evt.userName}
+                    </Text>
+                  </Group>
+                  <Text size="xs" c="dimmed" className={classes.preserveLines}>
+                    {evt.description}
+                  </Text>
+                </Stack>
+              </Group>
+            ))}
+          </Stack>
+        </Stack>
+      </div>
+
+      <Alert color="gray" variant="light" icon={<Icon path={mdiInformationOutline} size={0.85} aria-hidden="true" />}>
+        <Text size="sm">{t('projects.common.completed_readonly')}</Text>
+      </Alert>
+    </Stack>
+  )
+}

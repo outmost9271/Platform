@@ -17,6 +17,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         TypeInfoResolver = new AppJsonSerializerContext()
     };
 
+    public DbSet<SalesProject> SalesProjects { get; set; } = null!;
+    public DbSet<SalesLead> SalesLeads { get; set; } = null!;
+    public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
     public DbSet<Department> Departments { get; set; } = null!;
     public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
     public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
@@ -88,6 +91,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 .HasForeignKey(p => p.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        builder.Entity<SalesProject>(entity =>
+        {
+            entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.HasIndex(p => p.Code).IsUnique();
+            entity.HasIndex(p => p.LeadId).IsUnique();
+            entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SalesLead>().WithMany().HasForeignKey(p => p.LeadId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)"));
+        });
+        builder.Entity<SalesLead>(entity =>
+        {
+            entity.HasIndex(p => p.Code).IsUnique();
+            entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<SalesApprovalConfiguration>().Property(p => p.Version).IsConcurrencyToken();
 
         var listConverter = GetJsonConverter<List<string>>();
         var listComparer = GetEnumerableComparer<List<string>, string>();
