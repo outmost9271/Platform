@@ -3,6 +3,7 @@ import {
   mdiAccountCircleOutline,
   mdiCached,
   mdiFileChartOutline,
+  mdiFolderOutline,
   mdiHandshakeOutline,
   mdiHomeVariantOutline,
   mdiInformationOutline,
@@ -26,7 +27,7 @@ import { adminGroups, getAdminGroup, matchesNavPath } from '@Components/admin/ad
 import { getGroupDestination, getModeDestination, rememberNavigation } from '@Components/admin/navigationHistory'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
-import { useLogOut, useUser } from '@Hooks/useUser'
+import { Permission, type PermissionCode, useLogOut, usePermission, useUser } from '@Hooks/useUser'
 import { Role } from '@Api'
 import classes from '@Styles/AppNavbar.module.css'
 import misc from '@Styles/Misc.module.css'
@@ -35,6 +36,7 @@ interface NavbarItem {
   icon: string
   label: string
   link: string
+  permission?: PermissionCode
 }
 
 const publicItems: NavbarItem[] = [
@@ -42,6 +44,7 @@ const publicItems: NavbarItem[] = [
   { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
   { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' },
   { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
+  { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: Permission.ProjectsAccess },
   { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
 ]
 
@@ -75,6 +78,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
 
   const logout = useLogOut()
   const { user, error } = useUser()
+  const { allows } = usePermission()
   const { t } = useTranslation()
   const { setLanguage, supportedLanguages } = useLanguage()
 
@@ -114,9 +118,11 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
             />
           )
         })
-      : publicItems.map((item) => (
-          <NavbarLink key={item.label} {...item} isActive={matchesNavPath(location.pathname, item.link)} />
-        ))
+      : publicItems
+          .filter((item) => !item.permission || (loggedIn && allows(item.permission)))
+          .map((item) => (
+            <NavbarLink key={item.label} {...item} isActive={matchesNavPath(location.pathname, item.link)} />
+          ))
 
   return (
     <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>

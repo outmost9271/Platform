@@ -2,6 +2,7 @@ import { Burger, Group, Menu, useMantineColorScheme, AppShell, ActionIcon } from
 import {
   mdiAccountCircleOutline,
   mdiCached,
+  mdiFolderOutline,
   mdiHandshakeOutline,
   mdiLogout,
   mdiPalette,
@@ -18,7 +19,7 @@ import type { AppControlProps } from '@Components/PageShell'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
 import { useIsMobile } from '@Utils/ThemeOverride'
-import { useLogOut, useUser } from '@Hooks/useUser'
+import { Permission, useLogOut, usePermission, useUser } from '@Hooks/useUser'
 import classes from '@Styles/AppHeader.module.css'
 
 export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
@@ -28,6 +29,8 @@ export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
 
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const { user, error } = useUser()
+  const { allows } = usePermission()
+  const canAccessProjects = Boolean(user && !error && allows(Permission.ProjectsAccess))
 
   const logout = useLogOut()
   const isMobile = useIsMobile()
@@ -63,6 +66,11 @@ export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
               <Menu.Item component={Link} to="/customers" leftSection={<Icon path={mdiHandshakeOutline} size={1} />}>
                 {t('common.tab.customer_management')}
               </Menu.Item>
+              {canAccessProjects && (
+                <Menu.Item component={Link} to="/projects" leftSection={<Icon path={mdiFolderOutline} size={1} />}>
+                  {t('common.tab.projects')}
+                </Menu.Item>
+              )}
               <Menu.Divider />
               {user && !error ? (
                 <>

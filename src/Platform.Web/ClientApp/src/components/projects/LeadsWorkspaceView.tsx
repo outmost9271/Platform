@@ -1,0 +1,745 @@
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Divider,
+  Group,
+  ScrollArea,
+  Skeleton,
+  Stack,
+  Table,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { useForm } from '@mantine/form'
+import { useDebouncedValue } from '@mantine/hooks'
+import { notifications } from '@mantine/notifications'
+import {
+  mdiAccountMultiplePlusOutline,
+  mdiClose,
+  mdiInformationOutline,
+  mdiMagnify,
+  mdiPlus,
+  mdiRefresh,
+} from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import useSWR from 'swr'
+import { DraggableModal } from '@Components/DraggableModal'
+import { Empty } from '@Components/Empty'
+import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
+import { ListFooter } from '@Components/ui/ListFooter'
+import adminTable from '@Styles/AdminListTable.module.css'
+import controls from '@Styles/OrganizationControls.module.css'
+import classes from '@Styles/Projects.module.css'
+import { CustomerSearchSelect } from './CustomerSearchSelect'
+import {
+  type BasicInput,
+  blankBasicInput,
+  getApiErrorMessage,
+  loadProjectsData,
+  type PagedResponse,
+  type ProjectMetadata,
+  projectsBaseUrl,
+  projectsPageSize,
+  type SalesLead,
+  writeProjects,
+} from './projectApi'
+
+export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) {
+  const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [search, setSearch] = useState('')
+  const [debouncedSearch] = useDebouncedValue(search, 300)
+  const [page, setPage] = useState(1)
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
+  const [createOpened, setCreateOpened] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState('')
+
+  const convertLeadId = searchParams.get('convert')
+
+  const params = new URLSearchParams({ page: String(page) })
+  if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim().slice(0, 200))
+  const url = `${projectsBaseUrl}/leads?${params.toString()}`
+
+  const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<PagedResponse<SalesLead>>, {
+    keepPreviousData: true,
+    refreshInterval: 0,
+  })
+
+  const requiredMsg = t('projects.common.required')
+  const createForm = useForm<BasicInput>({
+    initialValues: blankBasicInput(metadata.userId),
+    validate: {
+      name: (val) =>
+        !val.trim()
+          ? requiredMsg
+          : val.trim().length > 200
+            ? t('projects.common.max_length', { max: 200 })
+            : null,
+      customerId: (val) => (val ? null : requiredMsg),
+      ownerId: (val) => (val ? null : requiredMsg),
+      requirement: (val) =>
+        !val.trim()
+          ? requiredMsg
+          : val.trim().length > 4000
+            ? t('projects.common.max_length', { max: 4000 })
+            : null,
+      expectedDate: (val) => (val ? null : requiredMsg),
+      budget: (val) =>
+        !val.trim()
+          ? requiredMsg
+          : val.trim().length > 2000
+            ? t('projects.common.max_length', { max: 2000 })
+            : null,
+    },
+  })
+
+  const ownerOptions = metadata.users.map((user) => ({ value: user.id, label: user.name }))
+
+  const openConvert = (leadId: string) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('convert', leadId)
+      return next
+    })
+  }
+
+  const closeConvert = () => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('convert')
+      return next
+    })
+  }
+
+  if (convertLeadId) {
+    const targetLead = data?.items.find((item) => item.id === convertLeadId)
+    if (isLoading && !data) {
+      return <Skeleton height={240} aria-busy="true" />
+    }
+    if (!targetLead) {
+      return (
+        <Alert color="orange" role="alert">
+          <Stack gap="xs">
+            <Text size="sm">{t('projects.common.not_found')}</Text>
+            <div>
+              <Button type="button" size="xs" variant="default" onClick={closeConvert}>
+                {t('projects.common.back_to_leads')}
+              </Button>
+            </div>
+          </Stack>
+        </Alert>
+      )
+    }
+    return (
+      <LeadConvertView
+        key={targetLead.id}
+        lead={targetLead}
+        metadata={metadata}
+        onCancel={closeConvert}
+        onConverted={() => void mutate().catch(() => {})}
+      />
+    )
+  }
+
+  const selectedLead =
+    selectedLeadId === '__none__'
+      ? null
+      : (data?.items.find((item) => item.id === selectedLeadId) ?? data?.items[0] ?? null)
+
+  const submitNewLead = createForm.onSubmit(async (values) => {
+    if (creating) return
+    setCreating(true)
+    setCreateError('')
+    try {
+      const payload: BasicInput = {
+        name: values.name.trim(),
+        customerId: values.customerId,
+        ownerId: metadata.isAdmin ? values.ownerId : metadata.userId,
+        requirement: values.requirement.trim(),
+        budget: values.budget.trim(),
+        expectedDate: values.expectedDate,
+      }
+      const created = await writeProjects<{ id: string }>('/leads', payload, metadata.requestToken, 'post')
+      setCreateOpened(false)
+      createForm.reset()
+      createForm.setFieldValue('ownerId', metadata.userId)
+      notifications.show({ message: t('projects.leads.created_success'), color: 'teal' })
+      setSelectedLeadId(created.id)
+      if (page === 1) void mutate().catch(() => {})
+      else setPage(1)
+    } catch (err) {
+      setCreateError(getApiErrorMessage(err, t('projects.common.load_error')))
+    } finally {
+      setCreating(false)
+    }
+  })
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <Stack gap={2}>
+          <Group gap="xs" align="center" wrap="wrap">
+            <Title order={2}>{t('projects.leads.title')}</Title>
+            <Badge variant="outline" color="gray" size="sm">
+              {t(metadata.isAdmin ? 'projects.leads.scope_admin' : 'projects.leads.scope_mine')}
+            </Badge>
+          </Group>
+          <Text size="sm" c="dimmed">
+            {t('projects.leads.subtitle')}
+          </Text>
+        </Stack>
+
+        <Button
+          type="button"
+          leftSection={<Icon path={mdiPlus} size={0.85} />}
+          onClick={() => {
+            createForm.setValues(blankBasicInput(metadata.userId))
+            createForm.clearErrors()
+            setCreateError('')
+            setCreateOpened(true)
+          }}
+        >
+          {t('projects.leads.create')}
+        </Button>
+      </Group>
+
+      <Group gap="xs" wrap="wrap">
+        <TextInput
+          className={classes.searchInput}
+          classNames={{ input: controls.input, section: controls.section }}
+          aria-label={t('projects.leads.search_placeholder')}
+          placeholder={t('projects.leads.search_placeholder')}
+          maxLength={200}
+          leftSection={<Icon path={mdiMagnify} size={0.8} />}
+          value={search}
+          onChange={(event) => {
+            setSearch(event.currentTarget.value)
+            setPage(1)
+          }}
+        />
+        <Tooltip label={t('projects.common.refresh')}>
+          <ActionIcon
+            className={controls.refresh}
+            aria-label={t('projects.common.refresh')}
+            loading={isValidating && Boolean(data)}
+            onClick={() => void mutate().catch(() => {})}
+          >
+            <Icon path={mdiRefresh} size={0.85} />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
+
+      {error && (
+        <Alert color="red" role="alert">
+          <Group justify="space-between" align="center" wrap="wrap">
+            <Text size="sm">{t('projects.common.load_error')}</Text>
+            <Button type="button" size="xs" variant="default" onClick={() => void mutate().catch(() => {})}>
+              {t('projects.common.retry')}
+            </Button>
+          </Group>
+        </Alert>
+      )}
+
+      {isLoading && !data ? (
+        <Stack gap="xs" aria-busy="true" role="status">
+          <Skeleton height={44} />
+          <Skeleton height={44} />
+          <Skeleton height={44} />
+        </Stack>
+      ) : data ? (
+        data.items.length > 0 ? (
+          <div className={classes.leadSplit}>
+            <Stack gap="sm" miw={0}>
+              <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+                <Table
+                  className={adminTable.table}
+                  miw={600}
+                  verticalSpacing="sm"
+                  horizontalSpacing="md"
+                  withTableBorder={false}
+                  withColumnBorders={false}
+                  withRowBorders={false}
+                  striped
+                  highlightOnHover
+                >
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>{t('projects.leads.col_lead')}</Table.Th>
+                      <Table.Th>{t('projects.leads.col_owner')}</Table.Th>
+                      <Table.Th>{t('projects.leads.col_status')}</Table.Th>
+                      <Table.Th>{t('projects.leads.col_expected')}</Table.Th>
+                      <Table.Th ta="right">{t('projects.leads.col_actions')}</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {data.items.map((lead) => {
+                      const isSelected = selectedLead?.id === lead.id
+                      return (
+                        <Table.Tr
+                          key={lead.id}
+                          className={isSelected ? classes.selectedRow : undefined}
+                          onClick={() => setSelectedLeadId(lead.id)}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <Table.Td>
+                            <Stack gap={2} miw={0}>
+                              <Text size="sm" fw={600}>
+                                {lead.customerName}
+                              </Text>
+                              <Text size="xs">{lead.name}</Text>
+                              <Text size="xs" ff="monospace" c="dimmed">
+                                {lead.code}
+                              </Text>
+                            </Stack>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm">{lead.ownerName}</Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge color={lead.projectId ? 'teal' : 'orange'} variant="light">
+                              {t(lead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm" ff="monospace">
+                              {lead.expectedDate}
+                            </Text>
+                          </Table.Td>
+                          <Table.Td ta="right" onClick={(event) => event.stopPropagation()}>
+                            {lead.projectId ? (
+                              <Button component={Link} to={`/projects/${lead.projectId}`} size="xs" variant="subtle">
+                                {t('projects.leads.view_project')}
+                              </Button>
+                            ) : (
+                              <Group justify="flex-end" gap={4} wrap="nowrap">
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="subtle"
+                                  onClick={() => setSelectedLeadId(lead.id)}
+                                >
+                                  {t('projects.common.view')}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="light"
+                                  onClick={() => openConvert(lead.id)}
+                                >
+                                  {t('projects.leads.convert')}
+                                </Button>
+                              </Group>
+                            )}
+                          </Table.Td>
+                        </Table.Tr>
+                      )
+                    })}
+                  </Table.Tbody>
+                </Table>
+              </ScrollArea>
+
+              <ListFooter total={data.total} page={page} pageSize={projectsPageSize} onPageChange={setPage}>
+                {t('projects.leads.total', { count: data.total })}
+              </ListFooter>
+            </Stack>
+
+            <Stack gap="md" className={classes.panel} aria-label={t('projects.leads.detail_title')}>
+              {selectedLead ? (
+                <>
+                  <Group justify="space-between" align="center" wrap="nowrap">
+                    <Title order={4}>{t('projects.leads.detail_title')}</Title>
+                    <ActionIcon
+                      aria-label={t('projects.common.cancel')}
+                      onClick={() => setSelectedLeadId('__none__')}
+                    >
+                      <Icon path={mdiClose} size={0.85} />
+                    </ActionIcon>
+                  </Group>
+
+                  <Group gap="xs" wrap="wrap">
+                    <Badge variant="outline" color="gray" ff="monospace">
+                      {selectedLead.code}
+                    </Badge>
+                    <Badge color={selectedLead.projectId ? 'teal' : 'orange'} variant="light">
+                      {t(selectedLead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
+                    </Badge>
+                  </Group>
+
+                  <Stack gap={2}>
+                    <Title order={4}>{selectedLead.customerName}</Title>
+                    <Text size="sm" fw={500}>
+                      {selectedLead.name}
+                    </Text>
+                  </Stack>
+
+                  <Divider />
+
+                  <dl className={classes.kvList}>
+                    <dt>{t('projects.create.owner')}</dt>
+                    <dd>{selectedLead.ownerName}</dd>
+                    <dt>{t('projects.create.requirement')}</dt>
+                    <dd className={classes.preserveLines}>{selectedLead.requirement}</dd>
+                    <dt>{t('projects.create.expected_date')}</dt>
+                    <dd>{selectedLead.expectedDate}</dd>
+                    <dt>{t('projects.create.budget')}</dt>
+                    <dd className={classes.preserveLines}>{selectedLead.budget}</dd>
+                  </dl>
+
+                  <Alert color="gray" variant="light" icon={<Icon path={mdiInformationOutline} size={0.8} />}>
+                    <Text size="xs">
+                      {t(
+                        selectedLead.projectId
+                          ? 'projects.leads.converted_project_tip'
+                          : 'projects.leads.detail_tip'
+                      )}
+                    </Text>
+                  </Alert>
+
+                  <Group justify="flex-end" mt="auto">
+                    {selectedLead.projectId ? (
+                      <Button component={Link} to={`/projects/${selectedLead.projectId}`}>
+                        {t('projects.leads.view_project')}
+                      </Button>
+                    ) : (
+                      <Button type="button" onClick={() => openConvert(selectedLead.id)}>
+                        {t('projects.leads.convert')}
+                      </Button>
+                    )}
+                  </Group>
+                </>
+              ) : (
+                <Text size="sm" c="dimmed" ta="center" py="xl">
+                  {t('projects.leads.detail_empty')}
+                </Text>
+              )}
+            </Stack>
+          </div>
+        ) : (
+          <Empty mdiPath={mdiAccountMultiplePlusOutline} description={t('projects.leads.empty')} />
+        )
+      ) : null}
+
+      <DraggableModal
+        opened={createOpened}
+        onClose={() => {
+          if (!creating) setCreateOpened(false)
+        }}
+        title={t('projects.leads.create_title')}
+        size="lg"
+        busy={creating}
+        closeOnClickOutside={!creating}
+        closeOnEscape={!creating}
+        withCloseButton={!creating}
+      >
+        <form onSubmit={submitNewLead} aria-busy={creating}>
+          <Stack gap="sm" inert={creating || undefined}>
+            {createError && (
+              <Alert color="red" role="alert">
+                {createError}
+              </Alert>
+            )}
+            <TextInput
+              label={t('projects.create.name')}
+              placeholder={t('projects.create.name_placeholder')}
+              required
+              maxLength={200}
+              data-autofocus
+              {...createForm.getInputProps('name')}
+            />
+            <CustomerSearchSelect
+              label={t('projects.create.customer')}
+              required
+              value={createForm.values.customerId || null}
+              error={createForm.errors.customerId}
+              onChange={(val) => createForm.setFieldValue('customerId', val ?? '')}
+            />
+            <AppSelect
+              label={t('projects.create.owner')}
+              required
+              searchable
+              allowDeselect={false}
+              disabled={!metadata.isAdmin}
+              description={!metadata.isAdmin ? t('projects.create.owner_non_admin_hint') : undefined}
+              data={ownerOptions}
+              value={createForm.values.ownerId || null}
+              error={createForm.errors.ownerId}
+              onChange={(val) => createForm.setFieldValue('ownerId', val ?? metadata.userId)}
+            />
+            <Textarea
+              label={t('projects.create.requirement')}
+              placeholder={t('projects.create.requirement_placeholder')}
+              required
+              maxLength={4000}
+              autosize
+              minRows={3}
+              {...createForm.getInputProps('requirement')}
+            />
+            <WorkDatePickerInput
+              inDialog
+              label={t('projects.create.expected_date')}
+              required
+              value={createForm.values.expectedDate || null}
+              error={createForm.errors.expectedDate}
+              onChange={(val) => createForm.setFieldValue('expectedDate', val ?? '')}
+            />
+            <Textarea
+              label={t('projects.create.budget')}
+              placeholder={t('projects.create.budget_placeholder')}
+              required
+              maxLength={2000}
+              autosize
+              minRows={2}
+              {...createForm.getInputProps('budget')}
+            />
+            <FormActions
+              onCancel={() => setCreateOpened(false)}
+              cancelLabel={t('projects.common.cancel')}
+              submitLabel={t('projects.leads.create_submit')}
+              saving={creating}
+              mt="sm"
+            />
+          </Stack>
+        </form>
+      </DraggableModal>
+    </Stack>
+  )
+}
+
+function LeadConvertView({
+  lead,
+  metadata,
+  onCancel,
+  onConverted,
+}: {
+  lead: SalesLead
+  metadata: ProjectMetadata
+  onCancel: () => void
+  onConverted: () => void
+}) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const requiredMsg = t('projects.common.required')
+  const form = useForm<BasicInput>({
+    initialValues: {
+      name: lead.name,
+      customerId: lead.customerId,
+      ownerId: metadata.isAdmin ? lead.ownerId : metadata.userId,
+      requirement: lead.requirement,
+      budget: lead.budget,
+      expectedDate: lead.expectedDate,
+    },
+    validate: {
+      name: (val) =>
+        !val.trim()
+          ? requiredMsg
+          : val.trim().length > 200
+            ? t('projects.common.max_length', { max: 200 })
+            : null,
+      customerId: (val) => (val ? null : requiredMsg),
+      ownerId: (val) => (val ? null : requiredMsg),
+      requirement: (val) =>
+        !val.trim()
+          ? requiredMsg
+          : val.trim().length > 4000
+            ? t('projects.common.max_length', { max: 4000 })
+            : null,
+      expectedDate: (val) => (val ? null : requiredMsg),
+      budget: (val) =>
+        !val.trim()
+          ? requiredMsg
+          : val.trim().length > 2000
+            ? t('projects.common.max_length', { max: 2000 })
+            : null,
+    },
+  })
+
+  const ownerOptions = metadata.users.map((user) => ({ value: user.id, label: user.name }))
+
+  const submit = form.onSubmit(async (values) => {
+    if (saving) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      const payload: BasicInput = {
+        name: values.name.trim(),
+        customerId: values.customerId,
+        ownerId: metadata.isAdmin ? values.ownerId : metadata.userId,
+        requirement: values.requirement.trim(),
+        budget: values.budget.trim(),
+        expectedDate: values.expectedDate,
+      }
+      const res = await writeProjects<{ id: string }>(`/leads/${lead.id}/convert`, payload, metadata.requestToken, 'post')
+      notifications.show({ message: t('projects.leads.convert_page.success'), color: 'teal' })
+      onConverted()
+      void navigate(`/projects/${res.id}`)
+    } catch (error) {
+      setSaveError(getApiErrorMessage(error, t('projects.common.load_error')))
+    } finally {
+      setSaving(false)
+    }
+  })
+
+  return (
+    <Stack gap="md">
+      <Breadcrumbs>
+        <Anchor component={Link} to="/projects" size="sm">
+          {t('projects.title')}
+        </Anchor>
+        <Anchor component="button" type="button" size="sm" onClick={onCancel}>
+          {t('projects.leads.title')}
+        </Anchor>
+        <Text size="sm" c="dimmed">
+          {t('projects.leads.convert_page.title')}
+        </Text>
+      </Breadcrumbs>
+
+      <Stack gap={2}>
+        <Title order={2}>{t('projects.leads.convert_page.title')}</Title>
+        <Text size="sm" c="dimmed">
+          {t('projects.leads.convert_page.subtitle')}
+        </Text>
+      </Stack>
+
+      <Divider />
+
+      <form onSubmit={submit} aria-busy={saving}>
+        <Stack gap="md" inert={saving || undefined}>
+          {saveError && (
+            <Alert color="red" role="alert">
+              {saveError}
+            </Alert>
+          )}
+
+          <div className={classes.twoColReverse}>
+            <Stack gap="md" className={classes.panel}>
+              <Title order={4}>{t('projects.leads.convert_page.source_card')}</Title>
+              <dl className={classes.kvList}>
+                <dt>{t('projects.leads.convert_page.lead_code')}</dt>
+                <dd>
+                  <Badge variant="light" color="teal" ff="monospace">
+                    {lead.code}
+                  </Badge>
+                </dd>
+                <dt>{t('projects.create.customer')}</dt>
+                <dd>{lead.customerName}</dd>
+                <dt>{t('projects.create.requirement')}</dt>
+                <dd className={classes.preserveLines}>{lead.requirement}</dd>
+                <dt>{t('projects.create.budget')}</dt>
+                <dd className={classes.preserveLines}>{lead.budget}</dd>
+                <dt>{t('projects.create.expected_date')}</dt>
+                <dd>{lead.expectedDate}</dd>
+                <dt>{t('projects.create.owner')}</dt>
+                <dd>{lead.ownerName}</dd>
+                <dt>{t('projects.leads.col_status')}</dt>
+                <dd>
+                  <Badge color={lead.projectId ? 'teal' : 'orange'} variant="light">
+                    {t(lead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
+                  </Badge>
+                </dd>
+              </dl>
+            </Stack>
+
+            <Stack gap="md" className={classes.panel}>
+              <Group justify="space-between" align="center" wrap="wrap">
+                <Title order={4}>{t('projects.leads.convert_page.project_card')}</Title>
+                <Text size="xs" c="dimmed">
+                  {t('projects.source.lead')} · {lead.code}
+                </Text>
+              </Group>
+
+              <TextInput
+                label={t('projects.create.name')}
+                required
+                maxLength={200}
+                {...form.getInputProps('name')}
+              />
+
+              <div className={classes.formRow2}>
+                <CustomerSearchSelect
+                  label={t('projects.create.customer')}
+                  required
+                  value={form.values.customerId || null}
+                  fallbackName={lead.customerName}
+                  error={form.errors.customerId}
+                  onChange={(val) => form.setFieldValue('customerId', val ?? '')}
+                />
+
+                <AppSelect
+                  label={t('projects.create.owner')}
+                  required
+                  searchable
+                  allowDeselect={false}
+                  disabled={!metadata.isAdmin}
+                  description={!metadata.isAdmin ? t('projects.create.owner_non_admin_hint') : undefined}
+                  data={ownerOptions}
+                  value={form.values.ownerId || null}
+                  error={form.errors.ownerId}
+                  onChange={(val) => form.setFieldValue('ownerId', val ?? metadata.userId)}
+                />
+              </div>
+
+              <Textarea
+                label={t('projects.create.requirement')}
+                required
+                maxLength={4000}
+                autosize
+                minRows={3}
+                {...form.getInputProps('requirement')}
+              />
+
+              <WorkDatePickerInput
+                inDialog
+                label={t('projects.create.expected_date')}
+                required
+                value={form.values.expectedDate || null}
+                error={form.errors.expectedDate}
+                onChange={(val) => form.setFieldValue('expectedDate', val ?? '')}
+              />
+
+              <Textarea
+                label={t('projects.create.budget')}
+                required
+                maxLength={2000}
+                autosize
+                minRows={2}
+                {...form.getInputProps('budget')}
+              />
+
+              <Alert
+                color="teal"
+                variant="light"
+                title={t('projects.leads.convert_page.info_title')}
+                icon={<Icon path={mdiInformationOutline} size={0.85} />}
+              >
+                <Text size="sm">{t('projects.leads.convert_page.info_desc')}</Text>
+              </Alert>
+            </Stack>
+          </div>
+
+          <FormActions
+            onCancel={onCancel}
+            cancelLabel={t('projects.common.back_to_leads')}
+            submitLabel={t('projects.leads.convert_page.submit')}
+            saving={saving}
+          />
+        </Stack>
+      </form>
+    </Stack>
+  )
+}

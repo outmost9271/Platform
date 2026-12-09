@@ -1,0 +1,291 @@
+import axios from 'axios'
+import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
+
+export const projectsBaseUrl = '/api/sales-projects'
+export const projectsPageSize = 20
+
+export type ProjectResult = 'open' | 'won' | 'lost' | 'invalid'
+export type QuoteStatus = 'draft' | 'pending' | 'approved' | 'rejected'
+export type ApprovalStepStatus = 'waiting' | 'pending' | 'approved' | 'rejected'
+
+export interface Choice {
+  id: string
+  name: string
+}
+
+export interface StageDefinition {
+  number: number
+  name: string
+  fields: string[]
+  tasks: string[]
+}
+
+export interface ProjectMetadata {
+  requestToken: string
+  userId: string
+  isAdmin: boolean
+  canApprove: boolean
+  stages: StageDefinition[]
+  users: Choice[]
+}
+
+export interface BasicInput {
+  name: string
+  customerId: string
+  ownerId: string
+  requirement: string
+  budget: string
+  expectedDate: string
+}
+
+export interface StageData {
+  fields: Record<string, string>
+  completedTasks: string[]
+}
+
+export interface QuoteLine {
+  name: string
+  specification: string
+  quantity: number
+  unit: string
+  unitPrice: number
+}
+
+export interface ApprovalStep {
+  label: string
+  userId: string
+  userName: string
+  status: ApprovalStepStatus
+  opinion: string
+  decidedAt: number | string | null
+}
+
+export interface ProjectQuote {
+  revision: number
+  status: QuoteStatus
+  note: string
+  lines: QuoteLine[]
+  total: number
+  submittedBy: string | null
+  submittedAt: number | string | null
+  customerName: string
+  steps: ApprovalStep[]
+}
+
+export interface ProjectEvent {
+  time: number | string
+  userId: string
+  userName: string
+  type: string
+  description: string
+}
+
+export interface ProjectSummary {
+  id: string
+  code: string
+  name: string
+  stage: number
+  result: ProjectResult
+  expectedDate: string
+  updatedAt: number | string
+  ownerId: string
+  customerName: string
+  ownerName: string
+  source: string
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  customerId: string
+  leadId: string | null
+  leadCode: string | null
+  completedDate: string | null
+  createdAt: number | string
+  version: number
+  stageReady: boolean
+  canComplete: boolean
+  content: {
+    requirement: string
+    budget: string
+    stages: Record<string, StageData>
+    quotes: ProjectQuote[]
+    events: ProjectEvent[]
+    completionNote: string
+    completedBy?: string | null
+  }
+}
+
+export interface ProjectListResponse {
+  items: ProjectSummary[]
+  total: number
+  page: number
+}
+
+export interface PagedResponse<T> {
+  items: T[]
+  total: number
+}
+
+export interface SalesLead extends BasicInput {
+  id: string
+  code: string
+  customerName: string
+  ownerName: string
+  projectId: string | null
+}
+
+export interface ApprovalRow {
+  id: string
+  name: string
+  code: string
+  version: number
+  quote: ProjectQuote
+}
+
+export interface ApprovalStepConfig {
+  label: string
+  userId: string
+}
+
+export interface ApprovalConfiguration {
+  version: number
+  steps: ApprovalStepConfig[]
+}
+
+export function loadProjectsData<T>(url: string): Promise<T> {
+  return loadModule<T>(url)
+}
+
+export async function writeProjects<T>(
+  path: string,
+  data: unknown,
+  token: string,
+  method: 'post' | 'put' = 'post'
+): Promise<T> {
+  return (await axios[method]<T>(`${projectsBaseUrl}${path}`, data, moduleMutationOptions(token))).data
+}
+
+export const isHttpStatus = (error: unknown, status: number) =>
+  axios.isAxiosError(error) && error.response?.status === status
+
+export const isConflictError = (error: unknown) => isHttpStatus(error, 409)
+export const isUnauthorizedError = (error: unknown) => isHttpStatus(error, 401)
+export const isForbiddenError = (error: unknown) => isHttpStatus(error, 403)
+export const isNotFoundError = (error: unknown) => isHttpStatus(error, 404)
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as { message?: unknown; title?: unknown } | undefined
+    if (typeof data?.message === 'string' && data.message.trim()) return data.message
+    if (typeof data?.title === 'string' && data.title.trim()) return data.title
+  }
+  return fallback
+}
+
+const currencyFormatter = new Intl.NumberFormat('zh-CN', {
+  style: 'currency',
+  currency: 'CNY',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+export const formatMoney = (value: number) => currencyFormatter.format(Number.isFinite(value) ? value : 0)
+
+const businessDateFormatter = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+export const getBusinessToday = () => businessDateFormatter.format(new Date())
+
+export const toBusinessDate = (value: number | string): string => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return getBusinessToday()
+  return businessDateFormatter.format(date)
+}
+
+export const formatDateTime = (value: number | string | null | undefined): string => {
+  if (value == null || value === '') return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  return dateTimeFormatter.format(date).replaceAll('/', '-')
+}
+
+/** Converts a finite decimal number to an exact scaled BigInt without float rounding drift. */
+function toScaledBigInt(value: number, decimals: number): bigint {
+  if (!Number.isFinite(value)) return 0n
+  const fixed = value.toFixed(decimals)
+  const negative = fixed.startsWith('-')
+  const unsigned = negative ? fixed.slice(1) : fixed
+  const [whole, frac = ''] = unsigned.split('.')
+  const digits = whole + frac.padEnd(decimals, '0').slice(0, decimals)
+  const result = BigInt(digits)
+  return negative ? -result : result
+}
+
+/** Matches backend decimal.Round(qty * unitPrice, 2, MidpointRounding.AwayFromZero) in exact integer cents. */
+export function computeQuoteLineCents(quantity: number, unitPrice: number): bigint {
+  if (!Number.isFinite(quantity) || !Number.isFinite(unitPrice)) return 0n
+  const qtyMilli = toScaledBigInt(quantity, 3)
+  const priceCents = toScaledBigInt(unitPrice, 2)
+  const raw = qtyMilli * priceCents
+  const absRaw = raw < 0n ? -raw : raw
+  const cents = (absRaw + 500n) / 1000n
+  return raw < 0n ? -cents : cents
+}
+
+export const computeQuoteLineAmount = (quantity: number, unitPrice: number): number =>
+  Number(computeQuoteLineCents(quantity, unitPrice)) / 100
+
+export const computeQuoteTotal = (lines: readonly QuoteLine[]): number => {
+  let totalCents = 0n
+  for (const line of lines) {
+    totalCents += computeQuoteLineCents(line.quantity, line.unitPrice)
+  }
+  return Number(totalCents) / 100
+}
+
+export const hasAtMostDecimals = (value: number, maxDecimals: number): boolean => {
+  if (!Number.isFinite(value)) return false
+  const factor = 10 ** maxDecimals
+  return Math.abs(Math.round(value * factor) - value * factor) < 1e-6
+}
+
+export const blankBasicInput = (ownerId: string): BasicInput => ({
+  name: '',
+  customerId: '',
+  ownerId,
+  requirement: '',
+  budget: '',
+  expectedDate: '',
+})
+
+export const basicInputFromProject = (project: ProjectDetail): BasicInput => ({
+  name: project.name,
+  customerId: project.customerId,
+  ownerId: project.ownerId,
+  requirement: project.content.requirement,
+  budget: project.content.budget,
+  expectedDate: project.expectedDate,
+})
+
+export const resolveUserName = (users: readonly Choice[], userId: string | null | undefined, fallback = '—'): string => {
+  if (!userId) return fallback
+  return users.find((user) => user.id === userId)?.name ?? fallback
+}
+
+export const getStageName = (stages: readonly StageDefinition[], stage: number, completedLabel: string): string => {
+  if (stage === 6) return completedLabel
+  return stages.find((item) => item.number === stage)?.name ?? `阶段 ${stage}`
+}

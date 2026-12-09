@@ -1,0 +1,434 @@
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Divider,
+  Group,
+  List,
+  ScrollArea,
+  Skeleton,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+  Tooltip,
+} from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import {
+  mdiArrowDown,
+  mdiArrowUp,
+  mdiDeleteOutline,
+  mdiInformationOutline,
+  mdiPlus,
+} from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { type FormEvent, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import useSWR from 'swr'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
+import adminTable from '@Styles/AdminListTable.module.css'
+import classes from '@Styles/Projects.module.css'
+import { ConflictAlert } from './ProjectBadges'
+import {
+  type ApprovalConfiguration,
+  type ApprovalStepConfig,
+  getApiErrorMessage,
+  isConflictError,
+  loadProjectsData,
+  type ProjectMetadata,
+  projectsBaseUrl,
+  writeProjects,
+} from './projectApi'
+
+interface EditableStep extends ApprovalStepConfig {
+  id: string
+}
+
+let stepSeq = 1
+const toEditableSteps = (steps: readonly ApprovalStepConfig[]): EditableStep[] => {
+  if (steps.length >= 2) {
+    return steps.map((step) => ({ id: `step-${stepSeq++}`, label: step.label, userId: step.userId }))
+  }
+  const seeded = steps.map((step) => ({ id: `step-${stepSeq++}`, label: step.label, userId: step.userId }))
+  while (seeded.length < 2) {
+    seeded.push({ id: `step-${stepSeq++}`, label: '', userId: '' })
+  }
+  return seeded
+}
+
+export function ApprovalSettingsView({ metadata }: { metadata: ProjectMetadata }) {
+  const { t } = useTranslation()
+  const url = `${projectsBaseUrl}/approval-settings`
+  const { data, error, isLoading, mutate } = useSWR(url, loadProjectsData<ApprovalConfiguration>, {
+    refreshInterval: 0,
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    shouldRetryOnError: false,
+  })
+
+  const readOnly = !metadata.isAdmin
+
+  return (
+    <Stack gap="md">
+      <Breadcrumbs>
+        <Anchor component={Link} to="/projects" size="sm">
+          {t('projects.title')}
+        </Anchor>
+        {metadata.canApprove && (
+          <Anchor component={Link} to="/projects/approvals" size="sm">
+            {t('projects.tabs.approvals')}
+          </Anchor>
+        )}
+        <Text size="sm" c="dimmed">
+          {t('projects.tabs.settings')}
+        </Text>
+      </Breadcrumbs>
+
+      <Stack gap={2}>
+        <Title order={2}>{t('projects.settings.title')}</Title>
+        <Text size="sm" c="dimmed">
+          {t('projects.settings.subtitle')}
+        </Text>
+      </Stack>
+
+      <Divider />
+
+      {readOnly && (
+        <Alert color="gray" variant="light" icon={<Icon path={mdiInformationOutline} size={0.85} />}>
+          <Text size="sm">{t('projects.settings.readonly_banner')}</Text>
+        </Alert>
+      )}
+
+      {error && !data && (
+        <Alert color="red" role="alert">
+          <Group justify="space-between" align="center" wrap="wrap">
+            <Text size="sm">{t('projects.common.load_error')}</Text>
+            <Button type="button" size="xs" variant="default" onClick={() => void mutate().catch(() => {})}>
+              {t('projects.common.retry')}
+            </Button>
+          </Group>
+        </Alert>
+      )}
+
+      {isLoading && !data ? (
+        <Stack gap="sm" aria-busy="true">
+          <Skeleton height={44} />
+          <Skeleton height={180} />
+        </Stack>
+      ) : data ? (
+        <ApprovalSettingsForm
+          data={data}
+          metadata={metadata}
+          readOnly={readOnly}
+          onReload={() => mutate().catch(() => undefined)}
+          onSaved={(saved) => void mutate(saved, { revalidate: false })}
+        />
+      ) : null}
+    </Stack>
+  )
+}
+
+function ApprovalSettingsForm({
+  data,
+  metadata,
+  readOnly,
+  onReload,
+  onSaved,
+}: {
+  data: ApprovalConfiguration
+  metadata: ProjectMetadata
+  readOnly: boolean
+  onReload: () => Promise<ApprovalConfiguration | undefined>
+  onSaved: (saved: ApprovalConfiguration) => void
+}) {
+  const { t } = useTranslation()
+  const [steps, setSteps] = useState<EditableStep[]>(() => toEditableSteps(data.steps))
+  const [savedSteps, setSavedSteps] = useState<ApprovalStepConfig[]>(() =>
+    toEditableSteps(data.steps).map(({ label, userId }) => ({ label, userId }))
+  )
+  const [baseVersion, setBaseVersion] = useState<number>(data.version)
+  const [saving, setSaving] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [serverConflictMsg, setServerConflictMsg] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+
+  const hasVersionDrift = data.version !== baseVersion
+  const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
+  const hasConflict = Boolean(conflictMsg)
+  const userOptions = metadata.users.map((u) => ({ value: u.id, label: u.name }))
+
+  const handleExplicitRefresh = async () => {
+    setRefreshing(true)
+    try {
+      const latest = await onReload()
+      if (latest) {
+        const nextSteps = toEditableSteps(latest.steps)
+        setSteps(nextSteps)
+        setSavedSteps(nextSteps.map(({ label, userId }) => ({ label, userId })))
+        setBaseVersion(latest.version)
+        setServerConflictMsg('')
+        setErrorMsg('')
+      } else {
+        setErrorMsg(t('projects.common.load_error'))
+      }
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const moveStep = (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= steps.length) return
+    setSteps((prev) => {
+      const next = [...prev]
+      const [item] = next.splice(index, 1)
+      next.splice(target, 0, item)
+      return next
+    })
+  }
+
+  const validateSteps = (): string | null => {
+    if (steps.length < 2 || steps.length > 10) {
+      return t('projects.settings.validation_count')
+    }
+    const seen = new Set<string>()
+    for (let i = 0; i < steps.length; i++) {
+      const label = steps[i].label.trim()
+      if (!label || label.length > 100) {
+        return t('projects.settings.validation_label', { row: i + 1 })
+      }
+      if (!steps[i].userId) {
+        return t('projects.settings.validation_approver', { row: i + 1 })
+      }
+      if (seen.has(steps[i].userId)) {
+        return t('projects.settings.validation_duplicate')
+      }
+      seen.add(steps[i].userId)
+    }
+    return null
+  }
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (readOnly || saving || hasConflict) return
+    const validationError = validateSteps()
+    if (validationError) {
+      setErrorMsg(validationError)
+      return
+    }
+    setSaving(true)
+    setErrorMsg('')
+    setServerConflictMsg('')
+    try {
+      const payload = {
+        version: baseVersion,
+        steps: steps.map((step) => ({ label: step.label.trim(), userId: step.userId })),
+      }
+      const saved = await writeProjects<ApprovalConfiguration>('/approval-settings', payload, metadata.requestToken, 'put')
+      const nextSteps = toEditableSteps(saved.steps)
+      setSteps(nextSteps)
+      setSavedSteps(nextSteps.map(({ label, userId }) => ({ label, userId })))
+      setBaseVersion(saved.version)
+      onSaved(saved)
+      notifications.show({ message: t('projects.settings.saved_success'), color: 'teal' })
+    } catch (err) {
+      if (isConflictError(err)) {
+        setServerConflictMsg(getApiErrorMessage(err, t('projects.common.conflict_hint')))
+      } else {
+        setErrorMsg(getApiErrorMessage(err, t('projects.common.load_error')))
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} aria-busy={saving}>
+          <Stack gap="md">
+            {conflictMsg && (
+              <ConflictAlert message={conflictMsg} onRefresh={handleExplicitRefresh} refreshing={refreshing} />
+            )}
+            {errorMsg && (
+              <Alert color="red" role="alert">
+                {errorMsg}
+              </Alert>
+            )}
+
+            <Stack gap="md" className={classes.panel} inert={saving || undefined}>
+              <Alert color="gray" variant="light">
+                <Text size="sm" fw={500}>
+                  {t('projects.settings.scope')}
+                </Text>
+              </Alert>
+
+              {readOnly && data.steps.length === 0 ? (
+                <Alert color="orange" variant="light">
+                  <Text size="sm">{t('projects.detail.stage.chain_not_configured')}</Text>
+                </Alert>
+              ) : (
+                <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+                  <Table
+                    className={adminTable.table}
+                    miw={640}
+                    verticalSpacing="sm"
+                    horizontalSpacing="sm"
+                    withTableBorder={false}
+                    withColumnBorders={false}
+                    withRowBorders={false}
+                  >
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th w={90}>{t('projects.settings.col_order')}</Table.Th>
+                        <Table.Th>{t('projects.settings.col_label')}</Table.Th>
+                        <Table.Th>{t('projects.settings.col_approver')}</Table.Th>
+                        {!readOnly && <Table.Th w={110}>{t('projects.settings.col_move')}</Table.Th>}
+                        {!readOnly && (
+                          <Table.Th w={70} ta="center">
+                            {t('projects.settings.col_action')}
+                          </Table.Th>
+                        )}
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {steps.map((step, index) => (
+                        <Table.Tr key={step.id}>
+                          <Table.Td>
+                            <Badge variant="light" color="teal" size="md">
+                              {index + 1}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            <TextInput
+                              aria-label={`${t('projects.settings.col_label')} ${index + 1}`}
+                              placeholder={t('projects.settings.label_placeholder')}
+                              maxLength={100}
+                              disabled={readOnly}
+                              value={step.label}
+                              onChange={(e) => {
+                                const value = e.currentTarget.value
+                                setSteps((prev) =>
+                                  prev.map((item) => (item.id === step.id ? { ...item, label: value } : item))
+                                )
+                              }}
+                            />
+                          </Table.Td>
+                          <Table.Td>
+                            <AppSelect
+                              searchable
+                              clearable={!readOnly}
+                              disabled={readOnly}
+                              aria-label={`${t('projects.settings.col_approver')} ${index + 1}`}
+                              placeholder={t('projects.settings.approver_placeholder')}
+                              data={userOptions}
+                              value={step.userId || null}
+                              onChange={(val) =>
+                                setSteps((prev) =>
+                                  prev.map((item) => (item.id === step.id ? { ...item, userId: val ?? '' } : item))
+                                )
+                              }
+                            />
+                          </Table.Td>
+                          {!readOnly && (
+                            <Table.Td>
+                              <Group gap={4} wrap="nowrap">
+                                <Tooltip label={t('projects.settings.move_up')}>
+                                  <ActionIcon
+                                    type="button"
+                                    variant="default"
+                                    aria-label={t('projects.settings.move_up')}
+                                    disabled={index === 0 || hasConflict}
+                                    onClick={() => moveStep(index, -1)}
+                                  >
+                                    <Icon path={mdiArrowUp} size={0.75} />
+                                  </ActionIcon>
+                                </Tooltip>
+                                <Tooltip label={t('projects.settings.move_down')}>
+                                  <ActionIcon
+                                    type="button"
+                                    variant="default"
+                                    aria-label={t('projects.settings.move_down')}
+                                    disabled={index === steps.length - 1 || hasConflict}
+                                    onClick={() => moveStep(index, 1)}
+                                  >
+                                    <Icon path={mdiArrowDown} size={0.75} />
+                                  </ActionIcon>
+                                </Tooltip>
+                              </Group>
+                            </Table.Td>
+                          )}
+                          {!readOnly && (
+                            <Table.Td ta="center">
+                              <Tooltip label={t('projects.settings.delete_step')}>
+                                <ActionIcon
+                                  type="button"
+                                  color="red"
+                                  aria-label={t('projects.settings.delete_step')}
+                                  disabled={steps.length <= 2 || hasConflict}
+                                  onClick={() => setSteps((prev) => prev.filter((item) => item.id !== step.id))}
+                                >
+                                  <Icon path={mdiDeleteOutline} size={0.85} />
+                                </ActionIcon>
+                              </Tooltip>
+                            </Table.Td>
+                          )}
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </ScrollArea>
+              )}
+
+              {!readOnly && (
+                <div>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={steps.length >= 10 || hasConflict}
+                    leftSection={<Icon path={mdiPlus} size={0.75} />}
+                    onClick={() =>
+                      setSteps((prev) => [...prev, { id: `step-${stepSeq++}`, label: '', userId: '' }])
+                    }
+                  >
+                    {t('projects.settings.add_step')}
+                  </Button>
+                </div>
+              )}
+            </Stack>
+
+            <Stack gap="sm" className={classes.panel}>
+              <Title order={4}>{t('projects.settings.rules_title')}</Title>
+              <List type="ordered" spacing="xs" size="sm">
+                <List.Item>{t('projects.settings.rule_1')}</List.Item>
+                <List.Item>{t('projects.settings.rule_2')}</List.Item>
+                <List.Item>{t('projects.settings.rule_3')}</List.Item>
+              </List>
+              <Group gap={6} c="dimmed">
+                <Icon path={mdiInformationOutline} size={0.8} />
+                <Text size="xs">{t('projects.settings.rule_4')}</Text>
+              </Group>
+            </Stack>
+
+            {!readOnly && (
+              <FormActions
+                onCancel={() => {
+                  const resetSteps = toEditableSteps(savedSteps)
+                  setSteps(resetSteps)
+                  setErrorMsg('')
+                }}
+                cancelLabel={t('projects.common.reset')}
+                submitLabel={t('projects.settings.save')}
+                saving={saving}
+                submitDisabled={hasConflict}
+              />
+            )}
+          </Stack>
+        </form>
+  )
+}

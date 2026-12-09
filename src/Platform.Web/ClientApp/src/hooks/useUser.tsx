@@ -55,6 +55,8 @@ export const Permission = {
   CreatePost: 'posts.create',
   UpdatePost: 'posts.update',
   DeletePost: 'posts.delete',
+  ProjectsAccess: 'projects.access',
+  ProjectsApprove: 'projects.approve',
 } as const
 
 export type PermissionCode = (typeof Permission)[keyof typeof Permission]

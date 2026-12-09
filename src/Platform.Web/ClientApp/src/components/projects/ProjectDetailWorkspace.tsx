@@ -1,0 +1,489 @@
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Divider,
+  Group,
+  Skeleton,
+  Stack,
+  Tabs,
+  Text,
+  Title,
+} from '@mantine/core'
+import {
+  mdiArrowLeft,
+  mdiCheck,
+  mdiPencilOutline,
+  mdiRefresh,
+} from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router'
+import useSWR from 'swr'
+import { usePageTitle } from '@Hooks/usePageTitle'
+import classes from '@Styles/Projects.module.css'
+import { ApprovalReviewPanel } from './ApprovalReviewPanel'
+import { ProjectBasicInfoPanel } from './ProjectBasicInfoPanel'
+import { ProjectResultBadge } from './ProjectBadges'
+import { CompletedSummaryPanel, ProjectCompletionForm } from './ProjectCompletionView'
+import { ProjectHistoryPanel } from './ProjectHistoryPanel'
+import { ProjectQuoteSection } from './ProjectQuoteSection'
+import { HistoricalStageCard, StageWorkspacePanel } from './StageWorkspacePanel'
+import {
+  type ApprovalConfiguration,
+  formatMoney,
+  isNotFoundError,
+  loadProjectsData,
+  type ProjectDetail,
+  type ProjectMetadata,
+  projectsBaseUrl,
+} from './projectApi'
+
+type DetailTab = 'stage' | 'completion' | 'stages' | 'basic' | 'quote' | 'history'
+
+export function ProjectDetailWorkspace({
+  projectId,
+  metadata,
+}: {
+  projectId: string
+  metadata: ProjectMetadata
+}) {
+  const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const projectUrl = `${projectsBaseUrl}/${projectId}`
+
+  const {
+    data: project,
+    error,
+    isLoading,
+    isValidating,
+    mutate,
+  } = useSWR(projectUrl, loadProjectsData<ProjectDetail>, {
+    refreshInterval: 0,
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    shouldRetryOnError: false,
+  })
+
+  const { data: approvalConfig } = useSWR(
+    project && project.stage === 5 ? `${projectsBaseUrl}/approval-settings` : null,
+    loadProjectsData<ApprovalConfiguration>,
+    {
+      refreshInterval: 0,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    }
+  )
+
+  usePageTitle(project ? `${project.name} - ${t('projects.detail.title')}` : t('projects.detail.title'))
+
+  const [selectedHistoryStage, setSelectedHistoryStage] = useState<number | null>(null)
+  const viewingStage = project
+    ? selectedHistoryStage !== null && selectedHistoryStage < project.stage
+      ? selectedHistoryStage
+      : Math.min(project.stage, 5)
+    : 1
+
+  const handleSelectStage = (stage: number) => {
+    if (!project) return
+    setSelectedHistoryStage(stage < project.stage ? stage : null)
+  }
+
+  const updateParams = (updater: (next: URLSearchParams) => void) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      updater(next)
+      return next
+    })
+  }
+
+  if (isLoading && !project) {
+    return (
+      <Stack gap="md" aria-busy="true" role="status">
+        <Skeleton height={32} width="45%" />
+        <Skeleton height={52} />
+        <Skeleton height={300} />
+      </Stack>
+    )
+  }
+
+  if (error && !project) {
+    const missing = isNotFoundError(error)
+    return (
+      <Alert color={missing ? 'orange' : 'red'} role="alert">
+        <Stack gap="xs">
+          <Text size="sm">{t(missing ? 'projects.common.not_found' : 'projects.common.load_error')}</Text>
+          <Group gap="xs">
+            <Button component={Link} to="/projects" size="xs" variant="default">
+              {t('projects.common.back_to_list')}
+            </Button>
+            {!missing && (
+              <Button type="button" size="xs" variant="default" onClick={() => void mutate().catch(() => {})}>
+                {t('projects.common.retry')}
+              </Button>
+            )}
+          </Group>
+        </Stack>
+      </Alert>
+    )
+  }
+
+  if (!project) return null
+
+  const canWrite = metadata.isAdmin || project.ownerId === metadata.userId
+  const isCompleted = project.stage === 6
+  const mode = searchParams.get('mode')
+  const rawTab = searchParams.get('tab') as DetailTab | null
+  const quoteEditing = searchParams.get('edit') === '1'
+  const revParam = searchParams.get('rev')
+  const selectedRevision = revParam && Number.isFinite(Number(revParam)) ? Number(revParam) : null
+
+  const validTabs: DetailTab[] = isCompleted
+    ? ['completion', 'basic', 'stages', 'quote', 'history']
+    : ['stage', 'basic', 'quote', 'history']
+  const activeTab: DetailTab = rawTab && validTabs.includes(rawTab) ? rawTab : validTabs[0]
+
+  const setTab = (tab: DetailTab, extra?: (next: URLSearchParams) => void) => {
+    updateParams((next) => {
+      next.delete('mode')
+      next.delete('edit')
+      next.set('tab', tab)
+      extra?.(next)
+    })
+  }
+
+  const handleProjectUpdated = (updated: ProjectDetail) => {
+    void mutate(updated, { revalidate: false })
+  }
+
+  const handleReloadProject = () => mutate().catch(() => undefined)
+
+  // Dedicated Approval Review Mode (triggered from project detail when current user is pending approver)
+  if (mode === 'review') {
+    const reviewRev = selectedRevision ?? project.content.quotes.at(-1)?.revision ?? 1
+    return (
+      <ApprovalReviewPanel
+        projectId={project.id}
+        revision={reviewRev}
+        metadata={metadata}
+        backLabel={t('projects.common.back_to_project')}
+        onBack={() => setTab('quote')}
+        onDecided={(updated) => {
+          handleProjectUpdated(updated)
+        }}
+      />
+    )
+  }
+
+  // Dedicated Project Completion Form Mode (Image 16)
+  if (mode === 'complete' && canWrite && !isCompleted) {
+    return (
+      <Stack gap="md">
+        <Breadcrumbs>
+          <Anchor component={Link} to="/projects" size="sm">
+            {t('projects.title')}
+          </Anchor>
+          <Anchor component="button" type="button" size="sm" onClick={() => setTab('stage')}>
+            {project.name}
+          </Anchor>
+          <Text size="sm" c="dimmed">
+            {t('projects.detail.complete.title')}
+          </Text>
+        </Breadcrumbs>
+
+        <ProjectCompletionForm
+          key={`${project.id}-${project.stage}`}
+          project={project}
+          metadata={metadata}
+          onCancel={() => setTab('stage')}
+          onCompleted={(updated) => {
+            handleProjectUpdated(updated)
+            setTab('completion')
+          }}
+          onReloadProject={handleReloadProject}
+        />
+      </Stack>
+    )
+  }
+
+  const latestQuote = project.content.quotes.at(-1)
+  const steps = [
+    ...metadata.stages.map((s) => ({ number: s.number, name: s.name })),
+    { number: 6, name: t('projects.stages.completed') },
+  ]
+
+  return (
+    <Stack gap="md">
+      <Breadcrumbs>
+        <Anchor component={Link} to="/projects" size="sm">
+          {t('projects.title')}
+        </Anchor>
+        <Text size="sm" c="dimmed">
+          {t('projects.detail.title')}
+        </Text>
+      </Breadcrumbs>
+
+      {/* Project Header */}
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <Stack gap={4} miw={0}>
+          <Group gap="xs" align="center" wrap="wrap">
+            <Title order={2}>{project.name}</Title>
+            <ProjectResultBadge result={project.result} />
+          </Group>
+          <Group gap="xs" wrap="wrap">
+            <Text size="sm" ff="monospace" c="dimmed">
+              {project.code}
+            </Text>
+            <Text size="sm" c="dimmed">
+              ·
+            </Text>
+            <Text size="sm">{project.customerName}</Text>
+            <Text size="sm" c="dimmed">
+              ·
+            </Text>
+            <Text size="sm" c="dimmed">
+              {t('projects.create.owner')}：{project.ownerName}
+            </Text>
+          </Group>
+          <Group gap="md" wrap="wrap" mt={2}>
+            <Text size="xs" c="dimmed">
+              {t('projects.detail.source_label')}：
+              {project.leadCode ? (
+                <>
+                  {t('projects.source.lead')}{' '}
+                  <Badge component="span" size="xs" variant="light" color="teal" ff="monospace">
+                    {project.leadCode}
+                  </Badge>
+                </>
+              ) : (
+                t('projects.source.sales')
+              )}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('projects.detail.expected_label')}：{project.expectedDate}
+            </Text>
+            {latestQuote && (
+              <Text size="xs" fw={600}>
+                {t('projects.detail.quote_total_label')}：{formatMoney(latestQuote.total)}
+              </Text>
+            )}
+          </Group>
+        </Stack>
+
+        <Group gap="xs" wrap="wrap">
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            loading={isValidating}
+            leftSection={<Icon path={mdiRefresh} size={0.75} />}
+            onClick={() => void mutate().catch(() => {})}
+          >
+            {t('projects.common.refresh')}
+          </Button>
+          {!isCompleted && canWrite && activeTab !== 'basic' && (
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              leftSection={<Icon path={mdiPencilOutline} size={0.75} />}
+              onClick={() => setTab('basic')}
+            >
+              {t('projects.detail.edit_basic')}
+            </Button>
+          )}
+          <Button
+            component={Link}
+            to="/projects"
+            size="xs"
+            variant="subtle"
+            leftSection={<Icon path={mdiArrowLeft} size={0.75} />}
+          >
+            {t('projects.common.back_to_list')}
+          </Button>
+        </Group>
+      </Group>
+
+      {/* 6-Step Horizontal Stage Stepper */}
+      <nav aria-label={t('projects.detail.tabs.stage')} className={classes.stepper}>
+        {steps.map((step, index) => {
+          const done = step.number < project.stage || (isCompleted && step.number === 6)
+          const current = step.number === project.stage
+          const inspecting = !isCompleted && activeTab === 'stage' && viewingStage === step.number
+          const clickable = step.number <= project.stage && step.number <= 5
+          return (
+            <div key={step.number} className={classes.stepWrapper}>
+              <button
+                type="button"
+                className={classes.stepButton}
+                disabled={!clickable}
+                data-done={done || undefined}
+                data-current={current || undefined}
+                data-inspecting={inspecting || undefined}
+                onClick={() => {
+                  if (!clickable) return
+                  handleSelectStage(step.number)
+                  if (isCompleted) {
+                    setTab('stages')
+                  } else {
+                    setTab('stage')
+                  }
+                }}
+              >
+                <span className={classes.stepCircle} aria-hidden="true">
+                  {done ? <Icon path={mdiCheck} size={0.65} /> : step.number}
+                </span>
+                <span className={classes.stepLabel}>{step.name}</span>
+              </button>
+              {index < steps.length - 1 && (
+                <div className={classes.stepConnector} data-done={step.number < project.stage || undefined} />
+              )}
+            </div>
+          )
+        })}
+      </nav>
+
+      <Divider />
+
+      {/* Detail Sub-tabs */}
+      <Tabs keepMounted={false} value={activeTab} onChange={(val) => val && setTab(val as DetailTab)}>
+        <Tabs.List mb="md">
+          {isCompleted ? (
+            <>
+              <Tabs.Tab value="completion">{t('projects.detail.tabs.completion')}</Tabs.Tab>
+              <Tabs.Tab value="basic">{t('projects.detail.tabs.basic')}</Tabs.Tab>
+              <Tabs.Tab value="stages">{t('projects.detail.tabs.stages')}</Tabs.Tab>
+              <Tabs.Tab value="quote">{t('projects.detail.tabs.quote')}</Tabs.Tab>
+              <Tabs.Tab value="history">{t('projects.detail.tabs.history')}</Tabs.Tab>
+            </>
+          ) : (
+            <>
+              <Tabs.Tab value="stage">{t('projects.detail.tabs.stage')}</Tabs.Tab>
+              <Tabs.Tab value="basic">{t('projects.detail.tabs.basic')}</Tabs.Tab>
+              <Tabs.Tab value="quote">{t('projects.detail.tabs.quote')}</Tabs.Tab>
+              <Tabs.Tab value="history">{t('projects.detail.tabs.history')}</Tabs.Tab>
+            </>
+          )}
+        </Tabs.List>
+
+        {!isCompleted && (
+          <Tabs.Panel value="stage">
+            <StageWorkspacePanel
+              key={`${project.id}-${project.stage}-${viewingStage}`}
+              project={project}
+              metadata={metadata}
+              approvalConfig={approvalConfig}
+              viewingStage={viewingStage}
+              canWrite={canWrite}
+              onSelectStage={handleSelectStage}
+              onProjectUpdated={handleProjectUpdated}
+              onReloadProject={handleReloadProject}
+              onOpenBasicTab={() => setTab('basic')}
+              onOpenQuoteTab={() => setTab('quote')}
+              onOpenQuoteEditor={() =>
+                setTab('quote', (next) => {
+                  next.set('edit', '1')
+                })
+              }
+              onOpenCompleteForm={() =>
+                updateParams((next) => {
+                  next.set('mode', 'complete')
+                  next.delete('edit')
+                })
+              }
+              onOpenApprovalReview={(rev) =>
+                updateParams((next) => {
+                  next.set('mode', 'review')
+                  next.set('rev', String(rev))
+                })
+              }
+            />
+          </Tabs.Panel>
+        )}
+
+        {isCompleted && (
+          <Tabs.Panel value="completion">
+            <CompletedSummaryPanel
+              project={project}
+              metadata={metadata}
+              onOpenQuoteTab={() => setTab('quote')}
+              onOpenHistoryTab={() => setTab('history')}
+            />
+          </Tabs.Panel>
+        )}
+
+        {isCompleted && (
+          <Tabs.Panel value="stages">
+            <Stack gap="md">
+              {metadata.stages.map((stageDef) => (
+                <HistoricalStageCard key={stageDef.number} project={project} stageDef={stageDef} />
+              ))}
+            </Stack>
+          </Tabs.Panel>
+        )}
+
+        <Tabs.Panel value="basic">
+          <ProjectBasicInfoPanel
+            key={project.id}
+            project={project}
+            metadata={metadata}
+            canWrite={canWrite}
+            onProjectUpdated={handleProjectUpdated}
+            onReloadProject={handleReloadProject}
+          />
+        </Tabs.Panel>
+
+        <Tabs.Panel value="quote">
+          <ProjectQuoteSection
+            key={project.id}
+            project={project}
+            metadata={metadata}
+            approvalConfig={approvalConfig}
+            canWrite={canWrite}
+            editing={quoteEditing}
+            selectedRevision={selectedRevision}
+            onSelectRevision={(rev) =>
+              updateParams((next) => {
+                next.set('tab', 'quote')
+                next.set('rev', String(rev))
+                next.delete('edit')
+              })
+            }
+            onToggleEditing={(nextEditing) =>
+              updateParams((next) => {
+                next.set('tab', 'quote')
+                if (nextEditing) next.set('edit', '1')
+                else next.delete('edit')
+              })
+            }
+            onProjectUpdated={handleProjectUpdated}
+            onReloadProject={handleReloadProject}
+            onOpenApprovalReview={(rev) =>
+              updateParams((next) => {
+                next.set('mode', 'review')
+                next.set('rev', String(rev))
+              })
+            }
+            onBackToStage={() => setTab('stage')}
+          />
+        </Tabs.Panel>
+
+        <Tabs.Panel value="history">
+          <ProjectHistoryPanel
+            project={project}
+            metadata={metadata}
+            onInspectQuoteRevision={(rev) =>
+              setTab('quote', (next) => {
+                next.set('rev', String(rev))
+              })
+            }
+          />
+        </Tabs.Panel>
+      </Tabs>
+    </Stack>
+  )
+}
