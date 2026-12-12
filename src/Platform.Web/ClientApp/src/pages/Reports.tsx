@@ -66,16 +66,18 @@ export default function Reports() {
               return next
             })
           }}
-        />
-        {serviceTickets && <TicketSection ticketId={ticketId} />}
-        {!serviceTickets && (
-          <ReportsWorkspace
-            listMode={listMode}
-            composerMode={composerMode}
-            onToggleList={() => setMode('tab', nextReportListMode[listMode])}
-            onSelectComposerMode={(mode) => setMode('compose', mode)}
-          />
-        )}
+        >
+          {serviceTickets ? (
+            <TicketSection ticketId={ticketId} />
+          ) : (
+            <ReportsWorkspace
+              listMode={listMode}
+              composerMode={composerMode}
+              onToggleList={() => setMode('tab', nextReportListMode[listMode])}
+              onSelectComposerMode={(mode) => setMode('compose', mode)}
+            />
+          )}
+        </IconTabs>
       </Stack>
     </WithNavBar>
   )

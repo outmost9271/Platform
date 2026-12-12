@@ -39,5 +39,8 @@
   -webkit-text-fill-color: transparent;
 
   background-size: 400% 400%;
-  animation: bg-move 10s linear infinite;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: bg-move 10s linear infinite;
+  }
 }

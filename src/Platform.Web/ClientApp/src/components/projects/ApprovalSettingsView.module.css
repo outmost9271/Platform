@@ -1,0 +1,51 @@
+.steps {
+  container-type: inline-size;
+}
+
+@container (width >= 40rem) {
+  .steps .mobileLabel {
+    display: none;
+  }
+}
+
+@container (width < 40rem) {
+  .steps table,
+  .steps tbody {
+    display: block;
+  }
+
+  .steps thead {
+    display: none;
+  }
+
+  .steps tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .steps tr + tr {
+    margin-block-start: var(--mantine-spacing-lg);
+    padding-block-start: var(--mantine-spacing-md);
+    border-block-start: 1px solid var(--mantine-color-default-border);
+  }
+
+  .steps tr > td,
+  .steps table tr > td:is(:first-child, :last-child) {
+    min-inline-size: 0;
+    padding: 0;
+  }
+
+  .field {
+    grid-column: 1 / -1;
+  }
+
+  .move {
+    grid-area: 1 / 2;
+  }
+
+  .remove {
+    grid-area: 1 / 3;
+  }
+}

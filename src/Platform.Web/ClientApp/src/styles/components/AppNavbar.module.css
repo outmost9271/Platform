@@ -1,4 +1,5 @@
 .link {
+  flex-shrink: 0;
   width: 40px;
   height: 40px;
   border-radius: var(--mantine-radius-md);
@@ -15,8 +16,8 @@
     }
 
     &[data-active] {
-      background-color: alpha(var(--mantine-primary-color-7), 0.25);
-      color: var(--mantine-primary-color-4);
+      background-color: var(--app-nav-active-bg);
+      color: var(--app-nav-active-color);
 
       &[data-admin-toggle] {
         background-color: #51363e;
@@ -33,8 +34,8 @@
     }
 
     &[data-active] {
-      background-color: var(--mantine-primary-color-filled);
-      color: var(--mantine-color-white);
+      background-color: var(--app-nav-active-bg);
+      color: var(--app-nav-active-color);
 
       &[data-admin-toggle] {
         background-color: #efd3da;
@@ -45,40 +46,59 @@
 }
 
 .navbar {
-  padding: var(--mantine-spacing-xs);
+  gap: var(--mantine-spacing-xs);
+  padding-block: var(--mantine-spacing-xs);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: none;
   box-shadow: var(--mantine-shadow-lg);
   background-color: light-dark(var(--mantine-color-light-0), var(--mantine-color-gray-8));
 
-  @media (max-width: $mantine-breakpoint-xs) {
-    display: none;
+  & > :not(.section) {
+    flex-shrink: 0;
   }
 }
 
 .tooltip {
   margin-left: 20px;
   font-weight: 500;
-  color: var(--mantine-color-light-0);
-  background-color: var(--mantine-primary-color-6);
-
-  @mixin dark {
-    background-color: darken(var(--mantine-primary-color-8), 0.45);
-    color: var(--mantine-primary-color-2);
-  }
+  color: var(--app-nav-tooltip-color);
+  background-color: var(--app-nav-tooltip-bg);
 }
 
 .section {
   display: flex;
   align-items: center;
   flex-direction: column;
-  flex-grow: 1;
+  flex: 1 1 auto;
+  min-height: 48px;
   gap: var(--mantine-spacing-xs);
+  justify-content: safe center;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-block: 4px;
+  scroll-padding-block: 4px;
+
+  @media (max-height: 35em) {
+    gap: 5px;
+  }
 }
 
 .logo {
-  width: 100%;
-  height: auto;
-  position: relative;
+  align-self: center;
+  max-width: 100%;
+
+  & svg {
+    display: block;
+    max-width: 100%;
+    margin-inline-start: 0 !important;
+  }
+}
+
+.dropdown {
+  max-height: calc(100dvh - var(--mantine-spacing-md));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .main {
@@ -91,7 +111,7 @@
   min-height: 100vh;
 
   &[data-mobile] {
-    min-height: calc(100vh - 60pt);
+    min-height: calc(100dvh - var(--app-shell-header-height, 60px));
   }
 
   &[data-pb] {

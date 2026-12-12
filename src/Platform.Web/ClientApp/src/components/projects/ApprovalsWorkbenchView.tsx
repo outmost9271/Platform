@@ -37,6 +37,8 @@ import {
   resolveUserName,
 } from './projectApi'
 
+const lastPage = (total: number) => Math.max(1, Math.ceil(total / projectsPageSize))
+
 export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -45,14 +47,23 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
   const revParam = searchParams.get('rev')
   const [page, setPage] = useState(1)
 
-  const url = metadata.canApprove
+  // Resume the list query on every return from a review, even after a decision in another session.
+  const url = metadata.canApprove && !reviewId
     ? `${projectsBaseUrl}/approvals?handled=${handled ? 'true' : 'false'}&page=${page}`
     : null
 
   const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<PagedResponse<ApprovalRow>>, {
-    keepPreviousData: true,
+    // Never use another page or tab's total. A quick return to a cached page must fetch the new count too.
+    keepPreviousData: false,
+    dedupingInterval: 0,
     refreshInterval: 0,
+    onSuccess: ({ total }) => {
+      if (page > lastPage(total)) setPage(lastPage(total))
+    },
   })
+  const correctingPage = data && page > lastPage(data.total)
+  const waitingForRows = isLoading || (!error && (correctingPage || (isValidating && !data?.items.length)))
+  const missingRows = !waitingForRows && data && data.total > 0 && data.items.length === 0
 
   if (!metadata.canApprove) {
     return (
@@ -94,9 +105,6 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
         metadata={metadata}
         backLabel={t('projects.common.back_to_approvals')}
         onBack={closeReview}
-        onDecided={() => {
-          void mutate().catch(() => {})
-        }}
       />
     )
   }
@@ -159,7 +167,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
         />
       </Group>
 
-      {error && (
+      {(error || missingRows) && (
         <RetryNotice
           loading={isValidating}
           onRetry={() => void mutate().catch(() => {})}
@@ -169,14 +177,14 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
         </RetryNotice>
       )}
 
-      {isLoading && !data ? (
+      {waitingForRows ? (
         <Stack gap="xs" aria-busy="true" role="status">
           <Skeleton height={44} />
           <Skeleton height={44} />
           <Skeleton height={44} />
         </Stack>
       ) : data ? (
-        data.items.length > 0 ? (
+        data.total > 0 && data.items.length > 0 ? (
           <Stack gap="sm">
             <ScrollArea scrollbarSize={5} offsetScrollbars="present">
               <Table
@@ -292,13 +300,13 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
               })}
             </ListFooter>
           </Stack>
-        ) : (
+        ) : data.total === 0 && !error ? (
           <Empty
             appearance="panel"
             mdiPath={mdiClipboardCheckOutline}
             description={t(handled ? 'projects.approvals.empty_handled' : 'projects.approvals.empty_pending')}
           />
-        )
+        ) : null
       ) : null}
     </Stack>
   )

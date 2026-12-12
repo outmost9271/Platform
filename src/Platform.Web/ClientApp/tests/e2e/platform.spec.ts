@@ -33,6 +33,42 @@ test('首页、默认文章和关于页使用正确的平台默认内容', async
   expect(errors).toEqual([])
 })
 
+test('密码可见性与翻页图标提供本地化操作名', async ({ page }) => {
+  await expectMounted(page, '/account/login')
+  const visibility = page.getByRole('button', { name: '显示或隐藏密码' })
+  await expect(visibility).toHaveAttribute('aria-pressed', 'false')
+  await visibility.press('Space')
+  await expect(visibility).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/posts')
+  for (const name of ['首页', '上一页', '下一页', '末页']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+  }
+  await loginAdmin(page)
+  await page.goto('/admin/logs')
+  await expect(page.getByRole('button', { name: '上一页', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeVisible()
+})
+
+test('窄屏项目和线索的刷新与搜索框同行，工单空态不重复新增操作', async ({ page }) => {
+  await loginAdmin(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const path of ['/projects', '/projects/leads']) {
+    await page.goto(path)
+    const search = page.getByRole('textbox', { name: /^搜索/ })
+    const refresh = page.getByRole('button', { name: '刷新', exact: true })
+    await expect(search).toBeVisible()
+    await expect(refresh).toBeVisible()
+    expect(Math.abs((await search.boundingBox())!.y - (await refresh.boundingBox())!.y)).toBeLessThan(2)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  }
+  await page.route(/\/api\/service-tickets(?:\?.*)?$/, (route) => route.fulfill({
+    json: { items: [], total: 0, page: 1, requestToken: 'example', businessToday: '2026-12-11' },
+  }))
+  await page.goto('/reports?section=service-tickets')
+  await expect(page.getByText('暂无服务工单', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新增服务工单', exact: true })).toHaveCount(1)
+})
+
 test('配置接口不可用时仍显示默认标题与标语', async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
   await expectMounted(page, '/')

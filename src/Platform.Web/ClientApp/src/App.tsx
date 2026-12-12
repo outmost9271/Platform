@@ -34,16 +34,24 @@ const AppRoutes: FC = () => {
   const { pathname } = useLocation()
   const page = useRoutes(appRoutes)
   const standalone = standaloneAccountRoute.test(pathname)
+  const { t } = useTranslation()
+  const modalProps = useModalDrag()
+  // Keep provider-created confirmations inside the same activity as the page and its portals.
   const content = (
-    <Suspense
-      fallback={
-        <Center h="100dvh">
-          <Loader />
-        </Center>
-      }
+    <ModalsProvider
+      modalProps={modalProps}
+      labels={{ confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') }}
     >
-      {page}
-    </Suspense>
+      <Suspense
+        fallback={
+          <Center h="100dvh">
+            <Loader />
+          </Center>
+        }
+      >
+        {page}
+      </Suspense>
+    </ModalsProvider>
   )
 
   return standalone ? content : <PageShell>{content}</PageShell>
@@ -52,10 +60,8 @@ const AppRoutes: FC = () => {
 export const App: FC = () => {
   useBanner()
 
-  const { t } = useTranslation()
   const { locale } = useLanguage()
   const { theme } = useCustomTheme()
-  const modalProps = useModalDrag()
 
   return (
     <MantineProvider
@@ -69,21 +75,16 @@ export const App: FC = () => {
         <ErrorBoundary FallbackComponent={ErrorFallback}>
           <Notifications zIndex={5000} />
           <DatesProvider settings={{ locale }}>
-            <ModalsProvider
-              modalProps={modalProps}
-              labels={{ confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') }}
+            <SWRConfig
+              value={{
+                refreshInterval: 10000,
+                keepPreviousData: true,
+                provider: localCacheProvider,
+                fetcher,
+              }}
             >
-              <SWRConfig
-                value={{
-                  refreshInterval: 10000,
-                  keepPreviousData: true,
-                  provider: localCacheProvider,
-                  fetcher,
-                }}
-              >
-                <AppRoutes />
-              </SWRConfig>
-            </ModalsProvider>
+              <AppRoutes />
+            </SWRConfig>
           </DatesProvider>
         </ErrorBoundary>
       </MantineEmotionProvider>

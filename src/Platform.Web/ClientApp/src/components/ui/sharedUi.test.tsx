@@ -1,15 +1,22 @@
 import { MantineProvider } from '@mantine/core'
+import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it } from 'vitest'
 import selectionClasses from '@Styles/SelectionControls.module.css'
 import { AppSelect } from './AppSelect'
 import { CalendarDay } from './CalendarDay'
 import { FormActions } from './FormActions'
-import { ListFooter } from './ListFooter'
+import common from '../../locales/zh-CN/common.json'
+import { ListFooter, PageNumbers } from './ListFooter'
 import { RecordList, RecordListItem } from './RecordList'
 import { RowAction } from './RowAction'
 
-const render = (children: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{children}</MantineProvider>)
+const i18n = createInstance()
+await i18n.init({ lng: 'zh-CN', resources: { 'zh-CN': { translation: { common } } } })
+const render = (children: React.ReactNode) => renderToStaticMarkup(
+  <I18nextProvider i18n={i18n}><MantineProvider>{children}</MantineProvider></I18nextProvider>
+)
 
 describe('共享UI呈现契约', () => {
   it('日期角标由调用方决定，不自行推算日报或工单状态', () => {
@@ -56,6 +63,14 @@ describe('共享UI呈现契约', () => {
       </ListFooter>
     )
     expect(custom).not.toContain('mantine-Pagination-root')
+  })
+
+  it('分页图标、清除按钮有名称，页码仍以数字和当前页状态呈现', () => {
+    const pages = render(<PageNumbers withEdges total={3} value={2} />)
+    for (const name of ['首页', '上一页', '下一页', '末页']) expect(pages).toContain(`aria-label="${name}"`)
+    expect(pages).toContain('aria-current="page"')
+    const select = render(<AppSelect clearable data={['选项']} value="选项" />)
+    expect(select).toContain('aria-label="清除选择"')
   })
 
   it('表单按钮区只提供布局，取消不提交，提交保留业务文案与禁用状态', () => {

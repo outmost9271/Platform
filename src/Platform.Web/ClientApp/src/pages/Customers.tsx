@@ -1,5 +1,4 @@
-import { Alert, Anchor, Button, Group, Stack, Text, TextInput, Title } from '@mantine/core'
-import { useForm } from '@mantine/form'
+import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountBoxMultipleOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -7,29 +6,25 @@ import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import useSWR from 'swr'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
-import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { CustomerDetails } from '@Components/customers/CustomerDetails'
+import { CustomerEditor } from '@Components/customers/CustomerEditor'
+import { CustomerFields, useCustomerForm } from '@Components/customers/CustomerFields'
 import { CustomerStatus } from '@Components/customers/CustomerStatus'
+import { useCustomerCache } from '@Components/customers/useCustomerCache'
+import { useCustomerResource } from '@Components/customers/useCustomerResource'
 import {
   createCustomer,
   customersUrl,
   deleteCustomer,
   loadCustomers,
-  registrationStatuses,
   updateCustomer,
   type Customer,
-  type RegistrationStatus,
 } from '@Components/customers/customersApi'
-import { AppSelect } from '@Components/ui/AppSelect'
-import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
-import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/RecordList.module.css'
@@ -45,38 +40,43 @@ function CustomerListPage() {
   const title = t('common.tab.customers')
   usePageTitle(title)
   const [page, setPage] = useState(1)
-  const { data, error, isLoading, isValidating, mutate } = useSWR(`${customersUrl}?page=${page}`, loadCustomers, {
-    keepPreviousData: false,
-  })
+  const { data, notice, mutate, unavailable } = useCustomerResource(`${customersUrl}?page=${page}`, loadCustomers)
+  const updateCache = useCustomerCache()
   const [opened, setOpened] = useState(false)
   const [editing, setEditing] = useState<Customer | null>(null)
   const deletingRef = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const form = useForm({
-    initialValues: { fullName: '', shortName: '', registrationStatus: 'normal' as RegistrationStatus },
-    validate: {
-      fullName: (value) => (!value.trim() || value.length > 200 ? t('customers.name_error') : null),
-      shortName: (value) => (value.length > 100 ? t('customers.short_name_error') : null),
-      registrationStatus: (value) => (registrationStatuses.includes(value) ? null : t('customers.status_error')),
-    },
-  })
-  const loginRequired = axios.isAxiosError(error) && error.response?.status === 401
+  const form = useCustomerForm()
+  if (unavailable && opened) setOpened(false)
+  const open = (customer?: Customer) => {
+    form.begin(customer)
+    setEditing(customer ?? null)
+    setSaveError('')
+    setOpened(true)
+  }
 
   const submit = form.onSubmit(async (values) => {
     if (saving || !data?.requestToken) return
+    if (editing) {
+      const latest = data.items.find((item) => item.id === editing.id)
+      if (!latest || form.changedSinceOpen(latest)) return setSaveError(t('customers.changed'))
+    }
     setSaving(true)
     setSaveError('')
     try {
       const input = { ...values, fullName: values.fullName.trim(), shortName: values.shortName.trim() || null }
-      if (editing) await updateCustomer(editing.id, input, data.requestToken)
-      else await createCustomer(input, data.requestToken)
+      if (editing) {
+        const saved = await updateCustomer(editing.id, input, data.requestToken)
+        await updateCache(saved.id, saved)
+      } else {
+        await createCustomer(input, data.requestToken)
+        if (page === 1) void mutate()
+        else setPage(1)
+      }
       setOpened(false)
-      form.reset()
       notifications.show({ message: t(editing ? 'customers.updated' : 'customers.created'), color: 'teal' })
-      if (editing || page === 1) void mutate().catch(() => {})
-      else setPage(1)
     } catch (error) {
       setSaveError(
         t(
@@ -123,44 +123,16 @@ function CustomerListPage() {
   return (
     <WithNavBar width="90%">
       <Stack pt="md">
-        <IconTabs
-          withIcon
-          active={0}
-          aria-label={t('common.tab.customer_management')}
-          style={{ justifyContent: 'flex-end' }}
-          tabs={[{ tabKey: 'customers', label: title, icon: <Icon path={mdiAccountBoxMultipleOutline} size={1} /> }]}
-        />
         <Group justify="space-between">
           <Title order={2}>{title}</Title>
-          {data && !error && (
-            <Button
-              leftSection={<Icon path={mdiPlus} size={0.8} />}
-              onClick={() => {
-                setEditing(null)
-                form.reset()
-                setSaveError('')
-                setOpened(true)
-              }}
-            >
+          {data && !notice && (
+            <Button leftSection={<Icon path={mdiPlus} size={0.8} />} onClick={() => open()}>
               {t('customers.add')}
             </Button>
           )}
         </Group>
-        {isLoading && !data && (
-          <Text c="dimmed" role="status">
-            {t('customers.loading')}
-          </Text>
-        )}
-        {error && (loginRequired ? (
-          <Alert color="gray"><Anchor component={Link} to="/account/login?from=/customers">
-            {t('customers.login')}
-          </Anchor></Alert>
-        ) : (
-          <RetryNotice loading={isValidating} onRetry={() => void mutate().catch(() => {})} retryLabel={t('customers.retry')}>
-            {t('customers.load_error')}
-          </RetryNotice>
-        ))}
-        {data && !loginRequired && (
+        {notice}
+        {data && (
           <>
             {data.items.length ? (
               <RecordList aria-label={title}>
@@ -187,17 +159,7 @@ function CustomerListPage() {
                           action="edit"
                           label={t('customers.edit')}
                           disabled={deleting.has(customer.id) || (saving && editing?.id === customer.id)}
-                          onClick={() => {
-                            setEditing(customer)
-                            form.setValues({
-                              fullName: customer.fullName,
-                              shortName: customer.shortName ?? '',
-                              registrationStatus: customer.registrationStatus,
-                            })
-                            form.clearErrors()
-                            setSaveError('')
-                            setOpened(true)
-                          }}
+                          onClick={() => open(customer)}
                         />
                         <ConfirmRowAction
                           action="delete"
@@ -212,7 +174,7 @@ function CustomerListPage() {
                 ))}
               </RecordList>
             ) : (
-              <Empty mdiPath={mdiAccountBoxMultipleOutline} />
+              <Empty appearance="panel" mdiPath={mdiAccountBoxMultipleOutline} />
             )}
             <ListFooter total={data.total} page={page} onPageChange={setPage}>
               {t('customers.total', { count: data.total })}
@@ -220,50 +182,17 @@ function CustomerListPage() {
           </>
         )}
       </Stack>
-      <DraggableModal
-        appearance="form"
-        opened={opened}
-        onClose={() => {
-          if (!saving) setOpened(false)
-        }}
+      <CustomerEditor
+        opened={opened && !unavailable}
         title={t(editing ? 'customers.edit' : 'customers.add')}
-        size="lg"
-        closeOnClickOutside={!saving}
-        closeOnEscape={!saving}
-        withCloseButton={!saving}
+        saving={saving}
+        error={saveError}
+        isDirty={form.isDirty}
+        onClose={() => setOpened(false)}
+        onSubmit={submit}
       >
-        <form onSubmit={submit} aria-busy={saving}>
-          <Stack inert={saving || undefined}>
-            {saveError && (
-              <Alert color="red" role="alert">
-                {saveError}
-              </Alert>
-            )}
-            <TextInput
-              label={t('customers.full_name')}
-              required
-              maxLength={200}
-              data-autofocus
-              {...form.getInputProps('fullName')}
-            />
-            <AppSelect
-              label={t('customers.registration_status')}
-              required
-              allowDeselect={false}
-              data={registrationStatuses.map((value) => ({ value, label: t(`customers.status.${value}`) }))}
-              {...form.getInputProps('registrationStatus')}
-            />
-            <Title order={4}>{t('customerModules.alias')}</Title>
-            <TextInput label={t('customers.short_name')} maxLength={100} {...form.getInputProps('shortName')} />
-            <FormActions
-              onCancel={() => setOpened(false)}
-              cancelLabel={t('common.modal.cancel')}
-              submitLabel={t('customers.save')}
-              saving={saving}
-            />
-          </Stack>
-        </form>
-      </DraggableModal>
+        <CustomerFields form={form} />
+      </CustomerEditor>
     </WithNavBar>
   )
 }

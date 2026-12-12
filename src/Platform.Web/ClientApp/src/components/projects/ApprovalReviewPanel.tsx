@@ -28,6 +28,7 @@ import classes from '@Styles/Projects.module.css'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
 import { QuoteLinesReadonlyTable } from './ProjectQuoteSection'
 import {
+  createConflictReload,
   formatDateTime,
   getApiErrorMessage,
   isConflictError,
@@ -116,7 +117,7 @@ export function ApprovalReviewPanel({
       metadata={metadata}
       backLabel={backLabel}
       onBack={onBack}
-      onReload={() => mutate().catch(() => undefined)}
+      onReload={createConflictReload(url, project, mutate)}
       onUpdated={(updated) => {
         void mutate(updated, { revalidate: false })
         onDecided?.(updated)
@@ -139,7 +140,7 @@ function ApprovalReviewContent({
   metadata: ProjectMetadata
   backLabel: string
   onBack: () => void
-  onReload: () => Promise<ProjectDetail | undefined>
+  onReload: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onUpdated: (updated: ProjectDetail) => void
 }) {
   const { t } = useTranslation()
@@ -157,14 +158,14 @@ function ApprovalReviewContent({
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReload()
+      const latest = await onReload(baseVersion)
       if (latest) {
         setBaseVersion(latest.version)
         setOpinion('')
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
       }
     } finally {
       setRefreshing(false)

@@ -68,7 +68,7 @@ export function WeeklyReportPicker({
         selected: Boolean(selectedWeek && getReportWeek(day).start === selectedWeek.start),
         disabled: !currentWeek || getReportWeek(day).start > currentWeek.start,
       })}
-      classNames={{ month: classes.weekPickerMonth, monthRow: classes.weekPickerRow, day: classes.weekPickerDay }}
+      classNames={{ input: classes.weekRangeInput, month: classes.weekPickerMonth, monthRow: classes.weekPickerRow, day: classes.weekPickerDay }}
       popoverProps={inDialog ? { withinPortal: false } : undefined}
     />
   )

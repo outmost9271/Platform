@@ -1,5 +1,11 @@
-import { Group, Pagination, Text, type GroupProps } from '@mantine/core'
+import { Group, Pagination, Text, type GroupProps, type PaginationProps } from '@mantine/core'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+
+export function PageNumbers(props: PaginationProps) {
+  const { t } = useTranslation()
+  return <Pagination getControlProps={(edge) => ({ 'aria-label': t(`common.pagination.${edge}`) })} {...props} />
+}
 
 export function ListFooter({
   total,
@@ -23,7 +29,9 @@ export function ListFooter({
       <Text size="sm" c="dimmed" fw={compact ? 500 : undefined} role="status">
         {children}
       </Text>
-      {total > pageSize && <Pagination size={compact ? 'sm' : undefined} value={page} onChange={onPageChange} total={Math.ceil(total / pageSize)} />}
+      {total > pageSize && (
+        <PageNumbers size={compact ? 'sm' : undefined} value={page} onChange={onPageChange} total={Math.ceil(total / pageSize)} />
+      )}
     </Group>
   )
 }

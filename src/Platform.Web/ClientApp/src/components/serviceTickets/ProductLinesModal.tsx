@@ -19,6 +19,7 @@ import classes from '@Styles/RecordList.module.css'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
 import { productLinesUrl } from './serviceTicketsApi'
 import { TicketIcon } from './TicketVisuals'
+import { useTicketFormFocus } from './useTicketFormFocus'
 
 const pageSize = 30
 const blank = { name: '', description: '' }
@@ -46,6 +47,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   const [deleting, setDeleting] = useState(new Set<string>())
   const addButton = useRef<HTMLButtonElement>(null)
   const editorTriggerId = useRef('')
+  const { formRef, focusInvalid } = useTicketFormFocus()
   const form = useForm({ initialValues: blank, validate: {
     name: (value) => value.trim() ? null : t('serviceTickets.required'),
   } })
@@ -88,8 +90,10 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
       else refresh()
     } catch (exception) {
       const status = axios.isAxiosError(exception) ? exception.response?.status : undefined
-      if (status === 409) form.setFieldError('name', t('serviceTickets.catalog_duplicate'))
-      else setSaveError(t(status === 404 ? 'serviceTickets.catalog_missing' : 'serviceTickets.catalog_save_error'))
+      if (status === 409) {
+        form.setFieldError('name', t('serviceTickets.catalog_duplicate'))
+        focusInvalid()
+      } else setSaveError(t(status === 404 ? 'serviceTickets.catalog_missing' : 'serviceTickets.catalog_save_error'))
       if (status === 404) refresh()
     } finally {
       writes.current = false
@@ -123,7 +127,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     title={t(editor ? (editor.id ? 'serviceTickets.catalog_edit' : 'serviceTickets.catalog_add') : 'serviceTickets.product_line_management')}
     closeOnClickOutside={!editor} closeOnEscape={!saving} withCloseButton={!editor}
     closeButtonProps={{ 'aria-label': t('serviceTickets.catalog_close') }}>
-    {editor ? <form onSubmit={(event) => form.onSubmit(submit)(event)} aria-busy={saving}>
+    {editor ? <form ref={formRef} noValidate onSubmit={(event) => form.onSubmit(submit, focusInvalid)(event)} aria-busy={saving}>
       <Stack>
         <Stack inert={saving || undefined}>
           <TextInput autoFocus label={t('serviceTickets.catalog_name')} required maxLength={100} {...form.getInputProps('name')} />

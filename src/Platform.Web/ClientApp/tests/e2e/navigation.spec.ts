@@ -6,6 +6,124 @@ const overlaySelector = '.mantine-LoadingOverlay-root'
 
 const schemeCases = ['light', 'dark'] as const
 
+test('从手机首页两步进入汇报，标签键盘切换并关联当前面板', async ({ page }) => {
+  await loginAdmin(page)
+  const sidebar = page.locator(sidebarSelector)
+  await expect(sidebar.getByRole('button', { name: '切换页面语言' })).toBeVisible()
+  const theme = sidebar.getByRole('button', { name: '切换到深色主题' })
+  await theme.click()
+  await expect(sidebar.getByRole('button', { name: '切换到浅色主题' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('button', { name: '切换页面语言' })).toBeVisible()
+  await page.getByRole('button', { name: '打开导航菜单' }).click()
+  const item = (name: string) => page.getByRole('menuitem', { name, exact: true })
+  await expect(item('主页')).toHaveAttribute('aria-current', 'location')
+  await expect(item('文章')).toHaveAttribute('href', '/posts')
+  await expect(item('关于')).toHaveAttribute('href', '/about')
+  await expect(item('项目管理')).toHaveAttribute('href', '/projects')
+  await item('汇报').click()
+  await expect(page).toHaveURL(/\/reports$/)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
+  const list = page.getByRole('tablist', { name: '汇报', exact: true })
+  const reports = list.getByRole('tab', { name: '日报与周报' })
+  const tickets = list.getByRole('tab', { name: '服务工单' })
+  await reports.focus()
+  for (const [key, selected, other] of [
+    ['ArrowRight', tickets, reports],
+    ['Home', reports, tickets],
+    ['ArrowLeft', tickets, reports],
+    ['ArrowRight', reports, tickets],
+    ['End', tickets, reports],
+  ] as const) {
+    await page.keyboard.press(key)
+    await expect(selected).toBeFocused()
+    await expect(selected).toHaveAttribute('aria-selected', 'true')
+    await expect(selected).toHaveAttribute('tabindex', '0')
+    await expect(other).toHaveAttribute('aria-selected', 'false')
+    await expect(other).toHaveAttribute('tabindex', '-1')
+    const panel = page.getByRole('tabpanel', { name: (await selected.innerText()).trim(), exact: true })
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('tablist', { name: '汇报' })).toHaveCount(0)
+    await expect(selected).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!)
+    await expect(panel).toHaveAttribute('aria-labelledby', (await selected.getAttribute('id'))!)
+  }
+  await expect(page).toHaveURL(/section=service-tickets/)
+  await expect(page.getByRole('tabpanel', { name: '服务工单' }).getByRole('button', { name: '新增服务工单' }).first()).toBeVisible()
+  await page.getByRole('button', { name: '打开导航菜单' }).click()
+  await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
+})
+
+test('方向键切换受离开确认保护，继续编辑保留日报和原面板', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/reports')
+  const panel = page.getByRole('tabpanel', { name: '日报与周报' })
+  const target = panel.getByLabel('明日目标')
+  await target.fill('保留我的键盘输入')
+  const reports = page.getByRole('tab', { name: '日报与周报' })
+  await reports.press('ArrowRight')
+  const confirm = page.getByRole('dialog', { name: '放弃未提交的修改？' })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: '继续编辑' }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(reports).toHaveAttribute('aria-selected', 'true')
+  await expect(target).toHaveValue('保留我的键盘输入')
+  await expect(page).toHaveURL(/\/reports$/)
+})
+
+test('后台和项目跨路由切换后焦点仍在激活的二级标签', async ({ page }) => {
+  await loginAdmin(page)
+  for (const [start, from, key, to, destination] of [
+    ['/admin/users', '用户管理', 'End', '权限目录', '/admin/permissions'],
+    ['/projects/new', '项目列表', 'ArrowRight', '线索池', '/projects/leads'],
+  ]) {
+    await page.goto(start)
+    await page.getByRole('tab', { name: from, exact: true }).press(key)
+    await expect(page).toHaveURL(destination)
+    const current = page.getByRole('tab', { name: to, exact: true })
+    await expect(current).toBeFocused()
+    await expect(current).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tabpanel', { name: to, exact: true })).toBeVisible()
+  }
+})
+
+test('认证标志、手机文章阅读与页头返回均为独立的原生链接', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const post = { id: 'ab12cd34', title: '键盘阅读文章', summary: '文章摘要 [相关链接](/about)', content: '正文' }
+  await page.route('**/api/posts/latest', (route) => route.fulfill({ json: [post] }))
+  await page.route(`**/api/posts/${post.id}`, (route) => route.fulfill({ json: post }))
+  await page.route('**/api/account/profile', (route) =>
+    route.fulfill({ json: { userId: 'author', role: 'User', permissions: ['posts.update'] } })
+  )
+  await page.goto('/account/login')
+  const home = page.getByRole('link', { name: /YIIXCRM.*主页/ })
+  await expect(home).toHaveAttribute('href', '/')
+  await home.press('Enter')
+  await expect(page).toHaveURL('/')
+  const read = page.getByRole('link', { name: post.title, exact: true })
+  await expect(read).toHaveAttribute('href', `/posts/${post.id}`)
+  await expect(read.locator('a, button')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '相关链接' })).toHaveAttribute('href', '/about')
+  await expect(page.getByRole('link', { name: '编辑文章' })).toHaveAttribute('href', `/posts/${post.id}/edit`)
+  await expect(page.getByRole('button', { name: '置顶文章' })).toBeVisible()
+  await page.getByRole('button', { name: '打开导航菜单' }).press('Tab')
+  await expect(read).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(`/posts/${post.id}`)
+  await expect(page.getByRole('heading', { name: post.title })).toBeVisible()
+  await home.press('Enter')
+  await expect(page).toHaveURL('/')
+})
+
+test('减少动态效果时首页副标题保留静态光标', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const cursor = page.getByRole('heading', { name: /^>/ }).getByText('_', { exact: true })
+  await expect(cursor).toBeVisible()
+  await expect(cursor).toHaveCSS('animation-name', 'none')
+  await expect(cursor).toHaveCSS('opacity', '1')
+})
+
 const authRoutes = [
   ['login', '登录'],
   ['register', '注册'],

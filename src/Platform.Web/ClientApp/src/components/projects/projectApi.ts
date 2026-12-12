@@ -1,4 +1,5 @@
 import axios from 'axios'
+import type { KeyedMutator } from 'swr'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
 
 export const projectsBaseUrl = '/api/sales-projects'
@@ -153,6 +154,31 @@ export interface ApprovalConfiguration {
 
 export function loadProjectsData<T>(url: string): Promise<T> {
   return loadModule<T>(url)
+}
+
+export function createConflictReload<T extends ProjectDetail | ApprovalConfiguration>(
+  url: string,
+  current: T,
+  mutate: KeyedMutator<T>
+) {
+  return async (baseVersion: number): Promise<T | undefined> => {
+    try {
+      // SWR revalidation can return cached data on failure. Validate a direct read before updating the cache.
+      const latest = await loadProjectsData<T>(url)
+      if (!Number.isSafeInteger(latest.version) || latest.version <= baseVersion || latest.version < current.version) {
+        return undefined
+      }
+      if ('id' in current) {
+        if (!('id' in latest) || latest.id !== current.id) return undefined
+      } else if (!('steps' in latest) || !Array.isArray(latest.steps)) {
+        return undefined
+      }
+      await mutate(latest, { revalidate: false })
+      return latest
+    } catch {
+      return undefined
+    }
+  }
 }
 
 export async function writeProjects<T>(

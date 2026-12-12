@@ -25,5 +25,8 @@
 
 .spin {
   transform-origin: 50% 50%;
-  animation: spin 8s linear infinite;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: spin 8s linear infinite;
+  }
 }

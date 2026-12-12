@@ -161,9 +161,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
           <div className={styles.footer}><ListFooter total={data.total} page={data.page} onPageChange={(page) => changeFilters({ page })}>{t('serviceTickets.total_page', { count: data.total })}</ListFooter></div>
         </section> : data && !error && !isValidating && <section className={styles.panel} aria-label={t('serviceTickets.results')}>
           <Empty appearance="panel" className={styles.emptyPanel} mdiPath={filtered ? mdiMagnify : mdiTicketConfirmationOutline} title={t(filtered ? 'serviceTickets.filtered_empty' : 'serviceTickets.empty')}
-            description={t(filtered ? 'serviceTickets.filtered_empty_hint' : 'serviceTickets.empty_hint')}
-            action={filtered ? <Button variant="default" onClick={clear}>{t('serviceTickets.clear_filters')}</Button>
-              : <Button variant="light" leftSection={<TicketIcon path={mdiPlus} />} onClick={openEditor} disabled={locked}>{t('serviceTickets.add')}</Button>} />
+            description={t(filtered ? 'serviceTickets.filtered_empty_hint' : 'serviceTickets.empty_hint')} />
         </section>}
       </Stack>}
     <ProductLinesModal opened={catalog} onClose={() => showCatalog(false)} onChanged={catalogChanged} />

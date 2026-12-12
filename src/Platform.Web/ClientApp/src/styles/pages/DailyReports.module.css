@@ -210,6 +210,15 @@
   resize: none;
 }
 
+.weekRangeInput {
+  word-break: keep-all;
+  text-wrap: balance;
+
+  @media (max-width: 22em) {
+    font-size: var(--mantine-font-size-xs);
+  }
+}
+
 .weekPickerMonth {
   border-collapse: separate;
   border-spacing: 0 4px;

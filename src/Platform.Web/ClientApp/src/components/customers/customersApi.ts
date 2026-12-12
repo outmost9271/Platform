@@ -23,11 +23,13 @@ export interface CustomerList {
   page: number
   requestToken: string
 }
-export const updateCustomer = async (id: string, input: CustomerInput, requestToken: string) =>
-  (await axios.put<Customer>(`${customersUrl}/${id}`, input, { headers: { 'X-CSRF-TOKEN': requestToken } })).data
-export const deleteCustomer = async (id: string, requestToken: string) =>
-  axios.delete(`${customersUrl}/${id}`, { headers: { 'X-CSRF-TOKEN': requestToken } })
 export const customersUrl = '/api/customers'
+const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+export const customerUrl = (id: string) => `${customersUrl}/${encodeURIComponent(guid.test(id) ? id.toLowerCase() : id)}`
+export const updateCustomer = async (id: string, input: CustomerInput, requestToken: string) =>
+  (await axios.put<Customer>(customerUrl(id), input, { headers: { 'X-CSRF-TOKEN': requestToken } })).data
+export const deleteCustomer = async (id: string, requestToken: string) =>
+  axios.delete(customerUrl(id), { headers: { 'X-CSRF-TOKEN': requestToken } })
 export const loadCustomers = async (url: string) => (await axios.get<CustomerList>(url)).data
 export const createCustomer = async (input: CustomerInput, requestToken: string) =>
   (await axios.post<Customer>(customersUrl, input, { headers: { 'X-CSRF-TOKEN': requestToken } })).data

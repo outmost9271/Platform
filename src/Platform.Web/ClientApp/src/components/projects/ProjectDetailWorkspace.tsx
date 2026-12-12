@@ -30,11 +30,13 @@ import { ApprovalReviewPanel } from './ApprovalReviewPanel'
 import { ProjectBasicInfoPanel } from './ProjectBasicInfoPanel'
 import { ProjectResultBadge } from './ProjectBadges'
 import { CompletedSummaryPanel, ProjectCompletionForm } from './ProjectCompletionView'
+import { cleanDraft, type DraftStatus, ProjectDraftContext, useProjectLeaveGuard } from './ProjectDraftGuard'
 import { ProjectHistoryPanel } from './ProjectHistoryPanel'
 import { ProjectQuoteSection } from './ProjectQuoteSection'
 import { HistoricalStageCard, StageWorkspacePanel } from './StageWorkspacePanel'
 import {
   type ApprovalConfiguration,
+  createConflictReload,
   formatMoney,
   isNotFoundError,
   loadProjectsData,
@@ -45,16 +47,27 @@ import {
 
 type DetailTab = 'stage' | 'completion' | 'stages' | 'basic' | 'quote' | 'history'
 
-export function ProjectDetailWorkspace({
-  projectId,
-  metadata,
-}: {
+interface DetailProps {
   projectId: string
   metadata: ProjectMetadata
-}) {
+}
+
+export function ProjectDetailWorkspace(props: DetailProps) {
+  const [draft, setStatus] = useState(cleanDraft)
+  const { dialog, bypass } = useProjectLeaveGuard(draft)
+  return (
+    <ProjectDraftContext value={{ setStatus, bypass }}>
+      <ProjectDetailContent {...props} draft={draft} />
+      {dialog}
+    </ProjectDraftContext>
+  )
+}
+
+function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { draft: DraftStatus }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const projectUrl = `${projectsBaseUrl}/${projectId}`
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const {
     data: project,
@@ -67,6 +80,10 @@ export function ProjectDetailWorkspace({
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,
+    // Ordinary reads can replace a clean form; editor saves update their own snapshots.
+    onSuccess: (latest) => {
+      if (project && latest.version > project.version) setRefreshKey(latest.version)
+    },
   })
 
   const { data: approvalConfig } = useSWR(
@@ -164,6 +181,7 @@ export function ProjectDetailWorkspace({
     updateParams((next) => {
       next.delete('mode')
       next.delete('edit')
+      if (tab !== 'quote') next.delete('rev')
       next.set('tab', tab)
       extra?.(next)
     })
@@ -173,7 +191,7 @@ export function ProjectDetailWorkspace({
     void mutate(updated, { revalidate: false })
   }
 
-  const handleReloadProject = () => mutate().catch(() => undefined)
+  const handleReloadProject = createConflictReload(projectUrl, project, mutate)
 
   // Dedicated Approval Review Mode (triggered from project detail when current user is pending approver)
   if (mode === 'review') {
@@ -293,6 +311,8 @@ export function ProjectDetailWorkspace({
             size="xs"
             variant="default"
             loading={isValidating}
+            disabled={draft.dirty || draft.busy}
+            title={draft.dirty ? t('projects.common.refresh_locked') : undefined}
             leftSection={<Icon path={mdiRefresh} size={0.75} aria-hidden="true" />}
             onClick={() => void mutate().catch(() => {})}
           >
@@ -364,7 +384,7 @@ export function ProjectDetailWorkspace({
       <Divider />
 
       {/* Detail Sub-tabs */}
-      <Tabs keepMounted={false} value={activeTab} onChange={(val) => val && setTab(val as DetailTab)}>
+      <Tabs key={refreshKey} keepMounted={false} value={activeTab} onChange={(val) => val && setTab(val as DetailTab)}>
         <Tabs.List mb="md">
           {isCompleted ? (
             <>
@@ -385,9 +405,9 @@ export function ProjectDetailWorkspace({
         </Tabs.List>
 
         {!isCompleted && (
-          <Tabs.Panel value="stage">
+          <Tabs.Panel value="stage" inert={(canWrite && isValidating) || undefined}>
             <StageWorkspacePanel
-              key={`${project.id}-${project.stage}-${viewingStage}`}
+              key={`${project.id}-${project.stage}`}
               project={project}
               metadata={metadata}
               approvalConfig={approvalConfig}
@@ -400,6 +420,7 @@ export function ProjectDetailWorkspace({
               onOpenQuoteTab={() => setTab('quote')}
               onOpenQuoteEditor={() =>
                 setTab('quote', (next) => {
+                  next.delete('rev')
                   next.set('edit', '1')
                 })
               }
@@ -440,7 +461,7 @@ export function ProjectDetailWorkspace({
           </Tabs.Panel>
         )}
 
-        <Tabs.Panel value="basic">
+        <Tabs.Panel value="basic" inert={(canWrite && !isCompleted && isValidating) || undefined}>
           <ProjectBasicInfoPanel
             key={project.id}
             project={project}
@@ -451,7 +472,7 @@ export function ProjectDetailWorkspace({
           />
         </Tabs.Panel>
 
-        <Tabs.Panel value="quote">
+        <Tabs.Panel value="quote" inert={(canWrite && !isCompleted && isValidating) || undefined}>
           <ProjectQuoteSection
             key={project.id}
             project={project}
@@ -467,9 +488,10 @@ export function ProjectDetailWorkspace({
                 next.delete('edit')
               })
             }
-            onToggleEditing={(nextEditing) =>
+            onToggleEditing={(nextEditing, revision) =>
               updateParams((next) => {
                 next.set('tab', 'quote')
+                if (revision !== undefined) next.set('rev', String(revision))
                 if (nextEditing) next.set('edit', '1')
                 else next.delete('edit')
               })

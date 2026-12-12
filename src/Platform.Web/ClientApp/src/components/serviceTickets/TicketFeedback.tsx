@@ -42,7 +42,7 @@ export function TicketDiscardDialog({ opened, close, discard }: { opened: boolea
   const { t } = useTranslation()
   return <TicketDialog opened={opened} icon={mdiAlertOutline} tone="warning" onClose={close} title={t('serviceTickets.unsaved')}>
     <Group justify="flex-end">
-      <Button variant="default" onClick={close}>{t('serviceTickets.continue_editing')}</Button>
+      <Button variant="default" data-autofocus onClick={close}>{t('serviceTickets.continue_editing')}</Button>
       <Button color="red" onClick={discard}>{t('serviceTickets.discard')}</Button>
     </Group>
   </TicketDialog>

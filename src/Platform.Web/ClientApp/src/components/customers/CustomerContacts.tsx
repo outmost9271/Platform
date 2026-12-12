@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Button, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiPlus } from '@mdi/js'
@@ -6,24 +6,32 @@ import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR from 'swr'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
-import { RetryNotice } from '@Components/ui/RetryNotice'
-import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import classes from '@Styles/RecordList.module.css'
+import { CustomerEditor } from './CustomerEditor'
 import { csrfOptions, loadContacts, saveContact, type Contact } from './customerModulesApi'
+import { customerUrl } from './customersApi'
+import { useCustomerResource } from './useCustomerResource'
 
-const emptyContact = { name: '', phones: [''], salutation: '', position: '', notes: '' }
+function contactValues(contact?: Contact) {
+  return {
+    name: contact?.name ?? '',
+    phones: contact?.phones.length ? [...contact.phones] : [''],
+    position: contact?.position ?? '',
+    salutation: contact?.salutation ?? '',
+    notes: contact?.notes ?? '',
+  }
+}
+
 export function CustomerContacts({ customerId, requestToken }: { customerId: string; requestToken: string }) {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
-  const url = `/api/customers/${customerId}/contacts`
-  const { data, error, isLoading, isValidating, mutate } = useSWR(`${url}?page=${page}`, loadContacts, { keepPreviousData: false })
+  const url = `${customerUrl(customerId)}/contacts`
+  const { data, notice, mutate, unavailable } = useCustomerResource(`${url}?page=${page}`, loadContacts, customerId)
   const [opened, setOpened] = useState(false)
   const [editing, setEditing] = useState<Contact | null>(null)
   const [saving, setSaving] = useState(false)
@@ -31,7 +39,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   const pending = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
   const form = useForm({
-    initialValues: emptyContact,
+    initialValues: contactValues(),
     validate: {
       name: (value) => (!value.trim() || value.length > 100 ? t('customerModules.name_error') : null),
       phones: (values) =>
@@ -44,6 +52,14 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             : null,
     },
   })
+  if (unavailable && opened) setOpened(false)
+  const open = (contact?: Contact) => {
+    form.setInitialValues(contactValues(contact))
+    form.reset()
+    setEditing(contact ?? null)
+    setSaveError('')
+    setOpened(true)
+  }
   const refresh = async () => {
     const latest = await mutate().catch(() => undefined)
     if (latest) setPage((current) => Math.min(current, Math.max(1, Math.ceil(latest.total / 30))))
@@ -72,7 +88,13 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     }
   }
   const submit = form.onSubmit(async (values) => {
-    if (saving) return
+    if (saving || unavailable) return
+    if (editing) {
+      const latest = data?.items.find((item) => item.id === editing.id && item.customerId === customerId)
+      if (!latest || JSON.stringify(contactValues(latest)) !== JSON.stringify(form.getInitialValues())) {
+        return setSaveError(t('customers.changed'))
+      }
+    }
     setSaving(true)
     setSaveError('')
     try {
@@ -84,11 +106,16 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
         position: values.position.trim(),
         notes: values.notes.trim(),
       }
-      await saveContact(url, input, requestToken, editing?.id)
+      const { data: saved } = await saveContact(url, input, requestToken, editing?.id)
+      if (editing) {
+        await mutate((current) => current && {
+          ...current,
+          items: current.items.map((item) => item.id === saved.id && saved.customerId === customerId ? saved : item),
+        })
+      } else if (page === 1) void mutate()
+      else setPage(1)
       setOpened(false)
       notifications.show({ message: t('customerModules.saved'), color: 'teal' })
-      if (editing || page === 1) await refresh()
-      else setPage(1)
     } catch (error) {
       setSaveError(
         t(
@@ -105,28 +132,13 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     <Stack gap="md" component="section" aria-label={t('customerModules.contacts')}>
       <Group justify="space-between">
         <Title order={3}>{t('customerModules.contacts')}</Title>
-        <Button
-          leftSection={<Icon path={mdiPlus} size={0.8} />}
-          onClick={() => {
-            setEditing(null)
-            form.reset()
-            setSaveError('')
-            setOpened(true)
-          }}
-        >
-          {t('customerModules.add_contact')}
-        </Button>
+        {!unavailable && (
+          <Button leftSection={<Icon path={mdiPlus} size={0.8} />} onClick={() => open()}>
+            {t('customerModules.add_contact')}
+          </Button>
+        )}
       </Group>
-      {isLoading && !data && (
-        <Text c="dimmed" role="status">
-          {t('customers.loading')}
-        </Text>
-      )}
-      {error && (
-        <RetryNotice loading={isValidating} onRetry={() => void refresh()} retryLabel={t('customers.retry')}>
-          {t('customers.load_error')}
-        </RetryNotice>
-      )}
+      {notice}
       {data && (
         <>
           {data.items.length ? (
@@ -166,19 +178,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                   </Stack>
                   <Group gap={4} wrap="nowrap" className={classes.actions} aria-busy={deleting.has(contact.id)}>
                     <RowAction action="edit" label={t('customerModules.edit_contact')} disabled={deleting.has(contact.id)}
-                      onClick={() => {
-                        setEditing(contact)
-                        form.setValues({
-                          name: contact.name,
-                          position: contact.position ?? '',
-                          phones: contact.phones.length ? [...contact.phones] : [''],
-                          salutation: contact.salutation ?? '',
-                          notes: contact.notes ?? '',
-                        })
-                        form.clearErrors()
-                        setSaveError('')
-                        setOpened(true)
-                      }} />
+                      onClick={() => open(contact)} />
                     <ConfirmRowAction action="delete" label={t('customerModules.delete_contact')}
                       message={t('customerModules.delete_confirm', { name: contact.name })}
                       disabled={deleting.has(contact.id)} onConfirm={() => remove(contact)} />
@@ -187,91 +187,73 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
               ))}
             </RecordList>
           ) : (
-            <Empty description={t('customerModules.empty_contacts')} />
+            <Empty appearance="compact" description={t('customerModules.empty_contacts')} />
           )}
           <ListFooter total={data.total} page={page} onPageChange={setPage}>
             {t('customerModules.total', { count: data.total })}
           </ListFooter>
         </>
       )}
-      <DraggableModal
-        appearance="form"
+      <CustomerEditor
         title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
-        opened={opened}
-        onClose={() => {
-          if (!saving) setOpened(false)
-        }}
-        size="lg"
-        closeOnClickOutside={!saving}
-        closeOnEscape={!saving}
-        withCloseButton={!saving}
+        opened={opened && !unavailable}
+        saving={saving}
+        error={saveError}
+        isDirty={() => form.isDirty() || form.isDirty('phones')}
+        onClose={() => setOpened(false)}
+        onSubmit={submit}
       >
-        <form onSubmit={submit} aria-busy={saving}>
-          <Stack inert={saving || undefined}>
-            {saveError && (
-              <Alert color="red" role="alert">
-                {saveError}
-              </Alert>
-            )}
+        <TextInput
+          label={t('customerModules.name')}
+          required
+          maxLength={100}
+          data-autofocus
+          {...form.getInputProps('name')}
+        />
+        <Stack gap="xs" role="group" aria-label={t('customerModules.phone')}>
+          {form.values.phones.map((_, index) => (
             <TextInput
-              label={t('customerModules.name')}
+              key={index}
               required
-              maxLength={100}
-              data-autofocus
-              {...form.getInputProps('name')}
+              label={t('customerModules.phone_number', { number: index + 1 })}
+              aria-label={t('customerModules.phone_number', { number: index + 1 })}
+              maxLength={40}
+              rightSectionWidth={40}
+              rightSection={<RowAction action="delete" label={t('customerModules.remove_phone')}
+                disabled={form.values.phones.length === 1} onClick={() => form.removeListItem('phones', index)} />}
+              {...form.getInputProps(`phones.${index}`)}
             />
-            <Stack gap="xs" role="group" aria-label={t('customerModules.phone')}>
-              {form.values.phones.map((_, index) => (
-                <TextInput
-                  key={index}
-                  required
-                  label={t('customerModules.phone_number', { number: index + 1 })}
-                  aria-label={t('customerModules.phone_number', { number: index + 1 })}
-                  maxLength={40}
-                  rightSectionWidth={40}
-                  rightSection={<RowAction action="delete" label={t('customerModules.remove_phone')}
-                    disabled={form.values.phones.length === 1} onClick={() => form.removeListItem('phones', index)} />}
-                  {...form.getInputProps(`phones.${index}`)}
-                />
-              ))}
-              {form.errors.phones && (
-                <Text c="red" size="sm" role="alert">
-                  {form.errors.phones}
-                </Text>
-              )}
-              <Button
-                variant="subtle"
-                leftSection={<Icon path={mdiPlus} size={0.8} />}
-                disabled={form.values.phones.length >= 10}
-                onClick={() => form.insertListItem('phones', '')}
-                style={{ alignSelf: 'flex-start' }}
-              >
-                {t('customerModules.add_phone')}
-              </Button>
-            </Stack>
-            <TextInput
-              label={t('customerModules.salutation')}
-              placeholder={t('customerModules.salutation_placeholder')}
-              maxLength={100}
-              {...form.getInputProps('salutation')}
-            />
-            <TextInput label={t('customerModules.position')} maxLength={100} {...form.getInputProps('position')} />
-            <Textarea
-              label={t('customerModules.notes')}
-              maxLength={1000}
-              rows={3}
-              resize="vertical"
-              {...form.getInputProps('notes')}
-            />
-            <FormActions
-              onCancel={() => setOpened(false)}
-              cancelLabel={t('common.modal.cancel')}
-              submitLabel={t('customers.save')}
-              saving={saving}
-            />
-          </Stack>
-        </form>
-      </DraggableModal>
+          ))}
+          {form.errors.phones && (
+            <Text c="red" size="sm" role="alert">
+              {form.errors.phones}
+            </Text>
+          )}
+          <Button
+            variant="subtle"
+            leftSection={<Icon path={mdiPlus} size={0.8} />}
+            disabled={form.values.phones.length >= 10}
+            onClick={() => form.insertListItem('phones', '')}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            {t('customerModules.add_phone')}
+          </Button>
+        </Stack>
+        <TextInput
+          label={t('customerModules.salutation')}
+          placeholder={t('customerModules.salutation_placeholder')}
+          maxLength={100}
+          {...form.getInputProps('salutation')}
+        />
+        <TextInput label={t('customerModules.position')} maxLength={100} {...form.getInputProps('position')} />
+        <Textarea
+          label={t('customerModules.notes')}
+          maxLength={1000}
+          rows={3}
+          resize="vertical"
+          {...form.getInputProps('notes')}
+        />
+      </CustomerEditor>
     </Stack>
   )
 }

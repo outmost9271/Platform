@@ -111,33 +111,32 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
             }}
           />
 
-          <AppSelect
-            appearance="toolbar"
-            w={160}
-            clearable
-            aria-label={t('projects.list.col_stage')}
-            placeholder={t('projects.list.stage_all')}
-            data={stageOptions}
-            value={stage}
-            onChange={(val) => {
-              setStage(val)
-              setPage(1)
-            }}
-          />
-
-          <AppSelect
-            appearance="toolbar"
-            w={140}
-            clearable
-            aria-label={t('projects.list.col_result')}
-            placeholder={t('projects.list.result_all')}
-            data={resultOptions}
-            value={result}
-            onChange={(val) => {
-              setResult(val)
-              setPage(1)
-            }}
-          />
+          <div className={classes.filterPair}>
+            <AppSelect
+              appearance="toolbar"
+              clearable
+              aria-label={t('projects.list.col_stage')}
+              placeholder={t('projects.list.stage_all')}
+              data={stageOptions}
+              value={stage}
+              onChange={(val) => {
+                setStage(val)
+                setPage(1)
+              }}
+            />
+            <AppSelect
+              appearance="toolbar"
+              clearable
+              aria-label={t('projects.list.col_result')}
+              placeholder={t('projects.list.result_all')}
+              data={resultOptions}
+              value={result}
+              onChange={(val) => {
+                setResult(val)
+                setPage(1)
+              }}
+            />
+          </div>
 
           <RefreshButton
             label={t('projects.common.refresh')}

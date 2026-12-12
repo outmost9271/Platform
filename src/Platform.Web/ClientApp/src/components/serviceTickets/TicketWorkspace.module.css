@@ -3,7 +3,7 @@
   --ticket-subtle: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-7));
   --ticket-rule: light-dark(var(--mantine-color-light-3), var(--mantine-color-dark-5));
   --ticket-ink: var(--mantine-color-text);
-  --ticket-accent: light-dark(var(--mantine-primary-color-9), var(--mantine-primary-color-2));
+  --ticket-accent: var(--app-tinted-text);
   --ticket-pad: clamp(var(--mantine-spacing-sm), 1.5vw, var(--mantine-spacing-lg));
   min-inline-size: 0;
 }
@@ -37,6 +37,10 @@
   background: var(--ticket-surface);
   border: 1px solid var(--ticket-rule);
   border-radius: var(--mantine-radius-md);
+
+  @mixin dark {
+    --mantine-color-dimmed: var(--app-panel-dimmed);
+  }
 }
 .panelHeader, .detailHeader { padding: var(--mantine-spacing-sm) var(--ticket-pad); border-block-end: 1px solid var(--ticket-rule); }
 .panelBody { padding: var(--mantine-spacing-md) var(--ticket-pad); }
@@ -73,7 +77,12 @@
 .ticketRow { min-block-size: 63px; border-block-end: 1px solid var(--ticket-rule); }
 .ticketRow:last-child { border-block-end: 0; }
 .ticketRow:nth-child(even) { background: var(--ticket-subtle); }
-.ticketRow:focus-within, .ticketRow:hover { background: color-mix(in srgb, var(--mantine-primary-color-light) 58%, var(--ticket-surface)); }
+.ticketRow:focus-within, .ticketRow:hover {
+  background: color-mix(in srgb, var(--mantine-primary-color-light) 58%, var(--ticket-surface));
+  @mixin dark {
+    --mantine-color-dimmed: var(--ticket-ink);
+  }
+}
 .ticketRow > * { min-inline-size: 0; }
 .ticketNumber { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .fieldLabel { display: none; }

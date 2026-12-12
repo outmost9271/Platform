@@ -31,6 +31,12 @@
     "conflict_title": "Record Updated Concurrently",
     "conflict_hint": "Refresh to load the latest version before retrying. Your current input is preserved.",
     "unsaved_hint": "Unsaved changes",
+    "discard_hint": "Leaving will discard your unsaved changes. Do you want to continue?",
+    "continue_editing": "Continue editing",
+    "discard": "Discard changes",
+    "wait_for_save": "Please wait for the current operation to finish before leaving.",
+    "reload_error": "Could not load the latest version. Your input has been preserved. Please try again.",
+    "refresh_locked": "Save your changes first, or use the refresh action in the conflict notice.",
     "required": "This field is required",
     "max_length": "Maximum {{max}} characters",
     "no_data": "No data"

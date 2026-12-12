@@ -1,7 +1,8 @@
-import { useMantineTheme } from '@mantine/core'
+import { PasswordInput, useMantineTheme } from '@mantine/core'
 import { createStyles } from '@mantine/emotion'
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useConfig } from '@Hooks/useConfig'
 import { createAppTheme } from './ThemeDefinition'
 
@@ -44,6 +45,7 @@ export const useCustomColor = () => {
 export const useCustomTheme = () => {
   const { config } = useConfig()
   const { customColor } = useCustomColor()
+  const { t } = useTranslation()
   const theme = useMemo(() => {
     if (customColor.provider === ColorProvider.Default) return createAppTheme()
     const color =
@@ -52,14 +54,28 @@ export const useCustomTheme = () => {
         : customColor.provider === ColorProvider.Managed
           ? config.customTheme
           : null
-    return createAppTheme(color)
-  }, [customColor, config.customTheme])
+    const base = createAppTheme(color)
+    return {
+      ...base,
+      components: {
+        ...base.components,
+        PasswordInput: PasswordInput.extend({
+          defaultProps: {
+            visibilityToggleFocusable: true,
+            visibilityToggleButtonProps: { 'aria-label': t('common.button.toggle_password') },
+          },
+        }),
+      },
+    }
+  }, [customColor, config.customTheme, t])
   return { theme }
 }
 
 export const useIsMobile = (limit?: number) => {
   const theme = useMantineTheme()
-  return useMediaQuery(`(max-width: ${limit ? `${limit}px` : theme.breakpoints.sm})`)
+  // Explicit page limits remain inclusive; the shell switches to desktop at sm.
+  const query = limit === undefined ? `(width < ${theme.breakpoints.sm})` : `(max-width: ${limit}px)`
+  return useMediaQuery(query, undefined, { getInitialValueInEffect: false })
 }
 
 interface UseDisplayInputStylesProps {

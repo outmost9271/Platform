@@ -60,8 +60,8 @@
 
 .specialNode[data-active],
 .node[data-active] {
-  color: light-dark(var(--mantine-primary-color-7), var(--mantine-primary-color-2));
-  background: light-dark(var(--mantine-primary-color-0), var(--mantine-primary-color-9));
+  color: var(--app-tree-active-color);
+  background: var(--app-tree-active-bg);
 }
 
 .nodeContent {
@@ -76,6 +76,10 @@
 }
 
 .nodeIcon { display: flex; }
+
+.node[data-active] .disclosure {
+  color: inherit;
+}
 
 .nodeActions {
   opacity: 0;

@@ -1,4 +1,5 @@
 import { CheckIcon, Select, type SelectProps } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
 import classes from '@Styles/SelectionControls.module.css'
 
 export interface AppSelectProps extends SelectProps {
@@ -18,10 +19,12 @@ export function AppSelect({
   classNames,
   ...props
 }: AppSelectProps) {
+  const { t } = useTranslation()
   const toolbar = appearance === 'toolbar'
   return (
     <Select
       {...props}
+      clearButtonProps={{ 'aria-label': t('common.button.clear'), ...props.clearButtonProps }}
       filter={filter ?? (onSearchInput ? ({ options }) => options : undefined)}
       onInput={(event) => {
         onInput?.(event)

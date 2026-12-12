@@ -20,6 +20,12 @@
   }
 }
 
+.dropdown {
+  max-height: calc(100dvh - var(--app-shell-header-height, 60px) - var(--mantine-spacing-md));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .button {
   color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-gray-0));
 }

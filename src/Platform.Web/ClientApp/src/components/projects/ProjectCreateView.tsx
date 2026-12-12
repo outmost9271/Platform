@@ -24,6 +24,7 @@ import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
+import { useProjectLeaveGuard } from './ProjectDraftGuard'
 import {
   type BasicInput,
   blankBasicInput,
@@ -68,6 +69,7 @@ export function ProjectCreateView({ metadata }: { metadata: ProjectMetadata }) {
     },
   })
 
+  const { dialog, bypass } = useProjectLeaveGuard({ dirty: form.isDirty(), busy: saving })
   const ownerOptions = metadata.users.map((user) => ({ value: user.id, label: user.name }))
   const stage1Tasks = metadata.stages.find((stage) => stage.number === 1)?.tasks ?? []
 
@@ -86,7 +88,7 @@ export function ProjectCreateView({ metadata }: { metadata: ProjectMetadata }) {
       }
       const created = await writeProjects<{ id: string }>('', payload, metadata.requestToken, 'post')
       notifications.show({ message: t('projects.create.created_success'), color: 'teal' })
-      void navigate(`/projects/${created.id}`)
+      bypass(() => void navigate(`/projects/${created.id}`))
     } catch (error) {
       setSaveError(getApiErrorMessage(error, t('projects.common.load_error')))
     } finally {
@@ -228,6 +230,7 @@ export function ProjectCreateView({ metadata }: { metadata: ProjectMetadata }) {
           </Group>
         </Stack>
       </form>
+      {dialog}
     </Stack>
   )
 }

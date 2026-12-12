@@ -11,6 +11,7 @@ import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
 import { ConflictAlert, ProjectResultBadge } from './ProjectBadges'
+import { useProjectDraftStatus } from './ProjectDraftGuard'
 import {
   type BasicInput,
   basicInputFromProject,
@@ -36,7 +37,7 @@ export function ProjectBasicInfoPanel({
   metadata: ProjectMetadata
   canWrite: boolean
   onProjectUpdated: (next: ProjectDetail) => void
-  onReloadProject: () => Promise<ProjectDetail | undefined>
+  onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
 }) {
   const { t } = useTranslation()
   const [baseVersion, setBaseVersion] = useState<number>(project.version)
@@ -80,6 +81,9 @@ export function ProjectBasicInfoPanel({
     },
   })
 
+  const busy = saving || refreshing
+  const dirty = form.isDirty()
+  useProjectDraftStatus(dirty, busy)
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
@@ -95,7 +99,7 @@ export function ProjectBasicInfoPanel({
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReloadProject()
+      const latest = await onReloadProject(baseVersion)
       if (latest) {
         const nextValues = basicInputFromProject(latest)
         form.setValues(nextValues)
@@ -105,7 +109,7 @@ export function ProjectBasicInfoPanel({
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
       }
     } finally {
       setRefreshing(false)
@@ -113,7 +117,7 @@ export function ProjectBasicInfoPanel({
   }
 
   const handleSubmit = form.onSubmit(async (values) => {
-    if (readOnly || saving || hasConflict) return
+    if (readOnly || busy || hasConflict) return
     setSaving(true)
     setErrorMsg('')
     setServerConflictMsg('')
@@ -150,7 +154,7 @@ export function ProjectBasicInfoPanel({
   })
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={saving}>
+    <form onSubmit={handleSubmit} aria-busy={busy}>
       <Stack gap="md">
         {readOnly && (
           <Alert color="gray" variant="light" icon={<Icon path={mdiInformationOutline} size={0.85} aria-hidden="true" />}>
@@ -169,7 +173,7 @@ export function ProjectBasicInfoPanel({
           </Alert>
         )}
 
-        <div className={classes.twoCol} inert={saving || undefined}>
+        <div className={classes.twoCol} inert={busy || undefined}>
           <Stack gap="md" className={classes.panel}>
             <Group justify="space-between" align="center">
               <Title order={4}>{t('projects.detail.basic.title')}</Title>
@@ -301,10 +305,10 @@ export function ProjectBasicInfoPanel({
                 if (!hasConflict) setBaseVersion(project.version)
               }}
               cancelLabel={t('projects.common.reset')}
-              cancelDisabled={saving}
+              cancelDisabled={busy}
               submitLabel={t('projects.detail.basic.save')}
               saving={saving}
-              submitDisabled={!form.isDirty() || hasConflict}
+              submitDisabled={!dirty || hasConflict}
             />
           </Group>
         )}

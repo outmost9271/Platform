@@ -15,7 +15,7 @@
 2. **主题**：日间、夜间、至少一个非绿色自定义主题；检查默认/悬停/选中/焦点/禁用/提交状态，包含浮层和弱化文字。
 3. **状态**：首载、保留数据的刷新、空结果、错误、未登录；慢请求与失败保留输入，提交不重复，不用全屏遮罩阻塞导航。
 4. **键盘**：Tab、可见焦点、Enter、Escape；图标按钮有名称，下拉可键盘选择。暂选/取消/确认行为按组件契约执行。
-5. **布局**：长文本、分页、滚动条出现与消失；后台1080px和1200px附近、常用桌面、公共业务窄屏及48em切换；双栏另测75em及低于44rem的矮屏。
+5. **布局**：长文本、分页、滚动条出现与消失；后台1079↔1080px切换时保留弹窗输入和焦点，核对1200px附近。公共业务检查320px、360px、390px与48em前后，确认标题、导航和操作没有重复，隐藏控件不参与键盘导航。双栏另测75em及低于44rem的矮屏，横屏侧栏工具可达。
 6. **浮层**：打开、叠加、关闭均不推动页面；背景正确锁滚动，只有顶层交互。拖动不覆盖侧栏，矮屏、窄屏和视口缩放后仍可操作。
 7. **边界**：空选填、清空、非法输入、选中后重开、搜索无结果。业务允许值按对应业务文档，不写入全站视觉规则。
 
@@ -23,6 +23,7 @@
 
 - 抽查业务与后台的代表性表单，至少覆盖工单或客户、用户或角色，以及汇报放大编辑。对照页面字段，确认弹窗标题、正文及底部操作区共用表面，字段按作用域用底色；检查鼠标、键盘聚焦和对比边线，确认禁用、错误或独立下拉的选项状态仍清晰。紧凑确认和汇报内嵌日历保留各自的外观。
 - 在窄屏和矮屏下使用多字段、长说明或多条电话，使弹窗正文产生滚动。检查键盘可到达最后一个字段和底部操作，操作区不遮住聚焦字段、最后一行或校验提示；确认背景保持锁定，关闭后恢复。
+- 在360×560多电话联系人弹窗逐个切换焦点，在320×640汇报放大弹窗打开单日和整周日历。检查字段及周日列的中心点实际命中对应输入或日期，而非仅比较页面总宽或元素是否存在。
 - 检查保存、放弃、删除等叠层确认使用紧凑外观，危险操作仍可辨。先关闭最上层浮层或确认框，返回原表单后保留输入和可操作焦点；取消不触发写入。
 
 ## 已有自动化入口
@@ -31,7 +32,10 @@
 
 | 场景 | 用例 |
 | --- | --- |
+| 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
+| 键盘操作名、窄屏工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
 | 导航与布局稳定 | [navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
+| 跨断点表单、键盘焦点和叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts) |
 | 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |

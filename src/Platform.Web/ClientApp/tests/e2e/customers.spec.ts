@@ -8,14 +8,21 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(entry).toBeVisible()
     await entry.click()
     await expect(page).toHaveURL(/\/customers$/)
-    await expect(entry).toHaveAttribute('aria-current', 'location')
-    await expect(page.getByRole('tab', { name: '客户', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('heading', { name: '客户', exact: true })).toBeVisible()
+    const checkHeading = async () => {
+      await expect(entry).toHaveAttribute('aria-current', 'location')
+      const title = page.getByRole('heading', { name: '客户', exact: true })
+      await expect(title).toHaveCount(1)
+      await expect(title).toBeVisible()
+      await expect(page.getByRole('tab', { name: '客户', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('tablist', { name: '客户管理' })).toHaveCount(0)
+    }
+    await checkHeading()
     await expect(page.getByRole('link', { name: '登录后查看和新增客户' })).toBeVisible()
     await expect(page).toHaveTitle(/^客户 - /)
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme)
     await page.reload()
-    await expect(page.getByRole('tab', { name: '客户', exact: true })).toBeVisible()
+    await checkHeading()
+    await expect(page).toHaveTitle(/^客户 - /)
   })
 }
 

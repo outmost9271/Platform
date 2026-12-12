@@ -143,6 +143,8 @@ export function DailyReportComposer({
   const focusInlineAfterSwitch = useRef(false)
   const inlineGoalRef = useRef<HTMLTextAreaElement>(null)
   const expandedGoalRef = useRef<HTMLTextAreaElement>(null)
+  const expandedNextGoalRef = useRef<HTMLTextAreaElement>(null)
+  const [returnToNextGoal, setReturnToNextGoal] = useState(false)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
   const weekly = mode === 'weekly'
   const period = date && reportPeriodStart(mode, date)
@@ -240,7 +242,7 @@ export function DailyReportComposer({
   }))
   useLayoutEffect(() => {
     if (pendingTransition || blocker.state === 'blocked') keepEditingRef.current?.focus()
-    else if (expanded) expandedGoalRef.current?.focus()
+    else if (expanded) (returnToNextGoal ? expandedNextGoalRef : expandedGoalRef).current?.focus()
     else if (focusInlineAfterSwitch.current) {
       focusInlineAfterSwitch.current = false
       inlineGoalRef.current?.focus()
@@ -371,10 +373,12 @@ export function DailyReportComposer({
           maxLength={maxGoalLength}
           onChange={(event) => onGoalChange('currentGoal', event.currentTarget.value)}
           rows={inDialog ? 6 : undefined}
-          data-autofocus={inDialog || undefined}
+          data-autofocus={(inDialog && !returnToNextGoal) || undefined}
           {...inlineInput}
         />
         <Textarea
+          ref={inDialog ? expandedNextGoalRef : undefined}
+          data-autofocus={(inDialog && returnToNextGoal) || undefined}
           label={t(weekly ? 'reports.next_week_goal' : 'reports.tomorrow_goal')}
           required={!weekly}
           withAsterisk={false}
@@ -413,7 +417,11 @@ export function DailyReportComposer({
     setPendingTransition(undefined)
     if (blocker.state === 'blocked') blocker.reset()
   }
-  const closeEditor = () => requestTransition({ type: 'close' })
+  const closeEditor = () => {
+    // Re-enabling the editor's focus trap must return Escape to the goal being edited.
+    setReturnToNextGoal(document.activeElement === expandedNextGoalRef.current)
+    requestTransition({ type: 'close' })
+  }
   const confirming = Boolean(pendingTransition) || blocker.state === 'blocked'
   const overlayConfirming = confirming || Boolean(pendingSave)
   const confirmationType = t(pendingSave?.mode === 'weekly' ? 'common.tab.weekly_report' : 'common.tab.daily_report')
@@ -479,7 +487,10 @@ export function DailyReportComposer({
                   aria-label={expandLabel}
                   aria-haspopup="dialog"
                   disabled={submitting}
-                  onClick={() => setExpanded(true)}
+                  onClick={() => {
+                    setReturnToNextGoal(false)
+                    setExpanded(true)
+                  }}
                 >
                   <Icon path={mdiArrowExpand} size={0.9} aria-hidden="true" />
                 </ActionIcon>
@@ -521,6 +532,7 @@ export function DailyReportComposer({
         }
         opened={expanded}
         onClose={closeEditor}
+        closeButtonProps={editing ? { 'aria-label': `${t('common.modal.close', { defaultValue: '关闭窗口' })}：${title}` } : undefined}
         trapFocus={!overlayConfirming}
         closeOnEscape={!overlayConfirming}
         closeOnClickOutside={!overlayConfirming}

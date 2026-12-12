@@ -1,3 +1,18 @@
+.workspace {
+  display: contents;
+  gap: inherit;
+  align-items: inherit;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  gap: inherit;
+  align-items: inherit;
+}
+
 .default {
   transition:
     border-color 100ms ease,
@@ -6,6 +21,8 @@
   border-radius: var(--mantine-radius-sm);
   font-size: var(--mantine-font-size-sm);
   height: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
   font-weight: 500;
   box-sizing: border-box;
@@ -30,15 +47,8 @@
   }
 
   &[data-active] {
-    @mixin dark {
-      color: var(--tab-active-color, var(--mantine-primary-color-4));
-      background-color: alpha(var(--mantine-color-dark-7), 0.5);
-    }
-
-    @mixin light {
-      color: var(--tab-active-color, var(--mantine-primary-color-7));
-      background-color: var(--mantine-color-light-1);
-    }
+    color: var(--app-tab-active-color);
+    background-color: var(--app-tab-active-bg);
   }
 }
 
@@ -72,19 +82,23 @@
   }
 }
 
-.hidable {
-  @mixin smaller-than $mantine-breakpoint-xs {
-    display: none;
+.brand {
+  min-width: 0;
+
+  & h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
 .panes {
   display: flex;
+  min-width: 0;
   gap: calc(var(--mantine-spacing-xs) / 2);
   justify-content: right;
   flex-wrap: nowrap;
 
-  @mixin smaller-than $mantine-breakpoint-xs {
+  @media (width < $mantine-breakpoint-sm) {
     width: 100%;
     justify-content: space-around;
   }

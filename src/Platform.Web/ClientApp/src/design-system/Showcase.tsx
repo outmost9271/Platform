@@ -191,7 +191,9 @@ function DateFieldSample() {
         getDayAppearance={(day) => ({ status: day === '2026-12-07' ? 'submitted' : undefined })} />
       <Text role="status">{date ?? '未选择'}</Text>
       <Group><Button onClick={() => setOpened(true)}>打开日期弹窗</Button></Group>
-      <DraggableModal title="日期演示" opened={opened} onClose={() => setOpened(false)}>
+      {/* This single-field dialog has no scrollable form; keep its local calendar outside the short body's clip. */}
+      <DraggableModal title="日期演示" opened={opened} onClose={() => setOpened(false)}
+        styles={{ content: { overflow: 'visible' }, body: { overflow: 'visible' } }}>
         <DateField {...limits} label="弹窗日期" defaultValue="2026-12-08" popoverProps={{ withinPortal: false }} />
       </DraggableModal>
     </Stack>

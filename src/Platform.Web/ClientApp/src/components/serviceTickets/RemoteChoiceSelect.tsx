@@ -16,7 +16,8 @@ interface Choice {
   phones?: string[]
   salutation?: string | null
 }
-export function RemoteChoiceSelect({ url, label, value, onChange, required, error, contacts = false, description, appearance }: {
+interface RemoteChoiceSelectProps extends Pick<AppSelectProps, 'onFocus' | 'onBlur' | 'appearance'> {
+  'data-path'?: string
   url: string | null
   label: string
   value: string | null
@@ -25,8 +26,9 @@ export function RemoteChoiceSelect({ url, label, value, onChange, required, erro
   error?: React.ReactNode
   contacts?: boolean
   description?: string
-  appearance?: AppSelectProps['appearance']
-}) {
+}
+
+export function RemoteChoiceSelect({ url, label, value, onChange, required, error, contacts = false, description, ...inputProps }: RemoteChoiceSelectProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [query] = useDebouncedValue(search, 300)
@@ -46,11 +48,14 @@ export function RemoteChoiceSelect({ url, label, value, onChange, required, erro
     : item.fullName !== primary(item) ? item.fullName : undefined
   return <div>
     <AppSelect
-      appearance={appearance}
+      {...inputProps}
       searchable
+      openOnFocus={!error}
       leftSection={<TicketIcon path={mdiMagnify} size={.72} />}
       clearable={!required}
-      withAsterisk={required}
+      allowDeselect={!required}
+      required={required}
+      aria-required={required}
       label={label}
       aria-label={label}
       description={description || (items.length === 30 ? t('serviceTickets.narrow_options') : undefined)}
@@ -70,6 +75,6 @@ export function RemoteChoiceSelect({ url, label, value, onChange, required, erro
       nothingFoundMessage={t(fetched.isLoading ? 'serviceTickets.loading_options' : 'serviceTickets.no_options')}
       maxDropdownHeight={260}
     />
-    {failed && <Button size="compact-xs" variant="subtle" onClick={retry}>{t('customers.retry')}</Button>}
+    {failed && <Button type="button" size="compact-xs" variant="subtle" onClick={retry}>{t('customers.retry')}</Button>}
   </div>
 }

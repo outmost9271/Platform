@@ -217,7 +217,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         </Button>
       </Group>
 
-      <Group gap="xs" wrap="wrap">
+      <Group gap="xs" wrap="nowrap">
         <SearchInput
           className={classes.searchInput}
           placeholder={t('projects.leads.search_placeholder')}

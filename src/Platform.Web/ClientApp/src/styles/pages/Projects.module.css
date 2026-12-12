@@ -9,7 +9,16 @@
 
 .searchInput {
   flex: 1 1 240px;
+  min-width: 0;
   max-width: 320px;
+}
+
+.filterPair {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 7fr);
+  gap: var(--mantine-spacing-xs);
+  width: 310px;
+  max-width: 100%;
 }
 
 .projectLink {
@@ -286,6 +295,15 @@
 
   .searchInput {
     max-width: none;
+  }
+
+  .toolbarFilters .searchInput {
+    flex-basis: 0;
+  }
+
+  .filterPair {
+    order: 1;
+    width: 100%;
   }
 
   .kvList {

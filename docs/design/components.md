@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavbar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
 | 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台宽屏和角色边界，不直接套给普通业务页 |
-| 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Customers](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx) |
+| 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Reports](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx) |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/components/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/components/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/components/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/components/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
@@ -42,7 +42,8 @@
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
 - `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
 - `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
-- `Pagination` 用于页码，`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换，不混用。
+- `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，文章列表开启首末页，日志保留独立游标。页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
+- 密码显示切换可用键盘聚焦并保留按下状态。下拉清除、日期清除、弹窗关闭和纯图标导航必须有本地化名称；业务可提供更具体的动作名称。
 - 全局 Loader 为条形。页面切换和后台刷新不遮住导航及标题；有数据时保留内容，首载在受影响区域占位。旧页面可能仍使用遮罩；本条是维护约定，不表示全部统一。既有遮罩默认值不作为推荐新方案。
 - 通知提供短结果反馈，成功常用青绿勾选、失败红色叉号；持续问题用区域 `Alert` 或字段错误。既有通知层级 `5000`。
 
@@ -93,6 +94,7 @@
 - 拖动区覆盖顶部至标题栏底边，关闭按钮和其他交互控件不参与；正文输入不受影响。关闭再开复位；桌面以侧栏右侧工作区为边界，可部分拖出，但保留至少约 `72×28px` 的可拖回标题区域。
 - 拖动既有基线：窗口透明度 `0.64`，约 `78%` 描边色，弱化阴影；遮罩 `rgba(0,0,0,0.10)`、背景模糊 `2px`，侧栏侧柔和渐入。
 - 根元素 `scrollbar-gutter: stable` 负责槽位，锁滚动时不重复补宽；不支持时保留原补偿。打开、叠加、逐层关闭均不改变背景内容横坐标和宽度，最后一层关闭恢复背景滚动。
+- 长表单滚动时，聚焦字段须位于标题和底部操作之间，键盘正向及反向切换都检查字段实际可见性。一次 Escape 只处理已有的最上层；若关闭请求打开了放弃确认，新确认框必须等待下一次操作。真正的提交、放弃、返回编辑由业务决定。
 - 提交时临时锁定主体，使用 `inert/aria-busy` 等已有策略，不让整个表单因临时 `disabled` 闪灰。真正的权限限制仍禁用。失败保留输入并解锁，成功行为由业务定义。叠层只允许最上层交互，不争抢焦点。
 
 ### 共享字段外观
@@ -103,6 +105,6 @@
 
 日报与周报既有日历基线：`40px` 日期格、`16px` 成套圆圈轮廓状态图标，距上/右各 `2px`；图标无填充底，数字稍向左下。已提交绿色、待提交蓝色，日间8阶、夜间4阶。跨月仅淡化未选数字，不淡化状态图标；选中和今天高亮时细轮廓增强图标对比。普通单日和日报日历保留原日期点击面积，选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白；周报仍使用连续整周底色。
 
-`DateField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
+`DateField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。窄屏日历须在当前可用宽度内容纳七列，矮屏打开后首末行应可见可点，不因弹窗裁切而丢列。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
 
 日期风险图标为标题旁红色圆圈感叹号，支持悬停、聚焦、触屏；日间红8、夜间红4。编辑标题用主题色8/4阶。何时展示及日期限制见[日报业务](../business/reports.md)，不能照搬到工单日期。

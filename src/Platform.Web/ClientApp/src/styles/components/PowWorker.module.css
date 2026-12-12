@@ -79,3 +79,11 @@
   animation-delay: 2s;
   animation-duration: 4.3s;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .left,
+  .l {
+    animation-name: none;
+    stroke-dashoffset: 0;
+  }
+}

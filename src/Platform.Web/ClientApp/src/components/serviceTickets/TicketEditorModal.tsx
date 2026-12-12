@@ -15,6 +15,7 @@ import { MutationFeedback, TicketDiscardDialog, TicketLoadError } from './Ticket
 import { loadProblemLevels, productLineOptionsUrl, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
 import { isBusinessDate } from './ticketFilters'
 import { type DraftRegistration, useTicketDraft } from './useTicketDraft'
+import { useTicketFormFocus } from './useTicketFormFocus'
 import type { TicketMutation } from './useTicketMutation'
 
 const createValues = (today: string, detail?: TicketDetailsData) => ({
@@ -40,6 +41,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   const [compareError, setCompareError] = useState(false)
   const [contactCleared, setContactCleared] = useState(false)
   const { data: levels, error: levelsError, mutate: reloadLevels } = useSWR(`${ticketsUrl}/options/problem-levels`, loadProblemLevels)
+  const { formRef, focusInvalid } = useTicketFormFocus(mutation.error?.fieldErrors)
   const need = t('serviceTickets.required')
   const form = useForm({
     initialValues: createValues(today, baseline),
@@ -70,8 +72,11 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
     if (locked || unavailable || (hasFaultHandling && !levels)) return
     if (detail && detail.followUpCount > 0 && (values.customerId !== baseline?.ticket.customerId || values.faultHandling.productLineId !== baseline.ticket.faultHandling.productLineId)) setConfirm(true)
     else void save()
-  }, (errors) => form.getInputNode(Object.keys(errors)[0])?.focus())
-  const serverError = (field: string) => mutation.error?.fieldErrors?.[field]?.[0] ? t('serviceTickets.check_field') : undefined
+  }, focusInvalid)
+  const fieldProps = (path: string) => {
+    const { value, error, ...input } = form.getInputProps(path)
+    return { ...input, value, error: error || (mutation.error?.fieldErrors?.[path]?.[0] ? t('serviceTickets.check_field') : undefined) }
+  }
   const changeBaseline = (keep: boolean) => {
     if (!comparison) return
     const latest = createValues(today, comparison)
@@ -91,43 +96,42 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
         {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
         {baseline && baseline.etag !== detail?.etag && !comparison && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
         {draft.banner}
-        <form onSubmit={submit} noValidate aria-busy={mutation.busy}>
+        <form ref={formRef} onSubmit={submit} noValidate aria-busy={mutation.busy}>
           <Stack gap="sm">
             <Stack inert={locked || undefined}>
               {detail && <Text className={styles.editorMeta} size="sm"><strong>{detail.ticket.displayNumber}</strong> · {t('serviceTickets.edit_existing_note')}</Text>}
               <section aria-labelledby="ticket-base-fields" className={styles.editorGroup}>
               <VisuallyHidden id="ticket-base-fields">{t('serviceTickets.base_fields')}</VisuallyHidden>
               <div className={styles.formGrid}>
-                <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} value={form.values.customerId}
-                  required error={form.errors.customerId || serverError('customerId')} onChange={(value) => {
+                <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} required
+                  {...fieldProps('customerId')} onChange={(value) => {
                     if (value === form.values.customerId) return
                     if (form.values.contactId) setContactCleared(true)
                     form.setFieldValue('customerId', value); form.setFieldValue('contactId', null)
                   }} />
                 <RemoteChoiceSelect key={form.values.customerId ?? 'none'} contacts label={t('serviceTickets.contact')}
                   url={form.values.customerId ? `${ticketsUrl}/options/contacts?customerId=${form.values.customerId}` : null}
-                  value={form.values.contactId} onChange={(value) => { form.setFieldValue('contactId', value); setContactCleared(false) }}
-                  error={serverError('contactId')} description={contactCleared ? t('serviceTickets.contact_cleared') : undefined} />
-                <AppSelect label={t('serviceTickets.type')} aria-label={t('serviceTickets.type')} withAsterisk allowDeselect={false} data={[{ value: 'fault', label: t('serviceTickets.fault') }]}
-                  {...form.getInputProps('type')} error={form.errors.type || serverError('type')} />
+                  {...fieldProps('contactId')} onChange={(value) => { form.setFieldValue('contactId', value); setContactCleared(false) }}
+                  description={contactCleared ? t('serviceTickets.contact_cleared') : undefined} />
+                <AppSelect label={t('serviceTickets.type')} aria-label={t('serviceTickets.type')} required aria-required allowDeselect={false}
+                  data={[{ value: 'fault', label: t('serviceTickets.fault') }]} {...fieldProps('type')} />
                 <WorkDatePickerInput type="default" inDialog label={t('serviceTickets.start_time')} aria-label={t('serviceTickets.start_time')} required minDate="0001-01-02"
                   popoverProps={{ middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
-                  maxDate={detail?.earliestFollowUpDate ?? today} {...form.getInputProps('startDate')} error={form.errors.startDate || serverError('startDate')} />
+                  maxDate={detail?.earliestFollowUpDate ?? today} {...fieldProps('startDate')} />
               </div></section>
               {hasFaultHandling && <section aria-labelledby="ticket-fault-fields" className={styles.editorGroup}>
               <VisuallyHidden id="ticket-fault-fields">{t('serviceTickets.fault')}</VisuallyHidden>
               <div className={styles.formGrid}>
                 <RemoteChoiceSelect url={productLineOptionsUrl} label={t('serviceTickets.product_line')} required
-                  value={form.values.faultHandling.productLineId} onChange={(value) => form.setFieldValue('faultHandling.productLineId', value)}
-                  error={form.errors['faultHandling.productLineId'] || serverError('faultHandling.productLineId')} />
-                <AppSelect label={t('serviceTickets.problem_type')} aria-label={t('serviceTickets.problem_type')} withAsterisk allowDeselect={false}
+                  {...fieldProps('faultHandling.productLineId')} />
+                <AppSelect label={t('serviceTickets.problem_type')} aria-label={t('serviceTickets.problem_type')} required aria-required allowDeselect={false}
                   data={levelOptions} withScrollArea={false}
                   classNames={{ dropdown: styles.levelDropdown }} comboboxProps={{ width: 'max-content', position: 'bottom-start', middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
                   renderOption={({ option }) => {
                     const level = levelOptions.find(({ value }) => value === option.value)
                     return level && <TicketLevelLabel option={level} singleLine />
                   }}
-                  {...form.getInputProps('faultHandling.problemLevel')} error={form.errors['faultHandling.problemLevel'] || serverError('faultHandling.problemLevel')} />
+                  {...fieldProps('faultHandling.problemLevel')} />
               </div>
               {levelsError && <TicketLoadError retry={() => void reloadLevels().catch(() => {})} />}
               </section>}

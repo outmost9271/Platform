@@ -51,9 +51,52 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog.getByLabel('客户全称')).toHaveValue('异常客户有限公司')
     await expect(dialog.getByLabel('登记状态')).toHaveValue('正常')
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
-    await expect(dialog).not.toBeVisible()
+    await page.getByRole('dialog', { name: '放弃未保存的修改？' }).getByRole('button', { name: '放弃修改' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(submissions).toBe(2)
   })
 }
+
+test('新增客户只拦截实际修改，Escape 和取消都可以继续编辑或放弃', async ({ page }) => {
+  let writes = 0
+  await page.route('**/api/customers**', (route) => {
+    if (route.request().method() !== 'GET') writes++
+    return route.fulfill({ json: { items: [], total: 0, page: 1, requestToken: 'csrf' } })
+  })
+  await page.goto('/customers')
+  const add = page.getByRole('button', { name: '新增客户', exact: true })
+  const editor = page.getByRole('dialog', { name: '新增客户', exact: true })
+  const name = editor.getByLabel('客户全称')
+  const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  await add.click()
+  await expect(name).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await add.click()
+  await name.fill('保留的全称')
+  await page.keyboard.press('Escape')
+  await confirm.getByRole('button', { name: '继续编辑' }).click()
+  await expect(name).toHaveValue('保留的全称')
+  await expect(name).toBeFocused()
+  await editor.getByRole('button', { name: '取消' }).click()
+  await expect(confirm).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await expect(name).toHaveValue('保留的全称')
+  await name.clear()
+  await editor.getByRole('button', { name: '取消' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await add.click()
+  await name.fill('确认放弃的全称')
+  await page.keyboard.press('Escape')
+  await confirm.getByRole('button', { name: '放弃修改' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await add.click()
+  await expect(name).toHaveValue('')
+  expect(writes).toBe(0)
+})
 
 test('客户加载失败可以重试，不误显示空数据', async ({ page }) => {
   let failed = true
@@ -67,6 +110,6 @@ test('客户加载失败可以重试，不误显示空数据', async ({ page }) 
   await expect(page.getByText('没有数据', { exact: true })).not.toBeVisible()
   failed = false
   await page.getByRole('button', { name: '重试', exact: true }).click()
-  await expect(page.getByText('没有数据', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-empty-appearance="panel"]').getByText('没有数据', { exact: true })).toBeVisible()
   await expect(page.getByText('共 0 位客户')).toBeVisible()
 })

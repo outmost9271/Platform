@@ -4,11 +4,11 @@
 
 ## 页面壳与导航
 
-- 桌面固定 `65px` 窄图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。`sm=48em` 切换为 `60px` 移动页头。
+- 桌面固定 `65px` 窄图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。小于 `sm=48em` 使用 `60px` 移动页头；断点两侧只挂载一套导航，不保留可聚焦的屏外入口，也不在移动正文重复站点标志。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
-- 当前公共区含客户、汇报等业务入口，后台按用户与组织、系统管理分组；准确菜单以 [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx)、[AppHeader](../../src/Platform.Web/ClientApp/src/components/AppHeader.tsx) 和 [adminNavigation](../../src/Platform.Web/ClientApp/src/components/admin/adminNavigation.ts) 为准。进入路由决定模式，标签不是操作工具栏，内容页面不是弹窗。
+- 手机与桌面共用公共导航配置和权限过滤。手机首页能从菜单进入汇报，再切到日报周报或工单；后台按用户与组织、系统管理分组。准确菜单以 [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx)、[AppHeader](../../src/Platform.Web/ClientApp/src/components/AppHeader.tsx) 和 [adminNavigation](../../src/Platform.Web/ClientApp/src/components/admin/adminNavigation.ts) 为准。进入路由决定模式，标签不是操作工具栏，内容页面不是弹窗。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/components/admin/navigationHistory.ts)。不要在新模块自建另一份导航状态。
-- [WithNavbar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) 内容默认桌面约80%、移动96%；[AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx) 约90%，最低宽1080px，不足时显示宽屏提示，不强挤后台表格。
+- [WithNavbar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) 内容默认桌面约80%、移动96%；[AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx) 约90%，最低宽1080px，不足时显示宽屏提示，不强挤后台表格。临时缩窄不销毁已打开的表单，提示页提供返回首页入口；恢复宽度后可继续填写。
 - 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/components/AccountView.tsx)，表单约300px、全屏居中。页脚按页面启用，既有高度240px，不给每个工作台添加。
 
 ## 列表工作台
@@ -18,6 +18,8 @@
 后台列表既有样式为浅表头、隔行文字色3%混合、悬停7%混合，首尾表头外角轻圆角，不加外框和逐行线。长账号、邮箱等可截断；业务正文保留自己的排版。缺失、空结果、加载、失败分开表达。空态中性图形与文字居中，不用品牌色大卡片。
 
 修改单行时只锁该行操作，不阻塞其他行；后台刷新保留现有数据，失败恢复原状态。计数写实际含义，如“共1项权限”，不要混淆树直属人数和右侧筛选总数。
+
+客户工作区只有单一列表，保留页面标题和详情返回链接，不为单个入口另设重复的同名标签。项目和线索在窄屏保持搜索与刷新同行；报价审批设置优先同时展示层级和审批人，避免编辑必须左右来回滚动。工单新增与清除筛选各保留一个入口，空态提供说明，不重复同一操作。
 
 客户和联系人复用 [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx) 及共享行样式。工单复用 `RecordList` 容器和列表语义，但保留专用的对齐网格行与跟进时间轴，见[服务工单](#服务工单)。普通计数与分页使用 [ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx)，用户管理保留后台表格，页脚使用 `appearance="compact"`。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
 

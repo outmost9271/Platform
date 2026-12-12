@@ -67,6 +67,85 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
+test('连续编辑以保存响应为准，刷新失败和迟到的旧列表都不回滚新值', async ({ page }) => {
+  const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal' }
+  const confirmed = { ...original, shortName: '服务端确认简称' }
+  const other = { ...original, id: 'two', fullName: '另一个客户', shortName: '独立简称' }
+  const writes: Omit<Customer, 'id'>[] = []
+  const held = Promise.withResolvers<void>()
+  let delayed = false
+  await page.route('**/api/customers**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'PUT') {
+      writes.push(request.postDataJSON())
+      return route.fulfill({ json: writes.length === 1 ? confirmed : { id: original.id, ...writes[1] } })
+    }
+    const list = { items: [original, other], page: 1, total: 2, requestToken: 'csrf' }
+    if (!writes.length) return route.fulfill({ json: list })
+    if (writes.length === 1) {
+      delayed = true
+      await held.promise
+      return route.fulfill({ json: { ...list, items: [confirmed, other] }, headers: { 'x-delayed': 'yes' } })
+    }
+    return route.fulfill({ status: 503, json: {} })
+  })
+  await page.goto('/customers')
+  const row = page.getByRole('listitem').filter({ hasText: original.fullName })
+  const edit = row.getByRole('button', { name: '编辑客户', exact: true })
+  const dialog = page.getByRole('dialog', { name: '编辑客户' })
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  await edit.click()
+  await dialog.getByLabel('客户简称').fill('输入简称')
+  await save.click()
+  await expect.poll(() => delayed).toBe(true)
+  await expect(dialog).toBeHidden()
+  await expect(row.getByRole('link')).toHaveText(confirmed.shortName)
+  await edit.click()
+  await expect(dialog.getByLabel('客户简称')).toHaveValue(confirmed.shortName)
+  await dialog.getByLabel('登记状态').click()
+  await page.getByRole('option', { name: '吊销', exact: true }).click()
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
+  expect(writes).toHaveLength(2)
+  expect(writes[1]).toEqual({ fullName: original.fullName, shortName: confirmed.shortName, registrationStatus: 'revoked' })
+  const late = page.waitForResponse((response) => response.headers()['x-delayed'] === 'yes')
+  held.resolve()
+  await (await late).finished()
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(row).toContainText('吊销')
+  await expect(page.getByRole('listitem').filter({ hasText: other.fullName }).getByRole('link')).toHaveText(other.shortName)
+  await edit.click()
+  await expect(dialog.getByLabel('登记状态')).toHaveValue('吊销')
+  await expect(dialog.getByLabel('客户简称')).toHaveValue(confirmed.shortName)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('编辑时轮询发现同一客户变化，保留输入并阻止旧表单整行覆盖', async ({ page }) => {
+  await page.clock.install()
+  const customer = { id: 'one', fullName: '编辑中有限公司', shortName: '旧简称', registrationStatus: 'normal' }
+  let writes = 0
+  await page.route('**/api/customers**', (route) => {
+    if (route.request().method() !== 'GET') writes++
+    return route.fulfill({ json: { items: [customer], page: 1, total: 1, requestToken: 'csrf' } })
+  })
+  await page.goto('/customers')
+  await page.getByRole('button', { name: '编辑客户' }).click()
+  const editor = page.getByRole('dialog', { name: '编辑客户' })
+  await editor.getByLabel('客户全称').fill('本地全称')
+  customer.shortName = '其他人保存的简称'
+  await page.clock.fastForward(10_100)
+  await expect(page.getByText(customer.shortName, { exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(editor.getByRole('alert')).toContainText('这条记录已发生变化')
+  await expect(editor.getByLabel('客户全称')).toHaveValue('本地全称')
+  await editor.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(writes).toBe(0)
+})
+
 test('删除末页最后一位客户后回到上一页', async ({ page }) => {
   let items: Customer[] = Array.from({ length: 31 }, (_, i) => ({
     id: String(i),

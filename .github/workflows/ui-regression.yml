@@ -46,7 +46,10 @@ jobs:
       - name: Verify UI through the shared entry
         working-directory: .
         # The fixed container selects comparison mode, never baseline updates.
-        run: bash scripts/verify.sh ui
+        # Checkout's temporary git config expires before this container step.
+        # Trust only the checked-out workspace, including for sourceIdentity tests.
+        run: |
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD" bash scripts/verify.sh ui
       - name: Upload visual differences and traces
         if: always()
         uses: actions/upload-artifact@v7

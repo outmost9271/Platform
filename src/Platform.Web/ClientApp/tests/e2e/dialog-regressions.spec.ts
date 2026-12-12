@@ -1,0 +1,173 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expectMounted, loginAdmin } from './helpers'
+
+test('后台跨过 1080px 保留表单、焦点和树形下拉，窄屏只能操作返回入口', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 560 })
+  await loginAdmin(page)
+  await expectMounted(page, '/admin/users')
+  await page.getByRole('button', { name: '新增用户' }).click()
+  const editor = page.getByRole('dialog', { name: '新增用户' })
+  const name = editor.getByRole('textbox', { name: /^姓名/ })
+  const home = page.getByRole('link', { name: '回到首页' })
+  const suspend = async (width: number) => {
+    await page.setViewportSize({ width, height: 700 })
+    await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+    await expect(home).toBeFocused()
+    await expect(page.locator('[role="dialog"]:visible, [role="listbox"]:visible')).toHaveCount(0)
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/)
+    await page.keyboard.press('Escape')
+    await expect(home).toBeFocused()
+  }
+  await expect(editor.getByRole('button', { name: /^关闭/ })).toBeVisible()
+  await name.click()
+  await name.fill('宽度切换验证')
+  await suspend(1079)
+  await page.setViewportSize({ width: 1080, height: 700 })
+  await expect(home).toBeHidden()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('宽度切换验证')
+
+  const trigger = editor.getByRole('button', { name: '主属用户组', exact: true })
+  await trigger.click()
+  const picker = page.getByRole('dialog', { name: '主属用户组' })
+  const search = picker.getByRole('textbox', { name: '搜索用户组' })
+  await search.fill('暂选查询')
+  await suspend(390)
+  await page.setViewportSize({ width: 1200, height: 700 })
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('暂选查询')
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(name).toHaveValue('宽度切换验证')
+  await suspend(1079)
+  await home.press('Enter')
+  await expect(page).toHaveURL('/')
+  await expect(home).toBeHidden()
+  await expect(editor).toBeHidden()
+})
+
+async function expectFocusHit(field: Locator) {
+  await expect(field).toBeFocused()
+  await expect.poll(() => field.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+  })).toBe(true)
+}
+
+test('矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操作遮挡', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 560 })
+  const customer = { id: '11111111-1111-1111-1111-111111111111', fullName: '滚动验证客户', registrationStatus: 'normal' }
+  await page.route('**/api/customers**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/api/customers') return route.fulfill({ json: { items: [customer], total: 1, page: 1, requestToken: 'test' } })
+    if (pathname.endsWith('/contacts')) return route.fulfill({ json: { items: [], total: 0, page: 1 } })
+    return route.fulfill({ json: { customer, requestToken: 'test' } })
+  })
+  await page.goto('/customers')
+  await page.getByRole('link', { name: customer.fullName }).click()
+  await page.getByRole('button', { name: '新增联系人' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增联系人' })
+  const add = dialog.getByRole('button', { name: '添加电话' })
+  await add.click()
+  await add.focus()
+  const fields = ['称呼', '职务', '备注'].map((name) => dialog.getByRole('textbox', { name }))
+  for (const field of [...fields, dialog.getByRole('button', { name: '取消' })]) {
+    await page.keyboard.press('Tab')
+    await expectFocusHit(field)
+  }
+  for (const field of [...fields.reverse(), add]) {
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusHit(field)
+  }
+  await dialog.getByLabel('电话 1', { exact: true }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expectFocusHit(dialog.getByRole('textbox', { name: /^联系人姓名/ }))
+})
+
+async function mockReports(page: Page) {
+  const userId = 'dialog-test'
+  const today = '2026-12-03'
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
+  await page.route('**/api/reports', (route) => route.fulfill({
+    json: { today, userId, requestToken: 'test', followUp: '', dailyReports: [], weeklyReports: [] },
+  }))
+  await page.route('**/api/reports/calendar**', (route) => route.fulfill({
+    json: { serverTime: Date.parse(`${today}T15:00:00+08:00`), trackingStart: today, workdays: { [today]: true } },
+  }))
+  await page.route('**/api/product-lines/options**', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/service-tickets**', (route) => route.fulfill({
+    json: route.request().url().includes('/options/') ? [] : { items: [], total: 0, page: 1, requestToken: 'test', businessToday: today },
+  }))
+}
+
+test('日报一次 Escape 只打开放弃确认，继续编辑或再次 Escape 恢复原输入焦点', async ({ page }) => {
+  await mockReports(page)
+  await page.goto('/reports')
+  const composer = page.getByRole('region', { name: '新增日报' })
+  await expect(composer.locator('[data-dates-input]')).toHaveText('2026年12月03日')
+  await composer.getByRole('button', { name: '放大新增日报' }).click()
+  const editor = page.getByRole('dialog', { name: '新增日报' })
+  await expect(editor.getByLabel('今日目标')).toBeFocused()
+  const goal = editor.getByLabel('明日目标')
+  const confirm = page.getByRole('dialog', { name: '放弃未提交的修改？' })
+  const keep = confirm.getByRole('button', { name: '继续编辑' })
+  await goal.fill('继续编辑的目标')
+  for (const method of ['Escape', '继续编辑']) {
+    await page.keyboard.press('Escape')
+    await expect(keep).toBeFocused()
+    await expect(confirm.getByRole('button', { name: /^关闭/ })).toBeVisible()
+    if (method === 'Escape') await page.keyboard.press('Escape')
+    else await keep.click()
+    await expect(confirm).toBeHidden()
+    await expect(goal).toBeFocused()
+    await expect(goal).toHaveValue('继续编辑的目标')
+  }
+})
+
+test('新增工单按 Escape 依次关闭下拉、请求放弃、返回编辑，保留所选类型', async ({ page }) => {
+  await mockReports(page)
+  await page.goto('/reports?section=service-tickets')
+  await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
+  const editor = page.getByRole('dialog', { name: '新增服务工单' })
+  const type = editor.getByLabel('工单类型', { exact: true })
+  const option = page.getByRole('option', { name: '故障处理' })
+  const confirm = page.getByRole('dialog', { name: '有未保存内容' })
+  await type.click()
+  await option.click()
+  await type.click()
+  await expect(option).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(option).toBeHidden()
+  await expect(confirm).toHaveCount(0)
+  await expect(type).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirm.getByRole('button', { name: '继续编辑' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toBeHidden()
+  await expect(type).toBeFocused()
+  await expect(type).toHaveValue('故障处理')
+  await editor.getByRole('button', { name: /^关闭/ }).click()
+  await confirm.getByRole('button', { name: '继续编辑' }).click()
+  await expect(confirm).toBeHidden()
+  await expect(type).toHaveValue('故障处理')
+})
+
+test('产品线保留专用关闭名称，Escape 只关闭上层通用删除确认', async ({ page }) => {
+  await mockReports(page)
+  await page.route('**/api/product-lines?*', (route) => route.fulfill({
+    json: { items: [{ id: 'line', name: '测试产品线', description: '' }], total: 1, page: 1, requestToken: 'test' },
+  }))
+  await page.goto('/reports?section=service-tickets')
+  await page.getByRole('button', { name: '产品线管理' }).click()
+  const catalog = page.getByRole('dialog', { name: '产品线管理' })
+  const remove = catalog.getByRole('button', { name: '删除产品线' })
+  await remove.click()
+  const confirm = page.getByRole('dialog', { name: '删除产品线' })
+  await expect(confirm.getByRole('button', { name: /^关闭/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toBeHidden()
+  await expect(remove).toBeFocused()
+  await catalog.getByRole('button', { name: '关闭产品线窗口', exact: true }).click()
+  await expect(catalog).toBeHidden()
+})

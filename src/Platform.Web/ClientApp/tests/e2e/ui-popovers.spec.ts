@@ -1,9 +1,29 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
+
+// Check before clicking: Playwright can otherwise scroll a clipped row into view for us.
+async function expectCalendarFits(calendar: Locator) {
+  await expect(calendar.locator('thead tr').first().locator('th, td')).toHaveCount(7)
+  await expect.poll(() => calendar.evaluate((panel) => {
+    const failures: string[] = []
+    const bounds = panel.getBoundingClientRect()
+    if (bounds.left < 0 || bounds.top < 0 || bounds.right > innerWidth || bounds.bottom > innerHeight)
+      failures.push('浮层越过视口')
+    if (panel.scrollWidth > panel.clientWidth || panel.scrollHeight > panel.clientHeight)
+      failures.push('日历需要滚动')
+    for (const button of panel.querySelectorAll('.mantine-DatePickerInput-calendarHeaderLevel, tbody button')) {
+      const rect = button.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      if (!button.contains(hit)) failures.push(button.getAttribute('aria-label') ?? button.textContent ?? '日期')
+    }
+    return failures
+  })).toEqual([])
+}
 
 const cases = [
   { scheme: 'light', width: 1706, height: 915 },
   { scheme: 'dark', width: 1200, height: 560 },
   { scheme: 'light', width: 320, height: 740 },
+  { scheme: 'dark', width: 360, height: 560 },
 ] as const
 
 for (const { scheme, width, height } of cases) {
@@ -12,6 +32,7 @@ for (const { scheme, width, height } of cases) {
     await page.setViewportSize({ width, height })
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'popover-test-user' } }))
+    await page.route('**/api/product-lines/options**', (route) => route.fulfill({ json: [] }))
     await page.route('**/api/service-tickets**', (route) =>
       route.fulfill({
         json: route.request().url().includes('/options/')
@@ -28,6 +49,9 @@ for (const { scheme, width, height } of cases) {
     const dropdown = page.locator('.mantine-Popover-dropdown').filter({ visible: true })
     const header = page.locator('.mantine-DatePickerInput-calendarHeaderLevel')
     await expect(header).toBeVisible()
+    await expect(modal.locator('[data-dates-dropdown]')).toHaveCount(0)
+    await expectCalendarFits(dropdown)
+    await expect(dropdown.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()
     expect(
       await header.evaluate((node) => {
         const rect = node.getBoundingClientRect()
@@ -71,7 +95,106 @@ for (const { scheme, width, height } of cases) {
     await expect(modal).not.toBeVisible()
     await expect(menu).toBeVisible()
     const menuRect = (await menu.boundingBox())!
-    expect(menuRect.x + menuRect.width).toBeLessThanOrEqual(320)
+    expect(menuRect.x + menuRect.width).toBeLessThanOrEqual(page.viewportSize()!.width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 }
+
+for (const [width, height] of [[320, 640], [360, 560], [390, 844], [1200, 480]]) {
+  test(`放大汇报日历七列均可命中，周日支持鼠标与键盘：${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    // August 2026 spans six rows. Today is Wednesday: this Sunday belongs to the current week.
+    const today = '2026-08-26'
+    const userId = 'calendar-user'
+    await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
+    await page.route('**/api/reports', (route) => route.fulfill({
+      json: { today, userId, requestToken: 'token', followUp: '', dailyReports: [], weeklyReports: [] },
+    }))
+    await page.route('**/api/reports/calendar**', (route) => route.fulfill({
+      json: {
+        serverTime: Date.parse(`${today}T12:00:00+08:00`),
+        trackingStart: '2026-08-17',
+        workdays: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`2026-08-${17 + i}`, i % 7 < 5])),
+      },
+    }))
+    for (const mode of ['daily', 'weekly']) {
+      const weekly = mode === 'weekly'
+      const name = weekly ? '新增周报' : '新增日报'
+      await page.goto(`/reports?compose=${mode}`)
+      await page.getByRole('button', { name: `放大${name}`, exact: true }).click()
+      const modal = page.getByRole('dialog', { name, exact: true })
+      const field = modal.locator('[data-dates-input]')
+      const calendar = modal.locator('[data-dates-dropdown]')
+      const day = (date: number) => calendar.getByRole('button', { name: `2026年08月${date}日`, exact: true })
+      await field.click()
+      await expect(calendar.locator('tbody tr')).toHaveCount(6)
+      await expectCalendarFits(calendar)
+      expect(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+      await expect(day(17).locator('[data-status="missing"] svg')).toHaveCSS('width', '16px')
+      if (width >= 1200) {
+        await expect(day(17)).toHaveCSS('width', '40px')
+        await expect(day(17)).toHaveCSS('height', '40px')
+      }
+      await expect(day(31)).toBeDisabled()
+      if (weekly) await expect(day(30)).toBeEnabled()
+      else await expect(day(30)).toBeDisabled()
+      await day(23).click()
+      await expect(field).toHaveText(weekly ? '2026年08月17日 – 08月23日' : '2026年08月23日')
+      await expect(calendar).toBeHidden()
+      await field.press('Enter')
+      await expect(calendar.locator('button[data-selected]')).toHaveCount(weekly ? 7 : 1)
+      await day(15).press('ArrowRight')
+      await expect(day(16)).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(field).toHaveText(weekly ? '2026年08月10日 – 08月16日' : '2026年08月16日')
+      await expect(modal).toBeVisible()
+    }
+  })
+}
+
+test('新建项目日期在矮屏初开和高度变化后可直接选择末行', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
+  await page.setViewportSize({ width: 360, height: 560 })
+  const userId = 'project-user'
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
+  await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({
+    json: { userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, stages: [], requestToken: 'token' },
+  }))
+  await page.route('**/api/sales-projects/customers**', (route) => route.fulfill({ json: [] }))
+  await page.goto('/projects/new')
+  const field = page.getByRole('button', { name: /预计推进时间/ })
+  await field.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await field.click()
+  const calendar = page.locator('[data-dates-dropdown]')
+  await expectCalendarFits(calendar)
+  for (const height of [390, 560]) {
+    await page.setViewportSize({ width: 360, height })
+    await expectCalendarFits(calendar)
+  }
+  await calendar.getByRole('button', { name: '2026-08-31', exact: true }).click()
+  await expect(field).toHaveText('2026年08月31日')
+})
+
+test('独立日期可按名称清除，短弹窗中的日历不被正文裁切', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 })
+  await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
+  const clear = page.getByRole('button', { name: '清除选择', exact: true })
+  await expect(clear).toHaveAccessibleDescription('示例日期')
+  await clear.click()
+  await expect(page.getByRole('status')).toHaveText('未选择')
+  await expect(page.locator('[data-dates-dropdown]')).toHaveCount(0)
+  await page.getByRole('button', { name: '打开日期弹窗' }).click()
+  const modal = page.getByRole('dialog', { name: '日期演示', exact: true })
+  const field = modal.getByLabel('弹窗日期', { exact: true })
+  await field.click()
+  const calendar = modal.locator('[data-dates-dropdown]')
+  await expectCalendarFits(calendar)
+  await page.setViewportSize({ width: 360, height: 560 })
+  await expectCalendarFits(calendar)
+  await expect(calendar.getByRole('button', { name: '2026-11-30', exact: true })).toBeDisabled()
+  await expect(calendar.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()
+  await calendar.getByRole('button', { name: '2026-12-06', exact: true }).click()
+  await expect(calendar).toBeHidden()
+  await expect(field).toHaveText(/\b6, 2026$/)
+  await expect(modal).toBeVisible()
+})

@@ -1,5 +1,10 @@
 .brand {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  text-decoration: none;
+  outline-offset: -2px;
   color: light-dark(var(--mantine-primary-color-6), var(--mantine-primary-color-4));
 }
 

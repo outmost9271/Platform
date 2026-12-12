@@ -48,7 +48,10 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
     await option.click()
     await expect(dialog.getByLabel('登记状态')).toHaveValue('正常')
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
-    await expect(dialog).not.toBeVisible()
+    const discard = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+    await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(basic.locator('.mantine-Badge-root')).toHaveText('经营异常')
     await expect(basic.locator('.mantine-Badge-root')).toHaveCSS('color', listColor)
   })
 }

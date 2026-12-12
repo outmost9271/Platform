@@ -92,7 +92,8 @@ jobs:
 
   browser:
     name: Browser E2E Tests
-    runs-on: ubuntu-latest
+    # The locked Playwright 1.56.1 supports Ubuntu 24.04, not 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE }}

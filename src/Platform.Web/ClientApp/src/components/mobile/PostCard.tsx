@@ -2,27 +2,29 @@ import { Avatar, Box, Card, Group, Stack, Text, Title, useMantineTheme } from '@
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
 import { PostCardActions, type PostCardProps } from '@Components/PostCardActions'
 import { Permission, usePermission } from '@Hooks/useUser'
+import classes from '@Styles/MobilePostCard.module.css'
 
 export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const { allows } = usePermission()
 
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const theme = useMantineTheme()
 
   return (
     <Card shadow="sm" p="sm">
       <Stack gap="xs">
-        <Box onClick={() => navigate(`/posts/${post.id}`)}>
+        <Box className={classes.readingArea}>
           <Title order={3} pb={4}>
-            <Text fw="bold" fz="h3" span c={theme.primaryColor}>
-              {post.isPinned ? `${t('post.content.pinned')} ` : '>>> '}
-            </Text>
-            {post.title}
+            <Link to={`/posts/${post.id}`} className={classes.read}>
+              <Text fw="bold" fz="h3" span c={theme.primaryColor} aria-hidden={!post.isPinned}>
+                {post.isPinned ? `${t('post.content.pinned')} ` : '>>> '}
+              </Text>
+              {post.title}
+            </Link>
           </Title>
           <Markdown source={post.summary} />
         </Box>

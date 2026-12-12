@@ -152,13 +152,19 @@ const Logs: FC = () => {
             }))}
           />
           <Group justify="right">
-            <ActionIcon size="lg" disabled={activePage <= 1} onClick={() => changePage(activePage - 1)}>
+            <ActionIcon
+              aria-label={t('common.pagination.previous')}
+              size="lg"
+              disabled={activePage <= 1}
+              onClick={() => changePage(activePage - 1)}
+            >
               <Icon path={mdiArrowLeftBold} size={1} />
             </ActionIcon>
             <Text fw="bold" size="sm">
               {activePage}
             </Text>
             <ActionIcon
+              aria-label={t('common.pagination.next')}
               size="lg"
               disabled={!logs || logs.length < ITEM_COUNT_PER_PAGE}
               onClick={() => changePage(activePage + 1)}

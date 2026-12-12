@@ -1,6 +1,7 @@
 import { DatePickerInput, type DatePickerInputProps } from '@mantine/dates'
 import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
+import { useTranslation } from 'react-i18next'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import inputClasses from '@Styles/DateInputSurfaces.module.css'
 import geometry from '@Styles/FieldGeometry.module.css'
@@ -20,11 +21,15 @@ export function DateField({
   appearance,
   dayLayout = 'single',
   classNames,
+  clearButtonProps,
   popoverProps,
   getDayAppearance,
   renderDay,
   ...props
 }: DateFieldProps) {
+  const { t } = useTranslation()
+  const fieldName = props['aria-label'] ?? (typeof props.label === 'string' ? props.label : undefined)
+  const popupClasses = popoverProps?.classNames
   const input = surface === 'flush' ? inputClasses.flush
     : appearance === 'toolbar' ? geometry.toolbar
       : surface === 'square' ? inputClasses.square : undefined
@@ -37,6 +42,11 @@ export function DateField({
       rightSection={<Icon path={mdiChevronDown} size={0.72} aria-hidden="true" />}
       rightSectionPointerEvents="none"
       {...props}
+      clearButtonProps={{
+        'aria-label': t('common.button.clear', { defaultValue: '清除选择' }),
+        'aria-description': fieldName,
+        ...clearButtonProps,
+      }}
       radius={surface === 'flush' ? 0 : props.radius}
       renderDay={renderDay ?? ((day) => <CalendarDay day={day} {...getDayAppearance?.(day)} />)}
       classNames={(theme, componentProps, context) => {
@@ -49,7 +59,26 @@ export function DateField({
       }}
       popoverProps={{
         ...(surface !== 'default' ? { radius: 0, styles: { dropdown: { border: 0 } } } : {}),
+        // A non-portalled calendar shares the modal's stacking context with its sticky header.
+        ...(popoverProps?.withinPortal === false ? { zIndex: 1001 } : {}),
         ...popoverProps,
+        classNames: (theme, popup, context) => {
+          const custom = typeof popupClasses === 'function' ? popupClasses(theme, popup, context) : popupClasses
+          return { ...custom, dropdown: [inputClasses.dropdown, custom?.dropdown].filter(Boolean).join(' ') }
+        },
+        middlewares: {
+          flip: true,
+          shift: { padding: 8, crossAxis: true },
+          size: {
+            padding: 8,
+            apply: ({ elements, availableWidth, availableHeight }) => {
+              const { style } = elements.floating
+              style.setProperty('--calendar-width', `${Math.floor(availableWidth)}px`)
+              style.setProperty('--calendar-height', `${Math.floor(availableHeight)}px`)
+            },
+          },
+          ...popoverProps?.middlewares,
+        },
       }}
     />
   )

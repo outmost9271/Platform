@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/components/serviceTickets/serviceTicketsApi'
 import { loginAdmin } from './helpers'
 
@@ -10,6 +10,10 @@ const dialog = (page: Page) => page.getByRole('dialog').last()
 const label = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const productLineDeletion = (page: Page) => page.getByRole('dialog', { name: '删除产品线', exact: true })
+async function expectFieldError(input: Locator, message: string | RegExp = /此项为必填项。/) {
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(input).toHaveAccessibleDescription(message)
+}
 async function pick(page: Page, field: string, option: string | RegExp) {
   await dialog(page).getByLabel(field, { exact: true }).click()
   await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click()
@@ -17,7 +21,8 @@ async function pick(page: Page, field: string, option: string | RegExp) {
 async function fixture(page: Page) {
   await loginAdmin(page)
   const { requestToken, businessToday } = await (await page.request.get(root)).json() as TicketList
-  const suffix = randomUUID().slice(0, 8)
+  // A digits-only query searches by ticket number, not by customer name.
+  const suffix = `stx${randomUUID().slice(0, 8)}`
   const headers = { 'X-CSRF-TOKEN': requestToken }
   const post = async <T>(url: string, data: object): Promise<T> => {
     const response = await page.request.post(url, { headers, data })
@@ -89,6 +94,9 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   await button(page, '产品线管理').click()
   await add()
   await expect(productName()).toBeFocused()
+  await save()
+  await expect(productName()).toBeFocused()
+  await expectFieldError(productName())
   await productName().fill(`  ${name}  `)
   await dialog(page).getByLabel('描述', { exact: true }).fill('说明第一行\n说明第二行')
   await save()
@@ -97,6 +105,8 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   await productName().fill(name)
   await save()
   await expect(dialog(page).getByText('已存在同名产品线。')).toBeVisible()
+  await expect(productName()).toBeFocused()
+  await expectFieldError(productName(), '已存在同名产品线。')
   await expect(productName()).toHaveValue(name)
   await dialog(page).getByRole('button', { name: '取消', exact: true }).click()
   await row(name).getByRole('button', { name: '编辑产品线' }).click()
@@ -188,6 +198,81 @@ test('工单列表刷新失败保留旧记录，共享重试恢复读取', async
   await expect(row).toBeVisible()
 })
 
+test('工单必填组合框支持键盘选择、失焦校验，空提交和关联失效定位到当前表单首错', async ({ page }) => {
+  const f = await fixture(page)
+  const writes: unknown[] = []
+  await page.route((url) => url.pathname === root, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes.push(route.request().postDataJSON())
+    return route.fulfill({ status: 400, json: { code: 'reference_invalid', fieldErrors: { 'faultHandling.productLineId': ['invalid'] } } })
+  })
+  await page.goto(listPath)
+  await expect(page.getByRole('combobox', { name: '产品线', exact: true })).toHaveJSProperty('required', false)
+  await button(page, '新增服务工单').first().click()
+  const editor = page.getByRole('dialog', { name: '新增服务工单', exact: true })
+  const combo = (name: string) => editor.getByRole('combobox', { name, exact: true })
+  const customer = combo('客户名称'), contact = combo('联系人'), type = combo('工单类型')
+  const product = combo('产品线'), level = combo('问题类型')
+  const submit = editor.getByRole('button', { name: '创建并开始跟进' })
+  const chooseRemote = async (input: Locator, name: string) => {
+    await input.fill(name)
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await expect(page.getByRole('option')).toContainText(name)
+    await input.press('ArrowDown')
+    await input.press('Enter')
+    await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+    await input.press('Tab')
+    await expect(input).toHaveValue(name)
+  }
+  await expect(contact).toBeDisabled()
+  await expect(contact).toHaveAttribute('data-path', 'contactId')
+  await expect(contact).toHaveJSProperty('required', false)
+  await expect(contact).not.toHaveAttribute('aria-required', 'true')
+  await customer.fill('未选中的搜索词')
+  await customer.press('Tab')
+  await expect(type).toBeFocused()
+  await expectFieldError(customer)
+  await expect(type).not.toHaveAttribute('aria-invalid', 'true')
+  await submit.press('Enter')
+  await expect(customer).toBeFocused()
+  await expectFieldError(type)
+  await expect(product).toHaveCount(0)
+  await expect(level).toHaveCount(0)
+  await chooseRemote(customer, f.customer.shortName)
+  await expect(contact).toBeEnabled()
+  await submit.press('Enter')
+  await expect(type).toBeFocused()
+  await type.press('Enter')
+  await expect(page.getByRole('option', { name: '故障处理', exact: true })).toBeVisible()
+  await type.press('ArrowDown')
+  await type.press('Enter')
+  for (const [field, path] of [[customer, 'customerId'], [type, 'type'], [product, 'faultHandling.productLineId'], [level, 'faultHandling.problemLevel']] as const) {
+    await expect(field).toHaveJSProperty('required', true)
+    await expect(field).toHaveAttribute('aria-required', 'true')
+    await expect(field).toHaveAttribute('data-path', path)
+  }
+  await expect(product).not.toHaveAttribute('aria-invalid', 'true')
+  await product.press('Tab')
+  await expect(level).toBeFocused()
+  await expectFieldError(product)
+  await expect(level).not.toHaveAttribute('aria-invalid', 'true')
+  await submit.press('Enter')
+  await expect(product).toBeFocused()
+  await expectFieldError(level)
+  await chooseRemote(product, f.product.name)
+  await submit.press('Enter')
+  await expect(level).toBeFocused()
+  expect(writes).toEqual([])
+  await pick(page, '问题类型', /^P1\s*数据丢失/)
+  await submit.press('Enter')
+  await expectFieldError(product, /请检查此字段的值与格式。/)
+  await expect(product).toBeFocused()
+  await expect(product).toHaveValue(f.product.name)
+  await expect(customer).toHaveValue(f.customer.shortName)
+  await expect(level).toHaveValue(/^P1-数据丢失/)
+  expect(writes).toEqual([{ ...f.input, startDate: f.businessToday, contactId: null }])
+})
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }, testInfo) => {
     const f = await fixture(page)
@@ -263,6 +348,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByText('远程核对配置和日志，定位部分终端未接收策略。')).toBeVisible()
     await expect(label(page, '跟进日期')).toBeVisible()
     await page.getByRole('radio', { name: '现场', exact: true }).check()
+    await expect(label(page, '交通工时（小时）')).toHaveJSProperty('required', true)
     await expect(label(page, '交通工时（小时）')).toHaveValue('')
     await label(page, '交通工时（小时）').fill('24')
     await page.getByRole('radio', { name: '远程', exact: true }).check()
@@ -284,7 +370,12 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await button(page, '收起').click()
     await button(page, '完结工单').click()
-    await dialog(page).getByLabel('完结说明', { exact: true }).fill('第一轮结论')
+    const completion = dialog(page).getByLabel('完结说明', { exact: true })
+    await expect(completion).toHaveJSProperty('required', true)
+    await dialog(page).getByRole('button', { name: '确认完结' }).click()
+    await expect(completion).toBeFocused()
+    await expectFieldError(completion)
+    await completion.fill('第一轮结论')
     await dialog(page).getByRole('button', { name: '确认完结' }).click()
     await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('04-completed.png'), animations: 'disabled', fullPage: true,
@@ -294,6 +385,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await expect(label(page, '跟进内容')).toHaveCount(0)
     await button(page, '重新打开工单').click()
+    await expect(dialog(page).getByLabel('重新打开原因', { exact: true })).toHaveJSProperty('required', true)
     await dialog(page).getByLabel('重新打开原因', { exact: true }).fill('现场回访')
     await dialog(page).getByRole('button', { name: '确认重新打开' }).click()
     await expect(button(page, '重新打开工单')).toHaveCount(0)
@@ -309,6 +401,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const number = (await page.getByRole('button', { name: /^复制工单编号 ST-/ }).textContent())!.trim()
     await button(page, '工单操作').click()
     await page.getByRole('menuitem', { name: '删除工单', exact: true }).click()
+    await expect(dialog(page).getByLabel('输入完整工单编号确认')).toHaveJSProperty('required', true)
     await dialog(page).getByLabel('输入完整工单编号确认').fill('ST-000000')
     await expect(dialog(page).getByRole('button', { name: '永久删除', exact: true })).toBeDisabled()
     await dialog(page).getByLabel('输入完整工单编号确认').fill(number.toLowerCase())
@@ -351,6 +444,24 @@ test('筛选地址、分页、返回和详情深链接可恢复', async ({ page 
   await expect(page.getByRole('alert').filter({ hasText: '开始日期止不得早于开始日期起' })).toBeVisible()
 })
 
+test('补录历史跟进后可继续登记今天，不沿用提交前的工单版本', async ({ page }) => {
+  const f = await fixture(page)
+  const ticket = await f.create()
+  await page.goto(ticket.path)
+  await button(page, '手动输入日期').click()
+  const date = label(page, '跟进日期')
+  await expect(date).toHaveJSProperty('required', true)
+  await date.fill(dayOffset(f.businessToday, -1))
+  for (const text of ['补录昨日处理情况', '继续填写今日处理情况']) {
+    await page.getByRole('checkbox', { name: '上午', exact: true }).check()
+    await page.getByRole('radio', { name: '远程', exact: true }).check()
+    await label(page, '跟进内容').fill(text)
+    await button(page, '保存跟进').click()
+    await expect(page.getByRole('listitem').filter({ hasText: text })).toBeVisible()
+  }
+  await expect(page.getByText('今天已记录跟进')).toBeVisible()
+})
+
 test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑需要明确核对', async ({ page }) => {
   const f = await fixture(page)
   const ticket = await f.create()
@@ -365,14 +476,30 @@ test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑�
   await expect(page.getByRole('alert').filter({ hasText: '有上次保留的输入' })).toBeVisible()
   await button(page, '恢复输入').click()
   await expect(label(page, '跟进内容')).toHaveValue('待保留的协作记录')
-  await page.getByRole('checkbox', { name: '上午' }).check()
-  await page.getByRole('radio', { name: '远程' }).check()
+  await expect(label(page, '跟进内容')).toHaveJSProperty('required', true)
+  const morning = page.getByRole('checkbox', { name: '上午' })
+  const remote = page.getByRole('radio', { name: '远程' })
+  await expect(morning).toHaveJSProperty('required', false)
+  await expect(morning).toHaveAccessibleDescription('请至少选择一个时间段。')
+  await expect(remote).toHaveJSProperty('required', true)
+  await button(page, '保存跟进').click()
+  await expect(morning).toBeFocused()
+  await expectFieldError(morning, '请至少选择一个时间段。')
+  await morning.press('Space')
+  await button(page, '保存跟进').click()
+  await expect(remote).toBeFocused()
+  await expectFieldError(remote)
+  await remote.press('Space')
+  await expect(remote).toBeChecked()
   await button(page, '工单操作').click()
   await page.getByRole('menuitem', { name: '编辑工单', exact: true }).click()
   await dialog(page).getByRole('button', { name: '保存后继续' }).click()
   await expect(dialog(page).getByLabel('问题标题', { exact: true })).toHaveCount(0)
   await expect(dialog(page).getByLabel('问题描述', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('listitem').filter({ hasText: '待保留的协作记录' })).toHaveCount(1)
+  await expect(dialog(page).getByLabel('客户名称', { exact: true })).toHaveValue(f.customer.shortName)
+  await expect(dialog(page).getByLabel('联系人', { exact: true })).toHaveValue(/甲联系人/)
+  await expect(dialog(page).getByLabel('产品线', { exact: true })).toHaveValue(f.product.name)
   await pick(page, '问题类型', /^P2\s*产品功能效果不达预期/)
   const snapshot = await (await page.request.get(ticket.api)).json() as TicketDetailsData
   const write = await page.request.put(ticket.api, { data: { ...f.input, faultHandling: { ...f.input.faultHandling, problemLevel: 'p3_analysis' } }, headers: {
@@ -408,6 +535,12 @@ test('跟进深链接定位末页，编辑后移动到新页，删除释放日�
   await expect(page.getByRole('list', { name: '跟进记录', exact: true }).getByRole('listitem')).toHaveCount(1)
   await row.getByRole('button', { name: `跟进操作 ${oldestDay}`, exact: true }).click()
   await page.getByRole('menuitem', { name: '编辑跟进', exact: true }).click()
+  const morning = dialog(page).getByRole('checkbox', { name: '上午' })
+  await morning.uncheck()
+  await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(morning).toBeFocused()
+  await expectFieldError(morning, '请至少选择一个时间段。')
+  await morning.press('Space')
   await dialog(page).getByLabel('跟进日期', { exact: true }).click()
   await expect(button(page, oldestDay)).toBeEnabled()
   await page.keyboard.press('Escape')

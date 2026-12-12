@@ -9,6 +9,7 @@ import { MutationFeedback, TicketDiscardDialog } from './TicketFeedback'
 import type { FollowUp, TicketDetailsData } from './serviceTicketsApi'
 import { normalizeTicketText } from './ticketText'
 import { type DraftRegistration, useTicketDraft } from './useTicketDraft'
+import { useTicketFormFocus } from './useTicketFormFocus'
 import type { TicketMutation } from './useTicketMutation'
 
 export type LifecycleAction = { type: 'complete' | 'reopen' | 'delete' } | { type: 'remove_follow_up'; item: FollowUp }
@@ -29,6 +30,9 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
   const deletion = action.type === 'delete'
   const item = action.type === 'remove_follow_up' ? action.item : undefined
   const writingText = complete || reopen
+  const { formRef, focusInvalid } = useTicketFormFocus(mutation.error?.fieldErrors)
+  const textField = complete ? 'completionDetails' : 'reason'
+  const textError = mutation.error?.fieldErrors?.[textField]?.[0] ? t('serviceTickets.check_field') : undefined
   const text = normalizeTicketText(value)
   const dirty = writingText && Boolean(text)
   const max = complete ? 4000 : 1000
@@ -50,10 +54,11 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
         {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
         {incompatible && <Alert color="yellow">{t(complete && detail.followUpCount === 0 ? 'serviceTickets.completion_needs_follow_up' : 'serviceTickets.error_ticket_state_changed')}</Alert>}
         {draft.banner}
-        <form noValidate aria-busy={mutation.busy} onSubmit={(event) => {
+        <form ref={formRef} noValidate aria-busy={mutation.busy} onSubmit={(event) => {
           event.preventDefault()
           setTouched(true)
-          if (invalid || locked || incompatible) return
+          if (locked || incompatible) return
+          if (invalid) return focusInvalid()
           void mutation.submit({ method: writingText ? 'post' : 'delete', etag,
             url: writingText ? `${url}/${action.type}` : item ? `${url}/follow-ups/${item.id}` : url,
             data: complete ? { completionDetails: text } : reopen ? { reason: text } : undefined,
@@ -69,12 +74,13 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
               </div>
               {(reopen || deletion || item) && <Text size="sm">{t(reopen ? 'serviceTickets.reopen_note' : deletion ? 'serviceTickets.delete_ticket_note' : 'serviceTickets.delete_follow_up_note')}</Text>}
               {writingText && <Textarea minRows={4} label={t(complete ? 'serviceTickets.completion_details' : 'serviceTickets.reopen_reason')}
-                aria-label={t(complete ? 'serviceTickets.completion_details' : 'serviceTickets.reopen_reason')} withAsterisk
+                aria-label={t(complete ? 'serviceTickets.completion_details' : 'serviceTickets.reopen_reason')} required data-path={textField}
                 value={value} onChange={(event) => setValue(event.currentTarget.value)} onBlur={() => setTouched(true)}
                 placeholder={t(complete ? 'serviceTickets.complete_placeholder' : 'serviceTickets.reopen_placeholder')}
-                description={`${value.length} / ${max}`} error={touched && invalid ? t(text ? 'serviceTickets.length_error' : 'serviceTickets.required', { max }) : undefined} />}
-              {deletion && <TextInput label={t('serviceTickets.confirmation')} withAsterisk autoComplete="off" data-autofocus
-                value={value} onChange={(event) => setValue(event.currentTarget.value)} error={touched && invalid ? t('serviceTickets.confirmation_error') : undefined} />}
+                description={`${value.length} / ${max}`} error={touched && invalid ? t(text ? 'serviceTickets.length_error' : 'serviceTickets.required', { max }) : textError} />}
+              {deletion && <TextInput label={t('serviceTickets.confirmation')} required autoComplete="off" data-autofocus
+                value={value} onChange={(event) => setValue(event.currentTarget.value)} onBlur={() => setTouched(true)}
+                error={touched && invalid ? t('serviceTickets.confirmation_error') : undefined} />}
             </Stack>
             <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')}
               submitLabel={t(complete ? 'serviceTickets.confirm_complete' : reopen ? 'serviceTickets.confirm_reopen' : 'serviceTickets.permanent_delete')}

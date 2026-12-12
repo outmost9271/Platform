@@ -28,4 +28,4 @@ export const loadDetails = async (url: string) => (await axios.get<CustomerDetai
 export const loadContacts = async (url: string) => (await axios.get<ContactsData>(url)).data
 export const csrfOptions = (token: string) => ({ headers: { 'X-CSRF-TOKEN': token } })
 export const saveContact = (url: string, input: ContactInput, token: string, id?: string) =>
-  id ? axios.put(`${url}/${id}`, input, csrfOptions(token)) : axios.post(url, input, csrfOptions(token))
+  id ? axios.put<Contact>(`${url}/${id}`, input, csrfOptions(token)) : axios.post<Contact>(url, input, csrfOptions(token))

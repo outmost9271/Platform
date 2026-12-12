@@ -31,6 +31,12 @@
     "conflict_title": "数据已被更新",
     "conflict_hint": "请刷新获取最新数据后再提交；当前已填写内容已保留。",
     "unsaved_hint": "尚未保存",
+    "discard_hint": "离开后，当前未保存的修改将丢失。是否放弃修改？",
+    "continue_editing": "继续编辑",
+    "discard": "放弃修改",
+    "wait_for_save": "正在处理，请等待操作完成后再离开。",
+    "reload_error": "未能获取最新版本，已保留当前输入，请重试。",
+    "refresh_locked": "请先保存修改或在冲突提示中刷新最新数据。",
     "required": "此项为必填项",
     "max_length": "最多输入 {{max}} 个字符",
     "no_data": "暂无数据"

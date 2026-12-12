@@ -8,7 +8,6 @@ import {
   Divider,
   Group,
   List,
-  ScrollArea,
   Skeleton,
   Stack,
   Table,
@@ -35,10 +34,12 @@ import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
+import settings from './ApprovalSettingsView.module.css'
 import { ConflictAlert } from './ProjectBadges'
 import {
   type ApprovalConfiguration,
   type ApprovalStepConfig,
+  createConflictReload,
   getApiErrorMessage,
   isConflictError,
   loadProjectsData,
@@ -126,7 +127,7 @@ export function ApprovalSettingsView({ metadata }: { metadata: ProjectMetadata }
           data={data}
           metadata={metadata}
           readOnly={readOnly}
-          onReload={() => mutate().catch(() => undefined)}
+          onReload={createConflictReload(url, data, mutate)}
           onSaved={(saved) => void mutate(saved, { revalidate: false })}
         />
       ) : null}
@@ -144,7 +145,7 @@ function ApprovalSettingsForm({
   data: ApprovalConfiguration
   metadata: ProjectMetadata
   readOnly: boolean
-  onReload: () => Promise<ApprovalConfiguration | undefined>
+  onReload: (baseVersion: number) => Promise<ApprovalConfiguration | undefined>
   onSaved: (saved: ApprovalConfiguration) => void
 }) {
   const { t } = useTranslation()
@@ -166,7 +167,7 @@ function ApprovalSettingsForm({
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReload()
+      const latest = await onReload(baseVersion)
       if (latest) {
         const nextSteps = toEditableSteps(latest.steps)
         setSteps(nextSteps)
@@ -175,7 +176,7 @@ function ApprovalSettingsForm({
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
       }
     } finally {
       setRefreshing(false)
@@ -272,10 +273,10 @@ function ApprovalSettingsForm({
                   <Text size="sm">{t('projects.detail.stage.chain_not_configured')}</Text>
                 </Alert>
               ) : (
-                <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+                <div className={settings.steps}>
                   <Table
                     className={adminTable.table}
-                    miw={640}
+                    layout="fixed"
                     verticalSpacing="sm"
                     horizontalSpacing="sm"
                     withTableBorder={false}
@@ -299,12 +300,17 @@ function ApprovalSettingsForm({
                       {steps.map((step, index) => (
                         <Table.Tr key={step.id}>
                           <Table.Td>
+                            <Text span size="sm" fw={600} me="xs" className={settings.mobileLabel}>
+                              {t('projects.settings.col_order')}
+                            </Text>
                             <Badge variant="light" color="gray" size="md">
                               {index + 1}
                             </Badge>
                           </Table.Td>
-                          <Table.Td>
+                          <Table.Td className={settings.field}>
                             <TextInput
+                              label={t('projects.settings.col_label')}
+                              classNames={{ label: settings.mobileLabel }}
                               aria-label={`${t('projects.settings.col_label')} ${index + 1}`}
                               placeholder={t('projects.settings.label_placeholder')}
                               maxLength={100}
@@ -318,8 +324,10 @@ function ApprovalSettingsForm({
                               }}
                             />
                           </Table.Td>
-                          <Table.Td>
+                          <Table.Td className={settings.field}>
                             <AppSelect
+                              label={t('projects.settings.col_approver')}
+                              classNames={{ label: settings.mobileLabel }}
                               searchable
                               clearable={!readOnly}
                               disabled={readOnly}
@@ -335,7 +343,7 @@ function ApprovalSettingsForm({
                             />
                           </Table.Td>
                           {!readOnly && (
-                            <Table.Td>
+                            <Table.Td className={settings.move}>
                               <Group gap={4} wrap="nowrap">
                                 <Tooltip label={t('projects.settings.move_up')}>
                                   <ActionIcon
@@ -363,7 +371,7 @@ function ApprovalSettingsForm({
                             </Table.Td>
                           )}
                           {!readOnly && (
-                            <Table.Td ta="center">
+                            <Table.Td ta="center" className={settings.remove}>
                               <RowAction
                                 action="delete"
                                 label={t('projects.settings.delete_step')}
@@ -376,7 +384,7 @@ function ApprovalSettingsForm({
                       ))}
                     </Table.Tbody>
                   </Table>
-                </ScrollArea>
+                </div>
               )}
 
               {!readOnly && (

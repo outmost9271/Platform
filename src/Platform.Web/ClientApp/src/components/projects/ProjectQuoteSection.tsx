@@ -26,7 +26,7 @@ import {
   mdiPlus,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
@@ -36,6 +36,7 @@ import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
+import { useProjectDraftStatus } from './ProjectDraftGuard'
 import {
   type ApprovalConfiguration,
   computeQuoteLineAmount,
@@ -69,7 +70,7 @@ const makeEmptyLine = (): EditableLine => ({
   specification: '',
   quantity: 1,
   unit: '项',
-  unitPrice: 0,
+  unitPrice: '',
 })
 
 const toEditableLines = (lines: readonly QuoteLine[]): EditableLine[] =>
@@ -84,7 +85,11 @@ const toEditableLines = (lines: readonly QuoteLine[]): EditableLine[] =>
       }))
     : [makeEmptyLine()]
 
-const toNumeric = (value: number | string): number => (typeof value === 'number' ? value : Number(value))
+// Number('') is zero, which is a valid price only when entered explicitly.
+const toNumeric = (value: number | string): number => {
+  if (typeof value === 'number') return value
+  return value.trim() ? Number(value) : Number.NaN
+}
 
 function normalizeLines(lines: readonly EditableLine[]): QuoteLine[] {
   return lines.map((line) => ({
@@ -117,9 +122,9 @@ export function ProjectQuoteSection({
   editing: boolean
   selectedRevision: number | null
   onSelectRevision: (revision: number) => void
-  onToggleEditing: (editing: boolean) => void
+  onToggleEditing: (editing: boolean, revision?: number) => void
   onProjectUpdated: (next: ProjectDetail) => void
-  onReloadProject: () => Promise<ProjectDetail | undefined>
+  onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onOpenApprovalReview: (revision: number) => void
   onBackToStage: () => void
 }) {
@@ -136,7 +141,8 @@ export function ProjectQuoteSection({
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
-  const canMutateQuote = canWrite && project.stage === 5
+  const selectedQuote = quotes.find((item) => item.revision === selectedRevision)
+  const canMutateQuote = canWrite && project.stage === 5 && (!selectedQuote || selectedQuote === latestQuote)
 
   const handleChildProjectUpdated = (updated: ProjectDetail) => {
     setBaseVersion(updated.version)
@@ -147,13 +153,13 @@ export function ProjectQuoteSection({
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReloadProject()
+      const latest = await onReloadProject(baseVersion)
       if (latest) {
         setBaseVersion(latest.version)
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
       }
     } finally {
       setRefreshing(false)
@@ -175,12 +181,11 @@ export function ProjectQuoteSection({
       setConfirmReviseOpen(false)
       handleChildProjectUpdated(updated)
       const nextLatest = updated.content.quotes.at(-1)
-      if (nextLatest) onSelectRevision(nextLatest.revision)
       notifications.show({
         message: t('projects.detail.quote.revise_success', { rev: nextLatest?.revision ?? 1 }),
         color: 'teal',
       })
-      onToggleEditing(true)
+      onToggleEditing(true, nextLatest?.revision)
     } catch (err) {
       setConfirmReviseOpen(false)
       if (isConflictError(err)) {
@@ -205,8 +210,8 @@ export function ProjectQuoteSection({
         metadata={metadata}
         approvalConfig={approvalConfig}
         onProjectUpdated={handleChildProjectUpdated}
-        onReloadProject={async () => {
-          const latest = await onReloadProject()
+        onReloadProject={async (editorVersion) => {
+          const latest = await onReloadProject(editorVersion)
           if (latest) {
             setBaseVersion(latest.version)
             setServerConflictMsg('')
@@ -253,8 +258,7 @@ export function ProjectQuoteSection({
     )
   }
 
-  const activeQuote =
-    quotes.find((item) => item.revision === selectedRevision) ?? latestQuote ?? quotes[quotes.length - 1]
+  const activeQuote = selectedQuote ?? latestQuote ?? quotes[quotes.length - 1]
   const isLatestSelected = activeQuote.revision === latestQuote?.revision
   const pendingStepIdx =
     activeQuote.status === 'pending' ? activeQuote.steps.findIndex((s) => s.status === 'pending') : -1
@@ -639,12 +643,15 @@ function QuoteDraftEditor({
   metadata: ProjectMetadata
   approvalConfig?: ApprovalConfiguration
   onProjectUpdated: (next: ProjectDetail) => void
-  onReloadProject: () => Promise<ProjectDetail | undefined>
+  onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const [lines, setLines] = useState<EditableLine[]>(() => toEditableLines(quote.lines))
   const [note, setNote] = useState(quote.note)
+  const [savedDraft, setSavedDraft] = useState({ lines, note })
+  const [showValidation, setShowValidation] = useState(false)
+  const editorRef = useRef<HTMLDivElement>(null)
   const [baseVersion, setBaseVersion] = useState<number>(project.version)
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -652,11 +659,27 @@ function QuoteDraftEditor({
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
+  // Compare the raw inputs, not normalized amounts or transient row IDs.
+  const dirty =
+    note !== savedDraft.note ||
+    lines.length !== savedDraft.lines.length ||
+    lines.some((line, index) => {
+      const saved = savedDraft.lines[index]
+      return (
+        line.name !== saved.name ||
+        line.specification !== saved.specification ||
+        line.unit !== saved.unit ||
+        line.quantity !== saved.quantity ||
+        line.unitPrice !== saved.unitPrice
+      )
+    })
+  const busy = saving || submitting || refreshing
+  const bypass = useProjectDraftStatus(dirty, busy)
+
   const normalized = normalizeLines(lines)
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
-  const liveTotal = computeQuoteTotal(normalized)
   const configSteps = approvalConfig?.steps ?? []
   const selfInChain = configSteps.some((step) => step.userId === metadata.userId)
   const isResubmit = Boolean(previousQuote)
@@ -664,45 +687,59 @@ function QuoteDraftEditor({
     previousQuote?.status === 'rejected' ? previousQuote.steps.findIndex((s) => s.status === 'rejected') : -1
   const prevRejectedStep = prevRejectedIdx >= 0 ? previousQuote?.steps[prevRejectedIdx] : undefined
 
-  const validateAll = (): string | null => {
-    if (normalized.length < 1 || normalized.length > 100) {
-      return t('projects.detail.quote.validation_lines_count')
+  const required = t('projects.common.required')
+  const lineErrors = normalized.map((line) => {
+    const errors: Partial<Record<keyof QuoteLine, string>> = {}
+    if (!line.name) errors.name = required
+    else if (line.name.length > 200) errors.name = t('projects.common.max_length', { max: 200 })
+    if (line.specification.length > 1000) errors.specification = t('projects.common.max_length', { max: 1000 })
+    if (!Number.isFinite(line.quantity)) errors.quantity = required
+    else if (line.quantity <= 0 || line.quantity > 1000000 || !hasAtMostDecimals(line.quantity, 3)) {
+      errors.quantity = '0.001 – 1,000,000'
     }
-    for (let i = 0; i < normalized.length; i++) {
-      const line = normalized[i]
-      if (
-        !line.name ||
-        line.name.length > 200 ||
-        line.specification.length > 1000 ||
-        !line.unit ||
-        line.unit.length > 20 ||
-        !Number.isFinite(line.quantity) ||
-        line.quantity <= 0 ||
-        line.quantity > 1000000 ||
-        !hasAtMostDecimals(line.quantity, 3) ||
-        !Number.isFinite(line.unitPrice) ||
-        line.unitPrice < 0 ||
-        line.unitPrice > 100000000 ||
-        !hasAtMostDecimals(line.unitPrice, 2)
-      ) {
-        return t('projects.detail.quote.validation_line_fields', { row: i + 1 })
-      }
+    if (!line.unit) errors.unit = required
+    else if (line.unit.length > 20) errors.unit = t('projects.common.max_length', { max: 20 })
+    if (!Number.isFinite(line.unitPrice)) errors.unitPrice = required
+    else if (line.unitPrice < 0 || line.unitPrice > 100000000 || !hasAtMostDecimals(line.unitPrice, 2)) {
+      errors.unitPrice = '0 – 100,000,000'
     }
-    if (liveTotal <= 0 || liveTotal > 1000000000000) {
+    return errors
+  })
+  const firstInvalidRow = lineErrors.findIndex((errors) => Object.keys(errors).length > 0)
+  const liveTotal = lineErrors.some((errors) => errors.quantity || errors.unitPrice) ? null : computeQuoteTotal(normalized)
+  const totalLabel = liveTotal === null ? '—' : formatMoney(liveTotal)
+  const noteError = note.length > 4000 ? t('projects.common.max_length', { max: 4000 }) : undefined
+  const validationMessage = (() => {
+    if (lines.length < 1 || lines.length > 100) return t('projects.detail.quote.validation_lines_count')
+    if (firstInvalidRow >= 0) return t('projects.detail.quote.validation_line_fields', { row: firstInvalidRow + 1 })
+    if (liveTotal === null || liveTotal <= 0 || liveTotal > 1000000000000) {
       return t('projects.detail.quote.validation_total')
     }
-    if (note.length > 4000) {
-      return t('projects.common.max_length', { max: 4000 })
-    }
-    return null
+    return noteError
+  })()
+
+  const validateAll = () => {
+    setShowValidation(Boolean(validationMessage))
+    if (!validationMessage) return true
+    setErrorMsg('')
+    // Wait for Mantine to associate the inline errors before moving focus, including in the horizontal scroll area.
+    requestAnimationFrame(() => {
+      const editor = editorRef.current
+      const target =
+        editor?.querySelector<HTMLElement>('input[aria-invalid="true"], textarea[aria-invalid="true"]') ??
+        editor?.querySelector<HTMLElement>('[data-quote-validation]')
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: 'center', inline: 'center' })
+    })
+    return false
   }
 
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReloadProject()
+      const latest = await onReloadProject(baseVersion)
       if (!latest) {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
         return
       }
       const latestDraft = latest.content.quotes.at(-1)
@@ -710,25 +747,21 @@ function QuoteDraftEditor({
         const nextLines = toEditableLines(latestDraft.lines)
         setLines(nextLines)
         setNote(latestDraft.note)
+        setSavedDraft({ lines: nextLines, note: latestDraft.note })
         setBaseVersion(latest.version)
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
         setServerConflictMsg('')
         setErrorMsg('')
-        onClose()
+        bypass(onClose)
       }
     } finally {
       setRefreshing(false)
     }
   }
 
-  const saveDraftRequest = async (): Promise<ProjectDetail | null> => {
-    const validationError = validateAll()
-    if (validationError) {
-      setErrorMsg(validationError)
-      return null
-    }
+  const saveDraftRequest = async () => {
     setErrorMsg('')
     setServerConflictMsg('')
     const updated = await writeProjects<ProjectDetail>(
@@ -738,18 +771,17 @@ function QuoteDraftEditor({
       'put'
     )
     setBaseVersion(updated.version)
+    setSavedDraft({ lines, note })
     onProjectUpdated(updated)
     return updated
   }
 
   const handleSave = async () => {
-    if (saving || submitting || hasConflict) return
+    if (saving || submitting || hasConflict || !validateAll()) return
     setSaving(true)
     try {
-      const updated = await saveDraftRequest()
-      if (updated) {
-        notifications.show({ message: t('projects.detail.quote.saved_success'), color: 'teal' })
-      }
+      await saveDraftRequest()
+      notifications.show({ message: t('projects.detail.quote.saved_success'), color: 'teal' })
     } catch (err) {
       if (isConflictError(err)) {
         setServerConflictMsg(getApiErrorMessage(err, t('projects.common.conflict_hint')))
@@ -762,24 +794,10 @@ function QuoteDraftEditor({
   }
 
   const handleSaveAndSubmit = async () => {
-    if (saving || submitting || hasConflict) return
-    const validationError = validateAll()
-    if (validationError) {
-      setErrorMsg(validationError)
-      return
-    }
+    if (saving || submitting || hasConflict || !validateAll()) return
     setSubmitting(true)
-    setErrorMsg('')
-    setServerConflictMsg('')
     try {
-      const saved = await writeProjects<ProjectDetail>(
-        `/${project.id}/quote`,
-        { version: baseVersion, lines: normalized, note },
-        metadata.requestToken,
-        'put'
-      )
-      setBaseVersion(saved.version)
-      onProjectUpdated(saved)
+      const saved = await saveDraftRequest()
       const submitted = await writeProjects<ProjectDetail>(
         `/${project.id}/quote/submit`,
         { version: saved.version },
@@ -789,7 +807,7 @@ function QuoteDraftEditor({
       setBaseVersion(submitted.version)
       onProjectUpdated(submitted)
       notifications.show({ message: t('projects.detail.quote.submitted_success'), color: 'teal' })
-      onClose()
+      bypass(onClose)
     } catch (err) {
       if (isConflictError(err)) {
         setServerConflictMsg(getApiErrorMessage(err, t('projects.common.conflict_hint')))
@@ -805,10 +823,8 @@ function QuoteDraftEditor({
     setLines((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)))
   }
 
-  const busy = saving || submitting
-
   return (
-    <Stack gap="md" aria-busy={busy}>
+    <Stack ref={editorRef} gap="md" aria-busy={busy}>
       <Group justify="space-between" align="center" wrap="wrap" gap="sm">
         <Group gap="xs" align="center">
           <Title order={3}>
@@ -853,13 +869,19 @@ function QuoteDraftEditor({
         </Alert>
       )}
 
+      {showValidation && validationMessage && (
+        <Alert color="red" role="alert" tabIndex={-1} data-quote-validation>
+          {validationMessage}
+        </Alert>
+      )}
+
       <div className={classes.twoCol} inert={busy || undefined}>
         {/* Left: Editable Lines & Note */}
         <Stack gap="md" className={classes.panel}>
           <Group justify="space-between" align="center" wrap="wrap">
             <Title order={4}>{t('projects.detail.quote.lines_title')}</Title>
             <Text size="md" fw={700} ff="monospace">
-              {t('projects.detail.quote.total')}：{formatMoney(liveTotal)}
+              {t('projects.detail.quote.total')}：{totalLabel}
             </Text>
           </Group>
 
@@ -889,14 +911,23 @@ function QuoteDraftEditor({
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {lines.map((line) => {
-                  const rowAmount = computeQuoteLineAmount(toNumeric(line.quantity), toNumeric(line.unitPrice))
+                {lines.map((line, index) => {
+                  const errors = lineErrors[index]
+                  const { quantity, unitPrice } = normalized[index]
+                  const fieldProps = (field: keyof QuoteLine, label: string) => ({
+                    'aria-label': label,
+                    required: field !== 'specification',
+                    error:
+                      showValidation && errors[field]
+                        ? `${t('projects.detail.quote.col_index')} ${index + 1} · ${label} · ${errors[field]}`
+                        : undefined,
+                  })
                   return (
                     <Table.Tr key={line.id}>
                       <Table.Td>
                         <TextInput
                           size="xs"
-                          aria-label={t('projects.detail.quote.col_name')}
+                          {...fieldProps('name', t('projects.detail.quote.col_name'))}
                           maxLength={200}
                           value={line.name}
                           onChange={(e) => updateLine(line.id, { name: e.currentTarget.value })}
@@ -905,7 +936,7 @@ function QuoteDraftEditor({
                       <Table.Td>
                         <TextInput
                           size="xs"
-                          aria-label={t('projects.detail.quote.col_spec')}
+                          {...fieldProps('specification', t('projects.detail.quote.col_spec'))}
                           maxLength={1000}
                           value={line.specification}
                           onChange={(e) => updateLine(line.id, { specification: e.currentTarget.value })}
@@ -914,7 +945,8 @@ function QuoteDraftEditor({
                       <Table.Td>
                         <NumberInput
                           size="xs"
-                          aria-label={t('projects.detail.quote.col_qty')}
+                          {...fieldProps('quantity', t('projects.detail.quote.col_qty'))}
+                          clampBehavior="none"
                           min={0.001}
                           max={1000000}
                           decimalScale={3}
@@ -926,7 +958,7 @@ function QuoteDraftEditor({
                       <Table.Td>
                         <TextInput
                           size="xs"
-                          aria-label={t('projects.detail.quote.col_unit')}
+                          {...fieldProps('unit', t('projects.detail.quote.col_unit'))}
                           maxLength={20}
                           value={line.unit}
                           onChange={(e) => updateLine(line.id, { unit: e.currentTarget.value })}
@@ -935,7 +967,8 @@ function QuoteDraftEditor({
                       <Table.Td>
                         <NumberInput
                           size="xs"
-                          aria-label={t('projects.detail.quote.col_price')}
+                          {...fieldProps('unitPrice', t('projects.detail.quote.col_price'))}
+                          clampBehavior="none"
                           min={0}
                           max={100000000}
                           decimalScale={2}
@@ -947,7 +980,9 @@ function QuoteDraftEditor({
                       </Table.Td>
                       <Table.Td ta="right">
                         <Text size="xs" fw={600} ff="monospace">
-                          {formatMoney(rowAmount)}
+                          {errors.quantity || errors.unitPrice
+                            ? '—'
+                            : formatMoney(computeQuoteLineAmount(quantity, unitPrice))}
                         </Text>
                       </Table.Td>
                       <Table.Td ta="center">
@@ -977,7 +1012,7 @@ function QuoteDraftEditor({
               {t('projects.detail.quote.add_line')}
             </Button>
             <Text size="sm" fw={700} ff="monospace">
-              {t('projects.detail.quote.total')}：{formatMoney(liveTotal)}
+              {t('projects.detail.quote.total')}：{totalLabel}
             </Text>
           </Group>
 
@@ -987,6 +1022,7 @@ function QuoteDraftEditor({
             label={t('projects.detail.quote.note')}
             placeholder={t('projects.detail.quote.note_placeholder')}
             maxLength={4000}
+            error={showValidation && noteError}
             autosize
             minRows={3}
             value={note}

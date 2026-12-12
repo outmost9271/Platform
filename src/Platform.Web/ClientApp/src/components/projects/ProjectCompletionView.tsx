@@ -49,7 +49,7 @@ export function ProjectCompletionForm({
   metadata: ProjectMetadata
   onCancel: () => void
   onCompleted: (updated: ProjectDetail) => void
-  onReloadProject: () => Promise<ProjectDetail | undefined>
+  onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
 }) {
   const { t } = useTranslation()
   const minDate = toBusinessDate(project.createdAt)
@@ -89,7 +89,7 @@ export function ProjectCompletionForm({
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReloadProject()
+      const latest = await onReloadProject(baseVersion)
       if (latest) {
         setBaseVersion(latest.version)
         setResult('won')
@@ -98,7 +98,7 @@ export function ProjectCompletionForm({
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
       }
     } finally {
       setRefreshing(false)

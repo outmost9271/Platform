@@ -18,7 +18,7 @@ export function TicketDateField({ value, onChange, ...props }: Props) {
   const manualActive = manual || Boolean(value && !dateValue)
   const ariaLabel = typeof props.label === 'string' ? props.label : undefined
   return <Stack gap={2}>
-    {manualActive ? <TextInput label={props.label} aria-label={ariaLabel} withAsterisk={props.required} name={props.name}
+    {manualActive ? <TextInput label={props.label} aria-label={ariaLabel} required={props.required} name={props.name}
       value={value ?? ''} onChange={(event) => onChange(event.currentTarget.value || null)} onBlur={props.onBlur} data-path={props['data-path']}
       error={props.error} description={t('serviceTickets.date_format')} disabled={props.disabled} />
       : <WorkDatePickerInput aria-label={ariaLabel} unavailableLabel={(_, reason) => t(`serviceTickets.date_${reason}_limit`)}

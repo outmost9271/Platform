@@ -2,14 +2,8 @@ import { ActionIcon, AppShell, Avatar, Menu, MenuDivider, Stack, Tooltip, useMan
 import {
   mdiAccountCircleOutline,
   mdiCached,
-  mdiFileChartOutline,
-  mdiFolderOutline,
-  mdiHandshakeOutline,
-  mdiHomeVariantOutline,
-  mdiInformationOutline,
   mdiLogin,
   mdiLogout,
-  mdiNoteTextOutline,
   mdiPalette,
   mdiTranslate,
   mdiWeatherNight,
@@ -17,36 +11,20 @@ import {
   mdiWrenchOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import cx from 'clsx'
-import { FC, startTransition, useEffect, useState } from 'react'
+import { FC, startTransition, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { LogoBox } from '@Components/LogoBox'
 import type { AppControlProps } from '@Components/PageShell'
-import { adminGroups, getAdminGroup, matchesNavPath } from '@Components/admin/adminNavigation'
+import { adminGroups, getAdminGroup } from '@Components/admin/adminNavigation'
 import { getGroupDestination, getModeDestination, rememberNavigation } from '@Components/admin/navigationHistory'
+import { type NavbarItem, usePublicNavigation } from '@Components/publicNavigation'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
-import { Permission, type PermissionCode, useLogOut, usePermission, useUser } from '@Hooks/useUser'
+import { useConfig } from '@Hooks/useConfig'
+import { useLogOut, useUser } from '@Hooks/useUser'
 import { Role } from '@Api'
 import classes from '@Styles/AppNavbar.module.css'
-import misc from '@Styles/Misc.module.css'
-
-interface NavbarItem {
-  icon: string
-  label: string
-  link: string
-  permission?: PermissionCode
-}
-
-const publicItems: NavbarItem[] = [
-  { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
-  { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
-  { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' },
-  { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
-  { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: Permission.ProjectsAccess },
-  { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
-]
 
 const tooltipEvents = { hover: true, focus: true, touch: false }
 
@@ -78,7 +56,8 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
 
   const logout = useLogOut()
   const { user, error } = useUser()
-  const { allows } = usePermission()
+  const { config } = useConfig()
+  const publicItems = usePublicNavigation()
   const { t } = useTranslation()
   const { setLanguage, supportedLanguages } = useLanguage()
 
@@ -89,9 +68,9 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const adminLabel = t('common.tab.admin')
   const languageLabel = t('common.tab.switch_language')
 
-  useEffect(() => {
-    if (adminId) rememberNavigation(adminId, location)
-  }, [adminId, location])
+  const themeLabel = t('common.tab.theme.switch_to', {
+    theme: colorScheme === 'dark' ? t('common.tab.theme.light') : t('common.tab.theme.dark'),
+  })
 
   const switchMode = () => {
     if (!adminId) return
@@ -118,22 +97,20 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
             />
           )
         })
-      : publicItems
-          .filter((item) => !item.permission || (loggedIn && allows(item.permission)))
-          .map((item) => (
-            <NavbarLink key={item.label} {...item} isActive={matchesNavPath(location.pathname, item.link)} />
-          ))
+      : publicItems.map((item) => <NavbarLink key={item.link} {...item} />)
 
   return (
     <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>
-      {/* Logo */}
-      <AppShell.Section grow>
-        <LogoBox size="100%" className={classes.logo} component={Link} to="/" />
-      </AppShell.Section>
+      <LogoBox
+        size={40}
+        className={classes.logo}
+        component={Link}
+        to="/"
+        aria-label={`${config.title || 'YIIXCRM'} · ${t('common.tab.home')}`}
+      />
+      <AppShell.Section className={classes.section}>{links}</AppShell.Section>
 
-      <AppShell.Section className={cx(classes.section, misc.justifyCenter)}>{links}</AppShell.Section>
-
-      <AppShell.Section className={cx(classes.section, misc.justifyEnd)}>
+      <AppShell.Section>
         <Stack w="100%" align="center" justify="center" gap={5}>
           {adminId && (
             <Tooltip label={adminLabel} classNames={classes} position="right" events={tooltipEvents}>
@@ -166,7 +143,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
               </Menu.Target>
             </Tooltip>
 
-            <Menu.Dropdown>
+            <Menu.Dropdown className={classes.dropdown}>
               {supportedLanguages.map((lang: SupportedLanguages) => (
                 <Menu.Item key={lang} fw={500} onClick={() => setLanguage(lang)}>
                   {LanguageMap[lang] ?? lang}
@@ -176,14 +153,8 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
           </Menu>
 
           {/* Color Mode */}
-          <Tooltip
-            label={t('common.tab.theme.switch_to', {
-              theme: colorScheme === 'dark' ? t('common.tab.theme.light') : t('common.tab.theme.dark'),
-            })}
-            classNames={classes}
-            position="right"
-          >
-            <ActionIcon onClick={() => toggleColorScheme()} className={classes.link}>
+          <Tooltip label={themeLabel} classNames={classes} position="right" events={tooltipEvents}>
+            <ActionIcon aria-label={themeLabel} onClick={() => toggleColorScheme()} className={classes.link}>
               {colorScheme === 'dark' ? (
                 <Icon path={mdiWeatherSunny} size={1} />
               ) : (
@@ -195,9 +166,12 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
           {/* User Info */}
           <Menu position="right-end" offset={24}>
             <Menu.Target>
-              <ActionIcon className={classes.link}>
+              <ActionIcon
+                className={classes.link}
+                aria-label={t('common.tab.account.menu', { defaultValue: '账号菜单' })}
+              >
                 {user?.avatar ? (
-                  <Avatar alt="avatar" src={user?.avatar} radius="md" size="md">
+                  <Avatar alt="" src={user.avatar} radius="md" size="md">
                     {user.userName?.slice(0, 1) ?? 'U'}
                   </Avatar>
                 ) : (
@@ -205,7 +179,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
                 )}
               </ActionIcon>
             </Menu.Target>
-            <Menu.Dropdown>
+            <Menu.Dropdown className={classes.dropdown}>
               {loggedIn && (
                 <>
                   <Menu.Label>{user?.userName}</Menu.Label>

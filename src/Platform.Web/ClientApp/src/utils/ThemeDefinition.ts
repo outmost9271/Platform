@@ -4,6 +4,8 @@ import {
   Avatar,
   Badge,
   Button,
+  darken,
+  defaultVariantColorsResolver,
   getPrimaryShade,
   luminance,
   parseThemeColor,
@@ -11,9 +13,11 @@ import {
   Code,
   type CSSVariablesResolver,
   Loader,
+  type MantineTheme,
   type MantineThemeOverride,
   Menu,
   Modal,
+  Pagination,
   Popover,
   Switch,
   Tabs,
@@ -28,24 +32,75 @@ export function primaryButtonText(background: string) {
   return luminance(background) > Math.sqrt(0.05 * 1.05) - 0.05 ? '#000000' : '#FFFFFF'
 }
 
+/** Keep the original shade when possible. Test translucent layers after compositing in sRGB. */
+function foreground(background: string | string[], candidates: readonly string[], minimum = 4.5) {
+  const surfaces = Array.isArray(background) ? background : [background]
+  const levels = surfaces.map(luminance)
+  const readable = candidates.find((candidate) => {
+    const a = luminance(candidate)
+    return levels.every((b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= minimum)
+  })
+  // Only group surfaces of the same polarity. Hover fills that can cross it are resolved separately.
+  return readable ?? primaryButtonText(surfaces[0])
+}
+
 export function focusEdgeColor(candidate: string, background: string) {
-  const a = luminance(candidate)
-  const b = luminance(background)
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3
-    ? candidate
-    : primaryButtonText(background)
+  return foreground(background, [candidate], 3)
+}
+
+function tintSurface(surface: string, accent: string, tint: number) {
+  const base = toRgba(surface)
+  const color = toRgba(accent)
+  const mix = (channel: 'r' | 'g' | 'b') => Math.round(base[channel] * (1 - tint) + color[channel] * tint)
+  return `rgb(${mix('r')}, ${mix('g')}, ${mix('b')})`
 }
 
 /** Use a subdued brand tint and a readable checkmark on that actual selected surface. */
 function selectionColors(surface: string, accent: string, ink: string, tint: number) {
-  const base = toRgba(surface)
-  const color = toRgba(accent)
-  const mix = (channel: 'r' | 'g' | 'b') => Math.round(base[channel] * (1 - tint) + color[channel] * tint)
-  const fill = `rgb(${mix('r')}, ${mix('g')}, ${mix('b')})`
+  const fill = tintSurface(surface, accent, tint)
   return { '--app-option-selected': fill, '--app-option-check': focusEdgeColor(ink, fill) }
 }
 
-/** Public field surfaces shared by production and the component showcase. */
+function foregroundVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
+  const day = scheme === 'light'
+  const { light, gray, dark } = theme.colors
+  const palette = theme.colors[theme.primaryColor]
+  const accent = palette[getPrimaryShade(theme, scheme)]
+  const prefix = `--mantine-color-${theme.primaryColor}`
+  const shades = day ? palette.slice(6) : palette.slice(0, 5).reverse()
+  // The 7% table hover is less favorable than the page, sign-in, dialog and card surfaces.
+  const rowHover = day ? tintSurface(light[2], theme.black, 0.07) : tintSurface(gray[7], dark[0], 0.07)
+  const outlineHover = tintSurface(rowHover, day ? accent : palette[4], 0.05)
+  // Mantine light/subtle buttons use different fills on hover, not the filled button shades.
+  const tint = day ? palette[1] : darken(palette[9], 0.5)
+  const tintHover = day ? palette[2] : darken(palette[9], 0.3)
+  const surfaces = [rowHover, tint]
+  const link = foreground(surfaces, shades)
+  const tintInk = foreground(surfaces, [day ? palette[9] : palette[0]])
+  const tab = day ? light[1] : tintSurface(gray[7], dark[7], 0.5)
+  const tree = day ? palette[0] : palette[9]
+  const nav = day ? accent : tintSurface(gray[8], palette[7], 0.25)
+  const tooltip = day ? palette[6] : darken(palette[8], 0.45)
+  return {
+    '--mantine-color-anchor': link,
+    [`${prefix}-text`]: link,
+    [`${prefix}-outline`]: foreground([rowHover, outlineHover], shades),
+    [`${prefix}-light-color`]: tintInk,
+    '--app-light-hover-color': foreground(tintHover, [tintInk]),
+    '--app-tinted-text': day ? tintInk : foreground(surfaces, [palette[2], palette[1], tintInk]),
+    '--app-tab-active-bg': tab,
+    '--app-tab-active-color': foreground(tab, day ? palette.slice(7) : shades),
+    '--app-tree-active-bg': tree,
+    '--app-tree-active-color': foreground(tree, day ? palette.slice(7) : [palette[2], palette[1], palette[0]]),
+    '--app-nav-active-bg': nav,
+    '--app-nav-active-color': foreground(nav, day ? [theme.white] : shades, 3),
+    '--app-nav-tooltip-bg': tooltip,
+    '--app-nav-tooltip-color': foreground(tooltip, [day ? theme.white : palette[2]]),
+    '--app-pagination-active-color': primaryButtonText(accent),
+  }
+}
+
+/** Public theme variables shared by production and the component showcase. */
 export const appCssVariables: CSSVariablesResolver = (theme) => {
   const palette = theme.colors[theme.primaryColor]
   const lightAccent = palette[getPrimaryShade(theme, 'light')]
@@ -63,6 +118,7 @@ export const appCssVariables: CSSVariablesResolver = (theme) => {
       '--app-field-focus': 'var(--mantine-primary-color-filled)',
     },
     light: {
+      ...foregroundVariables(theme, 'light'),
       '--app-page-surface': 'var(--mantine-color-light-2)',
       '--app-page-field': lightFieldSurface,
       '--app-dialog-surface': 'var(--app-page-field)',
@@ -77,6 +133,8 @@ export const appCssVariables: CSSVariablesResolver = (theme) => {
       '--app-picker-focus-edge': focusEdgeColor(darkAccent, theme.white),
     },
     dark: {
+      ...foregroundVariables(theme, 'dark'),
+      '--app-panel-dimmed': tintSurface(theme.colors.dark[2], theme.colors.dark[1], 0.2),
       '--app-page-surface': 'var(--mantine-color-gray-7)',
       '--app-page-field': '#373A3A',
       '--app-dialog-surface': 'var(--mantine-color-dark-7)',
@@ -172,7 +230,21 @@ export const baseTheme: MantineThemeOverride = {
     w42: '4200px',
     w48: '4800px',
   },
+  variantColorResolver: (input) => {
+    const colors = defaultVariantColorsResolver(input)
+    if (input.color === input.theme.primaryColor && (input.variant === 'light' || input.variant === 'subtle')) {
+      return { ...colors, hoverColor: 'var(--app-light-hover-color)' }
+    }
+    return colors
+  },
   components: {
+    Pagination: Pagination.extend({
+      vars: (theme, { color }) => ({
+        root: !color || color === theme.primaryColor
+          ? { '--pagination-active-color': 'var(--app-pagination-active-color)' }
+          : {},
+      }),
+    }),
     Button: Button.extend({
       vars: (theme, props) => {
         const parsed = parseThemeColor({ color: props.color ?? theme.primaryColor, theme })

@@ -2,8 +2,6 @@ import { Burger, Group, Menu, useMantineColorScheme, AppShell, ActionIcon } from
 import {
   mdiAccountCircleOutline,
   mdiCached,
-  mdiFolderOutline,
-  mdiHandshakeOutline,
   mdiLogout,
   mdiPalette,
   mdiTranslate,
@@ -13,44 +11,40 @@ import {
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { LogoHeader } from '@Components/LogoHeader'
 import type { AppControlProps } from '@Components/PageShell'
+import { usePublicNavigation } from '@Components/publicNavigation'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
-import { useIsMobile } from '@Utils/ThemeOverride'
-import { Permission, useLogOut, usePermission, useUser } from '@Hooks/useUser'
+import { useLogOut, useUser } from '@Hooks/useUser'
 import classes from '@Styles/AppHeader.module.css'
 
 export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
   const [opened, setOpened] = useState(false)
   const location = useLocation()
-  const navigate = useNavigate()
+  const publicItems = usePublicNavigation()
 
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const { user, error } = useUser()
-  const { allows } = usePermission()
-  const canAccessProjects = Boolean(user && !error && allows(Permission.ProjectsAccess))
-
   const logout = useLogOut()
-  const isMobile = useIsMobile()
 
   const { t } = useTranslation()
   const { setLanguage, supportedLanguages } = useLanguage()
 
   return (
-    <AppShell.Header hidden={!isMobile} h={isMobile ? 60 : 0} className={classes.header}>
+    <AppShell.Header className={classes.header}>
       <Group h="100%" p="0 1rem" justify="space-between" wrap="nowrap">
-        <LogoHeader className={classes.brand} onClick={() => navigate('/')} />
+        <LogoHeader className={classes.brand} homeLink />
         <Group justify="flex-end" wrap="nowrap" style={{ flexShrink: 0 }}>
-          <Menu position="bottom-end" offset={24} width={160}>
+          <Menu position="bottom-end" offset={13} width={160}>
             <Menu.Target>
-              <ActionIcon className={classes.button}>
+              <ActionIcon className={classes.button} aria-label={t('common.tab.switch_language')}>
                 <Icon path={mdiTranslate} size={1} />
               </ActionIcon>
             </Menu.Target>
 
-            <Menu.Dropdown>
+            <Menu.Dropdown className={classes.dropdown}>
               {supportedLanguages.map((lang: SupportedLanguages) => (
                 <Menu.Item key={lang} fw={500} onClick={() => setLanguage(lang)}>
                   {LanguageMap[lang] ?? lang}
@@ -58,19 +52,22 @@ export const AppHeader: FC<AppControlProps> = ({ openColorModal }) => {
               ))}
             </Menu.Dropdown>
           </Menu>
-          <Menu shadow="md" opened={opened} onClose={() => setOpened(false)} width={200} offset={13}>
+          <Menu position="bottom-end" shadow="md" opened={opened} onChange={setOpened} width={200} offset={13}>
             <Menu.Target>
-              <Burger aria-label={t('common.tab.menu')} opened={opened} onClick={() => setOpened((o) => !o)} />
+              <Burger aria-label={t('common.tab.menu')} opened={opened} />
             </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item component={Link} to="/customers" leftSection={<Icon path={mdiHandshakeOutline} size={1} />}>
-                {t('common.tab.customer_management')}
-              </Menu.Item>
-              {canAccessProjects && (
-                <Menu.Item component={Link} to="/projects" leftSection={<Icon path={mdiFolderOutline} size={1} />}>
-                  {t('common.tab.projects')}
+            <Menu.Dropdown className={classes.dropdown}>
+              {publicItems.map(({ link, label, icon, isActive }) => (
+                <Menu.Item
+                  key={link}
+                  component={Link}
+                  to={link}
+                  aria-current={isActive ? 'location' : undefined}
+                  leftSection={<Icon path={icon} size={1} />}
+                >
+                  {t(label)}
                 </Menu.Item>
-              )}
+              ))}
               <Menu.Divider />
               {user && !error ? (
                 <>

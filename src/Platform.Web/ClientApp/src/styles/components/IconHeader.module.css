@@ -38,7 +38,9 @@
   font-family: var(--mantine-font-family-monospace);
   font-weight: bold;
   font-size: 1.375rem;
-  animation: blink 1s infinite steps(1, start);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: blink 1s infinite steps(1, start);
+  }
 }
 
 .subtitle {

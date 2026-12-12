@@ -84,39 +84,39 @@ export function ProjectsShell({
             const target = tabs.find((item) => item.tabKey === key)
             if (target) void navigate(target.to)
           }}
-        />
+        >
+          {isLoading && !data && (
+            <Stack gap="sm" aria-busy="true" role="status">
+              <Skeleton height={36} width="35%" />
+              <Skeleton height={44} />
+              <Skeleton height={220} />
+            </Stack>
+          )}
 
-        {isLoading && !data && (
-          <Stack gap="sm" aria-busy="true" role="status">
-            <Skeleton height={36} width="35%" />
-            <Skeleton height={44} />
-            <Skeleton height={220} />
-          </Stack>
-        )}
+          {error &&
+            !data &&
+            (loginRequired ? (
+              <Alert color="gray" role="alert">
+                <Anchor component={Link} to={`/account/login?from=${loginFrom}`}>
+                  {t('projects.common.login_required')}
+                </Anchor>
+              </Alert>
+            ) : forbidden ? (
+              <Alert color="orange" role="alert">
+                <Text size="sm">{t('projects.common.no_permission')}</Text>
+              </Alert>
+            ) : (
+              <RetryNotice
+                loading={isValidating}
+                onRetry={() => void mutate().catch(() => {})}
+                retryLabel={t('projects.common.retry')}
+              >
+                {t('projects.common.load_error')}
+              </RetryNotice>
+            ))}
 
-        {error &&
-          !data &&
-          (loginRequired ? (
-            <Alert color="gray" role="alert">
-              <Anchor component={Link} to={`/account/login?from=${loginFrom}`}>
-                {t('projects.common.login_required')}
-              </Anchor>
-            </Alert>
-          ) : forbidden ? (
-            <Alert color="orange" role="alert">
-              <Text size="sm">{t('projects.common.no_permission')}</Text>
-            </Alert>
-          ) : (
-            <RetryNotice
-              loading={isValidating}
-              onRetry={() => void mutate().catch(() => {})}
-              retryLabel={t('projects.common.retry')}
-            >
-              {t('projects.common.load_error')}
-            </RetryNotice>
-          ))}
-
-        {data && children(data, () => mutate().catch(() => undefined))}
+          {data && children(data, () => mutate().catch(() => undefined))}
+        </IconTabs>
       </Stack>
     </WithNavBar>
   )

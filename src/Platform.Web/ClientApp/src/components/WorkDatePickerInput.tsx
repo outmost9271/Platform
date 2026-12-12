@@ -46,7 +46,6 @@ export function WorkDatePickerInput({
         // A portal keeps the calendar above sticky modal headers and outside scroll clipping.
         withinPortal: true,
         position: 'bottom-start',
-        middlewares: { flip: true, shift: { padding: 12 } },
         ...popoverProps,
       }}
     />

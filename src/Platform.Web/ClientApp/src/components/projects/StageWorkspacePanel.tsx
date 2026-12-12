@@ -30,6 +30,7 @@ import { Empty } from '@Components/Empty'
 import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
+import { useProjectDraftStatus } from './ProjectDraftGuard'
 import {
   type ApprovalConfiguration,
   formatDateTime,
@@ -90,7 +91,7 @@ export function StageWorkspacePanel({
   canWrite: boolean
   onSelectStage: (stage: number) => void
   onProjectUpdated: (next: ProjectDetail) => void
-  onReloadProject: () => Promise<ProjectDetail | undefined>
+  onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onOpenBasicTab: () => void
   onOpenQuoteTab: () => void
   onOpenQuoteEditor: () => void
@@ -99,7 +100,8 @@ export function StageWorkspacePanel({
 }) {
   const { t } = useTranslation()
   const isHistoryView = viewingStage < project.stage || project.stage === 6
-  const stageDef = metadata.stages.find((s) => s.number === viewingStage) ?? metadata.stages[0]
+  // Reading a historical record must never change the edit baseline for the current stage.
+  const stageDef = metadata.stages.find((s) => s.number === project.stage) ?? metadata.stages[0]
   const nextStageDef = metadata.stages.find((s) => s.number === project.stage + 1)
 
   const initialDraft = buildStageDraft(project, stageDef)
@@ -114,17 +116,18 @@ export function StageWorkspacePanel({
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
-  const dirty = !isHistoryView && !isDraftEqual(draft, savedSnapshot, stageDef)
+  const dirty = !isDraftEqual(draft, savedSnapshot, stageDef)
   const hasVersionDrift = !isHistoryView && project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
   const editable = canWrite && !isHistoryView && project.stage <= 5
-  const busy = saving || advancing || revising
+  const busy = saving || advancing || revising || refreshing
+  useProjectDraftStatus(dirty, busy)
 
   const handleExplicitRefresh = async () => {
     setRefreshing(true)
     try {
-      const latest = await onReloadProject()
+      const latest = await onReloadProject(baseVersion)
       if (latest) {
         const latestDef = metadata.stages.find((s) => s.number === latest.stage) ?? stageDef
         const latestDraft = buildStageDraft(latest, latestDef)
@@ -134,7 +137,7 @@ export function StageWorkspacePanel({
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
-        setErrorMsg(t('projects.common.load_error'))
+        setErrorMsg(t('projects.common.reload_error'))
       }
     } finally {
       setRefreshing(false)
@@ -274,12 +277,13 @@ export function StageWorkspacePanel({
   const configSteps = approvalConfig?.steps ?? []
 
   if (isHistoryView) {
+    const historicalStage = metadata.stages.find((s) => s.number === viewingStage) ?? metadata.stages[0]
     return (
       <Stack gap="md">
         <Alert color="blue" variant="light" icon={<Icon path={mdiInformationOutline} size={0.85} aria-hidden="true" />}>
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
             <Text size="sm">
-              {t('projects.detail.stage.readonly_history_banner', { name: stageDef.name })}
+              {t('projects.detail.stage.readonly_history_banner', { name: historicalStage.name })}
             </Text>
             {project.stage <= 5 && (
               <Button type="button" size="xs" variant="default" onClick={() => onSelectStage(project.stage)}>
@@ -288,7 +292,7 @@ export function StageWorkspacePanel({
             )}
           </Group>
         </Alert>
-        <HistoricalStageCard project={project} stageDef={stageDef} />
+        <HistoricalStageCard project={project} stageDef={historicalStage} />
       </Stack>
     )
   }
@@ -319,7 +323,7 @@ export function StageWorkspacePanel({
 
         <div className={classes.twoColEqual}>
           {/* Left: Bidding Strategy & Materials */}
-          <Stack gap="md" className={classes.panel} aria-busy={saving}>
+          <Stack gap="md" className={classes.panel} aria-busy={busy}>
             <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
               <Stack gap={2}>
                 <Title order={4}>{t('projects.detail.stage.bidding_title')}</Title>
@@ -342,7 +346,7 @@ export function StageWorkspacePanel({
               )}
             </Group>
 
-            <Stack gap="sm" inert={saving || undefined}>
+            <Stack gap="sm" inert={busy || undefined}>
               {stageDef.fields.map((field) => (
                 <Textarea
                   key={field}
@@ -745,9 +749,9 @@ export function StageWorkspacePanel({
         </Alert>
       )}
 
-      <div className={classes.twoCol} aria-busy={saving || advancing}>
+      <div className={classes.twoCol} aria-busy={busy}>
         {/* Left: Stage Info & Fields */}
-        <Stack gap="md" className={classes.panel} inert={saving || advancing || undefined}>
+        <Stack gap="md" className={classes.panel} inert={busy || undefined}>
           <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
             <Stack gap={2}>
               <Title order={4}>{stageDef.name}</Title>
@@ -841,7 +845,7 @@ export function StageWorkspacePanel({
 
         {/* Right: Checklist + Previous Stage Quick Link */}
         <Stack gap="md">
-          <Stack gap="md" className={classes.panel} inert={saving || advancing || undefined}>
+          <Stack gap="md" className={classes.panel} inert={busy || undefined}>
             <Group justify="space-between" align="center">
               <Title order={4}>{t('projects.detail.stage.checklist_title')}</Title>
               <Badge color={doneTasks === totalTasks ? 'teal' : 'gray'} variant="light">

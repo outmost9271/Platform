@@ -21,7 +21,7 @@
   place-items: center;
   inline-size: 48px;
   block-size: 48px;
-  color: light-dark(var(--mantine-primary-color-9), var(--mantine-primary-color-2));
+  color: var(--app-tinted-text);
   background: var(--mantine-primary-color-light);
   border-radius: var(--mantine-radius-md);
 }

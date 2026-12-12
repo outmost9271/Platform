@@ -1,21 +1,73 @@
 import { Modal, ModalProps } from '@mantine/core'
 import { useDrag } from '@use-gesture/react'
-import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import classes from '@Styles/DraggableModal.module.css'
 
 type ModalAppearance = 'form' | 'compact'
 
+// Compare actual stacking levels, then DOM order for siblings at the same level.
+// Provider confirmations participate too, but keep their own Mantine close handler.
+function topDialog() {
+  let top: HTMLElement | undefined
+  let level = -Infinity
+  for (const dialog of document.querySelectorAll<HTMLElement>('[data-dialog-layer]')) {
+    if (!dialog.parentElement || !dialog.getClientRects().length) continue
+    const zIndex = Number(getComputedStyle(dialog.parentElement).zIndex) || 0
+    if (zIndex >= level) {
+      top = dialog
+      level = zIndex
+    }
+  }
+  return top
+}
+
+function revealFocusedField(content: HTMLElement | null) {
+  const field = document.activeElement
+  if (!content || !(field instanceof HTMLElement) || field.closest('[role="dialog"]') !== content) return
+  if (field === content || field.closest('[data-form-actions], [data-drag-handle]')) return
+  const actions = content.querySelector('[data-form-actions]')
+  if (!actions || content.scrollHeight <= content.clientHeight) return
+
+  const bounds = content.getBoundingClientRect()
+  const header = content.querySelector(`.${classes.modalHeader}`)
+  const top = Math.max(bounds.top, header?.getBoundingClientRect().bottom ?? bounds.top)
+  const bottom = Math.min(bounds.bottom, actions.getBoundingClientRect().top)
+  const rect = field.getBoundingClientRect()
+  if (bottom <= top || (rect.top >= top && rect.bottom <= bottom)) return
+  if (rect.height > bottom - top) content.scrollTop += (rect.top + rect.bottom - top - bottom) / 2
+  else content.scrollTop += rect.top < top ? rect.top - top : rect.bottom - bottom
+}
+
 export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = 'compact'): Partial<ModalProps> => {
-  const { attributes, styles, onExitTransitionEnd } = props ?? {}
+  const { attributes, styles, onExitTransitionEnd, opened, onClose, closeOnEscape } = props ?? {}
+  const { t } = useTranslation()
   const contentRef = useRef<HTMLElement>(null)
   const [offset, setOffset] = useState<[number, number]>([0, 0])
   const [dragging, setDragging] = useState(false)
   useEffect(() => {
     // A desktop drag offset must not leave the dialog off-screen after resizing or rotating.
-    const resetPosition = () => setOffset([0, 0])
+    const resetPosition = () => {
+      setOffset([0, 0])
+      if (appearance === 'form') requestAnimationFrame(() => revealFocusedField(contentRef.current))
+    }
     window.addEventListener('resize', resetPosition)
     return () => window.removeEventListener('resize', resetPosition)
-  }, [])
+  }, [appearance])
+  useEffect(() => {
+    if (!opened || !onClose || closeOnEscape === false) return
+    // Capture the dropdown opt-out before a combobox clears it. Consume the event
+    // before onClose can synchronously open another dialog under the same keydown.
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return
+      if (event.target instanceof Element && event.target.closest('[data-mantine-stop-propagation="true"]')) return
+      if (topDialog() !== contentRef.current) return
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', handleEscape, true)
+    return () => window.removeEventListener('keydown', handleEscape, true)
+  }, [opened, onClose, closeOnEscape])
   const draggable = !props || (!props.fullScreen && Boolean(props.title))
   const bind = useDrag(
     ({ offset: nextOffset, active }) => {
@@ -49,8 +101,17 @@ export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = '
 
   const handle = bind()
   return {
+    closeButtonProps: { 'aria-label': t('common.modal.close', { defaultValue: '关闭窗口' }), ...props?.closeButtonProps },
     attributes: {
       ...attributes,
+      body: {
+        ...attributes?.body,
+        onFocusCapture: (event: FocusEvent<HTMLElement>) => {
+          attributes?.body?.onFocusCapture?.(event)
+          // Native focus scrolling does not account for sticky header and action rows.
+          if (appearance === 'form') requestAnimationFrame(() => revealFocusedField(contentRef.current))
+        },
+      },
       header: draggable
         ? {
             ...attributes?.header,
@@ -69,7 +130,12 @@ export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = '
             },
           }
         : attributes?.header,
-      content: { ...attributes?.content, ref: contentRef, 'data-dragging': dragging || undefined },
+      content: {
+        ...attributes?.content,
+        ref: contentRef,
+        'data-dialog-layer': !props || opened || undefined,
+        'data-dragging': dragging || undefined,
+      },
       overlay: { ...attributes?.overlay, 'data-dragging': dragging || undefined },
       inner: { ...attributes?.inner, 'data-modal-drag-workspace': draggable || undefined },
     },
@@ -123,5 +189,5 @@ export const DraggableModal = ({ busy = false, appearance = 'form', ...props }: 
       },
     },
   }, appearance)
-  return <Modal padding={appearance === 'form' ? 'lg' : 'md'} {...props} {...dragProps} />
+  return <Modal padding={appearance === 'form' ? 'lg' : 'md'} {...props} {...dragProps} closeOnEscape={false} />
 }

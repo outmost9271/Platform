@@ -1,5 +1,27 @@
+import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { computeQuoteLineAmount, computeQuoteTotal, getBusinessToday, toBusinessDate } from './projectApi'
+import { computeQuoteLineAmount, computeQuoteTotal, createConflictReload, getBusinessToday, toBusinessDate } from './projectApi'
+
+describe('冲突后的显式重载', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('网络失败、旧版及无效配置均不替换编辑基线，只接纳新的有效响应', async () => {
+    const read = vi.spyOn(axios, 'get')
+    const publish = vi.fn().mockResolvedValue(undefined)
+    const reload = createConflictReload('/approval-settings', { version: 4, steps: [] }, publish)
+    read.mockRejectedValueOnce(new Error('offline'))
+    expect(await reload(4)).toBeUndefined()
+    for (const data of [{ version: 3, steps: [] }, { version: 4, steps: [] }, { version: 5 }]) {
+      read.mockResolvedValueOnce({ data })
+      expect(await reload(4)).toBeUndefined()
+    }
+    expect(publish).not.toHaveBeenCalled()
+    const latest = { version: 5, steps: [{ label: '初审', userId: 'one' }, { label: '复核', userId: 'two' }] }
+    read.mockResolvedValueOnce({ data: latest })
+    expect(await reload(4)).toEqual(latest)
+    expect(publish).toHaveBeenCalledExactlyOnceWith(latest, { revalidate: false })
+  })
+})
 
 describe('项目报价金额', () => {
   it('按十进制逐行计算，半分进位后再汇总', () => {

@@ -6,6 +6,8 @@
     "uploading": "Uploading avatar"
   },
   "button": {
+    "clear": "Clear selection",
+    "toggle_password": "Show or hide password",
     "copy": "Copy to Clipboard",
     "reset": "Reset",
     "retry": "Retry",
@@ -58,6 +60,7 @@
     "no_data": "No data",
     "report_error": "Please report this error to the administrator if you think this is a bug",
     "wider": {
+      "home": "Back to home",
       "text": "Try to use a wider device",
       "title": "Not wide enough"
     }
@@ -103,15 +106,23 @@
     "actions": "Actions"
   },
   "modal": {
+    "close": "Close dialog",
     "cancel": "Cancel",
     "confirm": "Confirm",
     "confirm_delete": "Confirm delete",
     "confirm_update": "Confirm Update",
     "delete": "Delete"
   },
+  "pagination": {
+    "first": "First page",
+    "previous": "Previous page",
+    "next": "Next page",
+    "last": "Last page"
+  },
   "tab": {
     "about": "About",
     "account": {
+      "menu": "Account menu",
       "clean_cache": "Clear Cache",
       "login": "Login",
       "logout": "Logout",

@@ -18,7 +18,7 @@ export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, children }) =
 
   const { t } = useTranslation()
 
-  const { pages } = getAdminGroup(location.pathname) ?? adminGroups[0]
+  const { pages, label } = getAdminGroup(location.pathname) ?? adminGroups[0]
   const activeTab = Math.max(0, pages.findIndex((page) => matchesNavPath(location.pathname, page.link)))
 
   usePageTitle(t(pages[activeTab].label))
@@ -28,19 +28,21 @@ export const WithAdminTab: FC<AdminTabProps> = ({ head, headProps, children }) =
       <IconTabs
         withIcon
         active={activeTab}
+        aria-label={t(label)}
         onTabChange={(_active, link) => navigate(link)}
         tabs={pages.map((page) => ({
           tabKey: page.link,
           label: t(page.label),
           icon: <Icon path={page.icon} size={1} />,
         }))}
-      />
-      {head && (
-        <Group wrap="nowrap" justify="space-between" h="40px" w="100%" {...headProps}>
-          {head}
-        </Group>
-      )}
-      {children}
+      >
+        {head && (
+          <Group wrap="nowrap" justify="space-between" h="40px" w="100%" {...headProps}>
+            {head}
+          </Group>
+        )}
+        {children}
+      </IconTabs>
     </Stack>
   )
 }

@@ -1,4 +1,4 @@
-import { Button, Group, Pagination, Skeleton, Stack } from '@mantine/core'
+import { Button, Group, Skeleton, Stack } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { PostCard } from '@Components/PostCard'
 import { WithNavBar } from '@Components/WithNavbar'
+import { PageNumbers } from '@Components/ui/ListFooter'
 import { showErrorMsg } from '@Utils/Shared'
 import { OnceSWRConfig } from '@Hooks/useConfig'
 import { usePageTitle } from '@Hooks/usePageTitle'
@@ -70,21 +71,16 @@ const Posts: FC = () => {
           ))}
         </Stack>
 
-        <Pagination.Root
-          total={Math.ceil((posts?.length ?? 0) / ITEMS_PER_PAGE)}
-          siblings={3}
-          value={activePage}
-          onChange={setPage}
-          mb="xl"
-        >
-          <Group gap={5} justify="flex-end">
-            <Pagination.First />
-            <Pagination.Previous />
-            <Pagination.Items />
-            <Pagination.Next />
-            <Pagination.Last />
-          </Group>
-        </Pagination.Root>
+        <Group justify="flex-end" mb="xl">
+          <PageNumbers
+            withEdges
+            gap={5}
+            total={Math.ceil((posts?.length ?? 0) / ITEMS_PER_PAGE)}
+            siblings={3}
+            value={activePage}
+            onChange={setPage}
+          />
+        </Group>
       </Stack>
       {allows(Permission.CreatePost) && (
         <Button

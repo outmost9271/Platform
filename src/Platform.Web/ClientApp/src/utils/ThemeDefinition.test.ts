@@ -1,4 +1,12 @@
-import { DEFAULT_THEME, luminance, mergeMantineTheme } from '@mantine/core'
+import {
+  DEFAULT_THEME,
+  defaultVariantColorsResolver,
+  getCSSColorVariables,
+  getPrimaryShade,
+  luminance,
+  mergeMantineTheme,
+  toRgba,
+} from '@mantine/core'
 import { expect, it } from 'vitest'
 import { appCssVariables, baseTheme, createAppTheme, primaryButtonText } from './ThemeDefinition'
 import { commonBreakpoints, layoutBreakpoints, postcssBreakpoints } from './breakpoints'
@@ -41,6 +49,75 @@ it('默认与自定义品牌的选中对勾在实际选中底上至少 3:1', () 
       const a = luminance(tokens[scheme]['--app-option-selected'])
       const b = luminance(tokens[scheme]['--app-option-check'])
       expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${color}:${scheme}`).toBeGreaterThanOrEqual(3)
+    }
+  }
+})
+
+function composite(base: string, overlay: string, opacity = toRgba(overlay).a) {
+  const front = toRgba(overlay)
+  const back = toRgba(base)
+  const channels = (['r', 'g', 'b'] as const).map((c) => Math.round(back[c] + (front[c] - back[c]) * opacity))
+  return `rgb(${channels.join(', ')})`
+}
+
+const brands = [
+  undefined, '#6655CC', '#FFFFFF', '#000000', '#888888', '#FF0000', '#0000FF', '#00FF00',
+  '#FFFF00', '#BBBB00', '#00FFFF', '#DDBBFF', '#445566',
+]
+
+it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、导航、树与页码', (brand) => {
+  const theme = mergeMantineTheme(DEFAULT_THEME, createAppTheme(brand))
+  const tokens = appCssVariables(theme)
+  const color = theme.primaryColor
+  const prefix = `--mantine-color-${color}` as const
+  const { gray, light, dark } = theme.colors
+  for (const scheme of ['light', 'dark'] as const) {
+    const day = scheme === 'light'
+    const css = tokens[scheme]
+    const mantine = getCSSColorVariables({ theme, color, colorScheme: scheme })
+    const resolve = (value: string) => value.replace(/^var\((--[^)]+)\)$/, (_, key) => mantine[key])
+    const check = (token: keyof typeof css, background: string, minimum = 4.5) => {
+      const a = luminance(css[token])
+      const b = luminance(background)
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      expect(ratio, `${scheme} ${token}: ${css[token]} / ${background}`).toBeGreaterThanOrEqual(minimum)
+    }
+    const page = day ? light[2] : gray[7]
+    const panel = day ? theme.white : dark[6]
+    const hover = composite(page, day ? theme.black : dark[0], 0.07)
+    const tint = resolve(mantine[`${prefix}-light`])
+    for (const surface of [day ? gray[0] : gray[7], page, panel, hover]) {
+      check('--mantine-color-anchor', surface)
+      check(`${prefix}-outline`, surface)
+      check(`${prefix}-outline`, composite(surface, mantine[`${prefix}-outline-hover`]))
+      check(`${prefix}-light-color`, surface)
+    }
+    check('--mantine-color-anchor', tint)
+    check(`${prefix}-light-color`, tint)
+    check('--app-light-hover-color', resolve(mantine[`${prefix}-light-hover`]))
+    check('--app-tinted-text', tint)
+    check('--app-tinted-text', composite(panel, tint, 0.58))
+    const card = composite(page, theme.white, day ? 0.55 : 0.04)
+    check('--app-tinted-text', composite(card, theme.colors[color][5], 0.1))
+    check('--app-pagination-active-color', theme.colors[color][getPrimaryShade(theme, scheme)])
+    check('--app-tab-active-color', css['--app-tab-active-bg'])
+    check('--app-tree-active-color', css['--app-tree-active-bg'])
+    check('--app-nav-active-color', css['--app-nav-active-bg'], 3)
+    check('--app-nav-tooltip-color', css['--app-nav-tooltip-bg'])
+    if (!day) check('--app-panel-dimmed', panel)
+  }
+})
+
+it('只为当前品牌的浅底和低强调按钮接入悬停前景，保留语义色和实心策略', () => {
+  const theme = mergeMantineTheme(DEFAULT_THEME, createAppTheme('#FFFF00'))
+  for (const variant of ['light', 'subtle', 'outline', 'filled', 'default']) {
+    for (const color of ['custom', 'red', 'green', 'orange', 'blue', 'gray']) {
+      const input = { theme, color, variant }
+      const original = defaultVariantColorsResolver(input)
+      const expected = color === 'custom' && ['light', 'subtle'].includes(variant)
+        ? { ...original, hoverColor: 'var(--app-light-hover-color)' }
+        : original
+      expect(theme.variantColorResolver(input)).toEqual(expected)
     }
   }
 })

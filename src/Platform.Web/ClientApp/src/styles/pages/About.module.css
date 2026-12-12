@@ -156,11 +156,12 @@
 
   &:hover {
     background-color: color-mix(in srgb, var(--mantine-primary-color-5) 10%, transparent);
-    color: light-dark(var(--mantine-primary-color-7), var(--mantine-primary-color-3));
+    color: var(--app-tinted-text);
     transform: translateX(4px);
 
-    .resourceIcon {
-      color: light-dark(var(--mantine-primary-color-6), var(--mantine-primary-color-4));
+    .resourceIcon,
+    .resourcePrefix {
+      color: inherit;
     }
   }
 }
@@ -296,7 +297,7 @@
     background: color-mix(in srgb, var(--mantine-primary-color-5) 8%, transparent);
 
     .chipText {
-      color: light-dark(var(--mantine-primary-color-7), var(--mantine-primary-color-3));
+      color: var(--app-tinted-text);
     }
   }
 }
@@ -364,6 +365,7 @@
     transform: none !important;
   }
 
+  .blink,
   .iconGlow::before {
     animation: none !important;
   }
