@@ -25,7 +25,7 @@ async function workspace(
         today: '2026-12-07',
         userId: author.id,
         requestToken: 'fixture-token',
-        followUp: '跟进占位',
+        followUp: '跟进内容将在相关业务模块接入后自动引用。',
         dailyReports: daily,
         weeklyReports: weekly,
       },
@@ -260,12 +260,14 @@ test('日报明日目标必填，上份明日内容为空仍显示引用日期�
   state.daily.find((report) => report.date === '2026-12-04')!.tomorrowGoal = ''
   await page.goto('/reports')
   const goal = editor(page).getByLabel('今日目标〔引用 12月4日 星期五〕', { exact: true })
-  const next = editor(page).getByLabel('明日目标')
+  const next = editor(page).getByLabel('明日目标（必填）', { exact: true })
+  await expect(editor(page).getByText('明日目标（必填）', { exact: true })).toBeVisible()
   await expect(goal).toBeEmpty()
   await expect(next).toHaveAttribute('required')
   await editor(page).getByRole('button', { name: '放大新增日报' }).click()
   const modal = page.getByRole('dialog', { name: '新增日报' })
-  await expect(modal.getByLabel('明日目标')).toHaveAttribute('required')
+  await expect(modal.getByText('明日目标（必填）', { exact: true })).toBeVisible()
+  await expect(modal.getByLabel('明日目标（必填）', { exact: true })).toHaveAttribute('required')
   await expect(modal.getByLabel('今日目标〔引用 12月4日 星期五〕', { exact: true })).toBeEmpty()
   await modal.getByRole('button', { name: '取消', exact: true }).click()
   const submit = editor(page).getByRole('button', { name: '提交', exact: true })
@@ -282,6 +284,63 @@ test('日报明日目标必填，上份明日内容为空仍显示引用日期�
   expect(state.submissions[0]).toMatchObject({ sourceDate: '2026-12-04', todayGoal: '', tomorrowGoal: '明日安排' })
   await editor(page).getByLabel('明日目标').fill('')
   await expect(editor(page).getByRole('button', { name: '更新', exact: true })).toBeDisabled()
+})
+
+test('编辑旧日报两种表单都提示补填明日目标，仅修改今日目标仍不可更新', async ({ page }) => {
+  const state = await workspace(page)
+  state.daily[1].tomorrowGoal = ''
+  await page.goto('/reports')
+  await chooseDay(page, '2026-12-04')
+  const inline = editor(page)
+  await inline.getByLabel('今日目标').fill('调整旧目标')
+  await expect(inline.getByLabel('明日目标（必填）')).toBeEmpty()
+  await expect(inline.getByRole('button', { name: '更新' })).toBeDisabled()
+  await inline.getByRole('button', { name: '放大编辑日报' }).click()
+  const modal = page.getByRole('dialog', { name: '编辑日报' })
+  const next = modal.getByLabel('明日目标（必填）')
+  await expect(next).toHaveAttribute('required')
+  const update = modal.getByRole('button', { name: '更新' })
+  await next.fill('   ')
+  await expect(update).toBeDisabled()
+  await next.fill('补填的明日目标')
+  await expect(update).toBeEnabled()
+  await update.click()
+  await confirmSave(page)
+  await expect(modal).toBeHidden()
+  await expect(inline.getByText('修改目标后可更新。')).toBeVisible()
+  expect(state.submissions).toEqual([{ todayGoal: '调整旧目标', tomorrowGoal: '补填的明日目标' }])
+})
+
+test('内嵌与放大周报提示至少填写一项，任选一项目标即可提交', async ({ page }) => {
+  const state = await workspace(page)
+  state.weekly.length = 0
+  await page.goto('/reports?compose=weekly')
+  const inline = editor(page)
+  const modal = page.getByRole('dialog', { name: '新增周报' })
+  for (const form of [inline, modal]) {
+    if (form === modal) await inline.getByRole('button', { name: '放大新增周报' }).click()
+    const hint = '以下目标至少填写一项。'
+    const goals = form.getByRole('group', { name: hint })
+    await expect(goals.getByText(hint)).toBeVisible()
+    const current = goals.getByLabel('本周目标', { exact: true })
+    const next = goals.getByLabel('下周目标', { exact: true })
+    const submit = form.getByRole('button', { name: '提交', exact: true })
+    await expect(current).not.toHaveAttribute('required')
+    await expect(next).not.toHaveAttribute('required')
+    await expect(submit).toBeDisabled()
+    await current.fill('本周安排')
+    await expect(submit).toBeEnabled()
+    await current.fill('  ')
+    await expect(submit).toBeDisabled()
+    await next.fill('下周安排')
+    await expect(submit).toBeEnabled()
+    await current.fill('')
+    if (form === inline) await next.fill('')
+  }
+  await modal.getByRole('button', { name: '提交', exact: true }).click()
+  await confirmSave(page)
+  await expect(modal).toBeHidden()
+  expect(state.submissions).toEqual([{ weekStart: '2026-12-07', thisWeekGoal: '', nextWeekGoal: '下周安排' }])
 })
 
 test('历史非工作日提示所选日期，编辑已有报告不显示日期提醒', async ({ page }) => {

@@ -169,9 +169,12 @@ export function TicketDetails({ owner, id }: { owner: string; id: string }) {
     return found.ticketVersion === latest.ticket.version ? { detail: latest, item: found.item } : undefined
   }
   const active = Boolean(data && !data.ticket.completedAt)
-  const dirtyComposer = Boolean(drafts[composerKey])
-  const rememberedDraft = Boolean(getTicketDraft(owner, composerKey))
-  const showComposer = (dirtyComposer || rememberedDraft || active && (mode !== 'auto' || !data?.todayFollowUpId)) && Boolean(data)
+  const hasDraft = Boolean(drafts[composerKey] || getTicketDraft(owner, composerKey))
+  const todayRecorded = active && Boolean(data?.todayFollowUpId)
+  const showComposer = Boolean(data) && (hasDraft || active && (!todayRecorded || mode === 'backfill' || mode === 'open'))
+  const collapsed = mode === 'closed' && !locked
+  const composerTitle = !todayRecorded ? 'serviceTickets.new_follow_up'
+    : showComposer && !collapsed ? 'serviceTickets.backfill' : 'serviceTickets.today_follow_up'
   const waitingOnDates = !dates.data || dates.data.ticketVersion !== data?.ticket.version
   const stalePage = detail.error && !renderMissing && !unauthorized
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
@@ -214,23 +217,25 @@ export function TicketDetails({ owner, id }: { owner: string; id: string }) {
         description={t('serviceTickets.read_only')} aside={<Text size="xs" c="dimmed">{data.completedByName} · {ticketTime(data.ticket.completedAt!)} {t('serviceTickets.beijing')}</Text>}>
         <Text size="sm" className={styles.prose}>{data.ticket.completionDetails}</Text>
       </TicketPanel>}
-      {(active || dirtyComposer || rememberedDraft) && <TicketPanel icon={mdiCalendarClock} title={t('serviceTickets.new_follow_up')}
+      {(active || hasDraft) && <TicketPanel icon={mdiCalendarClock} title={t(composerTitle)}
         headingId="ticket-composer-heading" focusable description={active && data.followUpCount === 0 ? t('serviceTickets.completion_needs_follow_up') : undefined}>
         <Stack gap="sm">
-        {active && data.todayFollowUpId && <Group className={styles.todayRow} justify="space-between">
+        {todayRecorded && <Group className={styles.todayRow} justify="space-between">
           <Group gap={7}><TicketIcon path={mdiCheck} /><Text size="sm" fw={600}>{t('serviceTickets.today_exists')}</Text></Group>
           <Group gap={6}>
             <Button variant="light" size="compact-sm" onClick={() => goToFollowUp(data.todayFollowUpId!)}>{t('serviceTickets.view_today')}</Button>
-            {mode !== 'backfill' && <Button variant="subtle" size="compact-sm" disabled={locked || dirtyComposer} onClick={() => { setMode('backfill'); setFormEpoch((key) => key + 1); focusComposer() }}>{t('serviceTickets.backfill')}</Button>}
+            {(!showComposer || collapsed) && <Button variant="subtle" size="compact-sm" disabled={locked} onClick={goToComposer}>
+              {t(hasDraft ? 'serviceTickets.continue_backfill' : 'serviceTickets.backfill')}
+            </Button>}
           </Group>
         </Group>}
         {dates.error && <TicketLoadError retry={() => void dates.mutate().catch(() => {})}>{t('serviceTickets.dates_error')}</TicketLoadError>}
-        {mode === 'closed' && <Button variant="subtle" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('open')}>{t('serviceTickets.new_follow_up')}{dirtyComposer && ` · ${t('serviceTickets.unsaved')}`}</Button>}
+        {!todayRecorded && collapsed && <Button variant="subtle" style={{ alignSelf: 'flex-start' }} onClick={goToComposer}>{t('serviceTickets.new_follow_up')}{hasDraft && ` · ${t('serviceTickets.unsaved')}`}</Button>}
         {showComposer && <TicketFollowUpForm key={formEpoch} owner={owner} register={register} url={followUrl} detail={data}
           initialDate={mode === 'backfill' || data.todayFollowUpId ? null : data.businessToday} occupiedDates={occupiedDates}
           mutation={mutation} reload={() => followUpReload()} disabled={waitingOnDates || unauthorized || Boolean(action)} showOccupied={goToFollowUp}
           onInvalid={() => { continueAfterSave.current = null }} showFeedback={!action}
-          collapsed={mode === 'closed' && !locked && !mutation.error} onCollapse={() => setMode('closed')} />}
+          collapsed={collapsed} onCollapse={() => { setMode('closed'); focusComposer() }} />}
         </Stack>
       </TicketPanel>}
       <TicketPanel icon={mdiClipboardTextClockOutline} title={`${t('serviceTickets.follow_ups')} (${data.followUpCount})`}

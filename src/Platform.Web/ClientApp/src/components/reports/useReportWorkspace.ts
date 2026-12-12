@@ -4,7 +4,8 @@ import { useReportCalendar } from './useReportCalendar'
 
 export function useReportWorkspace(userId: string | null, enabled: boolean, visibleYear?: number) {
   const { data, error, mutate } = useSWR(
-    enabled ? ([reportsUrl, userId] as const) : null,
+    // Older persisted workspaces did not distinguish system notices from report text.
+    enabled ? ([reportsUrl, userId, 'separate-follow-up-notice'] as const) : null,
     ([url]) => loadReports(url),
     { refreshInterval: 60_000 }
   )

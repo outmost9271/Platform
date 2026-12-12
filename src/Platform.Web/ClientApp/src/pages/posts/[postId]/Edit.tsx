@@ -17,19 +17,30 @@ import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiContentSaveOutline, mdiDeleteOutline, mdiFileCheckOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useState } from 'react'
+import { FC, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
+import { useSWRConfig } from 'swr'
 import { WithNavBar } from '@Components/WithNavbar'
 import { WithRole } from '@Components/WithRole'
 import { showErrorMsg } from '@Utils/Shared'
 import { useIsMobile } from '@Utils/ThemeOverride'
-import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { Permission, usePermission } from '@Hooks/useUser'
-import api, { PostEditModel } from '@Api'
+import api, { type PostDetailModel } from '@Api'
+
+type PostDraft = Pick<PostDetailModel, 'title' | 'content' | 'summary'> & { tags: string[] }
 
 const PostEdit: FC = () => {
   const { postId } = useParams()
+  return <PostEditor key={postId} postId={postId} />
+}
+
+function PostEditor({ postId }: { postId: string | undefined }) {
+  const active = useRef(true)
+  useLayoutEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   const theme = useMantineTheme()
   const navigate = useNavigate()
 
@@ -41,7 +52,7 @@ const PostEdit: FC = () => {
 
   useEffect(() => {
     if (postId?.length !== 8 && postId !== 'new') {
-      navigate('/404')
+      navigate('/404', { replace: true })
       return
     }
   }, [postId, navigate])
@@ -61,118 +72,97 @@ const PostEdit: FC = () => {
     postId?.length === 8
   )
 
-  const [post, setPost] = useState<PostEditModel>({
-    title: curPost?.title ?? '',
-    content: curPost?.content ?? '',
-    summary: curPost?.summary ?? '',
-    isPinned: curPost?.isPinned,
-    tags: curPost?.tags ?? [],
-  })
+  // Unedited fields follow revalidation. Do not write a stale body when only the tags changed.
+  const [draft, setDraft] = useState<Partial<PostDraft>>({})
+  const tags = curPost?.tags ?? []
+  const saved = { title: curPost?.title ?? '', content: curPost?.content ?? '', summary: curPost?.summary ?? '', tags }
+  const post = { ...saved, ...draft }
+  const change = <K extends keyof PostDraft>(field: K, value: PostDraft[K]) => {
+    setDraft((current) => {
+      const next = { ...current, [field]: value }
+      if (Array.isArray(value) ? value.length === tags.length && value.every((tag, i) => tag === tags[i]) : saved[field] === value)
+        delete next[field]
+      return next
+    })
+  }
+  const hasChanged = Object.keys(draft).length > 0
 
-  const [tags, setTags] = useState<string[]>(curPost?.tags ?? [])
-  const [disabled, setDisabled] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'saving' | 'deleting' | 'saveFailed'>('idle')
+  const disabled = status === 'saving' || status === 'deleting'
+  const saveButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (status === 'saveFailed') saveButton.current?.focus()
+  }, [status])
 
+  const { mutate } = useSWRConfig()
+  const refreshLists = () => {
+    void mutate('/api/posts/latest')
+    void mutate('/api/posts')
+  }
   const modals = useModals()
 
   const isMobile = useIsMobile()
   const { colorScheme } = useMantineColorScheme()
 
-  const onUpdate = async () => {
-    if (!canWrite) return
-    if (postId === 'new') {
-      setDisabled(true)
-
-      try {
-        const res = await api.edit.editAddPost(post)
-        api.info.mutateInfoGetLatestPosts()
-        api.info.mutateInfoGetPosts()
-        showNotification({
-          color: 'teal',
-          message: t('post.notification.created'),
-          icon: <Icon path={mdiCheck} size={24} />,
-        })
-        navigate(allows(Permission.UpdatePost) ? `/posts/${res.data}/edit` : `/posts/${res.data}`)
-      } catch (e) {
-        showErrorMsg(e, t)
-      } finally {
-        setDisabled(false)
+  const onUpdate = async (goToPost = false) => {
+    if (disabled || !canWrite || (!isNew && postId?.length !== 8)) return
+    setStatus('saving')
+    try {
+      let destination: string | undefined
+      if (isNew) {
+        const { data: id } = await api.edit.editAddPost(post)
+        destination = allows(Permission.UpdatePost) ? `/posts/${id}/edit` : `/posts/${id}`
+      } else {
+        // Pinning is a separate operation; the draft contains only editable fields.
+        const { data } = await api.edit.editUpdatePost(postId, draft)
+        await reloadPost(data, { revalidate: false })
+        if (goToPost) destination = `/posts/${postId}`
       }
-    } else if (postId?.length === 8) {
-      setDisabled(true)
-
-      try {
-        // Temporary workaround for an issue where posts could not be updated.
-        // Ideally, the pin/unpin functionality should be handled by a separate API endpoint.
-        const { isPinned: _, ...postWithoutPin } = post
-
-        const res = await api.edit.editUpdatePost(postId, postWithoutPin)
-        api.info.mutateInfoGetPost(postId, res.data)
-        api.info.mutateInfoGetLatestPosts()
-        api.info.mutateInfoGetPosts()
-        showNotification({
-          color: 'teal',
-          message: t('post.notification.saved'),
-          icon: <Icon path={mdiCheck} size={24} />,
-        })
-      } catch (e) {
-        showErrorMsg(e, t)
-      } finally {
-        setDisabled(false)
-      }
+      refreshLists()
+      if (!active.current) return
+      setDraft({})
+      showNotification({
+        color: 'teal',
+        message: t(isNew ? 'post.notification.created' : 'post.notification.saved'),
+        icon: <Icon path={mdiCheck} size={24} />,
+      })
+      setStatus('idle')
+      if (destination) navigate(destination)
+    } catch (e) {
+      if (!active.current) return
+      setStatus('saveFailed')
+      showErrorMsg(e, t)
     }
   }
 
   const onDelete = async () => {
-    if (!postId || !canDelete) return
-    setDisabled(true)
+    if (disabled || !postId || !canDelete) return
+    setStatus('deleting')
 
     try {
       await api.edit.editDeletePost(postId)
-      api.info.mutateInfoGetPosts()
-      api.info.mutateInfoGetLatestPosts()
-      navigate('/posts')
+      refreshLists()
+      if (active.current) navigate('/posts')
     } catch (e) {
       showErrorMsg(e, t)
     } finally {
-      setDisabled(false)
+      setStatus('idle')
     }
   }
-
-  useSyncOnChange([curPost], () => {
-    if (!curPost) return
-
-    setPost({
-      title: curPost.title,
-      content: curPost.content,
-      summary: curPost.summary,
-      isPinned: curPost.isPinned,
-      tags: curPost.tags ?? [],
-    })
-    setTags(curPost.tags ?? [])
-  })
-
-  // purely derived: the local draft differs from the persisted post
-  const hasChanged =
-    !!curPost &&
-    (post.title !== curPost.title ||
-      post.content !== curPost.content ||
-      post.summary !== curPost.summary ||
-      post.isPinned !== curPost.isPinned ||
-      (post.tags?.some((tag) => !curPost?.tags?.includes(tag)) ?? false))
 
   const titlePart = (
     <>
       <TextInput
         label={t('post.label.title')}
-        value={post.title ?? ''}
-        onChange={(e) => setPost({ ...post, title: e.currentTarget.value })}
+        value={post.title}
+        onChange={(e) => change('title', e.currentTarget.value)}
       />
       <TagsInput
         label={t('post.label.tag')}
-        data={tags.map((o) => ({ value: o, label: o })) || []}
+        data={tags}
         placeholder={t('post.label.add_tag')}
-        value={post?.tags ?? []}
-        onChange={(values) => setPost({ ...post, tags: values })}
+        value={post.tags}
+        onChange={(values) => change('tags', values)}
         clearable
       />
     </>
@@ -234,17 +224,15 @@ const PostEdit: FC = () => {
                     </Button>
                   )}
                   <Button
+                    variant="default"
                     disabled={disabled}
                     leftSection={<Icon path={mdiFileCheckOutline} size={1} />}
                     onClick={() => {
-                      if (hasChanged) {
+                      if (canWrite && hasChanged) {
                         modals.openConfirmModal({
                           title: t('post.content.updated.title'),
                           children: <Text size="sm">{t('post.content.updated.content')}</Text>,
-                          onConfirm: () => {
-                            onUpdate()
-                            navigate(`/posts/${postId}`)
-                          },
+                          onConfirm: () => void onUpdate(true),
                         })
                       } else {
                         navigate(`/posts/${postId}`)
@@ -257,9 +245,11 @@ const PostEdit: FC = () => {
               )}
               {canWrite && (
                 <Button
-                  disabled={disabled}
+                  ref={saveButton}
+                  disabled={disabled || (!isNew && !hasChanged)}
+                  loading={status === 'saving'}
                   leftSection={<Icon path={mdiContentSaveOutline} size={1} />}
-                  onClick={onUpdate}
+                  onClick={() => void onUpdate()}
                 >
                   {postId === 'new' ? t('post.button.new') : t('post.button.save')}
                 </Button>
@@ -267,7 +257,7 @@ const PostEdit: FC = () => {
             </Group>
           </Group>
           {canWrite && (
-            <>
+            <Stack inert={disabled} aria-busy={disabled}>
               {isMobile ? titlePart : <SimpleGrid cols={2}>{titlePart}</SimpleGrid>}
               <Textarea
                 label={
@@ -279,8 +269,8 @@ const PostEdit: FC = () => {
                   </Group>
                 }
                 autosize
-                value={post.summary ?? ''}
-                onChange={(e) => setPost({ ...post, summary: e.currentTarget.value })}
+                value={post.summary}
+                onChange={(e) => change('summary', e.currentTarget.value)}
                 minRows={5}
                 maxRows={5}
               />
@@ -294,12 +284,12 @@ const PostEdit: FC = () => {
                   </Group>
                 }
                 autosize
-                value={post.content ?? ''}
-                onChange={(e) => setPost({ ...post, content: e.currentTarget.value })}
+                value={post.content}
+                onChange={(e) => change('content', e.currentTarget.value)}
                 minRows={isMobile ? 14 : 16}
                 maxRows={isMobile ? 14 : 16}
               />
-            </>
+            </Stack>
           )}
         </Stack>
       </WithRole>

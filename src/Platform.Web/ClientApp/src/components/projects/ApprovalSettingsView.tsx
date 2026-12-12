@@ -24,7 +24,7 @@ import {
   mdiPlus,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { type FormEvent, useState } from 'react'
+import { type SubmitEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import useSWR from 'swr'
@@ -35,6 +35,7 @@ import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import settings from './ApprovalSettingsView.module.css'
+import { focusQuoteError } from './focusQuoteError'
 import { ConflictAlert } from './ProjectBadges'
 import {
   type ApprovalConfiguration,
@@ -155,6 +156,7 @@ function ApprovalSettingsForm({
   )
   const [baseVersion, setBaseVersion] = useState<number>(data.version)
   const [saving, setSaving] = useState(false)
+  const [showValidation, setShowValidation] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
@@ -173,6 +175,7 @@ function ApprovalSettingsForm({
         setSteps(nextSteps)
         setSavedSteps(nextSteps.map(({ label, userId }) => ({ label, userId })))
         setBaseVersion(latest.version)
+        setShowValidation(false)
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
@@ -194,37 +197,35 @@ function ApprovalSettingsForm({
     })
   }
 
-  const validateSteps = (): string | null => {
-    if (steps.length < 2 || steps.length > 10) {
-      return t('projects.settings.validation_count')
+  const invalidCount = steps.length < 2 || steps.length > 10
+  const firstLevel = new Map<string, number>()
+  const stepErrors = steps.map(({ label, userId }, index) => {
+    const errors: Partial<Record<keyof ApprovalStepConfig, string>> = {}
+    const row = index + 1
+    const name = label.trim()
+    if (!name || name.length > 100) errors.label = t('projects.settings.validation_label', { row })
+    const first = firstLevel.get(userId)
+    if (!userId) {
+      errors.userId = t('projects.settings.validation_approver', { row })
+    } else if (first !== undefined) {
+      errors.userId = t('projects.settings.validation_duplicate', { row, first })
+    } else {
+      firstLevel.set(userId, row)
     }
-    const seen = new Set<string>()
-    for (let i = 0; i < steps.length; i++) {
-      const label = steps[i].label.trim()
-      if (!label || label.length > 100) {
-        return t('projects.settings.validation_label', { row: i + 1 })
-      }
-      if (!steps[i].userId) {
-        return t('projects.settings.validation_approver', { row: i + 1 })
-      }
-      if (seen.has(steps[i].userId)) {
-        return t('projects.settings.validation_duplicate')
-      }
-      seen.add(steps[i].userId)
-    }
-    return null
-  }
+    return errors
+  })
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (readOnly || saving || hasConflict) return
-    const validationError = validateSteps()
-    if (validationError) {
-      setErrorMsg(validationError)
+    const invalid = invalidCount || stepErrors.some((errors) => errors.label || errors.userId)
+    setShowValidation(invalid)
+    setErrorMsg('')
+    if (invalid) {
+      focusQuoteError(event.currentTarget)
       return
     }
     setSaving(true)
-    setErrorMsg('')
     setServerConflictMsg('')
     try {
       const payload = {
@@ -250,7 +251,7 @@ function ApprovalSettingsForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={saving}>
+    <form noValidate onSubmit={handleSubmit} aria-busy={saving}>
           <Stack gap="md">
             {conflictMsg && (
               <ConflictAlert message={conflictMsg} onRefresh={handleExplicitRefresh} refreshing={refreshing} />
@@ -314,6 +315,8 @@ function ApprovalSettingsForm({
                               aria-label={`${t('projects.settings.col_label')} ${index + 1}`}
                               placeholder={t('projects.settings.label_placeholder')}
                               maxLength={100}
+                              required={!readOnly}
+                              error={showValidation && stepErrors[index].label}
                               disabled={readOnly}
                               value={step.label}
                               onChange={(e) => {
@@ -329,6 +332,9 @@ function ApprovalSettingsForm({
                               label={t('projects.settings.col_approver')}
                               classNames={{ label: settings.mobileLabel }}
                               searchable
+                              required={!readOnly}
+                              error={showValidation && stepErrors[index].userId}
+                              openOnFocus={!showValidation || !stepErrors[index].userId}
                               clearable={!readOnly}
                               disabled={readOnly}
                               aria-label={`${t('projects.settings.col_approver')} ${index + 1}`}
@@ -418,11 +424,17 @@ function ApprovalSettingsForm({
               </Group>
             </Stack>
 
+            {showValidation && invalidCount && (
+              <Alert color="red" role="alert" tabIndex={-1} data-quote-validation>
+                {t('projects.settings.validation_count')}
+              </Alert>
+            )}
             {!readOnly && (
               <FormActions
                 onCancel={() => {
                   const resetSteps = toEditableSteps(savedSteps)
                   setSteps(resetSteps)
+                  setShowValidation(false)
                   setErrorMsg('')
                 }}
                 cancelLabel={t('projects.common.reset')}

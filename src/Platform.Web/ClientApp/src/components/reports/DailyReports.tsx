@@ -1,6 +1,7 @@
-import { Avatar, Text } from '@mantine/core'
+import { Avatar, Button, Group, SegmentedControl, Text } from '@mantine/core'
 import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown, mdiChevronUp, mdiInboxOutline } from '@mdi/js'
 import { Empty } from '@Components/Empty'
+import { SearchInput } from '@Components/ui/SearchInput'
 import { Icon } from '@mdi/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,10 +10,9 @@ import classes from '@Styles/DailyReports.module.css'
 import { ReportActions } from './DailyReportActions'
 import { DailyReportComposer, type DailyReportComposerHandle } from './DailyReportComposer'
 import { ReportFollowUps } from './ReportFollowUps'
-import { ReportModeSwitch } from './ReportModeSwitch'
 import { copyReportSelection } from './reportClipboard'
 import { formatReportDate, formatReportRange, reportPeriodStart } from './reportDates'
-import { nextReportListMode, type ReportListMode, type ReportMode } from './reportModes'
+import type { ReportListMode, ReportMode } from './reportModes'
 import { compareReports, type ReportEntry } from './reportsApi'
 import { useReportWorkspace } from './useReportWorkspace'
 
@@ -71,10 +71,12 @@ function ReportItem({
           <h3>{goalLabel}</h3>
           <p className={classes.text}>{report.currentGoal}</p>
         </section>
-        <section className={classes.field}>
-          <h3>{t('reports.follow_ups')}</h3>
-          <ReportFollowUps content={followUp} />
-        </section>
+        {followUp?.trim() && (
+          <section className={classes.field}>
+            <h3>{t('reports.follow_ups')}</h3>
+            <ReportFollowUps content={followUp} />
+          </section>
+        )}
         <section className={classes.field}>
           <h3>{t(weekly ? 'reports.next_week_goal' : 'reports.tomorrow_goal')}</h3>
           <p className={classes.text}>{report.nextGoal}</p>
@@ -88,17 +90,18 @@ function ReportItem({
 export function ReportsWorkspace({
   listMode,
   composerMode,
-  onToggleList,
+  onSelectListMode,
   onSelectComposerMode,
 }: {
   listMode: ReportListMode
   composerMode: ReportMode
-  onToggleList: () => void
+  onSelectListMode: (mode: ReportListMode) => void
   onSelectComposerMode: (mode: ReportMode) => void
 }) {
   const { t } = useTranslation()
   const composerRef = useRef<DailyReportComposerHandle>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [authorQuery, setAuthorQuery] = useState('')
   const { user, error: sessionError } = useUser()
   const userId = sessionError ? null : (user?.userId ?? null)
   const [selection, setSelection] = useState<{ userId: string | null; dates: Partial<Record<ReportMode, string>> }>()
@@ -116,7 +119,12 @@ export function ReportsWorkspace({
     setSelection({ userId, dates: { daily: initialDate, weekly: initialDate } })
   }
   const allReports = workspace?.reports ?? []
-  const reports = listMode === 'all' ? allReports : allReports.filter((report) => report.mode === listMode)
+  const authorFilter = authorQuery.trim().toLowerCase()
+  const reports = allReports.filter(
+    (report) =>
+      (listMode === 'all' || report.mode === listMode) &&
+      (!authorFilter || report.author.name.toLowerCase().includes(authorFilter))
+  )
   const ownReports = allReports.filter((report) => report.author.id === userId)
   const today = workspace?.today
   const selected = selection?.userId === userId ? selection.dates[composerMode] : undefined
@@ -134,13 +142,14 @@ export function ReportsWorkspace({
 
   const onSubmitted = (created: ReportEntry) =>
     mutate(
-      (current) =>
-        current && {
-          ...current,
-          reports: [created, ...current.reports.filter((report) => reportKey(report) !== reportKey(created))].sort(
-            compareReports
-          ),
-        },
+      (current) => {
+        if (!current) return current
+        const key = reportKey(created)
+        const previous = current.reports.find((report) => reportKey(report) === key)
+        const row = created.followUp === undefined ? { ...created, followUp: previous?.followUp } : created
+        const reports = [row, ...current.reports.filter((report) => reportKey(report) !== key)].sort(compareReports)
+        return { ...current, reports }
+      },
       { revalidate: false }
     )
 
@@ -163,7 +172,6 @@ export function ReportsWorkspace({
       onCopy={(event) => copyReportSelection(event.nativeEvent, event.currentTarget)}
     >
       <header className={classes.feedHeader}>
-        <ReportModeSwitch target={nextReportListMode[listMode]} onToggle={onToggleList} />
         <div className={classes.feedHeading}>
           <h1 id="reports-feed-title">{t(listTitles[listMode])}</h1>
           <button
@@ -173,12 +181,38 @@ export function ReportsWorkspace({
             aria-controls="reports-filter-panel"
             onClick={() => setFiltersOpen((current) => !current)}
           >
-            {t('reports.view.filter')}
+            {t(authorFilter ? 'reports.view.filtered' : 'reports.view.filter')}
             <Icon path={filtersOpen ? mdiChevronUp : mdiChevronDown} size="1em" aria-hidden="true" />
           </button>
         </div>
+        <SegmentedControl<ReportListMode>
+          aria-label={t('reports.view.scope')}
+          value={listMode}
+          onChange={onSelectListMode}
+          data={[
+            { value: 'all', label: t('reports.view.all') },
+            { value: 'daily', label: t('reports.view.daily') },
+            { value: 'weekly', label: t('reports.view.weekly') },
+          ]}
+        />
+        {workspace?.followUpPending && (
+          <Text role="note" size="sm" c="dimmed">{t('reports.follow_up_notice')}</Text>
+        )}
       </header>
-      <div id="reports-filter-panel" className={classes.filterPanel} hidden={!filtersOpen} />
+      <div id="reports-filter-panel" className={classes.filterPanel} hidden={!filtersOpen}>
+        <Group gap="xs" wrap="nowrap">
+          <SearchInput
+            placeholder={t('reports.view.search_author')}
+            value={authorQuery}
+            onChange={(event) => setAuthorQuery(event.currentTarget.value)}
+            miw={0}
+            w="20rem"
+          />
+          <Button type="button" variant="default" h={40} disabled={!authorQuery} onClick={() => setAuthorQuery('')}>
+            {t('reports.view.clear')}
+          </Button>
+        </Group>
+      </div>
       <DailyReportComposer
         key={userId ?? 'preview'}
         ref={composerRef}
@@ -201,9 +235,16 @@ export function ReportsWorkspace({
               {t(error ? 'reports.load_failed' : !workspace ? 'reports.loading' : 'reports.login_required')}
             </Text>
           ) : (
-            <Empty className={classes.emptyState} fontSize="sm"
+            <Empty
+              className={classes.emptyState}
+              fontSize="sm"
               illustration={<Icon path={mdiInboxOutline} size={2} aria-hidden="true" />}
-              description={<span className={classes.emptyStateLabel}>{t('reports.empty')}</span>} />
+              description={
+                <span className={classes.emptyStateLabel}>
+                  {t(authorFilter ? 'reports.view.no_matches' : 'reports.empty')}
+                </span>
+              }
+            />
           ))}
         {getAuthorGroups(reports).map((entries) => {
           const first = entries[0].report
@@ -230,7 +271,7 @@ export function ReportsWorkspace({
                       striped={striped}
                       isToday={Boolean(currentPeriods && report.date === currentPeriods[report.mode])}
                       showType={listMode === 'all'}
-                      followUp={workspace?.followUp}
+                      followUp={report.followUp ?? workspace?.followUp}
                       actions={
                         report.author.id === userId &&
                         workspace?.requestToken && (

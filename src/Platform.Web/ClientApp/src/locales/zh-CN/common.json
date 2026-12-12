@@ -19,6 +19,7 @@
   "date_picker": { "placeholder": "请选择日期" },
   "content": {
     "404": {
+      "home": "返回首页",
       "text": "一处荒芜，为何于此驻足",
       "title": "页面不存在"
     },
@@ -34,20 +35,20 @@
       "custom": {
         "description": "选择自定义颜色",
         "label": "自定义颜色",
-        "placeholder": "使用默认颜色"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "自定义颜色生成的色盘",
-        "label": "自定义色盘"
+        "description": "当前页面实际使用的主题色阶",
+        "label": "主题色盘"
       },
       "provider": {
         "custom": "自定义",
         "default": "默认",
-        "description": "选择想要采取何种颜色主题",
+        "description": "自动应用，仅保存在当前浏览器。切换账号后仍沿用。",
         "label": "颜色主题来源",
         "managed": "管理员提供"
       },
-      "title": "修改平台颜色"
+      "title": "个人主题颜色"
     },
     "drop_zone": {
       "content": "拖放图片或点击此处以选择{{type}}",

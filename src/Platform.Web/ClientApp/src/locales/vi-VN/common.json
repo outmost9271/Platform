@@ -31,20 +31,20 @@
       "custom": {
         "description": "Chọn màu cơ bản bạn muốn sử dụng",
         "label": "Màu cơ bản tùy chỉnh",
-        "placeholder": "Sử dụng màu mặc định"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "Bảng màu được tạo từ màu cơ bản tùy chỉnh",
-        "label": "Bảng màu"
+        "description": "Các sắc độ của màu chủ đề đang được áp dụng",
+        "label": "Bảng màu chủ đề"
       },
       "provider": {
         "custom": "Tùy chỉnh",
         "default": "Mặc định",
-        "description": "Chọn cách xác định màu cơ bản của chủ đề",
+        "description": "Lựa chọn của bạn được áp dụng tự động và chỉ được lưu trong trình duyệt này. Lựa chọn này vẫn có hiệu lực khi bạn chuyển tài khoản trong cùng trình duyệt.",
         "label": "Chọn chủ đề màu",
         "managed": "Do Admin cung cấp"
       },
-      "title": "Tùy chỉnh màu sắc"
+      "title": "Màu chủ đề cá nhân"
     },
     "drop_zone": {
       "content": "Kéo và thả một hình ảnh hoặc nhấp vào đây để chọn {{type}}",

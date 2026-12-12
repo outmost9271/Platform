@@ -12,18 +12,19 @@ import {
   TextInput,
   ThemeIcon,
   Title,
+  Tooltip,
 } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import { mdiAccountKeyOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useState } from 'react'
+import { FC, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
 import { RoleGroupForm } from '@Components/admin/RoleGroupForm'
-import { subtreeIds } from '@Utils/Organization'
+import { namedTreePaths, subtreeIds } from '@Utils/Organization'
 import { showErrorMsg } from '@Utils/Shared'
 import api, { BusinessRoleModel, RoleGroupModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
@@ -35,6 +36,12 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import classes from '@Styles/Users.module.css'
 
 const catalogOptions = { refreshInterval: 0, shouldRetryOnError: false }
+const pathTooltip = {
+  multiline: true,
+  maw: 360,
+  style: { overflowWrap: 'anywhere' },
+  events: { hover: true, focus: true, touch: false },
+} as const
 
 interface RoleFormProps {
   groups: RoleGroupModel[]
@@ -155,8 +162,9 @@ const Roles: FC = () => {
     const id = role.groupId
     if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
   }
-  const tree = (groups.data ?? []).map((group) => ({ ...group, memberCount: counts.get(group.id) ?? 0 }))
+  const tree = (groups.data ?? []).map((group) => ({ ...group, memberCount: data ? (counts.get(group.id) ?? 0) : undefined }))
   const groupNames = new Map(tree.map((group) => [group.id, group.name]))
+  const paths = useMemo(() => new Map(namedTreePaths(groups.data ?? []).map(({ id, label }) => [id, label])), [groups.data])
   const rows = (data ?? []).filter(
     (role) =>
       (unassigned ? !role.groupId : !visibleGroupIds || (!!role.groupId && visibleGroupIds.has(role.groupId))) &&
@@ -206,6 +214,7 @@ const Roles: FC = () => {
       <Box className={classes.workspace}>
         <DepartmentTree
           variant="roleGroups"
+          paths={paths}
           isLoading={!groups.data && groups.isLoading}
           departments={tree}
           selectedId={activeId}
@@ -222,9 +231,9 @@ const Roles: FC = () => {
                   <Icon path={mdiAccountKeyOutline} size={1.3} />
                 </ThemeIcon>
                 <Box className={classes.scopeText}>
-                  <Title order={3} title={scopeName}>
-                    {scopeName}
-                  </Title>
+                  <Tooltip {...pathTooltip} label={paths.get(activeId)} disabled={!active}>
+                    <Title order={3} tabIndex={active ? 0 : undefined}>{scopeName}</Title>
+                  </Tooltip>
                 </Box>
               </Group>
               <Button
@@ -258,9 +267,11 @@ const Roles: FC = () => {
             )}
             {data && groups.data && (
               <>
-                <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present">
+                <ScrollArea className={classes.tableScroll} classNames={{ content: classes.tableContent }}
+                  scrollbarSize={5} offsetScrollbars="present">
                   <Table
                     className={adminTable.table}
+                    layout="fixed"
                     miw={560}
                     verticalSpacing="sm"
                     horizontalSpacing="md"
@@ -290,9 +301,11 @@ const Roles: FC = () => {
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Text size="sm" c="dimmed" truncate>
-                              {role.groupId ? (groupNames.get(role.groupId) ?? '—') : unassignedLabel}
-                            </Text>
+                            {role.groupId && paths.has(role.groupId) ? (
+                              <Tooltip {...pathTooltip} label={paths.get(role.groupId)}>
+                                <Text size="sm" c="dimmed" truncate tabIndex={0}>{groupNames.get(role.groupId)}</Text>
+                              </Tooltip>
+                            ) : <Text size="sm" c="dimmed" truncate>{role.groupId ? '—' : unassignedLabel}</Text>}
                           </Table.Td>
                           <Table.Td>
                             <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
@@ -327,7 +340,7 @@ const Roles: FC = () => {
                   </Table>
                 </ScrollArea>
                 <Text role="status" size="sm" c="dimmed" px="md" py="sm">
-                  {t('admin.roles.count', { count: rows.length })}
+                  {t(active ? 'admin.roles.subtree_count' : 'admin.roles.count', { count: rows.length })}
                 </Text>
               </>
             )}

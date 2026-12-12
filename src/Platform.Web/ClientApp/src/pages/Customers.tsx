@@ -26,6 +26,7 @@ import {
 } from '@Components/customers/customersApi'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
+import { useListReturn } from '@Hooks/useListReturn'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/RecordList.module.css'
 
@@ -39,10 +40,12 @@ function CustomerListPage() {
   const { t } = useTranslation()
   const title = t('common.tab.customers')
   usePageTitle(title)
-  const [page, setPage] = useState(1)
-  const { data, notice, mutate, unavailable } = useCustomerResource(`${customersUrl}?page=${page}`, loadCustomers)
-  const updateCache = useCustomerCache()
+  const { page, setPage, detailLink, onPageLoaded } = useListReturn(null, 30)
   const [opened, setOpened] = useState(false)
+  const { data, notice, mutate, unavailable } = useCustomerResource(`${customersUrl}?page=${page}`, loadCustomers, {
+    onSuccess: opened ? undefined : onPageLoaded,
+  })
+  const updateCache = useCustomerCache()
   const [editing, setEditing] = useState<Customer | null>(null)
   const deletingRef = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
@@ -139,7 +142,7 @@ function CustomerListPage() {
                 {data.items.map((customer) => (
                   <RecordListItem key={customer.id}>
                     <div className={classes.name}>
-                      <Anchor component={Link} to={`/customers?customer=${customer.id}`} fw={600} c="inherit">
+                      <Anchor component={Link} to={`/customers?customer=${customer.id}`} {...detailLink(null)} fw={600} underline="always">
                         {customer.shortName || customer.fullName}
                       </Anchor>
                       {customer.shortName && (

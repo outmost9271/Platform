@@ -26,17 +26,26 @@
 - 在360×560多电话联系人弹窗逐个切换焦点，在320×640汇报放大弹窗打开单日和整周日历。检查字段及周日列的中心点实际命中对应输入或日期，而非仅比较页面总宽或元素是否存在。
 - 检查保存、放弃、删除等叠层确认使用紧凑外观，危险操作仍可辨。先关闭最上层浮层或确认框，返回原表单后保留输入和可操作焦点；取消不触发写入。
 
+## 列表、状态与提交验收
+
+- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。窄屏线索选中后应能立即读到详情，收起后焦点回到原记录。
+- 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
+- 文章、个人资料与设置使用模拟慢请求、失败及重试，核对成功标志的时间、跳转时机和草稿。配置已生效而标志上传失败时单独提示部分完成。
+- 日期数字按实际选中底色核对对比度；切换管理员提供、默认或自定义主题，对照预览色盘与实际页面。默认日间、夜间和非绿色品牌都要检查。
+
 ## 已有自动化入口
 
 相对路径均在 [浏览器测试目录](../../src/Platform.Web/ClientApp/tests/e2e)。以下描述现有覆盖目的，不代替实际运行结果。
 
 | 场景 | 用例 |
 | --- | --- |
-| 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
+| 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
+| 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
 | 键盘操作名、窄屏工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
 | 导航与布局稳定 | [navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
 | 跨断点表单、键盘焦点和叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
-| 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts) |
+| 首页与文章、认证与资料 | [posts.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/posts.spec.ts)、[account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
+| 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
 | 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |

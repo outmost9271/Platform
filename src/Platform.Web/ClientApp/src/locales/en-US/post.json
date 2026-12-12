@@ -11,6 +11,8 @@
   "content": {
     "delete": "Are you sure you want to delete post {{title}}?",
     "details": "View Details",
+    "empty": "No announcements yet",
+    "load_failed": "Could not load posts",
     "metadata": "{{author}} published on {{date}}",
     "pinned": "[Pinned]",
     "updated": {

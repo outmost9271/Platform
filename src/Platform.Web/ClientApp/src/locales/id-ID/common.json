@@ -31,20 +31,20 @@
       "custom": {
         "description": "Pilih warna dasar yang ingin kamu gunakan",
         "label": "Pilih warna dasar",
-        "placeholder": "Gunakan warna standar"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "Palet warna yang dihasilkan dari warna dasar kustom",
-        "label": "Pallet warna"
+        "description": "Tingkatan warna tema yang sedang digunakan",
+        "label": "Palet warna tema"
       },
       "provider": {
         "custom": "Sesuaikan",
         "default": "Default",
-        "description": "Pilih bagaimana warna dasar ditentukan",
+        "description": "Pilihanmu diterapkan secara otomatis dan hanya disimpan di browser ini. Pilihan ini tetap berlaku meskipun kamu berganti akun di browser yang sama.",
         "label": "Warna tema",
         "managed": "Disediakan oleh Admin"
       },
-      "title": "Sesuaikan warna"
+      "title": "Warna tema pribadi"
     },
     "drop_zone": {
       "content": "Seret dan lepas gambar atau klik di sini untuk memilih {{type}}",

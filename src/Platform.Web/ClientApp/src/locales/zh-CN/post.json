@@ -11,6 +11,8 @@
   "content": {
     "delete": "你确定要删除文章 “{{title}}” 吗？",
     "details": "查看详情",
+    "empty": "暂无公告",
+    "load_failed": "文章加载失败",
     "metadata": "{{author}} 发布于 {{date}}",
     "pinned": "[置顶]",
     "updated": {

@@ -14,12 +14,12 @@ import { encryptApiData } from '@Utils/Crypto'
 import { tryGetClientError } from '@Utils/Shared'
 import { useConfig } from '@Hooks/useConfig'
 import { usePageTitle } from '@Hooks/usePageTitle'
+import { usePasswordConfirmation } from '@Hooks/usePasswordConfirmation'
 import api, { RegisterStatus } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 const Register: FC = () => {
-  const [pwd, setPwd] = useInputState('')
-  const [retypedPwd, setRetypedPwd] = useInputState('')
+  const { password, setPassword, confirmationProps, validateConfirmation } = usePasswordConfirmation()
   const [uname, setUname] = useInputState('')
   const [email, setEmail] = useInputState('')
   const [disabled, setDisabled] = useState(false)
@@ -59,15 +59,7 @@ const Register: FC = () => {
   const onRegister = async (event: React.SyntheticEvent) => {
     event.preventDefault()
 
-    if (pwd !== retypedPwd) {
-      showNotification({
-        color: 'red',
-        title: t('common.error.check_input'),
-        message: t('account.password.not_match'),
-        icon: <Icon path={mdiClose} size={1} />,
-      })
-      return
-    }
+    if (disabled || !validateConfirmation()) return
 
     const { valid, token } = await getToken()
 
@@ -95,7 +87,7 @@ const Register: FC = () => {
     try {
       const res = await api.account.accountRegister({
         userName: uname,
-        password: await encryptApiData(t, pwd, config.apiPublicKey),
+        password: await encryptApiData(t, password, config.apiPublicKey),
         email: email,
         challenge: token,
       })
@@ -159,21 +151,13 @@ const Register: FC = () => {
         disabled={disabled}
         onChange={(event) => setUname(event.currentTarget.value)}
       />
-      <StrengthPasswordInput value={pwd} onChange={(event) => setPwd(event.currentTarget.value)} disabled={disabled} />
-      <PasswordInput
-        required
-        label={t('account.label.password_retype')}
-        value={retypedPwd}
-        onChange={(event) => setRetypedPwd(event.currentTarget.value)}
-        disabled={disabled}
-        w="100%"
-        error={pwd !== retypedPwd}
-      />
+      <StrengthPasswordInput value={password} onChange={setPassword} disabled={disabled} />
+      <PasswordInput {...confirmationProps} disabled={disabled} w="100%" />
       <Captcha action="register" ref={captchaRef} />
       <Anchor fz="xs" className={misc.alignSelfEnd} component={Link} to="/account/login">
         {t('account.anchor.login')}
       </Anchor>
-      <Button type="submit" fullWidth onClick={onRegister} disabled={disabled}>
+      <Button type="submit" fullWidth disabled={disabled}>
         {t('account.button.register')}
       </Button>
     </AccountView>

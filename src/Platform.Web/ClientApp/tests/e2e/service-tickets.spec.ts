@@ -369,6 +369,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(todayCell.locator('[data-status="submitted"]')).toBeVisible()
     await page.keyboard.press('Escape')
     await button(page, '收起').click()
+    await expect(button(page, '补录其他日期')).toBeEnabled()
+    await expect(page.getByRole('button', { name: /^(新增跟进|继续补录)/ })).toHaveCount(0)
+    await expect(label(page, '跟进内容')).toBeHidden()
     await button(page, '完结工单').click()
     const completion = dialog(page).getByLabel('完结说明', { exact: true })
     await expect(completion).toHaveJSProperty('required', true)
@@ -460,6 +463,24 @@ test('补录历史跟进后可继续登记今天，不沿用提交前的工单�
     await expect(page.getByRole('listitem').filter({ hasText: text })).toBeVisible()
   }
   await expect(page.getByText('今天已记录跟进')).toBeVisible()
+  await button(page, '补录其他日期').click()
+  await button(page, '手动输入日期').click()
+  await date.fill(dayOffset(f.businessToday, -2))
+  const afternoon = page.getByRole('checkbox', { name: '下午' })
+  const onSite = page.getByRole('radio', { name: '现场' })
+  await afternoon.check()
+  await onSite.check()
+  await label(page, '交通工时（小时）').fill('3')
+  await label(page, '跟进内容').fill('补录草稿')
+  await button(page, '收起').click()
+  await expect(label(page, '跟进内容')).toBeHidden()
+  await expect(page.getByRole('button', { name: /^(新增跟进|补录其他日期)/ })).toHaveCount(0)
+  await button(page, '继续补录').click()
+  await expect(date).toHaveValue(dayOffset(f.businessToday, -2))
+  await expect(afternoon).toBeChecked()
+  await expect(onSite).toBeChecked()
+  await expect(label(page, '交通工时（小时）')).toHaveValue('3')
+  await expect(label(page, '跟进内容')).toHaveValue('补录草稿')
 })
 
 test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑需要明确核对', async ({ page }) => {
@@ -501,19 +522,139 @@ test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑�
   await expect(dialog(page).getByLabel('联系人', { exact: true })).toHaveValue(/甲联系人/)
   await expect(dialog(page).getByLabel('产品线', { exact: true })).toHaveValue(f.product.name)
   await pick(page, '问题类型', /^P2\s*产品功能效果不达预期/)
+  await dialog(page).getByLabel('客户名称', { exact: true }).fill(f.other.fullName)
+  await page.getByRole('option', { name: f.other.fullName, exact: true }).click()
   const snapshot = await (await page.request.get(ticket.api)).json() as TicketDetailsData
   const write = await page.request.put(ticket.api, { data: { ...f.input, faultHandling: { ...f.input.faultHandling, problemLevel: 'p3_analysis' } }, headers: {
     ...f.headers, 'If-Match': snapshot.etag, 'Idempotency-Key': randomUUID(),
   } })
   expect(write.ok(), await write.text()).toBe(true)
-  await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
+  const saveReferences = async () => {
+    await page.getByRole('dialog', { name: '编辑工单' }).getByRole('button', { name: '保存修改', exact: true }).click()
+    await page.getByRole('dialog', { name: '确认变更关联资料' }).getByRole('button', { name: '保存修改', exact: true }).click()
+  }
+  await saveReferences()
   await expect(dialog(page).getByText('记录已被更新，本次修改未保存。')).toBeVisible()
   await expect(dialog(page).getByLabel('问题类型', { exact: true })).toHaveValue(/^P2-/)
   await dialog(page).getByRole('button', { name: '核对最新记录' }).click()
   await expect(dialog(page).getByText('对业务影响有限的排查或分析类问题', { exact: true })).toBeVisible()
+  const comparison = dialog(page).getByRole('table')
+  await expect(comparison.getByRole('columnheader')).toHaveText(['字段', '我的输入', '最新记录'])
+  const customer = comparison.getByRole('row').filter({ hasText: '客户名称' })
+  await expect(customer.getByRole('cell')).toContainText([f.other.fullName, f.customer.fullName])
+  await expect(comparison.getByRole('row').filter({ hasText: '未选择联系人' })).toContainText('甲联系人 · 黎工')
+  await expect(comparison.getByRole('row').filter({ hasText: '产品线' }).getByRole('cell')).toContainText([f.product.name, f.product.name])
+  await expect(comparison.getByRole('rowheader').filter({ hasText: '有差异' })).toContainText(['客户名称', '联系人', '问题类型'])
+  await expect(comparison.getByText('有差异', { exact: true })).toHaveCount(3)
+  await expect(comparison).not.toContainText(/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i)
   await dialog(page).getByRole('button', { name: '以最新版本为基准继续编辑' }).click()
-  await dialog(page).getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(dialog(page).getByLabel('客户名称', { exact: true })).toHaveValue(f.other.fullName)
+  await saveReferences()
   await expect(page.getByText('产品功能效果不达预期或关键配件硬件故障', { exact: true })).toBeVisible()
+})
+
+async function mockTicketWithFollowUp(page: Page) {
+  await loginAdmin(page)
+  const id = randomUUID(), followUpId = randomUUID(), day = '2026-04-10'
+  const api = `${root}/${id}`
+  const detail: TicketDetailsData = {
+    ticket: {
+      id, number: '42', displayNumber: 'ST-000042', version: '2', type: 'fault', startDate: '2026-04-01',
+      customerId: randomUUID(), customerName: '示例企业', customerFullName: '名称很长的示例企业服务与信息技术有限公司', contact: null,
+      faultHandling: { productLineId: randomUUID(), productLineName: '跨区域终端管理与企业信息技术服务产品线', problemLevel: 'p1_data_loss' },
+      creatorName: '测试用户', createdAt: '2026-04-01T08:00:00Z', modifiedAt: '2026-04-01T08:00:00Z', modifiedByName: null,
+      completedAt: null, completionDetails: null,
+    },
+    requestToken: 'fixture', etag: 'v2', businessToday: day, followUpCount: 1, earliestFollowUpDate: day, todayFollowUpId: followUpId, completedByName: null,
+  }
+  const item = { id: followUpId, authorName: '测试用户', createdAt: '2026-04-10T08:00:00Z', modifiedAt: null, modifiedByName: null,
+    followUpDate: day, content: '检查设备', timeSlots: ['morning'], handlingMethod: 'remote', travelHours: null }
+  await page.route((url) => url.pathname === root, (route) => route.fulfill({ json: {
+    items: [detail.ticket], total: 1, page: 1, pageSize: 30, businessToday: day, requestToken: 'fixture',
+  } }))
+  await page.route((url) => url.pathname === api, (route) => route.fulfill({ json: detail }))
+  await page.route((url) => url.pathname === `${api}/follow-ups/dates`, (route) => route.fulfill({ json: {
+    items: [{ date: day, followUpId }], ticketVersion: detail.ticket.version, businessToday: day,
+  } }))
+  await page.route((url) => url.pathname === `${api}/follow-ups`, (route) => route.fulfill({ json: {
+    items: [item], total: 1, page: 1, pageSize: 30, ticketVersion: detail.ticket.version,
+  } }))
+  return { path: `/reports/service-tickets/${id}`, followUpApi: `${api}/follow-ups/${followUpId}`, detail, item }
+}
+
+test('工单中窄列表同排显示日期和状态，详情等级跨列且时间完整', async ({ page }) => {
+  const { detail } = await mockTicketWithFollowUp(page)
+  await page.goto(listPath)
+  const row = page.getByRole('listitem').filter({ hasText: detail.ticket.displayNumber })
+  await expect(row.getByText(/数据丢失或损坏/)).toBeVisible()
+  const box = async (name: string) => (await row.getByRole('group', { name, exact: true }).boundingBox())!
+  for (const width of [390, 900, 1199]) {
+    await page.setViewportSize({ width, height: 844 })
+    const product = await box('产品线'), date = await box('开始日期'), status = await box('状态'), level = await box('问题等级')
+    expect(date.y).toBe(status.y)
+    expect(date.x).toBeLessThan(status.x)
+    if (width === 390) {
+      expect(product.y).toBeLessThan(date.y)
+      expect(product.width).toBe(level.width)
+    } else expect(product.y).toBe(date.y)
+    expect(level.y).toBeGreaterThan(date.y)
+    expect(level.width).toBeGreaterThan(date.width)
+  }
+  await row.getByRole('link', { name: `查看 ${detail.ticket.displayNumber}` }).click()
+  const summary = page.locator('dl').filter({ hasText: detail.ticket.customerFullName })
+  await expect(summary.getByText(/数据丢失或损坏/)).toBeVisible()
+  for (const width of [1199, 1200, 1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    const level = (await summary.getByText('问题等级', { exact: true }).boundingBox())!
+    const product = (await summary.getByText('产品线', { exact: true }).boundingBox())!
+    expect(level.width).toBeGreaterThan(product.width)
+    await expect(summary.locator('time')).toHaveCSS('white-space', 'nowrap')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  }
+})
+
+test('跟进冲突逐项显示本地化差异，窄屏上下核对，载入最新记录不重提', async ({ page }) => {
+  const { detail, path, followUpApi, item } = await mockTicketWithFollowUp(page)
+  let writes = 0
+  await page.route((url) => url.pathname === followUpApi, (route) => {
+    if (route.request().method() === 'PUT') {
+      writes++
+      detail.ticket.version = '3'
+      detail.etag = 'v3'
+      return route.fulfill({ status: 409, json: { code: 'ticket_version_mismatch' } })
+    }
+    return route.fulfill({ json: { item: { ...item, content: '远程检查设备' }, ticketVersion: '3', page: 1, businessToday: detail.businessToday } })
+  })
+  await page.goto(path)
+  await button(page, `跟进操作 ${item.followUpDate}`).click()
+  await page.getByRole('menuitem', { name: '编辑跟进', exact: true }).click()
+  await dialog(page).getByRole('checkbox', { name: '下午' }).check()
+  await dialog(page).getByRole('radio', { name: '现场' }).check()
+  await dialog(page).getByLabel('交通工时（小时）', { exact: true }).fill('2')
+  await button(page, '保存修改').click()
+  await button(page, '核对最新记录').click()
+  const comparison = dialog(page).getByRole('table')
+  const cells = (name: string) => comparison.getByRole('row').filter({ hasText: name }).getByRole('cell')
+  await expect(cells('处理方式')).toContainText(['现场', '远程'])
+  await expect(cells('时间段')).toContainText(['上午 / 下午', '上午'])
+  await expect(cells('交通工时')).toContainText(['2 小时', '不适用'])
+  await expect(cells('跟进内容')).toContainText([item.content, '远程检查设备'])
+  await expect(comparison.getByText('有差异', { exact: true })).toHaveCount(4)
+  await expect(comparison.getByRole('row').filter({ hasText: '跟进日期' })).not.toContainText('有差异')
+  await expect(comparison).not.toContainText(/on_site|remote|morning|afternoon/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const method = cells('处理方式')
+  const first = (await method.first().boundingBox())!, second = (await method.last().boundingBox())!
+  expect(first.x).toBe(second.x)
+  expect(first.y).toBeLessThan(second.y)
+  await expect(method.first().getByText('我的输入')).toBeVisible()
+  await expect(method.last().getByText('最新记录')).toBeVisible()
+  await button(page, '舍弃输入并载入最新记录').click()
+  await expect(dialog(page).getByLabel('跟进内容', { exact: true })).toHaveValue('远程检查设备')
+  await expect(dialog(page).getByRole('radio', { name: '远程' })).toBeChecked()
+  await expect(dialog(page).getByRole('checkbox', { name: '下午' })).not.toBeChecked()
+  await expect(button(page, '保存修改')).toBeDisabled()
+  expect(writes).toBe(1)
 })
 
 test('跟进深链接定位末页，编辑后移动到新页，删除释放日期', async ({ page }) => {

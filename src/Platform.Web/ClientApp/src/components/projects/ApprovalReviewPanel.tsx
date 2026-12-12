@@ -19,12 +19,13 @@ import {
   mdiInformationOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import useSWR from 'swr'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import classes from '@Styles/Projects.module.css'
+import { focusQuoteError } from './focusQuoteError'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
 import { QuoteLinesReadonlyTable } from './ProjectQuoteSection'
 import {
@@ -50,7 +51,7 @@ export function ApprovalReviewPanel({
   onDecided,
 }: {
   projectId: string
-  revision: number
+  revision: number | null
   metadata: ProjectMetadata
   backLabel: string
   onBack: () => void
@@ -136,7 +137,7 @@ function ApprovalReviewContent({
   onUpdated,
 }: {
   project: ProjectDetail
-  revision: number
+  revision: number | null
   metadata: ProjectMetadata
   backLabel: string
   onBack: () => void
@@ -145,7 +146,10 @@ function ApprovalReviewContent({
 }) {
   const { t } = useTranslation()
   const [baseVersion, setBaseVersion] = useState<number>(project.version)
+  const { state } = useLocation()
   const [opinion, setOpinion] = useState('')
+  const decisionRef = useRef<HTMLDivElement>(null)
+  const [missingReason, setMissingReason] = useState(false)
   const [submittingAction, setSubmittingAction] = useState<'approve' | 'reject' | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
   const [serverConflictMsg, setServerConflictMsg] = useState('')
@@ -162,6 +166,7 @@ function ApprovalReviewContent({
       if (latest) {
         setBaseVersion(latest.version)
         setOpinion('')
+        setMissingReason(false)
         setServerConflictMsg('')
         setErrorMsg('')
       } else {
@@ -173,7 +178,7 @@ function ApprovalReviewContent({
   }
 
   const latestQuote = project.content.quotes.at(-1)
-  const targetQuote = project.content.quotes.find((q) => q.revision === revision) ?? latestQuote
+  const targetQuote = revision === null ? latestQuote : project.content.quotes.find((q) => q.revision === revision)
 
   if (!targetQuote) {
     return (
@@ -206,18 +211,19 @@ function ApprovalReviewContent({
   const nextStep = pendingStepIdx >= 0 ? targetQuote.steps[pendingStepIdx + 1] : undefined
   const isFinalStep = pendingStepIdx >= 0 && pendingStepIdx === targetQuote.steps.length - 1
 
+  const trimmedOpinion = opinion.trim()
+  const lengthError = trimmedOpinion.length > 2000 ? t('projects.common.max_length', { max: 2000 }) : undefined
+
   const submitDecision = async (approve: boolean) => {
     if (!canDecide || submittingAction || hasConflict) return
-    if (!approve && !opinion.trim()) {
-      setErrorMsg(t('projects.approvals.review.reject_opinion_required'))
-      return
-    }
-    if (opinion.trim().length > 2000) {
-      setErrorMsg(t('projects.common.max_length', { max: 2000 }))
+    const needsReason = !approve && !trimmedOpinion
+    setMissingReason(needsReason)
+    setErrorMsg('')
+    if (needsReason || lengthError) {
+      focusQuoteError(decisionRef.current)
       return
     }
     setSubmittingAction(approve ? 'approve' : 'reject')
-    setErrorMsg('')
     setServerConflictMsg('')
     try {
       const updated = await writeProjects<ProjectDetail>(
@@ -227,7 +233,7 @@ function ApprovalReviewContent({
           revision: targetQuote.revision,
           step: pendingStepIdx,
           approve,
-          opinion: opinion.trim(),
+          opinion: trimmedOpinion,
         },
         metadata.requestToken,
         'post'
@@ -298,7 +304,7 @@ function ApprovalReviewContent({
         </Stack>
 
         <Group gap="xs" wrap="wrap">
-          <Button component={Link} to={`/projects/${project.id}`} size="xs" variant="subtle">
+          <Button component={Link} to={`/projects/${project.id}`} state={state} size="xs" variant="subtle">
             {t('projects.detail.title')}
           </Button>
           <Button
@@ -419,7 +425,7 @@ function ApprovalReviewContent({
 
       {/* Decision Section: ONLY rendered for the designated pending approver */}
       {canDecide ? (
-        <Stack gap="md" className={classes.panel} aria-busy={Boolean(submittingAction)}>
+        <Stack ref={decisionRef} gap="md" className={classes.panel} aria-busy={Boolean(submittingAction)}>
           <Title order={4}>{t('projects.approvals.review.opinion_title')}</Title>
           <Textarea
             aria-label={t('projects.approvals.review.opinion_title')}
@@ -429,7 +435,11 @@ function ApprovalReviewContent({
             minRows={3}
             disabled={Boolean(submittingAction)}
             value={opinion}
-            onChange={(e) => setOpinion(e.currentTarget.value)}
+            error={missingReason ? t('projects.approvals.review.reject_opinion_required') : lengthError}
+            onChange={(e) => {
+              setOpinion(e.currentTarget.value)
+              if (e.currentTarget.value.trim()) setMissingReason(false)
+            }}
           />
           <Group gap={6} c="dimmed">
             <Icon path={mdiInformationOutline} size={0.8} aria-hidden="true" />

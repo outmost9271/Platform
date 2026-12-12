@@ -79,6 +79,7 @@
     },
     "show_all": "顯示全部",
     "users": {
+      "account_suffix": "（{{account}}）",
       "delete": "你確定要刪除用戶 {{name}} 嗎？",
       "reset": {
         "content": "用戶密碼已重置，<strong>此密碼只會顯示一次</strong>，請妥善保存。",
@@ -189,6 +190,8 @@
     "title": "角色架構",
     "all": "全部角色",
     "search": "搜尋角色群組",
+    "direct_hint": "數字為直屬角色數，不含下級",
+    "direct_count": "直屬角色：{{count}} 個",
     "name": "角色群組名稱",
     "role_group": "所屬角色群組",
     "parent": "上級角色群組",
@@ -215,7 +218,8 @@
     "fetch_failed": "載入角色列表失敗",
     "saved": "角色已儲存",
     "deleted": "角色已刪除",
-    "count": "共 {{count}} 個角色"
+    "count": "符合 {{count}} 個角色",
+    "subtree_count": "含下級，符合 {{count}} 個角色"
   },
   "tab": {
     "roles": "角色管理",

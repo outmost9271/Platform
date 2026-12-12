@@ -1,4 +1,5 @@
 import type { Location } from 'react-router'
+import { clearListReturns } from '@Hooks/useListReturn'
 import { adminGroups, getAdminGroup, matchesNavPath } from './adminNavigation'
 
 const storageKey = 'platform-navigation-history'
@@ -14,7 +15,7 @@ let inMemory: NavigationHistory | undefined
 
 const pathnameOf = (page: string) => page.split(/[?#]/, 1)[0]
 const isPublicPage = (pathname: string) =>
-  pathname === '/' || ['/posts', '/reports', '/about', '/account/profile'].some((path) => matchesNavPath(pathname, path))
+  pathname === '/' || ['/posts', '/reports', '/customers', '/projects', '/about', '/account/profile'].some((path) => matchesNavPath(pathname, path))
 
 function getHistory(userId: string): NavigationHistory {
   let history = inMemory
@@ -27,6 +28,7 @@ function getHistory(userId: string): NavigationHistory {
 }
 
 export function clearNavigationHistory() {
+  clearListReturns()
   inMemory = undefined
   try {
     sessionStorage.removeItem(storageKey)

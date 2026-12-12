@@ -2,9 +2,9 @@ import { useLayoutEffect, useRef } from 'react'
 
 const endTolerance = 2
 
-function readScrollport(list: HTMLElement, body: HTMLElement) {
+function readScrollport(list: HTMLElement | null, body: HTMLElement) {
   const scrollable = (element: HTMLElement) => getComputedStyle(element).overflowY === 'auto'
-  const element = scrollable(list) ? list : scrollable(body) ? body : null
+  const element = list && scrollable(list) ? list : scrollable(body) ? body : null
   return {
     element,
     height: element?.clientHeight ?? 0,
@@ -17,14 +17,14 @@ function sameScrollport(a: ReturnType<typeof readScrollport>, b: ReturnType<type
   return a.element === b.element && a.height === b.height && a.width === b.width
 }
 
-export function useComposerScrollEnd() {
+export function useComposerScrollEnd(hasFollowUps: boolean) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
 
   useLayoutEffect(() => {
     const body = bodyRef.current
     const list = listRef.current
-    if (!body || !list) return
+    if (!body) return
 
     let previous = readScrollport(list, body)
     let keepEnd = false
@@ -69,18 +69,18 @@ export function useComposerScrollEnd() {
     }
     const observer = new ResizeObserver(trackResize)
     observer.observe(body)
-    observer.observe(list)
+    if (list) observer.observe(list)
     window.addEventListener('resize', trackResize)
     body.addEventListener('scroll', trackScroll, { passive: true })
-    list.addEventListener('scroll', trackScroll, { passive: true })
+    list?.addEventListener('scroll', trackScroll, { passive: true })
     return () => {
       window.clearTimeout(settleTimer)
       observer.disconnect()
       window.removeEventListener('resize', trackResize)
       body.removeEventListener('scroll', trackScroll)
-      list.removeEventListener('scroll', trackScroll)
+      list?.removeEventListener('scroll', trackScroll)
     }
-  }, [])
+  }, [hasFollowUps])
 
   return { bodyRef, listRef }
 }

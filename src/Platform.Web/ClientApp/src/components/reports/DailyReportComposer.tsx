@@ -127,9 +127,8 @@ export function DailyReportComposer({
   onRefresh: () => Promise<unknown>
 }) {
   const { t, i18n } = useTranslation()
-  const { today, requestToken, userId, followUp } = workspace ?? {}
+  const { today, requestToken, userId } = workspace ?? {}
   const panelRef = useComposerViewport()
-  const { bodyRef, listRef } = useComposerScrollEnd()
   const [session, setSession] = useState<EditorSession>()
   const [errorState, setErrorState] = useState<{
     key: string
@@ -153,6 +152,8 @@ export function DailyReportComposer({
   if (saveConfirmation && !pendingSave) setSaveConfirmation(undefined)
   const existing = ownReports.find((report) => report.mode === mode && report.date === period)
   const editing = Boolean(existing)
+  const followUp = existing?.followUp ?? workspace?.followUp
+  const { bodyRef, listRef } = useComposerScrollEnd(Boolean(followUp?.trim()))
   const previous = period && previousReport(ownReports, mode, period)
   const inherited = previous ? { currentGoal: previous.nextGoal, nextGoal: '' } : emptyDraft
   const activeSession = session?.key === editorKey ? session : undefined
@@ -181,6 +182,9 @@ export function DailyReportComposer({
     !editing && sourceDate
       ? t('reports.guidance.referenced_goal', { goal: goalLabel, date: reportReferenceDate(sourceDate, i18n.language) })
       : goalLabel
+  const nextGoalLabel = weekly
+    ? t('reports.next_week_goal')
+    : t('reports.create.required_goal', { goal: t('reports.tomorrow_goal') })
   const reminders =
     period && today && requestToken
       ? reportReminders({
@@ -194,17 +198,10 @@ export function DailyReportComposer({
           locale: i18n.language,
         })
       : []
-  const hasContent = Boolean(draft.currentGoal.trim() || draft.nextGoal.trim())
+  const goalsReady = Boolean(draft.nextGoal.trim() || (weekly && draft.currentGoal.trim()))
   const editChanged =
-    existing && (draft.currentGoal.trim() !== existing.currentGoal || draft.nextGoal.trim() !== existing.nextGoal)
-  const canSave = Boolean(
-    period &&
-    requestToken &&
-    hasContent &&
-    (weekly || draft.nextGoal.trim()) &&
-    !submitting &&
-    (!editing || editChanged)
-  )
+    existing && (draft.currentGoal.trim() !== existing.currentGoal.trim() || draft.nextGoal.trim() !== existing.nextGoal.trim())
+  const canSave = Boolean(period && requestToken && goalsReady && !submitting && (!editing || editChanged))
 
   const applyTransition = (transition: ComposerTransition) => {
     setSaveConfirmation(undefined)
@@ -332,7 +329,9 @@ export function DailyReportComposer({
   }
 
   const renderFields = (inDialog: boolean) => {
-    const followUpsId = inDialog ? 'daily-report-dialog-follow-ups' : 'daily-report-compose-follow-ups'
+    const prefix = inDialog ? 'daily-report-dialog' : 'daily-report-compose'
+    const followUpsId = `${prefix}-follow-ups`
+    const weeklyHintId = `${prefix}-weekly-hint`
     const inlineInput = inDialog ? undefined : { radius: 0, classNames: { input: classes.composerInput } }
 
     return (
@@ -364,38 +363,52 @@ export function DailyReportComposer({
             onChange={(value) => requestTransition({ type: 'date', mode, date: value })}
           />
         )}
-        <Textarea
-          ref={inDialog ? expandedGoalRef : inlineGoalRef}
-          label={currentGoalLabel}
-          placeholder={t(weekly ? 'reports.create.this_week_placeholder' : 'reports.create.today_placeholder')}
-          value={draft.currentGoal}
-          readOnly={!date || submitting}
-          maxLength={maxGoalLength}
-          onChange={(event) => onGoalChange('currentGoal', event.currentTarget.value)}
-          rows={inDialog ? 6 : undefined}
-          data-autofocus={(inDialog && !returnToNextGoal) || undefined}
-          {...inlineInput}
-        />
-        <Textarea
-          ref={inDialog ? expandedNextGoalRef : undefined}
-          data-autofocus={(inDialog && returnToNextGoal) || undefined}
-          label={t(weekly ? 'reports.next_week_goal' : 'reports.tomorrow_goal')}
-          required={!weekly}
-          withAsterisk={false}
-          placeholder={t(weekly ? 'reports.create.next_week_placeholder' : 'reports.create.tomorrow_placeholder')}
-          value={draft.nextGoal}
-          readOnly={!date || submitting}
-          maxLength={maxGoalLength}
-          onChange={(event) => onGoalChange('nextGoal', event.currentTarget.value)}
-          rows={inDialog ? 6 : undefined}
-          {...inlineInput}
-        />
-        <section className={classes.composerFollowUps} aria-labelledby={followUpsId}>
-          <Input.Label id={followUpsId} labelElement="div" role="heading" aria-level={3}>
-            {t('reports.follow_ups')}
-          </Input.Label>
-          <ReportFollowUps listRef={inDialog ? undefined : listRef} content={followUp} />
-        </section>
+        <Stack gap="md" role={weekly ? 'group' : undefined} aria-labelledby={weekly ? weeklyHintId : undefined}>
+          {weekly && (
+            <Text id={weeklyHintId} size="sm" c="dimmed">
+              {t('reports.create.weekly_required')}
+            </Text>
+          )}
+          <Textarea
+            ref={inDialog ? expandedGoalRef : inlineGoalRef}
+            label={currentGoalLabel}
+            placeholder={t(weekly ? 'reports.create.this_week_placeholder' : 'reports.create.today_placeholder')}
+            value={draft.currentGoal}
+            readOnly={!date || submitting}
+            maxLength={maxGoalLength}
+            onChange={(event) => onGoalChange('currentGoal', event.currentTarget.value)}
+            rows={inDialog ? 6 : undefined}
+            data-autofocus={(inDialog && !returnToNextGoal) || undefined}
+            {...inlineInput}
+          />
+          <Textarea
+            ref={inDialog ? expandedNextGoalRef : undefined}
+            data-autofocus={(inDialog && returnToNextGoal) || undefined}
+            label={nextGoalLabel}
+            required={!weekly}
+            withAsterisk={false}
+            placeholder={t(weekly ? 'reports.create.next_week_placeholder' : 'reports.create.tomorrow_placeholder')}
+            value={draft.nextGoal}
+            readOnly={!date || submitting}
+            maxLength={maxGoalLength}
+            onChange={(event) => onGoalChange('nextGoal', event.currentTarget.value)}
+            rows={inDialog ? 6 : undefined}
+            {...inlineInput}
+          />
+        </Stack>
+        {editing && goalsReady && !editChanged && (
+          <Text size="sm" c="dimmed">
+            {t('reports.actions.unchanged')}
+          </Text>
+        )}
+        {followUp?.trim() && (
+          <section className={classes.composerFollowUps} aria-labelledby={followUpsId}>
+            <Input.Label id={followUpsId} labelElement="div" role="heading" aria-level={3}>
+              {t('reports.follow_ups')}
+            </Input.Label>
+            <ReportFollowUps listRef={inDialog ? undefined : listRef} content={followUp} />
+          </section>
+        )}
         {state?.error ? (
           <Text role="alert" size="sm" c="red">
             {t(
@@ -505,7 +518,6 @@ export function DailyReportComposer({
               <ReportModeSwitch
                 target={nextReportMode[mode]}
                 onToggle={() => requestTransition({ type: 'mode' })}
-                composer
                 disabled={submitting}
               />
             </div>

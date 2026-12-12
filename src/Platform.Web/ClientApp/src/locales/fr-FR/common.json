@@ -31,20 +31,20 @@
       "custom": {
         "description": "Sélectionnez la couleur de base que vous souhaitez utiliser",
         "label": "Couleur de base personnalisée",
-        "placeholder": "Utiliser la couleur par défaut"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "Palette de couleurs générée à partir de la couleur de base personnalisée",
-        "label": "Palette de couleurs"
+        "description": "Nuances de la couleur du thème actuellement utilisées",
+        "label": "Palette de couleurs du thème"
       },
       "provider": {
         "custom": "Personnalisé",
         "default": "Par défaut",
-        "description": "Sélectionnez comment la couleur de base est déterminée",
+        "description": "Votre choix s’applique automatiquement et n’est enregistré que dans ce navigateur. Il reste actif même si vous changez de compte dans ce même navigateur.",
         "label": "Fournisseur de couleur de thème",
         "managed": "Fourni par l'administrateur"
       },
-      "title": "Personnaliser la couleur"
+      "title": "Couleur de thème personnelle"
     },
     "drop_zone": {
       "content": "Faites glisser et déposez une image ou cliquez ici pour sélectionner {{type}}",

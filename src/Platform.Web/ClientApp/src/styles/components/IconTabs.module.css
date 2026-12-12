@@ -57,12 +57,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  line-height: 1;
+  gap: var(--mantine-spacing-xs);
+  line-height: 1.25;
   height: 100%;
 
   @mixin smaller-than $mantine-breakpoint-xs {
     flex-direction: column;
-    gap: var(--mantine-spacing-md);
+    gap: calc(var(--mantine-spacing-xs) / 2);
   }
 }
 
@@ -71,11 +72,7 @@
 }
 
 .icon {
-  margin: auto;
-
-  &:not(:only-child) {
-    margin-right: var(--mantine-spacing-xs);
-  }
+  flex: none;
 
   & * {
     display: block;
@@ -91,11 +88,11 @@
   }
 }
 
-.panes {
+.workspace .panes {
   display: flex;
   min-width: 0;
   gap: calc(var(--mantine-spacing-xs) / 2);
-  justify-content: right;
+  justify-content: flex-end;
   flex-wrap: nowrap;
 
   @media (width < $mantine-breakpoint-sm) {

@@ -44,6 +44,10 @@
     background-color: var(--mantine-primary-color-filled);
   }
 
+  &[data-selected] .number {
+    color: var(--app-filled-foreground);
+  }
+
   &:is(:active, :focus-visible):not(:disabled, [data-selected])::before {
     background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
   }
@@ -85,6 +89,6 @@
   block-size: calc(var(--day-size) * 0.72);
   border-radius: var(--mantine-radius-default);
   background-color: var(--mantine-primary-color-filled);
-  color: var(--mantine-primary-color-contrast);
+  color: var(--app-filled-foreground);
   font-weight: 700;
 }

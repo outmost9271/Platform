@@ -65,6 +65,9 @@ async function setup(page: Page, userId: string, isAdmin = false) {
 
 test('报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交', async ({ page }) => {
   const project = await setup(page, 'owner')
+  const quote = project.content.quotes[0]
+  quote.lines = [{ ...line, unitPrice: 100 }]
+  quote.total = 100
   const writes: string[] = []
   await page.route(`**${api}/${project.id}/quote**`, (route) => {
     const request = route.request()
@@ -74,7 +77,8 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
     writes.push(request.method())
     if (request.method() === 'PUT') {
       expect(body.lines).toEqual([line, { ...line, name: '赠送服务', unitPrice: 0 }])
-      project.content.quotes[0].lines = body.lines
+      quote.lines = body.lines
+      quote.total = line.unitPrice
     } else {
       expect(request.url()).toMatch(/\/quote\/submit$/)
       submitQuote(project)
@@ -84,13 +88,19 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/projects/${project.id}?tab=quote&edit=1`)
+  const draftTotal = page.getByText(/^本次草稿合计（含税）：/)
+  await expect(draftTotal).toHaveText(/100\.00$/)
+  await expect(page.getByText(/当前报价总额|已保存 · 第|含税报价总额/)).toHaveCount(0)
   await page.getByRole('button', { name: '添加明细' }).click()
   await page.getByLabel('产品 / 服务', { exact: true }).nth(1).fill('赠送服务')
   const prices = page.getByLabel('含税单价 (元)', { exact: true })
   const price = prices.nth(1)
   await expect(price).toHaveValue('')
+  await expect(draftTotal).toHaveText(/：—$/)
   await price.fill('15')
+  await expect(draftTotal).toHaveText(/115\.00$/)
   await price.clear()
+  await expect(draftTotal).toHaveText(/：—$/)
   const save = page.getByRole('button', { name: '保存报价', exact: true })
   const submit = page.getByRole('button', { name: '提交审批', exact: true })
   for (const button of [save, submit]) {
@@ -111,24 +121,91 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
   await expect(page.getByText(/报价总额须大于 0/)).toBeVisible()
   expect(writes).toEqual([])
   await prices.first().fill(String(line.unitPrice))
+  await expect(draftTotal).toHaveText(/120\.50$/)
+  await expect(page.getByText(/100\.00/)).toHaveCount(0)
   await save.click()
   await expect(page.getByText('报价草稿已保存', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '返回项目', exact: true }).first().click()
+  await expect(draftTotal).toHaveCount(0)
+  await page.getByRole('button', { name: '编辑草稿' }).click()
+  await expect(draftTotal).toHaveText(/120\.50$/)
+  await expect(price).toHaveValue('0')
   await submit.click()
   await expect(page.getByText(/报价审批中，内容已锁定/)).toBeVisible()
   await expect(prices).toHaveCount(0)
   expect(writes).toEqual(['PUT', 'PUT', 'POST'])
 })
 
+test('不存在的报价轮次不回退到当前可编辑或可审批版本，多轮窄屏使用选择器', async ({ page }) => {
+  const project = await setup(page, 'owner')
+  const draft = project.content.quotes[0]
+  project.content.quotes = Array.from({ length: 6 }, (_, i) => ({ ...draft, revision: i + 1, status: i === 5 ? 'draft' : 'rejected' }))
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(`/projects/${project.id}?tab=quote`)
+  await expect(page.getByRole('combobox', { name: '报价轮次快照' })).toHaveValue(/R6/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const query of ['tab=quote&edit=1&rev=7', 'mode=review&rev=bad']) {
+    await page.goto(`/projects/${project.id}?${query}`)
+    await expect(page.getByRole('alert').filter({ hasText: '未找到对应记录' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '保存报价' })).toHaveCount(0)
+    await expect(page.getByText(/XM21-R6/)).toHaveCount(0)
+  }
+})
+
 test('带历史轮次的地址只读，编辑入口只对应最新草稿', async ({ page }) => {
   const project = await setup(page, 'owner')
   const draft = project.content.quotes[0]
-  project.content.quotes = [{ ...draft, status: 'rejected' }, { ...draft, revision: 2 }]
+  project.content.quotes = [
+    { ...draft, status: 'rejected', submittedAt: date, lines: [{ ...line, unitPrice: 80 }], total: 80 },
+    { ...draft, revision: 2 },
+  ]
   await page.goto(`/projects/${project.id}?tab=quote&rev=1&edit=1`)
   await expect(page.getByText('XM21-R1', { exact: true })).toBeVisible()
+  await expect(page.getByText('第 1 轮含税合计')).toBeVisible()
+  await expect(page.getByText(/120\.50|本次草稿合计/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: '编辑草稿' })).toHaveCount(0)
   await expect(page.getByLabel('含税单价 (元)', { exact: true })).toHaveCount(0)
   await page.getByText(/^R2 \(/).click()
+  await expect(page.getByText('第 2 轮含税合计')).toBeVisible()
+  await expect(page.getByText(/80\.00/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: '编辑草稿' })).toBeVisible()
+  await page.getByRole('tab', { name: '操作记录' }).click()
+  await expect(page.getByText(/已保存 · 第|120\.50/)).toHaveCount(0)
+  await page.getByRole('tab', { name: '阶段推进' }).click()
+  await expect(page.getByText(/^已保存 · 第 2 轮报价：.*120\.50$/)).toBeVisible()
+})
+
+test('我已处理分别说明我的决定和整单状态，包括后续驳回、流转和终审通过', async ({ page }) => {
+  const project = await setup(page, 'reviewer')
+  submitQuote(project)
+  const cases = [
+    ['approved', 'rejected', '通过', '已驳回'],
+    ['approved', 'pending', '通过', '审批中'],
+    ['approved', 'approved', '通过', '已通过'],
+    ['rejected', 'rejected', '驳回', '已驳回'],
+  ] as const
+  const items = cases.map(([decision, status], index) => {
+    const quote = structuredClone(project.content.quotes[0])
+    quote.status = status
+    quote.steps[0].status = decision
+    quote.steps[0].decidedAt = date
+    if (decision === 'approved') {
+      quote.steps[1].status = status
+      quote.steps[1].decidedAt = status === 'pending' ? null : date
+    }
+    return { id: `project-${index}`, name: `已处理项目 ${index}`, code: `XM${index}`, version: 2, quote }
+  })
+  await page.route(`**${api}/approvals?*`, (route) => {
+    expect(new URL(route.request().url()).searchParams.get('handled')).toBe('true')
+    return route.fulfill({ json: { items, total: items.length } })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects/approvals?handled=true')
+  for (const [index, [, , mine, overall]] of cases.entries()) {
+    const row = page.getByRole('row').filter({ hasText: items[index].name })
+    await expect(row.getByText(`我的审批：${mine}`, { exact: true })).toBeVisible()
+    await expect(row.getByText(`整单：${overall}`, { exact: true })).toBeVisible()
+  }
 })
 
 async function mockPending(page: Page, project: ProjectDetail, getTotal: (pageNumber: number) => number) {
@@ -171,6 +248,8 @@ test('审批第 21 项后重读第一页，仍显示其余 20 条待办', async 
   })
   await page.getByRole('button', { name: '2', exact: true }).click()
   await page.getByRole('button', { name: project.name }).click()
+  await page.getByRole('button', { name: '驳回', exact: true }).click()
+  await expect(page.getByLabel('审批意见')).toBeFocused()
   await page.getByRole('button', { name: '通过并交下一级' }).click()
   await expect(page.getByText(/当前报价不处于待您审批状态/)).toBeVisible()
   await page.getByRole('button', { name: '返回审批列表' }).click()
@@ -256,6 +335,49 @@ test('窄屏同屏核对层级和审批人，调整后保存并在桌面表格�
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('columnheader', { name: '审批人' })).toBeVisible()
   await expect(page.getByRole('row').last().getByLabel('审批人 2')).toHaveValue('复核人员')
+})
+
+test('审批设置定位首错，末级重复显示冲突层级，调序和改选后重新核对', async ({ page }) => {
+  await setup(page, 'owner', true)
+  const writes: ApprovalConfiguration[] = []
+  await page.route(`**${api}/approval-settings`, (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    const input = route.request().postDataJSON()
+    writes.push(input)
+    return route.fulfill({ json: { ...input, version: 2 } })
+  })
+  await page.setViewportSize({ width: 360, height: 560 })
+  await page.goto('/projects/settings')
+  await page.getByRole('button', { name: '添加审批层级' }).click()
+  const name = page.getByLabel('层级名称 3', { exact: true })
+  const approver = page.getByLabel('审批人 3', { exact: true })
+  const save = page.getByRole('button', { name: '保存配置' })
+  await save.click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription(/第 3 级请填写/)
+  await name.fill('复核')
+  await save.click()
+  await expect(approver).toBeFocused()
+  await expect(approver).toHaveAccessibleDescription('第 3 级请选择审批人')
+  await approver.fill('初审人员')
+  await page.getByRole('option', { name: '初审人员' }).click()
+  await save.click()
+  const duplicate = /第 3 级与第 1 级审批人重复/
+  await expect(approver).toBeFocused()
+  await expect(approver).toHaveAccessibleDescription(duplicate)
+  await expect(approver).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByText(duplicate)).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  expect(writes).toEqual([])
+  await page.getByRole('button', { name: '下移' }).first().click()
+  await expect(approver).toHaveAccessibleDescription(/第 3 级与第 2 级审批人重复/)
+  await approver.fill('复核人员')
+  await page.getByRole('option', { name: '复核人员' }).click()
+  await expect(approver).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText(/审批人重复/)).toHaveCount(0)
+  await save.click()
+  await expect(page.getByText('报价审批设置已保存')).toBeVisible()
+  expect(writes).toEqual([{ version: 1, steps: [steps[1], steps[0], { label: '复核', userId: 'alternate' }] }])
 })
 
 test('普通审批人在窄屏可查看层级和审批人但无修改入口', async ({ page }) => {

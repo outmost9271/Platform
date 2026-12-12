@@ -13,40 +13,41 @@ interface ReportAuthor {
   avatarUrl: string | null
 }
 
-export interface DailyReportEntry {
+interface ReportDetails {
+  author: ReportAuthor
+  sourceDate?: string | null
+  followUp?: string | null
+}
+
+export interface DailyReportEntry extends ReportDetails {
   date: string
   todayGoal: string
   tomorrowGoal: string
-  author: ReportAuthor
-  sourceDate?: string | null
 }
 
-export interface WeeklyReportEntry {
+export interface WeeklyReportEntry extends ReportDetails {
   weekStart: string
   weekEnd: string
   thisWeekGoal: string
   nextWeekGoal: string
-  author: ReportAuthor
-  sourceDate?: string | null
 }
 
-export interface ReportEntry extends ReportGoals {
+export interface ReportEntry extends ReportGoals, ReportDetails {
   mode: ReportMode
   date: string
   endDate: string
-  author: ReportAuthor
-  sourceDate?: string | null
 }
 
 export interface ReportsWorkspaceData {
   today: string
   userId: string | null
   requestToken: string | null
-  followUp: string
+  followUp?: string
+  followUpPending: boolean
   reports: ReportEntry[]
 }
 
-type ReportsResponse = Omit<ReportsWorkspaceData, 'reports'> & {
+type ReportsResponse = Omit<ReportsWorkspaceData, 'reports' | 'followUpPending'> & {
   dailyReports: DailyReportEntry[]
   weeklyReports: WeeklyReportEntry[]
 }
@@ -54,7 +55,10 @@ type ReportsResponse = Omit<ReportsWorkspaceData, 'reports'> & {
 export const reportsUrl = '/api/reports'
 export const maxGoalLength = 4000
 
-const fromDaily = ({ date, todayGoal, tomorrowGoal, author, sourceDate }: DailyReportEntry): ReportEntry => ({
+// Only the exact workspace notice from ReportsController is a placeholder, never a report's own text.
+const followUpNotice = '跟进内容将在相关业务模块接入后自动引用。'
+
+const fromDaily = ({ date, todayGoal, tomorrowGoal, author, sourceDate, followUp }: DailyReportEntry): ReportEntry => ({
   mode: 'daily',
   date,
   endDate: date,
@@ -62,6 +66,7 @@ const fromDaily = ({ date, todayGoal, tomorrowGoal, author, sourceDate }: DailyR
   nextGoal: tomorrowGoal,
   author,
   sourceDate,
+  followUp,
 })
 const fromWeekly = ({
   weekStart,
@@ -70,6 +75,7 @@ const fromWeekly = ({
   nextWeekGoal,
   author,
   sourceDate,
+  followUp,
 }: WeeklyReportEntry): ReportEntry => ({
   mode: 'weekly',
   date: weekStart,
@@ -78,15 +84,19 @@ const fromWeekly = ({
   nextGoal: nextWeekGoal,
   author,
   sourceDate,
+  followUp,
 })
 
 export const compareReports = (a: ReportEntry, b: ReportEntry) =>
   b.endDate.localeCompare(a.endDate) || a.mode.localeCompare(b.mode) || a.author.id.localeCompare(b.author.id)
 
 export async function loadReports(url: string): Promise<ReportsWorkspaceData> {
-  const { dailyReports, weeklyReports, ...workspace } = (await axios.get<ReportsResponse>(url)).data
+  const { dailyReports, weeklyReports, followUp, ...workspace } = (await axios.get<ReportsResponse>(url)).data
+  const followUpPending = followUp?.trim() === followUpNotice
   return {
     ...workspace,
+    followUpPending,
+    followUp: followUpPending ? undefined : followUp,
     reports: [...dailyReports.map(fromDaily), ...weeklyReports.map(fromWeekly)].sort(compareReports),
   }
 }

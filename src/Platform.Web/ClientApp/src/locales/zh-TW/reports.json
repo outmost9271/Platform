@@ -13,6 +13,7 @@
     "keep_editing": "繼續編輯",
     "not_found": "這份日報已不存在。",
     "saved": "日報修改已儲存。",
+    "unchanged": "修改目標後可更新。",
     "update": "更新"
   },
   "save_confirmation": {
@@ -28,16 +29,18 @@
     "expand_daily": "放大新增日報",
     "expand_edit_daily": "放大編輯日報",
     "next_week_placeholder": "填寫下週計畫推進的事項",
+    "required_goal": "{{goal}}（必填）",
     "submit": "送出",
     "submit_failed": "日報送出失敗，輸入已保留，請重試。",
     "submitted": "日報已送出。",
-    "switch_to_daily": "切換到新增日報",
-    "switch_to_weekly": "切換到新增週報",
+    "switch_to_daily": "切換到日報",
+    "switch_to_weekly": "切換到週報",
     "this_week_placeholder": "填寫本週工作目標",
     "title": "新增日報",
     "today_placeholder": "填寫今天的工作目標",
     "tomorrow_placeholder": "填寫明天計畫推進的事項",
     "week": "週報週期",
+    "weekly_required": "以下目標至少填寫一項。",
     "weekly_title": "新增週報"
   },
   "empty": "暫無資料",
@@ -46,15 +49,20 @@
   "loading": "正在載入回報…",
   "login_required": "請登入後查看及送出日報與週報。",
   "next_week_goal": "下週目標",
-  "no_follow_ups": "暫無引用紀錄",
+  "follow_up_notice": "跟進內容將在相關業務模組接入後自動引用。",
   "this_week_goal": "本週目標",
   "today_goal": "今日目標",
   "tomorrow_goal": "明日目標",
   "view": {
+    "all": "全部",
+    "clear": "清除篩選",
+    "daily": "日報",
     "filter": "篩選",
-    "switch_to_all": "切換到日報與週報",
-    "switch_to_daily": "切換到日報",
-    "switch_to_weekly": "切換到週報"
+    "filtered": "篩選（1）",
+    "no_matches": "沒有符合此作者的回報",
+    "scope": "閱讀範圍",
+    "search_author": "搜尋作者",
+    "weekly": "週報"
   },
   "weekly": {
     "confirm_delete": "確定刪除 {{date}} 的週報嗎？刪除後將從清單移除。",

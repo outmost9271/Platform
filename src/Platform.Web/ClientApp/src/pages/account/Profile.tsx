@@ -4,9 +4,9 @@ import {
   Button,
   Center,
   Divider,
-  Grid,
   Group,
   Image,
+  Loader,
   Paper,
   SimpleGrid,
   Stack,
@@ -21,60 +21,78 @@ import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
-import { FormActions } from '@Components/ui/FormActions'
 import { PasskeyModal } from '@Components/PasskeyModal'
 import { PasswordChangeModal } from '@Components/PasswordChangeModal'
 import { WithNavBar } from '@Components/WithNavbar'
-import { showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
-import { IMAGE_MIME_TYPES } from '@Utils/Shared'
+import { FormActions } from '@Components/ui/FormActions'
+import { RetryNotice } from '@Components/ui/RetryNotice'
+import { IMAGE_MIME_TYPES, showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
 import { useIsMobile } from '@Utils/ThemeOverride'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { useUser } from '@Hooks/useUser'
-import api, { ProfileUpdateModel } from '@Api'
+import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 const Profile: FC = () => {
+  const { user, error, mutate } = useUser()
+  const { t } = useTranslation()
+  usePageTitle(t('account.title.profile'))
+
+  if (error?.status === 401 || error?.status === 403) {
+    return (
+      <WithNavBar>
+        <Button component={Link} to="/account/login?from=/account/profile" mt="md">
+          {t('account.button.login')}
+        </Button>
+      </WithNavBar>
+    )
+  }
+  if (!user) {
+    return (
+      <WithNavBar>
+        <Center mt="md">
+          {error ? (
+            <RetryNotice retryLabel={t('common.button.retry')} onRetry={() => void mutate()}>
+              {tryGetErrorMsg(error, t)}
+            </RetryNotice>
+          ) : (
+            <Loader />
+          )}
+        </Center>
+      </WithNavBar>
+    )
+  }
+  return <ProfileEditor key={user.userId} user={user} mutate={mutate} />
+}
+
+function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: ReturnType<typeof useUser>['mutate'] }) {
+  const identityLocked = user.isBuiltInAdministrator ?? false
+  // Keep only edits locally so session and avatar refreshes cannot replace unsaved fields.
+  const [draft, setDraft] = useState<ProfileUpdateModel>({})
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [savingEmail, setSavingEmail] = useState(false)
   const [dropzoneOpened, setDropzoneOpened] = useState(false)
-  const { user, mutate } = useUser()
-  const identityLocked = user?.isBuiltInAdministrator ?? false
-
-  const [profile, setProfile] = useState<ProfileUpdateModel>({
-    userName: user?.userName,
-    bio: user?.bio,
-    phone: user?.phone,
-    realName: user?.realName,
-  })
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
-
-  const [disabled, setDisabled] = useState(false)
 
   const [mailEditOpened, setMailEditOpened] = useState(false)
   const [pwdChangeOpened, setPwdChangeOpened] = useState(false)
   const [passkeysOpened, setPasskeysOpened] = useState(false)
-
   const [email, setEmail] = useState('')
-
   const isMobile = useIsMobile()
-
   const { t } = useTranslation()
 
-  usePageTitle(t('account.title.profile'))
-
-  useSyncOnChange([user], () => {
-    setProfile({
-      userName: user?.userName,
-      bio: user?.bio,
-      phone: user?.phone,
-      realName: user?.realName,
-    })
-  })
+  const profile = { ...user, ...draft }
+  // The update returns no body. Patch the latest cache only if this is still the same account.
+  const patchUser = (changes: ProfileUpdateModel | { email: string }) =>
+    mutate((current) => (current && current.userId === user.userId ? { ...current, ...changes } : current), false)
 
   const onChangeAvatar = async () => {
-    if (!avatarFile) return
+    if (!avatarFile || uploadingAvatar || identityLocked) return
 
-    setDisabled(true)
+    setUploadingAvatar(true)
     notifications.clean()
     showNotification({
       id: 'upload-avatar',
@@ -94,8 +112,7 @@ const Profile: FC = () => {
         autoClose: true,
         loading: false,
       })
-      setDisabled(false)
-      mutate()
+      void mutate()
       setAvatarFile(null)
     } catch (err) {
       updateNotification({
@@ -108,29 +125,37 @@ const Profile: FC = () => {
         loading: false,
       })
     } finally {
-      setDisabled(false)
+      setUploadingAvatar(false)
       setDropzoneOpened(false)
     }
   }
 
-  const onChangeProfile = async () => {
+  const onChangeProfile = async (event: React.SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (savingProfile) return
+    const { userName, realName, phone, bio } = profile
+    const update: ProfileUpdateModel = identityLocked ? { phone, bio } : { userName, realName, phone, bio }
+    setSavingProfile(true)
     try {
-      setDisabled(true)
-      await api.account.accountUpdate(profile)
+      await api.account.accountUpdate(update)
+      await patchUser(update)
+      setDraft({})
       showNotification({
         color: 'teal',
         message: t('account.notification.profile.profile_updated'),
         icon: <Icon path={mdiCheck} size={1} />,
       })
-      mutate({ ...user })
     } catch (e) {
       showErrorMsg(e, t)
+    } finally {
+      setSavingProfile(false)
     }
   }
 
   const onChangeEmail = async () => {
-    if (!email) return
+    if (!email || savingEmail) return
 
+    setSavingEmail(true)
     try {
       const res = await api.account.accountChangeEmail({ newMail: email })
       if (res.data.data) {
@@ -141,12 +166,14 @@ const Profile: FC = () => {
           icon: <Icon path={mdiCheck} size={1} />,
         })
       } else {
-        mutate({ ...user, email: email })
+        await patchUser({ email })
       }
+      setEmail('')
+      setMailEditOpened(false)
     } catch (e) {
       showErrorMsg(e, t)
     } finally {
-      setDisabled(false)
+      setSavingEmail(false)
     }
   }
 
@@ -154,91 +181,85 @@ const Profile: FC = () => {
     <>
       <Title order={2}>{t('account.title.profile')}</Title>
       <Divider mt="xs" mb="md" />
-      <Stack gap="md" m="auto">
-        <Group wrap="nowrap">
-          <TextInput
-            label={t('account.label.username')}
-            type="text"
-            w="100%"
-            value={profile.userName ?? 'user'}
-            disabled={disabled || identityLocked}
-            onChange={(event) => setProfile({ ...profile, userName: event.target.value })}
-          />
-          <Center>
-            <Avatar
-              component="button"
-              type="button"
-              aria-label={t('common.avatar.save')}
-              disabled={identityLocked}
-              alt=""
-              radius={40}
-              size={80}
-              src={user?.avatar}
-              style={{ padding: 0, border: 0 }}
-              onClick={() => setDropzoneOpened(true)}
-            >
-              {user?.userName?.slice(0, 1) ?? 'U'}
-            </Avatar>
-          </Center>
-        </Group>
-        <SimpleGrid cols={2}>
-          <TextInput
-            label={t('account.label.email')}
-            type="email"
-            w="100%"
-            value={user?.email ?? 'user@example.invalid'}
-            disabled
-            readOnly
-          />
-          <TextInput
-            label={t('account.label.phone')}
-            type="tel"
-            w="100%"
-            value={profile.phone ?? ''}
-            disabled={disabled}
-            onChange={(event) => setProfile({ ...profile, phone: event.target.value })}
-          />
-          <TextInput
-            label={t('account.label.real_name')}
-            type="text"
-            w="100%"
-            value={profile.realName ?? ''}
-            disabled={disabled || identityLocked}
-            onChange={(event) => setProfile({ ...profile, realName: event.target.value })}
-          />
-        </SimpleGrid>
-        <Textarea
-          label={t('account.label.bio')}
-          value={profile.bio ?? t('account.placeholder.bio')}
-          w="100%"
-          disabled={disabled}
-          autosize
-          minRows={2}
-          maxRows={4}
-          onChange={(event) => setProfile({ ...profile, bio: event.target.value })}
-        />
-        <Box m="auto" w="100%">
-          <Grid grow>
-            <Grid.Col span={4}>
-              <Button fullWidth variant="outline" disabled={disabled} onClick={() => setMailEditOpened(true)}>
-                {t('account.button.update_email')}
-              </Button>
-            </Grid.Col>
-            <Grid.Col span={4}>
-              <Button fullWidth variant="outline" disabled={disabled} onClick={() => setPwdChangeOpened(true)}>
-                {t('account.button.change_password')}
-              </Button>
-            </Grid.Col>
-            <Grid.Col span={4}>
-              <Button fullWidth disabled={disabled} onClick={onChangeProfile}>
-                {t('account.button.save_profile')}
-              </Button>
-            </Grid.Col>
-          </Grid>
-          <Button fullWidth mt="sm" variant="light" onClick={() => setPasskeysOpened(true)}>
+      <Stack gap="md">
+        <form onSubmit={onChangeProfile} aria-busy={savingProfile}>
+          <Stack inert={savingProfile || undefined}>
+            <Group wrap="nowrap">
+              <TextInput
+                label={t('account.label.username')}
+                flex={1}
+                miw={0}
+                value={(identityLocked ? user.userName : profile.userName) ?? ''}
+                disabled={identityLocked}
+                onChange={(event) => setDraft({ ...draft, userName: event.currentTarget.value })}
+              />
+              <Avatar
+                component="button"
+                type="button"
+                aria-label={t('common.avatar.save')}
+                disabled={identityLocked || uploadingAvatar}
+                alt=""
+                radius={40}
+                size={80}
+                src={user.avatar}
+                style={{ padding: 0, border: 0 }}
+                onClick={() => setDropzoneOpened(true)}
+              >
+                {user.userName?.slice(0, 1) ?? 'U'}
+              </Avatar>
+            </Group>
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <TextInput
+                label={t('account.label.phone')}
+                type="tel"
+                value={profile.phone ?? ''}
+                onChange={(event) => setDraft({ ...draft, phone: event.currentTarget.value })}
+              />
+              <TextInput
+                label={t('account.label.real_name')}
+                value={(identityLocked ? user.realName : profile.realName) ?? ''}
+                disabled={identityLocked}
+                onChange={(event) => setDraft({ ...draft, realName: event.currentTarget.value })}
+              />
+            </SimpleGrid>
+            <Textarea
+              label={t('account.label.bio')}
+              value={profile.bio ?? ''}
+              placeholder={t('account.placeholder.bio')}
+              autosize
+              minRows={2}
+              maxRows={4}
+              onChange={(event) => setDraft({ ...draft, bio: event.currentTarget.value })}
+            />
+          </Stack>
+          <Group justify="flex-end" mt="md">
+            <Button type="submit" fullWidth={isMobile} loading={savingProfile}>
+              {t('account.button.save_profile')}
+            </Button>
+          </Group>
+        </form>
+        <Divider label={t('account.title.security')} labelPosition="left" />
+        <Stack gap={4}>
+          <Group justify="space-between" gap="xs">
+            <Text size="sm" fw={500}>
+              {t('account.label.email')}
+            </Text>
+            <Button variant="subtle" onClick={() => setMailEditOpened(true)}>
+              {t('account.button.update_email')}
+            </Button>
+          </Group>
+          <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+            {user.email || '—'}
+          </Text>
+        </Stack>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          <Button variant="outline" onClick={() => setPwdChangeOpened(true)}>
+            {t('account.button.change_password')}
+          </Button>
+          <Button variant="light" onClick={() => setPasskeysOpened(true)}>
             {t('account.passkey.title')}
           </Button>
-        </Box>
+        </SimpleGrid>
       </Stack>
     </>
   )
@@ -250,8 +271,8 @@ const Profile: FC = () => {
           {context}
         </Box>
       ) : (
-        <Center h="100vh">
-          <Paper w="55%" maw={600} shadow="sm" p="5%">
+        <Center mih="100dvh" py="md">
+          <Paper w="55%" miw="min(100%, 440px)" maw={600} shadow="sm" p="xl">
             {context}
           </Paper>
         </Center>
@@ -262,11 +283,11 @@ const Profile: FC = () => {
         onClose={() => setPwdChangeOpened(false)}
         title={t('account.button.change_password')}
       />
-      <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user?.userId} />
+      <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user.userId} />
 
       <DraggableModal
         opened={mailEditOpened}
-        onClose={() => setMailEditOpened(false)}
+        onClose={() => !savingEmail && setMailEditOpened(false)}
         title={t('account.button.update_email')}
       >
         <Stack>
@@ -278,13 +299,16 @@ const Profile: FC = () => {
             label={t('account.label.email_new')}
             type="email"
             w="100%"
-            placeholder={user?.email ?? 'user@example.invalid'}
+            placeholder={user.email ?? 'user@example.invalid'}
+            readOnly={savingEmail}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
           <FormActions
+            saving={savingEmail}
+            cancelDisabled={savingEmail}
             onCancel={() => {
-              setEmail(user?.email ?? '')
+              setEmail('')
               setMailEditOpened(false)
             }}
             cancelLabel={t('common.modal.cancel')}
@@ -335,7 +359,7 @@ const Profile: FC = () => {
             )}
           </Group>
         </Dropzone>
-        <Button fullWidth variant="outline" disabled={disabled} onClick={onChangeAvatar}>
+        <Button fullWidth variant="outline" disabled={identityLocked} loading={uploadingAvatar} onClick={onChangeAvatar}>
           {t('common.avatar.save')}
         </Button>
       </DraggableModal>

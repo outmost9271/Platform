@@ -15,6 +15,7 @@ import api, { DepartmentEditModel, DepartmentModel } from '@Api'
 interface DepartmentModalProps {
   opened: boolean
   department?: DepartmentModel
+  defaultParentId?: string
   departments: DepartmentModel[]
   onClose: () => void
   onSaved: () => Promise<void> | void
@@ -28,7 +29,7 @@ interface LeaderOption {
 const getLeaderOption = (department?: DepartmentModel): LeaderOption | null =>
   department?.leaderId ? { value: department.leaderId, label: department.leaderName ?? department.leaderId } : null
 
-const getModel = (department?: DepartmentModel, rootId?: string): DepartmentEditModel =>
+const getModel = (department?: DepartmentModel, defaultParentId?: string): DepartmentEditModel =>
   department
     ? {
         name: department.name,
@@ -36,12 +37,15 @@ const getModel = (department?: DepartmentModel, rootId?: string): DepartmentEdit
         leaderId: department.leaderId,
         sortOrder: department.sortOrder,
       }
-    : { name: '', parentId: rootId ?? null, leaderId: null, sortOrder: 0 }
+    : { name: '', parentId: defaultParentId ?? null, leaderId: null, sortOrder: 0 }
 
-export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, departments, onClose, onSaved }) => {
+export const DepartmentModal: FC<DepartmentModalProps> = ({
+  opened, department, defaultParentId, departments, onClose, onSaved,
+}) => {
   const rootId = departments.find((item) => !item.parentId)?.id
   const isHeadquarters = department !== undefined && department.id === rootId
-  const [model, setModel] = useState<DepartmentEditModel>(() => getModel(department, rootId))
+  const initialParentId = defaultParentId ?? rootId
+  const [model, setModel] = useState<DepartmentEditModel>(() => getModel(department, initialParentId))
   const [busy, setBusy] = useState(false)
   const [rolesBusy, setRolesBusy] = useState(false)
   const [leaderSearch, setLeaderSearch] = useState('')
@@ -51,9 +55,9 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({ opened, department, 
   const [selectedLeader, setSelectedLeader] = useState(() => getLeaderOption(department))
   const { t } = useTranslation()
 
-  useSyncOnChange([opened, department, rootId], () => {
+  useSyncOnChange([opened, department, initialParentId], () => {
     if (!opened) return
-    setModel(getModel(department, rootId))
+    setModel(getModel(department, initialParentId))
     setSelectedLeader(getLeaderOption(department))
     setLeaderSearch('')
   })

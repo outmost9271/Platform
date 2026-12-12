@@ -39,6 +39,21 @@ async function open(page: Page, info: TestInfo, sample: string, state = 'normal'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
+function foregroundContrast(node: Element, inset = false) {
+  const luminance = (value: string) => {
+    const rgb = value.match(/[\d.]+/g)!.slice(0, 3).map(Number).map((c) => {
+      const n = c / 255
+      return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+    })
+    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+  }
+  const style = getComputedStyle(node)
+  const surface = inset ? getComputedStyle(node.closest('button')!, '::before') : style
+  const a = luminance(style.color)
+  const b = luminance(surface.backgroundColor)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
 test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ page }, info) => {
   const colors =
     info.project.metadata.brand === 'custom' ? ['#6655CC', '#FFFFFF', '#000000', '#FFEE00', '#888888'] : ['']
@@ -46,23 +61,7 @@ test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ pa
     await open(page, info, 'forms', 'normal', color)
     const button = page.getByRole('button', { name: '保存示例', exact: true })
     const contrast = async () => {
-      const ratio = await button.evaluate((node) => {
-        const luminance = (value: string) => {
-          const rgb = value
-            .match(/[\d.]+/g)!
-            .slice(0, 3)
-            .map(Number)
-            .map((c) => {
-              const n = c / 255
-              return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
-            })
-          return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
-        }
-        const style = getComputedStyle(node)
-        const a = luminance(style.color)
-        const b = luminance(style.backgroundColor)
-        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-      })
+      const ratio = await button.evaluate(foregroundContrast, false)
       expect(ratio, `${info.project.name}:${color}`).toBeGreaterThanOrEqual(4.5)
     }
     await contrast()
@@ -320,6 +319,8 @@ test('共享日期字段可独立选择，并按调用方指定位置挂载浮�
 
 test('工单开始日期和跟进日期的浮层及禁用语义', async ({ page }, info) => {
   await open(page, info, 'calendars')
+  const today = page.getByRole('button', { name: '日期示例 2026-12-10' }).locator('[data-calendar-number]')
+  expect(await today.evaluate(foregroundContrast, false)).toBeGreaterThanOrEqual(4.5)
   await page.getByLabel('开始日期', { exact: true }).click()
   await expect(page.getByRole('button', { name: '2026-12-11', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()
@@ -335,6 +336,7 @@ test('工单开始日期和跟进日期的浮层及禁用语义', async ({ page 
   await page.getByLabel('跟进日期', { exact: true }).click()
   await adjacent.hover()
   await expect(selected).toHaveAttribute('data-selected', 'true')
+  expect(await selected.locator('[data-calendar-number]').evaluate(foregroundContrast, true)).toBeGreaterThanOrEqual(4.5)
   for (const day of [selected, adjacent]) {
     await expect(day).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const { inset, background } = await day.evaluate((node) => {

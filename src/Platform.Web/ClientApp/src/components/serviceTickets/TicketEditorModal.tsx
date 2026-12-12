@@ -1,6 +1,6 @@
-import { Alert, Button, Group, SimpleGrid, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { Alert, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { mdiAccountSwitchOutline, mdiPencilOutline, mdiCompare, mdiTicketConfirmationOutline } from '@mdi/js'
+import { mdiAccountSwitchOutline, mdiPencilOutline, mdiTicketConfirmationOutline } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
@@ -10,9 +10,10 @@ import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { TicketLevel, TicketLevelLabel } from './TicketPresentation'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
-import { RemoteChoiceSelect } from './RemoteChoiceSelect'
+import { choiceName, type Choice, RemoteChoiceSelect } from './RemoteChoiceSelect'
+import { type ComparisonRow, TicketComparison } from './TicketComparison'
 import { MutationFeedback, TicketDiscardDialog, TicketLoadError } from './TicketFeedback'
-import { loadProblemLevels, productLineOptionsUrl, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
+import { loadProblemLevels, productLineOptionsUrl, type Ticket, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
 import { isBusinessDate } from './ticketFilters'
 import { type DraftRegistration, useTicketDraft } from './useTicketDraft'
 import { useTicketFormFocus } from './useTicketFormFocus'
@@ -29,6 +30,17 @@ const createValues = (today: string, detail?: TicketDetailsData) => ({
   },
 })
 
+const references = (ticket: Ticket) => ({
+  customer: { id: ticket.customerId, displayName: ticket.customerName, fullName: ticket.customerFullName },
+  contact: ticket.contact,
+  product: { id: ticket.faultHandling.productLineId, name: ticket.faultHandling.productLineName },
+})
+
+function referenceLabel(item: Choice) {
+  const name = choiceName(item)
+  return item.fullName && item.fullName !== name ? `${name}\n${item.fullName}` : name
+}
+
 export function TicketEditorModal({ owner, detail, today, mutation, onClose, register, reload, unavailable }: {
   owner: string; detail?: TicketDetailsData; today: string; mutation: TicketMutation; onClose: () => void
   register: DraftRegistration; reload?: () => Promise<TicketDetailsData | undefined>; unavailable?: boolean
@@ -40,6 +52,9 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   const [comparison, setComparison] = useState<TicketDetailsData>()
   const [compareError, setCompareError] = useState(false)
   const [contactCleared, setContactCleared] = useState(false)
+  const [customer, setCustomer] = useState<Choice>()
+  const [contact, setContact] = useState<Choice>()
+  const [product, setProduct] = useState<Choice>()
   const { data: levels, error: levelsError, mutate: reloadLevels } = useSWR(`${ticketsUrl}/options/problem-levels`, loadProblemLevels)
   const { formRef, focusInvalid } = useTicketFormFocus(mutation.error?.fieldErrors)
   const need = t('serviceTickets.required')
@@ -82,9 +97,37 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
     const latest = createValues(today, comparison)
     setBaseline(comparison)
     form.setInitialValues(latest)
-    if (!keep) form.setValues(latest)
+    if (!keep) { form.setValues(latest); setContactCleared(false) }
     mutation.clearError()
     setComparison(undefined)
+  }
+  const comparisonRows = (latest: Ticket): ComparisonRow[] => {
+    const values = form.values
+    const original = baseline && references(baseline.ticket)
+    const current = references(latest)
+    const reference = (field: string, id: string | null, selected: Choice | undefined, previous: Choice | null | undefined, saved: Choice | null): ComparisonRow => {
+      // Names describe the linked record; only a different link changes the submitted value.
+      const choice = [saved, selected, previous].find((item) => item?.id === id)
+      const mine = choice ? referenceLabel(choice) : t(id ? 'serviceTickets.name_unavailable' : 'serviceTickets.no_contact')
+      const theirs = saved ? referenceLabel(saved) : t('serviceTickets.no_contact')
+      const changed = id !== (saved?.id ?? null)
+      if (changed && choice && saved && mine === theirs) {
+        const length = choice.id.slice(-8) === saved.id.slice(-8) ? choice.id.length : 8
+        return { field, changed, mine: `${mine} · #${choice.id.slice(-length)}`, latest: `${theirs} · #${saved.id.slice(-length)}` }
+      }
+      return { field, mine, latest: theirs, changed }
+    }
+    const level = (value: string | null) => value && levels?.some((option) => option.value === value)
+      ? <TicketLevel value={value} levels={levels} /> : t('serviceTickets.name_unavailable')
+    return [
+      reference(t('serviceTickets.customer'), values.customerId, customer, original?.customer, current.customer),
+      reference(t('serviceTickets.contact'), values.contactId, contact, original?.contact, current.contact),
+      { field: t('serviceTickets.type'), mine: t(`serviceTickets.${values.type}`), latest: t(`serviceTickets.${latest.type}`), changed: values.type !== latest.type },
+      { field: t('serviceTickets.start_time'), mine: values.startDate, latest: latest.startDate, changed: values.startDate !== latest.startDate },
+      reference(t('serviceTickets.product_line'), values.faultHandling.productLineId, product, original?.product, current.product),
+      { field: t('serviceTickets.problem_type'), mine: level(values.faultHandling.problemLevel), latest: level(latest.faultHandling.problemLevel),
+        changed: values.faultHandling.problemLevel !== latest.faultHandling.problemLevel },
+    ]
   }
   const levelOptions = levels ?? []
   return <>
@@ -92,7 +135,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
       closeOnClickOutside={!locked} closeOnEscape={!locked} withCloseButton={!locked}>
       <Stack gap="sm">
         <MutationFeedback mutation={mutation}
-          onCompare={reload && (() => { setCompareError(false); void reload().then(setComparison).catch(() => setCompareError(true)) })} />
+          onCompare={reload && (() => { setCompareError(false); void reload().then((fresh) => fresh ? setComparison(fresh) : setCompareError(true)).catch(() => setCompareError(true)) })} />
         {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
         {baseline && baseline.etag !== detail?.etag && !comparison && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
         {draft.banner}
@@ -103,13 +146,13 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
               <section aria-labelledby="ticket-base-fields" className={styles.editorGroup}>
               <VisuallyHidden id="ticket-base-fields">{t('serviceTickets.base_fields')}</VisuallyHidden>
               <div className={styles.formGrid}>
-                <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} required
+                <RemoteChoiceSelect url={`${ticketsUrl}/options/customers`} label={t('serviceTickets.customer')} required onResolved={setCustomer}
                   {...fieldProps('customerId')} onChange={(value) => {
                     if (value === form.values.customerId) return
                     if (form.values.contactId) setContactCleared(true)
                     form.setFieldValue('customerId', value); form.setFieldValue('contactId', null)
                   }} />
-                <RemoteChoiceSelect key={form.values.customerId ?? 'none'} contacts label={t('serviceTickets.contact')}
+                <RemoteChoiceSelect key={form.values.customerId ?? 'none'} contacts label={t('serviceTickets.contact')} onResolved={setContact}
                   url={form.values.customerId ? `${ticketsUrl}/options/contacts?customerId=${form.values.customerId}` : null}
                   {...fieldProps('contactId')} onChange={(value) => { form.setFieldValue('contactId', value); setContactCleared(false) }}
                   description={contactCleared ? t('serviceTickets.contact_cleared') : undefined} />
@@ -122,7 +165,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
               {hasFaultHandling && <section aria-labelledby="ticket-fault-fields" className={styles.editorGroup}>
               <VisuallyHidden id="ticket-fault-fields">{t('serviceTickets.fault')}</VisuallyHidden>
               <div className={styles.formGrid}>
-                <RemoteChoiceSelect url={productLineOptionsUrl} label={t('serviceTickets.product_line')} required
+                <RemoteChoiceSelect url={productLineOptionsUrl} label={t('serviceTickets.product_line')} required onResolved={setProduct}
                   {...fieldProps('faultHandling.productLineId')} />
                 <AppSelect label={t('serviceTickets.problem_type')} aria-label={t('serviceTickets.problem_type')} required aria-required allowDeselect={false}
                   data={levelOptions} withScrollArea={false}
@@ -149,20 +192,6 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
         <Button onClick={() => void save()}>{t('serviceTickets.save_changes')}</Button>
       </Group></Stack>
     </TicketDialog>
-    <TicketDialog icon={mdiCompare} opened={Boolean(comparison)} title={t('serviceTickets.compare')} onClose={() => setComparison(undefined)} size="xl">
-      {comparison && <Stack>
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          {[{ label: t('serviceTickets.your_input'), values: form.values }, { label: t('serviceTickets.latest_record'), values: createValues(today, comparison) }].map(({ label, values }) => <div key={label}>
-            <Text fw={600}>{label}</Text><Text size="sm">{t('serviceTickets.start_time')}：{values.startDate}</Text>
-            {values.faultHandling.problemLevel && <TicketLevel value={values.faultHandling.problemLevel} levels={levels} />}
-            <Text size="sm" className={styles.wrap}>{[values.customerId, values.contactId, values.faultHandling.productLineId].filter(Boolean).join(' · ')}</Text>
-          </div>)}
-        </SimpleGrid>
-        <Group>
-          <Button variant="default" onClick={() => changeBaseline(false)}>{t('serviceTickets.load_latest')}</Button>
-          <Button onClick={() => changeBaseline(true)}>{t('serviceTickets.keep_latest')}</Button>
-        </Group>
-      </Stack>}
-    </TicketDialog>
+    <TicketComparison rows={comparison && comparisonRows(comparison.ticket)} onClose={() => setComparison(undefined)} changeBaseline={changeBaseline} />
   </>
 }

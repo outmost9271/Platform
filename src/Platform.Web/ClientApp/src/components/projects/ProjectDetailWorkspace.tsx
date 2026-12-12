@@ -21,7 +21,7 @@ import {
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { usePageTitle } from '@Hooks/usePageTitle'
@@ -66,6 +66,7 @@ export function ProjectDetailWorkspace(props: DetailProps) {
 function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { draft: DraftStatus }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { state } = useLocation()
   const projectUrl = `${projectsBaseUrl}/${projectId}`
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -116,7 +117,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
       const next = new URLSearchParams(current)
       updater(next)
       return next
-    })
+    }, { state })
   }
 
   if (isLoading && !project) {
@@ -136,7 +137,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
           <Stack gap="xs">
             <Text size="sm">{t('projects.common.not_found')}</Text>
             <div>
-              <Button component={Link} to="/projects" size="xs" variant="default">
+              <Button component={Link} to="/projects" state={state} size="xs" variant="default">
                 {t('projects.common.back_to_list')}
               </Button>
             </div>
@@ -154,7 +155,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
           {t('projects.common.load_error')}
         </RetryNotice>
         <div>
-          <Button component={Link} to="/projects" size="xs" variant="default">
+          <Button component={Link} to="/projects" state={state} size="xs" variant="default">
             {t('projects.common.back_to_list')}
           </Button>
         </div>
@@ -170,7 +171,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
   const rawTab = searchParams.get('tab') as DetailTab | null
   const quoteEditing = searchParams.get('edit') === '1'
   const revParam = searchParams.get('rev')
-  const selectedRevision = revParam && Number.isFinite(Number(revParam)) ? Number(revParam) : null
+  const selectedRevision = revParam === null ? null : Number(revParam)
 
   const validTabs: DetailTab[] = isCompleted
     ? ['completion', 'basic', 'stages', 'quote', 'history']
@@ -215,7 +216,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
     return (
       <Stack gap="md">
         <Breadcrumbs>
-          <Anchor component={Link} to="/projects" size="sm">
+          <Anchor component={Link} to="/projects" state={state} size="sm">
             {t('projects.title')}
           </Anchor>
           <Anchor component="button" type="button" size="sm" onClick={() => setTab('stage')}>
@@ -250,7 +251,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
   return (
     <Stack gap="md">
       <Breadcrumbs>
-        <Anchor component={Link} to="/projects" size="sm">
+        <Anchor component={Link} to="/projects" state={state} size="sm">
           {t('projects.title')}
         </Anchor>
         <Text size="sm" c="dimmed">
@@ -297,9 +298,12 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
             <Text size="xs" c="dimmed">
               {t('projects.detail.expected_label')}：{project.expectedDate}
             </Text>
-            {latestQuote && (
+            {latestQuote && activeTab !== 'quote' && activeTab !== 'history' && (
               <Text size="xs" fw={600}>
-                {t('projects.detail.quote_total_label')}：{formatMoney(latestQuote.total)}
+                {t('projects.detail.quote_total_label', {
+                  rev: latestQuote.revision,
+                  amount: formatMoney(latestQuote.total),
+                })}
               </Text>
             )}
           </Group>
@@ -332,6 +336,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
           <Button
             component={Link}
             to="/projects"
+            state={state}
             size="xs"
             variant="subtle"
             leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}

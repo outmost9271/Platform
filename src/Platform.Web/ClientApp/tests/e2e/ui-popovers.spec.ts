@@ -117,12 +117,16 @@ for (const [width, height] of [[320, 640], [360, 560], [390, 844], [1200, 480]])
         workdays: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`2026-08-${17 + i}`, i % 7 < 5])),
       },
     }))
+    await page.goto('/reports')
     for (const mode of ['daily', 'weekly']) {
       const weekly = mode === 'weekly'
       const name = weekly ? '新增周报' : '新增日报'
-      await page.goto(`/reports?compose=${mode}`)
-      await page.getByRole('button', { name: `放大${name}`, exact: true }).click()
+      if (weekly) await page.getByRole('button', { name: '切换到周报', exact: true }).click()
+      const composer = page.getByRole('region', { name, exact: true })
+      await expect(composer.locator('[data-dates-input]')).toContainText('2026年08月')
+      await composer.getByRole('button', { name: `放大${name}`, exact: true }).click()
       const modal = page.getByRole('dialog', { name, exact: true })
+      await expect(modal.getByText(weekly ? '以下目标至少填写一项。' : '明日目标（必填）')).toBeVisible()
       const field = modal.locator('[data-dates-input]')
       const calendar = modal.locator('[data-dates-dropdown]')
       const day = (date: number) => calendar.getByRole('button', { name: `2026年08月${date}日`, exact: true })
@@ -148,6 +152,8 @@ for (const [width, height] of [[320, 640], [360, 560], [390, 844], [1200, 480]])
       await page.keyboard.press('Enter')
       await expect(field).toHaveText(weekly ? '2026年08月10日 – 08月16日' : '2026年08月16日')
       await expect(modal).toBeVisible()
+      await modal.getByRole('button', { name: '取消', exact: true }).click()
+      await expect(modal).toBeHidden()
     }
   })
 }

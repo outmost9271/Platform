@@ -6,6 +6,7 @@ import {
   ScrollArea,
   SegmentedControl,
   Skeleton,
+  Spoiler,
   Table,
   Text,
   useMantineTheme,
@@ -22,7 +23,7 @@ import { AdminPage } from '@Components/admin/AdminPage'
 import { handleAxiosError } from '@Utils/ApiHelper'
 import { useLanguage } from '@Utils/I18n'
 import { TaskStatusColorMap } from '@Utils/Shared'
-import api, { LogMessageModel, TaskStatus } from '@Api'
+import api, { LogMessageModel } from '@Api'
 import tableClasses from '@Styles/Table.module.css'
 
 const ITEM_COUNT_PER_PAGE = 50
@@ -92,22 +93,54 @@ const Logs: FC = () => {
     }
   }, [])
 
+  const levels = new Map([
+    [LogLevel.Info, { label: t('admin.label.logs.info'), color: 'gray' }],
+    [LogLevel.Warn, { label: t('admin.label.logs.warning'), color: 'orange' }],
+    [LogLevel.Error, { label: t('admin.label.logs.error'), color: 'red' }],
+    ['Fatal', { label: t('admin.label.logs.fatal'), color: 'red' }],
+  ])
+  const renderLevel = (value: LogMessageModel['level']) => {
+    const info = levels.get(value ?? '')
+    const color = info?.color ?? 'gray'
+    return (
+      <Badge
+        variant="light"
+        color={color}
+        c={`light-dark(var(--mantine-color-${color}-9), var(--mantine-color-${color}-3))`}
+        fz="xs"
+        tt="none"
+      >
+        {info?.label ?? (value || '—')}
+      </Badge>
+    )
+  }
+
+  // No server id: keep an expanded message attached to its row when a live entry arrives.
+  const occurrences = new Map<string, number>()
+  const rowKey = (item: LogMessageModel) => {
+    const key = JSON.stringify(item)
+    const count = occurrences.get(key) ?? 0
+    occurrences.set(key, count + 1)
+    return `${key}@${count}`
+  }
   const fetched = new Set(logs?.map((item) => JSON.stringify(item)))
   const liveRows = activePage === 1 ? newLogs.filter((item) => !fetched.has(JSON.stringify(item))) : []
   const rows = [...liveRows, ...(logs ?? [])]
-    .filter((item) => level === 'All' || item.level === level)
+    .filter((item) => level === LogLevel.All || item.level === level)
     .map((item, i) => (
       <Table.Tr
-        key={`${item.time}@${i}`}
+        key={rowKey(item)}
+        style={{ verticalAlign: 'top' }}
         className={cx({
           [tableClasses.fade]: i === 0 && liveRows.length > 0 && item === liveRows[0],
         })}
       >
-        <Table.Td className={tableClasses.time}>
-          <Badge size="sm" color="indigo" fullWidth>
-            {dayjs(item.time).locale(locale).format('SL HH:mm:ss')}
-          </Badge>
+        <Table.Td>
+          <Text ff="monospace" size="xs" c="dimmed" lh="20px">
+            {item.time == null ? '—' : dayjs(item.time).locale(locale).format('SL HH:mm:ss')}
+          </Text>
         </Table.Td>
+        <Table.Td>{renderLevel(item.level)}</Table.Td>
         <Table.Td>
           <Text ff="monospace" size="sm" fw={500} className={tableClasses.overflow}>
             {item.ip || ''}
@@ -119,15 +152,24 @@ const Logs: FC = () => {
           </Text>
         </Table.Td>
         <Table.Td>
-          <Text size="sm" className={tableClasses.overflow}>
-            {item.msg || ''}
-          </Text>
+          <Spoiler
+            maxHeight={40}
+            showLabel={t('admin.label.logs.expand')}
+            hideLabel={t('admin.label.logs.collapse')}
+            styles={{ control: { fontSize: 'var(--mantine-font-size-sm)' } }}
+          >
+            <Text component="div" size="sm" lh="20px" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {item.msg || ''}
+            </Text>
+          </Spoiler>
         </Table.Td>
         <Table.Td ff="monospace">
-          {item.status && (
-            <Badge size="sm" color={TaskStatusColorMap.get(item.status as TaskStatus) ?? 'gray'}>
+          {item.status ? (
+            <Badge size="sm" color={TaskStatusColorMap.get(item.status) ?? 'gray'}>
               {item.status}
             </Badge>
+          ) : (
+            '—'
           )}
         </Table.Td>
       </Table.Tr>
@@ -138,7 +180,9 @@ const Logs: FC = () => {
       head={
         <>
           <SegmentedControl
+            aria-label={t('admin.label.logs.level')}
             color={theme.primaryColor}
+            autoContrast
             value={level}
             bg="transparent"
             onChange={(value) => {
@@ -146,9 +190,9 @@ const Logs: FC = () => {
               // reset to the first page whenever the filter changes
               changePage(1)
             }}
-            data={Object.entries(LogLevel).map((role) => ({
-              value: role[1],
-              label: role[0],
+            data={Object.values(LogLevel).map((value) => ({
+              value,
+              label: levels.get(value)?.label ?? t('admin.label.logs.all'),
             }))}
           />
           <Group justify="right">
@@ -175,23 +219,24 @@ const Logs: FC = () => {
         </>
       }
     >
-      <Paper shadow="md" p="md" w="100%">
+      <Paper p="md" w="100%">
         <ScrollArea viewportRef={viewport} offsetScrollbars scrollbarSize={4} h="calc(100vh - 190px)">
           <Table className={cx(tableClasses.table, tableClasses.fixed)}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th w="7rem">{t('common.label.time')}</Table.Th>
+                <Table.Th w="8rem">{t('common.label.time')}</Table.Th>
+                <Table.Th w="6rem">{t('admin.label.logs.level')}</Table.Th>
                 <Table.Th w="9rem">{t('common.label.ip')}</Table.Th>
                 <Table.Th w="7rem">{t('common.label.user')}</Table.Th>
-                <Table.Th w="100%">{t('admin.label.logs.message')}</Table.Th>
-                <Table.Th w="6rem">{t('admin.label.logs.status')}</Table.Th>
+                <Table.Th>{t('admin.label.logs.message')}</Table.Th>
+                <Table.Th w="7rem">{t('admin.label.logs.status')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {rows}
               {isLoading && !logs && rows.length === 0 && (
                 <Table.Tr>
-                  <Table.Td colSpan={5}>
+                  <Table.Td colSpan={6}>
                     <Skeleton animate={false} h={72} aria-busy="true" />
                   </Table.Td>
                 </Table.Tr>

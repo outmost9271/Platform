@@ -4,11 +4,13 @@
     "recovery": "忘记密码？"
   },
   "button": {
+    "back_to_login": "返回登录",
     "change_password": "更改密码",
     "confirm_email": "确认邮箱",
     "login": "登录",
     "recovery": "发送重置邮件",
     "register": "注册",
+    "request_reset": "重新申请重置密码",
     "reset": "重置密码",
     "save_profile": "保存个人信息",
     "update_email": "更改邮箱",
@@ -18,8 +20,8 @@
     "confirm": {
       "message": "请点击下方按钮确认更改邮箱。"
     },
-    "link_check": "请检查链接是否正确后再次访问",
-    "link_invalid": "Ouch! 你的链接好像有问题",
+    "link_check": "请从最新收到的邮件中打开完整链接。",
+    "link_invalid": "链接不完整或无效",
     "profile": {
       "update_email_note": "更改邮箱后，您将不能通过原邮箱登录。<br/>一封邮件将发送至新邮箱，点击其中链接完成验证。"
     },
@@ -120,7 +122,7 @@
     "include_symbol": "包含特殊字符",
     "include_uppercase": "包含大写字母",
     "min_length": "至少 6 个字符",
-    "not_match": "重复密码有误"
+    "not_match": "两次输入的密码不一致"
   },
   "placeholder": {
     "bio": "这个人很懒，什么都没有写",
@@ -133,6 +135,7 @@
     "recovery": "找回帐号",
     "register": "注册",
     "reset": "重置密码",
+    "security": "账号安全",
     "verify": "账户验证",
     "verify_email": "等待邮箱验证"
   }

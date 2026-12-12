@@ -8,8 +8,7 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
     shortName: '演示客户' as string | null,
     registrationStatus: 'normal',
   }
-  const mock = { id, detailFailure: 0, listFailure: false, contactWrites: 0 }
-  let contacts: Contact[] = []
+  const mock = { id, detailFailure: 0, listFailure: false, contactWrites: 0, contacts: [] as Contact[] }
   let sequence = 0
   await page.route('**/api/customers**', (route) => {
     const request = route.request()
@@ -26,17 +25,17 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
     }
     if (path.includes('/contacts')) {
       if (request.method() === 'GET')
-        return route.fulfill({ json: { items: contacts, total: contacts.length, page: 1 } })
+        return route.fulfill({ json: { items: mock.contacts, total: mock.contacts.length, page: 1 } })
       const contactId = path.split('/').pop()!
       if (request.method() === 'DELETE') {
-        contacts = contacts.filter((c) => c.id !== contactId)
+        mock.contacts = mock.contacts.filter((c) => c.id !== contactId)
         return route.fulfill({ status: 204 })
       }
       mock.contactWrites++
       const input = request.postDataJSON()
       const contact = { id: request.method() === 'POST' ? String(++sequence) : contactId, customerId: id, ...input }
-      contacts = contacts.filter((c) => c.id !== contact.id)
-      contacts.push(contact)
+      mock.contacts = mock.contacts.filter((c) => c.id !== contact.id)
+      mock.contacts.push(contact)
       return route.fulfill({ status: request.method() === 'POST' ? 201 : 200, json: contact })
     }
     if (path === '/api/customers') {
@@ -49,6 +48,46 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
   return mock
 }
 
+test('客户详情返回与后退恢复列表页，原页消失时回退到有效页', async ({ page }) => {
+  const { id } = await mockModules(page)
+  let total = 90
+  await page.route((url) => url.pathname === '/api/customers', (route) => {
+    const current = Number(new URL(route.request().url()).searchParams.get('page'))
+    const items = Array.from({ length: Math.max(0, Math.min(30, total - (current - 1) * 30)) }, (_, i) => ({
+      id: i === 29 ? id : `customer-${i}`, fullName: `第${current}页客户${i + 1}`, shortName: null, registrationStatus: 'normal',
+    }))
+    return route.fulfill({ json: { items, total, page: current, requestToken: 'csrf' } })
+  })
+  await page.goto('/customers')
+  await page.getByRole('button', { name: '3', exact: true }).click()
+  const row = page.getByRole('link', { name: '第3页客户30', exact: true })
+  await row.scrollIntoViewIfNeeded()
+  const y = await page.evaluate(() => scrollY)
+  await row.click()
+  const back = page.getByRole('link', { name: '返回客户列表' })
+  await back.click()
+  await expect(row).toBeVisible()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(y, 0)
+  await row.click()
+  await expect(back).toBeVisible()
+  await page.goBack()
+  await expect(row).toBeVisible()
+  await row.click()
+  total = 55
+  await back.click()
+  await expect(page.getByRole('link', { name: '第2页客户1', exact: true })).toBeVisible()
+})
+
+function longContact(customerId: string, id: string, name: string): Contact {
+  return {
+    id, customerId, name, salutation: '老师', position: '项目负责人',
+    phones: Array.from({ length: 10 }, (_, i) => `1390013900${i}`),
+    notes: `${name}的备注\n${'交接记录。'.repeat(60)}\n备注末行`,
+  }
+}
+
+const invalidPhone = '请输入有效的电话号码，最多 40 个字符。'
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`客户基础、简称和联系人模块独立维护：${scheme}`, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
@@ -60,6 +99,10 @@ for (const scheme of ['light', 'dark'] as const) {
     const alias = page.getByRole('region', { name: '简称模块', exact: true })
     const contacts = page.getByRole('region', { name: '联系人', exact: true })
     await expect(basic).toContainText('模块演示客户有限公司')
+    await expect(basic.getByText('正常', { exact: true })).toBeVisible()
+    await expect(alias.getByRole('heading', { name: '演示客户', exact: true })).toBeVisible()
+    await expect(page.getByText('演示客户', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('模块演示客户有限公司')).toHaveCount(1)
     await expect(page.getByRole('link', { name: '返回客户列表' })).toHaveAttribute('href', '/customers')
     await expect(page.getByRole('tab', { name: '客户', exact: true })).toHaveCount(0)
     await expect(contacts.locator('[data-empty-appearance="compact"]')).toContainText('暂无联系人')
@@ -86,12 +129,14 @@ for (const scheme of ['light', 'dark'] as const) {
     await dialog.getByLabel('职务', { exact: true }).fill('采购经理')
     await dialog.getByLabel('电话 1', { exact: true }).fill('invalid')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(dialog.getByText('请填写至少一个有效电话，每个电话最多 40 个字符，最多添加 10 个电话。')).toBeVisible()
+    await expect(dialog.getByText(invalidPhone)).toBeVisible()
+    await expect(dialog.getByLabel('电话 1', { exact: true })).toHaveAccessibleDescription(invalidPhone)
     await dialog.getByLabel('电话 1', { exact: true }).fill('+86 13800138000')
     await dialog.getByRole('button', { name: '添加电话', exact: true }).click()
     await dialog.getByLabel('电话 2', { exact: true }).fill('+86 13800138000')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(dialog.getByText('请勿重复填写相同电话。')).toBeVisible()
+    await expect(dialog.getByText('与电话 1 重复。')).toBeVisible()
+    await expect(dialog.getByLabel('电话 2', { exact: true })).toHaveAccessibleDescription('与电话 1 重复。')
     await dialog.getByLabel('电话 2', { exact: true }).fill('020-88888888')
     await expect(dialog.getByLabel('称呼', { exact: true })).toHaveAttribute(
       'placeholder',
@@ -139,6 +184,38 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 }
+
+test('360 宽客户名称链接清晰，清空简称后全称成为唯一标题，联系人入口仍在首屏', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 560 })
+  await mockModules(page)
+  const fullName = '模块演示客户有限公司'
+  const add = page.getByRole('button', { name: '新增联系人' })
+  const setAlias = page.getByRole('button', { name: '设置简称' })
+  const openCustomer = async (name: string) => {
+    await page.goto('/customers')
+    const link = page.getByRole('link', { name, exact: true })
+    await expect(link).toHaveCSS('text-decoration-line', 'underline')
+    await link.click()
+    await expect(page.getByRole('heading', { name, exact: true, level: 2 })).toBeVisible()
+    await expect(page.getByText(fullName)).toHaveCount(1)
+    await expect(page.getByRole('button', { name: '编辑基础信息' })).toBeInViewport()
+    await expect(setAlias).toBeInViewport()
+    await expect(add).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  }
+  await openCustomer('演示客户')
+  await setAlias.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('客户简称').clear()
+  await expect(dialog.getByLabel('客户全称')).toHaveCount(0)
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: fullName, exact: true })).toBeVisible()
+  await expect(page.getByText('尚未设置简称')).toBeVisible()
+  await expect(page.getByText('演示客户', { exact: true })).toHaveCount(0)
+  await expect(add).toBeInViewport({ ratio: 1 })
+  await openCustomer(fullName)
+})
 
 test('详情已保存的简称不随其他编辑放弃而撤销，返回列表刷新失败仍回填新值', async ({ page }) => {
   const mock = await mockModules(page)
@@ -278,6 +355,89 @@ for (const status of [401, 403, 404]) {
   })
 }
 
+test('十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 560 })
+  const mock = await mockModules(page)
+  const contact = longContact(mock.id, 'one', '张三')
+  mock.contacts.push(contact)
+  await page.goto(`/customers?customer=${mock.id}`)
+  await page.getByRole('button', { name: '编辑联系人' }).click()
+  const dialog = page.getByRole('dialog')
+  const phone = (n: number) => dialog.getByLabel(`电话 ${n}`, { exact: true })
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  const add = dialog.getByRole('button', { name: '添加电话' })
+  const remove = dialog.getByRole('button', { name: '移除电话' })
+  await expect(add).toBeDisabled()
+  await phone(2).fill('abc')
+  await phone(9).fill(` ${contact.phones[2]} `)
+  await save.click()
+  await expect(phone(2)).toBeFocused()
+  await expect(phone(2)).toHaveAccessibleDescription(invalidPhone)
+  await expect(dialog.getByText(invalidPhone)).toBeInViewport({ ratio: 1 })
+  await expect(phone(9)).toHaveAccessibleDescription('与电话 3 重复。')
+  await expect(dialog.locator('input[aria-invalid="true"]')).toHaveCount(2)
+  await remove.first().click()
+  await expect(phone(1)).toHaveAccessibleDescription(invalidPhone)
+  await expect(phone(8)).toHaveAccessibleDescription('与电话 2 重复。')
+  await phone(1).fill(contact.phones[1])
+  await save.click()
+  await expect(phone(8)).toBeFocused()
+  await expect(dialog.getByText('与电话 2 重复。')).toBeInViewport({ ratio: 1 })
+  await phone(2).fill('020-88888888')
+  await expect(phone(8)).not.toHaveAttribute('aria-invalid', 'true')
+  await phone(2).fill(contact.phones[2])
+  await expect(phone(8)).toHaveAccessibleDescription('与电话 2 重复。')
+  await remove.nth(1).click()
+  await expect(dialog.locator('input[aria-invalid="true"]')).toHaveCount(0)
+  await add.click()
+  await save.click()
+  await expect(phone(9)).toBeFocused()
+  await expect(phone(9)).toHaveAccessibleDescription(invalidPhone)
+  expect(mock.contactWrites).toBe(0)
+  await phone(9).fill('020-88888888')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(mock.contactWrites).toBe(1)
+  expect(mock.contacts[0].phones[6]).toBe(contact.phones[2])
+})
+
+test('相邻长联系人在桌面和窄屏均将编辑、删除对齐各自姓名，完整展示电话和备注', async ({ page }) => {
+  const mock = await mockModules(page)
+  mock.contacts.push(longContact(mock.id, 'one', '张三'), longContact(mock.id, 'two', '李四'))
+  await page.goto(`/customers?customer=${mock.id}`)
+  const rows = page.getByRole('list', { name: '联系人' }).getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const [index, contact] of mock.contacts.entries()) {
+      const row = rows.nth(index)
+      const name = (await row.getByText(contact.name, { exact: true }).boundingBox())!
+      for (const action of ['编辑联系人', '删除联系人']) {
+        const button = (await row.getByRole('button', { name: action }).boundingBox())!
+        expect(button.x).toBeGreaterThan(name.x)
+        expect(button.x + button.width).toBeLessThanOrEqual(width)
+        expect(button.y + button.height / 2).toBeGreaterThanOrEqual(name.y)
+        expect(button.y + button.height / 2).toBeLessThanOrEqual(name.y + name.height)
+      }
+      await expect(row.getByText(/^电话：/)).toHaveCount(10)
+      const notes = row.getByText('备注末行')
+      await expect(notes).toHaveText(contact.notes!)
+      expect(await notes.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  }
+  const dialog = page.getByRole('dialog')
+  await rows.last().getByRole('button', { name: '编辑联系人' }).click()
+  await expect(dialog.getByLabel('联系人姓名')).toHaveValue('李四')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toHaveCount(0)
+  await rows.first().getByRole('button', { name: '删除联系人' }).click()
+  await expect(dialog).toContainText('张三')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(rows).toHaveCount(2)
+})
+
 test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 560 })
   await mockModules(page)
@@ -301,8 +461,8 @@ test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => 
   }
   await lastPhone.fill('abc')
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(dialog.getByText(/请填写至少一个有效电话/)).toBeVisible()
-  await lastPhone.focus()
+  await expect(dialog.getByText(invalidPhone)).toBeVisible()
+  await expect(lastPhone).toBeFocused()
   await page.keyboard.press('Tab')
   const remove = dialog.getByRole('button', { name: '移除电话' }).last()
   await expect(remove).toBeFocused()

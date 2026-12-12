@@ -13,6 +13,7 @@ interface CustomerEditorProps {
   isDirty: () => boolean
   onClose: () => void
   onSubmit: ComponentProps<'form'>['onSubmit']
+  noValidate?: boolean
   children: ReactNode
 }
 
@@ -43,7 +44,7 @@ function CustomerLeaveGuard({ saving, isDirty, onBlock }: Pick<CustomerEditorPro
 }
 
 /** Only the current customer form participates in this confirmation, never other saved modules. */
-export function CustomerEditor({ title, opened, saving, error, isDirty, onClose, onSubmit, children }: CustomerEditorProps) {
+export function CustomerEditor({ title, opened, saving, error, isDirty, onClose, onSubmit, noValidate, children }: CustomerEditorProps) {
   const { t } = useTranslation()
   const [confirmation, setConfirmation] = useState<'close' | BlockedNavigation | null>(null)
   const confirming = confirmation !== null
@@ -74,7 +75,7 @@ export function CustomerEditor({ title, opened, saving, error, isDirty, onClose,
         closeOnEscape={!saving && !confirming}
         attributes={{ content: { inert: confirming || undefined } }}
       >
-        <form onSubmit={onSubmit} aria-busy={saving}>
+        <form onSubmit={onSubmit} noValidate={noValidate} aria-busy={saving}>
           <Stack>
             {error && <Alert color="red" role="alert">{error}</Alert>}
             {children}

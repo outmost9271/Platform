@@ -1,4 +1,4 @@
-import { ActionIcon, Box, Group, ScrollArea, Skeleton, Stack, Text, Title, Tree, UnstyledButton, getTreeExpandedState, useTree } from '@mantine/core'
+import { ActionIcon, Box, Group, ScrollArea, Skeleton, Stack, Text, Title, Tooltip, Tree, UnstyledButton, getTreeExpandedState, useTree } from '@mantine/core'
 import { mdiChevronDown, mdiChevronRight, mdiFolderOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
@@ -22,6 +22,8 @@ interface NavigationTreeProps {
   featuredNode?: string
   quickItems?: readonly { value: string; label: string; icon?: ReactNode }[]
   create?: { label: string; onClick: () => void }
+  metaDescription?: string
+  nodeHints?: ReadonlyMap<string, string>
   renderNodeIcon?: (value: string) => ReactNode
   renderNodeMeta?: (value: string) => ReactNode
   renderNodeActions?: (value: string) => ReactNode
@@ -31,9 +33,10 @@ interface NavigationTreeProps {
 export function NavigationTree({
   nodes, selectedId, onSelect, title, icon, searchLabel, emptyLabel, noResultsLabel = emptyLabel,
   expandLabel, collapseLabel, loading, featuredNode, quickItems, create,
-  renderNodeIcon, renderNodeMeta, renderNodeActions,
+  metaDescription, nodeHints, renderNodeIcon, renderNodeMeta, renderNodeActions,
 }: NavigationTreeProps) {
   const heading = useId()
+  const [focusedNode, setFocusedNode] = useState<string>()
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [searchExpanded, setSearchExpanded] = useState<Record<string, boolean>>({})
@@ -69,8 +72,9 @@ export function NavigationTree({
           setQuery(event.currentTarget.value)
           setSearchExpanded({})
         }} />
+        {metaDescription && <Text size="xs" c="dimmed" mt="xs">{metaDescription}</Text>}
       </Box>
-      <ScrollArea className={classes.treeScroll} scrollbarSize={5}>
+      <ScrollArea className={classes.treeScroll} classNames={nodeHints ? { content: classes.treeContent } : undefined} scrollbarSize={5}>
         <Stack gap={4} px={2} pb="md">
           {quickItems?.map((item) => (
             <UnstyledButton key={item.value} className={classes.specialNode} aria-pressed={selectedId === item.value}
@@ -81,7 +85,14 @@ export function NavigationTree({
           {treeData.length > 0 ? (
             <Tree data={treeData} tree={tree} levelOffset={12}
               expandOnClick={false} expandOnSpace={false} selectOnClick={false}
+              onFocus={(event) => {
+                // Mantine places keyboard focus on the treeitem, not the rendered label.
+                const item = event.target
+                if (nodeHints && item.matches('[role=treeitem]:focus-visible')) setFocusedNode(item.dataset.value)
+              }}
+              onBlur={() => setFocusedNode(undefined)}
               onKeyDown={(event) => {
+                if (event.key === 'Escape') setFocusedNode(undefined)
                 if (event.key !== 'Enter' && event.key !== ' ') return
                 const item = event.target
                 if (!(item instanceof HTMLElement) || !item.matches('[role=treeitem]') || !item.dataset.value) return
@@ -90,6 +101,8 @@ export function NavigationTree({
               }}
               renderNode={({ node, hasChildren, expanded: isOpen, elementProps }) => {
                 const featured = node.value === featuredNode
+                const hint = nodeHints?.get(node.value)
+                const label = <Text size="sm" fw={featured ? 700 : 500} truncate style={{ flex: 1 }}>{node.label}</Text>
                 const disclosure = (
                   <ActionIcon type="button" className={classes.disclosure} size="sm" variant="transparent"
                     disabled={!hasChildren} aria-expanded={hasChildren ? isOpen : undefined}
@@ -107,8 +120,14 @@ export function NavigationTree({
                     <span className={classes.nodeIcon} aria-hidden="true">
                       {renderNodeIcon?.(node.value) ?? <Icon path={mdiFolderOutline} size={0.85} />}
                     </span>
-                    <Group className={classes.nodeContent} gap={4} wrap="nowrap">
-                      <Text size="sm" fw={featured ? 700 : 500} truncate style={{ flex: 1 }}>{node.label}</Text>
+                    <Group className={classes.nodeContent} gap={4} wrap="nowrap"
+                      onMouseEnter={() => setFocusedNode(undefined)}>
+                      {hint ? (
+                        <Tooltip label={hint} multiline maw={360} style={{ overflowWrap: 'anywhere' }}
+                          opened={focusedNode === node.value ? true : undefined}>
+                          {label}
+                        </Tooltip>
+                      ) : label}
                       {renderNodeMeta?.(node.value)}
                     </Group>
                     {renderNodeActions && <Group className={classes.nodeActions} gap={0} wrap="nowrap"

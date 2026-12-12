@@ -109,12 +109,6 @@
 
 /* components specific */
 
-.accountForm {
-  max-width: 300px;
-  min-width: 300px;
-  width: 300px;
-}
-
 .listItemWrapper {
   max-width: calc(100% - 2rem);
 }

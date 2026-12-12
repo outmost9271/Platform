@@ -132,6 +132,35 @@ async function mockProject(
   }
 }
 
+test('项目详情切换标签再返回与浏览器后退均恢复查询和页码', async ({ page }) => {
+  await loginAdmin(page)
+  const project = projectAt()
+  await mockProject(page, project, { userId: ownerId, isAdmin: false, canApprove: false })
+  await page.route((url) => url.pathname === api, (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const current = Number(query.get('page'))
+    const filtered = query.get('search') === '回归' && query.get('mine') === 'true'
+    const name = current === 2 && filtered ? project.name : '第一行项目'
+    return route.fulfill({ json: { items: [{ ...project, name }], page: current, total: filtered ? 21 : 1 } })
+  })
+  await page.goto('/projects')
+  const search = page.getByPlaceholder('搜索项目名称、编号或客户名称')
+  await page.getByText('我负责的', { exact: true }).click()
+  await search.fill('回归')
+  await page.getByRole('button', { name: '2', exact: true }).click()
+  const row = page.getByRole('link', { name: project.name, exact: true })
+  await row.click()
+  await page.getByRole('tab', { name: '基本信息', exact: true }).click()
+  await page.getByRole('link', { name: '返回项目列表', exact: true }).click()
+  await expect(search).toHaveValue('回归')
+  await expect(row).toBeVisible()
+  await page.getByRole('link', { name: '进入项目', exact: true }).click()
+  await expect(page.getByRole('heading', { name: project.name, exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(row).toBeVisible()
+  await expect(search).toHaveValue('回归')
+})
+
 test('项目列表刷新失败保留结果，重试后可继续搜索', async ({ page }) => {
   await loginAdmin(page)
   const project = projectAt()
@@ -257,16 +286,32 @@ test('管理员不是当前指定审批人时只读，未通过的报价拦住�
 
 test('指定审批人可驳回当前轮，历史轮次保留意见且只读', async ({ page }) => {
   await loginAdmin(page)
-  const fixture = await mockProject(page, withPendingQuote(), { userId: reviewerId, isAdmin: false, canApprove: true })
+  const project = withPendingQuote()
+  const quote = project.content.quotes[1]
+  quote.lines = Array.from({ length: 20 }, (_, index) => ({ ...quote.lines[0], name: `实施服务 ${index + 1}` }))
+  quote.total = 10000
+  const fixture = await mockProject(page, project, { userId: reviewerId, isAdmin: false, canApprove: true })
   await page.goto(`/projects/${projectId}?mode=review&rev=1`)
   await expect(page.getByText('首轮意见', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: /驳回|通过/ })).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 600 })
   await page.goto(`/projects/${projectId}?mode=review&rev=2`)
   const reject = page.getByRole('button', { name: /驳回/ })
+  const opinion = page.getByRole('textbox', { name: '审批意见' })
+  const reason = '驳回时必须填写修改要求'
   await reject.click()
-  await expect(page.getByText('驳回时必须填写修改要求', { exact: true })).toBeVisible()
+  await expect(opinion).toBeFocused()
+  await expect(opinion).toHaveAccessibleDescription(reason)
+  await expect(page.getByText(reason, { exact: true })).toBeVisible()
+  await expect(opinion).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByText(reason, { exact: true })).toBeInViewport({ ratio: 0.99 })
+  await opinion.fill('   ')
+  await reject.click()
+  await expect(opinion).toBeFocused()
   expect(fixture.writes).toEqual([])
-  await page.getByRole('textbox', { name: '审批意见' }).fill('需补充报价说明')
+  await opinion.fill('需补充报价说明')
+  await expect(page.getByText(reason, { exact: true })).toHaveCount(0)
+  await expect(opinion).not.toHaveAttribute('aria-invalid', 'true')
   await reject.click()
   await expect.poll(() => fixture.writes.length).toBe(1)
   await expect(reject).toHaveCount(0)

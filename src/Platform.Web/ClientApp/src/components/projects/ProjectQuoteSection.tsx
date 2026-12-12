@@ -5,7 +5,6 @@ import {
   Divider,
   Group,
   NumberInput,
-  ScrollArea,
   SegmentedControl,
   Stack,
   Table,
@@ -31,10 +30,14 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
+import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
+import responsive from '@Styles/ResponsiveTable.module.css'
+import { useIsMobile } from '@Utils/ThemeOverride'
+import { focusQuoteError } from './focusQuoteError'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
 import {
@@ -141,8 +144,9 @@ export function ProjectQuoteSection({
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
-  const selectedQuote = quotes.find((item) => item.revision === selectedRevision)
-  const canMutateQuote = canWrite && project.stage === 5 && (!selectedQuote || selectedQuote === latestQuote)
+  const mobile = useIsMobile()
+  const selectedQuote = selectedRevision === null ? latestQuote : quotes.find((item) => item.revision === selectedRevision)
+  const canMutateQuote = canWrite && project.stage === 5 && selectedQuote === latestQuote
 
   const handleChildProjectUpdated = (updated: ProjectDetail) => {
     setBaseVersion(updated.version)
@@ -196,6 +200,15 @@ export function ProjectQuoteSection({
     } finally {
       setRevising(false)
     }
+  }
+
+  if (selectedRevision !== null && !selectedQuote) {
+    return (
+      <Alert color="orange" role="alert">
+        {t('projects.common.not_found')}
+        <Button variant="subtle" size="xs" onClick={onBackToStage}>{t('projects.common.back_to_project')}</Button>
+      </Alert>
+    )
   }
 
   // Editor mode when latest quote is draft and user can mutate
@@ -258,7 +271,11 @@ export function ProjectQuoteSection({
     )
   }
 
-  const activeQuote = selectedQuote ?? latestQuote ?? quotes[quotes.length - 1]
+  const activeQuote = selectedQuote ?? quotes[quotes.length - 1]
+  const roundOptions = [...quotes].reverse().map((q) => ({
+    value: String(q.revision),
+    label: `R${q.revision} (${t(q === latestQuote ? 'projects.detail.quote.current_badge' : `projects.quoteStatus.${q.status}`)})`,
+  }))
   const isLatestSelected = activeQuote.revision === latestQuote?.revision
   const pendingStepIdx =
     activeQuote.status === 'pending' ? activeQuote.steps.findIndex((s) => s.status === 'pending') : -1
@@ -290,21 +307,24 @@ export function ProjectQuoteSection({
         <Group gap="sm" align="center" wrap="wrap">
           <Title order={4}>{t('projects.detail.quote.title')}</Title>
           <QuoteStatusBadge status={activeQuote.status} />
-          {quotes.length > 1 && (
+          {quotes.length > 1 && (mobile || quotes.length > 3 ? (
+            <AppSelect
+              aria-label={t('projects.detail.quote.round_selector')}
+              allowDeselect={false}
+              value={String(activeQuote.revision)}
+              data={roundOptions}
+              onChange={(val) => { if (val) onSelectRevision(Number(val)) }}
+              maw="100%"
+            />
+          ) : (
             <SegmentedControl
               size="xs"
               aria-label={t('projects.detail.quote.round_selector')}
               value={String(activeQuote.revision)}
               onChange={(val) => onSelectRevision(Number(val))}
-              data={[...quotes].reverse().map((q) => ({
-                value: String(q.revision),
-                label:
-                  q.revision === latestQuote?.revision
-                    ? `R${q.revision} (${t('projects.detail.quote.current_badge')})`
-                    : `R${q.revision} (${t(`projects.quoteStatus.${q.status}`)})`,
-              }))}
+              data={roundOptions}
             />
-          )}
+          ))}
         </Group>
 
         <Group gap="xs" wrap="wrap">
@@ -360,7 +380,7 @@ export function ProjectQuoteSection({
         </div>
         <div>
           <Text size="xs" c="dimmed">
-            {t('projects.detail.quote.total')}
+            {t('projects.detail.quote.round_total', { rev: activeQuote.revision })}
           </Text>
           <Text size="sm" fw={700}>
             {formatMoney(activeQuote.total)}
@@ -555,10 +575,9 @@ export function QuoteLinesReadonlyTable({
 }) {
   const { t } = useTranslation()
   return (
-    <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+    <div className={responsive.regular}>
       <Table
         className={adminTable.table}
-        miw={500}
         verticalSpacing="xs"
         horizontalSpacing="sm"
         withTableBorder={false}
@@ -576,31 +595,31 @@ export function QuoteLinesReadonlyTable({
             <Table.Th ta="right">{t('projects.detail.quote.col_amount')}</Table.Th>
           </Table.Tr>
         </Table.Thead>
-        <Table.Tbody>
+        <Table.Tbody className={classes.quoteSnapshot}>
           {lines.map((line, index) => (
             <Table.Tr key={`${line.name}-${index}`}>
-              <Table.Td>{index + 1}</Table.Td>
-              <Table.Td>
+              <Table.Td data-label={t('projects.detail.quote.col_index')}>{index + 1}</Table.Td>
+              <Table.Td className={responsive.pair} data-label={t('projects.detail.quote.col_name')}>
                 <Text size="sm" fw={500}>
                   {line.name}
                 </Text>
               </Table.Td>
-              <Table.Td>
+              <Table.Td className={responsive.pair} data-label={t('projects.detail.quote.col_spec')}>
                 <Text size="xs" c="dimmed" className={classes.preserveLines}>
                   {line.specification || '—'}
                 </Text>
               </Table.Td>
-              <Table.Td ta="right">
+              <Table.Td ta="right" data-label={t('projects.detail.quote.col_qty')}>
                 <Text size="sm" ff="monospace">
                   {line.quantity} {line.unit}
                 </Text>
               </Table.Td>
-              <Table.Td ta="right">
+              <Table.Td ta="right" className={responsive.pair} data-label={t('projects.detail.quote.col_price')}>
                 <Text size="sm" ff="monospace">
                   {formatMoney(line.unitPrice)}
                 </Text>
               </Table.Td>
-              <Table.Td ta="right">
+              <Table.Td ta="right" data-label={t('projects.detail.quote.col_amount')}>
                 <Text size="sm" fw={600} ff="monospace">
                   {formatMoney(computeQuoteLineAmount(line.quantity, line.unitPrice))}
                 </Text>
@@ -623,7 +642,7 @@ export function QuoteLinesReadonlyTable({
           </Table.Tr>
         </Table.Tfoot>
       </Table>
-    </ScrollArea>
+    </div>
   )
 }
 
@@ -722,15 +741,7 @@ function QuoteDraftEditor({
     setShowValidation(Boolean(validationMessage))
     if (!validationMessage) return true
     setErrorMsg('')
-    // Wait for Mantine to associate the inline errors before moving focus, including in the horizontal scroll area.
-    requestAnimationFrame(() => {
-      const editor = editorRef.current
-      const target =
-        editor?.querySelector<HTMLElement>('input[aria-invalid="true"], textarea[aria-invalid="true"]') ??
-        editor?.querySelector<HTMLElement>('[data-quote-validation]')
-      target?.focus({ preventScroll: true })
-      target?.scrollIntoView({ block: 'center', inline: 'center' })
-    })
+    focusQuoteError(editorRef.current)
     return false
   }
 
@@ -878,17 +889,13 @@ function QuoteDraftEditor({
       <div className={classes.twoCol} inert={busy || undefined}>
         {/* Left: Editable Lines & Note */}
         <Stack gap="md" className={classes.panel}>
-          <Group justify="space-between" align="center" wrap="wrap">
-            <Title order={4}>{t('projects.detail.quote.lines_title')}</Title>
-            <Text size="md" fw={700} ff="monospace">
-              {t('projects.detail.quote.total')}：{totalLabel}
-            </Text>
-          </Group>
+          <Title order={4}>{t('projects.detail.quote.lines_title')}</Title>
 
-          <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+          <div className={responsive.wide}>
             <Table
               className={adminTable.table}
-              miw={760}
+              layout="fixed"
+              striped
               verticalSpacing="xs"
               horizontalSpacing="xs"
               withTableBorder={false}
@@ -898,24 +905,26 @@ function QuoteDraftEditor({
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={180}>{t('projects.detail.quote.col_name')} *</Table.Th>
-                  <Table.Th w={160}>{t('projects.detail.quote.col_spec')}</Table.Th>
+                  <Table.Th w={150}>{t('projects.detail.quote.col_spec')}</Table.Th>
                   <Table.Th w={105}>{t('projects.detail.quote.col_qty')} *</Table.Th>
                   <Table.Th w={85}>{t('projects.detail.quote.col_unit')} *</Table.Th>
                   <Table.Th w={130}>{t('projects.detail.quote.col_price')} *</Table.Th>
                   <Table.Th w={120} ta="right">
                     {t('projects.detail.quote.col_amount')}
                   </Table.Th>
-                  <Table.Th w={44} ta="center">
+                  <Table.Th w={56} ta="center">
                     {t('projects.detail.quote.col_action')}
                   </Table.Th>
                 </Table.Tr>
               </Table.Thead>
-              <Table.Tbody>
+              <Table.Tbody className={classes.quoteEditor}>
                 {lines.map((line, index) => {
                   const errors = lineErrors[index]
                   const { quantity, unitPrice } = normalized[index]
                   const fieldProps = (field: keyof QuoteLine, label: string) => ({
                     'aria-label': label,
+                    label,
+                    classNames: { label: responsive.fieldLabel },
                     required: field !== 'specification',
                     error:
                       showValidation && errors[field]
@@ -924,7 +933,7 @@ function QuoteDraftEditor({
                   })
                   return (
                     <Table.Tr key={line.id}>
-                      <Table.Td>
+                      <Table.Td className={responsive.pair}>
                         <TextInput
                           size="xs"
                           {...fieldProps('name', t('projects.detail.quote.col_name'))}
@@ -933,7 +942,7 @@ function QuoteDraftEditor({
                           onChange={(e) => updateLine(line.id, { name: e.currentTarget.value })}
                         />
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td className={responsive.full}>
                         <TextInput
                           size="xs"
                           {...fieldProps('specification', t('projects.detail.quote.col_spec'))}
@@ -955,7 +964,7 @@ function QuoteDraftEditor({
                           onChange={(val) => updateLine(line.id, { quantity: val })}
                         />
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td className={responsive.pair}>
                         <TextInput
                           size="xs"
                           {...fieldProps('unit', t('projects.detail.quote.col_unit'))}
@@ -978,14 +987,18 @@ function QuoteDraftEditor({
                           onChange={(val) => updateLine(line.id, { unitPrice: val })}
                         />
                       </Table.Td>
-                      <Table.Td ta="right">
+                      <Table.Td
+                        ta="right"
+                        className={responsive.pair}
+                        data-label={t('projects.detail.quote.col_amount')}
+                      >
                         <Text size="xs" fw={600} ff="monospace">
                           {errors.quantity || errors.unitPrice
                             ? '—'
                             : formatMoney(computeQuoteLineAmount(quantity, unitPrice))}
                         </Text>
                       </Table.Td>
-                      <Table.Td ta="center">
+                      <Table.Td ta="center" className={responsive.action}>
                         <RowAction
                           action="delete"
                           label={t('projects.detail.quote.remove_line')}
@@ -998,7 +1011,7 @@ function QuoteDraftEditor({
                 })}
               </Table.Tbody>
             </Table>
-          </ScrollArea>
+          </div>
 
           <Group justify="space-between" align="center" wrap="wrap">
             <Button
@@ -1011,8 +1024,8 @@ function QuoteDraftEditor({
             >
               {t('projects.detail.quote.add_line')}
             </Button>
-            <Text size="sm" fw={700} ff="monospace">
-              {t('projects.detail.quote.total')}：{totalLabel}
+            <Text size="md" fw={700} ff="monospace">
+              {t('projects.detail.quote.draft_total', { amount: totalLabel })}
             </Text>
           </Group>
 

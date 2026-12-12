@@ -7,7 +7,7 @@
   "edit_base": "编辑基础信息",
   "edit_alias": "设置简称",
   "no_alias": "尚未设置简称",
-  "alias_help": "设置后在客户列表优先展示；清空并保存可移除此模块信息。",
+  "alias_help": "设置后优先显示简称。清空并保存即可移除简称。",
   "add_contact": "新增联系人",
   "edit_contact": "编辑联系人",
   "delete_contact": "删除联系人",
@@ -21,7 +21,7 @@
   "phone_number": "电话 {{number}}",
   "add_phone": "添加电话",
   "remove_phone": "移除电话",
-  "duplicate_phone": "请勿重复填写相同电话。",
+  "duplicate_phone": "与电话 {{number}} 重复。",
   "missing_phone": "电话待补充",
   "phone": "电话",
   "notes": "备注",
@@ -29,7 +29,8 @@
   "no_position": "未填写职位",
   "total": "共 {{count}} 位联系人",
   "name_error": "请输入不超过 100 个字符的联系人姓名。",
-  "phone_error": "请填写至少一个有效电话，每个电话最多 40 个字符，最多添加 10 个电话。",
+  "phone_error": "请输入有效的电话号码，最多 40 个字符。",
+  "phone_count_error": "请填写 1 至 {{max}} 个电话。",
   "saved": "保存成功",
   "missing": "客户或联系人已被删除，请返回客户列表。"
 }

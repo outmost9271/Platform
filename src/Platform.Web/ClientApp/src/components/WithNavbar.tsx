@@ -20,6 +20,7 @@ export const WithNavBar: FC<WithNavBarProps> = ({
   stickyHeader = false,
 }) => {
   const isMobile = useIsMobile()
+  const contentWidth = width ?? (isMobile ? '96%' : '80%')
 
   return (
     <>
@@ -29,8 +30,8 @@ export const WithNavBar: FC<WithNavBarProps> = ({
         data-field-surface="page"
         className={classes.main}
       >
-        {withHeader && <IconHeader px={isMobile ? '2%' : '10%'} sticky={stickyHeader} />}
-        <Box w={width ?? (isMobile ? '96%' : '80%')} style={{ zIndex: 20 }}>
+        {withHeader && <IconHeader px={`calc((100% - ${contentWidth}) / 2)`} sticky={stickyHeader} />}
+        <Box w={contentWidth} style={{ zIndex: 20 }}>
           {children}
         </Box>
       </Stack>

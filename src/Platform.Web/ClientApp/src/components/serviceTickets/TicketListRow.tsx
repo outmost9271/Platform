@@ -8,7 +8,7 @@ import { TicketLevel, TicketStatus } from './TicketPresentation'
 import { TicketIcon } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 
-const fields = ['customer_column', 'product_line', 'problem_level', 'start_date', 'status']
+const fields = ['customer_column', 'product_line', 'start_date', 'status', 'problem_level']
 export function TicketListHeader() {
   const { t } = useTranslation()
   return <div aria-hidden="true" className={styles.listHeader}>
@@ -26,12 +26,12 @@ export function TicketListRow({ item, levels, onOpen }: { item: Ticket; levels?:
       <Text component={Link} fw={650} size="sm" lineClamp={2} className={styles.link} title={item.customerFullName} {...linkProps}>{item.customerName}</Text>
       <Text className={styles.ticketNumber} size="xs" c="dimmed" fw={600}>{item.displayNumber}</Text>
     </>, styles.rowIdentity)}
-    {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>)}
+    {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>, styles.rowProduct)}
+    {cell('start_date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
+    {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />)}
     {cell('problem_level', <div role="region" aria-label={t('serviceTickets.problem_level')} tabIndex={0} className={styles.rowLevelContent}>
       <TicketLevel value={item.faultHandling.problemLevel} levels={levels} compact />
     </div>, styles.rowLevel)}
-    {cell('start_date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
-    {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />)}
     <Button className={styles.rowAction} component={Link} leftSection={<TicketIcon path={mdiEyeOutline} size={.72} />} variant="subtle" size="compact-sm"
       {...linkProps} aria-label={`${t('serviceTickets.view')} ${item.displayNumber}`}>{t('serviceTickets.view')}</Button>
   </li>

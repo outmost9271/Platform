@@ -1,4 +1,3 @@
-import { generateColors } from '@mantine/colors-generator'
 import { Text, ColorInput, Group, ModalProps, Radio, Stack, InputBase, useMantineTheme } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { FC, useEffect, useState } from 'react'
@@ -13,7 +12,7 @@ const colorRegex = /^#[0-9A-F]{6}$/i
 
 export const CustomColorModal: FC<ModalProps> = (props) => {
   const { customColor, setCustomColor } = useCustomColor()
-  const [color, setColor] = useState<CustomColor>(customColor || '')
+  const [color, setColor] = useState<CustomColor>(customColor)
   const [debouncedColor] = useDebouncedValue(color, 200)
   const theme = useMantineTheme()
 
@@ -21,7 +20,8 @@ export const CustomColorModal: FC<ModalProps> = (props) => {
 
   const valid = colorRegex.test(color.color)
 
-  const colors = color.provider === ColorProvider.Custom && valid ? generateColors(color.color) : theme.colors.brand
+  // Reflect the applied theme, including the managed palette and invalid-input fallback.
+  const colors = theme.colors[theme.primaryColor]
 
   useSyncOnChange([customColor], () => setColor(customColor))
 
@@ -58,7 +58,6 @@ export const CustomColorModal: FC<ModalProps> = (props) => {
           label={t('common.content.color.palette.label')}
           description={t('common.content.color.palette.description')}
           variant="unstyled"
-          disabled={color.provider !== ColorProvider.Custom}
           component={ColorPreview}
           h="100%"
           colors={colors}

@@ -17,6 +17,13 @@
     "markdown_support": "Styling with Markdown is supported",
     "nothing_found": "Nothing found",
     "settings": {
+      "saving": "Saving",
+      "saved": "Saved",
+      "resetting": "Resetting logo",
+      "retry_logo": "Retry logo upload",
+      "config_failed": "Settings could not be saved. Your changes are still here. Please try again.",
+      "logo_failed": "Settings are in effect, but the platform logo upload failed. Your file is still selected. Retry the upload.",
+      "reset_failed": "The platform logo could not be reset. Please try again.",
       "account": {
         "allow_register": {
           "description": "Allow users to register new accounts",
@@ -79,7 +86,8 @@
     },
     "show_all": "Show All",
     "users": {
-      "delete": "Are you sure you want to delete user {{name}} ?",
+      "account_suffix": " ({{account}})",
+      "delete": "Are you sure you want to delete user {{name}}?",
       "reset": {
         "content": "The user password has been reset, <strong>this password will only show up once</strong>, please save it properly.",
         "message": "Are you sure you want to reset the password for {{name}}?",
@@ -109,8 +117,16 @@
   },
   "label": {
     "logs": {
+      "level": "Log level",
+      "info": "Info",
+      "warning": "Warning",
+      "error": "Error",
+      "fatal": "Fatal",
+      "all": "All",
       "message": "Message",
-      "status": "Status"
+      "status": "Task status",
+      "expand": "Show full message",
+      "collapse": "Collapse message"
     },
     "users": {
       "active": "Activate",
@@ -196,6 +212,9 @@
     "title": "Role hierarchy",
     "all": "All roles",
     "search": "Search role groups",
+    "direct_hint": "Counts exclude roles in subgroups",
+    "direct_count_one": "{{count}} direct role",
+    "direct_count_other": "{{count}} direct roles",
     "name": "Role group name",
     "role_group": "Role group",
     "parent": "Parent role group",
@@ -222,8 +241,10 @@
     "fetch_failed": "Could not load the role list",
     "saved": "Role saved",
     "deleted": "Role deleted",
-    "count_one": "{{count}} role",
-    "count_other": "{{count}} roles"
+    "count_one": "{{count}} matching role",
+    "count_other": "{{count}} matching roles",
+    "subtree_count_one": "{{count}} matching role, including subgroups",
+    "subtree_count_other": "{{count}} matching roles, including subgroups"
   },
   "tab": {
     "roles": "Roles",

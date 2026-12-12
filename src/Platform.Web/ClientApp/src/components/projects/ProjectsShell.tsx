@@ -78,7 +78,6 @@ export function ProjectsShell({
           withIcon
           active={activeIndex}
           aria-label={t('projects.title')}
-          style={{ justifyContent: 'flex-end' }}
           tabs={tabs.map(({ tabKey, label, icon }) => ({ tabKey, label, icon }))}
           onTabChange={(_, key) => {
             const target = tabs.find((item) => item.tabKey === key)

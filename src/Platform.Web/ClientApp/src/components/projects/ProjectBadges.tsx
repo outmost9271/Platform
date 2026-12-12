@@ -46,11 +46,12 @@ export function ProjectResultBadge({ result }: { result: ProjectResult }) {
   )
 }
 
-export function QuoteStatusBadge({ status }: { status: QuoteStatus | 'none' }) {
+export function QuoteStatusBadge({ status, showScope }: { status: QuoteStatus | 'none'; showScope?: boolean }) {
   const { t } = useTranslation()
+  const label = t(`projects.quoteStatus.${status}`, { defaultValue: status })
   return (
     <Badge color={quoteStatusColors[status] ?? 'gray'} variant="light">
-      {t(`projects.quoteStatus.${status}`, { defaultValue: status })}
+      {showScope ? t('projects.approvals.overall_status', { status: label }) : label}
     </Badge>
   )
 }

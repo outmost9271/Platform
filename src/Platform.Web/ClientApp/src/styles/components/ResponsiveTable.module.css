@@ -1,0 +1,96 @@
+/* Wrap the existing Table directly. Only its layout changes, never its fields or focus. */
+.regular,
+.wide {
+  container-type: inline-size;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Long translated statuses must wrap rather than ellipsize inside a narrow cell. */
+:is(.regular, .wide) td :global(.mantine-Badge-root) {
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--badge-height);
+}
+
+:is(.regular, .wide) td :global(.mantine-Badge-label) {
+  white-space: normal;
+}
+
+.wide .fieldLabel,
+.regular .fieldLabel {
+  display: none;
+}
+
+/* Grid placement is inert while the rows use native table layout. */
+.full {
+  grid-column: 1 / -1;
+}
+
+.pair {
+  grid-column: span 2;
+}
+
+.action {
+  grid-area: 1 / -2;
+  justify-self: end;
+  max-inline-size: 100%;
+}
+
+@define-mixin stacked-rows {
+  & > table,
+  & > table > :is(tbody, tfoot) {
+    display: block;
+  }
+
+  /* Keep the column associations available to assistive technology. */
+  & > table > thead {
+    display: block;
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  & > table > :is(tbody, tfoot) > tr {
+    display: grid;
+    grid-template-columns: var(--stacked-columns, repeat(2, minmax(0, 1fr)));
+    gap: var(--mantine-spacing-xs);
+    padding: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+  }
+
+  & > table > :is(tbody, tfoot) > tr > td,
+  & > table tr > td:is(:first-child, :last-child) {
+    min-inline-size: 0;
+    padding: 0;
+  }
+
+  & > table > tbody > tr > td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  & td[data-label]::before {
+    content: attr(data-label) / '';
+    display: block;
+    margin-block-end: 2px;
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+  }
+
+  & .fieldLabel {
+    display: block;
+  }
+}
+
+@container (width < 40rem) {
+  .regular {
+    @mixin stacked-rows;
+  }
+}
+
+@container (width < 52rem) {
+  .wide {
+    @mixin stacked-rows;
+  }
+}

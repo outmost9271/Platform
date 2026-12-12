@@ -19,6 +19,10 @@
   min-height: 0;
 }
 
+.treeContent {
+  display: block;
+}
+
 .specialNode,
 .node {
   min-height: 36px;
@@ -69,6 +73,7 @@
   flex: 1;
 }
 
+.nodeContent > :not(:first-child),
 .nodeIcon,
 .disclosure,
 .nodeActions {

@@ -130,7 +130,8 @@
     "view_project": "查看项目",
     "convert": "转换为项目",
     "detail_title": "线索详情",
-    "detail_empty": "请选择左侧线索查看详情",
+    "back_to_row": "返回原行",
+    "detail_empty": "请选择线索查看详情",
     "detail_tip": "转换时可确认和补充项目信息，不会影响已有客户数据。",
     "converted_project_tip": "该线索已转换为项目",
     "total": "共 {{count}} 条线索",
@@ -139,7 +140,9 @@
       "title": "转换为项目",
       "subtitle": "确认从线索带入的信息，补充后创建项目",
       "source_card": "来源线索",
+      "original": "线索原文",
       "lead_code": "线索编号",
+      "lead_name": "线索名称",
       "project_card": "项目信息",
       "prefilled": "已从线索带入",
       "info_title": "创建后进入需求识别",
@@ -153,7 +156,7 @@
     "edit_basic": "编辑基本信息",
     "source_label": "项目来源",
     "expected_label": "预计推进时间",
-    "quote_total_label": "当前报价总额",
+    "quote_total_label": "已保存 · 第 {{rev}} 轮报价：{{amount}}",
     "tabs": {
       "stage": "阶段推进",
       "completion": "完结信息",
@@ -244,6 +247,8 @@
       "submitter": "提交人",
       "submitted_at": "提交时间",
       "total": "含税报价总额",
+      "round_total": "第 {{rev}} 轮含税合计",
+      "draft_total": "本次草稿合计（含税）：{{amount}}",
       "lines_title": "报价明细",
       "col_index": "序号",
       "col_name": "产品 / 服务",
@@ -357,6 +362,11 @@
     "action_approve": "审批",
     "action_view": "查看详情",
     "badge_mine": "待我审批",
+    "my_decision": {
+      "approved": "我的审批：通过",
+      "rejected": "我的审批：驳回"
+    },
+    "overall_status": "整单：{{status}}",
     "total_pending": "共 {{count}} 条待办",
     "total_handled": "共 {{count}} 条已处理记录",
     "empty_pending": "当前没有待您审批的报价",
@@ -404,6 +414,6 @@
     "validation_count": "请配置 2 至 10 级审批",
     "validation_label": "第 {{row}} 级请填写 1 至 100 字的层级名称",
     "validation_approver": "第 {{row}} 级请选择审批人",
-    "validation_duplicate": "各级审批人不能重复，请检查重复选择的审批人"
+    "validation_duplicate": "第 {{row}} 级与第 {{first}} 级审批人重复，请选择其他审批人"
   }
 }

@@ -19,6 +19,7 @@
   "date_picker": { "placeholder": "Select a date" },
   "content": {
     "404": {
+      "home": "Back to home",
       "text": "A desolation, why is it here",
       "title": "Page does not exist"
     },
@@ -34,20 +35,20 @@
       "custom": {
         "description": "Select the base color you want to use",
         "label": "Custom Base Color",
-        "placeholder": "Use default color"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "Color palette generated from the custom base color",
+        "description": "The color palette currently applied to this page",
         "label": "Color Palette"
       },
       "provider": {
         "custom": "Customized",
         "default": "Default",
-        "description": "Select how the base color is determined",
+        "description": "Applied automatically in this browser, including when you switch accounts.",
         "label": "Theme color provider",
         "managed": "Admin Provided"
       },
-      "title": "Customize Color"
+      "title": "Personal theme color"
     },
     "drop_zone": {
       "content": "Drag and drop an image or click here to select {{type}}",

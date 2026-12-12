@@ -47,7 +47,6 @@ export const useCustomTheme = () => {
   const { customColor } = useCustomColor()
   const { t } = useTranslation()
   const theme = useMemo(() => {
-    if (customColor.provider === ColorProvider.Default) return createAppTheme()
     const color =
       customColor.provider === ColorProvider.Custom
         ? customColor.color

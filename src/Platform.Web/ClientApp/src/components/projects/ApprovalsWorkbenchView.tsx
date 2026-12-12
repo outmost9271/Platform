@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Group,
-  ScrollArea,
   SegmentedControl,
   Skeleton,
   Stack,
@@ -23,8 +22,10 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import adminTable from '@Styles/AdminListTable.module.css'
+import classes from '@Styles/Projects.module.css'
+import responsive from '@Styles/ResponsiveTable.module.css'
 import { ApprovalReviewPanel } from './ApprovalReviewPanel'
-import { ApprovalStepBadge, QuoteStatusBadge } from './ProjectBadges'
+import { QuoteStatusBadge } from './ProjectBadges'
 import {
   type ApprovalRow,
   formatDateTime,
@@ -97,7 +98,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
   }
 
   if (reviewId) {
-    const rev = revParam && Number.isFinite(Number(revParam)) ? Number(revParam) : 1
+    const rev = revParam === null ? null : Number(revParam)
     return (
       <ApprovalReviewPanel
         projectId={reviewId}
@@ -186,10 +187,9 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
       ) : data ? (
         data.total > 0 && data.items.length > 0 ? (
           <Stack gap="sm">
-            <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+            <div className={responsive.wide}>
               <Table
                 className={adminTable.table}
-                miw={820}
                 verticalSpacing="sm"
                 horizontalSpacing="md"
                 withTableBorder={false}
@@ -209,7 +209,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                     <Table.Th ta="right">{t('projects.approvals.col_actions')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
-                <Table.Tbody>
+                <Table.Tbody className={classes.approvalRows}>
                   {data.items.map((row) => {
                     const myStepIdx = handled
                       ? row.quote.steps.findIndex((s) => s.userId === metadata.userId && s.decidedAt != null)
@@ -236,15 +236,15 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                             </Text>
                           </Stack>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('projects.approvals.col_customer')}>
                           <Text size="sm">{row.quote.customerName || '—'}</Text>
                         </Table.Td>
-                        <Table.Td ta="right">
+                        <Table.Td ta="right" data-label={t('projects.approvals.col_total')}>
                           <Text size="sm" fw={600} ff="monospace">
                             {formatMoney(row.quote.total)}
                           </Text>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('projects.approvals.col_submitter')}>
                           <Text size="sm">{resolveUserName(metadata.users, row.quote.submittedBy)}</Text>
                         </Table.Td>
                         <Table.Td>
@@ -260,8 +260,10 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                               </Badge>
                             ) : (
                               <>
-                                {myStep && <ApprovalStepBadge status={myStep.status} />}
-                                <QuoteStatusBadge status={row.quote.status} />
+                                {(myStep?.status === 'approved' || myStep?.status === 'rejected') && (
+                                  <Text size="xs">{t(`projects.approvals.my_decision.${myStep.status}`)}</Text>
+                                )}
+                                <QuoteStatusBadge status={row.quote.status} showScope />
                               </>
                             )}
                           </Group>
@@ -271,7 +273,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                             {formatDateTime(row.quote.submittedAt)}
                           </Text>
                         </Table.Td>
-                        <Table.Td ta="right">
+                        <Table.Td ta="right" className={responsive.action}>
                           <Button
                             type="button"
                             size="xs"
@@ -286,7 +288,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                   })}
                 </Table.Tbody>
               </Table>
-            </ScrollArea>
+            </div>
 
             <ListFooter
               appearance="compact"

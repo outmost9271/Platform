@@ -30,7 +30,7 @@
 
 - 使用 `theme.primaryColor`、`--mantine-primary-color-*` 和 `light-dark()`，不在新页面把固定青绿色当作通用主色。
 - 默认 `brand` 青绿色阶为 `#E1FFF9 / #CFFCF1 / #A2F7E2 / #72F1D2 / #4BEDC4 / #2AE5B5 / #18CB9E / #00AA85 / #007F6E / #005A4C`。
-- 跟随平台时使用有效平台自定义色，否则回落 `brand`；个人默认配色固定使用 `brand`。自定义接受六位十六进制值并生成色阶，个人选择存于 `custom-theme`。颜色设置弹窗提供预览并防抖应用。
+- 跟随平台时使用有效平台自定义色，否则回落 `brand`；个人默认配色固定使用 `brand`。自定义接受六位十六进制值并生成色阶，个人选择存于 `custom-theme`。「个人主题颜色」明确为当前浏览器偏好，防抖应用后直接读取生效主题的色板预览；跟随管理员时不单独回落到默认青绿色。
 - `gray`、`light`、`dark` 是不同色板，同下标不等义。组织工具栏局部色板见组件文档，不移作所有表单变量。
 - 成功通知通常 `teal`，日志成功 `green`；警告按场景使用 `yellow/orange`；错误和删除通常 `red`。账号类型 `Admin → blue`、`User → green`，停用另行表达。
 - 品牌实心主按钮保留底色，在共享主题层分别按普通和悬停背景选择对比度更高的纯黑或纯白文字，日夜及自定义品牌遵循同一策略；不逐页面覆写色值。禁用状态单独验证辨识性，加载状态保留可辨认的加载标记。
@@ -41,7 +41,7 @@
 `appCssVariables` 按日夜和当前品牌生成前景。先保留符合对比度的原色，再按场景尝试同品牌色阶，仍不足时选对比度更高的黑或白。透明底按叠加后的表面验算；不靠整体加深品牌色阶，也不覆盖显式指定的成功、警告、错误等语义色。
 
 - 链接与面包屑复用 `--mantine-color-anchor`。当前品牌的文字、描边和浅底前景分别校验；描边考虑半透明悬停层，`light`、`subtle` 的悬停底色另算 `--app-light-hover-color`。着色表面的工单链接和图标用 `--app-tinted-text`。
-- `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页和组合式分页共用 `--app-pagination-active-color`，当前页保留实心品牌底。
+- `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和周报今天共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。周报范围的连续浅底不使用该实心前景；状态角标仍保留语义色。手机菜单用树节点的浅底与文字色，当前项增加边缘标识，另保留键盘焦点。
 - 工单夜间面板底色为 `dark[6]`，空态及次要说明在面板内使用 `--app-panel-dimmed`；行悬停或包含焦点时按着色行底处理。不整体提亮全站弱化文字。
 - [主题对比度测试](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.test.ts) 覆盖默认品牌及极亮、极暗、高饱和自定义色。视觉比较重点核对日间列表当前页数字、夜间工单列表空态与详情说明；不因前景调整批量重录候选图。
 

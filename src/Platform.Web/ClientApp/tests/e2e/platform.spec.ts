@@ -39,10 +39,18 @@ test('密码可见性与翻页图标提供本地化操作名', async ({ page }) 
   await expect(visibility).toHaveAttribute('aria-pressed', 'false')
   await visibility.press('Space')
   await expect(visibility).toHaveAttribute('aria-pressed', 'true')
+  // Only multi-page feeds render pagination controls.
+  const posts = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i).padStart(8, '0'), title: `分页公告 ${i + 1}`, summary: '分页验证', time: 1700000000000,
+  }))
+  await page.route('**/api/posts', (route) => route.fulfill({ json: posts }))
   await page.goto('/posts')
   for (const name of ['首页', '上一页', '下一页', '末页']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
+  await page.getByRole('button', { name: '末页', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '分页公告 11', exact: true })).toBeVisible()
+  await expect(page.getByRole('article')).toHaveCount(1)
   await loginAdmin(page)
   await page.goto('/admin/logs')
   await expect(page.getByRole('button', { name: '上一页', exact: true })).toBeDisabled()

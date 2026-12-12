@@ -54,7 +54,7 @@ const Users: FC = () => {
   const [departmentModalOpened, setDepartmentModalOpened] = useState(false)
   const [createModalOpened, setCreateModalOpened] = useState(false)
   const [editModalOpened, setEditModalOpened] = useState(false)
-  const [resetResult, setResetResult] = useState<{ name?: string | null; password: string }>()
+  const [resetResult, setResetResult] = useState<{ name: string; password: string }>()
   const [activeUser, setActiveUser] = useState<UserInfoModel>({})
   const [hint, setHint] = useState('')
   const [debouncedHint] = useDebouncedValue(hint, 300)
@@ -102,7 +102,6 @@ const Users: FC = () => {
     },
     canFetch
   )
-  const users = usersResponse?.data
   const total = usersResponse?.total ?? 0
 
   const currentDepartment = departments.find((department) => department.id === selectedDepartmentId)
@@ -121,6 +120,16 @@ const Users: FC = () => {
     () => new Map(departments.map((department) => [department.id, department])),
     [departments]
   )
+
+  const users = usersResponse?.data.map((user) => {
+    const account = user.userName?.trim() || user.email?.trim() || user.id
+    const name = user.realName?.trim() || account || '—'
+    const suffix = account && account !== name ? t('admin.content.users.account_suffix', { account }) : ''
+    const department = user.primaryDepartmentId
+      ? (departmentMap.get(user.primaryDepartmentId)?.name ?? '—')
+      : t('admin.content.departments.unassigned')
+    return { user, name, suffix, identity: name + suffix, department }
+  })
 
   const refreshAll = () => {
     void Promise.allSettled([reloadUsers(), reloadDepartments()])
@@ -159,17 +168,17 @@ const Users: FC = () => {
       ).catch(() => {})
     })
 
-  const onResetPassword = (user: UserInfoModel) =>
+  const onResetPassword = (user: UserInfoModel, name: string) =>
     runUserAction(user.id, async (id) => {
       const res = await api.admin.adminResetPassword(id)
-      setResetResult({ name: user.realName || user.userName, password: res.data })
+      setResetResult({ name, password: res.data })
     })
 
-  const onDelete = (user: UserInfoModel) =>
+  const onDelete = (user: UserInfoModel, name: string) =>
     runUserAction(user.id, async (id) => {
       await api.admin.adminDeleteUser(id)
       showNotification({
-        message: t('admin.notification.users.deleted', { name: user.realName || user.userName }),
+        message: t('admin.notification.users.deleted', { name }),
         color: 'teal',
         icon: <Icon path={mdiCheck} size={1} />,
       })
@@ -277,10 +286,12 @@ const Users: FC = () => {
               </Group>
             </Group>
 
-            <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present">
+            <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
+              classNames={{ content: classes.tableContent, viewport: classes.employeeViewport }}>
               <Table
                 className={`${adminTable.table} ${classes.employeeTable}`}
-                miw={960}
+                layout="fixed"
+                horizontalSpacing={6}
                 verticalSpacing="sm"
                 stickyHeader
                 withRowBorders={false}
@@ -289,58 +300,48 @@ const Users: FC = () => {
               >
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>{t('admin.label.users.employee')}</Table.Th>
-                    <Table.Th>{t('account.label.phone')}</Table.Th>
+                    <Table.Th className={classes.identityColumn}>{t('admin.label.users.employee')}</Table.Th>
+                    <Table.Th w={116}>{t('account.label.phone')}</Table.Th>
                     <Table.Th>{t('account.label.email')}</Table.Th>
-                    <Table.Th>{t('admin.label.users.primary_department')}</Table.Th>
-                    <Table.Th>{t('admin.label.users.position')}</Table.Th>
-                    <Table.Th>{t('admin.label.users.role')}</Table.Th>
-                    <Table.Th>{t('admin.label.users.active')}</Table.Th>
-                    <Table.Th ta="right">{t('common.label.actions')}</Table.Th>
+                    <Table.Th w="13%">{t('admin.label.users.primary_department')}</Table.Th>
+                    <Table.Th w="11%">{t('admin.label.users.position')}</Table.Th>
+                    <Table.Th w={84}>{t('admin.label.users.role')}</Table.Th>
+                    <Table.Th className={classes.activationColumn}>{t('admin.label.users.active')}</Table.Th>
+                    <Table.Th className={classes.actionsColumn} ta="right">{t('common.label.actions')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {users?.map((user) => (
+                  {users?.map(({ user, name, suffix, identity, department }) => (
                     <Table.Tr key={user.id} aria-busy={pendingUsers.has(user.id ?? '') || undefined}>
-                      <Table.Td>
-                        <Group className={classes.employeeCell} wrap="nowrap" gap="sm">
-                          <Avatar alt="avatar" src={user.avatar} radius="md">
-                            {(user.realName || user.userName)?.slice(0, 1) ?? 'U'}
+                      <Table.Td className={classes.identityColumn}>
+                        <Group wrap="nowrap" gap="xs" title={identity}>
+                          <Avatar aria-hidden="true" src={user.avatar} radius="md">
+                            {name.slice(0, 1)}
                           </Avatar>
-                          <Box style={{ minWidth: 0 }}>
-                            <Text size="sm" fw={600} truncate>
-                              {user.realName || user.userName}
-                            </Text>
-                            <Text size="xs" c="dimmed" ff="monospace" truncate>
-                              {user.userName}
-                            </Text>
+                          <Box miw={0}>
+                            <Text size="sm" fw={600} truncate>{name}</Text>
+                            {suffix && <Text size="xs" c="dimmed" ff="monospace" truncate>{suffix}</Text>}
                           </Box>
                         </Group>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm">{user.phone || '—'}</Text>
+                        <Text size="sm" truncate title={user.phone ?? undefined}>{user.phone || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" maw={190} truncate>
-                          {user.email}
-                        </Text>
+                        <Text size="sm" truncate title={user.email ?? undefined}>{user.email || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm">
-                          {user.primaryDepartmentId
-                            ? (departmentMap.get(user.primaryDepartmentId)?.name ?? '—')
-                            : t('admin.content.departments.unassigned')}
-                        </Text>
+                        <Text size="sm" truncate title={department}>{department}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm">{user.position || '—'}</Text>
+                        <Text size="sm" truncate title={user.position ?? undefined}>{user.position || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
                         <Badge size="sm" color={RoleColorMap.get(user.role ?? Role.User)}>
                           {user.role}
                         </Badge>
                       </Table.Td>
-                      <Table.Td inert={pendingUsers.has(user.id ?? '')}>
+                      <Table.Td className={classes.activationColumn} inert={pendingUsers.has(user.id ?? '')}>
                         <Switch
                           aria-label={t('admin.label.users.active')}
                           disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
@@ -348,7 +349,7 @@ const Users: FC = () => {
                           onChange={() => void onToggleActivation(user)}
                         />
                       </Table.Td>
-                      <Table.Td inert={pendingUsers.has(user.id ?? '')}>
+                      <Table.Td className={classes.actionsColumn} inert={pendingUsers.has(user.id ?? '')}>
                         <Group wrap="nowrap" gap="xs" justify="flex-end">
                           <RowAction action="edit" label={t('admin.button.users.edit')} onClick={() => {
                             setActiveUser(user)
@@ -356,16 +357,16 @@ const Users: FC = () => {
                           }} />
                           <ConfirmRowAction
                             action="reset"
-                            label={t('admin.content.users.reset.title', { name: user.realName || user.userName })}
-                            message={t('admin.content.users.reset.message', { name: user.realName || user.userName })}
-                            onConfirm={() => onResetPassword(user)}
+                            label={t('admin.content.users.reset.title', { name: identity })}
+                            message={t('admin.content.users.reset.message', { name: identity })}
+                            onConfirm={() => onResetPassword(user, identity)}
                           />
                           <ConfirmRowAction
                             action="delete"
                             label={t('common.modal.delete')}
-                            message={t('admin.content.users.delete', { name: user.realName || user.userName })}
+                            message={t('admin.content.users.delete', { name: identity })}
                             disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
-                            onConfirm={() => onDelete(user)}
+                            onConfirm={() => onDelete(user, identity)}
                           />
                         </Group>
                       </Table.Td>
@@ -441,6 +442,7 @@ const Users: FC = () => {
         opened={departmentModalOpened}
         department={activeDepartment}
         departments={departments}
+        defaultParentId={currentDepartment?.id}
         onClose={() => setDepartmentModalOpened(false)}
         onSaved={refreshAll}
       />

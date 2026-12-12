@@ -130,6 +130,7 @@
     "view_project": "View Project",
     "convert": "Convert to Project",
     "detail_title": "Lead Details",
+    "back_to_row": "Back to row",
     "detail_empty": "Select a lead to inspect details",
     "detail_tip": "You can review and update project fields during conversion.",
     "converted_project_tip": "This lead has been converted to a project",
@@ -139,7 +140,9 @@
       "title": "Convert Lead to Project",
       "subtitle": "Review prefilled information and create a sales project",
       "source_card": "Source Lead",
+      "original": "Original lead details",
       "lead_code": "Lead Code",
+      "lead_name": "Lead Name",
       "project_card": "Project Information",
       "prefilled": "Prefilled from lead",
       "info_title": "Enters Stage 1 after creation",
@@ -153,7 +156,7 @@
     "edit_basic": "Edit Basic Info",
     "source_label": "Source",
     "expected_label": "Expected Date",
-    "quote_total_label": "Current Quote Total",
+    "quote_total_label": "Saved · Round {{rev}} quote: {{amount}}",
     "tabs": {
       "stage": "Stages",
       "completion": "Completion",
@@ -244,6 +247,8 @@
       "submitter": "Submitted By",
       "submitted_at": "Submitted At",
       "total": "Tax-Inclusive Total",
+      "round_total": "Round {{rev}} total (incl. tax)",
+      "draft_total": "Draft total (incl. tax): {{amount}}",
       "lines_title": "Quotation Line Items",
       "col_index": "#",
       "col_name": "Product / Service",
@@ -357,6 +362,11 @@
     "action_approve": "Review",
     "action_view": "View",
     "badge_mine": "Pending My Approval",
+    "my_decision": {
+      "approved": "My decision: Approved",
+      "rejected": "My decision: Rejected"
+    },
+    "overall_status": "Overall: {{status}}",
     "total_pending": "{{count}} pending items",
     "total_handled": "{{count}} handled items",
     "empty_pending": "No quotations pending your approval",
@@ -404,6 +414,6 @@
     "validation_count": "Configure between 2 and 10 approval levels",
     "validation_label": "Level {{row}}: enter a name between 1 and 100 characters",
     "validation_approver": "Level {{row}}: select an approver",
-    "validation_duplicate": "Each approval level must have a distinct approver"
+    "validation_duplicate": "Levels {{row}} and {{first}} have the same approver. Choose a different approver."
   }
 }

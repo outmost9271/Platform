@@ -1,5 +1,5 @@
 import { Button, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { useForm } from '@mantine/form'
+import { useForm, type FormErrors } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -17,6 +17,8 @@ import { csrfOptions, loadContacts, saveContact, type Contact } from './customer
 import { customerUrl } from './customersApi'
 import { useCustomerResource } from './useCustomerResource'
 
+const maxPhones = 10
+
 function contactValues(contact?: Contact) {
   return {
     name: contact?.name ?? '',
@@ -31,29 +33,41 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const url = `${customerUrl(customerId)}/contacts`
-  const { data, notice, mutate, unavailable } = useCustomerResource(`${url}?page=${page}`, loadContacts, customerId)
+  const { data, notice, mutate, unavailable } = useCustomerResource(`${url}?page=${page}`, loadContacts, { customerId })
   const [opened, setOpened] = useState(false)
   const [editing, setEditing] = useState<Contact | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const pending = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
+  const revalidate = useRef(false)
   const form = useForm({
     initialValues: contactValues(),
-    validate: {
-      name: (value) => (!value.trim() || value.length > 100 ? t('customerModules.name_error') : null),
-      phones: (values) =>
-        values.length < 1 ||
-        values.length > 10 ||
-        values.some((value) => !/[0-9]/.test(value) || !/^\+?[0-9()][0-9 ()xX#.-]{2,39}$/.test(value.trim()))
-          ? t('customerModules.phone_error')
-          : new Set(values.map((value) => value.trim())).size !== values.length
-            ? t('customerModules.duplicate_phone')
-            : null,
+    validate: ({ name, phones }) => {
+      const errors: FormErrors = {}
+      if (!name.trim() || name.length > 100) errors.name = t('customerModules.name_error')
+      if (!phones.length || phones.length > maxPhones) {
+        errors.phones = t('customerModules.phone_count_error', { max: maxPhones })
+      }
+      const numbers = phones.map((value) => value.trim())
+      numbers.forEach((phone, index) => {
+        const first = numbers.indexOf(phone)
+        if (phone && first !== index) {
+          errors[`phones.${index}`] = t('customerModules.duplicate_phone', { number: first + 1 })
+        } else if (!/[0-9]/.test(phone) || !/^\+?[0-9()][0-9 ()xX#.-]{2,39}$/.test(phone)) {
+          errors[`phones.${index}`] = t('customerModules.phone_error')
+        }
+      })
+      return errors
+    },
+    // Editing or removing an earlier number can change both the error and the row it refers to.
+    onValuesChange: () => {
+      if (revalidate.current) form.validate()
     },
   })
   if (unavailable && opened) setOpened(false)
   const open = (contact?: Contact) => {
+    revalidate.current = false
     form.setInitialValues(contactValues(contact))
     form.reset()
     setEditing(contact ?? null)
@@ -127,6 +141,13 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     } finally {
       setSaving(false)
     }
+  }, (_errors, _values, event) => {
+    const editor = event?.currentTarget
+    requestAnimationFrame(() => {
+      const field = editor?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: 'center' })
+    })
   })
   return (
     <Stack gap="md" component="section" aria-label={t('customerModules.contacts')}>
@@ -144,11 +165,20 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
           {data.items.length ? (
             <RecordList aria-label={t('customerModules.contacts')}>
               {data.items.map((contact) => (
-                <RecordListItem key={contact.id}>
-                  <Stack gap={4} className={classes.name}>
-                    <Group gap="xs">
-                      <Text fw={600}>{contact.name}</Text>
+                <RecordListItem
+                  key={contact.id}
+                  actions={
+                    <Group gap={4} wrap="nowrap" aria-busy={deleting.has(contact.id)}>
+                      <RowAction action="edit" label={t('customerModules.edit_contact')} disabled={deleting.has(contact.id)}
+                        onClick={() => open(contact)} />
+                      <ConfirmRowAction action="delete" label={t('customerModules.delete_contact')}
+                        message={t('customerModules.delete_confirm', { name: contact.name })}
+                        disabled={deleting.has(contact.id)} onConfirm={() => remove(contact)} />
                     </Group>
+                  }
+                >
+                  <Stack gap={4} className={classes.name}>
+                    <Text fw={600}>{contact.name}</Text>
                     {contact.phones.length ? (
                       contact.phones.map((phone, index) => (
                         <Text key={index} size="sm">
@@ -176,13 +206,6 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       </Text>
                     )}
                   </Stack>
-                  <Group gap={4} wrap="nowrap" className={classes.actions} aria-busy={deleting.has(contact.id)}>
-                    <RowAction action="edit" label={t('customerModules.edit_contact')} disabled={deleting.has(contact.id)}
-                      onClick={() => open(contact)} />
-                    <ConfirmRowAction action="delete" label={t('customerModules.delete_contact')}
-                      message={t('customerModules.delete_confirm', { name: contact.name })}
-                      disabled={deleting.has(contact.id)} onConfirm={() => remove(contact)} />
-                  </Group>
                 </RecordListItem>
               ))}
             </RecordList>
@@ -197,11 +220,15 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       <CustomerEditor
         title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
         opened={opened && !unavailable}
+        noValidate
         saving={saving}
         error={saveError}
         isDirty={() => form.isDirty() || form.isDirty('phones')}
         onClose={() => setOpened(false)}
-        onSubmit={submit}
+        onSubmit={(event) => {
+          revalidate.current = true
+          submit(event)
+        }}
       >
         <TextInput
           label={t('customerModules.name')}
@@ -232,7 +259,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
           <Button
             variant="subtle"
             leftSection={<Icon path={mdiPlus} size={0.8} />}
-            disabled={form.values.phones.length >= 10}
+            disabled={form.values.phones.length >= maxPhones}
             onClick={() => form.insertListItem('phones', '')}
             style={{ alignSelf: 'flex-start' }}
           >

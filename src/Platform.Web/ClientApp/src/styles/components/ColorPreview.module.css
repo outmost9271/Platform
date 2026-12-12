@@ -1,5 +1,6 @@
 .item {
   flex: 1;
+  min-inline-size: 0;
 
   &:first-of-type > .swatch {
     border-top-left-radius: var(--mantine-radius-sm) !important;
@@ -12,7 +13,7 @@
   }
 }
 
-.swatch {
+.item > .swatch {
   width: 100%;
   padding-bottom: var(--input-line-height);
   overflow: hidden;

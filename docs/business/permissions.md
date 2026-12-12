@@ -37,7 +37,14 @@
 
 `GET /api/Account/Profile` 会返回当前普通账号已生效的权限，用于决定界面显示哪些操作。前端的显示状态不取代服务端鉴权。现有数据库会在启动时补齐角色组结构，保留角色与授权；新数据库由现有初始化流程建立。
 
+## 组织工作台
+
+- 用户列表、重置密码和删除确认使用同一身份：姓名与用户名不同时显示「姓名（用户名）」，无姓名或两者相同时只显示一次用户名。操作仍以用户编号为准。当前账号和内置管理员的停用、删除限制不变。
+- 新建用户组或角色组时，默认上级是当前选中的实体组；在「全部」或「未分配」下则预选各自的根组。可在表单中另选上级。编辑沿用原上级，根组不可移动，组的自身和下级均不可作为其上级。此规则不改变新建用户或角色的归属，也不授予任何权限。
+- 角色树的数字只统计直接归属该组的角色，不随角色名称搜索变化。右侧选中实体组时包括该组和全部下级；「全部角色」包括未分配角色，「未分配」只显示无所属组的角色。右侧匹配数按当前范围和角色名称搜索共同计算；树内搜索只筛选树节点。
+
 ## 实现与验证入口
 
+- [组织工作台浏览器回归](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts)。
 - [业务角色控制器](../../src/Platform.Web/Controllers/BusinessRoleController.cs)、[角色组控制器](../../src/Platform.Web/Controllers/RoleGroupController.cs)、[组织控制器](../../src/Platform.Web/Controllers/DepartmentController.cs)、[鉴权中间件目录](../../src/Platform.Web/Middlewares)。
 - [BusinessRoleTests](../../src/Platform.IntegrationTests/Tests/Api/BusinessRoleTests.cs)、[RoleGroupTests](../../src/Platform.IntegrationTests/Tests/Api/RoleGroupTests.cs)、[OrganizationTests](../../src/Platform.IntegrationTests/Tests/Api/OrganizationTests.cs)。

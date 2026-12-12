@@ -5,7 +5,7 @@ import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountView } from '@Components/AccountView'
 import { Captcha, useCaptchaRef } from '@Components/Captcha'
 import { clearNavigationHistory } from '@Components/admin/navigationHistory'
@@ -20,6 +20,7 @@ import misc from '@Styles/Misc.module.css'
 
 const Login: FC = () => {
   const params = useSearchParams()[0]
+  const confirmation = useLocation().state?.mailConfirmation
   const navigate = useNavigate()
 
   const [pwd, setPwd] = useInputState('')
@@ -45,7 +46,9 @@ const Login: FC = () => {
     if (needRedirect && user && !redirecting.current) {
       redirecting.current = true
       setTimeout(() => {
-        navigate(params.get('from') ?? '/')
+        if (typeof confirmation === 'string' && confirmation.startsWith('?')) {
+          navigate({ pathname: '/account/confirm', search: confirmation }, { replace: true })
+        } else navigate(params.get('from') ?? '/')
       }, 200)
     }
   }, [user, needRedirect])

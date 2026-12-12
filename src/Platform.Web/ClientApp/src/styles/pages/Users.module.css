@@ -68,18 +68,59 @@
   min-width: 0;
 }
 
-table.employeeTable {
-  & td {
-    white-space: nowrap;
-
-    & :where(p) {
-      text-wrap: nowrap;
-    }
-  }
+.tableContent {
+  /* Constrain fixed-layout tables even when a cell contains a long unbroken value. */
+  display: block;
 }
 
-.employeeCell {
-  min-width: 150px;
+.employeeViewport {
+  scroll-padding-block: 72px 8px;
+}
+
+table.employeeTable {
+  --actions-width: 130px;
+  min-width: 860px;
+
+  & :is(.identityColumn, .activationColumn, .actionsColumn) {
+    position: sticky;
+    z-index: 1;
+  }
+
+  & .identityColumn {
+    width: 196px;
+    inset-inline-start: 0;
+  }
+
+  & .activationColumn {
+    width: 60px;
+    inset-inline-end: var(--actions-width);
+  }
+
+  & .actionsColumn {
+    width: var(--actions-width);
+    inset-inline-end: 0;
+  }
+
+  /* Paint the same translucent stripe/hover over an opaque surface on pinned cells. */
+  & tbody tr:nth-child(odd) {
+    --row-tint: var(--table-striped-color);
+  }
+
+  @media (hover: hover) {
+    & tbody tr:hover {
+      --row-tint: var(--table-hover-color);
+    }
+  }
+
+  @media (hover: none) {
+    & tbody tr:active {
+      --row-tint: var(--table-hover-color);
+    }
+  }
+
+  & tbody :is(.identityColumn, .activationColumn, .actionsColumn) {
+    background: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)) var(--app-page-surface);
+  }
 }
 
 .totalCount {

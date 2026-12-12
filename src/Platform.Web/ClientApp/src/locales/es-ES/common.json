@@ -31,20 +31,20 @@
       "custom": {
         "description": "Selecciona el color base que deseas usar",
         "label": "Color Base Personalizado",
-        "placeholder": "Usar color predeterminado"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "Paleta de colores generada a partir del color base personalizado",
-        "label": "Paleta de Colores"
+        "description": "Tonos del color del tema que se usan actualmente",
+        "label": "Paleta de colores del tema"
       },
       "provider": {
         "custom": "Personalizado",
         "default": "Predeterminado",
-        "description": "Selecciona cómo se determina el color base",
+        "description": "Tu elección se aplica automáticamente y solo se guarda en este navegador. Se mantiene aunque cambies de cuenta en el mismo navegador.",
         "label": "Proveedor de color del tema",
         "managed": "Facilitado por el Administrador"
       },
-      "title": "Personalizar Color"
+      "title": "Color personal del tema"
     },
     "drop_zone": {
       "content": "Arrastra y suelta una imagen o haz clic aquí para seleccionar {{type}}",

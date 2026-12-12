@@ -32,20 +32,20 @@
       "custom": {
         "description": "選擇自定義顏色",
         "label": "自定義顏色",
-        "placeholder": "使用默認顏色"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "自定義顏色生成的色盤",
-        "label": "自定義色盤"
+        "description": "目前頁面實際使用的佈景色階",
+        "label": "主題色盤"
       },
       "provider": {
         "custom": "自定義",
         "default": "默認",
-        "description": "選擇想要採取何種顏色主題",
+        "description": "自動套用，僅儲存在目前的瀏覽器。切換帳號後仍會沿用。",
         "label": "顏色主題來源",
         "managed": "管理員提供"
       },
-      "title": "修改平臺顏色"
+      "title": "個人主題顏色"
     },
     "drop_zone": {
       "content": "拖放圖片或點擊此處以選擇{{type}}",

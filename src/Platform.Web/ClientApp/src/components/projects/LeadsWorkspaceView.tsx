@@ -7,7 +7,6 @@ import {
   Button,
   Divider,
   Group,
-  ScrollArea,
   Skeleton,
   Stack,
   Table,
@@ -26,7 +25,7 @@ import {
   mdiPlus,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import useSWR from 'swr'
@@ -41,6 +40,7 @@ import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
+import responsive from '@Styles/ResponsiveTable.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
 import {
   type BasicInput,
@@ -64,6 +64,9 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
   const [debouncedSearch] = useDebouncedValue(search, 300)
   const [page, setPage] = useState(1)
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
+  const selectedView = useRef<HTMLButtonElement>(null)
+  const detailHeading = useRef<HTMLHeadingElement>(null)
+  const returnButton = useRef<HTMLButtonElement>(null)
   const [createOpened, setCreateOpened] = useState(false)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
@@ -160,6 +163,21 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
       ? null
       : (data?.items.find((item) => item.id === selectedLeadId) ?? data?.items[0] ?? null)
 
+  const showLead = (id: string) => {
+    setSelectedLeadId(id)
+    // Wait for a closed panel to mount. Selecting the current row must navigate too.
+    requestAnimationFrame(() => {
+      if (!returnButton.current?.getClientRects().length) return
+      detailHeading.current?.focus({ preventScroll: true })
+      detailHeading.current?.scrollIntoView({ block: 'start' })
+    })
+  }
+
+  const returnToLead = () => {
+    selectedView.current?.focus({ preventScroll: true })
+    selectedView.current?.scrollIntoView({ block: 'center' })
+  }
+
   const submitNewLead = createForm.onSubmit(async (values) => {
     if (creating) return
     setCreating(true)
@@ -189,7 +207,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
   })
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" className={classes.leadWorkspace}>
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
         <Stack gap={2}>
           <Group gap="xs" align="center" wrap="wrap">
@@ -255,10 +273,9 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         data.items.length > 0 ? (
           <div className={classes.leadSplit}>
             <Stack gap="sm" miw={0}>
-              <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+              <div className={responsive.regular}>
                 <Table
                   className={adminTable.table}
-                  miw={600}
                   verticalSpacing="sm"
                   horizontalSpacing="md"
                   withTableBorder={false}
@@ -283,7 +300,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
                         <Table.Tr
                           key={lead.id}
                           className={isSelected ? classes.selectedRow : undefined}
-                          onClick={() => setSelectedLeadId(lead.id)}
+                          onClick={() => showLead(lead.id)}
                           style={{ cursor: 'pointer' }}
                         >
                           <Table.Td>
@@ -297,44 +314,39 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
                               </Text>
                             </Stack>
                           </Table.Td>
-                          <Table.Td>
+                          <Table.Td data-label={t('projects.leads.col_owner')}>
                             <Text size="sm">{lead.ownerName}</Text>
                           </Table.Td>
-                          <Table.Td>
+                          <Table.Td className={classes.leadStatus}>
                             <Badge color={lead.projectId ? 'teal' : 'orange'} variant="light">
                               {t(lead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
                             </Badge>
                           </Table.Td>
-                          <Table.Td>
+                          <Table.Td data-label={t('projects.leads.col_expected')}>
                             <Text size="sm" ff="monospace">
                               {lead.expectedDate}
                             </Text>
                           </Table.Td>
-                          <Table.Td ta="right" onClick={(event) => event.stopPropagation()}>
-                            {lead.projectId ? (
-                              <Group justify="flex-end" gap={4} wrap="nowrap">
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="subtle"
-                                  onClick={() => setSelectedLeadId(lead.id)}
-                                >
-                                  {t('projects.common.view')}
-                                </Button>
+                          <Table.Td
+                            ta="right"
+                            className={classes.leadActions}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <Group justify="flex-end" gap={4}>
+                              <Button
+                                ref={isSelected ? selectedView : undefined}
+                                type="button"
+                                size="xs"
+                                variant="subtle"
+                                onClick={() => showLead(lead.id)}
+                              >
+                                {t('projects.common.view')}
+                              </Button>
+                              {lead.projectId ? (
                                 <Button component={Link} to={`/projects/${lead.projectId}`} size="xs" variant="subtle">
                                   {t('projects.leads.view_project')}
                                 </Button>
-                              </Group>
-                            ) : (
-                              <Group justify="flex-end" gap={4} wrap="nowrap">
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="subtle"
-                                  onClick={() => setSelectedLeadId(lead.id)}
-                                >
-                                  {t('projects.common.view')}
-                                </Button>
+                              ) : (
                                 <Button
                                   type="button"
                                   size="xs"
@@ -343,15 +355,15 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
                                 >
                                   {t('projects.leads.convert')}
                                 </Button>
-                              </Group>
-                            )}
+                              )}
+                            </Group>
                           </Table.Td>
                         </Table.Tr>
                       )
                     })}
                   </Table.Tbody>
                 </Table>
-              </ScrollArea>
+              </div>
 
               <ListFooter
                 appearance="compact"
@@ -367,12 +379,27 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
             <Stack gap="md" className={classes.panel} aria-label={t('projects.leads.detail_title')}>
               {selectedLead ? (
                 <>
-                  <Group justify="space-between" align="center" wrap="nowrap">
-                    <Title order={4}>{t('projects.leads.detail_title')}</Title>
+                  <Group justify="space-between" gap="xs">
+                    <Title ref={detailHeading} tabIndex={-1} order={4} className={classes.leadHeading}>
+                      {t('projects.leads.detail_title')}
+                    </Title>
+                    <Button
+                      ref={returnButton}
+                      className={classes.returnToLead}
+                      type="button"
+                      size="xs"
+                      variant="subtle"
+                      onClick={returnToLead}
+                    >
+                      {t('projects.leads.back_to_row')}
+                    </Button>
                     <ActionIcon
                       type="button"
                       aria-label={t('projects.common.cancel')}
-                      onClick={() => setSelectedLeadId('__none__')}
+                      onClick={() => {
+                        returnToLead()
+                        setSelectedLeadId('__none__')
+                      }}
                     >
                       <Icon path={mdiClose} size={0.85} aria-hidden="true" />
                     </ActionIcon>
@@ -654,21 +681,28 @@ function LeadConvertView({
                 </dd>
                 <dt>{t('projects.create.customer')}</dt>
                 <dd>{lead.customerName}</dd>
-                <dt>{t('projects.create.requirement')}</dt>
-                <dd className={classes.preserveLines}>{lead.requirement}</dd>
-                <dt>{t('projects.create.budget')}</dt>
-                <dd className={classes.preserveLines}>{lead.budget}</dd>
-                <dt>{t('projects.create.expected_date')}</dt>
-                <dd>{lead.expectedDate}</dd>
-                <dt>{t('projects.create.owner')}</dt>
-                <dd>{lead.ownerName}</dd>
-                <dt>{t('projects.leads.col_status')}</dt>
-                <dd>
-                  <Badge color={lead.projectId ? 'teal' : 'orange'} variant="light">
-                    {t(lead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
-                  </Badge>
-                </dd>
               </dl>
+              <details className={classes.leadSource}>
+                <summary>{t('projects.leads.convert_page.original')}</summary>
+                <dl className={classes.kvList}>
+                  <dt>{t('projects.leads.convert_page.lead_name')}</dt>
+                  <dd>{lead.name}</dd>
+                  <dt>{t('projects.create.requirement')}</dt>
+                  <dd className={classes.preserveLines}>{lead.requirement}</dd>
+                  <dt>{t('projects.create.budget')}</dt>
+                  <dd className={classes.preserveLines}>{lead.budget}</dd>
+                  <dt>{t('projects.create.expected_date')}</dt>
+                  <dd>{lead.expectedDate}</dd>
+                  <dt>{t('projects.create.owner')}</dt>
+                  <dd>{lead.ownerName}</dd>
+                  <dt>{t('projects.leads.col_status')}</dt>
+                  <dd>
+                    <Badge color={lead.projectId ? 'teal' : 'orange'} variant="light">
+                      {t(lead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
+                    </Badge>
+                  </dd>
+                </dl>
+              </details>
             </Stack>
 
             <Stack gap="md" className={classes.panel}>

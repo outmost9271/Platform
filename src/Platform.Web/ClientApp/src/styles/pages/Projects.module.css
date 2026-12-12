@@ -54,11 +54,64 @@
   align-items: start;
 }
 
+.leadWorkspace {
+  container: leads / inline-size;
+}
+
 .leadSplit {
   display: grid;
+  overflow-wrap: anywhere;
   grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
   gap: var(--mantine-spacing-md);
   align-items: start;
+}
+
+.leadHeading {
+  scroll-margin-block-start: 5rem;
+}
+
+.leadStatus {
+  grid-area: 1 / 2;
+  justify-self: end;
+}
+
+.leadActions {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+@container leads (width >= 62rem) {
+  .leadSplit .returnToLead {
+    display: none;
+  }
+}
+
+@container leads (width < 62rem) {
+  .leadSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.leadSource summary {
+  font-size: var(--mantine-font-size-sm);
+  cursor: pointer;
+  color: var(--mantine-primary-color-light-color);
+}
+
+.leadSource[open] summary {
+  margin-block-end: var(--mantine-spacing-xs);
+}
+
+/* On stacked rows keep the approval step directly below the name and action. */
+.approvalRows > tr > td:nth-child(5) {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+.quoteEditor {
+  --stacked-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+}
+
+.quoteSnapshot {
+  --stacked-columns: auto minmax(0, 1fr) minmax(0, 1.25fr);
 }
 
 .formRow2 {
@@ -276,8 +329,7 @@
 @media (max-width: 62em) {
   .twoCol,
   .twoColReverse,
-  .twoColEqual,
-  .leadSplit {
+  .twoColEqual {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { ReportsWorkspace } from '@Components/reports/DailyReports'
-import { nextReportListMode, readReportListMode, type ReportListMode } from '@Components/reports/reportModes'
+import { readReportListMode, type ReportListMode } from '@Components/reports/reportModes'
 import { ServiceTicketsWorkspace } from '@Components/serviceTickets/ServiceTicketsWorkspace'
 import { TicketDetails } from '@Components/serviceTickets/TicketDetails'
 import { clearTicketDrafts, setTicketDraftOwner } from '@Components/serviceTickets/ticketDrafts'
@@ -41,7 +41,6 @@ export default function Reports() {
           withIcon
           active={serviceTickets ? 1 : 0}
           aria-label={t('common.tab.reporting')}
-          style={{ justifyContent: 'flex-end' }}
           tabs={[
             { tabKey: 'reports', label: title, icon: <Icon path={mdiClipboardListOutline} size={1} /> },
             {
@@ -73,7 +72,7 @@ export default function Reports() {
             <ReportsWorkspace
               listMode={listMode}
               composerMode={composerMode}
-              onToggleList={() => setMode('tab', nextReportListMode[listMode])}
+              onSelectListMode={(mode) => setMode('tab', mode)}
               onSelectComposerMode={(mode) => setMode('compose', mode)}
             />
           )}

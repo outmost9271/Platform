@@ -101,19 +101,6 @@ const Post: FC = () => {
             ))}
           </Group>
         )}
-        {post && (
-          <Group gap={5} my="lg" justify="right">
-            <Avatar alt="avatar" src={post?.authorAvatar} size="sm">
-              {post?.authorName?.slice(0, 1) ?? 'A'}
-            </Avatar>
-            <Text fw="bold">
-              {t('post.content.metadata', {
-                author: post?.authorName ?? 'Anonym',
-                date: dayjs(post?.time).locale(locale).format('LLL'),
-              })}
-            </Text>
-          </Group>
-        )}
       </Container>
       {post && (allows(Permission.UpdatePost) || allows(Permission.DeletePost)) && (
         <Button

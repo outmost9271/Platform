@@ -31,19 +31,23 @@ export function TicketLevelLabel({ option, singleLine, compact }: { option: Prob
 
 export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: ProblemLevel[] }) {
   const { t } = useTranslation()
+  const audit = (name: string | null, date: string) => name ? <>
+    <div>{name}</div>
+    <time className={styles.eventDate} dateTime={date}>{ticketTime(date)}</time> {t('serviceTickets.beijing')}
+  </> : '—'
   return <dl className={styles.summary}>
-      <Box><dt>{t('serviceTickets.customer')}</dt><dd><Link className={`${styles.link} ${styles.customerLink}`} to={customerPath(ticket.customerId)}>{ticket.customerName}</Link>
+      <Box className={styles.summaryCustomer}><dt>{t('serviceTickets.customer')}</dt><dd><Link className={`${styles.link} ${styles.customerLink}`} to={customerPath(ticket.customerId)}>{ticket.customerName}</Link>
         {ticket.customerName !== ticket.customerFullName && <Text size="sm" c="dimmed">{ticket.customerFullName}</Text>}</dd></Box>
       <Box><dt>{t('serviceTickets.contact')}</dt><dd>{ticket.contact ? <>
         {[ticket.contact.name, ticket.contact.salutation].filter(Boolean).join(' · ')}
         {ticket.contact.phones.map((phone, index) => <Text size="sm" key={index}>{phone}</Text>)}
       </> : t('serviceTickets.no_contact')}</dd></Box>
       <Box><dt>{t('serviceTickets.product_line')}</dt><dd>{ticket.faultHandling.productLineName}</dd></Box>
-      <Box><dt>{t('serviceTickets.problem_level')}</dt><dd><TicketLevel value={ticket.faultHandling.problemLevel} levels={levels} /></dd></Box>
+      <Box className={styles.summaryLevel}><dt>{t('serviceTickets.problem_level')}</dt><dd><TicketLevel value={ticket.faultHandling.problemLevel} levels={levels} /></dd></Box>
       <Box><dt>{t('serviceTickets.start_date')}</dt><dd>{ticket.startDate}</dd></Box>
       <Box><dt>{t('serviceTickets.type')}</dt><dd>{t('serviceTickets.fault')}</dd></Box>
-      <Box><dt>{t('serviceTickets.created')}</dt><dd>{ticket.creatorName} · {ticketTime(ticket.createdAt)} {t('serviceTickets.beijing')}</dd></Box>
-      <Box><dt>{t('serviceTickets.modified')}</dt><dd>{ticket.modifiedByName ? `${ticket.modifiedByName} · ${ticketTime(ticket.modifiedAt)} ${t('serviceTickets.beijing')}` : '—'}</dd></Box>
+      <Box className={styles.summaryAudit}><dt>{t('serviceTickets.created')}</dt><dd>{audit(ticket.creatorName, ticket.createdAt)}</dd></Box>
+      <Box className={styles.summaryAudit}><dt>{t('serviceTickets.modified')}</dt><dd>{audit(ticket.modifiedByName, ticket.modifiedAt)}</dd></Box>
   </dl>
 }
 

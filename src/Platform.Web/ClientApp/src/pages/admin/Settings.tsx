@@ -1,5 +1,6 @@
 import { generateColors } from '@mantine/colors-generator'
 import {
+  Alert,
   Button,
   ColorInput,
   Divider,
@@ -9,6 +10,7 @@ import {
   Text,
   InputBase,
   type InputWrapperProps,
+  Loader,
   SimpleGrid,
   Skeleton,
   Stack,
@@ -21,83 +23,100 @@ import {
 } from '@mantine/core'
 import { mdiCheck, mdiContentSaveOutline, mdiRestore } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useState } from 'react'
+import { FC, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ColorPreview } from '@Components/ColorPreview'
 import { LogoBox } from '@Components/LogoBox'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { SwitchLabel } from '@Components/admin/SwitchLabel'
 import { webCryptoAvailable } from '@Utils/Crypto'
-import { showErrorMsg } from '@Utils/Shared'
-import { IMAGE_MIME_TYPES } from '@Utils/Shared'
+import { IMAGE_MIME_TYPES, tryGetErrorMsg } from '@Utils/Shared'
 import { OnceSWRConfig, useCaptchaConfig, useConfig } from '@Hooks/useConfig'
-import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { AccountPolicy, ConfigEditModel, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 // Explanations can wrap without shifting a field away from its neighbours.
 const platformFieldOrder: InputWrapperProps['inputWrapperOrder'] = ['label', 'input', 'description', 'error']
 
+type SaveState =
+  | { kind: 'idle' | 'saving' | 'resetting' | 'saved' }
+  | { kind: 'config_failed' | 'logo_failed' | 'reset_failed'; detail: string }
+
 const Configs: FC = () => {
   const { data: configs, error, mutate } = api.admin.useAdminGetConfigs(OnceSWRConfig)
   const { mutate: mutateCaptchaConfig } = useCaptchaConfig()
-
   const { mutate: mutateConfig } = useConfig()
-  const [disabled, setDisabled] = useState(false)
-  const [globalConfig, setGlobalConfig] = useState<GlobalConfig | null | undefined>(configs?.globalConfig)
-  const [accountPolicy, setAccountPolicy] = useState<AccountPolicy | null | undefined>(configs?.accountPolicy)
-  const [color, setColor] = useState<string | undefined | null>(configs?.globalConfig?.customTheme)
-  const [logoFile, setLogoFile] = useState<File | null>(null)
-
   const { t } = useTranslation()
-
-  const [saved, setSaved] = useState(true)
   const theme = useMantineTheme()
+  const [state, setState] = useState<SaveState>({ kind: 'idle' })
+  const busy = state.kind === 'saving' || state.kind === 'resetting'
+  const [logo, setLogo] = useState<{ file: File; url: string } | null>(null)
+  useEffect(() => {
+    if (logo) return () => URL.revokeObjectURL(logo.url)
+  }, [logo])
 
-  useSyncOnChange([configs], () => {
-    if (configs) {
-      setGlobalConfig(configs.globalConfig)
-      setAccountPolicy(configs.accountPolicy)
-      setColor(configs.globalConfig?.customTheme)
+  // Keep unsaved fields separate from refreshes (including an independent logo reset).
+  const [draft, setDraft] = useState<ConfigEditModel>({})
+  const globalConfig = { ...configs?.globalConfig, ...draft.globalConfig }
+  const accountPolicy = { ...configs?.accountPolicy, ...draft.accountPolicy }
+  const changePlatform = (patch: GlobalConfig) => {
+    setDraft((prev) => ({ ...prev, globalConfig: { ...prev.globalConfig, ...patch } }))
+    setState({ kind: 'idle' })
+  }
+  const changePolicy = (patch: AccountPolicy) => {
+    setDraft((prev) => ({ ...prev, accountPolicy: { ...prev.accountPolicy, ...patch } }))
+    setState({ kind: 'idle' })
+  }
+  const color = globalConfig.customTheme ?? ''
+  const validColor = /^#[0-9A-F]{6}$/i.test(color)
+  const colors = validColor ? generateColors(color) : theme.colors.brand
+
+  const updateConfig = async () => {
+    if (busy || !configs) return
+    setState({ kind: 'saving' })
+
+    // An unchanged retry after partial success must not overwrite the configuration again.
+    if (state.kind !== 'logo_failed') {
+      const conf = { globalConfig: { ...globalConfig, customTheme: validColor ? color : '' }, accountPolicy }
+      try {
+        await api.admin.adminUpdateConfigs(conf)
+      } catch (e) {
+        setState({ kind: 'config_failed', detail: tryGetErrorMsg(e, t) })
+        return
+      }
+      void mutate(conf, { revalidate: false })
+      setDraft({})
+      void mutateCaptchaConfig()
     }
-  })
-
-  const updateConfig = async (conf: ConfigEditModel) => {
-    setDisabled(true)
 
     try {
-      await api.admin.adminUpdateConfigs(conf)
-
-      if (logoFile) {
-        await api.admin.adminUpdateLogo({ file: logoFile })
+      if (logo) {
+        await api.admin.adminUpdateLogo({ file: logo.file })
+        setLogo(null)
       }
-
-      mutate({ ...conf })
-      mutateConfig({ ...conf.globalConfig })
-      mutateCaptchaConfig()
+      setState({ kind: 'saved' })
     } catch (e) {
-      showErrorMsg(e, t)
+      setState({ kind: 'logo_failed', detail: tryGetErrorMsg(e, t) })
     } finally {
-      setDisabled(false)
+      // The settings already took effect, even if the separate upload failed.
+      void mutate()
+      void mutateConfig()
     }
   }
 
   const onResetLogo = async () => {
-    setDisabled(true)
-    setLogoFile(null)
-
+    if (busy) return
+    setState({ kind: 'resetting' })
     try {
       await api.admin.adminResetLogo()
-      mutate({ ...configs, globalConfig: { ...globalConfig, faviconHash: '' } })
-      mutateConfig({ ...configs, logoUrl: '' })
+      setLogo(null)
+      void mutate({ ...configs, globalConfig: { ...configs?.globalConfig, logoHash: '', faviconHash: '' } })
+      void mutateConfig((current) => ({ ...current, logoUrl: null }))
+      setState({ kind: 'idle' })
     } catch (e) {
-      showErrorMsg(e, t)
-    } finally {
-      setDisabled(false)
+      setState({ kind: 'reset_failed', detail: tryGetErrorMsg(e, t) })
     }
   }
-
-  const colors = color && /^#[0-9A-F]{6}$/i.test(color) ? generateColors(color) : theme.colors.brand
 
   if (!configs) {
     return (
@@ -117,6 +136,13 @@ const Configs: FC = () => {
     )
   }
 
+  const buttonLabels = {
+    saving: t('admin.content.settings.saving'),
+    resetting: t('admin.content.settings.resetting'),
+    saved: t('admin.content.settings.saved'),
+    logo_failed: t('admin.content.settings.retry_logo'),
+  }
+
   return (
     <AdminPage>
       <Button
@@ -126,70 +152,70 @@ const Configs: FC = () => {
         }}
         variant="filled"
         size="md"
-        leftSection={<Icon path={saved ? mdiContentSaveOutline : mdiCheck} size={1} />}
-        onClick={() => {
-          updateConfig({
-            globalConfig: {
-              ...globalConfig,
-              customTheme: color && /^#[0-9A-F]{6}$/i.test(color) ? color : '',
-            },
-            accountPolicy,
-          })
-          setSaved(false)
-          setTimeout(() => {
-            setSaved(true)
-          }, 500)
-        }}
-        disabled={!saved || disabled}
+        leftSection={
+          busy ? <Loader size="xs" /> : <Icon path={state.kind === 'saved' ? mdiCheck : mdiContentSaveOutline} size={1} />
+        }
+        onClick={updateConfig}
+        disabled={busy || state.kind === 'saved'}
+        aria-busy={busy}
+        aria-live="polite"
       >
-        {t('admin.button.save')}
+        {state.kind === 'idle' || state.kind === 'config_failed' || state.kind === 'reset_failed'
+          ? t('admin.button.save')
+          : buttonLabels[state.kind]}
       </Button>
-      <Stack w="100%" gap="md">
+      <Stack w="100%" gap="md" aria-busy={busy} inert={busy || undefined}>
+        {'detail' in state && (
+          <Alert
+            role="alert"
+            color={state.kind === 'logo_failed' ? 'orange' : 'red'}
+            title={t(`admin.content.settings.${state.kind}`)}
+          >
+            {state.detail}
+          </Alert>
+        )}
         <Stack gap="sm">
           <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
           <Divider />
-          <Grid columns={4} align="flex-start">
-            <Grid.Col span={1}>
+          <Grid align="flex-start">
+            <Grid.Col span="auto" miw={0}>
               <TextInput
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.name.label')}
                 description={t('admin.content.settings.platform.name.description')}
                 placeholder="YIIXCRM"
-                disabled={disabled}
-                value={globalConfig?.title ?? ''}
-                onChange={(e) => {
-                  setGlobalConfig({ ...globalConfig, title: e.currentTarget.value })
-                }}
+                value={globalConfig.title ?? ''}
+                onChange={(e) => changePlatform({ title: e.currentTarget.value })}
               />
             </Grid.Col>
-            <Grid.Col span={1}>
+            <Grid.Col span="auto" miw={0}>
               <TextInput
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.slogan.label')}
                 description={t('admin.content.settings.platform.slogan.description')}
                 placeholder="客户管理系统"
-                disabled={disabled}
-                value={globalConfig?.slogan ?? ''}
-                onChange={(e) => {
-                  setGlobalConfig({ ...globalConfig, slogan: e.currentTarget.value })
-                }}
+                value={globalConfig.slogan ?? ''}
+                onChange={(e) => changePlatform({ slogan: e.currentTarget.value })}
               />
             </Grid.Col>
-            <Grid.Col span={1}>
+            <Grid.Col span="auto" miw={0}>
               <FileInput
                 size="sm"
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.logo.label')}
                 description={t('admin.content.settings.platform.logo.description')}
                 placeholder={
-                  globalConfig?.faviconHash
+                  globalConfig.faviconHash
                     ? t('admin.placeholder.settings.logo.custom')
                     : t('admin.placeholder.settings.logo.default')
                 }
-                disabled={disabled}
                 accept={IMAGE_MIME_TYPES.join(',')}
-                value={logoFile}
-                onChange={setLogoFile}
+                value={logo?.file ?? null}
+                onChange={(file) => {
+                  setLogo(file ? { file, url: URL.createObjectURL(file) } : null)
+                  setState({ kind: 'idle' })
+                }}
+                rightSectionPointerEvents="all"
                 rightSection={
                   <Tooltip label={t('common.button.reset')}>
                     <ActionIcon type="button" aria-label={t('common.button.reset')} onClick={onResetLogo}>
@@ -199,11 +225,11 @@ const Configs: FC = () => {
                 }
               />
             </Grid.Col>
-            <Grid.Col p={0} span={1}>
-              <Group gap="sm" align="flex-end" justify="center">
+            <Grid.Col span="content">
+              <Group gap="sm" align="flex-end" wrap="nowrap">
                 {[20, 40, 60, 80].map((size) => (
                   <Stack align="center" justify="space-between" gap={0} key={size}>
-                    <LogoBox size={size} url={logoFile ? URL.createObjectURL(logoFile) : undefined} />
+                    <LogoBox size={size} url={logo?.url} />
                     <Text fw="bold" ta="center" size="xs">
                       {size}px
                     </Text>
@@ -211,17 +237,16 @@ const Configs: FC = () => {
                 ))}
               </Group>
             </Grid.Col>
+          </Grid>
+          <Grid columns={4} align="flex-start">
             <Grid.Col span={2}>
               <TextInput
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.description.label')}
                 description={t('admin.content.settings.platform.description.description')}
                 placeholder="YIIXCRM 客户管理系统"
-                disabled={disabled}
-                value={globalConfig?.description ?? ''}
-                onChange={(e) => {
-                  setGlobalConfig({ ...globalConfig, description: e.currentTarget.value })
-                }}
+                value={globalConfig.description ?? ''}
+                onChange={(e) => changePlatform({ description: e.currentTarget.value })}
               />
             </Grid.Col>
             <Grid.Col span={1}>
@@ -231,9 +256,10 @@ const Configs: FC = () => {
                 label={t('admin.content.settings.platform.color.label')}
                 description={t('admin.content.settings.platform.color.description')}
                 placeholder={t('common.content.color.custom.placeholder')}
-                disabled={disabled}
-                value={color ?? ''}
-                onChange={setColor}
+                value={color}
+                onChange={(customTheme) => {
+                  if (customTheme !== color) changePlatform({ customTheme })
+                }}
               />
             </Grid.Col>
             <Grid.Col span={1}>
@@ -256,29 +282,21 @@ const Configs: FC = () => {
                 label={t('admin.content.settings.platform.footer.label')}
                 description={t('admin.content.settings.platform.footer.description')}
                 placeholder={t('admin.placeholder.settings.footer')}
-                disabled={disabled}
-                value={globalConfig?.footerInfo ?? ''}
-                onChange={(e) => {
-                  setGlobalConfig({ ...globalConfig, footerInfo: e.currentTarget.value })
-                }}
+                value={globalConfig.footerInfo ?? ''}
+                onChange={(e) => changePlatform({ footerInfo: e.currentTarget.value })}
               />
             </Grid.Col>
             <Grid.Col span={1} className={misc.alignCenter}>
               <Switch
-                checked={globalConfig?.apiEncryption ?? false}
-                disabled={disabled || !webCryptoAvailable}
+                checked={globalConfig.apiEncryption ?? false}
+                disabled={!webCryptoAvailable}
                 readOnly
                 label={SwitchLabel(
                   t('admin.content.settings.platform.api_encryption.label'),
                   t('admin.content.settings.platform.api_encryption.description'),
                   webCryptoAvailable ? null : t('admin.content.settings.platform.api_encryption.not_available')
                 )}
-                onChange={(e) =>
-                  setGlobalConfig({
-                    ...globalConfig,
-                    apiEncryption: e.currentTarget.checked,
-                  })
-                }
+                onChange={(e) => changePlatform({ apiEncryption: e.currentTarget.checked })}
               />
             </Grid.Col>
           </Grid>
@@ -288,70 +306,44 @@ const Configs: FC = () => {
           <Divider />
           <SimpleGrid cols={4}>
             <Switch
-              checked={accountPolicy?.allowRegister ?? true}
-              disabled={disabled}
+              checked={accountPolicy.allowRegister ?? true}
               label={SwitchLabel(
                 t('admin.content.settings.account.allow_register.label'),
                 t('admin.content.settings.account.allow_register.description')
               )}
-              onChange={(e) =>
-                setAccountPolicy({
-                  ...accountPolicy,
-                  allowRegister: e.currentTarget.checked,
-                })
-              }
+              onChange={(e) => changePolicy({ allowRegister: e.currentTarget.checked })}
             />
             <Switch
-              checked={accountPolicy?.emailConfirmationRequired ?? false}
-              disabled={disabled}
+              checked={accountPolicy.emailConfirmationRequired ?? false}
               label={SwitchLabel(
                 t('admin.content.settings.account.email_confirmation_required.label'),
                 t('admin.content.settings.account.email_confirmation_required.description')
               )}
-              onChange={(e) =>
-                setAccountPolicy({
-                  ...accountPolicy,
-                  emailConfirmationRequired: e.currentTarget.checked,
-                })
-              }
+              onChange={(e) => changePolicy({ emailConfirmationRequired: e.currentTarget.checked })}
             />
             <Switch
-              checked={accountPolicy?.activeOnRegister ?? true}
-              disabled={disabled}
+              checked={accountPolicy.activeOnRegister ?? true}
               label={SwitchLabel(
                 t('admin.content.settings.account.auto_active.label'),
                 t('admin.content.settings.account.auto_active.description')
               )}
-              onChange={(e) =>
-                setAccountPolicy({
-                  ...accountPolicy,
-                  activeOnRegister: e.currentTarget.checked,
-                })
-              }
+              onChange={(e) => changePolicy({ activeOnRegister: e.currentTarget.checked })}
             />
             <Switch
-              checked={accountPolicy?.useCaptcha ?? false}
-              disabled={disabled}
+              checked={accountPolicy.useCaptcha ?? false}
               label={SwitchLabel(
                 t('admin.content.settings.account.use_captcha.label'),
                 t('admin.content.settings.account.use_captcha.description')
               )}
-              onChange={(e) =>
-                setAccountPolicy({
-                  ...accountPolicy,
-                  useCaptcha: e.currentTarget.checked,
-                })
-              }
+              onChange={(e) => changePolicy({ useCaptcha: e.currentTarget.checked })}
             />
           </SimpleGrid>
           <TextInput
             label={t('admin.content.settings.account.email_domain_list.label')}
             description={t('admin.content.settings.account.email_domain_list.description')}
             placeholder={t('admin.placeholder.settings.email_domain_list')}
-            value={accountPolicy?.emailDomainList ?? ''}
-            onChange={(e) => {
-              setAccountPolicy({ ...accountPolicy, emailDomainList: e.currentTarget.value })
-            }}
+            value={accountPolicy.emailDomainList ?? ''}
+            onChange={(e) => changePolicy({ emailDomainList: e.currentTarget.value })}
           />
         </Stack>
       </Stack>

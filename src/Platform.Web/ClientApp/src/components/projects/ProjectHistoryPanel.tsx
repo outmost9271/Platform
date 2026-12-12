@@ -1,7 +1,6 @@
 import {
   Button,
   Group,
-  ScrollArea,
   Stack,
   Table,
   Text,
@@ -17,6 +16,7 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { SearchInput } from '@Components/ui/SearchInput'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
+import responsive from '@Styles/ResponsiveTable.module.css'
 import { ActivityTypeBadge, QuoteStatusBadge } from './ProjectBadges'
 import { HistoricalStageCard } from './StageWorkspacePanel'
 import {
@@ -113,10 +113,9 @@ export function ProjectHistoryPanel({
 
       {pagedEvents.length > 0 ? (
         <Stack gap="sm">
-          <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+          <div className={responsive.wide}>
             <Table
               className={adminTable.table}
-              miw={680}
               verticalSpacing="sm"
               horizontalSpacing="md"
               withTableBorder={false}
@@ -156,20 +155,20 @@ export function ProjectHistoryPanel({
                             {formatDateTime(event.time)}
                           </Text>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('projects.detail.history.col_operator')}>
                           <Text size="sm" fw={500}>
                             {event.userName}
                           </Text>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('projects.detail.history.col_type')}>
                           <ActivityTypeBadge type={event.type} />
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td className={responsive.full}>
                           <Text size="sm" className={classes.preserveLines}>
                             {event.description}
                           </Text>
                         </Table.Td>
-                        <Table.Td ta="right">
+                        <Table.Td ta="right" className={responsive.action}>
                           {expandable ? (
                             <Button
                               type="button"
@@ -257,7 +256,7 @@ export function ProjectHistoryPanel({
                 })}
               </Table.Tbody>
             </Table>
-          </ScrollArea>
+          </div>
 
           <ListFooter
             appearance="compact"

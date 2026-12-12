@@ -1,4 +1,4 @@
-import { Alert, Button, Group, ScrollArea, Skeleton, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Alert, Button, Group, ScrollArea, Skeleton, Spoiler, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiPackageVariantClosed, mdiPlus } from '@mdi/js'
@@ -154,17 +154,22 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
       {data && page <= finalPage(data.total) && <>
         {data.items.length ? <ScrollArea.Autosize key={page} mah="min(48dvh, 27rem)" offsetScrollbars>
           <RecordList aria-label={t('serviceTickets.product_line_management')}>
-            {data.items.map((item) => <RecordListItem key={item.id} id={`product-line-${item.id}`}>
-              <Stack gap={4} className={classes.name}>
-                <Text fw={600}>{item.name}</Text>
-                {item.description && <Text c="dimmed" size="sm" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>}
-              </Stack>
-              <Group className={classes.actions} gap={4} wrap="nowrap" aria-busy={deleting.has(item.id)}>
+            {data.items.map((item) => <RecordListItem key={item.id} id={`product-line-${item.id}`} actions={
+              <Group gap={4} wrap="nowrap" aria-busy={deleting.has(item.id)}>
                 <RowAction action="edit" label={t('serviceTickets.catalog_edit')}
                   disabled={deleting.has(item.id)} onClick={() => edit(item)} />
                 <ConfirmRowAction action="delete" label={t('serviceTickets.catalog_delete')} disabled={deleting.has(item.id)}
                   message={t('serviceTickets.catalog_delete_confirm', { name: item.name })} onConfirm={() => remove(item)} />
               </Group>
+            }>
+              <Stack gap={4} className={classes.name}>
+                <Text fw={600}>{item.name}</Text>
+                {item.description && (
+                  <Spoiler maxHeight={63} showLabel={t('serviceTickets.catalog_expand')} hideLabel={t('serviceTickets.collapse')}>
+                    <Text c="dimmed" size="sm" lh="21px" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>
+                  </Spoiler>
+                )}
+              </Stack>
             </RecordListItem>)}
           </RecordList>
         </ScrollArea.Autosize> : <Empty appearance="compact" mdiPath={mdiPackageVariantClosed}

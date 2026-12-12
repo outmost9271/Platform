@@ -264,7 +264,7 @@ function BusinessCalendarSample() {
             <button
               key={item.day}
               type="button"
-              className={`specimen-day ${calendarClasses.cell}`}
+              className={`specimen-day ${calendarClasses.cell} ${calendarClasses.singleCell}`}
               data-selected={'selected' in item ? true : undefined}
               aria-label={`日期示例 ${item.day}`}
             >

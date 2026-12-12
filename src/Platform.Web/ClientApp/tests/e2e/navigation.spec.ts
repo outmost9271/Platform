@@ -18,6 +18,7 @@ test('从手机首页两步进入汇报，标签键盘切换并关联当前面�
   await page.getByRole('button', { name: '打开导航菜单' }).click()
   const item = (name: string) => page.getByRole('menuitem', { name, exact: true })
   await expect(item('主页')).toHaveAttribute('aria-current', 'location')
+  await expect(item('主页')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(item('文章')).toHaveAttribute('href', '/posts')
   await expect(item('关于')).toHaveAttribute('href', '/about')
   await expect(item('项目管理')).toHaveAttribute('href', '/projects')
@@ -28,6 +29,12 @@ test('从手机首页两步进入汇报，标签键盘切换并关联当前面�
   const list = page.getByRole('tablist', { name: '汇报', exact: true })
   const reports = list.getByRole('tab', { name: '日报与周报' })
   const tickets = list.getByRole('tab', { name: '服务工单' })
+  const centers = await reports.evaluate((tab) => {
+    const icon = tab.querySelector('svg')!.getBoundingClientRect()
+    const label = tab.querySelector('span:last-child:not(:only-child)')!.getBoundingClientRect()
+    return [icon.x + icon.width / 2, label.x + label.width / 2]
+  })
+  expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1)
   await reports.focus()
   for (const [key, selected, other] of [
     ['ArrowRight', tickets, reports],
@@ -52,6 +59,21 @@ test('从手机首页两步进入汇报，标签键盘切换并关联当前面�
   await expect(page.getByRole('tabpanel', { name: '服务工单' }).getByRole('button', { name: '新增服务工单' }).first()).toBeVisible()
   await page.getByRole('button', { name: '打开导航菜单' }).click()
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
+})
+
+test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', { name: '打开导航菜单' }).click()
+  await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
+  const dialog = page.getByRole('dialog', { name: '个人主题颜色' })
+  const sample = dialog.locator('.mantine-ColorSwatch-colorOverlay').nth(6)
+  await expect(sample).toHaveCSS('background-color', 'rgb(84, 66, 199)')
+  await dialog.getByRole('radio', { name: '默认', exact: true }).click()
+  await expect(sample).toHaveCSS('background-color', 'rgb(24, 203, 158)')
+  await dialog.getByRole('radio', { name: '管理员提供' }).click()
+  await expect(sample).toHaveCSS('background-color', 'rgb(84, 66, 199)')
 })
 
 test('方向键切换受离开确认保护，继续编辑保留日报和原面板', async ({ page }) => {
@@ -193,17 +215,20 @@ for (const scheme of schemeCases) {
             await expect(composer.getByRole('button', { name: '日期', exact: true })).toHaveText(
               /^\d{4}年\d{2}月\d{2}日$/
             )
-            await expect(composer.getByRole('region', { name: '跟进内容' }).getByRole('listitem')).toHaveCount(1)
+            await expect(main.getByRole('radiogroup', { name: '阅读范围' }).getByRole('radio', { name: '日报' })).toBeChecked()
+            await expect(main.getByRole('note')).toHaveText('跟进内容将在相关业务模块接入后自动引用。')
+            await expect(composer.getByRole('region', { name: '跟进内容' })).toHaveCount(0)
           },
         ],
         [
           '/reports?tab=weekly',
           async () => {
             await expect(main.getByRole('heading', { name: '周报', exact: true })).toBeVisible()
-            await expect(main.getByText('跟进内容将在相关业务模块接入后自动引用。').first()).toBeVisible()
+            await expect(main.getByRole('radiogroup', { name: '阅读范围' }).getByRole('radio', { name: '周报' })).toBeChecked()
+            await expect(main.getByText('跟进内容将在相关业务模块接入后自动引用。')).toBeVisible()
           },
         ],
-        ['/posts', () => expect(main.getByRole('heading', { name: post.title, exact: true }).first()).toBeVisible()],
+        ['/posts', () => expect(main.getByRole('link', { name: post.title, exact: true }).first()).toBeVisible()],
         [`/posts/${post.id}`, () => expect(main.getByRole('heading', { name: post.title, exact: true })).toBeVisible()],
         [`/posts/${post.id}/edit`, () => expect(main.getByLabel('文章标题')).toHaveValue(post.title)],
         ['/posts/new/edit', () => expect(main.getByLabel('文章标题')).toHaveValue('')],

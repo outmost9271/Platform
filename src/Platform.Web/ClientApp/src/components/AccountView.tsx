@@ -1,22 +1,23 @@
 import { Center, Stack } from '@mantine/core'
 import { FC, PropsWithChildren } from 'react'
 import { LogoHeader } from '@Components/LogoHeader'
-import misc from '@Styles/Misc.module.css'
 
 interface AccountViewProps extends PropsWithChildren {
+  width?: number
   onSubmit?: (event: React.SubmitEvent<HTMLFormElement>) => Promise<void>
 }
 
-export const AccountView: FC<AccountViewProps> = ({ onSubmit, children }) => {
+export const AccountView: FC<AccountViewProps> = ({ onSubmit, width = 300, children }) => {
+  const content = (
+    <Stack gap="xs" align="center">
+      {children}
+    </Stack>
+  )
   return (
-    <Center h="100vh">
-      <Stack align="center" justify="center">
-        <LogoHeader homeLink />
-        <form className={misc.accountForm} onSubmit={onSubmit}>
-          <Stack gap="xs" align="center" justify="center">
-            {children}
-          </Stack>
-        </form>
+    <Center mih="100dvh" py="lg" px="xs">
+      <Stack w={width} maw="100%" style={{ overflowWrap: 'anywhere' }}>
+        <LogoHeader homeLink justify="center" />
+        {onSubmit ? <form onSubmit={onSubmit}>{content}</form> : content}
       </Stack>
     </Center>
   )

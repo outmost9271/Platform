@@ -64,11 +64,6 @@
   color: var(--mantine-color-text);
 }
 
-.specimen-day[data-selected] {
-  background: var(--mantine-primary-color-filled);
-  color: var(--mantine-primary-color-contrast);
-}
-
 .specimen-actions {
   display: flex;
   gap: var(--mantine-spacing-xs);

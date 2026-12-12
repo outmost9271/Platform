@@ -43,6 +43,11 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain('custom-row')
   })
 
+  it('长记录的操作与名称同属一条记录，保留原生按钮和正文', () => {
+    const html = render(<RecordListItem actions={<button>编辑</button>}><div>联系人<br />电话</div></RecordListItem>)
+    expect(html).toContain('<div>联系人<br/>电话</div><button>编辑</button></li>')
+  })
+
   it('单页不生成分页，多页按显式页大小计算，不改变统计文案', () => {
     const single = render(
       <ListFooter total={30} page={1} onPageChange={() => {}}>

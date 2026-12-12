@@ -10,11 +10,18 @@ function unavailableStatus(error: unknown) {
   return status === 401 || status === 403 || status === 404 ? status : undefined
 }
 
-export function useCustomerResource<T>(url: string, load: (url: string) => Promise<T>, customerId?: string) {
+export function useCustomerResource<T>(
+  url: string,
+  load: (url: string) => Promise<T>,
+  { customerId, onSuccess }: { customerId?: string; onSuccess?: (data: T) => void } = {}
+) {
   const { t } = useTranslation()
   const { mutate: updateCache } = useSWRConfig()
   const { data, error, isLoading, isValidating, mutate } = useSWR<T | null>(url, load, {
     keepPreviousData: false,
+    // Returning immediately from a detail must fetch the current page count.
+    ...(!customerId && { dedupingInterval: 0 }),
+    onSuccess: (fresh) => { if (fresh !== null) onSuccess?.(fresh) },
     // A later transient error replaces SWR's error, but must not restore the invalidated snapshot.
     onError: (error, key) => {
       if (unavailableStatus(error)) void updateCache(key, null, { revalidate: false })

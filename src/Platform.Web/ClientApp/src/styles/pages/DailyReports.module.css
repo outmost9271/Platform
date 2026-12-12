@@ -29,7 +29,6 @@
 }
 
 .feedHeader {
-  position: relative;
   grid-area: header;
   display: flex;
   align-items: center;
@@ -98,17 +97,8 @@
 
 .filterPanel {
   grid-area: filters;
-  min-block-size: var(--report-header-height);
+  padding: var(--mantine-spacing-md);
   background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
-}
-
-@mixin larger-than $mantine-breakpoint-xs {
-  .feedHeader > .modeSwitch {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-end: calc(100% - var(--mantine-spacing-md) + var(--mantine-spacing-xs));
-    translate: 0 -50%;
-  }
 }
 
 .feed .modeSwitch {
@@ -129,7 +119,7 @@
   }
 }
 
-.emptyState {
+.feedList > .emptyState {
   display: grid;
   place-content: center;
   justify-items: center;
@@ -149,7 +139,7 @@
 .composer {
   grid-area: compose;
   min-inline-size: 0;
-  padding: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-lg) var(--mantine-spacing-md);
   background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
 }
 
@@ -158,7 +148,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mantine-spacing-sm);
+  gap: 6px;
   margin-block-end: var(--mantine-spacing-md);
 
   & button {
@@ -168,13 +158,19 @@
 
 .composerActions {
   margin-inline-start: auto;
+  padding-inline: var(--mantine-spacing-xs);
 }
 
 .composerHeading {
   display: flex;
   align-items: center;
   min-inline-size: 0;
-  gap: var(--mantine-spacing-xs);
+  gap: 6px;
+
+  & .composerTitle {
+    font-size: var(--mantine-font-size-lg);
+    overflow-wrap: anywhere;
+  }
 }
 
 .composerTitle {
@@ -406,18 +402,11 @@
   }
 }
 
-.text,
-.muted {
+.text {
   max-inline-size: 94ch;
   margin: 0;
-}
-
-.text {
   white-space: pre-wrap;
-}
-
-.muted {
-  color: var(--mantine-color-dimmed);
+  overflow-wrap: anywhere;
 }
 
 .sources {

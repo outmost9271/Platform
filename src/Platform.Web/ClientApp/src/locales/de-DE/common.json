@@ -31,20 +31,20 @@
       "custom": {
         "description": "Wählen Sie die Basisfarbe aus, die Sie verwenden möchten",
         "label": "Benutzerdefinierte Basisfarbe",
-        "placeholder": "Standardfarbe verwenden"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "Farbpalette aus der benutzerdefinierten Basisfarbe generiert",
-        "label": "Farbpalette"
+        "description": "Aktuell verwendete Abstufungen der Themenfarbe",
+        "label": "Themenfarbpalette"
       },
       "provider": {
         "custom": "Angepasst",
         "default": "Standard",
-        "description": "Wählen Sie, wie die Basisfarbe bestimmt wird",
+        "description": "Die Einstellung wird automatisch angewendet und nur in diesem Browser gespeichert. Sie bleibt auch dann aktiv, wenn Sie hier das Konto wechseln.",
         "label": "Themenfarbgeber",
         "managed": "Vom Administrator bereitgestellt"
       },
-      "title": "Farbe anpassen"
+      "title": "Persönliche Themenfarbe"
     },
     "drop_zone": {
       "content": "Ziehen Sie ein Bild hierher oder klicken Sie hier, um {{type}} auszuwählen",

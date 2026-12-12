@@ -6,8 +6,9 @@ import { useTranslation } from 'react-i18next'
 import contributorsData from 'virtual:contributors'
 import { WithNavBar } from '@Components/WithNavbar'
 import { MainIcon } from '@Components/icon/MainIcon'
+import { useLanguage } from '@Utils/I18n'
 import { useIsMobile } from '@Utils/ThemeOverride'
-import { ValidatedRepoMeta } from '@Hooks/useConfig'
+import { usePlatformSlogan, ValidatedRepoMeta } from '@Hooks/useConfig'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/About.module.css'
 
@@ -32,6 +33,9 @@ const About: FC = () => {
   const { repo, valid, rawTag: tag, sha, buildTime } = ValidatedRepoMeta()
   const { t } = useTranslation()
   const shortSha = sha.substring(0, 8)
+  const slogan = usePlatformSlogan()
+  const { locale } = useLanguage()
+  const readme = locale === 'zh' || locale === 'ja' ? `README.${locale}.md` : 'README.md'
 
   const isMobile = useIsMobile()
 
@@ -59,7 +63,7 @@ const About: FC = () => {
               YIIXCRM
             </Title>
             <Text size="xl" fw={500} ta="center" c="dimmed" ff="monospace" mt="xs" className={classes.slogan}>
-              &gt;&nbsp;{t('common.content.about.slogan')}
+              &gt;&nbsp;{slogan}
               <Text span className={classes.blink}>
                 _
               </Text>
@@ -76,7 +80,7 @@ const About: FC = () => {
                 </Title>
               </Group>
               <Stack gap={4} className={classes.cardBody}>
-                <ResourceLink icon={mdiFileDocumentOutline} href="https://github.com/outmost9271/Platform">
+                <ResourceLink icon={mdiFileDocumentOutline} href={`${repo}/blob/HEAD/${readme}`}>
                   {t('common.content.about.documentation')}
                 </ResourceLink>
                 <ResourceLink icon={mdiGithub} href={repo}>

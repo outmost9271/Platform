@@ -7,7 +7,7 @@
   "edit_base": "編輯基本資訊",
   "edit_alias": "設定簡稱",
   "no_alias": "尚未設定簡稱",
-  "alias_help": "設定後在客戶清單優先顯示；清空並儲存可移除此模組資訊。",
+  "alias_help": "設定後優先顯示簡稱。清空並儲存即可移除簡稱。",
   "add_contact": "新增聯絡人",
   "edit_contact": "編輯聯絡人",
   "delete_contact": "刪除聯絡人",
@@ -21,7 +21,7 @@
   "phone_number": "電話 {{number}}",
   "add_phone": "新增電話",
   "remove_phone": "移除電話",
-  "duplicate_phone": "請勿重複填寫相同電話。",
+  "duplicate_phone": "與電話 {{number}} 重複。",
   "missing_phone": "電話待補充",
   "phone": "電話",
   "notes": "備註",
@@ -29,7 +29,8 @@
   "no_position": "未填寫職位",
   "total": "共 {{count}} 位聯絡人",
   "name_error": "請輸入不超過 100 個字元的聯絡人姓名。",
-  "phone_error": "請填寫至少一個有效電話，每個電話最多 40 個字元，最多新增 10 個電話。",
+  "phone_error": "請輸入有效的電話號碼，最多 40 個字元。",
+  "phone_count_error": "請填寫 1 至 {{max}} 個電話。",
   "saved": "儲存成功",
   "missing": "客戶或聯絡人已被刪除，請返回客戶清單。"
 }

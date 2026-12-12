@@ -5,7 +5,7 @@ import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { WithNavBar } from '@Components/WithNavbar'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { CustomerContacts } from './CustomerContacts'
@@ -19,15 +19,16 @@ import { useCustomerResource } from './useCustomerResource'
 
 export function CustomerDetails({ customerId }: { customerId: string }) {
   const { t } = useTranslation()
+  const { state } = useLocation()
   const url = customerUrl(customerId)
-  const { data, notice } = useCustomerResource(url, loadDetails, customerId)
+  const { data, notice } = useCustomerResource(url, loadDetails, { customerId })
   usePageTitle(data?.customer.shortName || data?.customer.fullName || t('customerModules.details'))
 
   return (
     <WithNavBar width="90%">
       <Stack pt="md" gap="xl">
         <Group>
-          <Button component={Link} to="/customers" variant="subtle" leftSection={<Icon path={mdiArrowLeft} size={0.8} />}>
+          <Button component={Link} to="/customers" state={state} variant="subtle" leftSection={<Icon path={mdiArrowLeft} size={0.8} />}>
             {t('customerModules.back')}
           </Button>
         </Group>
@@ -78,37 +79,36 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
     }
   })
 
+  const alias = (
+    <Group component="section" aria-label={t('customerModules.alias')} gap="xs" wrap="nowrap">
+      {customer.shortName ? (
+        <Title order={2}>{customer.shortName}</Title>
+      ) : (
+        <Text c="dimmed">{t('customerModules.no_alias')}</Text>
+      )}
+      <Button variant="subtle" px="xs" flex="0 0 auto" onClick={() => open('alias')}>
+        {t('customerModules.edit_alias')}
+      </Button>
+    </Group>
+  )
+
   return (
     <>
-      <Stack gap={4}>
-        <Title order={2}>{customer.shortName || customer.fullName}</Title>
-        {customer.shortName && <Text c="dimmed">{customer.fullName}</Text>}
-      </Stack>
-      <Stack component="section" aria-label={t('customerModules.base')} gap="sm">
-        <Group justify="space-between">
-          <Title order={3}>{t('customerModules.base')}</Title>
-          <Button variant="subtle" onClick={() => open('base')}>
-            {t('customerModules.edit_base')}
-          </Button>
-        </Group>
-        <Text>
-          {t('customers.full_name')}：{customer.fullName}
-        </Text>
-        <Group gap="xs">
-          <Text>{t('customers.registration_status')}：</Text>
-          <CustomerStatus status={customer.registrationStatus} showNormal />
-        </Group>
-      </Stack>
-      <Stack component="section" aria-label={t('customerModules.alias')} gap="sm">
-        <Group justify="space-between">
-          <Title order={3}>{t('customerModules.alias')}</Title>
-          <Button variant="subtle" onClick={() => open('alias')}>
-            {t('customerModules.edit_alias')}
-          </Button>
-        </Group>
-        <Text c={customer.shortName ? undefined : 'dimmed'}>
-          {customer.shortName || t('customerModules.no_alias')}
-        </Text>
+      <Stack component="header" gap={4} style={{ overflowWrap: 'anywhere' }}>
+        {customer.shortName && alias}
+        <Stack component="section" aria-label={t('customerModules.base')} gap={4}>
+          <Group gap="xs" wrap="nowrap">
+            {customer.shortName ? <Text>{customer.fullName}</Text> : <Title order={2}>{customer.fullName}</Title>}
+            <Button variant="subtle" px="xs" flex="0 0 auto" onClick={() => open('base')}>
+              {t('customerModules.edit_base')}
+            </Button>
+          </Group>
+          <Group gap="xs">
+            <Text c="dimmed">{t('customers.registration_status')}：</Text>
+            <CustomerStatus status={customer.registrationStatus} showNormal />
+          </Group>
+        </Stack>
+        {!customer.shortName && alias}
       </Stack>
       <CustomerContacts customerId={customer.id} requestToken={requestToken} />
       <CustomerEditor

@@ -15,6 +15,7 @@ interface DepartmentTreeProps<T extends OrganizationDepartment> {
   departments: T[]
   isLoading?: boolean
   variant?: 'departments' | 'roleGroups'
+  paths?: ReadonlyMap<string, string>
   selectedId: string
   onSelect: (id: string) => void
   onCreate: () => void
@@ -23,7 +24,7 @@ interface DepartmentTreeProps<T extends OrganizationDepartment> {
 }
 
 export function DepartmentTree<T extends OrganizationDepartment>({
-  departments, isLoading, variant = 'departments', selectedId, onSelect, onCreate, onEdit, onDelete,
+  departments, isLoading, variant = 'departments', paths, selectedId, onSelect, onCreate, onEdit, onDelete,
 }: DepartmentTreeProps<T>) {
   const { t } = useTranslation()
   const roles = variant === 'roleGroups'
@@ -45,6 +46,8 @@ export function DepartmentTree<T extends OrganizationDepartment>({
       expandLabel={t('admin.content.departments.expand')}
       collapseLabel={t('admin.content.departments.collapse')}
       featuredNode={rootId}
+      nodeHints={paths}
+      metaDescription={roles ? t('admin.roleGroups.direct_hint') : undefined}
       create={{ label: t(roles ? 'admin.roleGroups.add' : 'admin.button.departments.add'), onClick: onCreate }}
       quickItems={[
         { value: ALL_DEPARTMENTS, label: t(roles ? 'admin.roleGroups.all' : 'admin.content.departments.all'),
@@ -53,7 +56,13 @@ export function DepartmentTree<T extends OrganizationDepartment>({
           icon: <Icon path={mdiAccountQuestionOutline} size={0.85} aria-hidden="true" /> },
       ]}
       renderNodeIcon={(id) => id === rootId ? <Icon path={mdiDomain} size={0.85} /> : null}
-      renderNodeMeta={(id) => id === rootId ? null : <Badge size="sm" variant="light">{byId.get(id)?.memberCount ?? 0}</Badge>}
+      renderNodeMeta={(id) => {
+        if (id === rootId) return null
+        const count = byId.get(id)?.memberCount
+        if (roles && count == null) return null
+        const label = roles ? t('admin.roleGroups.direct_count', { count }) : undefined
+        return <Badge size="sm" variant="light" aria-label={label} title={label}>{count ?? 0}</Badge>
+      }}
       renderNodeActions={(id) => {
         const department = byId.get(id)
         if (!department) return null

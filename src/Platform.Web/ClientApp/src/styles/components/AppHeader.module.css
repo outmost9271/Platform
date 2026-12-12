@@ -24,6 +24,17 @@
   max-height: calc(100dvh - var(--app-shell-header-height, 60px) - var(--mantine-spacing-md));
   overflow-y: auto;
   overscroll-behavior: contain;
+
+  & [aria-current='location'] {
+    background: var(--app-tree-active-bg);
+    color: var(--app-tree-active-color);
+    box-shadow: inset 3px 0 currentColor;
+  }
+
+  & [aria-current='location']:is(:focus-visible, :hover, [data-menu-active]) {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
 }
 
 .button {

@@ -65,7 +65,7 @@ const brands = [
   '#FFFF00', '#BBBB00', '#00FFFF', '#DDBBFF', '#445566',
 ]
 
-it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、导航、树与页码', (brand) => {
+it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、导航、树、页码及实心日期', (brand) => {
   const theme = mergeMantineTheme(DEFAULT_THEME, createAppTheme(brand))
   const tokens = appCssVariables(theme)
   const color = theme.primaryColor
@@ -99,7 +99,7 @@ it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、
     check('--app-tinted-text', composite(panel, tint, 0.58))
     const card = composite(page, theme.white, day ? 0.55 : 0.04)
     check('--app-tinted-text', composite(card, theme.colors[color][5], 0.1))
-    check('--app-pagination-active-color', theme.colors[color][getPrimaryShade(theme, scheme)])
+    check('--app-filled-foreground', theme.colors[color][getPrimaryShade(theme, scheme)])
     check('--app-tab-active-color', css['--app-tab-active-bg'])
     check('--app-tree-active-color', css['--app-tree-active-bg'])
     check('--app-nav-active-color', css['--app-nav-active-bg'], 3)

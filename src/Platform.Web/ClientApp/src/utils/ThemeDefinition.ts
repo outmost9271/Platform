@@ -96,7 +96,7 @@ function foregroundVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-nav-active-color': foreground(nav, day ? [theme.white] : shades, 3),
     '--app-nav-tooltip-bg': tooltip,
     '--app-nav-tooltip-color': foreground(tooltip, [day ? theme.white : palette[2]]),
-    '--app-pagination-active-color': primaryButtonText(accent),
+    '--app-filled-foreground': primaryButtonText(accent),
   }
 }
 
@@ -241,7 +241,7 @@ export const baseTheme: MantineThemeOverride = {
     Pagination: Pagination.extend({
       vars: (theme, { color }) => ({
         root: !color || color === theme.primaryColor
-          ? { '--pagination-active-color': 'var(--app-pagination-active-color)' }
+          ? { '--pagination-active-color': 'var(--app-filled-foreground)' }
           : {},
       }),
     }),

@@ -5,6 +5,7 @@
 import { useLocalStorage } from '@mantine/hooks'
 import dayjs from 'dayjs'
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { SWRConfiguration } from 'swr'
 import api, { ClientConfig } from '@Api'
 
@@ -39,7 +40,6 @@ export const useConfig = () => {
     key: 'client-config',
     defaultValue: {
       title: 'YIIXCRM',
-      slogan: '客户管理系统',
       footerInfo: null,
       customTheme: null,
     },
@@ -52,6 +52,12 @@ export const useConfig = () => {
   }, [config])
 
   return { config: config ?? clientConfig, error, mutate }
+}
+
+export const usePlatformSlogan = () => {
+  const { config } = useConfig()
+  const { t } = useTranslation()
+  return config.slogan?.trim() || t('common.content.about.slogan')
 }
 
 export const useCaptchaConfig = () => {

@@ -677,14 +677,7 @@ export function StageWorkspacePanel({
         </Alert>
 
         {editable && (
-          <Group justify="space-between" align="center" wrap="wrap" className={classes.actionBar}>
-            <Text size="sm" c="dimmed">
-              {dirty
-                ? t('projects.detail.stage.unsaved_advance_hint')
-                : project.canComplete
-                  ? t('projects.detail.stage.gate_ready_title')
-                  : t('projects.detail.stage.gate_not_ready_hint')}
-            </Text>
+          <Group justify="flex-end" className={classes.actionBar}>
             <Button
               type="button"
               disabled={!project.canComplete || dirty || busy || hasConflict}

@@ -126,6 +126,10 @@ test('系统设置文本与文件字段对齐，不随帮助文字和长文件�
   })
   await expect(logo).toContainText(filename)
   await checkRow()
+  await page.setViewportSize({ width: 1080, height: 720 })
+  await checkRow()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await expect(page.locator('main .mantine-ColorSwatch-root').last()).toBeInViewport({ ratio: 1 })
 })
 
 test('登录失效后清除本标签页的导航记忆', async ({ page }) => {

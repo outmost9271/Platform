@@ -13,6 +13,7 @@
     "keep_editing": "继续编辑",
     "not_found": "这条日报已不存在。",
     "saved": "日报修改已保存。",
+    "unchanged": "修改目标后可更新。",
     "update": "更新"
   },
   "save_confirmation": {
@@ -28,16 +29,18 @@
     "expand_daily": "放大新增日报",
     "expand_edit_daily": "放大编辑日报",
     "next_week_placeholder": "填写下周计划推进的事项",
+    "required_goal": "{{goal}}（必填）",
     "submit": "提交",
     "submit_failed": "日报提交失败，输入已保留，请重试。",
     "submitted": "日报已提交。",
-    "switch_to_daily": "切换到新增日报",
-    "switch_to_weekly": "切换到新增周报",
+    "switch_to_daily": "切换到日报",
+    "switch_to_weekly": "切换到周报",
     "this_week_placeholder": "填写本周工作目标",
     "title": "新增日报",
     "today_placeholder": "填写今天的工作目标",
     "tomorrow_placeholder": "填写明天计划推进的事项",
     "week": "日期",
+    "weekly_required": "以下目标至少填写一项。",
     "weekly_title": "新增周报"
   },
   "guidance": {
@@ -64,15 +67,20 @@
   "loading": "正在加载汇报…",
   "login_required": "请登录后查看和提交日报与周报。",
   "next_week_goal": "下周目标",
-  "no_follow_ups": "暂无引用记录",
+  "follow_up_notice": "跟进内容将在相关业务模块接入后自动引用。",
   "this_week_goal": "本周目标",
   "today_goal": "今日目标",
   "tomorrow_goal": "明日目标",
   "view": {
+    "all": "全部",
+    "clear": "清除筛选",
+    "daily": "日报",
     "filter": "筛选",
-    "switch_to_all": "切换到日报与周报",
-    "switch_to_daily": "切换到日报",
-    "switch_to_weekly": "切换到周报"
+    "filtered": "筛选（1）",
+    "no_matches": "没有匹配该作者的汇报",
+    "scope": "阅读范围",
+    "search_author": "搜索作者",
+    "weekly": "周报"
   },
   "weekly": {
     "confirm_delete": "确定删除 {{date}} 的周报吗？删除后将从列表移除。",

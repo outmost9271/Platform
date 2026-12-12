@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Group,
-  ScrollArea,
   SegmentedControl,
   Skeleton,
   Stack,
@@ -24,8 +23,10 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
+import { useListReturn } from '@Hooks/useListReturn'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
+import responsive from '@Styles/ResponsiveTable.module.css'
 import { ProjectResultBadge } from './ProjectBadges'
 import {
   getStageName,
@@ -38,12 +39,15 @@ import {
 
 export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
   const { t } = useTranslation()
-  const [scope, setScope] = useState<'all' | 'mine'>('all')
-  const [search, setSearch] = useState('')
+  const { initial, detailLink, page, setPage, onPageLoaded } = useListReturn({
+    scope: 'all' as 'all' | 'mine', search: '', stage: null as string | null, result: null as string | null,
+  }, projectsPageSize)
+  const [scope, setScope] = useState(initial.scope)
+  const [search, setSearch] = useState(initial.search)
   const [debouncedSearch] = useDebouncedValue(search, 300)
-  const [stage, setStage] = useState<string | null>(null)
-  const [result, setResult] = useState<string | null>(null)
-  const [page, setPage] = useState(1)
+  const [stage, setStage] = useState(initial.stage)
+  const [result, setResult] = useState(initial.result)
+  const origin = detailLink({ scope, search, stage, result })
 
   const params = new URLSearchParams({ page: String(page) })
   if (scope === 'mine') params.set('mine', 'true')
@@ -54,7 +58,9 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
   const url = `${projectsBaseUrl}?${params.toString()}`
   const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<ProjectListResponse>, {
     keepPreviousData: true,
+    dedupingInterval: 0,
     refreshInterval: 0,
+    onSuccess: onPageLoaded,
   })
 
   const stageOptions = [
@@ -165,10 +171,9 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
       ) : data ? (
         data.items.length > 0 ? (
           <Stack gap="sm">
-            <ScrollArea scrollbarSize={5} offsetScrollbars="present">
+            <div className={responsive.wide}>
               <Table
                 className={adminTable.table}
-                miw={780}
                 verticalSpacing="sm"
                 horizontalSpacing="md"
                 withTableBorder={false}
@@ -196,6 +201,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
                           <Anchor
                             component={Link}
                             to={`/projects/${item.id}`}
+                            {...origin}
                             fw={600}
                             size="sm"
                             c="inherit"
@@ -216,29 +222,29 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
                           </Group>
                         </Stack>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={t('projects.list.col_stage')}>
                         <Text size="sm" fw={500}>
                           {item.stage} · {getStageName(metadata.stages, item.stage, t('projects.stages.completed'))}
                         </Text>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={t('projects.list.col_result')}>
                         <ProjectResultBadge result={item.result} />
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={t('projects.list.col_expected')}>
                         <Text size="sm" ff="monospace">
                           {item.expectedDate}
                         </Text>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={t('projects.list.col_owner')}>
                         <Text size="sm">{item.ownerName}</Text>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={t('projects.list.col_source')}>
                         <Badge variant="outline" color="gray" size="sm">
                           {item.source}
                         </Badge>
                       </Table.Td>
-                      <Table.Td ta="right">
-                        <Button component={Link} to={`/projects/${item.id}`} size="xs" variant="subtle">
+                      <Table.Td ta="right" className={responsive.action}>
+                        <Button component={Link} to={`/projects/${item.id}`} {...origin} size="xs" variant="subtle">
                           {t('projects.list.open_project')}
                         </Button>
                       </Table.Td>
@@ -246,7 +252,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
                   ))}
                 </Table.Tbody>
               </Table>
-            </ScrollArea>
+            </div>
 
             <ListFooter
               appearance="compact"

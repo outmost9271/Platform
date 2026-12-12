@@ -1,12 +1,13 @@
-import { Alert, Button, Checkbox, Group, NumberInput, Radio, SimpleGrid, Stack, Text, Textarea } from '@mantine/core'
+import { Alert, Button, Checkbox, Group, NumberInput, Radio, Stack, Text, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { mdiCheck, mdiPencilOutline, mdiCompare } from '@mdi/js'
+import { mdiCheck, mdiPencilOutline } from '@mdi/js'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
 import { ticketTime } from './TicketPresentation'
 import styles from './TicketWorkspace.module.css'
 import { TicketDateField } from './TicketDateField'
+import { type ComparisonRow, TicketComparison } from './TicketComparison'
 import { FormActions } from '@Components/ui/FormActions'
 import { MutationFeedback, TicketDiscardDialog } from './TicketFeedback'
 import type { FollowUp, TicketDetailsData } from './serviceTicketsApi'
@@ -91,18 +92,34 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     mutation.clearError()
     setLatest(undefined)
   }
+  const comparisonRows = (record?: FollowUp): ComparisonRow[] => {
+    const mine = normalize(form.values)
+    const saved = normalize(valuesFor(record))
+    const row = (key: keyof typeof mine, field: string, display: (value: typeof mine) => string | null): ComparisonRow => ({
+      field, mine: display(mine) || '—', latest: display(saved) || '—',
+      changed: JSON.stringify(mine[key]) !== JSON.stringify(saved[key]),
+    })
+    return [
+      row('followUpDate', t('serviceTickets.follow_up_date'), (value) => value.followUpDate),
+      row('timeSlots', t('serviceTickets.time_slots'), ({ timeSlots }) => timeSlots.map((slot) => t(`serviceTickets.${slot}`)).join(' / ')),
+      row('handlingMethod', t('serviceTickets.handling_method'), ({ handlingMethod }) => handlingMethod && t(`serviceTickets.${handlingMethod}`)),
+      row('travelHours', t('serviceTickets.travel_label'), ({ handlingMethod, travelHours }) => handlingMethod === 'remote' ? t('serviceTickets.not_applicable')
+        : typeof travelHours === 'number' ? t('serviceTickets.hours', { count: travelHours }) : null),
+      row('content', t('serviceTickets.follow_up_content'), (value) => value.content),
+    ]
+  }
   const firstError = (field: string) => form.errors[field] || (fieldErrors?.[field]?.[0] ? t('serviceTickets.check_field') : undefined)
   const slotsError = firstError('timeSlots')
   const methodError = firstError('handlingMethod')
   const methodProps = { required: true, 'aria-invalid': Boolean(methodError), 'aria-describedby': methodError ? methodErrorId : undefined }
   const feedback = <MutationFeedback mutation={mutation} copyText={() => form.values.content} onOccupied={showOccupied}
-    onCompare={() => { setCompareError(false); void reload().then(setLatest).catch(() => setCompareError(true)) }} />
-  const body = <Stack gap="sm" hidden={collapsed}>
+    onCompare={() => { setCompareError(false); void reload().then((fresh) => fresh ? setLatest(fresh) : setCompareError(true)).catch(() => setCompareError(true)) }} />
+  const body = <Stack gap="sm" display={collapsed && !mutation.error ? 'none' : undefined}>
     {showFeedback && feedback}
     {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
-    {etag !== detail.etag && (dirty || item) && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
-    {draft.banner}
-    <form ref={formRef} id={!item ? addFollowUpFormId : undefined} onSubmit={submit} noValidate aria-busy={mutation.busy}>
+    {!collapsed && etag !== detail.etag && (dirty || item) && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
+    {!collapsed && draft.banner}
+    <form hidden={collapsed} ref={formRef} id={!item ? addFollowUpFormId : undefined} onSubmit={submit} noValidate aria-busy={mutation.busy}>
       <Stack gap="sm">
         <Stack inert={locked || Boolean(detail.ticket.completedAt) || undefined}>
           <div className={`${styles.composerGrid}${item ? ` ${styles.editorComposer}` : ''}`}>
@@ -142,17 +159,6 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     {item ? <TicketDialog appearance="form" icon={mdiPencilOutline} opened onClose={close} size="lg" title={t('serviceTickets.edit_follow_up')}
       withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>{body}</TicketDialog> : body}
     {onClose && <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />}
-    <TicketDialog icon={mdiCompare} opened={Boolean(latest)} onClose={() => setLatest(undefined)} title={t('serviceTickets.compare')} size="xl">
-      {latest && <Stack>
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          {[{ label: t('serviceTickets.your_input'), values: form.values }, { label: t('serviceTickets.latest_record'), values: valuesFor(latest.item) }].map(({ label, values }) => <div key={label}>
-            <Text fw={600}>{label}</Text><Text>{values.followUpDate} · {values.handlingMethod} · {values.timeSlots.join(' / ')} · {values.travelHours}</Text>
-            <Text style={{ whiteSpace: 'pre-wrap' }}>{values.content}</Text>
-          </div>)}
-        </SimpleGrid>
-        <Group><Button variant="default" onClick={() => changeBaseline(false)}>{t('serviceTickets.load_latest')}</Button>
-          <Button onClick={() => changeBaseline(true)}>{t('serviceTickets.keep_latest')}</Button></Group>
-      </Stack>}
-    </TicketDialog>
+    <TicketComparison rows={latest && comparisonRows(latest.item)} onClose={() => setLatest(undefined)} changeBaseline={changeBaseline} />
   </>
 }

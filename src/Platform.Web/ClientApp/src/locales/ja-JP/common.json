@@ -31,20 +31,20 @@
       "custom": {
         "description": "カスタムカラーを指定する",
         "label": "カスタムカラー",
-        "placeholder": "デフォルトカラーを使用"
+        "placeholder": "#18CB9E"
       },
       "palette": {
-        "description": "カスタムカラーに基づいて生成されたカラーパレット",
-        "label": "カスタムカラーパレット"
+        "description": "現在適用されているテーマカラーの階調",
+        "label": "テーマカラーパレット"
       },
       "provider": {
         "custom": "個人用設定",
         "default": "標準設定",
-        "description": "使用するカラーテーマを指定する",
+        "description": "設定は自動的に適用され、このブラウザーにのみ保存されます。同じブラウザーでアカウントを切り替えても、設定は引き継がれます。",
         "label": "カラーテーマ設定",
         "managed": "管理者設定"
       },
-      "title": "カラーテーマ"
+      "title": "個人用テーマカラー"
     },
     "drop_zone": {
       "content": "画像をここにドロップするか、ここをクリックして{{type}}を選択してください",

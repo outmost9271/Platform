@@ -9,7 +9,7 @@ import {
   useMantineColorScheme,
   useMantineTheme,
 } from '@mantine/core'
-import { mdiFormatQuoteOpen } from '@mdi/js'
+import { mdiChevronRight, mdiFormatQuoteOpen } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
@@ -27,9 +27,22 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const { colorScheme } = useMantineColorScheme()
 
   const { locale } = useLanguage()
+  const path = `/posts/${post.id}`
+  const title = (
+    <Title order={3} miw={0}>
+      {post.isPinned && (
+        <Text fw="bold" fz="h3" span c={theme.primaryColor}>
+          {t('post.content.pinned')}{' '}
+        </Text>
+      )}
+      <Anchor component={Link} to={path} inherit c="inherit">
+        {post.title}
+      </Anchor>
+    </Title>
+  )
 
   return (
-    <Card shadow="sm" p="md">
+    <Card component="article" shadow="sm" p="md">
       <Group px="sm" py="xs" wrap="nowrap" justify="space-between" align="flex-start">
         <Icon
           path={mdiFormatQuoteOpen}
@@ -39,25 +52,11 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
         <Stack gap="xs" w="calc(100% - 3rem)">
           {allows(Permission.UpdatePost) ? (
             <Group justify="space-between" wrap="nowrap">
-              <Title order={3}>
-                {post.isPinned && (
-                  <Text fw="bold" fz="h3" span c={theme.primaryColor}>
-                    {t('post.content.pinned')}&nbsp;&nbsp;
-                  </Text>
-                )}
-                {post.title}
-              </Title>
+              {title}
               <PostCardActions post={post} onTogglePinned={onTogglePinned} />
             </Group>
           ) : (
-            <Title order={3}>
-              {post.isPinned && (
-                <Text fw="bold" fz="h3" span c={theme.primaryColor}>
-                  {`${t('post.content.pinned')} `}
-                </Text>
-              )}
-              {post.title}
-            </Title>
+            title
           )}
           <Markdown source={post.summary} />
           {post.tags && (
@@ -81,13 +80,10 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
                 })}
               </Text>
             </Group>
-            <Text ta="right">
-              <Anchor component={Link} to={`/posts/${post.id}`}>
-                <Text span fw="bold" size="sm">
-                  {t('post.content.details')} &gt;&gt;&gt;
-                </Text>
-              </Anchor>
-            </Text>
+            <Anchor component={Link} to={path} fw="bold" size="sm" display="inline-flex" style={{ alignItems: 'center' }}>
+              {t('post.content.details')}
+              <Icon path={mdiChevronRight} size={0.8} aria-hidden="true" />
+            </Anchor>
           </Group>
         </Stack>
       </Group>

@@ -1,10 +1,13 @@
 import { Avatar, Box, Card, Group, Stack, Text, Title, useMantineTheme } from '@mantine/core'
+import { mdiChevronRight } from '@mdi/js'
+import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import type { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
 import { PostCardActions, type PostCardProps } from '@Components/PostCardActions'
+import { useLanguage } from '@Utils/I18n'
 import { Permission, usePermission } from '@Hooks/useUser'
 import classes from '@Styles/MobilePostCard.module.css'
 
@@ -12,18 +15,22 @@ export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const { allows } = usePermission()
 
   const { t } = useTranslation()
+  const { locale } = useLanguage()
   const theme = useMantineTheme()
 
   return (
-    <Card shadow="sm" p="sm">
+    <Card component="article" shadow="sm" p="sm">
       <Stack gap="xs">
         <Box className={classes.readingArea}>
           <Title order={3} pb={4}>
-            <Link to={`/posts/${post.id}`} className={classes.read}>
-              <Text fw="bold" fz="h3" span c={theme.primaryColor} aria-hidden={!post.isPinned}>
-                {post.isPinned ? `${t('post.content.pinned')} ` : '>>> '}
+            {post.isPinned && (
+              <Text fw="bold" fz="h3" span c={theme.primaryColor}>
+                {t('post.content.pinned')}{' '}
               </Text>
+            )}
+            <Link to={`/posts/${post.id}`} className={classes.read}>
               {post.title}
+              <Icon path={mdiChevronRight} size={0.9} aria-hidden="true" style={{ verticalAlign: 'middle' }} />
             </Link>
           </Title>
           <Markdown source={post.summary} />
@@ -47,7 +54,7 @@ export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
           <Text fw={500} size="sm">
             {t('post.content.metadata', {
               author: post.authorName ?? 'Anonym',
-              date: dayjs(post.time).format('lll'),
+              date: dayjs(post.time).locale(locale).format('lll'),
             })}
           </Text>
         </Group>
