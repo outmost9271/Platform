@@ -1,5 +1,5 @@
 import { Alert, Button, Group, Pill, Skeleton, Stack, Text } from '@mantine/core'
-import { mdiChevronDown, mdiChevronUp, mdiMagnify, mdiPlus, mdiTicketConfirmationOutline } from '@mdi/js'
+import { mdiChevronDown, mdiChevronUp, mdiMagnify, mdiPackageVariantClosed, mdiPlus, mdiTicketConfirmationOutline } from '@mdi/js'
 import axios from 'axios'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -225,7 +225,9 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       </section>
       <Group className={styles.listActions} wrap="nowrap" gap={8}>
         <Button ref={catalogTrigger} type="button" h="var(--app-toolbar-field-size)" px="sm" variant="default" className={styles.secondaryAction}
-          aria-haspopup="dialog" onClick={() => showCatalog(true)}>{t('serviceTickets.product_line_management')}</Button>
+          leftSection={<TicketIcon path={mdiPackageVariantClosed} />} aria-haspopup="dialog" onClick={() => showCatalog(true)}>
+          {t('serviceTickets.product_line_management')}
+        </Button>
         <Button h="var(--app-toolbar-field-size)" leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>
           {t('serviceTickets.add')}
         </Button>

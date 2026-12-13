@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { loginAdmin } from './helpers'
 
 const sidebarSelector = '[data-modal-workspace-sidebar]'
@@ -13,7 +14,7 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
   const theme = sidebar.getByRole('button', { name: '切换到深色主题' })
   await theme.click()
   await expect(sidebar.getByRole('button', { name: '切换到浅色主题' })).toBeVisible()
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   const item = (name: string) => sidebar.getByRole('link', { name, exact: true })
   await expect(item('主页')).toHaveAttribute('aria-current', 'location')
   await expect(item('主页')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -59,7 +60,7 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
 })
 
 test('桌面二级导航只有一项文字折行时，图标仍在同一排', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/reports')
   const reports = page.getByRole('tab', { name: '日报与周报' })
   const tickets = page.getByRole('tab', { name: '服务工单' })
@@ -74,7 +75,7 @@ test('桌面二级导航只有一项文字折行时，图标仍在同一排', as
 
 test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/')
   await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
@@ -121,7 +122,7 @@ test('后台和项目跨路由切换后焦点仍在激活的二级标签', async
 })
 
 test('认证标志、文章阅读与侧栏返回均为独立的原生链接', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   const post = { id: 'ab12cd34', title: '键盘阅读文章', summary: '文章摘要 [相关链接](/about)', content: '正文' }
   await page.route('**/api/posts/latest', (route) => route.fulfill({ json: [post] }))
   await page.route(`**/api/posts/${post.id}`, (route) => route.fulfill({ json: post }))

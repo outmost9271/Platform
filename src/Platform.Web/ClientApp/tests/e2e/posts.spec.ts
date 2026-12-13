@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 async function center(locator: Locator) {
@@ -168,14 +169,14 @@ test('窗口暂停时保存失败仍能重试，成功回包在恢复后才转�
     await page.getByRole('dialog').getByRole('button', { name: '确认' }).click()
     try {
       await expect.poll(() => writes).toBe(index + 1)
-      await page.setViewportSize({ width: 1079, height: 720 })
+      await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
       await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
     } finally {
       gate.resolve()
     }
     await (await response).finished()
     await expect(page).toHaveURL(`${postPath}/edit`)
-    await page.setViewportSize({ width: 1080, height: 720 })
+    await page.setViewportSize({ width: desktopMinWidth, height: 720 })
     if (!index) {
       await expect(save).toBeEnabled()
       await expect(title).toHaveValue('暂停后保存')
@@ -409,7 +410,7 @@ test('两处公告沿同一桌面阅读轴排列，标题与摘要链接独立�
     await page.goto(path)
     const card = page.getByRole('article')
     const title = card.getByRole('link', { name: announcement.title, exact: true })
-    for (const width of [1080, 1280, 1440, 1920]) {
+    for (const width of [desktopMinWidth, 1440, 1920]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(title).toHaveAttribute('href', postPath)
       await expect(card.getByRole('link', { name: '查看详情', exact: true })).toHaveAttribute('href', postPath)
@@ -435,7 +436,7 @@ test('两处公告沿同一桌面阅读轴排列，标题与摘要链接独立�
 
 test('桌面文章卡的空标签和折行标签均不遮挡标题行管理操作', async ({ page }) => {
   await mockReader(page, ['posts.update'])
-  await page.setViewportSize({ width: 1080, height: 640 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 640 })
   const longTag = '长标签'.repeat(24)
   const posts = [null, [], [longTag, '其他标签']].map((tags, index) => ({
     ...announcement, id: `news000${index}`, tags,
@@ -462,7 +463,7 @@ test('桌面文章卡的空标签和折行标签均不遮挡标题行管理操�
 
 test('文章列表的置顶和编辑操作不触发阅读链接', async ({ page }) => {
   await mockReader(page, ['posts.update'])
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   let post = announcement
   await page.route(listApi, (route) => route.fulfill({ json: [post] }))
   await page.route(`**/api${postPath}`, (route) => route.fulfill({ json: post }))
@@ -501,7 +502,7 @@ test('横版标志与标题、标语同排居中，桌面页脚沿用文章阅�
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50"/></svg>',
   }))
   await page.route(listApi, (route) => route.fulfill({ json: [announcement] }))
-  await page.setViewportSize({ width: 1080, height: 800 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 800 })
   await page.goto('/')
   const main = page.getByRole('main')
   const title = main.getByRole('heading', { name: '测试站', exact: true })
@@ -516,7 +517,7 @@ test('横版标志与标题、标语同排居中，桌面页脚沿用文章阅�
 })
 
 test('关于页的桌面标志与下方标题同轴', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/about')
   const main = page.getByRole('main')
   const icon = main.locator('svg[aria-label="YIIXCRM"]')

@@ -12,7 +12,7 @@
     "custom-dark",
     "dark-short"
   ],
-  "reviewNote": "移除手机场景，矮窗口调整为1280×560，自定义品牌工单采用桌面视口。更新列表演示文案；6张旧日历图已对照迁移前代码同步。候选图仍待负责人审核。",
+  "reviewNote": "桌面最低视口调整为1366px，保留900px与560px两档高度。更新15张整页浮层图和3张受视口内边距影响的工单详情图；候选图仍待负责人审核。",
   "snapshotCount": 59,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {

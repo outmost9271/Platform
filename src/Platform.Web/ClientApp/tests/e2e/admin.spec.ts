@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
@@ -83,7 +84,7 @@ test('用户管理同排搜索、状态和刷新在桌面及宽屏临界范围�
   const search = page.getByRole('textbox', { name: '搜索姓名、用户名、邮箱、手机号或职位' })
   const status = page.getByRole('combobox', { name: '全部状态' })
   const refresh = page.getByRole('button', { name: '刷新', exact: true })
-  for (const width of [1440, 1120]) {
+  for (const width of [1440, desktopMinWidth]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(search).toBeVisible()
     const y = (await search.boundingBox())!.y
@@ -126,7 +127,7 @@ test('系统设置文本与文件字段对齐，不随帮助文字和长文件�
   })
   await expect(logo).toContainText(filename)
   await checkRow()
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await checkRow()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.locator('main .mantine-ColorSwatch-root').last()).toBeInViewport({ ratio: 1 })

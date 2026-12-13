@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { loginAdmin } from './helpers'
 
 const configPath = '**/api/admin/config'
@@ -84,7 +85,7 @@ test('设置说明换行时加密滑轨仍对齐页脚输入框，策略滑轨�
     expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
   }
   await checkAlignment()
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   for (const help of [/加密部分敏感数据/, /是否允许用户注册新账户/, /显示在网页底部的附加信息/]) {
     await page.getByText(help).evaluate((el) => { el.textContent = el.textContent!.repeat(4) })
   }

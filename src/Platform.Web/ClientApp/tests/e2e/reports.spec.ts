@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectCenteredRow } from './helpers'
 import { formatReportDate, formatReportRange, getReportWeek } from '../../src/components/reports/reportDates'
 import { shiftDate } from '../../src/components/reports/reportGuidance'
@@ -153,10 +154,10 @@ test('展示页只渲染组件，读取业务选项和列表，表单不会写�
   const dialog = page.getByRole('dialog', { name: '通用表单演示' })
   const title = dialog.getByRole('textbox', { name: /示例标题/ })
   await title.fill('只供演示')
-  await page.setViewportSize({ width: 1079, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
   await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
   await expect(dialog).toBeHidden()
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await expect(title).toHaveValue('只供演示')
   await expect(title).toBeFocused()
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
@@ -214,13 +215,13 @@ test('日报、周报及混合列表共用居中的暂无数据空态', async ({
   await expect(page).toHaveURL(/\/reports$/)
 })
 
-test('桌面单栏混合列表的作者与首条日期同行，各条日期、图标和类型垂直居中', async ({ page }) => {
+test('最小桌面宽度下混合列表的作者与首条日期同行，各条日期、图标和类型垂直居中', async ({ page }) => {
   const { reports, weeklyReports } = await mockWorkspace(page)
   reports.push({ date: today, author, todayGoal: '今日工作', tomorrowGoal: '明日计划' })
   weeklyReports.push({
     author, weekStart: '2026-11-30', weekEnd: '2026-12-06', thisWeekGoal: '本周工作', nextWeekGoal: '',
   })
-  await page.setViewportSize({ width: 1080, height: 844 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto('/reports?tab=all')
   const group = page.getByRole('region', { name: author.name })
   await expect(group.getByRole('article')).toHaveCount(2)
@@ -242,7 +243,7 @@ test('桌面单栏混合列表的作者与首条日期同行，各条日期、�
   }
 })
 
-test('汇报在 1200 像素切换单双栏，内嵌编辑操作始终等高且可见', async ({ page }) => {
+test('汇报在最低桌面宽度及以上保持双栏，内嵌编辑操作始终等高且可见', async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: '新增日报' })
@@ -252,18 +253,12 @@ test('汇报在 1200 像素切换单双栏，内嵌编辑操作始终等高且�
   const expand = header.getByRole('button', { name: '放大新增日报' })
   const toggle = header.getByRole('button', { name: '切换到周报' })
   const submit = header.getByRole('button', { name: '提交' })
-  for (const width of [1440, 1200, 1199, 1080]) {
+  for (const width of [1440, desktopMinWidth, 1920]) {
     await page.setViewportSize({ width, height: 844 })
     const editor = (await composer.boundingBox())!
     const list = (await empty.boundingBox())!
-    if (width < 1200) {
-      expect(editor.x).toBeCloseTo(list.x, 0)
-      expect(editor.width).toBeCloseTo(list.width, 0)
-      expect(list.y).toBeGreaterThanOrEqual(editor.y + editor.height)
-    } else {
-      expect(editor.x).toBeGreaterThan(list.x + list.width)
-      expect(editor.y).toBeCloseTo(list.y, 0)
-    }
+    expect(editor.x).toBeGreaterThan(list.x + list.width)
+    expect(editor.y).toBeCloseTo(list.y, 0)
     await expect(submit).toBeInViewport({ ratio: 1 })
     const [zoom, mode, save] = await expectCenteredRow(expand, toggle, submit, header.getByRole('heading'))
     expect([zoom.width, zoom.height, mode.height, save.height]).toEqual([36, 36, 36, 36])
