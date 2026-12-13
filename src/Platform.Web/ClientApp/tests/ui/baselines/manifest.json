@@ -10,15 +10,13 @@
     "dark-desktop",
     "custom-light",
     "custom-dark",
-    "light-mobile",
-    "custom-mobile",
     "dark-short"
   ],
-  "reviewNote": "定向复核工单桌面日夜及自定义品牌窄屏列表和详情，更新这六张候选图以反映同排徽标、摘要及时间轴布局；实现者复核不代表负责人已确认设计。",
-  "snapshotCount": 79,
+  "reviewNote": "移除手机场景，矮窗口调整为1280×560，自定义品牌工单采用桌面视口。更新列表演示文案；6张旧日历图已对照迁移前代码同步。候选图仍待负责人审核。",
+  "snapshotCount": 59,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {
-    "projects": ["light-desktop", "dark-desktop", "custom-mobile"],
+    "projects": ["light-desktop", "dark-desktop", "custom-light"],
     "files": ["tickets-list.png", "tickets-detail.png", "tickets-recovery.png"]
   },
   "status": "candidate-awaiting-owner-review",

@@ -33,6 +33,22 @@ it('当前共享入口和反向依赖满足规范', () => {
   expect(auditUiBoundaries(fileURLToPath(new URL('../../', import.meta.url)))).toEqual([])
 })
 
+it('桌面端禁止恢复移动布局及导航，同时允许容器重排和矮窗口样式', () => {
+  const root = fixture({
+    'src/components/mobile/Card.tsx': 'export const Card = () => null',
+    'src/pages/Page.tsx': 'export const Page = () => useIsMobile() ? <header /> : null',
+    'src/components/Menu.tsx': "import { Burger as Toggle } from '@mantine/core'; export const Menu = () => <Toggle />",
+    'src/styles/Legacy.css': '.layout[data-mobile] { display: block }',
+    'src/styles/Small.css': '@media (max-width: 48em) { .item { display: none } }',
+    'src/styles/Theme.css': '.item { @mixin smaller-than $mantine-breakpoint-sm { display: none } }',
+    'src/styles/Panel.css': '@container (width < 40rem) { .item { display: grid } } @media (max-height: 35em) { .sidebar { overflow: auto } }',
+  })
+  expect(auditUiBoundaries(root).filter((item) => item.rule === 'desktop').map((item) => item.file).sort()).toEqual([
+    'components/Menu.tsx', 'components/mobile/Card.tsx', 'pages/Page.tsx',
+    'styles/Legacy.css', 'styles/Small.css', 'styles/Theme.css',
+  ])
+})
+
 it('相对路径、工具函数和重导出不能藏住业务依赖', () => {
   const root = fixture({
     'src/components/ui/Field.tsx': "import { data } from '@Utils/barrel'; export const Field = () => <div>{data}</div>",

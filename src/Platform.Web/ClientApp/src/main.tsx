@@ -1,4 +1,8 @@
 import { App } from '@App'
+import { WithWiderScreen } from '@Components/WithWiderScreen'
+import { localCacheProvider } from '@Utils/Cache'
+import { fetcher } from '@Api'
+import { SWRConfig } from 'swr'
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import resourcesToBackend from 'i18next-resources-to-backend'
@@ -37,7 +41,12 @@ const router = createBrowserRouter([
     path: '*',
     element: (
       <LanguageProvider>
-        <App />
+        {/* Keep the SWR cache registered while Activity suspends the desktop's effects. */}
+        <SWRConfig value={{ refreshInterval: 10000, keepPreviousData: true, provider: localCacheProvider, fetcher }}>
+          <WithWiderScreen>
+            <App />
+          </WithWiderScreen>
+        </SWRConfig>
       </LanguageProvider>
     ),
   },

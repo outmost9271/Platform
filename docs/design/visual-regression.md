@@ -4,6 +4,8 @@
 
 ## 展示页
 
+实时预览与固定场景均遵守[全站视口规则](foundations.md#全站视口规则)。视口宽度不足 `1080px` 时只显示统一提示，不能通过展示链接绕过限制；桌面组件对比和宽度提示的[交互验收](verification.md#全站视口验收)分开进行。
+
 在 `src/Platform.Web/ClientApp` 下、项目要求的Node.js 26环境中运行：
 
 ```bash
@@ -42,7 +44,7 @@ pnpm preview:ui
 | 独立演示 | 展示入口 |
 | --- | --- |
 | 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
-| 同排字段：工具栏与表单尺寸、窄屏换行、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
+| 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
 | 行操作与表单：编辑、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
 | 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
@@ -59,17 +61,29 @@ pnpm preview:ui
 
 ## 当前候选基线
 
-[基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json) 明确标注 `candidate-awaiting-owner-review`。初始截图已由实现者检查，但**不是项目负责人已经确认的最终设计**，不能把比较通过等同于设计最优。
+[视觉对比配置](../../src/Platform.Web/ClientApp/playwright.ui.config.ts)与[基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json)覆盖 **5 种桌面环境、59 张候选图**。全部仍为 `candidate-awaiting-owner-review`，通过比较不代表项目负责人已经认可设计。
 
-- 7种环境：日间桌面、夜间桌面、紫色日间、紫色夜间、日间窄屏、紫色窄屏、夜间矮屏。
-- 共享场景每种10张，共70张；工单另外在日间桌面、夜间桌面、紫色窄屏各3张，合计79张。工单链接使用对比度较高的文字，聚焦或悬停时以主题色和下划线强调；表格和时间轴使用中性主题表面。业务浏览器测试另保存已填数据的真实页截图，不由展示页截图替代。另有主按钮计算样式对比度和日报日期交互检查，不生成额外截图。
+| 环境 | 视口 | 共享场景 | 工单专项 | 合计 |
+| --- | --- | ---: | ---: | ---: |
+| `light-desktop` 默认日间 | 1280×900 | 10 | 3 | 13 |
+| `dark-desktop` 默认夜间 | 1280×900 | 10 | 3 | 13 |
+| `custom-light` 自定义日间 | 1280×900 | 10 | 3 | 13 |
+| `custom-dark` 自定义夜间 | 1280×900 | 10 | 0 | 10 |
+| `dark-short` 夜间矮窗口 | 1280×560 | 10 | 0 | 10 |
+| 合计 | | 50 | 9 | 59 |
+
+桌面化迁移移除了两个手机组合及其 23 张旧图。自定义品牌的 3 个工单场景移至 `custom-light`，`dark-short` 在 `1280×560` 重新取图，列表样例的 5 张图同步更新换行示例文案。宽度不足时不再对比业务界面。
+
+迁移时另发现日间、夜间、紫色日间各两张日历旧图未反映已落地的单日选中范围和前景对比度。使用同一固定环境复现改动前的桌面呈现，确认上述 `calendars.png`、`calendar-open.png` 共 6 张与迁移后实际结果逐像素一致，才定向同步候选图。未改动日历业务或放宽容差。
+
+- 工单专项为列表、详情和恢复三个场景。工单链接使用对比度较高的文字，聚焦或悬停时以主题色和下划线强调；表格和时间轴使用中性主题表面。业务浏览器测试另保存已填数据的真实页截图，不由展示页截图替代。主按钮计算样式对比度和日报日期交互检查不生成额外截图。
 - 固定Playwright 1.56.1 noble镜像及摘要、Chromium、中文回退字体、语言、时区和设备比例；Lexend本地资产与许可见[字体说明](../../src/Platform.Web/ClientApp/src/design-system/fonts/README.md)。
 - 固定虚拟数据和日期，截图等待字体，关闭动画和光标；每张最多容忍50个差异像素，像素阈值0.2，不通过大比例容差掩盖布局变化。
-- 本批发现周报内嵌日期外观依赖日报容器，已提取 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)。修正的是外观耦合，不改变整周规则、日期限制和浮层挂载方式。
+- 周报内嵌日期外观使用 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)，不依赖日报容器，不改变整周规则、日期限制和浮层挂载方式。
 
-主按钮已在共享主题层按实际背景选择黑字或白字，正常及悬停分别计算，保留品牌底色；日夜及自定义浅深品牌通过计算样式检查。下拉与树形选择的选中底色及对勾已接入自定义品牌，默认品牌保留原色。候选基线的后续审核统一见[维护状态](../maintenance.md)，不把实现者检查写成负责人认可。
+主按钮已在共享主题层按实际背景选择黑字或白字，正常及悬停分别计算，保留品牌底色；日夜及自定义浅深品牌均需检查计算样式。下拉与树形选择的选中底色及对勾已接入自定义品牌，默认品牌保留原色。候选基线的后续审核统一见[维护状态](../maintenance.md)，不把实现者检查写成负责人认可。
 
-工单同排对齐调整时，定向复核并更新三种代表环境的 `tickets-list.png` 和 `tickets-detail.png`。旧候选图还保留了先前的列序、摘要分栏、描边和时间轴卡片，现图同步当前已使用的日期/状态列序、标签在值上方的摘要及简化时间轴。新增几何检查覆盖编号与状态规格、图标中心、键盘复制、列表等级与说明及窄屏查看入口。候选图仍待负责人确认。
+工单按表中三种代表环境复核 `tickets-list.png`、`tickets-detail.png` 和 `tickets-recovery.png`。核对日期与状态列序、摘要分栏、时间轴及恢复提示；另检查编号与状态规格、图标中心、键盘复制、列表等级与说明及查看入口对齐。桌面窄容器内的工单重排由[业务交互用例](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts)另行检查。
 
 ## 日常比较与显式更新
 
@@ -79,7 +93,7 @@ Linux/WSL安装依赖后，推荐使用运行器：它挂载当前受控Node.js 
 pnpm check:ui
 pnpm test:ui:container
 # 只检查某个场景
-pnpm test:ui:container --project=light-mobile -g 长选项
+pnpm test:ui:container --project=light-desktop -g 长选项
 ```
 
 已处于相同固定镜像、Node.js 26及浏览器环境中，可直接 `pnpm test:ui`。其他系统本地运行得到的字体或抗锯齿差异，不直接用于更新Linux基线。
@@ -91,7 +105,7 @@ pnpm test:ui:container --project=light-mobile -g 长选项
 3. 确认设计变化后，在固定环境中**定向**更新，不运行无理由的全量接受：
 
    ```bash
-   pnpm test:ui:container --project=light-mobile -g 长选项 --update-snapshots
+   pnpm test:ui:container --project=light-desktop -g 长选项 --update-snapshots
    ```
 
 4. 审查旧图、新图、差异图，确认关联主题和视口；重新运行不带更新参数的比较。设计取舍写入本目录文档，截图变化与源码一起评审。
@@ -107,6 +121,7 @@ pnpm check:ui
 
 [实现](../../src/Platform.Web/ClientApp/scripts/ui-boundary-rules.ts) 使用Babel AST解析脚本、PostCSS解析样式，检查：
 
+- 桌面界面边界：检查手机专属组件路径、移动布局标识、菜单入口、低于准入宽度的视口上限规则及小屏混入样式。新场景不得另加手机专属样式或交互；桌面窄容器和矮窗口适配仍需保留。
 - 共享UI与通用日期的本地传递依赖，不得反向到业务组件、页面、业务hooks、生成API和页面样式。
 - 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
 - JSX中直接使用原生 `Select/Modal/DatePickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
@@ -119,9 +134,11 @@ pnpm check:ui
 
 [独立UI工作流](../../.github/workflows/ui-regression.yml) 不依赖后端许可证或数据库，在固定镜像中运行类型、边界、单元、构建及截图检查，上传差异和可预览的静态展示包。现有前端任务也检查复用边界和展示页发布产物。
 
-当前覆盖共享组件场景，不等于全部业务页面的视觉基线，也不替代原有API、权限、键盘、滚动和业务端到端测试。实际验证结果见[统一验证记录](../verification.md#历史执行记录)。
+当前覆盖共享组件场景，不等于全部业务页面的视觉基线，也不替代原有API、权限、键盘、滚动和业务端到端测试。旧版验证范围见[历史执行记录](../verification.md#历史执行记录)，不作为当前视口方案的验收结果。
 
 ## 第三批历史执行记录
+
+以下仅记录当时的环境与结果，不适用于上面的桌面对比计划。
 
 - 类型检查、复用门禁与73项单元测试通过；正常应用、独立展示均构建成功，正常产物隔离检查通过。
 - 固定镜像下生成70张候选图，随后以持续集成只比较模式重复通过70项视觉/交互检查；不依赖更新参数取得通过结果。

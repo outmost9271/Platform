@@ -8,8 +8,4 @@
       opacity: 0.5;
     }
   }
-
-  @media (max-width: 22.5em) {
-    --work-calendar-day-size: 2.25rem;
-  }
 }

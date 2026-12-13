@@ -1,4 +1,4 @@
-import { Badge, Group, Stack, Table, Text } from '@mantine/core'
+import { Badge, Group, Stack, Table } from '@mantine/core'
 import { mdiCompare } from '@mdi/js'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,8 +38,8 @@ export function TicketComparison({ rows, onClose, changeBaseline }: {
             <Table.Th scope="row">
               <Group gap={6}>{row.field}{row.changed && <Badge variant="light">{t('serviceTickets.different')}</Badge>}</Group>
             </Table.Th>
-            <Table.Td><Text className={styles.comparisonLabel} size="xs" aria-hidden="true">{mine}</Text>{row.mine}</Table.Td>
-            <Table.Td><Text className={styles.comparisonLabel} size="xs" aria-hidden="true">{latest}</Text>{row.latest}</Table.Td>
+            <Table.Td>{row.mine}</Table.Td>
+            <Table.Td>{row.latest}</Table.Td>
           </Table.Tr>)}</Table.Tbody>
         </Table>
       </div>

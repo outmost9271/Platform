@@ -26,7 +26,7 @@ export function TicketListRow({ item, levels, onOpen }: { item: Ticket; levels?:
       <Text component={Link} fw={650} size="sm" lineClamp={2} className={styles.link} title={item.customerFullName} {...linkProps}>{item.customerName}</Text>
       <Text className={styles.ticketNumber} size="xs" c="dimmed" fw={600}>{item.displayNumber}</Text>
     </>, styles.rowIdentity)}
-    {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>, styles.rowProduct)}
+    {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>)}
     {cell('start_date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
     {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />, styles.rowStatus)}
     {cell('problem_level', <div role="region" aria-label={t('serviceTickets.problem_level')} tabIndex={0} className={styles.rowLevelContent}>

@@ -41,7 +41,7 @@
   background: var(--app-dialog-surface);
 }
 
-/* Mantine publishes the sidebar offset at the root, including the collapsed/mobile value. */
+/* Keep dragging and the overlay inside the desktop workspace. */
 :global(:root:has([data-modal-workspace-sidebar])) {
   & .inner {
     inset-inline: var(--app-shell-navbar-offset, 0px) 0;

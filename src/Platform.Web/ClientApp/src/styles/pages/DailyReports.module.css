@@ -141,7 +141,7 @@
   }
 }
 
-/* Narrow sidebars and phones keep the full button targets. */
+/* Keep full button targets in a narrow editor column. */
 @container (width < 17rem) {
   .composerHeader,
   .composerHeading {
@@ -180,10 +180,6 @@
 .weekRangeInput {
   word-break: keep-all;
   text-wrap: balance;
-
-  @media (max-width: 22em) {
-    font-size: var(--mantine-font-size-xs);
-  }
 }
 
 .weekPickerMonth {
@@ -461,35 +457,5 @@
     &[data-filters-open] {
       grid-template-areas: 'header' 'filters' 'compose' 'list';
     }
-  }
-}
-
-@mixin smaller-than $mantine-breakpoint-sm {
-  .feed {
-    --report-content-offset: 0px;
-  }
-
-  .field {
-    grid-template-columns: minmax(0, 1fr);
-
-    & h3 {
-      text-align: start;
-    }
-  }
-}
-
-@mixin smaller-than $mantine-breakpoint-xs {
-  .feed {
-    --report-header-height: calc(66px + 2 * var(--mantine-spacing-md));
-  }
-
-  /* Place the two sticky rows separately, keeping the cells centered within each row. */
-  .authorHeader {
-    align-content: start;
-    max-inline-size: 100%;
-  }
-
-  .reportHeader {
-    align-content: end;
   }
 }

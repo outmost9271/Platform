@@ -30,8 +30,8 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('窄屏保留工单入口，阅读范围和编辑类型可独立切换且不横向溢出', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('桌面单栏保留工单入口，阅读范围和编辑类型可独立切换且不横向溢出', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto('/reports?section=service-tickets')
   await expect(page.getByRole('tab', { name: '服务工单', exact: true })).toBeVisible()
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)

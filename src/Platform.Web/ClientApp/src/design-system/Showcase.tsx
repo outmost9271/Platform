@@ -102,7 +102,7 @@ function FieldGeometrySample() {
   return <Stack gap="lg">
     <Stack gap="xs">
       <Title order={3}>工具栏字段</Title>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <SimpleGrid cols={2}>
         <TextInput label="工具栏文本" classNames={{ input: geometry.toolbar }} />
         <SearchInput label="工具栏搜索" />
         <AppSelect appearance="toolbar" label="工具栏选项" data={examples} />
@@ -111,7 +111,7 @@ function FieldGeometrySample() {
     </Stack>
     <Stack gap="xs">
       <Title order={3}>表单字段</Title>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <SimpleGrid cols={2}>
         <TextInput label="表单文本" error="请输入示例名称" />
         <SearchInput appearance="form" label="表单搜索" />
       </SimpleGrid>
@@ -322,7 +322,7 @@ function WorkspaceSample() {
   const [message, setMessage] = useState('尚未执行')
   const [error, setError] = useState(false)
   return (
-    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+    <SimpleGrid cols={2}>
       <NavigationTree nodes={categoryNodes} selectedId={selected} onSelect={setSelected}
         title="目录侧栏" searchLabel="搜索目录" emptyLabel="暂无目录" noResultsLabel="未找到目录"
         expandLabel="展开节点" collapseLabel="折叠节点" featuredNode="products"
@@ -368,7 +368,7 @@ function ListSample() {
         </RecordListItem>
         <RecordListItem>
           <Stack gap={4} className={listClasses.name}>
-            <Text fw={600}>名称较长的示例客户，用于检查窄屏换行与操作区位置</Text>
+            <Text fw={600}>名称较长的示例客户，用于检查文本换行与操作区位置</Text>
             <Text c="dimmed" size="sm">
               独立描述可以有多行，不强制采用用户表格的单行截断。
             </Text>

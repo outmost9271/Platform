@@ -29,7 +29,6 @@ import { WithNavBar } from '@Components/WithNavbar'
 import { FormActions } from '@Components/ui/FormActions'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { IMAGE_MIME_TYPES, showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { useUser } from '@Hooks/useUser'
 import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
@@ -81,7 +80,6 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
   const [pwdChangeOpened, setPwdChangeOpened] = useState(false)
   const [passkeysOpened, setPasskeysOpened] = useState(false)
   const [email, setEmail] = useState('')
-  const isMobile = useIsMobile()
   const { t } = useTranslation()
 
   const profile = { ...user, ...draft }
@@ -213,7 +211,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
                 {user.userName?.slice(0, 1) ?? 'U'}
               </Avatar>
             </Group>
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <SimpleGrid cols={2}>
               <TextInput
                 label={t('account.label.phone')}
                 type="tel"
@@ -238,7 +236,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             />
           </Stack>
           <Group justify="flex-end" mt="md">
-            <Button type="submit" fullWidth={isMobile} loading={savingProfile}>
+            <Button type="submit" loading={savingProfile}>
               {t('account.button.save_profile')}
             </Button>
           </Group>
@@ -257,7 +255,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             {user.email || '—'}
           </Text>
         </Stack>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+        <SimpleGrid cols={2} spacing="sm">
           <Button variant="outline" onClick={() => setPwdChangeOpened(true)}>
             {t('account.button.change_password')}
           </Button>
@@ -271,17 +269,11 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
 
   return (
     <WithNavBar>
-      {isMobile ? (
-        <Box mt="md" p="sm">
+      <Center mih="100dvh" py="md">
+        <Paper w="55%" miw="min(100%, 440px)" maw={600} shadow="sm" p="xl">
           {context}
-        </Box>
-      ) : (
-        <Center mih="100dvh" py="md">
-          <Paper w="55%" miw="min(100%, 440px)" maw={600} shadow="sm" p="xl">
-            {context}
-          </Paper>
-        </Center>
-      )}
+        </Paper>
+      </Center>
 
       <PasswordChangeModal
         opened={pwdChangeOpened}

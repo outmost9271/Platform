@@ -7,7 +7,7 @@
 以下是验收维度，不要求每次局部修改重复全部组合。根据本次涉及的视觉、状态、交互和布局选择相关项目；未涉及的维度无需机械重测。选择原则见[统一验证指南](../verification.md#验证选择与执行时机)。
 
 - 局部样式验证受影响页面和状态；主题、颜色及共享视觉变化覆盖日间、夜间及非绿色自定义品牌。
-- 响应式规则变化验证相关临界宽度；浮层、键盘、提交行为变化验证对应交互及失败状态。
+- 入口或布局规则变化按[全站视口验收](#全站视口验收)核对临界宽度；浮层、键盘、提交行为变化验证对应交互及失败状态。
 - 共享基础变化扩大到代表性使用场景。单元测试和截图比较不替代其未覆盖的真实交互。
 
 
@@ -15,35 +15,48 @@
 2. **主题**：日间、夜间、至少一个非绿色自定义主题；检查默认/悬停/选中/焦点/禁用/提交状态，包含浮层和弱化文字。
 3. **状态**：首载、保留数据的刷新、空结果、错误、未登录；慢请求与失败保留输入，提交不重复，不用全屏遮罩阻塞导航。
 4. **键盘**：Tab、可见焦点、Enter、Escape；图标按钮有名称，下拉可键盘选择。暂选/取消/确认行为按组件契约执行。
-5. **布局**：长文本、分页、滚动条出现与消失；后台1079↔1080px切换时保留弹窗输入和焦点，核对1200px附近。公共业务检查320px、360px、390px与48em前后，确认标题、导航和操作没有重复，隐藏控件不参与键盘导航。双栏另测75em及低于44rem的矮屏，横屏侧栏工具可达。
-6. **浮层**：打开、叠加、关闭均不推动页面；背景正确锁滚动，只有顶层交互。拖动不覆盖侧栏，矮屏、窄屏和视口缩放后仍可操作。
+5. **布局**：桌面检查长文本、分页、滚动条出现与消失；标题、导航和操作不重复，隐藏控件不参与键盘导航。
+6. **浮层**：打开、叠加、关闭均不推动页面；背景正确锁滚动，只有顶层交互。拖动不覆盖侧栏，在桌面窄容器、矮窗口及桌面范围内缩放后仍可操作。
 7. **边界**：空选填、清空、非法输入、选中后重开、搜索无结果。业务允许值按对应业务文档，不写入全站视觉规则。
+
+## 全站视口验收
+
+按[全站视口规则](foundations.md#全站视口规则)验收公共页面、业务工作台、后台、认证页、错误页和组件展示（实时与固定场景）。以下是验收要求，不是执行结果。
+
+| 视口宽度（CSS 像素） | 预期 |
+| --- | --- |
+| 320、390、768、1024、1079 | 仅原插图、标题“页面宽度不足”和说明“请使用更宽的设备浏览本页面”。无返回首页按钮、移动业务导航、其他页面内容或可操作控件。首次直达不挂载业务或展示内容，不触发其数据请求。 |
+| 1080、1200、1280、1366、1440、1920、2560 | 正常桌面页面，原语言选择不变；带导航的页面只有一套 `65px` 侧栏。检查最小宽度和宽桌面内的窄容器，表格、行操作、表单和浮层不应导致整页横向溢出。 |
+
+- **缩小与恢复**：首次宽度不足时保留原地址，拉宽至 `1080px` 后进入原目标页面。在桌面打开表单，填写但不提交，聚焦字段后缩至 `1079px`。确认原页面隐藏、暂停，弹窗和浮层不外露，鼠标和键盘均不能操作隐藏内容。反复缩小并恢复到 `1080px` 或更宽，核对原表单、输入与焦点；不要求刷新后恢复。
+- **汇报**：核对 `1080px`、`1199px` 单栏（编辑在上）和 `1200px` 起双栏（编辑在右），切换布局不丢输入，阅读与编辑切换互不干扰。
+- **矮窗口**：另测 `1080×560`、`1280×560` 等桌面窗口。侧栏所有入口和底部工具应能滚动到达，弹窗末项、操作区、日历与下拉可用；汇报双栏低于 `44rem` 时检查正文滚动与提交按钮可达性。
 
 ## 共享弹窗验收
 
 - 抽查业务与后台的代表性表单，至少覆盖工单或客户、用户或角色，以及汇报放大编辑。对照页面字段，确认弹窗标题、正文及底部操作区共用表面，字段按作用域用底色；检查鼠标、键盘聚焦和对比边线，确认禁用、错误或独立下拉的选项状态仍清晰。紧凑确认和汇报内嵌日历保留各自的外观。
-- 在窄屏和矮屏下使用多字段、长说明或多条电话，使弹窗正文产生滚动。检查键盘可到达最后一个字段和底部操作，操作区不遮住聚焦字段、最后一行或校验提示；确认背景保持锁定，关闭后恢复。
-- 在360×560多电话联系人弹窗逐个切换焦点，在320×640汇报放大弹窗打开单日和整周日历。检查字段及周日列的中心点实际命中对应输入或日期，而非仅比较页面总宽或元素是否存在。
+- 在桌面窄容器和矮窗口内使用多字段、长说明或多条电话，使弹窗正文产生滚动。检查键盘可到达最后一个字段和底部操作，操作区不遮住聚焦字段、最后一行或校验提示；确认背景保持锁定，关闭后恢复。
+- 在 `1080×560` 的多电话联系人弹窗逐个切换焦点，在 `1080×640` 和 `1200×480` 的汇报放大弹窗打开单日和整周日历。检查字段及周日列的中心点实际命中对应输入或日期，而非仅比较页面总宽或元素是否存在。
 - 检查保存、放弃、删除等叠层确认使用紧凑外观，危险操作仍可辨。先关闭最上层浮层或确认框，返回原表单后保留输入和可操作焦点；取消不触发写入。
 
 ## 列表、状态与提交验收
 
-- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。窄屏线索选中后应能立即读到详情，收起后焦点回到原记录。
+- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面单栏布局中选中线索后应能立即读到详情，收起后焦点回到原记录。
 - 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
 - 文章、个人资料与设置使用模拟慢请求、失败及重试，核对成功标志的时间、跳转时机和草稿。配置已生效而标志上传失败时单独提示部分完成。
 - 日期数字按实际选中底色核对对比度；切换管理员提供、默认或自定义主题，对照预览色盘与实际页面。默认日间、夜间和非绿色品牌都要检查。
 
 ## 已有自动化入口
 
-相对路径均在 [浏览器测试目录](../../src/Platform.Web/ClientApp/tests/e2e)。以下描述现有覆盖目的，不代替实际运行结果。
+相对路径均在 [浏览器测试目录](../../src/Platform.Web/ClientApp/tests/e2e)。以下按验收场景列出相关用例，不能据此推定已覆盖全部宽度或已经执行。
 
 | 场景 | 用例 |
 | --- | --- |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
-| 键盘操作名、窄屏工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
-| 导航与布局稳定 | [navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
-| 跨断点表单、键盘焦点和叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
+| 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
+| 视口边界、桌面导航与布局稳定 | [breakpoints.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/breakpoints.spec.ts)、[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
+| 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 首页与文章、认证与资料 | [posts.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/posts.spec.ts)、[account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
 | 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
@@ -58,4 +71,4 @@
 
 ## 当前限制
 
-当前有 7 种主题／视口组合，候选基线共 79 张：共享场景 70 张、工单专项 9 张；数量及审核状态以[基线清单](../../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json)为准，仍待负责人确认。默认只比较，缺少基线或差异超过[规定容差](visual-regression.md#当前候选基线)时失败，持续集成禁止更新基线。业务端到端截图不构成全业务视觉基线；截图比较通过不替代页面交互、业务和可访问性验收。
+[视觉对比矩阵](visual-regression.md#当前候选基线)为 5 种桌面环境、59 张候选图（共享 50 张、工单 9 张），全部待负责人确认。宽度不足提示和恢复行为另做交互验收，不计入候选图。默认只比较，缺少基线或差异超过规定容差时失败，持续集成禁止更新基线。业务端到端截图不构成全业务视觉基线；截图比较通过不替代页面交互、业务和可访问性验收。

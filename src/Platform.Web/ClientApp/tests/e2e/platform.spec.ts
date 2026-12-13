@@ -59,9 +59,9 @@ test('密码可见性与翻页图标提供本地化操作名', async ({ page }) 
   await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeVisible()
 })
 
-test('窄屏项目和线索的刷新与搜索框同行，工单空态不重复新增操作', async ({ page }) => {
+test('最小桌面宽度下项目和线索的刷新与搜索框同行，工单空态不重复新增操作', async ({ page }) => {
   await loginAdmin(page)
-  await page.setViewportSize({ width: 320, height: 640 })
+  await page.setViewportSize({ width: 1080, height: 640 })
   for (const path of ['/projects', '/projects/leads']) {
     await page.goto(path)
     const search = page.getByRole('textbox', { name: /^搜索/ })
@@ -69,7 +69,7 @@ test('窄屏项目和线索的刷新与搜索框同行，工单空态不重复�
     await expect(search).toBeVisible()
     await expect(refresh).toBeVisible()
     expect(Math.abs((await search.boundingBox())!.y - (await refresh.boundingBox())!.y)).toBeLessThan(2)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1080)
   }
   await page.route(/\/api\/service-tickets(?:\?.*)?$/, (route) => route.fulfill({
     json: { items: [], total: 0, page: 1, requestToken: 'example', businessToday: '2026-12-11' },

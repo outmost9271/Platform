@@ -41,7 +41,7 @@
 `appCssVariables` 按日夜和当前品牌生成前景。先保留符合对比度的原色，再按场景尝试同品牌色阶，仍不足时选对比度更高的黑或白。透明底按叠加后的表面验算；不靠整体加深品牌色阶，也不覆盖显式指定的成功、警告、错误等语义色。
 
 - 链接与面包屑复用 `--mantine-color-anchor`。当前品牌的文字、描边和浅底前景分别校验；描边考虑半透明悬停层，`light`、`subtle` 的悬停底色另算 `--app-light-hover-color`。着色表面的工单链接和图标用 `--app-tinted-text`。
-- `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和周报今天共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。周报范围的连续浅底不使用该实心前景；状态角标仍保留语义色。手机菜单用树节点的浅底与文字色，当前项增加边缘标识，另保留键盘焦点。
+- `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和周报今天共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。周报范围的连续浅底不使用该实心前景；状态角标仍保留语义色。
 - 工单夜间面板底色为 `dark[6]`，空态及次要说明在面板内使用 `--app-panel-dimmed`；行悬停或包含焦点时按着色行底处理。不整体提亮全站弱化文字。
 - [主题对比度测试](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.test.ts) 覆盖默认品牌及极亮、极暗、高饱和自定义色。视觉比较重点核对日间列表当前页数字、夜间工单列表空态与详情说明；不因前景调整批量重录候选图。
 
@@ -59,9 +59,22 @@
 
 支持逻辑方向的布局优先使用 `padding-inline` 等属性。全局滚动条基线 `6px`，局部 `ScrollArea` 常为 `4–5px`；保留实际滚动能力和侧边留白。
 
+## 全站视口规则
+
+[应用入口](../../src/Platform.Web/ClientApp/src/main.tsx)和[组件展示入口](../../src/Platform.Web/ClientApp/src/design-system/main.tsx)统一使用 [WithWiderScreen](../../src/Platform.Web/ClientApp/src/components/WithWiderScreen.tsx)，阈值由 [desktopMinWidth](../../src/Platform.Web/ClientApp/src/utils/breakpoints.ts) 定义。只看浏览器视口宽度（CSS 像素），不按设备类型、窗口高度或内容容器宽度判断。公共页面、业务工作台、后台、认证页、错误页、实时展示和固定场景均适用。
+
+- **小于 `1080px`**：仅显示[原插图](../../src/Platform.Web/ClientApp/src/components/icon/WiderScreenRequiredIcon.tsx)、标题“页面宽度不足”和说明“请使用更宽的设备浏览本页面”。没有“返回首页”按钮、移动业务导航或其他操作入口。
+- **首次打开时宽度不足**：不挂载业务或展示内容，直到视口达到 `1080px`。不能先加载业务界面再用提示遮盖。
+- **从桌面临时缩小**：隐藏并暂停已挂载的页面，不卸载原表单。弹窗、浮层和导航也必须隐藏，不能操作或获得焦点。恢复至 `1080px` 及以上时继续原页面，保留未提交输入并恢复原焦点。只保证同一页面内的宽度切换，不承诺刷新后恢复。
+- **`1080px` 及以上**：正常显示对应桌面页面，沿用既有语言选择和语言包。带导航的页面使用[桌面侧栏](patterns.md#页面壳与导航)。不保留手机专属组件、样式或交互；将来如需手机界面，另行设计。
+
+桌面内容通过 React `Activity` 暂停和恢复。自定义 SWR 缓存提供器要放在暂停范围之外，避免恢复时缓存尚未重新注册、页面读取失败。账号专属的临时记录继续按账号隔离，通行密钥列表只存内存，关闭时清除。
+
 ## 断点
 
-主题与PostCSS的 `xs/sm/md/lg/xl` 共同读取 `breakpoints.ts`，值为 `36/48/62/75/88em`，沿用既有样式布局阈值，不再分别维护同名断点。汇报双栏使用显式业务阈值 `reports-workspace-wide: 75em`，矮屏仍为44rem；业务阈值不是新增通用档位。修改通用值时同时验证临界宽度前后、导航、后台布局及弹窗。
+主题与 PostCSS 的 `xs/sm/md/lg/xl` 共同读取 `breakpoints.ts`，值为 `36/48/62/75/88em`。这些通用值不决定是否挂载页面，也不用于切换手机布局。
+
+桌面仍按容器可用空间折行、分栏或局部滚动，保留矮窗口下的导航、弹窗及浮层保护。[汇报工作区](patterns.md#阅读与编辑双栏)在 `1080–1199px` 为单栏，`1200px` 起为双栏（`reports-workspace-wide: 75em`），双栏矮窗口阈值仍为 `44rem`。修改时按[视口验收](verification.md#全站视口验收)检查临界宽度两侧。
 
 ## 动效与背景
 

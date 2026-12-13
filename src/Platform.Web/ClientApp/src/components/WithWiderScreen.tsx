@@ -1,62 +1,71 @@
-import { Button, Stack, Text, Title } from '@mantine/core'
-import { Activity, FC, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MantineProvider, Stack, Text, Title } from '@mantine/core'
+import { Activity, type PropsWithChildren, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconWiderScreenRequired } from '@Components/icon/WiderScreenRequiredIcon'
+import { createAppTheme } from '@Utils/ThemeDefinition'
+import { desktopMinWidth } from '@Utils/breakpoints'
 import classes from '@Styles/Placeholder.module.css'
 
-interface WithWiderScreenProps extends React.PropsWithChildren {
-  minWidth?: number
+const desktopQuery = `(min-width: ${desktopMinWidth}px)`
+
+// The notice must work before the application or its configuration has loaded.
+function WidthNotice() {
+  const { t } = useTranslation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), [])
+
+  return (
+    <MantineProvider theme={createAppTheme()} defaultColorScheme="light">
+      <Stack component="main" gap={0} className={`${classes.board} ${classes.wider}`}>
+        <IconWiderScreenRequired />
+        <Title order={1} ref={heading} tabIndex={-1}>
+          {t('common.content.wider.title')}
+        </Title>
+        <Text fw="bold">{t('common.content.wider.text')}</Text>
+      </Stack>
+    </MantineProvider>
+  )
 }
 
-export const WithWiderScreen: FC<WithWiderScreenProps> = ({ children, minWidth = 1080 }) => {
-  const { t } = useTranslation()
-  const home = useRef<HTMLAnchorElement>(null)
-  const previousFocus = useRef<HTMLElement | null>(null)
-  const query = `(width < ${minWidth}px)`
-  const [tooSmall, setTooSmall] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+export function WithWiderScreen({ children }: PropsWithChildren) {
+  const [media] = useState(() => window.matchMedia(desktopQuery))
+  const [mode, setMode] = useState<'waiting' | 'visible' | 'hidden'>(media.matches ? 'visible' : 'waiting')
+  const suspended = useRef<{ focus: HTMLElement | null; top: number } | null>(null)
 
   useLayoutEffect(() => {
-    const media = window.matchMedia(query)
     const update = () => {
-      // Snapshot before hiding the activity: the active element may live in a portal.
-      if (media.matches && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
-        previousFocus.current = document.activeElement
+      if (media.matches) {
+        setMode('visible')
+        return
       }
-      setTooSmall(media.matches)
+      const active = document.activeElement
+      suspended.current = {
+        focus: active instanceof HTMLElement && active !== document.body ? active : null,
+        top: window.scrollY,
+      }
+      setMode((current) => (current === 'waiting' ? 'waiting' : 'hidden'))
     }
-    update()
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
-  }, [query])
+  }, [media])
 
+  // Run after child effects: Mantine's focus traps also queue a timer on resume.
   useEffect(() => {
-    if (tooSmall) {
-      home.current?.focus()
-      return
-    }
-    const target = previousFocus.current
-    if (!target) return
-    previousFocus.current = null
-    // Mantine's focus traps run their initial focus in a timer when the activity resumes.
+    if (mode !== 'visible' || !suspended.current) return
+    const { focus, top } = suspended.current
+    suspended.current = null
     const timer = window.setTimeout(() => {
-      if (target.isConnected) target.focus()
+      window.scrollTo({ top, behavior: 'instant' })
+      if (focus?.isConnected) focus.focus({ preventScroll: true })
     })
     return () => window.clearTimeout(timer)
-  }, [tooSmall])
+  }, [mode])
 
   return (
     <>
-      <Activity mode={tooSmall ? 'hidden' : 'visible'}>{children}</Activity>
-      {tooSmall && (
-        <Stack component="main" gap={0} className={`${classes.board} ${classes.wider}`}>
-          <IconWiderScreenRequired />
-          <Title order={1}>{t('common.content.wider.title')}</Title>
-          <Text fw="bold">{t('common.content.wider.text')}</Text>
-          <Button component="a" ref={home} href="/" mt="lg">
-            {t('common.content.wider.home', { defaultValue: '回到首页' })}
-          </Button>
-        </Stack>
-      )}
+      {/* A hidden Activity can still prerender. Never mount it on a narrow first visit. */}
+      {mode !== 'waiting' && <Activity mode={mode}>{children}</Activity>}
+      {mode !== 'visible' && <WidthNotice />}
     </>
   )
 }

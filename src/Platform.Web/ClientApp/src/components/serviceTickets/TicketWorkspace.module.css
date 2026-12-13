@@ -57,10 +57,8 @@
   grid-template-columns: minmax(14rem, 2fr) minmax(8rem, .8fr) minmax(10rem, 1fr) auto;
 }
 .filters > * { min-inline-size: 0; }
-@media (min-width: 48em) {
-  /* Reserve the field label line, independently of help/error text below the input. */
-  .moreFilters { margin-block-start: calc(var(--mantine-font-size-md) * var(--mantine-line-height)); }
-}
+/* Reserve the field label line, independently of help/error text below the input. */
+.moreFilters { margin-block-start: calc(var(--mantine-font-size-md) * var(--mantine-line-height)); }
 .advanced { margin-block-start: var(--mantine-spacing-sm); padding-block-start: var(--mantine-spacing-sm); border-block-start: 1px solid var(--ticket-rule); }
 .footer > * { flex: 1; }
 .footer { min-block-size: 52px; padding: var(--mantine-spacing-xs) var(--ticket-pad); border-block-start: 1px solid var(--ticket-rule); }
@@ -185,19 +183,12 @@
 .message { border-inline-start: 3px solid var(--alert-color); }
 .messageActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
-.comparison { container: ticket-comparison / inline-size; min-inline-size: 0; overflow-wrap: anywhere; }
+.comparison { min-inline-size: 0; overflow-wrap: anywhere; }
 .comparison td { white-space: pre-wrap; vertical-align: top; }
 .comparison th { vertical-align: top; }
 .comparison tr[data-changed] { background: var(--mantine-primary-color-light); }
-.comparisonLabel { display: none; }
 .comparisonActions button { height: auto; min-block-size: var(--button-height); padding-block: 6px; }
 .comparisonActions button span { white-space: normal; line-height: 1.35; }
-@container ticket-comparison (max-width: 36rem) {
-  .comparison thead { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
-  .comparison table, .comparison tbody, .comparison tr { display: block; }
-  .comparison td, .comparison th { display: block; padding-block: 6px; }
-  .comparisonLabel { display: block; font-weight: 600; margin-block-end: 2px; }
-}
 @container (max-width: 64rem) {
   .listHeader { display: none; }
   .ticketRow { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); align-items: start; reading-flow: grid-rows; }
@@ -205,28 +196,4 @@
   .rowLevel { grid-column: 1 / -1; }
   .rowAction { grid-column: -2; grid-row: 1; place-self: center end; }
   .fieldLabel { display: block; }
-}
-@container (max-width: 36rem) {
-  .ticketRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rowProduct { grid-column: 1 / -1; }
-}
-@media (max-width: 61.999em) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (max-width: 30rem) {
-  .rowLevelContent .levelInline { gap: 5px; }
-  .rowLevelContent .levelText { font-size: clamp(0.625rem, 2.85cqi, var(--mantine-font-size-xs)); }
-  .rowLevelContent .priority { min-inline-size: 1.75rem; padding-inline: 4px; }
-}
-@media (max-width: 30em) {
-  .levelDropdown .levelInline { gap: 5px; }
-  .levelDropdown .levelText { font-size: clamp(0.625rem, 2.85vw, var(--mantine-font-size-xs)); }
-  .levelDropdown .priority { min-inline-size: 1.75rem; padding-inline: 4px; }
-}
-@media (max-width: 47.999em) {
-  .pageHeader { align-items: flex-start; }
-  .pageMark { inline-size: 38px; block-size: 38px; }
-  .filters, .formGrid, .composerGrid { grid-template-columns: minmax(0, 1fr); }
-  .detailActions { width: 100%; }
-  .eventList { --event-indent: 18px; --event-axis: 5px; }
 }

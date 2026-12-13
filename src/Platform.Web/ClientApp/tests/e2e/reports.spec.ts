@@ -109,9 +109,9 @@ for (const currentDay of ['2027-01-13', '2027-02-10']) {
 
 test('展示页只渲染组件，读取业务选项和列表，表单不会写入', async ({ page }) => {
   const writes: string[] = []
-  await page.route('**/api/product-lines**', (route) => {
-    if (route.request().method() !== 'GET') writes.push(route.request().method())
-    return route.fulfill({ json: { items: [{ id: 'line', name: '接口返回的产品线' }], total: 1, page: 1 } })
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/') && request.method() !== 'GET') writes.push(`${request.method()} ${path}`)
   })
   await page.route('**/api/service-tickets/options/customers**', (route) =>
     route.fulfill({ json: [{ id: 'customer', name: '接口返回的客户' }] })
@@ -134,7 +134,7 @@ test('展示页只渲染组件，读取业务选项和列表，表单不会写�
   await expect(page.getByRole('option', { name: '接口返回的客户' })).toBeVisible()
   const categories = page.getByRole('navigation', { name: '组件分类' })
   await categories.getByRole('link', { name: '列表与分页', exact: true }).click()
-  await expect(page.getByRole('listitem').filter({ hasText: '接口返回的产品线' })).toBeVisible()
+  await expect(page.getByRole('list', { name: '客户记录' })).toBeVisible()
   const customer = page.getByRole('listitem').filter({ hasText: '客户列表接口数据' })
   await expect(customer).toContainText('吊销')
   await customer.getByRole('button', { name: '查看联系人' }).click()
@@ -149,18 +149,25 @@ test('展示页只渲染组件，读取业务选项和列表，表单不会写�
   await expect(page.locator('[data-dates-dropdown]')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(calendarDialog).toBeHidden()
-  await page.getByRole('button', { name: '新增产品线' }).click()
-  const dialog = page.getByRole('dialog', { name: '新增产品线' })
-  await dialog.getByRole('textbox', { name: '名称', exact: true }).fill('只供演示')
+  await page.getByRole('button', { name: '打开演示表单' }).click()
+  const dialog = page.getByRole('dialog', { name: '通用表单演示' })
+  const title = dialog.getByRole('textbox', { name: /示例标题/ })
+  await title.fill('只供演示')
+  await page.setViewportSize({ width: 1079, height: 720 })
+  await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.setViewportSize({ width: 1080, height: 720 })
+  await expect(title).toHaveValue('只供演示')
+  await expect(title).toBeFocused()
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('status')).toHaveText('表单校验通过，未保存业务数据。')
   await page.getByRole('combobox', { name: '表单演示状态', exact: true }).click()
   await page.getByRole('option', { name: '保存失败', exact: true }).click()
-  const inlineForm = page.getByRole('form', { name: '产品线表单演示' })
-  await inlineForm.getByRole('textbox', { name: '名称', exact: true }).fill('失败时保留的名称')
+  const inlineForm = page.getByRole('form', { name: '通用表单演示' })
+  await inlineForm.getByRole('textbox', { name: /示例标题/ }).fill('失败时保留的标题')
   await inlineForm.getByRole('button', { name: '保存', exact: true }).click()
   await expect(inlineForm.getByRole('alert')).toContainText('保留已填写内容')
-  await expect(inlineForm.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('失败时保留的名称')
+  await expect(inlineForm.getByRole('textbox', { name: /示例标题/ })).toHaveValue('失败时保留的标题')
   await categories.getByRole('link', { name: '加载、空态与错误', exact: true }).click()
   await page.getByRole('button', { name: '查看加载失败' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
@@ -207,13 +214,13 @@ test('日报、周报及混合列表共用居中的暂无数据空态', async ({
   await expect(page).toHaveURL(/\/reports$/)
 })
 
-test('窄屏混合列表的作者与日期分行，各行内容垂直居中', async ({ page }) => {
+test('桌面单栏混合列表的作者与首条日期同行，各条日期、图标和类型垂直居中', async ({ page }) => {
   const { reports, weeklyReports } = await mockWorkspace(page)
   reports.push({ date: today, author, todayGoal: '今日工作', tomorrowGoal: '明日计划' })
   weeklyReports.push({
     author, weekStart: '2026-11-30', weekEnd: '2026-12-06', thisWeekGoal: '本周工作', nextWeekGoal: '',
   })
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto('/reports?tab=all')
   const group = page.getByRole('region', { name: author.name })
   await expect(group.getByRole('article')).toHaveCount(2)
@@ -221,26 +228,42 @@ test('窄屏混合列表的作者与日期分行，各行内容垂直居中', as
     page.getByRole('heading', { name: '日报与周报', exact: true }),
     page.getByRole('button', { name: '筛选', exact: true })
   )
-  const [avatar] = await expectCenteredRow(
+  const [, name] = await expectCenteredRow(
     group.locator(':scope > header > [aria-hidden="true"]'),
-    group.getByRole('heading', { name: author.name })
+    group.getByRole('heading', { name: author.name }),
+    group.getByRole('article').first().locator('time')
   )
   for (const type of ['日报', '周报']) {
     const article = group.getByRole('article').filter({ has: page.getByText(type, { exact: true }) })
-    const [date] = await expectCenteredRow(article.locator('time'), article.getByText(type, { exact: true }))
-    expect(date.y).toBeGreaterThanOrEqual(avatar.y + avatar.height)
+    const time = article.locator('time')
+    const [label, date] = await expectCenteredRow(article.getByText(type, { exact: true }), time, time.locator('svg'))
+    expect(label.x).toBeGreaterThanOrEqual(name.x + name.width)
+    expect(date.x).toBeGreaterThan(label.x + label.width)
   }
 })
 
-test('内嵌编辑操作等高，窄屏保留切换和提交', async ({ page }) => {
+test('汇报在 1200 像素切换单双栏，内嵌编辑操作始终等高且可见', async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
-  const header = page.getByRole('region', { name: '新增日报' }).locator('header')
+  const composer = page.getByRole('region', { name: '新增日报' })
+  const header = composer.locator('header')
+  const empty = emptyPanel(page)
+  await expect(empty).toBeVisible()
   const expand = header.getByRole('button', { name: '放大新增日报' })
   const toggle = header.getByRole('button', { name: '切换到周报' })
   const submit = header.getByRole('button', { name: '提交' })
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1200, 1199, 1080]) {
     await page.setViewportSize({ width, height: 844 })
+    const editor = (await composer.boundingBox())!
+    const list = (await empty.boundingBox())!
+    if (width < 1200) {
+      expect(editor.x).toBeCloseTo(list.x, 0)
+      expect(editor.width).toBeCloseTo(list.width, 0)
+      expect(list.y).toBeGreaterThanOrEqual(editor.y + editor.height)
+    } else {
+      expect(editor.x).toBeGreaterThan(list.x + list.width)
+      expect(editor.y).toBeCloseTo(list.y, 0)
+    }
     await expect(submit).toBeInViewport({ ratio: 1 })
     const [zoom, mode, save] = await expectCenteredRow(expand, toggle, submit, header.getByRole('heading'))
     expect([zoom.width, zoom.height, mode.height, save.height]).toEqual([36, 36, 36, 36])

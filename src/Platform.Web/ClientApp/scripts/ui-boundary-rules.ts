@@ -2,9 +2,10 @@ import { parseSync, traverse, types as t } from '@babel/core'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import postcss from 'postcss'
+import { desktopMinWidth } from '../src/utils/breakpoints.ts'
 
 export interface UiDiagnostic {
-  rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax'
+  rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax' | 'desktop'
   file: string
   message: string
 }
@@ -30,10 +31,19 @@ function filesUnder(directory: string): string[] {
 function inspect(file: string, source: string) {
   const imports: string[] = []
   const rawControls: string[] = []
+  let mobileLayout = false
   if (file.endsWith('.css')) {
     // Parse CSS too: comments and unrelated quoted strings are not dependencies.
     const css = postcss.parse(source, { from: file })
     css.walkAtRules((rule) => {
+      // Check viewport-only branches, not container queries or short-window rules.
+      if (rule.name === 'media') {
+        const limit = /(?:max-width\s*:|width\s*<=?)\s*([\d.]+)(px|r?em)\b/i.exec(rule.params)
+        if (limit && Number(limit[1]) * (limit[2].toLowerCase() === 'px' ? 1 : 16) < desktopMinWidth) mobileLayout = true
+      }
+      if (rule.name === 'mixin' && /^smaller-than\s+\$mantine-breakpoint-(xs|sm|md)\b/.test(rule.params)) {
+        mobileLayout = true
+      }
       if (rule.name !== 'import' && rule.name !== 'value') return
       const match = /(?:^\s*(?:url\()?|\bfrom\s+)["']([^"']+)["']/.exec(rule.params)
       if (match) imports.push(match[1])
@@ -42,7 +52,10 @@ function inspect(file: string, source: string) {
       const match = /\bfrom\s+["']([^"']+)["']/.exec(declaration.value)
       if (match) imports.push(match[1])
     })
-    return { imports, rawControls }
+    css.walkRules(({ selector }) => {
+      if (selector.includes('[data-mobile')) mobileLayout = true
+    })
+    return { imports, rawControls, mobileLayout }
   }
   const ast = parseSync(source, {
     filename: file,
@@ -50,10 +63,16 @@ function inspect(file: string, source: string) {
     babelrc: false,
     parserOpts: { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'] },
   })
-  if (!ast) return { imports, rawControls }
+  if (!ast) return { imports, rawControls, mobileLayout }
   const bindings = new Map<string, string>()
   const namespaces = new Set<string>()
   traverse(ast, {
+    Identifier({ node }) {
+      if (node.name === 'useIsMobile' || node.name === 'isMobile') mobileLayout = true
+    },
+    JSXAttribute({ node }) {
+      if (t.isJSXIdentifier(node.name, { name: 'data-mobile' })) mobileLayout = true
+    },
     ImportDeclaration({ node }) {
       imports.push(node.source.value)
       if (!['@mantine/core', '@mantine/dates'].includes(node.source.value)) return
@@ -96,10 +115,11 @@ function inspect(file: string, source: string) {
         : t.isJSXMemberExpression(tag) && t.isJSXIdentifier(tag.object) && namespaces.has(tag.object.name)
           ? tag.property.name
           : undefined
+      if (name === 'Burger') mobileLayout = true
       if (name && name in uiAdapters) rawControls.push(name)
     },
   })
-  return { imports, rawControls }
+  return { imports, rawControls, mobileLayout }
 }
 
 export function auditUiBoundaries(root: string): UiDiagnostic[] {
@@ -138,10 +158,14 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
     return { local: false }
   }
   const allFiles = filesUnder(src)
-  for (const file of allFiles.filter((file) => /\.[cm]?[jt]sx?$/.test(file))) {
+  for (const file of allFiles) {
     const name = normalized(relative(src, file))
     try {
-      for (const control of load(file).rawControls) {
+      const { mobileLayout, rawControls } = load(file)
+      if (mobileLayout || /(^|\/)(mobile\/|Mobile[A-Z]|AppHeader\.)/.test(name)) {
+        diagnostics.push({ rule: 'desktop', file: name, message: '桌面端由 WithWiderScreen 统一限制访问，不新增手机布局分支。' })
+      }
+      for (const control of rawControls) {
         if (!uiAdapters[control].files.includes(name))
           diagnostics.push({
             rule: 'reuse',

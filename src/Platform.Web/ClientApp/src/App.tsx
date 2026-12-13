@@ -12,16 +12,13 @@ import { FC, lazy, Suspense } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useRoutes } from 'react-router'
-import { SWRConfig } from 'swr'
 import routes from '~react-pages'
 import { useModalDrag } from '@Components/DraggableModal'
 import { ErrorFallback } from '@Components/ErrorFallback'
 import { PageShell } from '@Components/PageShell'
-import { localCacheProvider } from '@Utils/Cache'
 import { useLanguage } from '@Utils/I18n'
 import { useCustomTheme } from '@Utils/ThemeOverride'
 import { useBanner } from '@Hooks/useConfig'
-import { fetcher } from '@Api'
 import { appCssVariables } from '@Utils/ThemeDefinition'
 import './styles/App.css'
 
@@ -75,16 +72,7 @@ export const App: FC = () => {
         <ErrorBoundary FallbackComponent={ErrorFallback}>
           <Notifications zIndex={5000} />
           <DatesProvider settings={{ locale }}>
-            <SWRConfig
-              value={{
-                refreshInterval: 10000,
-                keepPreviousData: true,
-                provider: localCacheProvider,
-                fetcher,
-              }}
-            >
-              <AppRoutes />
-            </SWRConfig>
+            <AppRoutes />
           </DatesProvider>
         </ErrorBoundary>
       </MantineEmotionProvider>

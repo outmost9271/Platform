@@ -10,9 +10,5 @@
   height: rem(240px);
   padding-inline: calc(var(--mantine-spacing-xl) * 2);
 
-  @mixin smaller-than $mantine-breakpoint-md {
-    padding: var(--mantine-spacing-xl);
-  }
-
   background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
 }

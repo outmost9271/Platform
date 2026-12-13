@@ -8,12 +8,10 @@ import { useSWRConfig, type SWRResponse } from 'swr'
 import { Empty } from '@Components/Empty'
 import { PostCard } from '@Components/PostCard'
 import { WithNavBar } from '@Components/WithNavbar'
-import { MobilePostCard } from '@Components/mobile/PostCard'
 import { PageNumbers } from '@Components/ui/ListFooter'
 import { RecordList } from '@Components/ui/RecordList'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { showErrorMsg } from '@Utils/Shared'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { Permission, usePermission } from '@Hooks/useUser'
 import api, { type PostInfoModel } from '@Api'
 import classes from '@Styles/Index.module.css'
@@ -31,8 +29,6 @@ export function PostFeed({ latest = false, query }: PostFeedProps) {
   const { mutate: refresh } = useSWRConfig()
   const { allows } = usePermission()
   const { t } = useTranslation()
-  const mobile = useIsMobile(900)
-  const Card = mobile ? MobilePostCard : PostCard
   const [page, setPage] = useState(1)
   const totalPages = latest ? 1 : Math.ceil((posts?.length ?? 0) / ITEMS_PER_PAGE)
   const activePage = Math.min(page, Math.max(1, totalPages))
@@ -71,7 +67,7 @@ export function PostFeed({ latest = false, query }: PostFeedProps) {
             <Stack component={RecordList} className={classes.posts}>
               {visible.map((post) => (
                 <li key={post.id}>
-                  <Card post={post} onTogglePinned={onTogglePinned} />
+                  <PostCard post={post} onTogglePinned={onTogglePinned} />
                 </li>
               ))}
             </Stack>
@@ -82,9 +78,8 @@ export function PostFeed({ latest = false, query }: PostFeedProps) {
             <PageNumbers
               withEdges
               gap={5}
-              size={mobile ? 'sm' : undefined}
               total={totalPages}
-              siblings={mobile ? 0 : 3}
+              siblings={3}
               value={activePage}
               onChange={setPage}
             />

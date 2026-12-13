@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { SWRConfig } from 'swr'
 import { fetcher } from '@Api'
+import { WithWiderScreen } from '@Components/WithWiderScreen'
 import '@mantine/core/styles.css'
 import '@mantine/dates/styles.css'
 import common from '../locales/zh-CN/common.json'
@@ -25,12 +26,14 @@ await i18n.use(initReactI18next).init({
 
 createRoot(document.getElementById('root')!).render(
   <I18nextProvider i18n={i18n}>
-    {new URLSearchParams(window.location.search).get('view') === 'fixture' ? (
-      <Showcase />
-    ) : (
-      <SWRConfig value={{ fetcher }}>
-        <LiveShowcase />
-      </SWRConfig>
-    )}
+    <WithWiderScreen>
+      {new URLSearchParams(window.location.search).get('view') === 'fixture' ? (
+        <Showcase />
+      ) : (
+        <SWRConfig value={{ fetcher }}>
+          <LiveShowcase />
+        </SWRConfig>
+      )}
+    </WithWiderScreen>
   </I18nextProvider>
 )

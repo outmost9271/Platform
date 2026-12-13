@@ -48,20 +48,3 @@
 .actions {
   flex-shrink: 0;
 }
-
-@media (max-width: 48em) {
-  .row {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--mantine-spacing-xs);
-  }
-
-  .stackActions .primaryName {
-    margin-block: 0;
-  }
-
-  .actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-}

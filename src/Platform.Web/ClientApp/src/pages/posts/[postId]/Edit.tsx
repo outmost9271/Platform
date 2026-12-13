@@ -24,7 +24,6 @@ import { useSWRConfig } from 'swr'
 import { WithNavBar } from '@Components/WithNavbar'
 import { WithRole } from '@Components/WithRole'
 import { showErrorMsg } from '@Utils/Shared'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { Permission, usePermission } from '@Hooks/useUser'
 import api, { type PostDetailModel } from '@Api'
 
@@ -101,7 +100,6 @@ function PostEditor({ postId }: { postId: string | undefined }) {
   }
   const modals = useModals()
 
-  const isMobile = useIsMobile()
   const { colorScheme } = useMantineColorScheme()
 
   const onUpdate = async (goToPost = false) => {
@@ -172,7 +170,7 @@ function PostEditor({ postId }: { postId: string | undefined }) {
     return (
       <WithNavBar withHeader stickyHeader>
         <WithRole requiredPermission={[Permission.UpdatePost, Permission.DeletePost]}>
-          <Stack mt={isMobile ? 25 : 30}>
+          <Stack mt={30}>
             {error ? (
               <Button variant="default" w="fit-content" onClick={() => void reloadPost()}>
                 {t('common.button.retry')}
@@ -189,13 +187,11 @@ function PostEditor({ postId }: { postId: string | undefined }) {
   return (
     <WithNavBar withHeader stickyHeader>
       <WithRole requiredPermission={isNew ? Permission.CreatePost : [Permission.UpdatePost, Permission.DeletePost]}>
-        <Stack mt={isMobile ? 25 : 30}>
-          <Group justify={isMobile ? 'right' : 'space-between'}>
-            {!isMobile && (
-              <Title order={1} c={alpha(colorScheme === 'dark' ? theme.colors.light[6] : theme.colors.gray[7], 0.5)}>
-                {`> ${postId === 'new' ? t('post.button.new') : t('post.button.edit')}`}
-              </Title>
-            )}
+        <Stack mt={30}>
+          <Group justify="space-between">
+            <Title order={1} c={alpha(colorScheme === 'dark' ? theme.colors.light[6] : theme.colors.gray[7], 0.5)}>
+              {`> ${postId === 'new' ? t('post.button.new') : t('post.button.edit')}`}
+            </Title>
             <Group justify="right">
               {postId?.length === 8 && (
                 <>
@@ -258,7 +254,7 @@ function PostEditor({ postId }: { postId: string | undefined }) {
           </Group>
           {canWrite && (
             <Stack inert={disabled} aria-busy={disabled}>
-              {isMobile ? titlePart : <SimpleGrid cols={2}>{titlePart}</SimpleGrid>}
+              <SimpleGrid cols={2}>{titlePart}</SimpleGrid>
               <Textarea
                 label={
                   <Group gap="sm">
@@ -286,8 +282,8 @@ function PostEditor({ postId }: { postId: string | undefined }) {
                 autosize
                 value={post.content}
                 onChange={(e) => change('content', e.currentTarget.value)}
-                minRows={isMobile ? 14 : 16}
-                maxRows={isMobile ? 14 : 16}
+                minRows={16}
+                maxRows={16}
               />
             </Stack>
           )}

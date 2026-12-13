@@ -302,18 +302,13 @@ function ApprovalSettingsForm({
                         <Table.Tr key={step.id}>
                           <Table.Td>
                             <Group gap="xs" wrap="nowrap" className={settings.controls}>
-                              <Text span size="sm" fw={600} className={settings.mobileLabel}>
-                                {t('projects.settings.col_order')}
-                              </Text>
                               <Badge variant="light" color="gray">
                                 {index + 1}
                               </Badge>
                             </Group>
                           </Table.Td>
-                          <Table.Td className={settings.field}>
+                          <Table.Td>
                             <TextInput
-                              label={t('projects.settings.col_label')}
-                              classNames={{ label: settings.mobileLabel }}
                               aria-label={`${t('projects.settings.col_label')} ${index + 1}`}
                               placeholder={t('projects.settings.label_placeholder')}
                               maxLength={100}
@@ -329,10 +324,8 @@ function ApprovalSettingsForm({
                               }}
                             />
                           </Table.Td>
-                          <Table.Td className={settings.field}>
+                          <Table.Td>
                             <AppSelect
-                              label={t('projects.settings.col_approver')}
-                              classNames={{ label: settings.mobileLabel }}
                               searchable
                               required={!readOnly}
                               error={showValidation && stepErrors[index].userId}
@@ -351,7 +344,7 @@ function ApprovalSettingsForm({
                             />
                           </Table.Td>
                           {!readOnly && (
-                            <Table.Td className={settings.move}>
+                            <Table.Td>
                               <Group gap={4} wrap="nowrap" className={settings.controls}>
                                 <Tooltip label={t('projects.settings.move_up')}>
                                   <ActionIcon
@@ -379,7 +372,7 @@ function ApprovalSettingsForm({
                             </Table.Td>
                           )}
                           {!readOnly && (
-                            <Table.Td className={settings.remove}>
+                            <Table.Td>
                               <Group justify="center" className={settings.controls}>
                                 <RowAction
                                   action="delete"

@@ -204,7 +204,7 @@ test('首页与文章列表区分加载失败和空公告，空列表不显示�
   await expect(page.getByRole('button', { name: '下一页' })).toHaveCount(0)
 })
 
-test('两处公告沿同一阅读轴切换移动卡，标题与摘要链接独立，单页隐藏分页', async ({ page }) => {
+test('两处公告沿同一桌面阅读轴排列，标题与摘要链接独立，单页隐藏分页', async ({ page }) => {
   await mockReader(page, [])
   await page.route(listApi, (route) => route.fulfill({ json: [announcement] }))
   await page.route(`**/api${postPath}`, (route) => route.fulfill({ json: announcement }))
@@ -213,29 +213,23 @@ test('两处公告沿同一阅读轴切换移动卡，标题与摘要链接独�
     await page.goto(path)
     const card = page.getByRole('article')
     const title = card.getByRole('link', { name: announcement.title, exact: true })
-    for (const width of [390, 899, 900, 901, 1440]) {
+    for (const width of [1080, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(title).toHaveAttribute('href', postPath)
-      await expect(card.getByRole('link', { name: '查看详情', exact: true })).toHaveCount(width <= 900 ? 0 : 1)
+      await expect(card.getByRole('link', { name: '查看详情', exact: true })).toHaveAttribute('href', postPath)
       await expect(card.getByRole('link', { name: '相关链接' })).toHaveAttribute('href', '/about')
       await expect(card.getByRole('link', { name: '编辑文章' })).toHaveCount(0)
       await expect(card.getByRole('button', { name: '置顶文章' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: '下一页' })).toHaveCount(0)
       const logo = page.getByRole('main').getByRole('heading', { name: 'YIIXCRM', exact: true }).locator('..')
-      await expect(logo).toHaveCount(width >= 768 ? 1 : 0)
+      await expect(logo).toBeVisible()
       const rect = (await card.boundingBox())!
-      if (width >= 768) expect(Math.abs((await logo.boundingBox())!.x - rect.x)).toBeLessThan(1)
-      if (width > 900) {
-        const quote = await center(card.locator('svg').first())
-        expect(Math.abs(quote.y - (await center(card.getByRole('heading'))).y)).toBeLessThan(1)
-      }
+      expect(Math.abs((await logo.boundingBox())!.x - rect.x)).toBeLessThan(1)
+      const quote = await center(card.locator('svg').first())
+      expect(Math.abs(quote.y - (await center(card.getByRole('heading'))).y)).toBeLessThan(1)
       const axis = [Math.round(rect.x), Math.round(rect.width)]
       if (path === '/') positions.set(width, axis)
       else expect(axis).toEqual(positions.get(width))
-    }
-    if (path === '/posts') {
-      await page.setViewportSize({ width: 390, height: 844 })
-      await expect(card.getByRole('link', { name: '查看详情' })).toHaveCount(0)
     }
     await title.press('Enter')
     await expect(page).toHaveURL(postPath)
@@ -243,10 +237,10 @@ test('两处公告沿同一阅读轴切换移动卡，标题与摘要链接独�
   }
 })
 
-test('移动文章卡的空标签和折行标签都给右侧管理操作留位', async ({ page }) => {
+test('桌面文章卡的空标签和折行标签均不遮挡标题行管理操作', async ({ page }) => {
   await mockReader(page, ['posts.update'])
-  await page.setViewportSize({ width: 320, height: 640 })
-  const longTag = '长标签'.repeat(8)
+  await page.setViewportSize({ width: 1080, height: 640 })
+  const longTag = '长标签'.repeat(24)
   const posts = [null, [], [longTag, '其他标签']].map((tags, index) => ({
     ...announcement, id: `news000${index}`, tags,
   }))
@@ -259,20 +253,20 @@ test('移动文章卡的空标签和折行标签都给右侧管理操作留位',
     const edit = card.getByRole('link', { name: '编辑文章' })
     await expect(edit).toBeVisible()
     const heading = (await card.getByRole('heading').boundingBox())!
-    const button = (await edit.boundingBox())!
-    expect(Math.abs(button.x + button.width - (heading.x + heading.width))).toBeLessThan(1)
+    const button = (await pin.boundingBox())!
+    expect(heading.x + heading.width).toBeLessThanOrEqual(button.x)
     expect(Math.abs((await center(pin)).y - (await center(edit)).y)).toBeLessThan(1)
   }
   const tag = cards.last().getByText(`#${longTag}`, { exact: true })
   const rect = (await tag.boundingBox())!
   expect(rect.height).toBeGreaterThan(await tag.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight)))
   const pin = (await cards.last().getByRole('button', { name: '置顶文章' }).boundingBox())!
-  expect(rect.x + rect.width).toBeLessThan(pin.x)
+  expect(rect.y).toBeGreaterThanOrEqual(pin.y + pin.height)
 })
 
-test('移动文章列表的置顶和编辑操作不触发阅读链接', async ({ page }) => {
+test('文章列表的置顶和编辑操作不触发阅读链接', async ({ page }) => {
   await mockReader(page, ['posts.update'])
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 720 })
   let post = announcement
   await page.route(listApi, (route) => route.fulfill({ json: [post] }))
   await page.route(`**/api${postPath}`, (route) => route.fulfill({ json: post }))
@@ -303,7 +297,7 @@ test('未知路径不追加历史项，直接打开错误页也能返回首页',
   await expect(page).toHaveURL('/posts')
 })
 
-test('横版标志与标题、标语同排居中，中屏页脚沿用文章阅读轴', async ({ page }) => {
+test('横版标志与标题、标语同排居中，桌面页脚沿用文章阅读轴', async ({ page }) => {
   const config = { title: '测试站', slogan: '测试标语', logoUrl: '/wide.svg' }
   await page.route('**/api/config', (route) => route.fulfill({ json: config }))
   await page.route('**/wide.svg', (route) => route.fulfill({
@@ -311,7 +305,7 @@ test('横版标志与标题、标语同排居中，中屏页脚沿用文章阅�
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50"/></svg>',
   }))
   await page.route(listApi, (route) => route.fulfill({ json: [announcement] }))
-  await page.setViewportSize({ width: 840, height: 800 })
+  await page.setViewportSize({ width: 1080, height: 800 })
   await page.goto('/')
   const main = page.getByRole('main')
   const title = main.getByRole('heading', { name: '测试站', exact: true })
@@ -325,12 +319,12 @@ test('横版标志与标题、标语同排居中，中屏页脚沿用文章阅�
   expect(Math.abs((await center(main.getByText(/^Copyright/))).x - article.x)).toBeLessThan(1)
 })
 
-test('手机关于页的标志按移动尺寸与下方标题同轴', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('关于页的桌面标志与下方标题同轴', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 })
   await page.goto('/about')
   const main = page.getByRole('main')
   const icon = main.locator('svg[aria-label="YIIXCRM"]')
-  await expect(icon).toHaveCSS('width', '48px')
+  await expect(icon).toHaveCSS('width', '80px')
   const title = main.getByRole('heading', { name: 'YIIXCRM', exact: true })
   expect(Math.abs((await center(icon)).x - (await center(title)).x)).toBeLessThan(1)
 })

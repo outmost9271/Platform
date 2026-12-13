@@ -104,9 +104,14 @@ test('头像与用户名框居中，通行密钥操作与名称首行对齐而�
   const button = (await avatar.boundingBox())!
   expect(Math.abs(field.y + field.height / 2 - (button.y + button.height / 2))).toBeLessThan(1)
 
-  await page.setViewportSize({ width: 360, height: 740 })
+  await page.setViewportSize({ width: 1080, height: 740 })
   await main.getByRole('button', { name: '通行密钥', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '通行密钥', exact: true })
+  await expect(dialog.getByText(names[0], { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 1079, height: 740 })
+  await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.setViewportSize({ width: 1080, height: 740 })
   for (const [index, name] of names.entries()) {
     const label = dialog.getByText(name, { exact: true })
     await expect(label).toBeVisible()
@@ -149,16 +154,16 @@ test('内置账号保存后只解除临时锁，身份和头像仍受保护', as
 
 test.describe('英文资料页', () => {
   test.use({ locale: 'en-US' })
-  test('手机长邮箱完整换行，账号操作与保存分区且文字不截断', async ({ page }) => {
+  test('桌面资料页长邮箱完整换行，账号操作与保存分区且文字不截断', async ({ page }) => {
     const address = `${'a'.repeat(60)}@mail.example.invalid`
     await page.route('**/api/account/profile', (route) => route.fulfill({ json: { ...user, email: address } }))
-    await page.setViewportSize({ width: 320, height: 640 })
+    await page.setViewportSize({ width: 1080, height: 640 })
     await page.goto('/account/profile')
     const main = page.getByRole('main')
     const value = main.getByText(address, { exact: true })
     await expect(value).toBeVisible()
     await expect(main.locator('form').getByRole('button', { name: 'Save Profile' })).toBeVisible()
-    for (const width of [320, 390]) {
+    for (const width of [1080, 1440]) {
       await page.setViewportSize({ width, height: 640 })
       expect(await value.evaluate((el) => el.clientHeight > parseFloat(getComputedStyle(el).lineHeight)
         && el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -173,8 +178,8 @@ test.describe('英文资料页', () => {
   })
 })
 
-test('横屏注册开启验证码并放大文字后，标志、首字段和提交均能滚动触达', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 })
+test('矮窗口注册开启验证码并放大文字后，标志、首字段和提交均能滚动触达', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 390 })
   await page.route('**/api/captcha', (route) => route.fulfill({ json: { type: 'HashPow' } }))
   await page.route('**/api/captcha/powchallenge', (route) => route.fulfill({ status: 204 }))
   await page.goto('/account/register')

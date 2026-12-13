@@ -111,10 +111,11 @@ test('新建来源、详情操作和阶段按钮对齐标题首行，历史提�
   await expectCenteredRow(page.getByText('来源线索', { exact: true }), badge(page, 'XS21').last())
 })
 
-test('评审页长客户名不挤走首行操作，窄屏多行审批说明的图标对齐首行', async ({ page }) => {
+test('评审页长客户名不挤走首行操作，多行审批说明的图标对齐首行', async ({ page }) => {
   const project = await setup(page, 'reviewer')
   project.customerName = 'Customer'.repeat(20)
   submitQuote(project)
+  project.content.quotes[0].steps[1].label = '跨部门联合报价终审'.repeat(8)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/projects/${project.id}?mode=review&rev=1`)
   await expectCenteredRow(
@@ -122,18 +123,20 @@ test('评审页长客户名不挤走首行操作，窄屏多行审批说明的�
     page.getByRole('link', { name: '项目详情' }), page.getByRole('button', { name: '返回项目' }).first(),
   )
   await expect(badge(page, 'XM21-R1')).toHaveCSS('height', '20px')
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 844 })
   const customer = page.getByText(`报价客户快照：${project.customerName}`)
   await expect(customer).toBeVisible()
   expect(await customer.evaluate((node) =>
     node.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth)).toBe(true)
   const hint = page.getByText(/本级通过后将交由/)
   await expect(hint.locator('svg')).toBeVisible()
-  const offset = await hint.evaluate((node) => {
+  const { lines, offset } = await hint.evaluate((node) => {
     const icon = node.querySelector('svg')!.getBoundingClientRect()
-    const firstLine = node.getBoundingClientRect().top + parseFloat(getComputedStyle(node).lineHeight) / 2
-    return Math.abs(icon.top + icon.height / 2 - firstLine)
+    const rect = node.getBoundingClientRect()
+    const lineHeight = parseFloat(getComputedStyle(node).lineHeight)
+    return { lines: rect.height / lineHeight, offset: Math.abs(icon.top + icon.height / 2 - rect.top - lineHeight / 2) }
   })
+  expect(lines).toBeGreaterThan(1.5)
   expect(offset).toBeLessThan(1)
 })
 
@@ -185,7 +188,7 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
     project.version++
     return route.fulfill({ json: project })
   })
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto(`/projects/${project.id}?tab=quote&edit=1`)
   const draftTotal = page.getByText(/^本次草稿合计（含税）：/)
   await expect(draftTotal).toHaveText(/100\.00$/)
@@ -235,11 +238,11 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
   expect(writes).toEqual(['PUT', 'PUT', 'POST'])
 })
 
-test('不存在的报价轮次不回退到当前可编辑或可审批版本，多轮窄屏使用选择器', async ({ page }) => {
+test('不存在的报价轮次不回退到当前可编辑或可审批版本，超过三轮使用选择器', async ({ page }) => {
   const project = await setup(page, 'owner')
   const draft = project.content.quotes[0]
   project.content.quotes = Array.from({ length: 6 }, (_, i) => ({ ...draft, revision: i + 1, status: i === 5 ? 'draft' : 'rejected' }))
-  await page.setViewportSize({ width: 320, height: 640 })
+  await page.setViewportSize({ width: 1080, height: 640 })
   await page.goto(`/projects/${project.id}?tab=quote`)
   await expect(page.getByRole('combobox', { name: '报价轮次快照' })).toHaveValue(/R6/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -401,7 +404,7 @@ test('并发处理使 41 条待办连续缩页，最后一条消失后才显示�
   await expect(empty).toBeVisible()
 })
 
-test('窄屏同屏核对层级和审批人，调整后保存并在桌面表格中回显', async ({ page }) => {
+test('最小桌面宽度下同屏核对层级和审批人，调整后保存并在宽表中回显', async ({ page }) => {
   await setup(page, 'owner', true)
   const writes: ApprovalConfiguration[] = []
   await page.route(`**${api}/approval-settings`, (route) => {
@@ -411,16 +414,17 @@ test('窄屏同屏核对层级和审批人，调整后保存并在桌面表格�
     writes.push(input)
     return route.fulfill({ json: { ...input, version: 2 } })
   })
-  await page.setViewportSize({ width: 360, height: 560 })
+  await page.setViewportSize({ width: 1080, height: 560 })
   await page.goto('/projects/settings')
   const name = page.getByLabel('层级名称 1', { exact: true })
-  const approver = page.getByLabel('审批人 1', { exact: true })
+  const approver = page.getByRole('combobox', { name: '审批人 1', exact: true })
   await expect(name).toHaveValue('初审')
   await name.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await expect(name).toBeInViewport({ ratio: 0.99 })
   await expect(approver).toBeInViewport({ ratio: 0.99 })
   const down = page.getByRole('button', { name: '下移' }).first()
   await expect(down).toBeInViewport({ ratio: 0.99 })
+  await expectCenteredRow(name, approver, down)
   await expect(page.getByRole('button', { name: '删除层级' }).first()).toBeDisabled()
   await name.fill('复核')
   await approver.fill('复核人员')
@@ -433,7 +437,7 @@ test('窄屏同屏核对层级和审批人，调整后保存并在桌面表格�
   expect(writes).toEqual([{ version: 1, steps: [steps[1], { label: '复核', userId: 'alternate' }] }])
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole('columnheader', { name: '审批人' })).toBeVisible()
-  await expect(page.getByRole('row').last().getByLabel('审批人 2')).toHaveValue('复核人员')
+  await expect(page.getByRole('row').last().getByRole('combobox', { name: '审批人 2', exact: true })).toHaveValue('复核人员')
 })
 
 test('审批设置定位首错，末级重复显示冲突层级，调序和改选后重新核对', async ({ page }) => {
@@ -445,11 +449,11 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
     writes.push(input)
     return route.fulfill({ json: { ...input, version: 2 } })
   })
-  await page.setViewportSize({ width: 360, height: 560 })
+  await page.setViewportSize({ width: 1080, height: 560 })
   await page.goto('/projects/settings')
   await page.getByRole('button', { name: '添加审批层级' }).click()
   const name = page.getByLabel('层级名称 3', { exact: true })
-  const approver = page.getByLabel('审批人 3', { exact: true })
+  const approver = page.getByRole('combobox', { name: '审批人 3', exact: true })
   const save = page.getByRole('button', { name: '保存配置' })
   await save.click()
   await expect(name).toBeFocused()
@@ -479,12 +483,12 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
   expect(writes).toEqual([{ version: 1, steps: [steps[1], steps[0], { label: '复核', userId: 'alternate' }] }])
 })
 
-test('普通审批人在窄屏可查看层级和审批人但无修改入口', async ({ page }) => {
+test('普通审批人可查看层级和审批人但无修改入口', async ({ page }) => {
   await setup(page, 'reviewer')
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto('/projects/settings')
   await expect(page.getByLabel('层级名称 1')).toBeDisabled()
-  const approver = page.getByLabel('审批人 1')
+  const approver = page.getByRole('combobox', { name: '审批人 1', exact: true })
   await expect(approver).toBeDisabled()
   await expect(approver).toHaveValue('初审人员')
   await expect(approver).toBeInViewport({ ratio: 0.99 })

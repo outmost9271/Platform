@@ -140,11 +140,7 @@ test('同组字段尺寸对齐，日期只调整触发框', async ({ page }, inf
     }
     const first = (await fields[0].boundingBox())!
     const second = (await fields[1].boundingBox())!
-    if (info.project.name.includes('mobile')) {
-      expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
-    } else {
-      expect(Math.abs(second.y - first.y)).toBeLessThan(1)
-    }
+    expect(Math.abs(second.y - first.y)).toBeLessThan(1)
   }
   await expect(page.getByText('请输入示例名称')).toBeVisible()
   await date.focus()
@@ -272,7 +268,7 @@ test('工单标题的编号、状态同规格，图标与标签中心重合', as
   expect(Math.abs(number.center - state.center)).toBeLessThan(0.5)
   for (const item of [number, state]) expect(Math.abs(item.center - item.iconCenter)).toBeLessThan(0.5)
   const title = (await page.getByRole('heading', { name: '示例客户', exact: true }).boundingBox())!
-  if (info.project.name.endsWith('desktop')) expect(Math.abs(title.y + title.height / 2 - state.center)).toBeLessThan(0.5)
+  expect(Math.abs(title.y + title.height / 2 - state.center)).toBeLessThan(0.5)
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await copy.press('Enter')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await copy.textContent())
@@ -280,7 +276,7 @@ test('工单标题的编号、状态同规格，图标与标签中心重合', as
 
 for (const state of ['list', 'detail', 'recovery']) {
   test(`工单重设计 ${state}`, async ({ page }, info) => {
-    test.skip(!['light-desktop', 'dark-desktop', 'custom-mobile'].includes(info.project.name), '工单场景用日间、夜间和紫色窄屏作为代表视口')
+    test.skip(!['light-desktop', 'dark-desktop', 'custom-light'].includes(info.project.name), '工单场景覆盖桌面日间、夜间和自定义品牌')
     await open(page, info, 'tickets', state)
     if (state === 'list') {
       const row = page.getByRole('listitem').filter({ hasText: 'ST-000042' })
@@ -290,9 +286,7 @@ for (const state of ['list', 'detail', 'recovery']) {
       }
       expect(Math.abs(await center('P1') - await center(/数据丢失或损坏/))).toBeLessThan(0.5)
       expect(Math.abs(await center('处理中') - await center('2026-12-01'))).toBeLessThan(0.5)
-      if (info.project.name === 'custom-mobile') {
-        expect(Math.abs(await center('示例客户') - await center('查看'))).toBeLessThan(0.5)
-      }
+      expect(Math.abs(await center('查看') - await center('处理中'))).toBeLessThan(0.5)
     }
     if (state === 'recovery') {
       await page.getByLabel('跟进日期', { exact: true }).click()

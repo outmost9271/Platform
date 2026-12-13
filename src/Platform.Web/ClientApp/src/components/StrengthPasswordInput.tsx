@@ -4,7 +4,6 @@ import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import React, { FC } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import misc from '@Styles/Misc.module.css'
 
 const PasswordRequirement: FC<{ meets: boolean; label: string }> = ({ meets, label }) => {
@@ -29,7 +28,6 @@ interface StrengthPasswordInputProps {
 export const StrengthPasswordInput: FC<StrengthPasswordInputProps> = (props) => {
   const [opened, { close, open }] = useDisclosure(false)
   const pwd = props.value
-  const isMobile = useIsMobile()
 
   const { t } = useTranslation()
 
@@ -66,8 +64,7 @@ export const StrengthPasswordInput: FC<StrengthPasswordInputProps> = (props) => 
     <Popover
       withArrow
       opened={opened}
-      position={isMobile ? 'top' : 'right'}
-      data-mobile={isMobile || undefined}
+      position="right"
       classNames={{ dropdown: misc.dropdown }}
       transitionProps={{ transition: 'pop-bottom-left' }}
     >

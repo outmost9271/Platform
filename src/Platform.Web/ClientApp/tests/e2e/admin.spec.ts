@@ -386,6 +386,8 @@ test('切换用户激活状态时不改变操作按钮样式，也不阻塞其�
         return [button.hasAttribute('disabled'), backgroundColor, color, opacity]
       })
     )
+  // Both users may already be on page one. Wait for the debounced search before measuring.
+  await expect(page.locator('tbody tr')).toHaveCount(2)
   await expect(firstSwitch).toBeChecked()
   await expect(secondSwitch).toBeChecked()
   const before = await readButtonStyles()

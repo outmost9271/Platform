@@ -28,10 +28,6 @@
   flex-direction: column;
   text-align: center;
   gap: 5px;
-
-  @media (max-width: em(600px)) {
-    display: none;
-  }
 }
 
 .hex {
