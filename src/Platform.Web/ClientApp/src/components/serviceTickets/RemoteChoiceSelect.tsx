@@ -51,11 +51,13 @@ export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, re
     if (canCheck && selected.error) void selected.mutate().catch(() => {})
   }
   const open = () => {
-    setSearch('')
+    // Typing can open a closed dropdown. Don't overwrite the first input queued by AppSelect.
+    if (term) setSearch('')
     // A changed key schedules its own read. Only explicitly refresh an already active, idle key.
     if (canFetch && !term) void fetched.mutate().catch(() => {})
     if (canCheck) void selected.mutate().catch(() => {})
   }
+  const pending = waiting || (!!key && fetched.data === undefined && !fetched.error)
   const items = fetched.data ?? []
   const found = selected.data?.find((item) => item.id === value)
   const invalid = canCheck && selected.data && !selected.error && !found
@@ -104,7 +106,7 @@ export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, re
       }}
       error={error || (failed ? t('serviceTickets.options_error') : invalid ? t('serviceTickets.error_reference_invalid') : undefined)}
       placeholder={t(!url ? 'serviceTickets.choose_customer_first' : 'serviceTickets.select')}
-      nothingFoundMessage={t(waiting || fetched.isLoading ? 'serviceTickets.loading_options'
+      nothingFoundMessage={t(pending ? 'serviceTickets.loading_options'
         : fetched.error ? 'serviceTickets.options_error' : 'serviceTickets.no_options')}
       maxDropdownHeight={260}
     />
