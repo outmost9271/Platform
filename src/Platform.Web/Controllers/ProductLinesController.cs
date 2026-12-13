@@ -13,10 +13,17 @@ namespace Platform.Web.Controllers;
 public sealed class ProductLinesController(AppDbContext context, IAntiforgery antiforgery) : ControllerBase
 {
     [HttpGet]
-    public async Task<ProductLineListModel> List(CancellationToken token, [FromQuery, Range(1, 1000000)] int page = 1)
+    public async Task<ProductLineListModel> List(CancellationToken token, [FromQuery, Range(1, 1000000)] int page = 1,
+        [FromQuery, StringLength(200)] string? search = null)
     {
-        var total = await context.ProductLines.CountAsync(token);
-        var items = await context.ProductLines.AsNoTracking().OrderBy(p => p.Name).ThenBy(p => p.Id)
+        var query = context.ProductLines.AsNoTracking();
+        if (search?.Trim() is { Length: > 0 } term)
+        {
+            var pattern = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") || EF.Functions.ILike(p.Description, pattern, "\\"));
+        }
+        var total = await query.CountAsync(token);
+        var items = await query.OrderBy(p => p.Name).ThenBy(p => p.Id)
             .Skip((page - 1) * 30).Take(30).Select(p => new ProductLineModel(p.Id, p.Name, p.Description)).ToArrayAsync(token);
         return new(items, total, page, antiforgery.GetAndStoreTokens(HttpContext).RequestToken!);
     }

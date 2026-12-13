@@ -102,6 +102,30 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task ProductLineSearchMatchesLiteralNamesAndDescriptionsBeforePaging()
+    {
+        var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using var http = client;
+        await AddCsrf(http);
+        var prefix = Guid.NewGuid().ToString("N");
+        var keyword = $"{prefix}Alpha%_";
+        foreach (var input in new[] { new ProductLineInput(keyword), new ProductLineInput($"Z{prefix}", $"支持 {keyword}"),
+            new ProductLineInput($"{prefix}AlphaXYZ") })
+        {
+            using var created = await http.PostAsJsonAsync("/api/product-lines", input, Ct);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+        var url = $"/api/product-lines?search={Uri.EscapeDataString($"  {keyword.ToLowerInvariant()}  ")}";
+        var matches = await Read<ProductLineListModel>(http, url);
+        Assert.Equal(2, matches.Total);
+        Assert.Contains(matches.Items, item => item.Name == keyword);
+        Assert.Contains(matches.Items, item => item.Description == $"支持 {keyword}");
+        var nextPage = await Read<ProductLineListModel>(http, $"{url}&page=2");
+        Assert.Equal(2, nextPage.Total);
+        Assert.Empty(nextPage.Items);
+    }
+
+    [Fact]
     public async Task ValidationAndLiteralCombinedCustomerFilters()
     {
         var f = await Setup(); using var client = f.Client;

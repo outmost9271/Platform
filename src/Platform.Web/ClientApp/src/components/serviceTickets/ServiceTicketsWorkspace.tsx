@@ -45,6 +45,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [editor, showEditor] = useState(false)
   const [catalog, showCatalog] = useState(false)
+  const catalogTrigger = useRef<HTMLButtonElement>(null)
   const committedNavigation = useRef(false)
   const [draft, setDraft] = useState<DraftControl | null>(null)
   const register = useCallback<DraftRegistration>((_, control) => setDraft(control), [])
@@ -104,7 +105,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   }
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
     <TicketPageHeader title={t('common.tab.service_tickets')} icon={mdiTicketConfirmationOutline} actions={<>
-      <Button type="button" h="var(--app-toolbar-field-size)" variant="default" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPackageVariantClosed} />}
+      <Button ref={catalogTrigger} type="button" h="var(--app-toolbar-field-size)" variant="default" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPackageVariantClosed} />}
         onClick={() => showCatalog(true)}>
         {t('serviceTickets.product_line_management')}
       </Button>
@@ -168,7 +169,11 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
             description={t(filtered ? 'serviceTickets.filtered_empty_hint' : 'serviceTickets.empty_hint')} />
         </section>}
       </Stack>}
-    <ProductLinesModal opened={catalog} onClose={() => showCatalog(false)} onChanged={catalogChanged} />
+    <ProductLinesModal opened={catalog} onClose={() => {
+      showCatalog(false)
+      // Nested confirmations temporarily hand off the focus trap and its return target.
+      requestAnimationFrame(() => catalogTrigger.current?.focus({ preventScroll: true }))
+    }} onChanged={catalogChanged} />
     {editor && data && <TicketEditorModal owner={owner} today={data.businessToday} mutation={mutation} register={register}
       onClose={() => { mutation.clearError(); showEditor(false) }} />}
     <TicketLeaveDialog dirty={Boolean(draft)} locked={locked} onKeep={() => draft?.keep()} onDiscard={() => draft?.discard()}
