@@ -7,9 +7,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { WithNavBar } from '@Components/WithNavbar'
+import { PendingRegion } from '@Components/ui/PendingRegion'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/RecordList.module.css'
-import { CustomerContacts } from './CustomerContacts'
+import { CustomerContacts, PendingContacts } from './CustomerContacts'
 import { CustomerEditor } from './CustomerEditor'
 import { CustomerFields, useCustomerForm } from './CustomerFields'
 import { CustomerStatus } from './CustomerStatus'
@@ -22,7 +24,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
   const { t } = useTranslation()
   const { state } = useLocation()
   const url = customerUrl(customerId)
-  const { data, notice } = useCustomerResource(url, loadDetails, { customerId })
+  const { data, notice, phase, isValidating } = useCustomerResource(url, loadDetails, { customerId })
   usePageTitle(data?.customer.shortName || data?.customer.fullName || t('customerModules.details'))
 
   return (
@@ -34,26 +36,35 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
           </Button>
         </Group>
         {notice}
-        {data && <CustomerProfile key={data.customer.id} {...data} />}
+        {phase === 'pending' && (
+          <>
+            <PendingRegion minHeight={105}>
+              <Text c="dimmed" role="status">{t('customers.loading')}</Text>
+            </PendingRegion>
+            <PendingContacts />
+          </>
+        )}
+        {data && <CustomerProfile key={data.customer.id} {...data} validating={isValidating} />}
       </Stack>
     </WithNavBar>
   )
 }
 
-function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
+function CustomerProfile({ customer, requestToken, validating }: CustomerDetailsData & { validating: boolean }) {
   const { t } = useTranslation()
   const updateCache = useCustomerCache()
   const [mode, setMode] = useState<'base' | 'alias' | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const form = useCustomerForm(mode ?? 'base')
+  const { display, onExitTransitionEnd } = useExitSnapshot(mode !== null, mode)
   const open = (target: 'base' | 'alias') => {
     form.begin(customer)
     setSaveError('')
     setMode(target)
   }
   const submit = form.onSubmit(async (values) => {
-    if (!mode || saving) return
+    if (!mode || saving || !requestToken) return
     if (form.changedSinceOpen(customer)) return setSaveError(t('customers.changed'))
     setSaving(true)
     setSaveError('')
@@ -94,7 +105,7 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
       ) : (
         <Text c="dimmed" className={classes.primaryName}>{t('customerModules.no_alias')}</Text>
       )}
-      <Button variant="subtle" px="xs" flex="0 0 auto" onClick={() => open('alias')}>
+      <Button variant="subtle" px="xs" flex="0 0 auto" disabled={!requestToken} onClick={() => open('alias')}>
         {t('customerModules.edit_alias')}
       </Button>
     </Group>
@@ -102,7 +113,7 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
 
   return (
     <>
-      <Stack component="header" gap={4} style={{ overflowWrap: 'anywhere' }}>
+      <Stack component="header" gap={4} aria-busy={validating} style={{ overflowWrap: 'anywhere' }}>
         {customer.shortName && alias}
         <Stack component="section" aria-label={t('customerModules.base')} gap={4}>
           <Group gap="xs" wrap="nowrap" align="flex-start" className={classes.inlineTitle}>
@@ -111,7 +122,7 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
             ) : (
               <Title order={2} className={classes.primaryName}>{customer.fullName}</Title>
             )}
-            <Button variant="subtle" px="xs" flex="0 0 auto" onClick={() => open('base')}>
+            <Button variant="subtle" px="xs" flex="0 0 auto" disabled={!requestToken} onClick={() => open('base')}>
               {t('customerModules.edit_base')}
             </Button>
           </Group>
@@ -125,14 +136,15 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
       <CustomerContacts customerId={customer.id} requestToken={requestToken} />
       <CustomerEditor
         opened={mode !== null}
-        title={t(mode === 'alias' ? 'customerModules.edit_alias' : 'customerModules.edit_base')}
+        title={t(display === 'alias' ? 'customerModules.edit_alias' : 'customerModules.edit_base')}
+        onExitTransitionEnd={onExitTransitionEnd}
         saving={saving}
         error={saveError}
         isDirty={form.isDirty}
         onClose={() => setMode(null)}
         onSubmit={submit}
       >
-        <CustomerFields form={form} />
+        <CustomerFields form={form} section={display ?? 'base'} />
       </CustomerEditor>
     </>
   )

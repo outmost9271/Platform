@@ -13,9 +13,10 @@ import { WithNavBar } from '@Components/WithNavbar'
 import { CustomerDetails } from '@Components/customers/CustomerDetails'
 import { CustomerEditor } from '@Components/customers/CustomerEditor'
 import { CustomerFields, useCustomerForm } from '@Components/customers/CustomerFields'
+import { CustomerPageResults } from '@Components/customers/CustomerPageResults'
 import { CustomerStatus } from '@Components/customers/CustomerStatus'
 import { useCustomerCache } from '@Components/customers/useCustomerCache'
-import { useCustomerResource } from '@Components/customers/useCustomerResource'
+import { customerPageSize, useCustomerPage } from '@Components/customers/useCustomerPage'
 import {
   createCustomer,
   customersUrl,
@@ -24,7 +25,6 @@ import {
   updateCustomer,
   type Customer,
 } from '@Components/customers/customersApi'
-import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { useListReturn } from '@Hooks/useListReturn'
 import { usePageTitle } from '@Hooks/usePageTitle'
@@ -40,11 +40,11 @@ function CustomerListPage() {
   const { t } = useTranslation()
   const title = t('common.tab.customers')
   usePageTitle(title)
-  const { page, setPage, detailLink, onPageLoaded } = useListReturn(null, 30)
+  const { page, setPage, detailLink, onPageLoaded } = useListReturn(null, customerPageSize)
   const [opened, setOpened] = useState(false)
-  const { data, notice, mutate, unavailable } = useCustomerResource(`${customersUrl}?page=${page}`, loadCustomers, {
-    onSuccess: opened ? undefined : onPageLoaded,
-  })
+  const { data, result, notice, mutate, unavailable, phase, isValidating, removeFromCache } = useCustomerPage(
+    customersUrl, loadCustomers, { page, setPage, opened, onPageLoaded }
+  )
   const updateCache = useCustomerCache()
   const [editing, setEditing] = useState<Customer | null>(null)
   const deletingRef = useRef(new Set<string>())
@@ -61,7 +61,7 @@ function CustomerListPage() {
   }
 
   const submit = form.onSubmit(async (values) => {
-    if (saving || !data?.requestToken) return
+    if (!opened || saving || !data?.requestToken) return
     if (editing) {
       const latest = data.items.find((item) => item.id === editing.id)
       if (!latest || form.changedSinceOpen(latest)) return setSaveError(t('customers.changed'))
@@ -101,6 +101,7 @@ function CustomerListPage() {
     setDeleting(new Set(deletingRef.current))
     try {
       await deleteCustomer(customer.id, data.requestToken)
+      await removeFromCache(customer.id)
       notifications.show({ message: t('customers.deleted'), color: 'teal' })
     } catch (error) {
       if (!axios.isAxiosError(error) || error.response?.status !== 404) {
@@ -114,13 +115,12 @@ function CustomerListPage() {
         })
         return
       }
+      await removeFromCache(customer.id)
       notifications.show({ message: t('customers.not_found'), color: 'orange' })
     } finally {
       deletingRef.current.delete(customer.id)
       setDeleting(new Set(deletingRef.current))
     }
-    const latest = await mutate().catch(() => undefined)
-    if (latest) setPage((current) => Math.min(current, Math.max(1, Math.ceil(latest.total / 30))))
   }
 
   return (
@@ -128,18 +128,20 @@ function CustomerListPage() {
       <Stack pt="md">
         <Group justify="space-between">
           <Title order={2}>{title}</Title>
-          {data && !notice && (
-            <Button leftSection={<Icon path={mdiPlus} size={0.8} />} onClick={() => open()}>
+          {!unavailable && (
+            <Button leftSection={<Icon path={mdiPlus} size={0.8} />} disabled={!result?.requestToken || !!notice} onClick={() => open()}>
               {t('customers.add')}
             </Button>
           )}
         </Group>
         {notice}
-        {data && (
-          <>
-            {data.items.length ? (
+        <CustomerPageResults
+          page={page} setPage={setPage} total={result?.total} pending={phase === 'pending'} validating={isValidating}
+        >
+          {result && (
+            result.items.length ? (
               <RecordList aria-label={title}>
-                {data.items.map((customer) => (
+                {result.items.map((customer) => (
                   <RecordListItem key={customer.id} className={classes.stackActions}>
                     <Stack gap={0} align="flex-start" className={classes.name}>
                       <Anchor
@@ -185,15 +187,13 @@ function CustomerListPage() {
               </RecordList>
             ) : (
               <Empty appearance="panel" mdiPath={mdiAccountBoxMultipleOutline} />
-            )}
-            <ListFooter total={data.total} page={page} onPageChange={setPage}>
-              {t('customers.total', { count: data.total })}
-            </ListFooter>
-          </>
-        )}
+            )
+          )}
+        </CustomerPageResults>
       </Stack>
       <CustomerEditor
-        opened={opened && !unavailable}
+        opened={opened}
+        unavailable={unavailable}
         title={t(editing ? 'customers.edit' : 'customers.add')}
         saving={saving}
         error={saveError}
