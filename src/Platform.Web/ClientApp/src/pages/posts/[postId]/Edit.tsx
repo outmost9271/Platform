@@ -17,17 +17,21 @@ import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiContentSaveOutline, mdiDeleteOutline, mdiFileCheckOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router'
-import { useSWRConfig } from 'swr'
+import { Navigate, useNavigate, useParams } from 'react-router'
+import { usePostDetail, usePostWrites } from '@Components/PostResource'
 import { WithNavBar } from '@Components/WithNavbar'
 import { WithRole } from '@Components/WithRole'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { showErrorMsg } from '@Utils/Shared'
 import { Permission, usePermission } from '@Hooks/useUser'
-import api, { type PostDetailModel } from '@Api'
+import type { PostDetailModel } from '@Api'
 
 type PostDraft = Pick<PostDetailModel, 'title' | 'content' | 'summary'> & { tags: string[] }
+type EditorStatus = 'idle' | 'saving' | 'deleting' | 'deleted'
+  | { saved: true; destination?: string }
+  | { error: unknown; focusSave: boolean }
 
 const PostEdit: FC = () => {
   const { postId } = useParams()
@@ -35,11 +39,6 @@ const PostEdit: FC = () => {
 }
 
 function PostEditor({ postId }: { postId: string | undefined }) {
-  const active = useRef(true)
-  useLayoutEffect(() => {
-    active.current = true
-    return () => { active.current = false }
-  }, [])
   const theme = useMantineTheme()
   const navigate = useNavigate()
 
@@ -49,27 +48,8 @@ function PostEditor({ postId }: { postId: string | undefined }) {
   const canWrite = allows(isNew ? Permission.CreatePost : Permission.UpdatePost)
   const canDelete = !isNew && allows(Permission.DeletePost)
 
-  useEffect(() => {
-    if (postId?.length !== 8 && postId !== 'new') {
-      navigate('/404', { replace: true })
-      return
-    }
-  }, [postId, navigate])
-
-  const {
-    data: curPost,
-    error,
-    mutate: reloadPost,
-  } = api.info.useInfoGetPost(
-    postId ?? '',
-    {
-      refreshInterval: 0,
-      revalidateOnFocus: false,
-      shouldRetryOnError: false,
-      keepPreviousData: false,
-    },
-    postId?.length === 8
-  )
+  const { post: curPost, missing, notice } = usePostDetail(postId)
+  const { createPost, updatePost, deletePost } = usePostWrites()
 
   // Unedited fields follow revalidation. Do not write a stale body when only the tags changed.
   const [draft, setDraft] = useState<Partial<PostDraft>>({})
@@ -86,68 +66,69 @@ function PostEditor({ postId }: { postId: string | undefined }) {
   }
   const hasChanged = Object.keys(draft).length > 0
 
-  const [status, setStatus] = useState<'idle' | 'saving' | 'deleting' | 'saveFailed'>('idle')
-  const disabled = status === 'saving' || status === 'deleting'
+  const [status, setStatus] = useState<EditorStatus>('idle')
+  const disabled = status === 'saving' || status === 'deleting' || (typeof status === 'object' && 'saved' in status)
   const saveButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (status === 'saveFailed') saveButton.current?.focus()
-  }, [status])
 
-  const { mutate } = useSWRConfig()
-  const refreshLists = () => {
-    void mutate('/api/posts/latest')
-    void mutate('/api/posts')
-  }
+  // Activity pauses effects, not the write. Settle the keyed editor even while hidden;
+  // only a still-mounted editor may announce the result, focus a control or navigate.
+  useEffect(() => {
+    if (typeof status !== 'object') return
+    setStatus('idle')
+    if ('error' in status) {
+      showErrorMsg(status.error, t)
+      if (status.focusSave) saveButton.current?.focus()
+      return
+    }
+    showNotification({
+      color: 'teal',
+      message: t(isNew ? 'post.notification.created' : 'post.notification.saved'),
+      icon: <Icon path={mdiCheck} size={1} />,
+    })
+    if (status.destination) navigate(status.destination)
+  }, [status, isNew, navigate, t])
   const modals = useModals()
 
   const { colorScheme } = useMantineColorScheme()
 
   const onUpdate = async (goToPost = false) => {
-    if (disabled || !canWrite || (!isNew && postId?.length !== 8)) return
+    if (disabled || !canWrite || !postId || (!isNew && !curPost)) return
     setStatus('saving')
     try {
       let destination: string | undefined
       if (isNew) {
-        const { data: id } = await api.edit.editAddPost(post)
+        const id = await createPost(post)
         destination = allows(Permission.UpdatePost) ? `/posts/${id}/edit` : `/posts/${id}`
       } else {
         // Pinning is a separate operation; the draft contains only editable fields.
-        const { data } = await api.edit.editUpdatePost(postId, draft)
-        await reloadPost(data, { revalidate: false })
+        await updatePost(postId, draft)
         if (goToPost) destination = `/posts/${postId}`
       }
-      refreshLists()
-      if (!active.current) return
-      setDraft({})
-      showNotification({
-        color: 'teal',
-        message: t(isNew ? 'post.notification.created' : 'post.notification.saved'),
-        icon: <Icon path={mdiCheck} size={1} />,
-      })
-      setStatus('idle')
-      if (destination) navigate(destination)
-    } catch (e) {
-      if (!active.current) return
-      setStatus('saveFailed')
-      showErrorMsg(e, t)
+      if (!destination) setDraft({})
+      setStatus({ saved: true, destination })
+    } catch (error) {
+      setStatus({ error, focusSave: true })
     }
   }
 
   const onDelete = async () => {
-    if (disabled || !postId || !canDelete) return
+    if (disabled || !postId || !canDelete || !curPost) return
     setStatus('deleting')
-
     try {
-      await api.edit.editDeletePost(postId)
-      refreshLists()
-      if (active.current) navigate('/posts')
-    } catch (e) {
-      showErrorMsg(e, t)
-    } finally {
-      setStatus('idle')
+      await deletePost(postId)
+      setStatus('deleted')
+    } catch (error) {
+      setStatus({ error, focusSave: false })
     }
   }
 
+  if (status === 'deleted') return <Navigate to="/posts" />
+
+  const heading = (
+    <Title order={1} c={alpha(colorScheme === 'dark' ? theme.colors.light[6] : theme.colors.gray[7], 0.5)}>
+      {`> ${isNew ? t('post.button.new') : t('post.button.edit')}`}
+    </Title>
+  )
   const titlePart = (
     <>
       <TextInput
@@ -170,15 +151,22 @@ function PostEditor({ postId }: { postId: string | undefined }) {
     return (
       <WithNavBar withHeader stickyHeader>
         <WithRole requiredPermission={[Permission.UpdatePost, Permission.DeletePost]}>
-          <Stack mt={30}>
-            {error ? (
-              <Button variant="default" w="fit-content" onClick={() => void reloadPost()}>
-                {t('common.button.retry')}
-              </Button>
-            ) : (
-              <Skeleton animate={false} h={240} aria-busy="true" />
-            )}
-          </Stack>
+          {missing && status !== 'deleting' ? <Navigate to="/404" replace /> : (
+            <Stack mt={30}>
+              {heading}
+              {notice ?? (
+                <PendingRegion minHeight={canWrite ? '39rem' : 36}>
+                  {canWrite ? (
+                    <Stack>
+                      <Skeleton animate={false} h="4rem" />
+                      <Skeleton animate={false} h="9rem" />
+                      <Skeleton animate={false} h="24rem" />
+                    </Stack>
+                  ) : <Skeleton animate={false} h={36} />}
+                </PendingRegion>
+              )}
+            </Stack>
+          )}
         </WithRole>
       </WithNavBar>
     )
@@ -189,11 +177,9 @@ function PostEditor({ postId }: { postId: string | undefined }) {
       <WithRole requiredPermission={isNew ? Permission.CreatePost : [Permission.UpdatePost, Permission.DeletePost]}>
         <Stack mt={30}>
           <Group justify="space-between">
-            <Title order={1} c={alpha(colorScheme === 'dark' ? theme.colors.light[6] : theme.colors.gray[7], 0.5)}>
-              {`> ${postId === 'new' ? t('post.button.new') : t('post.button.edit')}`}
-            </Title>
+            {heading}
             <Group justify="right">
-              {postId?.length === 8 && (
+              {curPost && (
                 <>
                   {canDelete && (
                     <Button
@@ -207,7 +193,7 @@ function PostEditor({ postId }: { postId: string | undefined }) {
                           children: (
                             <Text size="sm">
                               {t('post.content.delete', {
-                                title: curPost?.title,
+                                title: curPost.title,
                               })}
                             </Text>
                           ),
@@ -287,15 +273,11 @@ function PostEditor({ postId }: { postId: string | undefined }) {
               />
             </Stack>
           )}
+          {notice}
         </Stack>
       </WithRole>
     </WithNavBar>
   )
 }
 
-const PostEditRoute: FC = () => {
-  const { postId } = useParams()
-  return <PostEdit key={postId} />
-}
-
-export default PostEditRoute
+export default PostEdit

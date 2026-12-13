@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Loader, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Button, Group, Loader, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
@@ -10,6 +10,7 @@ import { shiftDate } from '@Components/reports/reportGuidance'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { CalendarDay, type CalendarDayStatus } from '@Components/ui/CalendarDay'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import calendarClasses from '@Styles/CalendarDay.module.css'
 import listClasses from '@Styles/RecordList.module.css'
@@ -121,6 +122,9 @@ export function CustomerRecordsPreview() {
     <Stack>
       <Title order={3}>客户状态与联系人列表</Title>
       {error && <Alert color="red">{t('customers.load_error')}</Alert>}
+      {!data && !error && (
+        <PendingRegion key={page} minHeight={144}><Skeleton animate={false} h={144} /></PendingRegion>
+      )}
       {data && (data.items.length ? (
         <>
           <RecordList aria-label="客户记录">
@@ -153,6 +157,9 @@ export function CustomerRecordsPreview() {
             {selectedCustomer && <CustomerStatus status={selectedCustomer.registrationStatus} showNormal />}
           </Group>
           {contactsError && <Alert color="red">联系人读取失败。</Alert>}
+          {!contacts && !contactsError && (
+            <PendingRegion key={customerId} minHeight={80}><Skeleton animate={false} h={80} /></PendingRegion>
+          )}
           {contacts && (contacts.items.length ? (
             <RecordList aria-label="联系人记录">
               {contacts.items.map((contact) => (

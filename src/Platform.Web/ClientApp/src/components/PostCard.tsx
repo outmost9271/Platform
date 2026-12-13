@@ -24,7 +24,7 @@ import { PostCardActions, type PostCardProps } from './PostCardActions'
 
 export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const theme = useMantineTheme()
-  const { allows } = usePermission()
+  const { allows, role, error } = usePermission()
   const { t } = useTranslation()
   const { colorScheme } = useMantineColorScheme()
 
@@ -51,7 +51,11 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
               {post.title}
             </Anchor>
           </Title>
-          {allows(Permission.UpdatePost) && <PostCardActions post={post} onTogglePinned={onTogglePinned} />}
+          {allows(Permission.UpdatePost) ? (
+            <PostCardActions post={post} onTogglePinned={onTogglePinned} />
+          ) : !role && !error ? (
+            <Box aria-hidden="true" miw={onTogglePinned ? 'calc(3.5rem + var(--mantine-spacing-md))' : '1.75rem'} h="1.75rem" />
+          ) : null}
         </Group>
         <Stack gap="xs" className={classes.body}>
           <Markdown source={post.summary} />
