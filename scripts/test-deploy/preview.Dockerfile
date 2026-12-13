@@ -1,0 +1,29 @@
+# Only for the isolated workbench, not a release image.
+# Compose supplies both from the worktree. Fail closed on a bare build without arguments.
+ARG NODE_VERSION=version-required
+ARG SDK_VERSION=version-required
+FROM node:${NODE_VERSION}-bookworm-slim AS vite
+WORKDIR /client
+COPY src/Platform.Web/ClientApp/package.json src/Platform.Web/ClientApp/pnpm-lock.yaml src/Platform.Web/ClientApp/pnpm-workspace.yaml ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')" && chown node:node /client
+USER node
+RUN pnpm install --frozen-lockfile
+COPY src/Platform.Web/ClientApp/*.html src/Platform.Web/ClientApp/tsconfig*.json src/Platform.Web/ClientApp/vite.config.mts src/Platform.Web/ClientApp/postcss.config.mjs ./
+COPY src/Platform.Web/ClientApp/plugins/ ./plugins/
+# /client/src is the only bind mount and is read-only. Dependencies live in the image.
+CMD ["node", "node_modules/vite/bin/vite.js", "--mode", "workbench", "--configLoader", "runner"]
+
+FROM mcr.microsoft.com/dotnet/sdk:${SDK_VERSION} AS publish
+WORKDIR /src
+COPY src/global.json src/Directory.Packages.props ./
+COPY src/Platform.Web/Platform.Web.csproj Platform.Web/
+RUN dotnet restore Platform.Web/Platform.Web.csproj
+COPY src/Platform.Web/ Platform.Web/
+RUN dotnet publish Platform.Web/Platform.Web.csproj --no-restore -c Debug -p:PlatformPreview=true -o /publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS api
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false LC_ALL=en_US.UTF-8
+RUN apk add --no-cache wget icu-data-full icu-libs ca-certificates tzdata krb5-libs
+WORKDIR /app
+COPY --from=publish /publish .
+ENTRYPOINT ["dotnet", "Platform.Web.dll"]

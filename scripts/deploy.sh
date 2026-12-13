@@ -19,7 +19,14 @@ fi
 for file in compose.yml .env; do
   [[ -f $root/$file && -r $root/$file ]] || { printf '缺少可读的部署配置：%s/%s\n' "$root" "$file" >&2; exit 2; }
 done
-repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+if [[ $repo_dir == /pi/dev/Platform || -e $root/preview.yml || ( -f $root/worktree && $(<"$root/worktree") != "$repo_dir" ) ]]; then
+  echo '禁止从主目录、跨工作树或对实时工作台执行测试站部署。' >&2; exit 1
+fi
+if [[ -f $root/branch ]]; then
+  [[ -f $root/worktree && ${root##*/} == Platform-*-test-* && $(git -C "$repo_dir" symbolic-ref --short HEAD) == "$(<"$root/branch")" ]] || { echo '测试站分支不匹配。' >&2; exit 1; }
+  source "$repo_dir/scripts/test-deploy/ports.sh"
+fi
 source_dir="$repo_dir/src/Platform.Web"
 recorder="$source_dir/ClientApp/scripts/deployment-record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
@@ -118,6 +125,10 @@ DROP TABLE IF EXISTS "ServiceTicketFollowUps";
 DROP TABLE IF EXISTS "FaultHandlingTickets";
 DROP TABLE IF EXISTS "ServiceTickets";
 SQL
+fi
+if [[ -f $root/branch ]]; then
+  [[ $(git -C "$repo_dir" symbolic-ref --short HEAD) == "$(<"$root/branch")" ]] || exit 1
+  check_binding "${root##*/}-app" "$(awk -F= '$1=="PLATFORM_LISTEN_HOST" {print $2}' "$root/.env")" "${root##*-}"
 fi
 "${application[@]}" up -d --no-build --no-deps --wait app
 container=$("${application[@]}" ps -q app)

@@ -49,7 +49,13 @@ internal static class IdentityExtension
                 .AddErrorDescriber<TranslatedIdentityErrorDescriber>()
                 .AddDefaultTokenProviders();
 
-            builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
+            builder.Services.AddAntiforgery(options =>
+            {
+                options.HeaderName = "X-CSRF-TOKEN";
+                // Separate deployments on one host must not replace each other's request tokens.
+                if (!string.IsNullOrWhiteSpace(applicationCookieName))
+                    options.Cookie.Name = $"{applicationCookieName}.Antiforgery";
+            });
             builder.Services.Configure<IdentityPasskeyOptions>(options =>
             {
                 options.ServerDomain = builder.Configuration["Passkey:ServerDomain"];

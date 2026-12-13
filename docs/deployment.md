@@ -2,6 +2,10 @@
 
 [开发指南](development.md) · [统一验证与冒烟配置](verification.md) · [工单业务](business/service-tickets.md)
 
+## 分支环境入口
+
+按需创建、启动、停止、销毁测试站或实时设计工作台，请使用[分支环境与实时设计工作台](branch-environments.md)。两者各自使用独立的 Docker 项目。工作台不复用测试站的后端或数据，不运行下文的应用回退和数据库重建脚本。
+
 ## 环境与脚本边界
 
 [scripts/deploy.sh](../scripts/deploy.sh) 用于**更新已配置的独立测试环境**，不是通用生产部署工具。每次通过 `--env-dir` 显式选择仓库外的环境目录，脚本没有默认部署目标。该目录须包含 `compose.yml` 和 `.env`；应用源码始终来自脚本所在工作树。
@@ -11,6 +15,8 @@
 本地测试部署脚本以 Debug 发布，不要求 ImageSharp 构建许可证；容器仍以 Production 运行。为每个实例配置独立的登录 Cookie 名称：浏览器 Cookie 不按端口隔离，避免同一主机的其他实例覆盖会话。
 
 ## 首次配置独立测试环境
+
+本机分支环境由[分支脚本](../scripts/branch-env.sh)自动配置。以下是其他部署主机手动准备测试站的底层要求，不能用于把分支绑定到其他工作树的环境。
 
 1. 在仓库外创建专用环境目录。复制 [Compose 模板](../scripts/test-deploy/compose.yml)、[环境变量模板](../scripts/test-deploy/.env.example) 和[冒烟模板](../scripts/smoke.env.example)，分别保存为 `compose.yml`、`.env` 和 `smoke.env`。`.env` 与 `smoke.env` 设为权限 `0600`。
 2. 填入环境独有的实例名、全小写 Compose 项目名、监听地址和可用端口。模板用实例名派生容器、网络、数据卷名称及登录 Cookie；应用之外的服务不发布端口。数据库口令和应用密钥另行生成，勿复用管理员口令。

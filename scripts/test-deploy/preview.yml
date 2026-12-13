@@ -1,0 +1,53 @@
+# Override the ordinary test stack. Only Vite is published; app is this project's own API.
+x-build: &build
+  context: ${PLATFORM_WORKTREE:?Set PLATFORM_WORKTREE}
+  dockerfile: scripts/test-deploy/preview.Dockerfile
+  args:
+    NODE_VERSION: ${NODE_VERSION:?Set NODE_VERSION}
+    SDK_VERSION: ${SDK_VERSION:?Set SDK_VERSION}
+
+services:
+  app:
+    build: !override
+      <<: *build
+      target: api
+    ports: !reset []
+    networks: [default, data]
+  db:
+    networks: [data]
+  cache:
+    networks: [data]
+  vite:
+    container_name: ${PLATFORM_INSTANCE_NAME}-vite
+    image: ${PLATFORM_PROJECT_NAME}-vite:local
+    build:
+      <<: *build
+      target: vite
+    restart: unless-stopped
+    environment:
+      PREVIEW_HOST: ${PLATFORM_LISTEN_HOST}
+      PREVIEW_CLIENT: ${PLATFORM_PREVIEW_CLIENT:?Set PLATFORM_PREVIEW_CLIENT}
+    ports:
+      - "${PLATFORM_LISTEN_HOST}:${PLATFORM_PORT}:63000"
+    volumes:
+      - type: bind
+        source: ${PLATFORM_WORKTREE}/src/Platform.Web/ClientApp/src
+        target: /client/src
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:63000/api/config').then(async r => { if (!r.ok) process.exit(1); await r.json() })"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+      start_interval: 2s
+
+networks:
+  data:
+    name: ${PLATFORM_INSTANCE_NAME}-data
+    internal: true
