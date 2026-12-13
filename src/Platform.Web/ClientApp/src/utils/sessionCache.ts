@@ -33,6 +33,27 @@ class SessionCache {
 
   constructor(private cache: Cache, private mutate: ScopedMutator) {}
 
+  beginVerification() {
+    this.signedOut = false
+    void this.clearProfile()
+    return this.profileRequest + 1
+  }
+
+  beginLogout() {
+    if (this.exiting) return false
+    this.exiting = true
+    return true
+  }
+
+  forgetOwner() {
+    this.owner = undefined
+    this.signedOut = true
+  }
+
+  endLogout() {
+    this.exiting = false
+  }
+
   clearProfile() {
     // Logout can originate inside the workspace that has just been retired.
     this.profileRequest++
@@ -58,7 +79,7 @@ class SessionCache {
       ((...args: Parameters<T>) => expired() ? Promise.resolve(undefined) : fn(...args)) as T
     const protectWrites: Middleware = (next) => function useSessionResource(key, fetcher, config) {
       const response = next(key, fetcher, config)
-      const mutate = useMemo(() => guard(response.mutate), [response.mutate])
+      const mutate = useMemo<typeof response.mutate>(() => guard<typeof response.mutate>(response.mutate), [response.mutate])
       // Preserve SWR's lazy subscription getters instead of spreading the response.
       return {
         mutate,

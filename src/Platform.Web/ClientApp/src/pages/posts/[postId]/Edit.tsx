@@ -67,14 +67,15 @@ function PostEditor({ postId }: { postId: string | undefined }) {
   const hasChanged = Object.keys(draft).length > 0
 
   const [status, setStatus] = useState<EditorStatus>('idle')
-  const disabled = status === 'saving' || status === 'deleting' || (typeof status === 'object' && 'saved' in status)
+  const disabled = status === 'saving' || status === 'deleting' || (typeof status === 'object' && 'saved' in status && !!status.destination)
+  const announced = useRef<EditorStatus>('idle')
   const saveButton = useRef<HTMLButtonElement>(null)
 
   // Activity pauses effects, not the write. Settle the keyed editor even while hidden;
   // only a still-mounted editor may announce the result, focus a control or navigate.
   useEffect(() => {
-    if (typeof status !== 'object') return
-    setStatus('idle')
+    if (typeof status !== 'object' || status === announced.current) return
+    announced.current = status
     if ('error' in status) {
       showErrorMsg(status.error, t)
       if (status.focusSave) saveButton.current?.focus()

@@ -1,7 +1,7 @@
 import { Button, Group, Skeleton, Stack } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { SWRResponse } from 'swr'
@@ -36,9 +36,7 @@ export function PostFeed({ latest = false, query }: PostFeedProps) {
   const phase = readPhase({ hasData: !!posts, empty: posts?.length === 0, error, validating: isValidating })
   const totalPages = latest || !posts ? 1 : Math.max(1, Math.ceil(posts.length / ITEMS_PER_PAGE))
   const activePage = Math.min(page, totalPages)
-  useEffect(() => {
-    if (posts && activePage !== page) setPage(activePage)
-  }, [posts, page, activePage])
+  if (posts && activePage !== page) setPage(activePage)
   const visible = latest ? posts : posts?.slice((activePage - 1) * ITEMS_PER_PAGE, activePage * ITEMS_PER_PAGE)
 
   const onTogglePinned = async (post: PostInfoModel, setDisabled: (value: boolean) => void) => {

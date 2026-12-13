@@ -67,9 +67,7 @@ export const useUser = ({ watchSession = false } = {}) => {
     // Login has changed the cookie. Don't let a failed verification fall back to the prior owner.
     if (session.exiting) return
     retireWorkspace(session)
-    session.signedOut = false
-    void session.clearProfile()
-    const expected = session.profileRequest + 1
+    const expected = session.beginVerification()
     const fresh = await mutate()
     // SWR's bound mutate resolves with cached data even if the request failed. Read the active
     // provider after the commit, not the error captured by the render that started login.
@@ -117,8 +115,7 @@ export const useLogOut = () => {
   const { t } = useTranslation()
 
   return async (target = '/') => {
-    if (session.exiting) return
-    session.exiting = true
+    if (!session.beginLogout()) return
     let success = false
     try {
       await api.account.accountLogOut()
@@ -127,14 +124,13 @@ export const useLogOut = () => {
       // Keep the existing contract: even a failed request retires local private state.
     }
     try {
-      session.owner = undefined
-      session.signedOut = true
+      session.forgetOwner()
       retireWorkspace(session)
       clearTicketOperationReferences()
       await session.clearProfile()
       await navigate(target)
     } finally {
-      session.exiting = false
+      session.endLogout()
     }
     if (success && target === '/') {
       showNotification({
