@@ -82,7 +82,7 @@ test('产品线管理在窄屏打开页内弹窗，关闭后保留工单筛选',
   await expect(page.getByRole('heading', { name: '页面不存在', exact: true })).toBeVisible()
 })
 
-test('空目录直接录入第一条，首次保存失败保留输入，成功后可搜索', async ({ page }) => {
+test('空目录仅手动新增，取消返回目录，保存失败保留输入，删除末条不自动新增', async ({ page }) => {
   await loginAdmin(page)
   const items: { id: string; name: string; description: string }[] = []
   let attempts = 0
@@ -98,18 +98,36 @@ test('空目录直接录入第一条，首次保存失败保留输入，成功�
   await button(page, '产品线管理').click()
   const catalog = page.getByRole('dialog', { name: '产品线管理' })
   const name = catalog.getByRole('textbox', { name: '产品线名称' })
-  await expect(name).toBeFocused()
-  await expect(catalog.getByRole('searchbox')).toHaveCount(0)
-  await name.fill('终端管理')
+  const empty = catalog.getByText('暂无产品线', { exact: true })
   const add = catalog.getByRole('button', { name: '新增产品线' })
+  await expect(empty).toBeVisible()
+  await expect(name).toHaveCount(0)
   await add.click()
+  await expect(name).toBeFocused()
+  await catalog.getByRole('button', { name: '取消' }).click()
+  await expect(add).toBeFocused()
+  await expect(name).toHaveCount(0)
+  await add.click()
+  await name.fill('终端管理')
+  const save = catalog.getByRole('button', { name: '保存', exact: true })
+  await save.click()
   await expect(catalog.getByRole('alert')).toContainText('保存产品线失败')
   await expect(name).toHaveValue('终端管理')
-  await add.click()
+  await save.click()
   await expect(catalog.getByRole('button', { name: '终端管理' })).toBeVisible()
   await expect(catalog.getByRole('searchbox')).toBeVisible()
   await expect(name).toHaveCount(0)
   expect(attempts).toBe(2)
+  await page.route(`**/api/product-lines/${items[0].id}`, (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    items.length = 0
+    return route.fulfill({ status: 204 })
+  })
+  await catalog.getByRole('button', { name: '删除产品线' }).click()
+  await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
+  await expect(empty).toBeVisible()
+  await expect(name).toHaveCount(0)
+  await expect(add).toBeEnabled()
 })
 
 test('产品线搜索独立于工单，双栏切换保护输入，窄屏退回保留搜索和焦点', async ({ page }) => {
@@ -164,8 +182,13 @@ test('产品线搜索独立于工单，双栏切换保护输入，窄屏退回�
   // Another session removed both records. A fresh empty catalog must not restore the last edit.
   items.length = 0
   await button(page, '产品线管理').click()
+  await expect(catalog.getByText('暂无产品线', { exact: true })).toBeVisible()
+  await expect(name).toHaveCount(0)
+  await catalog.getByRole('button', { name: '新增产品线' }).click()
   await expect(name).toHaveValue('')
   await expect(catalog.getByRole('textbox', { name: '描述', exact: true })).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(name).toHaveCount(0)
   items.push({ id: randomUUID(), name: '恢复后的目录', description: '' })
   await page.keyboard.press('Escape')
   await button(page, '产品线管理').click()
@@ -182,10 +205,9 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   const catalog = page.getByRole('dialog', { name: '产品线管理' })
   const row = (text: string) => catalog.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) })
   const productName = () => dialog(page).getByRole('textbox', { name: '产品线名称', exact: true })
-  const save = () => catalog.locator('form').getByRole('button', { name: /^(保存|新增产品线)$/ }).click()
+  const save = () => catalog.getByRole('button', { name: '保存', exact: true }).click()
   await button(page, '产品线管理').click()
-  await expect(catalog.getByRole('button', { name: '新增产品线' })).toBeEnabled()
-  if (!await productName().isVisible()) await add()
+  await add()
   await expect(productName()).toBeFocused()
   await save()
   await expect(productName()).toBeFocused()

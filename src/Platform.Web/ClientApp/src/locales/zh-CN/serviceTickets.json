@@ -35,7 +35,7 @@
   "catalog_description": "描述",
   "catalog_expand": "展开完整描述",
   "catalog_total": "共 {{count}} 条产品线",
-  "catalog_first": "添加第一条产品线后，创建故障工单时就可以选择它。",
+  "catalog_empty": "暂无产品线",
   "catalog_search": "搜索名称或描述",
   "catalog_matches": "找到 {{count}} 条产品线",
   "catalog_no_matches": "没有匹配的产品线",

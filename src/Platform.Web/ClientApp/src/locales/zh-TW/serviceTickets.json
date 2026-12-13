@@ -49,7 +49,7 @@
   "catalog_description": "描述",
   "catalog_expand": "展開完整描述",
   "catalog_total": "共 {{count}} 條產品線",
-  "catalog_first": "新增第一條產品線後，建立故障工單時就可以選取它。",
+  "catalog_empty": "暫無產品線",
   "catalog_search": "搜尋名稱或描述",
   "catalog_matches": "找到 {{count}} 條產品線",
   "catalog_no_matches": "沒有符合的產品線",

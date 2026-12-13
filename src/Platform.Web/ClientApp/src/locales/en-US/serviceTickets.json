@@ -36,7 +36,7 @@
   "catalog_expand": "Show full description",
   "catalog_total_one": "{{count}} product line",
   "catalog_total_other": "{{count}} product lines",
-  "catalog_first": "Add a product line to make it available when creating a fault ticket.",
+  "catalog_empty": "No product lines yet",
   "catalog_search": "Search names or descriptions",
   "catalog_matches_one": "{{count}} product line found",
   "catalog_matches_other": "{{count}} product lines found",

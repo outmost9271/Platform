@@ -36,6 +36,10 @@
   }
 }
 
+.empty {
+  flex: 1;
+}
+
 .list {
   max-block-size: clamp(9rem, 50dvh, 28rem);
 }
@@ -122,7 +126,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   }
 
-  .workspace:has(.directory) {
+  .workspace {
     min-block-size: min(22rem, 54dvh);
   }
 

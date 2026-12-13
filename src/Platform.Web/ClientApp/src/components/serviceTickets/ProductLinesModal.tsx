@@ -30,7 +30,7 @@ const pageSize = 30
 const blank = { name: '', description: '' }
 interface ProductLine { id: string; name: string; description: string }
 interface CatalogPage { items: ProductLine[]; total: number; page: number; requestToken: string }
-interface Editor { id?: string; first?: boolean; token: string }
+interface Editor { id?: string; token: string }
 const finalPage = (total: number) => Math.max(1, Math.ceil(total / pageSize))
 
 export function ProductLinesModal({ opened, onClose, onChanged }: {
@@ -66,12 +66,6 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     dedupingInterval: 0,
     onSuccess: (result) => {
       if (result.page > finalPage(result.total)) setPage(finalPage(result.total))
-      // Never start first-time entry from a cached empty page or an empty search result.
-      if (term || searching || writes.current) return
-      if (!editor && result.total === 0) setEditor({ first: true, token: result.requestToken })
-      if (editor?.first && result.total > 0) {
-        setEditor(form.isDirty() ? { token: result.requestToken } : null)
-      }
     },
   })
   const refresh = () => { void mutate().catch(() => {}) }
@@ -127,11 +121,9 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     })
   }
   const close = () => guard(() => {
-    if (editor) back()
-    if (!editor || editor.first) {
-      filter('')
-      onClose()
-    }
+    if (editor) return back()
+    filter('')
+    onClose()
   })
   const submit = async (values: typeof blank) => {
     if (!editor || writes.current) return
@@ -146,7 +138,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
         : await axios.post<ProductLine>(productLinesUrl, input, options)
       onChanged()
       notifications.show({ message: t('serviceTickets.catalog_saved'), color: 'teal' })
-      if (editor.first) {
+      if (!editor.id && !term && page === 1 && data?.total === 0) {
         // Keep the confirmed first record visible even if revalidation fails.
         void mutate({ items: [result.data], total: 1, page: 1, requestToken: editor.token }).catch(() => {})
       } else if (!editor.id && page !== 1) setPage(1)
@@ -188,14 +180,14 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   }
 
   return <>
-    <TicketDialog opened={opened} onClose={close} appearance="form" size={editor?.first ? 'lg' : 'xl'}
+    <TicketDialog opened={opened} onClose={close} appearance="form" size="xl"
       title={t('serviceTickets.product_line_management')} icon={mdiPackageVariantClosed} busy={saving}
       trapFocus={!discardAction} closeOnClickOutside={!editor} closeOnEscape={!saving && !discardAction}
       attributes={{ content: { inert: !!discardAction || undefined } }}
       closeButtonProps={{ 'aria-label': t('serviceTickets.catalog_close'), disabled: saving }}>
       <div className={styles.catalog}>
-        <div className={`${styles.workspace} ${editor && !editor.first ? styles.split : ''}`}>
-          {!editor?.first && <div className={styles.directory}>
+        <div className={`${styles.workspace} ${editor ? styles.split : ''}`}>
+          <div className={styles.directory}>
             <div className={styles.toolbar} data-editing={!!editor || undefined}>
               <SearchInput type="search" className={styles.search} placeholder={t('serviceTickets.catalog_search')}
                 value={search} maxLength={200} loading={searching} onChange={(event) => filter(event.currentTarget.value)}
@@ -206,7 +198,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
                   filter('')
                 }} />
               <RefreshButton label={t('serviceTickets.refresh')} loading={isValidating} onClick={refresh} />
-              {!editor ? <Button ref={addButton} className={geometry.toolbar} disabled={!data || searching || (!term && !data.total)}
+              {!editor ? <Button ref={addButton} className={geometry.toolbar} disabled={!data || searching}
                 leftSection={<TicketIcon path={mdiPlus} />} onClick={() => edit()}>
                 {t('serviceTickets.catalog_add')}
               </Button> : editor.id && <Tooltip label={t('serviceTickets.catalog_add')}>
@@ -232,12 +224,12 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
               <ListFooter appearance="compact" className={styles.footer} total={data.total} page={page} pageSize={pageSize} onPageChange={setPage}>
                 {t(term ? 'serviceTickets.catalog_matches' : 'serviceTickets.catalog_total', { count: data.total })}
               </ListFooter>
-            </> : term && !error && <Empty appearance="compact" mdiPath={mdiMagnify} title={t('serviceTickets.catalog_no_matches')}
-              action={<Button variant="subtle" onClick={() => filter('')}>{t('serviceTickets.catalog_clear')}</Button>} />)}
-          </div>}
+            </> : !error && <Empty appearance="compact" className={styles.empty} mdiPath={term ? mdiMagnify : mdiPackageVariantClosed}
+              title={t(term ? 'serviceTickets.catalog_no_matches' : 'serviceTickets.catalog_empty')}
+              action={term ? <Button variant="subtle" onClick={() => filter('')}>{t('serviceTickets.catalog_clear')}</Button> : undefined} />)}
+          </div>
           {editor && <form className={styles.editor} ref={formRef} noValidate onSubmit={(event) => form.onSubmit(submit, focusInvalid)(event)} aria-busy={saving}>
-            {editor.first ? <Text size="sm" c="dimmed">{t('serviceTickets.catalog_first')}</Text>
-              : <Text className={styles.editorTitle} fw={650}>{t(editor.id ? 'serviceTickets.catalog_edit' : 'serviceTickets.catalog_add')}</Text>}
+            <Text className={styles.editorTitle} fw={650}>{t(editor.id ? 'serviceTickets.catalog_edit' : 'serviceTickets.catalog_add')}</Text>
             <TextInput data-autofocus label={t('serviceTickets.catalog_name')} placeholder={t('serviceTickets.catalog_name_example')}
               required maxLength={100} {...form.getInputProps('name')} />
             <div>
@@ -247,8 +239,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
             </div>
             {saveError && <Alert color="red" role="alert">{saveError}</Alert>}
             <FormActions onCancel={close} cancelLabel={t('common.modal.cancel')} saving={saving}
-              submitDisabled={!!editor.id && !form.isDirty()}
-              submitLabel={t(editor.first ? 'serviceTickets.catalog_add' : 'customers.save')} />
+              submitDisabled={!!editor.id && !form.isDirty()} submitLabel={t('customers.save')} />
           </form>}
         </div>
       </div>
