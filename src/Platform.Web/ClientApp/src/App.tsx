@@ -16,6 +16,7 @@ import routes from '~react-pages'
 import { useModalDrag } from '@Components/DraggableModal'
 import { ErrorFallback } from '@Components/ErrorFallback'
 import { PageShell } from '@Components/PageShell'
+import { useDelayedFlag } from '@Components/ui/PendingRegion'
 import { useLanguage } from '@Utils/I18n'
 import { useCustomTheme } from '@Utils/ThemeOverride'
 import { useBanner } from '@Hooks/useConfig'
@@ -27,8 +28,17 @@ const appRoutes = [{ path: '/reports/service-tickets/:ticketId', element: <Ticke
 
 const standaloneAccountRoute = /^\/account\/(login|register|confirm|pending|recovery|reset|verify)\/?$/i
 
+function RoutePending({ standalone }: { standalone: boolean }) {
+  const visible = useDelayedFlag(true)
+  return (
+    <Center mih="100dvh" aria-busy="true" bg={standalone ? undefined : 'var(--app-page-surface)'}>
+      {visible && <Loader />}
+    </Center>
+  )
+}
+
 const AppRoutes: FC = () => {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const page = useRoutes(appRoutes)
   const standalone = standaloneAccountRoute.test(pathname)
   const { t } = useTranslation()
@@ -39,15 +49,11 @@ const AppRoutes: FC = () => {
       modalProps={modalProps}
       labels={{ confirm: t('common.modal.confirm'), cancel: t('common.modal.cancel') }}
     >
-      <Suspense
-        fallback={
-          <Center h="100dvh">
-            <Loader />
-          </Center>
-        }
-      >
-        {page}
-      </Suspense>
+      <ErrorBoundary FallbackComponent={ErrorFallback} resetKeys={[pathname, search]}>
+        <Suspense fallback={<RoutePending standalone={standalone} />}>
+          {page}
+        </Suspense>
+      </ErrorBoundary>
     </ModalsProvider>
   )
 

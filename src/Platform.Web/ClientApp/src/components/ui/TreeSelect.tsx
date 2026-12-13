@@ -88,7 +88,7 @@ export function TreeSelect({
     }
   }
   const confirm = () => {
-    if (draft === null && !clearOption) return
+    if (!opened || (draft === null && !clearOption)) return
     if (draft !== value) onChange(draft)
     closeAndFocus()
   }
@@ -135,6 +135,7 @@ export function TreeSelect({
         </InputBase>
       </Popover.Target>
       <Popover.Dropdown
+        inert={!opened || undefined}
         ref={showInTopLayer}
         data-field-surface="picker"
         popover={useTopLayer ? 'manual' : undefined}

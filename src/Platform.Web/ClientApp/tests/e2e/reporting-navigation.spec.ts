@@ -12,11 +12,34 @@ for (const scheme of ['light', 'dark'] as const) {
     const scope = page.getByRole('radiogroup', { name: '阅读范围' })
     await expect(scope.getByRole('radio', { name: '日报' })).toBeChecked()
     expect((await tickets.boundingBox())!.x).toBeGreaterThan((await reports.boundingBox())!.x)
+    const selection = await page.evaluateHandle(() => {
+      const failures: string[] = []
+      let samples = 0
+      let frame = 0
+      const inspect = () => {
+        const active = document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+        if (active?.dataset.tabKey === 'service-tickets') {
+          samples++
+          const panel = document.getElementById(active.getAttribute('aria-controls')!)
+          if (!panel || panel.hidden) failures.push('选中项与面板不一致')
+          if (active.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === 'color')) {
+            failures.push('选中项仍在过渡旧文字颜色')
+          }
+        }
+        frame = requestAnimationFrame(inspect)
+      }
+      inspect()
+      return () => { cancelAnimationFrame(frame); return { samples, failures } }
+    })
     await tickets.click()
     await expect(page).toHaveURL(/section=service-tickets/)
     await expect(tickets).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('link', { name: '汇报', exact: true })).toHaveAttribute('aria-current', 'location')
     await expect(page).toHaveTitle(/^服务工单 - /)
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    const result = await selection.evaluate((finish) => finish())
+    expect(result.samples).toBeGreaterThan(0)
+    expect(result.failures).toEqual([])
     await expect(page.getByRole('region', { name: /^(新增|编辑)(日报|周报)$/ })).toHaveCount(0)
     await page.reload()
     await expect(tickets).toHaveAttribute('aria-selected', 'true')

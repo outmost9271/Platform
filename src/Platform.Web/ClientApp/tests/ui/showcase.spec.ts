@@ -39,6 +39,21 @@ async function open(page: Page, info: TestInfo, sample: string, state = 'normal'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
+test('首载不显示假零，复核空结果不移除已确认区域', async ({ page }, info) => {
+  await open(page, info, 'feedback', 'read')
+  const total = page.getByText('共 0 项', { exact: true })
+  await expect(total).toHaveCount(0)
+  await expect(page.getByTestId('specimen').locator('.mantine-Loader-root')).toBeVisible()
+  await page.getByRole('button', { name: '确认零条' }).click()
+  const empty = page.getByText('暂无示例记录', { exact: true })
+  await expect(empty).toBeVisible()
+  const original = (await empty.elementHandle())!
+  await page.getByRole('button', { name: '复核空结果' }).click()
+  await expect(total).toBeVisible()
+  expect(await original.evaluate((el) => el.isConnected)).toBe(true)
+  await expect(page.getByTestId('specimen').locator('.mantine-Loader-root')).toHaveCount(0)
+})
+
 function foregroundContrast(node: Element, inset = false) {
   const luminance = (value: string) => {
     const rgb = value.match(/[\d.]+/g)!.slice(0, 3).map(Number).map((c) => {

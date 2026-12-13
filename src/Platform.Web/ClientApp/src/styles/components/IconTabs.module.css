@@ -14,10 +14,8 @@
 }
 
 .default {
-  transition:
-    border-color 100ms ease,
-    color 100ms ease,
-    background 100ms ease;
+  /* Selection changes with the panel, not a color tween behind it. */
+  transition: border-color 100ms ease;
   border-radius: var(--mantine-radius-sm);
   font-size: var(--mantine-font-size-sm);
   height: auto;
@@ -39,6 +37,7 @@
   }
 
   &:not(:disabled):not([data-active]):hover {
+    transition: background-color 100ms ease;
     background-color: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-6));
   }
 

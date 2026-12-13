@@ -43,6 +43,7 @@ pnpm preview:ui
 
 | 独立演示 | 展示入口 |
 | --- | --- |
+| 读取状态：首载、确认零条、复核时保留空结果 | `/ui-showcase.html?view=fixture&case=feedback&state=read` |
 | 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |

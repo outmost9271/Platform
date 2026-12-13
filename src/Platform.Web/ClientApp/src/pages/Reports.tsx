@@ -1,7 +1,7 @@
 import { Alert, Skeleton, Stack } from '@mantine/core'
 import { mdiClipboardListOutline, mdiTicketConfirmationOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
@@ -10,6 +10,8 @@ import { ReportsWorkspace } from '@Components/reports/DailyReports'
 import { readReportListMode, type ReportListMode } from '@Components/reports/reportModes'
 import { ServiceTicketsWorkspace } from '@Components/serviceTickets/ServiceTicketsWorkspace'
 import { TicketDetails } from '@Components/serviceTickets/TicketDetails'
+import { readTicketFilters, writeTicketFilters } from '@Components/serviceTickets/ticketFilters'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { clearTicketDrafts, setTicketDraftOwner } from '@Components/serviceTickets/ticketDrafts'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { useUser } from '@Hooks/useUser'
@@ -55,13 +57,11 @@ export default function Reports() {
               return
             }
             setSearchParams((current) => {
+              if (key === 'service-tickets') return writeTicketFilters(readTicketFilters(current), true)
               const next = new URLSearchParams(current)
               next.delete('ticket')
-              if (key === 'service-tickets') next.set('section', key)
-              else {
-                next.delete('section')
-                next.set('tab', 'all')
-              }
+              next.delete('section')
+              next.set('tab', 'all')
               return next
             })
           }}
@@ -85,16 +85,14 @@ export default function Reports() {
 function TicketSection({ ticketId }: { ticketId?: string }) {
   const { t } = useTranslation()
   const { user, error } = useUser()
-  const current = user?.userId
-  const [lastOwner, setLastOwner] = useState(current)
-  if (current && lastOwner !== current) setLastOwner(current)
-  const owner = current ?? lastOwner
+  const expired = error?.status === 401 || error?.status === 403
+  const owner = expired ? undefined : user?.userId
   useLayoutEffect(() => {
-    if (owner) setTicketDraftOwner(owner)
-    if (error) clearTicketDrafts()
-  }, [owner, error])
+    if (expired) clearTicketDrafts()
+    else if (owner) setTicketDraftOwner(owner)
+  }, [owner, expired])
   if (owner) return ticketId ? <TicketDetails key={`${owner}:${ticketId}`} owner={owner} id={ticketId} />
     : <ServiceTicketsWorkspace key={owner} owner={owner} />
-  if (!error) return <Skeleton h={120} />
+  if (!error) return <PendingRegion minHeight={120}><Skeleton h={120} /></PendingRegion>
   return <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>
 }

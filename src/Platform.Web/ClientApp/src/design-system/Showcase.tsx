@@ -31,6 +31,7 @@ import { NavigationTree } from '@Components/ui/NavigationTree'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { SearchInput } from '@Components/ui/SearchInput'
@@ -483,7 +484,30 @@ function FormSample() {
   )
 }
 
+function ReadStateSample() {
+  const [state, setState] = useState<'pending' | 'empty' | 'refreshing'>('pending')
+  const pending = state === 'pending'
+  return (
+    <Stack>
+      <Group>
+        <Button onClick={() => setState('pending')}>模拟首载</Button>
+        <Button onClick={() => setState('empty')}>确认零条</Button>
+        <Button disabled={pending} onClick={() => setState('refreshing')}>复核空结果</Button>
+      </Group>
+      <div aria-busy={state !== 'empty'}>
+        {pending ? (
+          <PendingRegion minHeight={120}><Loader size="sm" /></PendingRegion>
+        ) : (
+          <Empty description="暂无示例记录" />
+        )}
+      </div>
+      <ListFooter pending={pending} total={0} page={1} onPageChange={() => {}}>共 0 项</ListFooter>
+    </Stack>
+  )
+}
+
 function FeedbackSample() {
+  if (params.get('state') === 'read') return <ReadStateSample />
   return (
     <div className="specimen-grid">
       <div className="specimen-stack">

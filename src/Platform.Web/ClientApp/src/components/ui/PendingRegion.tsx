@@ -3,11 +3,9 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from 'react'
 /** Feedback may wait for a slow read. Locks, errors and successful results never wait. */
 export function useDelayedFlag(pending: boolean, delay = 140) {
   const [visible, setVisible] = useState(false)
+  if (!pending && visible) setVisible(false)
   useEffect(() => {
-    if (!pending) {
-      setVisible(false)
-      return
-    }
+    if (!pending) return
     const timer = window.setTimeout(() => setVisible(true), delay)
     return () => window.clearTimeout(timer)
   }, [pending, delay])

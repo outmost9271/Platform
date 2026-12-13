@@ -14,6 +14,7 @@ export function ListFooter({
   onPageChange,
   children,
   appearance = 'default',
+  pending = false,
   ...groupProps
 }: Omit<GroupProps, 'children'> & {
   total: number
@@ -22,14 +23,16 @@ export function ListFooter({
   onPageChange: (page: number) => void
   children: ReactNode
   appearance?: 'default' | 'compact'
+  /** The current scope has no confirmed total yet. Never announce a synthetic zero. */
+  pending?: boolean
 }) {
   const compact = appearance === 'compact'
   return (
     <Group justify="space-between" {...groupProps}>
-      <Text size="sm" c="dimmed" fw={compact ? 500 : undefined} role="status">
-        {children}
+      <Text size="sm" c="dimmed" fw={compact ? 500 : undefined} role="status" aria-busy={pending || undefined}>
+        {pending ? '\u00a0' : children}
       </Text>
-      {total > pageSize && (
+      {!pending && total > pageSize && (
         <PageNumbers size={compact ? 'sm' : undefined} value={page} onChange={onPageChange} total={Math.ceil(total / pageSize)} />
       )}
     </Group>

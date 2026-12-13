@@ -1,8 +1,7 @@
 import { Group, GroupProps, MantineColor, Tabs, useMantineColorScheme, useMantineTheme } from '@mantine/core'
 import { clamp } from '@mantine/hooks'
-import React, { createContext, FC, useContext, useLayoutEffect, useRef, useState } from 'react'
+import React, { createContext, FC, useContext, useLayoutEffect, useRef } from 'react'
 import { LogoHeader } from '@Components/LogoHeader'
-import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import classes from '@Styles/IconTabs.module.css'
 
 interface TabProps {
@@ -16,7 +15,7 @@ interface IconTabsProps extends GroupProps {
   position?: React.CSSProperties['justifyContent']
   tabs: TabProps[]
   grow?: boolean
-  active?: number
+  active: number
   withIcon?: boolean
   disabled?: boolean
   aside?: React.ReactNode
@@ -34,7 +33,7 @@ function useTabListFocus() {
     const element = list.current
     if (!element || !focusRef) return
     const selected = element.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-    if (focusRef.current && selected?.dataset.tabKey === focusRef.current) selected.focus()
+    if (focusRef.current && selected?.dataset.tabKey === focusRef.current) selected.focus({ preventScroll: true })
     focusRef.current = undefined
     return () => {
       const focused = document.activeElement
@@ -46,15 +45,13 @@ function useTabListFocus() {
 
 export const IconTabs: FC<IconTabsProps> = (props) => {
   const { active, onTabChange, tabs, withIcon, aside, disabled, children, ...others } = props
-  const [activeTab, setActiveTab] = useState(active ?? 0)
   const list = useTabListFocus()
   const theme = useMantineTheme()
   const { colorScheme } = useMantineColorScheme()
   const resolveColor = (color?: MantineColor) =>
     color ? theme.colors[theme.primaryColor][colorScheme === 'dark' ? 4 : 6] : undefined
-  const current = clamp(active ?? activeTab, 0, tabs.length - 1)
-
-  useSyncOnChange([active], () => setActiveTab(active ?? 0))
+  // The committed route owns both the highlighted tab and the visible panel.
+  const current = clamp(active, 0, tabs.length - 1)
 
   return (
     <Tabs
@@ -65,7 +62,6 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
       onChange={(key) => {
         const index = tabs.findIndex((tab) => tab.tabKey === key)
         if (index < 0) return
-        if (active === undefined) setActiveTab(index)
         onTabChange?.(index, tabs[index].tabKey)
       }}
     >

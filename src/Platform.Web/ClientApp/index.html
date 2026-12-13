@@ -8,6 +8,26 @@
     <meta property="og:image" content="/favicon.webp" />
     <link href="/favicon.webp" rel="icon" type="image/webp" />
     <title>%title%</title>
+    <script nonce="%nonce%">
+      try {
+        const scheme = localStorage.getItem('mantine-color-scheme-value')
+        if (scheme === 'dark' || (scheme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.dataset.mantineColorScheme = 'dark'
+        }
+      } catch { /* Storage can be unavailable. Keep the default light scheme. */ }
+    </script>
+    <style>
+      /* The empty root is also the language-loading fallback. No second app shell. */
+      #root:empty { position: fixed; inset: 0; background: #efefef; color: #007f6e; }
+      [data-mantine-color-scheme="dark"] #root:empty { background: #252525; color: #4bedc4; }
+      #root:empty::after {
+        content: ''; position: absolute; inset: 0; margin: auto; width: 4px; height: 20px;
+        background: currentColor; box-shadow: -8px 0, 8px 0; opacity: 0;
+        animation: startup 800ms ease-in-out 140ms infinite alternate;
+      }
+      @keyframes startup { from { opacity: .35 } to { opacity: 1 } }
+      @media (prefers-reduced-motion: reduce) { #root:empty::after { animation: none; opacity: .6; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>

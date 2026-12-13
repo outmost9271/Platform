@@ -9,6 +9,7 @@ import { CalendarDay } from './CalendarDay'
 import { FormActions } from './FormActions'
 import common from '../../locales/zh-CN/common.json'
 import { ListFooter, PageNumbers } from './ListFooter'
+import { PendingRegion } from './PendingRegion'
 import { RecordList, RecordListItem } from './RecordList'
 import { RowAction } from './RowAction'
 
@@ -46,6 +47,23 @@ describe('共享UI呈现契约', () => {
   it('长记录的操作与名称同属一条记录，保留原生按钮和正文', () => {
     const html = render(<RecordListItem actions={<button>编辑</button>}><div>联系人<br />电话</div></RecordListItem>)
     expect(html).toContain('<div>联系人<br/>电话</div><button>编辑</button></li>')
+  })
+
+  it('总数未确认时保留状态栏，但不播报假零或上一范围的页码', () => {
+    const pending = render(
+      <ListFooter total={31} page={1} pending onPageChange={() => {}}>共0项</ListFooter>
+    )
+    expect(pending).toContain('aria-busy="true"')
+    expect(pending).not.toContain('共0项')
+    expect(pending).not.toContain('mantine-Pagination-root')
+    expect(render(<ListFooter total={0} page={1} onPageChange={() => {}}>共0项</ListFooter>)).toContain('共0项')
+  })
+
+  it('首帧就预留区域并告知正在读取，不提前绘制短暂骨架', () => {
+    const html = renderToStaticMarkup(<PendingRegion minHeight={120}>读取提示</PendingRegion>)
+    expect(html).toContain('min-height:120px')
+    expect(html).toContain('aria-busy="true"')
+    expect(html).not.toContain('读取提示')
   })
 
   it('单页不生成分页，多页按显式页大小计算，不改变统计文案', () => {

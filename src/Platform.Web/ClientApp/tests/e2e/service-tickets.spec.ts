@@ -49,6 +49,10 @@ async function fixture(page: Page) {
 test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工单筛选', async ({ page }) => {
   await loginAdmin(page)
   const filteredPath = `${listPath}&q=product-management-test`
+  const managementRequests: string[] = []
+  page.on('request', (request) => {
+    if (/^\/(?:api\/)?product-lines\/?$/.test(new URL(request.url()).pathname)) managementRequests.push(request.url())
+  })
   await page.goto(filteredPath)
   const manage = button(page, '产品线管理')
   const add = button(page, '新增服务工单')
@@ -62,10 +66,6 @@ test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工�
   await expect(manage).toBeInViewport({ ratio: 1 })
   await expect(add).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const managementRequests: string[] = []
-  page.on('request', (request) => {
-    if (/^\/(?:api\/)?product-lines\/?$/.test(new URL(request.url()).pathname)) managementRequests.push(request.url())
-  })
   expect(managementRequests).toEqual([])
   await manage.press('Enter')
   const catalog = page.getByRole('dialog', { name: '产品线管理' })
@@ -75,8 +75,22 @@ test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工�
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   expect(managementRequests).toHaveLength(1)
   await expect(page).toHaveURL((url) => url.pathname + url.search === filteredPath)
+  // The final hidden state alone cannot detect a loading placeholder shown during the exit transition.
+  const exit = await catalog.evaluateHandle((element) => {
+    const add = Array.from(element.querySelectorAll('button')).find((item) => item.textContent?.includes('新增产品线'))!
+    const failures = new Set<string>()
+    const observer = new MutationObserver(() => {
+      if (!element.isConnected) return
+      if (element.querySelector('.mantine-Skeleton-root')) failures.add('骨架')
+      if (add.disabled) failures.add('新增按钮禁用')
+    })
+    observer.observe(element, { subtree: true, childList: true, attributes: true })
+    return () => { observer.disconnect(); return [...failures] }
+  })
   await page.keyboard.press('Escape')
-  await expect(catalog).toBeHidden()
+  await expect(catalog).toHaveCount(0)
+  expect(await exit.evaluate((finish) => finish())).toEqual([])
+  expect(managementRequests).toHaveLength(1)
   await expect(manage).toBeFocused()
   await expect(label(page, '搜索编号或客户')).toHaveValue('product-management-test')
   await page.goto('/product-lines')
@@ -304,6 +318,35 @@ test('产品线管理加载失败可重试，删除最后一页末条后返回�
   await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
   await expect(catalog.getByText(first.name, { exact: true })).toBeVisible()
   await expect(catalog.getByText('共 30 条产品线', { exact: true })).toBeVisible()
+})
+
+test('工单已确认空列表在同条件复核期间保持原节点和高度', async ({ page }) => {
+  await loginAdmin(page)
+  let hold = false
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  await page.route((url) => url.pathname === root, async (route) => {
+    if (hold) await pending
+    await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 30, businessToday: '2026-12-13', requestToken: 'fixture' } })
+  })
+  await page.goto(listPath)
+  const list = page.getByRole('region', { name: '工单列表' })
+  await expect(list).toContainText('暂无服务工单')
+  const original = (await list.elementHandle())!
+  const height = (await list.boundingBox())!.height
+  hold = true
+  try {
+    const requested = page.waitForRequest((request) => new URL(request.url()).pathname === root)
+    await button(page, '刷新').click()
+    await requested
+    await expect(page.locator('[aria-busy="true"]').filter({ has: list })).toBeVisible()
+    await expect(list).toContainText('暂无服务工单')
+    expect((await list.boundingBox())!.height).toBeCloseTo(height)
+  } finally {
+    release()
+  }
+  await expect(page.locator('[aria-busy="true"]').filter({ has: list })).toHaveCount(0)
+  expect(await original.evaluate((el) => el.isConnected)).toBe(true)
 })
 
 test('工单列表刷新失败保留旧记录，共享重试恢复读取', async ({ page }) => {
