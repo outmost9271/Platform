@@ -22,23 +22,27 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR from 'swr'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/Projects.module.css'
+import { approvalChainState } from './approvalChain'
 import { ApprovalReviewPanel } from './ApprovalReviewPanel'
 import { ProjectBasicInfoPanel } from './ProjectBasicInfoPanel'
 import { ProjectResultBadge, ProjectSource } from './ProjectBadges'
 import { CompletedSummaryPanel, ProjectCompletionForm } from './ProjectCompletionView'
-import { cleanDraft, type DraftStatus, ProjectDraftContext, useProjectLeaveGuard } from './ProjectDraftGuard'
+import { cleanDraft, type DraftStatus, ProjectDraftContext, useProjectDraftStatus, useProjectLeaveGuard } from './ProjectDraftGuard'
 import { ProjectHistoryPanel } from './ProjectHistoryPanel'
 import { ProjectQuoteSection } from './ProjectQuoteSection'
 import rows from './ProjectRows.module.css'
 import { HistoricalStageCard, StageWorkspacePanel } from './StageWorkspacePanel'
+import { projectEditorScope, useProjectSession } from './useProjectSession'
 import {
   type ApprovalConfiguration,
   createConflictReload,
   formatMoney,
   isNotFoundError,
+  isProjectUnavailable,
   loadProjectsData,
   type ProjectDetail,
   type ProjectMetadata,
@@ -53,11 +57,18 @@ interface DetailProps {
 }
 
 export function ProjectDetailWorkspace(props: DetailProps) {
+  const [params] = useSearchParams()
+  const scope = `${props.metadata.userId}:${projectEditorScope(params)}`
+  const [editor, setEditor] = useState(scope)
   const [draft, setStatus] = useState(cleanDraft)
+  if (editor !== scope) {
+    setEditor(scope)
+    setStatus(cleanDraft)
+  }
   const { dialog, bypass } = useProjectLeaveGuard(draft)
   return (
     <ProjectDraftContext value={{ setStatus, bypass }}>
-      <ProjectDetailContent {...props} draft={draft} />
+      <ProjectDetailContent key={props.metadata.userId} {...props} draft={draft} />
       {dialog}
     </ProjectDraftContext>
   )
@@ -68,35 +79,54 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
   const [searchParams, setSearchParams] = useSearchParams()
   const { state } = useLocation()
   const projectUrl = `${projectsBaseUrl}/${projectId}`
-  const [refreshKey, setRefreshKey] = useState(0)
-
-  const {
-    data: project,
-    error,
-    isLoading,
-    isValidating,
-    mutate,
-  } = useSWR(projectUrl, loadProjectsData<ProjectDetail>, {
+  const { bind, isCurrent } = useProjectSession(metadata.userId, projectUrl)
+  const [refreshing, setRefreshing] = useState(false)
+  const [baseline, setBaseline] = useState<{ project: ProjectDetail; key: number }>()
+  const locked = draft.dirty || draft.busy || draft.conflict
+  const { data, error, isValidating, mutate } = useSWR(projectUrl, loadProjectsData<ProjectDetail>, {
+    keepPreviousData: false,
     refreshInterval: 0,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,
-    // Ordinary reads can replace a clean form; editor saves update their own snapshots.
-    onSuccess: (latest) => {
-      if (project && latest.version > project.version) setRefreshKey(latest.version)
-    },
   })
 
-  const { data: approvalConfig } = useSWR(
+  // Ordinary reads may advance a clean editor only. A changed stage or quotation must not
+  // unmount an active editor; it still sees the actual version for conflict detection.
+  if (data && (!baseline || (!locked && data !== baseline.project && data.version >= baseline.project.version))) {
+    const key = baseline && data.version === baseline.project.version ? baseline.key : data.version
+    setBaseline({ project: data, key })
+  }
+  const project = data && !isProjectUnavailable(error) ? baseline?.project ?? data : undefined
+  // A conflict reload may complete the project and remove the last editor without navigation.
+  useProjectDraftStatus(false, false, false, !project || project.stage === 6)
+  const refresh = async () => {
+    if (locked || isValidating || refreshing) return
+    setRefreshing(true)
+    try {
+      await mutate()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const config = useSWR(
     project && project.stage === 5 ? `${projectsBaseUrl}/approval-settings` : null,
     loadProjectsData<ApprovalConfiguration>,
     {
+      keepPreviousData: false,
       refreshInterval: 0,
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
       shouldRetryOnError: false,
     }
   )
+
+  const approvalChain = {
+    ...approvalChainState(config.data, config.error, config.isValidating),
+    retry: () => void config.mutate().catch(() => {}),
+    retrying: config.isValidating,
+  }
 
   usePageTitle(project ? `${project.name} - ${t('projects.detail.title')}` : t('projects.detail.title'))
 
@@ -120,13 +150,15 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
     }, { state })
   }
 
-  if (isLoading && !project) {
+  if (!project && !error) {
     return (
-      <Stack gap="md" aria-busy="true" role="status">
-        <Skeleton height={32} width="45%" />
-        <Skeleton height={52} />
-        <Skeleton height={300} />
-      </Stack>
+      <PendingRegion minHeight={240}>
+        <Stack gap="md" role="status" aria-label={t('projects.common.loading')}>
+          <Skeleton height={32} width="45%" />
+          <Skeleton height={18} width="65%" />
+          <Skeleton height={36} />
+        </Stack>
+      </PendingRegion>
     )
   }
 
@@ -165,7 +197,8 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
 
   if (!project) return null
 
-  const canWrite = metadata.isAdmin || project.ownerId === metadata.userId
+  const latestVersion = Math.max(project.version, data?.version ?? 0)
+  const canWrite = metadata.isAdmin || (project.ownerId === metadata.userId && data?.ownerId === metadata.userId)
   const isCompleted = project.stage === 6
   const mode = searchParams.get('mode')
   const rawTab = searchParams.get('tab') as DetailTab | null
@@ -188,11 +221,22 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
     })
   }
 
+  const accept = (updated: ProjectDetail) => {
+    setBaseline({ project: updated, key: baseline?.key ?? project.version })
+  }
   const handleProjectUpdated = (updated: ProjectDetail) => {
+    if (!isCurrent(updated.version)) return false
+    accept(updated)
     void mutate(updated, { revalidate: false })
+    return true
   }
 
-  const handleReloadProject = createConflictReload(projectUrl, project, mutate)
+  const reload = createConflictReload(projectUrl, project, mutate, isCurrent)
+  const handleReloadProject = async (baseVersion: number) => {
+    const latest = await reload(baseVersion)
+    if (latest) accept(latest)
+    return latest
+  }
 
   // Dedicated Approval Review Mode (triggered from project detail when current user is pending approver)
   if (mode === 'review') {
@@ -204,9 +248,6 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
         metadata={metadata}
         backLabel={t('projects.common.back_to_project')}
         onBack={() => setTab('quote')}
-        onDecided={(updated) => {
-          handleProjectUpdated(updated)
-        }}
       />
     )
   }
@@ -214,7 +255,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
   // Dedicated Project Completion Form Mode (Image 16)
   if (mode === 'complete' && canWrite && !isCompleted) {
     return (
-      <Stack gap="md">
+      <Stack ref={bind} gap="md">
         <Breadcrumbs>
           <Anchor component={Link} to="/projects" state={state} size="sm">
             {t('projects.title')}
@@ -233,8 +274,9 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
           metadata={metadata}
           onCancel={() => setTab('stage')}
           onCompleted={(updated) => {
-            handleProjectUpdated(updated)
+            if (!handleProjectUpdated(updated)) return false
             setTab('completion')
+            return true
           }}
           onReloadProject={handleReloadProject}
         />
@@ -249,7 +291,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
   ]
 
   return (
-    <Stack gap="md">
+    <Stack ref={bind} gap="md">
       <Breadcrumbs>
         <Anchor component={Link} to="/projects" state={state} size="sm">
           {t('projects.title')}
@@ -271,11 +313,11 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
               type="button"
               size="xs"
               variant="default"
-              loading={isValidating}
-              disabled={draft.dirty || draft.busy}
-              title={draft.dirty ? t('projects.common.refresh_locked') : undefined}
+              loading={refreshing}
+              disabled={locked || isValidating}
+              title={locked ? t('projects.common.refresh_locked') : undefined}
               leftSection={<Icon path={mdiRefresh} size={0.75} aria-hidden="true" />}
-              onClick={() => void mutate().catch(() => {})}
+              onClick={() => void refresh().catch(() => {})}
             >
               {t('projects.common.refresh')}
             </Button>
@@ -327,6 +369,8 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
         </Group>
       </Stack>
 
+      {error && <Alert color="red" role="alert">{t('projects.common.load_error')}</Alert>}
+
       {/* 6-Step Horizontal Stage Stepper */}
       <nav aria-label={t('projects.detail.tabs.stage')} className={classes.stepper}>
         {steps.map((step, index) => {
@@ -370,7 +414,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
       <Divider />
 
       {/* Detail Sub-tabs */}
-      <Tabs key={refreshKey} keepMounted={false} value={activeTab} onChange={(val) => val && setTab(val as DetailTab)}>
+      <Tabs key={baseline?.key} keepMounted={false} value={activeTab} onChange={(val) => val && setTab(val as DetailTab)}>
         <Tabs.List mb="md">
           {isCompleted ? (
             <>
@@ -396,7 +440,8 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
               key={`${project.id}-${project.stage}`}
               project={project}
               metadata={metadata}
-              approvalConfig={approvalConfig}
+              latestVersion={latestVersion}
+              approvalChain={approvalChain}
               viewingStage={viewingStage}
               canWrite={canWrite}
               onSelectStage={handleSelectStage}
@@ -450,6 +495,7 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
         <Tabs.Panel value="basic" inert={(canWrite && !isCompleted && isValidating) || undefined}>
           <ProjectBasicInfoPanel
             key={project.id}
+            latestVersion={latestVersion}
             project={project}
             metadata={metadata}
             canWrite={canWrite}
@@ -463,7 +509,8 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
             key={project.id}
             project={project}
             metadata={metadata}
-            approvalConfig={approvalConfig}
+            latestVersion={latestVersion}
+            approvalChain={approvalChain}
             canWrite={canWrite}
             editing={quoteEditing}
             selectedRevision={selectedRevision}

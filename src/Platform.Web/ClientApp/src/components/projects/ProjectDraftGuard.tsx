@@ -4,10 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { useBeforeUnload, useBlocker } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
+import { projectEditorScope } from './useProjectSession'
 
 export interface DraftStatus {
   dirty: boolean
   busy: boolean
+  conflict?: boolean
 }
 
 export const cleanDraft: DraftStatus = { dirty: false, busy: false }
@@ -18,14 +20,15 @@ export const ProjectDraftContext = createContext<{
   bypass: (navigate: () => void) => void
 } | null>(null)
 
-export function useProjectDraftStatus(dirty: boolean, busy: boolean) {
+export function useProjectDraftStatus(dirty: boolean, busy: boolean, conflict: boolean, active = true) {
   const guard = useContext(ProjectDraftContext)
   if (!guard) throw new Error('Missing project draft context')
   const { setStatus, bypass } = guard
   useLayoutEffect(() => {
-    setStatus(dirty || busy ? { dirty, busy } : cleanDraft)
-    return () => setStatus(cleanDraft)
-  }, [setStatus, dirty, busy])
+    // Activity disconnects effects when the desktop is hidden. Only a change of editor
+    // clears the guard; effect cleanup is not evidence that the draft was discarded.
+    if (active) setStatus(dirty || busy || conflict ? { dirty, busy, conflict } : cleanDraft)
+  }, [setStatus, dirty, busy, conflict, active])
   return bypass
 }
 
@@ -37,12 +40,7 @@ export function useProjectLeaveGuard({ dirty, busy }: DraftStatus) {
     if (currentLocation.pathname !== nextLocation.pathname) return true
     const current = new URLSearchParams(currentLocation.search)
     const next = new URLSearchParams(nextLocation.search)
-    return (
-      current.get('project') !== next.get('project') ||
-      current.get('mode') !== next.get('mode') ||
-      (current.get('tab') ?? 'stage') !== (next.get('tab') ?? 'stage') ||
-      (current.get('tab') === 'quote' && current.get('edit') !== next.get('edit'))
-    )
+    return projectEditorScope(current) !== projectEditorScope(next)
   })
   useBeforeUnload((event) => {
     if (!dirty) return
