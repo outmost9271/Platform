@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { TicketList } from './serviceTicketsApi'
-import { ticketChoiceKeys, ticketPageState } from './ticketReads'
+import { ticketChoiceKeys, ticketListResult, ticketPageState } from './ticketReads'
 
 const empty: TicketList = { items: [], page: 1, pageSize: 30, total: 0, businessToday: '2026-12-11', requestToken: '' }
 const read = { enabled: true, page: 1, response: empty, validating: false, verified: true }
+
+it('目录回访时区分未返回和已确认空目录，复核不清空结果，计数与明细不符时可重试', () => {
+  const catalog = { items: [], total: 0, page: 1, requestToken: 'fixture' }
+  const loading = { enabled: true, validating: true }
+  expect(ticketListResult(undefined, loading)).toEqual({ phase: 'pending', data: undefined })
+  expect(ticketListResult(catalog, loading)).toEqual({ phase: 'refreshing-empty', data: catalog })
+  expect(ticketListResult(catalog, { ...loading, validating: false })).toEqual({ phase: 'empty', data: catalog })
+  expect(ticketListResult({ ...catalog, total: 1 }, { ...loading, validating: false })).toEqual({ phase: 'failed', data: undefined })
+})
 
 describe('工单结果与返回位置', () => {
   it('同页零条在轮询和临时错误时仍是有效结果，未读取和异常缺行不能当成零条', () => {

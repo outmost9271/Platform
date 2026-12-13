@@ -4,7 +4,7 @@ import { useDebouncedCallback, useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import axios from 'axios'
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from 'react'
+import { useEffect, useRef, useState, type MouseEventHandler } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBeforeUnload } from 'react-router'
 import useSWR from 'swr'
@@ -22,9 +22,9 @@ import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import geometry from '@Styles/FieldGeometry.module.css'
 import classes from '@Styles/RecordList.module.css'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
-import { readPhase } from '@Utils/readPhase'
 import styles from './ProductLinesModal.module.css'
 import { productLinesUrl } from './serviceTicketsApi'
+import { ticketListResult } from './ticketReads'
 import { TicketDiscardDialog } from './TicketFeedback'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
 import { useTicketFormFocus } from './useTicketFormFocus'
@@ -55,41 +55,38 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   const [deleting, setDeleting] = useState(new Set<string>())
   const addButton = useRef<HTMLButtonElement>(null)
   const editorTrigger = useRef<HTMLButtonElement>(null)
-  const { data, error, isValidating, mutate } = useSWR(opened ? url : null, loadModule<CatalogPage>, {
+  const { data: response, error, isValidating, mutate } = useSWR(opened ? url : null, loadModule<CatalogPage>, {
     keepPreviousData: false,
     shouldRetryOnError: false,
     dedupingInterval: 0,
-    onSuccess: (result) => {
-      if (result.page > finalPage(result.total)) setPage(finalPage(result.total))
+    onSuccess: (result, key) => {
+      // A response finishing after close must not move the next visit off page one.
+      if (opened && key === url && result.page > finalPage(result.total)) setPage(finalPage(result.total))
     },
   })
-  const list = data && page <= finalPage(data.total) ? { items: data.items, total: data.total } : undefined
-  const phase = readPhase({ enabled: opened, hasData: !!list, empty: list?.total === 0, error, validating: isValidating })
+  const current = opened && response?.page === page && page <= finalPage(response.total) ? response : undefined
+  const { data, phase } = ticketListResult(current, { enabled: opened, error, validating: isValidating })
+  const list = data && { items: data.items, total: data.total }
   const skeleton = useDelayedFlag(phase === 'pending')
   // Only presentation survives the exit, never the request token or the error response.
   const { display, onExitTransitionEnd } = useExitSnapshot(opened, {
-    search, searching, term, page, url, list, deleting, skeleton, isValidating, failed: !!error,
+    search, searching, term, page, url, list, deleting, skeleton, isValidating, failed: phase === 'failed' || phase === 'stale',
   })
-  useLayoutEffect(() => {
-    if (opened) return
-    // Reset the live query only once it is unsubscribed, even if this exit is interrupted.
-    if (search) setSearch('')
-    if (term) setTerm('')
-    if (page !== 1) setPage(1)
-  }, [opened, search, term, page])
   const refresh = () => { void mutate().catch(() => {}) }
   const filter = (value: string) => {
     setSearch(value)
-    if (value.trim()) applySearch(value.trim())
-    else {
-      applySearch.cancel()
+    const next = value.trim()
+    if (next && next !== term) return applySearch(next)
+    applySearch.cancel()
+    if (!next) {
       setTerm('')
       setPage(1)
     }
   }
   const close = () => {
     if (!opened || editor) return
-    applySearch.cancel()
+    // Reset together with closing; the exit snapshot keeps the last visible directory.
+    filter('')
     editorTrigger.current = null
     onClose()
   }

@@ -42,7 +42,9 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   const badRange = invalidRange(filters)
   const [more, setMore] = useState(Boolean(filters.priority || filters.startFrom || filters.startTo))
   const [input, setInput] = useState<{ entry: string; text: string }>()
-  const search = input?.entry === location.key ? input.text : filters.q
+  // Discard the draft when leaving its history entry, even if Back later restores the same key.
+  if (input && input.entry !== location.key) setInput(undefined)
+  const search = input?.text ?? filters.q
   const searching = search.trim() !== filters.q
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [editorDay, setEditorDay] = useState<string>()
@@ -132,17 +134,18 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       setParams(canonical, { replace: true, preventScrollReset: true, state: { ...location.state, ticketScroll: restore.current?.top } })
     }
   }, [canonical, replacing, searching, location.state, setParams])
-  const changeFilters = useCallback((changed: Partial<TicketFilters>, replace = false) => {
+  useLayoutEffect(() => () => clearTimeout(timer.current), [location.key])
+  const changeFilters = (changed: Partial<TicketFilters>, replace = false) => {
     clearTimeout(timer.current)
-    const next = { ...readTicketFilters(params), q: search.trim(), page: 1, ...changed }
+    const next = { ...filters, q: search.trim(), page: 1, ...changed }
     setParams(writeTicketFilters(next, true), { replace, preventScrollReset: true })
-  }, [params, search, setParams])
-  useLayoutEffect(() => {
-    if (input && input.entry !== location.key) setInput(undefined)
-    if (!searching) return
-    timer.current = setTimeout(() => changeFilters({}, true), 300)
-    return () => clearTimeout(timer.current)
-  }, [input, location.key, searching, changeFilters])
+  }
+  const changeSearch = (text: string) => {
+    setInput({ entry: location.key, text })
+    clearTimeout(timer.current)
+    const q = text.trim()
+    if (q !== filters.q) timer.current = setTimeout(() => changeFilters({ q }, true), 300)
+  }
   const clear = () => { clearTimeout(timer.current); setInput(undefined); setParams('section=service-tickets') }
   const locked = mutation.busy || Boolean(mutation.pending)
   const unauthorized = axios.isAxiosError(error) && error.response?.status === 401
@@ -175,7 +178,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
     </div>
     <div className={styles.filters}>
       <SearchInput label={t('serviceTickets.search')} value={search} loading={searching}
-        onChange={(event) => setInput({ entry: location.key, text: event.currentTarget.value.slice(0, 120) })} />
+        onChange={(event) => changeSearch(event.currentTarget.value.slice(0, 120))} />
       <AppSelect appearance="toolbar" label={t('serviceTickets.status')} value={filters.status || 'all'} allowDeselect={false}
         data={['all', 'active', 'completed'].map((value) => ({ value, label: t(`serviceTickets.${value}`) }))}
         onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
