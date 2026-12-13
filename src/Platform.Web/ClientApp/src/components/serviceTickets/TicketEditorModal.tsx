@@ -11,7 +11,7 @@ import { TicketLevel, TicketLevelLabel } from './TicketPresentation'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { choiceName, type Choice, RemoteChoiceSelect } from './RemoteChoiceSelect'
-import { type ComparisonRow, TicketComparison } from './TicketComparison'
+import { type ComparisonRow, TicketComparison, useTicketComparison } from './TicketComparison'
 import { MutationFeedback, TicketDiscardDialog, TicketLoadError } from './TicketFeedback'
 import { loadProblemLevels, productLineOptionsUrl, type Ticket, type TicketDetailsData, ticketsUrl } from './serviceTicketsApi'
 import { isBusinessDate } from './ticketFilters'
@@ -49,8 +49,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   const [baseline, setBaseline] = useState(detail)
   const [discard, setDiscard] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [comparison, setComparison] = useState<TicketDetailsData>()
-  const [compareError, setCompareError] = useState(false)
+  const { latest: comparison, compareError, compare, closeComparison } = useTicketComparison(mutation.error, reload)
   const [contactCleared, setContactCleared] = useState(false)
   const [customer, setCustomer] = useState<Choice>()
   const [contact, setContact] = useState<Choice>()
@@ -77,6 +76,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
   const draft = useTicketDraft(owner, detail ? `${detail.ticket.id}:edit` : 'create', dirty, form.values,
     () => '', form.setValues, register)
   const locked = mutation.busy || Boolean(mutation.pending)
+  const saving = mutation.busy && !mutation.pending
   const close = () => { if (!locked) { if (dirty) setDiscard(true); else onClose() } }
   const save = async () => {
     setConfirm(false)
@@ -99,7 +99,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
     form.setInitialValues(latest)
     if (!keep) { form.setValues(latest); setContactCleared(false) }
     mutation.clearError()
-    setComparison(undefined)
+    closeComparison()
   }
   const comparisonRows = (latest: Ticket): ComparisonRow[] => {
     const values = form.values
@@ -134,12 +134,11 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
     <TicketDialog title={t(detail ? 'serviceTickets.edit_ticket' : 'serviceTickets.add')} icon={detail ? mdiPencilOutline : mdiTicketConfirmationOutline} opened onClose={close} size="xl" appearance="form"
       closeOnClickOutside={!locked} closeOnEscape={!locked} withCloseButton={!locked}>
       <Stack gap="sm">
-        <MutationFeedback mutation={mutation}
-          onCompare={reload && (() => { setCompareError(false); void reload().then((fresh) => fresh ? setComparison(fresh) : setCompareError(true)).catch(() => setCompareError(true)) })} />
+        <MutationFeedback mutation={mutation} onCompare={compare} />
         {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
         {baseline && baseline.etag !== detail?.etag && !comparison && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
         {draft.banner}
-        <form ref={formRef} onSubmit={submit} noValidate aria-busy={mutation.busy}>
+        <form ref={formRef} onSubmit={submit} noValidate aria-busy={saving}>
           <Stack gap="sm">
             <Stack inert={locked || undefined}>
               {detail && <Text className={styles.editorMeta} size="sm"><strong>{detail.ticket.displayNumber}</strong> · {t('serviceTickets.edit_existing_note')}</Text>}
@@ -180,7 +179,7 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
               </section>}
             </Stack>
             <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t(detail ? 'serviceTickets.save_changes' : 'serviceTickets.save_start')}
-              saving={mutation.busy} submitDisabled={locked || unavailable || (hasFaultHandling && !levels) || Boolean(detail && !dirty)} />
+              saving={saving} submitDisabled={locked || unavailable || (hasFaultHandling && !levels) || Boolean(detail && !dirty)} />
           </Stack>
         </form>
       </Stack>
@@ -192,6 +191,6 @@ export function TicketEditorModal({ owner, detail, today, mutation, onClose, reg
         <Button onClick={() => void save()}>{t('serviceTickets.save_changes')}</Button>
       </Group></Stack>
     </TicketDialog>
-    <TicketComparison rows={comparison && comparisonRows(comparison.ticket)} onClose={() => setComparison(undefined)} changeBaseline={changeBaseline} />
+    <TicketComparison rows={comparison && comparisonRows(comparison.ticket)} onClose={closeComparison} changeBaseline={changeBaseline} />
   </>
 }

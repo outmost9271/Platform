@@ -1,9 +1,11 @@
 import { Badge, Group, Stack, Table } from '@mantine/core'
 import { mdiCompare } from '@mdi/js'
-import type { ReactNode } from 'react'
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FormActions } from '@Components/ui/FormActions'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { TicketDialog } from './TicketVisuals'
+import type { TicketError } from './serviceTicketsApi'
 import styles from './TicketWorkspace.module.css'
 
 export interface ComparisonRow {
@@ -13,10 +15,38 @@ export interface ComparisonRow {
   changed: boolean
 }
 
-export function TicketComparisonActions({ changeBaseline }: { changeBaseline: (keep: boolean) => void }) {
+// A slow read belongs only to the conflict that requested it. Closing or submitting again revokes it.
+export function useTicketComparison<T>(error: TicketError | null, reload?: () => Promise<T | undefined>) {
+  const [result, setResult] = useState<T | null>()
+  const generation = useRef(0)
+  const closeComparison = useCallback(() => { generation.current++; setResult(undefined) }, [])
+  useLayoutEffect(() => {
+    closeComparison()
+    return () => { generation.current++ }
+  }, [error, closeComparison])
+  const compare = reload && (async () => {
+    const current = ++generation.current
+    setResult(undefined)
+    const fresh = await reload().catch(() => undefined)
+    if (current === generation.current) setResult(fresh ?? null)
+  })
+  return { latest: result ?? undefined, compareError: result === null, compare, closeComparison }
+}
+
+export function TicketComparisonDialog({ opened, onClose, changeBaseline, children, wide }: {
+  opened: boolean; onClose: () => void; changeBaseline: (keep: boolean) => void; children: ReactNode; wide?: boolean
+}) {
   const { t } = useTranslation()
-  return <FormActions className={styles.comparisonActions} cancelLabel={t('serviceTickets.load_latest')} onCancel={() => changeBaseline(false)}
-    submitLabel={t('serviceTickets.keep_latest')} onSubmitClick={() => changeBaseline(true)} />
+  // Only the rendered comparison leaves with the dialog, never the version or its actions.
+  const { display, onExitTransitionEnd } = useExitSnapshot(opened, children)
+  return <TicketDialog icon={mdiCompare} opened={opened} onClose={onClose} onExitTransitionEnd={onExitTransitionEnd}
+    title={t('serviceTickets.compare')} size={wide ? 'xl' : undefined}>
+    <Stack>
+      {display}
+      <FormActions className={styles.comparisonActions} cancelLabel={t('serviceTickets.load_latest')} onCancel={() => opened && changeBaseline(false)}
+        submitLabel={t('serviceTickets.keep_latest')} onSubmitClick={() => opened && changeBaseline(true)} />
+    </Stack>
+  </TicketDialog>
 }
 
 export function TicketComparison({ rows, onClose, changeBaseline }: {
@@ -25,8 +55,8 @@ export function TicketComparison({ rows, onClose, changeBaseline }: {
   const { t } = useTranslation()
   const mine = t('serviceTickets.your_input')
   const latest = t('serviceTickets.latest_record')
-  return <TicketDialog icon={mdiCompare} opened={Boolean(rows)} onClose={onClose} title={t('serviceTickets.compare')} size="xl">
-    {rows && <Stack>
+  return <TicketComparisonDialog wide opened={Boolean(rows)} onClose={onClose} changeBaseline={changeBaseline}>
+    {rows && (
       <div className={styles.comparison}>
         <Table layout="fixed" verticalSpacing="sm">
           <Table.Thead><Table.Tr>
@@ -43,7 +73,6 @@ export function TicketComparison({ rows, onClose, changeBaseline }: {
           </Table.Tr>)}</Table.Tbody>
         </Table>
       </div>
-      <TicketComparisonActions changeBaseline={changeBaseline} />
-    </Stack>}
-  </TicketDialog>
+    )}
+  </TicketComparisonDialog>
 }
