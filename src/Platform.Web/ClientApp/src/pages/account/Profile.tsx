@@ -384,13 +384,15 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
 }
 
 function AvatarPreview({ file }: { file: File }) {
-  const [src, setSrc] = useState<string>()
+  const image = useRef<HTMLImageElement>(null)
   useLayoutEffect(() => {
+    const element = image.current
+    if (!element) return
     const url = URL.createObjectURL(file)
-    setSrc(url)
+    element.src = url
     return () => URL.revokeObjectURL(url)
   }, [file])
-  return <Image fit="contain" src={src} alt="avatar" />
+  return <Image ref={image} fit="contain" alt="avatar" />
 }
 
 export default Profile

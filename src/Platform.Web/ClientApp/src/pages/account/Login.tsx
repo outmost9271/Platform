@@ -3,7 +3,7 @@ import { useInputState } from '@mantine/hooks'
 import { notifications, showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FC, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountView, usePasswordConfig } from '@Components/AccountView'
@@ -31,11 +31,10 @@ const Login: FC = () => {
   const [pwd, setPwd] = useInputState('')
   const [uname, setUname] = useInputState('')
   const { captchaRef, ready, setReady, getToken, cleanUp } = useCaptchaRef()
-  const { user, error, mutate } = useUser()
+  const { verifySession } = useUser()
   const { config, loading, notice } = usePasswordConfig()
   const operation = useRef<AbortController | null>(null)
   const [method, setMethod] = useState<LoginMethod | null>(null)
-  const [checked, setChecked] = useState<{ userId?: string } | null>(null)
   const [retry, setRetry] = useState(false)
   const disabled = method !== null
 
@@ -46,39 +45,12 @@ const Login: FC = () => {
       operation.current = null
       if (method === 'password') cleanUp(false)
       setMethod(null)
-      setChecked(null)
     }
     return () => {
       operation.current?.abort()
       notifications.hide('login-status')
     }
   }, [location.key])
-
-  useEffect(() => {
-    if (!checked || !operation.current || operation.current.signal.aborted) return
-    notifications.hide('login-status')
-    // SWR can resolve a failed revalidation with the previous data. Check the
-    // subscribed error and identity in the render following this specific read.
-    if (error || !checked.userId || user?.userId !== checked.userId) {
-      operation.current = null
-      if (method === 'password') cleanUp(false)
-      setChecked(null)
-      setMethod(null)
-      setRetry(true)
-      return
-    }
-    if (method === 'password') cleanUp(true)
-    setChecked(null)
-    showNotification({
-      color: 'teal',
-      title: t('account.notification.login.success.title'),
-      message: t('account.notification.login.success.message'),
-      icon: <Icon path={mdiCheck} size={1} />,
-    })
-    if (typeof confirmation === 'string' && confirmation.startsWith('?')) {
-      navigate({ pathname: '/account/confirm', search: confirmation }, { replace: true })
-    } else navigate(params.get('from') ?? '/')
-  }, [checked, error, user, method, confirmation, params, navigate, t])
 
   const login = async (action: LoginMethod) => {
     if (operation.current) return
@@ -144,8 +116,25 @@ const Login: FC = () => {
       setPwd('')
       clearNavigationHistory()
     }
-    const profile = await mutate().catch(() => undefined)
-    if (!signal.aborted) setChecked({ userId: profile?.userId })
+    const profile = await verifySession().catch(() => undefined)
+    if (signal.aborted) return
+    notifications.hide('login-status')
+    if (action === 'password') cleanUp(Boolean(profile?.userId))
+    if (!profile?.userId) {
+      operation.current = null
+      setMethod(null)
+      setRetry(true)
+      return
+    }
+    showNotification({
+      color: 'teal',
+      title: t('account.notification.login.success.title'),
+      message: t('account.notification.login.success.message'),
+      icon: <Icon path={mdiCheck} size={1} />,
+    })
+    if (typeof confirmation === 'string' && confirmation.startsWith('?')) {
+      navigate({ pathname: '/account/confirm', search: confirmation }, { replace: true })
+    } else navigate(params.get('from') ?? '/')
   }
 
   return (
