@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSWRConfig } from 'swr'
 import type { ContactsData } from './customerModulesApi'
 import { customerUrl, type CustomerList } from './customersApi'
@@ -43,11 +43,10 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
   })
 
   // Only a fresh response or a confirmed removal may redirect. Keep the editor on its original page.
-  useEffect(() => {
-    if (!correction || opened) return
-    if (correction.from === page && !resource.unavailable) setPage(correction.to)
+  if (correction && !opened) {
     setCorrection(null)
-  }, [correction, opened, page, setPage, resource.unavailable])
+    if (correction.from === page && !resource.unavailable) setPage(correction.to)
+  }
 
   const removeFromCache = async (id: string) => {
     const removed = customerUrl(id)
