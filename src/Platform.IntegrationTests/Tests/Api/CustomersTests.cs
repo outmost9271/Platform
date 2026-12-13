@@ -142,6 +142,42 @@ public sealed class CustomersTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task ListFiltersBeforePagingAndCountsOnlyEachCustomersContacts()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (client)
+        {
+            var initial = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", initial.RequestToken);
+            var prefix = $"Acme{Guid.NewGuid():N}";
+            using var create = await client.PostAsJsonAsync("/api/customers", new { fullName = prefix + "集团", registrationStatus = "normal" }, token);
+            var customer = (await create.Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            Assert.Null(customer.ShortName);
+            using var contact = await client.PostAsJsonAsync($"/api/customers/{customer.Id}/contacts",
+                new CustomerContactInput("林工", ["13700000000", "010-12345678"]), token);
+            contact.EnsureSuccessStatusCode();
+            using var other = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel(
+                $"独立客户{Guid.NewGuid():N}", prefix + "%_分部", "abnormal"), token);
+            other.EnsureSuccessStatusCode();
+            var url = $"/api/customers?search={prefix.ToLowerInvariant()}";
+            var both = (await client.GetFromJsonAsync<CustomerListModel>(url, token))!;
+            Assert.Equal(2, both.Total);
+            Assert.Contains(both.Items, c => c.Id == customer.Id && c.ContactCount == 1);
+            var alias = (await client.GetFromJsonAsync<CustomerListModel>(url + "%25_&status=abnormal", token))!;
+            Assert.Equal(0, Assert.Single(alias.Items).ContactCount);
+            var noMatch = (await client.GetFromJsonAsync<CustomerListModel>(url + "%25_&status=normal", token))!;
+            Assert.Equal(0, noMatch.Total);
+            Assert.Empty(noMatch.Items);
+            var next = (await client.GetFromJsonAsync<CustomerListModel>(url + "&status=normal&page=2", token))!;
+            Assert.Equal(1, next.Total);
+            Assert.Empty(next.Items);
+            using var invalid = await client.GetAsync("/api/customers?status=invalid", token);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task RejectsInvalidInputAndAllowsOptionalShortName()
     {
         var token = TestContext.Current.CancellationToken;

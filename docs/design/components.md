@@ -27,7 +27,7 @@
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
 | 业务列表与分页 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 列表共用语义容器，普通行共用表面；工单仍保留网格行，后台仍用表格及紧凑页脚。内容、操作、请求与分页状态由业务拥有 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
-| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；列表省略正常，详情明确展示；不与工单优先级合并 |
+| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；紧凑摘要可省略正常，客户列表与详情用 `showNormal` 明示正常、`size="lg"` 突出异常；不与工单优先级合并 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
 
 ## 共享层边界

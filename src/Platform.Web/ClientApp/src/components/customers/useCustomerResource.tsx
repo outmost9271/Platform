@@ -12,7 +12,7 @@ function unavailableStatus(error: unknown) {
 }
 
 export function useCustomerResource<T>(
-  url: string,
+  url: string | null,
   load: (url: string) => Promise<T>,
   { customerId, onSuccess, pageState }: {
     customerId?: string

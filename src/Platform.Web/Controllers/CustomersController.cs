@@ -19,12 +19,30 @@ public sealed class CustomersController(AppDbContext context, IAntiforgery antif
     public const int PageSize = 30;
 
     [HttpGet]
-    public async Task<CustomerListModel> List(CancellationToken token, [FromQuery, Range(1, 1000000)] int page = 1)
+    public async Task<ActionResult<CustomerListModel>> List(CancellationToken token,
+        [FromQuery, Range(1, 1000000)] int page = 1,
+        [FromQuery, StringLength(Customer.MaxNameLength)] string? search = null,
+        [FromQuery, StringLength(32)] string? status = null)
     {
-        var total = await context.Customers.CountAsync(token);
-        var items = await context.Customers.AsNoTracking().Include(c => c.Alias).OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
-            .Skip((page - 1) * PageSize).Take(PageSize).ToArrayAsync(token);
-        return new(items.Select(CustomerModel.FromCustomer).ToArray(), total, page,
+        var query = context.Customers.AsNoTracking();
+        if (status is not null)
+        {
+            if (!Customer.RegistrationStatuses.Contains(status)) return BadRequest();
+            query = query.Where(c => c.RegistrationStatus == status);
+        }
+        if (search?.Trim() is { Length: > 0 } term)
+        {
+            var pattern = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            query = query.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\") ||
+                c.Alias != null && EF.Functions.ILike(c.Alias.Name, pattern, "\\"));
+        }
+        var total = await query.CountAsync(token);
+        var items = await query.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Skip((page - 1) * PageSize).Take(PageSize)
+            .Select(c => new CustomerListItem(c.Id, c.FullName, c.Alias == null ? null : c.Alias.Name,
+                c.RegistrationStatus, context.CustomerContacts.Count(contact => contact.CustomerId == c.Id)))
+            .ToArrayAsync(token);
+        return new CustomerListModel(items, total, page,
             antiforgery.GetAndStoreTokens(HttpContext).RequestToken!);
     }
 
