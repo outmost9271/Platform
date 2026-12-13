@@ -4,6 +4,8 @@
   "filters": "篩選工單",
   "results": "工單列表",
   "sort_follow_up": "按跟進日期倒序",
+  "locate_date": "依日期定位",
+  "hide_history": "收合處理歷史",
   "filtered_empty_hint": "可清除篩選，或改用其他關鍵字。",
   "empty_hint": "建立工單後，即可在同一頁面記錄後續處理過程。",
   "base_fields": "基本資訊",

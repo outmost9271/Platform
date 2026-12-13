@@ -1,10 +1,11 @@
-import { Text, Title } from '@mantine/core'
+import { Group, Stack, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiCheckCircleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useId, type ComponentProps, type ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { DraggableModal } from '@Components/DraggableModal'
 import styles from './TicketWorkspace.module.css'
+import detail from './TicketDetails.module.css'
 
 export const TicketIcon = ({ path, size = .85 }: { path: string; size?: number }) => <Icon path={path} size={size} aria-hidden="true" />
 
@@ -14,21 +15,19 @@ export function showTicketSuccess(message: string) {
   notifications.show({ id, message, color: 'teal', icon: <TicketIcon path={mdiCheckCircleOutline} />, position: 'top-right', autoClose: 3000 })
 }
 
-export function TicketPanel({ title, headingId, icon, aside, description, children, className, focusable = false }: {
-  title: string; headingId?: string; icon: string; aside?: ReactNode; description?: ReactNode; children?: ReactNode; className?: string; focusable?: boolean
+export function TicketPanel({ title, headingId, icon, aside, children }: {
+  title: string; headingId: string; icon: string; aside?: ReactNode; children: ReactNode
 }) {
-  const generatedId = useId()
-  const id = headingId ?? generatedId
-  return <section className={`${styles.panel}${className ? ` ${className}` : ''}`} aria-labelledby={id}>
-    <header className={styles.panelHeader}>
-      <div className={styles.sectionIdentity}><span className={styles.sectionMark}><TicketIcon path={icon} /></span>
-        <div><Title order={2} size="h4" id={id} tabIndex={focusable ? -1 : undefined}>{title}</Title>
-          {description && <Text size="xs" c="dimmed">{description}</Text>}</div>
-      </div>
+  return <Stack component="section" gap="sm" className={detail.panel} aria-labelledby={headingId}>
+    <Group justify="space-between" gap="xs">
+      <Group gap={8} wrap="nowrap">
+        <TicketIcon path={icon} />
+        <Title order={2} size="h4" id={headingId} tabIndex={-1}>{title}</Title>
+      </Group>
       {aside}
-    </header>
-    {children && <div className={styles.panelBody}>{children}</div>}
-  </section>
+    </Group>
+    {children}
+  </Stack>
 }
 
 export function TicketDialog({ title, icon, tone, appearance = 'compact', ...props }: Omit<ComponentProps<typeof DraggableModal>, 'title'> & {

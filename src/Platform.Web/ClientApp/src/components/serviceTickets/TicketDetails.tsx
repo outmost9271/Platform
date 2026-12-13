@@ -1,5 +1,5 @@
-import { Alert, Button, Group, Skeleton, Stack, Text } from '@mantine/core'
-import { mdiAlertOutline, mdiArrowLeft, mdiCalendarClock, mdiCheck, mdiClipboardTextClockOutline, mdiLockOutline, mdiPlus, mdiRefresh } from '@mdi/js'
+import { ActionIcon, Alert, Button, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
+import { mdiAlertOutline, mdiArrowLeft, mdiCheck, mdiCheckCircleOutline, mdiPencilOutline, mdiPlus, mdiRefresh } from '@mdi/js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
@@ -12,7 +12,7 @@ import { type LifecycleAction, TicketCompletionModal } from './TicketCompletionM
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
 import { addFollowUpFormId, TicketFollowUpForm } from './TicketFollowUpForm'
-import { TicketHeading, TicketMore, TicketSummary, ticketTime } from './TicketPresentation'
+import { TicketCompletion, TicketHeading, TicketMore, TicketSummary } from './TicketPresentation'
 import { FollowUpTimeline, TicketLifecycleHistory } from './TicketTimeline'
 import { showTicketSuccess, TicketDialog, TicketIcon, TicketPanel } from './TicketVisuals'
 import { isTicketId } from './ticketFilters'
@@ -22,7 +22,8 @@ import type { DraftControl, DraftRegistration } from './useTicketDraft'
 import { useFollowUpNavigation } from './useFollowUpNavigation'
 import { followUpReadFailure, type TicketUnavailableStatus, useTicketReads } from './useTicketReads'
 import { type TicketMutation, useTicketMutation } from './useTicketMutation'
-import styles from './TicketWorkspace.module.css'
+import workspace from './TicketWorkspace.module.css'
+import styles from './TicketDetails.module.css'
 
 type Action = { type: 'edit' } | { type: 'edit_follow_up'; item: FollowUp } | LifecycleAction
 
@@ -162,79 +163,71 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
   const todayRecorded = active && Boolean(data?.todayFollowUpId)
   const showComposer = Boolean(data) && (hasDraft || active && (!todayRecorded || mode === 'backfill' || mode === 'open'))
   const collapsed = mode === 'closed'
-  const composerFeedback = showComposer && !collapsed && !action && (!mutation.pending || mutation.pending.type === 'follow_up.create')
+  const expanded = showComposer && !collapsed
+  const composerFeedback = expanded && !action && (!mutation.pending || mutation.pending.type === 'follow_up.create')
   const composerTitle = !todayRecorded ? 'serviceTickets.new_follow_up'
-    : showComposer && !collapsed ? 'serviceTickets.backfill' : 'serviceTickets.today_follow_up'
+    : expanded ? 'serviceTickets.backfill' : 'serviceTickets.today_exists'
+  const composerAction = todayRecorded ? (hasDraft ? 'serviceTickets.continue_backfill' : 'serviceTickets.backfill')
+    : hasDraft ? 'serviceTickets.continue_editing' : data?.followUpCount ? 'serviceTickets.add_follow_up' : 'serviceTickets.add_first'
   const waitingOnDates = !dates.data || dates.data.ticketVersion !== data?.ticket.version
-  const back = <nav aria-label={t('serviceTickets.detail')}>
-    <Group gap="xs">
-      <Button component={Link} to={listUrl} state={backState} leftSection={<TicketIcon path={mdiArrowLeft} />} variant="subtle" size="compact-sm">{t('serviceTickets.back')}</Button>
-      <Text size="sm" c="dimmed" aria-hidden="true">/</Text>
-      <Text size="sm" fw={600} aria-current="page">{t('serviceTickets.detail')}</Text>
-    </Group>
-  </nav>
+  const back = <Tooltip label={t('serviceTickets.back')}>
+    <ActionIcon component={Link} to={listUrl} state={backState} aria-label={t('serviceTickets.back')}
+      variant="default" size="lg" className={styles.back}><TicketIcon path={mdiArrowLeft} /></ActionIcon>
+  </Tooltip>
   if (failure) {
     const key = !action ? composerKey : `${id}:${action.type === 'edit_follow_up' ? action.item.id : action.type}`
-    return <Stack gap="sm" className={styles.workspace}>
+    return <Stack gap="sm" className={workspace.workspace}>
       {back}
       <TicketUnavailable status={failure} mutation={mutation} draft={drafts[key]} />
     </Stack>
   }
-  return <Stack gap="sm" pb="xl" className={styles.workspace} onPointerDownCapture={interrupt} onKeyDownCapture={interrupt}>
-    {back}
+  return <Stack gap="md" pb="xl" className={`${workspace.workspace} ${styles.detail}`} onPointerDownCapture={interrupt} onKeyDownCapture={interrupt}>
+    {!data && back}
     {!action && !composerFeedback && <MutationFeedback mutation={mutation} />}
     {!data && !detail.error && <TicketPending />}
     {(detail.error || refreshFailed) && <TicketLoadError retry={() => void refresh()}>{t(saved ? 'serviceTickets.saved_refresh_failed' : 'serviceTickets.load_error')}</TicketLoadError>}
     {data && <>
-      <section className={styles.panel} aria-labelledby="ticket-title">
-        <header className={styles.detailHeader}>
-          <TicketHeading ticket={data.ticket} />
-          <div className={styles.detailActions}>
-            <TicketMore label={t('serviceTickets.ticket_actions')} disabled={locked}
-              edit={active ? () => openAction({ type: 'edit' }) : undefined}
-              refresh={() => void refresh()} remove={() => openAction({ type: 'delete' })} />
-            {active ? data.followUpCount > 0
-              ? <Button size="sm" leftSection={<TicketIcon path={mdiCheck} />} disabled={locked} onClick={() => openAction({ type: 'complete' })}>{t('serviceTickets.complete')}</Button>
-              : <Button size="sm" variant="light" leftSection={<TicketIcon path={mdiPlus} />} disabled={locked} onClick={goToComposer}>{t('serviceTickets.add_first')}</Button>
-              : <Button size="sm" variant="light" leftSection={<TicketIcon path={mdiRefresh} />} disabled={locked} onClick={() => openAction({ type: 'reopen' })}>{t('serviceTickets.reopen')}</Button>}
-          </div>
-        </header>
-        <TicketSummary ticket={data.ticket} levels={levels} />
-      </section>
-      {!active && <TicketPanel headingId="ticket-completion" className={styles.completionNote} icon={mdiLockOutline} title={t('serviceTickets.completion_details')}
-        description={t('serviceTickets.read_only')} aside={<Text size="xs" c="dimmed">{data.completedByName} · {ticketTime(data.ticket.completedAt!)} {t('serviceTickets.beijing')}</Text>}>
-        <Text size="sm" className={styles.prose}>{data.ticket.completionDetails}</Text>
-      </TicketPanel>}
-      {(active || hasDraft) && <TicketPanel icon={mdiCalendarClock} title={t(composerTitle)}
-        headingId="ticket-composer-heading" focusable description={active && data.followUpCount === 0 ? t('serviceTickets.completion_needs_follow_up') : undefined}>
-        <Stack gap="sm">
-        {todayRecorded && <Group className={styles.todayRow} justify="space-between">
-          <Group gap={7}><TicketIcon path={mdiCheck} /><Text size="sm" fw={600}>{t('serviceTickets.today_exists')}</Text></Group>
-          <Group gap={6}>
-            <Button variant="light" size="compact-sm" onClick={() => goToFollowUp(data.todayFollowUpId!)}>{t('serviceTickets.view_today')}</Button>
-            {(!showComposer || collapsed) && <Button variant="subtle" size="compact-sm" disabled={locked} onClick={goToComposer}>
-              {t(hasDraft ? 'serviceTickets.continue_backfill' : 'serviceTickets.backfill')}
-            </Button>}
-          </Group>
-        </Group>}
-        {dates.error && <TicketLoadError retry={() => void dates.mutate().catch(() => {})}>{t('serviceTickets.dates_error')}</TicketLoadError>}
-        {!todayRecorded && collapsed && <Button variant="subtle" style={{ alignSelf: 'flex-start' }} onClick={goToComposer}>{t('serviceTickets.new_follow_up')}{hasDraft && ` · ${t('serviceTickets.unsaved')}`}</Button>}
-        {showComposer && <TicketFollowUpForm key={formEpoch} owner={owner} register={register} url={followUrl} detail={data}
-          initialDate={mode === 'backfill' || data.todayFollowUpId ? null : data.businessToday} occupiedDates={occupiedDates}
-          mutation={mutation} reload={() => followUpReload()} disabled={waitingOnDates || Boolean(action)} showOccupied={goToFollowUp}
-          onInvalid={() => { continueAfterSave.current = null }} showFeedback={composerFeedback}
-          collapsed={collapsed} onCollapse={() => { setMode('closed'); focusComposer() }} />}
+      <TicketHeading ticket={data.ticket} back={back} actions={<>
+        <TicketMore label={t('serviceTickets.ticket_actions')} disabled={locked}
+          edit={active ? () => openAction({ type: 'edit' }) : undefined}
+          refresh={() => void refresh()} remove={() => openAction({ type: 'delete' })} />
+        {active && data.followUpCount > 0 &&
+          <Button variant={expanded ? 'light' : 'filled'} leftSection={<TicketIcon path={mdiCheck} />} disabled={locked}
+            onClick={() => openAction({ type: 'complete' })}>{t('serviceTickets.complete')}</Button>}
+        {!active && <Button leftSection={<TicketIcon path={mdiRefresh} />} disabled={locked}
+          onClick={() => openAction({ type: 'reopen' })}>{t('serviceTickets.reopen')}</Button>}
+      </>} />
+      <TicketSummary ticket={data.ticket} levels={levels} />
+      <div className={styles.columns}>
+        <Stack component="section" aria-labelledby="ticket-follow-up-heading" gap="sm">
+          {navigation.locateError === 'missing' && <Alert color="yellow">{t('serviceTickets.error_follow_up_not_found')}</Alert>}
+          {navigation.locateError === 'failed' && <TicketLoadError retry={navigation.retry} />}
+          {dates.error && <TicketLoadError retry={() => void dates.mutate().catch(() => {})}>{t('serviceTickets.dates_error')}</TicketLoadError>}
+          <FollowUpTimeline count={data.followUpCount} dates={waitingOnDates ? undefined : dates.data} goToFollowUp={goToFollowUp}
+            data={followUps.data} error={followUps.error} refresh={() => void followUps.mutate().catch(() => {})}
+            setPage={navigation.changePage} active={active} locked={locked || followUps.data?.ticketVersion !== data.ticket.version} focused={navigation.focused}
+            onEdit={(item) => openAction({ type: 'edit_follow_up', item })} onDelete={(item) => openAction({ type: 'remove_follow_up', item })} />
         </Stack>
-      </TicketPanel>}
-      <TicketPanel icon={mdiClipboardTextClockOutline} title={`${t('serviceTickets.follow_ups')} (${data.followUpCount})`}
-        headingId="ticket-follow-up-heading" focusable description={t('serviceTickets.sort_follow_up')}>
-        {navigation.locateError === 'missing' && <Alert color="yellow">{t('serviceTickets.error_follow_up_not_found')}</Alert>}
-        {navigation.locateError === 'failed' && <TicketLoadError retry={navigation.retry} />}
-        <FollowUpTimeline data={followUps.data} error={followUps.error} refresh={() => void followUps.mutate().catch(() => {})}
-          setPage={navigation.changePage} active={active} locked={locked || followUps.data?.ticketVersion !== data.ticket.version} focused={navigation.focused}
-          onEdit={(item) => openAction({ type: 'edit_follow_up', item })} onDelete={(item) => openAction({ type: 'remove_follow_up', item })} />
-      </TicketPanel>
-      <TicketLifecycleHistory {...history} version={data.ticket.version} completed={!active} />
+        <div className={styles.sidebar}>
+          {!active && <TicketCompletion ticket={data.ticket} completedByName={data.completedByName} />}
+          {(active || hasDraft) && <TicketPanel icon={todayRecorded && !expanded ? mdiCheckCircleOutline : mdiPencilOutline}
+            title={t(composerTitle)} headingId="ticket-composer-heading"
+            aside={hasDraft && <Text size="xs" c="dimmed">{t('serviceTickets.unsaved')}</Text>}>
+            {(todayRecorded || collapsed) && <Group gap="xs">
+              {todayRecorded && <Button variant="default" onClick={() => goToFollowUp(data.todayFollowUpId!)}>{t('serviceTickets.view_today')}</Button>}
+              {!expanded && <Button variant="light" leftSection={<TicketIcon path={mdiPlus} />} disabled={locked} onClick={goToComposer}>
+                {t(composerAction)}
+              </Button>}
+            </Group>}
+            {showComposer && <TicketFollowUpForm key={formEpoch} owner={owner} register={register} url={followUrl} detail={data}
+              initialDate={mode === 'backfill' || data.todayFollowUpId ? null : data.businessToday} occupiedDates={occupiedDates}
+              mutation={mutation} reload={() => followUpReload()} disabled={waitingOnDates || Boolean(action)} showOccupied={goToFollowUp}
+              onInvalid={() => { continueAfterSave.current = null }} showFeedback={composerFeedback}
+              collapsed={collapsed} onCollapse={() => { setMode('closed'); focusComposer() }} />}
+          </TicketPanel>}
+          <TicketLifecycleHistory {...history} ticket={data.ticket} />
+        </div>
+      </div>
       {action?.type === 'edit' && <TicketEditorModal owner={owner} detail={data} today={data.businessToday} mutation={mutation} register={register}
         unavailable={!active} reload={reloadDetail} onClose={close} />}
       {action?.type === 'edit_follow_up' && <TicketFollowUpForm owner={owner} register={register} url={followUrl} detail={data}

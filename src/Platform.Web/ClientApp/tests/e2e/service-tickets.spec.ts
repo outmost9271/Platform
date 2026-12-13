@@ -857,7 +857,9 @@ test('工单列表的产品线、日期与状态同排，窄容器等级通栏�
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
   await row.getByRole('link', { name: `查看 ${detail.ticket.displayNumber}` }).click()
-  const summary = page.locator('dl').filter({ hasText: detail.ticket.customerFullName })
+  await expect(page.getByRole('heading', { name: detail.ticket.customerName, exact: true })).toBeVisible()
+  await expect(page.getByText(detail.ticket.customerFullName, { exact: true })).toBeVisible()
+  const summary = page.locator('dl[aria-label="工单基础信息"]')
   await expect(summary.getByText(/数据丢失或损坏/)).toBeVisible()
   for (const width of [desktopMinWidth, 1440, 1920]) {
     await page.setViewportSize({ width, height: 844 })
@@ -865,6 +867,11 @@ test('工单列表的产品线、日期与状态同排，窄容器等级通栏�
     const product = (await summary.getByText('产品线', { exact: true }).boundingBox())!
     expect(level.width).toBeGreaterThan(product.width)
     await expect(summary.locator('time')).toHaveCSS('white-space', 'nowrap')
+    await expect(page.getByRole('region', { name: '处理历史' }).locator('time').first()).toHaveCSS('white-space', 'nowrap')
+    const records = (await page.getByRole('region', { name: /跟进记录/ }).boundingBox())!
+    const composer = (await page.getByRole('region', { name: '今天已记录跟进' }).boundingBox())!
+    expect(records.x + records.width).toBeLessThan(composer.x)
+    expect(Math.abs(records.y - composer.y)).toBeLessThan(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
 })
@@ -933,6 +940,18 @@ test('跟进深链接定位末页，编辑后移动到新页，删除释放日�
   const row = page.getByRole('listitem').filter({ hasText: '补录-31' })
   await expect(row).toBeFocused()
   await expect(page.getByRole('list', { name: '跟进记录', exact: true }).getByRole('listitem')).toHaveCount(1)
+  const jump = page.getByRole('combobox', { name: '按日期定位' })
+  await label(page, '跟进内容').fill('跨页核对')
+  const recent = dayOffset(f.businessToday, -1)
+  await jump.fill(recent)
+  await page.getByRole('option', { name: recent, exact: true }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: recent })).toBeFocused()
+  await expect(label(page, '跟进内容')).toHaveValue('跨页核对')
+  await jump.fill(oldestDay)
+  await jump.press('ArrowDown')
+  await jump.press('Enter')
+  await expect(row).toBeFocused()
+  await label(page, '跟进内容').clear()
   await row.getByRole('button', { name: `跟进操作 ${oldestDay}`, exact: true }).click()
   await page.getByRole('menuitem', { name: '编辑跟进', exact: true }).click()
   const morning = dialog(page).getByRole('checkbox', { name: '上午' })

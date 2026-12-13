@@ -42,7 +42,7 @@
 
 - 链接与面包屑复用 `--mantine-color-anchor`。当前品牌的文字、描边和浅底前景分别校验；描边考虑半透明悬停层，`light`、`subtle` 的悬停底色另算 `--app-light-hover-color`。着色表面的工单链接和图标用 `--app-tinted-text`。
 - `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和周报今天共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。周报范围的连续浅底不使用该实心前景；状态角标仍保留语义色。
-- 工单夜间面板底色为 `dark[6]`，空态及次要说明在面板内使用 `--app-panel-dimmed`；行悬停或包含焦点时按着色行底处理。不整体提亮全站弱化文字。
+- 工单详情摘要使用 `--app-page-field`，右侧跟进录入或完结说明在主表面混入 5% 正文色。夜间工单空态及详情次要说明使用 `--app-panel-dimmed`，不整体提亮全站弱化文字。
 - [主题对比度测试](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.test.ts) 覆盖默认品牌及极亮、极暗、高饱和自定义色。视觉比较重点核对日间列表当前页数字、夜间工单列表空态与详情说明；不因前景调整批量重录候选图。
 
 ## 字体、间距与形状

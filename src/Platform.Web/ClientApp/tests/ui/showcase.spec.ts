@@ -266,7 +266,7 @@ for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
 test('工单标题的编号、状态同规格，图标与标签中心重合', async ({ page }, info) => {
   await open(page, info, 'tickets', 'detail')
   const copy = page.getByRole('button', { name: /^复制工单编号/ })
-  const status = page.locator('.mantine-Badge-root').filter({ hasText: '处理中' })
+  const status = page.locator('.mantine-Badge-root').filter({ hasText: '已完结' })
   const geometry = (element: Element) => {
     const style = getComputedStyle(element)
     const { top, height } = element.getBoundingClientRect()

@@ -1,11 +1,12 @@
-import { Alert, Button, Checkbox, Group, NumberInput, Radio, Stack, Text, Textarea, VisuallyHidden } from '@mantine/core'
+import { Alert, Checkbox, Group, NumberInput, Radio, Stack, Text, Textarea, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { mdiCheck, mdiPencilOutline } from '@mdi/js'
+import { mdiPencilOutline } from '@mdi/js'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TicketDialog, TicketIcon } from './TicketVisuals'
+import { TicketDialog } from './TicketVisuals'
 import { ticketTime } from './TicketPresentation'
 import styles from './TicketWorkspace.module.css'
+import layout from './TicketDetails.module.css'
 import { TicketDateField } from './TicketDateField'
 import { type ComparisonRow, TicketComparison, useTicketComparison } from './TicketComparison'
 import { FormActions } from '@Components/ui/FormActions'
@@ -121,19 +122,19 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     <form hidden={collapsed} ref={formRef} id={!item ? addFollowUpFormId : undefined} onSubmit={submit} noValidate aria-busy={saving}>
       <Stack gap="sm">
         <Stack inert={locked || Boolean(detail.ticket.completedAt) || undefined}>
-          <div className={`${styles.composerGrid}${item ? ` ${styles.editorComposer}` : ''}`}>
-            <TicketDateField inDialog label={t('serviceTickets.follow_up_date')} required minDate={detail.ticket.startDate}
+          <div className={item ? layout.editorGrid : layout.composerGrid}>
+            <TicketDateField inDialog compact={!item} label={t('serviceTickets.follow_up_date')} required minDate={detail.ticket.startDate}
               maxDate={detail.businessToday} submittedDates={reserved} submittedLabel={(date) => t('serviceTickets.has_follow_up', { date })}
               excludeSubmittedDates {...form.getInputProps('followUpDate')} error={firstError('followUpDate')} />
             <Checkbox.Group label={t('serviceTickets.time_slots')} required {...form.getInputProps('timeSlots')}
               description={slotsError ? undefined : t('serviceTickets.choose_slots')} descriptionProps={{ id: slotsMessageId, component: VisuallyHidden }}
               error={slotsError} errorProps={{ id: slotsMessageId }}>
-              <Group className={styles.choices}>{slots.map((slot) => <Checkbox value={slot} key={slot} label={t(`serviceTickets.${slot}`)}
+              <Group className={layout.choices}>{slots.map((slot) => <Checkbox value={slot} key={slot} label={t(`serviceTickets.${slot}`)}
                 aria-describedby={slotsMessageId} aria-invalid={Boolean(slotsError)} />)}</Group>
             </Checkbox.Group>
             <Radio.Group label={t('serviceTickets.handling_method')} required {...form.getInputProps('handlingMethod')}
               error={methodError} errorProps={{ id: methodErrorId }}>
-              <Group className={styles.choices}>
+              <Group className={layout.choices}>
                 <Radio {...methodProps} value="remote" label={t('serviceTickets.remote')} />
                 <Radio {...methodProps} value="on_site" label={t('serviceTickets.on_site')} />
               </Group>
@@ -141,16 +142,18 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
             {form.values.handlingMethod === 'on_site' && <NumberInput label={t('serviceTickets.travel_hours')} aria-label={t('serviceTickets.travel_hours')} required min={1} max={24}
               allowDecimal={false} clampBehavior="none" {...form.getInputProps('travelHours')} error={firstError('travelHours')} />}
           </div>
-          <div><Textarea required label={t('serviceTickets.follow_up_content')} aria-label={t('serviceTickets.follow_up_content')}
-            placeholder={t('serviceTickets.follow_up_placeholder')} minRows={item ? 4 : 3}
-            {...form.getInputProps('content')} error={firstError('content')} />
-            <Text size="xs" c="dimmed" ta="end" mt={3}>{form.values.content.length} / 4000</Text></div>
+          <div className={layout.contentField}>
+            <Textarea required label={t('serviceTickets.follow_up_content')} aria-label={t('serviceTickets.follow_up_content')}
+              placeholder={t('serviceTickets.follow_up_placeholder')} rows={item ? 4 : 6} resize="vertical"
+              {...form.getInputProps('content')} error={firstError('content')} />
+            <Text size="xs" c="dimmed" className={layout.counter}>{form.values.content.length} / 4000</Text>
+          </div>
           {item && <Text size="xs" className={styles.editorMeta}>{t('serviceTickets.author')}: {item.authorName} · {ticketTime(item.createdAt)} {t('serviceTickets.beijing')}</Text>}
         </Stack>
-        {onClose ? <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t('serviceTickets.save_changes')}
-          saving={saving} submitDisabled={locked || disabled || Boolean(detail.ticket.completedAt) || !dirty} /> :
-          <div className={styles.composerActions}><Button variant="subtle" onClick={onCollapse} disabled={locked}>{t('serviceTickets.collapse')}</Button>
-            <Button type="submit" leftSection={<TicketIcon path={mdiCheck} />} loading={saving} disabled={locked || disabled || Boolean(detail.ticket.completedAt)}>{t('serviceTickets.save_follow_up')}</Button></div>}
+        <FormActions onCancel={onCollapse ?? close} cancelDisabled={locked}
+          cancelLabel={t(item ? 'common.modal.cancel' : 'serviceTickets.collapse')}
+          submitLabel={t(item ? 'serviceTickets.save_changes' : 'serviceTickets.save_follow_up')}
+          saving={saving} submitDisabled={locked || disabled || Boolean(detail.ticket.completedAt) || Boolean(item && !dirty)} />
       </Stack>
     </form>
   </Stack>

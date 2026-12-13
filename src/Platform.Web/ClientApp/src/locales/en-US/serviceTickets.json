@@ -101,6 +101,8 @@
   "filters": "Filter tickets",
   "results": "Ticket list",
   "sort_follow_up": "Latest follow-up date first",
+  "locate_date": "Jump to date",
+  "hide_history": "Hide ticket history",
   "filtered_empty_hint": "Clear the filters or try a different search.",
   "empty_hint": "Create a ticket to track progress on the same page.",
   "base_fields": "Basic information",

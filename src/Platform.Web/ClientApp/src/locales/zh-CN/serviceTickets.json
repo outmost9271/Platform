@@ -98,6 +98,8 @@
   "filters": "筛选工单",
   "results": "工单列表",
   "sort_follow_up": "按跟进日期倒序",
+  "locate_date": "按日期定位",
+  "hide_history": "收起处理历史",
   "filtered_empty_hint": "可清空筛选，或换一个关键词再试。",
   "empty_hint": "创建工单后，即可在同一页面记录后续处理过程。",
   "base_fields": "基本信息",
