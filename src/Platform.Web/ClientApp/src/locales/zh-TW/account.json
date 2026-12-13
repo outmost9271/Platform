@@ -50,7 +50,9 @@
     "username_or_email": "用戶名或郵箱"
   },
   "notification": {
+    "config_failed": "無法載入帳號設定。",
     "captcha": {
+      "failed": "無法完成驗證。",
       "not_valid": "請等待驗證碼……",
       "request_sent": {
         "message": "等待伺服器驗證",
@@ -63,6 +65,7 @@
     },
     "login": {
       "banned": "用戶已被禁用",
+      "session_failed": "無法確認登入狀態，請重試。",
       "invalid": "用戶名或密碼錯誤",
       "success": {
         "message": "跳轉回登錄前頁面",
@@ -110,7 +113,7 @@
     "unsupported": "通行密鑰無法使用，你仍可使用密碼登入。",
     "cancelled": "通行密鑰請求已取消或逾時，請重試。",
     "already_registered": "此通行密鑰已註冊，請嘗試其他驗證器。",
-    "load_failed": "無法載入通行密鑰，請重新開啟此對話框重試。",
+    "load_failed": "無法載入通行密鑰，請重試。",
     "limit": "最多可以註冊 10 個通行密鑰。"
   },
   "password": {

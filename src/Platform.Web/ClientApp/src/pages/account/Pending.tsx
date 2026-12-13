@@ -8,7 +8,7 @@ import misc from '@Styles/Misc.module.css'
 
 const EmailConfirmationPending: FC = () => {
   const location = useLocation()
-  const email = location.state?.email || 'user@example.invalid'
+  const email = location.state?.email
   const { t } = useTranslation()
   usePageTitle(t('account.title.verify_email'))
 
@@ -17,12 +17,16 @@ const EmailConfirmationPending: FC = () => {
       <Title order={3} ta="center">
         {t('account.content.verify_email.title')}
       </Title>
-      <Text size="md" fw="bold" ta="center">
-        <Trans i18nKey="account.content.verify_email.message" />
-      </Text>
-      <Text size="md" fw="bold" ff="monospace" c="brand" ta="center">
-        {email}
-      </Text>
+      {typeof email === 'string' && email.trim() && (
+        <>
+          <Text size="md" fw="bold" ta="center">
+            <Trans i18nKey="account.content.verify_email.message" />
+          </Text>
+          <Text size="md" fw="bold" ff="monospace" c="brand" ta="center">
+            {email}
+          </Text>
+        </>
+      )}
       <Stack gap={4} mt="sm" align="stretch" w="100%">
         <Text size="xs" fw="bold" ta="center">
           {t('account.content.verify_email.not_received.title')}

@@ -63,7 +63,7 @@ export function EmailConfirmation({ action, submit, successPath }: {
   const navigate = useNavigate()
   const link = useAccountLink()
   const [submitting, setSubmitting] = useState(false)
-  const [failure, setFailure] = useState<'login' | 'invalid' | null>(null)
+  const [failure, setFailure] = useState<'login' | 'invalid' | 'temporary' | null>(null)
   usePageTitle(t(`account.title.${action}`))
 
   if (!link) return <InvalidAccountLink />
@@ -84,8 +84,9 @@ export function EmailConfirmation({ action, submit, successPath }: {
       })
       navigate(successPath)
     } catch (error) {
-      const login = action === 'confirm' && isAxiosError(error) && error.response?.status === 401
-      setFailure(login ? 'login' : 'invalid')
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      if (action === 'confirm' && status === 401) setFailure('login')
+      else setFailure(status === 400 || status === 401 ? 'invalid' : 'temporary')
     } finally {
       setSubmitting(false)
     }
@@ -101,7 +102,8 @@ export function EmailConfirmation({ action, submit, successPath }: {
       {failure && (
         <>
           <Alert w="100%" color="red" title={t(`account.notification.${action}.failed`)}>
-            {t('account.content.link_check')}
+            {failure === 'invalid' && t('account.content.link_check')}
+            {failure === 'temporary' && t('common.error.try_later')}
           </Alert>
           <AccountLinkRecovery resumeConfirmation={failure === 'login'} />
         </>

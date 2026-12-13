@@ -1,10 +1,10 @@
 import { Alert, Badge, Button, Group, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { mdiFileDocumentOutline, mdiHistory } from '@mdi/js'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR from 'swr'
 import { ListFooter } from '@Components/ui/ListFooter'
-import { loadModule } from '@Utils/ModuleApi'
+import { PendingRegion } from '@Components/ui/PendingRegion'
+import type { FollowUpFocus } from './useFollowUpNavigation'
 import { TicketLoadError } from './TicketFeedback'
 import { TicketMore, ticketTime } from './TicketPresentation'
 import { Empty } from '@Components/Empty'
@@ -14,17 +14,18 @@ import styles from './TicketWorkspace.module.css'
 
 export function FollowUpTimeline({ data, error, refresh, setPage, active, locked, focused, onEdit, onDelete }: {
   data?: FollowUpList; error: unknown; refresh: () => unknown; setPage: (page: number) => void
-  active: boolean; locked: boolean; focused: string | null; onEdit: (item: FollowUp) => void; onDelete: (item: FollowUp) => void
+  active: boolean; locked: boolean; focused: FollowUpFocus | null; onEdit: (item: FollowUp) => void; onDelete: (item: FollowUp) => void
 }) {
   const { t } = useTranslation()
   useEffect(() => {
-    if (!data || !focused) return
-    const node = document.getElementById(`follow-up-${focused}`)
+    if (!data || !focused || data.page !== focused.page || BigInt(data.ticketVersion) < BigInt(focused.version)) return
+    if (!focused.consume() || document.querySelector('[data-dialog-layer]')) return
+    const node = document.getElementById(`follow-up-${focused.id}`)
     if (node) { node.focus({ preventScroll: true }); node.scrollIntoView({ block: 'center' }) }
   }, [data, focused])
   return <Stack gap="sm">
     {Boolean(error) && <TicketLoadError retry={refresh} />}
-    {!error && !data && <Skeleton height={85} />}
+    {!error && !data && <PendingRegion minHeight={85}><Skeleton height={85} /></PendingRegion>}
     {data && (data.total === 0 ? <Empty appearance="compact" className={styles.emptyPanel} mdiPath={mdiFileDocumentOutline} title={t('serviceTickets.no_follow_up_history')} /> : <>
       <ol className={styles.eventList} aria-label={t('serviceTickets.follow_ups')}>
         {data.items.map((item) => <li className={styles.followUp} key={item.id} id={`follow-up-${item.id}`} tabIndex={-1}>
@@ -51,19 +52,18 @@ export function FollowUpTimeline({ data, error, refresh, setPage, active, locked
   </Stack>
 }
 
-export function TicketLifecycleHistory({ url, version, completed, onMismatch }: { url: string; version: string; completed: boolean; onMismatch: () => unknown }) {
+export function TicketLifecycleHistory({ data, error, refresh, open, setOpen, setPage, version, completed }: {
+  data?: LifecycleHistory; error: unknown; refresh: () => Promise<unknown>; open: boolean; setOpen: (open: boolean) => void
+  setPage: (page: number) => void; version: string; completed: boolean
+}) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const [page, setPage] = useState(1)
-  const { data, error, mutate } = useSWR(open ? `${url}/history?page=${page}` : null, loadModule<LifecycleHistory>, { shouldRetryOnError: false })
-  useEffect(() => { if (data && data.ticketVersion !== version) onMismatch() }, [version, data, onMismatch])
   return <TicketPanel title={t('serviceTickets.history')} icon={mdiHistory}
     aside={<Button variant={open ? 'light' : 'default'} size="compact-sm" leftSection={<TicketIcon path={mdiHistory} size={.7} />}
       onClick={() => setOpen(!open)} aria-expanded={open}>{t(open ? 'serviceTickets.collapse' : 'serviceTickets.view_history')}</Button>}>
     {open && <Stack gap="sm">
-      {error && <TicketLoadError retry={() => void mutate().catch(() => {})} />}
-      {!error && !data && <Skeleton height={70} />}
-      {!error && data?.items.length === 0 && <Text c="dimmed">{t('serviceTickets.empty_history')}</Text>}
+      {Boolean(error) && <TicketLoadError retry={() => void refresh().catch(() => {})} />}
+      {!error && !data && <PendingRegion minHeight={70}><Skeleton height={70} /></PendingRegion>}
+      {data?.items.length === 0 && <Text c="dimmed">{t('serviceTickets.empty_history')}</Text>}
       {data && data.items.length > 0 && <>
         {data.ticketVersion !== version && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
         <ol className={styles.eventList}>{data.items.map((event, index) => <li className={styles.followUp} key={event.id}>

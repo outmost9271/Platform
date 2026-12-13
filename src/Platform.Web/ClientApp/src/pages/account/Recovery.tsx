@@ -16,7 +16,7 @@ import misc from '@Styles/Misc.module.css'
 const Recovery: FC = () => {
   const [email, setEmail] = useInputState('')
   const [disabled, setDisabled] = useState(false)
-  const { captchaRef, getToken, cleanUp } = useCaptchaRef()
+  const { captchaRef, ready, setReady, getToken, cleanUp } = useCaptchaRef()
 
   const { t } = useTranslation()
 
@@ -24,18 +24,10 @@ const Recovery: FC = () => {
 
   const onRecovery = async (event: React.SyntheticEvent) => {
     event.preventDefault()
+    if (disabled || !ready) return
 
     const { valid, token } = await getToken()
-
-    if (!valid) {
-      showNotification({
-        color: 'orange',
-        title: t('account.notification.captcha.not_valid'),
-        message: t('common.error.try_later'),
-        loading: true,
-      })
-      return
-    }
+    if (!valid) return
 
     setDisabled(true)
 
@@ -92,11 +84,11 @@ const Recovery: FC = () => {
         disabled={disabled}
         onChange={(event) => setEmail(event.currentTarget.value)}
       />
-      <Captcha action="recovery" ref={captchaRef} />
+      <Captcha action="recovery" ref={captchaRef} onReadyChange={setReady} />
       <Anchor fz="xs" className={misc.alignSelfEnd} component={Link} to="/account/login">
         {t('account.anchor.login')}
       </Anchor>
-      <Button disabled={disabled} fullWidth onClick={onRecovery}>
+      <Button disabled={disabled || !ready} fullWidth onClick={onRecovery}>
         {t('account.button.recovery')}
       </Button>
     </AccountView>

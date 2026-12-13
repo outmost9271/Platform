@@ -1,11 +1,11 @@
 import { Alert, Stack, Text, TextInput, Textarea } from '@mantine/core'
-import { mdiCheckCircleOutline, mdiDeleteOutline, mdiRefresh, mdiCompare } from '@mdi/js'
+import { mdiCheckCircleOutline, mdiDeleteOutline, mdiRefresh } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TicketDialog } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 import { FormActions } from '@Components/ui/FormActions'
-import { TicketComparisonActions } from './TicketComparison'
+import { TicketComparisonDialog, useTicketComparison } from './TicketComparison'
 import { MutationFeedback, TicketDiscardDialog } from './TicketFeedback'
 import type { FollowUp, TicketDetailsData } from './serviceTicketsApi'
 import { normalizeTicketText } from './ticketText'
@@ -24,8 +24,7 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
   const [value, setValue] = useState('')
   const [touched, setTouched] = useState(false)
   const [discard, setDiscard] = useState(false)
-  const [latest, setLatest] = useState<TicketDetailsData>()
-  const [compareError, setCompareError] = useState(false)
+  const { latest, compare, compareError, closeComparison } = useTicketComparison(mutation.error, reload)
   const complete = action.type === 'complete'
   const reopen = action.type === 'reopen'
   const deletion = action.type === 'delete'
@@ -40,6 +39,7 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
   const invalid = writingText ? !text || text.length > max || value.includes('\0')
     : deletion && ticket.displayNumber.toUpperCase() !== value.trim().toUpperCase()
   const locked = mutation.busy || Boolean(mutation.pending)
+  const saving = mutation.busy && !mutation.pending
   const incompatible = complete ? Boolean(ticket.completedAt) || detail.followUpCount === 0
     : reopen ? !ticket.completedAt : Boolean(item && ticket.completedAt)
   const close = () => { if (!locked) { if (dirty) setDiscard(true); else onClose() } }
@@ -49,13 +49,11 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
     <TicketDialog appearance={writingText ? 'form' : 'compact'} opened title={title} icon={complete ? mdiCheckCircleOutline : reopen ? mdiRefresh : mdiDeleteOutline}
       tone={complete ? 'success' : writingText ? undefined : 'danger'} size={writingText ? 'lg' : 'md'} onClose={close} withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>
       <Stack>
-        <MutationFeedback mutation={mutation} copyText={() => value} onCompare={() => {
-          setCompareError(false); void reload().then(setLatest).catch(() => setCompareError(true))
-        }} />
+        <MutationFeedback mutation={mutation} copyText={() => value} onCompare={compare} />
         {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
         {incompatible && <Alert color="yellow">{t(complete && detail.followUpCount === 0 ? 'serviceTickets.completion_needs_follow_up' : 'serviceTickets.error_ticket_state_changed')}</Alert>}
         {draft.banner}
-        <form ref={formRef} noValidate aria-busy={mutation.busy} onSubmit={(event) => {
+        <form ref={formRef} noValidate aria-busy={saving} onSubmit={(event) => {
           event.preventDefault()
           setTouched(true)
           if (locked || incompatible) return
@@ -85,24 +83,24 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
             </Stack>
             <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')}
               submitLabel={t(complete ? 'serviceTickets.confirm_complete' : reopen ? 'serviceTickets.confirm_reopen' : 'serviceTickets.permanent_delete')}
-              saving={mutation.busy} submitDisabled={locked || incompatible || (deletion && invalid)} submitColor={writingText ? undefined : 'red'} />
+              saving={saving} submitDisabled={locked || incompatible || (deletion && invalid)} submitColor={writingText ? undefined : 'red'} />
           </Stack>
         </form>
       </Stack>
     </TicketDialog>
     <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />
-    <TicketDialog icon={mdiCompare} opened={Boolean(latest)} onClose={() => setLatest(undefined)} title={t('serviceTickets.compare')}>
-      {latest && <Stack>
+    <TicketComparisonDialog opened={Boolean(latest)} onClose={closeComparison} changeBaseline={(keep) => {
+      if (!latest) return
+      if (!keep) setValue('')
+      setEtag(latest.etag)
+      mutation.clearError()
+      closeComparison()
+    }}>
+      {latest && <>
         <Text>{t('serviceTickets.your_input')}: {value}</Text>
         <Text>{t('serviceTickets.latest_record')}: {latest.ticket.customerName} · {latest.ticket.displayNumber} · {t(latest.ticket.completedAt ? 'serviceTickets.completed' : 'serviceTickets.active')} · {t('serviceTickets.follow_up_count', { count: latest.followUpCount })}</Text>
         {latest.ticket.completionDetails && <Text>{latest.ticket.completionDetails}</Text>}
-        <TicketComparisonActions changeBaseline={(keep) => {
-          if (!keep) setValue('')
-          setEtag(latest.etag)
-          mutation.clearError()
-          setLatest(undefined)
-        }} />
-      </Stack>}
-    </TicketDialog>
+      </>}
+    </TicketComparisonDialog>
   </>
 }

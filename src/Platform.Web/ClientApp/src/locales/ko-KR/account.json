@@ -50,7 +50,9 @@
     "username_or_email": "사용자명 또는 이메일"
   },
   "notification": {
+    "config_failed": "계정 설정을 불러올 수 없습니다.",
     "captcha": {
+      "failed": "인증을 완료할 수 없습니다.",
       "not_valid": "Captcha 인증을 기다리고 있습니다...",
       "request_sent": {
         "message": "서버 인증을 기다리고 있습니다.",
@@ -63,6 +65,7 @@
     },
     "login": {
       "banned": "차단된 사용자입니다.",
+      "session_failed": "로그인 상태를 확인할 수 없습니다. 다시 시도하세요.",
       "invalid": "잘못된 사용자 이름 또는 비밀번호 입니다.",
       "success": {
         "message": "로그인 이전 페이지로 되돌아가는 중",
@@ -110,7 +113,7 @@
     "unsupported": "패스키를 사용할 수 없습니다. 비밀번호로 로그인할 수 있습니다.",
     "cancelled": "패스키 요청이 취소되었거나 시간이 초과되었습니다. 다시 시도하세요.",
     "already_registered": "이미 등록된 패스키입니다. 다른 인증 장치를 사용하세요.",
-    "load_failed": "패스키를 불러오지 못했습니다. 이 대화 상자를 다시 열어 시도하세요.",
+    "load_failed": "패스키를 불러오지 못했습니다. 다시 시도하세요.",
     "limit": "패스키는 최대 10개까지 등록할 수 있습니다."
   },
   "password": {

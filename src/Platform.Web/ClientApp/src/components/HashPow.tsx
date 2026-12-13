@@ -1,11 +1,11 @@
-import { BoxProps, Group, InputBase, Text, InputBaseProps } from '@mantine/core'
+import { BoxProps, Group, InputBase, Text, InputBaseProps, Stack } from '@mantine/core'
 import { useLocalStorage } from '@mantine/hooks'
-import { forwardRef, useState, useEffect, useImperativeHandle } from 'react'
+import { forwardRef, useState, useEffect, useImperativeHandle, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CaptchaInstance } from '@Components/Captcha'
+import type { CaptchaInstance } from '@Components/Captcha'
 import { PowWorker } from '@Components/icon/PowWorker'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import workerScript from '@Utils/PowWorker'
-import { showErrorMsg } from '@Utils/Shared'
 import api, { HashPowChallenge } from '@Api'
 import classes from '@Styles/HashPow.module.css'
 
@@ -25,65 +25,83 @@ interface PowState {
   time: number
 }
 
-export const usePowChallenge = () => {
+const lifetime = 4 * 60 * 1000
+const empty: PowState = { time: 0 }
+let pending: Promise<PowState> | undefined
+
+// Share only the in-flight read across mounts, never a solved or consumed token.
+function fetchChallenge() {
+  pending ??= api.info.infoPowChallenge().then(({ data }) => {
+    if (!data?.id || !data.challenge || !Number.isInteger(data.difficulty)) throw new Error('Invalid challenge')
+    return { chall: data, time: Date.now() }
+  }).finally(() => { pending = undefined })
+  return pending
+}
+
+export function usePowChallenge() {
   const [data, setData] = useLocalStorage<PowState>({
-    key: 'pow-chall',
-    defaultValue: { time: 0 },
+    key: 'pow-chall', defaultValue: empty, getInitialValueInEffect: false,
   })
-
-  const { t } = useTranslation()
-
-  const fetchPowChallenge = async () => {
-    try {
-      const data = await api.info.infoPowChallenge()
-      if (data.data) {
-        setData({
-          chall: data.data,
-          time: Date.now(),
-        })
-      }
-    } catch (e) {
-      showErrorMsg(e, t)
-      return null
-    }
-  }
-
-  // the nonce is tagged with the challenge it was computed for, so a result is never
-  // handed out while the worker is still solving a newer challenge
-  const [solved, setSolved] = useState<{ challenge?: string; result: PowResult } | null>(null)
-  const [error, setError] = useState<boolean>(false)
+  const { id, challenge, difficulty } = data?.chall ?? {}
+  const time = data?.time
+  const [solved, setSolved] = useState<{ key: string; result: PowResult } | null>(null)
+  const [error, setError] = useState(false)
+  const [consumed, setConsumed] = useState(false)
+  const key = `${id}:${challenge}:${difficulty}:${time}`
 
   useEffect(() => {
-    const chall = data.chall
-
-    if (!chall || Date.now() - data.time >= 4 * 60 * 1000) {
-      fetchPowChallenge()
-      return
+    if (consumed || error) return
+    let active = true
+    const fail = () => { if (active) setError(true) }
+    const remaining = time + lifetime - Date.now()
+    if (!id || !challenge || difficulty === undefined || !Number.isInteger(difficulty) ||
+        !(remaining > 0 && remaining <= lifetime)) {
+      void fetchChallenge().then((next) => { if (active) setData(next) }, fail)
+      return () => { active = false }
     }
 
-    const worker = new Worker(workerScript)
-
-    worker.onmessage = (event: MessageEvent<PowResult>) => {
-      if (event.data.nonce) {
-        setSolved({ challenge: chall.challenge, result: event.data })
-      } else {
-        setError(true)
+    const expiry = window.setTimeout(() => setData(empty), remaining)
+    if (solved?.key === key) return () => window.clearTimeout(expiry)
+    let worker: Worker | undefined
+    try {
+      worker = new Worker(workerScript)
+      worker.onerror = fail
+      worker.onmessageerror = fail
+      worker.onmessage = (event: MessageEvent<PowResult>) => {
+        if (!active) return
+        worker?.terminate()
+        if (!event.data?.nonce) fail()
+        else setSolved({ key, result: event.data })
       }
+      worker.postMessage({ chall: challenge, diff: difficulty } satisfies PowRequest)
+    } catch {
+      fail()
     }
-
-    worker.postMessage({
-      chall: chall.challenge,
-      diff: chall.difficulty,
-    } as PowRequest)
-
     return () => {
-      worker.terminate()
+      active = false
+      window.clearTimeout(expiry)
+      worker?.terminate()
     }
-  }, [data])
+  }, [id, challenge, difficulty, time, key, consumed, error, solved])
 
-  const result = solved && solved.challenge === data.chall?.challenge ? solved.result : null
-
-  return { chall: data.chall, error, mutate: fetchPowChallenge, result }
+  const result = !error && !consumed && solved?.key === key ? solved.result : null
+  const retry = () => {
+    setSolved(null)
+    setError(false)
+    setConsumed(false)
+    setData(empty)
+  }
+  const getToken = async () => {
+    if (!id || !result?.nonce || Date.now() >= time + lifetime) {
+      if (result) retry()
+      return { valid: false }
+    }
+    // The server consumes a correct answer even if the account operation fails.
+    setConsumed(true)
+    setData(empty)
+    return { valid: true, token: `${id}:${result.nonce}` }
+  }
+  return { chall: data?.chall, result, error, mutate: retry, getToken, display: consumed ? solved?.result : result }
 }
 
 interface PowBoxProps extends BoxProps {
@@ -125,46 +143,37 @@ const PowBox = forwardRef<HTMLDivElement, PowBoxProps>((props, ref) => {
   )
 })
 
-export const HashPow = forwardRef<CaptchaInstance, InputBaseProps>((props, ref) => {
-  const { t } = useTranslation()
-  const { chall, result, error, mutate } = usePowChallenge()
+export const HashPow = forwardRef<CaptchaInstance, InputBaseProps & { onReadyChange?: (ready: boolean) => void }>(
+  ({ onReadyChange, ...props }, ref) => {
+    const { t } = useTranslation()
+    const { result, error, mutate: retry, getToken, display } = usePowChallenge()
+    useLayoutEffect(() => onReadyChange?.(!!result), [result, onReadyChange])
+    useImperativeHandle(ref, () => ({ getToken, cleanUp: (success?: boolean) => { if (!success) retry() } }))
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      getToken: async () => {
-        if (chall && result) {
-          return { valid: true, token: `${chall?.id}:${result.nonce}` }
-        } else {
-          return { valid: false }
-        }
-      },
-      cleanUp: (success?: boolean) => {
-        if (!success) {
-          // refresh challenge on failure
-          mutate()
-        }
-      },
-    }),
-    [chall, result]
-  )
-
-  return (
-    <>
+    if (error) {
+      return (
+        <Stack gap={0} w="100%">
+          <Text size="sm" fw={500}>{t('account.label.captcha')}</Text>
+          <RetryNotice retryLabel={t('common.button.retry')} onRetry={retry}>
+            {t('account.notification.captcha.failed')}
+          </RetryNotice>
+        </Stack>
+      )
+    }
+    return (
       <InputBase
         {...props}
         w="100%"
         required
         variant="unstyled"
         label={t('account.label.captcha')}
-        description={
-          !error && result
-            ? `${result.time / 1000}s @ ${result.rate.toFixed(2)} kH/s`
-            : t('account.placeholder.computing')
-        }
+        description={display
+          ? `${display.time / 1000}s @ ${display.rate.toFixed(2)} kH/s`
+          : t('account.placeholder.computing')}
         component={PowBox}
-        nonce={result?.nonce}
+        aria-busy={!display}
+        nonce={display?.nonce}
       />
-    </>
-  )
-})
+    )
+  }
+)

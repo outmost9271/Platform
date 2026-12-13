@@ -50,7 +50,9 @@
     "username_or_email": "Tên người dùng hoặc Email"
   },
   "notification": {
+    "config_failed": "Không thể tải cài đặt tài khoản.",
     "captcha": {
+      "failed": "Không thể hoàn tất xác minh.",
       "not_valid": "Đang tải captcha, vui lòng đợi...",
       "request_sent": {
         "message": "Đang chờ xác minh máy chủ",
@@ -63,6 +65,7 @@
     },
     "login": {
       "banned": "Người dùng đã bị cấm",
+      "session_failed": "Không thể xác nhận phiên đăng nhập. Vui lòng thử lại.",
       "invalid": "Sai tên người dùng hoặc mật khẩu",
       "success": {
         "message": "Chuyển hướng đến trang trước khi đăng nhập",
@@ -110,7 +113,7 @@
     "unsupported": "Passkey không khả dụng. Bạn vẫn có thể đăng nhập bằng mật khẩu.",
     "cancelled": "Yêu cầu passkey đã bị hủy hoặc hết thời gian chờ. Vui lòng thử lại.",
     "already_registered": "Passkey này đã được đăng ký. Hãy thử trình xác thực khác.",
-    "load_failed": "Không thể tải passkey. Vui lòng mở lại hộp thoại này để thử lại.",
+    "load_failed": "Không thể tải passkey. Vui lòng thử lại.",
     "limit": "Bạn có thể đăng ký tối đa 10 passkey."
   },
   "password": {

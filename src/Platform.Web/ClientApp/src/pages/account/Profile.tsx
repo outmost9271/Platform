@@ -19,7 +19,7 @@ import { Dropzone } from '@mantine/dropzone'
 import { notifications, showNotification, updateNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useState } from 'react'
+import { FC, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
@@ -27,8 +27,10 @@ import { PasskeyModal } from '@Components/PasskeyModal'
 import { PasswordChangeModal } from '@Components/PasswordChangeModal'
 import { WithNavBar } from '@Components/WithNavbar'
 import { FormActions } from '@Components/ui/FormActions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { IMAGE_MIME_TYPES, showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { useUser } from '@Hooks/useUser'
 import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
@@ -57,7 +59,7 @@ const Profile: FC = () => {
               {tryGetErrorMsg(error, t)}
             </RetryNotice>
           ) : (
-            <Loader />
+            <PendingRegion minHeight={36}><Loader mx="auto" /></PendingRegion>
           )}
         </Center>
       </WithNavBar>
@@ -75,6 +77,10 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
   const [savingEmail, setSavingEmail] = useState(false)
   const [dropzoneOpened, setDropzoneOpened] = useState(false)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const { display: previewFile, onExitTransitionEnd } = useExitSnapshot(dropzoneOpened, avatarFile)
+  const upload = useRef<File | null>(null)
+  const uploadId = useId()
+  useLayoutEffect(() => () => { notifications.hide(uploadId) }, [uploadId])
 
   const [mailEditOpened, setMailEditOpened] = useState(false)
   const [pwdChangeOpened, setPwdChangeOpened] = useState(false)
@@ -84,16 +90,22 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
 
   const profile = { ...user, ...draft }
   // The update returns no body. Patch the latest cache only if this is still the same account.
-  const patchUser = (changes: ProfileUpdateModel | { email: string }) =>
+  const patchUser = (changes: ProfileUpdateModel | { email: string } | { avatar: string }) =>
     mutate((current) => (current && current.userId === user.userId ? { ...current, ...changes } : current), false)
 
-  const onChangeAvatar = async () => {
-    if (!avatarFile || uploadingAvatar || identityLocked) return
+  const closeAvatar = () => {
+    if (upload.current) return
+    setDropzoneOpened(false)
+    setAvatarFile(null)
+  }
 
+  const onChangeAvatar = async () => {
+    if (!dropzoneOpened || !avatarFile || upload.current || identityLocked) return
+
+    upload.current = avatarFile
     setUploadingAvatar(true)
-    notifications.clean()
     showNotification({
-      id: 'upload-avatar',
+      id: uploadId,
       color: 'orange',
       message: t('common.avatar.uploading'),
       loading: true,
@@ -101,20 +113,22 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
     })
 
     try {
-      await api.account.accountAvatar({ file: avatarFile })
+      const { data: avatar } = await api.account.accountAvatar({ file: avatarFile })
+      if (typeof avatar === 'string' && avatar) await patchUser({ avatar })
       updateNotification({
-        id: 'upload-avatar',
+        id: uploadId,
         color: 'teal',
         message: t('common.avatar.uploaded'),
         icon: <Icon path={mdiCheck} size={1} />,
         autoClose: true,
         loading: false,
       })
-      void mutate()
+      void mutate().catch(() => {})
+      setDropzoneOpened(false)
       setAvatarFile(null)
     } catch (err) {
       updateNotification({
-        id: 'upload-avatar',
+        id: uploadId,
         color: 'red',
         title: t('common.avatar.upload_failed'),
         message: tryGetErrorMsg(err, t),
@@ -123,8 +137,8 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
         loading: false,
       })
     } finally {
+      upload.current = null
       setUploadingAvatar(false)
-      setDropzoneOpened(false)
     }
   }
 
@@ -319,12 +333,17 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
       <DraggableModal
         appearance="compact"
         opened={dropzoneOpened}
-        onClose={() => setDropzoneOpened(false)}
+        onClose={closeAvatar}
+        onExitTransitionEnd={onExitTransitionEnd}
+        busy={uploadingAvatar}
         withCloseButton={false}
         title={t('common.avatar.save')}
       >
         <Dropzone
-          onDrop={(files) => setAvatarFile(files[0])}
+          disabled={uploadingAvatar || !dropzoneOpened}
+          onDrop={(files) => {
+            if (!upload.current && dropzoneOpened) setAvatarFile(files[0])
+          }}
           onReject={() => {
             showNotification({
               color: 'red',
@@ -340,8 +359,8 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
           accept={IMAGE_MIME_TYPES}
         >
           <Group justify="center" gap="xl" mih={240} className={misc.noPointerEvents}>
-            {avatarFile ? (
-              <Image fit="contain" src={URL.createObjectURL(avatarFile)} alt="avatar" />
+            {previewFile ? (
+              <AvatarPreview file={previewFile} />
             ) : (
               <Box>
                 <Text size="xl" inline>
@@ -362,6 +381,16 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
       </DraggableModal>
     </WithNavBar>
   )
+}
+
+function AvatarPreview({ file }: { file: File }) {
+  const [src, setSrc] = useState<string>()
+  useLayoutEffect(() => {
+    const url = URL.createObjectURL(file)
+    setSrc(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <Image fit="contain" src={src} alt="avatar" />
 }
 
 export default Profile
