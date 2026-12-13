@@ -45,7 +45,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
     scope: 'all' as 'all' | 'mine', search: '', stage: null as string | null, result: null as string | null,
   }, projectsPageSize)
   const [scope, setScope] = useState(initial.scope)
-  const { input, setInput, query, pending } = usePagedSearch(initial.search, setPage)
+  const { input, setInput, query, pending, apply } = usePagedSearch(initial.search, setPage)
   const [stage, setStage] = useState(initial.stage)
   const [result, setResult] = useState(initial.result)
   const origin = detailLink({ scope, search: query, stage, result })
@@ -56,8 +56,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
   if (stage) params.set('stage', stage)
   if (result) params.set('result', result)
 
-  // A filter changed during debounce must not request page one of the previous search.
-  const url = pending ? null : `${projectsBaseUrl}?${params.toString()}`
+  const url = `${projectsBaseUrl}?${params.toString()}`
   const { data: response, error, isValidating, mutate } = useSWR(url, loadProjectsData<ProjectListResponse>, {
     keepPreviousData: false,
     dedupingInterval: 0,
@@ -102,7 +101,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
           value={scope}
           onChange={(val) => {
             setScope(val as 'all' | 'mine')
-            setPage(1)
+            apply()
           }}
           data={[
             { value: 'all', label: t('projects.list.scope_all') },
@@ -129,7 +128,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
               value={stage}
               onChange={(val) => {
                 setStage(val)
-                setPage(1)
+                apply()
               }}
             />
             <AppSelect
@@ -141,7 +140,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
               value={result}
               onChange={(val) => {
                 setResult(val)
-                setPage(1)
+                apply()
               }}
             />
           </div>
@@ -169,7 +168,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
         <ProjectRowsPending />
       ) : data && !correctingPage ? (
         data.items.length > 0 ? (
-          <Stack gap="sm">
+          <Stack gap="sm" inert={pending || undefined} aria-busy={pending || undefined}>
             <div className={responsive.wide}>
               <Table
                 className={adminTable.table}

@@ -24,7 +24,7 @@ import {
   mdiPlus,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { type SWRResponse } from 'swr'
@@ -81,13 +81,18 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
 
   const params = new URLSearchParams({ page: String(page) })
   if (query) params.set('search', query.slice(0, 200))
-  const url = pending ? null : `${projectsBaseUrl}/leads?${params.toString()}`
+  // Conversion deep links resolve the target directly, independent of the visible list page.
+  const url = convertLeadId
+    ? `${projectsBaseUrl}/leads?leadId=${encodeURIComponent(convertLeadId)}`
+    : `${projectsBaseUrl}/leads?${params.toString()}`
 
   const list = useSWR(url, loadProjectsData<PagedResponse<SalesLead>>, {
     keepPreviousData: false,
     dedupingInterval: 0,
     refreshInterval: 0,
+    shouldRetryOnError: !convertLeadId,
     onSuccess: ({ total }) => {
+      if (convertLeadId || pending) return
       const last = Math.max(1, Math.ceil(total / projectsPageSize))
       if (page > last) setPage(last)
     },
@@ -148,7 +153,6 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         key={convertLeadId}
         leadId={convertLeadId}
         list={list}
-        firstPage={page === 1 && !query}
         metadata={metadata}
         onCancel={closeConvert}
       />
@@ -260,7 +264,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         <ProjectRowsPending />
       ) : data && !correctingPage ? (
         data.items.length > 0 ? (
-          <div className={classes.leadSplit}>
+          <div className={classes.leadSplit} inert={pending || undefined} aria-busy={pending || undefined}>
             <Stack gap="sm" miw={0}>
               <div className={responsive.regular}>
                 <Table
@@ -552,36 +556,18 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
 function LeadConversion({
   leadId,
   list,
-  firstPage,
   metadata,
   onCancel,
 }: {
   leadId: string
   list: SWRResponse<PagedResponse<SalesLead>>
-  firstPage: boolean
   metadata: ProjectMetadata
   onCancel: () => void
 }) {
   const { t } = useTranslation()
-  // The API searches names/codes, not IDs. Reuse the visible row, otherwise check
-  // unfiltered pages in order without changing the list's search, page or selection.
-  const [scanPage, setScanPage] = useState(0)
-  const url = scanPage ? `${projectsBaseUrl}/leads?page=${scanPage}` : null
-  const lookup = useSWR(url, loadProjectsData<PagedResponse<SalesLead>>, {
-    keepPreviousData: false,
-    dedupingInterval: 0,
-    refreshInterval: 0,
-    shouldRetryOnError: false,
-  })
-  const { data, error, isValidating, mutate } = scanPage ? lookup : list
+  const { data, error, isValidating, mutate } = list
   const lead = data?.items.find((item) => item.id === leadId)
-  const current = scanPage || (firstPage ? 1 : 0)
-  const missingRows = current > 0 && data && data.total > 0 && data.items.length === 0
-  const more = data && (!current || current * projectsPageSize < data.total)
-  const nextPage = !lead && !error && !isValidating && !missingRows && more ? current + 1 : 0
-  useEffect(() => {
-    if (nextPage) setScanPage(nextPage)
-  }, [nextPage])
+  const missingRows = data && data.total > 0 && !lead
 
   if (lead && !isUnauthorizedError(error) && !isForbiddenError(error)) {
     return (
@@ -593,7 +579,7 @@ function LeadConversion({
       />
     )
   }
-  if (!error && (!data || isValidating || nextPage)) {
+  if (!error && (!data || isValidating)) {
     return (
       <PendingRegion minHeight={240}>
         <Skeleton height={240} role="status" />

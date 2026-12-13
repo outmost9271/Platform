@@ -67,23 +67,22 @@ for (const [title, path, placeholder, row] of [
   })
 }
 
-test('直达非首页线索转换，后续页读取失败可重试，不误报不存在或带入首行', async ({ page }) => {
-  const reads: number[] = []
+test('直达非首页线索转换只查目标编号，失败可重试，不误报不存在或扫描列表', async ({ page }) => {
+  const target = '65d348de-5a78-4bde-9d50-9d397f249faa'
+  const reads: string[] = []
   await page.route(`**${api}/leads?*`, (route) => {
-    const number = Number(new URL(route.request().url()).searchParams.get('page'))
-    reads.push(number)
-    if (number === 2 && reads.length === 2) return route.fulfill({ status: 503 })
-    const items = number === 1 ? Array.from({ length: 20 }, (_, i) => lead(`${i}`)) : [lead('21')]
-    return route.fulfill({ json: { items, total: 21 } })
+    reads.push(new URL(route.request().url()).search)
+    if (reads.length === 1) return route.fulfill({ status: 503 })
+    return route.fulfill({ json: { items: [lead(target)], total: 1 } })
   })
-  await page.goto('/projects/leads?convert=21')
+  await page.goto(`/projects/leads?convert=${target}`)
   const retry = page.getByRole('button', { name: '重试' })
   await expect(retry).toBeVisible()
   await expect(page.getByText(/未找到对应记录/)).toHaveCount(0)
   await expect(page.getByLabel('客户需求')).toHaveCount(0)
   await retry.click()
-  await expect(page.getByLabel('客户需求')).toHaveValue(lead('21').requirement)
-  expect(reads).toEqual([1, 2, 2])
+  await expect(page.getByLabel('客户需求')).toHaveValue(lead(target).requirement)
+  expect(reads).toEqual([`?leadId=${target}`, `?leadId=${target}`])
 })
 
 test('客户候选仅展开后读取，换词拒绝迟到结果，重开清词并保留已选名称', async ({ page }) => {
@@ -157,7 +156,7 @@ test('登记成功退场时不清空表单，下次打开从空白开始', async
   await dialog.getByLabel('预计推进时间').click()
   await page.getByRole('button', { name: date, exact: true }).click()
   await dialog.getByLabel('预算或资金情况').fill(saved.budget)
-  const submitted = await name.elementHandle()
+  const submitted = (await name.elementHandle())!
   await dialog.getByRole('button', { name: '保存线索' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('row').filter({ hasText: saved.name })).toBeVisible()

@@ -13,5 +13,10 @@ export function usePagedSearch(initial: string, setPage: (page: number) => void)
     }, 300)
     return () => window.clearTimeout(timer)
   }, [next, query, setPage])
-  return { input, setInput, query, pending: next !== query }
+  // A simultaneous filter change should not first fetch page one of the old term.
+  const apply = () => {
+    setQuery(next)
+    setPage(1)
+  }
+  return { input, setInput, query, pending: next !== query, apply }
 }
