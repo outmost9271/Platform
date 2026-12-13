@@ -18,6 +18,7 @@ import { type FollowUpDates, loadTickets, ticketsUrl } from '@Components/service
 import { getTicketToday } from '@Components/serviceTickets/ticketDates'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { loadModule } from '@Utils/ModuleApi'
 import { useCustomTheme } from '@Utils/ThemeOverride'
 import { appCssVariables, createAppTheme } from '@Utils/ThemeDefinition'
@@ -137,9 +138,13 @@ function DatesPreview() {
             reports={workspace.reports.filter((report) => report.author.id === userId)}
             onYear={setYear}
           />
-        ) : <Text role={error ? 'alert' : 'status'}>{error ? '汇报日期加载失败' : '正在读取业务日期'}</Text>}
+        ) : error ? (
+          <Text role="alert">汇报日期加载失败</Text>
+        ) : (
+          <PendingRegion minHeight="8rem"><Text role="status">正在读取业务日期</Text></PendingRegion>
+        )}
         <Text size="sm" c="dimmed">工作日历和提交状态来自业务接口；登录后可查看当前账号的记录。</Text>
-        <CalendarStatesPreview today={workspace?.today ?? getTicketToday()} />
+        {workspace?.today && <CalendarStatesPreview today={workspace.today} />}
       </Stack>
     </div>
   )
