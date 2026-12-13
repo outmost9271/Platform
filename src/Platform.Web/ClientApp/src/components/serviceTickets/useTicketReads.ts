@@ -63,18 +63,17 @@ export function useTicketReads(owner: string, url: string, stopped: boolean) {
   const datesVersion = dates.data?.ticketVersion
   const listVersion = followUps.data?.ticketVersion
   const historyVersion = history.data?.ticketVersion
+  const settled = enabled && !unavailable && !checking
+  // A cached clamp from a previous version must not prevent revisiting a page that exists again.
+  if (settled && followUps.data && !followUps.error && listVersion === version && followUps.data.page !== page) {
+    setPage(followUps.data.page)
+  }
+  if (settled && history.data && !history.error && historyVersion === version && history.data.page !== historyPage) {
+    setHistoryPage(history.data.page)
+  }
   const checked = useRef<string | null>(null)
   useEffect(() => {
-    if (!enabled || unavailable || checking) return
-    // The server clamps out-of-range pages. Change the polling key as well as the footer.
-    if (followUps.data && !followUps.error && followUps.data.page !== page) {
-      setPage(followUps.data.page)
-      return
-    }
-    if (history.data && !history.error && history.data.page !== historyPage) {
-      setHistoryPage(history.data.page)
-      return
-    }
+    if (!settled) return
     const mismatched = (datesVersion && datesVersion !== version) || (listVersion && listVersion !== version)
     const historyMismatch = historyVersion && historyVersion !== version
     if (!mismatched && !historyMismatch) {
@@ -88,8 +87,8 @@ export function useTicketReads(owner: string, url: string, stopped: boolean) {
     if (mismatched) void Promise.allSettled([detail.mutate(), dates.mutate(), followUps.mutate()])
     else recheckDetails()
     if (historyMismatch) void history.mutate().catch(() => {})
-  }, [enabled, unavailable, checking, page, historyPage, version, datesVersion, listVersion, historyVersion,
-    followUps.data, followUps.error, history.data, history.error, detail.mutate, dates.mutate, followUps.mutate, history.mutate, recheckDetails])
+  }, [settled, page, historyPage, version, datesVersion, listVersion, historyVersion,
+    detail.mutate, dates.mutate, followUps.mutate, history.mutate, recheckDetails])
 
   return { detail, dates, followUps, levels: levels.data, setPage, unavailable, reloadDetail, refresh, refreshFailed,
     history: { data: history.data, error: history.error, refresh: history.mutate, open: historyOpen, setOpen: setHistoryOpen, setPage: setHistoryPage } }

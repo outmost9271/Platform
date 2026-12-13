@@ -12,8 +12,11 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
   const { state } = useLocation()
   const [params, setParams] = useSearchParams()
   const deepLink = params.get('followUpId')?.toLowerCase() ?? ''
-  const [focused, setFocused] = useState<FollowUpFocus | null>(null)
-  const [locateError, setLocateError] = useState<'missing' | 'failed' | null>(null)
+  const target = enabled && isTicketId(deepLink) ? deepLink : null
+  const [result, setResult] = useState<FollowUpFocus | { id: string; error: 'missing' | 'failed' } | null>(null)
+  if (result && result.id !== target) setResult(null)
+  const focused = result && 'consume' in result ? result : null
+  const locateError = enabled && deepLink && !target ? 'missing' : result && 'error' in result ? result.error : null
   const request = useRef<AbortController | null>(null)
   const intent = useRef(0)
   const composer = useRef(Boolean(state?.focusTicketComposer) && !deepLink)
@@ -21,7 +24,6 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
     request.current?.abort()
     request.current = null
     composer.current = false
-    setFocused(null)
     return ++intent.current
   }, [])
   useLayoutEffect(() => () => {
@@ -30,45 +32,43 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
   }, [])
   useLayoutEffect(() => { if (!enabled) { request.current?.abort(); intent.current++ } }, [enabled])
 
-  const locate = useCallback((id: string) => {
+  const locate = useCallback(() => {
     const current = interrupt()
-    setLocateError(null)
-    if (!isTicketId(id)) return setLocateError('missing')
+    const id = target
+    if (!id) return
     const controller = new AbortController()
     request.current = controller
     void axios.get<FollowUpLocation>(`${url}/${id}`, { signal: controller.signal }).then(({ data }) => {
       if (current !== intent.current) return
       setPage(data.page)
-      setFocused({ id, page: data.page, version: data.ticketVersion, consume: () => {
+      setResult({ id, page: data.page, version: data.ticketVersion, consume: () => {
+        // Consuming the intent once also prevents later list refreshes from stealing focus.
         if (current !== intent.current) return false
         intent.current++
-        setFocused(null)
         return true
       } })
     }, (error) => {
       if (current !== intent.current || axios.isCancel(error)) return
       const status = followUpReadFailure(error)
       if (status) return onUnavailable(status)
-      setLocateError(axios.isAxiosError(error) && error.response?.status === 404 ? 'missing' : 'failed')
+      setResult({ id, error: axios.isAxiosError(error) && error.response?.status === 404 ? 'missing' : 'failed' })
     })
-  }, [interrupt, onUnavailable, setPage, url])
+  }, [interrupt, onUnavailable, setPage, target, url])
   useLayoutEffect(() => {
     if (!enabled) return
-    if (deepLink) locate(deepLink)
-    else {
-      if (request.current) interrupt()
-      setLocateError(null)
-    }
+    if (deepLink) locate()
+    else if (request.current) interrupt()
   }, [enabled, deepLink, locate, interrupt])
 
   const replace = (id?: string) => setParams(id ? { followUpId: id } : {}, { replace: true, state, preventScrollReset: true })
+  const retry = () => { setResult(null); locate() }
   const goToFollowUp = (id: string) => {
-    if (deepLink === id) locate(id)
+    if (deepLink === id) retry()
     else { interrupt(); replace(id) }
   }
   const changePage = (page: number) => {
     interrupt()
-    setLocateError(null)
+    setResult(null)
     setPage(page)
     if (deepLink) replace()
   }
@@ -86,7 +86,7 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
   const afterSave = (kind: string | null, id: string | null) => {
     const current = interrupt()
     if (kind === 'ticket.reopen') composer.current = true
-    if (kind === 'follow_up.delete' && deepLink === id) { setLocateError(null); replace() }
+    if (kind === 'follow_up.delete' && deepLink === id) { setResult(null); replace() }
     return () => {
       if (intent.current !== current) return false
       if ((kind === 'follow_up.create' || kind === 'follow_up.update') && id) goToFollowUp(id)
@@ -94,5 +94,5 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
       return true
     }
   }
-  return { focused, locateError, retry: () => locate(deepLink), changePage, goToFollowUp, focusComposer, interrupt, afterSave }
+  return { focused, locateError, retry, changePage, goToFollowUp, focusComposer, interrupt, afterSave }
 }

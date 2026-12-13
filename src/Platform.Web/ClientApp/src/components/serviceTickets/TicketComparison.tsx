@@ -1,6 +1,6 @@
 import { Badge, Group, Stack, Table } from '@mantine/core'
 import { mdiCompare } from '@mdi/js'
-import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FormActions } from '@Components/ui/FormActions'
 import { useExitSnapshot } from '@Hooks/useExitSnapshot'
@@ -17,20 +17,16 @@ export interface ComparisonRow {
 
 // A slow read belongs only to the conflict that requested it. Closing or submitting again revokes it.
 export function useTicketComparison<T>(error: TicketError | null, reload?: () => Promise<T | undefined>) {
-  const [result, setResult] = useState<T | null>()
-  const generation = useRef(0)
-  const closeComparison = useCallback(() => { generation.current++; setResult(undefined) }, [])
-  useLayoutEffect(() => {
-    closeComparison()
-    return () => { generation.current++ }
-  }, [error, closeComparison])
+  const [comparison, setComparison] = useState<{ error: TicketError | null; result?: T | null }>()
+  if (comparison && comparison.error !== error) setComparison(undefined)
+  const closeComparison = useCallback(() => setComparison(undefined), [])
   const compare = reload && (async () => {
-    const current = ++generation.current
-    setResult(undefined)
+    const request = { error }
+    setComparison(request)
     const fresh = await reload().catch(() => undefined)
-    if (current === generation.current) setResult(fresh ?? null)
+    setComparison((current) => current === request ? { error, result: fresh ?? null } : current)
   })
-  return { latest: result ?? undefined, compareError: result === null, compare, closeComparison }
+  return { latest: comparison?.result ?? undefined, compareError: comparison?.result === null, compare, closeComparison }
 }
 
 export function TicketComparisonDialog({ opened, onClose, changeBaseline, children, wide }: {

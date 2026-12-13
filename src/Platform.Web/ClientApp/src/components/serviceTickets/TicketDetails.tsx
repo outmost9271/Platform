@@ -45,12 +45,12 @@ function TicketPending() {
 
 export function TicketDetails({ owner, id }: { owner: string; id: string }) {
   const { user, error, mutate } = useUser()
-  const [started, setStarted] = useState(false)
   const status = error?.status
   const denied = status === 401 || status === 403 ? status : undefined
   const ready = !denied && user?.userId === owner
-  useLayoutEffect(() => { if (ready) setStarted(true) }, [ready])
   // Never start receipt recovery for a fallback owner. On expiry let the mounted form hand off its text.
+  const [started, setStarted] = useState(ready)
+  if (ready && !started) setStarted(true)
   if (denied && !started) return <TicketUnavailable status={denied} />
   return <>
     {error && !denied && <TicketLoadError retry={() => void mutate()} />}
@@ -69,7 +69,7 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
   const { detail, dates, followUps, levels, setPage, history, unavailable, reloadDetail, refresh, refreshFailed } = useTicketReads(owner, url, Boolean(denied || blocked))
   const data = detail.data
   const active = Boolean(data && !data.ticket.completedAt)
-  const navigation = useFollowUpNavigation(followUrl, Boolean(data && !unavailable), active, setPage, setBlocked)
+  const navigation = useFollowUpNavigation(followUrl, Boolean(data && !denied && !blocked && !unavailable), active, setPage, setBlocked)
   const { interrupt, goToFollowUp, focusComposer } = navigation
   const mounted = useRef(false)
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
@@ -125,12 +125,11 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
   const writeStatus = mutation.error?.status
   const failure = denied ?? (writeStatus === 401 || writeStatus === 403 ? writeStatus : undefined) ??
     blocked ?? unavailable ?? (mutation.error?.code === 'ticket_not_found' ? 404 : undefined)
+  // Keep the terminal status after clearing the cache that reported it.
+  if (failure && failure !== blocked) setBlocked(failure)
   useLayoutEffect(() => {
-    if (!failure) return
-    setBlocked(failure)
-    interrupt()
-    if (isTicketId(id)) void mutateCache((key) => typeof key === 'string' && key.startsWith(url), undefined, { revalidate: false })
-  }, [failure, id, interrupt, mutateCache, url])
+    if (failure && isTicketId(id)) void mutateCache((key) => typeof key === 'string' && key.startsWith(url), undefined, { revalidate: false })
+  }, [failure, id, mutateCache, url])
   useEffect(() => {
     if (mutation.error && !mutation.pending) continueAfterSave.current = null
     const code = mutation.error?.code
