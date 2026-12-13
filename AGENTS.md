@@ -2,7 +2,7 @@
 
 ## 工作树与分支环境（先执行）
 
-- **禁止直接修改 `/pi/dev/Platform`**。该目录仅作只读参考及 Git 工作树管理入口，禁止在其中编辑、安装、构建、部署、提交、切换或合并分支。即使目标为 `main`，也必须先从目标版本新建任务分支及独立 Git 工作树，再在该工作树内执行任务。不要强制重复检出 `main`。
+- **禁止在 `/pi/dev/Platform` 直接开发**。该主目录仅用于只读检查、Git 工作树管理和[快进同步本地 main](#快进同步本地-main)。禁止在其中编辑文件、安装依赖、构建、部署、提交、切换分支或合入任务分支。即使目标为 `main`，也必须在独立任务工作树内执行任务，不强制重复检出 `main`。
 - 新工作树统一位于 `/pi/dev/worktrees/<名称>`，子任务也使用该工作树作为工作目录。不得复制文件回主目录或其他工作树同步变更。
 - 按需使用[分支环境与实时设计工作台](docs/branch-environments.md)。测试站和工作台独立创建、独立销毁，工作台全部服务容器化。由智能体运行脚本，从 `63001` 起顺序分配空闲端口；已有同一绑定优先复用。仅预览时不更新测试站，不将预览视为交付。
 
@@ -52,6 +52,14 @@ Node版本以根目录 `.node-version` 为准，pnpm版本以客户端 `packageM
 1. 确认源分支和目标分支，执行 `git fetch origin <目标分支>`，在独立工作树中从最新的 `origin/<目标分支>` 创建本地集成分支。目标是 `main` 时同样如此。
 2. 在集成工作树内执行 `git merge <源分支>`，检查合并差异并完成相关验证，随后执行 `git push origin HEAD:refs/heads/<目标分支>`。推送后核对远端提交。
 3. 目标不明确、冲突未解决、验证失败或远端拒绝推送时，保留本地工作并说明原因，不强推，不改走 PR。
+
+## 快进同步本地 main
+
+每次成功推送远程 `main` 后，智能体必须自动同步本地 `main`，无需另行询问。用户要求同步时也按此流程执行。快进只接收远程已有提交，不在主目录生成合并提交。
+
+1. 执行 `git -C /pi/dev/Platform fetch --no-tags origin main`。确认主目录检出的是 `main`，没有暂存、未暂存或未跟踪的改动，且 `git -C /pi/dev/Platform merge-base --is-ancestor HEAD origin/main` 成功。
+2. 执行 `git -C /pi/dev/Platform merge --ff-only --no-overwrite-ignore --no-autostash origin/main`。核对本地 `main`、`origin/main` 与 `git ls-remote origin refs/heads/main` 返回的提交号完全一致，主目录仍干净。
+3. 任何检查或同步失败都应停止并说明原因，保留本地工作。不得自动收起改动、重置、清理文件或改用普通合并。
 
 ## 提交
 

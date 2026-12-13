@@ -4,7 +4,7 @@
 
 ## 工作树与快速预览
 
-本机先创建 `/pi/dev/worktrees/<名称>`，即使修改目标是 `main`，也不直接修改 `/pi/dev/Platform`。要边改边看，参见[分支环境与实时设计工作台](branch-environments.md)。工作台由 Docker 运行，和下文直接启动开发进程的通用示例是两种不同方式。
+在 `/pi/dev/worktrees/<名称>` 中开发。即使目标是 `main`，也不在主目录 `/pi/dev/Platform` 直接开发；推送远程 `main` 成功后，按约定[快进同步本地 main](../AGENTS.md#快进同步本地-main)。要边改边看，参见[分支环境与实时设计工作台](branch-environments.md)。工作台由 Docker 运行，和下文直接启动开发进程的通用示例是两种不同方式。
 
 ## 环境与启动
 

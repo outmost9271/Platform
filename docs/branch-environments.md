@@ -13,10 +13,11 @@
 
 ## 1. 必须先建工作树
 
-`/pi/dev/Platform` 是只读参考目录。**禁止直接在这里修改代码或文档**，也不要在其中安装依赖、构建、部署、提交或合并。只允许只读检查和 Git 管理工作树所需的共享元数据操作。即使最终要修改 `main`，也先从目标版本创建独立任务分支和工作树：
+`/pi/dev/Platform` 是本地 `main` 的参考目录。除只读检查和 Git 工作树管理外，仅允许从 `origin/main` [快进同步本地 main](../AGENTS.md#快进同步本地-main)。**禁止在主目录直接开发或合入任务分支**。即使最终要修改 `main`，也先从目标版本创建独立任务分支和工作树：
 
 ```bash
-# 名称示例，按任务更换。确认 origin/main 是所需基点。
+# 名称示例，按任务更换。先刷新远端引用，避免从过期版本创建工作树。
+git -C /pi/dev/Platform fetch --no-tags origin main
 name=customer-layout
 mkdir -p /pi/dev/worktrees
 git -C /pi/dev/Platform worktree add --no-track -b "$name" "/pi/dev/worktrees/$name" origin/main
