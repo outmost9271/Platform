@@ -50,9 +50,14 @@ export default defineConfig(({ command, mode }) => {
   console.log(`Using backend URL: ${TARGET}`)
 
   return {
-    // Discover lazy-route dependencies before a designer opens a form. Late
-    // optimization can otherwise reload every open workbench tab.
-    ...(workbench && { optimizeDeps: { include: ['@microsoft/signalr', '@marsidev/react-turnstile'] } }),
+    // The scanner cannot follow all virtual route imports. Include real page entry points
+    // so the first visit to a lazy route does not reload other open workbench tabs.
+    ...(workbench && {
+      optimizeDeps: {
+        entries: ['*.html', 'src/pages/**/*.tsx', 'src/utils/marked/*.ts'],
+        include: ['@microsoft/signalr', '@marsidev/react-turnstile'],
+      },
+    }),
     server: {
       port: 63000,
       ...(workbench && { host: '0.0.0.0', strictPort: true, cors: false }),
