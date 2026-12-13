@@ -1,0 +1,98 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const sidebar = (page: Page) => page.locator('[data-modal-workspace-sidebar]')
+async function recheck(page: Page) {
+  // Move beyond SWR's just-completed request dedupe window before simulating reconnect.
+  await page.clock.fastForward(3000)
+  await page.evaluate(() => { window.dispatchEvent(new Event('online')) })
+}
+const admin = { userId: 'admin-a', userName: '最初的管理员', role: 'Admin', avatar: '/old-avatar.png' }
+
+test('身份未定或复核失败时不切到公共侧栏、不沿用后台权限，重试后可恢复', async ({ page }) => {
+  await page.clock.install()
+  const initial = Promise.withResolvers<void>()
+  let status = 200
+  await page.route('**/api/account/profile', async (route) => {
+    await initial.promise
+    await route.fulfill({ status, json: status === 200 ? admin : {} })
+  })
+  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['posts.create'] }))
+  await page.goto('/admin/permissions')
+  const nav = sidebar(page)
+  const group = nav.getByRole('link', { name: '用户与组织' })
+  const heading = page.getByRole('tab', { name: '权限目录', exact: true })
+  try {
+    await expect(nav).toBeVisible()
+    await expect(nav.locator('a[href="/posts"], [data-admin-toggle], img[src="/old-avatar.png"]')).toHaveCount(0)
+    await expect(heading).toHaveCount(0)
+  } finally {
+    initial.resolve()
+  }
+  await expect(group).toHaveAttribute('aria-current', 'location')
+  await expect(heading).toBeVisible()
+  status = 503
+  await recheck(page)
+  const retry = page.getByRole('main').getByRole('button', { name: '重试' })
+  await expect(retry).toBeVisible()
+  await expect(heading).toHaveCount(0)
+  await expect(nav.locator('a[href="/posts"], [data-admin-toggle], img[src="/old-avatar.png"]')).toHaveCount(0)
+  status = 200
+  await retry.click()
+  await expect(heading).toBeVisible()
+  await expect(group).toHaveAttribute('aria-current', 'location')
+})
+
+for (const status of [401, 403]) {
+  test(`资料接口 ${status} 撤下旧身份和授权，但保留同账号工单回执引用`, async ({ page }) => {
+    await page.clock.install()
+    let expired = false
+    await page.route('**/api/account/profile', (route) =>
+      route.fulfill(expired ? { status, json: {} } : { json: admin })
+    )
+    await page.goto('/posts')
+    const create = page.locator('main a[href="/posts/new/edit"]')
+    await expect(create).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('service-ticket:pending', JSON.stringify({ owner: 'admin-a', items: [] })))
+    expired = true
+    await recheck(page)
+    await expect(create).toHaveCount(0)
+    await expect(sidebar(page).locator('[data-admin-toggle], a[href="/projects"], img[src="/old-avatar.png"]')).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))).toBeNull()
+    expect(await page.evaluate(() => sessionStorage.getItem('service-ticket:pending'))).toContain('admin-a')
+  })
+}
+
+test('账号菜单只登出一次、默认回首页，清理回执而不删除品牌和主题偏好', async ({ page }) => {
+  let exits = 0
+  await page.route('**/api/account/profile', (route) =>
+    route.fulfill(exits ? { status: 401, json: {} } : { json: admin })
+  )
+  await page.route('**/api/account/logout', (route) => {
+    exits++
+    return route.fulfill({ status: 200 })
+  })
+  await page.route('**/api/config', (route) => route.fulfill({ json: { title: '会话测试' } }))
+  await page.goto('/about')
+  await expect(page).toHaveTitle(/会话测试$/)
+  await expect(sidebar(page).locator('[data-admin-toggle]')).toBeVisible()
+  await page.evaluate(() => {
+    sessionStorage.setItem('service-ticket:pending', JSON.stringify({ owner: 'admin-a', items: [] }))
+    localStorage.setItem('custom-theme', 'brand')
+  })
+  await sidebar(page).getByRole('button', { name: '账号菜单' }).click()
+  await page.getByRole('menuitem', { name: '登出' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(page).toHaveTitle('会话测试')
+  await expect(sidebar(page).locator('[data-admin-toggle]')).toHaveCount(0)
+  expect(exits).toBe(1)
+  expect(await page.evaluate(() => [sessionStorage.getItem('service-ticket:pending'),
+    sessionStorage.getItem('platform-navigation-history'), localStorage.getItem('custom-theme')])).toEqual([null, null, 'brand'])
+})
+
+test('已确认的本地品牌在配置暂时不可用时仍用于页面标题和侧栏', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('client-config', JSON.stringify({ title: '上次的品牌' })))
+  await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
+  await page.goto('/about')
+  await expect(page).toHaveTitle(/ - 上次的品牌$/)
+  await expect(sidebar(page).getByRole('link', { name: '上次的品牌 · 主页' })).toBeVisible()
+})
