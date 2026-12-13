@@ -1,19 +1,28 @@
 import { Text, ColorInput, Group, ModalProps, Radio, Stack, InputBase, useMantineTheme } from '@mantine/core'
-import { useDebouncedValue } from '@mantine/hooks'
-import { FC, useEffect, useState } from 'react'
+import { useDebouncedCallback } from '@mantine/hooks'
+import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ColorPreview } from '@Components/ColorPreview'
 import { DraggableModal } from '@Components/DraggableModal'
 import { ColorProvider, CustomColor, useCustomColor } from '@Utils/ThemeOverride'
-import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import misc from '@Styles/Misc.module.css'
 
 const colorRegex = /^#[0-9A-F]{6}$/i
 
 export const CustomColorModal: FC<ModalProps> = (props) => {
   const { customColor, setCustomColor } = useCustomColor()
-  const [color, setColor] = useState<CustomColor>(customColor)
-  const [debouncedColor] = useDebouncedValue(color, 200)
+  const [draft, setDraft] = useState<CustomColor | null>(null)
+  const color = draft ?? customColor
+  // Storage updates are inputs, not edits. Only debounce an explicit local change.
+  const applyColor = useDebouncedCallback((next: CustomColor) => {
+    if (next.provider === ColorProvider.Custom && !colorRegex.test(next.color)) return
+    setCustomColor(next)
+    setDraft(null)
+  }, 200)
+  const setColor = (next: CustomColor) => {
+    setDraft(next)
+    applyColor(next)
+  }
   const theme = useMantineTheme()
 
   const { t } = useTranslation()
@@ -22,12 +31,6 @@ export const CustomColorModal: FC<ModalProps> = (props) => {
 
   // Reflect the applied theme, including the managed palette and invalid-input fallback.
   const colors = theme.colors[theme.primaryColor]
-
-  useSyncOnChange([customColor], () => setColor(customColor))
-
-  useEffect(() => {
-    setCustomColor(debouncedColor)
-  }, [debouncedColor])
 
   return (
     <DraggableModal title={t('common.content.color.title')} {...props}>

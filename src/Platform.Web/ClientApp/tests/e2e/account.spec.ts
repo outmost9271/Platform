@@ -16,6 +16,260 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: user }))
 })
 
+test('已有旧资料也须等登录后复核，失败只重试读取，不重发登录', async ({ page }) => {
+  const check = Promise.withResolvers<void>()
+  let logins = 0
+  let checks = 0
+  await page.route('**/api/account/login', (route) => {
+    logins++
+    return route.fulfill({ status: 200 })
+  })
+  await page.route('**/api/account/profile', async (route) => {
+    if (!logins) return route.fulfill({ json: { ...user, userId: 'previous' } })
+    if (++checks === 1) {
+      await check.promise
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.fulfill({ json: user })
+  })
+  const previous = page.waitForResponse('**/api/account/profile')
+  await page.goto('/account/login?from=/account/profile')
+  await previous
+  await page.getByLabel(/^用户名或邮箱/).fill(user.userName)
+  await page.locator('#your-password').fill('Example123!')
+  const login = page.getByRole('button', { name: '登录', exact: true })
+  await login.click()
+  try {
+    await expect.poll(() => checks).toBe(1)
+    await expect(login).toBeDisabled()
+    await expect(page.getByText('登录成功')).toHaveCount(0)
+  } finally {
+    check.resolve()
+  }
+  await expect(page.getByText(/无法确认登录状态/)).toBeVisible()
+  await expect(page).toHaveURL(/\/account\/login\?/)
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page).toHaveURL('/account/profile')
+  await expect(page.getByLabel('用户名', { exact: true })).toHaveValue(user.userName)
+  expect(logins).toBe(1)
+})
+
+test('改密各关闭入口均清空，在途防重，失败可重试，成功等待退出再去登录', async ({ page }) => {
+  const change = Promise.withResolvers<void>()
+  const logout = Promise.withResolvers<void>()
+  let changes = 0
+  let logouts = 0
+  await page.route('**/api/account/changepassword', async (route) => {
+    if (++changes === 1) {
+      await change.promise
+      return route.fulfill({ status: 400, json: { title: '模拟改密失败' } })
+    }
+    return route.fulfill({ status: 200 })
+  })
+  await page.route('**/api/account/logout', async (route) => {
+    logouts++
+    await logout.promise
+    return route.fulfill({ status: 200 })
+  })
+  await page.goto('/account/profile')
+  const open = page.getByRole('button', { name: '更改密码' })
+  const dialog = page.getByRole('dialog', { name: '更改密码' })
+  const fields = [/^原密码/, /^密码/, /^确认密码/].map((label) => dialog.getByLabel(label))
+  for (const close of ['取消', '关闭窗口', 'Escape', '提交']) {
+    await open.click()
+    for (const field of fields) {
+      await expect(field).toHaveValue('')
+      await field.fill('Example123!')
+    }
+    if (close === '提交') break
+    if (close === 'Escape') await page.keyboard.press('Escape')
+    else await dialog.getByRole('button', { name: close }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const submit = dialog.getByRole('button', { name: '确认修改', includeHidden: true })
+  await submit.evaluate((button: HTMLButtonElement) => { button.click(); button.click() })
+  try {
+    await expect.poll(() => changes).toBe(1)
+    await expect(submit).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+  } finally {
+    change.resolve()
+  }
+  await expect(page.getByText('模拟改密失败')).toBeVisible()
+  for (const field of fields) await expect(field).not.toHaveValue('')
+  await submit.click()
+  try {
+    await expect.poll(() => logouts).toBe(1)
+    await expect(page).toHaveURL('/account/profile')
+    expect(changes).toBe(2)
+  } finally {
+    logout.resolve()
+  }
+  await expect(page).toHaveURL('/account/login')
+})
+
+test('登录配置未确认时不能提交；读取失败可重试且保留输入', async ({ page }) => {
+  const first = Promise.withResolvers<void>()
+  let reads = 0
+  let writes = 0
+  await page.route('**/api/config', async (route) => {
+    if (++reads === 1) {
+      await first.promise
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.fulfill({ json: { title: 'YIIXCRM', apiPublicKey: null } })
+  })
+  await page.route('**/api/account/login', (route) => {
+    writes++
+    return route.fulfill({ status: 400, json: {} })
+  })
+  await page.goto('/account/login')
+  const login = page.getByRole('button', { name: '登录', exact: true })
+  const username = page.getByLabel(/^用户名或邮箱/)
+  try {
+    await username.fill(user.userName)
+    await page.locator('#your-password').fill('Example123!')
+    await expect(login).toBeDisabled()
+    await page.locator('form').dispatchEvent('submit')
+  } finally {
+    first.resolve()
+  }
+  await expect(page.getByText('无法加载账号配置。')).toBeVisible()
+  await expect(login).toBeDisabled()
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(login).toBeEnabled()
+  await expect(username).toHaveValue(user.userName)
+  expect(writes).toBe(0)
+})
+
+test('验证码配置未知、错误或挑战未就绪均不可提交，重试成功后消费一次即更新', async ({ page }) => {
+  const config = Promise.withResolvers<void>()
+  const challenge = Promise.withResolvers<void>()
+  let configs = 0
+  let challenges = 0
+  let sends = 0
+  await page.route('**/api/captcha', async (route) => {
+    if (++configs === 1) {
+      await config.promise
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.fulfill({ json: { type: 'HashPow' } })
+  })
+  await page.route('**/api/captcha/powchallenge', async (route) => {
+    const id = String(++challenges)
+    if (challenges === 1) {
+      await challenge.promise
+      return route.fulfill({ status: 204 })
+    }
+    return route.fulfill({ json: { id, challenge: '0123456789abcdef', difficulty: 1 } })
+  })
+  await page.route('**/api/account/recovery', (route) => {
+    sends++
+    return route.fulfill({ status: 200 })
+  })
+  await page.goto('/account/recovery')
+  const submit = page.getByRole('button', { name: '发送重置邮件' })
+  const retry = page.getByRole('button', { name: '重试' })
+  try {
+    await page.getByLabel(/^邮箱/).fill(user.email)
+    await expect(submit).toBeDisabled()
+  } finally {
+    config.resolve()
+  }
+  try {
+    await retry.click()
+    await expect(page.getByText(/计算中/)).toBeVisible()
+    await expect(submit).toBeDisabled()
+    await expect.poll(() => challenges).toBe(1)
+    expect(sends).toBe(0)
+  } finally {
+    challenge.resolve()
+  }
+  await retry.click()
+  await expect(submit).toBeEnabled()
+  await submit.evaluate((button: HTMLButtonElement) => { button.click(); button.click() })
+  await expect.poll(() => challenges).toBe(3)
+  await expect(submit).toBeEnabled()
+  expect(sends).toBe(1)
+})
+
+test('头像上传期间不能换图或退出，失败保留同一预览，成功退场释放地址', async ({ page }) => {
+  const first = Promise.withResolvers<void>()
+  let uploads = 0
+  await page.route('**/api/account/avatar', async (route) => {
+    if (++uploads === 1) {
+      await first.promise
+      return route.fulfill({ status: 400, json: { title: '模拟头像上传失败' } })
+    }
+    return route.fulfill({ json: '/avatar.png' })
+  })
+  await page.goto('/account/profile')
+  const open = page.getByRole('main').getByRole('button', { name: '保存头像' })
+  await open.click()
+  const dialog = page.getByRole('dialog', { name: '保存头像' })
+  const input = dialog.locator('input[type="file"]')
+  await input.setInputFiles({
+    name: 'test.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X/e1sAAAAASUVORK5CYII=', 'base64'),
+  })
+  const image = dialog.getByAltText('avatar')
+  await expect(image).toHaveAttribute('src', /^blob:/)
+  const preview = (await image.getAttribute('src'))!
+  const save = dialog.getByRole('button', { name: '保存头像' })
+  await save.click()
+  try {
+    await expect(dialog).toHaveAttribute('aria-busy', 'true')
+    await page.keyboard.press('Escape')
+    await expect(image).toHaveAttribute('src', preview)
+    await expect(dialog.locator('[inert] input[type="file"]')).toHaveCount(1)
+  } finally {
+    first.resolve()
+  }
+  await expect(page.getByText('模拟头像上传失败')).toBeVisible()
+  await expect(image).toHaveAttribute('src', preview)
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => page.evaluate((url) => fetch(url).then(() => true, () => false), preview)).toBe(false)
+  await open.click()
+  await expect(dialog).toBeVisible()
+  await expect(image).toHaveCount(0)
+  expect(uploads).toBe(2)
+})
+
+for (const action of ['重命名', '移除']) {
+  test(`通行密钥${action}成功后复核失败不复活旧项，重试只读列表`, async ({ page }) => {
+    let reads = 0
+    let writes = 0
+    const key = { credentialId: 'device', name: '旧设备', createdAt: 1700000000000 }
+    await page.route('**/api/passkey/token', (route) => route.fulfill({ json: { token: 'test' } }))
+    await page.route('**/api/passkey/device', (route) => {
+      writes++
+      return route.fulfill({ status: 200 })
+    })
+    await page.route('**/api/passkey', (route) => {
+      if (++reads === 1) return route.fulfill({ json: [key] })
+      if (reads === 2) return route.fulfill({ status: 503, json: {} })
+      return route.fulfill({ json: action === '移除' ? [] : [{ ...key, name: '新设备' }] })
+    })
+    await page.goto('/account/profile')
+    await page.getByRole('button', { name: '通行密钥', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: action, exact: true }).click()
+    if (action === '重命名') await dialog.getByLabel(/^通行密钥名称/).fill('新设备')
+    await dialog.getByRole('button', { name: action === '移除' ? action : '确认', exact: true }).click()
+    await expect(dialog.getByText(/无法加载通行密钥/)).toBeVisible()
+    await expect(dialog.getByText('旧设备')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '添加通行密钥' })).toBeDisabled()
+    await dialog.getByRole('button', { name: '重试' }).click()
+    await expect.poll(() => reads).toBe(3)
+    await expect(dialog.getByText(/无法加载通行密钥/)).toHaveCount(0)
+    if (action === '重命名') await expect(dialog.getByText('新设备')).toBeVisible()
+    await expect(dialog.getByText('旧设备')).toHaveCount(0)
+    expect(writes).toBe(1)
+  })
+}
+
 test('资料连续保存、失败重试和缓存回显，邮箱验证不提交或覆盖草稿', async ({ page }) => {
   const first = Promise.withResolvers<void>()
   const updates: unknown[] = []
@@ -209,6 +463,50 @@ for (const [path, action, target] of [
     await expect(page).toHaveURL(target)
   })
 }
+
+test('等待邮件不虚构地址，临时故障不提示链接无效，确认需登录时保留原始参数', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/api/account/mailchangeconfirm', (route) =>
+    route.fulfill({ status: ++attempts === 1 ? 503 : 401, json: {} }))
+  await page.route('**/api/account/login', (route) => route.fulfill({ status: 200 }))
+  await page.goto('/account/pending')
+  await expect(page.getByRole('heading', { name: '请验证您的邮箱' })).toBeVisible()
+  await expect(page.getByText('user@example.invalid')).toHaveCount(0)
+  await page.goto(`/account/confirm?${query}`)
+  const confirm = page.getByRole('button', { name: '确认邮箱' })
+  await confirm.click()
+  await expect(page.getByText('请稍后再试')).toBeVisible()
+  await expect(page.getByText(/请从最新收到的邮件/)).toHaveCount(0)
+  await confirm.click()
+  await expect(page.getByText('请稍后再试')).toHaveCount(0)
+  await page.getByRole('link', { name: '返回登录' }).click()
+  await page.getByLabel(/^用户名或邮箱/).fill(user.userName)
+  await page.locator('#your-password').fill('Example123!')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page).toHaveURL(`/account/confirm?${query}`)
+  expect(attempts).toBe(2)
+})
+
+test('个人主题跟随外部选择，但不覆盖尚未输入完整的颜色', async ({ page }) => {
+  await page.goto('/account/profile')
+  await page.getByRole('button', { name: '账号菜单' }).click()
+  await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
+  const input = page.getByRole('dialog').getByLabel('自定义颜色', { exact: true })
+  const external = (value: string) => page.evaluate((newValue) => {
+    const key = 'custom-theme'
+    localStorage.setItem(key, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }))
+  }, value)
+  await external('#6655CC')
+  await expect(input).toHaveValue(/^#6655cc$/i)
+  await input.fill('#12')
+  await external('#778899')
+  await expect(input).toHaveValue('#12')
+  await input.fill('#123456')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('custom-theme'))).toBe('#123456')
+  await external('#778899')
+  await expect(input).toHaveValue('#778899')
+})
 
 test('邮件确认地址中的原始加号保留为编码字符', async ({ page }) => {
   const address = 'aa~@example.com'

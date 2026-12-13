@@ -50,7 +50,9 @@
     "username_or_email": "Nombre de usuario o correo electrónico"
   },
   "notification": {
+    "config_failed": "No se pudo cargar la configuración de la cuenta.",
     "captcha": {
+      "failed": "No se pudo completar la verificación.",
       "not_valid": "Por favor espera por el captcha...",
       "request_sent": {
         "message": "Esperando la verificación del servidor",
@@ -63,6 +65,7 @@
     },
     "login": {
       "banned": "El usuario ha sido baneado",
+      "session_failed": "No se pudo confirmar la sesión. Vuelve a intentarlo.",
       "invalid": "Nombre de usuario o contraseña incorrectos",
       "success": {
         "message": "Redirigir a la página anterior antes de iniciar sesión",
@@ -110,7 +113,7 @@
     "unsupported": "Las llaves de acceso no están disponibles. Puedes seguir iniciando sesión con tu contraseña.",
     "cancelled": "La solicitud de llave de acceso se canceló o caducó. Inténtalo de nuevo.",
     "already_registered": "Esta llave de acceso ya está registrada. Prueba otro autenticador.",
-    "load_failed": "No se pudieron cargar tus llaves de acceso. Vuelve a abrir este diálogo para intentarlo de nuevo.",
+    "load_failed": "No se pudieron cargar tus llaves de acceso. Vuelve a intentarlo.",
     "limit": "Puedes registrar hasta 10 llaves de acceso."
   },
   "password": {

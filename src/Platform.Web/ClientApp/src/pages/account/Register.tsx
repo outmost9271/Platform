@@ -6,13 +6,12 @@ import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { AccountView } from '@Components/AccountView'
+import { AccountView, usePasswordConfig } from '@Components/AccountView'
 import { Captcha, useCaptchaRef } from '@Components/Captcha'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { clearNavigationHistory } from '@Components/admin/navigationHistory'
 import { encryptApiData } from '@Utils/Crypto'
 import { tryGetClientError } from '@Utils/Shared'
-import { useConfig } from '@Hooks/useConfig'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { usePasswordConfirmation } from '@Hooks/usePasswordConfirmation'
 import api, { RegisterStatus } from '@Api'
@@ -23,10 +22,10 @@ const Register: FC = () => {
   const [uname, setUname] = useInputState('')
   const [email, setEmail] = useInputState('')
   const [disabled, setDisabled] = useState(false)
-  const { config } = useConfig()
+  const { config, loading, notice } = usePasswordConfig()
 
   const navigate = useNavigate()
-  const { captchaRef, getToken, cleanUp } = useCaptchaRef()
+  const { captchaRef, ready, setReady, getToken, cleanUp } = useCaptchaRef()
 
   const { t } = useTranslation()
 
@@ -59,19 +58,11 @@ const Register: FC = () => {
   const onRegister = async (event: React.SyntheticEvent) => {
     event.preventDefault()
 
-    if (disabled || !validateConfirmation()) return
+    if (disabled || !config || !ready || !validateConfirmation()) return
 
     const { valid, token } = await getToken()
 
-    if (!valid) {
-      showNotification({
-        color: 'orange',
-        title: t('account.notification.captcha.not_valid'),
-        message: t('common.error.try_later'),
-        loading: true,
-      })
-      return
-    }
+    if (!valid) return
 
     setDisabled(true)
 
@@ -110,7 +101,7 @@ const Register: FC = () => {
         } else if (res.data.data === RegisterStatus.EmailConfirmationRequired)
           navigate('/account/pending', { state: { email } })
         else navigate('/account/login')
-      }
+      } else throw new Error(t('common.error.unknown'))
     } catch (err: any) {
       const { title, message } = tryGetClientError(err, t)
 
@@ -153,11 +144,12 @@ const Register: FC = () => {
       />
       <StrengthPasswordInput value={password} onChange={setPassword} disabled={disabled} />
       <PasswordInput {...confirmationProps} disabled={disabled} w="100%" />
-      <Captcha action="register" ref={captchaRef} />
+      <Captcha action="register" ref={captchaRef} onReadyChange={setReady} />
+      {notice}
       <Anchor fz="xs" className={misc.alignSelfEnd} component={Link} to="/account/login">
         {t('account.anchor.login')}
       </Anchor>
-      <Button type="submit" fullWidth disabled={disabled}>
+      <Button type="submit" fullWidth disabled={disabled || !config || !ready} loading={loading}>
         {t('account.button.register')}
       </Button>
     </AccountView>
