@@ -1,15 +1,17 @@
-import React, { FC } from 'react'
+import type { FC } from 'react'
 import { WithNavBar } from '@Components/WithNavbar'
 import { WithRole } from '@Components/WithRole'
-import { AdminTabProps, WithAdminTab } from '@Components/admin/WithAdminTab'
 import { Role } from '@Api'
 
-export const AdminPage: FC<AdminTabProps> = (props) => {
-  return (
-    <WithNavBar width="90%">
-      <WithRole requiredRole={Role.Admin}>
-        <WithAdminTab {...props} />
-      </WithRole>
-    </WithNavBar>
-  )
+/** Mount the page (including its data hooks and live connections) only inside the admin boundary. */
+export function withAdminPage(Content: FC) {
+  return function AdminPage() {
+    return (
+      <WithNavBar width="90%">
+        <WithRole requiredRole={Role.Admin}>
+          <Content />
+        </WithRole>
+      </WithNavBar>
+    )
+  }
 }

@@ -8,17 +8,16 @@ import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
+import { type EditorModalProps, useEditorLock } from '@Components/admin/useAdminEditor'
 import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { DepartmentEditModel, DepartmentModel } from '@Api'
 
-interface DepartmentModalProps {
-  opened: boolean
+interface DepartmentModalProps extends EditorModalProps {
   department?: DepartmentModel
   defaultParentId?: string
   departments: DepartmentModel[]
-  onClose: () => void
-  onSaved: () => Promise<void> | void
+  onSaved: () => void
 }
 
 interface LeaderOption {
@@ -40,14 +39,13 @@ const getModel = (department?: DepartmentModel, defaultParentId?: string): Depar
     : { name: '', parentId: defaultParentId ?? null, leaderId: null, sortOrder: 0 }
 
 export const DepartmentModal: FC<DepartmentModalProps> = ({
-  opened, department, defaultParentId, departments, onClose, onSaved,
+  opened, department, defaultParentId, departments, onClose, onExitTransitionEnd, onSaved,
 }) => {
   const rootId = departments.find((item) => !item.parentId)?.id
   const isHeadquarters = department !== undefined && department.id === rootId
   const initialParentId = defaultParentId ?? rootId
   const [model, setModel] = useState<DepartmentEditModel>(() => getModel(department, initialParentId))
-  const [busy, setBusy] = useState(false)
-  const [rolesBusy, setRolesBusy] = useState(false)
+  const { busy, saving, requestClose, beginSave, unlock, onRolesBusy } = useEditorLock(opened, onClose)
   const [leaderSearch, setLeaderSearch] = useState('')
   const [debouncedLeaderSearch] = useDebouncedValue(leaderSearch, 250)
   const [defaultLeaderOptions, setDefaultLeaderOptions] = useState<LeaderOption[]>([])
@@ -55,11 +53,9 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({
   const [selectedLeader, setSelectedLeader] = useState(() => getLeaderOption(department))
   const { t } = useTranslation()
 
-  useSyncOnChange([opened, department, initialParentId], () => {
-    if (!opened) return
-    setModel(getModel(department, initialParentId))
-    setSelectedLeader(getLeaderOption(department))
-    setLeaderSearch('')
+  useSyncOnChange([initialParentId], () => {
+    if (!opened || department || !initialParentId) return
+    setModel((current) => current.parentId ? current : { ...current, parentId: initialParentId })
   })
 
   useEffect(() => {
@@ -111,31 +107,30 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({
     return [selectedLeader, ...options]
   }, [selectedLeader, defaultLeaderOptions, leaderResults, leaderSearch])
 
+  const ready = !!model.name.trim()
   const save = async () => {
-    if (busy || rolesBusy || !opened || !model.name.trim()) return
-    setBusy(true)
+    if (!ready || !beginSave()) return
     try {
       const payload = { ...model, name: model.name.trim() }
       if (department) await api.department.departmentUpdate(department.id, payload)
       else await api.department.departmentCreate(payload)
 
       showNotification({ color: 'teal', message: t('admin.notification.departments.saved') })
-      await onSaved()
+      onSaved()
       onClose()
     } catch (error) {
+      unlock()
       showErrorMsg(error, t)
-    } finally {
-      setBusy(false)
     }
   }
 
   return (
     <DraggableModal
       opened={opened}
-      onClose={() => {
-        if (!rolesBusy) onClose()
-      }}
-      busy={busy || rolesBusy}
+      onClose={requestClose}
+      onExitTransitionEnd={onExitTransitionEnd}
+      closeButtonProps={{ disabled: busy }}
+      busy={busy}
       size="lg"
       title={t(department ? 'admin.button.departments.edit' : 'admin.button.departments.add')}
     >
@@ -184,17 +179,17 @@ export const DepartmentModal: FC<DepartmentModalProps> = ({
               onChange={(value) => setModel({ ...model, sortOrder: typeof value === 'number' ? value : 0 })}
             />
           )}
-          {opened && department && (
+          {department && (
             <RoleAssignmentSection
-              key={department.id}
+              opened={opened}
               target="departments"
               id={department.id}
               name={department.name}
-              onBusyChange={setRolesBusy}
+              onBusyChange={onRolesBusy}
             />
           )}
-          <FormActions onCancel={onClose} cancelLabel={t('common.modal.cancel')}
-            submitLabel={t('common.modal.confirm')} saving={busy} submitDisabled={!model.name.trim()} />
+          <FormActions onCancel={requestClose} cancelLabel={t('common.modal.cancel')}
+            submitLabel={t('common.modal.confirm')} saving={saving} submitDisabled={!ready} />
         </Stack>
       </form>
     </DraggableModal>

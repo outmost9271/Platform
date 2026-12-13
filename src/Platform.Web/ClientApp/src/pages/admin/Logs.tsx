@@ -2,26 +2,30 @@ import {
   ActionIcon,
   Badge,
   Group,
+  Loader,
   Paper,
   ScrollArea,
   SegmentedControl,
-  Skeleton,
   Spoiler,
   Table,
   Text,
   rem,
   useMantineTheme,
 } from '@mantine/core'
-import { showNotification } from '@mantine/notifications'
-import { mdiArrowLeftBold, mdiArrowRightBold, mdiClose } from '@mdi/js'
+import { mdiArrowLeftBold, mdiArrowRightBold } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import * as signalR from '@microsoft/signalr'
 import cx from 'clsx'
 import dayjs from 'dayjs'
 import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminPage } from '@Components/admin/AdminPage'
-import { handleAxiosError } from '@Utils/ApiHelper'
+import { Empty } from '@Components/Empty'
+import { withAdminPage } from '@Components/admin/AdminPage'
+import { WithAdminTab } from '@Components/admin/WithAdminTab'
+import { adminAccessDenied, useAdminReadOptions } from '@Components/admin/useAdminReadOptions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
+import { RetryNotice } from '@Components/ui/RetryNotice'
+import { readPhase } from '@Utils/readPhase'
 import { useLanguage } from '@Utils/I18n'
 import { TaskStatusColorMap } from '@Utils/Shared'
 import api, { LogMessageModel } from '@Api'
@@ -51,21 +55,15 @@ const Logs: FC = () => {
   const { locale } = useLanguage()
   const viewport = useRef<HTMLDivElement>(null)
 
-  const { data: logs, isLoading } = api.admin.useAdminLogs(
-    { level, count: ITEM_COUNT_PER_PAGE, skip: (activePage - 1) * ITEM_COUNT_PER_PAGE },
-    {
-      refreshInterval: 0,
-      keepPreviousData: false,
-      shouldRetryOnError: false,
-      onError: async (err) =>
-        showNotification({
-          color: 'red',
-          title: t('admin.notification.logs.fetch_failed'),
-          message: await handleAxiosError(err),
-          icon: <Icon path={mdiClose} size={1} />,
-        }),
-    }
+  const options = useAdminReadOptions(() => setNewLogs([]))
+  // The endpoint has no total. Look ahead by one without advancing the cursor or displaying that row.
+  const { data, error, isValidating, mutate } = api.admin.useAdminLogs(
+    { level, count: ITEM_COUNT_PER_PAGE + 1, skip: (activePage - 1) * ITEM_COUNT_PER_PAGE },
+    options
   )
+  const denied = adminAccessDenied(error)
+  const logs = denied ? undefined : data?.slice(0, ITEM_COUNT_PER_PAGE)
+  const hasNext = !denied && !!data && data.length > ITEM_COUNT_PER_PAGE
 
   const changePage = (page: number) => {
     if (page === 1) setNewLogs([])
@@ -74,6 +72,7 @@ const Logs: FC = () => {
   }
 
   useEffect(() => {
+    if (denied) return
     const connection = new signalR.HubConnectionBuilder()
       .withUrl('/hub/admin')
       .withHubProtocol(new signalR.JsonHubProtocol())
@@ -90,11 +89,12 @@ const Logs: FC = () => {
     void connection.start().catch(console.error)
 
     return () => {
+      connection.off('ReceivedLog')
       connection.stop().catch((err) => {
         console.error(err)
       })
     }
-  }, [])
+  }, [denied])
 
   const levels = new Map([
     [LogLevel.Info, { label: t('admin.label.logs.info'), color: 'gray' }],
@@ -127,7 +127,7 @@ const Logs: FC = () => {
     return `${key}@${count}`
   }
   const fetched = new Set(logs?.map((item) => JSON.stringify(item)))
-  const liveRows = activePage === 1 ? newLogs.filter((item) => !fetched.has(JSON.stringify(item))) : []
+  const liveRows = !denied && activePage === 1 ? newLogs.filter((item) => !fetched.has(JSON.stringify(item))) : []
   const rows = [...liveRows, ...(logs ?? [])]
     .filter((item) => level === LogLevel.All || item.level === level)
     .map((item, i) => (
@@ -178,8 +178,10 @@ const Logs: FC = () => {
       </Table.Tr>
     ))
 
+  const phase = readPhase({ hasData: !!logs, empty: rows.length === 0, error, validating: isValidating })
+
   return (
-    <AdminPage
+    <WithAdminTab
       head={
         <>
           <SegmentedControl
@@ -213,7 +215,7 @@ const Logs: FC = () => {
             <ActionIcon
               aria-label={t('common.pagination.next')}
               size="lg"
-              disabled={!logs || logs.length < ITEM_COUNT_PER_PAGE}
+              disabled={!hasNext}
               onClick={() => changePage(activePage + 1)}
             >
               <Icon path={mdiArrowRightBold} size={1} />
@@ -236,20 +238,34 @@ const Logs: FC = () => {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {rows}
-              {isLoading && !logs && rows.length === 0 && (
+              {error && (
                 <Table.Tr>
                   <Table.Td colSpan={6}>
-                    <Skeleton animate={false} h={72} aria-busy="true" />
+                    <RetryNotice loading={isValidating} onRetry={() => void mutate()} retryLabel={t('common.button.retry')}>
+                      {t('admin.notification.logs.fetch_failed')}
+                    </RetryNotice>
                   </Table.Td>
+                </Table.Tr>
+              )}
+              {rows}
+              {rows.length === 0 && phase === 'pending' && (
+                <Table.Tr>
+                  <Table.Td colSpan={6} ta="center">
+                    <PendingRegion minHeight={72}><Loader size="sm" /></PendingRegion>
+                  </Table.Td>
+                </Table.Tr>
+              )}
+              {logs && rows.length === 0 && (
+                <Table.Tr>
+                  <Table.Td colSpan={6}><Empty appearance="compact" /></Table.Td>
                 </Table.Tr>
               )}
             </Table.Tbody>
           </Table>
         </ScrollArea>
       </Paper>
-    </AdminPage>
+    </WithAdminTab>
   )
 }
 
-export default Logs
+export default withAdminPage(Logs)
