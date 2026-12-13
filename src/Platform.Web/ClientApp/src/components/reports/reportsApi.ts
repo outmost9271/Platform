@@ -55,6 +55,13 @@ type ReportsResponse = Omit<ReportsWorkspaceData, 'reports' | 'followUpPending'>
 export const reportsUrl = '/api/reports'
 export const maxGoalLength = 4000
 
+export function reportAccessDenied(error: unknown) {
+  const status = axios.isAxiosError(error)
+    ? error.response?.status ?? error.status
+    : error && typeof error === 'object' && 'status' in error ? error.status : undefined
+  return status === 401 || status === 403
+}
+
 // Only the exact workspace notice from ReportsController is a placeholder, never a report's own text.
 const followUpNotice = '跟进内容将在相关业务模块接入后自动引用。'
 

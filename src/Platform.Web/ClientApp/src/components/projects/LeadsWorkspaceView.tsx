@@ -16,7 +16,6 @@ import {
   Title,
 } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
   mdiAccountMultiplePlusOutline,
@@ -25,28 +24,34 @@ import {
   mdiPlus,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import useSWR from 'swr'
+import useSWR, { type SWRResponse } from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
+import { usePagedSearch } from '@Hooks/usePagedSearch'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
 import { ProjectCodeBadge } from './ProjectBadges'
+import { ProjectRowsPending } from './ProjectsShell'
 import {
   type BasicInput,
   blankBasicInput,
   getApiErrorMessage,
+  isForbiddenError,
+  isUnauthorizedError,
   loadProjectsData,
   type PagedResponse,
   type ProjectMetadata,
@@ -61,9 +66,8 @@ const fieldOrder: AppSelectProps['inputWrapperOrder'] = ['label', 'input', 'desc
 export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [search, setSearch] = useState('')
-  const [debouncedSearch] = useDebouncedValue(search, 300)
   const [page, setPage] = useState(1)
+  const { input, setInput, query, pending } = usePagedSearch('', setPage)
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
   const selectedView = useRef<HTMLButtonElement>(null)
   const detailHeading = useRef<HTMLHeadingElement>(null)
@@ -71,17 +75,26 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
   const [createOpened, setCreateOpened] = useState(false)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+  const { display: showSaving, onExitTransitionEnd } = useExitSnapshot(createOpened, creating)
 
   const convertLeadId = searchParams.get('convert')
 
   const params = new URLSearchParams({ page: String(page) })
-  if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim().slice(0, 200))
-  const url = `${projectsBaseUrl}/leads?${params.toString()}`
+  if (query) params.set('search', query.slice(0, 200))
+  const url = pending ? null : `${projectsBaseUrl}/leads?${params.toString()}`
 
-  const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<PagedResponse<SalesLead>>, {
-    keepPreviousData: true,
+  const list = useSWR(url, loadProjectsData<PagedResponse<SalesLead>>, {
+    keepPreviousData: false,
+    dedupingInterval: 0,
     refreshInterval: 0,
+    onSuccess: ({ total }) => {
+      const last = Math.max(1, Math.ceil(total / projectsPageSize))
+      if (page > last) setPage(last)
+    },
   })
+  const { error, isValidating, mutate } = list
+  const data = isUnauthorizedError(error) || isForbiddenError(error) ? undefined : list.data
+  const correctingPage = data && page > Math.max(1, Math.ceil(data.total / projectsPageSize))
 
   const requiredMsg = t('projects.common.required')
   const createForm = useForm<BasicInput>({
@@ -130,39 +143,21 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
   }
 
   if (convertLeadId) {
-    const targetLead = data?.items.find((item) => item.id === convertLeadId)
-    if (isLoading && !data) {
-      return <Skeleton height={240} aria-busy="true" role="status" />
-    }
-    if (!targetLead) {
-      return (
-        <Alert color="orange" role="alert">
-          <Stack gap="xs">
-            <Text size="sm">{t('projects.common.not_found')}</Text>
-            <div>
-              <Button type="button" size="xs" variant="default" onClick={closeConvert}>
-                {t('projects.common.back_to_leads')}
-              </Button>
-            </div>
-          </Stack>
-        </Alert>
-      )
-    }
     return (
-      <LeadConvertView
-        key={targetLead.id}
-        lead={targetLead}
+      <LeadConversion
+        key={convertLeadId}
+        leadId={convertLeadId}
+        list={list}
+        firstPage={page === 1 && !query}
         metadata={metadata}
         onCancel={closeConvert}
-        onConverted={() => void mutate().catch(() => {})}
       />
     )
   }
 
-  const selectedLead =
-    selectedLeadId === '__none__'
-      ? null
-      : (data?.items.find((item) => item.id === selectedLeadId) ?? data?.items[0] ?? null)
+  const selectedLead = selectedLeadId === null
+    ? data?.items[0]
+    : data?.items.find((item) => item.id === selectedLeadId)
 
   const showLead = (id: string) => {
     setSelectedLeadId(id)
@@ -180,7 +175,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
   }
 
   const submitNewLead = createForm.onSubmit(async (values) => {
-    if (creating) return
+    if (!createOpened || creating) return
     setCreating(true)
     setCreateError('')
     try {
@@ -193,9 +188,8 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         expectedDate: values.expectedDate,
       }
       const created = await writeProjects<{ id: string }>('/leads', payload, metadata.requestToken, 'post')
+      // Leave the submitted fields intact through exit. The next open initializes a fresh form.
       setCreateOpened(false)
-      createForm.reset()
-      createForm.setFieldValue('ownerId', metadata.userId)
       notifications.show({ message: t('projects.leads.created_success'), color: 'teal' })
       setSelectedLeadId(created.id)
       if (page === 1) void mutate().catch(() => {})
@@ -226,8 +220,8 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
           type="button"
           leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
           onClick={() => {
-            createForm.setValues(blankBasicInput(metadata.userId))
-            createForm.clearErrors()
+            createForm.reset()
+            createForm.setFieldValue('ownerId', metadata.userId)
             setCreateError('')
             setCreateOpened(true)
           }}
@@ -241,14 +235,12 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
           className={classes.searchInput}
           placeholder={t('projects.leads.search_placeholder')}
           maxLength={200}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.currentTarget.value)
-            setPage(1)
-          }}
+          value={input}
+          onChange={(event) => setInput(event.currentTarget.value)}
         />
         <RefreshButton
           label={t('projects.common.refresh')}
+          disabled={pending}
           loading={isValidating && Boolean(data)}
           onClick={() => void mutate().catch(() => {})}
         />
@@ -264,13 +256,9 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         </RetryNotice>
       )}
 
-      {isLoading && !data ? (
-        <Stack gap="xs" aria-busy="true" role="status">
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </Stack>
-      ) : data ? (
+      {!error && (!data || correctingPage) ? (
+        <ProjectRowsPending />
+      ) : data && !correctingPage ? (
         data.items.length > 0 ? (
           <div className={classes.leadSplit}>
             <Stack gap="sm" miw={0}>
@@ -475,6 +463,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
 
       <DraggableModal
         opened={createOpened}
+        onExitTransitionEnd={onExitTransitionEnd}
         onClose={() => {
           if (!creating) setCreateOpened(false)
         }}
@@ -483,7 +472,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
         busy={creating}
         closeOnClickOutside={!creating}
         closeOnEscape={!creating}
-        withCloseButton={!creating}
+        withCloseButton={!showSaving}
       >
         <form onSubmit={submitNewLead} aria-busy={creating}>
           <Stack gap="sm" inert={creating || undefined}>
@@ -548,14 +537,89 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
             <FormActions
               onCancel={() => setCreateOpened(false)}
               cancelLabel={t('projects.common.cancel')}
-              cancelDisabled={creating}
+              cancelDisabled={showSaving}
               submitLabel={t('projects.leads.create_submit')}
-              saving={creating}
+              saving={showSaving}
               mt="sm"
             />
           </Stack>
         </form>
       </DraggableModal>
+    </Stack>
+  )
+}
+
+function LeadConversion({
+  leadId,
+  list,
+  firstPage,
+  metadata,
+  onCancel,
+}: {
+  leadId: string
+  list: SWRResponse<PagedResponse<SalesLead>>
+  firstPage: boolean
+  metadata: ProjectMetadata
+  onCancel: () => void
+}) {
+  const { t } = useTranslation()
+  // The API searches names/codes, not IDs. Reuse the visible row, otherwise check
+  // unfiltered pages in order without changing the list's search, page or selection.
+  const [scanPage, setScanPage] = useState(0)
+  const url = scanPage ? `${projectsBaseUrl}/leads?page=${scanPage}` : null
+  const lookup = useSWR(url, loadProjectsData<PagedResponse<SalesLead>>, {
+    keepPreviousData: false,
+    dedupingInterval: 0,
+    refreshInterval: 0,
+    shouldRetryOnError: false,
+  })
+  const { data, error, isValidating, mutate } = scanPage ? lookup : list
+  const lead = data?.items.find((item) => item.id === leadId)
+  const current = scanPage || (firstPage ? 1 : 0)
+  const missingRows = current > 0 && data && data.total > 0 && data.items.length === 0
+  const more = data && (!current || current * projectsPageSize < data.total)
+  const nextPage = !lead && !error && !isValidating && !missingRows && more ? current + 1 : 0
+  useEffect(() => {
+    if (nextPage) setScanPage(nextPage)
+  }, [nextPage])
+
+  if (lead && !isUnauthorizedError(error) && !isForbiddenError(error)) {
+    return (
+      <LeadConvertView
+        lead={lead}
+        metadata={metadata}
+        onCancel={onCancel}
+        onConverted={() => void mutate().catch(() => {})}
+      />
+    )
+  }
+  if (!error && (!data || isValidating || nextPage)) {
+    return (
+      <PendingRegion minHeight={240}>
+        <Skeleton height={240} role="status" />
+      </PendingRegion>
+    )
+  }
+  return (
+    <Stack gap="xs">
+      {error || missingRows ? (
+        <RetryNotice
+          loading={isValidating}
+          onRetry={() => void mutate().catch(() => {})}
+          retryLabel={t('projects.common.retry')}
+        >
+          {t('projects.common.load_error')}
+        </RetryNotice>
+      ) : (
+        <Alert color="orange" role="alert">
+          <Text size="sm">{t('projects.common.not_found')}</Text>
+        </Alert>
+      )}
+      <div>
+        <Button type="button" size="xs" variant="default" onClick={onCancel}>
+          {t('projects.common.back_to_leads')}
+        </Button>
+      </div>
     </Stack>
   )
 }

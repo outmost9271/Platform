@@ -334,6 +334,77 @@ async function mockPending(page: Page, project: ProjectDetail, getTotal: (pageNu
   return requests
 }
 
+test('直达审批等待权限时不假选项目，未获审批权限仍能只读查看设置', async ({ page }) => {
+  await setup(page, 'owner')
+  const metadata = Promise.withResolvers<void>()
+  await page.route(`**${api}/metadata`, async (route) => {
+    await metadata.promise
+    await route.fallback()
+  })
+  await page.goto('/projects/approvals')
+  const selected = page.getByRole('tab', { selected: true })
+  try {
+    await expect(page.locator('[aria-busy="true"] .mantine-Skeleton-root').first()).toBeVisible()
+    await expect(page.getByRole('tab', { name: '项目列表' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '线索池' })).toBeVisible()
+    await expect(selected).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '查看审批设置' })).toHaveCount(0)
+  } finally {
+    metadata.resolve()
+  }
+  await expect(page.getByRole('alert').filter({ hasText: '缺少报价审批权限' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '报价审批' })).toHaveCount(0)
+  await expect(selected).toHaveCount(0)
+  await page.getByRole('link', { name: '查看审批设置' }).click()
+  await expect(page.getByText(/当前为只读查看/)).toBeVisible()
+  await expect(selected).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0)
+})
+
+test('同键复核已确认的空待办时全程保留空态，不插入列表骨架', async ({ page }) => {
+  const project = await setup(page, 'reviewer')
+  const requests = await mockPending(page, project, () => 0)
+  const empty = page.getByText('当前没有待您审批的报价', { exact: true })
+  await expect(empty).toBeVisible()
+  const held = Promise.withResolvers<void>()
+  await page.route(`**${api}/approvals?*`, async (route) => {
+    await held.promise
+    await route.fallback()
+  }, { times: 1 })
+  const probe = await empty.evaluateHandle((node) => {
+    const panel = node.closest('[role="tabpanel"]')!
+    let detached = false
+    let skeleton = false
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if ([...record.removedNodes].some((removed) => removed.contains(node))) detached = true
+        for (const added of record.addedNodes) {
+          if (added instanceof Element && (added.matches('.mantine-Skeleton-root') || added.querySelector('.mantine-Skeleton-root'))) {
+            skeleton = true
+          }
+        }
+      }
+    })
+    observer.observe(panel, { subtree: true, childList: true })
+    return () => {
+      observer.disconnect()
+      return { detached: detached || !node.isConnected, skeleton }
+    }
+  })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  try {
+    await refresh.click()
+    await expect(refresh).toHaveAttribute('data-loading', 'true')
+    await expect(empty).toBeVisible()
+  } finally {
+    held.resolve()
+  }
+  await expect(refresh).not.toHaveAttribute('data-loading', 'true')
+  await expect(empty).toBeVisible()
+  expect(requests).toEqual([1, 1])
+  expect(await probe.evaluate((stop) => stop())).toEqual({ detached: false, skeleton: false })
+})
+
 test('审批第 21 项后重读第一页，仍显示其余 20 条待办', async ({ page }) => {
   const project = await setup(page, 'reviewer')
   let total = 21

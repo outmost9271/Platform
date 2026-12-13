@@ -38,11 +38,14 @@ export function useComposerScrollEnd(hasFollowUps: boolean) {
     const trackScroll = (event: Event) => {
       const next = readScrollport(list, body)
       // Ignore native clamping during a resize, not an actual change of reading position.
-      if (settleTimer || !next.element || next.element !== event.currentTarget || !sameScrollport(previous, next))
-        return
+      if (!next.element || next.element !== event.currentTarget || !sameScrollport(previous, next)) return
       previous = next
       const remaining = next.extent - next.height
       if (remaining > endTolerance) keepEnd = remaining - next.element.scrollTop <= endTolerance
+      if (!keepEnd && settleTimer) {
+        window.clearTimeout(settleTimer)
+        settleTimer = 0
+      }
     }
 
     const trackResize = () => {
@@ -62,7 +65,12 @@ export function useComposerScrollEnd(hasFollowUps: boolean) {
 
       // Recheck after the enclosing panel has adjusted to the new viewport or scrollport.
       window.clearTimeout(settleTimer)
+      const restoredTop = previous.element?.scrollTop
       settleTimer = window.setTimeout(() => {
+        // A scroll event can still be queued when the timeout fires.
+        const current = readScrollport(list, body)
+        if (current.element && sameScrollport(previous, current) && current.extent === previous.extent &&
+          restoredTop !== undefined && current.element.scrollTop < restoredTop - endTolerance) keepEnd = false
         restoreEnd()
         settleTimer = 0
       }, 40)
