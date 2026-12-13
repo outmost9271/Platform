@@ -7,12 +7,16 @@ const dangerStatuses: readonly RegistrationStatus[] = ['cancelled', 'revoked', '
 export const customerStatusColor = (status: RegistrationStatus) =>
   status === 'normal' ? undefined : dangerStatuses.includes(status) ? 'red' : 'orange'
 
-/** Normal status is omitted in a list, but explicitly named in a details field. */
-export function CustomerStatus({ status, showNormal = false }: { status: RegistrationStatus; showNormal?: boolean }) {
+/** Dedicated status fields show all values. Compact summaries can omit the normal state. */
+export function CustomerStatus({ status, showNormal = false, size }: {
+  status: RegistrationStatus
+  showNormal?: boolean
+  size?: 'md' | 'lg'
+}) {
   const { t } = useTranslation()
   if (status === 'normal') return showNormal ? <Text c="dimmed">{t('customers.status.normal')}</Text> : null
   return (
-    <Badge color={customerStatusColor(status)} variant="light" style={{ flexShrink: 0 }}>
+    <Badge color={customerStatusColor(status)} size={size} variant="light" style={{ flexShrink: 0 }}>
       {t(`customers.status.${status}`)}
     </Badge>
   )

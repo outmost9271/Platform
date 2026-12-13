@@ -1,0 +1,174 @@
+.workspace {
+  --customer-rule: color-mix(in srgb, var(--mantine-color-text) 13%, transparent);
+  --customer-muted: light-dark(var(--mantine-color-gray-5), var(--app-panel-dimmed));
+  margin-inline: auto;
+  padding-block: var(--mantine-spacing-xl);
+  max-inline-size: 96rem;
+  gap: var(--mantine-spacing-lg);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  container: directory / inline-size;
+}
+
+.search { inline-size: clamp(17rem, 25vw, 24rem); }
+.statusFilter { inline-size: 10rem; }
+.statusFilter:lang(en) { inline-size: 15rem; }
+
+/* Both directories share their column definitions with the corresponding header. */
+.columns,
+li.row {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
+  font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height-sm);
+}
+
+.directory {
+  grid-template-columns: minmax(0, 2fr) minmax(9rem, .7fr) minmax(0, 1.1fr) minmax(6rem, .55fr) 3.75rem;
+}
+
+.directory:lang(en) {
+  grid-template-columns: minmax(0, 2fr) 14rem minmax(0, 1.1fr) 7.5rem 3.75rem;
+}
+
+.columns.contacts,
+li.row.contacts {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 2fr) 3.75rem;
+}
+
+.columns {
+  padding-block: var(--mantine-spacing-xs);
+  border-radius: 6px 6px 0 0;
+  background: var(--app-page-field);
+  font-weight: 600;
+}
+.columns > :last-child { text-align: center; }
+
+li.row {
+  align-items: start;
+  padding-block: var(--mantine-spacing-sm);
+}
+li.row:is(:focus-within, :hover) {
+  background: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+}
+
+/* Align the first line, not the center of a multi-line name, phone list or note, with the row actions. */
+li.row > :not(:last-child) {
+  min-inline-size: 0;
+  margin-block-start: max(0px, (1.75rem - 1lh) / 2);
+}
+li.row > .status { margin-block-start: 0; }
+
+.customerLink {
+  justify-self: start;
+  color: var(--mantine-color-text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, var(--mantine-color-text) 24%, transparent);
+}
+.customerLink:hover,
+.customerLink:focus-visible {
+  color: var(--app-tinted-text);
+  text-decoration-color: currentColor;
+}
+.missing { color: var(--customer-muted); }
+.status {
+  --mantine-color-orange-light-color: light-dark(#9c3b05, var(--mantine-color-orange-3));
+  --mantine-color-red-light-color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+  display: flex;
+  align-items: center;
+  min-block-size: 1.75rem;
+}
+.status > p {
+  font-size: var(--mantine-font-size-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.status > p::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
+  border-radius: 50%;
+}
+.status :global(.mantine-Badge-root) {
+  text-transform: none;
+  max-inline-size: 100%;
+  height: auto;
+  min-height: var(--badge-height);
+}
+.status :global(.mantine-Badge-label) { white-space: normal; }
+
+.empty[data-empty-appearance] { min-block-size: clamp(17rem, 46dvh, 29rem); }
+.emptyContacts[data-empty-appearance] { min-block-size: 13rem; }
+.empty > span,
+.emptyContacts > span {
+  width: auto;
+  height: auto;
+  background: none;
+  color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-2));
+}
+.empty > div,
+.emptyContacts > div { --mantine-color-dimmed: var(--customer-muted); }
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+.identity {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
+  border-block-end: 1px solid var(--customer-rule);
+}
+.companyMark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  color: var(--app-tinted-text);
+  background: var(--mantine-primary-color-light);
+  border-radius: var(--mantine-radius-default);
+}
+.identity h2 { min-inline-size: 0; margin-block-start: max(0px, (2.75rem - 1lh) / 2); }
+.identity .status { flex: none; min-block-size: 2.75rem; }
+.identity button { flex: none; margin-inline-start: auto; margin-block-start: 4px; }
+
+.extensions {
+  display: grid;
+  align-items: start;
+  grid-template-columns: clamp(14rem, 22%, 20rem) minmax(0, 1fr);
+  gap: var(--mantine-spacing-xl);
+  padding-block-start: var(--mantine-spacing-xs);
+}
+.extensions > section { min-inline-size: 0; }
+.extensions h3 { font-size: var(--mantine-font-size-lg); }
+.alias {
+  padding-inline-end: var(--mantine-spacing-xl);
+  border-inline-end: 1px solid var(--customer-rule);
+  min-block-size: 13rem;
+  align-items: flex-start;
+}
+.alias button { margin-inline-start: calc(-1 * var(--mantine-spacing-xs)); }
+.phone { font-variant-numeric: tabular-nums; user-select: all; }
+.notes { white-space: pre-wrap; }
+
+@container directory (max-width: 62rem) {
+  .extensions { grid-template-columns: minmax(0, 1fr); gap: var(--mantine-spacing-lg); }
+  .alias {
+    flex-direction: row;
+    align-items: center;
+    min-block-size: 0;
+    padding-inline-end: 0;
+    border: none;
+  }
+  .alias > :first-child, .alias button { flex: none; }
+  .alias button { margin-inline-start: auto; }
+}

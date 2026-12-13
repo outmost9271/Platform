@@ -11,7 +11,7 @@ describe('客户状态的跨页面语义', () => {
     expect(customerStatusColor('normal')).toBeUndefined()
   })
 
-  it('列表省略正常状态，详情保留正常文本，而不是增加徽标', () => {
+  it('紧凑摘要可省略正常状态，客户管理的状态列和详情保留正常文本而不是增加徽标', () => {
     const render = (showNormal: boolean) =>
       renderToStaticMarkup(
         <MantineProvider>

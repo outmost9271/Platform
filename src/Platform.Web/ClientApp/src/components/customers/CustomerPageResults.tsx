@@ -28,8 +28,8 @@ export function CustomerPageResults({ contacts, page, setPage, total, pending, v
           </PendingRegion>
         ) : children}
       </div>
-      {!hidden && (
-        <ListFooter pending={pending} total={total ?? 0} pageSize={customerPageSize} page={page} onPageChange={setPage}>
+      {!hidden && total !== 0 && (
+        <ListFooter px="md" pending={pending} total={total ?? 0} pageSize={customerPageSize} page={page} onPageChange={setPage}>
           {total !== undefined && t(contacts ? 'customerModules.total' : 'customers.total', { count: total })}
         </ListFooter>
       )}

@@ -10,7 +10,8 @@ const lastPage = (total: number) => Math.max(1, Math.ceil(total / customerPageSi
 export function useCustomerPage<T extends CustomerList | ContactsData>(
   url: string,
   load: (key: string) => Promise<T>,
-  { page, setPage, opened, customerId, onPageLoaded }: {
+  { page, setPage, opened, customerId, onPageLoaded, filters }: {
+    filters?: { search: string; status: string } | null
     page: number
     setPage: (page: number) => void
     opened: boolean
@@ -19,10 +20,14 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
   }
 ) {
   const { cache, mutate } = useSWRConfig()
-  const [correction, setCorrection] = useState<{ from: number; to: number } | null>(null)
+  const [correction, setCorrection] = useState<{ from: string; to: number } | null>(null)
   const prefix = `${url}?page=`
-  const key = `${prefix}${page}`
-  const resource = useCustomerResource(key, async (url) => {
+  const params = new URLSearchParams({ page: String(page) })
+  if (filters?.search) params.set('search', filters.search)
+  if (filters?.status) params.set('status', filters.status)
+  const key = `${url}?${params}`
+  // A debounced search has no active scope until both the query and first page are committed.
+  const resource = useCustomerResource(filters === null ? null : key, async (url) => {
     const result = await load(url)
     if (result.page !== page || (!result.items.length && result.total > (page - 1) * customerPageSize)) {
       throw new Error('Invalid customer page')
@@ -37,7 +42,7 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
     },
     onSuccess: (result) => {
       const last = lastPage(result.total)
-      setCorrection(page > last ? { from: page, to: last } : null)
+      setCorrection(page > last ? { from: key, to: last } : null)
       if (!opened && page <= last) onPageLoaded?.(result)
     },
   })
@@ -45,13 +50,13 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
   // Only a fresh response or a confirmed removal may redirect. Keep the editor on its original page.
   if (correction && !opened) {
     setCorrection(null)
-    if (correction.from === page && !resource.unavailable) setPage(correction.to)
+    if (filters !== null && correction.from === key && !resource.unavailable) setPage(correction.to)
   }
 
   const removeFromCache = async (id: string) => {
     const removed = customerUrl(id)
     // A delete can finish after a page change. Target this collection, not SWR's current bound key.
-    const pages = await mutate<T | null>(
+    await mutate<T | null>(
       (key) => typeof key === 'string' && key.startsWith(prefix) && cache.get(key)?.data !== null,
       (current) => {
         if (!current) return current
@@ -59,8 +64,9 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
         return items.length === current.items.length ? current : { ...current, items, total: current.total - 1 }
       }
     )
-    const updated = pages.find((result) => result?.page === page)
-    if (updated && page > lastPage(updated.total)) setCorrection({ from: page, to: lastPage(updated.total) })
+    // Different filters can have the same page number but different totals.
+    const updated = cache.get(key)?.data as T | null | undefined
+    if (updated && page > lastPage(updated.total)) setCorrection({ from: key, to: lastPage(updated.total) })
     if (!customerId) {
       // Customer deletion cascades to the profile and all its contact pages.
       await mutate((key) => typeof key === 'string' && (key === removed || key.startsWith(`${removed}/contacts?page=`)), null)

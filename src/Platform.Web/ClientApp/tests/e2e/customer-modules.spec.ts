@@ -94,14 +94,15 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await mockModules(page)
     await page.goto('/customers')
-    await page.getByRole('link', { name: '演示客户', exact: true }).click()
+    await page.getByRole('link', { name: '模块演示客户有限公司', exact: true }).click()
     await expect(page).toHaveURL(/customer=/)
     const basic = page.getByRole('region', { name: '基础信息', exact: true })
-    const alias = page.getByRole('region', { name: '简称模块', exact: true })
-    const contacts = page.getByRole('region', { name: '联系人', exact: true })
-    await expect(basic).toContainText('模块演示客户有限公司')
+    const extensions = page.getByRole('region', { name: '扩展信息', exact: true })
+    const alias = extensions.getByRole('region', { name: '客户简称', exact: true })
+    const contacts = extensions.getByRole('region', { name: '联系人', exact: true })
+    await expect(basic.getByRole('heading', { name: '模块演示客户有限公司', exact: true })).toBeVisible()
     await expect(basic.getByText('正常', { exact: true })).toBeVisible()
-    await expect(alias.getByRole('heading', { name: '演示客户', exact: true })).toBeVisible()
+    await expect(alias.getByText('演示客户', { exact: true })).toBeVisible()
     await expect(page.getByText('演示客户', { exact: true })).toHaveCount(1)
     await expect(page.getByText('模块演示客户有限公司')).toHaveCount(1)
     await expect(page.getByRole('link', { name: '返回客户列表' })).toHaveAttribute('href', '/customers')
@@ -116,7 +117,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog).not.toBeVisible()
     await basic.getByRole('button', { name: '编辑基础信息' }).click()
     await expect(dialog.getByLabel('客户简称')).toHaveCount(0)
-    await dialog.getByLabel('客户全称').fill('模块演示客户更新有限公司')
+    await dialog.getByLabel('客户名称').fill('模块演示客户更新有限公司')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await expect(basic).toContainText('模块演示客户更新有限公司')
     await expect(alias).toContainText('客户新简称')
@@ -141,7 +142,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await dialog.getByLabel('电话 2', { exact: true }).fill('020-88888888')
     await expect(dialog.getByLabel('称呼', { exact: true })).toHaveAttribute(
       'placeholder',
-      '一哥、黎工、黎工、小黎、一一'
+      '例如：陈工、李经理'
     )
     await dialog.getByLabel('称呼', { exact: true }).fill('黎工')
     await dialog.getByLabel('备注', { exact: true }).fill('负责采购对接')
@@ -186,7 +187,7 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('最小桌面宽度下客户名称链接清晰，清空简称后全称成为唯一标题，联系人入口仍在首屏', async ({ page }) => {
+test('最小桌面宽度下客户名称始终是唯一主标题，清空简称不改变入口和联系人位置', async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await mockModules(page)
   const fullName = '模块演示客户有限公司'
@@ -204,11 +205,11 @@ test('最小桌面宽度下客户名称链接清晰，清空简称后全称成�
     await expect(add).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
-  await openCustomer('演示客户')
+  await openCustomer(fullName)
   await setAlias.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('客户简称').clear()
-  await expect(dialog.getByLabel('客户全称')).toHaveCount(0)
+  await expect(dialog.getByLabel('客户名称')).toHaveCount(0)
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('heading', { name: fullName, exact: true })).toBeVisible()
@@ -222,7 +223,7 @@ async function watchAliasExit(editor: Locator) {
   await editor.evaluate((dialog) => {
     const observer = new MutationObserver(() => {
       if (!dialog.isConnected) return observer.disconnect()
-      if (/编辑基础信息|客户全称/.test(dialog.textContent ?? '') || !dialog.textContent?.includes('客户简称')) {
+      if (/编辑基础信息|客户名称/.test(dialog.textContent ?? '') || !dialog.textContent?.includes('客户简称')) {
         document.body.dataset.wrongAliasExit = 'true'
       }
     })
@@ -233,7 +234,7 @@ async function watchAliasExit(editor: Locator) {
 test('简称保存和取消退场不切换为基础资料，放弃其他编辑及返回列表刷新失败不回滚已保存简称', async ({ page }) => {
   const mock = await mockModules(page)
   await page.goto('/customers')
-  await page.getByRole('link', { name: '演示客户', exact: true }).click()
+  await page.getByRole('link', { name: mock.customer.fullName, exact: true }).click()
   const alias = page.getByRole('button', { name: '设置简称', exact: true })
   const editor = page.getByRole('dialog')
   await alias.click()
@@ -255,18 +256,19 @@ test('简称保存和取消退场不切换为基础资料，放弃其他编辑�
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   expect(await page.locator('body').getAttribute('data-wrong-alias-exit')).toBeNull()
   await page.getByRole('button', { name: '编辑基础信息' }).click()
-  await editor.getByLabel('客户全称').fill('未保存全称')
+  await editor.getByLabel('客户名称').fill('未保存全称')
   await editor.getByRole('button', { name: '取消' }).click()
   await expect(confirm).toContainText('不影响其他模块已保存的内容')
   await confirm.getByRole('button', { name: '放弃修改' }).click()
   await expect(editor).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: '已保存简称' })).toBeVisible()
+  await expect(page.getByText('已保存简称', { exact: true })).toBeVisible()
   mock.listFailure = true
   await page.getByRole('link', { name: '返回客户列表' }).click()
   await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
+  await expect(page.getByRole('listitem').getByText('已保存简称', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '编辑客户' }).click()
-  await expect(editor.getByLabel('客户简称')).toHaveValue('已保存简称')
-  await expect(editor.getByLabel('客户全称')).toHaveValue('模块演示客户有限公司')
+  await expect(editor.getByLabel('客户简称')).toHaveCount(0)
+  await expect(editor.getByLabel('客户名称')).toHaveValue('模块演示客户有限公司')
 })
 
 test('大写 GUID 进入详情，简称保存后即使刷新失败也使用同一缓存', async ({ page }) => {
@@ -278,7 +280,7 @@ test('大写 GUID 进入详情，简称保存后即使刷新失败也使用同�
   mock.detailFailure = 503
   await editor.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
-  await expect(page.getByRole('heading', { name: '大写路由新简称' })).toBeVisible()
+  await expect(page.getByText('大写路由新简称', { exact: true })).toBeVisible()
 })
 
 test('简称保存期间缩窄，隐藏时收到成功响应，恢复后只完成一次保存', async ({ page }) => {
@@ -302,7 +304,7 @@ test('简称保存期间缩窄，隐藏时收到成功响应，恢复后只完�
   held.resolve()
   await (await saved).finished()
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
-  await expect(page.getByRole('heading', { name: '恢复后的简称' })).toBeVisible()
+  await expect(page.getByText('恢复后的简称', { exact: true })).toBeVisible()
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   expect(writes).toBe(1)
 })
@@ -311,7 +313,7 @@ test('联系人有修改时缩窄恢复后后退可继续编辑，确认放弃�
   const mock = await mockModules(page, 'Customer-A')
   await page.goto('/customers')
   const detail = page.waitForRequest(`**/api/customers/${mock.id}`)
-  await page.getByRole('link', { name: '演示客户', exact: true }).click()
+  await page.getByRole('link', { name: mock.customer.fullName, exact: true }).click()
   await detail
   await page.getByRole('button', { name: '新增联系人' }).click()
   const name = page.getByLabel('联系人姓名')
@@ -387,18 +389,18 @@ for (const status of [401, 403, 404]) {
     await page.clock.fastForward(10_100)
     if (status === 401) await expect(page.getByRole('link', { name: '登录', exact: true })).toBeVisible()
     else await expect(page.getByText(status === 403 ? '你没有权限查看这些信息。' : '客户或联系人已被删除，请返回客户列表。')).toBeVisible()
-    await expect(page.getByRole('heading', { name: '演示客户' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: mock.customer.fullName })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '新增联系人' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '编辑基础信息' })).toHaveCount(0)
 
     mock.detailFailure = 503
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(page.getByText('客户信息加载失败，请重试。')).toBeVisible()
-    await expect(page.getByRole('heading', { name: '演示客户' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: mock.customer.fullName })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '新增联系人' })).toHaveCount(0)
     mock.detailFailure = 0
     await page.getByRole('button', { name: '重试', exact: true }).click()
-    await expect(page.getByRole('heading', { name: '演示客户' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: mock.customer.fullName })).toBeVisible()
     await expect(page.getByRole('button', { name: '新增联系人' })).toBeVisible()
   })
 }
@@ -547,14 +549,14 @@ async function expectFirstLine(name: Locator, peers: Locator[], wrapped = false)
   }
 }
 
-test('客户列表状态和操作对齐折行简称首行，详情按名称首行对齐', async ({ page }) => {
+test('客户列表状态和操作对齐名称首行，长简称独立成列且不挤压详情', async ({ page }) => {
   const { customer } = await mockModules(page)
   customer.shortName = `客户简称${'W'.repeat(88)}`
   customer.fullName = `客户全称${'A'.repeat(100)}有限公司`
   customer.registrationStatus = 'revoked'
   await page.goto('/customers')
   const row = page.getByRole('listitem').filter({ hasText: customer.fullName })
-  const link = row.getByRole('link', { name: customer.shortName })
+  const link = row.getByRole('link', { name: customer.fullName })
   const status = row.locator('.mantine-Badge-root')
   const edit = row.getByRole('button', { name: '编辑客户' })
   const remove = row.getByRole('button', { name: '删除客户' })
@@ -566,17 +568,18 @@ test('客户列表状态和操作对齐折行简称首行，详情按名称首�
     )
     const last = (await remove.boundingBox())!
     expect(Math.abs(last.x + last.width - end)).toBeLessThanOrEqual(1)
-    const full = (await row.getByText(customer.fullName, { exact: true }).boundingBox())!
-    const short = (await link.boundingBox())!
-    expect(full.y).toBeGreaterThanOrEqual(short.y + short.height)
+    const full = (await link.boundingBox())!
+    const short = (await row.getByText(customer.shortName, { exact: true }).boundingBox())!
+    expect(short.x).toBeGreaterThanOrEqual(full.x + full.width)
+    expect(short.x + short.width).toBeLessThanOrEqual(last.x)
   }
   await link.click()
-  const alias = page.getByRole('region', { name: '简称模块' })
+  const alias = page.getByRole('region', { name: '客户简称' })
   const base = page.getByRole('region', { name: '基础信息' })
   const editBase = base.getByRole('button', { name: '编辑基础信息' })
-  await expectFirstLine(alias.getByRole('heading', { name: customer.shortName }), [
-    alias.getByRole('button', { name: '设置简称' }),
-  ], true)
+  await expect(alias.getByText(customer.shortName, { exact: true })).toBeVisible()
+  await expect(alias.getByRole('button', { name: '设置简称' })).toBeInViewport()
+  expect(await alias.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await expectFirstLine(base.getByText(customer.fullName, { exact: true }), [editBase], true)
   customer.shortName = null
   await page.reload()
@@ -598,7 +601,7 @@ test('相邻联系人将编辑、删除对齐各自姓名首行，完整展示�
         row.getByRole('button', { name: '编辑联系人' }),
         row.getByRole('button', { name: '删除联系人' }),
       ], index === 0)
-      await expect(row.getByText(/^电话：/)).toHaveCount(10)
+      await expect(row.getByRole('group', { name: '电话' }).getByText(/^1390013900\d$/)).toHaveCount(10)
       const notes = row.getByText('备注末行')
       await expect(notes).toHaveText(contact.notes!)
       expect(await notes.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
@@ -657,7 +660,7 @@ test('矮桌面窗口中长联系人弹窗的表单和按钮均可达', async ({
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await mockModules(page)
   await page.goto('/customers')
-  await page.getByRole('link', { name: '演示客户', exact: true }).click()
+  await page.getByRole('link', { name: '模块演示客户有限公司', exact: true }).click()
   await page.getByRole('button', { name: '新增联系人' }).click()
   const dialog = page.getByRole('dialog')
   const addPhone = dialog.getByRole('button', { name: '添加电话', exact: true })

@@ -31,13 +31,13 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
     await basic.getByRole('button', { name: '编辑基础信息' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
-    const status = dialog.getByRole('combobox', { name: '登记状态' })
-    for (const field of [dialog.getByRole('textbox', { name: '客户全称' }), status]) {
+    const status = dialog.getByRole('combobox', { name: '状态' })
+    for (const field of [dialog.getByRole('textbox', { name: '客户名称' }), status]) {
       await expect(field).toHaveCSS('height', '36px')
       await expect(field).toHaveCSS('border-radius', '8px')
     }
     await expect(status).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
-    await dialog.getByLabel('登记状态').click()
+    await status.click()
     const option = page.getByRole('option', { name: '正常', exact: true })
     const layout = await option.evaluate((node) => {
       const last = node.lastElementChild!
@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
     expect(layout.width).toBeCloseTo(16)
     expect(layout.columns.split(' ')).toHaveLength(2)
     await option.click()
-    await expect(dialog.getByLabel('登记状态')).toHaveValue('正常')
+    await expect(status).toHaveValue('正常')
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
     const discard = page.getByRole('dialog', { name: '放弃未保存的修改？' })
     await discard.getByRole('button', { name: '放弃修改', exact: true }).click()

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/components/customers/customersApi'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`编辑回填、清空简称和删除确认：${scheme}`, async ({ page }) => {
+  test(`编辑基础资料不覆盖简称，删除前确认：${scheme}`, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     let items: Customer[] = [
       { id: 'one', fullName: '客户全称有限公司', shortName: '客户简称', registrationStatus: 'revoked' },
@@ -16,8 +16,10 @@ for (const scheme of ['light', 'dark'] as const) {
         return route.fulfill({ json: { items, total: items.length, page: 1, requestToken: 'csrf' } })
       expect(request.headers()['x-csrf-token']).toBe('csrf')
       if (request.method() === 'PUT') {
+        expect(new URL(request.url()).pathname).toBe('/api/customers/one/base')
+        expect(request.postDataJSON()).toEqual({ fullName: '更新后的客户有限公司', registrationStatus: 'normal' })
         if (rejectEdit) return route.fulfill({ status: 409, json: {} })
-        items = [{ id: 'one', ...request.postDataJSON() }]
+        items = [{ ...items[0], ...request.postDataJSON() }]
         return route.fulfill({ json: items[0] })
       }
       if (request.method() === 'DELETE') {
@@ -32,23 +34,24 @@ for (const scheme of ['light', 'dark'] as const) {
     const row = page.getByRole('listitem').filter({ hasText: '客户全称有限公司' })
     await row.getByRole('button', { name: '编辑客户', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByLabel('客户全称')).toHaveValue('客户全称有限公司')
-    await expect(dialog.getByLabel('客户简称')).toHaveValue('客户简称')
-    await expect(dialog.getByLabel('登记状态')).toHaveValue('吊销')
-    await dialog.getByLabel('客户全称').fill('更新后的客户有限公司')
-    await dialog.getByLabel('客户简称').fill('')
-    await dialog.getByLabel('登记状态').click()
+    await expect(dialog.getByLabel('客户名称')).toHaveValue('客户全称有限公司')
+    await expect(dialog.getByLabel('客户简称')).toHaveCount(0)
+    await expect(dialog.getByLabel('状态')).toHaveValue('吊销')
+    await dialog.getByLabel('客户名称').fill('更新后的客户有限公司')
+    await dialog.getByLabel('状态').click()
     await page.getByRole('option', { name: '正常', exact: true }).click()
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(dialog.getByRole('alert')).toContainText('该客户全称已存在')
-    await expect(dialog.getByLabel('客户全称')).toHaveValue('更新后的客户有限公司')
+    await expect(dialog.getByRole('alert')).toContainText('该客户名称已存在')
+    await expect(dialog.getByLabel('客户名称')).toHaveValue('更新后的客户有限公司')
     rejectEdit = false
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await expect(dialog).not.toBeVisible()
     const updated = page.getByRole('listitem').filter({ hasText: '更新后的客户有限公司' })
     await expect(updated).toBeVisible()
     await expect(updated.locator('.mantine-Badge-root')).toHaveCount(0)
-    expect(items[0].shortName).toBeNull()
+    await expect(updated.getByText('客户简称', { exact: true })).toBeVisible()
+    await expect(updated.getByText('正常', { exact: true })).toBeVisible()
+    expect(items[0].shortName).toBe('客户简称')
     await updated.getByRole('button', { name: '删除客户', exact: true }).click()
     await expect(dialog).toContainText('更新后的客户有限公司')
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
@@ -61,24 +64,24 @@ for (const scheme of ['light', 'dark'] as const) {
     rejectDelete = false
     await updated.getByRole('button', { name: '删除客户', exact: true }).click()
     await dialog.getByRole('button', { name: '确认', exact: true }).click()
-    await expect(page.getByText('没有数据', { exact: true })).toBeVisible()
-    await expect(page.getByText('共 0 位客户')).toBeVisible()
+    await expect(page.getByText('暂无客户', { exact: true })).toBeVisible()
+    await expect(page.getByText('共 0 位客户')).toHaveCount(0)
     expect(deleted).toBe(2)
   })
 }
 
 test('连续编辑以保存响应为准，刷新失败和迟到的旧列表都不回滚新值', async ({ page }) => {
   const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal' }
-  const confirmed = { ...original, shortName: '服务端确认简称' }
+  const confirmed = { ...original, fullName: '服务端确认名称' }
   const other = { ...original, id: 'two', fullName: '另一个客户', shortName: '独立简称' }
-  const writes: Omit<Customer, 'id'>[] = []
+  const writes: Pick<Customer, 'fullName' | 'registrationStatus'>[] = []
   const held = Promise.withResolvers<void>()
   let delayed = false
   await page.route('**/api/customers**', async (route) => {
     const request = route.request()
     if (request.method() === 'PUT') {
       writes.push(request.postDataJSON())
-      return route.fulfill({ json: writes.length === 1 ? confirmed : { id: original.id, ...writes[1] } })
+      return route.fulfill({ json: writes.length === 1 ? confirmed : { ...original, ...writes[1] } })
     }
     const list = { items: [original, other], page: 1, total: 2, requestToken: 'csrf' }
     if (!writes.length) return route.fulfill({ json: list })
@@ -90,34 +93,34 @@ test('连续编辑以保存响应为准，刷新失败和迟到的旧列表都�
     return route.fulfill({ status: 503, json: {} })
   })
   await page.goto('/customers')
-  const row = page.getByRole('listitem').filter({ hasText: original.fullName })
+  const row = page.getByRole('listitem').filter({ hasText: original.shortName })
   const edit = row.getByRole('button', { name: '编辑客户', exact: true })
-  const dialog = page.getByRole('dialog', { name: '编辑客户' })
+  const dialog = page.getByRole('dialog', { name: '编辑基础信息' })
   const save = dialog.getByRole('button', { name: '保存', exact: true })
   await edit.click()
-  await dialog.getByLabel('客户简称').fill('输入简称')
+  await dialog.getByLabel('客户名称').fill('输入名称')
   await save.click()
   await expect.poll(() => delayed).toBe(true)
   await expect(dialog).toBeHidden()
-  await expect(row.getByRole('link')).toHaveText(confirmed.shortName)
+  await expect(row.getByRole('link')).toHaveText(confirmed.fullName)
   await edit.click()
-  await expect(dialog.getByLabel('客户简称')).toHaveValue(confirmed.shortName)
-  await dialog.getByLabel('登记状态').click()
+  await expect(dialog.getByLabel('客户名称')).toHaveValue(confirmed.fullName)
+  await dialog.getByLabel('状态').click()
   await page.getByRole('option', { name: '吊销', exact: true }).click()
   await save.click()
   await expect(dialog).toBeHidden()
   await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
   expect(writes).toHaveLength(2)
-  expect(writes[1]).toEqual({ fullName: original.fullName, shortName: confirmed.shortName, registrationStatus: 'revoked' })
+  expect(writes[1]).toEqual({ fullName: confirmed.fullName, registrationStatus: 'revoked' })
   const late = page.waitForResponse((response) => response.headers()['x-delayed'] === 'yes')
   held.resolve()
   await (await late).finished()
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await expect(row).toContainText('吊销')
-  await expect(page.getByRole('listitem').filter({ hasText: other.fullName }).getByRole('link')).toHaveText(other.shortName)
+  await expect(page.getByRole('listitem').filter({ hasText: other.shortName }).getByRole('link')).toHaveText(other.fullName)
   await edit.click()
-  await expect(dialog.getByLabel('登记状态')).toHaveValue('吊销')
-  await expect(dialog.getByLabel('客户简称')).toHaveValue(confirmed.shortName)
+  await expect(dialog.getByLabel('状态')).toHaveValue('吊销')
+  await expect(dialog.getByLabel('客户名称')).toHaveValue(confirmed.fullName)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -132,14 +135,14 @@ test('编辑时轮询发现同一客户变化，保留输入并阻止旧表单�
   })
   await page.goto('/customers')
   await page.getByRole('button', { name: '编辑客户' }).click()
-  const editor = page.getByRole('dialog', { name: '编辑客户' })
-  await editor.getByLabel('客户全称').fill('本地全称')
-  customer.shortName = '其他人保存的简称'
+  const editor = page.getByRole('dialog', { name: '编辑基础信息' })
+  await editor.getByLabel('客户名称').fill('本地全称')
+  customer.fullName = '其他人保存的名称'
   await page.clock.fastForward(10_100)
-  await expect(page.getByText(customer.shortName, { exact: true })).toBeVisible()
+  await expect(page.getByText(customer.fullName, { exact: true })).toBeVisible()
   await editor.getByRole('button', { name: '保存', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('这条记录已发生变化')
-  await expect(editor.getByLabel('客户全称')).toHaveValue('本地全称')
+  await expect(editor.getByLabel('客户名称')).toHaveValue('本地全称')
   await editor.getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '放弃修改', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -177,7 +180,7 @@ test('冷翻页保留工具行和列表高度，不沿用旧行或总数；删�
   const add = page.getByRole('button', { name: '新增客户' })
   const second = page.getByRole('button', { name: '2', exact: true })
   await second.scrollIntoViewIfNeeded()
-  const height = await list.evaluate((node) => node.getBoundingClientRect().height)
+  const height = await list.evaluate((node) => node.parentElement!.getBoundingClientRect().height)
   const top = await add.evaluate((node) => node.getBoundingClientRect().top + scrollY)
   await second.click()
   const loading = page.getByText('正在加载客户信息…')
@@ -187,10 +190,10 @@ test('冷翻页保留工具行和列表高度，不沿用旧行或总数；删�
   expect(await loading.locator('..').evaluate((node) => node.getBoundingClientRect().height)).toBeCloseTo(height, 0)
   await expect(page.getByRole('button', { name: '编辑客户' })).toHaveCount(0)
   await expect(page.getByText(/共 .* 位客户/)).toHaveCount(0)
-  await expect(page.getByText('没有数据', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('暂无客户', { exact: true })).toHaveCount(0)
   held.resolve()
   await expect(add).toBeEnabled()
-  const row = page.getByRole('listitem').filter({ hasText: /^客户30$/ })
+  const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: '客户30', exact: true }) })
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '删除客户', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click()

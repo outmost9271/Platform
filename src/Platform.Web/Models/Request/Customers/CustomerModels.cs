@@ -21,4 +21,6 @@ public sealed record CustomerModel(Guid Id, string FullName, string? ShortName, 
         new(customer.Id, customer.FullName, customer.ShortName, customer.RegistrationStatus);
 }
 
-public sealed record CustomerListModel(CustomerModel[] Items, int Total, int Page, string RequestToken);
+public sealed record CustomerListItem(Guid Id, string FullName, string? ShortName, string RegistrationStatus, int ContactCount);
+
+public sealed record CustomerListModel(CustomerListItem[] Items, int Total, int Page, string RequestToken);
