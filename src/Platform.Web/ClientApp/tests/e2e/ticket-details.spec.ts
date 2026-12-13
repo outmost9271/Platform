@@ -40,7 +40,8 @@ async function ticketFixture(page: Page) {
   })
   await page.route((url) => url.pathname === `${api}/follow-ups`, (route) => {
     reads.list++
-    const number = Number(new URL(route.request().url()).searchParams.get('page'))
+    const requested = Number(new URL(route.request().url()).searchParams.get('page'))
+    const number = Math.min(requested, Math.max(1, Math.ceil(detail.followUpCount / 30)))
     const row = number === 1 ? item : { ...item, id: randomUUID(), followUpDate: '2026-03-01', content: '末页跟进' }
     return route.fulfill({ json: { items: [row], page: number, total: detail.followUpCount, pageSize: 30, ticketVersion: detail.ticket.version } })
   })
@@ -135,6 +136,26 @@ test('再次定位今天记录时翻页，迟到结果不能切回首页', async
   await finished.promise
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await expect(page).toHaveURL(path)
+  await expect(page.getByText('末页跟进')).toBeVisible()
+})
+
+test('末页收回后按实际页刷新，旧版分页缓存不阻止再次进入末页', async ({ page }) => {
+  const { api, path, detail, item } = await ticketFixture(page)
+  await page.goto(path)
+  await button(page, '2').click()
+  await expect(page.getByText('末页跟进')).toBeVisible()
+  detail.ticket.version = '3'
+  detail.followUpCount = 30
+  await refresh(page)
+  await expect(page.getByText(item.content, { exact: true })).toBeVisible()
+  await expect(button(page, '2')).toHaveCount(0)
+
+  detail.ticket.version = '4'
+  detail.followUpCount = 31
+  const nextRead = page.waitForRequest((request) => new URL(request.url()).pathname === `${api}/follow-ups`)
+  await refresh(page)
+  expect(new URL((await nextRead).url()).searchParams.get('page')).toBe('1')
+  await button(page, '2').click()
   await expect(page.getByText('末页跟进')).toBeVisible()
 })
 
