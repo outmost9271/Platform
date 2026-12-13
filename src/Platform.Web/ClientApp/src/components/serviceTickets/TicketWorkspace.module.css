@@ -1,31 +1,16 @@
 .workspace {
-  --ticket-surface: light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
   --ticket-subtle: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-7));
-  --ticket-rule: light-dark(var(--mantine-color-light-3), var(--mantine-color-dark-5));
   --ticket-ink: var(--mantine-color-text);
   --ticket-accent: var(--app-tinted-text);
-  --ticket-pad: clamp(var(--mantine-spacing-sm), 1.5vw, var(--mantine-spacing-lg));
   min-inline-size: 0;
 }
 
-.panelHeader, .detailHeader, .composerActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--mantine-spacing-sm);
-  min-inline-size: 0;
-}
-.sectionIdentity, .dialogIdentity { display: flex; align-items: center; gap: var(--mantine-spacing-sm); min-inline-size: 0; }
-.sectionMark, .dialogMark {
+.dialogIdentity { display: flex; align-items: center; gap: var(--mantine-spacing-sm); min-inline-size: 0; }
+.dialogMark {
   display: grid;
   place-items: center;
   flex: none;
   color: var(--ticket-accent, var(--mantine-primary-color-light-color));
-}
-.sectionIdentity { align-items: flex-start; }
-.sectionMark { min-block-size: calc(var(--mantine-h4-font-size) * var(--mantine-h4-line-height)); }
-.dialogMark {
   inline-size: 34px;
   block-size: 34px;
   background: var(--mantine-primary-color-light);
@@ -34,19 +19,6 @@
 .dialogMark[data-tone='danger'] { color: var(--mantine-color-red-light-color); background: var(--mantine-color-red-light); }
 .dialogMark[data-tone='success'] { color: var(--mantine-color-green-light-color); background: var(--mantine-color-green-light); }
 .dialogMark[data-tone='warning'] { color: var(--mantine-color-orange-light-color); background: var(--mantine-color-orange-light); }
-
-.panel {
-  min-inline-size: 0;
-  background: var(--ticket-surface);
-  border: 1px solid var(--ticket-rule);
-  border-radius: var(--mantine-radius-md);
-
-  @mixin dark {
-    --mantine-color-dimmed: var(--app-panel-dimmed);
-  }
-}
-.panelHeader, .detailHeader { padding: var(--mantine-spacing-sm) var(--ticket-pad); border-block-end: 1px solid var(--ticket-rule); }
-.panelBody { padding: var(--mantine-spacing-md) var(--ticket-pad); }
 
 .toolbar {
   display: flex;
@@ -102,7 +74,6 @@ button.secondaryAction[data-variant='default'] {
   border-start-end-radius: 6px;
 }
 .listHeader > :last-child { text-align: center; }
-.eventList { margin: 0; padding: 0; list-style: none; }
 .ticketRow { min-block-size: 60px; }
 .ticketRow:nth-child(odd) { background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent); }
 .ticketRow:focus-within, .ticketRow:hover {
@@ -121,82 +92,13 @@ button.secondaryAction[data-variant='default'] {
 .rowStatus { display: flex; flex-direction: column; align-items: flex-start; }
 .link { color: var(--ticket-ink); text-decoration: none; overflow-wrap: anywhere; }
 .link:hover, .link:focus-visible { color: var(--ticket-accent); text-decoration: underline; text-underline-offset: 3px; -webkit-line-clamp: unset; }
-.customerLink { text-decoration: underline; text-decoration-color: var(--ticket-rule); text-underline-offset: 3px; }
-.wrap, .summary { overflow-wrap: anywhere; }
-.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.detailHeader { padding-block: var(--mantine-spacing-md); }
-.detailHeading, .identityBadges, .detailActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-inline-size: 0;
-}
-.detailHeading h1 { overflow-wrap: anywhere; min-inline-size: 0; }
-.copyNumber { cursor: pointer; }
-.copyNumber:hover { background: var(--mantine-primary-color-light-hover); color: var(--app-light-hover-color); }
-.copyNumber:focus-visible { outline: 2px solid var(--app-field-focus); outline-offset: 2px; }
-.summary {
-  container: ticket-summary / inline-size;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--mantine-spacing-md) var(--ticket-pad);
-  margin: 0;
-  padding: var(--mantine-spacing-md) var(--ticket-pad);
-}
-.summary > div { min-inline-size: 0; grid-column: span 3; }
-.summary > .summaryCustomer, .summary > .summaryLevel, .summary > .summaryAudit { grid-column: 1 / -1; }
-@container ticket-summary (min-width: 28rem) {
-  .summary > .summaryAudit { grid-column: span 3; }
-}
-@container ticket-summary (min-width: 40rem) {
-  .summary > div, .summary > .summaryCustomer, .summary > .summaryAudit { grid-column: span 2; }
-  .summary > .summaryLevel { grid-column: span 4; }
-}
-.summary dt { margin-block-end: 3px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
-.summary dd { margin: 0; font-size: var(--mantine-font-size-sm); }
-.completionNote { border-inline-start: 3px solid var(--mantine-color-green-filled); }
-.todayRow { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--ticket-subtle); border: 1px solid var(--ticket-rule); border-radius: var(--mantine-radius-default); }
-
-.eventList {
-  --event-indent: 26px;
-  --event-axis: 6px;
-  --event-line: 1.625rem;
-  display: grid;
-  gap: var(--mantine-spacing-xs);
-  position: relative;
-  padding-inline-start: var(--event-indent);
-}
-.eventList::before { content: ''; position: absolute; inset-block: 15px; inset-inline-start: var(--event-axis); border-inline-start: 1px solid var(--ticket-rule); }
-.eventTitle { line-height: var(--event-line); }
-.followUp { position: relative; min-inline-size: 0; padding-block: var(--mantine-spacing-xs); overflow-wrap: anywhere; scroll-margin: var(--mantine-spacing-xl); }
-.followUp:focus-within { background: var(--ticket-subtle); }
-.followUp::before {
-  content: '';
-  position: absolute;
-  inset-block-start: calc(var(--mantine-spacing-xs) + (var(--event-line) - 11px) / 2);
-  inset-inline-start: calc(var(--event-axis) - var(--event-indent) - 5px);
-  inline-size: 11px;
-  block-size: 11px;
-  border-radius: 50%;
-  background: var(--ticket-surface);
-  border: 2px solid var(--mantine-primary-color-filled);
-}
-.followUp:focus { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 1px; }
-.eventMeta { margin-block-start: 2px; }
+.wrap { overflow-wrap: anywhere; }
 .eventDate { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.emptyPanel { --empty-panel-padding: var(--ticket-pad); }
 
 .editorGroup { margin: 0; padding: 0; min-inline-size: 0; border: 0; }
 .editorGroup + .editorGroup { padding-block-start: var(--mantine-spacing-xs); }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-md) var(--mantine-spacing-lg); }
 .formGrid > * { min-inline-size: 0; }
-.composerGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-sm) var(--mantine-spacing-lg); }
-.composerGrid > * { min-inline-size: 0; }
-.editorComposer { grid-template-columns: minmax(0, 1fr); }
-.choices { min-block-size: 36px; padding-block: 6px; }
-.composerActions { justify-content: flex-end; padding-block-start: var(--mantine-spacing-xs); }
 .editorMeta { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--ticket-subtle, var(--mantine-color-default-hover)); border-radius: var(--mantine-radius-default); overflow-wrap: anywhere; }
 .dialogIdentity { font-weight: 650; }
 .message { border-inline-start: 3px solid var(--alert-color); }

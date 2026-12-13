@@ -75,6 +75,29 @@ for (const [status, message] of [[401, '会话已失效。可先复制输入，�
   })
 }
 
+test('矮窗口定位长跟进从日期开始，阅读时右栏仍可填写和保存', async ({ page }) => {
+  const { path, item, detail } = await ticketFixture(page)
+  item.content = '现场检查记录\n' + '排查'.repeat(1900)
+  detail.ticket.contact = { id: randomUUID(), name: '示例联系人', salutation: '顾工', phones: ['000-00000001', '000-00000002'] }
+  await page.setViewportSize({ width: 1366, height: 560 })
+  await page.goto(`${path}?followUpId=${item.id}`)
+  const row = page.locator(`#follow-up-${item.id}`)
+  await expect(row).toBeFocused()
+  const date = row.getByRole('heading', { name: item.followUpDate })
+  await expect(date).toBeInViewport({ ratio: 1 })
+  const records = page.getByRole('heading', { name: '跟进记录 (31)' })
+  const title = (await records.boundingBox())!
+  expect((await date.boundingBox())!.y).toBeGreaterThan(title.y + title.height)
+  await page.evaluate(() => window.scrollBy(0, 700))
+  await expect(records).toBeInViewport({ ratio: 1 })
+  await expect(button(page, '保存跟进')).toBeInViewport({ ratio: 1 })
+  await page.getByLabel('跟进内容', { exact: true }).fill('对照上一条记录')
+  await button(page, '保存跟进').click()
+  await expect(page.getByRole('checkbox', { name: '上午' })).toBeFocused()
+  await expect(page.getByLabel('跟进内容', { exact: true })).toHaveValue('对照上一条记录')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
 test('分批到达的同版刷新不补查、不抢回焦点；确有差异时补查一次', async ({ page }) => {
   const { api, path, detail, item, reads } = await ticketFixture(page)
   await page.goto(`${path}?followUpId=${item.id}`)

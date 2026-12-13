@@ -1,17 +1,17 @@
-import { Alert, Stack, Text, Textarea, Title } from '@mantine/core'
-import { mdiClipboardTextClockOutline, mdiHistory, mdiLockOutline, mdiMagnify } from '@mdi/js'
+import { Alert, Stack, Textarea, Title } from '@mantine/core'
+import { mdiMagnify } from '@mdi/js'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { TicketDateField } from '@Components/serviceTickets/TicketDateField'
 import { MutationFeedback } from '@Components/serviceTickets/TicketFeedback'
 import { TicketListHeader, TicketListRow } from '@Components/serviceTickets/TicketListRow'
-import { TicketHeading, TicketStatus, TicketSummary } from '@Components/serviceTickets/TicketPresentation'
-import { FollowUpTimeline } from '@Components/serviceTickets/TicketTimeline'
+import { TicketCompletion, TicketHeading, TicketSummary } from '@Components/serviceTickets/TicketPresentation'
+import { FollowUpTimeline, TicketLifecycleHistory } from '@Components/serviceTickets/TicketTimeline'
 import type { FollowUp, ProblemLevel, Ticket } from '@Components/serviceTickets/serviceTicketsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { Empty } from '@Components/Empty'
 import { RecordList } from '@Components/ui/RecordList'
-import { TicketPanel } from '@Components/serviceTickets/TicketVisuals'
+import detail from '@Components/serviceTickets/TicketDetails.module.css'
 import styles from '@Components/serviceTickets/TicketWorkspace.module.css'
 
 const levels: ProblemLevel[] = [
@@ -36,6 +36,7 @@ const followUp: FollowUp = { id: '00000000-0000-4000-9000-000000000006', content
 
 export function TicketShowcase({ state }: { state: string }) {
   const [date, setDate] = useState<string | null>('2026-12-09')
+  const [historyOpen, setHistoryOpen] = useState(true)
   const preventLink = (event: React.MouseEvent) => event.preventDefault()
   return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
@@ -45,22 +46,23 @@ export function TicketShowcase({ state }: { state: string }) {
         <TicketListRow item={completed} levels={levels} onOpen={preventLink} />
       </RecordList></div>
       <Empty iconSize={2} fontSize="sm" gap="xs" className={styles.emptyList} mdiPath={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" />
-    </> : state === 'detail' ? <>
-      <section className={styles.panel}>
-        <header className={styles.detailHeader}><TicketHeading ticket={base} /></header>
-        <TicketSummary ticket={base} levels={levels} />
-      </section>
-      <TicketPanel title="跟进记录（1）" icon={mdiClipboardTextClockOutline} description="按跟进日期倒序">
-        <FollowUpTimeline data={{ items: [followUp], total: 1, page: 1, pageSize: 30, ticketVersion: '4' }}
-          active locked={false} focused={null} error={undefined} setPage={() => {}} refresh={() => {}} onEdit={() => {}} onDelete={() => {}} />
-      </TicketPanel>
-      <TicketPanel className={styles.completionNote} title="完结说明" icon={mdiLockOutline} aside={<TicketStatus completed />}>
-        <Text>{completed.completionDetails}</Text>
-      </TicketPanel>
-      <TicketPanel title="处理历史" icon={mdiHistory}>
-        <ol className={styles.eventList}>{['2026-12-09 完结：复核配置后恢复接入', '2026-12-08 重新打开：复查接入范围', '2026-12-07 完结：临时恢复'].map((item) => <li className={styles.followUp} key={item}>{item}</li>)}</ol>
-      </TicketPanel>
-    </> : <>
+    </> : state === 'detail' ? <Stack className={detail.detail}>
+      <TicketHeading ticket={completed} />
+      <TicketSummary ticket={completed} levels={levels} />
+      <div className={detail.columns}>
+        <FollowUpTimeline count={1} goToFollowUp={() => {}} data={{ items: [followUp], total: 1, page: 1, pageSize: 30, ticketVersion: completed.version }}
+          active={false} locked={false} focused={null} error={undefined} setPage={() => {}} refresh={() => {}} onEdit={() => {}} onDelete={() => {}} />
+        <div className={detail.sidebar}>
+          <TicketCompletion ticket={completed} completedByName="示例协作者" />
+          <TicketLifecycleHistory ticket={completed} open={historyOpen} setOpen={setHistoryOpen} error={undefined} refresh={async () => {}} setPage={() => {}}
+            data={{ total: 3, page: 1, ticketVersion: completed.version, items: [
+              { id: '3', type: 'completed', actorName: '示例协作者', occurredAt: completed.completedAt!, ticketVersion: '7', details: completed.completionDetails! },
+              { id: '2', type: 'reopened', actorName: '示例录入者', occurredAt: '2026-12-09T02:00:00Z', ticketVersion: '5', details: '复查接入范围。' },
+              { id: '1', type: 'completed', actorName: '示例协作者', occurredAt: '2026-12-08T08:00:00Z', ticketVersion: '4', details: '临时恢复。' },
+            ] }} />
+        </div>
+      </div>
+    </Stack> : <>
       <Title order={3}>表单、日期与恢复</Title>
       <AppSelect label="工单类型" withAsterisk data={[{ value: 'fault', label: '故障处理' }]} />
       <AppSelect label="客户名称" defaultValue="example" data={[{ value: 'example', label: base.customerFullName }]} />
