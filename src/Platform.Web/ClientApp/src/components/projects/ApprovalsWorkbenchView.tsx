@@ -4,7 +4,6 @@ import {
   Button,
   Group,
   SegmentedControl,
-  Skeleton,
   Stack,
   Table,
   Text,
@@ -23,12 +22,16 @@ import { RetryNotice } from '@Components/ui/RetryNotice'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
+import { readPhase } from '@Utils/readPhase'
 import { ApprovalReviewPanel } from './ApprovalReviewPanel'
 import { PendingApprovalBadge, QuoteStatusBadge } from './ProjectBadges'
+import { ProjectRowsPending } from './ProjectsShell'
 import {
   type ApprovalRow,
   formatDateTime,
   formatMoney,
+  isForbiddenError,
+  isUnauthorizedError,
   loadProjectsData,
   type PagedResponse,
   type ProjectMetadata,
@@ -52,7 +55,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
     ? `${projectsBaseUrl}/approvals?handled=${handled ? 'true' : 'false'}&page=${page}`
     : null
 
-  const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<PagedResponse<ApprovalRow>>, {
+  const { data: result, error, isValidating, mutate } = useSWR(url, loadProjectsData<PagedResponse<ApprovalRow>>, {
     // Never use another page or tab's total. A quick return to a cached page must fetch the new count too.
     keepPreviousData: false,
     dedupingInterval: 0,
@@ -61,9 +64,13 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
       if (page > lastPage(total)) setPage(lastPage(total))
     },
   })
-  const correctingPage = data && page > lastPage(data.total)
-  const waitingForRows = isLoading || (!error && (correctingPage || (isValidating && !data?.items.length)))
-  const missingRows = !waitingForRows && data && data.total > 0 && data.items.length === 0
+  // An out-of-range slice belongs to the correction, not to the eventual last page.
+  const data = result && page <= lastPage(result.total) && !isUnauthorizedError(error) && !isForbiddenError(error)
+    ? result
+    : undefined
+  const empty = data?.total === 0 && data.items.length === 0
+  const missingRows = data && !empty && data.items.length === 0
+  const phase = readPhase({ enabled: Boolean(url), hasData: Boolean(data), empty, error, validating: isValidating })
 
   if (!metadata.canApprove) {
     return (
@@ -100,6 +107,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
     const rev = revParam === null ? null : Number(revParam)
     return (
       <ApprovalReviewPanel
+        key={reviewId}
         projectId={reviewId}
         revision={rev}
         metadata={metadata}
@@ -163,7 +171,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
 
         <RefreshButton
           label={t('projects.common.refresh')}
-          loading={isValidating && Boolean(data)}
+          loading={isValidating && Boolean(result)}
           onClick={() => void mutate().catch(() => {})}
         />
       </Group>
@@ -178,12 +186,8 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
         </RetryNotice>
       )}
 
-      {waitingForRows ? (
-        <Stack gap="xs" aria-busy="true" role="status">
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </Stack>
+      {phase === 'pending' ? (
+        <ProjectRowsPending />
       ) : data ? (
         data.total > 0 && data.items.length > 0 ? (
           <Stack gap="sm">
@@ -301,7 +305,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
               })}
             </ListFooter>
           </Stack>
-        ) : data.total === 0 && !error ? (
+        ) : empty ? (
           <Empty
             appearance="panel"
             mdiPath={mdiClipboardCheckOutline}
