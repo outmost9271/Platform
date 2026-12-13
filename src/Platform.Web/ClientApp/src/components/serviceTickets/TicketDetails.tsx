@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { mdiAlertOutline, mdiArrowLeft, mdiCalendarClock, mdiCheck, mdiClipboardTextClockOutline, mdiLockOutline, mdiPlus, mdiRefresh } from '@mdi/js'
 import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,7 +11,7 @@ import { type LifecycleAction, TicketCompletionModal } from './TicketCompletionM
 import { TicketEditorModal } from './TicketEditorModal'
 import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './TicketFeedback'
 import { addFollowUpFormId, TicketFollowUpForm } from './TicketFollowUpForm'
-import { CopyTicketNumber, TicketMore, TicketStatus, TicketSummary, ticketTime } from './TicketPresentation'
+import { TicketHeading, TicketMore, TicketSummary, ticketTime } from './TicketPresentation'
 import { FollowUpTimeline, TicketLifecycleHistory } from './TicketTimeline'
 import { showTicketSuccess, TicketDialog, TicketIcon, TicketPanel } from './TicketVisuals'
 import { isTicketId } from './ticketFilters'
@@ -194,13 +194,7 @@ export function TicketDetails({ owner, id }: { owner: string; id: string }) {
     {data && !renderMissing && <>
       <section className={styles.panel} aria-labelledby="ticket-title">
         <header className={styles.detailHeader}>
-          <div>
-            <div className={styles.detailHeading}>
-              <Title order={1} size="h2" id="ticket-title">{data.ticket.customerName}</Title>
-              <CopyTicketNumber value={data.ticket.displayNumber} />
-              <TicketStatus completed={!active} />
-            </div>
-          </div>
+          <TicketHeading ticket={data.ticket} />
           <div className={styles.detailActions}>
             <TicketMore label={t('serviceTickets.ticket_actions')} disabled={locked || unauthorized}
               edit={active ? () => openAction({ type: 'edit' }) : undefined}

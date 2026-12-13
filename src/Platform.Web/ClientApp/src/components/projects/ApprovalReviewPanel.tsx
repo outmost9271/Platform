@@ -1,6 +1,5 @@
 import {
   Alert,
-  Badge,
   Button,
   Divider,
   Group,
@@ -26,8 +25,15 @@ import useSWR from 'swr'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import classes from '@Styles/Projects.module.css'
 import { focusQuoteError } from './focusQuoteError'
-import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
+import {
+  ApprovalStepBadge,
+  ConflictAlert,
+  PendingApprovalBadge,
+  ProjectCodeBadge,
+  QuoteStatusBadge,
+} from './ProjectBadges'
 import { QuoteLinesReadonlyTable } from './ProjectQuoteSection'
+import rows from './ProjectRows.module.css'
 import {
   createConflictReload,
   formatDateTime,
@@ -258,66 +264,46 @@ function ApprovalReviewContent({
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <Stack gap={4}>
-          <Group gap="xs" align="center" wrap="wrap">
+      <Stack gap={4} className={rows.header}>
+        <Group justify="space-between" gap="sm">
+          <Group gap="xs" miw={0}>
             <Title order={2}>{project.name}</Title>
-            {canDecide ? (
-              <Badge color="yellow" variant="light">
-                {t('projects.approvals.badge_mine')}
-              </Badge>
-            ) : (
-              <QuoteStatusBadge status={targetQuote.status} />
-            )}
+            {canDecide ? <PendingApprovalBadge /> : <QuoteStatusBadge status={targetQuote.status} />}
           </Group>
-          <Group gap="xs" wrap="wrap">
-            <Text size="sm" ff="monospace" c="dimmed">
-              {project.code}-R{targetQuote.revision}
-            </Text>
-            {pendingStepIdx >= 0 && (
-              <>
-                <Text size="sm" c="dimmed">
-                  ·
-                </Text>
-                <Text size="sm" c="dimmed">
-                  {t('projects.approvals.review.step_indicator', {
-                    current: pendingStepIdx + 1,
-                    total: targetQuote.steps.length,
-                  })}
-                </Text>
-              </>
-            )}
-            <Text size="sm" c="dimmed">
-              ·
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('projects.detail.quote.submitter')}：
-              {resolveUserName(metadata.users, targetQuote.submittedBy, project.ownerName)}
-            </Text>
-            <Text size="sm" c="dimmed">
-              ·
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('projects.detail.quote.snapshot_customer')}：{targetQuote.customerName || project.customerName}
-            </Text>
+          <Group gap="xs">
+            <Button component={Link} to={`/projects/${project.id}`} state={state} size="xs" variant="subtle">
+              {t('projects.detail.title')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
+              onClick={onBack}
+            >
+              {backLabel}
+            </Button>
           </Group>
-        </Stack>
-
-        <Group gap="xs" wrap="wrap">
-          <Button component={Link} to={`/projects/${project.id}`} state={state} size="xs" variant="subtle">
-            {t('projects.detail.title')}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="default"
-            leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
-            onClick={onBack}
-          >
-            {backLabel}
-          </Button>
         </Group>
-      </Group>
+        <Group gap="md">
+          <ProjectCodeBadge code={`${project.code}-R${targetQuote.revision}`} />
+          {pendingStepIdx >= 0 && (
+            <Text size="sm" c="dimmed">
+              {t('projects.approvals.review.step_indicator', {
+                current: pendingStepIdx + 1,
+                total: targetQuote.steps.length,
+              })}
+            </Text>
+          )}
+          <Text size="sm" c="dimmed">
+            {t('projects.detail.quote.submitter')}：
+            {resolveUserName(metadata.users, targetQuote.submittedBy, project.ownerName)}
+          </Text>
+          <Text size="sm" c="dimmed">
+            {t('projects.detail.quote.snapshot_customer')}：{targetQuote.customerName || project.customerName}
+          </Text>
+        </Group>
+      </Stack>
 
       <Divider />
 
@@ -398,13 +384,7 @@ function ApprovalReviewContent({
                         })}
                       </Text>
                     </Group>
-                    {isMinePending ? (
-                      <Badge color="yellow" variant="light">
-                        {t('projects.approvals.badge_mine')}
-                      </Badge>
-                    ) : (
-                      <ApprovalStepBadge status={step.status} />
-                    )}
+                    {isMinePending ? <PendingApprovalBadge /> : <ApprovalStepBadge status={step.status} />}
                   </Group>
                   {step.opinion && (
                     <Text size="xs" mt={4} className={classes.preserveLines}>
@@ -441,17 +421,15 @@ function ApprovalReviewContent({
               if (e.currentTarget.value.trim()) setMissingReason(false)
             }}
           />
-          <Group gap={6} c="dimmed">
-            <Icon path={mdiInformationOutline} size={0.8} aria-hidden="true" />
-            <Text size="xs">
-              {isFinalStep
-                ? t('projects.approvals.review.final_step_hint')
-                : t('projects.approvals.review.next_step_hint', {
-                    label: nextStep?.label ?? '',
-                    user: nextStep?.userName ?? '',
-                  })}
-            </Text>
-          </Group>
+          <Text size="xs" c="dimmed" className={rows.hint}>
+            <Icon path={mdiInformationOutline} size="1lh" aria-hidden="true" />
+            {isFinalStep
+              ? t('projects.approvals.review.final_step_hint')
+              : t('projects.approvals.review.next_step_hint', {
+                  label: nextStep?.label ?? '',
+                  user: nextStep?.userName ?? '',
+                })}
+          </Text>
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
             <Button type="button" variant="default" disabled={Boolean(submittingAction)} onClick={onBack}>
               {backLabel}

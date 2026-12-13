@@ -17,6 +17,15 @@
   white-space: normal;
 }
 
+/* A standalone badge is the cell value, not part of an inline text baseline. */
+:is(.regular, .wide) td > :global(.mantine-Badge-root) {
+  display: grid;
+}
+
+.primary {
+  overflow-wrap: anywhere;
+}
+
 .wide .fieldLabel,
 .regular .fieldLabel {
   display: none;
@@ -70,6 +79,18 @@
     grid-column: 1 / -1;
   }
 
+  /* Give the first line a compact control's height without spacing out wrapped lines. */
+  & .primary {
+    padding-block: calc((var(--app-compact-field-size) - 1lh) / 2);
+  }
+
+  & .action {
+    display: flex;
+    align-self: start;
+    align-items: center;
+    min-block-size: var(--app-compact-field-size);
+  }
+
   & td[data-label]::before {
     content: attr(data-label) / '';
     display: block;
@@ -92,5 +113,14 @@
 @container (width < 52rem) {
   .wide {
     @mixin stacked-rows;
+  }
+
+  /* Align paired values independently of their labels, even if a label wraps. */
+  .wide :where(td[data-label]) {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-items: center;
   }
 }

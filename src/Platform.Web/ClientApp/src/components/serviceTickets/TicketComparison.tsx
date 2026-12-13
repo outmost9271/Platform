@@ -13,6 +13,12 @@ export interface ComparisonRow {
   changed: boolean
 }
 
+export function TicketComparisonActions({ changeBaseline }: { changeBaseline: (keep: boolean) => void }) {
+  const { t } = useTranslation()
+  return <FormActions className={styles.comparisonActions} cancelLabel={t('serviceTickets.load_latest')} onCancel={() => changeBaseline(false)}
+    submitLabel={t('serviceTickets.keep_latest')} onSubmitClick={() => changeBaseline(true)} />
+}
+
 export function TicketComparison({ rows, onClose, changeBaseline }: {
   rows?: ComparisonRow[]; onClose: () => void; changeBaseline: (keep: boolean) => void
 }) {
@@ -30,15 +36,14 @@ export function TicketComparison({ rows, onClose, changeBaseline }: {
           </Table.Tr></Table.Thead>
           <Table.Tbody>{rows.map((row) => <Table.Tr key={row.field} data-changed={row.changed || undefined}>
             <Table.Th scope="row">
-              <Group gap={6}>{row.field}{row.changed && <Badge size="sm" variant="light">{t('serviceTickets.different')}</Badge>}</Group>
+              <Group gap={6}>{row.field}{row.changed && <Badge variant="light">{t('serviceTickets.different')}</Badge>}</Group>
             </Table.Th>
             <Table.Td><Text className={styles.comparisonLabel} size="xs" aria-hidden="true">{mine}</Text>{row.mine}</Table.Td>
             <Table.Td><Text className={styles.comparisonLabel} size="xs" aria-hidden="true">{latest}</Text>{row.latest}</Table.Td>
           </Table.Tr>)}</Table.Tbody>
         </Table>
       </div>
-      <FormActions className={styles.comparisonActions} cancelLabel={t('serviceTickets.load_latest')} onCancel={() => changeBaseline(false)}
-        submitLabel={t('serviceTickets.keep_latest')} onSubmitClick={() => changeBaseline(true)} />
+      <TicketComparisonActions changeBaseline={changeBaseline} />
     </Stack>}
   </TicketDialog>
 }

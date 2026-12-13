@@ -18,7 +18,7 @@ export const LogoHeader = forwardRef<HTMLDivElement, LogoHeaderProps>((props, re
   const title = config.title || 'YIIXCRM'
   const brand = (
     <>
-      <LogoBox size="50px" pr="sm" aria-hidden="true" />
+      <LogoBox size="50px" style={{ flexShrink: 0 }} aria-hidden="true" />
       <Title textWrap="nowrap" className={classes.title}>
         {title}
       </Title>

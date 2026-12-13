@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Menu, Text } from '@mantine/core'
+import { Badge, Box, Button, Menu, Text, Title } from '@mantine/core'
 import { mdiCheckCircleOutline, mdiChevronDown, mdiClockOutline, mdiContentCopy, mdiDeleteOutline, mdiPencilOutline, mdiRefresh } from '@mdi/js'
 import { notifications } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
@@ -10,11 +10,24 @@ import styles from './TicketWorkspace.module.css'
 export const ticketTime = (date: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(new Date(date))
 export const customerPath = (id: string) => `/customers?${new URLSearchParams({ customer: id })}`
 
-export function TicketStatus({ completed }: { completed: boolean }) {
+const headingBadge = { size: 'lg', radius: 'md', variant: 'light' } as const
+
+export function TicketStatus({ completed, heading = false }: { completed: boolean; heading?: boolean }) {
   const { t } = useTranslation()
-  return <Badge variant="light" color={completed ? 'green' : undefined} size="md"><span className={styles.statusText}>
-    <TicketIcon path={completed ? mdiCheckCircleOutline : mdiClockOutline} size={.64} />{t(completed ? 'serviceTickets.completed' : 'serviceTickets.active')}
-  </span></Badge>
+  return <Badge {...(heading ? headingBadge : { variant: 'light' })} color={completed ? 'green' : undefined}
+    leftSection={<TicketIcon path={completed ? mdiCheckCircleOutline : mdiClockOutline} size={.64} />}>
+    {t(completed ? 'serviceTickets.completed' : 'serviceTickets.active')}
+  </Badge>
+}
+
+export function TicketHeading({ ticket }: { ticket: Ticket }) {
+  return <div className={styles.detailHeading}>
+    <Title order={1} size="h2" id="ticket-title">{ticket.customerName}</Title>
+    <div className={styles.identityBadges}>
+      <CopyTicketNumber value={ticket.displayNumber} />
+      <TicketStatus completed={Boolean(ticket.completedAt)} heading />
+    </div>
+  </div>
 }
 
 export function TicketLevel({ value, levels, compact }: { value: string; levels?: ProblemLevel[]; compact?: boolean }) {
@@ -67,12 +80,13 @@ async function copyNumber(value: string) {
   }
 }
 
-export function CopyTicketNumber({ value }: { value: string }) {
+function CopyTicketNumber({ value }: { value: string }) {
   const { t } = useTranslation()
-  return <Button variant="light" size="compact-sm" rightSection={<TicketIcon path={mdiContentCopy} size={.62} />} aria-label={`${t('serviceTickets.copy_number')} ${value}`} onClick={() => {
+  return <Badge {...headingBadge} component="button" type="button" className={styles.copyNumber}
+    rightSection={<TicketIcon path={mdiContentCopy} size={.64} />} aria-label={`${t('serviceTickets.copy_number')} ${value}`} onClick={() => {
     void copyNumber(value).then(() => notifications.show({ message: t('serviceTickets.copied') }),
       () => notifications.show({ color: 'red', message: t('serviceTickets.copy_failed') }))
-  }}>{value}</Button>
+  }}>{value}</Badge>
 }
 
 export function TicketMore({ label, edit, remove, refresh, disabled, scope = 'ticket' }: {

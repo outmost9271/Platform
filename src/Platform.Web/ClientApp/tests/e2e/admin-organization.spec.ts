@@ -1,5 +1,10 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { expectMounted, loginAdmin } from './helpers'
+
+const centerY = (locator: Locator) => locator.evaluate((element) => {
+  const { top, height } = element.getBoundingClientRect()
+  return top + height / 2
+})
 
 const accounts = [
   { userName: 'sales-east', realName: '李明', identity: '李明（sales-east）' },
@@ -55,6 +60,12 @@ test('用户长字段只在表格内横滚，首列、激活及行操作始终�
   const viewport = page.locator('[data-scrollarea-viewport]').filter({ has: table })
   const edit = row.getByRole('button', { name: '编辑用户' })
   await expect(edit).toBeVisible()
+  const badge = row.locator('.mantine-Badge-root')
+  await expect(badge).toHaveCSS('height', '20px')
+  const fieldY = await centerY(row.getByRole('cell').nth(2).locator('p'))
+  for (const item of [badge, row.locator('.mantine-Switch-track'), edit]) {
+    expect(await centerY(item)).toBeCloseTo(fieldY, 0)
+  }
   for (const width of [1080, 1200, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const overflow = await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)
@@ -86,7 +97,7 @@ const parent = '华东大区跨部门项目联合管理组'.repeat(3)
 const child = '海外协作与交付组'.repeat(4)
 const groups = [
   { id: 'root', name: '总部', parentId: null },
-  { id: 'parent', name: parent, parentId: 'root' },
+  { id: 'parent', name: parent, parentId: 'root', leaderName: '区域负责人' },
   { id: 'child', name: child, parentId: 'parent' },
 ]
 
@@ -94,6 +105,10 @@ async function mockOrganization(page: Page) {
   await page.route('**/api/admin/departments/tree', (route) => route.fulfill({ json: groups }))
   await page.route('**/api/admin/users?*', (route) => route.fulfill({ json: { data: [], total: 0, length: 0 } }))
   await page.route('**/api/admin/users/search*', (route) => route.fulfill({ json: { data: [], total: 0, length: 0 } }))
+  await mockRoles(page)
+}
+
+async function mockRoles(page: Page) {
   await page.route('**/api/admin/role-groups', (route) => route.fulfill({ json: groups }))
   await page.route('**/api/admin/roles', (route) => route.fulfill({ json: [
     { id: 'a', name: '销售主管', groupId: 'child', permissions: [] },
@@ -102,7 +117,63 @@ async function mockOrganization(page: Page) {
   ] }))
 }
 
+test('编辑用户时头像与两个输入框居中，继承说明和多行角色路径不推低开关', async ({ page }) => {
+  await loginAdmin(page)
+  await mockUsers(page)
+  await mockRoles(page)
+  await page.route('**/api/admin/roles/users/sales-east/assignment', (route) =>
+    route.fulfill({ json: { direct: [], inherited: ['a'], groups: [] } }))
+  await expectMounted(page, '/admin/users')
+  const row = page.getByRole('row').filter({ hasText: 'sales-east' })
+  await row.getByRole('button', { name: '编辑用户' }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑用户' })
+  const section = dialog.getByRole('region', { name: '业务角色' })
+  await expect(section.getByText('已从用户组或角色组继承')).toBeVisible()
+  const path = `总部 / ${parent} / ${child}`
+  await expect(section.getByText(path, { exact: true })).toBeVisible()
+  await expect.poll(async () => {
+    const avatarY = await centerY(dialog.locator('.mantine-Avatar-root'))
+    const nameY = await centerY(dialog.getByLabel('姓名', { exact: true }))
+    const accountY = await centerY(dialog.getByRole('textbox', { name: /^用户名/ }))
+    return Math.max(Math.abs(avatarY - nameY), Math.abs(avatarY - accountY))
+  }).toBeLessThan(1)
+  for (const name of ['销售主管', path]) {
+    const item = section.locator('label').filter({ has: page.getByRole('switch', { name }) })
+    const label = item.locator('.mantine-Switch-label')
+    const firstLine = await label.evaluate((element) => {
+      const { top, height } = element.getBoundingClientRect()
+      const line = parseFloat(getComputedStyle(element).lineHeight)
+      return { y: top + line / 2, lines: height / line }
+    })
+    if (name === path) expect(firstLine.lines).toBeGreaterThan(1.5)
+    expect(await centerY(item.locator('.mantine-Switch-track'))).toBeCloseTo(firstLine.y, 0)
+  }
+})
+
 for (const [path, group, all] of [['users', '用户组', '全部用户'], ['roles', '角色组', '全部角色']]) {
+  test(`${group}切换长短范围时双栏标题与搜索各自同排且不跳动`, async ({ page }) => {
+    await loginAdmin(page)
+    await mockOrganization(page)
+    await expectMounted(page, `/admin/${path}`)
+    const sidebar = page.getByRole('complementary').filter({ has: page.getByRole('tree') })
+    const sidebarTitle = sidebar.getByRole('heading', { level: 3 })
+    const search = page.getByRole('textbox', { name: path === 'users' ? /搜索姓名/ : '搜索角色名称' })
+    await expect(sidebarTitle).toBeVisible()
+    for (const width of [1080, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const titleY = await centerY(sidebarTitle)
+      const searchY = await centerY(search)
+      for (const scope of [parent, '未分配', all]) {
+        await sidebar.getByText(scope, { exact: true }).click()
+        const title = page.getByRole('heading', { name: scope, exact: true, level: 3 })
+        await expect(title).toBeVisible()
+        if (path === 'users' && scope === parent) await expect(page.getByText('区域负责人', { exact: true })).toBeVisible()
+        for (const heading of [sidebarTitle, title]) expect(await centerY(heading)).toBeCloseTo(titleY, 0)
+        for (const field of [sidebar.getByRole('textbox'), search]) expect(await centerY(field)).toBeCloseTo(searchY, 0)
+      }
+    }
+  })
+
   test(`新建${group}使用选中实体作上级，全部和未分配回到根组`, async ({ page }) => {
     await loginAdmin(page)
     await mockOrganization(page)

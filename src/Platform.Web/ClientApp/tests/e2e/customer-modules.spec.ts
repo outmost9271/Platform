@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Contact } from '../../src/components/customers/customerModulesApi'
 
 async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890ab') {
@@ -8,7 +8,7 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
     shortName: '演示客户' as string | null,
     registrationStatus: 'normal',
   }
-  const mock = { id, detailFailure: 0, listFailure: false, contactWrites: 0, contacts: [] as Contact[] }
+  const mock = { id, customer, detailFailure: 0, listFailure: false, contactWrites: 0, contacts: [] as Contact[] }
   let sequence = 0
   await page.route('**/api/customers**', (route) => {
     const request = route.request()
@@ -401,24 +401,89 @@ test('十个电话逐项标错，聚焦首错，增删行和修改原号码后�
   expect(mock.contacts[0].phones[6]).toBe(contact.phones[2])
 })
 
+async function expectFirstLine(name: Locator, peers: Locator[], wrapped = false) {
+  await peers[0].scrollIntoViewIfNeeded()
+  const first = await name.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    const style = getComputedStyle(node)
+    const lineHeight = parseFloat(style.lineHeight)
+    return {
+      center: rect.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + lineHeight / 2,
+      right: rect.right,
+      lines: rect.height / lineHeight,
+      overflow: Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight),
+    }
+  })
+  if (wrapped) expect(first.lines).toBeGreaterThan(1.5)
+  expect(first.overflow).toBeLessThanOrEqual(1)
+  let right = first.right
+  for (const peer of peers) {
+    await expect(peer).toBeInViewport({ ratio: 1 })
+    const box = (await peer.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(right)
+    expect(Math.abs(box.y + box.height / 2 - first.center), peer.toString()).toBeLessThanOrEqual(0.5)
+    right = box.x + box.width
+  }
+}
+
+test('客户桌面状态和操作对齐简称首行，手机列表仍分行，详情按名称首行对齐', async ({ page }) => {
+  const { customer } = await mockModules(page)
+  customer.shortName = `客户简称${'W'.repeat(48)}`
+  customer.fullName = `客户全称${'A'.repeat(100)}有限公司`
+  customer.registrationStatus = 'revoked'
+  await page.goto('/customers')
+  const row = page.getByRole('listitem').filter({ hasText: customer.fullName })
+  const link = row.getByRole('link', { name: customer.shortName })
+  const status = row.locator('.mantine-Badge-root')
+  const edit = row.getByRole('button', { name: '编辑客户' })
+  const remove = row.getByRole('button', { name: '删除客户' })
+  for (const width of [1280, 769]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectFirstLine(link, [status, edit, remove], width === 769)
+  }
+  for (const width of [768, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    await remove.scrollIntoViewIfNeeded()
+    const full = (await row.getByText(customer.fullName, { exact: true }).boundingBox())!
+    const end = await row.evaluate((node) =>
+      node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight)
+    )
+    const last = (await remove.boundingBox())!
+    expect(Math.abs(last.x + last.width - end)).toBeLessThanOrEqual(1)
+    for (const peer of [status, edit, remove]) {
+      const box = (await peer.boundingBox())!
+      expect(box.y).toBeGreaterThanOrEqual(full.y + full.height)
+      expect(Math.abs(box.y + box.height / 2 - last.y - last.height / 2)).toBeLessThanOrEqual(0.5)
+    }
+  }
+  await link.click()
+  const alias = page.getByRole('region', { name: '简称模块' })
+  const base = page.getByRole('region', { name: '基础信息' })
+  const editBase = base.getByRole('button', { name: '编辑基础信息' })
+  await expectFirstLine(alias.getByRole('heading', { name: customer.shortName }), [
+    alias.getByRole('button', { name: '设置简称' }),
+  ], true)
+  await expectFirstLine(base.getByText(customer.fullName, { exact: true }), [editBase], true)
+  customer.shortName = null
+  await page.reload()
+  await expectFirstLine(base.getByRole('heading', { name: customer.fullName }), [editBase], true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
 test('相邻长联系人在桌面和窄屏均将编辑、删除对齐各自姓名，完整展示电话和备注', async ({ page }) => {
   const mock = await mockModules(page)
-  mock.contacts.push(longContact(mock.id, 'one', '张三'), longContact(mock.id, 'two', '李四'))
+  mock.contacts.push(longContact(mock.id, 'one', `张三${'A'.repeat(48)}`), longContact(mock.id, 'two', '李四'))
   await page.goto(`/customers?customer=${mock.id}`)
   const rows = page.getByRole('list', { name: '联系人' }).getByRole('listitem')
   await expect(rows).toHaveCount(2)
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     for (const [index, contact] of mock.contacts.entries()) {
       const row = rows.nth(index)
-      const name = (await row.getByText(contact.name, { exact: true }).boundingBox())!
-      for (const action of ['编辑联系人', '删除联系人']) {
-        const button = (await row.getByRole('button', { name: action }).boundingBox())!
-        expect(button.x).toBeGreaterThan(name.x)
-        expect(button.x + button.width).toBeLessThanOrEqual(width)
-        expect(button.y + button.height / 2).toBeGreaterThanOrEqual(name.y)
-        expect(button.y + button.height / 2).toBeLessThanOrEqual(name.y + name.height)
-      }
+      await expectFirstLine(row.getByText(contact.name, { exact: true }), [
+        row.getByRole('button', { name: '编辑联系人' }),
+        row.getByRole('button', { name: '删除联系人' }),
+      ], index === 0 && width <= 390)
       await expect(row.getByText(/^电话：/)).toHaveCount(10)
       const notes = row.getByText('备注末行')
       await expect(notes).toHaveText(contact.notes!)
@@ -436,6 +501,42 @@ test('相邻长联系人在桌面和窄屏均将编辑、删除对齐各自姓�
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(rows).toHaveCount(2)
+})
+
+test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作与首行对齐', async ({ page }) => {
+  const item = { id: 'line', name: `产品线${'W'.repeat(64)}`, description: '长描述'.repeat(100) }
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'catalog-test' } }))
+  await page.route('**/api/service-tickets**', (route) => route.fulfill({
+    json: route.request().url().includes('/options/') ? [] : {
+      items: [], total: 0, page: 1, pageSize: 30, businessToday: '2026-12-03', requestToken: 'test',
+    },
+  }))
+  await page.route('**/api/product-lines/options**', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/product-lines?*', (route) => route.fulfill({
+    json: { items: [item], total: 1, page: 1, requestToken: 'test' },
+  }))
+  await page.goto('/reports?section=service-tickets')
+  await page.getByRole('button', { name: '产品线管理' }).click()
+  const catalog = page.getByRole('dialog', { name: '产品线管理' })
+  const refresh = catalog.getByRole('button', { name: '刷新', exact: true })
+  const add = catalog.getByRole('button', { name: '新增产品线' })
+  const row = catalog.getByRole('listitem').filter({ hasText: item.name })
+  await expect(add).toBeEnabled()
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await add.scrollIntoViewIfNeeded()
+    const left = (await refresh.boundingBox())!
+    const right = (await add.boundingBox())!
+    expect(left.height).toBeCloseTo(40, 1)
+    expect(right.height).toBeCloseTo(40, 1)
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(0.5)
+    const viewport = catalog.locator('[data-scrollarea-viewport]').filter({ has: page.getByText(item.name, { exact: true }) })
+    expect(await viewport.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    await expectFirstLine(row.getByText(item.name, { exact: true }), [
+      row.getByRole('button', { name: '编辑产品线' }),
+      row.getByRole('button', { name: '删除产品线' }),
+    ], true)
+  }
 })
 
 test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { Box, BoxProps, createPolymorphicComponent, ElementProps, em, Image } from '@mantine/core'
+import { Box, BoxProps, createPolymorphicComponent, ElementProps, Image } from '@mantine/core'
 import { forwardRef } from 'react'
 import { MainIcon, MainIconProps } from '@Components/icon/MainIcon'
 import { useConfig } from '@Hooks/useConfig'
@@ -12,11 +12,11 @@ export const LogoBox = createPolymorphicComponent<'div', LogoProps>(
     const custom = url || config.logoUrl
 
     return (
-      <Box {...others} ref={ref} w={size} h={size}>
+      <Box display="flex" {...others} ref={ref} w={size} h={size}>
         {custom ? (
-          <Image src={custom} w={size} h="auto" maw={size} mah={size} />
+          <Image src={custom} w="100%" h="100%" fit="contain" />
         ) : (
-          <MainIcon ignoreTheme={ignoreTheme} size={em(size)} />
+          <MainIcon ignoreTheme={ignoreTheme} size="100%" />
         )}
       </Box>
     )

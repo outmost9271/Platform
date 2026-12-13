@@ -61,7 +61,7 @@ export function DepartmentTree<T extends OrganizationDepartment>({
         const count = byId.get(id)?.memberCount
         if (roles && count == null) return null
         const label = roles ? t('admin.roleGroups.direct_count', { count }) : undefined
-        return <Badge size="sm" variant="light" aria-label={label} title={label}>{count ?? 0}</Badge>
+        return <Badge variant="light" aria-label={label} title={label}>{count ?? 0}</Badge>
       }}
       renderNodeActions={(id) => {
         const department = byId.get(id)

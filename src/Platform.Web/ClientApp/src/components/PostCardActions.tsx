@@ -18,7 +18,7 @@ export function PostCardActions({ post, onTogglePinned }: PostCardProps) {
   const pinLabel = t(post.isPinned ? 'post.button.unpin' : 'post.button.pin')
   const editLabel = t('post.button.edit')
   return (
-    <Group justify="right">
+    <Group wrap="nowrap" style={{ flexShrink: 0 }}>
       {onTogglePinned && (
         <Tooltip label={pinLabel}>
           <ActionIcon type="button" aria-label={pinLabel} disabled={disabled} onClick={() => onTogglePinned(post, setDisabled)}>

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote, SalesLead } from '../../src/components/projects/projectApi'
-import { loginAdmin } from './helpers'
+import { expectCenteredRow, loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'
 const id = '01900000-0000-7000-8000-000000000050'
@@ -12,11 +12,11 @@ const leads: SalesLead[] = Array.from({ length: 20 }, (_, index) => ({
   projectId: index === 19 ? id : null,
 }))
 
-async function setup(page: Page) {
+async function setup(page: Page, listName?: string) {
   await loginAdmin(page)
   const metadata: ProjectMetadata = {
     userId: 'owner', isAdmin: true, canApprove: true, requestToken: 'fixture',
-    users: [{ id: 'owner', name: '销售代表' }],
+    users: [{ id: 'owner', name: '销售代表' }, { id: 'sales', name: '销售主管' }, { id: 'reviewer', name: '复核人员' }],
     stages: [{ number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: ['已确认'] }],
   }
   const quote: ProjectQuote = {
@@ -38,12 +38,12 @@ async function setup(page: Page) {
     steps: [{ label: '初审', userId: 'owner', userName: '销售代表', status: 'pending', decidedAt: null, opinion: '' }],
   }
   const routes: Record<string, unknown> = {
-    '': { items: [{ ...project, name: 'P'.repeat(100) }], total: 1, page: 1 },
+    '': { items: [{ ...project, name: listName ?? project.name }], total: 1, page: 1 },
     '/metadata': metadata,
     '/leads': { items: leads, total: leads.length },
     '/customers': [{ id: 'customer', name: leads[0].customerName }],
     '/approvals': { items: [{ id, name: '待审批项目', code: project.code, version: 1, quote: pending }], total: 1 },
-    '/approval-settings': { version: 1, steps: [] },
+    '/approval-settings': { version: 1, steps: [{ label: '初审', userId: 'sales' }, { label: '复核', userId: 'reviewer' }] },
     [`/${id}`]: project,
   }
   await page.route(`**${api}**`, (route) => {
@@ -68,8 +68,70 @@ async function expectFits(table: Locator) {
   })).toBe(true)
 }
 
-test('项目、线索、审批、操作记录和只读明细保留全部列，主操作无需横滚', async ({ page }) => {
+async function expectBadgePair(badges: Locator) {
+  await expect(badges).toHaveCount(2)
+  await expectCenteredRow(badges.first(), badges.last())
+  for (const badge of [badges.first(), badges.last()]) {
+    await expect(badge).toHaveCSS('height', '20px')
+    await expect(badge).toHaveCSS('font-size', '11px')
+    await expect(badge).toHaveCSS('padding-inline-start', '10px')
+  }
+}
+
+test('项目与审批工具栏等高，窄表主操作对齐名称，字段值不与标签错行', async ({ page }) => {
   await setup(page)
+  for (const path of ['/projects', '/projects/approvals']) {
+    await page.setViewportSize({ width: 1920, height: 900 })
+    await page.goto(path)
+    const row = page.locator('tbody tr').first()
+    await expect(row).toHaveCSS('display', 'table-row')
+    const segments = page.getByRole('radiogroup')
+    const refresh = page.getByRole('button', { name: '刷新', exact: true })
+    await expect(segments).toHaveCSS('height', '40px')
+    await expectCenteredRow(segments, segments.locator('.mantine-SegmentedControl-innerLabel').first(), refresh)
+    if (path === '/projects') {
+      const badges = row.locator('.mantine-Badge-root')
+      await expectBadgePair(badges)
+      await expectCenteredRow(badges.first(), badges.last(), row.getByText('5 · 制定投标策略'))
+      await expectCenteredRow(
+        segments, page.getByLabel('搜索项目名称、编号或客户名称'), page.getByRole('combobox', { name: '当前阶段' }),
+      )
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(row).toHaveCSS('display', 'grid')
+    if (path === '/projects') {
+      await expectCenteredRow(row.getByRole('link', { name: '安装项目' }), row.getByRole('link', { name: '进入项目' }))
+      await expectCenteredRow(row.getByText('5 · 制定投标策略'), row.locator('.mantine-Badge-root').first())
+    } else {
+      await expectCenteredRow(
+        row.getByRole('button', { name: '待审批项目' }),
+        row.getByRole('button', { name: '审批', exact: true }),
+      )
+      await expectCenteredRow(row.getByText('销售主管'), row.getByText(/2026-12-10/))
+    }
+  }
+})
+
+test('窄表线索状态对齐客户名，记录展开前后时间与操作、操作人与事件各自对齐', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/projects/leads')
+  const row = page.locator('tbody tr').first()
+  await expectCenteredRow(row.getByText(leads[0].customerName, { exact: true }), row.locator('.mantine-Badge-root'))
+
+  await page.goto(`/projects/${id}?tab=history`)
+  const toggle = row.getByRole('button', { name: /展开|收起/ })
+  for (const expanded of [false, true]) {
+    await expect(toggle).toHaveAttribute('aria-expanded', String(expanded))
+    await expectCenteredRow(row.getByText(/2026-12-10/), toggle)
+    await expectCenteredRow(row.getByText('销售代表'), row.locator('.mantine-Badge-root'))
+    await toggle.press('Enter')
+  }
+})
+
+test('项目、线索、审批、操作记录和只读明细保留全部列，主操作无需横滚', async ({ page }) => {
+  await setup(page, 'P'.repeat(100))
   for (const [path, columns] of [
     ['/projects', 7], ['/projects/leads', 5], ['/projects/approvals', 7],
     [`/projects/${id}?tab=history`, 5], [`/projects/${id}?tab=quote`, 6],
@@ -91,6 +153,8 @@ test('宽视口内的窄报价栏也按明细分组，跨断点不重建输入�
   await setup(page)
   await page.goto(`/projects/${id}?tab=quote&edit=1`)
   const table = page.getByRole('table')
+  const name = table.getByLabel('产品 / 服务', { exact: true })
+  const remove = table.getByRole('button', { name: '删除此行' })
   const price = table.getByLabel('含税单价 (元)', { exact: true })
   await price.fill('125')
   const row = table.locator('tbody tr')
@@ -102,10 +166,48 @@ test('宽视口内的窄报价栏也按明细分组，跨断点不重建输入�
     await expect(price).toBeFocused()
     await expect(price).toHaveValue('125')
     await expect(amount).toBeVisible()
+    await expectCenteredRow(name, remove)
+    await expectCenteredRow(price, amount)
     const [unitCell, amountCell] = await row.locator('td').evaluateAll((cells) =>
       cells.slice(4, 6).map((cell) => cell.getBoundingClientRect().top))
     expect(Math.abs(unitCell - amountCell)).toBeLessThan(1)
   }
+  const step = page.locator('.mantine-Group-root').filter({ hasText: '初审 · 销售主管' }).filter({ hasText: '待提交' })
+  await expectBadgePair(step.locator('.mantine-Badge-root'))
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await name.clear()
+  await price.clear()
+  await page.getByRole('button', { name: '保存报价' }).click()
+  await expect(name).toBeFocused()
+  await expect(price).toHaveAttribute('aria-invalid', 'true')
+  await expectCenteredRow(name, remove)
+  await expectCenteredRow(price, row.getByText('—', { exact: true }))
+})
+
+test('审批设置单侧校验不移动同行控件，窄屏顺序、编号与操作同排', async ({ page }) => {
+  await setup(page)
+  await page.goto('/projects/settings')
+  const row = page.locator('tbody tr').first()
+  const name = row.getByLabel('层级名称 1', { exact: true })
+  const approver = row.getByLabel('审批人 1', { exact: true })
+  const order = row.locator('.mantine-Badge-root')
+  const actions = ['上移', '下移', '删除层级'].map((label) => row.getByRole('button', { name: label }))
+  await expect(approver).toHaveValue('销售主管')
+  await expectCenteredRow(name, approver, order, ...actions)
+  const icons = await Promise.all(actions.map((action) =>
+    action.locator('svg').evaluate((icon) => icon.getBoundingClientRect().height)))
+  expect(Math.max(...icons) - Math.min(...icons)).toBeLessThan(1)
+  await name.clear()
+  await page.getByRole('button', { name: '保存配置' }).click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription(/第 1 级请填写/)
+  await expectCenteredRow(name, approver, order, ...actions)
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(row).toHaveCSS('display', 'grid')
+  await expectCenteredRow(row.getByText('审批顺序'), order, ...actions)
+  await expect(name).toBeFocused()
 })
 
 test('单栏重复查看首行、点中间行和查看末行都到达详情，键盘返回原记录', async ({ page }) => {

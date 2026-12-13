@@ -5,7 +5,7 @@ import type {
   ProjectMetadata,
   ProjectQuote,
 } from '../../src/components/projects/projectApi'
-import { loginAdmin } from './helpers'
+import { expectCenteredRow, loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'
 const users = [
@@ -47,7 +47,10 @@ async function setup(page: Page, userId: string, isAdmin = false) {
   await loginAdmin(page)
   const metadata: ProjectMetadata = {
     userId, isAdmin, canApprove: userId === 'reviewer' || isAdmin, requestToken: 'approval-test', users,
-    stages: [{ number: 5, name: '制定投标策略', fields: [], tasks: [] }],
+    stages: [
+      { number: 1, name: '需求识别', fields: [], tasks: ['确认需求'] },
+      { number: 5, name: '制定投标策略', fields: [], tasks: [] },
+    ],
   }
   const project = projectFixture()
   await page.route(`**${api}/**`, (route) => {
@@ -55,6 +58,7 @@ async function setup(page: Page, userId: string, isAdmin = false) {
     const path = new URL(request.url()).pathname.slice(api.length)
     if (request.method() === 'GET') {
       if (path === '/metadata') return route.fulfill({ json: metadata })
+      if (path === '/customers') return route.fulfill({ json: [] })
       if (path === '/approval-settings') return route.fulfill({ json: { version: 1, steps } })
       if (path === `/${project.id}`) return route.fulfill({ json: project })
     }
@@ -62,6 +66,101 @@ async function setup(page: Page, userId: string, isAdmin = false) {
   })
   return project
 }
+
+function badge(page: Page, text: string) {
+  return page.locator('.mantine-Badge-root').filter({ hasText: text })
+}
+
+test('新建来源、详情操作和阶段按钮对齐标题首行，历史提示与返回按钮同行', async ({ page }) => {
+  const project = await setup(page, 'owner')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/projects/new')
+  await expectCenteredRow(page.getByRole('heading', { name: '新建项目' }), badge(page, '项目来源：销售新建'))
+
+  project.stage = 1
+  project.source = 'lead'
+  project.leadCode = 'XS21'
+  project.content.quotes = []
+  await page.goto(`/projects/${project.id}`)
+  await expectCenteredRow(
+    page.getByRole('heading', { name: project.name }), badge(page, '未完结'),
+    page.getByRole('button', { name: '刷新', exact: true }), page.getByRole('button', { name: '编辑基本信息' }),
+    page.getByRole('link', { name: '返回项目列表' }),
+  )
+  await expectCenteredRow(page.getByText('项目来源：线索转换'), badge(page, 'XS21'))
+  await expect(badge(page, 'XS21')).toHaveCSS('height', '20px')
+  await expectCenteredRow(
+    page.getByRole('heading', { name: '需求识别' }), page.getByRole('button', { name: /修改需求/ }),
+    page.getByRole('heading', { name: '阶段事项' }),
+  )
+
+  project.stage = 5
+  await page.reload()
+  await expectCenteredRow(
+    page.getByRole('heading', { name: '投标策略与材料' }), page.getByRole('button', { name: '保存阶段信息' }),
+    page.getByRole('heading', { name: '报价审批', exact: true }),
+  )
+  await expect(badge(page, '已完成')).toHaveCSS('height', '20px')
+  await page.getByRole('button', { name: '需求识别' }).click()
+  const history = page.getByRole('alert').filter({ hasText: '正在查看历史阶段' })
+  await expectCenteredRow(
+    history.locator('svg'), history.getByText(/正在查看历史阶段/), history.getByRole('button', { name: '返回当前阶段' }),
+  )
+  await page.getByRole('tab', { name: '基本信息' }).click()
+  await expect(badge(page, 'XS21')).toHaveCount(2)
+  await expectCenteredRow(page.getByText('来源线索', { exact: true }), badge(page, 'XS21').last())
+})
+
+test('评审页长客户名不挤走首行操作，窄屏多行审批说明的图标对齐首行', async ({ page }) => {
+  const project = await setup(page, 'reviewer')
+  project.customerName = 'Customer'.repeat(20)
+  submitQuote(project)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/projects/${project.id}?mode=review&rev=1`)
+  await expectCenteredRow(
+    page.getByRole('heading', { name: project.name }), badge(page, '待我审批').first(),
+    page.getByRole('link', { name: '项目详情' }), page.getByRole('button', { name: '返回项目' }).first(),
+  )
+  await expect(badge(page, 'XM21-R1')).toHaveCSS('height', '20px')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const customer = page.getByText(`报价客户快照：${project.customerName}`)
+  await expect(customer).toBeVisible()
+  expect(await customer.evaluate((node) =>
+    node.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth)).toBe(true)
+  const hint = page.getByText(/本级通过后将交由/)
+  await expect(hint.locator('svg')).toBeVisible()
+  const offset = await hint.evaluate((node) => {
+    const icon = node.querySelector('svg')!.getBoundingClientRect()
+    const firstLine = node.getBoundingClientRect().top + parseFloat(getComputedStyle(node).lineHeight) / 2
+    return Math.abs(icon.top + icon.height / 2 - firstLine)
+  })
+  expect(offset).toBeLessThan(1)
+})
+
+test('完结选项圆点、双栏标题和关键流程时间以首行为准，不受下方说明影响', async ({ page }) => {
+  const project = await setup(page, 'owner')
+  project.canComplete = project.stageReady = true
+  project.content.quotes[0].status = 'approved'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/projects/${project.id}?mode=complete`)
+  for (const label of ['赢单', '输单', '无效']) {
+    const card = page.getByRole('radio', { name: new RegExp(`^${label}`) })
+    await expectCenteredRow(card.locator('.mantine-RadioIndicator-indicator'), card.getByText(label, { exact: true }))
+  }
+
+  project.stage = 6
+  project.result = 'won'
+  project.completedDate = date
+  project.content.events = [
+    { time: date, type: 'create', userId: 'owner', userName: '张三', description: '创建记录。'.repeat(24) },
+  ]
+  await page.goto(`/projects/${project.id}`)
+  await expectCenteredRow(
+    page.getByRole('heading', { name: '项目基本信息' }), page.getByRole('heading', { name: '关键流程记录' }),
+    page.getByRole('button', { name: '查看全部操作记录' }),
+  )
+  await expectCenteredRow(page.getByText(/^2026-12-10 \d{2}:\d{2}$/), badge(page, '创建项目'), page.getByText('张三'))
+})
 
 test('报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交', async ({ page }) => {
   const project = await setup(page, 'owner')
@@ -265,7 +364,7 @@ test('审批详情停留期间末页被其他会话处理，返回时重新计�
   const requests = await mockPending(page, project, () => total)
   await page.getByRole('button', { name: '2', exact: true }).click()
   await page.getByRole('button', { name: project.name }).click()
-  const back = page.getByRole('button', { name: '返回审批列表' })
+  const back = page.getByRole('button', { name: '返回审批列表' }).first()
   await expect(back).toBeVisible()
   total = 20
   await back.click()

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectCenteredRow } from './helpers'
 import { formatReportDate, formatReportRange, getReportWeek } from '../../src/components/reports/reportDates'
 import { shiftDate } from '../../src/components/reports/reportGuidance'
 import type { DailyReportEntry, WeeklyReportEntry } from '../../src/components/reports/reportsApi'
@@ -187,31 +188,13 @@ test('日报、周报及混合列表共用居中的暂无数据空态', async ({
     await expect(heading).toBeVisible()
     await expect(label).toBeVisible()
     const panel = (await empty.boundingBox())!
-    const titleBox = (await heading.boundingBox())!
-    const modesBox = (await modes.boundingBox())!
     const filter = page.getByRole('button', { name: '筛选', exact: true })
-    const filterBox = (await filter.boundingBox())!
+    const [titleBox, filterBox, modesBox] = await expectCenteredRow(heading, filter, modes, filter.locator('svg'))
     expect(titleBox.x - panel.x).toBeCloseTo(16, 0)
     expect(modesBox.x).toBeGreaterThanOrEqual(filterBox.x + filterBox.width)
     expect(filterBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
     await expect(filter).toHaveCSS('font-size', '14px')
-    await expect(filter).toHaveCSS('padding-top', '0px')
-    await expect(filter).toHaveCSS('padding-bottom', '0px')
-    const visibleBottomGap = await heading.evaluate((title) => {
-      const context = document.createElement('canvas').getContext('2d')!
-      const visibleBottom = (element: Element) => {
-        const probe = document.createElement('span')
-        probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'
-        element.appendChild(probe)
-        const baseline = probe.getBoundingClientRect().bottom
-        probe.remove()
-        const style = getComputedStyle(element)
-        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-        return baseline + context.measureText(element.textContent!.trim()).actualBoundingBoxDescent
-      }
-      return Math.abs(visibleBottom(title) - visibleBottom(title.nextElementSibling!))
-    })
-    expect(visibleBottomGap).toBeLessThanOrEqual(2)
+    expect(filterBox.height).toBeGreaterThanOrEqual(26)
     const icon = (await empty.locator('svg').boundingBox())!
     const text = (await label.boundingBox())!
     expect(panel.height).toBeGreaterThanOrEqual(256)
@@ -222,6 +205,47 @@ test('日报、周报及混合列表共用居中的暂无数据空态', async ({
   }
   await expect(modes.getByRole('radio', { name: '日报' })).toBeChecked()
   await expect(page).toHaveURL(/\/reports$/)
+})
+
+test('窄屏混合列表的作者与日期分行，各行内容垂直居中', async ({ page }) => {
+  const { reports, weeklyReports } = await mockWorkspace(page)
+  reports.push({ date: today, author, todayGoal: '今日工作', tomorrowGoal: '明日计划' })
+  weeklyReports.push({
+    author, weekStart: '2026-11-30', weekEnd: '2026-12-06', thisWeekGoal: '本周工作', nextWeekGoal: '',
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/reports?tab=all')
+  const group = page.getByRole('region', { name: author.name })
+  await expect(group.getByRole('article')).toHaveCount(2)
+  await expectCenteredRow(
+    page.getByRole('heading', { name: '日报与周报', exact: true }),
+    page.getByRole('button', { name: '筛选', exact: true })
+  )
+  const [avatar] = await expectCenteredRow(
+    group.locator(':scope > header > [aria-hidden="true"]'),
+    group.getByRole('heading', { name: author.name })
+  )
+  for (const type of ['日报', '周报']) {
+    const article = group.getByRole('article').filter({ has: page.getByText(type, { exact: true }) })
+    const [date] = await expectCenteredRow(article.locator('time'), article.getByText(type, { exact: true }))
+    expect(date.y).toBeGreaterThanOrEqual(avatar.y + avatar.height)
+  }
+})
+
+test('内嵌编辑操作等高，窄屏保留切换和提交', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.goto('/reports')
+  const header = page.getByRole('region', { name: '新增日报' }).locator('header')
+  const expand = header.getByRole('button', { name: '放大新增日报' })
+  const toggle = header.getByRole('button', { name: '切换到周报' })
+  const submit = header.getByRole('button', { name: '提交' })
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(submit).toBeInViewport({ ratio: 1 })
+    const [zoom, mode, save] = await expectCenteredRow(expand, toggle, submit, header.getByRole('heading'))
+    expect([zoom.width, zoom.height, mode.height, save.height]).toEqual([36, 36, 36, 36])
+    expect(mode.x + mode.width).toBeLessThan(save.x)
+  }
 })
 
 test('筛选按钮展开通栏区块并将列表、右侧编辑区一同下移', async ({ page }) => {

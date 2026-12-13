@@ -1,7 +1,6 @@
 import {
   Avatar,
-  Center,
-  Grid,
+  Box,
   Group,
   ModalProps,
   Radio,
@@ -26,6 +25,7 @@ import { showErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { useUser } from '@Hooks/useUser'
 import api, { AdminUserInfoModel, DepartmentModel, Role, UserInfoModel } from '@Api'
+import classes from '@Styles/Users.module.css'
 
 export const RoleColorMap = new Map<Role, string>([
   [Role.Admin, 'blue'],
@@ -101,34 +101,28 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
           void save()
         }}
       >
-        <Grid grow align="center">
-          <Grid.Col span={9}>
-            <SimpleGrid cols={2}>
-              <TextInput
-                label={t('account.label.real_name')}
-                value={profile.realName ?? ''}
-                disabled={user.isBuiltInAdministrator}
-                onChange={(event) => setProfile({ ...profile, realName: event.currentTarget.value })}
-              />
-              <TextInput
-                required
-                label={t('account.label.username')}
-                value={profile.userName ?? ''}
-                minLength={3}
-                maxLength={15}
-                disabled={user.isBuiltInAdministrator}
-                onChange={(event) => setProfile({ ...profile, userName: event.currentTarget.value })}
-              />
-            </SimpleGrid>
-          </Grid.Col>
-          <Grid.Col span={3}>
-            <Center>
-              <Avatar alt="avatar" radius="xl" size={70} src={user.avatar}>
-                {(user.realName || user.userName)?.slice(0, 1) ?? 'U'}
-              </Avatar>
-            </Center>
-          </Grid.Col>
-        </Grid>
+        <Box className={classes.profileRow}>
+          <TextInput
+            className={classes.profileField}
+            label={t('account.label.real_name')}
+            value={profile.realName ?? ''}
+            disabled={user.isBuiltInAdministrator}
+            onChange={(event) => setProfile({ ...profile, realName: event.currentTarget.value })}
+          />
+          <TextInput
+            className={classes.profileField}
+            required
+            label={t('account.label.username')}
+            value={profile.userName ?? ''}
+            minLength={3}
+            maxLength={15}
+            disabled={user.isBuiltInAdministrator}
+            onChange={(event) => setProfile({ ...profile, userName: event.currentTarget.value })}
+          />
+          <Avatar className={classes.profileAvatar} alt="avatar" radius="xl" size={70} src={user.avatar}>
+            {(user.realName || user.userName)?.slice(0, 1) ?? 'U'}
+          </Avatar>
+        </Box>
         <Radio.Group
           label={t('admin.label.users.role')}
           value={profile.role}

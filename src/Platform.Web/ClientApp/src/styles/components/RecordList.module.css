@@ -18,12 +18,29 @@
 
 .row.withActions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: var(--mantine-spacing-xs);
 }
 
-.name {
+/* Match the regular RowAction (md) only while the actions share the name row. */
+.row.withActions,
+.row.stackActions {
+  --record-action-size: calc(1.75rem * var(--mantine-scale));
+  align-items: flex-start;
+}
+
+.inlineTitle {
+  --record-action-size: var(--app-form-field-size);
+}
+
+/* Center the first line without increasing the spacing of wrapped lines. */
+.name > .primaryName,
+.inlineTitle > .primaryName {
+  margin-block: max(0px, (var(--record-action-size) - 1lh) / 2);
+}
+
+.name,
+.primaryName {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -37,6 +54,10 @@
     align-items: flex-start;
     flex-direction: column;
     gap: var(--mantine-spacing-xs);
+  }
+
+  .stackActions .primaryName {
+    margin-block: 0;
   }
 
   .actions {

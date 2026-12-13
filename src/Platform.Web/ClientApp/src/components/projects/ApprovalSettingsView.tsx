@@ -286,12 +286,12 @@ function ApprovalSettingsForm({
                   >
                     <Table.Thead>
                       <Table.Tr>
-                        <Table.Th w={90}>{t('projects.settings.col_order')}</Table.Th>
-                        <Table.Th>{t('projects.settings.col_label')}</Table.Th>
-                        <Table.Th>{t('projects.settings.col_approver')}</Table.Th>
-                        {!readOnly && <Table.Th w={110}>{t('projects.settings.col_move')}</Table.Th>}
+                        <Table.Th scope="col" w={90}>{t('projects.settings.col_order')}</Table.Th>
+                        <Table.Th scope="col">{t('projects.settings.col_label')}</Table.Th>
+                        <Table.Th scope="col">{t('projects.settings.col_approver')}</Table.Th>
+                        {!readOnly && <Table.Th scope="col" w={110}>{t('projects.settings.col_move')}</Table.Th>}
                         {!readOnly && (
-                          <Table.Th w={70} ta="center">
+                          <Table.Th scope="col" w={70} ta="center">
                             {t('projects.settings.col_action')}
                           </Table.Th>
                         )}
@@ -301,12 +301,14 @@ function ApprovalSettingsForm({
                       {steps.map((step, index) => (
                         <Table.Tr key={step.id}>
                           <Table.Td>
-                            <Text span size="sm" fw={600} me="xs" className={settings.mobileLabel}>
-                              {t('projects.settings.col_order')}
-                            </Text>
-                            <Badge variant="light" color="gray" size="md">
-                              {index + 1}
-                            </Badge>
+                            <Group gap="xs" wrap="nowrap" className={settings.controls}>
+                              <Text span size="sm" fw={600} className={settings.mobileLabel}>
+                                {t('projects.settings.col_order')}
+                              </Text>
+                              <Badge variant="light" color="gray">
+                                {index + 1}
+                              </Badge>
+                            </Group>
                           </Table.Td>
                           <Table.Td className={settings.field}>
                             <TextInput
@@ -350,7 +352,7 @@ function ApprovalSettingsForm({
                           </Table.Td>
                           {!readOnly && (
                             <Table.Td className={settings.move}>
-                              <Group gap={4} wrap="nowrap">
+                              <Group gap={4} wrap="nowrap" className={settings.controls}>
                                 <Tooltip label={t('projects.settings.move_up')}>
                                   <ActionIcon
                                     type="button"
@@ -359,7 +361,7 @@ function ApprovalSettingsForm({
                                     disabled={index === 0 || hasConflict}
                                     onClick={() => moveStep(index, -1)}
                                   >
-                                    <Icon path={mdiArrowUp} size={0.75} aria-hidden="true" />
+                                    <Icon path={mdiArrowUp} size={0.85} aria-hidden="true" />
                                   </ActionIcon>
                                 </Tooltip>
                                 <Tooltip label={t('projects.settings.move_down')}>
@@ -370,20 +372,22 @@ function ApprovalSettingsForm({
                                     disabled={index === steps.length - 1 || hasConflict}
                                     onClick={() => moveStep(index, 1)}
                                   >
-                                    <Icon path={mdiArrowDown} size={0.75} aria-hidden="true" />
+                                    <Icon path={mdiArrowDown} size={0.85} aria-hidden="true" />
                                   </ActionIcon>
                                 </Tooltip>
                               </Group>
                             </Table.Td>
                           )}
                           {!readOnly && (
-                            <Table.Td ta="center" className={settings.remove}>
-                              <RowAction
-                                action="delete"
-                                label={t('projects.settings.delete_step')}
-                                disabled={steps.length <= 2 || hasConflict}
-                                onClick={() => setSteps((prev) => prev.filter((item) => item.id !== step.id))}
-                              />
+                            <Table.Td className={settings.remove}>
+                              <Group justify="center" className={settings.controls}>
+                                <RowAction
+                                  action="delete"
+                                  label={t('projects.settings.delete_step')}
+                                  disabled={steps.length <= 2 || hasConflict}
+                                  onClick={() => setSteps((prev) => prev.filter((item) => item.id !== step.id))}
+                                />
+                              </Group>
                             </Table.Td>
                           )}
                         </Table.Tr>

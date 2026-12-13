@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Group, NumberInput, Radio, Stack, Text, Textarea } from '@mantine/core'
+import { Alert, Button, Checkbox, Group, NumberInput, Radio, Stack, Text, Textarea, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { mdiCheck, mdiPencilOutline } from '@mdi/js'
 import { useEffect, useId, useState } from 'react'
@@ -127,7 +127,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
               maxDate={detail.businessToday} submittedDates={reserved} submittedLabel={(date) => t('serviceTickets.has_follow_up', { date })}
               excludeSubmittedDates {...form.getInputProps('followUpDate')} error={firstError('followUpDate')} />
             <Checkbox.Group label={t('serviceTickets.time_slots')} required {...form.getInputProps('timeSlots')}
-              description={slotsError ? undefined : t('serviceTickets.choose_slots')} descriptionProps={{ id: slotsMessageId, hidden: true }}
+              description={slotsError ? undefined : t('serviceTickets.choose_slots')} descriptionProps={{ id: slotsMessageId, component: VisuallyHidden }}
               error={slotsError} errorProps={{ id: slotsMessageId }}>
               <Group className={styles.choices}>{slots.map((slot) => <Checkbox value={slot} key={slot} label={t(`serviceTickets.${slot}`)}
                 aria-describedby={slotsMessageId} aria-invalid={Boolean(slotsError)} />)}</Group>

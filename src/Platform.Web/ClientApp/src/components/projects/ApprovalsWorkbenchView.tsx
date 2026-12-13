@@ -1,7 +1,6 @@
 import {
   Alert,
   Anchor,
-  Badge,
   Button,
   Group,
   SegmentedControl,
@@ -25,7 +24,7 @@ import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
 import { ApprovalReviewPanel } from './ApprovalReviewPanel'
-import { QuoteStatusBadge } from './ProjectBadges'
+import { PendingApprovalBadge, QuoteStatusBadge } from './ProjectBadges'
 import {
   type ApprovalRow,
   formatDateTime,
@@ -153,6 +152,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
 
       <Group justify="space-between" align="center" wrap="wrap" gap="sm">
         <SegmentedControl
+          classNames={{ root: classes.toolbarSegments, label: classes.segmentLabel }}
           value={handled ? 'handled' : 'pending'}
           onChange={(val) => switchHandled(val === 'handled')}
           data={[
@@ -224,6 +224,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                               component="button"
                               type="button"
                               ta="left"
+                              className={responsive.primary}
                               fw={600}
                               size="sm"
                               c="inherit"
@@ -255,9 +256,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                               </Text>
                             )}
                             {!handled ? (
-                              <Badge color="yellow" variant="light" size="sm">
-                                {t('projects.approvals.badge_mine')}
-                              </Badge>
+                              <PendingApprovalBadge />
                             ) : (
                               <>
                                 {(myStep?.status === 'approved' || myStep?.status === 'rejected') && (
@@ -268,7 +267,7 @@ export function ApprovalsWorkbenchView({ metadata }: { metadata: ProjectMetadata
                             )}
                           </Group>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('projects.approvals.col_time')}>
                           <Text size="xs" ff="monospace" c="dimmed">
                             {formatDateTime(row.quote.submittedAt)}
                           </Text>

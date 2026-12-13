@@ -40,6 +40,36 @@ async function openSettings(page: Page) {
   return { name, domains, logo, save, saved, writes }
 }
 
+test('设置说明换行时加密滑轨仍对齐页脚输入框，策略滑轨仍对齐各自标题', async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/admin/settings')
+  const footer = page.getByRole('textbox', { name: '页脚附加信息' })
+  const encryption = page.getByRole('switch', { name: '启用 API 数据加密' })
+  await expect(encryption).toHaveAccessibleDescription(/加密部分敏感数据/)
+  const checkAlignment = async () => {
+    const track = page.locator('label').filter({ has: encryption }).locator('.mantine-Switch-track')
+    const input = (await footer.boundingBox())!
+    const slider = (await track.boundingBox())!
+    expect(slider.y + slider.height / 2).toBeCloseTo(input.y + input.height / 2, 0)
+    const centers: number[] = []
+    for (const title of ['允许新用户注册', '需要邮箱验证', '注册后自动激活', '启用验证码']) {
+      const text = page.getByText(title, { exact: true })
+      const policy = page.locator('label').filter({ has: text })
+      const { y, height } = (await policy.locator('.mantine-Switch-track').boundingBox())!
+      const line = await text.evaluate((el) => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).lineHeight) / 2)
+      expect(y + height / 2).toBeCloseTo(line, 0)
+      centers.push(y + height / 2)
+    }
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
+  }
+  await checkAlignment()
+  await page.setViewportSize({ width: 1080, height: 720 })
+  for (const help of [/加密部分敏感数据/, /是否允许用户注册新账户/, /显示在网页底部的附加信息/]) {
+    await page.getByText(help).evaluate((el) => { el.textContent = el.textContent!.repeat(4) })
+  }
+  await checkAlignment()
+})
+
 test('保存设置和上传标志期间始终锁定全部字段，全部成功后才显示已保存', async ({ page }) => {
   const { domains, logo, save, saved, writes } = await openSettings(page)
   const configGate = Promise.withResolvers<void>()

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { WithNavBar } from '@Components/WithNavbar'
 import { usePageTitle } from '@Hooks/usePageTitle'
+import classes from '@Styles/RecordList.module.css'
 import { CustomerContacts } from './CustomerContacts'
 import { CustomerEditor } from './CustomerEditor'
 import { CustomerFields, useCustomerForm } from './CustomerFields'
@@ -80,11 +81,18 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
   })
 
   const alias = (
-    <Group component="section" aria-label={t('customerModules.alias')} gap="xs" wrap="nowrap">
+    <Group
+      component="section"
+      aria-label={t('customerModules.alias')}
+      gap="xs"
+      wrap="nowrap"
+      align="flex-start"
+      className={classes.inlineTitle}
+    >
       {customer.shortName ? (
-        <Title order={2}>{customer.shortName}</Title>
+        <Title order={2} className={classes.primaryName}>{customer.shortName}</Title>
       ) : (
-        <Text c="dimmed">{t('customerModules.no_alias')}</Text>
+        <Text c="dimmed" className={classes.primaryName}>{t('customerModules.no_alias')}</Text>
       )}
       <Button variant="subtle" px="xs" flex="0 0 auto" onClick={() => open('alias')}>
         {t('customerModules.edit_alias')}
@@ -97,8 +105,12 @@ function CustomerProfile({ customer, requestToken }: CustomerDetailsData) {
       <Stack component="header" gap={4} style={{ overflowWrap: 'anywhere' }}>
         {customer.shortName && alias}
         <Stack component="section" aria-label={t('customerModules.base')} gap={4}>
-          <Group gap="xs" wrap="nowrap">
-            {customer.shortName ? <Text>{customer.fullName}</Text> : <Title order={2}>{customer.fullName}</Title>}
+          <Group gap="xs" wrap="nowrap" align="flex-start" className={classes.inlineTitle}>
+            {customer.shortName ? (
+              <Text className={classes.primaryName}>{customer.fullName}</Text>
+            ) : (
+              <Title order={2} className={classes.primaryName}>{customer.fullName}</Title>
+            )}
             <Button variant="subtle" px="xs" flex="0 0 auto" onClick={() => open('base')}>
               {t('customerModules.edit_base')}
             </Button>

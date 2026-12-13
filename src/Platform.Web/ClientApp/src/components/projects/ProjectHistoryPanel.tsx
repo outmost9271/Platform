@@ -17,7 +17,7 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
-import { ActivityTypeBadge, QuoteStatusBadge } from './ProjectBadges'
+import { ActivityTypeBadge, ProjectCodeBadge, ProjectSource, QuoteStatusBadge } from './ProjectBadges'
 import { HistoricalStageCard } from './StageWorkspacePanel'
 import {
   formatDateTime,
@@ -151,7 +151,7 @@ export function ProjectHistoryPanel({
                     <Fragment key={key}>
                       <Table.Tr>
                         <Table.Td>
-                          <Text size="xs" ff="monospace" c="dimmed">
+                          <Text size="xs" ff="monospace" c="dimmed" className={responsive.primary}>
                             {formatDateTime(event.time)}
                           </Text>
                         </Table.Td>
@@ -174,6 +174,7 @@ export function ProjectHistoryPanel({
                               type="button"
                               size="xs"
                               variant="subtle"
+                              aria-expanded={expanded}
                               rightSection={
                                 <Icon path={expanded ? mdiChevronUp : mdiChevronDown} size={0.7} aria-hidden="true" />
                               }
@@ -203,9 +204,7 @@ export function ProjectHistoryPanel({
                             {!stageNum && quoteMatch && (
                               <Group justify="space-between" align="center" wrap="wrap" gap="sm" className={classes.panel}>
                                 <Group gap="md" wrap="wrap">
-                                  <Text size="sm" fw={600}>
-                                    {t('projects.detail.quote.revision_label', { rev: quoteMatch.revision })}
-                                  </Text>
+                                  <ProjectCodeBadge code={t('projects.detail.quote.revision_label', { rev: quoteMatch.revision })} />
                                   <QuoteStatusBadge status={quoteMatch.status} />
                                   <Text size="sm" fw={600}>
                                     {formatMoney(quoteMatch.total)}
@@ -230,9 +229,7 @@ export function ProjectHistoryPanel({
                               <dl className={classes.kvList}>
                                 <dt>{t('projects.detail.basic.source_type')}</dt>
                                 <dd>
-                                  {project.leadCode
-                                    ? `${t('projects.source.lead')}（${project.leadCode}）`
-                                    : t('projects.source.sales')}
+                                  <ProjectSource leadCode={project.leadCode} />
                                 </dd>
                                 <dt>{t('projects.create.requirement')}</dt>
                                 <dd className={classes.preserveLines}>{project.content.requirement}</dd>

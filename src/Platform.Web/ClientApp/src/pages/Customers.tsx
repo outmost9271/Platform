@@ -140,9 +140,16 @@ function CustomerListPage() {
             {data.items.length ? (
               <RecordList aria-label={title}>
                 {data.items.map((customer) => (
-                  <RecordListItem key={customer.id}>
-                    <div className={classes.name}>
-                      <Anchor component={Link} to={`/customers?customer=${customer.id}`} {...detailLink(null)} fw={600} underline="always">
+                  <RecordListItem key={customer.id} className={classes.stackActions}>
+                    <Stack gap={0} align="flex-start" className={classes.name}>
+                      <Anchor
+                        component={Link}
+                        to={`/customers?customer=${customer.id}`}
+                        {...detailLink(null)}
+                        className={classes.primaryName}
+                        fw={600}
+                        underline="always"
+                      >
                         {customer.shortName || customer.fullName}
                       </Anchor>
                       {customer.shortName && (
@@ -150,8 +157,8 @@ function CustomerListPage() {
                           {customer.fullName}
                         </Text>
                       )}
-                    </div>
-                    <Group gap="xs" wrap="nowrap" className={classes.actions}>
+                    </Stack>
+                    <Group gap="xs" wrap="nowrap" justify="flex-end" className={classes.actions}>
                       <CustomerStatus status={customer.registrationStatus} />
                       <Group
                         gap={4}

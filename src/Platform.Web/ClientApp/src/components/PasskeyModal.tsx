@@ -154,14 +154,15 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
           {isLoading && <Loader mx="auto" />}
           {error && <Alert color="red">{t('account.passkey.load_failed')}</Alert>}
           {passkeys?.map((passkey) => (
-            <Group key={passkey.credentialId} justify="space-between" wrap="wrap">
-              <Stack gap={0} style={{ overflowWrap: 'anywhere', flex: 1 }}>
+            <Group key={passkey.credentialId} align="flex-start" wrap="wrap">
+              <Stack gap={0} style={{ overflowWrap: 'anywhere', flex: '1 1 8ch' }}>
                 <Text>{passkey.name || t('account.passkey.unnamed')}</Text>
                 <Text size="xs" c="dimmed">
                   {t('account.passkey.created', { date: dayjs(passkey.createdAt).format('LLL') })}
                 </Text>
               </Stack>
-              <Group gap="xs">
+              {/* Center the actions on the first name line, independent of wrapping and the date. */}
+              <Group gap="xs" wrap="nowrap" ms="auto" fz="md" lh="md" h="1lh">
                 <Button
                   size="xs"
                   variant="subtle"

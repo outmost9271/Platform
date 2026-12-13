@@ -3,6 +3,15 @@
 }
 
 @container (width >= 40rem) {
+  /* Validation belongs below the control and must not move its neighbours. */
+  .steps td {
+    vertical-align: top;
+  }
+
+  .controls {
+    min-block-size: var(--app-form-field-size);
+  }
+
   .steps .mobileLabel {
     display: none;
   }

@@ -14,7 +14,7 @@
     "custom-mobile",
     "dark-short"
   ],
-  "reviewNote": "字段对齐收尾时抽查日夜及矮屏的主按钮，以及自定义品牌下拉选中态（含窄屏）。本次未替换候选截图；实现者复核不代表负责人已确认设计。",
+  "reviewNote": "定向复核工单桌面日夜及自定义品牌窄屏列表和详情，更新这六张候选图以反映同排徽标、摘要及时间轴布局；实现者复核不代表负责人已确认设计。",
   "snapshotCount": 79,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {

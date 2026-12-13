@@ -94,6 +94,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
 
       <Group justify="space-between" align="center" gap="sm" wrap="wrap" className={classes.toolbar}>
         <SegmentedControl
+          classNames={{ root: classes.toolbarSegments, label: classes.segmentLabel }}
           value={scope}
           onChange={(val) => {
             setScope(val as 'all' | 'mine')
@@ -205,7 +206,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
                             fw={600}
                             size="sm"
                             c="inherit"
-                            className={classes.projectLink}
+                            className={responsive.primary}
                           >
                             {item.name}
                           </Anchor>
@@ -239,7 +240,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
                         <Text size="sm">{item.ownerName}</Text>
                       </Table.Td>
                       <Table.Td data-label={t('projects.list.col_source')}>
-                        <Badge variant="outline" color="gray" size="sm">
+                        <Badge variant="outline" color="gray">
                           {item.source}
                         </Badge>
                       </Table.Td>

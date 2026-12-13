@@ -24,6 +24,8 @@
   flex: none;
   color: var(--ticket-accent, var(--mantine-primary-color-light-color));
 }
+.sectionIdentity { align-items: flex-start; }
+.sectionMark { min-block-size: calc(var(--mantine-h4-font-size) * var(--mantine-h4-line-height)); }
 .pageMark, .dialogMark {
   background: var(--mantine-primary-color-light);
   border-radius: var(--mantine-radius-default);
@@ -50,11 +52,15 @@
 .filterHeader { margin-block-end: var(--mantine-spacing-xs); }
 .filters {
   display: grid;
-  align-items: end;
+  align-items: start;
   gap: var(--mantine-spacing-sm);
   grid-template-columns: minmax(14rem, 2fr) minmax(8rem, .8fr) minmax(10rem, 1fr) auto;
 }
 .filters > * { min-inline-size: 0; }
+@media (min-width: 48em) {
+  /* Reserve the field label line, independently of help/error text below the input. */
+  .moreFilters { margin-block-start: calc(var(--mantine-font-size-md) * var(--mantine-line-height)); }
+}
 .advanced { margin-block-start: var(--mantine-spacing-sm); padding-block-start: var(--mantine-spacing-sm); border-block-start: 1px solid var(--ticket-rule); }
 .footer > * { flex: 1; }
 .footer { min-block-size: 52px; padding: var(--mantine-spacing-xs) var(--ticket-pad); border-block-start: 1px solid var(--ticket-rule); }
@@ -90,12 +96,12 @@
 .fieldLabel { display: none; }
 .priority { min-inline-size: 2.25rem; flex: none; }
 .levelInline { display: flex; gap: 7px; align-items: flex-start; min-inline-size: 0; }
-.levelText { white-space: nowrap; }
+.levelText { white-space: nowrap; align-self: center; }
 .rowLevelContent { overflow-x: auto; }
 .levelDropdown { max-inline-size: calc(100vw - 16px); }
 .levelDropdown [role='listbox'] { max-block-size: min(20rem, 42dvh); overflow: auto; }
 .levelDropdown [role='option'] { min-inline-size: max-content; }
-.statusText { display: inline-flex; align-items: center; gap: 5px; }
+.rowStatus { display: flex; flex-direction: column; align-items: flex-start; }
 .link { color: var(--ticket-ink); text-decoration: none; overflow-wrap: anywhere; }
 .link:hover, .link:focus-visible { color: var(--ticket-accent); text-decoration: underline; text-underline-offset: 3px; -webkit-line-clamp: unset; }
 .customerLink { text-decoration: underline; text-decoration-color: var(--ticket-rule); text-underline-offset: 3px; }
@@ -103,10 +109,17 @@
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .detailHeader { padding-block: var(--mantine-spacing-md); }
-.detailHeading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.detailHeading, .identityBadges, .detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
 .detailHeading h1 { overflow-wrap: anywhere; min-inline-size: 0; }
-.detailHeader > div:first-child { min-inline-size: 0; }
-.detailActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.copyNumber { cursor: pointer; }
+.copyNumber:hover { background: var(--mantine-primary-color-light-hover); color: var(--app-light-hover-color); }
+.copyNumber:focus-visible { outline: 2px solid var(--app-field-focus); outline-offset: 2px; }
 .summary {
   container: ticket-summary / inline-size;
   display: grid;
@@ -129,11 +142,30 @@
 .completionNote { border-inline-start: 3px solid var(--mantine-color-green-filled); }
 .todayRow { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--ticket-subtle); border: 1px solid var(--ticket-rule); border-radius: var(--mantine-radius-default); }
 
-.eventList { display: grid; gap: var(--mantine-spacing-xs); position: relative; padding-inline-start: 26px; }
-.eventList::before { content: ''; position: absolute; inset-block: 15px; inset-inline-start: 6px; border-inline-start: 1px solid var(--ticket-rule); }
+.eventList {
+  --event-indent: 26px;
+  --event-axis: 6px;
+  --event-line: 1.625rem;
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  position: relative;
+  padding-inline-start: var(--event-indent);
+}
+.eventList::before { content: ''; position: absolute; inset-block: 15px; inset-inline-start: var(--event-axis); border-inline-start: 1px solid var(--ticket-rule); }
+.eventTitle { line-height: var(--event-line); }
 .followUp { position: relative; min-inline-size: 0; padding-block: var(--mantine-spacing-xs); overflow-wrap: anywhere; scroll-margin: var(--mantine-spacing-xl); }
 .followUp:focus-within { background: var(--ticket-subtle); }
-.followUp::before { content: ''; position: absolute; inset-block-start: 15px; inset-inline-start: -26px; inline-size: 11px; block-size: 11px; border-radius: 50%; background: var(--ticket-surface); border: 2px solid var(--mantine-primary-color-filled); }
+.followUp::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(var(--mantine-spacing-xs) + (var(--event-line) - 11px) / 2);
+  inset-inline-start: calc(var(--event-axis) - var(--event-indent) - 5px);
+  inline-size: 11px;
+  block-size: 11px;
+  border-radius: 50%;
+  background: var(--ticket-surface);
+  border: 2px solid var(--mantine-primary-color-filled);
+}
 .followUp:focus { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 1px; }
 .eventMeta { margin-block-start: 2px; }
 .eventDate { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -171,7 +203,7 @@
   .ticketRow { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); align-items: start; reading-flow: grid-rows; }
   .rowIdentity { grid-column: 1 / -1; grid-row: 1; padding-inline-end: 5.5rem; }
   .rowLevel { grid-column: 1 / -1; }
-  .rowAction { grid-column: -2; grid-row: 1; justify-self: end; }
+  .rowAction { grid-column: -2; grid-row: 1; place-self: center end; }
   .fieldLabel { display: block; }
 }
 @container (max-width: 36rem) {
@@ -196,7 +228,5 @@
   .pageMark { inline-size: 38px; block-size: 38px; }
   .filters, .formGrid, .composerGrid { grid-template-columns: minmax(0, 1fr); }
   .detailActions { width: 100%; }
-  .eventList { padding-inline-start: 18px; }
-  .followUp::before { inset-inline-start: -19px; }
-  .eventList::before { inset-inline-start: 4px; }
+  .eventList { --event-indent: 18px; --event-axis: 5px; }
 }

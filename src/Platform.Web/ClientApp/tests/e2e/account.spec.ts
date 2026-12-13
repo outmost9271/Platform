@@ -91,6 +91,38 @@ test('资料连续保存、失败重试和缓存回显，邮箱验证不提交�
   await expect(name).toHaveValue(retry.userName)
 })
 
+test('头像与用户名框居中，通行密钥操作与名称首行对齐而不随日期或折行下沉', async ({ page }) => {
+  const names = ['工作设备', 'LongDeviceName'.repeat(6)]
+  const keys = names.map((name, index) => ({ credentialId: `device${index}`, name, createdAt: 1700000000000 }))
+  await page.route('**/api/passkey', (route) => route.fulfill({ json: keys }))
+  await page.goto('/account/profile')
+  const main = page.getByRole('main')
+  const username = main.getByLabel('用户名', { exact: true })
+  const avatar = main.getByRole('button', { name: '保存头像' })
+  await expect(avatar).toBeVisible()
+  const field = (await username.boundingBox())!
+  const button = (await avatar.boundingBox())!
+  expect(Math.abs(field.y + field.height / 2 - (button.y + button.height / 2))).toBeLessThan(1)
+
+  await page.setViewportSize({ width: 360, height: 740 })
+  await main.getByRole('button', { name: '通行密钥', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '通行密钥', exact: true })
+  for (const [index, name] of names.entries()) {
+    const label = dialog.getByText(name, { exact: true })
+    await expect(label).toBeVisible()
+    const lineHeight = await label.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+    if (index === 1) expect((await label.boundingBox())!.height).toBeGreaterThan(lineHeight)
+    for (const action of ['重命名', '移除']) {
+      const control = dialog.getByRole('button', { name: action, exact: true }).nth(index)
+      await expect.poll(async () => {
+        const text = (await label.boundingBox())!
+        const rect = (await control.boundingBox())!
+        return Math.abs(text.y + lineHeight / 2 - (rect.y + rect.height / 2))
+      }).toBeLessThan(1)
+    }
+  }
+})
+
 test('内置账号保存后只解除临时锁，身份和头像仍受保护', async ({ page }) => {
   const updates: unknown[] = []
   await page.route('**/api/account/profile', (route) =>

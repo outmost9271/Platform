@@ -21,9 +21,26 @@
   max-width: 100%;
 }
 
-.projectLink {
-  display: inline-block;
-  overflow-wrap: anywhere;
+.toolbarSegments {
+  composes: toolbar from '../components/FieldGeometry.module.css';
+  max-inline-size: 100%;
+}
+
+.toolbarSegments .segmentLabel {
+  display: grid;
+  align-items: center;
+  block-size: 100%;
+}
+
+@media (max-width: 36em) {
+  /* Keep the toolbar minimum, but allow longer translated choices to wrap. */
+  .toolbarSegments {
+    height: auto;
+  }
+
+  .toolbarSegments .segmentLabel {
+    white-space: normal;
+  }
 }
 
 .panel {
@@ -70,11 +87,6 @@
   scroll-margin-block-start: 5rem;
 }
 
-.leadStatus {
-  grid-area: 1 / 2;
-  justify-self: end;
-}
-
 .leadActions {
   grid-area: 2 / 1 / auto / -1;
 }
@@ -108,6 +120,36 @@
 
 .quoteEditor {
   --stacked-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+}
+
+.quoteEditor td {
+  vertical-align: top;
+}
+
+.quoteValue {
+  grid-row: 2;
+  min-block-size: var(--app-compact-field-size);
+}
+
+@container (width < 52rem) {
+  /* Keep the label, input and optional error on separate shared tracks. */
+  .quoteEditor tr > td,
+  .quoteEditor .quoteField {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    min-inline-size: 0;
+    align-items: start;
+  }
+
+  .quoteEditor .quoteField {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quoteEditor tr > .quoteAction {
+    grid-area: 1 / -2 / span 3;
+  }
 }
 
 .quoteSnapshot {

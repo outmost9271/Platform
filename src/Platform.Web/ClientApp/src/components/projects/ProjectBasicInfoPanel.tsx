@@ -10,8 +10,9 @@ import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
-import { ConflictAlert, ProjectResultBadge } from './ProjectBadges'
+import { ConflictAlert, ProjectCodeBadge, ProjectResultBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
+import rows from './ProjectRows.module.css'
 import {
   type BasicInput,
   basicInputFromProject,
@@ -261,10 +262,8 @@ export function ProjectBasicInfoPanel({
                 {project.leadCode && (
                   <>
                     <dt>{t('projects.detail.basic.source_lead')}</dt>
-                    <dd>
-                      <Badge variant="outline" color="gray" ff="monospace">
-                        {project.leadCode}
-                      </Badge>
+                    <dd className={rows.badgeValue}>
+                      <ProjectCodeBadge code={project.leadCode} />
                     </dd>
                   </>
                 )}
@@ -282,7 +281,7 @@ export function ProjectBasicInfoPanel({
                   {project.stage} · {getStageName(metadata.stages, project.stage, t('projects.stages.completed'))}
                 </dd>
                 <dt>{t('projects.detail.basic.current_result')}</dt>
-                <dd>
+                <dd className={rows.badgeValue}>
                   <ProjectResultBadge result={project.result} />
                 </dd>
               </dl>
@@ -292,10 +291,10 @@ export function ProjectBasicInfoPanel({
 
         {!readOnly && (
           <Group justify="space-between" align="center" wrap="wrap" className={classes.actionBar}>
-            <Group gap={6} c="dimmed">
-              <Icon path={mdiInformationOutline} size={0.75} aria-hidden="true" />
-              <Text size="xs">{t('projects.detail.basic.tip')}</Text>
-            </Group>
+            <Text size="xs" c="dimmed" className={rows.hint}>
+              <Icon path={mdiInformationOutline} size="1lh" aria-hidden="true" />
+              {t('projects.detail.basic.tip')}
+            </Text>
             <FormActions
               onCancel={() => {
                 const baseline = basicInputFromProject(project)

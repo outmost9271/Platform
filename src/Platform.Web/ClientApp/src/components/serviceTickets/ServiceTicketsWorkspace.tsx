@@ -104,11 +104,11 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   }
   return <Stack gap="sm" pb="xl" className={styles.workspace}>
     <TicketPageHeader title={t('common.tab.service_tickets')} icon={mdiTicketConfirmationOutline} actions={<>
-      <Button type="button" variant="default" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPackageVariantClosed} />}
+      <Button type="button" h="var(--app-toolbar-field-size)" variant="default" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPackageVariantClosed} />}
         onClick={() => showCatalog(true)}>
         {t('serviceTickets.product_line_management')}
       </Button>
-      <Button leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
+      <Button h="var(--app-toolbar-field-size)" leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>{t('serviceTickets.add')}</Button>
       <RefreshButton label={t('serviceTickets.refresh')} loading={Boolean(data && isValidating)}
         disabled={badRange} onClick={() => void mutate().catch(() => {})} />
     </>} />
@@ -130,7 +130,11 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
       <RemoteChoiceSelect appearance="toolbar" url={productLineOptionsUrl} label={t('serviceTickets.product_line')} value={filters.productLineId || null}
         onChange={(productLineId) => changeFilters({ productLineId: productLineId ?? '' })} />
-      <Button h="var(--app-toolbar-field-size)" variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>{t('serviceTickets.more_filters')}</Button>
+      {/* Reserve the input wrapper's label line only when the button shares a row with fields. */}
+      <Button h="var(--app-toolbar-field-size)" className={styles.moreFilters}
+        variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>
+        {t('serviceTickets.more_filters')}
+      </Button>
     </div>
     <Collapse expanded={more}>
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} className={styles.advanced}>

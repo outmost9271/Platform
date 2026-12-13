@@ -1,6 +1,7 @@
 import { Alert, Loader, ScrollArea, Stack, Switch, Text } from '@mantine/core'
 import { FC, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { firstLineSwitchStyles } from '@Components/admin/SwitchLabel'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { namedTreePaths } from '@Utils/Organization'
 import api, { RoleAssignmentTarget } from '@Api'
@@ -91,8 +92,9 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
             {roles.data.map((role) => (
               <Switch
                 key={role.id}
+                styles={firstLineSwitchStyles}
                 label={
-                  <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                  <Text component="span" display="block" size="sm" fw={500} lh="inherit">
                     {role.name}
                   </Text>
                 }
@@ -117,6 +119,7 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
               {groupPaths.map(({ id: groupId, label }) => (
                 <Switch
                   key={groupId}
+                  styles={firstLineSwitchStyles}
                   label={label}
                   checked={assignment.groups?.includes(groupId) ?? false}
                   onChange={(event) => void toggle(groupId, event.currentTarget.checked, true)}

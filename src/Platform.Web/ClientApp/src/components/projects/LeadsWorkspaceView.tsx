@@ -42,6 +42,7 @@ import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
+import { ProjectCodeBadge } from './ProjectBadges'
 import {
   type BasicInput,
   blankBasicInput,
@@ -305,7 +306,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
                         >
                           <Table.Td>
                             <Stack gap={2} miw={0}>
-                              <Text size="sm" fw={600}>
+                              <Text size="sm" fw={600} className={responsive.primary}>
                                 {lead.customerName}
                               </Text>
                               <Text size="xs">{lead.name}</Text>
@@ -317,7 +318,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
                           <Table.Td data-label={t('projects.leads.col_owner')}>
                             <Text size="sm">{lead.ownerName}</Text>
                           </Table.Td>
-                          <Table.Td className={classes.leadStatus}>
+                          <Table.Td className={responsive.action}>
                             <Badge color={lead.projectId ? 'teal' : 'orange'} variant="light">
                               {t(lead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
                             </Badge>
@@ -406,9 +407,7 @@ export function LeadsWorkspaceView({ metadata }: { metadata: ProjectMetadata }) 
                   </Group>
 
                   <Group gap="xs" wrap="wrap">
-                    <Badge variant="outline" color="gray" ff="monospace">
-                      {selectedLead.code}
-                    </Badge>
+                    <ProjectCodeBadge code={selectedLead.code} />
                     <Badge color={selectedLead.projectId ? 'teal' : 'orange'} variant="light">
                       {t(selectedLead.projectId ? 'projects.leads.status_converted' : 'projects.leads.status_pending')}
                     </Badge>
@@ -675,9 +674,7 @@ function LeadConvertView({
               <dl className={classes.kvList}>
                 <dt>{t('projects.leads.convert_page.lead_code')}</dt>
                 <dd>
-                  <Badge variant="outline" color="gray" ff="monospace">
-                    {lead.code}
-                  </Badge>
+                  <ProjectCodeBadge code={lead.code} />
                 </dd>
                 <dt>{t('projects.create.customer')}</dt>
                 <dd>{lead.customerName}</dd>

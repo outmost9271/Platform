@@ -496,6 +496,7 @@ export function DailyReportComposer({
                   variant="light"
                   color="gray"
                   className={classes.modeSwitch}
+                  size="input-sm"
                   radius={0}
                   aria-label={expandLabel}
                   aria-haspopup="dialog"
@@ -515,21 +516,17 @@ export function DailyReportComposer({
               >
                 {title}
               </h2>
+            </div>
+            <Group flex="auto" gap={4} justify="space-between">
               <ReportModeSwitch
                 target={nextReportMode[mode]}
                 onToggle={() => requestTransition({ type: 'mode' })}
                 disabled={submitting}
               />
-            </div>
-            <Button
-              className={classes.composerActions}
-              radius={0}
-              type="submit"
-              disabled={!canSave}
-              loading={submitting}
-            >
-              {saveLabel}
-            </Button>
+              <Button px="xs" radius={0} type="submit" disabled={!canSave} loading={submitting}>
+                {saveLabel}
+              </Button>
+            </Group>
           </header>
           {renderFields(false)}
         </form>

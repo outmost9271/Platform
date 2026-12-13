@@ -124,7 +124,7 @@ function PostEditor({ postId }: { postId: string | undefined }) {
       showNotification({
         color: 'teal',
         message: t(isNew ? 'post.notification.created' : 'post.notification.saved'),
-        icon: <Icon path={mdiCheck} size={24} />,
+        icon: <Icon path={mdiCheck} size={1} />,
       })
       setStatus('idle')
       if (destination) navigate(destination)

@@ -23,17 +23,18 @@ import {
 } from '@mantine/core'
 import { mdiCheck, mdiContentSaveOutline, mdiRestore } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useState } from 'react'
+import { FC, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ColorPreview } from '@Components/ColorPreview'
 import { LogoBox } from '@Components/LogoBox'
 import { AdminPage } from '@Components/admin/AdminPage'
-import { SwitchLabel } from '@Components/admin/SwitchLabel'
+import { firstLineSwitchStyles, SwitchLabel } from '@Components/admin/SwitchLabel'
 import { webCryptoAvailable } from '@Utils/Crypto'
 import { IMAGE_MIME_TYPES, tryGetErrorMsg } from '@Utils/Shared'
 import { OnceSWRConfig, useCaptchaConfig, useConfig } from '@Hooks/useConfig'
 import api, { AccountPolicy, ConfigEditModel, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
+import classes from './Settings.module.css'
 
 // Explanations can wrap without shifting a field away from its neighbours.
 const platformFieldOrder: InputWrapperProps['inputWrapperOrder'] = ['label', 'input', 'description', 'error']
@@ -48,6 +49,7 @@ const Configs: FC = () => {
   const { mutate: mutateConfig } = useConfig()
   const { t } = useTranslation()
   const theme = useMantineTheme()
+  const encryptionHelp = useId()
   const [state, setState] = useState<SaveState>({ kind: 'idle' })
   const busy = state.kind === 'saving' || state.kind === 'resetting'
   const [logo, setLogo] = useState<{ file: File; url: string } | null>(null)
@@ -277,27 +279,31 @@ const Configs: FC = () => {
                 }}
               />
             </Grid.Col>
-            <Grid.Col span={3}>
+            <Grid.Col span={4} className={classes.footerRow}>
               <TextInput
+                classNames={{ root: classes.footerField, wrapper: classes.footerControl, description: classes.help }}
+                inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.footer.label')}
                 description={t('admin.content.settings.platform.footer.description')}
                 placeholder={t('admin.placeholder.settings.footer')}
                 value={globalConfig.footerInfo ?? ''}
                 onChange={(e) => changePlatform({ footerInfo: e.currentTarget.value })}
               />
-            </Grid.Col>
-            <Grid.Col span={1} className={misc.alignCenter}>
               <Switch
+                className={classes.encryption}
                 checked={globalConfig.apiEncryption ?? false}
                 disabled={!webCryptoAvailable}
                 readOnly
-                label={SwitchLabel(
-                  t('admin.content.settings.platform.api_encryption.label'),
-                  t('admin.content.settings.platform.api_encryption.description'),
-                  webCryptoAvailable ? null : t('admin.content.settings.platform.api_encryption.not_available')
-                )}
+                label={<Text component="span" fw={500}>{t('admin.content.settings.platform.api_encryption.label')}</Text>}
+                aria-describedby={encryptionHelp}
                 onChange={(e) => changePlatform({ apiEncryption: e.currentTarget.checked })}
               />
+              <Stack id={encryptionHelp} className={classes.help} gap={1}>
+                <Text size="xs" c="dimmed">{t('admin.content.settings.platform.api_encryption.description')}</Text>
+                {!webCryptoAvailable && (
+                  <Text size="xs" c="alert" fw={500}>{t('admin.content.settings.platform.api_encryption.not_available')}</Text>
+                )}
+              </Stack>
             </Grid.Col>
           </Grid>
         </Stack>
@@ -306,6 +312,7 @@ const Configs: FC = () => {
           <Divider />
           <SimpleGrid cols={4}>
             <Switch
+              styles={firstLineSwitchStyles}
               checked={accountPolicy.allowRegister ?? true}
               label={SwitchLabel(
                 t('admin.content.settings.account.allow_register.label'),
@@ -314,6 +321,7 @@ const Configs: FC = () => {
               onChange={(e) => changePolicy({ allowRegister: e.currentTarget.checked })}
             />
             <Switch
+              styles={firstLineSwitchStyles}
               checked={accountPolicy.emailConfirmationRequired ?? false}
               label={SwitchLabel(
                 t('admin.content.settings.account.email_confirmation_required.label'),
@@ -322,6 +330,7 @@ const Configs: FC = () => {
               onChange={(e) => changePolicy({ emailConfirmationRequired: e.currentTarget.checked })}
             />
             <Switch
+              styles={firstLineSwitchStyles}
               checked={accountPolicy.activeOnRegister ?? true}
               label={SwitchLabel(
                 t('admin.content.settings.account.auto_active.label'),
@@ -330,6 +339,7 @@ const Configs: FC = () => {
               onChange={(e) => changePolicy({ activeOnRegister: e.currentTarget.checked })}
             />
             <Switch
+              styles={firstLineSwitchStyles}
               checked={accountPolicy.useCaptcha ?? false}
               label={SwitchLabel(
                 t('admin.content.settings.account.use_captcha.label'),

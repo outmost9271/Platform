@@ -39,8 +39,8 @@
 
 .feedHeading {
   display: flex;
-  align-items: baseline;
-  gap: var(--mantine-spacing-xs);
+  align-items: center;
+  gap: 4px;
   min-inline-size: 0;
 
   & h1 {
@@ -49,49 +49,13 @@
   }
 }
 
-.feedFilter {
-  position: relative;
-  appearance: none;
-  border: 0;
-  border-radius: 4px;
-  padding: 0 6px;
-  margin-inline: -6px;
-  background-color: transparent;
+.feedHeading .feedFilter {
+  flex-shrink: 0;
   color: var(--mantine-color-dimmed);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 1.25;
-  white-space: nowrap;
-  /* Optical offset for the visible glyph edges, independent of the button background. */
-  translate: 0 1.75px;
-
-  &::before {
-    /* Expand the hit area and background without moving the label. */
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -4px 0;
-    border-radius: inherit;
-  }
 
   &:is(:hover, [aria-expanded='true']) {
     color: var(--mantine-color-text);
-
-    &::before {
-      background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
-    }
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mantine-primary-color-filled);
-    outline-offset: 2px;
-  }
-
-  & > svg {
-    display: inline-block;
-    margin-inline-start: 3px;
-    vertical-align: -0.125em;
+    background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
   }
 }
 
@@ -138,6 +102,7 @@
 
 .composer {
   grid-area: compose;
+  container-type: inline-size;
   min-inline-size: 0;
   padding: var(--mantine-spacing-lg) var(--mantine-spacing-md);
   background-color: color-mix(in srgb, var(--mantine-color-text) 6%, var(--report-surface));
@@ -147,18 +112,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   margin-block-end: var(--mantine-spacing-md);
 
   & button {
     flex-shrink: 0;
   }
-}
-
-.composerActions {
-  margin-inline-start: auto;
-  padding-inline: var(--mantine-spacing-xs);
 }
 
 .composerHeading {
@@ -179,6 +138,18 @@
 
   &[data-editing] {
     color: light-dark(var(--mantine-primary-color-8), var(--mantine-primary-color-4));
+  }
+}
+
+/* Narrow sidebars and phones keep the full button targets. */
+@container (width < 17rem) {
+  .composerHeader,
+  .composerHeading {
+    gap: 4px;
+  }
+
+  .composerHeading .composerTitle {
+    font-size: var(--mantine-font-size-md);
   }
 }
 
@@ -294,7 +265,9 @@
 .reportHeader {
   position: sticky;
   inset-block-start: var(--app-shell-header-offset, 0px);
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  align-content: center;
   align-items: center;
   block-size: var(--report-header-height);
   padding: var(--mantine-spacing-md);
@@ -304,18 +277,15 @@
   z-index: 2;
   align-self: start;
   justify-self: start;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--mantine-spacing-sm);
   margin-inline-start: var(--report-content-offset);
   max-inline-size: calc(100% - var(--report-content-offset) - var(--report-date-width));
-
-  & > :first-child {
-    flex-shrink: 0;
-  }
 }
 
 .reportHeader {
   z-index: 1;
-  justify-content: flex-end;
+  justify-content: end;
   gap: var(--mantine-spacing-xs);
   background-color: var(--report-surface);
 }
@@ -513,12 +483,13 @@
     --report-header-height: calc(66px + 2 * var(--mantine-spacing-md));
   }
 
+  /* Place the two sticky rows separately, keeping the cells centered within each row. */
   .authorHeader {
-    align-items: flex-start;
+    align-content: start;
     max-inline-size: 100%;
   }
 
   .reportHeader {
-    align-items: flex-end;
+    align-content: end;
   }
 }

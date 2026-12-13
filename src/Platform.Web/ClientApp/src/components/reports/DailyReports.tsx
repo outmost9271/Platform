@@ -174,16 +174,19 @@ export function ReportsWorkspace({
       <header className={classes.feedHeader}>
         <div className={classes.feedHeading}>
           <h1 id="reports-feed-title">{t(listTitles[listMode])}</h1>
-          <button
+          <Button
             type="button"
+            variant="subtle"
+            color="gray"
+            px={6}
             className={classes.feedFilter}
+            rightSection={<Icon path={filtersOpen ? mdiChevronUp : mdiChevronDown} size="1em" aria-hidden="true" />}
             aria-expanded={filtersOpen}
             aria-controls="reports-filter-panel"
             onClick={() => setFiltersOpen((current) => !current)}
           >
             {t(authorFilter ? 'reports.view.filtered' : 'reports.view.filter')}
-            <Icon path={filtersOpen ? mdiChevronUp : mdiChevronDown} size="1em" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         <SegmentedControl<ReportListMode>
           aria-label={t('reports.view.scope')}
@@ -259,7 +262,7 @@ export function ReportsWorkspace({
                 </Avatar>
                 <div className={classes.author}>
                   <h2 id={authorHeading}>{author.name}</h2>
-                  <p>{author.position}</p>
+                  {author.position?.trim() && <p>{author.position}</p>}
                 </div>
               </header>
               <ol className={classes.entries}>

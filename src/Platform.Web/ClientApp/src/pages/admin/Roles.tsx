@@ -225,26 +225,19 @@ const Roles: FC = () => {
         />
         <Box className={classes.content}>
           <Box component="header" className={classes.scopeHeader}>
-            <Group justify="space-between" wrap="nowrap">
-              <Group gap="sm" wrap="nowrap" className={classes.scopeIdentity}>
-                <ThemeIcon size={40} variant="transparent" className={classes.scopeIcon}>
-                  <Icon path={mdiAccountKeyOutline} size={1.3} />
-                </ThemeIcon>
-                <Box className={classes.scopeText}>
-                  <Tooltip {...pathTooltip} label={paths.get(activeId)} disabled={!active}>
-                    <Title order={3} tabIndex={active ? 0 : undefined}>{scopeName}</Title>
-                  </Tooltip>
-                </Box>
-              </Group>
-              <Button
-                className={classes.addEmployee}
-                disabled={!root}
-                leftSection={<Icon path={mdiPlus} size={0.85} />}
-                onClick={() => setEditing('new')}
-              >
-                {t('admin.roles.add')}
-              </Button>
-            </Group>
+            <ThemeIcon size={40} variant="transparent">
+              <Icon path={mdiAccountKeyOutline} size={1.3} />
+            </ThemeIcon>
+            <Tooltip {...pathTooltip} label={paths.get(activeId)} disabled={!active}>
+              <Title order={3} tabIndex={active ? 0 : undefined}>{scopeName}</Title>
+            </Tooltip>
+            <Button
+              disabled={!root}
+              leftSection={<Icon path={mdiPlus} size={0.85} />}
+              onClick={() => setEditing('new')}
+            >
+              {t('admin.roles.add')}
+            </Button>
           </Box>
           <Box className={classes.employeeList}>
             <Stack gap="sm" className={classes.toolbar}>

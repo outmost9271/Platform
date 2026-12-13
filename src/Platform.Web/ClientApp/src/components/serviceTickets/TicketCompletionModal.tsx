@@ -1,10 +1,11 @@
-import { Alert, Button, Group, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Alert, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { mdiCheckCircleOutline, mdiDeleteOutline, mdiRefresh, mdiCompare } from '@mdi/js'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TicketDialog } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 import { FormActions } from '@Components/ui/FormActions'
+import { TicketComparisonActions } from './TicketComparison'
 import { MutationFeedback, TicketDiscardDialog } from './TicketFeedback'
 import type { FollowUp, TicketDetailsData } from './serviceTicketsApi'
 import { normalizeTicketText } from './ticketText'
@@ -95,8 +96,12 @@ export function TicketCompletionModal({ action, owner, register, detail, url, on
         <Text>{t('serviceTickets.your_input')}: {value}</Text>
         <Text>{t('serviceTickets.latest_record')}: {latest.ticket.customerName} · {latest.ticket.displayNumber} · {t(latest.ticket.completedAt ? 'serviceTickets.completed' : 'serviceTickets.active')} · {t('serviceTickets.follow_up_count', { count: latest.followUpCount })}</Text>
         {latest.ticket.completionDetails && <Text>{latest.ticket.completionDetails}</Text>}
-        <Group><Button variant="default" onClick={() => { setValue(''); setEtag(latest.etag); mutation.clearError(); setLatest(undefined) }}>{t('serviceTickets.load_latest')}</Button>
-          <Button onClick={() => { setEtag(latest.etag); mutation.clearError(); setLatest(undefined) }}>{t('serviceTickets.keep_latest')}</Button></Group>
+        <TicketComparisonActions changeBaseline={(keep) => {
+          if (!keep) setValue('')
+          setEtag(latest.etag)
+          mutation.clearError()
+          setLatest(undefined)
+        }} />
       </Stack>}
     </TicketDialog>
   </>

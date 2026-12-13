@@ -1,6 +1,5 @@
 import {
   Alert,
-  Badge,
   Button,
   Divider,
   Group,
@@ -22,7 +21,15 @@ import { useTranslation } from 'react-i18next'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
-import { ActivityTypeBadge, ConflictAlert, ProjectResultBadge, QuoteStatusBadge } from './ProjectBadges'
+import {
+  ActivityTypeBadge,
+  ConflictAlert,
+  ProjectCodeBadge,
+  ProjectResultBadge,
+  ProjectSource,
+  QuoteStatusBadge,
+} from './ProjectBadges'
+import rows from './ProjectRows.module.css'
 import {
   formatDateTime,
   formatMoney,
@@ -154,24 +161,24 @@ export function ProjectCompletionForm({
   return (
     <form onSubmit={handleSubmit} aria-busy={saving}>
       <Stack gap="md">
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-          <Stack gap={2}>
+        <Stack gap={2}>
+          <Group justify="space-between" gap="sm">
             <Title order={3}>{t('projects.detail.complete.title')}</Title>
-            <Text size="sm" c="dimmed">
-              {t('projects.detail.complete.subtitle')}
-            </Text>
-          </Stack>
-          <Button
-            type="button"
-            size="xs"
-            variant="default"
-            disabled={saving}
-            leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
-            onClick={onCancel}
-          >
-            {t('projects.common.back_to_project')}
-          </Button>
-        </Group>
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              disabled={saving}
+              leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
+              onClick={onCancel}
+            >
+              {t('projects.common.back_to_project')}
+            </Button>
+          </Group>
+          <Text size="sm" c="dimmed">
+            {t('projects.detail.complete.subtitle')}
+          </Text>
+        </Stack>
 
         {conflictMsg && (
           <ConflictAlert message={conflictMsg} onRefresh={handleExplicitRefresh} refreshing={refreshing} />
@@ -200,17 +207,15 @@ export function ProjectCompletionForm({
                     p="sm"
                     className={classes.outcomeCard}
                   >
-                    <Group wrap="nowrap" align="flex-start" gap="xs">
-                      <Radio.Indicator mt={2} />
-                      <Stack gap={2}>
-                        <Text size="sm" fw={600}>
-                          {item.label}
-                        </Text>
-                        <Text size="xs" c="dimmed">
-                          {item.desc}
-                        </Text>
-                      </Stack>
-                    </Group>
+                    <div className={rows.detailRow}>
+                      <Radio.Indicator />
+                      <Text size="sm" fw={600}>
+                        {item.label}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {item.desc}
+                      </Text>
+                    </div>
                   </Radio.Card>
                 ))}
               </div>
@@ -250,7 +255,9 @@ export function ProjectCompletionForm({
               <dt>{t('projects.create.name')}</dt>
               <dd>{project.name}</dd>
               <dt>{t('projects.detail.basic.source_type')}</dt>
-              <dd>{project.leadCode ? `${t('projects.source.lead')}（${project.leadCode}）` : t('projects.source.sales')}</dd>
+              <dd>
+                <ProjectSource leadCode={project.leadCode} />
+              </dd>
               <dt>{t('projects.create.customer')}</dt>
               <dd>{project.customerName}</dd>
               <dt>{t('projects.create.owner')}</dt>
@@ -261,7 +268,10 @@ export function ProjectCompletionForm({
                 <>
                   <dt>{t('projects.detail.completed.final_quote')}</dt>
                   <dd>
-                    {project.code}-R{latestQuote.revision} · {formatMoney(latestQuote.total)}
+                    <Group gap={6}>
+                      <ProjectCodeBadge code={`${project.code}-R${latestQuote.revision}`} />
+                      <Text size="sm">{formatMoney(latestQuote.total)}</Text>
+                    </Group>
                   </dd>
                 </>
               )}
@@ -376,13 +386,11 @@ export function CompletedSummaryPanel({
             <>
               <dl className={classes.kvList}>
                 <dt>{t('projects.detail.quote.revision_label', { rev: finalQuote.revision })}</dt>
-                <dd>
-                  <Badge variant="outline" color="gray" ff="monospace">
-                    {project.code}-R{finalQuote.revision}
-                  </Badge>
+                <dd className={rows.badgeValue}>
+                  <ProjectCodeBadge code={`${project.code}-R${finalQuote.revision}`} />
                 </dd>
                 <dt>{t('projects.detail.quote.title')}</dt>
-                <dd>
+                <dd className={rows.badgeValue}>
                   <QuoteStatusBadge status={finalQuote.status} />
                 </dd>
                 <dt>{t('projects.detail.quote.total')}</dt>
@@ -408,7 +416,9 @@ export function CompletedSummaryPanel({
 
       <div className={classes.twoCol}>
         <Stack gap="sm" className={classes.panel}>
-          <Title order={4}>{t('projects.detail.completed.basic_summary')}</Title>
+          <Group className={rows.panelHeading}>
+            <Title order={4}>{t('projects.detail.completed.basic_summary')}</Title>
+          </Group>
           <dl className={classes.kvList}>
             <dt>{t('projects.create.name')}</dt>
             <dd>{project.name}</dd>
@@ -417,7 +427,9 @@ export function CompletedSummaryPanel({
             <dt>{t('projects.create.owner')}</dt>
             <dd>{project.ownerName}</dd>
             <dt>{t('projects.detail.basic.source_type')}</dt>
-            <dd>{project.leadCode ? `${t('projects.source.lead')}（${project.leadCode}）` : t('projects.source.sales')}</dd>
+            <dd>
+              <ProjectSource leadCode={project.leadCode} />
+            </dd>
             <dt>{t('projects.create.requirement')}</dt>
             <dd className={classes.preserveLines}>{project.content.requirement}</dd>
             <dt>{t('projects.create.budget')}</dt>
@@ -426,7 +438,7 @@ export function CompletedSummaryPanel({
         </Stack>
 
         <Stack gap="sm" className={classes.panel}>
-          <Group justify="space-between" align="center">
+          <Group justify="space-between" className={rows.panelHeading}>
             <Title order={4}>{t('projects.detail.completed.timeline')}</Title>
             <Button type="button" size="xs" variant="subtle" onClick={onOpenHistoryTab}>
               {t('projects.detail.completed.view_all_history')}
@@ -434,22 +446,20 @@ export function CompletedSummaryPanel({
           </Group>
           <Stack gap="xs">
             {milestoneEvents.map((evt, index) => (
-              <Group key={`${evt.time}-${index}`} align="flex-start" gap="xs" wrap="nowrap">
-                <Text size="xs" ff="monospace" c="dimmed" w={118} style={{ flexShrink: 0 }}>
+              <div key={`${evt.time}-${index}`} className={rows.detailRow}>
+                <Text size="xs" ff="monospace" c="dimmed">
                   {formatDateTime(evt.time)}
                 </Text>
-                <Stack gap={2} miw={0}>
-                  <Group gap={6} wrap="wrap">
-                    <ActivityTypeBadge type={evt.type} />
-                    <Text size="xs" fw={600}>
-                      {evt.userName}
-                    </Text>
-                  </Group>
-                  <Text size="xs" c="dimmed" className={classes.preserveLines}>
-                    {evt.description}
+                <Group gap={6} wrap="nowrap">
+                  <ActivityTypeBadge type={evt.type} />
+                  <Text size="xs" fw={600} flex={1}>
+                    {evt.userName}
                   </Text>
-                </Stack>
-              </Group>
+                </Group>
+                <Text size="xs" c="dimmed" className={classes.preserveLines}>
+                  {evt.description}
+                </Text>
+              </div>
             ))}
           </Stack>
         </Stack>

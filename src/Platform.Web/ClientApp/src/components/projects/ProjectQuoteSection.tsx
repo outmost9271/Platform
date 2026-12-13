@@ -38,7 +38,7 @@ import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
 import { useIsMobile } from '@Utils/ThemeOverride'
 import { focusQuoteError } from './focusQuoteError'
-import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
+import { ApprovalStepBadge, ConflictAlert, ProjectCodeBadge, QuoteStatusBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
 import {
   type ApprovalConfiguration,
@@ -374,9 +374,7 @@ export function ProjectQuoteSection({
           <Text size="xs" c="dimmed">
             {t('projects.detail.quote.revision_label', { rev: activeQuote.revision })}
           </Text>
-          <Text size="sm" fw={600} ff="monospace">
-            {project.code}-R{activeQuote.revision}
-          </Text>
+          <ProjectCodeBadge code={`${project.code}-R${activeQuote.revision}`} />
         </div>
         <div>
           <Text size="xs" c="dimmed">
@@ -842,9 +840,7 @@ function QuoteDraftEditor({
             {t(isResubmit ? 'projects.detail.quote.resubmit_title' : 'projects.detail.quote.editor_title')}
           </Title>
           <QuoteStatusBadge status="draft" />
-          <Badge variant="outline" color="gray" ff="monospace">
-            {project.code}-R{quote.revision}
-          </Badge>
+          <ProjectCodeBadge code={`${project.code}-R${quote.revision}`} />
         </Group>
         <Button
           type="button"
@@ -924,7 +920,7 @@ function QuoteDraftEditor({
                   const fieldProps = (field: keyof QuoteLine, label: string) => ({
                     'aria-label': label,
                     label,
-                    classNames: { label: responsive.fieldLabel },
+                    classNames: { root: classes.quoteField, label: responsive.fieldLabel },
                     required: field !== 'specification',
                     error:
                       showValidation && errors[field]
@@ -992,19 +988,23 @@ function QuoteDraftEditor({
                         className={responsive.pair}
                         data-label={t('projects.detail.quote.col_amount')}
                       >
-                        <Text size="xs" fw={600} ff="monospace">
-                          {errors.quantity || errors.unitPrice
-                            ? '—'
-                            : formatMoney(computeQuoteLineAmount(quantity, unitPrice))}
-                        </Text>
+                        <Group justify="flex-end" className={classes.quoteValue}>
+                          <Text size="xs" fw={600} ff="monospace">
+                            {errors.quantity || errors.unitPrice
+                              ? '—'
+                              : formatMoney(computeQuoteLineAmount(quantity, unitPrice))}
+                          </Text>
+                        </Group>
                       </Table.Td>
-                      <Table.Td ta="center" className={responsive.action}>
-                        <RowAction
-                          action="delete"
-                          label={t('projects.detail.quote.remove_line')}
-                          disabled={lines.length <= 1}
-                          onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))}
-                        />
+                      <Table.Td className={classes.quoteAction}>
+                        <Group justify="center" className={classes.quoteValue}>
+                          <RowAction
+                            action="delete"
+                            label={t('projects.detail.quote.remove_line')}
+                            disabled={lines.length <= 1}
+                            onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))}
+                          />
+                        </Group>
                       </Table.Td>
                     </Table.Tr>
                   )
@@ -1076,15 +1076,15 @@ function QuoteDraftEditor({
               <Stack gap="xs">
                 {configSteps.map((step, index) => (
                   <Group key={`${step.userId}-${index}`} justify="space-between" wrap="wrap" gap="xs">
-                    <Group gap={6} wrap="nowrap">
-                      <Badge variant="light" color="gray" size="sm">
+                    <Group gap={6} wrap="nowrap" miw={0}>
+                      <Badge variant="light" color="gray" flex="none">
                         {index + 1}
                       </Badge>
-                      <Text size="sm">
+                      <Text size="sm" className={classes.preserveLines}>
                         {step.label} · {resolveUserName(metadata.users, step.userId)}
                       </Text>
                     </Group>
-                    <Badge variant="outline" color="gray" size="xs">
+                    <Badge variant="outline" color="gray">
                       {t('projects.quoteStatus.draft')}
                     </Badge>
                   </Group>

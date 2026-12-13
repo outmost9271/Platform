@@ -61,6 +61,20 @@ test('从手机首页两步进入汇报，标签键盘切换并关联当前面�
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
 })
 
+test('窄屏二级导航只有一项文字折行时，图标仍在同一排', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/reports')
+  const reports = page.getByRole('tab', { name: '日报与周报' })
+  const tickets = page.getByRole('tab', { name: '服务工单' })
+  const label = reports.getByText('日报与周报', { exact: true })
+  // 仅限制一项的文字宽度，稳定覆盖长译文，不依赖浏览器的回退字体。
+  await label.evaluate((el) => { el.style.maxInlineSize = '3em' })
+  expect((await label.boundingBox())!.height).toBeGreaterThan((await tickets.getByText('服务工单').boundingBox())!.height)
+  const first = (await reports.locator('svg').boundingBox())!
+  const second = (await tickets.locator('svg').boundingBox())!
+  expect(Math.abs(first.y + first.height / 2 - (second.y + second.height / 2))).toBeLessThan(1)
+})
+
 test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
   await page.setViewportSize({ width: 390, height: 844 })
@@ -203,7 +217,7 @@ for (const scheme of schemeCases) {
       const routes: [string, () => Promise<void>][] = [
         ['/admin/roles', () => expect(main.getByRole('heading', { name: '全部角色' })).toBeVisible()],
         ['/admin/permissions', () => expect(main.getByRole('cell', { name: 'posts.create' })).toBeVisible()],
-        ['/admin/users', () => expect(main.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()],
+        ['/admin/users', () => expect(main.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()],
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
         ['/about', () => expect(main.getByRole('heading', { name: '相关资源' })).toBeVisible()],

@@ -9,6 +9,7 @@ import {
   Spoiler,
   Table,
   Text,
+  rem,
   useMantineTheme,
 } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
@@ -27,6 +28,8 @@ import api, { LogMessageModel } from '@Api'
 import tableClasses from '@Styles/Table.module.css'
 
 const ITEM_COUNT_PER_PAGE = 50
+// Match the default md badge and keep the collapsed message at two lines.
+const LOG_LINE_HEIGHT = 20
 
 enum LogLevel {
   Info = 'Information',
@@ -107,7 +110,7 @@ const Logs: FC = () => {
         variant="light"
         color={color}
         c={`light-dark(var(--mantine-color-${color}-9), var(--mantine-color-${color}-3))`}
-        fz="xs"
+        display="grid"
         tt="none"
       >
         {info?.label ?? (value || '—')}
@@ -130,42 +133,42 @@ const Logs: FC = () => {
     .map((item, i) => (
       <Table.Tr
         key={rowKey(item)}
-        style={{ verticalAlign: 'top' }}
+        style={{ verticalAlign: 'top', lineHeight: rem(LOG_LINE_HEIGHT) }}
         className={cx({
           [tableClasses.fade]: i === 0 && liveRows.length > 0 && item === liveRows[0],
         })}
       >
         <Table.Td>
-          <Text ff="monospace" size="xs" c="dimmed" lh="20px">
+          <Text ff="monospace" size="xs" c="dimmed" lh="inherit">
             {item.time == null ? '—' : dayjs(item.time).locale(locale).format('SL HH:mm:ss')}
           </Text>
         </Table.Td>
         <Table.Td>{renderLevel(item.level)}</Table.Td>
         <Table.Td>
-          <Text ff="monospace" size="sm" fw={500} className={tableClasses.overflow}>
+          <Text ff="monospace" size="sm" fw={500} lh="inherit" className={tableClasses.overflow}>
             {item.ip || ''}
           </Text>
         </Table.Td>
         <Table.Td>
-          <Text ff="monospace" size="sm" fw="bold" className={tableClasses.overflow}>
+          <Text ff="monospace" size="sm" fw="bold" lh="inherit" className={tableClasses.overflow}>
             {item.name || ''}
           </Text>
         </Table.Td>
         <Table.Td>
           <Spoiler
-            maxHeight={40}
+            maxHeight={2 * LOG_LINE_HEIGHT}
             showLabel={t('admin.label.logs.expand')}
             hideLabel={t('admin.label.logs.collapse')}
             styles={{ control: { fontSize: 'var(--mantine-font-size-sm)' } }}
           >
-            <Text component="div" size="sm" lh="20px" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            <Text component="div" size="sm" lh="inherit" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {item.msg || ''}
             </Text>
           </Spoiler>
         </Table.Td>
         <Table.Td ff="monospace">
           {item.status ? (
-            <Badge size="sm" color={TaskStatusColorMap.get(item.status) ?? 'gray'}>
+            <Badge display="grid" color={TaskStatusColorMap.get(item.status) ?? 'gray'}>
               {item.status}
             </Badge>
           ) : (
@@ -221,7 +224,7 @@ const Logs: FC = () => {
     >
       <Paper p="md" w="100%">
         <ScrollArea viewportRef={viewport} offsetScrollbars scrollbarSize={4} h="calc(100vh - 190px)">
-          <Table className={cx(tableClasses.table, tableClasses.fixed)}>
+          <Table className={cx(tableClasses.table, tableClasses.fixed)} horizontalSpacing="0.3rem">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w="8rem">{t('common.label.time')}</Table.Th>

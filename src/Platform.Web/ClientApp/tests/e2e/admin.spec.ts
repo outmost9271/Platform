@@ -7,7 +7,7 @@ test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
   expect(cookies.some((cookie) => cookie.name === 'Platform_Token')).toBeTruthy()
 
   await expectMounted(page, '/admin/users')
-  await expect(page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()
 })
 
 test('侧栏在公共导航与后台分组之间切换，并显示语言提示', async ({ page }) => {
@@ -168,7 +168,7 @@ test('用户管理在慢请求和重复切换时不覆盖页面或移除已加�
       }
     }).observe(document.querySelector('main')!, { childList: true, subtree: true })
   })
-  const user = page.getByRole('cell', { name: /小沙鳄Crocodile.*xiaoshae/ })
+  const user = page.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })
   try {
     await page.getByRole('tab', { name: '用户管理' }).click()
     await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()

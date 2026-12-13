@@ -7,20 +7,9 @@ export interface MainIconProps {
 }
 
 export const MainIcon: FC<MainIconProps & SVGProps<SVGSVGElement>> = ({ ignoreTheme, size, ...svgProps }) => {
+  const extent = rem(size) ?? 480
   return (
-    <svg
-      width="480"
-      height="480"
-      viewBox="0 0 512 512"
-      aria-label="YIIXCRM"
-      style={{
-        marginLeft: `calc(${rem(size)} / 10)`,
-        width: rem(size) || 'auto',
-        height: 'auto',
-        aspectRatio: '1 / 1',
-      }}
-      {...svgProps}
-    >
+    <svg width={extent} height={extent} viewBox="0 0 512 512" aria-label="YIIXCRM" {...svgProps}>
       <title>YIIXCRM</title>
       {ignoreTheme ? (
         <g fill="none" stroke="#fff" strokeWidth={24} strokeLinecap="round" strokeLinejoin="round">

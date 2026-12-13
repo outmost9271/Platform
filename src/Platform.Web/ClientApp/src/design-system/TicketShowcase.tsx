@@ -1,11 +1,11 @@
-import { Alert, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Alert, Stack, Text, Textarea, Title } from '@mantine/core'
 import { mdiClipboardTextClockOutline, mdiHistory, mdiLockOutline, mdiMagnify } from '@mdi/js'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { TicketDateField } from '@Components/serviceTickets/TicketDateField'
 import { MutationFeedback } from '@Components/serviceTickets/TicketFeedback'
 import { TicketListHeader, TicketListRow } from '@Components/serviceTickets/TicketListRow'
-import { CopyTicketNumber, TicketStatus, TicketSummary } from '@Components/serviceTickets/TicketPresentation'
+import { TicketHeading, TicketStatus, TicketSummary } from '@Components/serviceTickets/TicketPresentation'
 import { FollowUpTimeline } from '@Components/serviceTickets/TicketTimeline'
 import type { FollowUp, ProblemLevel, Ticket } from '@Components/serviceTickets/serviceTicketsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
@@ -47,7 +47,7 @@ export function TicketShowcase({ state }: { state: string }) {
       <div className={styles.panel}><Empty appearance="panel" className={styles.emptyPanel} mdiPath={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" /></div>
     </> : state === 'detail' ? <>
       <section className={styles.panel}>
-        <header className={styles.detailHeader}><Group><Title order={3}>{base.customerName}</Title><CopyTicketNumber value={base.displayNumber} /><TicketStatus completed={false} /></Group></header>
+        <header className={styles.detailHeader}><TicketHeading ticket={base} /></header>
         <TicketSummary ticket={base} levels={levels} />
       </section>
       <TicketPanel title="跟进记录（1）" icon={mdiClipboardTextClockOutline} description="按跟进日期倒序">

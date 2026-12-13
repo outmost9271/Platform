@@ -62,6 +62,7 @@ export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, re
       aria-required={required}
       label={label}
       aria-label={label}
+      inputWrapperOrder={['label', 'input', 'description', 'error']}
       description={description || (items.length === 30 ? t('serviceTickets.narrow_options') : undefined)}
       value={value}
       onChange={onChange}

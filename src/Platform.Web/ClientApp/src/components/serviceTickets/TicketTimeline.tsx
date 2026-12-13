@@ -32,7 +32,7 @@ export function FollowUpTimeline({ data, error, refresh, setPage, active, locked
             <Group justify="space-between" align="flex-start">
               <div>
                 <Group gap={7}>
-                  <Title order={3} className={styles.eventDate} size="h5">{item.followUpDate}</Title>
+                  <Title order={3} className={`${styles.eventTitle} ${styles.eventDate}`} size="h5">{item.followUpDate}</Title>
                   <Text size="sm">{item.timeSlots.map((slot) => t(`serviceTickets.${slot}`)).join(' / ')}</Text>
                   <Badge variant="light" size="md" color={item.handlingMethod === 'remote' ? 'gray' : undefined}>{t(`serviceTickets.${item.handlingMethod}`)}</Badge>
                   {item.travelHours !== null && <Text size="xs" c="dimmed">{t('serviceTickets.travel_label')} {t('serviceTickets.hours', { count: item.travelHours })}</Text>}
@@ -67,7 +67,7 @@ export function TicketLifecycleHistory({ url, version, completed, onMismatch }: 
       {data && data.items.length > 0 && <>
         {data.ticketVersion !== version && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
         <ol className={styles.eventList}>{data.items.map((event, index) => <li className={styles.followUp} key={event.id}>
-          <Title order={3} size="h5">{t(event.type === 'completed' ? 'serviceTickets.event_completed' : 'serviceTickets.event_reopened')}</Title>
+          <Title order={3} size="h5" className={styles.eventTitle}>{t(event.type === 'completed' ? 'serviceTickets.event_completed' : 'serviceTickets.event_reopened')}</Title>
           <Text size="xs" c="dimmed">{event.actorName} · {ticketTime(event.occurredAt)} {t('serviceTickets.beijing')}</Text>
           {completed && event.type === 'completed' && index === 0 && data.page === 1
             ? <Button component="a" href="#ticket-completion" variant="subtle" size="compact-sm">{t('serviceTickets.view_completion')}</Button>

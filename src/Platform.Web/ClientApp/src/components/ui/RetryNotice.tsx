@@ -16,6 +16,7 @@ export function RetryNotice({
   const quiet = appearance === 'quiet'
   return (
     <Alert color="red" role="alert" aria-busy={loading || undefined} className={className}
+      styles={quiet ? { wrapper: { alignItems: 'center' }, icon: { marginTop: 0 } } : undefined}
       icon={quiet ? <Icon path={mdiAlertCircleOutline} size={0.85} aria-hidden="true" /> : undefined}>
       <Group justify="space-between">
         <Text size="sm">{children}</Text>

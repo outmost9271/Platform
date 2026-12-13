@@ -189,6 +189,11 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
                 label={t('account.label.username')}
                 flex={1}
                 miw={0}
+                styles={{
+                  // Balance the label above the field so the input itself shares the avatar's center.
+                  root: { display: 'grid', gridTemplate: '1fr auto 1fr / minmax(0, 1fr)' },
+                  label: { alignSelf: 'end' },
+                }}
                 value={(identityLocked ? user.userName : profile.userName) ?? ''}
                 disabled={identityLocked}
                 onChange={(event) => setDraft({ ...draft, userName: event.currentTarget.value })}

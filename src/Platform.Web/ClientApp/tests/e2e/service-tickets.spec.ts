@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/components/serviceTickets/serviceTicketsApi'
-import { loginAdmin } from './helpers'
+import { expectCenteredRow, loginAdmin } from './helpers'
 
 const root = '/api/service-tickets'
 const listPath = '/reports?section=service-tickets'
@@ -53,6 +53,7 @@ test('产品线管理在窄屏打开页内弹窗，关闭后保留工单筛选',
   const manage = button(page, '产品线管理')
   const add = button(page, '新增服务工单')
   await expect(add).toBeEnabled()
+  for (const action of [manage, add, button(page, '刷新')]) await expect(action).toHaveCSS('height', '40px')
   const manageRect = (await manage.boundingBox())!
   const addRect = (await add.boundingBox())!
   expect(manageRect.x + manageRect.width).toBeLessThan(addRect.x)
@@ -198,6 +199,35 @@ test('工单列表刷新失败保留旧记录，共享重试恢复读取', async
   await expect(row).toBeVisible()
 })
 
+test('产品线加载失败、重试和候选满 30 项时，筛选及故障处理按输入框对齐', async ({ page }) => {
+  await loginAdmin(page)
+  const options = Array.from({ length: 30 }, (_, i) => ({ id: randomUUID(), name: `候选产品线${i}` }))
+  let failed = true
+  await page.route((url) => url.pathname === '/api/product-lines/options', (route) =>
+    failed ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: options }))
+  await page.goto(listPath)
+  const filters = page.getByRole('region', { name: '筛选工单' })
+  const search = filters.getByLabel('搜索编号或客户')
+  const status = filters.getByRole('combobox', { name: '状态' })
+  const product = filters.getByRole('combobox', { name: '产品线' })
+  const more = button(page, '更多筛选')
+  await expectFieldError(product, /选项加载失败/)
+  await expectCenteredRow(search, status, product, more)
+  await page.setViewportSize({ width: 900, height: 900 })
+  await expectCenteredRow(product, more)
+  failed = false
+  await filters.getByRole('button', { name: '重试' }).click()
+  const hint = '最多显示 30 项，可继续输入缩小范围。'
+  await expect(product).toHaveAccessibleDescription(hint)
+  await expectCenteredRow(product, more)
+  await button(page, '新增服务工单').click()
+  await dialog(page).getByRole('combobox', { name: '工单类型' }).press('Enter')
+  await page.getByRole('option', { name: '故障处理', exact: true }).click()
+  const field = dialog(page).getByLabel('产品线', { exact: true })
+  await expect(field).toHaveAccessibleDescription(hint)
+  await expectCenteredRow(field, dialog(page).getByLabel('问题类型', { exact: true }))
+})
+
 test('工单必填组合框支持键盘选择、失焦校验，空提交和关联失效定位到当前表单首错', async ({ page }) => {
   const f = await fixture(page)
   const writes: unknown[] = []
@@ -308,6 +338,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await pick(page, '客户名称', f.other.fullName)
     await expect(dialog(page).getByLabel('联系人', { exact: true })).toHaveValue('')
     await expect(dialog(page).getByText('客户已变更，原联系人已清空。')).toBeVisible()
+    await expectCenteredRow(baseFields.getByLabel('客户名称', { exact: true }), baseFields.getByLabel('联系人', { exact: true }))
     await expect(dialog(page).getByRole('button', { name: '手动输入日期' })).toHaveCount(0)
     await dialog(page).getByRole('button', { name: '开始时间', exact: true }).click()
     await page.locator('button[data-direction="previous"]:visible').click()
@@ -451,9 +482,13 @@ test('补录历史跟进后可继续登记今天，不沿用提交前的工单�
   const f = await fixture(page)
   const ticket = await f.create()
   await page.goto(ticket.path)
-  await button(page, '手动输入日期').click()
   const date = label(page, '跟进日期')
+  const slots = ['上午', '下午', '晚上'].map((name) => page.getByRole('checkbox', { name, exact: true }))
+  await expectCenteredRow(date, ...slots)
+  await button(page, '手动输入日期').click()
   await expect(date).toHaveJSProperty('required', true)
+  await expect(date).toHaveAccessibleDescription(/格式：年-月-日/)
+  await expectCenteredRow(date, ...slots)
   await date.fill(dayOffset(f.businessToday, -1))
   for (const text of ['补录昨日处理情况', '继续填写今日处理情况']) {
     await page.getByRole('checkbox', { name: '上午', exact: true }).check()
@@ -506,6 +541,7 @@ test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑�
   await button(page, '保存跟进').click()
   await expect(morning).toBeFocused()
   await expectFieldError(morning, '请至少选择一个时间段。')
+  await expectCenteredRow(label(page, '跟进日期'), morning)
   await morning.press('Space')
   await button(page, '保存跟进').click()
   await expect(remote).toBeFocused()
@@ -546,6 +582,9 @@ test('未保存跟进可以保留，保存后串行打开完结，陈旧编辑�
   await expect(comparison.getByRole('row').filter({ hasText: '产品线' }).getByRole('cell')).toContainText([f.product.name, f.product.name])
   await expect(comparison.getByRole('rowheader').filter({ hasText: '有差异' })).toContainText(['客户名称', '联系人', '问题类型'])
   await expect(comparison.getByText('有差异', { exact: true })).toHaveCount(3)
+  const badges = comparison.getByRole('row').filter({ hasText: '问题类型' }).locator('.mantine-Badge-root')
+  await expect(badges).toHaveCount(3)
+  for (const badge of await badges.all()) await expect(badge).toHaveCSS('height', '20px')
   await expect(comparison).not.toContainText(/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/i)
   await dialog(page).getByRole('button', { name: '以最新版本为基准继续编辑' }).click()
   await expect(dialog(page).getByLabel('客户名称', { exact: true })).toHaveValue(f.other.fullName)

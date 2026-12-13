@@ -31,6 +31,7 @@ import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
+import rows from './ProjectRows.module.css'
 import {
   type ApprovalConfiguration,
   formatDateTime,
@@ -280,9 +281,10 @@ export function StageWorkspacePanel({
     const historicalStage = metadata.stages.find((s) => s.number === viewingStage) ?? metadata.stages[0]
     return (
       <Stack gap="md">
-        <Alert color="blue" variant="light" icon={<Icon path={mdiInformationOutline} size={0.85} aria-hidden="true" />}>
-          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-            <Text size="sm">
+        <Alert color="blue" variant="light">
+          <Group justify="space-between" gap="sm">
+            <Text size="sm" className={rows.hint}>
+              <Icon path={mdiInformationOutline} size="1lh" color="var(--alert-color)" aria-hidden="true" />
               {t('projects.detail.stage.readonly_history_banner', { name: historicalStage.name })}
             </Text>
             {project.stage <= 5 && (
@@ -324,27 +326,27 @@ export function StageWorkspacePanel({
         <div className={classes.twoColEqual}>
           {/* Left: Bidding Strategy & Materials */}
           <Stack gap="md" className={classes.panel} aria-busy={busy}>
-            <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-              <Stack gap={2}>
+            <Stack gap={2}>
+              <Group justify="space-between" gap="xs" className={rows.panelHeading}>
                 <Title order={4}>{t('projects.detail.stage.bidding_title')}</Title>
-                <Text size="xs" c="dimmed">
-                  {t('projects.detail.stage.bidding_subtitle')}
-                </Text>
-              </Stack>
-              {editable && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={dirty ? 'filled' : 'default'}
-                  loading={saving}
-                  disabled={busy || hasConflict}
-                  leftSection={<Icon path={mdiContentSaveOutline} size={0.75} aria-hidden="true" />}
-                  onClick={handleSaveStage}
-                >
-                  {t('projects.detail.stage.save')}
-                </Button>
-              )}
-            </Group>
+                {editable && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={dirty ? 'filled' : 'default'}
+                    loading={saving}
+                    disabled={busy || hasConflict}
+                    leftSection={<Icon path={mdiContentSaveOutline} size={0.75} aria-hidden="true" />}
+                    onClick={handleSaveStage}
+                  >
+                    {t('projects.detail.stage.save')}
+                  </Button>
+                )}
+              </Group>
+              <Text size="xs" c="dimmed">
+                {t('projects.detail.stage.bidding_subtitle')}
+              </Text>
+            </Stack>
 
             <Stack gap="sm" inert={busy || undefined}>
               {stageDef.fields.map((field) => (
@@ -370,7 +372,7 @@ export function StageWorkspacePanel({
                 <Text size="sm" fw={600}>
                   {t('projects.detail.stage.checklist_title')}
                 </Text>
-                <Badge color={doneTasks === totalTasks ? 'teal' : 'gray'} variant="light" size="sm">
+                <Badge color={doneTasks === totalTasks ? 'teal' : 'gray'} variant="light">
                   {t('projects.detail.stage.checklist_progress', { done: doneTasks, total: totalTasks })}
                 </Badge>
               </Group>
@@ -391,7 +393,7 @@ export function StageWorkspacePanel({
 
           {/* Right: Quotation Approval Live Status */}
           <Stack gap="md" className={classes.panel}>
-            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+            <Group justify="space-between" gap="xs" className={rows.panelHeading}>
               <Title order={4}>{t('projects.detail.stage.quote_panel_title')}</Title>
               <QuoteStatusBadge status={latestQuote?.status ?? 'none'} />
             </Group>
@@ -423,8 +425,8 @@ export function StageWorkspacePanel({
                   <Stack gap="xs">
                     <Group gap="xs" wrap="wrap">
                       {configSteps.map((step, index) => (
-                        <Group key={`${step.userId}-${index}`} gap={6} wrap="nowrap">
-                          <Badge variant="outline" color="gray" size="sm">
+                        <Group key={`${step.userId}-${index}`} gap={6} wrap="nowrap" miw={0}>
+                          <Badge variant="outline" color="gray">
                             {step.label} · {resolveUserName(metadata.users, step.userId)}
                           </Badge>
                           {index < configSteps.length - 1 && (
@@ -745,23 +747,23 @@ export function StageWorkspacePanel({
       <div className={classes.twoCol} aria-busy={busy}>
         {/* Left: Stage Info & Fields */}
         <Stack gap="md" className={classes.panel} inert={busy || undefined}>
-          <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-            <Stack gap={2}>
+          <Stack gap={2}>
+            <Group justify="space-between" gap="xs" className={rows.panelHeading}>
               <Title order={4}>{stageDef.name}</Title>
-              <Text size="xs" c="dimmed">
-                {t(
-                  project.stage === 1
-                    ? 'projects.detail.stage.stage1_subtitle'
-                    : 'projects.detail.stage.stage_fields_subtitle'
-                )}
-              </Text>
-            </Stack>
-            {project.stage === 1 && editable && (
-              <Button type="button" size="xs" variant="subtle" onClick={onOpenBasicTab}>
-                {t('projects.detail.stage.stage1_edit_basic')}
-              </Button>
-            )}
-          </Group>
+              {project.stage === 1 && editable && (
+                <Button type="button" size="xs" variant="subtle" onClick={onOpenBasicTab}>
+                  {t('projects.detail.stage.stage1_edit_basic')}
+                </Button>
+              )}
+            </Group>
+            <Text size="xs" c="dimmed">
+              {t(
+                project.stage === 1
+                  ? 'projects.detail.stage.stage1_subtitle'
+                  : 'projects.detail.stage.stage_fields_subtitle'
+              )}
+            </Text>
+          </Stack>
 
           {project.stage === 1 ? (
             <dl className={classes.kvList}>
@@ -839,7 +841,7 @@ export function StageWorkspacePanel({
         {/* Right: Checklist + Previous Stage Quick Link */}
         <Stack gap="md">
           <Stack gap="md" className={classes.panel} inert={busy || undefined}>
-            <Group justify="space-between" align="center">
+            <Group justify="space-between" className={rows.panelHeading}>
               <Title order={4}>{t('projects.detail.stage.checklist_title')}</Title>
               <Badge color={doneTasks === totalTasks ? 'teal' : 'gray'} variant="light">
                 {t('projects.detail.stage.checklist_progress', { done: doneTasks, total: totalTasks })}
@@ -871,10 +873,10 @@ export function StageWorkspacePanel({
                 {t('projects.detail.stage.previous_stage')}
               </Text>
               <Group justify="space-between" align="center" wrap="wrap">
-                <Group gap={6}>
-                  <Icon path={mdiCheckCircleOutline} size={0.8} color="var(--mantine-color-teal-6)" aria-hidden="true" />
-                  <Text size="sm">{prevStageDef.name}</Text>
-                </Group>
+                <Text size="sm" className={rows.hint}>
+                  <Icon path={mdiCheckCircleOutline} size="1lh" color="var(--mantine-color-teal-6)" aria-hidden="true" />
+                  {prevStageDef.name}
+                </Text>
                 <Button
                   type="button"
                   size="xs"

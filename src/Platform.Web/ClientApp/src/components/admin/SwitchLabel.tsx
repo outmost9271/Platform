@@ -1,17 +1,19 @@
 import { Stack, Text } from '@mantine/core'
 
-export const SwitchLabel = (title: string, desrc: string, error?: null | string) => (
-  <Stack gap={1}>
-    <Text size="md" fw={500}>
+// Keep the track beside the first label line, not the centre of a wrapped label or description.
+export const firstLineSwitchStyles = {
+  body: { alignItems: 'flex-start' },
+  labelWrapper: { minWidth: 0 },
+  label: { lineHeight: 'var(--switch-height)', overflowWrap: 'anywhere' },
+} as const
+
+export const SwitchLabel = (title: string, description: string) => (
+  <Stack component="span" gap={1}>
+    <Text component="span" size="md" fw={500} lh="inherit">
       {title}
     </Text>
-    <Text size="xs" c="dimmed">
-      {desrc}
+    <Text component="span" size="xs" c="dimmed">
+      {description}
     </Text>
-    {error && (
-      <Text size="xs" c="alert" fw={500}>
-        {error}
-      </Text>
-    )}
   </Stack>
 )

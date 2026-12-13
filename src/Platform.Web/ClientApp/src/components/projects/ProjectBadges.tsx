@@ -37,6 +37,27 @@ const eventTypeColors: Record<string, string> = {
   complete: 'green',
 }
 
+export function ProjectCodeBadge({ code }: { code: string }) {
+  return (
+    <Badge variant="outline" color="gray" ff="monospace">
+      {code}
+    </Badge>
+  )
+}
+
+export function ProjectSource({ leadCode, withLabel }: { leadCode: string | null; withLabel?: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <Group gap={6}>
+      <Text size={withLabel ? 'xs' : 'sm'} c={withLabel ? 'dimmed' : undefined}>
+        {withLabel && `${t('projects.detail.source_label')}：`}
+        {t(leadCode ? 'projects.source.lead' : 'projects.source.sales')}
+      </Text>
+      {leadCode && <ProjectCodeBadge code={leadCode} />}
+    </Group>
+  )
+}
+
 export function ProjectResultBadge({ result }: { result: ProjectResult }) {
   const { t } = useTranslation()
   return (
@@ -52,6 +73,15 @@ export function QuoteStatusBadge({ status, showScope }: { status: QuoteStatus | 
   return (
     <Badge color={quoteStatusColors[status] ?? 'gray'} variant="light">
       {showScope ? t('projects.approvals.overall_status', { status: label }) : label}
+    </Badge>
+  )
+}
+
+export function PendingApprovalBadge() {
+  const { t } = useTranslation()
+  return (
+    <Badge color="yellow" variant="light">
+      {t('projects.approvals.badge_mine')}
     </Badge>
   )
 }

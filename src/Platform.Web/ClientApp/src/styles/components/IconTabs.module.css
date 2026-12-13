@@ -32,6 +32,8 @@
   background-color: transparent;
 
   @mixin smaller-than $mantine-breakpoint-xs {
+    display: grid;
+    align-content: start;
     padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   }
 
@@ -98,5 +100,9 @@
   @media (width < $mantine-breakpoint-sm) {
     width: 100%;
     justify-content: space-around;
+  }
+
+  @mixin smaller-than $mantine-breakpoint-xs {
+    align-items: stretch;
   }
 }

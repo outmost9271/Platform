@@ -25,6 +25,7 @@ import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
 import { CustomerSearchSelect } from './CustomerSearchSelect'
 import { useProjectLeaveGuard } from './ProjectDraftGuard'
+import rows from './ProjectRows.module.css'
 import {
   type BasicInput,
   blankBasicInput,
@@ -107,17 +108,17 @@ export function ProjectCreateView({ metadata }: { metadata: ProjectMetadata }) {
         </Text>
       </Breadcrumbs>
 
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <Stack gap={2}>
+      <Stack gap={2}>
+        <Group justify="space-between" gap="sm">
           <Title order={2}>{t('projects.create.title')}</Title>
-          <Text size="sm" c="dimmed">
-            {t('projects.create.subtitle')}
-          </Text>
-        </Stack>
-        <Badge variant="outline" color="gray" size="md">
-          {t('projects.create.source_badge')}
-        </Badge>
-      </Group>
+          <Badge variant="outline" color="gray">
+            {t('projects.create.source_badge')}
+          </Badge>
+        </Group>
+        <Text size="sm" c="dimmed">
+          {t('projects.create.subtitle')}
+        </Text>
+      </Stack>
 
       <Divider />
 
@@ -197,10 +198,10 @@ export function ProjectCreateView({ metadata }: { metadata: ProjectMetadata }) {
                 {...form.getInputProps('budget')}
               />
 
-              <Group gap={6} c="dimmed">
-                <Icon path={mdiInformationOutline} size={0.75} aria-hidden="true" />
-                <Text size="xs">{t('projects.create.stage1_hint')}</Text>
-              </Group>
+              <Text size="xs" c="dimmed" className={rows.hint}>
+                <Icon path={mdiInformationOutline} size="1lh" aria-hidden="true" />
+                {t('projects.create.stage1_hint')}
+              </Text>
             </Stack>
 
             <Stack gap="md" className={classes.panel}>

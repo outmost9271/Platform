@@ -1,7 +1,6 @@
 import {
   Alert,
   Anchor,
-  Badge,
   Breadcrumbs,
   Button,
   Divider,
@@ -28,11 +27,12 @@ import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/Projects.module.css'
 import { ApprovalReviewPanel } from './ApprovalReviewPanel'
 import { ProjectBasicInfoPanel } from './ProjectBasicInfoPanel'
-import { ProjectResultBadge } from './ProjectBadges'
+import { ProjectResultBadge, ProjectSource } from './ProjectBadges'
 import { CompletedSummaryPanel, ProjectCompletionForm } from './ProjectCompletionView'
 import { cleanDraft, type DraftStatus, ProjectDraftContext, useProjectLeaveGuard } from './ProjectDraftGuard'
 import { ProjectHistoryPanel } from './ProjectHistoryPanel'
 import { ProjectQuoteSection } from './ProjectQuoteSection'
+import rows from './ProjectRows.module.css'
 import { HistoricalStageCard, StageWorkspacePanel } from './StageWorkspacePanel'
 import {
   type ApprovalConfiguration,
@@ -260,91 +260,72 @@ function ProjectDetailContent({ projectId, metadata, draft }: DetailProps & { dr
       </Breadcrumbs>
 
       {/* Project Header */}
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <Stack gap={4} miw={0}>
-          <Group gap="xs" align="center" wrap="wrap">
+      <Stack gap={4} className={rows.header}>
+        <Group justify="space-between" gap="sm">
+          <Group gap="xs" miw={0}>
             <Title order={2}>{project.name}</Title>
             <ProjectResultBadge result={project.result} />
           </Group>
-          <Group gap="xs" wrap="wrap">
-            <Text size="sm" ff="monospace" c="dimmed">
-              {project.code}
-            </Text>
-            <Text size="sm" c="dimmed">
-              ·
-            </Text>
-            <Text size="sm">{project.customerName}</Text>
-            <Text size="sm" c="dimmed">
-              ·
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('projects.create.owner')}：{project.ownerName}
-            </Text>
-          </Group>
-          <Group gap="md" wrap="wrap" mt={2}>
-            <Text size="xs" c="dimmed">
-              {t('projects.detail.source_label')}：
-              {project.leadCode ? (
-                <>
-                  {t('projects.source.lead')}{' '}
-                  <Badge component="span" size="xs" variant="outline" color="gray" ff="monospace">
-                    {project.leadCode}
-                  </Badge>
-                </>
-              ) : (
-                t('projects.source.sales')
-              )}
-            </Text>
-            <Text size="xs" c="dimmed">
-              {t('projects.detail.expected_label')}：{project.expectedDate}
-            </Text>
-            {latestQuote && activeTab !== 'quote' && activeTab !== 'history' && (
-              <Text size="xs" fw={600}>
-                {t('projects.detail.quote_total_label', {
-                  rev: latestQuote.revision,
-                  amount: formatMoney(latestQuote.total),
-                })}
-              </Text>
-            )}
-          </Group>
-        </Stack>
-
-        <Group gap="xs" wrap="wrap">
-          <Button
-            type="button"
-            size="xs"
-            variant="default"
-            loading={isValidating}
-            disabled={draft.dirty || draft.busy}
-            title={draft.dirty ? t('projects.common.refresh_locked') : undefined}
-            leftSection={<Icon path={mdiRefresh} size={0.75} aria-hidden="true" />}
-            onClick={() => void mutate().catch(() => {})}
-          >
-            {t('projects.common.refresh')}
-          </Button>
-          {!isCompleted && canWrite && activeTab !== 'basic' && (
+          <Group gap="xs">
             <Button
               type="button"
               size="xs"
               variant="default"
-              leftSection={<Icon path={mdiPencilOutline} size={0.75} aria-hidden="true" />}
-              onClick={() => setTab('basic')}
+              loading={isValidating}
+              disabled={draft.dirty || draft.busy}
+              title={draft.dirty ? t('projects.common.refresh_locked') : undefined}
+              leftSection={<Icon path={mdiRefresh} size={0.75} aria-hidden="true" />}
+              onClick={() => void mutate().catch(() => {})}
             >
-              {t('projects.detail.edit_basic')}
+              {t('projects.common.refresh')}
             </Button>
-          )}
-          <Button
-            component={Link}
-            to="/projects"
-            state={state}
-            size="xs"
-            variant="subtle"
-            leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
-          >
-            {t('projects.common.back_to_list')}
-          </Button>
+            {!isCompleted && canWrite && activeTab !== 'basic' && (
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                leftSection={<Icon path={mdiPencilOutline} size={0.75} aria-hidden="true" />}
+                onClick={() => setTab('basic')}
+              >
+                {t('projects.detail.edit_basic')}
+              </Button>
+            )}
+            <Button
+              component={Link}
+              to="/projects"
+              state={state}
+              size="xs"
+              variant="subtle"
+              leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
+            >
+              {t('projects.common.back_to_list')}
+            </Button>
+          </Group>
         </Group>
-      </Group>
+        <Group gap="md">
+          <Text size="sm" ff="monospace" c="dimmed">
+            {project.code}
+          </Text>
+          <Text size="sm">{project.customerName}</Text>
+          <Text size="sm" c="dimmed">
+            {t('projects.create.owner')}：{project.ownerName}
+          </Text>
+        </Group>
+        <Group gap="md" mt={2}>
+          <ProjectSource leadCode={project.leadCode} withLabel />
+          <Text size="xs" c="dimmed">
+            {t('projects.detail.expected_label')}：{project.expectedDate}
+          </Text>
+          {latestQuote && activeTab !== 'quote' && activeTab !== 'history' && (
+            <Text size="xs" fw={600}>
+              {t('projects.detail.quote_total_label', {
+                rev: latestQuote.revision,
+                amount: formatMoney(latestQuote.total),
+              })}
+            </Text>
+          )}
+        </Group>
+      </Stack>
 
       {/* 6-Step Horizontal Stage Stepper */}
       <nav aria-label={t('projects.detail.tabs.stage')} className={classes.stepper}>

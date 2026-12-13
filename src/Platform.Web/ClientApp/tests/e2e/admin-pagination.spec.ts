@@ -44,6 +44,8 @@ for (const scheme of ['light', 'dark']) {
     const logs = Array.from({ length: 51 }, (_, index) => ({
       time: Date.UTC(2026, 9, 1, 10, 0, index),
       level: index === 0 ? 'Error' : index === 1 ? 'Warning' : 'Information',
+      ip: '192.0.2.1',
+      name: '同步用户',
       msg: index === 0 ? `同步异常\n${'x'.repeat(360)}\n末尾原因：上游超时` : `同步记录 ${index}`,
       status: index === 0 ? null : 'Success',
     }))
@@ -78,6 +80,13 @@ for (const scheme of ['light', 'dark']) {
     await expect(warning.locator('td').nth(1)).toHaveText('警告')
     await expect(warning.locator('td').last()).toHaveText('Success')
     await expect(warning.getByRole('button', { name: '展开全文' })).toHaveCount(0)
+    const badges = warning.locator('.mantine-Badge-root')
+    await expect(badges).toHaveCount(2)
+    for (const badge of await badges.all()) {
+      await expect(badge).toHaveCSS('height', '20px')
+      await expect(badge).toHaveCSS('font-size', '11px')
+      await expect(badge).toHaveCSS('padding-inline-start', '10px')
+    }
     const message = error.getByRole('region')
     const clipped = () => message.evaluate((element) => element.scrollHeight > element.clientHeight + 1)
     await expect.poll(clipped).toBe(true)
@@ -85,6 +94,26 @@ for (const scheme of ['light', 'dark']) {
     await expect.poll(clipped).toBe(false)
     await expect(message).toContainText('末尾原因：上游超时')
     expect(await message.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    for (const row of [warning, error]) {
+      const positions = await row.evaluate((tr) => {
+        const headers = tr.closest('table')!.querySelectorAll('th')
+        return Array.from(tr.querySelectorAll('td'), (cell, index) => {
+          const header = headers[index]
+          const content = index === 4 ? cell.querySelector('[role="region"] .mantine-Text-root') : cell.firstElementChild
+          if (!content) return null // No task status.
+          const { left, top, height } = content.getBoundingClientRect()
+          const start = header.getBoundingClientRect().left + parseFloat(getComputedStyle(header).paddingInlineStart)
+          const line = index === 4 ? parseFloat(getComputedStyle(content).lineHeight) : height
+          return { indent: left - start, center: top + line / 2 }
+        })
+      })
+      expect(positions.filter(Boolean)).toHaveLength(row === warning ? 6 : 5)
+      for (const position of positions) {
+        if (!position) continue
+        expect(position.indent).toBeCloseTo(0, 0)
+        expect(position.center).toBeCloseTo(positions[0]!.center, 0)
+      }
+    }
     await error.getByRole('button', { name: '收起全文' }).click()
     await expect.poll(clipped).toBe(true)
 

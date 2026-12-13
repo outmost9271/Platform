@@ -1,6 +1,7 @@
 import {
   Anchor,
   Avatar,
+  Box,
   Card,
   Group,
   Stack,
@@ -18,6 +19,7 @@ import { Link } from 'react-router'
 import { Markdown } from '@Components/MarkdownRenderer'
 import { useLanguage } from '@Utils/I18n'
 import { Permission, usePermission } from '@Hooks/useUser'
+import classes from '@Styles/PostCard.module.css'
 import { PostCardActions, type PostCardProps } from './PostCardActions'
 
 export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
@@ -28,36 +30,30 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
 
   const { locale } = useLanguage()
   const path = `/posts/${post.id}`
-  const title = (
-    <Title order={3} miw={0}>
-      {post.isPinned && (
-        <Text fw="bold" fz="h3" span c={theme.primaryColor}>
-          {t('post.content.pinned')}{' '}
-        </Text>
-      )}
-      <Anchor component={Link} to={path} inherit c="inherit">
-        {post.title}
-      </Anchor>
-    </Title>
-  )
 
   return (
     <Card component="article" shadow="sm" p="md">
-      <Group px="sm" py="xs" wrap="nowrap" justify="space-between" align="flex-start">
+      <Box px="sm" py="xs" className={classes.layout}>
         <Icon
           path={mdiFormatQuoteOpen}
           size={1.5}
+          aria-hidden="true"
           color={theme.colors[theme.primaryColor][colorScheme === 'dark' ? 7 : 5]}
         />
-        <Stack gap="xs" w="calc(100% - 3rem)">
-          {allows(Permission.UpdatePost) ? (
-            <Group justify="space-between" wrap="nowrap">
-              {title}
-              <PostCardActions post={post} onTogglePinned={onTogglePinned} />
-            </Group>
-          ) : (
-            title
-          )}
+        <Group justify="space-between" wrap="nowrap">
+          <Title order={3} miw={0}>
+            {post.isPinned && (
+              <Text fw="bold" fz="h3" span c={theme.primaryColor}>
+                {t('post.content.pinned')}{' '}
+              </Text>
+            )}
+            <Anchor component={Link} to={path} inherit c="inherit">
+              {post.title}
+            </Anchor>
+          </Title>
+          {allows(Permission.UpdatePost) && <PostCardActions post={post} onTogglePinned={onTogglePinned} />}
+        </Group>
+        <Stack gap="xs" className={classes.body}>
           <Markdown source={post.summary} />
           {post.tags && (
             <Group>
@@ -86,7 +82,7 @@ export const PostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
             </Anchor>
           </Group>
         </Stack>
-      </Group>
+      </Box>
     </Card>
   )
 }

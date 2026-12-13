@@ -227,30 +227,23 @@ const Users: FC = () => {
 
         <Box component="section" aria-labelledby="employee-scope-heading" className={classes.content}>
           <Box component="header" className={classes.scopeHeader}>
-            <Group justify="space-between" gap="md" wrap="nowrap">
-              <Group align="center" gap="sm" className={classes.scopeIdentity} wrap="nowrap">
-                <ThemeIcon size={40} variant="transparent" className={classes.scopeIcon}>
-                  <Icon path={mdiAccountGroupOutline} size={1.3} />
-                </ThemeIcon>
-                <Box className={classes.scopeText}>
-                  <Title order={3} id="employee-scope-heading" title={departmentName}>
-                    {departmentName}
-                  </Title>
-                  {leaderLabel && (
-                    <Text className={classes.scopeLeader} size="sm" c="dimmed" title={leaderLabel}>
-                      {leaderLabel}
-                    </Text>
-                  )}
-                </Box>
-              </Group>
-              <Button
-                className={classes.addEmployee}
-                leftSection={<Icon path={mdiAccountPlusOutline} size={0.85} />}
-                onClick={() => setCreateModalOpened(true)}
-              >
-                {t('admin.button.users.add')}
-              </Button>
-            </Group>
+            <ThemeIcon size={40} variant="transparent">
+              <Icon path={mdiAccountGroupOutline} size={1.3} />
+            </ThemeIcon>
+            <Title order={3} id="employee-scope-heading" title={departmentName}>
+              {departmentName}
+            </Title>
+            {leaderLabel && (
+              <Text className={classes.scopeLeader} size="sm" c="dimmed" title={leaderLabel}>
+                {leaderLabel}
+              </Text>
+            )}
+            <Button
+              leftSection={<Icon path={mdiAccountPlusOutline} size={0.85} />}
+              onClick={() => setCreateModalOpened(true)}
+            >
+              {t('admin.button.users.add')}
+            </Button>
           </Box>
 
           <Box className={classes.employeeList}>
@@ -300,14 +293,14 @@ const Users: FC = () => {
               >
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th className={classes.identityColumn}>{t('admin.label.users.employee')}</Table.Th>
-                    <Table.Th w={116}>{t('account.label.phone')}</Table.Th>
-                    <Table.Th>{t('account.label.email')}</Table.Th>
-                    <Table.Th w="13%">{t('admin.label.users.primary_department')}</Table.Th>
-                    <Table.Th w="11%">{t('admin.label.users.position')}</Table.Th>
-                    <Table.Th w={84}>{t('admin.label.users.role')}</Table.Th>
-                    <Table.Th className={classes.activationColumn}>{t('admin.label.users.active')}</Table.Th>
-                    <Table.Th className={classes.actionsColumn} ta="right">{t('common.label.actions')}</Table.Th>
+                    <Table.Th scope="col" className={classes.identityColumn}>{t('admin.label.users.employee')}</Table.Th>
+                    <Table.Th scope="col" w={116}>{t('account.label.phone')}</Table.Th>
+                    <Table.Th scope="col">{t('account.label.email')}</Table.Th>
+                    <Table.Th scope="col" w="13%">{t('admin.label.users.primary_department')}</Table.Th>
+                    <Table.Th scope="col" w="11%">{t('admin.label.users.position')}</Table.Th>
+                    <Table.Th scope="col" w={84}>{t('admin.label.users.role')}</Table.Th>
+                    <Table.Th scope="col" className={classes.activationColumn}>{t('admin.label.users.active')}</Table.Th>
+                    <Table.Th scope="col" className={classes.actionsColumn} ta="right">{t('common.label.actions')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -337,7 +330,7 @@ const Users: FC = () => {
                         <Text size="sm" truncate title={user.position ?? undefined}>{user.position || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Badge size="sm" color={RoleColorMap.get(user.role ?? Role.User)}>
+                        <Badge display="grid" color={RoleColorMap.get(user.role ?? Role.User)}>
                           {user.role}
                         </Badge>
                       </Table.Td>

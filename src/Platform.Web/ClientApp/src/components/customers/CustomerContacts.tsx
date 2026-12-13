@@ -178,7 +178,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                   }
                 >
                   <Stack gap={4} className={classes.name}>
-                    <Text fw={600}>{contact.name}</Text>
+                    <Text fw={600} className={classes.primaryName}>{contact.name}</Text>
                     {contact.phones.length ? (
                       contact.phones.map((phone, index) => (
                         <Text key={index} size="sm">

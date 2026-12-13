@@ -13,6 +13,8 @@ import classes from '@Styles/MobilePostCard.module.css'
 
 export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
   const { allows } = usePermission()
+  const canEdit = allows(Permission.UpdatePost)
+  const tags = post.tags ?? []
 
   const { t } = useTranslation()
   const { locale } = useLanguage()
@@ -35,18 +37,20 @@ export const MobilePostCard: FC<PostCardProps> = ({ post, onTogglePinned }) => {
           </Title>
           <Markdown source={post.summary} />
         </Box>
-        <Group justify="space-between">
-          {post.tags && (
-            <Group justify="left">
-              {post.tags.map((tag, idx) => (
-                <Text key={idx} size="sm" fw="bold" span c={theme.primaryColor}>
-                  {`#${tag}`}
-                </Text>
-              ))}
-            </Group>
-          )}
-          {allows(Permission.UpdatePost) && <PostCardActions post={post} onTogglePinned={onTogglePinned} />}
-        </Group>
+        {(tags.length > 0 || canEdit) && (
+          <Group wrap="nowrap" justify="flex-end">
+            {tags.length > 0 && (
+              <Group flex={1} miw={0}>
+                {tags.map((tag, idx) => (
+                  <Text key={idx} size="sm" fw="bold" span c={theme.primaryColor}>
+                    {`#${tag}`}
+                  </Text>
+                ))}
+              </Group>
+            )}
+            {canEdit && <PostCardActions post={post} onTogglePinned={onTogglePinned} />}
+          </Group>
+        )}
         <Group gap={5} justify="left">
           <Avatar alt="avatar" src={post.authorAvatar} size="sm">
             {post.authorName?.slice(0, 1) ?? 'A'}

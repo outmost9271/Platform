@@ -15,6 +15,7 @@ import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RowAction } from '@Components/ui/RowAction'
+import geometry from '@Styles/FieldGeometry.module.css'
 import classes from '@Styles/RecordList.module.css'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
 import { productLinesUrl } from './serviceTicketsApi'
@@ -141,7 +142,8 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     </form> : <Stack>
       <Group gap="xs" justify="flex-end">
         <RefreshButton label={t('serviceTickets.refresh')} loading={isValidating} onClick={refresh} />
-        <Button ref={addButton} disabled={!data} leftSection={<TicketIcon path={mdiPlus} />} onClick={() => edit()}>
+        <Button ref={addButton} className={geometry.toolbar} disabled={!data}
+          leftSection={<TicketIcon path={mdiPlus} />} onClick={() => edit()}>
           {t('serviceTickets.catalog_add')}
         </Button>
       </Group>
@@ -163,7 +165,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
               </Group>
             }>
               <Stack gap={4} className={classes.name}>
-                <Text fw={600}>{item.name}</Text>
+                <Text fw={600} className={classes.primaryName}>{item.name}</Text>
                 {item.description && (
                   <Spoiler maxHeight={63} showLabel={t('serviceTickets.catalog_expand')} hideLabel={t('serviceTickets.collapse')}>
                     <Text c="dimmed" size="sm" lh="21px" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>

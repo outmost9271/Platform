@@ -25,6 +25,15 @@ body {
   }
 }
 
+/* Match an untitled notice's icon to the first line, not to a second line or an action below it. */
+.mantine-Alert-wrapper:not(:has(.mantine-Alert-title)):has(
+  .mantine-Alert-message > .mantine-Text-root[data-size='xs']:first-child,
+  .mantine-Alert-message > .mantine-Stack-root:first-child > .mantine-Text-root[data-size='xs']:first-child
+) > .mantine-Alert-icon {
+  margin-block-start: 0;
+  height: calc(var(--mantine-font-size-xs) * var(--mantine-line-height-xs));
+}
+
 [data-field-surface='page'] {
   --app-field-background: var(--app-page-field);
   --app-field-hover-background: var(--app-page-field);

@@ -6,7 +6,9 @@ test('首页、默认文章和关于页使用正确的平台默认内容', async
   page.on('pageerror', (error) => errors.push(error.message))
 
   await expectMounted(page, '/')
-  const welcomePost = page.getByRole('heading', { name: 'Welcome to YIIXCRM!', exact: true }).locator('..')
+  const welcomePost = page.getByRole('article').filter({
+    has: page.getByRole('heading', { name: 'Welcome to YIIXCRM!', exact: true }),
+  })
   await expect(welcomePost.getByText('YIIXCRM 客户管理系统', { exact: true })).toBeVisible()
   await expect(page).toHaveTitle('YIIXCRM')
   await expect(page.locator('body')).not.toContainText('::CTF')
