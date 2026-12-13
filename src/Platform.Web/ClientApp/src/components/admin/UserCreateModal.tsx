@@ -7,16 +7,15 @@ import { FormActions } from '@Components/ui/FormActions'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { RoleColorMap } from '@Components/admin/UserEditModal'
-import { showErrorMsg } from '@Utils/Shared'
+import { type EditorModalProps, useEditorLock } from '@Components/admin/useAdminEditor'
+import { tryGetErrorMsg } from '@Utils/Shared'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import api, { DepartmentModel, Role, UserCreateModel } from '@Api'
 
-interface UserCreateModalProps {
-  opened: boolean
+interface UserCreateModalProps extends EditorModalProps {
   departments: DepartmentModel[]
   defaultDepartmentId?: string | null
-  onClose: () => void
-  onCreated: () => Promise<void> | void
+  onCreated: () => void
 }
 
 export const UserCreateModal: FC<UserCreateModalProps> = ({
@@ -24,6 +23,7 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
   departments,
   defaultDepartmentId,
   onClose,
+  onExitTransitionEnd,
   onCreated,
 }) => {
   const initialModel = (): UserCreateModel => ({
@@ -33,38 +33,46 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
     realName: '',
     phone: null,
     position: '',
-    primaryDepartmentId: defaultDepartmentId ?? null,
+    primaryDepartmentId: defaultDepartmentId,
     role: Role.User,
     active: true,
   })
   const [model, setModel] = useState<UserCreateModel>(initialModel)
   const [retypedPassword, setRetypedPassword] = useState('')
-  const [busy, setBusy] = useState(false)
   const { t } = useTranslation()
-
-  useSyncOnChange([opened, defaultDepartmentId], () => {
-    if (!opened) return
-    setModel(initialModel())
+  const clearAndClose = () => {
+    setModel((current) => ({ ...current, password: '' }))
     setRetypedPassword('')
+    onClose()
+  }
+  const { busy, requestClose, beginSave, unlock } = useEditorLock(opened, clearAndClose)
+
+  useSyncOnChange([defaultDepartmentId], () => {
+    if (!opened || !defaultDepartmentId) return
+    // undefined is untouched; null means the operator explicitly chose unassigned.
+    setModel((current) => current.primaryDepartmentId === undefined
+      ? { ...current, primaryDepartmentId: defaultDepartmentId } : current)
   })
 
   const save = async () => {
-    if (busy || !opened || model.password !== retypedPassword) return
-    setBusy(true)
+    if (!model.password || model.password !== retypedPassword || !beginSave()) return
     try {
-      await api.admin.adminAddUsers([{ ...model, phone: model.phone?.trim() || null }])
+      await api.admin.adminAddUsers([{
+        ...model, primaryDepartmentId: model.primaryDepartmentId ?? null, phone: model.phone?.trim() || null,
+      }])
       showNotification({ color: 'teal', message: t('admin.notification.users.created') })
-      await onCreated()
-      onClose()
+      clearAndClose()
+      onCreated()
     } catch (error) {
-      showErrorMsg(error, t)
-    } finally {
-      setBusy(false)
+      unlock()
+      // Never pass a password-bearing request object to the console error helper.
+      showNotification({ color: 'red', title: t('common.error.encountered'), message: tryGetErrorMsg(error, t) })
     }
   }
 
   return (
-    <DraggableModal opened={opened} onClose={onClose} busy={busy} size="xl" title={t('admin.button.users.add')}>
+    <DraggableModal opened={opened} onClose={requestClose} onExitTransitionEnd={onExitTransitionEnd}
+      closeButtonProps={{ disabled: busy }} busy={busy} size="xl" title={t('admin.button.users.add')}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -158,7 +166,7 @@ export const UserCreateModal: FC<UserCreateModalProps> = ({
             </Grid.Col>
           </Grid>
           <FormActions
-            onCancel={onClose}
+            onCancel={requestClose}
             cancelLabel={t('common.modal.cancel')}
             submitLabel={t('common.modal.confirm')}
             saving={busy}

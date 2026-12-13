@@ -1,8 +1,11 @@
 import { Alert, Loader, ScrollArea, Stack, Switch, Text } from '@mantine/core'
-import { FC, useId, useRef, useState } from 'react'
+import { FC, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { firstLineSwitchStyles } from '@Components/admin/SwitchLabel'
+import { adminAccessDenied, useAdminReadOptions } from '@Components/admin/useAdminReadOptions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { namedTreePaths } from '@Utils/Organization'
 import api, { RoleAssignmentTarget } from '@Api'
 
@@ -10,26 +13,35 @@ interface RoleAssignmentSectionProps {
   target: RoleAssignmentTarget
   id: string
   name: string
-  onBusyChange: (busy: boolean) => void
+  opened: boolean
+  onBusyChange: (busy: boolean) => boolean
 }
 
-const options = { refreshInterval: 0, shouldRetryOnError: false, keepPreviousData: false }
-
-export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, id, name, onBusyChange }) => {
+export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, id, name, opened, onBusyChange }) => {
   const { t } = useTranslation()
   const heading = useId()
+  const options = { ...useAdminReadOptions(), isPaused: () => !opened }
   const roles = api.admin.useAdminRoles(options)
   const grants = api.admin.useAdminRoleAssignment(target, id, options)
   const groups = api.admin.useAdminRoleGroups(options, target === 'users')
-  const groupPaths = namedTreePaths(groups.data ?? [])
-  const assignment = grants.data
-  const writing = useRef(false)
+  const error = roles.error || grants.error || groups.error
+  const groupsBlocked = !!grants.error || !!groups.error || adminAccessDenied(roles.error)
+  // The editor is disposed on exit. Freeze only its read-only presentation, never the source of a write.
+  const { display } = useExitSnapshot(opened, {
+    roles: roles.data,
+    assignment: grants.data,
+    groups: groups.data,
+    failed: !!error,
+    groupsBlocked,
+  })
+  const { assignment } = display
+  const groupPaths = namedTreePaths(display.groups ?? [])
+  const loadingRoles = !display.roles || !assignment
   const [updateFailed, setUpdateFailed] = useState(false)
 
   const toggle = async (roleId: string, checked: boolean, isGroup = false) => {
-    if (writing.current || !assignment) return
-    writing.current = true
-    onBusyChange(true)
+    const currentAssignment = grants.data
+    if (!opened || !currentAssignment || (isGroup ? groupsBlocked : error) || !onBusyChange(true)) return
     setUpdateFailed(false)
     try {
       if (isGroup) {
@@ -38,7 +50,7 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
         return
       }
       await grants.mutate(
-        async (current = assignment) => {
+        async (current = currentAssignment) => {
           await api.admin.adminSetRoleAssignment(target, id, roleId, checked)
           const direct = checked
             ? [...new Set([...current.direct, roleId])]
@@ -50,7 +62,6 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
     } catch {
       setUpdateFailed(true)
     } finally {
-      writing.current = false
       onBusyChange(false)
     }
   }
@@ -74,22 +85,22 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
         )}{' '}
         {t('admin.roleAssignment.auto_save')}
       </Text>
-      {roles.error || grants.error || groups.error ? (
+      {display.failed ? (
         <RetryNotice loading={roles.isValidating || grants.isValidating || groups.isValidating}
           onRetry={() => void Promise.allSettled([roles.mutate(), grants.mutate(), groups.mutate()])}
           retryLabel={t('common.button.retry')}>
           {t('admin.roleAssignment.fetch_failed')}
         </RetryNotice>
-      ) : !roles.data || !assignment ? (
-        <Loader size="sm" />
-      ) : roles.data.length === 0 ? (
+      ) : !display.roles || !assignment ? (
+        <PendingRegion minHeight="min(160px, 28dvh)">{opened && <Loader size="sm" />}</PendingRegion>
+      ) : display.roles.length === 0 ? (
         <Text size="sm" c="dimmed">
           {t('admin.roleAssignment.empty')}
         </Text>
       ) : (
         <ScrollArea.Autosize mah="min(220px, 28dvh)" scrollbarSize={5} offsetScrollbars="present">
           <Stack gap="sm" p={2}>
-            {roles.data.map((role) => (
+            {display.roles.map((role) => (
               <Switch
                 key={role.id}
                 styles={firstLineSwitchStyles}
@@ -106,7 +117,10 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
           </Stack>
         </ScrollArea.Autosize>
       )}
-      {target === 'users' && assignment && !grants.error && !groups.error && groupPaths.length > 0 && (
+      {target === 'users' && !display.groupsBlocked && (!display.groups || !assignment) && (
+        <PendingRegion minHeight="min(175px, 25dvh)">{opened && !loadingRoles && <Loader size="sm" />}</PendingRegion>
+      )}
+      {target === 'users' && assignment && !display.groupsBlocked && groupPaths.length > 0 && (
         <Stack gap="xs" mt="xs">
           <Text size="sm" fw={600}>
             {t('admin.roleGroups.assigned')}
