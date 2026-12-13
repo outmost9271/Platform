@@ -29,15 +29,17 @@ const fieldOrder: AppSelectProps['inputWrapperOrder'] = ['label', 'input', 'desc
 
 export function ProjectBasicInfoPanel({
   project,
+  latestVersion,
   metadata,
   canWrite,
   onProjectUpdated,
   onReloadProject,
 }: {
   project: ProjectDetail
+  latestVersion: number
   metadata: ProjectMetadata
   canWrite: boolean
-  onProjectUpdated: (next: ProjectDetail) => void
+  onProjectUpdated: (next: ProjectDetail) => boolean
   onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
 }) {
   const { t } = useTranslation()
@@ -84,10 +86,10 @@ export function ProjectBasicInfoPanel({
 
   const busy = saving || refreshing
   const dirty = form.isDirty()
-  useProjectDraftStatus(dirty, busy)
-  const hasVersionDrift = project.version !== baseVersion
+  const hasVersionDrift = latestVersion !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
+  useProjectDraftStatus(dirty, busy, hasConflict)
 
   const ownerOptions = (() => {
     const items = metadata.users.map((u) => ({ value: u.id, label: u.name }))
@@ -98,6 +100,7 @@ export function ProjectBasicInfoPanel({
   })()
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReloadProject(baseVersion)
@@ -137,7 +140,7 @@ export function ProjectBasicInfoPanel({
         metadata.requestToken,
         'put'
       )
-      onProjectUpdated(updated)
+      if (!onProjectUpdated(updated)) return
       const nextValues = basicInputFromProject(updated)
       form.setValues(nextValues)
       form.resetDirty(nextValues)

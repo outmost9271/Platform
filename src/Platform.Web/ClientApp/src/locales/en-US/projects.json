@@ -196,6 +196,8 @@
       "view_approval": "View Approval Progress",
       "go_approve": "Review & Decide",
       "chain_preview_hint": "Approvals proceed sequentially by configured levels",
+      "chain_loading": "Checking approval settings…",
+      "chain_load_error": "Failed to load approval settings. Please try again.",
       "chain_not_configured": "At least 2 approval levels must be configured by an admin before submitting a quotation.",
       "go_settings": "Approval Settings",
       "revise_approved_warning": "Revising an approved quote creates a new draft and immediately revokes completion eligibility until re-approved.",

@@ -9,13 +9,13 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
 import { Empty } from '@Components/Empty'
-import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import classes from '@Styles/RecordList.module.css'
 import { CustomerEditor } from './CustomerEditor'
+import { CustomerPageResults } from './CustomerPageResults'
 import { csrfOptions, loadContacts, saveContact, type Contact } from './customerModulesApi'
 import { customerUrl } from './customersApi'
-import { useCustomerResource } from './useCustomerResource'
+import { useCustomerPage } from './useCustomerPage'
 
 const maxPhones = 10
 
@@ -29,12 +29,25 @@ function contactValues(contact?: Contact) {
   }
 }
 
+export function PendingContacts() {
+  const { t } = useTranslation()
+  return (
+    <Stack gap="md" component="section" aria-label={t('customerModules.contacts')} aria-busy="true" mih={212}>
+      <Group mih="var(--app-form-field-size)">
+        <Title order={3}>{t('customerModules.contacts')}</Title>
+      </Group>
+    </Stack>
+  )
+}
+
 export function CustomerContacts({ customerId, requestToken }: { customerId: string; requestToken: string }) {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const url = `${customerUrl(customerId)}/contacts`
-  const { data, notice, mutate, unavailable } = useCustomerResource(`${url}?page=${page}`, loadContacts, { customerId })
   const [opened, setOpened] = useState(false)
+  const { result: data, notice, mutate, unavailable, phase, isValidating, removeFromCache } = useCustomerPage(
+    url, loadContacts, { customerId, page, setPage, opened }
+  )
   const [editing, setEditing] = useState<Contact | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -74,35 +87,32 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     setSaveError('')
     setOpened(true)
   }
-  const refresh = async () => {
-    const latest = await mutate().catch(() => undefined)
-    if (latest) setPage((current) => Math.min(current, Math.max(1, Math.ceil(latest.total / 30))))
-  }
   const remove = async (contact: Contact) => {
-    if (pending.current.has(contact.id)) return
+    if (!requestToken || pending.current.has(contact.id)) return
     pending.current.add(contact.id)
     setDeleting(new Set(pending.current))
     try {
       await axios.delete(`${url}/${contact.id}`, csrfOptions(requestToken))
+      await removeFromCache(contact.id)
       notifications.show({ message: t('customerModules.contact_deleted'), color: 'teal' })
-      await refresh()
     } catch (error) {
-      notifications.show({
-        message: t(
-          axios.isAxiosError(error) && error.response?.status === 409
-            ? 'serviceTickets.referenced'
-            : 'customerModules.delete_error'
-        ),
-        color: 'red',
-      })
-      if (axios.isAxiosError(error) && error.response?.status === 404) await refresh()
+      const status = axios.isAxiosError(error) && error.response?.status
+      if (status === 404) {
+        await removeFromCache(contact.id)
+        notifications.show({ message: t('customerModules.missing'), color: 'orange' })
+      } else {
+        notifications.show({
+          message: t(status === 409 ? 'serviceTickets.referenced' : 'customerModules.delete_error'),
+          color: 'red',
+        })
+      }
     } finally {
       pending.current.delete(contact.id)
       setDeleting(new Set(pending.current))
     }
   }
   const submit = form.onSubmit(async (values) => {
-    if (saving || unavailable) return
+    if (!opened || saving || unavailable || !requestToken) return
     if (editing) {
       const latest = data?.items.find((item) => item.id === editing.id && item.customerId === customerId)
       if (!latest || JSON.stringify(contactValues(latest)) !== JSON.stringify(form.getInitialValues())) {
@@ -154,15 +164,17 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       <Group justify="space-between">
         <Title order={3}>{t('customerModules.contacts')}</Title>
         {!unavailable && (
-          <Button leftSection={<Icon path={mdiPlus} size={0.8} />} onClick={() => open()}>
+          <Button leftSection={<Icon path={mdiPlus} size={0.8} />} disabled={!requestToken || !data} onClick={() => open()}>
             {t('customerModules.add_contact')}
           </Button>
         )}
       </Group>
       {notice}
-      {data && (
-        <>
-          {data.items.length ? (
+      <CustomerPageResults
+        contacts page={page} setPage={setPage} total={data?.total} pending={phase === 'pending'} validating={isValidating}
+      >
+        {data && (
+          data.items.length ? (
             <RecordList aria-label={t('customerModules.contacts')}>
               {data.items.map((contact) => (
                 <RecordListItem
@@ -211,15 +223,13 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             </RecordList>
           ) : (
             <Empty appearance="compact" description={t('customerModules.empty_contacts')} />
-          )}
-          <ListFooter total={data.total} page={page} onPageChange={setPage}>
-            {t('customerModules.total', { count: data.total })}
-          </ListFooter>
-        </>
-      )}
+          )
+        )}
+      </CustomerPageResults>
       <CustomerEditor
         title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
-        opened={opened && !unavailable}
+        opened={opened}
+        unavailable={unavailable}
         noValidate
         saving={saving}
         error={saveError}

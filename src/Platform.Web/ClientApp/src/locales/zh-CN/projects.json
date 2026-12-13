@@ -196,6 +196,8 @@
       "view_approval": "查看审批进度",
       "go_approve": "前往审批",
       "chain_preview_hint": "审批按已配置层级依次进行",
+      "chain_loading": "正在核对审批配置…",
+      "chain_load_error": "审批配置加载失败，请重试。",
       "chain_not_configured": "管理员尚未配置至少 2 级报价审批，提交报价前需先完成配置。",
       "go_settings": "前往审批设置",
       "revise_approved_warning": "修改已通过报价将建立新草稿，旧审批立即失去完结放行资格，重新全部通过前不能完结。",

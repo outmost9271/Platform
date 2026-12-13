@@ -4,10 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { useBeforeUnload, useBlocker, type Blocker } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 
 interface CustomerEditorProps {
   title: string
   opened: boolean
+  unavailable?: boolean
+  onExitTransitionEnd?: () => void
   saving: boolean
   error: string
   isDirty: () => boolean
@@ -44,18 +47,22 @@ function CustomerLeaveGuard({ saving, isDirty, onBlock }: Pick<CustomerEditorPro
 }
 
 /** Only the current customer form participates in this confirmation, never other saved modules. */
-export function CustomerEditor({ title, opened, saving, error, isDirty, onClose, onSubmit, noValidate, children }: CustomerEditorProps) {
+export function CustomerEditor({
+  title, opened, unavailable, onExitTransitionEnd, saving, error, isDirty, onClose, onSubmit, noValidate, children,
+}: CustomerEditorProps) {
   const { t } = useTranslation()
+  const exit = useExitSnapshot(opened, saving)
   const [confirmation, setConfirmation] = useState<'close' | BlockedNavigation | null>(null)
   const confirming = confirmation !== null
   const navigation = confirmation === 'close' ? null : confirmation
-  if (!opened && confirming) setConfirmation(null)
+  if ((!opened || unavailable) && confirming) setConfirmation(null)
+  if (unavailable) return null
   const keepEditing = () => {
     navigation?.reset()
     setConfirmation(null)
   }
   const requestClose = () => {
-    if (saving || confirming) return
+    if (!opened || saving || confirming) return
     if (isDirty()) setConfirmation('close')
     else onClose()
   }
@@ -67,13 +74,17 @@ export function CustomerEditor({ title, opened, saving, error, isDirty, onClose,
         title={title}
         opened={opened}
         onClose={requestClose}
+        onExitTransitionEnd={() => {
+          exit.onExitTransitionEnd()
+          onExitTransitionEnd?.()
+        }}
         size="lg"
         busy={saving}
-        withCloseButton={!saving}
+        withCloseButton={!exit.display}
         trapFocus={!confirming}
         closeOnClickOutside={!saving && !confirming}
         closeOnEscape={!saving && !confirming}
-        attributes={{ content: { inert: confirming || undefined } }}
+        attributes={{ content: { inert: !opened || confirming || undefined } }}
       >
         <form onSubmit={onSubmit} noValidate={noValidate} aria-busy={saving}>
           <Stack>
@@ -83,7 +94,7 @@ export function CustomerEditor({ title, opened, saving, error, isDirty, onClose,
               onCancel={requestClose}
               cancelLabel={t('common.modal.cancel')}
               submitLabel={t('customers.save')}
-              saving={saving}
+              saving={exit.display}
             />
           </Stack>
         </form>
