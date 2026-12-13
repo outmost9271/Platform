@@ -31,12 +31,6 @@
   display: block;
   background-color: transparent;
 
-  @mixin smaller-than $mantine-breakpoint-xs {
-    display: grid;
-    align-content: start;
-    padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
-  }
-
   color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
 
   &:disabled {
@@ -62,11 +56,6 @@
   gap: var(--mantine-spacing-xs);
   line-height: 1.25;
   height: 100%;
-
-  @mixin smaller-than $mantine-breakpoint-xs {
-    flex-direction: column;
-    gap: calc(var(--mantine-spacing-xs) / 2);
-  }
 }
 
 .label {
@@ -96,13 +85,4 @@
   gap: calc(var(--mantine-spacing-xs) / 2);
   justify-content: flex-end;
   flex-wrap: nowrap;
-
-  @media (width < $mantine-breakpoint-sm) {
-    width: 100%;
-    justify-content: space-around;
-  }
-
-  @mixin smaller-than $mantine-breakpoint-xs {
-    align-items: stretch;
-  }
 }

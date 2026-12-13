@@ -1,6 +1,6 @@
-import { PasswordInput, useMantineTheme } from '@mantine/core'
+import { PasswordInput } from '@mantine/core'
 import { createStyles } from '@mantine/emotion'
-import { useLocalStorage, useMediaQuery } from '@mantine/hooks'
+import { useLocalStorage } from '@mantine/hooks'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConfig } from '@Hooks/useConfig'
@@ -68,13 +68,6 @@ export const useCustomTheme = () => {
     }
   }, [customColor, config.customTheme, t])
   return { theme }
-}
-
-export const useIsMobile = (limit?: number) => {
-  const theme = useMantineTheme()
-  // Explicit page limits remain inclusive; the shell switches to desktop at sm.
-  const query = limit === undefined ? `(width < ${theme.breakpoints.sm})` : `(max-width: ${limit}px)`
-  return useMediaQuery(query, undefined, { getInitialValueInEffect: false })
 }
 
 interface UseDisplayInputStylesProps {

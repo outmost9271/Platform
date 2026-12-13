@@ -69,15 +69,3 @@
   gap: var(--mantine-spacing-xs);
   flex-shrink: 0;
 }
-
-@media (max-width: 48em) {
-  .showcase {
-    padding: var(--mantine-spacing-sm);
-  }
-  .specimen {
-    padding: var(--mantine-spacing-sm);
-  }
-  .specimen-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}

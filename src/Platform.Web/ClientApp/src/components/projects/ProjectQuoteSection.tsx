@@ -36,7 +36,6 @@ import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { focusQuoteError } from './focusQuoteError'
 import { ApprovalStepBadge, ConflictAlert, ProjectCodeBadge, QuoteStatusBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
@@ -144,7 +143,6 @@ export function ProjectQuoteSection({
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
-  const mobile = useIsMobile()
   const selectedQuote = selectedRevision === null ? latestQuote : quotes.find((item) => item.revision === selectedRevision)
   const canMutateQuote = canWrite && project.stage === 5 && selectedQuote === latestQuote
 
@@ -307,7 +305,7 @@ export function ProjectQuoteSection({
         <Group gap="sm" align="center" wrap="wrap">
           <Title order={4}>{t('projects.detail.quote.title')}</Title>
           <QuoteStatusBadge status={activeQuote.status} />
-          {quotes.length > 1 && (mobile || quotes.length > 3 ? (
+          {quotes.length > 1 && (quotes.length > 3 ? (
             <AppSelect
               aria-label={t('projects.detail.quote.round_selector')}
               allowDeselect={false}

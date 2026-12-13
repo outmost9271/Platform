@@ -2,7 +2,6 @@ import { Box, Stack } from '@mantine/core'
 import { FC, PropsWithChildren } from 'react'
 import { AppFooter } from '@Components/AppFooter'
 import { IconHeader } from '@Components/IconHeader'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import classes from '@Styles/AppNavbar.module.css'
 
 interface WithNavBarProps extends PropsWithChildren {
@@ -14,24 +13,16 @@ interface WithNavBarProps extends PropsWithChildren {
 
 export const WithNavBar: FC<WithNavBarProps> = ({
   children,
-  width,
+  width = '80%',
   withFooter = false,
   withHeader,
   stickyHeader = false,
 }) => {
-  const isMobile = useIsMobile()
-  const contentWidth = width ?? (isMobile ? '96%' : '80%')
-
   return (
     <>
-      <Stack
-        data-mobile={isMobile || undefined}
-        data-pb={withFooter || undefined}
-        data-field-surface="page"
-        className={classes.main}
-      >
-        {withHeader && <IconHeader px={`calc((100% - ${contentWidth}) / 2)`} sticky={stickyHeader} />}
-        <Box w={contentWidth} style={{ zIndex: 20 }}>
+      <Stack data-pb={withFooter || undefined} data-field-surface="page" className={classes.main}>
+        {withHeader && <IconHeader px={`calc((100% - ${width}) / 2)`} sticky={stickyHeader} />}
+        <Box w={width} style={{ zIndex: 20 }}>
           {children}
         </Box>
       </Stack>

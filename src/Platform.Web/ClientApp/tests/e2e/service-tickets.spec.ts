@@ -46,7 +46,7 @@ async function fixture(page: Page) {
   return { headers, businessToday, customer, other, product, input, create, suffix }
 }
 
-test('产品线管理在窄屏打开页内弹窗，关闭后保留工单筛选', async ({ page }) => {
+test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工单筛选', async ({ page }) => {
   await loginAdmin(page)
   const filteredPath = `${listPath}&q=product-management-test`
   await page.goto(filteredPath)
@@ -57,10 +57,11 @@ test('产品线管理在窄屏打开页内弹窗，关闭后保留工单筛选',
   const manageRect = (await manage.boundingBox())!
   const addRect = (await add.boundingBox())!
   expect(manageRect.x + manageRect.width).toBeLessThan(addRect.x)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(manage).toBeVisible()
-  await expect(add).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.setViewportSize({ width: 1080, height: 844 })
+  await expectCenteredRow(manage, add)
+  await expect(manage).toBeInViewport({ ratio: 1 })
+  await expect(add).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const managementRequests: string[] = []
   page.on('request', (request) => {
     if (/^\/(?:api\/)?product-lines\/?$/.test(new URL(request.url()).pathname)) managementRequests.push(request.url())
@@ -71,7 +72,7 @@ test('产品线管理在窄屏打开页内弹窗，关闭后保留工单筛选',
   await expect(catalog.getByRole('button', { name: '新增产品线' })).toBeEnabled()
   const bounds = (await catalog.boundingBox())!
   expect(bounds.x).toBeGreaterThanOrEqual(0)
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   expect(managementRequests).toHaveLength(1)
   await expect(page).toHaveURL((url) => url.pathname + url.search === filteredPath)
   await page.keyboard.press('Escape')
@@ -175,7 +176,7 @@ test('产品线新增和编辑使用独立对话框，逐层退出保留目录�
   await expect(first).toBeFocused()
   await search.fill('恢复')
   await expect(catalog.getByText('找到 1 条产品线')).toBeVisible()
-  await page.setViewportSize({ width: 320, height: 560 })
+  await page.setViewportSize({ width: 1080, height: 560 })
   const edit = catalog.getByRole('button', { name: '编辑产品线' })
   await edit.click()
   await expect(name).toHaveValue('数据备份')
@@ -213,6 +214,7 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   const name = `000-目录-${randomUUID().slice(0, 8)}`
   const renamed = `${name}-新名称`
   await page.goto(listPath)
+  await expect(button(page, '新增服务工单')).toBeEnabled()
   const add = () => dialog(page).getByRole('button', { name: '新增产品线', exact: true }).click()
   const catalog = page.getByRole('dialog', { name: '产品线管理' })
   const row = (text: string) => catalog.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) })
@@ -240,8 +242,9 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   await row(name).getByRole('button', { name: '编辑产品线' }).click()
   await productName().fill(renamed)
   await save()
-  await expect(row(renamed)).toBeVisible()
+  await expect(row(renamed).getByRole('button', { name: '编辑产品线' })).toBeFocused()
   await page.keyboard.press('Escape')
+  await expect(catalog).toBeHidden()
   const filter = page.getByRole('combobox', { name: '产品线', exact: true })
   await filter.click()
   await filter.fill(renamed)
@@ -340,13 +343,13 @@ test('产品线加载失败、重试和候选满 30 项时，筛选及故障处�
   const more = button(page, '更多筛选')
   await expectFieldError(product, /选项加载失败/)
   await expectCenteredRow(search, status, product, more)
-  await page.setViewportSize({ width: 900, height: 900 })
-  await expectCenteredRow(product, more)
+  await page.setViewportSize({ width: 1080, height: 900 })
+  await expectCenteredRow(search, status, product, more)
   failed = false
   await filters.getByRole('button', { name: '重试' }).click()
   const hint = '最多显示 30 项，可继续输入缩小范围。'
   await expect(product).toHaveAccessibleDescription(hint)
-  await expectCenteredRow(product, more)
+  await expectCenteredRow(search, status, product, more)
   await button(page, '新增服务工单').click()
   await dialog(page).getByRole('combobox', { name: '工单类型' }).press('Enter')
   await page.getByRole('option', { name: '故障处理', exact: true }).click()
@@ -372,6 +375,9 @@ test('工单必填组合框支持键盘选择、失焦校验，空提交和关�
   const product = combo('产品线'), level = combo('问题类型')
   const submit = editor.getByRole('button', { name: '创建并开始跟进' })
   const chooseRemote = async (input: Locator, name: string) => {
+    // Invalid fields do not open on focus. Open the options before typing the query.
+    await input.press('ArrowDown')
+    await expect(input).toHaveAttribute('aria-expanded', 'true')
     await input.fill(name)
     await expect(page.getByRole('option')).toHaveCount(1)
     await expect(page.getByRole('option')).toContainText(name)
@@ -554,10 +560,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await button(page, '查看处理历史').click()
     await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
     await expect(page.getByText('现场回访', { exact: true })).toBeVisible()
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setViewportSize({ width: 1080, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.screenshot({ path: testInfo.outputPath('05-narrow.png'), animations: 'disabled', fullPage: true,
+    await page.screenshot({ path: testInfo.outputPath('05-desktop-1080.png'), animations: 'disabled', fullPage: true,
       style: '.mantine-Notification-root { visibility: hidden; }' })
     const number = (await page.getByRole('button', { name: /^复制工单编号 ST-/ }).textContent())!.trim()
     await button(page, '工单操作').click()
@@ -748,28 +754,31 @@ async function mockTicketWithFollowUp(page: Page) {
   return { path: `/reports/service-tickets/${id}`, followUpApi: `${api}/follow-ups/${followUpId}`, detail, item }
 }
 
-test('工单中窄列表同排显示日期和状态，详情等级跨列且时间完整', async ({ page }) => {
+test('工单列表的产品线、日期与状态同排，窄容器等级通栏，详情等级跨列且时间完整', async ({ page }) => {
   const { detail } = await mockTicketWithFollowUp(page)
   await page.goto(listPath)
   const row = page.getByRole('listitem').filter({ hasText: detail.ticket.displayNumber })
   await expect(row.getByText(/数据丢失或损坏/)).toBeVisible()
-  const box = async (name: string) => (await row.getByRole('group', { name, exact: true }).boundingBox())!
-  for (const width of [390, 900, 1199]) {
+  const field = (name: string) => row.getByRole('group', { name, exact: true })
+  const fields = ['产品线', '开始日期', '状态', '问题等级'].map(field)
+  await page.setViewportSize({ width: 1440, height: 844 })
+  await expectCenteredRow(...fields)
+  for (const width of [1199, 1080]) {
     await page.setViewportSize({ width, height: 844 })
-    const product = await box('产品线'), date = await box('开始日期'), status = await box('状态'), level = await box('问题等级')
+    const [product, date, status, level] = await Promise.all(fields.map(async (cell) => (await cell.boundingBox())!))
+    expect(product.y).toBe(date.y)
     expect(date.y).toBe(status.y)
-    expect(date.x).toBeLessThan(status.x)
-    if (width === 390) {
-      expect(product.y).toBeLessThan(date.y)
-      expect(product.width).toBe(level.width)
-    } else expect(product.y).toBe(date.y)
-    expect(level.y).toBeGreaterThan(date.y)
-    expect(level.width).toBeGreaterThan(date.width)
+    expect(product.x + product.width).toBeLessThan(date.x)
+    expect(date.x + date.width).toBeLessThan(status.x)
+    expect(level.y).toBeGreaterThanOrEqual(Math.max(product.y + product.height, date.y + date.height, status.y + status.height))
+    expect(level.x).toBeCloseTo(product.x, 0)
+    expect(level.x + level.width).toBeCloseTo(status.x + status.width, 0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
   await row.getByRole('link', { name: `查看 ${detail.ticket.displayNumber}` }).click()
   const summary = page.locator('dl').filter({ hasText: detail.ticket.customerFullName })
   await expect(summary.getByText(/数据丢失或损坏/)).toBeVisible()
-  for (const width of [1199, 1200, 1440, 390]) {
+  for (const width of [1080, 1199, 1200, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     const level = (await summary.getByText('问题等级', { exact: true }).boundingBox())!
     const product = (await summary.getByText('产品线', { exact: true }).boundingBox())!
@@ -779,8 +788,9 @@ test('工单中窄列表同排显示日期和状态，详情等级跨列且时�
   }
 })
 
-test('跟进冲突逐项显示本地化差异，窄屏上下核对，载入最新记录不重提', async ({ page }) => {
+test('跟进冲突按列核对本地化差异，载入最新记录不重提', async ({ page }) => {
   const { detail, path, followUpApi, item } = await mockTicketWithFollowUp(page)
+  await page.setViewportSize({ width: 1080, height: 844 })
   let writes = 0
   await page.route((url) => url.pathname === followUpApi, (route) => {
     if (route.request().method() === 'PUT') {
@@ -808,13 +818,15 @@ test('跟进冲突逐项显示本地化差异，窄屏上下核对，载入最�
   await expect(comparison.getByText('有差异', { exact: true })).toHaveCount(4)
   await expect(comparison.getByRole('row').filter({ hasText: '跟进日期' })).not.toContainText('有差异')
   await expect(comparison).not.toContainText(/on_site|remote|morning|afternoon/)
-  await page.setViewportSize({ width: 390, height: 844 })
   const method = cells('处理方式')
-  const first = (await method.first().boundingBox())!, second = (await method.last().boundingBox())!
-  expect(first.x).toBe(second.x)
-  expect(first.y).toBeLessThan(second.y)
-  await expect(method.first().getByText('我的输入')).toBeVisible()
-  await expect(method.last().getByText('最新记录')).toBeVisible()
+  await expect(method).toHaveCount(2)
+  const [mine, latest] = await expectCenteredRow(method.first(), method.last())
+  expect(mine.x + mine.width).toBeLessThanOrEqual(latest.x)
+  for (const [name, cell] of [['我的输入', mine], ['最新记录', latest]] as const) {
+    const header = comparison.getByRole('columnheader', { name, exact: true })
+    await expect(header).toBeVisible()
+    expect((await header.boundingBox())!.x).toBeCloseTo(cell.x, 0)
+  }
   await button(page, '舍弃输入并载入最新记录').click()
   await expect(dialog(page).getByLabel('跟进内容', { exact: true })).toHaveValue('远程检查设备')
   await expect(dialog(page).getByRole('radio', { name: '远程' })).toBeChecked()

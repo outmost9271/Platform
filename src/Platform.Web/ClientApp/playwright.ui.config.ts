@@ -11,9 +11,7 @@ const variants = [
   { name: 'dark-desktop', scheme: 'dark', brand: 'default', width: 1280, height: 900 },
   { name: 'custom-light', scheme: 'light', brand: 'custom', width: 1280, height: 900 },
   { name: 'custom-dark', scheme: 'dark', brand: 'custom', width: 1280, height: 900 },
-  { name: 'light-mobile', scheme: 'light', brand: 'default', width: 360, height: 800 },
-  { name: 'custom-mobile', scheme: 'light', brand: 'custom', width: 360, height: 800 },
-  { name: 'dark-short', scheme: 'dark', brand: 'default', width: 1024, height: 560 },
+  { name: 'dark-short', scheme: 'dark', brand: 'default', width: 1280, height: 560 },
 ] as const
 
 export default defineConfig({

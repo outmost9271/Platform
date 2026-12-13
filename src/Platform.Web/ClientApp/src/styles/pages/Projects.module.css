@@ -32,17 +32,6 @@
   block-size: 100%;
 }
 
-@media (max-width: 36em) {
-  /* Keep the toolbar minimum, but allow longer translated choices to wrap. */
-  .toolbarSegments {
-    height: auto;
-  }
-
-  .toolbarSegments .segmentLabel {
-    white-space: normal;
-  }
-}
-
 .panel {
   padding: var(--mantine-spacing-md);
   border-radius: var(--mantine-radius-sm);
@@ -366,42 +355,4 @@
 
 .expandedRow {
   background-color: color-mix(in srgb, var(--mantine-color-text) 2%, transparent);
-}
-
-@media (max-width: 62em) {
-  .twoCol,
-  .twoColReverse,
-  .twoColEqual {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 48em) {
-  .formRow2,
-  .outcomeGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .toolbarFilters {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .searchInput {
-    max-width: none;
-  }
-
-  .toolbarFilters .searchInput {
-    flex-basis: 0;
-  }
-
-  .filterPair {
-    order: 1;
-    width: 100%;
-  }
-
-  .kvList {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
 }

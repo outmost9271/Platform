@@ -131,14 +131,13 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
       <RemoteChoiceSelect appearance="toolbar" url={productLineOptionsUrl} label={t('serviceTickets.product_line')} value={filters.productLineId || null}
         onChange={(productLineId) => changeFilters({ productLineId: productLineId ?? '' })} />
-      {/* Reserve the input wrapper's label line only when the button shares a row with fields. */}
       <Button h="var(--app-toolbar-field-size)" className={styles.moreFilters}
         variant={more ? 'light' : 'default'} leftSection={<TicketIcon path={mdiFilterVariant} />} aria-expanded={more} onClick={() => setMore(!more)}>
         {t('serviceTickets.more_filters')}
       </Button>
     </div>
     <Collapse expanded={more}>
-      <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} className={styles.advanced}>
+      <SimpleGrid cols={4} className={styles.advanced}>
         <AppSelect appearance="toolbar" label={t('serviceTickets.problem_level')} clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
           onChange={(priority) => changeFilters({ priority: priority ?? '' })} />
         <WorkDatePickerInput appearance="toolbar" label={t('serviceTickets.start_from')} clearable value={filters.startFrom || null} minDate="0001-01-02"

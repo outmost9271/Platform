@@ -8,8 +8,9 @@
 
 | 用途 | 当前入口 | 复用边界与示例 |
 | --- | --- | --- |
-| 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavbar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
-| 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台宽屏和角色边界，不直接套给普通业务页 |
+| 全站宽度提示 | [WithWiderScreen](../../src/Platform.Web/ClientApp/src/components/WithWiderScreen.tsx) | 应用与组件展示在入口统一执行[视口规则](foundations.md#全站视口规则)，不由页面或弹窗各自判断 |
+| 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
+| 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台内容布局和角色边界，不直接套给普通业务页 |
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Reports](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx) |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/components/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/components/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
@@ -31,7 +32,7 @@
 
 ## 共享层边界
 
-- `RecordListItem` 的可选 `actions` 插槽把记录操作固定在名称右侧首行；联系人与产品线使用，窄屏时长内容在左栏折行，操作不沉到长文之后。没有该插槽的普通行仍可在窄屏上下排。示例：`<RecordListItem actions={actions}><Stack>{content}</Stack></RecordListItem>`。
+- `RecordListItem` 的可选 `actions` 插槽把记录操作固定在名称右侧首行；联系人与产品线使用此插槽，桌面窄容器内长内容在左栏折行，操作不沉到长文之后。示例：`<RecordListItem actions={actions}><Stack>{content}</Stack></RecordListItem>`。
 - 宽表的行内操作在窄容器中需要与名称一起可见时，使用 [响应式表格样式](../../src/Platform.Web/ClientApp/src/styles/components/ResponsiveTable.module.css)，按内容选择普通或宽表档。见项目列表与报价明细。保留一套字段和表头关联，折行后给数据标明列名；不把所有只读表格改成卡片。
 - 业务组件组合共享组件；共享组件不反向依赖业务模块，也不持有接口地址、用户身份、权限判断、工作日历或业务保存流程。
 - 同一语义的选项对齐、日期格、列表容器、分页和表单操作区统一复用。数据、文案、校验和动作由调用方传入。
@@ -115,6 +116,6 @@
 
 日报与周报既有日历基线：`40px` 日期格、`16px` 成套圆圈轮廓状态图标，距上/右各 `2px`；图标无填充底，数字稍向左下。已提交绿色、待提交蓝色，日间8阶、夜间4阶。跨月仅淡化未选数字，不淡化状态图标；选中和今天高亮时细轮廓增强图标对比。普通单日和日报日历保留原日期点击面积，选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白；周报仍使用连续整周底色。
 
-`DateField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。窄屏日历须在当前可用宽度内容纳七列，矮屏打开后首末行应可见可点，不因弹窗裁切而丢列。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
+`DateField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。桌面窄容器内的日历须容纳七列，矮窗口打开后首末行应可见可点，不因弹窗裁切而丢列。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
 
-日期风险图标为标题旁红色圆圈感叹号，支持悬停、聚焦、触屏；日间红8、夜间红4。编辑标题用主题色8/4阶。何时展示及日期限制见[日报业务](../business/reports.md)，不能照搬到工单日期。
+日期风险图标为标题旁红色圆圈感叹号，支持悬停、键盘聚焦和点击；日间红8、夜间红4。编辑标题用主题色8/4阶。何时展示及日期限制见[日报业务](../business/reports.md)，不能照搬到工单日期。

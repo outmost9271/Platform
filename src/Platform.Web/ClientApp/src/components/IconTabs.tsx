@@ -2,7 +2,6 @@ import { Group, GroupProps, MantineColor, Tabs, useMantineColorScheme, useMantin
 import { clamp } from '@mantine/hooks'
 import React, { createContext, FC, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { LogoHeader } from '@Components/LogoHeader'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import classes from '@Styles/IconTabs.module.css'
 
@@ -49,7 +48,6 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
   const { active, onTabChange, tabs, withIcon, aside, disabled, children, ...others } = props
   const [activeTab, setActiveTab] = useState(active ?? 0)
   const list = useTabListFocus()
-  const isMobile = useIsMobile()
   const theme = useMantineTheme()
   const { colorScheme } = useMantineColorScheme()
   const resolveColor = (color?: MantineColor) =>
@@ -73,7 +71,7 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
     >
       <Group gap={0} justify="space-between" w="100%" wrap="nowrap">
         {aside}
-        {withIcon && !isMobile && <LogoHeader className={classes.brand} />}
+        {withIcon && <LogoHeader className={classes.brand} />}
         <Group
           renderRoot={({ children: items, ...props }) => (
             <Tabs.List {...props} ref={list}>

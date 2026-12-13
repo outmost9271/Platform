@@ -129,10 +129,9 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
       trapFocus={!editor} closeOnClickOutside={!editor} closeOnEscape={!editor}
       attributes={{ content: { inert: !!editor || undefined } }}
       closeButtonProps={{ 'aria-label': t('serviceTickets.catalog_close') }}>
-      <div className={styles.catalog}>
         <div className={styles.directory}>
           <div className={styles.toolbar}>
-            <SearchInput type="search" className={styles.search} placeholder={t('serviceTickets.catalog_search')}
+            <SearchInput type="search" placeholder={t('serviceTickets.catalog_search')}
               value={search} maxLength={200} loading={searching} onChange={(event) => filter(event.currentTarget.value)}
               data-mantine-stop-propagation={search ? 'true' : undefined}
               onKeyDown={(event) => {
@@ -166,7 +165,6 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
             title={t(term ? 'serviceTickets.catalog_no_matches' : 'serviceTickets.catalog_empty')}
             action={term ? <Button variant="subtle" onClick={() => filter('')}>{t('serviceTickets.catalog_clear')}</Button> : undefined} />)}
         </div>
-      </div>
     </TicketDialog>
     {editor && <ProductLineEditor editor={editor} onClosed={() => setEditor(null)} onSaved={saved} onMissing={refresh} />}
   </>
@@ -189,6 +187,10 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
     initialValues: { name: item?.name ?? '', description: item?.description ?? '' },
     validate: { name: (value) => value.trim() ? null : t('serviceTickets.required') },
   })
+  // A duplicate name comes back while the form is inert. Focus only after React unlocks it.
+  useEffect(() => {
+    if (opened && !saving && form.errors.name) focusInvalid()
+  }, [opened, saving, form.errors.name, focusInvalid])
   useBeforeUnload((event) => {
     if (opened && (saving || form.isDirty())) {
       event.preventDefault()
@@ -217,7 +219,6 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
       const status = axios.isAxiosError(exception) ? exception.response?.status : undefined
       if (status === 409) {
         form.setFieldError('name', t('serviceTickets.catalog_duplicate'))
-        focusInvalid()
       } else setSaveError(t(status === 404 ? 'serviceTickets.catalog_missing' : 'serviceTickets.catalog_save_error'))
       if (status === 404) onMissing()
     } finally {

@@ -2,6 +2,8 @@
 
 项目是内部业务工作台：**中性色承载信息，主题色强调操作，优先以留白和表面色差分层**。工作台正文直接铺在主表面，不给每块内容重复套圆角、描边和阴影。内容页、认证页、后台工作台使用各自页面壳，不互抄布局。
 
+**全站只提供桌面界面。** 视口宽度小于 `1080px` 时只显示[统一宽度提示](docs/design/foundations.md#全站视口规则)，认证、错误和组件展示入口也不例外。`1080px` 起沿用桌面布局和语言设置，保留窄容器与矮窗口适配。移除手机专属组件、样式和交互，不再新增；如需支持手机，另行设计。
+
 ## 按任务阅读
 
 | 任务 | 权威文档 |
@@ -9,7 +11,7 @@
 | 配色、主题、字体、间距、断点 | [设计基础](docs/design/foundations.md) |
 | 找已有控件、确认适用边界 | [组件索引与交互契约](docs/design/components.md)、[基础控件清单](docs/design/control-inventory.md) |
 | 列表、双栏、表单、导航的组合方式 | [页面模式](docs/design/patterns.md) |
-| 日夜、窄屏、键盘、浮层和滚动验收 | [设计验收](docs/design/verification.md) |
+| 日夜、视口边界、键盘、浮层和滚动验收 | [设计验收](docs/design/verification.md) |
 | 查真实组件示例、比较截图、检查复用边界 | [组件展示与视觉回归](docs/design/visual-regression.md) |
 | 权限、日期计算、校验及保存规则 | [业务文档入口](docs/architecture.md#业务模块) |
 | 服务工单 | [页面与交互](docs/design/patterns.md#服务工单)、[业务规则](docs/business/service-tickets.md) |

@@ -15,6 +15,11 @@
   max-height: 45dvh;
 }
 
+/* The heading announces the transition; it is not an interactive control. */
+.wider > h1:focus {
+  outline: none;
+}
+
 .board > * {
   text-align: center;
 }

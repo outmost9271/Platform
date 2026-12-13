@@ -1,7 +1,6 @@
-import { Box, Group, Text, Title } from '@mantine/core'
+import { Group, Text, Title } from '@mantine/core'
 import { FC } from 'react'
 import { LogoHeader } from '@Components/LogoHeader'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { usePlatformSlogan } from '@Hooks/useConfig'
 import classes from '@Styles/IconHeader.module.css'
 
@@ -12,11 +11,8 @@ interface StickyHeaderProps {
 
 export const IconHeader: FC<StickyHeaderProps> = ({ sticky, px }) => {
   const slogan = usePlatformSlogan()
-  const isMobile = useIsMobile()
 
-  return isMobile ? (
-    <Box h={8} />
-  ) : (
+  return (
     <Group
       __vars={{
         '--header-px': px || undefined,

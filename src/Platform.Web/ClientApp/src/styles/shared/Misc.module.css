@@ -152,10 +152,6 @@
   width: 10rem;
 }
 
-.dropdown[data-mobile] {
-  width: 50vw;
-}
-
 .fixedButton {
   position: fixed;
   bottom: var(--fixed-bottom, 2rem);

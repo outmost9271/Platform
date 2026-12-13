@@ -28,10 +28,6 @@
 
   & :where(ol):not([data-type='taskList']) {
     padding-inline-start: calc(2 * var(--mantine-font-size-lg));
-
-    @mixin smaller-than $mantine-breakpoint-xs {
-      padding-inline-start: calc(2 * var(--mantine-font-size-xs));
-    }
   }
 
   & :where(ul):not([data-type='taskList']) {

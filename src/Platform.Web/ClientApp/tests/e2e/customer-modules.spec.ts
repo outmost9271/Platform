@@ -180,13 +180,13 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(contacts.getByText('共 1 位联系人')).toBeVisible()
     await page.reload()
     await expect(second).toBeVisible()
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setViewportSize({ width: 1080, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 }
 
-test('360 宽客户名称链接清晰，清空简称后全称成为唯一标题，联系人入口仍在首屏', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 560 })
+test('最小桌面宽度下客户名称链接清晰，清空简称后全称成为唯一标题，联系人入口仍在首屏', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 560 })
   await mockModules(page)
   const fullName = '模块演示客户有限公司'
   const add = page.getByRole('button', { name: '新增联系人' })
@@ -356,7 +356,7 @@ for (const status of [401, 403, 404]) {
 }
 
 test('十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 560 })
+  await page.setViewportSize({ width: 1080, height: 560 })
   const mock = await mockModules(page)
   const contact = longContact(mock.id, 'one', '张三')
   mock.contacts.push(contact)
@@ -426,9 +426,9 @@ async function expectFirstLine(name: Locator, peers: Locator[], wrapped = false)
   }
 }
 
-test('客户桌面状态和操作对齐简称首行，手机列表仍分行，详情按名称首行对齐', async ({ page }) => {
+test('客户列表状态和操作对齐折行简称首行，详情按名称首行对齐', async ({ page }) => {
   const { customer } = await mockModules(page)
-  customer.shortName = `客户简称${'W'.repeat(48)}`
+  customer.shortName = `客户简称${'W'.repeat(88)}`
   customer.fullName = `客户全称${'A'.repeat(100)}有限公司`
   customer.registrationStatus = 'revoked'
   await page.goto('/customers')
@@ -437,24 +437,17 @@ test('客户桌面状态和操作对齐简称首行，手机列表仍分行，�
   const status = row.locator('.mantine-Badge-root')
   const edit = row.getByRole('button', { name: '编辑客户' })
   const remove = row.getByRole('button', { name: '删除客户' })
-  for (const width of [1280, 769]) {
+  for (const width of [1280, 1080]) {
     await page.setViewportSize({ width, height: 844 })
-    await expectFirstLine(link, [status, edit, remove], width === 769)
-  }
-  for (const width of [768, 360]) {
-    await page.setViewportSize({ width, height: 844 })
-    await remove.scrollIntoViewIfNeeded()
-    const full = (await row.getByText(customer.fullName, { exact: true }).boundingBox())!
+    await expectFirstLine(link, [status, edit, remove], true)
     const end = await row.evaluate((node) =>
       node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight)
     )
     const last = (await remove.boundingBox())!
     expect(Math.abs(last.x + last.width - end)).toBeLessThanOrEqual(1)
-    for (const peer of [status, edit, remove]) {
-      const box = (await peer.boundingBox())!
-      expect(box.y).toBeGreaterThanOrEqual(full.y + full.height)
-      expect(Math.abs(box.y + box.height / 2 - last.y - last.height / 2)).toBeLessThanOrEqual(0.5)
-    }
+    const full = (await row.getByText(customer.fullName, { exact: true }).boundingBox())!
+    const short = (await link.boundingBox())!
+    expect(full.y).toBeGreaterThanOrEqual(short.y + short.height)
   }
   await link.click()
   const alias = page.getByRole('region', { name: '简称模块' })
@@ -470,20 +463,20 @@ test('客户桌面状态和操作对齐简称首行，手机列表仍分行，�
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test('相邻长联系人在桌面和窄屏均将编辑、删除对齐各自姓名，完整展示电话和备注', async ({ page }) => {
+test('相邻联系人将编辑、删除对齐各自姓名首行，完整展示电话和备注', async ({ page }) => {
   const mock = await mockModules(page)
-  mock.contacts.push(longContact(mock.id, 'one', `张三${'A'.repeat(48)}`), longContact(mock.id, 'two', '李四'))
+  mock.contacts.push(longContact(mock.id, 'one', `张三${'W'.repeat(88)}`), longContact(mock.id, 'two', '李四'))
   await page.goto(`/customers?customer=${mock.id}`)
   const rows = page.getByRole('list', { name: '联系人' }).getByRole('listitem')
   await expect(rows).toHaveCount(2)
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1280, 1080]) {
     await page.setViewportSize({ width, height: 844 })
     for (const [index, contact] of mock.contacts.entries()) {
       const row = rows.nth(index)
       await expectFirstLine(row.getByText(contact.name, { exact: true }), [
         row.getByRole('button', { name: '编辑联系人' }),
         row.getByRole('button', { name: '删除联系人' }),
-      ], index === 0 && width <= 390)
+      ], index === 0)
       await expect(row.getByText(/^电话：/)).toHaveCount(10)
       const notes = row.getByText('备注末行')
       await expect(notes).toHaveText(contact.notes!)
@@ -522,7 +515,7 @@ test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作�
   const add = catalog.getByRole('button', { name: '新增产品线' })
   const row = catalog.getByRole('listitem').filter({ hasText: item.name })
   await expect(add).toBeEnabled()
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1280, 1080]) {
     await page.setViewportSize({ width, height: 844 })
     await add.scrollIntoViewIfNeeded()
     const left = (await refresh.boundingBox())!
@@ -539,8 +532,8 @@ test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作�
   }
 })
 
-test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 560 })
+test('矮桌面窗口中长联系人弹窗的表单和按钮均可达', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 560 })
   await mockModules(page)
   await page.goto('/customers')
   await page.getByRole('link', { name: '演示客户', exact: true }).click()
@@ -556,7 +549,7 @@ test('窄屏长联系人弹窗的表单和按钮均可达', async ({ page }) => 
   const remarks = dialog.getByRole('textbox', { name: '备注' })
   expect((await remarks.boundingBox())!.height).toBeGreaterThan(36)
   await expect(remarks).toHaveCSS('border-radius', '8px')
-  await dialog.getByRole('textbox', { name: /联系人姓名/ }).fill('窄屏联系人')
+  await dialog.getByRole('textbox', { name: /联系人姓名/ }).fill('多电话联系人')
   for (let number = 1; number < 8; number++) {
     await dialog.getByLabel(`电话 ${number}`, { exact: true }).fill(`1390013900${number}`)
   }

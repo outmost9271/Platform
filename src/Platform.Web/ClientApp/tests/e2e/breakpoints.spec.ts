@@ -1,42 +1,70 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { commonBreakpoints } from '../../src/utils/breakpoints'
 import { loginAdmin } from './helpers'
 
-test('临界宽度只有一套导航，移动菜单之后的焦点直接进入可见的标签栏', async ({ page }) => {
-  await page.goto('/reports')
-  const menu = page.getByRole('button', { name: '打开导航菜单', exact: true })
-  const sidebar = page.locator('[data-modal-workspace-sidebar]')
-  const brand = page.getByRole('heading', { name: 'YIIXCRM', exact: true })
-  const selected = page.getByRole('tab', { name: '日报与周报', exact: true })
-  const desktop = parseFloat(commonBreakpoints.sm) * 16
-  for (const width of [576, 577, 600, desktop - 1, desktop, desktop + 1, 390]) {
+async function expectWidthNotice(page: Page) {
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+  await expect(main.getByText('请使用更宽的设备浏览本页面', { exact: true })).toBeVisible()
+  await expect(main.locator('#IconWiderScreenRequired')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('nav:visible, header:visible, a:visible, button:visible, input:visible, textarea:visible, [role=dialog]:visible')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+}
+
+test('首次在宽度不足的窗口访问任何入口都只显示原提示，业务不挂载、不发请求', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (/^\/(api|hub)\//i.test(path)) requests.push(path)
+  })
+  const paths = [
+    '/', '/account/login', '/account/register', '/account/recovery', '/account/verify?token=test',
+    '/account/confirm', '/account/pending', '/account/reset', '/account/profile', '/about', '/posts',
+    '/posts/new/edit', '/customers?customer=example', '/projects', '/projects/new', '/projects/example',
+    '/reports?compose=weekly', '/reports?section=service-tickets', '/reports/service-tickets/example',
+    '/admin/users', '/admin/settings', '/404', '/missing-page', '/ui-showcase.html', '/ui-showcase.html?view=fixture',
+  ]
+  const widths = [320, 390, 768, 1024, 1079]
+  for (const [index, path] of paths.entries()) {
+    await page.setViewportSize({ width: widths[index % widths.length], height: 560 })
+    await page.goto(path)
+    await expectWidthNotice(page)
+    await expect(page).toHaveURL(path)
+    await expect(page.locator('[data-modal-workspace-sidebar], form, [data-testid=showcase-ready]')).toHaveCount(0)
+  }
+  await page.reload()
+  await expectWidthNotice(page)
+  expect(requests).toEqual([])
+  await page.setViewportSize({ width: 1080, height: 720 })
+  await expect(page.getByTestId('showcase-ready')).toBeVisible()
+})
+
+test('直接打开深链接后增宽进入原页面，反复缩放不重建编辑器、不清空输入', async ({ page }) => {
+  const url = '/reports?compose=weekly'
+  await page.setViewportSize({ width: 1079, height: 720 })
+  await page.goto(url)
+  await expectWidthNotice(page)
+  await page.reload()
+  await expectWidthNotice(page)
+  await page.setViewportSize({ width: 1080, height: 720 })
+  const field = page.getByRole('textbox', { name: '本周目标' })
+  await expect(field).toBeEditable()
+  await field.fill('调整窗口时保留')
+  for (const width of [1079, 390]) {
     await page.setViewportSize({ width, height: 560 })
-    if (width < desktop) {
-      await expect(menu).toBeVisible()
-      await expect(sidebar).toHaveCount(0)
-      await expect(page.getByRole('main').getByRole('heading', { name: 'YIIXCRM' })).toHaveCount(0)
-      await menu.press('Tab')
-      await expect(selected).toBeFocused()
-      await expect(selected).toBeInViewport({ ratio: 1 })
-      await page.keyboard.press('Shift+Tab')
-      await expect(menu).toBeFocused()
-      if (width === desktop - 1) {
-        await menu.click()
-        await expect(page.getByRole('menuitem', { name: '汇报' })).toBeVisible()
-      }
-    } else {
-      await expect(sidebar).toBeInViewport({ ratio: 1 })
-      await expect(menu).toHaveCount(0)
-      await expect(page.getByRole('menu')).toHaveCount(0)
-      await expect(sidebar.getByRole('link', { name: '汇报' })).toHaveAttribute('aria-current', 'location')
-    }
-    await expect(brand).toHaveCount(1)
-    await expect(brand).toBeVisible()
+    await expectWidthNotice(page)
+    await page.keyboard.press('Tab')
+    await expect(field).toBeHidden()
+    await page.setViewportSize({ width: 1080, height: 720 })
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('调整窗口时保留')
+    await expect(page).toHaveURL(url)
+    await expect(page.locator('[data-modal-workspace-sidebar]')).toHaveCount(1)
   }
 })
 
 for (const role of ['User', 'Admin']) {
-  test(`矮屏可逐项聚焦导航并打开账号菜单：${role}`, async ({ page }) => {
+  test(`矮窗口可逐项聚焦侧栏并打开账号菜单：${role}`, async ({ page }) => {
     await page.route('**/api/account/profile', (route) =>
       route.fulfill({ json: { userId: 'navigation-user', userName: '导航测试', role, permissions: [] } })
     )
@@ -49,7 +77,7 @@ for (const role of ['User', 'Admin']) {
     await page.keyboard.press('Escape')
     await expect(sidebar.getByRole('button', { name: '管理', exact: true })).toHaveCount(role === 'Admin' ? 1 : 0)
     await expect(sidebar.getByRole('link', { name: '项目管理' })).toHaveCount(role === 'Admin' ? 1 : 0)
-    for (const [width, height] of [[844, 390], [1366, 480], [1366, 560]]) {
+    for (const [width, height] of [[1080, 390], [1366, 480], [1366, 560]]) {
       await page.setViewportSize({ width, height })
       await expect(account).toBeInViewport({ ratio: 1 })
       await links.first().focus()
@@ -67,48 +95,29 @@ for (const role of ['User', 'Admin']) {
       await page.keyboard.press('Escape')
       await expect(page.getByRole('menu')).toHaveCount(0)
     }
-    await page.setViewportSize({ width: 390, height: 390 })
-    await page.getByRole('button', { name: '打开导航菜单' }).click()
-    await expect(page.getByRole('menuitem', { name: '项目管理' })).toHaveCount(role === 'Admin' ? 1 : 0)
-    await expect(page.getByRole('menuitem', { name: '用户信息' })).toBeVisible()
-    await page.getByRole('menuitem', { name: '清除缓存' }).scrollIntoViewIfNeeded()
-    await expect(page.getByRole('menuitem', { name: '清除缓存' })).toBeInViewport({ ratio: 1 })
   })
 }
 
-for (const path of ['/customers', '/reports', '/admin/users']) {
-  test(`通用断点临界宽度、窄屏及矮屏布局：${path}`, async ({ page }) => {
-    test.setTimeout(120_000)
+for (const path of ['/customers', '/reports', '/admin/users', '/projects', '/reports?section=service-tickets']) {
+  test(`桌面临界宽度和常用分辨率：${path}`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await loginAdmin(page)
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     for (const [name, value] of Object.entries(commonBreakpoints)) {
-      expect(
-        await page.evaluate(
-          (name) => getComputedStyle(document.documentElement).getPropertyValue(`--mantine-breakpoint-${name}`).trim(),
-          name
-        )
-      ).toBe(value)
+      expect(await page.evaluate((key) => getComputedStyle(document.documentElement)
+        .getPropertyValue(`--mantine-breakpoint-${key}`).trim(), name)).toBe(value)
     }
-    const widths = [
-      320,
-      1079,
-      1081,
-      ...Object.values(commonBreakpoints).flatMap((value) => {
-        const width = parseFloat(value) * 16
-        return [width - 1, width + 1]
-      }),
-    ]
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 560 })
-      await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
-          message: `${path}:${width}px横向溢出`,
-        })
-        .toBeLessThanOrEqual(1)
-      await expect(page.locator('#root')).not.toBeEmpty()
+    for (const [width, height] of [[1080, 720], [1081, 560], [1199, 800], [1200, 800], [1201, 800],
+      [1280, 720], [1366, 768], [1407, 900], [1409, 900], [1440, 900], [1920, 1080], [2560, 1440]]) {
+      await page.setViewportSize({ width, height })
+      await expect(page.locator('[data-modal-workspace-sidebar]')).toHaveCSS('width', '65px')
+      await expect(page.getByRole('button', { name: '打开导航菜单' })).toHaveCount(0)
+      await expect(page.getByRole('main')).toBeVisible()
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
+        message: `${path}:${width}px横向溢出`,
+      }).toBeLessThanOrEqual(1)
     }
     expect(errors).toEqual([])
   })

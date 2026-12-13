@@ -1,29 +1,30 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { expectMounted, loginAdmin } from './helpers'
 
-test('后台跨过 1080px 保留表单、焦点和树形下拉，窄屏只能操作返回入口', async ({ page }) => {
+test('后台跨过 1080px 保留表单、焦点和树形下拉，宽度不足时无可操作入口', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 560 })
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   await page.getByRole('button', { name: '新增用户' }).click()
   const editor = page.getByRole('dialog', { name: '新增用户' })
   const name = editor.getByRole('textbox', { name: /^姓名/ })
-  const home = page.getByRole('link', { name: '回到首页' })
+  const notice = page.getByRole('heading', { name: '页面宽度不足' })
   const suspend = async (width: number) => {
     await page.setViewportSize({ width, height: 700 })
-    await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
-    await expect(home).toBeFocused()
+    await expect(notice).toBeVisible()
+    await expect(notice).toBeFocused()
+    await expect(page.locator('a:visible, button:visible, input:visible')).toHaveCount(0)
     await expect(page.locator('[role="dialog"]:visible, [role="listbox"]:visible')).toHaveCount(0)
     await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/)
     await page.keyboard.press('Escape')
-    await expect(home).toBeFocused()
+    await expect(notice).toBeFocused()
   }
   await expect(editor.getByRole('button', { name: /^关闭/ })).toBeVisible()
   await name.click()
   await name.fill('宽度切换验证')
   await suspend(1079)
   await page.setViewportSize({ width: 1080, height: 700 })
-  await expect(home).toBeHidden()
+  await expect(notice).toBeHidden()
   await expect(name).toBeFocused()
   await expect(name).toHaveValue('宽度切换验证')
 
@@ -41,10 +42,11 @@ test('后台跨过 1080px 保留表单、焦点和树形下拉，窄屏只能操
   await expect(trigger).toBeFocused()
   await expect(name).toHaveValue('宽度切换验证')
   await suspend(1079)
-  await home.press('Enter')
-  await expect(page).toHaveURL('/')
-  await expect(home).toBeHidden()
-  await expect(editor).toBeHidden()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page).toHaveURL('/admin/users')
+  await expect(notice).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(name).toHaveValue('宽度切换验证')
 })
 
 async function expectFocusHit(field: Locator) {
@@ -56,7 +58,7 @@ async function expectFocusHit(field: Locator) {
 }
 
 test('矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操作遮挡', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 560 })
+  await page.setViewportSize({ width: 1080, height: 560 })
   const customer = { id: '11111111-1111-1111-1111-111111111111', fullName: '滚动验证客户', registrationStatus: 'normal' }
   await page.route('**/api/customers**', (route) => {
     const { pathname } = new URL(route.request().url())

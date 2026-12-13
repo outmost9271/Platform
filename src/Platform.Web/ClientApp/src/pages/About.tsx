@@ -7,7 +7,6 @@ import contributorsData from 'virtual:contributors'
 import { WithNavBar } from '@Components/WithNavbar'
 import { MainIcon } from '@Components/icon/MainIcon'
 import { useLanguage } from '@Utils/I18n'
-import { useIsMobile } from '@Utils/ThemeOverride'
 import { usePlatformSlogan, ValidatedRepoMeta } from '@Hooks/useConfig'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/About.module.css'
@@ -37,9 +36,7 @@ const About: FC = () => {
   const { locale } = useLanguage()
   const readme = locale === 'zh' || locale === 'ja' ? `README.${locale}.md` : 'README.md'
 
-  const isMobile = useIsMobile()
-
-  const numRows = isMobile ? 4 : 3
+  const numRows = 3
   const groups = Array.from({ length: numRows }, (_, i) =>
     contributorsData.slice(
       i * Math.ceil(contributorsData.length / numRows),
@@ -51,7 +48,7 @@ const About: FC = () => {
 
   return (
     <WithNavBar>
-      <Box className={classes.root} data-mobile={isMobile || undefined}>
+      <Box className={classes.root}>
         <Box className={classes.backdrop} aria-hidden />
         <Stack align="center" gap="xl" className={classes.container}>
           {/* Hero */}
@@ -59,10 +56,10 @@ const About: FC = () => {
             <Box className={classes.iconGlow}>
               <MainIcon size="5rem" className={classes.mainIcon} />
             </Box>
-            <Title order={1} size="3.5rem" fw={800} ta="center" className={classes.mainTitle}>
+            <Title order={1} size="3.5rem" fw={800} ta="center">
               YIIXCRM
             </Title>
-            <Text size="xl" fw={500} ta="center" c="dimmed" ff="monospace" mt="xs" className={classes.slogan}>
+            <Text size="xl" fw={500} ta="center" c="dimmed" ff="monospace" mt="xs">
               &gt;&nbsp;{slogan}
               <Text span className={classes.blink}>
                 _
@@ -71,7 +68,7 @@ const About: FC = () => {
           </Stack>
 
           {/* Resources & Version */}
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" className={classes.cardGrid}>
+          <SimpleGrid cols={2} spacing="lg" className={classes.cardGrid}>
             <Box className={classes.card}>
               <Group gap="xs" className={classes.cardHeader}>
                 <Icon path={mdiLink} size={0.9} />

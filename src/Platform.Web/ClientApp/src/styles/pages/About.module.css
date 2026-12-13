@@ -318,46 +318,6 @@
   }
 }
 
-/* Mobile overrides */
-.root[data-mobile] {
-  .container {
-    padding: var(--mantine-spacing-md);
-    gap: var(--mantine-spacing-lg);
-  }
-
-  .mainIcon {
-    width: 3rem;
-    height: 3rem;
-  }
-
-  .mainTitle {
-    font-size: 2.5rem;
-  }
-
-  .slogan {
-    display: none;
-  }
-
-  .iconGlow::before {
-    width: 6rem;
-    height: 6rem;
-  }
-
-  .cardHeader,
-  .cardBody,
-  .termBody {
-    padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  }
-
-  .termBody {
-    font-size: var(--mantine-font-size-xs);
-  }
-
-  .scrollGroup {
-    animation-duration: 24s;
-  }
-}
-
 /* Respect users who prefer reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .scrollGroup {

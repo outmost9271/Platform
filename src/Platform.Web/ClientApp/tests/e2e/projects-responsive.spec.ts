@@ -55,8 +55,13 @@ async function setup(page: Page, listName?: string) {
   return project
 }
 
-async function expectFits(table: Locator) {
-  await expect(table.locator('tbody tr').first()).toBeVisible()
+async function expectFits(table: Locator, threshold: 40 | 52, layout: 'grid' | 'table-row') {
+  const row = table.locator('tbody tr').first()
+  await expect(row).toBeVisible()
+  const containerRem = await table.evaluate((element) =>
+    element.parentElement!.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize))
+  expect(containerRem < threshold, `表格容器 ${containerRem}rem，断点 ${threshold}rem`).toBe(layout === 'grid')
+  await expect(row).toHaveCSS('display', layout)
   await expect.poll(() => table.evaluate((element) => {
     const bounds = element.parentElement!.getBoundingClientRect()
     const cells = element.querySelectorAll('td, td button, td a, td input')
@@ -78,7 +83,7 @@ async function expectBadgePair(badges: Locator) {
   }
 }
 
-test('项目与审批工具栏等高，窄表主操作对齐名称，字段值不与标签错行', async ({ page }) => {
+test('项目与审批工具栏等高，桌面表格主操作对齐项目摘要，字段值与表头对应', async ({ page }) => {
   await setup(page)
   for (const path of ['/projects', '/projects/approvals']) {
     await page.setViewportSize({ width: 1920, height: 900 })
@@ -98,29 +103,42 @@ test('项目与审批工具栏等高，窄表主操作对齐名称，字段值�
       )
     }
 
-    await page.setViewportSize({ width: 390, height: 844 })
-    await expect(row).toHaveCSS('display', 'grid')
+    await page.setViewportSize({ width: 1080, height: 844 })
+    await expect(row).toHaveCSS('display', 'table-row')
+    await expectCenteredRow(segments, refresh)
+    const headers = page.getByRole('table').locator('thead th')
+    const cells = row.getByRole('cell')
     if (path === '/projects') {
-      await expectCenteredRow(row.getByRole('link', { name: '安装项目' }), row.getByRole('link', { name: '进入项目' }))
-      await expectCenteredRow(row.getByText('5 · 制定投标策略'), row.locator('.mantine-Badge-root').first())
+      const name = cells.first().getByRole('link', { name: '安装项目' })
+      await expect(name).toBeVisible()
+      await expectCenteredRow(name.locator('..'), row.getByRole('link', { name: '进入项目' }))
+      await expect(headers.nth(1)).toHaveText('当前阶段')
+      await expect(headers.nth(2)).toHaveText('项目结果')
+      await expectCenteredRow(cells.nth(1).getByText('5 · 制定投标策略'), cells.nth(2).locator('.mantine-Badge-root'))
     } else {
-      await expectCenteredRow(
-        row.getByRole('button', { name: '待审批项目' }),
-        row.getByRole('button', { name: '审批', exact: true }),
-      )
-      await expectCenteredRow(row.getByText('销售主管'), row.getByText(/2026-12-10/))
+      const name = cells.first().getByRole('button', { name: '待审批项目' })
+      await expect(name).toBeVisible()
+      await expectCenteredRow(name.locator('..'), row.getByRole('button', { name: '审批', exact: true }))
+      await expect(headers.nth(3)).toHaveText('提交人')
+      await expect(headers.nth(5)).toHaveText('提交时间')
+      await expectCenteredRow(cells.nth(3).getByText('销售主管'), cells.nth(5).getByText(/2026-12-10/))
     }
   }
 })
 
 test('窄表线索状态对齐客户名，记录展开前后时间与操作、操作人与事件各自对齐', async ({ page }) => {
   await setup(page)
-  await page.setViewportSize({ width: 390, height: 844 })
+  // 分栏刚出现时，线索工作区已达 62rem，左侧表格却不足 40rem。
+  await page.setViewportSize({ width: 1168, height: 844 })
   await page.goto('/projects/leads')
   const row = page.locator('tbody tr').first()
+  await expect(row).toHaveCSS('display', 'grid')
   await expectCenteredRow(row.getByText(leads[0].customerName, { exact: true }), row.locator('.mantine-Badge-root'))
+  await expectCenteredRow(row.getByText(leads[0].ownerName), row.getByText(date))
 
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto(`/projects/${id}?tab=history`)
+  await expect(row).toHaveCSS('display', 'table-row')
   const toggle = row.getByRole('button', { name: /展开|收起/ })
   for (const expanded of [false, true]) {
     await expect(toggle).toHaveAttribute('aria-expanded', String(expanded))
@@ -132,19 +150,32 @@ test('窄表线索状态对齐客户名，记录展开前后时间与操作、�
 
 test('项目、线索、审批、操作记录和只读明细保留全部列，主操作无需横滚', async ({ page }) => {
   await setup(page, 'P'.repeat(100))
-  for (const [path, columns] of [
-    ['/projects', 7], ['/projects/leads', 5], ['/projects/approvals', 7],
-    [`/projects/${id}?tab=history`, 5], [`/projects/${id}?tab=quote`, 6],
+  for (const [path, columns, threshold, gridWidths] of [
+    ['/projects', 7, 52, []],
+    ['/projects/leads', 5, 40, [1168]],
+    ['/projects/approvals', 7, 52, []],
+    [`/projects/${id}?tab=history`, 5, 52, []],
+    [`/projects/${id}?tab=quote`, 6, 40, [1080, 1168, 1440]],
   ] as const) {
     await page.goto(path)
     const table = page.getByRole('table')
     const row = table.locator('tbody tr').first()
-    await expect(row.locator('td')).toHaveCount(columns)
-    for (const width of [320, 390, 768, 1920]) {
+    const headers = table.locator('thead th')
+    await expect(headers).toHaveCount(columns)
+    for (const width of [1080, 1168, 1440, 1920]) {
       await page.setViewportSize({ width, height: 840 })
-      await expectFits(table)
-      if (width === 320) await expect(row).toHaveCSS('display', 'grid')
-      if (width === 1920) await expect(row).toHaveCSS('display', 'table-row')
+      const stacked = gridWidths.some((size) => size === width)
+      await expectFits(table, threshold, stacked ? 'grid' : 'table-row')
+      await expect(row.locator('td')).toHaveCount(columns)
+      if (stacked) {
+        const labels = await headers.allTextContents()
+        const fields = path === '/projects/leads' ? [1, 3] : [0, 1, 2, 3, 4, 5]
+        for (const index of fields) {
+          const cell = row.locator('td').nth(index)
+          await expect(cell).toHaveAttribute('data-label', labels[index])
+          expect(await cell.evaluate((node) => getComputedStyle(node, '::before').display)).toBe('block')
+        }
+      }
     }
   }
 })
@@ -159,23 +190,23 @@ test('宽视口内的窄报价栏也按明细分组，跨断点不重建输入�
   await price.fill('125')
   const row = table.locator('tbody tr')
   const amount = row.getByText(/250\.00/)
-  for (const width of [320, 390, 768, 1200, 1920]) {
+  for (const width of [1080, 1200, 1440, 1920, 1080]) {
     await page.setViewportSize({ width, height: 840 })
-    await expectFits(table)
-    await expect(row).toHaveCSS('display', width === 1920 ? 'table-row' : 'grid')
+    await expectFits(table, 52, width === 1920 ? 'table-row' : 'grid')
+    await expect(row.locator('td')).toHaveCount(7)
+    await expect(row.locator('label:visible')).toHaveCount(width === 1920 ? 0 : 5)
     await expect(price).toBeFocused()
     await expect(price).toHaveValue('125')
     await expect(amount).toBeVisible()
     await expectCenteredRow(name, remove)
     await expectCenteredRow(price, amount)
-    const [unitCell, amountCell] = await row.locator('td').evaluateAll((cells) =>
+    const [priceCell, amountCell] = await row.locator('td').evaluateAll((cells) =>
       cells.slice(4, 6).map((cell) => cell.getBoundingClientRect().top))
-    expect(Math.abs(unitCell - amountCell)).toBeLessThan(1)
+    expect(Math.abs(priceCell - amountCell)).toBeLessThan(1)
   }
   const step = page.locator('.mantine-Group-root').filter({ hasText: '初审 · 销售主管' }).filter({ hasText: '待提交' })
   await expectBadgePair(step.locator('.mantine-Badge-root'))
 
-  await page.setViewportSize({ width: 390, height: 844 })
   await name.clear()
   await price.clear()
   await page.getByRole('button', { name: '保存报价' }).click()
@@ -185,12 +216,12 @@ test('宽视口内的窄报价栏也按明细分组，跨断点不重建输入�
   await expectCenteredRow(price, row.getByText('—', { exact: true }))
 })
 
-test('审批设置单侧校验不移动同行控件，窄屏顺序、编号与操作同排', async ({ page }) => {
+test('审批设置单侧校验不移动同行控件，缩至最小桌面宽度仍对齐并保留焦点', async ({ page }) => {
   await setup(page)
   await page.goto('/projects/settings')
   const row = page.locator('tbody tr').first()
   const name = row.getByLabel('层级名称 1', { exact: true })
-  const approver = row.getByLabel('审批人 1', { exact: true })
+  const approver = row.getByRole('combobox', { name: '审批人 1', exact: true })
   const order = row.locator('.mantine-Badge-root')
   const actions = ['上移', '下移', '删除层级'].map((label) => row.getByRole('button', { name: label }))
   await expect(approver).toHaveValue('销售主管')
@@ -204,18 +235,25 @@ test('审批设置单侧校验不移动同行控件，窄屏顺序、编号与�
   await expect(name).toHaveAccessibleDescription(/第 1 级请填写/)
   await expectCenteredRow(name, approver, order, ...actions)
 
-  await page.setViewportSize({ width: 320, height: 640 })
-  await expect(row).toHaveCSS('display', 'grid')
-  await expectCenteredRow(row.getByText('审批顺序'), order, ...actions)
+  await page.setViewportSize({ width: 1080, height: 640 })
+  await expect(row).toHaveCSS('display', 'table-row')
+  await expect(page.getByRole('columnheader', { name: '审批顺序' })).toBeVisible()
+  await expect(order).toHaveText('1')
+  await expectCenteredRow(name, approver, order, ...actions)
   await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription(/第 1 级请填写/)
 })
 
 test('单栏重复查看首行、点中间行和查看末行都到达详情，键盘返回原记录', async ({ page }) => {
   await setup(page)
-  await page.setViewportSize({ width: 360, height: 640 })
+  await page.setViewportSize({ width: 1080, height: 640 })
   await page.goto('/projects/leads')
   const title = page.getByRole('heading', { name: '线索详情' })
   const back = page.getByRole('button', { name: '返回原行' })
+  const table = page.getByRole('table')
+  await expect(back).toBeVisible()
+  const list = (await table.boundingBox())!
+  expect((await title.boundingBox())!.y).toBeGreaterThanOrEqual(list.y + list.height)
   for (const index of [0, 0, 9, 19]) {
     const row = page.locator('tbody tr').nth(index)
     const view = row.getByRole('button', { name: '查看', exact: true })
@@ -232,11 +270,13 @@ test('单栏重复查看首行、点中间行和查看末行都到达详情，�
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(back).toBeHidden()
+  const left = (await table.boundingBox())!
+  expect((await title.boundingBox())!.x).toBeGreaterThan(left.x + left.width)
 })
 
 test('来源只展示摘要，展开仍能核对原文且保留转换输入', async ({ page }) => {
   await setup(page)
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto('/projects/leads?convert=lead-0')
   const source = page.locator('details').filter({ hasText: '线索原文' })
   const field = page.getByLabel('客户需求')
@@ -253,18 +293,22 @@ test('来源只展示摘要，展开仍能核对原文且保留转换输入', as
 
 test('第五阶段未达标、已达标和未保存的完结提示各出现一次', async ({ page }) => {
   const project = await setup(page)
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 844 })
   await page.goto(`/projects/${id}`)
   const complete = page.getByRole('button', { name: '登记完结结果' })
   await expect(complete).toBeDisabled()
   await expect(page.getByText(/两项条件均满足并保存后/)).toHaveCount(1)
+  // A changed approval and saved stage must have a newer version than the cached draft.
+  project.version += 1
   project.canComplete = project.stageReady = true
   project.content.quotes[0].status = 'approved'
   project.content.stages[5] = { fields: { 投标策略: '确认' }, completedTasks: ['已确认'] }
   await page.reload()
   await expect(complete).toBeEnabled()
   await expect(page.getByText('已满足完结登记条件')).toHaveCount(1)
-  await page.getByRole('checkbox', { name: '已确认' }).uncheck()
+  const task = page.getByRole('checkbox', { name: '已确认' })
+  await expect(task).toBeChecked()
+  await task.uncheck()
   await expect(complete).toBeDisabled()
   await expect(page.getByText(/当前有未保存修改，请先保存后再推进阶段/)).toHaveCount(1)
 })

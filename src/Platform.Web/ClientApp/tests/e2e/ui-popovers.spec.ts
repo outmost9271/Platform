@@ -22,8 +22,8 @@ async function expectCalendarFits(calendar: Locator) {
 const cases = [
   { scheme: 'light', width: 1706, height: 915 },
   { scheme: 'dark', width: 1200, height: 560 },
-  { scheme: 'light', width: 320, height: 740 },
-  { scheme: 'dark', width: 360, height: 560 },
+  { scheme: 'light', width: 1080, height: 740 },
+  { scheme: 'dark', width: 1080, height: 560 },
 ] as const
 
 for (const { scheme, width, height } of cases) {
@@ -41,7 +41,7 @@ for (const { scheme, width, height } of cases) {
       })
     )
     await page.goto('/reports?section=service-tickets')
-    await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
+    await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
     const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
     const date = modal.getByLabel('开始时间', { exact: true })
     await expect(date).toHaveText('2026年12月11日')
@@ -70,37 +70,38 @@ for (const { scheme, width, height } of cases) {
     await page.getByRole('button', { name: '2026-12-10', exact: true }).click()
     await expect(date).toHaveText('2026年12月10日')
     await expect(modal).toBeVisible()
+    await expect(dropdown).toHaveCount(0)
     await date.click()
-    await expect(dropdown).toBeVisible()
+    await expect(date).toHaveAttribute('aria-expanded', 'true')
+    await expectCalendarFits(dropdown)
     await page.keyboard.press('Escape')
     await expect(dropdown).toHaveCount(0)
     await expect(modal).toBeVisible()
-    if (width > 390) {
+    await expect(page.getByRole('dialog', { name: '有未保存内容' })).toHaveCount(0)
+    if (width > 1080) {
       const handle = (await modal.locator('[data-drag-handle]').boundingBox())!
       await page.mouse.move(handle.x + 100, handle.y + 20)
       await page.mouse.down()
       await page.mouse.move(handle.x + 240, handle.y + 70, { steps: 8 })
       await page.mouse.up()
-      await page.setViewportSize({ width: 320, height: 740 })
-      await expect
-        .poll(async () => {
-          const rect = (await modal.boundingBox())!
-          return rect.x >= 0 && rect.x + rect.width <= 320
-        })
-        .toBe(true)
+      await expect.poll(async () => (await modal.boundingBox())!.x).toBeGreaterThan(handle.x + 100)
+      await page.setViewportSize({ width: 1080, height: 740 })
+      await expect.poll(() => modal.evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        const sidebar = document.querySelector('[data-modal-workspace-sidebar]')!.getBoundingClientRect()
+        return rect.left >= sidebar.right && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
+      })).toBe(true)
+      await expect(date).toHaveText('2026年12月10日')
     }
-    const menu = page.getByRole('button', { name: '打开导航菜单', exact: true })
     await modal.getByRole('button', { name: '取消', exact: true }).click()
     await page.getByRole('dialog', { name: '有未保存内容' }).getByRole('button', { name: '放弃修改', exact: true }).click()
     await expect(modal).not.toBeVisible()
-    await expect(menu).toBeVisible()
-    const menuRect = (await menu.boundingBox())!
-    expect(menuRect.x + menuRect.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    await expect(page.getByRole('link', { name: '汇报', exact: true })).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 }
 
-for (const [width, height] of [[320, 640], [360, 560], [390, 844], [1200, 480]]) {
+for (const [width, height] of [[1080, 640], [1199, 560], [1200, 480], [1440, 844]]) {
   test(`放大汇报日历七列均可命中，周日支持鼠标与键盘：${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     // August 2026 spans six rows. Today is Wednesday: this Sunday belongs to the current week.
@@ -135,10 +136,8 @@ for (const [width, height] of [[320, 640], [360, 560], [390, 844], [1200, 480]])
       await expectCalendarFits(calendar)
       expect(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
       await expect(day(17).locator('[data-status="missing"] svg')).toHaveCSS('width', '16px')
-      if (width >= 1200) {
-        await expect(day(17)).toHaveCSS('width', '40px')
-        await expect(day(17)).toHaveCSS('height', '40px')
-      }
+      await expect(day(17)).toHaveCSS('width', '40px')
+      await expect(day(17)).toHaveCSS('height', '40px')
       await expect(day(31)).toBeDisabled()
       if (weekly) await expect(day(30)).toBeEnabled()
       else await expect(day(30)).toBeDisabled()
@@ -160,7 +159,7 @@ for (const [width, height] of [[320, 640], [360, 560], [390, 844], [1200, 480]])
 
 test('新建项目日期在矮屏初开和高度变化后可直接选择末行', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
-  await page.setViewportSize({ width: 360, height: 560 })
+  await page.setViewportSize({ width: 1080, height: 560 })
   const userId = 'project-user'
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({
@@ -174,7 +173,7 @@ test('新建项目日期在矮屏初开和高度变化后可直接选择末行',
   const calendar = page.locator('[data-dates-dropdown]')
   await expectCalendarFits(calendar)
   for (const height of [390, 560]) {
-    await page.setViewportSize({ width: 360, height })
+    await page.setViewportSize({ width: 1080, height })
     await expectCalendarFits(calendar)
   }
   await calendar.getByRole('button', { name: '2026-08-31', exact: true }).click()
@@ -182,7 +181,7 @@ test('新建项目日期在矮屏初开和高度变化后可直接选择末行',
 })
 
 test('独立日期可按名称清除，短弹窗中的日历不被正文裁切', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 480 })
+  await page.setViewportSize({ width: 1080, height: 480 })
   await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
   const clear = page.getByRole('button', { name: '清除选择', exact: true })
   await expect(clear).toHaveAccessibleDescription('示例日期')
@@ -195,7 +194,7 @@ test('独立日期可按名称清除，短弹窗中的日历不被正文裁切',
   await field.click()
   const calendar = modal.locator('[data-dates-dropdown]')
   await expectCalendarFits(calendar)
-  await page.setViewportSize({ width: 360, height: 560 })
+  await page.setViewportSize({ width: 1280, height: 560 })
   await expectCalendarFits(calendar)
   await expect(calendar.getByRole('button', { name: '2026-11-30', exact: true })).toBeDisabled()
   await expect(calendar.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()

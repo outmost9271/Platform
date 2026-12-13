@@ -6,17 +6,15 @@ const overlaySelector = '.mantine-LoadingOverlay-root'
 
 const schemeCases = ['light', 'dark'] as const
 
-test('从手机首页两步进入汇报，标签键盘切换并关联当前面板', async ({ page }) => {
+test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', async ({ page }) => {
   await loginAdmin(page)
   const sidebar = page.locator(sidebarSelector)
   await expect(sidebar.getByRole('button', { name: '切换页面语言' })).toBeVisible()
   const theme = sidebar.getByRole('button', { name: '切换到深色主题' })
   await theme.click()
   await expect(sidebar.getByRole('button', { name: '切换到浅色主题' })).toBeVisible()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.getByRole('button', { name: '切换页面语言' })).toBeVisible()
-  await page.getByRole('button', { name: '打开导航菜单' }).click()
-  const item = (name: string) => page.getByRole('menuitem', { name, exact: true })
+  await page.setViewportSize({ width: 1080, height: 720 })
+  const item = (name: string) => sidebar.getByRole('link', { name, exact: true })
   await expect(item('主页')).toHaveAttribute('aria-current', 'location')
   await expect(item('主页')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(item('文章')).toHaveAttribute('href', '/posts')
@@ -32,7 +30,7 @@ test('从手机首页两步进入汇报，标签键盘切换并关联当前面�
   const centers = await reports.evaluate((tab) => {
     const icon = tab.querySelector('svg')!.getBoundingClientRect()
     const label = tab.querySelector('span:last-child:not(:only-child)')!.getBoundingClientRect()
-    return [icon.x + icon.width / 2, label.x + label.width / 2]
+    return [icon.y + icon.height / 2, label.y + label.height / 2]
   })
   expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1)
   await reports.focus()
@@ -57,12 +55,11 @@ test('从手机首页两步进入汇报，标签键盘切换并关联当前面�
   }
   await expect(page).toHaveURL(/section=service-tickets/)
   await expect(page.getByRole('tabpanel', { name: '服务工单' }).getByRole('button', { name: '新增服务工单' }).first()).toBeVisible()
-  await page.getByRole('button', { name: '打开导航菜单' }).click()
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
 })
 
-test('窄屏二级导航只有一项文字折行时，图标仍在同一排', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('桌面二级导航只有一项文字折行时，图标仍在同一排', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 })
   await page.goto('/reports')
   const reports = page.getByRole('tab', { name: '日报与周报' })
   const tickets = page.getByRole('tab', { name: '服务工单' })
@@ -77,9 +74,9 @@ test('窄屏二级导航只有一项文字折行时，图标仍在同一排', as
 
 test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1080, height: 720 })
   await page.goto('/')
-  await page.getByRole('button', { name: '打开导航菜单' }).click()
+  await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
   const dialog = page.getByRole('dialog', { name: '个人主题颜色' })
   const sample = dialog.locator('.mantine-ColorSwatch-colorOverlay').nth(6)
@@ -123,8 +120,8 @@ test('后台和项目跨路由切换后焦点仍在激活的二级标签', async
   }
 })
 
-test('认证标志、手机文章阅读与页头返回均为独立的原生链接', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('认证标志、文章阅读与侧栏返回均为独立的原生链接', async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 })
   const post = { id: 'ab12cd34', title: '键盘阅读文章', summary: '文章摘要 [相关链接](/about)', content: '正文' }
   await page.route('**/api/posts/latest', (route) => route.fulfill({ json: [post] }))
   await page.route(`**/api/posts/${post.id}`, (route) => route.fulfill({ json: post }))
@@ -142,7 +139,7 @@ test('认证标志、手机文章阅读与页头返回均为独立的原生链�
   await expect(page.getByRole('link', { name: '相关链接' })).toHaveAttribute('href', '/about')
   await expect(page.getByRole('link', { name: '编辑文章' })).toHaveAttribute('href', `/posts/${post.id}/edit`)
   await expect(page.getByRole('button', { name: '置顶文章' })).toBeVisible()
-  await page.getByRole('button', { name: '打开导航菜单' }).press('Tab')
+  await page.getByRole('button', { name: '账号菜单' }).press('Tab')
   await expect(read).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`/posts/${post.id}`)
@@ -226,7 +223,8 @@ for (const scheme of schemeCases) {
           async () => {
             await expect(main.getByRole('heading', { name: '日报', exact: true })).toBeVisible()
             const composer = main.getByRole('region', { name: /^(新增|编辑)日报$/ })
-            await expect(composer.getByRole('button', { name: '日期', exact: true })).toHaveText(
+            // On a non-working day the label also contains the date reminder button.
+            await expect(composer.getByRole('button', { name: /^日期(?: 日期提醒)?$/ })).toHaveText(
               /^\d{4}年\d{2}月\d{2}日$/
             )
             await expect(main.getByRole('radiogroup', { name: '阅读范围' }).getByRole('radio', { name: '日报' })).toBeChecked()

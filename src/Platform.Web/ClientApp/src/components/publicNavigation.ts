@@ -17,7 +17,7 @@ export interface NavbarItem {
   permission?: PermissionCode
 }
 
-// Both layouts expose all public destinations. Admin mode remains a desktop-only tool.
+// Public destinations in sidebar order. Admin groups have their own navigation.
 const publicItems: NavbarItem[] = [
   { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
   { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },

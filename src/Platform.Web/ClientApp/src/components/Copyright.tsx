@@ -5,17 +5,12 @@
 import { Anchor, Text } from '@mantine/core'
 import { FC } from 'react'
 
-interface CopyrightProps {
-  isMobile?: boolean
-}
-
 const currentYear = new Date().getFullYear()
 
-export const Copyright: FC<CopyrightProps> = ({ isMobile }) => {
+export const Copyright: FC = () => {
   return (
     <Text size="sm" ta="center" fw={400} c="dimmed">
       Copyright&nbsp;©&nbsp;2022-{currentYear}&nbsp;
-      {isMobile && <br />}
       <Anchor href="https://github.com/GZTimeWalker" c="dimmed" size="sm" fw={500}>
         @GZTimeWalker
       </Anchor>

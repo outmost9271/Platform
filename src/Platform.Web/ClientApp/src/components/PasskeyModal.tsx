@@ -3,7 +3,7 @@ import { showNotification } from '@mantine/notifications'
 import dayjs from 'dayjs'
 import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SWRConfig } from 'swr'
+import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
 import { encryptApiData } from '@Utils/Crypto'
@@ -18,17 +18,18 @@ export const PasskeyModal: FC<{ opened: boolean; onClose: () => void; userId?: s
 }) => {
   if (!opened || !userId) return null
 
-  return (
-    <SWRConfig key={userId} value={{ provider: () => new Map(), keepPreviousData: false, refreshInterval: 0 }}>
-      <PasskeyManager onClose={onClose} />
-    </SWRConfig>
-  )
+  return <PasskeyManager key={userId} userId={userId} onClose={onClose} />
 }
 
-const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
+const PasskeyManager: FC<{ userId: string; onClose: () => void }> = ({ userId, onClose }) => {
   const { t } = useTranslation()
   const { config } = useConfig()
-  const { data: passkeys, error, isLoading, mutate } = api.passkey.usePasskeyList({ revalidateOnFocus: false })
+  // Use the stable cache above Activity. The key is memory-only and scoped to this account.
+  const { data: passkeys, error, isLoading, mutate } = useSWR(
+    `/api/passkey#${userId}`,
+    async () => (await api.passkey.passkeyList()).data,
+    { revalidateOnFocus: false, keepPreviousData: false, refreshInterval: 0, dedupingInterval: 0 }
+  )
   const [editing, setEditing] = useState<PasskeyModel | 'new' | null>(null)
   const [removing, setRemoving] = useState<PasskeyModel | null>(null)
   const [name, setName] = useState('')
@@ -36,7 +37,10 @@ const PasskeyManager: FC<{ onClose: () => void }> = ({ onClose }) => {
   const [busy, setBusy] = useState(false)
   const operation = useRef<AbortController | null>(null)
 
-  useEffect(() => () => operation.current?.abort(), [])
+  useEffect(() => () => {
+    operation.current?.abort()
+    void mutate(undefined, { revalidate: false })
+  }, [mutate])
 
   const closeEditor = () => {
     operation.current?.abort()
