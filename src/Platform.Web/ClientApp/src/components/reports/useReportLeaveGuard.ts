@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router'
 
 export function useReportLeaveGuard(dirty: boolean, submitting: boolean) {
@@ -18,6 +18,18 @@ export function useReportLeaveGuard(dirty: boolean, submitting: boolean) {
       [dirty, submitting]
     )
   )
+  // Back/forward can arrive after the request started. Settle that navigation, not the one at submit time.
+  const currentBlocker = useRef<typeof blocker | null>(null)
+  useLayoutEffect(() => {
+    currentBlocker.current = blocker
+    return () => { currentBlocker.current = null }
+  }, [blocker])
+  const settleSave = (saved: boolean) => {
+    const navigation = currentBlocker.current
+    if (navigation?.state !== 'blocked') return
+    if (saved) navigation.proceed()
+    else navigation.reset()
+  }
   useBeforeUnload(
     useCallback(
       (event) => {
@@ -39,5 +51,5 @@ export function useReportLeaveGuard(dirty: boolean, submitting: boolean) {
       })
     }
   }
-  return { blocker, bypass }
+  return { blocker, bypass, settleSave }
 }

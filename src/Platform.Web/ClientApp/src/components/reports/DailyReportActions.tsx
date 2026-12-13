@@ -6,47 +6,72 @@ import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
 import { RowAction } from '@Components/ui/RowAction'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { formatReportDate, formatReportRange } from './reportDates'
-import { deleteReport, type ReportEntry } from './reportsApi'
+import { deleteReport, reportAccessDenied, type ReportEntry } from './reportsApi'
 
 export function ReportActions({
-  report,
-  requestToken,
-  editDisabled,
-  onEdit,
-  onDeleted,
+  report, disabled, editDisabled, onEdit, onDelete,
 }: {
   report: ReportEntry
-  requestToken: string
+  disabled: boolean
   editDisabled: boolean
   onEdit: () => void
-  onDeleted: (report: ReportEntry) => Promise<unknown>
+  onDelete: () => void
 }) {
   const { t } = useTranslation()
-  const weekly = report.mode === 'weekly'
-  const actions = weekly ? 'reports.weekly' : 'reports.actions'
-  const dateLabel = weekly ? formatReportRange(report.date, report.endDate) : formatReportDate(report.date)
-  const [opened, setOpened] = useState(false)
+  const actions = report.mode === 'weekly' ? 'reports.weekly' : 'reports.actions'
+  return (
+    <Group gap={4} justify="flex-end">
+      <RowAction action="edit" label={t(`${actions}.edit`)} disabled={disabled || editDisabled} onClick={onEdit} />
+      <RowAction action="delete" label={t(`${actions}.delete`)} disabled={disabled} onClick={onDelete} />
+    </Group>
+  )
+}
+
+// A new first row can split or remount an author group. The dialog belongs to the report, not the group.
+export function ReportDeleteDialog({
+  report, requestToken, writeIssue, onClose, onDeleted, onDenied,
+}: {
+  report?: ReportEntry
+  requestToken: string
+  writeIssue?: string
+  onClose: () => void
+  onDeleted: (report: ReportEntry) => Promise<unknown>
+  onDenied: () => void
+}) {
+  const { t } = useTranslation()
+  const actions = report?.mode === 'weekly' ? 'reports.weekly' : 'reports.actions'
   const [error, setError] = useState<string>()
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
-
+  if (!report && error) setError(undefined)
+  const { display, onExitTransitionEnd } = useExitSnapshot(Boolean(report), {
+    title: t(`${actions}.delete`),
+    message: report && t(`${actions}.confirm_delete`, {
+      date: report.mode === 'weekly' ? formatReportRange(report.date, report.endDate) : formatReportDate(report.date),
+    }),
+    error: writeIssue ?? (error && t(`${actions}.${error}`)),
+    busy,
+    disabled: writeIssue !== undefined,
+  })
   const close = () => {
-    if (!pending.current) setOpened(false)
+    if (!pending.current) onClose()
   }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (pending.current) return
+    if (!report || writeIssue !== undefined || pending.current) return
     pending.current = true
     setBusy(true)
     setError(undefined)
     try {
       await deleteReport(report, requestToken)
       await onDeleted(report)
-      setOpened(false)
+      onClose()
       showNotification({ color: 'teal', message: t(`${actions}.deleted`) })
     } catch (failure) {
+      if (reportAccessDenied(failure)) return onDenied()
       const missing = isAxiosError(failure) && failure.response?.status === 404
       setError(missing ? 'not_found' : 'delete_failed')
     } finally {
@@ -56,36 +81,24 @@ export function ReportActions({
   }
 
   return (
-    <>
-      <Group gap={4} justify="flex-end">
-        <RowAction action="edit" label={t(`${actions}.edit`)} disabled={editDisabled} onClick={onEdit} />
-        <RowAction action="delete" label={t(`${actions}.delete`)} onClick={() => {
-          setError(undefined)
-          setOpened(true)
-        }} />
-      </Group>
-      <DraggableModal
-        appearance="compact"
-        centered
-        opened={opened}
-        onClose={close}
-        title={t(`${actions}.delete`)}
-        busy={busy}
-        withCloseButton={!busy}
-      >
-        <form onSubmit={submit}>
-          <Stack gap="md">
-            <Text size="sm">{t(`${actions}.confirm_delete`, { date: dateLabel })}</Text>
-            {error && (
-              <Text size="sm" role="alert" c="red">
-                {t(`${actions}.${error}`)}
-              </Text>
-            )}
-            <FormActions onCancel={close} cancelLabel={t('common.modal.cancel')} submitLabel={t(`${actions}.delete`)}
-              submitColor="red" saving={busy} submitDisabled={busy} />
-          </Stack>
-        </form>
-      </DraggableModal>
-    </>
+    <DraggableModal
+      appearance="compact"
+      centered
+      opened={Boolean(report)}
+      onClose={close}
+      onExitTransitionEnd={onExitTransitionEnd}
+      title={display.title}
+      busy={display.busy}
+      withCloseButton={!display.busy}
+    >
+      <form onSubmit={submit}>
+        <Stack gap="md">
+          <Text size="sm">{display.message}</Text>
+          {display.error && <Text size="sm" role="alert" c="red">{display.error}</Text>}
+          <FormActions onCancel={close} cancelLabel={t('common.modal.cancel')} submitLabel={display.title}
+            submitColor="red" saving={display.busy} submitDisabled={display.busy || display.disabled} />
+        </Stack>
+      </form>
+    </DraggableModal>
   )
 }

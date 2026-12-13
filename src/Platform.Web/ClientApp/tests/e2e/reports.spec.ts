@@ -416,6 +416,204 @@ test('连续十条汇报只展示一次公共说明，逐条跟进和复制保�
   await expect(articles.filter({ hasText: '更新正文' }).getByText('已电话回访。')).toBeVisible()
 })
 
+test('工作区未返回前不显示新增或空结果，首次失败后可重试到编辑', async ({ page }) => {
+  const { reports } = await mockWorkspace(page)
+  reports.push({ author, date: today, todayGoal: '已提交', tomorrowGoal: '原计划' })
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/api/reports', async (route) => {
+    await waiting
+    await route.fulfill({ status: 503, json: {} })
+  }, { times: 1 })
+  await page.goto('/reports')
+  await expect(page.getByText('正在加载汇报…')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '新增日报' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
+  await expect(emptyPanel(page)).toHaveCount(0)
+  release()
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByRole('region', { name: '编辑日报' }).getByLabel('明日目标')).toHaveValue('原计划')
+})
+
+async function refreshReports(page: Page) {
+  const response = page.waitForResponse('**/api/reports')
+  await page.clock.fastForward(61_000)
+  await response
+}
+
+test('临时会话错误保留确认及输入并禁止写入，恢复后可继续，失权时撤下原会话', async ({ page }) => {
+  await page.clock.install()
+  const { reports, submissions } = await mockWorkspace(page)
+  reports.push({ author, date: '2026-12-02', todayGoal: '之前的目标', tomorrowGoal: '承接' })
+  await page.goto('/reports')
+  const editor = page.getByRole('region', { name: '新增日报' })
+  const input = editor.getByLabel('明日目标')
+  await input.fill('保留到恢复')
+  await editor.getByRole('button', { name: '提交', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: '确认提交日报？' })
+  await expect(confirm).toBeVisible()
+  await page.route('**/api/account/profile', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 })
+  await refreshReports(page)
+  await expect(confirm.getByRole('button', { name: '确认提交' })).toBeDisabled()
+  await confirm.getByRole('button', { name: '返回修改' }).click()
+  await expect(input).toHaveValue('保留到恢复')
+  await expect(editor.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '删除日报' })).toBeDisabled()
+  await page.locator('[data-list-mode]').getByRole('button', { name: '重试' }).click()
+  await expect(editor.getByRole('button', { name: '提交', exact: true })).toBeEnabled()
+  await expect(input).toHaveValue('保留到恢复')
+  await page.route('**/api/account/profile', (route) => route.fulfill({ status: 401, json: {} }))
+  await page.route('**/api/reports', (route) => route.fulfill({ json: {
+    today, userId: null, requestToken: null, followUp, dailyReports: [], weeklyReports: [],
+  } }))
+  await page.clock.fastForward(61_000)
+  await expect(page.getByText('请登录后查看和提交日报与周报。')).toBeVisible()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await expect(input).toHaveValue('')
+  expect(submissions).toHaveLength(0)
+})
+
+test('同账号从工单返回复用已确认列表，复核未完成时也按默认周期重新初始化', async ({ page }) => {
+  await page.clock.install()
+  const { reports } = await mockWorkspace(page)
+  reports.push({ author, date: '2026-12-02', todayGoal: '上份汇报', tomorrowGoal: '引用目标' })
+  await page.goto('/reports')
+  const editor = page.getByRole('region', { name: '新增日报' })
+  await expect(editor.getByLabel('今日目标')).toHaveValue('引用目标')
+  await editor.locator('[data-dates-input]').click()
+  await page.getByRole('button', { name: formatReportDate('2026-12-02'), exact: true }).click()
+  await expect(page.getByRole('region', { name: '编辑日报' })).toBeVisible()
+  await page.getByRole('tab', { name: '服务工单' }).click()
+  await expect(page.getByRole('tab', { name: '服务工单' })).toHaveAttribute('aria-selected', 'true')
+  await page.clock.fastForward(3000)
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/api/reports', async (route) => {
+    await waiting
+    await route.fallback()
+  })
+  const refreshing = page.waitForRequest('**/api/reports')
+  await page.getByRole('tab', { name: '日报与周报' }).click()
+  await refreshing
+  await expect(page.getByRole('article')).toContainText('上份汇报')
+  await expect(editor.locator('[data-dates-input]')).toHaveText(formatReportDate(today))
+  await expect(editor.getByLabel('今日目标')).toHaveValue('引用目标')
+  await expect(editor.getByLabel('明日目标')).toBeEmpty()
+  release()
+})
+
+test('还原原文后随后台更新，脏输入遇到变更不覆盖也不切换写入类型', async ({ page }) => {
+  await page.clock.install()
+  const { reports } = await mockWorkspace(page)
+  const row = { author, date: today, todayGoal: '原文', tomorrowGoal: '计划' }
+  reports.push(row)
+  await page.goto('/reports')
+  const editor = page.getByRole('region', { name: '编辑日报' })
+  const input = editor.getByLabel('今日目标')
+  await input.fill('临时修改')
+  await input.fill('原文')
+  row.todayGoal = '服务器更新'
+  await refreshReports(page)
+  await expect(input).toHaveValue('服务器更新')
+  await expect(editor.getByRole('button', { name: '更新' })).toBeDisabled()
+  await input.fill('本地修改')
+  row.todayGoal = '再次更新'
+  await refreshReports(page)
+  await expect(editor.getByRole('alert')).toContainText('已变更')
+  await expect(input).toHaveValue('本地修改')
+  await expect(editor.getByRole('button', { name: '更新' })).toBeDisabled()
+  reports.length = 0
+  await refreshReports(page)
+  await expect(editor.getByRole('alert')).toContainText('已不存在')
+  await expect(input).toHaveValue('本地修改')
+  await expect(editor.getByRole('button', { name: '更新' })).toBeDisabled()
+  await editor.getByRole('button', { name: '重新载入' }).click()
+  await page.getByRole('button', { name: '放弃修改' }).click()
+  await expect(page.getByRole('region', { name: '新增日报' }).getByLabel('今日目标')).toBeEmpty()
+})
+
+test('新增冲突且刷新失败时保留无匹配及输入，重试后不可静默改为更新', async ({ page }) => {
+  const { reports, statuses, submissions } = await mockWorkspace(page)
+  statuses.push(409)
+  await page.goto('/reports')
+  const editor = page.getByRole('region', { name: '新增日报' })
+  await editor.getByLabel('明日目标').fill('我的输入')
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await page.getByRole('textbox', { name: '搜索作者' }).fill('无此作者')
+  await page.route('**/api/reports', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 })
+  await editor.getByRole('button', { name: '提交', exact: true }).click()
+  await confirmSave(page)
+  await expect(editor.getByRole('alert')).toContainText('已有汇报')
+  await expect(page.getByText('没有匹配该作者的汇报')).toBeVisible()
+  await expect(page.getByText('汇报加载失败，请稍后重试。')).toBeVisible()
+  reports.push({ author, date: today, todayGoal: '其他窗口提交', tomorrowGoal: '其他计划' })
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByText('汇报加载失败，请稍后重试。')).toHaveCount(0)
+  await expect(editor.getByLabel('明日目标')).toHaveValue('我的输入')
+  await expect(editor.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
+  expect(submissions).toHaveLength(1)
+})
+
+test('更新返回 404 时复核列表，输入仍按原更新处理', async ({ page }) => {
+  const { reports, submissions } = await mockWorkspace(page)
+  reports.push({ author, date: today, todayGoal: '原文', tomorrowGoal: '计划' })
+  await page.route(`**/api/reports/daily/${author.id}/${today}`, (route) => {
+    reports.length = 0
+    return route.fulfill({ status: 404, json: {} })
+  })
+  await page.goto('/reports')
+  const editor = page.getByRole('region', { name: '编辑日报' })
+  await editor.getByLabel('今日目标').fill('未保存修改')
+  await editor.getByRole('button', { name: '更新' }).click()
+  await confirmSave(page)
+  await expect(emptyPanel(page)).toBeVisible()
+  await expect(editor.getByRole('alert')).toContainText('已不存在')
+  await expect(editor.getByLabel('今日目标')).toHaveValue('未保存修改')
+  await expect(editor.getByRole('button', { name: '更新' })).toBeDisabled()
+  expect(submissions).toHaveLength(0)
+})
+
+test('周报更新确认退场不改变标题、日期或动作，保存中后退只在成功后离开', async ({ page }) => {
+  const { weeklyReports } = await mockWorkspace(page)
+  const row = { author, weekStart: '2026-11-30', weekEnd: '2026-12-06', thisWeekGoal: '本周', nextWeekGoal: '' }
+  weeklyReports.push(row)
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => { release = resolve })
+  let writes = 0
+  await page.route(`**/api/reports/weekly/${author.id}/${row.weekStart}`, async (route) => {
+    writes++
+    await waiting
+    await route.fulfill({ json: { ...row, thisWeekGoal: '新目标' } })
+  })
+  await page.goto('/reports')
+  await page.getByRole('button', { name: '切换到周报' }).click()
+  const editor = page.getByRole('region', { name: '编辑周报' })
+  await editor.getByLabel('本周目标').fill('新目标')
+  const update = editor.getByRole('button', { name: '更新' })
+  await update.click()
+  const confirm = page.getByRole('dialog', { name: '确认更新周报？' })
+  await confirm.evaluate((dialog) => {
+    const initial = dialog.textContent
+    const observer = new MutationObserver(() => {
+      if (dialog.isConnected && dialog.textContent !== initial) document.body.dataset.reportChangedOnExit = 'true'
+    })
+    observer.observe(dialog, { subtree: true, childList: true, characterData: true })
+  })
+  await confirm.getByRole('button', { name: '返回修改' }).click()
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  expect(await page.locator('body').getAttribute('data-report-changed-on-exit')).toBeNull()
+  await update.click()
+  await confirmSave(page)
+  await expect(confirm).toHaveAttribute('aria-busy', 'true')
+  await page.goBack()
+  await expect(page).toHaveURL(/compose=weekly/)
+  await expect(confirm).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '放弃未提交的修改？' })).toHaveCount(0)
+  release()
+  await expect(page).toHaveURL(/\/reports$/)
+  expect(writes).toBe(1)
+})
+
 test('新增日报提交失败时保留输入，成功后加入列表并禁止重复提交', async ({ page }) => {
   const { statuses, submissions } = await mockWorkspace(page)
   statuses.push(500)
@@ -658,6 +856,22 @@ test('选择已提交的日期后在编辑区编辑，只有实际改动才可�
   expect(submissions).toHaveLength(0)
 })
 
+test('同一作者新增首条记录不改变正在确认删除的对象', async ({ page }) => {
+  await page.clock.install()
+  const { reports } = await mockWorkspace(page)
+  const previous = '2026-12-02'
+  reports.push({ author, date: previous, todayGoal: '待删除', tomorrowGoal: '计划' })
+  await page.goto('/reports')
+  await page.getByRole('button', { name: '删除日报' }).click()
+  const dialog = page.getByRole('dialog', { name: '删除日报' })
+  await expect(dialog).toContainText(formatReportDate(previous))
+  reports.push({ author, date: today, todayGoal: '刚提交', tomorrowGoal: '新计划' })
+  await refreshReports(page)
+  await expect(page.locator('article')).toHaveCount(2)
+  await expect(dialog).toContainText(formatReportDate(previous))
+  await dialog.getByRole('button', { name: '取消' }).click()
+})
+
 test('只有作者看到编辑和删除按钮，删除需要确认', async ({ page }) => {
   const { reports } = await mockWorkspace(page)
   reports.push(
@@ -738,6 +952,30 @@ test('未登录时仍显示一次公共跟进说明，但发布按钮停用', as
   await expect(composer.getByText(followUp)).toHaveCount(0)
   await composer.getByLabel('今日目标').fill('工作目标')
   await expect(composer.getByRole('button', { name: '提交' })).toBeDisabled()
+})
+
+test('跨年本周使用北京时间，选同周保留输入并补取周一所在年份', async ({ page }) => {
+  await mockWorkspace(page, { currentDay: '2027-01-01' })
+  await page.clock.setFixedTime(new Date('2024-01-01T06:00:00Z'))
+  const requests: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/reports/calendar') requests.push(url.search)
+  })
+  await page.goto('/reports?compose=weekly')
+  const editor = page.getByRole('region', { name: '新增周报' })
+  const input = editor.getByLabel('本周目标')
+  await input.fill('跨年周输入')
+  const date = editor.locator('[data-dates-input]')
+  await expect(date).toHaveText(formatReportRange('2026-12-28', '2027-01-03'))
+  await date.click()
+  const calendar = page.locator('[data-dates-dropdown]')
+  await expect(calendar.locator('[aria-current="date"]')).toHaveAccessibleName(formatReportDate('2027-01-01'))
+  await calendar.getByRole('button', { name: formatReportDate('2026-12-30'), exact: true }).click()
+  await expect.poll(() => requests).toContain('?year=2026')
+  expect(requests).toContain('')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(input).toHaveValue('跨年周输入')
 })
 
 test('周报日历整周选择，今天沿用日报选中色，禁用日期悬停仍有底色', async ({ page }) => {
@@ -945,5 +1183,14 @@ test('桌面编辑区固定在列表右侧，窗口变矮时保持跟进内容�
   await page.setViewportSize({ width: 1440, height: 740 })
   await expect.poll(() => list.evaluate(bottomDistance)).toBeLessThanOrEqual(2)
   await page.setViewportSize({ width: 1440, height: 650 })
-  await expect.poll(() => composer.locator('form > div').evaluate(bottomDistance)).toBeLessThanOrEqual(2)
+  const scrollport = composer.locator('form > div')
+  await expect.poll(() => scrollport.evaluate(bottomDistance)).toBeLessThanOrEqual(2)
+  // Move up during the final resize compensation, before its timer can restore the old position.
+  const remaining = await scrollport.evaluate(async (body) => {
+    window.dispatchEvent(new Event('resize'))
+    body.scrollTop -= 120
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return body.scrollHeight - body.clientHeight - body.scrollTop
+  })
+  expect(remaining).toBeGreaterThanOrEqual(118)
 })
