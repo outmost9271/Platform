@@ -1,5 +1,4 @@
 import { Group, GroupProps, MantineColor, Tabs, useMantineColorScheme, useMantineTheme } from '@mantine/core'
-import { clamp } from '@mantine/hooks'
 import React, { createContext, FC, useContext, useLayoutEffect, useRef } from 'react'
 import { LogoHeader } from '@Components/LogoHeader'
 import classes from '@Styles/IconTabs.module.css'
@@ -15,7 +14,8 @@ interface IconTabsProps extends GroupProps {
   position?: React.CSSProperties['justifyContent']
   tabs: TabProps[]
   grow?: boolean
-  active: number
+  /** null when the requested page is not yet in the authorized tab list. */
+  active: number | null
   withIcon?: boolean
   disabled?: boolean
   aside?: React.ReactNode
@@ -51,13 +51,13 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
   const resolveColor = (color?: MantineColor) =>
     color ? theme.colors[theme.primaryColor][colorScheme === 'dark' ? 4 : 6] : undefined
   // The committed route owns both the highlighted tab and the visible panel.
-  const current = clamp(active, 0, tabs.length - 1)
+  const current = active === null ? null : tabs[active]?.tabKey ?? null
 
   return (
     <Tabs
       unstyled
       className={classes.workspace}
-      value={tabs[current]?.tabKey ?? null}
+      value={current}
       keepMounted={false}
       onChange={(key) => {
         const index = tabs.findIndex((tab) => tab.tabKey === key)
@@ -82,11 +82,12 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
           }}
           {...others}
         >
-          {tabs.map(({ tabKey, icon, label, color }) => (
+          {tabs.map(({ tabKey, icon, label, color }, index) => (
             <Tabs.Tab
               key={tabKey}
               value={tabKey}
               data-tab-key={tabKey}
+              tabIndex={current === null ? (index === 0 ? 0 : -1) : undefined}
               className={classes.default}
               disabled={disabled}
               __vars={{ '--tab-active-color': resolveColor(color) }}
@@ -99,12 +100,12 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
           ))}
         </Group>
       </Group>
-      {children !== undefined &&
+      {children !== undefined && (current === null ? <div className={classes.panel}>{children}</div> :
         tabs.map(({ tabKey }) => (
           <Tabs.Panel key={tabKey} value={tabKey} className={classes.panel}>
             {children}
           </Tabs.Panel>
-        ))}
+        )))}
     </Tabs>
   )
 }
