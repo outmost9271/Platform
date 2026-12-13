@@ -23,6 +23,7 @@ interface RemoteChoiceSelectProps extends Pick<AppSelectProps, 'onFocus' | 'onBl
   'data-path'?: string
   url: string | null
   label: string
+  placeholder?: string
   value: string | null
   onChange: (value: string | null) => void
   onResolved?: (item: Choice) => void
@@ -32,8 +33,9 @@ interface RemoteChoiceSelectProps extends Pick<AppSelectProps, 'onFocus' | 'onBl
   description?: string
 }
 
-export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, required, error, contacts = false, description, ...inputProps }: RemoteChoiceSelectProps) {
+export function RemoteChoiceSelect({ url, label, placeholder, value, onChange, onResolved, required, error, contacts = false, description, ...inputProps }: RemoteChoiceSelectProps) {
   const { t } = useTranslation()
+  const toolbar = inputProps.appearance === 'toolbar'
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<{ url: string; item: Choice }>()
   const term = search.trim().slice(0, 200)
@@ -77,12 +79,12 @@ export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, re
       {...inputProps}
       searchable
       openOnFocus={!error}
-      leftSection={<TicketIcon path={mdiMagnify} size={.72} />}
+      leftSection={toolbar ? undefined : <TicketIcon path={mdiMagnify} size={.72} />}
       clearable={!required}
       allowDeselect={!required}
       required={required}
       aria-required={required}
-      label={label}
+      label={toolbar ? undefined : label}
       aria-label={label}
       inputWrapperOrder={['label', 'input', 'description', 'error']}
       description={description || (items.length === 30 ? t('serviceTickets.narrow_options') : undefined)}
@@ -105,7 +107,7 @@ export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, re
         return <Stack gap={0}><Text size="sm">{choiceName(item)}</Text>{details(item) && <Text size="xs" c="dimmed">{details(item)}</Text>}</Stack>
       }}
       error={error || (failed ? t('serviceTickets.options_error') : invalid ? t('serviceTickets.error_reference_invalid') : undefined)}
-      placeholder={t(!url ? 'serviceTickets.choose_customer_first' : 'serviceTickets.select')}
+      placeholder={placeholder ?? t(!url ? 'serviceTickets.choose_customer_first' : 'serviceTickets.select')}
       nothingFoundMessage={t(pending ? 'serviceTickets.loading_options'
         : fetched.error ? 'serviceTickets.options_error' : 'serviceTickets.no_options')}
       maxDropdownHeight={260}

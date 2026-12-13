@@ -14,16 +14,6 @@ export function showTicketSuccess(message: string) {
   notifications.show({ id, message, color: 'teal', icon: <TicketIcon path={mdiCheckCircleOutline} />, position: 'top-right', autoClose: 3000 })
 }
 
-export function TicketPageHeader({ title, icon, actions }: { title: string; icon: string; actions: ReactNode }) {
-  return <header className={styles.pageHeader}>
-    <div className={styles.pageIdentity}>
-      <span className={styles.pageMark}><TicketIcon path={icon} size={1.2} /></span>
-      <Title order={1} size="h2">{title}</Title>
-    </div>
-    <div className={styles.detailActions}>{actions}</div>
-  </header>
-}
-
 export function TicketPanel({ title, headingId, icon, aside, description, children, className, focusable = false }: {
   title: string; headingId?: string; icon: string; aside?: ReactNode; description?: ReactNode; children?: ReactNode; className?: string; focusable?: boolean
 }) {

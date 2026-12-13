@@ -40,11 +40,11 @@ export function TicketShowcase({ state }: { state: string }) {
   return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
       <Title order={3}>列表与筛选空态</Title>
-      <div className={`${styles.panel} ${styles.resultsPanel}`}><TicketListHeader /><RecordList>
+      <div className={styles.resultsPanel}><TicketListHeader /><RecordList>
         <TicketListRow item={base} levels={levels} onOpen={preventLink} />
         <TicketListRow item={completed} levels={levels} onOpen={preventLink} />
       </RecordList></div>
-      <div className={styles.panel}><Empty appearance="panel" className={styles.emptyPanel} mdiPath={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" /></div>
+      <Empty iconSize={2} fontSize="sm" gap="xs" className={styles.emptyList} mdiPath={mdiMagnify} title="没有符合条件的工单" description="可清空筛选，或换一个关键词再试。" />
     </> : state === 'detail' ? <>
       <section className={styles.panel}>
         <header className={styles.detailHeader}><TicketHeading ticket={base} /></header>

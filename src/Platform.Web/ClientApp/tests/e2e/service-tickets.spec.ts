@@ -385,9 +385,10 @@ test('产品线加载失败、重试和候选满 30 项时，筛选及故障处�
   const product = filters.getByRole('combobox', { name: '产品线' })
   const more = button(page, '更多筛选')
   await expectFieldError(product, /选项加载失败/)
-  await expectCenteredRow(search, status, product, more)
+  const toolbar = [search, status, product, more, button(page, '刷新'), button(page, '产品线管理'), button(page, '新增服务工单')]
+  await expectCenteredRow(...toolbar)
   await page.setViewportSize({ width: 1080, height: 900 })
-  await expectCenteredRow(search, status, product, more)
+  await expectCenteredRow(...toolbar)
   failed = false
   await filters.getByRole('button', { name: '重试' }).click()
   const hint = '最多显示 30 项，可继续输入缩小范围。'
@@ -489,8 +490,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByText('按创建时间倒序')).toHaveCount(0)
     const row = page.getByRole('listitem').filter({ hasText: existingDetails.ticket.displayNumber })
     await expect(row.getByRole('link', { name: f.customer.shortName })).toHaveAttribute('href', existing.path)
-    await expect(row.getByText('数据丢失或损坏（配置/日志/文件/快照/元数据）')).toHaveCSS('white-space', 'nowrap')
-    expect(await row.getByRole('region', { name: '问题等级' }).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    const levelCell = row.getByRole('group', { name: '问题等级', exact: true })
+    await expect(levelCell.getByText('数据丢失或损坏（配置/日志/文件/快照/元数据）')).toBeVisible()
+    expect(await levelCell.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath('01-list.png'), animations: 'disabled', fullPage: true })
     await button(page, '新增服务工单').first().click()
     await expect(dialog(page).getByLabel('问题标题')).toHaveCount(0)
@@ -646,12 +648,13 @@ test('筛选地址、分页、返回和详情深链接可恢复', async ({ page 
   await expect(page).toHaveURL(/q=.+&page=2/)
   await expect(row).toHaveCount(1)
   await button(page, '更多筛选').click()
-  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '开始日期起'), button(page, '开始日期止')]) {
+  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '起始日期'), button(page, '截止日期')]) {
     await expect(control).toHaveCSS('height', '40px')
     await expect(control).toHaveCSS('border-radius', '8px')
   }
   await page.goto(`${listPath}&startFrom=2026-12-30&startTo=2026-12-01`)
-  await expect(page.getByRole('alert').filter({ hasText: '开始日期止不得早于开始日期起' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '截止日期不能早于起始日期' })).toBeVisible()
+  await expectFieldError(button(page, '截止日期'), /截止日期不能早于起始日期/)
 })
 
 test('补录历史跟进后可继续登记今天，不沿用提交前的工单版本', async ({ page }) => {
@@ -797,15 +800,44 @@ async function mockTicketWithFollowUp(page: Page) {
   return { path: `/reports/service-tickets/${id}`, followUpApi: `${api}/follow-ups/${followUpId}`, detail, item }
 }
 
+test('高级筛选收起后保留条件摘要，可单独移除和清空并恢复焦点', async ({ page }) => {
+  await mockTicketWithFollowUp(page)
+  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.goto(`${listPath}&status=active&priority=P1&startFrom=2026-04-01&startTo=2026-04-10`)
+  const filters = page.getByRole('region', { name: '筛选工单' })
+  await expect(filters.getByText('日期', { exact: true })).toBeVisible()
+  await button(page, '收起筛选').click()
+  const more = button(page, '更多筛选')
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await expect(button(page, '起始日期')).toHaveCount(0)
+  for (const summary of ['问题等级 · P1', '起始日期 · 2026-04-01', '截止日期 · 2026-04-10']) {
+    await expect(filters.getByText(summary)).toBeVisible()
+  }
+  await button(page, '移除筛选：起始日期').press('Enter')
+  await expect(page).toHaveURL(`${listPath}&status=active&priority=P1&startTo=2026-04-10`)
+  await expect(more).toBeFocused()
+  await more.click()
+  await expect(button(page, '截止日期')).toContainText('2026年04月10日')
+  await button(page, '清空筛选').click()
+  await expect(page).toHaveURL(listPath)
+  await expect(label(page, '搜索编号或客户')).toBeFocused()
+  await expect(button(page, '清空筛选')).toBeHidden()
+})
+
 test('工单列表的产品线、日期与状态同排，窄容器等级通栏，详情等级跨列且时间完整', async ({ page }) => {
   const { detail } = await mockTicketWithFollowUp(page)
   await page.goto(listPath)
   const row = page.getByRole('listitem').filter({ hasText: detail.ticket.displayNumber })
   await expect(row.getByText(/数据丢失或损坏/)).toBeVisible()
   const field = (name: string) => row.getByRole('group', { name, exact: true })
-  const fields = ['产品线', '开始日期', '状态', '问题等级'].map(field)
+  const fields = ['产品线', '日期', '状态', '问题等级'].map(field)
   await page.setViewportSize({ width: 1440, height: 844 })
   await expectCenteredRow(...fields)
+  const header = page.getByRole('region', { name: '工单列表' })
+  await expect(header.getByText('日期', { exact: true }).first()).toBeVisible()
+  expect((await field('问题等级').boundingBox())!.x).toBeLessThan((await field('日期').boundingBox())!.x)
+  await page.setViewportSize({ width: 1220, height: 844 })
+  expect(await row.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
   for (const width of [1199, 1080]) {
     await page.setViewportSize({ width, height: 844 })
     const [product, date, status, level] = await Promise.all(fields.map(async (cell) => (await cell.boundingBox())!))
