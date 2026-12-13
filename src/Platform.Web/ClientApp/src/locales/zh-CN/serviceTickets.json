@@ -42,7 +42,6 @@
   "catalog_clear": "清除搜索",
   "catalog_name_example": "例如：终端管理",
   "catalog_description_hint": "选填，说明适用的产品或服务范围",
-  "catalog_selected": "正在编辑",
   "catalog_load_error": "产品线加载失败，请重试。",
   "catalog_save_error": "保存产品线失败，请重试。",
   "catalog_saved": "产品线已保存。",

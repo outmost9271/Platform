@@ -44,7 +44,6 @@
   "catalog_clear": "Clear search",
   "catalog_name_example": "e.g. Endpoint management",
   "catalog_description_hint": "Optional: describe the products or services covered",
-  "catalog_selected": "Editing",
   "catalog_load_error": "Could not load product lines. Please try again.",
   "catalog_save_error": "Could not save the product line. Please try again.",
   "catalog_saved": "Product line saved.",

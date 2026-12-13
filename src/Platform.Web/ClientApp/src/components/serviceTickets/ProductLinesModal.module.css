@@ -1,16 +1,8 @@
 .catalog {
-  container: product-catalog / inline-size;
-}
-
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mantine-spacing-lg);
+  container-type: inline-size;
 }
 
 .directory {
-  min-inline-size: 0;
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-sm);
@@ -22,16 +14,12 @@
   gap: var(--mantine-spacing-xs);
 }
 
-.toolbar[data-editing]:not(:has(> :nth-child(3))) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
 @container (width < 23rem) {
-  .toolbar:not([data-editing]) {
+  .toolbar {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .toolbar:not([data-editing]) .search {
+  .search {
     grid-column: 1 / -1;
   }
 }
@@ -53,35 +41,11 @@
   background: color-mix(in srgb, var(--mantine-color-text) 6%, transparent);
 }
 
-.row[data-current] {
-  background: var(--app-tree-active-bg);
-  color: var(--app-tree-active-color);
-  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
-}
-
 .name {
   font-weight: 600;
   text-align: start;
   overflow-wrap: anywhere;
   max-inline-size: 100%;
-}
-
-.row[data-picking] {
-  padding: 0;
-}
-
-.pick {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px var(--mantine-spacing-xs);
-  align-items: baseline;
-  inline-size: 100%;
-  padding: var(--mantine-spacing-sm);
-  text-align: start;
-}
-
-.pick .description {
-  grid-column: 1 / -1;
 }
 
 .name:is(:hover, :focus-visible) {
@@ -104,51 +68,19 @@
   overflow-x: auto;
 }
 
-.editor {
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-md);
-}
-
-.editor [data-form-actions] {
-  margin-block-start: auto;
-}
-
 .counter {
   margin-block-start: 4px;
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
-@container product-catalog (width >= 40rem) {
-  .split {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  }
-
-  .workspace {
+@container (width >= 40rem) {
+  .directory {
     min-block-size: min(22rem, 54dvh);
-  }
-
-  .split .editor {
-    border-inline-start: 1px solid color-mix(in srgb, var(--mantine-color-text) 14%, transparent);
-    padding-inline-start: var(--mantine-spacing-lg);
-  }
-
-  .editorTitle {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--app-toolbar-field-size);
   }
 
   .footer {
     padding-block-end: var(--mantine-spacing-sm);
     min-block-size: calc(var(--app-form-field-size) + var(--mantine-spacing-sm));
-  }
-}
-
-@container product-catalog (width < 40rem) {
-  .split .directory {
-    display: none;
   }
 }
