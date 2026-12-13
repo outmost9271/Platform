@@ -154,6 +154,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             session.Client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", meta.GetProperty("requestToken").GetString());
         }
         var input = (await Input(admin)) with { OwnerId = sales.UserId };
+        var lead = await Send(s, "/api/sales-projects/leads", input);
+        var leadId = lead.GetProperty("id").GetGuid();
+        var byId = $"/api/sales-projects/leads?leadId={leadId}";
+        var visible = await Read(s, byId);
+        Assert.Equal(leadId, Assert.Single(visible.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(0, (await Read(o, byId)).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await Read(s, $"/api/sales-projects/leads?leadId={Guid.NewGuid()}")).GetProperty("total").GetInt32());
         var created = await Send(s, "/api/sales-projects", input); var id = created.GetProperty("id").GetGuid();
         var p = await Detail(sales, id);
         using var forbidden = await o.PutAsJsonAsync($"/api/sales-projects/{id}/basic", new SalesProjectEdit(Version(p), input), Token);

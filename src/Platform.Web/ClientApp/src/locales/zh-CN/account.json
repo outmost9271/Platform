@@ -52,7 +52,9 @@
     "username_or_email": "用户名或邮箱"
   },
   "notification": {
+    "config_failed": "无法加载账号配置。",
     "captcha": {
+      "failed": "无法完成验证。",
       "not_valid": "请等待验证码……",
       "request_sent": {
         "message": "等待服务器验证",
@@ -66,6 +68,7 @@
     "login": {
       "banned": "用户已被禁用",
       "invalid": "用户名或密码错误",
+      "session_failed": "无法确认登录状态，请重试。",
       "success": {
         "message": "跳转回登录前页面",
         "title": "登录成功"
@@ -112,7 +115,7 @@
     "unsupported": "通行密钥不可用，你仍可使用密码登录。",
     "cancelled": "通行密钥请求已取消或超时，请重试。",
     "already_registered": "此通行密钥已注册，请尝试其他验证器。",
-    "load_failed": "无法加载通行密钥，请重新打开此对话框重试。",
+    "load_failed": "无法加载通行密钥，请重试。",
     "limit": "最多可以注册 10 个通行密钥。"
   },
   "password": {

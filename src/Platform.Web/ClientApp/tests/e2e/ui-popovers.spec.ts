@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 
 // Check before clicking: Playwright can otherwise scroll a clipped row into view for us.
 async function expectCalendarFits(calendar: Locator) {
@@ -21,9 +22,9 @@ async function expectCalendarFits(calendar: Locator) {
 
 const cases = [
   { scheme: 'light', width: 1706, height: 915 },
-  { scheme: 'dark', width: 1200, height: 560 },
-  { scheme: 'light', width: 1080, height: 740 },
-  { scheme: 'dark', width: 1080, height: 560 },
+  { scheme: 'dark', width: 1440, height: 560 },
+  { scheme: 'light', width: desktopMinWidth, height: 740 },
+  { scheme: 'dark', width: desktopMinWidth, height: 560 },
 ] as const
 
 for (const { scheme, width, height } of cases) {
@@ -78,14 +79,14 @@ for (const { scheme, width, height } of cases) {
     await expect(dropdown).toHaveCount(0)
     await expect(modal).toBeVisible()
     await expect(page.getByRole('dialog', { name: '有未保存内容' })).toHaveCount(0)
-    if (width > 1080) {
+    if (width > desktopMinWidth) {
       const handle = (await modal.locator('[data-drag-handle]').boundingBox())!
       await page.mouse.move(handle.x + 100, handle.y + 20)
       await page.mouse.down()
       await page.mouse.move(handle.x + 240, handle.y + 70, { steps: 8 })
       await page.mouse.up()
       await expect.poll(async () => (await modal.boundingBox())!.x).toBeGreaterThan(handle.x + 100)
-      await page.setViewportSize({ width: 1080, height: 740 })
+      await page.setViewportSize({ width: desktopMinWidth, height: 740 })
       await expect.poll(() => modal.evaluate((node) => {
         const rect = node.getBoundingClientRect()
         const sidebar = document.querySelector('[data-modal-workspace-sidebar]')!.getBoundingClientRect()
@@ -101,7 +102,7 @@ for (const { scheme, width, height } of cases) {
   })
 }
 
-for (const [width, height] of [[1080, 640], [1199, 560], [1200, 480], [1440, 844]]) {
+for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [desktopMinWidth, 480], [1440, 844]]) {
   test(`放大汇报日历七列均可命中，周日支持鼠标与键盘：${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     // August 2026 spans six rows. Today is Wednesday: this Sunday belongs to the current week.
@@ -159,7 +160,7 @@ for (const [width, height] of [[1080, 640], [1199, 560], [1200, 480], [1440, 844
 
 test('新建项目日期在矮屏初开和高度变化后可直接选择末行', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const userId = 'project-user'
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({
@@ -173,7 +174,7 @@ test('新建项目日期在矮屏初开和高度变化后可直接选择末行',
   const calendar = page.locator('[data-dates-dropdown]')
   await expectCalendarFits(calendar)
   for (const height of [390, 560]) {
-    await page.setViewportSize({ width: 1080, height })
+    await page.setViewportSize({ width: desktopMinWidth, height })
     await expectCalendarFits(calendar)
   }
   await calendar.getByRole('button', { name: '2026-08-31', exact: true }).click()
@@ -181,7 +182,7 @@ test('新建项目日期在矮屏初开和高度变化后可直接选择末行',
 })
 
 test('独立日期可按名称清除，短弹窗中的日历不被正文裁切', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 480 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 480 })
   await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
   const clear = page.getByRole('button', { name: '清除选择', exact: true })
   await expect(clear).toHaveAccessibleDescription('示例日期')
@@ -194,7 +195,7 @@ test('独立日期可按名称清除，短弹窗中的日历不被正文裁切',
   await field.click()
   const calendar = modal.locator('[data-dates-dropdown]')
   await expectCalendarFits(calendar)
-  await page.setViewportSize({ width: 1280, height: 560 })
+  await page.setViewportSize({ width: 1440, height: 560 })
   await expectCalendarFits(calendar)
   await expect(calendar.getByRole('button', { name: '2026-11-30', exact: true })).toBeDisabled()
   await expect(calendar.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()

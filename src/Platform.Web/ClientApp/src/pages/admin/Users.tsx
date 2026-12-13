@@ -14,7 +14,7 @@ import {
   ThemeIcon,
   Title,
 } from '@mantine/core'
-import { useClipboard, useDebouncedValue } from '@mantine/hooks'
+import { useClipboard } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
   mdiAccountGroupOutline,
@@ -22,42 +22,50 @@ import {
   mdiCheck,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useMemo, useRef, useState } from 'react'
+import { FC, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ConfirmRowAction, useActionConfirmation } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { AdminPage } from '@Components/admin/AdminPage'
+import { withAdminPage } from '@Components/admin/AdminPage'
+import { WithAdminTab } from '@Components/admin/WithAdminTab'
+import { useAdminEditor } from '@Components/admin/useAdminEditor'
+import { adminAccessDenied, useAdminReadOptions } from '@Components/admin/useAdminReadOptions'
 import { DepartmentModal } from '@Components/admin/DepartmentModal'
 import { ALL_DEPARTMENTS, DepartmentTree, UNASSIGNED_DEPARTMENT } from '@Components/admin/DepartmentTree'
 import { AppSelect } from '@Components/ui/AppSelect'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RefreshButton } from '@Components/ui/RefreshButton'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { UserCreateModal } from '@Components/admin/UserCreateModal'
 import { RoleColorMap, UserEditModal } from '@Components/admin/UserEditModal'
-import { showErrorMsg } from '@Utils/Shared'
+import { showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
+import { usePagedSearch } from '@Hooks/usePagedSearch'
 import { useUser } from '@Hooks/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Users.module.css'
 
 const ITEM_COUNT_PER_PAGE = 30
-const listOptions = { refreshInterval: 0, shouldRetryOnError: false }
 const emptyDepartments: DepartmentModel[] = []
 
 const Users: FC = () => {
   const [page, setPage] = useState(1)
   const [selectedDepartmentId, setSelectedDepartmentId] = useState(ALL_DEPARTMENTS)
-  const [activeDepartment, setActiveDepartment] = useState<DepartmentModel | undefined>()
-  const [departmentModalOpened, setDepartmentModalOpened] = useState(false)
-  const [createModalOpened, setCreateModalOpened] = useState(false)
-  const [editModalOpened, setEditModalOpened] = useState(false)
+  const departmentEditor = useAdminEditor<DepartmentModel | undefined>()
+  const creator = useAdminEditor<void>()
+  const userEditor = useAdminEditor<UserInfoModel>()
   const [resetResult, setResetResult] = useState<{ name: string; password: string }>()
-  const [activeUser, setActiveUser] = useState<UserInfoModel>({})
-  const [hint, setHint] = useState('')
-  const [debouncedHint] = useDebouncedValue(hint, 300)
+  const resetName = useExitSnapshot(!!resetResult, resetResult?.name)
+  const search = usePagedSearch('', setPage)
+  // Typing alone keeps the last committed page. A new scope must not query page one with the old word.
+  const [scopeChangedWhileTyping, setScopeChangedWhileTyping] = useState(false)
+  const waitingForScope = search.pending && scopeChangedWhileTyping
+  const [refreshing, setRefreshing] = useState(false)
   const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
   const pendingUserIds = useRef(new Set<string>())
   const [pendingUsers, setPendingUsers] = useState<ReadonlySet<string>>(() => new Set())
@@ -67,21 +75,28 @@ const Users: FC = () => {
   const clipboard = useClipboard()
   const { t } = useTranslation()
   const canFetch = !authError && currentUser?.role === Role.Admin
-  const onError = (error: unknown) => showErrorMsg(error, t)
+  const listOptions = useAdminReadOptions(() => {
+    setResetResult(undefined)
+    creator.discard()
+    userEditor.discard()
+    departmentEditor.discard()
+  })
   const {
-    data: departments = emptyDepartments,
-    isLoading: departmentsLoading,
+    data: tree,
+    error: treeError,
+    isValidating: treeValidating,
     mutate: reloadDepartments,
-  } = api.department.useDepartmentTree({ ...listOptions, onError }, canFetch)
+  } = api.department.useDepartmentTree(listOptions, canFetch)
   const {
-    data: usersResponse,
-    isLoading: usersLoading,
+    data: response,
+    error: usersError,
+    isValidating: usersValidating,
     mutate: reloadUsers,
   } = api.admin.useAdminUsers(
     {
       count: ITEM_COUNT_PER_PAGE,
       skip: (page - 1) * ITEM_COUNT_PER_PAGE,
-      keyword: debouncedHint.trim() || undefined,
+      keyword: search.query || undefined,
       departmentId:
         selectedDepartmentId === ALL_DEPARTMENTS || selectedDepartmentId === UNASSIGNED_DEPARTMENT
           ? undefined
@@ -92,17 +107,32 @@ const Users: FC = () => {
     },
     {
       ...listOptions,
-      onError,
       // After deletion, an earlier page must refresh its items and total instead of reusing a recent request.
       dedupingInterval: 0,
-      onSuccess: (response) => {
-        const pageCount = Math.max(1, Math.ceil((response.total ?? 0) / ITEM_COUNT_PER_PAGE))
-        setPage((current) => Math.min(current, pageCount))
+      // SWR only calls onSuccess for a fresh response to the current key, not a cached page on revisit.
+      onSuccess: (fresh) => {
+        if (fresh.total == null) return
+        const lastPage = Math.max(1, Math.ceil(fresh.total / ITEM_COUNT_PER_PAGE))
+        if (page <= lastPage) return
+        // If the draft is reverted, the confirmed correction still applies, without an intermediate read.
+        if (search.pending) setScopeChangedWhileTyping(true)
+        setPage((current) => current === page ? lastPage : current)
       },
     },
-    canFetch
+    canFetch && !waitingForScope
   )
-  const total = usersResponse?.total ?? 0
+  const denied = adminAccessDenied(treeError) || adminAccessDenied(usersError)
+  const departments = !denied && tree ? tree : emptyDepartments
+  const outOfRange = page > 1 && response?.total != null && response.total <= (page - 1) * ITEM_COUNT_PER_PAGE
+  const usersResponse = canFetch && !denied && !waitingForScope && !outOfRange ? response : undefined
+  const total = usersResponse?.total
+  const usersPending = canFetch && !usersResponse && !usersError && !denied
+  // Provider confirmations may outlive their row, range or even this page.
+  const visibleUsers = useRef<UserInfoModel[]>([])
+  useLayoutEffect(() => {
+    visibleUsers.current = search.pending ? [] : usersResponse?.data ?? []
+    return () => { visibleUsers.current = [] }
+  }, [usersResponse, search.pending])
 
   const currentDepartment = departments.find((department) => department.id === selectedDepartmentId)
   const leaderName = currentDepartment?.leaderName?.trim()
@@ -111,11 +141,11 @@ const Users: FC = () => {
     leaderName && leaderUserName && leaderName !== leaderUserName
       ? `${leaderName} (${leaderUserName})`
       : leaderName || leaderUserName
-  const departmentName =
-    currentDepartment?.name ??
-    (selectedDepartmentId === UNASSIGNED_DEPARTMENT
+  const departmentName = selectedDepartmentId === ALL_DEPARTMENTS
+    ? t('admin.content.departments.all')
+    : selectedDepartmentId === UNASSIGNED_DEPARTMENT
       ? t('admin.content.departments.unassigned')
-      : t('admin.content.departments.all'))
+      : currentDepartment?.name ?? '—'
   const departmentMap = useMemo(
     () => new Map(departments.map((department) => [department.id, department])),
     [departments]
@@ -131,18 +161,24 @@ const Users: FC = () => {
     return { user, name, suffix, identity: name + suffix, department }
   })
 
-  const refreshAll = () => {
-    void Promise.allSettled([reloadUsers(), reloadDepartments()])
+  const refreshAll = () => Promise.allSettled([reloadUsers(), reloadDepartments()])
+  const refreshManually = async () => {
+    if (search.pending || refreshing) return
+    setRefreshing(true)
+    await refreshAll()
+    setRefreshing(false)
   }
 
   const selectDepartment = (id: string) => {
     if (id === selectedDepartmentId) return
     setSelectedDepartmentId(id)
+    setScopeChangedWhileTyping(search.pending)
     setPage(1)
   }
 
-  const runUserAction = async (id: UserInfoModel['id'], action: (id: string) => Promise<void>) => {
-    if (!id || pendingUserIds.current.has(id)) return
+  const runUserAction = async (user: UserInfoModel, action: (id: string) => Promise<void>) => {
+    const id = user.id
+    if (!id || !visibleUsers.current.includes(user) || pendingUserIds.current.has(id)) return
     pendingUserIds.current.add(id)
     setPendingUsers(new Set(pendingUserIds.current))
     try {
@@ -156,10 +192,10 @@ const Users: FC = () => {
   }
 
   const onToggleActivation = (user: UserInfoModel) =>
-    runUserAction(user.id, async (id) => {
+    runUserAction(user, async (id) => {
       const active = !user.active
       await api.admin.adminUpdateUserInfo(id, { active })
-      void reloadUsers(
+      await reloadUsers(
         (response) =>
           response && {
             ...response,
@@ -169,20 +205,20 @@ const Users: FC = () => {
     })
 
   const onResetPassword = (user: UserInfoModel, name: string) =>
-    runUserAction(user.id, async (id) => {
+    runUserAction(user, async (id) => {
       const res = await api.admin.adminResetPassword(id)
       setResetResult({ name, password: res.data })
     })
 
   const onDelete = (user: UserInfoModel, name: string) =>
-    runUserAction(user.id, async (id) => {
+    runUserAction(user, async (id) => {
       await api.admin.adminDeleteUser(id)
       showNotification({
         message: t('admin.notification.users.deleted', { name }),
         color: 'teal',
         icon: <Icon path={mdiCheck} size={1} />,
       })
-      refreshAll()
+      await refreshAll()
     })
 
   const onDeleteDepartment = (department: DepartmentModel) => {
@@ -195,7 +231,7 @@ const Users: FC = () => {
           await api.department.departmentDelete(department.id)
           showNotification({ color: 'teal', message: t('admin.notification.departments.deleted') })
           if (selectedDepartmentId === department.id) selectDepartment(ALL_DEPARTMENTS)
-          refreshAll()
+          void refreshAll()
         } catch (error) {
           showErrorMsg(error, t)
         }
@@ -204,24 +240,20 @@ const Users: FC = () => {
   }
 
   return (
-    <AdminPage
+    <WithAdminTab
       head={<Title order={2}>{t('admin.tab.users')}</Title>}
       headProps={{ h: 'auto', className: classes.pageHeading }}
     >
       <Box className={classes.workspace}>
         <DepartmentTree
           departments={departments}
-          isLoading={departmentsLoading && departments.length === 0}
+          isLoading={!tree && !treeError && !denied}
+          failed={!!treeError || denied}
+          sharedPending={usersPending}
           selectedId={selectedDepartmentId}
           onSelect={selectDepartment}
-          onCreate={() => {
-            setActiveDepartment(undefined)
-            setDepartmentModalOpened(true)
-          }}
-          onEdit={(department) => {
-            setActiveDepartment(department)
-            setDepartmentModalOpened(true)
-          }}
+          onCreate={() => departmentEditor.open(undefined)}
+          onEdit={departmentEditor.open}
           onDelete={onDeleteDepartment}
         />
 
@@ -240,7 +272,8 @@ const Users: FC = () => {
             )}
             <Button
               leftSection={<Icon path={mdiAccountPlusOutline} size={0.85} />}
-              onClick={() => setCreateModalOpened(true)}
+              disabled={denied}
+              onClick={() => creator.open()}
             >
               {t('admin.button.users.add')}
             </Button>
@@ -251,12 +284,11 @@ const Users: FC = () => {
               <SearchInput
                 className={classes.employeeSearch}
                 maw={440}
-                loading={usersLoading}
                 placeholder={t('admin.placeholder.users.search')}
-                value={hint}
+                value={search.input}
                 onChange={(event) => {
-                  setHint(event.currentTarget.value)
-                  setPage(1)
+                  if (!search.pending) setScopeChangedWhileTyping(false)
+                  search.setInput(event.currentTarget.value)
                 }}
               />
               <Group gap="xs" wrap="nowrap">
@@ -272,10 +304,12 @@ const Users: FC = () => {
                   ]}
                   onChange={(value) => {
                     setStatus((value ?? 'all') as typeof status)
+                    setScopeChangedWhileTyping(search.pending)
                     setPage(1)
                   }}
                 />
-                <RefreshButton label={t('common.button.refresh')} onClick={refreshAll} />
+                <RefreshButton label={t('common.button.refresh')} loading={refreshing} disabled={search.pending}
+                  onClick={() => void refreshManually()} />
               </Group>
             </Group>
 
@@ -303,7 +337,17 @@ const Users: FC = () => {
                     <Table.Th scope="col" className={classes.actionsColumn} ta="right">{t('common.label.actions')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
-                <Table.Tbody>
+                <Table.Tbody inert={search.pending || undefined} aria-busy={search.pending || undefined}>
+                  {(usersError || treeError) && (
+                    <Table.Tr>
+                      <Table.Td colSpan={8}>
+                        <RetryNotice appearance="quiet" loading={usersValidating || treeValidating}
+                          onRetry={refreshAll} retryLabel={t('common.button.retry')}>
+                          {tryGetErrorMsg(usersError ?? treeError, t)}
+                        </RetryNotice>
+                      </Table.Td>
+                    </Table.Tr>
+                  )}
                   {users?.map(({ user, name, suffix, identity, department }) => (
                     <Table.Tr key={user.id} aria-busy={pendingUsers.has(user.id ?? '') || undefined}>
                       <Table.Td className={classes.identityColumn}>
@@ -344,10 +388,8 @@ const Users: FC = () => {
                       </Table.Td>
                       <Table.Td className={classes.actionsColumn} inert={pendingUsers.has(user.id ?? '')}>
                         <Group wrap="nowrap" gap="xs" justify="flex-end">
-                          <RowAction action="edit" label={t('admin.button.users.edit')} onClick={() => {
-                            setActiveUser(user)
-                            setEditModalOpened(true)
-                          }} />
+                          <RowAction action="edit" label={t('admin.button.users.edit')}
+                            onClick={() => { if (!search.pending) userEditor.open(user) }} />
                           <ConfirmRowAction
                             action="reset"
                             label={t('admin.content.users.reset.title', { name: identity })}
@@ -365,14 +407,14 @@ const Users: FC = () => {
                       </Table.Td>
                     </Table.Tr>
                   ))}
-                  {!users && usersLoading && (
+                  {usersPending && (
                     <Table.Tr>
                       <Table.Td colSpan={8} ta="center" py="lg">
-                        <Loader size="sm" />
+                        <PendingRegion key={search.query} minHeight={24}>{!search.pending && <Loader size="sm" />}</PendingRegion>
                       </Table.Td>
                     </Table.Tr>
                   )}
-                  {users?.length === 0 && !usersLoading && (
+                  {users?.length === 0 && total === 0 && (
                     <Table.Tr>
                       <Table.Td colSpan={8} className={classes.emptyCell}>
                         <Center h="100%">
@@ -388,14 +430,18 @@ const Users: FC = () => {
               </Table>
             </ScrollArea>
 
-            <ListFooter appearance="compact" total={total} page={page} pageSize={ITEM_COUNT_PER_PAGE}
-              onPageChange={setPage} px="md" py="sm">
-              <Trans
-                i18nKey="admin.content.users.stats"
-                values={{ total }}
-                components={{ count: <strong className={classes.totalCount} /> }}
-              />
-            </ListFooter>
+            <div inert={search.pending || undefined}>
+              <ListFooter appearance="compact" pending={!usersResponse} total={total ?? 0} page={page}
+                pageSize={ITEM_COUNT_PER_PAGE} onPageChange={(next) => { if (!search.pending) setPage(next) }} px="md" py="sm">
+                {total != null && (
+                  <Trans
+                    i18nKey="admin.content.users.stats"
+                    values={{ total }}
+                    components={{ count: <strong className={classes.totalCount} /> }}
+                  />
+                )}
+              </ListFooter>
+            </div>
           </Box>
         </Box>
       </Box>
@@ -404,19 +450,21 @@ const Users: FC = () => {
         appearance="compact"
         opened={!!resetResult}
         onClose={() => setResetResult(undefined)}
-        title={t('admin.content.users.reset.title', { name: resetResult?.name })}
+        onExitTransitionEnd={resetName.onExitTransitionEnd}
+        title={t('admin.content.users.reset.title', { name: resetName.display })}
       >
-        {resetResult && (
+        {resetName.display && (
           <Stack>
             <Text>
               <Trans i18nKey="admin.content.users.reset.content" />
             </Text>
             <Text fw="bold" ff="monospace">
-              {resetResult.password}
+              {resetResult?.password ?? '\u00a0'}
             </Text>
             <Group justify="flex-end">
               <Button
                 onClick={() => {
+                  if (!resetResult) return
                   clipboard.copy(resetResult.password)
                   showNotification({
                     message: t('admin.notification.users.password_copied'),
@@ -431,31 +479,21 @@ const Users: FC = () => {
           </Stack>
         )}
       </DraggableModal>
-      <DepartmentModal
-        opened={departmentModalOpened}
-        department={activeDepartment}
-        departments={departments}
-        defaultParentId={currentDepartment?.id}
-        onClose={() => setDepartmentModalOpened(false)}
-        onSaved={refreshAll}
-      />
-      <UserCreateModal
-        opened={createModalOpened}
-        departments={departments}
-        defaultDepartmentId={currentDepartment?.id}
-        onClose={() => setCreateModalOpened(false)}
-        onCreated={refreshAll}
-      />
-      <UserEditModal
-        title={t('admin.button.users.edit')}
-        user={activeUser}
-        departments={departments}
-        opened={editModalOpened}
-        onClose={() => setEditModalOpened(false)}
-        onSaved={refreshAll}
-      />
-    </AdminPage>
+      {departmentEditor.modal && (
+        <DepartmentModal key={departmentEditor.modal.id} {...departmentEditor.modal.props}
+          department={departmentEditor.modal.value} departments={departments}
+          defaultParentId={currentDepartment?.id} onSaved={refreshAll} />
+      )}
+      {creator.modal && (
+        <UserCreateModal key={creator.modal.id} {...creator.modal.props} departments={departments}
+          defaultDepartmentId={currentDepartment?.id} onCreated={refreshAll} />
+      )}
+      {userEditor.modal && (
+        <UserEditModal key={userEditor.modal.id} {...userEditor.modal.props} title={t('admin.button.users.edit')}
+          user={userEditor.modal.value} departments={departments} onSaved={refreshAll} />
+      )}
+    </WithAdminTab>
   )
 }
 
-export default Users
+export default withAdminPage(Users)

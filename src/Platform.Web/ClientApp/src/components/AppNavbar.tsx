@@ -1,4 +1,4 @@
-import { ActionIcon, AppShell, Avatar, Menu, MenuDivider, Stack, Tooltip, useMantineColorScheme } from '@mantine/core'
+import { ActionIcon, AppShell, Avatar, Box, Menu, MenuDivider, Stack, Tooltip, useMantineColorScheme } from '@mantine/core'
 import {
   mdiAccountCircleOutline,
   mdiCached,
@@ -22,11 +22,13 @@ import { type NavbarItem, usePublicNavigation } from '@Components/publicNavigati
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
 import { useConfig } from '@Hooks/useConfig'
-import { useLogOut, useUser } from '@Hooks/useUser'
+import { useLogOut, usePermission } from '@Hooks/useUser'
 import { Role } from '@Api'
 import classes from '@Styles/AppNavbar.module.css'
 
 const tooltipEvents = { hover: true, focus: true, touch: false }
+
+const NavSlot = () => <Box aria-hidden="true" w={40} h={40} style={{ flexShrink: 0 }} />
 
 const NavbarLink: FC<NavbarItem & { isActive: boolean }> = ({ icon, label, link, isActive }) => {
   const { t } = useTranslation()
@@ -55,15 +57,17 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
 
   const logout = useLogOut()
-  const { user, error } = useUser()
+  const session = usePermission()
+  const { status, role, mutate, isValidating } = session
   const { config } = useConfig()
-  const publicItems = usePublicNavigation()
+  const publicItems = usePublicNavigation(session)
   const { t } = useTranslation()
   const { setLanguage, supportedLanguages } = useLanguage()
 
-  const loggedIn = user && !error
-  const adminId = loggedIn && user.role === Role.Admin ? user.userId : undefined
-  const activeGroup = adminId ? getAdminGroup(location.pathname) : undefined
+  const user = status === 'authenticated' ? session.user : undefined
+  const unresolved = status === 'pending' || status === 'unavailable'
+  const adminId = role === Role.Admin ? user?.userId : undefined
+  const activeGroup = getAdminGroup(location.pathname)
   const adminMode = activeGroup !== undefined
   const adminLabel = t('common.tab.admin')
   const languageLabel = t('common.tab.switch_language')
@@ -80,8 +84,9 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   }
 
   const links =
-    adminId && adminMode
+    adminMode
       ? adminGroups.map((group) => {
+          if (!adminId) return <NavSlot key={group.label} />
           const isActive = group === activeGroup
           return (
             <NavbarLink
@@ -97,7 +102,9 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
             />
           )
         })
-      : publicItems.map((item) => <NavbarLink key={item.link} {...item} />)
+      : publicItems.map(({ placeholder, ...item }) =>
+          placeholder ? <NavSlot key={item.link} /> : <NavbarLink key={item.link} {...item} />
+        )
 
   return (
     <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>
@@ -108,10 +115,13 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
         to="/"
         aria-label={`${config.title || 'YIIXCRM'} · ${t('common.tab.home')}`}
       />
-      <AppShell.Section className={classes.section}>{links}</AppShell.Section>
+      <AppShell.Section className={classes.section} aria-busy={status === 'pending' || undefined}>
+        {links}
+      </AppShell.Section>
 
       <AppShell.Section>
         <Stack w="100%" align="center" justify="center" gap={5}>
+          {unresolved && <NavSlot />}
           {adminId && (
             <Tooltip label={adminLabel} classNames={classes} position="right" events={tooltipEvents}>
               <ActionIcon
@@ -169,6 +179,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
               <ActionIcon
                 className={classes.link}
                 aria-label={t('common.tab.account.menu', { defaultValue: '账号菜单' })}
+                disabled={status === 'pending'}
               >
                 {user?.avatar ? (
                   <Avatar alt="" src={user.avatar} radius="md" size="md">
@@ -180,7 +191,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown className={classes.dropdown}>
-              {loggedIn && (
+              {user && (
                 <>
                   <Menu.Label>{user?.userName}</Menu.Label>
                   <Menu.Item
@@ -199,8 +210,12 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
                 {t('common.content.color.title')}
               </Menu.Item>
               <MenuDivider />
-              {loggedIn ? (
-                <Menu.Item color="red" onClick={logout} leftSection={<Icon path={mdiLogout} size={1} />}>
+              {unresolved ? (
+                <Menu.Item disabled={isValidating} onClick={() => void mutate()} leftSection={<Icon path={mdiCached} size={1} />}>
+                  {t('common.button.retry')}
+                </Menu.Item>
+              ) : user ? (
+                <Menu.Item color="red" onClick={() => void logout()} leftSection={<Icon path={mdiLogout} size={1} />}>
                   {t('common.tab.account.logout')}
                 </Menu.Item>
               ) : (

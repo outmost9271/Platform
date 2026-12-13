@@ -1,12 +1,17 @@
-import { Box, BoxProps, useMantineColorScheme } from '@mantine/core'
+import { Box, BoxProps, Text, useMantineColorScheme } from '@mantine/core'
+import { showNotification } from '@mantine/notifications'
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile'
-import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { HashPow } from '@Components/HashPow'
+import { PendingRegion } from '@Components/ui/PendingRegion'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { useCaptchaConfig } from '@Hooks/useConfig'
 import { CaptchaProvider } from '@Api'
 
 interface CaptchaProps extends BoxProps {
   action: string
+  onReadyChange?: (ready: boolean) => void
 }
 
 export interface CaptchaResult {
@@ -20,87 +25,122 @@ export interface CaptchaInstance {
 }
 
 export const useCaptchaRef = () => {
+  const { t } = useTranslation()
   const captchaRef = useRef<CaptchaInstance>(null)
+  const [ready, setReady] = useState(false)
+  const claimed = useRef(false)
 
-  const getToken = async () => {
-    const res = await captchaRef.current?.getToken()
-    return res ?? { valid: false }
+  const getToken = async (): Promise<CaptchaResult> => {
+    if (claimed.current || !captchaRef.current) return { valid: false }
+    claimed.current = true
+    const result = await captchaRef.current.getToken()
+    if (!result.valid) {
+      claimed.current = false
+      showNotification({
+        color: 'orange',
+        title: t('account.notification.captcha.not_valid'),
+        message: t('common.error.try_later'),
+        loading: true,
+      })
+    }
+    return result
   }
 
   const cleanUp = (success?: boolean) => {
+    claimed.current = false
     captchaRef.current?.cleanUp?.(success)
   }
 
-  return { captchaRef, getToken, cleanUp } as const
+  return { captchaRef, ready, setReady, getToken, cleanUp } as const
 }
 
-export const Captcha = forwardRef<CaptchaInstance, CaptchaProps>((props, ref) => {
-  const { action, ...others } = props
-
-  const { info, error } = useCaptchaConfig()
+export const Captcha = forwardRef<CaptchaInstance, CaptchaProps>(({ action, onReadyChange, ...others }, ref) => {
+  const { t } = useTranslation()
+  const { info, error, mutate } = useCaptchaConfig()
   const { colorScheme } = useMantineColorScheme()
-  const type = info?.type ?? CaptchaProvider.None
-
+  const type = error ? undefined : info?.type
   const backendRef = useRef<CaptchaInstance>(null)
-
-  // warp it into CaptchaInstance if necessary in the future
   const turnstileRef = useRef<TurnstileInstance>(null)
-
+  const [widget, setWidget] = useState<'waiting' | 'ready' | 'failed'>('waiting')
+  const [retrying, setRetrying] = useState(false)
+  const siteKey = info?.siteKey?.trim()
   const nonce = document.getElementById('nonce-container')?.getAttribute('data-nonce') ?? undefined
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      getToken: async () => {
-        if (error || !info) {
-          return { valid: false }
-        }
+  useLayoutEffect(() => {
+    if (type !== CaptchaProvider.HashPow) {
+      onReadyChange?.(type === CaptchaProvider.None ||
+        (type === CaptchaProvider.CloudflareTurnstile && !!siteKey && widget === 'ready'))
+    }
+  }, [type, siteKey, widget, onReadyChange])
 
-        if (type === CaptchaProvider.HashPow) {
-          return backendRef.current?.getToken() ?? { valid: false }
-        }
-
-        // following providers need siteKey
-        if (!info?.siteKey || type === CaptchaProvider.None) {
-          return { valid: true }
-        }
-
-        // cloudflare turnstile
+  useImperativeHandle(ref, () => ({
+    getToken: async () => {
+      if (type === CaptchaProvider.None) return { valid: true }
+      if (type === CaptchaProvider.HashPow) return backendRef.current?.getToken() ?? { valid: false }
+      if (type !== CaptchaProvider.CloudflareTurnstile || !siteKey || widget !== 'ready') return { valid: false }
+      try {
         const token = turnstileRef.current?.getResponse()
-        return { valid: !!token, token }
-      },
-      cleanUp: (success?: boolean) => {
-        if (type === CaptchaProvider.HashPow) {
-          backendRef.current?.cleanUp?.(success)
-        }
-        if (type === CaptchaProvider.CloudflareTurnstile) {
+        if (token) return { valid: true, token }
+      } catch {
+        // The provider may have unloaded between its success callback and submission.
+      }
+      setWidget('failed')
+      return { valid: false }
+    },
+    cleanUp: (success?: boolean) => {
+      if (type === CaptchaProvider.HashPow) backendRef.current?.cleanUp?.(success && action !== 'recovery')
+      if (type === CaptchaProvider.CloudflareTurnstile) {
+        setWidget('waiting')
+        try {
           turnstileRef.current?.reset()
+        } catch {
+          setWidget('failed')
         }
-      },
-    }),
-    [error, info, type]
-  )
+      }
+    },
+  }), [action, type, siteKey, widget])
 
-  if (type === CaptchaProvider.HashPow) {
-    return <HashPow ref={backendRef} />
+  if (type === CaptchaProvider.None) return <Box {...others} />
+  if (type === CaptchaProvider.HashPow) return <HashPow ref={backendRef} onReadyChange={onReadyChange} />
+  if (!error && info === undefined) {
+    return (
+      <PendingRegion minHeight={0}>
+        <Text size="sm" c="dimmed" ta="center">{t('account.notification.captcha.not_valid')}</Text>
+      </PendingRegion>
+    )
+  }
+  if (type !== CaptchaProvider.CloudflareTurnstile || !siteKey || widget === 'failed') {
+    return (
+      <RetryNotice retryLabel={t('common.button.retry')} loading={retrying} onRetry={async () => {
+        if (widget === 'failed' && !error) {
+          setWidget('waiting')
+          return
+        }
+        setRetrying(true)
+        try {
+          await mutate()
+        } finally {
+          setRetrying(false)
+        }
+      }}>
+        {t('account.notification.captcha.failed')}
+      </RetryNotice>
+    )
   }
 
-  if (error || !info?.siteKey || type === CaptchaProvider.None) {
-    return <Box {...others} />
-  }
-
+  const scriptOptions = { nonce, onError: () => setWidget('failed') }
   return (
-    <Box {...others}>
+    <Box {...others} mih={65} aria-busy={widget === 'waiting'}>
       <Turnstile
+        key={siteKey}
         ref={turnstileRef}
-        siteKey={info.siteKey}
-        options={{
-          theme: colorScheme,
-          action,
-        }}
-        scriptOptions={{
-          nonce,
-        }}
+        siteKey={siteKey}
+        options={{ theme: colorScheme, action }}
+        scriptOptions={scriptOptions}
+        onSuccess={() => setWidget('ready')}
+        onExpire={() => setWidget('waiting')}
+        onError={() => setWidget('failed')}
+        onTimeout={() => setWidget('failed')}
       />
     </Box>
   )

@@ -14,10 +14,12 @@ import { showNotification } from '@mantine/notifications'
 import { mdiAlertCircleOutline, mdiArrowExpand } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
-import { type FormEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import classes from '@Styles/DailyReports.module.css'
 import { DailyReportPicker } from './DailyReportPicker'
 import { ReportDateLabel } from './ReportDateLabel'
@@ -34,10 +36,11 @@ import {
   type ReportCalendar,
 } from './reportGuidance'
 import { nextReportMode, type ReportMode } from './reportModes'
-import { captureReportSave, type ReportSaveConfirmation } from './reportSaveConfirmation'
+import { captureReportSave, reportConflict, type ReportSaveConfirmation } from './reportSaveConfirmation'
 import {
   editReport,
   maxGoalLength,
+  reportAccessDenied,
   submitReport,
   type ReportEntry,
   type ReportGoals,
@@ -50,11 +53,15 @@ interface EditorSession {
   key: string
   goals: ReportGoals
   initial: ReportGoals
+  report?: ReportEntry
   sourceDate?: string
 }
 
 type ComposerTransition =
-  { type: 'date'; mode: ReportMode; date: string; focusEditor?: boolean } | { type: 'mode' } | { type: 'close' }
+  | { type: 'date'; mode: ReportMode; date: string; focusEditor?: boolean }
+  | { type: 'mode' }
+  | { type: 'close' }
+  | { type: 'reload' }
 
 const emptyDraft: ReportGoals = { currentGoal: '', nextGoal: '' }
 
@@ -95,6 +102,20 @@ function useComposerViewport() {
   return ref
 }
 
+export function ReportComposerPlaceholder({ pending }: { pending: boolean }) {
+  const { t } = useTranslation()
+  const panelRef = useComposerViewport()
+  return (
+    <section ref={panelRef} className={classes.composer}>
+      {pending && (
+        <PendingRegion minHeight="min(24rem, 50vh)">
+          <Text size="sm" c="dimmed" role="status">{t('reports.loading')}</Text>
+        </PendingRegion>
+      )}
+    </section>
+  )
+}
+
 export interface DailyReportComposerHandle {
   openReport: (report: ReportEntry) => void
 }
@@ -102,6 +123,9 @@ export interface DailyReportComposerHandle {
 export function DailyReportComposer({
   ref,
   workspace,
+  writeIssue,
+  retryNotice,
+  refreshing,
   calendar,
   clock,
   mode,
@@ -110,29 +134,36 @@ export function DailyReportComposer({
   onSelectDate,
   onSelectMode,
   onSubmitted,
+  onDeleted,
+  onDenied,
   onRefresh,
   onCalendarYearChange,
 }: {
   onCalendarYearChange: (year: number) => void
   ref?: Ref<DailyReportComposerHandle>
-  workspace?: ReportsWorkspaceData
+  workspace: ReportsWorkspaceData
+  writeIssue?: string
+  retryNotice: ReactNode
+  refreshing: boolean
   calendar?: ReportCalendar
   clock?: { today: string; hour: number }
   mode: ReportMode
   ownReports: readonly ReportEntry[]
-  selectedDate?: string
+  selectedDate: string
   onSelectDate: (mode: ReportMode, date: string) => void
   onSelectMode: (mode: ReportMode) => void
   onSubmitted: (report: ReportEntry) => Promise<unknown>
+  onDeleted: (report: ReportEntry) => Promise<unknown>
+  onDenied: () => void
   onRefresh: () => Promise<unknown>
 }) {
   const { t, i18n } = useTranslation()
-  const { today, requestToken, userId } = workspace ?? {}
+  const { today, requestToken, userId } = workspace
   const panelRef = useComposerViewport()
   const [session, setSession] = useState<EditorSession>()
   const [errorState, setErrorState] = useState<{
     key: string
-    message: 'submit_failed' | 'edit_failed' | 'not_found'
+    message: 'submit_failed' | 'edit_failed' | 'not_found' | 'already_exists'
   }>()
   const submittingRef = useRef(false)
   const [submitting, setSubmitting] = useState(false)
@@ -146,34 +177,34 @@ export function DailyReportComposer({
   const [returnToNextGoal, setReturnToNextGoal] = useState(false)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
   const weekly = mode === 'weekly'
-  const period = date && reportPeriodStart(mode, date)
+  const period = reportPeriodStart(mode, date)
   const editorKey = `${mode}:${period}:${userId ?? 'preview'}`
   const pendingSave = saveConfirmation?.key === editorKey ? saveConfirmation : undefined
   if (saveConfirmation && !pendingSave) setSaveConfirmation(undefined)
   const existing = ownReports.find((report) => report.mode === mode && report.date === period)
-  const editing = Boolean(existing)
-  const followUp = existing?.followUp ?? workspace?.followUp
-  const { bodyRef, listRef } = useComposerScrollEnd(Boolean(followUp?.trim()))
-  const previous = period && previousReport(ownReports, mode, period)
-  const inherited = previous ? { currentGoal: previous.nextGoal, nextGoal: '' } : emptyDraft
   const activeSession = session?.key === editorKey ? session : undefined
   if (session && !activeSession) setSession(undefined)
+  // Absence of a report is itself the baseline of a new draft, not permission to adopt a later row.
+  const baseline = pendingSave ?? activeSession
+  const original = baseline ? baseline.report : existing
+  const editing = Boolean(original)
+  const followUp = existing?.followUp ?? workspace.followUp
+  const { bodyRef, listRef } = useComposerScrollEnd(Boolean(followUp?.trim()))
+  const previous = previousReport(ownReports, mode, period)
+  const inherited = previous ? { currentGoal: previous.nextGoal, nextGoal: '' } : emptyDraft
   const initial = existing ?? inherited
-  const draft = activeSession?.goals ?? initial
-  const candidateSource = activeSession
-    ? activeSession.sourceDate
-    : existing
-      ? existing.sourceDate
-      : previous
-        ? previous.date
-        : undefined
-  const sourceDate = period ? reportReferenceSource(ownReports, mode, period, candidateSource) : undefined
-  const state = errorState?.key === editorKey ? { error: errorState.message } : undefined
-  const dirty = Boolean(
-    activeSession &&
-    (draft.currentGoal !== activeSession.initial.currentGoal || draft.nextGoal !== activeSession.initial.nextGoal)
-  )
-  const { blocker, bypass } = useReportLeaveGuard(dirty, submitting)
+  const draft = baseline?.goals ?? initial
+  const candidateSource = baseline ? baseline.sourceDate : existing ? existing.sourceDate : previous?.date
+  const sourceDate = reportReferenceSource(ownReports, mode, period, candidateSource)
+  const failure = errorState?.key === editorKey ? errorState.message : undefined
+  if (errorState && !failure) setErrorState(undefined)
+  const conflict = reportConflict(original, existing) ??
+    (failure === 'not_found' || failure === 'already_exists' ? failure : undefined)
+  const conflictMessage = conflict === 'not_found'
+    ? t(weekly ? 'reports.weekly.not_found' : 'reports.actions.not_found')
+    : conflict && t(`reports.${conflict}`)
+  const dirty = Boolean(activeSession)
+  const { blocker, bypass, settleSave } = useReportLeaveGuard(dirty, submitting)
   useEffect(() => {
     if (userId) clearLegacyReportDrafts(userId)
   }, [userId])
@@ -200,13 +231,16 @@ export function DailyReportComposer({
       : []
   const goalsReady = Boolean(draft.nextGoal.trim() || (weekly && draft.currentGoal.trim()))
   const editChanged =
-    existing && (draft.currentGoal.trim() !== existing.currentGoal.trim() || draft.nextGoal.trim() !== existing.nextGoal.trim())
-  const canSave = Boolean(period && requestToken && goalsReady && !submitting && (!editing || editChanged))
+    original && (draft.currentGoal.trim() !== original.currentGoal.trim() || draft.nextGoal.trim() !== original.nextGoal.trim())
+  const canSave = Boolean(
+    requestToken && writeIssue === undefined && !conflict && goalsReady && !submitting && (!editing || editChanged)
+  )
 
   const applyTransition = (transition: ComposerTransition) => {
     setSaveConfirmation(undefined)
     setSession(undefined)
     setErrorState(undefined)
+    if (transition.type === 'reload') return
     if (transition.type === 'close') {
       setExpanded(false)
       return
@@ -238,13 +272,15 @@ export function DailyReportComposer({
     },
   }))
   useLayoutEffect(() => {
+    if (submitting) return
     if (pendingTransition || blocker.state === 'blocked') keepEditingRef.current?.focus()
+    else if (pendingSave) return
     else if (expanded) (returnToNextGoal ? expandedNextGoalRef : expandedGoalRef).current?.focus()
     else if (focusInlineAfterSwitch.current) {
       focusInlineAfterSwitch.current = false
       inlineGoalRef.current?.focus()
     }
-  }, [pendingTransition, blocker.state, expanded, date, weekly])
+  }, [pendingTransition, blocker.state, expanded, date, weekly, pendingSave, submitting])
 
   const confirmDiscard = () => {
     if (submittingRef.current) return
@@ -262,13 +298,11 @@ export function DailyReportComposer({
   }
 
   const onGoalChange = (goal: keyof ReportGoals, value: string) => {
-    setSession({
-      key: editorKey,
-      initial: activeSession?.initial ?? { currentGoal: initial.currentGoal, nextGoal: initial.nextGoal },
-      goals: { currentGoal: draft.currentGoal, nextGoal: draft.nextGoal, [goal]: value },
-      sourceDate,
-    })
-    setErrorState(undefined)
+    const start = activeSession?.initial ?? initial
+    const goals = { currentGoal: draft.currentGoal, nextGoal: draft.nextGoal, [goal]: value }
+    const restored = goals.currentGoal === start.currentGoal && goals.nextGoal === start.nextGoal
+    setSession(restored ? undefined : { key: editorKey, initial: start, goals, sourceDate, report: original })
+    if (restored || !conflict) setErrorState(undefined)
   }
 
   const requestSave = (event: FormEvent<HTMLFormElement>) => {
@@ -283,14 +317,15 @@ export function DailyReportComposer({
       blocker.state === 'blocked'
     )
       return
-    setSaveConfirmation(captureReportSave({ key: editorKey, mode, period, goals: draft, report: existing, sourceDate }))
+    setSaveConfirmation(captureReportSave({ key: editorKey, mode, period, goals: draft, report: original, sourceDate }))
   }
 
   const save = async () => {
     const operation = pendingSave
-    if (!operation || !requestToken || submittingRef.current || blocker.state === 'blocked' || pendingTransition) return
+    if (!canSave || !operation || !requestToken || submittingRef.current || blocker.state === 'blocked' || pendingTransition) return
     const updating = Boolean(operation.report)
     const isWeekly = operation.mode === 'weekly'
+    let saved = false
     submittingRef.current = true
     setSubmitting(true)
     setErrorState(undefined)
@@ -299,6 +334,7 @@ export function DailyReportComposer({
         ? await editReport(operation.report, operation.goals, requestToken)
         : await submitReport(operation.mode, operation.period, operation.goals, requestToken, operation.sourceDate)
       await onSubmitted(report)
+      saved = true
       setSession(undefined)
       setExpanded(false)
       showNotification({
@@ -312,19 +348,21 @@ export function DailyReportComposer({
         ),
       })
     } catch (error) {
+      if (reportAccessDenied(error)) return onDenied()
       const status = isAxiosError(error) ? error.response?.status : undefined
-      if (!updating && status === 409) {
-        await onRefresh().catch(() => undefined)
+      if ((!updating && status === 409) || (updating && status === 404)) {
+        setErrorState({ key: operation.key, message: updating ? 'not_found' : 'already_exists' })
+        if (operation.report) await onDeleted(operation.report)
+        // SWR exposes refresh failure independently of the rejected write, including when cached rows exist.
+        void onRefresh()
       } else {
-        setErrorState({
-          key: operation.key,
-          message: updating ? (status === 404 ? 'not_found' : 'edit_failed') : 'submit_failed',
-        })
+        setErrorState({ key: operation.key, message: updating ? 'edit_failed' : 'submit_failed' })
       }
     } finally {
       submittingRef.current = false
       setSubmitting(false)
       setSaveConfirmation(undefined)
+      settleSave(saved)
     }
   }
 
@@ -396,7 +434,14 @@ export function DailyReportComposer({
             {...inlineInput}
           />
         </Stack>
-        {editing && goalsReady && !editChanged && (
+        {conflictMessage && !submitting && (
+          <Group gap="xs">
+            <Text role="alert" size="sm" c="red">{conflictMessage}</Text>
+            <Button type="button" variant="default" size="xs" disabled={refreshing || Boolean(writeIssue)}
+              onClick={() => requestTransition({ type: 'reload' })}>{t('reports.reload')}</Button>
+          </Group>
+        )}
+        {editing && !conflict && goalsReady && !editChanged && (
           <Text size="sm" c="dimmed">
             {t('reports.actions.unchanged')}
           </Text>
@@ -409,17 +454,13 @@ export function DailyReportComposer({
             <ReportFollowUps listRef={inDialog ? undefined : listRef} content={followUp} />
           </section>
         )}
-        {state?.error ? (
+        {inDialog && retryNotice}
+        {!conflict && failure && (
           <Text role="alert" size="sm" c="red">
-            {t(
-              weekly
-                ? `reports.weekly.${state.error}`
-                : state.error === 'submit_failed'
-                  ? 'reports.create.submit_failed'
-                  : `reports.actions.${state.error}`
-            )}
+            {t(weekly ? `reports.weekly.${failure}` : failure === 'submit_failed'
+              ? 'reports.create.submit_failed' : 'reports.actions.edit_failed')}
           </Text>
-        ) : null}
+        )}
       </Stack>
     )
   }
@@ -435,7 +476,7 @@ export function DailyReportComposer({
     setReturnToNextGoal(document.activeElement === expandedNextGoalRef.current)
     requestTransition({ type: 'close' })
   }
-  const confirming = Boolean(pendingTransition) || blocker.state === 'blocked'
+  const confirming = !submitting && (Boolean(pendingTransition) || (dirty && blocker.state === 'blocked'))
   const overlayConfirming = confirming || Boolean(pendingSave)
   const confirmationType = t(pendingSave?.mode === 'weekly' ? 'common.tab.weekly_report' : 'common.tab.daily_report')
   const confirmationTitle = t(
@@ -447,22 +488,16 @@ export function DailyReportComposer({
       ? formatReportRange(pendingSave.period, getReportWeek(pendingSave.period).end)
       : formatReportDate(pendingSave.period)
     : ''
-  const confirmationReminders =
-    pendingSave && today
-      ? reportReminders({
-          mode: pendingSave.mode,
-          period: pendingSave.period,
-          editing: Boolean(pendingSave.report),
-          today,
-          hour: clock?.hour ?? 0,
-          calendar,
-          reports: ownReports,
-          locale: i18n.language,
-        })
-      : []
-  const confirmationWarning = confirmationReminders
-    .map((item) => t(`reports.guidance.${item.key}`, item.values ?? {}))
-    .join(' ')
+  const saveOpen = Boolean(pendingSave) && !confirming
+  const { display: confirmation, onExitTransitionEnd } = useExitSnapshot(saveOpen, {
+    title: confirmationTitle,
+    message: t('reports.save_confirmation.message', { type: confirmationType, date: confirmationDate }),
+    action: t(pendingSave?.report ? 'reports.save_confirmation.update_action' : 'reports.save_confirmation.create_action'),
+    warning: reminders.map((item) => t(`reports.guidance.${item.key}`, item.values ?? {})).join(' '),
+    issue: !submitting && (conflictMessage || writeIssue),
+    submitting,
+    disabled: !canSave,
+  })
   const cancelSave = () => {
     if (!submittingRef.current) setSaveConfirmation(undefined)
   }
@@ -483,6 +518,9 @@ export function DailyReportComposer({
         : 'reports.create.title'
   )
   const saveLabel = t(editing ? 'reports.actions.update' : 'reports.create.submit')
+  const { display: dialog, onExitTransitionEnd: onEditorExit } = useExitSnapshot(expanded, {
+    title, editing, saveLabel, submitting, canSave,
+  })
 
   return (
     <>
@@ -535,25 +573,26 @@ export function DailyReportComposer({
         centered
         size="lg"
         title={
-          <span className={classes.composerTitle} data-editing={editing || undefined}>
-            {title}
+          <span className={classes.composerTitle} data-editing={dialog.editing || undefined}>
+            {dialog.title}
           </span>
         }
         opened={expanded}
         onClose={closeEditor}
-        closeButtonProps={editing ? { 'aria-label': `${t('common.modal.close', { defaultValue: '关闭窗口' })}：${title}` } : undefined}
+        onExitTransitionEnd={onEditorExit}
+        closeButtonProps={dialog.editing ? { 'aria-label': `${t('common.modal.close', { defaultValue: '关闭窗口' })}：${dialog.title}` } : undefined}
         trapFocus={!overlayConfirming}
         closeOnEscape={!overlayConfirming}
         closeOnClickOutside={!overlayConfirming}
         attributes={{ content: { inert: overlayConfirming || undefined } }}
-        busy={submitting}
-        withCloseButton={!submitting}
+        busy={dialog.submitting}
+        withCloseButton={!dialog.submitting}
       >
         <form onSubmit={requestSave}>
           <Stack gap="md">
             {renderFields(true)}
-            <FormActions onCancel={closeEditor} cancelLabel={t(editing ? 'reports.actions.close_editor' : 'common.modal.cancel')}
-              submitLabel={saveLabel} submitDisabled={!canSave} saving={submitting} />
+            <FormActions onCancel={closeEditor} cancelLabel={t(dialog.editing ? 'reports.actions.close_editor' : 'common.modal.cancel')}
+              submitLabel={dialog.saveLabel} submitDisabled={!dialog.canSave} saving={dialog.submitting} />
           </Stack>
         </form>
       </DraggableModal>
@@ -562,42 +601,38 @@ export function DailyReportComposer({
         centered
         size="sm"
         zIndex={getDefaultZIndex('modal') + 1}
-        title={confirmationTitle}
-        opened={Boolean(pendingSave) && !confirming}
+        title={confirmation.title}
+        opened={saveOpen}
         onClose={cancelSave}
-        busy={submitting}
-        withCloseButton={!submitting}
-        closeOnEscape={!submitting}
-        closeOnClickOutside={!submitting}
+        onExitTransitionEnd={onExitTransitionEnd}
+        busy={confirmation.submitting}
+        withCloseButton={!confirmation.submitting}
+        closeOnEscape={!confirmation.submitting}
+        closeOnClickOutside={!confirmation.submitting}
       >
         <Stack gap="md">
-          <Text size="sm">
-            {t('reports.save_confirmation.message', { type: confirmationType, date: confirmationDate })}
-          </Text>
-          {confirmationWarning && (
+          <Text size="sm">{confirmation.message}</Text>
+          {confirmation.issue && <Text role="alert" size="sm" c="red">{confirmation.issue}</Text>}
+          {confirmation.warning && (
             <Alert
               color="red"
               title={t('reports.guidance.label')}
               icon={<Icon path={mdiAlertCircleOutline} size={0.9} />}
             >
-              {confirmationWarning}
+              {confirmation.warning}
             </Alert>
           )}
           <Group justify="flex-end">
-            <Button type="button" variant="default" onClick={cancelSave} disabled={submitting} data-autofocus>
+            <Button type="button" variant="default" onClick={cancelSave} disabled={confirmation.submitting} data-autofocus>
               {t('reports.save_confirmation.back')}
             </Button>
             <Button
               type="button"
               onClick={() => void save()}
-              loading={submitting}
-              disabled={submitting || !pendingSave}
+              loading={confirmation.submitting}
+              disabled={confirmation.disabled}
             >
-              {t(
-                pendingSave?.report
-                  ? 'reports.save_confirmation.update_action'
-                  : 'reports.save_confirmation.create_action'
-              )}
+              {confirmation.action}
             </Button>
           </Group>
         </Stack>

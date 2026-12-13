@@ -56,6 +56,8 @@ bash scripts/branch-env.sh preview up
 - `/ui-showcase.html?view=fixture`：固定虚拟数据，不请求业务数据。
 - `/ui-showcase.html?view=fixture&case=tickets&state=recovery`：工单表单和异常状态。
 
+工作台从 HTML、所有页面源文件和文章渲染扩展扫描依赖，提前优化系统日志、登录验证和文章高亮所需的包，避免第一次打开这些页面时因发现新依赖整页刷新。其他依赖变化仍可能触发重新优化，排查白屏时核对 Vite 日志并区分文档重载与站内路由切换。
+
 普通样式和支持快速刷新的组件保存后自动更新，不用重复执行 `up`。语言包、入口或部分模块变化可能整页刷新，注意未保存的输入。仅将本工作树的 `src/Platform.Web/ClientApp/src` 只读挂到 `/client/src`，不挂载宿主机依赖、其他工作树、环境目录或 Docker 套接字。后端、依赖、插件、HTML、构建配置、Compose 模板变化时重新执行 `preview up`。开发模式使用本地字体，不联网拉取贡献者名单，不代替正式截图和功能验收。
 
 ### 只部署测试站

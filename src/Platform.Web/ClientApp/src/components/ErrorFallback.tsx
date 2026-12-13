@@ -17,7 +17,7 @@ export const ErrorFallback: FC<FallbackProps> = ({ error, resetErrorBoundary }: 
   const { t } = useTranslation()
 
   return (
-    <Center h="100vh" px="15%">
+    <Center mih="100dvh" px="15%">
       <Stack maw="60rem" miw="30rem" w="70%" gap="sm">
         <Title fw="bold" order={1} c={theme.primaryColor}>
           # {t('common.error.encountered')}

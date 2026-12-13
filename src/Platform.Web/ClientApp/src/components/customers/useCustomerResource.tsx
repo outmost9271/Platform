@@ -1,9 +1,10 @@
-import { Alert, Anchor, Text } from '@mantine/core'
+import { Alert, Anchor } from '@mantine/core'
 import axios from 'axios'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { RetryNotice } from '@Components/ui/RetryNotice'
+import { readPhase } from '@Utils/readPhase'
 
 function unavailableStatus(error: unknown) {
   const status = axios.isAxiosError(error) && error.response?.status
@@ -13,14 +14,18 @@ function unavailableStatus(error: unknown) {
 export function useCustomerResource<T>(
   url: string,
   load: (url: string) => Promise<T>,
-  { customerId, onSuccess }: { customerId?: string; onSuccess?: (data: T) => void } = {}
+  { customerId, onSuccess, pageState }: {
+    customerId?: string
+    onSuccess?: (data: T) => void
+    pageState?: (data: T) => 'pending' | 'empty' | 'ready'
+  } = {}
 ) {
   const { t } = useTranslation()
   const { mutate: updateCache } = useSWRConfig()
-  const { data, error, isLoading, isValidating, mutate } = useSWR<T | null>(url, load, {
+  const { data, error, isValidating, mutate } = useSWR<T | null>(url, load, {
     keepPreviousData: false,
-    // Returning immediately from a detail must fetch the current page count.
-    ...(!customerId && { dedupingInterval: 0 }),
+    // Returning to a page (including after correction) must fetch its current total.
+    ...(pageState && { dedupingInterval: 0 }),
     onSuccess: (fresh) => { if (fresh !== null) onSuccess?.(fresh) },
     // A later transient error replaces SWR's error, but must not restore the invalidated snapshot.
     onError: (error, key) => {
@@ -29,6 +34,14 @@ export function useCustomerResource<T>(
     shouldRetryOnError: (error) => !unavailableStatus(error),
   })
   const status = unavailableStatus(error)
+  const unavailable = Boolean(status) || data === null
+  const state = unavailable || data == null ? 'pending' : pageState?.(data) ?? 'ready'
+  const phase = readPhase({
+    hasData: state !== 'pending',
+    empty: state === 'empty',
+    error,
+    validating: isValidating,
+  })
   let notice = null
   if (status === 401) {
     const from = customerId ? encodeURIComponent(`/customers?customer=${encodeURIComponent(customerId)}`) : '/customers'
@@ -43,13 +56,11 @@ export function useCustomerResource<T>(
     notice = <Alert color="red">{t(status === 404 ? 'customerModules.missing' : 'customers.forbidden')}</Alert>
   } else if (error) {
     notice = (
-      <RetryNotice loading={isValidating} onRetry={() => void mutate()} retryLabel={t('customers.retry')}>
-        {t(data ? 'customers.refresh_error' : 'customers.load_error')}
+      <RetryNotice appearance={phase === 'stale' ? 'quiet' : 'default'} loading={isValidating}
+        onRetry={() => void mutate()} retryLabel={t('customers.retry')}>
+        {t(phase === 'stale' ? 'customers.refresh_error' : 'customers.load_error')}
       </RetryNotice>
     )
-  } else if (isLoading && !data) {
-    notice = <Text c="dimmed" role="status">{t('customers.loading')}</Text>
   }
-  const unavailable = Boolean(status) || data === null
-  return { data: unavailable ? undefined : data, notice, mutate, unavailable }
+  return { data: unavailable ? undefined : data, notice, mutate, unavailable, phase, isValidating }
 }

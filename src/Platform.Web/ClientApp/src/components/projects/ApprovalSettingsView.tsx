@@ -30,6 +30,7 @@ import { Link } from 'react-router'
 import useSWR from 'swr'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
@@ -37,12 +38,14 @@ import classes from '@Styles/Projects.module.css'
 import settings from './ApprovalSettingsView.module.css'
 import { focusQuoteError } from './focusQuoteError'
 import { ConflictAlert } from './ProjectBadges'
+import { useProjectSession } from './useProjectSession'
 import {
   type ApprovalConfiguration,
   type ApprovalStepConfig,
   createConflictReload,
   getApiErrorMessage,
   isConflictError,
+  isProjectUnavailable,
   loadProjectsData,
   type ProjectMetadata,
   projectsBaseUrl,
@@ -68,7 +71,9 @@ const toEditableSteps = (steps: readonly ApprovalStepConfig[]): EditableStep[] =
 export function ApprovalSettingsView({ metadata }: { metadata: ProjectMetadata }) {
   const { t } = useTranslation()
   const url = `${projectsBaseUrl}/approval-settings`
-  const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<ApprovalConfiguration>, {
+  const { bind, isCurrent } = useProjectSession(metadata.userId, url)
+  const { data, error, isValidating, mutate } = useSWR(url, loadProjectsData<ApprovalConfiguration>, {
+    keepPreviousData: false,
     refreshInterval: 0,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -76,9 +81,11 @@ export function ApprovalSettingsView({ metadata }: { metadata: ProjectMetadata }
   })
 
   const readOnly = !metadata.isAdmin
+  const awaitingEmptyCheck = readOnly && data?.steps.length === 0 && (isValidating || error)
+  const settingsData = isProjectUnavailable(error) || awaitingEmptyCheck ? undefined : data
 
   return (
-    <Stack gap="md">
+    <Stack ref={bind} gap="md">
       <Breadcrumbs>
         <Anchor component={Link} to="/projects" size="sm">
           {t('projects.title')}
@@ -108,7 +115,7 @@ export function ApprovalSettingsView({ metadata }: { metadata: ProjectMetadata }
         </Alert>
       )}
 
-      {error && !data && (
+      {error && (
         <RetryNotice
           loading={isValidating}
           onRetry={() => void mutate().catch(() => {})}
@@ -118,20 +125,29 @@ export function ApprovalSettingsView({ metadata }: { metadata: ProjectMetadata }
         </RetryNotice>
       )}
 
-      {isLoading && !data ? (
-        <Stack gap="sm" aria-busy="true" role="status">
-          <Skeleton height={44} />
-          <Skeleton height={180} />
-        </Stack>
-      ) : data ? (
+      {!settingsData && !error && (
+        <PendingRegion minHeight={224}>
+          <Stack gap="sm" role="status" aria-label={t('projects.detail.stage.chain_loading')}>
+            <Skeleton height={24} width="60%" />
+            <Skeleton height={36} />
+            <Skeleton height={36} />
+          </Stack>
+        </PendingRegion>
+      )}
+      {settingsData && (
         <ApprovalSettingsForm
-          data={data}
+          key={readOnly ? settingsData.version : metadata.userId}
+          data={settingsData}
           metadata={metadata}
           readOnly={readOnly}
-          onReload={createConflictReload(url, data, mutate)}
-          onSaved={(saved) => void mutate(saved, { revalidate: false })}
+          onReload={createConflictReload(url, settingsData, mutate, isCurrent)}
+          onSaved={(saved) => {
+            if (!isCurrent(saved.version)) return false
+            void mutate(saved, { revalidate: false })
+            return true
+          }}
         />
-      ) : null}
+      )}
     </Stack>
   )
 }
@@ -147,7 +163,7 @@ function ApprovalSettingsForm({
   metadata: ProjectMetadata
   readOnly: boolean
   onReload: (baseVersion: number) => Promise<ApprovalConfiguration | undefined>
-  onSaved: (saved: ApprovalConfiguration) => void
+  onSaved: (saved: ApprovalConfiguration) => boolean
 }) {
   const { t } = useTranslation()
   const [steps, setSteps] = useState<EditableStep[]>(() => toEditableSteps(data.steps))
@@ -161,12 +177,14 @@ function ApprovalSettingsForm({
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
+  const busy = saving || refreshing
   const hasVersionDrift = data.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
   const userOptions = metadata.users.map((u) => ({ value: u.id, label: u.name }))
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReload(baseVersion)
@@ -217,7 +235,7 @@ function ApprovalSettingsForm({
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (readOnly || saving || hasConflict) return
+    if (readOnly || busy || hasConflict) return
     const invalid = invalidCount || stepErrors.some((errors) => errors.label || errors.userId)
     setShowValidation(invalid)
     setErrorMsg('')
@@ -233,11 +251,11 @@ function ApprovalSettingsForm({
         steps: steps.map((step) => ({ label: step.label.trim(), userId: step.userId })),
       }
       const saved = await writeProjects<ApprovalConfiguration>('/approval-settings', payload, metadata.requestToken, 'put')
+      if (!onSaved(saved)) return
       const nextSteps = toEditableSteps(saved.steps)
       setSteps(nextSteps)
       setSavedSteps(nextSteps.map(({ label, userId }) => ({ label, userId })))
       setBaseVersion(saved.version)
-      onSaved(saved)
       notifications.show({ message: t('projects.settings.saved_success'), color: 'teal' })
     } catch (err) {
       if (isConflictError(err)) {
@@ -251,7 +269,7 @@ function ApprovalSettingsForm({
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} aria-busy={saving}>
+    <form noValidate onSubmit={handleSubmit} aria-busy={busy}>
           <Stack gap="md">
             {conflictMsg && (
               <ConflictAlert message={conflictMsg} onRefresh={handleExplicitRefresh} refreshing={refreshing} />
@@ -262,7 +280,7 @@ function ApprovalSettingsForm({
               </Alert>
             )}
 
-            <Stack gap="md" className={classes.panel} inert={saving || undefined}>
+            <Stack gap="md" className={classes.panel} inert={busy || undefined}>
               <Alert color="gray" variant="light">
                 <Text size="sm" fw={500}>
                   {t('projects.settings.scope')}
@@ -336,11 +354,12 @@ function ApprovalSettingsForm({
                               placeholder={t('projects.settings.approver_placeholder')}
                               data={userOptions}
                               value={step.userId || null}
-                              onChange={(val) =>
+                              onChange={(val) => {
+                                if (busy) return
                                 setSteps((prev) =>
                                   prev.map((item) => (item.id === step.id ? { ...item, userId: val ?? '' } : item))
                                 )
-                              }
+                              }}
                             />
                           </Table.Td>
                           {!readOnly && (
@@ -435,9 +454,10 @@ function ApprovalSettingsForm({
                   setErrorMsg('')
                 }}
                 cancelLabel={t('projects.common.reset')}
+                cancelDisabled={busy}
                 submitLabel={t('projects.settings.save')}
                 saving={saving}
-                submitDisabled={hasConflict}
+                submitDisabled={busy || hasConflict}
               />
             )}
           </Stack>

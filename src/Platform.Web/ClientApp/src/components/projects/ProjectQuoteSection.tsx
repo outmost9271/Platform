@@ -27,7 +27,6 @@ import {
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { AppSelect } from '@Components/ui/AppSelect'
@@ -36,11 +35,12 @@ import { RowAction } from '@Components/ui/RowAction'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
+import type { ApprovalChain } from './approvalChain'
+import { ApprovalChainNotice } from './ApprovalChainNotice'
 import { focusQuoteError } from './focusQuoteError'
 import { ApprovalStepBadge, ConflictAlert, ProjectCodeBadge, QuoteStatusBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
 import {
-  type ApprovalConfiguration,
   computeQuoteLineAmount,
   computeQuoteTotal,
   formatDateTime,
@@ -106,7 +106,8 @@ function normalizeLines(lines: readonly EditableLine[]): QuoteLine[] {
 export function ProjectQuoteSection({
   project,
   metadata,
-  approvalConfig,
+  latestVersion,
+  approvalChain,
   canWrite,
   editing,
   selectedRevision,
@@ -119,13 +120,14 @@ export function ProjectQuoteSection({
 }: {
   project: ProjectDetail
   metadata: ProjectMetadata
-  approvalConfig?: ApprovalConfiguration
+  latestVersion: number
+  approvalChain: ApprovalChain
   canWrite: boolean
   editing: boolean
   selectedRevision: number | null
   onSelectRevision: (revision: number) => void
   onToggleEditing: (editing: boolean, revision?: number) => void
-  onProjectUpdated: (next: ProjectDetail) => void
+  onProjectUpdated: (next: ProjectDetail) => boolean
   onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onOpenApprovalReview: (revision: number) => void
   onBackToStage: () => void
@@ -140,19 +142,25 @@ export function ProjectQuoteSection({
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
-  const hasVersionDrift = project.version !== baseVersion
+  const hasVersionDrift = latestVersion !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
   const selectedQuote = selectedRevision === null ? latestQuote : quotes.find((item) => item.revision === selectedRevision)
   const canMutateQuote = canWrite && project.stage === 5 && selectedQuote === latestQuote
 
+  const editingDraft = editing && canMutateQuote && latestQuote?.status === 'draft'
+  const busy = revising || refreshing
+  useProjectDraftStatus(false, busy, hasConflict, !editingDraft)
+
   const handleChildProjectUpdated = (updated: ProjectDetail) => {
+    if (!onProjectUpdated(updated)) return false
     setBaseVersion(updated.version)
     setServerConflictMsg('')
-    onProjectUpdated(updated)
+    return true
   }
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReloadProject(baseVersion)
@@ -169,7 +177,7 @@ export function ProjectQuoteSection({
   }
 
   const handleCreateDraft = async () => {
-    if (!canMutateQuote || revising || hasConflict) return
+    if (!canMutateQuote || busy || hasConflict) return
     setRevising(true)
     setErrorMsg('')
     setServerConflictMsg('')
@@ -181,7 +189,7 @@ export function ProjectQuoteSection({
         'post'
       )
       setConfirmReviseOpen(false)
-      handleChildProjectUpdated(updated)
+      if (!handleChildProjectUpdated(updated)) return
       const nextLatest = updated.content.quotes.at(-1)
       notifications.show({
         message: t('projects.detail.quote.revise_success', { rev: nextLatest?.revision ?? 1 }),
@@ -210,7 +218,7 @@ export function ProjectQuoteSection({
   }
 
   // Editor mode when latest quote is draft and user can mutate
-  if (editing && canMutateQuote && latestQuote?.status === 'draft') {
+  if (editingDraft && latestQuote) {
     const previousQuote = quotes.length >= 2 ? quotes[quotes.length - 2] : undefined
     return (
       <QuoteDraftEditor
@@ -219,7 +227,8 @@ export function ProjectQuoteSection({
         quote={latestQuote}
         previousQuote={previousQuote}
         metadata={metadata}
-        approvalConfig={approvalConfig}
+        latestVersion={latestVersion}
+        approvalChain={approvalChain}
         onProjectUpdated={handleChildProjectUpdated}
         onReloadProject={async (editorVersion) => {
           const latest = await onReloadProject(editorVersion)
@@ -309,6 +318,7 @@ export function ProjectQuoteSection({
             <AppSelect
               aria-label={t('projects.detail.quote.round_selector')}
               allowDeselect={false}
+              disabled={busy}
               value={String(activeQuote.revision)}
               data={roundOptions}
               onChange={(val) => { if (val) onSelectRevision(Number(val)) }}
@@ -317,6 +327,7 @@ export function ProjectQuoteSection({
           ) : (
             <SegmentedControl
               size="xs"
+              disabled={busy}
               aria-label={t('projects.detail.quote.round_selector')}
               value={String(activeQuote.revision)}
               onChange={(val) => onSelectRevision(Number(val))}
@@ -647,7 +658,8 @@ function QuoteDraftEditor({
   quote,
   previousQuote,
   metadata,
-  approvalConfig,
+  latestVersion,
+  approvalChain,
   onProjectUpdated,
   onReloadProject,
   onClose,
@@ -656,8 +668,9 @@ function QuoteDraftEditor({
   quote: ProjectQuote
   previousQuote?: ProjectQuote
   metadata: ProjectMetadata
-  approvalConfig?: ApprovalConfiguration
-  onProjectUpdated: (next: ProjectDetail) => void
+  latestVersion: number
+  approvalChain: ApprovalChain
+  onProjectUpdated: (next: ProjectDetail) => boolean
   onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onClose: () => void
 }) {
@@ -689,14 +702,13 @@ function QuoteDraftEditor({
       )
     })
   const busy = saving || submitting || refreshing
-  const bypass = useProjectDraftStatus(dirty, busy)
-
   const normalized = normalizeLines(lines)
-  const hasVersionDrift = project.version !== baseVersion
+  const hasVersionDrift = latestVersion !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
-  const configSteps = approvalConfig?.steps ?? []
-  const selfInChain = configSteps.some((step) => step.userId === metadata.userId)
+  const bypass = useProjectDraftStatus(dirty, busy, hasConflict)
+  const configSteps = approvalChain.steps
+  const selfInChain = configSteps?.some((step) => step.userId === metadata.userId)
   const isResubmit = Boolean(previousQuote)
   const prevRejectedIdx =
     previousQuote?.status === 'rejected' ? previousQuote.steps.findIndex((s) => s.status === 'rejected') : -1
@@ -742,6 +754,7 @@ function QuoteDraftEditor({
   }
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReloadProject(baseVersion)
@@ -777,17 +790,20 @@ function QuoteDraftEditor({
       metadata.requestToken,
       'put'
     )
-    setBaseVersion(updated.version)
-    setSavedDraft({ lines, note })
-    onProjectUpdated(updated)
-    return updated
+    const applied = onProjectUpdated(updated)
+    if (applied) {
+      setBaseVersion(updated.version)
+      setSavedDraft({ lines, note })
+    }
+    return { updated, applied }
   }
 
   const handleSave = async () => {
-    if (saving || submitting || hasConflict || !validateAll()) return
+    if (busy || hasConflict || !validateAll()) return
     setSaving(true)
     try {
-      await saveDraftRequest()
+      const { applied } = await saveDraftRequest()
+      if (!applied) return
       notifications.show({ message: t('projects.detail.quote.saved_success'), color: 'teal' })
     } catch (err) {
       if (isConflictError(err)) {
@@ -801,18 +817,19 @@ function QuoteDraftEditor({
   }
 
   const handleSaveAndSubmit = async () => {
-    if (saving || submitting || hasConflict || !validateAll()) return
+    if (busy || hasConflict || approvalChain.status !== 'ready' || !validateAll()) return
     setSubmitting(true)
     try {
-      const saved = await saveDraftRequest()
+      // Finish the requested two-step write even after departure; never redirect another editor.
+      const { updated: saved } = await saveDraftRequest()
       const submitted = await writeProjects<ProjectDetail>(
         `/${project.id}/quote/submit`,
         { version: saved.version },
         metadata.requestToken,
         'post'
       )
+      if (!onProjectUpdated(submitted)) return
       setBaseVersion(submitted.version)
-      onProjectUpdated(submitted)
       notifications.show({ message: t('projects.detail.quote.submitted_success'), color: 'teal' })
       bypass(onClose)
     } catch (err) {
@@ -1070,7 +1087,7 @@ function QuoteDraftEditor({
               {t(isResubmit ? 'projects.detail.quote.resubmit_flow_hint' : 'projects.detail.quote.flow_subtitle')}
             </Text>
 
-            {configSteps.length >= 2 ? (
+            {configSteps ? (
               <Stack gap="xs">
                 {configSteps.map((step, index) => (
                   <Group key={`${step.userId}-${index}`} justify="space-between" wrap="wrap" gap="xs">
@@ -1089,18 +1106,7 @@ function QuoteDraftEditor({
                 ))}
               </Stack>
             ) : (
-              <Alert color="orange" variant="light" icon={<Icon path={mdiAlertCircleOutline} size={0.85} aria-hidden="true" />}>
-                <Stack gap="xs">
-                  <Text size="xs">{t('projects.detail.stage.chain_not_configured')}</Text>
-                  {metadata.isAdmin && (
-                    <div>
-                      <Button component={Link} to="/projects/settings" size="xs" variant="default">
-                        {t('projects.detail.stage.go_settings')}
-                      </Button>
-                    </div>
-                  )}
-                </Stack>
-              </Alert>
+              <ApprovalChainNotice chain={approvalChain} isAdmin={metadata.isAdmin} />
             )}
 
             {selfInChain && (
@@ -1127,7 +1133,7 @@ function QuoteDraftEditor({
           <Button
             type="button"
             loading={submitting}
-            disabled={busy || hasConflict || configSteps.length < 2}
+            disabled={busy || hasConflict || approvalChain.status !== 'ready'}
             onClick={handleSaveAndSubmit}
           >
             {t(isResubmit ? 'projects.detail.quote.resubmit_approval' : 'projects.detail.quote.submit_approval')}

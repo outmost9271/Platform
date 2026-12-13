@@ -12,7 +12,6 @@ import {
   type InputWrapperProps,
   Loader,
   SimpleGrid,
-  Skeleton,
   Stack,
   Switch,
   TextInput,
@@ -27,7 +26,11 @@ import { FC, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ColorPreview } from '@Components/ColorPreview'
 import { LogoBox } from '@Components/LogoBox'
-import { AdminPage } from '@Components/admin/AdminPage'
+import { withAdminPage } from '@Components/admin/AdminPage'
+import { WithAdminTab } from '@Components/admin/WithAdminTab'
+import { adminAccessDenied, useAdminReadOptions } from '@Components/admin/useAdminReadOptions'
+import { PendingRegion } from '@Components/ui/PendingRegion'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { firstLineSwitchStyles, SwitchLabel } from '@Components/admin/SwitchLabel'
 import { webCryptoAvailable } from '@Utils/Crypto'
 import { IMAGE_MIME_TYPES, tryGetErrorMsg } from '@Utils/Shared'
@@ -44,7 +47,8 @@ type SaveState =
   | { kind: 'config_failed' | 'logo_failed' | 'reset_failed'; detail: string }
 
 const Configs: FC = () => {
-  const { data: configs, error, mutate } = api.admin.useAdminGetConfigs(OnceSWRConfig)
+  const { data, error, isValidating, mutate } = api.admin.useAdminGetConfigs({ ...OnceSWRConfig, ...useAdminReadOptions() })
+  const configs = adminAccessDenied(error) ? undefined : data
   const { mutate: mutateCaptchaConfig } = useCaptchaConfig()
   const { mutate: mutateConfig } = useConfig()
   const { t } = useTranslation()
@@ -120,21 +124,26 @@ const Configs: FC = () => {
     }
   }
 
+  const retry = error && (
+    <RetryNotice loading={isValidating} onRetry={() => void mutate()} retryLabel={t('common.button.retry')}>
+      {tryGetErrorMsg(error, t)}
+    </RetryNotice>
+  )
   if (!configs) {
     return (
-      <AdminPage>
-        <Stack w="100%" gap="sm">
-          <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
-          <Divider />
-          {error ? (
-            <Button variant="default" onClick={() => void mutate()}>
-              {t('common.button.retry')}
-            </Button>
-          ) : (
-            <Skeleton animate={false} h={180} aria-busy="true" />
-          )}
+      <WithAdminTab>
+        <Stack w="100%" gap="md">
+          <Stack gap="sm">
+            <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
+            <Divider />
+            {retry || <PendingRegion minHeight={300}><Loader size="sm" /></PendingRegion>}
+          </Stack>
+          <Stack gap="sm">
+            <Title order={2}>{t('admin.content.settings.account.title')}</Title>
+            <Divider />
+          </Stack>
         </Stack>
-      </AdminPage>
+      </WithAdminTab>
     )
   }
 
@@ -146,7 +155,7 @@ const Configs: FC = () => {
   }
 
   return (
-    <AdminPage>
+    <WithAdminTab>
       <Button
         className={misc.fixedButton}
         __vars={{
@@ -167,6 +176,7 @@ const Configs: FC = () => {
           : buttonLabels[state.kind]}
       </Button>
       <Stack w="100%" gap="md" aria-busy={busy} inert={busy || undefined}>
+        {retry}
         {'detail' in state && (
           <Alert
             role="alert"
@@ -357,8 +367,8 @@ const Configs: FC = () => {
           />
         </Stack>
       </Stack>
-    </AdminPage>
+    </WithAdminTab>
   )
 }
 
-export default Configs
+export default withAdminPage(Configs)

@@ -55,7 +55,7 @@ export function ProjectCompletionForm({
   project: ProjectDetail
   metadata: ProjectMetadata
   onCancel: () => void
-  onCompleted: (updated: ProjectDetail) => void
+  onCompleted: (updated: ProjectDetail) => boolean
   onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
 }) {
   const { t } = useTranslation()
@@ -71,6 +71,7 @@ export function ProjectCompletionForm({
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
+  const busy = saving || refreshing
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
@@ -94,6 +95,7 @@ export function ProjectCompletionForm({
   }
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReloadProject(baseVersion)
@@ -114,7 +116,7 @@ export function ProjectCompletionForm({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (saving || hasConflict) return
+    if (busy || hasConflict) return
     if (!date || date < minDate || date > maxDate) {
       setErrorMsg(t('projects.detail.complete.date_error', { min: minDate, max: maxDate }))
       return
@@ -138,9 +140,9 @@ export function ProjectCompletionForm({
         metadata.requestToken,
         'post'
       )
+      if (!onCompleted(updated)) return
       setBaseVersion(updated.version)
       notifications.show({ message: t('projects.detail.complete.success'), color: 'teal' })
-      onCompleted(updated)
     } catch (err) {
       if (isConflictError(err)) {
         setServerConflictMsg(getApiErrorMessage(err, t('projects.common.conflict_hint')))
@@ -159,7 +161,7 @@ export function ProjectCompletionForm({
   ]
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={saving}>
+    <form onSubmit={handleSubmit} aria-busy={busy}>
       <Stack gap="md">
         <Stack gap={2}>
           <Group justify="space-between" gap="sm">
@@ -168,7 +170,7 @@ export function ProjectCompletionForm({
               type="button"
               size="xs"
               variant="default"
-              disabled={saving}
+              disabled={busy}
               leftSection={<Icon path={mdiArrowLeft} size={0.75} aria-hidden="true" />}
               onClick={onCancel}
             >
@@ -189,7 +191,7 @@ export function ProjectCompletionForm({
           </Alert>
         )}
 
-        <div className={classes.twoCol} inert={saving || undefined}>
+        <div className={classes.twoCol} inert={busy || undefined}>
           <Stack gap="md" className={classes.panel}>
             <Title order={4}>{t('projects.detail.complete.select_result')}</Title>
 
@@ -228,7 +230,7 @@ export function ProjectCompletionForm({
               minDate={minDate}
               maxDate={maxDate}
               value={date}
-              onChange={setDate}
+              onChange={(value) => { if (!busy) setDate(value) }}
             />
 
             <Stack gap={4}>
@@ -303,10 +305,10 @@ export function ProjectCompletionForm({
           <FormActions
             onCancel={onCancel}
             cancelLabel={t('projects.common.back_to_project')}
-            cancelDisabled={saving}
+            cancelDisabled={busy}
             submitLabel={t('projects.detail.complete.submit')}
             saving={saving}
-            submitDisabled={hasConflict}
+            submitDisabled={busy || hasConflict}
           />
         </Group>
       </Stack>

@@ -3,15 +3,15 @@ import { useInputState } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC } from 'react'
+import { FC, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { usePasswordConfig } from '@Components/AccountView'
 import { DraggableModal } from '@Components/DraggableModal'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { FormActions } from '@Components/ui/FormActions'
 import { encryptApiData } from '@Utils/Crypto'
 import { showErrorMsg } from '@Utils/Shared'
-import { useConfig } from '@Hooks/useConfig'
+import { useLogOut } from '@Hooks/useUser'
 import api from '@Api'
 
 export const PasswordChangeModal: FC<ModalProps> = (props) => {
@@ -19,12 +19,25 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
   const [pwd, setPwd] = useInputState('')
   const [retypedPwd, setRetypedPwd] = useInputState('')
 
-  const navigate = useNavigate()
-
+  const pending = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const logout = useLogOut()
   const { t } = useTranslation()
-  const { config } = useConfig()
+  const { config, loading, notice } = usePasswordConfig()
+
+  const clearPasswords = () => {
+    setOldPwd('')
+    setPwd('')
+    setRetypedPwd('')
+  }
+  const close = () => {
+    if (pending.current) return
+    clearPasswords()
+    props.onClose()
+  }
 
   const onChangePwd = async () => {
+    if (!props.opened || !config || pending.current) return
     if (!pwd || !retypedPwd) {
       showNotification({
         color: 'red',
@@ -32,35 +45,48 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
         message: t('common.error.check_input'),
         icon: <Icon path={mdiClose} size={1} />,
       })
-    } else if (pwd === retypedPwd) {
-      try {
-        await api.account.accountChangePassword({
-          old: await encryptApiData(t, oldPwd, config.apiPublicKey),
-          new: await encryptApiData(t, pwd, config.apiPublicKey),
-        })
-        showNotification({
-          color: 'teal',
-          message: t('account.notification.profile.password_updated'),
-          icon: <Icon path={mdiCheck} size={1} />,
-        })
-        props.onClose()
-        api.account.accountLogOut()
-        navigate('/account/login')
-      } catch (e) {
-        showErrorMsg(e, t)
-      }
-    } else {
+      return
+    }
+    if (pwd !== retypedPwd) {
       showNotification({
         color: 'red',
         title: t('account.password.not_match'),
         message: t('common.error.check_input'),
         icon: <Icon path={mdiClose} size={1} />,
       })
+      return
     }
+
+    pending.current = true
+    setSaving(true)
+    try {
+      await api.account.accountChangePassword({
+        old: await encryptApiData(t, oldPwd, config.apiPublicKey),
+        new: await encryptApiData(t, pwd, config.apiPublicKey),
+      })
+    } catch (e) {
+      pending.current = false
+      setSaving(false)
+      showErrorMsg(e, t)
+      return
+    }
+
+    clearPasswords()
+    showNotification({
+      color: 'teal',
+      message: t('account.notification.profile.password_updated'),
+      icon: <Icon path={mdiCheck} size={1} />,
+    })
+    await logout('/account/login')
   }
 
   return (
-    <DraggableModal {...props}>
+    <DraggableModal
+      {...props}
+      busy={saving}
+      onClose={close}
+      closeButtonProps={{ ...props.closeButtonProps, disabled: saving }}
+    >
       <Stack>
         <PasswordInput
           required
@@ -80,13 +106,12 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
           onChange={setRetypedPwd}
         />
 
+        {notice}
         <FormActions
-          onCancel={() => {
-            setOldPwd('')
-            setPwd('')
-            setRetypedPwd('')
-            props.onClose()
-          }}
+          saving={saving || loading}
+          submitDisabled={!config || saving}
+          cancelDisabled={saving}
+          onCancel={close}
           cancelLabel={t('common.modal.cancel')}
           submitLabel={t('common.modal.confirm_update')}
           submitColor="orange"

@@ -1,258 +1,163 @@
 import LZString from 'lz-string'
 import { gzip, ungzip } from 'pako'
-import type { Cache } from 'swr'
-
-// -----------------------------------------
-// SWR Persistent Cache (Improved)
-// -----------------------------------------
+import type { Cache, State } from 'swr'
+import { isPublicPost } from './sessionCache'
 
 const LEGACY_CACHE_KEY = 'platform-cache'
 const IDB_DB_NAME = 'platform-cache'
 const IDB_STORE = 'swr'
 const IDB_KEY = 'cache-map'
 
-type BinaryLike = Uint8Array | ArrayBuffer
+type Entry = [string, State]
 
-const isMemoryOnlyCacheKey = (key: unknown) =>
-  typeof key === 'string' &&
-  (key.startsWith('/api/passkey') || key.startsWith('/api/service-tickets') || key.startsWith('/api/admin/') || key.startsWith('@"/api/admin/'))
-
-class PersistentCache implements Cache<any> {
-  private map = new Map<any, any>()
-
-  get size() {
-    return this.map.size
-  }
-
-  // Basic Map interface required by SWR
-  get(key: any) {
-    return this.map.get(key)
-  }
-  has(key: any) {
-    return this.map.has(key)
-  }
-  set(key: any, value: any) {
-    this.map.set(key, value)
-    schedulePersist()
-    return this
-  }
-  delete(key: any) {
-    const r = this.map.delete(key)
-    schedulePersist()
-    return r as any
-  }
-  clear() {
-    this.map.clear()
-    schedulePersist()
-  }
-  // Iteration
-  keys() {
-    return this.map.keys()
-  }
-  values() {
-    return this.map.values()
-  }
-  entries() {
-    return this.map.entries()
-  }
-  [Symbol.iterator]() {
-    return this.map[Symbol.iterator]()
-  }
-  forEach(cb: (value: any, key: any, map: Map<any, any>) => void, thisArg?: any) {
-    return this.map.forEach(cb as any, thisArg)
-  }
-
-  // Bulk hydrate (from_iter style)
-  bulkAdd(entries: [any, any][]) {
-    if (!entries.length) return
-    let added = 0
-    let discarded = false
-    for (const [k, v] of entries) {
-      if (isMemoryOnlyCacheKey(k)) {
-        discarded = true
-        continue
-      }
-      if (!this.map.has(k)) {
-        this.map.set(k, v)
-        added++
-      }
+// The brand has its own synchronous snapshot. Never hydrate identity, captcha, query arguments,
+// optimistic state or errors (which can contain request details), including from pre-upgrade caches.
+export function publicPostEntries(entries: Iterable<Entry>) {
+  const result: Entry[] = []
+  for (const [key, state] of entries) {
+    if (typeof key === 'string' && isPublicPost(key) && state?.data !== undefined) {
+      result.push([key, { data: state.data }])
     }
-    if (added || discarded) {
-      dirty = true
-      schedulePersist()
-    }
-    return added
+  }
+  return result
+}
+
+class PersistentCache extends Map<string, State> {
+  set(key: string, state: State) {
+    if (isPublicPost(key) && this.get(key)?.data !== state.data) schedulePersist()
+    return super.set(key, state)
   }
 
-  snapshotEntries() {
-    return Array.from(this.map.entries()).filter(([key]) => !isMemoryOnlyCacheKey(key))
+  delete(key: string) {
+    if (isPublicPost(key)) schedulePersist()
+    return super.delete(key)
+  }
+
+  hydrate(entries: Entry[]) {
+    for (const [key, state] of publicPostEntries(entries)) {
+      // A live request or mutation always wins over asynchronous hydration.
+      if (!this.has(key)) super.set(key, state)
+    }
   }
 }
 
 const inMemoryCache = new PersistentCache()
-
-let idbSupported = typeof indexedDB !== 'undefined'
-let dbPromise: Promise<IDBDatabase> | null = null
-let hydrationStarted = false
-let hydrated = false
+let dbPromise: Promise<IDBDatabase> | undefined
+let initialized = false
 let dirty = false
-let persistTimer: number | null = null
+let persistTimer: number | undefined
 
-const textEncoder = new TextEncoder()
-const textDecoder = new TextDecoder()
-
-const openDB = (): Promise<IDBDatabase> => {
-  if (!idbSupported) return Promise.reject(new Error('IndexedDB not supported'))
-  if (dbPromise) return dbPromise
-  dbPromise = new Promise((resolve, reject) => {
+function openDB() {
+  return dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(IDB_DB_NAME, 1)
     req.onupgradeneeded = () => {
-      const db = req.result
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE)
-      }
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE)
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
-  return dbPromise
 }
 
-const encodeMap = (cache: PersistentCache): Uint8Array => {
-  const json = JSON.stringify(cache.snapshotEntries())
-  return gzip(textEncoder.encode(json))
+function encodeMap() {
+  return gzip(new TextEncoder().encode(JSON.stringify(publicPostEntries(inMemoryCache))))
 }
 
-const decodeMap = (bin: BinaryLike): [any, any][] => {
-  const u8 = bin instanceof Uint8Array ? bin : new Uint8Array(bin)
-  const json = textDecoder.decode(ungzip(u8))
-  return JSON.parse(json)
-}
-
-const fallbackHydrateLocalStorage = () => {
+function hydrateLegacy() {
   try {
     const raw = localStorage.getItem(LEGACY_CACHE_KEY)
     if (!raw) return
-    const decompressed = LZString.decompress(raw)
-    if (!decompressed) return
-    const entries: [any, any][] = JSON.parse(decompressed || '[]')
-    inMemoryCache.bulkAdd(entries)
     localStorage.removeItem(LEGACY_CACHE_KEY)
-    console.info('[cache] migrated legacy localStorage cache')
+    inMemoryCache.hydrate(JSON.parse(LZString.decompress(raw) || '[]'))
+    schedulePersist()
   } catch (e) {
     console.warn('[cache] legacy migration failed', e)
   }
 }
 
-const fallbackPersistLocalStorage = () => {
+async function hydrate() {
+  if (typeof indexedDB === 'undefined') return hydrateLegacy()
   try {
-    const serialized = JSON.stringify(inMemoryCache.snapshotEntries())
-    const compressed = LZString.compress(serialized)
-    localStorage.setItem(LEGACY_CACHE_KEY, compressed)
+    const db = await openDB()
+    const store = db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE)
+    const req = store.get(IDB_KEY)
+    req.onsuccess = () => {
+      if (!req.result) return hydrateLegacy()
+      try {
+        const decoded = new TextDecoder().decode(ungzip(new Uint8Array(req.result)))
+        inMemoryCache.hydrate(JSON.parse(decoded))
+        // Scrub old private snapshots in the same transaction, even if no public page is visited.
+        store.put(encodeMap(), IDB_KEY)
+      } catch (e) {
+        console.warn('[cache] decode failed, attempting legacy migration', e)
+        store.delete(IDB_KEY)
+        hydrateLegacy()
+        return
+      }
+      try { localStorage.removeItem(LEGACY_CACHE_KEY) } catch { /* Storage may be blocked. */ }
+    }
+    req.onerror = hydrateLegacy
+  } catch (e) {
+    console.warn('[cache] openDB failed, falling back to localStorage', e)
+    hydrateLegacy()
+  }
+}
+
+function persistLegacy() {
+  try {
+    const json = JSON.stringify(publicPostEntries(inMemoryCache))
+    localStorage.setItem(LEGACY_CACHE_KEY, LZString.compress(json))
   } catch (e) {
     console.warn('[cache] fallback localStorage persist failed', e)
   }
 }
 
-const persistToIDB = async () => {
-  if (!idbSupported || !dirty) return
+async function flush() {
+  if (!dirty) return
   dirty = false
+  if (typeof indexedDB === 'undefined') return persistLegacy()
   try {
     const db = await openDB()
     const tx = db.transaction(IDB_STORE, 'readwrite')
-    const store = tx.objectStore(IDB_STORE)
-    const data = encodeMap(inMemoryCache)
-    store.put(data, IDB_KEY)
-    tx.onabort = () => console.warn('[cache] persist aborted', tx.error)
-  } catch (e) {
-    console.warn('[cache] persist failed, falling back to localStorage', e)
-    fallbackPersistLocalStorage()
+    tx.objectStore(IDB_STORE).put(encodeMap(), IDB_KEY)
+    tx.onabort = persistLegacy
+  } catch {
+    persistLegacy()
   }
 }
 
-const schedulePersist = () => {
+function schedulePersist() {
+  if (typeof window === 'undefined') return
   dirty = true
-  if (persistTimer != null) return
+  if (persistTimer !== undefined) return
   persistTimer = window.setTimeout(() => {
-    persistTimer = null
-    void persistToIDB()
+    persistTimer = undefined
+    void flush()
   }, 3000)
 }
 
-const hydrateFromIDB = async () => {
-  if (!idbSupported || hydrated) return
-  hydrationStarted = true
-  try {
-    const db = await openDB()
-    const tx = db.transaction(IDB_STORE, 'readonly')
-    const store = tx.objectStore(IDB_STORE)
-    const req = store.get(IDB_KEY)
-    req.onsuccess = () => {
-      try {
-        const data = req.result as BinaryLike | undefined
-        if (data) {
-          const decoded = decodeMap(data)
-          const added = inMemoryCache.bulkAdd(decoded)
-          if (added) console.info('[cache] hydrated from IndexedDB, new entries:', added)
-        }
-        hydrated = true
-      } catch (e) {
-        console.warn('[cache] decode failed, attempting legacy migration', e)
-        fallbackHydrateLocalStorage()
-      }
-    }
-    req.onerror = () => {
-      console.warn('[cache] IndexedDB read failed, using legacy localStorage', req.error)
-      fallbackHydrateLocalStorage()
-    }
-  } catch (e) {
-    console.warn('[cache] openDB failed, falling back to localStorage', e)
-    idbSupported = false
-    fallbackHydrateLocalStorage()
+export const localCacheProvider = (): Cache => {
+  if (!initialized && typeof window !== 'undefined') {
+    initialized = true
+    void hydrate()
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void flush()
+    })
+    window.addEventListener('beforeunload', flush, { capture: true })
   }
-}
-
-const flushAndFallback = () => {
-  if (idbSupported) void persistToIDB()
-  else fallbackPersistLocalStorage()
-}
-
-const setupPersistenceSideEffects = () => {
-  if (typeof window === 'undefined') return
-  if (!hydrationStarted) void hydrateFromIDB()
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) flushAndFallback()
-  })
-  window.addEventListener(
-    'beforeunload',
-    () => {
-      flushAndFallback()
-    },
-    { capture: true }
-  )
-}
-
-export const localCacheProvider = (): Cache<any> => {
-  setupPersistenceSideEffects()
-  if (!hydrationStarted && !hydrated) fallbackHydrateLocalStorage()
   return inMemoryCache
 }
 
-export const clearLocalCache = () => {
-  ;(async () => {
-    try {
-      if (idbSupported) {
-        const db = await openDB()
-        const tx = db.transaction(IDB_STORE, 'readwrite')
-        tx.objectStore(IDB_STORE).delete(IDB_KEY)
-      }
-    } catch (e) {
-      console.warn('[cache] clear idb failed', e)
+export const clearLocalCache = async () => {
+  try {
+    if (typeof indexedDB !== 'undefined') {
+      const db = await openDB()
+      db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).delete(IDB_KEY)
     }
-    try {
-      localStorage.removeItem(LEGACY_CACHE_KEY)
-    } catch {}
-    inMemoryCache.clear()
-    window.location.reload()
-  })()
+  } catch (e) {
+    console.warn('[cache] clear idb failed', e)
+  }
+  try { localStorage.removeItem(LEGACY_CACHE_KEY) } catch { /* Storage may be blocked. */ }
+  dirty = false
+  inMemoryCache.clear()
+  window.location.reload()
 }

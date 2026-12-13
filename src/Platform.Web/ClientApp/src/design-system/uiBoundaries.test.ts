@@ -40,12 +40,14 @@ it('桌面端禁止恢复移动布局及导航，同时允许容器重排和矮�
     'src/components/Menu.tsx': "import { Burger as Toggle } from '@mantine/core'; export const Menu = () => <Toggle />",
     'src/styles/Legacy.css': '.layout[data-mobile] { display: block }',
     'src/styles/Small.css': '@media (max-width: 48em) { .item { display: none } }',
+    'src/styles/BelowDesktop.css': '@media (max-width: 1365px) { .item { display: none } }',
+    'src/styles/Desktop.css': '@media (max-width: 1366px) { .item { display: grid } }',
     'src/styles/Theme.css': '.item { @mixin smaller-than $mantine-breakpoint-sm { display: none } }',
     'src/styles/Panel.css': '@container (width < 40rem) { .item { display: grid } } @media (max-height: 35em) { .sidebar { overflow: auto } }',
   })
   expect(auditUiBoundaries(root).filter((item) => item.rule === 'desktop').map((item) => item.file).sort()).toEqual([
     'components/Menu.tsx', 'components/mobile/Card.tsx', 'pages/Page.tsx',
-    'styles/Legacy.css', 'styles/Small.css', 'styles/Theme.css',
+    'styles/BelowDesktop.css', 'styles/Legacy.css', 'styles/Small.css', 'styles/Theme.css',
   ])
 })
 

@@ -7,6 +7,7 @@ import useSWR from 'swr'
 import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 import { loadModule } from '@Utils/ModuleApi'
 import { TicketIcon } from './TicketVisuals'
+import { ticketChoiceKeys } from './ticketReads'
 
 export interface Choice {
   id: string
@@ -22,6 +23,7 @@ interface RemoteChoiceSelectProps extends Pick<AppSelectProps, 'onFocus' | 'onBl
   'data-path'?: string
   url: string | null
   label: string
+  placeholder?: string
   value: string | null
   onChange: (value: string | null) => void
   onResolved?: (item: Choice) => void
@@ -31,21 +33,43 @@ interface RemoteChoiceSelectProps extends Pick<AppSelectProps, 'onFocus' | 'onBl
   description?: string
 }
 
-export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, required, error, contacts = false, description, ...inputProps }: RemoteChoiceSelectProps) {
+export function RemoteChoiceSelect({ url, label, placeholder, value, onChange, onResolved, required, error, contacts = false, description, ...inputProps }: RemoteChoiceSelectProps) {
   const { t } = useTranslation()
+  const toolbar = inputProps.appearance === 'toolbar'
   const [search, setSearch] = useState('')
-  const [query] = useDebouncedValue(search, 300)
-  const separator = url?.includes('?') ? '&' : '?'
-  const key = url ? `${url}${separator}${new URLSearchParams({ search: query.slice(0, 200) })}` : null
-  const selectedKey = url && value ? `${url}${separator}${new URLSearchParams({ selectedId: value })}` : null
-  const fetched = useSWR(key, loadModule<Choice[]>, { shouldRetryOnError: false })
-  const selected = useSWR(selectedKey, loadModule<Choice[]>, { shouldRetryOnError: false })
-  const found = selected.data?.find((item) => item.id === value)
-  const items = fetched.data ?? []
-  const options = found && !items.some((item) => item.id === found.id) ? [found, ...items] : items
+  const [picked, setPicked] = useState<{ url: string; item: Choice }>()
+  const term = search.trim().slice(0, 200)
+  const [query] = useDebouncedValue(term, 300)
+  const { key, selectedKey, waiting } = ticketChoiceKeys(url, value, term, query)
+  const config = { keepPreviousData: false, shouldRetryOnError: false }
+  const fetched = useSWR(key, loadModule<Choice[]>, config)
+  const selected = useSWR(selectedKey, loadModule<Choice[]>, config)
   const failed = fetched.error || selected.error
-  const retry = () => { void Promise.allSettled([fetched.mutate(), selected.mutate()]) }
-  const resolved = found ?? items.find((item) => item.id === value)
+  // Subscribe to both validating flags during render, including background reads with cached results.
+  const canFetch = key && !fetched.isValidating
+  const canCheck = selectedKey && !selected.isValidating
+  const retry = () => {
+    if (canFetch && fetched.error) void fetched.mutate().catch(() => {})
+    if (canCheck && selected.error) void selected.mutate().catch(() => {})
+  }
+  const open = () => {
+    // Typing can open a closed dropdown. Don't overwrite the first input queued by AppSelect.
+    if (term) setSearch('')
+    // A changed key schedules its own read. Only explicitly refresh an already active, idle key.
+    if (canFetch && !term) void fetched.mutate().catch(() => {})
+    if (canCheck) void selected.mutate().catch(() => {})
+  }
+  const pending = waiting || (!!key && fetched.data === undefined && !fetched.error)
+  const items = fetched.data ?? []
+  const found = selected.data?.find((item) => item.id === value)
+  const invalid = canCheck && selected.data && !selected.error && !found
+  const inResults = items.find((item) => item.id === value)
+  const provisional = picked && picked.url === url && picked.item.id === value ? picked.item : undefined
+  const resolved = found ?? inResults ?? (!invalid ? provisional : undefined)
+  const option = (item: Choice) => ({ value: item.id, label: choiceName(item) })
+  const candidates = items.map(option)
+  // Mantine needs the selected label in data, but a selectedId lookup never extends the search results.
+  const options = resolved && !inResults ? [option(resolved), ...candidates] : candidates
   useEffect(() => { if (resolved) onResolved?.(resolved) }, [resolved, onResolved])
   const details = (item: Choice) => contacts
     ? item.phones && item.phones.length > 1 ? t('serviceTickets.phone_count', { count: item.phones.length }) : item.phones?.[0]
@@ -55,29 +79,37 @@ export function RemoteChoiceSelect({ url, label, value, onChange, onResolved, re
       {...inputProps}
       searchable
       openOnFocus={!error}
-      leftSection={<TicketIcon path={mdiMagnify} size={.72} />}
+      leftSection={toolbar ? undefined : <TicketIcon path={mdiMagnify} size={.72} />}
       clearable={!required}
       allowDeselect={!required}
       required={required}
       aria-required={required}
-      label={label}
+      label={toolbar ? undefined : label}
       aria-label={label}
       inputWrapperOrder={['label', 'input', 'description', 'error']}
       description={description || (items.length === 30 ? t('serviceTickets.narrow_options') : undefined)}
       value={value}
-      onChange={onChange}
+      onChange={(next) => {
+        const item = items.find((item) => item.id === next)
+        if (next && !item) return
+        setPicked(url && item ? { url, item } : undefined)
+        onChange(next)
+      }}
       disabled={!url}
       autoComplete="off"
       onSearchInput={setSearch}
-      onDropdownOpen={() => { setSearch(''); retry() }}
-      data={options.map((item) => ({ value: item.id, label: choiceName(item) }))}
+      onDropdownOpen={open}
+      data={options}
+      filter={() => candidates}
       renderOption={({ option }) => {
-        const item = options.find((choice) => choice.id === option.value)!
+        const item = items.find((choice) => choice.id === option.value)
+        if (!item) return null
         return <Stack gap={0}><Text size="sm">{choiceName(item)}</Text>{details(item) && <Text size="xs" c="dimmed">{details(item)}</Text>}</Stack>
       }}
-      error={error || (failed ? t('serviceTickets.options_error') : value && selected.data && !found ? t('serviceTickets.error_reference_invalid') : undefined)}
-      placeholder={t(!url ? 'serviceTickets.choose_customer_first' : 'serviceTickets.select')}
-      nothingFoundMessage={t(fetched.isLoading ? 'serviceTickets.loading_options' : 'serviceTickets.no_options')}
+      error={error || (failed ? t('serviceTickets.options_error') : invalid ? t('serviceTickets.error_reference_invalid') : undefined)}
+      placeholder={placeholder ?? t(!url ? 'serviceTickets.choose_customer_first' : 'serviceTickets.select')}
+      nothingFoundMessage={t(pending ? 'serviceTickets.loading_options'
+        : fetched.error ? 'serviceTickets.options_error' : 'serviceTickets.no_options')}
       maxDropdownHeight={260}
     />
     {failed && <Button type="button" size="compact-xs" variant="subtle" onClick={retry}>{t('customers.retry')}</Button>}

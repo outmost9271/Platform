@@ -4,13 +4,11 @@ import {
   Button,
   Group,
   SegmentedControl,
-  Skeleton,
   Stack,
   Table,
   Text,
   Title,
 } from '@mantine/core'
-import { useDebouncedValue } from '@mantine/hooks'
 import { mdiFolderOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
@@ -24,12 +22,16 @@ import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { useListReturn } from '@Hooks/useListReturn'
+import { usePagedSearch } from '@Hooks/usePagedSearch'
 import adminTable from '@Styles/AdminListTable.module.css'
 import classes from '@Styles/Projects.module.css'
 import responsive from '@Styles/ResponsiveTable.module.css'
 import { ProjectResultBadge } from './ProjectBadges'
+import { ProjectRowsPending } from './ProjectsShell'
 import {
   getStageName,
+  isForbiddenError,
+  isUnauthorizedError,
   loadProjectsData,
   type ProjectListResponse,
   type ProjectMetadata,
@@ -43,25 +45,26 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
     scope: 'all' as 'all' | 'mine', search: '', stage: null as string | null, result: null as string | null,
   }, projectsPageSize)
   const [scope, setScope] = useState(initial.scope)
-  const [search, setSearch] = useState(initial.search)
-  const [debouncedSearch] = useDebouncedValue(search, 300)
+  const { input, setInput, query, pending, apply } = usePagedSearch(initial.search, setPage)
   const [stage, setStage] = useState(initial.stage)
   const [result, setResult] = useState(initial.result)
-  const origin = detailLink({ scope, search, stage, result })
+  const origin = detailLink({ scope, search: query, stage, result })
 
   const params = new URLSearchParams({ page: String(page) })
   if (scope === 'mine') params.set('mine', 'true')
-  if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim().slice(0, 200))
+  if (query) params.set('search', query.slice(0, 200))
   if (stage) params.set('stage', stage)
   if (result) params.set('result', result)
 
   const url = `${projectsBaseUrl}?${params.toString()}`
-  const { data, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<ProjectListResponse>, {
-    keepPreviousData: true,
+  const { data: response, error, isValidating, mutate } = useSWR(url, loadProjectsData<ProjectListResponse>, {
+    keepPreviousData: false,
     dedupingInterval: 0,
     refreshInterval: 0,
     onSuccess: onPageLoaded,
   })
+  const data = isUnauthorizedError(error) || isForbiddenError(error) ? undefined : response
+  const correctingPage = data && page > Math.max(1, Math.ceil(data.total / projectsPageSize))
 
   const stageOptions = [
     ...metadata.stages.map((item) => ({
@@ -98,7 +101,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
           value={scope}
           onChange={(val) => {
             setScope(val as 'all' | 'mine')
-            setPage(1)
+            apply()
           }}
           data={[
             { value: 'all', label: t('projects.list.scope_all') },
@@ -111,11 +114,8 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
             className={classes.searchInput}
             placeholder={t('projects.list.search_placeholder')}
             maxLength={200}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.currentTarget.value)
-              setPage(1)
-            }}
+            value={input}
+            onChange={(event) => setInput(event.currentTarget.value)}
           />
 
           <div className={classes.filterPair}>
@@ -128,7 +128,7 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
               value={stage}
               onChange={(val) => {
                 setStage(val)
-                setPage(1)
+                apply()
               }}
             />
             <AppSelect
@@ -140,13 +140,14 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
               value={result}
               onChange={(val) => {
                 setResult(val)
-                setPage(1)
+                apply()
               }}
             />
           </div>
 
           <RefreshButton
             label={t('projects.common.refresh')}
+            disabled={pending}
             loading={isValidating && Boolean(data)}
             onClick={() => void mutate().catch(() => {})}
           />
@@ -163,15 +164,11 @@ export function ProjectsListView({ metadata }: { metadata: ProjectMetadata }) {
         </RetryNotice>
       )}
 
-      {isLoading && !data ? (
-        <Stack gap="xs" aria-busy="true" role="status">
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </Stack>
-      ) : data ? (
+      {!error && (!data || correctingPage) ? (
+        <ProjectRowsPending />
+      ) : data && !correctingPage ? (
         data.items.length > 0 ? (
-          <Stack gap="sm">
+          <Stack gap="sm" inert={pending || undefined} aria-busy={pending || undefined}>
             <div className={responsive.wide}>
               <Table
                 className={adminTable.table}

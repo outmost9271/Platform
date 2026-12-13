@@ -22,11 +22,13 @@
 
 ## 权限
 
-- 只有启用账号可以访问，普通账号需要 `projects.access`。本版拥有该权限者可读取模块内项目；写入限项目负责人或管理员。线索只显示本人负责的，管理员可见全部。
+- 只有启用账号可以访问，普通账号需要 `projects.access`。本版拥有该权限者可读取模块内项目；写入限项目负责人或管理员。线索只显示本人负责的，管理员可见全部。转换页按 `GET /api/sales-projects/leads?leadId={编号}` 在当前可见范围内直接读取指定线索，不依赖列表当前页或逐页查找。读取失败提供重试，不等同于没有该记录。
 - 普通销售只为自己建立项目；管理员可指派负责销售。负责销售变更立即改变写入范围。
 - 审批动作还需 `projects.approve`，并严格匹配当前审批级别指定人员；管理员也不能替指定人员审批。
 - 审批设置仅管理员维护。角色权限沿用现有目录、角色和授权继承，每个请求重新鉴权。
 - 停用或撤销审批权限会阻止处理，不自动跳级；进行中的链不受配置修改影响。本版没有转交审批，需恢复相应账号授权后继续，配置前应确保人员可用。
+
+审批资格未确认时不把其他标签当作当前页；审批链读取中、读取失败和已确认未配置分开显示，配置未经确认不得提交。已确认的同条件零条待办在后台复核时保留；切换待办、已办和页码仍分别读取，不互用总数。见[项目读取时序](../../src/Platform.Web/ClientApp/tests/e2e/projects-read-phases.spec.ts)。
 
 ## 一致性规则
 
@@ -50,4 +52,4 @@
 
 长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖三种结果、多级审批与驳回重提、旧报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
 
-前端回归：[金额预览与业务日期](../../src/Platform.Web/ClientApp/src/components/projects/projectApi.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、历史阶段草稿隔离、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含 `1080px` 最小桌面宽度下的夜间场景。
+前端回归：[金额预览与业务日期](../../src/Platform.Web/ClientApp/src/components/projects/projectApi.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、历史阶段草稿隔离、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。

@@ -8,7 +8,7 @@ import {
 } from '@mdi/js'
 import { useLocation } from 'react-router'
 import { matchesNavPath } from '@Components/admin/adminNavigation'
-import { Permission, type PermissionCode, usePermission } from '@Hooks/useUser'
+import { Permission, type PermissionCode, type usePermission } from '@Hooks/useUser'
 
 export interface NavbarItem {
   icon: string
@@ -27,10 +27,14 @@ const publicItems: NavbarItem[] = [
   { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
 ]
 
-export function usePublicNavigation() {
+export function usePublicNavigation({ allows, status }: ReturnType<typeof usePermission>) {
   const { pathname } = useLocation()
-  const { allows, error } = usePermission()
+  const unresolved = status === 'pending' || status === 'unavailable'
   return publicItems
-    .filter(({ permission }) => !permission || (!error && allows(permission)))
-    .map((item) => ({ ...item, isActive: matchesNavPath(pathname, item.link) }))
+    .filter(({ permission }) => !permission || unresolved || allows(permission))
+    .map((item) => ({
+      ...item,
+      placeholder: unresolved && Boolean(item.permission),
+      isActive: matchesNavPath(pathname, item.link),
+    }))
 }

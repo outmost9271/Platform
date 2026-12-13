@@ -5,6 +5,7 @@ import type {
   ProjectMetadata,
   ProjectQuote,
 } from '../../src/components/projects/projectApi'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'
@@ -123,7 +124,7 @@ test('评审页长客户名不挤走首行操作，多行审批说明的图标�
     page.getByRole('link', { name: '项目详情' }), page.getByRole('button', { name: '返回项目' }).first(),
   )
   await expect(badge(page, 'XM21-R1')).toHaveCSS('height', '20px')
-  await page.setViewportSize({ width: 1080, height: 844 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   const customer = page.getByText(`报价客户快照：${project.customerName}`)
   await expect(customer).toBeVisible()
   expect(await customer.evaluate((node) =>
@@ -188,7 +189,7 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
     project.version++
     return route.fulfill({ json: project })
   })
-  await page.setViewportSize({ width: 1080, height: 844 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto(`/projects/${project.id}?tab=quote&edit=1`)
   const draftTotal = page.getByText(/^本次草稿合计（含税）：/)
   await expect(draftTotal).toHaveText(/100\.00$/)
@@ -242,7 +243,7 @@ test('不存在的报价轮次不回退到当前可编辑或可审批版本，�
   const project = await setup(page, 'owner')
   const draft = project.content.quotes[0]
   project.content.quotes = Array.from({ length: 6 }, (_, i) => ({ ...draft, revision: i + 1, status: i === 5 ? 'draft' : 'rejected' }))
-  await page.setViewportSize({ width: 1080, height: 640 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 640 })
   await page.goto(`/projects/${project.id}?tab=quote`)
   await expect(page.getByRole('combobox', { name: '报价轮次快照' })).toHaveValue(/R6/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -334,6 +335,77 @@ async function mockPending(page: Page, project: ProjectDetail, getTotal: (pageNu
   return requests
 }
 
+test('直达审批等待权限时不假选项目，未获审批权限仍能只读查看设置', async ({ page }) => {
+  await setup(page, 'owner')
+  const metadata = Promise.withResolvers<void>()
+  await page.route(`**${api}/metadata`, async (route) => {
+    await metadata.promise
+    await route.fallback()
+  })
+  await page.goto('/projects/approvals')
+  const selected = page.getByRole('tab', { selected: true })
+  try {
+    await expect(page.locator('[aria-busy="true"] .mantine-Skeleton-root').first()).toBeVisible()
+    await expect(page.getByRole('tab', { name: '项目列表' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '线索池' })).toBeVisible()
+    await expect(selected).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '查看审批设置' })).toHaveCount(0)
+  } finally {
+    metadata.resolve()
+  }
+  await expect(page.getByRole('alert').filter({ hasText: '缺少报价审批权限' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '报价审批' })).toHaveCount(0)
+  await expect(selected).toHaveCount(0)
+  await page.getByRole('link', { name: '查看审批设置' }).click()
+  await expect(page.getByText(/当前为只读查看/)).toBeVisible()
+  await expect(selected).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0)
+})
+
+test('同键复核已确认的空待办时全程保留空态，不插入列表骨架', async ({ page }) => {
+  const project = await setup(page, 'reviewer')
+  const requests = await mockPending(page, project, () => 0)
+  const empty = page.getByText('当前没有待您审批的报价', { exact: true })
+  await expect(empty).toBeVisible()
+  const held = Promise.withResolvers<void>()
+  await page.route(`**${api}/approvals?*`, async (route) => {
+    await held.promise
+    await route.fallback()
+  }, { times: 1 })
+  const probe = await empty.evaluateHandle((node) => {
+    const panel = node.closest('[role="tabpanel"]')!
+    let detached = false
+    let skeleton = false
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if ([...record.removedNodes].some((removed) => removed.contains(node))) detached = true
+        for (const added of record.addedNodes) {
+          if (added instanceof Element && (added.matches('.mantine-Skeleton-root') || added.querySelector('.mantine-Skeleton-root'))) {
+            skeleton = true
+          }
+        }
+      }
+    })
+    observer.observe(panel, { subtree: true, childList: true })
+    return () => {
+      observer.disconnect()
+      return { detached: detached || !node.isConnected, skeleton }
+    }
+  })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  try {
+    await refresh.click()
+    await expect(refresh).toHaveAttribute('data-loading', 'true')
+    await expect(empty).toBeVisible()
+  } finally {
+    held.resolve()
+  }
+  await expect(refresh).not.toHaveAttribute('data-loading', 'true')
+  await expect(empty).toBeVisible()
+  expect(requests).toEqual([1, 1])
+  expect(await probe.evaluate((stop) => stop())).toEqual({ detached: false, skeleton: false })
+})
+
 test('审批第 21 项后重读第一页，仍显示其余 20 条待办', async ({ page }) => {
   const project = await setup(page, 'reviewer')
   let total = 21
@@ -414,7 +486,7 @@ test('最小桌面宽度下同屏核对层级和审批人，调整后保存并�
     writes.push(input)
     return route.fulfill({ json: { ...input, version: 2 } })
   })
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await page.goto('/projects/settings')
   const name = page.getByLabel('层级名称 1', { exact: true })
   const approver = page.getByRole('combobox', { name: '审批人 1', exact: true })
@@ -449,7 +521,7 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
     writes.push(input)
     return route.fulfill({ json: { ...input, version: 2 } })
   })
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await page.goto('/projects/settings')
   await page.getByRole('button', { name: '添加审批层级' }).click()
   const name = page.getByLabel('层级名称 3', { exact: true })
@@ -485,7 +557,7 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
 
 test('普通审批人可查看层级和审批人但无修改入口', async ({ page }) => {
   await setup(page, 'reviewer')
-  await page.setViewportSize({ width: 1080, height: 844 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto('/projects/settings')
   await expect(page.getByLabel('层级名称 1')).toBeDisabled()
   const approver = page.getByRole('combobox', { name: '审批人 1', exact: true })

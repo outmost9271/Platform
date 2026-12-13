@@ -98,7 +98,8 @@ test('新增客户只拦截实际修改，Escape 和取消都可以继续编辑�
   expect(writes).toBe(0)
 })
 
-test('客户加载失败可以重试，不误显示空数据', async ({ page }) => {
+test('客户加载失败可以重试，不误显示空数据；确认零条后复核不撤下空态', async ({ page }) => {
+  await page.clock.install()
   let failed = true
   await page.route('**/api/customers**', (route) =>
     failed
@@ -110,6 +111,22 @@ test('客户加载失败可以重试，不误显示空数据', async ({ page }) 
   await expect(page.getByText('没有数据', { exact: true })).not.toBeVisible()
   failed = false
   await page.getByRole('button', { name: '重试', exact: true }).click()
-  await expect(page.locator('[data-empty-appearance="panel"]').getByText('没有数据', { exact: true })).toBeVisible()
+  const empty = page.locator('[data-empty-appearance="panel"]').getByText('没有数据', { exact: true })
+  await expect(empty).toBeVisible()
+  await expect(page.getByText('共 0 位客户')).toBeVisible()
+  const held = Promise.withResolvers<void>()
+  await page.route('**/api/customers**', async (route) => {
+    await held.promise
+    return route.fulfill({ status: 503, json: {} })
+  })
+  const poll = page.waitForRequest('**/api/customers**')
+  await page.clock.fastForward(10_100)
+  await poll
+  await expect(empty).toBeVisible()
+  await expect(page.getByText('正在加载客户信息…')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '新增客户' })).toBeEnabled()
+  held.resolve()
+  await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
+  await expect(empty).toBeVisible()
   await expect(page.getByText('共 0 位客户')).toBeVisible()
 })

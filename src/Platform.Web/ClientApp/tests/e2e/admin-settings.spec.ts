@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { loginAdmin } from './helpers'
 
 const configPath = '**/api/admin/config'
@@ -40,6 +41,27 @@ async function openSettings(page: Page) {
   return { name, domains, logo, save, saved, writes }
 }
 
+test('设置读取前保留分组，不显示猜测的策略或开放保存', async ({ page }) => {
+  await loginAdmin(page)
+  const gate = Promise.withResolvers<void>()
+  await page.route(configPath, async (route) => {
+    await gate.promise
+    await route.fulfill({ json: { globalConfig: { title: '实际平台' }, accountPolicy: { allowRegister: false } } })
+  })
+  await page.goto('/admin/settings')
+  try {
+    for (const name of ['平台设置', '账户策略']) await expect(page.getByRole('heading', { name })).toBeVisible()
+    await expect(page.locator('main [aria-busy="true"]').first()).toBeVisible()
+    await expect(page.getByRole('switch', { name: '允许新用户注册' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '保存更改' })).toHaveCount(0)
+  } finally {
+    gate.resolve()
+  }
+  await expect(page.getByLabel('平台名称', { exact: true })).toHaveValue('实际平台')
+  await expect(page.getByRole('switch', { name: '允许新用户注册' })).not.toBeChecked()
+  await expect(page.getByRole('button', { name: '保存更改' })).toBeEnabled()
+})
+
 test('设置说明换行时加密滑轨仍对齐页脚输入框，策略滑轨仍对齐各自标题', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/admin/settings')
@@ -63,7 +85,7 @@ test('设置说明换行时加密滑轨仍对齐页脚输入框，策略滑轨�
     expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
   }
   await checkAlignment()
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   for (const help of [/加密部分敏感数据/, /是否允许用户注册新账户/, /显示在网页底部的附加信息/]) {
     await page.getByText(help).evaluate((el) => { el.textContent = el.textContent!.repeat(4) })
   }

@@ -280,10 +280,12 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     }
 
     [HttpGet("leads")]
-    public async Task<IActionResult> Leads(CancellationToken token, [Range(1,100000)] int page = 1, [StringLength(200)] string? search = null)
+    public async Task<IActionResult> Leads(CancellationToken token, [Range(1,100000)] int page = 1,
+        [StringLength(200)] string? search = null, Guid? leadId = null)
     {
         var actor = await Actor(token);
         var q = db.SalesLeads.AsNoTracking().Where(l => actor.Role == Role.Admin || l.OwnerId == actor.Id);
+        if (leadId is { } id) q = q.Where(l => l.Id == id);
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(l => l.Name.Contains(search.Trim()) || l.Code.Contains(search.Trim()));
         var total = await q.CountAsync(token);
         var items = await (from l in q orderby l.CreatedAt descending

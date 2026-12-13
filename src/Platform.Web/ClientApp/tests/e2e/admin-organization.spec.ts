@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 const centerY = (locator: Locator) => locator.evaluate((element) => {
@@ -66,10 +67,12 @@ test('用户长字段只在表格内横滚，首列、激活及行操作始终�
   for (const item of [badge, row.locator('.mantine-Switch-track'), edit]) {
     expect(await centerY(item)).toBeCloseTo(fieldY, 0)
   }
-  for (const width of [1080, 1200, 1440]) {
+  for (const [width, narrow] of [[desktopMinWidth, true], [desktopMinWidth, false], [1440, false]] as const) {
     await page.setViewportSize({ width, height: 900 })
+    // Exercise sticky columns in a constrained pane without suspending the desktop.
+    await viewport.evaluate((el, limit) => { el.style.maxWidth = limit }, narrow ? '700px' : '')
     const overflow = await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)
-    if (width === 1080) expect(overflow).toBeGreaterThan(0)
+    if (narrow) expect(overflow).toBeGreaterThan(0)
     if (width === 1440) expect(overflow).toBeLessThanOrEqual(1)
     const cells = row.getByRole('cell')
     await viewport.evaluate((el) => { el.scrollLeft = 0 })
@@ -117,6 +120,48 @@ async function mockRoles(page: Page) {
   ] }))
 }
 
+test('直接授权期间禁止关闭，取消编辑退场时授权区不先消失', async ({ page }) => {
+  await loginAdmin(page)
+  await mockUsers(page)
+  await mockRoles(page)
+  let granted = false
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/api/admin/roles/users/sales-east/assignment', (route) =>
+    route.fulfill({ json: { direct: granted ? ['a'] : [], inherited: [], groups: [] } }))
+  await page.route('**/api/admin/roles/users/sales-east/a', async (route) => {
+    await gate.promise
+    granted = true
+    await route.fulfill({ status: 200 })
+  })
+  await page.goto('/admin/users')
+  await page.getByRole('row').filter({ hasText: 'sales-east' }).getByRole('button', { name: '编辑用户' }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑用户' })
+  const region = dialog.getByRole('region', { name: '业务角色' })
+  const role = region.getByRole('switch', { name: '销售主管' })
+  try {
+    await role.press('Space')
+    await expect(dialog).toHaveAttribute('aria-busy', 'true')
+    await expect(dialog.getByRole('button', { name: '关闭窗口' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveAttribute('data-dialog-layer', 'true')
+  } finally {
+    gate.resolve()
+  }
+  await expect(role).toBeChecked()
+  await region.evaluate((section) => {
+    const dialog = section.closest('[role="dialog"]')!
+    const observer = new MutationObserver(() => {
+      if (!dialog.isConnected) return observer.disconnect()
+      if (!section.isConnected) document.body.dataset.lostAssignment = 'true'
+    })
+    observer.observe(dialog, { childList: true, subtree: true })
+  })
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('body')).not.toHaveAttribute('data-lost-assignment', 'true')
+  expect(granted).toBe(true)
+})
+
 test('编辑用户时头像与两个输入框居中，继承说明和多行角色路径不推低开关', async ({ page }) => {
   await loginAdmin(page)
   await mockUsers(page)
@@ -159,7 +204,7 @@ for (const [path, group, all] of [['users', '用户组', '全部用户'], ['role
     const sidebarTitle = sidebar.getByRole('heading', { level: 3 })
     const search = page.getByRole('textbox', { name: path === 'users' ? /搜索姓名/ : '搜索角色名称' })
     await expect(sidebarTitle).toBeVisible()
-    for (const width of [1080, 1440]) {
+    for (const width of [desktopMinWidth, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       const titleY = await centerY(sidebarTitle)
       const searchY = await centerY(search)

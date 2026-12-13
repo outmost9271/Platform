@@ -50,7 +50,9 @@
     "username_or_email": "Benutzername oder E-Mail"
   },
   "notification": {
+    "config_failed": "Die Kontoeinstellungen konnten nicht geladen werden.",
     "captcha": {
+      "failed": "Die Überprüfung konnte nicht abgeschlossen werden.",
       "not_valid": "Bitte warten Sie auf Captcha...",
       "request_sent": {
         "message": "Warten auf Serverüberprüfung",
@@ -63,6 +65,7 @@
     },
     "login": {
       "banned": "Benutzer wurde gesperrt",
+      "session_failed": "Die Sitzung konnte nicht bestätigt werden. Bitte versuche es erneut.",
       "invalid": "Falscher Benutzername oder Passwort",
       "success": {
         "message": "Vor dem Anmelden zur vorherigen Seite umleiten",
@@ -110,7 +113,7 @@
     "unsupported": "Passkeys sind nicht verfügbar. Du kannst dich weiterhin mit deinem Passwort anmelden.",
     "cancelled": "Die Passkey-Anfrage wurde abgebrochen oder ist abgelaufen. Bitte versuche es erneut.",
     "already_registered": "Dieser Passkey ist bereits registriert. Verwende einen anderen Authentifikator.",
-    "load_failed": "Passkeys konnten nicht geladen werden. Öffne diesen Dialog erneut, um es noch einmal zu versuchen.",
+    "load_failed": "Passkeys konnten nicht geladen werden. Bitte versuche es erneut.",
     "limit": "Du kannst bis zu 10 Passkeys registrieren."
   },
   "password": {

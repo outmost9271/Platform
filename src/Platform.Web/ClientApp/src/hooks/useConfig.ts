@@ -2,12 +2,11 @@
 // Copyright (C) 2022-2025 GZTimeWalker
 // Restricted Component - NOT under AGPLv3.
 // See licenses/LicenseRef-GZCTF-Restricted.txt
-import { useLocalStorage } from '@mantine/hooks'
 import dayjs from 'dayjs'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SWRConfiguration } from 'swr'
-import api, { ClientConfig } from '@Api'
+import api, { CaptchaProvider, type ClientConfig } from '@Api'
 
 export const OnceSWRConfig: SWRConfiguration = {
   refreshInterval: 0,
@@ -22,36 +21,45 @@ const RepoMeta = {
   repo: 'https://github.com/outmost9271/Platform',
 }
 
-export const useConfig = () => {
-  const {
-    data: config,
-    error,
-    mutate,
-  } = api.info.useInfoGetClientConfig({
-    refreshInterval: 0,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    refreshWhenHidden: false,
-    shouldRetryOnError: false,
-    refreshWhenOffline: false,
-  })
+const publicConfigOptions = {
+  ...OnceSWRConfig,
+  revalidateOnReconnect: false,
+  keepPreviousData: false,
+  shouldRetryOnError: false,
+}
 
-  const [clientConfig, setClientConfig] = useLocalStorage<ClientConfig>({
-    key: 'client-config',
-    defaultValue: {
-      title: 'YIIXCRM',
-      footerInfo: null,
-      customTheme: null,
-    },
-  })
+const configKey = 'client-config'
+let snapshot: ClientConfig | undefined
 
-  useEffect(() => {
-    if (config) {
-      setClientConfig(config)
+function readSnapshot(): ClientConfig {
+  if (snapshot) return snapshot
+  try {
+    const saved: ClientConfig | null = JSON.parse(localStorage.getItem(configKey) ?? 'null')
+    if (saved && typeof saved.title === 'string' && Object.values(saved).every((v) => v == null || typeof v === 'string')) {
+      snapshot = saved
+      return saved
     }
-  }, [config])
+  } catch { /* Storage may be unavailable or corrupt. */ }
+  return snapshot = { title: 'YIIXCRM', footerInfo: null, customTheme: null }
+}
 
-  return { config: config ?? clientConfig, error, mutate }
+function rememberConfig(config: ClientConfig) {
+  snapshot = config
+  try {
+    const next = JSON.stringify(config)
+    if (localStorage.getItem(configKey) !== next) localStorage.setItem(configKey, next)
+  } catch { /* Keep the confirmed snapshot in memory. */ }
+}
+
+export const useConfig = () => {
+  const { data, error, mutate, isValidating } = api.info.useInfoGetClientConfig({
+    ...publicConfigOptions,
+    // SWR calls this once per accepted request, not once per subscriber.
+    onSuccess: rememberConfig,
+  })
+
+  // A local brand is suitable for immediate display, not confirmation of the server's policy.
+  return { config: data ?? readSnapshot(), ready: Boolean(data && !error), error, mutate, isValidating }
 }
 
 export const usePlatformSlogan = () => {
@@ -61,16 +69,17 @@ export const usePlatformSlogan = () => {
 }
 
 export const useCaptchaConfig = () => {
-  const { data, error, mutate } = api.info.useInfoGetClientCaptchaInfo({
-    refreshInterval: 0,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    refreshWhenHidden: false,
-    shouldRetryOnError: false,
-    refreshWhenOffline: false,
+  const { data, error, mutate, isValidating } = api.info.useInfoGetClientCaptchaInfo({
+    ...publicConfigOptions,
+    fetcher: async () => {
+      const { data } = await api.info.infoGetClientCaptchaInfo()
+      if (data?.type === CaptchaProvider.None || data?.type === CaptchaProvider.HashPow ||
+          (data?.type === CaptchaProvider.CloudflareTurnstile && data.siteKey)) return data
+      throw new Error('Invalid captcha configuration')
+    },
   })
 
-  return { info: data, error, mutate }
+  return { info: data, ready: Boolean(data && !error), error, mutate, isValidating }
 }
 
 export const ValidatedRepoMeta = () => {

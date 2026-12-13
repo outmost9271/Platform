@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import type { Contact } from '../../src/components/customers/customerModulesApi'
 
 async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890ab') {
@@ -180,13 +181,13 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(contacts.getByText('共 1 位联系人')).toBeVisible()
     await page.reload()
     await expect(second).toBeVisible()
-    await page.setViewportSize({ width: 1080, height: 844 })
+    await page.setViewportSize({ width: desktopMinWidth, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 }
 
 test('最小桌面宽度下客户名称链接清晰，清空简称后全称成为唯一标题，联系人入口仍在首屏', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await mockModules(page)
   const fullName = '模块演示客户有限公司'
   const add = page.getByRole('button', { name: '新增联系人' })
@@ -217,7 +218,19 @@ test('最小桌面宽度下客户名称链接清晰，清空简称后全称成�
   await openCustomer(fullName)
 })
 
-test('详情已保存的简称不随其他编辑放弃而撤销，返回列表刷新失败仍回填新值', async ({ page }) => {
+async function watchAliasExit(editor: Locator) {
+  await editor.evaluate((dialog) => {
+    const observer = new MutationObserver(() => {
+      if (!dialog.isConnected) return observer.disconnect()
+      if (/编辑基础信息|客户全称/.test(dialog.textContent ?? '') || !dialog.textContent?.includes('客户简称')) {
+        document.body.dataset.wrongAliasExit = 'true'
+      }
+    })
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true })
+  })
+}
+
+test('简称保存和取消退场不切换为基础资料，放弃其他编辑及返回列表刷新失败不回滚已保存简称', async ({ page }) => {
   const mock = await mockModules(page)
   await page.goto('/customers')
   await page.getByRole('link', { name: '演示客户', exact: true }).click()
@@ -225,8 +238,10 @@ test('详情已保存的简称不随其他编辑放弃而撤销，返回列表�
   const editor = page.getByRole('dialog')
   await alias.click()
   await editor.getByLabel('客户简称').fill('已保存简称')
+  await watchAliasExit(editor)
   await editor.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(editor).toHaveCount(0)
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  expect(await page.locator('body').getAttribute('data-wrong-alias-exit')).toBeNull()
   await alias.click()
   await expect(editor.getByLabel('客户简称')).toHaveValue('已保存简称')
   await editor.getByLabel('客户简称').clear()
@@ -235,8 +250,10 @@ test('详情已保存的简称不随其他编辑放弃而撤销，返回列表�
   await confirm.getByRole('button', { name: '继续编辑' }).click()
   await expect(editor.getByLabel('客户简称')).toHaveValue('')
   await editor.getByLabel('客户简称').fill('已保存简称')
+  await watchAliasExit(page.getByRole('dialog', { name: '设置简称' }))
   await editor.getByRole('button', { name: '取消' }).click()
-  await expect(editor).toHaveCount(0)
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  expect(await page.locator('body').getAttribute('data-wrong-alias-exit')).toBeNull()
   await page.getByRole('button', { name: '编辑基础信息' }).click()
   await editor.getByLabel('客户全称').fill('未保存全称')
   await editor.getByRole('button', { name: '取消' }).click()
@@ -264,7 +281,33 @@ test('大写 GUID 进入详情，简称保存后即使刷新失败也使用同�
   await expect(page.getByRole('heading', { name: '大写路由新简称' })).toBeVisible()
 })
 
-test('联系人有修改时后退可继续编辑，确认放弃才返回列表', async ({ page }) => {
+test('简称保存期间缩窄，隐藏时收到成功响应，恢复后只完成一次保存', async ({ page }) => {
+  const mock = await mockModules(page)
+  const held = Promise.withResolvers<void>()
+  let writes = 0
+  await page.route(`**/api/customers/${mock.id}/alias`, async (route) => {
+    writes++
+    await held.promise
+    return route.fallback()
+  })
+  await page.goto(`/customers?customer=${mock.id}`)
+  await page.getByRole('button', { name: '设置简称' }).click()
+  const editor = page.getByRole('dialog', { name: '设置简称' })
+  await editor.getByLabel('客户简称').fill('恢复后的简称')
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await expect.poll(() => writes).toBe(1)
+  await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
+  await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+  const saved = page.waitForResponse(`**/api/customers/${mock.id}/alias`)
+  held.resolve()
+  await (await saved).finished()
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+  await expect(page.getByRole('heading', { name: '恢复后的简称' })).toBeVisible()
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  expect(writes).toBe(1)
+})
+
+test('联系人有修改时缩窄恢复后后退可继续编辑，确认放弃才返回列表', async ({ page }) => {
   const mock = await mockModules(page, 'Customer-A')
   await page.goto('/customers')
   const detail = page.waitForRequest(`**/api/customers/${mock.id}`)
@@ -273,6 +316,11 @@ test('联系人有修改时后退可继续编辑，确认放弃才返回列表',
   await page.getByRole('button', { name: '新增联系人' }).click()
   const name = page.getByLabel('联系人姓名')
   await name.fill('保留联系人')
+  await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
+  await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('保留联系人')
   expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false)
   const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await page.evaluate(() => window.history.back())
@@ -355,8 +403,81 @@ for (const status of [401, 403, 404]) {
   })
 }
 
+test('详情先预留联系人区域，联系人末页轮询越界时保留编辑冲突，关闭后连续纠页不显示假空态', async ({ page }) => {
+  await page.clock.install()
+  const { id } = await mockModules(page)
+  const details = Promise.withResolvers<void>()
+  await page.route(`**/api/customers/${id}`, async (route) => {
+    await details.promise
+    return route.fallback()
+  })
+  const pages: number[] = []
+  let total = 61
+  await page.route(`**/api/customers/${id}/contacts?*`, (route) => {
+    const current = Number(new URL(route.request().url()).searchParams.get('page'))
+    pages.push(current)
+    if (current === 2) total = 1
+    const start = (current - 1) * 30
+    const items = Array.from({ length: Math.max(0, Math.min(30, total - start)) }, (_, i) => ({
+      ...longContact(id, String(start + i), `联系人${start + i + 1}`), phones: ['13900139000'], notes: null,
+    }))
+    return route.fulfill({ json: { page: current, total, items } })
+  })
+  await page.goto(`/customers?customer=${id}`)
+  const contacts = page.getByRole('region', { name: '联系人', exact: true })
+  await expect(contacts).toHaveAttribute('aria-busy', 'true')
+  await expect(contacts.getByText('暂无联系人')).toHaveCount(0)
+  expect(pages).toEqual([])
+  details.resolve()
+  await contacts.getByRole('button', { name: '3', exact: true }).click()
+  await expect(contacts.getByText('联系人61', { exact: true })).toBeVisible()
+  await contacts.evaluate((section) => {
+    new MutationObserver(() => {
+      if (section.textContent?.includes('暂无联系人')) section.dataset.falseEmpty = 'true'
+    }).observe(section, { subtree: true, childList: true, characterData: true })
+  })
+  await contacts.getByRole('button', { name: '编辑联系人' }).click()
+  const editor = page.getByRole('dialog', { name: '编辑联系人' })
+  await editor.getByLabel('联系人姓名').fill('未保存修改')
+  total = 31
+  await page.clock.fastForward(10_100)
+  await expect(page.getByText('联系人61', { exact: true })).toHaveCount(0)
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(editor.getByRole('alert')).toContainText('这条记录已发生变化')
+  await expect(editor.getByLabel('联系人姓名')).toHaveValue('未保存修改')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click()
+  await expect(contacts.getByText('共 1 位联系人')).toBeVisible()
+  expect(pages.slice(-3)).toEqual([3, 2, 1])
+  expect(await contacts.getAttribute('data-false-empty')).toBeNull()
+})
+
+test('联系人失权立即撤下表单和记录，后续暂时错误不恢复旧数据', async ({ page }) => {
+  await page.clock.install()
+  const mock = await mockModules(page)
+  mock.contacts.push(longContact(mock.id, 'one', '待复核联系人'))
+  await page.goto(`/customers?customer=${mock.id}`)
+  await page.getByRole('button', { name: '编辑联系人' }).click()
+  await page.getByLabel('联系人姓名').fill('未提交姓名')
+  let status = 403
+  await page.route(`**/api/customers/${mock.id}/contacts?*`, (route) =>
+    status ? route.fulfill({ status, json: {} }) : route.fallback())
+  await page.clock.fastForward(10_100)
+  await expect(page.getByText('你没有权限查看这些信息。')).toBeVisible()
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  await expect(page.getByText('待复核联系人', { exact: true })).toHaveCount(0)
+  status = 503
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByText('客户信息加载失败，请重试。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '新增联系人' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '编辑基础信息' })).toBeVisible()
+  status = 0
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText('待复核联系人', { exact: true })).toBeVisible()
+})
+
 test('十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const mock = await mockModules(page)
   const contact = longContact(mock.id, 'one', '张三')
   mock.contacts.push(contact)
@@ -437,7 +558,7 @@ test('客户列表状态和操作对齐折行简称首行，详情按名称首�
   const status = row.locator('.mantine-Badge-root')
   const edit = row.getByRole('button', { name: '编辑客户' })
   const remove = row.getByRole('button', { name: '删除客户' })
-  for (const width of [1280, 1080]) {
+  for (const width of [1440, desktopMinWidth]) {
     await page.setViewportSize({ width, height: 844 })
     await expectFirstLine(link, [status, edit, remove], true)
     const end = await row.evaluate((node) =>
@@ -469,7 +590,7 @@ test('相邻联系人将编辑、删除对齐各自姓名首行，完整展示�
   await page.goto(`/customers?customer=${mock.id}`)
   const rows = page.getByRole('list', { name: '联系人' }).getByRole('listitem')
   await expect(rows).toHaveCount(2)
-  for (const width of [1280, 1080]) {
+  for (const width of [1440, desktopMinWidth]) {
     await page.setViewportSize({ width, height: 844 })
     for (const [index, contact] of mock.contacts.entries()) {
       const row = rows.nth(index)
@@ -515,7 +636,7 @@ test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作�
   const add = catalog.getByRole('button', { name: '新增产品线' })
   const row = catalog.getByRole('listitem').filter({ hasText: item.name })
   await expect(add).toBeEnabled()
-  for (const width of [1280, 1080]) {
+  for (const width of [1440, desktopMinWidth]) {
     await page.setViewportSize({ width, height: 844 })
     await add.scrollIntoViewIfNeeded()
     const left = (await refresh.boundingBox())!
@@ -533,7 +654,7 @@ test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作�
 })
 
 test('矮桌面窗口中长联系人弹窗的表单和按钮均可达', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await mockModules(page)
   await page.goto('/customers')
   await page.getByRole('link', { name: '演示客户', exact: true }).click()

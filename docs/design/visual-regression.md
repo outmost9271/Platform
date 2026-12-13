@@ -4,7 +4,7 @@
 
 ## 展示页
 
-实时预览与固定场景均遵守[全站视口规则](foundations.md#全站视口规则)。视口宽度不足 `1080px` 时只显示统一提示，不能通过展示链接绕过限制；桌面组件对比和宽度提示的[交互验收](verification.md#全站视口验收)分开进行。
+实时预览与固定场景均遵守[全站视口规则](foundations.md#全站视口规则)。视口宽度不足 `1366px` 时只显示统一提示，不能通过展示链接绕过限制；桌面组件对比和宽度提示的[交互验收](verification.md#全站视口验收)分开进行。
 
 在 `src/Platform.Web/ClientApp` 下、项目要求的Node.js 26环境中运行：
 
@@ -43,6 +43,7 @@ pnpm preview:ui
 
 | 独立演示 | 展示入口 |
 | --- | --- |
+| 读取状态：首载、确认零条、复核时保留空结果 | `/ui-showcase.html?view=fixture&case=feedback&state=read` |
 | 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
@@ -65,14 +66,14 @@ pnpm preview:ui
 
 | 环境 | 视口 | 共享场景 | 工单专项 | 合计 |
 | --- | --- | ---: | ---: | ---: |
-| `light-desktop` 默认日间 | 1280×900 | 10 | 3 | 13 |
-| `dark-desktop` 默认夜间 | 1280×900 | 10 | 3 | 13 |
-| `custom-light` 自定义日间 | 1280×900 | 10 | 3 | 13 |
-| `custom-dark` 自定义夜间 | 1280×900 | 10 | 0 | 10 |
-| `dark-short` 夜间矮窗口 | 1280×560 | 10 | 0 | 10 |
+| `light-desktop` 默认日间 | 1366×900 | 10 | 3 | 13 |
+| `dark-desktop` 默认夜间 | 1366×900 | 10 | 3 | 13 |
+| `custom-light` 自定义日间 | 1366×900 | 10 | 3 | 13 |
+| `custom-dark` 自定义夜间 | 1366×900 | 10 | 0 | 10 |
+| `dark-short` 夜间矮窗口 | 1366×560 | 10 | 0 | 10 |
 | 合计 | | 50 | 9 | 59 |
 
-桌面化迁移移除了两个手机组合及其 23 张旧图。自定义品牌的 3 个工单场景移至 `custom-light`，`dark-short` 在 `1280×560` 重新取图，列表样例的 5 张图同步更新换行示例文案。宽度不足时不再对比业务界面。
+五种环境共用 `desktopMinWidth` 作为视口宽度。宽度不足时只检查提示和恢复，不对比业务界面。调整宽度时重点检查整页浮层截图的居中位置及按视口计算的工单详情内边距，不批量更新未变化的局部图。
 
 迁移时另发现日间、夜间、紫色日间各两张日历旧图未反映已落地的单日选中范围和前景对比度。使用同一固定环境复现改动前的桌面呈现，确认上述 `calendars.png`、`calendar-open.png` 共 6 张与迁移后实际结果逐像素一致，才定向同步候选图。未改动日历业务或放宽容差。
 
@@ -83,7 +84,7 @@ pnpm preview:ui
 
 主按钮已在共享主题层按实际背景选择黑字或白字，正常及悬停分别计算，保留品牌底色；日夜及自定义浅深品牌均需检查计算样式。下拉与树形选择的选中底色及对勾已接入自定义品牌，默认品牌保留原色。候选基线的后续审核统一见[维护状态](../maintenance.md)，不把实现者检查写成负责人认可。
 
-工单按表中三种代表环境复核 `tickets-list.png`、`tickets-detail.png` 和 `tickets-recovery.png`。核对日期与状态列序、摘要分栏、时间轴及恢复提示；另检查编号与状态规格、图标中心、键盘复制、列表等级与说明及查看入口对齐。桌面窄容器内的工单重排由[业务交互用例](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts)另行检查。
+工单按表中三种代表环境复核 `tickets-list.png`、`tickets-detail.png` 和 `tickets-recovery.png`。列表与筛选空态不再套面板；核对问题等级在「日期」和状态之前、说明可换行，以及摘要分栏、时间轴及恢复提示；另检查编号与状态规格、图标中心、键盘复制、列表等级与说明及查看入口对齐。桌面窄容器内的工单重排由[业务交互用例](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts)另行检查。
 
 ## 日常比较与显式更新
 

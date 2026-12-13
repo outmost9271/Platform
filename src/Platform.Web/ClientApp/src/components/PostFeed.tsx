@@ -4,16 +4,19 @@ import { Icon } from '@mdi/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useSWRConfig, type SWRResponse } from 'swr'
+import type { SWRResponse } from 'swr'
 import { Empty } from '@Components/Empty'
 import { PostCard } from '@Components/PostCard'
+import { usePostWrites } from '@Components/PostResource'
 import { WithNavBar } from '@Components/WithNavbar'
 import { PageNumbers } from '@Components/ui/ListFooter'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RecordList } from '@Components/ui/RecordList'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { showErrorMsg } from '@Utils/Shared'
+import { readPhase } from '@Utils/readPhase'
 import { Permission, usePermission } from '@Hooks/useUser'
-import api, { type PostInfoModel } from '@Api'
+import type { PostInfoModel } from '@Api'
 import classes from '@Styles/Index.module.css'
 import misc from '@Styles/Misc.module.css'
 
@@ -26,25 +29,20 @@ interface PostFeedProps {
 
 export function PostFeed({ latest = false, query }: PostFeedProps) {
   const { data: posts, error, isValidating, mutate } = query
-  const { mutate: refresh } = useSWRConfig()
+  const { updatePost } = usePostWrites()
   const { allows } = usePermission()
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
-  const totalPages = latest ? 1 : Math.ceil((posts?.length ?? 0) / ITEMS_PER_PAGE)
-  const activePage = Math.min(page, Math.max(1, totalPages))
+  const phase = readPhase({ hasData: !!posts, empty: posts?.length === 0, error, validating: isValidating })
+  const totalPages = latest || !posts ? 1 : Math.max(1, Math.ceil(posts.length / ITEMS_PER_PAGE))
+  const activePage = Math.min(page, totalPages)
+  if (posts && activePage !== page) setPage(activePage)
   const visible = latest ? posts : posts?.slice((activePage - 1) * ITEMS_PER_PAGE, activePage * ITEMS_PER_PAGE)
 
   const onTogglePinned = async (post: PostInfoModel, setDisabled: (value: boolean) => void) => {
     setDisabled(true)
     try {
-      const { data } = await api.edit.editUpdatePost(post.id, { isPinned: !post.isPinned })
-      await mutate((current) => {
-        const others = current?.filter((item) => item.id !== post.id) ?? []
-        return data.isPinned
-          ? [data, ...others]
-          : [...others.filter((item) => item.isPinned), data, ...others.filter((item) => !item.isPinned)]
-      })
-      void refresh(latest ? '/api/posts' : '/api/posts/latest')
+      await updatePost(post.id, { isPinned: !post.isPinned })
     } catch (e) {
       showErrorMsg(e, t)
     } finally {
@@ -56,13 +54,15 @@ export function PostFeed({ latest = false, query }: PostFeedProps) {
     <WithNavBar width="min(96%, 56rem)" withFooter={latest} withHeader stickyHeader>
       <Stack justify="space-between" mih={latest ? undefined : 'calc(100vh - 78px)'}>
         <Stack>
-          {error && (
-            <RetryNotice loading={isValidating} retryLabel={t('common.button.retry')} onRetry={() => void mutate()}>
-              {t('post.content.load_failed')}
-            </RetryNotice>
+          {phase === 'pending' && (
+            <PendingRegion minHeight="calc(20rem + var(--mantine-spacing-md))">
+              <Stack gap="md">
+                <Skeleton animate={false} h="10rem" />
+                <Skeleton animate={false} h="10rem" />
+              </Stack>
+            </PendingRegion>
           )}
-          {!error && !posts && <Skeleton animate={false} h={150} aria-busy="true" />}
-          {!error && posts?.length === 0 && <Empty appearance="panel" description={t('post.content.empty')} />}
+          {posts?.length === 0 && <Empty appearance="panel" description={t('post.content.empty')} />}
           {visible && visible.length > 0 && (
             <Stack component={RecordList} className={classes.posts}>
               {visible.map((post) => (
@@ -71,6 +71,11 @@ export function PostFeed({ latest = false, query }: PostFeedProps) {
                 </li>
               ))}
             </Stack>
+          )}
+          {(phase === 'failed' || phase === 'stale') && (
+            <RetryNotice loading={isValidating} retryLabel={t('common.button.retry')} onRetry={() => void mutate()}>
+              {t('post.content.load_failed')}
+            </RetryNotice>
           )}
         </Stack>
         {totalPages > 1 && (

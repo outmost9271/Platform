@@ -1,19 +1,20 @@
 import { Avatar, Button, Group, SegmentedControl, Text } from '@mantine/core'
 import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown, mdiChevronUp, mdiInboxOutline } from '@mdi/js'
 import { Empty } from '@Components/Empty'
+import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { Icon } from '@mdi/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useUser } from '@Hooks/useUser'
 import classes from '@Styles/DailyReports.module.css'
-import { ReportActions } from './DailyReportActions'
-import { DailyReportComposer, type DailyReportComposerHandle } from './DailyReportComposer'
+import { ReportActions, ReportDeleteDialog } from './DailyReportActions'
+import { DailyReportComposer, ReportComposerPlaceholder, type DailyReportComposerHandle } from './DailyReportComposer'
 import { ReportFollowUps } from './ReportFollowUps'
 import { copyReportSelection } from './reportClipboard'
 import { formatReportDate, formatReportRange, reportPeriodStart } from './reportDates'
 import type { ReportListMode, ReportMode } from './reportModes'
-import { compareReports, type ReportEntry } from './reportsApi'
+import { compareReports, reportAccessDenied, type ReportEntry } from './reportsApi'
 import { useReportWorkspace } from './useReportWorkspace'
 
 const listTitles: Record<ReportListMode, string> = {
@@ -87,37 +88,76 @@ function ReportItem({
   )
 }
 
-export function ReportsWorkspace({
-  listMode,
-  composerMode,
-  onSelectListMode,
-  onSelectComposerMode,
-}: {
+interface ReportsWorkspaceProps {
   listMode: ReportListMode
   composerMode: ReportMode
   onSelectListMode: (mode: ReportListMode) => void
   onSelectComposerMode: (mode: ReportMode) => void
+}
+
+export function ReportsWorkspace(props: ReportsWorkspaceProps) {
+  const { user, error, mutate } = useUser()
+  const anonymous = reportAccessDenied(error)
+  const unavailable = Boolean(error && !anonymous)
+  const [lastOwner, setLastOwner] = useState<string | null>(null)
+  const userId = anonymous ? null : unavailable ? lastOwner : (user?.userId ?? null)
+  if (lastOwner !== userId) setLastOwner(userId)
+  return (
+    <ReportFeed
+      {...props}
+      key={userId ?? 'preview'}
+      userId={userId}
+      anonymous={anonymous}
+      sessionUnavailable={unavailable}
+      refreshSession={() => mutate()}
+    />
+  )
+}
+
+function ReportFeed({
+  listMode, composerMode, onSelectListMode, onSelectComposerMode, userId, anonymous, sessionUnavailable, refreshSession,
+}: ReportsWorkspaceProps & {
+  userId: string | null
+  anonymous: boolean
+  sessionUnavailable: boolean
+  refreshSession: () => Promise<unknown>
 }) {
   const { t } = useTranslation()
   const composerRef = useRef<DailyReportComposerHandle>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [authorQuery, setAuthorQuery] = useState('')
-  const { user, error: sessionError } = useUser()
-  const userId = sessionError ? null : (user?.userId ?? null)
-  const [selection, setSelection] = useState<{ userId: string | null; dates: Partial<Record<ReportMode, string>> }>()
+  const [selection, setSelection] = useState<Record<ReportMode, string>>()
   const [visibleYear, setVisibleYear] = useState<number>()
-  const { workspace, calendar, clock, error, mutate } = useReportWorkspace(
-    userId,
-    Boolean(user || sessionError),
-    visibleYear
-  )
+  const [deleting, setDeleting] = useState<string>()
+  const [retrying, setRetrying] = useState(false)
+  const { workspace, calendar, clock, error, denied, mutate, isValidating, calendarDenied, refreshCalendar } =
+    useReportWorkspace(userId, Boolean(userId || anonymous), visibleYear)
   // Pin the initial selection: a midnight refresh must never silently move an active draft.
-  const [openedOn, setOpenedOn] = useState<{ userId: string | null; date: string }>()
-  if (workspace?.today && openedOn?.userId !== userId) {
-    const initialDate = workspace.today
-    setOpenedOn({ userId, date: initialDate })
-    setSelection({ userId, dates: { daily: initialDate, weekly: initialDate } })
+  if (workspace && !selection) setSelection({ daily: workspace.today, weekly: workspace.today })
+  if (denied && selection) setSelection(undefined)
+  const writeBlocked = denied || sessionUnavailable || Boolean(error)
+  const writeIssue = writeBlocked
+    ? t(denied ? 'reports.login_required' : sessionUnavailable ? 'reports.session_failed' : 'reports.load_failed')
+    : undefined
+  const retry = async () => {
+    setRetrying(true)
+    try {
+      await Promise.all([
+        (sessionUnavailable || denied) && refreshSession(),
+        calendarDenied && refreshCalendar(),
+        (error || denied) && mutate(),
+      ])
+    } finally {
+      setRetrying(false)
+    }
   }
+  const retryNotice = writeBlocked && (
+    <RetryNotice appearance="quiet" retryLabel={t('common.button.retry')} loading={retrying || isValidating}
+      onRetry={() => void retry()}>
+      {writeIssue}
+    </RetryNotice>
+  )
+  const onDenied = () => void mutate(null, { revalidate: false })
   const allReports = workspace?.reports ?? []
   const authorFilter = authorQuery.trim().toLowerCase()
   const reports = allReports.filter(
@@ -127,17 +167,17 @@ export function ReportsWorkspace({
   )
   const ownReports = allReports.filter((report) => report.author.id === userId)
   const today = workspace?.today
-  const selected = selection?.userId === userId ? selection.dates[composerMode] : undefined
+  const selected = selection?.[composerMode]
   const selectedDate = today && selected && selected <= today ? selected : today
   const selectedPeriod = selectedDate && reportPeriodStart(composerMode, selectedDate)
   const currentPeriods = today && { daily: today, weekly: reportPeriodStart('weekly', today) }
 
+  const deleteTarget = deleting ? ownReports.find((report) => reportKey(report) === deleting) : undefined
+  if (deleting && !deleteTarget) setDeleting(undefined)
+
   const onSelectDate = (mode: ReportMode, date: string) => {
     setVisibleYear(Number(date.slice(0, 4)))
-    setSelection((previous) => ({
-      userId,
-      dates: { ...(previous?.userId === userId ? previous.dates : {}), [mode]: date },
-    }))
+    setSelection((previous) => previous && { ...previous, [mode]: date })
   }
 
   const onSubmitted = (created: ReportEntry) =>
@@ -216,27 +256,32 @@ export function ReportsWorkspace({
           </Button>
         </Group>
       </div>
-      <DailyReportComposer
-        key={userId ?? 'preview'}
-        ref={composerRef}
-        workspace={workspace}
-        calendar={calendar}
-        clock={clock}
-        onCalendarYearChange={setVisibleYear}
-        mode={composerMode}
-        ownReports={ownReports}
-        selectedDate={selectedDate}
-        onSelectDate={onSelectDate}
-        onSelectMode={onSelectComposerMode}
-        onSubmitted={onSubmitted}
-        onRefresh={() => mutate()}
-      />
-      <div className={classes.feedList} aria-busy={!workspace && !error}>
-        {!reports.length &&
-          (error || !workspace || !userId ? (
-            <Text size="sm" c="dimmed" px="md" role={error ? 'alert' : 'status'}>
-              {t(error ? 'reports.load_failed' : !workspace ? 'reports.loading' : 'reports.login_required')}
-            </Text>
+      {workspace && selectedDate ? (
+        <DailyReportComposer
+          ref={composerRef}
+          workspace={workspace}
+          writeIssue={writeIssue}
+          retryNotice={retryNotice}
+          refreshing={isValidating}
+          calendar={calendar}
+          clock={clock}
+          onCalendarYearChange={setVisibleYear}
+          mode={composerMode}
+          ownReports={ownReports}
+          selectedDate={selectedDate}
+          onSelectDate={onSelectDate}
+          onSelectMode={onSelectComposerMode}
+          onSubmitted={onSubmitted}
+          onRefresh={() => mutate()}
+          onDeleted={onDeleted}
+          onDenied={onDenied}
+        />
+      ) : <ReportComposerPlaceholder pending={!writeBlocked} />}
+      <div className={classes.feedList} aria-busy={!workspace && !writeBlocked}>
+        {retryNotice}
+        {workspace && !reports.length &&
+          (!userId ? (
+            <Text size="sm" c="dimmed" px="md" role="status">{t('reports.login_required')}</Text>
           ) : (
             <Empty
               className={classes.emptyState}
@@ -280,10 +325,10 @@ export function ReportsWorkspace({
                         workspace?.requestToken && (
                           <ReportActions
                             report={report}
-                            requestToken={workspace.requestToken}
+                            disabled={writeBlocked}
                             editDisabled={composerMode === report.mode && report.date === selectedPeriod}
                             onEdit={() => composerRef.current?.openReport(report)}
-                            onDeleted={onDeleted}
+                            onDelete={() => setDeleting(reportKey(report))}
                           />
                         )
                       }
@@ -295,6 +340,10 @@ export function ReportsWorkspace({
           )
         })}
       </div>
+      {workspace?.requestToken && (
+        <ReportDeleteDialog report={deleteTarget} requestToken={workspace.requestToken} writeIssue={writeIssue}
+          onClose={() => setDeleting(undefined)} onDeleted={onDeleted} onDenied={onDenied} />
+      )}
     </section>
   )
 }

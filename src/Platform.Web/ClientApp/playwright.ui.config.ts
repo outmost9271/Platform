@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { desktopMinWidth } from './src/utils/breakpoints'
 
 const updating = process.argv.some((value) => value.startsWith('--update-snapshots'))
 if (process.env.CI && updating) throw new Error('持续集成只比较基线，不接受截图更新。')
@@ -7,11 +8,11 @@ if (updating && process.env.UI_BASELINE_ENV !== 'playwright-1.56.1-noble') {
 }
 
 const variants = [
-  { name: 'light-desktop', scheme: 'light', brand: 'default', width: 1280, height: 900 },
-  { name: 'dark-desktop', scheme: 'dark', brand: 'default', width: 1280, height: 900 },
-  { name: 'custom-light', scheme: 'light', brand: 'custom', width: 1280, height: 900 },
-  { name: 'custom-dark', scheme: 'dark', brand: 'custom', width: 1280, height: 900 },
-  { name: 'dark-short', scheme: 'dark', brand: 'default', width: 1280, height: 560 },
+  { name: 'light-desktop', scheme: 'light', brand: 'default', height: 900 },
+  { name: 'dark-desktop', scheme: 'dark', brand: 'default', height: 900 },
+  { name: 'custom-light', scheme: 'light', brand: 'custom', height: 900 },
+  { name: 'custom-dark', scheme: 'dark', brand: 'custom', height: 900 },
+  { name: 'dark-short', scheme: 'dark', brand: 'default', height: 560 },
 ] as const
 
 export default defineConfig({
@@ -41,7 +42,7 @@ export default defineConfig({
   projects: variants.map((variant) => ({
     name: variant.name,
     metadata: { scheme: variant.scheme, brand: variant.brand },
-    use: { viewport: { width: variant.width, height: variant.height }, colorScheme: variant.scheme },
+    use: { viewport: { width: desktopMinWidth, height: variant.height }, colorScheme: variant.scheme },
   })),
   webServer: {
     command: 'node node_modules/vite/bin/vite.js --config vite.showcase.config.mts',

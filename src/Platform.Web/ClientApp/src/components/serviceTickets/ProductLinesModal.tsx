@@ -12,16 +12,19 @@ import { Empty } from '@Components/Empty'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
+import { useDelayedFlag } from '@Components/ui/PendingRegion'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { RowAction } from '@Components/ui/RowAction'
 import { SearchInput } from '@Components/ui/SearchInput'
+import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import geometry from '@Styles/FieldGeometry.module.css'
 import classes from '@Styles/RecordList.module.css'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
 import styles from './ProductLinesModal.module.css'
 import { productLinesUrl } from './serviceTicketsApi'
+import { ticketListResult } from './ticketReads'
 import { TicketDiscardDialog } from './TicketFeedback'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
 import { useTicketFormFocus } from './useTicketFormFocus'
@@ -52,31 +55,43 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   const [deleting, setDeleting] = useState(new Set<string>())
   const addButton = useRef<HTMLButtonElement>(null)
   const editorTrigger = useRef<HTMLButtonElement>(null)
-  const { data, error, isValidating, mutate } = useSWR(opened ? url : null, loadModule<CatalogPage>, {
+  const { data: response, error, isValidating, mutate } = useSWR(opened ? url : null, loadModule<CatalogPage>, {
     keepPreviousData: false,
     shouldRetryOnError: false,
     dedupingInterval: 0,
-    onSuccess: (result) => {
-      if (result.page > finalPage(result.total)) setPage(finalPage(result.total))
+    onSuccess: (result, key) => {
+      // A response finishing after close must not move the next visit off page one.
+      if (opened && key === url && result.page > finalPage(result.total)) setPage(finalPage(result.total))
     },
+  })
+  const current = opened && response?.page === page && page <= finalPage(response.total) ? response : undefined
+  const { data, phase } = ticketListResult(current, { enabled: opened, error, validating: isValidating })
+  const list = data && { items: data.items, total: data.total }
+  const skeleton = useDelayedFlag(phase === 'pending')
+  // Only presentation survives the exit, never the request token or the error response.
+  const { display, onExitTransitionEnd } = useExitSnapshot(opened, {
+    search, searching, term, page, url, list, deleting, skeleton, isValidating, failed: phase === 'failed' || phase === 'stale',
   })
   const refresh = () => { void mutate().catch(() => {}) }
   const filter = (value: string) => {
     setSearch(value)
-    if (value.trim()) applySearch(value.trim())
-    else {
-      applySearch.cancel()
+    const next = value.trim()
+    if (next && next !== term) return applySearch(next)
+    applySearch.cancel()
+    if (!next) {
       setTerm('')
       setPage(1)
     }
   }
   const close = () => {
-    if (editor) return
+    if (!opened || editor) return
+    // Reset together with closing; the exit snapshot keeps the last visible directory.
     filter('')
+    editorTrigger.current = null
     onClose()
   }
   const edit = (trigger: HTMLButtonElement, item?: ProductLine) => {
-    if (!data || editor) return
+    if (!opened || !data || searching || editor) return
     editorTrigger.current = trigger
     setEditor({ item, token: data.requestToken })
   }
@@ -101,7 +116,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     else refresh()
   }
   const remove = async (item: ProductLine) => {
-    if (!data || pending.current.has(item.id)) return
+    if (!opened || !data || searching || pending.current.has(item.id)) return
     pending.current.add(item.id)
     setDeleting(new Set(pending.current))
     try {
@@ -124,49 +139,51 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   }
 
   return <>
-    <TicketDialog opened={opened} onClose={close} appearance="form" size="xl"
+    <TicketDialog opened={opened} onClose={close} onExitTransitionEnd={onExitTransitionEnd} returnFocus={false} appearance="form" size="xl"
       title={t('serviceTickets.product_line_management')} icon={mdiPackageVariantClosed}
       trapFocus={!editor} closeOnClickOutside={!editor} closeOnEscape={!editor}
-      attributes={{ content: { inert: !!editor || undefined } }}
+      attributes={{ content: { inert: !opened || !!editor || undefined } }}
       closeButtonProps={{ 'aria-label': t('serviceTickets.catalog_close') }}>
         <div className={styles.directory}>
           <div className={styles.toolbar}>
             <SearchInput type="search" placeholder={t('serviceTickets.catalog_search')}
-              value={search} maxLength={200} loading={searching} onChange={(event) => filter(event.currentTarget.value)}
-              data-mantine-stop-propagation={search ? 'true' : undefined}
+              value={display.search} maxLength={200} loading={display.searching} onChange={(event) => filter(event.currentTarget.value)}
+              data-mantine-stop-propagation={display.search ? 'true' : undefined}
               onKeyDown={(event) => {
                 if (event.key !== 'Escape' || !search || event.nativeEvent.isComposing) return
                 event.preventDefault()
                 filter('')
               }} />
-            <RefreshButton label={t('serviceTickets.refresh')} loading={isValidating} onClick={refresh} />
-            <Button ref={addButton} className={geometry.toolbar} disabled={!data || searching} aria-haspopup="dialog"
+            <RefreshButton label={t('serviceTickets.refresh')} loading={display.isValidating} onClick={refresh} />
+            <Button ref={addButton} className={geometry.toolbar} disabled={!display.list || display.searching} aria-haspopup="dialog"
               leftSection={<TicketIcon path={mdiPlus} />} onClick={(event) => edit(event.currentTarget)}>
               {t('serviceTickets.catalog_add')}
             </Button>
           </div>
-          {error && <RetryNotice loading={isValidating} onRetry={refresh} retryLabel={t('customers.retry')}>
+          {display.failed && <RetryNotice loading={display.isValidating} onRetry={refresh} retryLabel={t('customers.retry')}>
             {t('serviceTickets.catalog_load_error')}
           </RetryNotice>}
-          {!data && !error && <Stack aria-busy="true" aria-label={t('serviceTickets.loading_options')}>
-            {[1, 2, 3].map((row) => <Skeleton key={row} height={52} />)}
+          {!display.list && !display.failed && <Stack aria-busy="true" aria-label={t('serviceTickets.loading_options')}>
+            {display.skeleton && [1, 2, 3].map((row) => <Skeleton key={row} height={52} />)}
           </Stack>}
-          {data && page <= finalPage(data.total) && (data.items.length ? <>
-            <ScrollArea.Autosize key={url} className={styles.list} offsetScrollbars="present" scrollbars="y">
-              <RecordList aria-label={t('serviceTickets.product_line_management')} inert={searching || undefined}>
-                {data.items.map((item) => <ProductLineRow key={item.id} item={item} deleting={deleting.has(item.id)}
+          {display.list && (display.list.items.length ? <>
+            <ScrollArea.Autosize key={display.url} className={styles.list} offsetScrollbars="present" scrollbars="y">
+              <RecordList aria-label={t('serviceTickets.product_line_management')} inert={display.searching || undefined}>
+                {display.list.items.map((item) => <ProductLineRow key={item.id} item={item} deleting={display.deleting.has(item.id)}
                   onEdit={(event) => edit(event.currentTarget, item)} onDelete={() => remove(item)} />)}
               </RecordList>
             </ScrollArea.Autosize>
-            <ListFooter appearance="compact" className={styles.footer} total={data.total} page={page} pageSize={pageSize} onPageChange={setPage}>
-              {t(term ? 'serviceTickets.catalog_matches' : 'serviceTickets.catalog_total', { count: data.total })}
+            <ListFooter appearance="compact" className={styles.footer} total={display.list.total} page={display.page} pageSize={pageSize}
+              inert={display.searching || undefined} onPageChange={setPage}>
+              {t(display.term ? 'serviceTickets.catalog_matches' : 'serviceTickets.catalog_total', { count: display.list.total })}
             </ListFooter>
-          </> : !error && <Empty appearance="compact" className={styles.empty} mdiPath={term ? mdiMagnify : mdiPackageVariantClosed}
-            title={t(term ? 'serviceTickets.catalog_no_matches' : 'serviceTickets.catalog_empty')}
-            action={term ? <Button variant="subtle" onClick={() => filter('')}>{t('serviceTickets.catalog_clear')}</Button> : undefined} />)}
+          </> : <Empty appearance="compact" className={styles.empty} mdiPath={display.term ? mdiMagnify : mdiPackageVariantClosed}
+            title={t(display.term ? 'serviceTickets.catalog_no_matches' : 'serviceTickets.catalog_empty')}
+            action={display.term ? <Button variant="subtle" onClick={() => filter('')}>{t('serviceTickets.catalog_clear')}</Button> : undefined} />)}
         </div>
     </TicketDialog>
-    {editor && <ProductLineEditor editor={editor} onClosed={() => setEditor(null)} onSaved={saved} onMissing={refresh} />}
+    {editor && <ProductLineEditor editor={editor} onClosed={() => setEditor((current) => current === editor ? null : current)}
+      onSaved={saved} onMissing={refresh} />}
   </>
 }
 
@@ -198,7 +215,7 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
     }
   })
   const requestClose = () => {
-    if (writes.current || confirming) return
+    if (!opened || writes.current || confirming) return
     if (form.isDirty()) setConfirming(true)
     else close()
   }
@@ -221,7 +238,6 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
         form.setFieldError('name', t('serviceTickets.catalog_duplicate'))
       } else setSaveError(t(status === 404 ? 'serviceTickets.catalog_missing' : 'serviceTickets.catalog_save_error'))
       if (status === 404) onMissing()
-    } finally {
       writes.current = false
       setSaving(false)
     }
@@ -232,7 +248,7 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
       title={t(item ? 'serviceTickets.catalog_edit' : 'serviceTickets.catalog_add')} icon={item ? mdiPencilOutline : mdiPlus}
       overlayProps={{ backgroundOpacity: 0.25 }} busy={saving} returnFocus={false} trapFocus={!confirming}
       closeOnClickOutside={!saving && !confirming} closeOnEscape={!saving && !confirming} withCloseButton={!saving}
-      attributes={{ content: { inert: confirming || undefined } }}>
+      attributes={{ content: { inert: !opened || confirming || undefined } }}>
       <form ref={formRef} noValidate onSubmit={(event) => form.onSubmit(submit, focusInvalid)(event)} aria-busy={saving}>
         <Stack>
           <TextInput data-autofocus label={t('serviceTickets.catalog_name')} placeholder={t('serviceTickets.catalog_name_example')}

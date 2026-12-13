@@ -159,7 +159,8 @@ export function loadProjectsData<T>(url: string): Promise<T> {
 export function createConflictReload<T extends ProjectDetail | ApprovalConfiguration>(
   url: string,
   current: T,
-  mutate: KeyedMutator<T>
+  mutate: KeyedMutator<T>,
+  isCurrent: (version: number) => boolean = () => true
 ) {
   return async (baseVersion: number): Promise<T | undefined> => {
     try {
@@ -173,6 +174,7 @@ export function createConflictReload<T extends ProjectDetail | ApprovalConfigura
       } else if (!('steps' in latest) || !Array.isArray(latest.steps)) {
         return undefined
       }
+      if (!isCurrent(latest.version)) return undefined
       await mutate(latest, { revalidate: false })
       return latest
     } catch {
@@ -197,6 +199,8 @@ export const isConflictError = (error: unknown) => isHttpStatus(error, 409)
 export const isUnauthorizedError = (error: unknown) => isHttpStatus(error, 401)
 export const isForbiddenError = (error: unknown) => isHttpStatus(error, 403)
 export const isNotFoundError = (error: unknown) => isHttpStatus(error, 404)
+export const isProjectUnavailable = (error: unknown) =>
+  isUnauthorizedError(error) || isForbiddenError(error) || isNotFoundError(error)
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {

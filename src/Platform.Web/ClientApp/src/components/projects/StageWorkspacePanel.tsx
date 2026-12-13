@@ -24,16 +24,16 @@ import {
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { FormActions } from '@Components/ui/FormActions'
 import classes from '@Styles/Projects.module.css'
+import type { ApprovalChain } from './approvalChain'
+import { ApprovalChainNotice } from './ApprovalChainNotice'
 import { ApprovalStepBadge, ConflictAlert, QuoteStatusBadge } from './ProjectBadges'
 import { useProjectDraftStatus } from './ProjectDraftGuard'
 import rows from './ProjectRows.module.css'
 import {
-  type ApprovalConfiguration,
   formatDateTime,
   formatMoney,
   getApiErrorMessage,
@@ -73,7 +73,8 @@ const shortTextFields = new Set(['采购方式', '关键时间'])
 export function StageWorkspacePanel({
   project,
   metadata,
-  approvalConfig,
+  latestVersion,
+  approvalChain,
   viewingStage,
   canWrite,
   onSelectStage,
@@ -87,11 +88,12 @@ export function StageWorkspacePanel({
 }: {
   project: ProjectDetail
   metadata: ProjectMetadata
-  approvalConfig?: ApprovalConfiguration
+  latestVersion: number
+  approvalChain: ApprovalChain
   viewingStage: number
   canWrite: boolean
   onSelectStage: (stage: number) => void
-  onProjectUpdated: (next: ProjectDetail) => void
+  onProjectUpdated: (next: ProjectDetail) => boolean
   onReloadProject: (baseVersion: number) => Promise<ProjectDetail | undefined>
   onOpenBasicTab: () => void
   onOpenQuoteTab: () => void
@@ -118,14 +120,15 @@ export function StageWorkspacePanel({
   const [refreshing, setRefreshing] = useState(false)
 
   const dirty = !isDraftEqual(draft, savedSnapshot, stageDef)
-  const hasVersionDrift = !isHistoryView && project.version !== baseVersion
+  const hasVersionDrift = !isHistoryView && latestVersion !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
   const editable = canWrite && !isHistoryView && project.stage <= 5
   const busy = saving || advancing || revising || refreshing
-  useProjectDraftStatus(dirty, busy)
+  useProjectDraftStatus(dirty, busy, Boolean(serverConflictMsg) || latestVersion !== baseVersion)
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReloadProject(baseVersion)
@@ -168,7 +171,7 @@ export function StageWorkspacePanel({
         metadata.requestToken,
         'put'
       )
-      onProjectUpdated(updated)
+      if (!onProjectUpdated(updated)) return
       const nextDraft = buildStageDraft(updated, stageDef)
       setDraft(nextDraft)
       setSavedSnapshot(nextDraft)
@@ -197,7 +200,7 @@ export function StageWorkspacePanel({
         metadata.requestToken,
         'post'
       )
-      onProjectUpdated(updated)
+      if (!onProjectUpdated(updated)) return
       setBaseVersion(updated.version)
       onSelectStage(updated.stage)
       notifications.show({
@@ -230,7 +233,7 @@ export function StageWorkspacePanel({
         'post'
       )
       setConfirmReviseOpen(false)
-      onProjectUpdated(updated)
+      if (!onProjectUpdated(updated)) return
       setBaseVersion(updated.version)
       const latestQuote = updated.content.quotes.at(-1)
       notifications.show({
@@ -275,7 +278,7 @@ export function StageWorkspacePanel({
       latestQuote?.status === 'pending' &&
       activePendingStep?.userId === metadata.userId
   )
-  const configSteps = approvalConfig?.steps ?? []
+  const configSteps = approvalChain.steps
 
   if (isHistoryView) {
     const historicalStage = metadata.stages.find((s) => s.number === viewingStage) ?? metadata.stages[0]
@@ -421,7 +424,7 @@ export function StageWorkspacePanel({
 
                 <Divider />
 
-                {configSteps.length >= 2 ? (
+                {configSteps ? (
                   <Stack gap="xs">
                     <Group gap="xs" wrap="wrap">
                       {configSteps.map((step, index) => (
@@ -442,18 +445,7 @@ export function StageWorkspacePanel({
                     </Text>
                   </Stack>
                 ) : (
-                  <Alert color="orange" variant="light" icon={<Icon path={mdiAlertCircleOutline} size={0.85} aria-hidden="true" />}>
-                    <Stack gap="xs">
-                      <Text size="xs">{t('projects.detail.stage.chain_not_configured')}</Text>
-                      {metadata.isAdmin && (
-                        <div>
-                          <Button component={Link} to="/projects/settings" size="xs" variant="default">
-                            {t('projects.detail.stage.go_settings')}
-                          </Button>
-                        </div>
-                      )}
-                    </Stack>
-                  </Alert>
+                  <ApprovalChainNotice chain={approvalChain} isAdmin={metadata.isAdmin} />
                 )}
               </Stack>
             )}

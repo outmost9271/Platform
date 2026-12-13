@@ -50,7 +50,9 @@
     "username_or_email": "Nom d'utilisateur ou Email"
   },
   "notification": {
+    "config_failed": "Impossible de charger les paramètres du compte.",
     "captcha": {
+      "failed": "Impossible de terminer la vérification.",
       "not_valid": "Veuillez patienter pour le captcha...",
       "request_sent": {
         "message": "En attente de la vérification du serveur",
@@ -63,6 +65,7 @@
     },
     "login": {
       "banned": "L'utilisateur a été banni",
+      "session_failed": "Impossible de confirmer votre session. Veuillez réessayer.",
       "invalid": "Nom d'utilisateur ou mot de passe incorrect",
       "success": {
         "message": "Redirection vers la page précédente avant la connexion",
@@ -110,7 +113,7 @@
     "unsupported": "Les clés d’accès ne sont pas disponibles. Vous pouvez toujours vous connecter avec votre mot de passe.",
     "cancelled": "La demande de clé d’accès a été annulée ou a expiré. Veuillez réessayer.",
     "already_registered": "Cette clé d’accès est déjà enregistrée. Essayez un autre authentificateur.",
-    "load_failed": "Impossible de charger vos clés d’accès. Rouvrez cette fenêtre pour réessayer.",
+    "load_failed": "Impossible de charger vos clés d’accès. Veuillez réessayer.",
     "limit": "Vous pouvez enregistrer jusqu’à 10 clés d’accès."
   },
   "password": {

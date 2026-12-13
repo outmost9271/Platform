@@ -6,6 +6,7 @@ import { SWRConfig } from 'swr'
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import resourcesToBackend from 'i18next-resources-to-backend'
+import { Suspense } from 'react'
 import ReactDOM from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { createBrowserRouter, RouterProvider } from 'react-router'
@@ -51,4 +52,5 @@ const router = createBrowserRouter([
     ),
   },
 ])
-app.render(<RouterProvider router={router} />)
+// i18n may suspend before the first route exists. Keep the document's startup surface until it is ready.
+app.render(<Suspense fallback={null}><RouterProvider router={router} /></Suspense>)

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 async function center(locator: Locator) {
@@ -65,6 +66,202 @@ async function mockReader(page: Page, permissions: string[]) {
     route.fulfill({ json: { userId: 'reader', role: 'User', permissions } })
   )
 }
+
+test('文章列表先占位，慢请求才显示骨架，结果到达时撤下占位', async ({ page }) => {
+  await mockReader(page, [])
+  const held = Promise.withResolvers<void>()
+  await page.route(listApi, async (route) => {
+    await held.promise
+    return route.fulfill({ json: [announcement] })
+  })
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const busy = document.querySelector('main [aria-busy=true]')
+      if (!busy) return
+      observer.disconnect()
+      document.documentElement.dataset.reserved = String(busy.getBoundingClientRect().height > 0 && !busy.childElementCount)
+    })
+    observer.observe(document, { childList: true, subtree: true })
+  })
+  const busy = page.getByRole('main').locator('[aria-busy=true]')
+  try {
+    await page.goto('/posts')
+    await expect(page.locator('html')).toHaveAttribute('data-reserved', 'true')
+    await expect(busy.locator('.mantine-Skeleton-root').first()).toBeVisible()
+    await expect(page.getByText('暂无公告')).toHaveCount(0)
+  } finally {
+    held.resolve()
+  }
+  await expect(page.getByRole('article')).toBeVisible()
+  await expect(busy).toHaveCount(0)
+})
+
+test('详情首读与失败不显示回退署名，重试成功才一起显示正文和管理入口', async ({ page }) => {
+  await mockReader(page, ['posts.update'])
+  const held = Promise.withResolvers<void>()
+  let reads = 0
+  await page.route(`**/api${postPath}`, async (route) => {
+    if (++reads === 1) {
+      await held.promise
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.fulfill({ json: announcement })
+  })
+  await page.goto(postPath)
+  const main = page.getByRole('main')
+  const edit = main.getByRole('link', { name: '编辑文章' })
+  try {
+    await expect(main.locator('[aria-busy=true]').first()).toBeVisible()
+    await expect(main.getByText('Anonym')).toHaveCount(0)
+    await expect(edit).toHaveCount(0)
+  } finally {
+    held.resolve()
+  }
+  await expect(main.getByText('文章加载失败')).toBeVisible()
+  await expect(main.getByText('Anonym')).toHaveCount(0)
+  await main.getByRole('button', { name: '重试' }).click()
+  await expect(main.getByText(announcement.authorName)).toBeVisible()
+  await expect(main.getByText(announcement.content)).toBeVisible()
+  await expect(edit).toBeVisible()
+})
+
+test('非法编号不取数，详情和编辑页的 404 均不显示重试', async ({ page }) => {
+  await mockReader(page, ['posts.update'])
+  const reads: string[] = []
+  await page.route('**/api/posts/*', (route) => {
+    reads.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 404, json: {} })
+  })
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('main')?.textContent?.includes('重试')) document.documentElement.dataset.retried = 'true'
+    }).observe(document, { childList: true, subtree: true })
+  })
+  for (const path of ['/posts/bad', postPath, `${postPath}/edit`]) {
+    await page.goto(path)
+    await expect(page).toHaveURL('/404')
+    await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
+    await expect(page.locator('html')).not.toHaveAttribute('data-retried', 'true')
+  }
+  expect(reads).not.toContain('/api/posts/bad')
+})
+
+test('窗口暂停时保存失败仍能重试，成功回包在恢复后才转到文章', async ({ page }) => {
+  await mockReader(page, ['posts.update'])
+  const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  let post = announcement
+  let writes = 0
+  await page.route(`**/api${postPath}`, (route) => route.fulfill({ json: post }))
+  await page.route(`**/api/edit${postPath}`, async (route) => {
+    const index = writes++
+    await gates[index].promise
+    if (!index) return route.fulfill({ status: 500, json: { title: '暂停期间保存失败' } })
+    post = { ...post, ...route.request().postDataJSON() }
+    return route.fulfill({ json: post })
+  })
+  await page.goto(`${postPath}/edit`)
+  const title = page.getByLabel('文章标题')
+  const save = page.getByRole('button', { name: '保存文章' })
+  await title.fill('暂停后保存')
+  for (const [index, gate] of gates.entries()) {
+    const response = page.waitForResponse(`**/api/edit${postPath}`)
+    await page.getByRole('button', { name: '转到文章' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '确认' }).click()
+    try {
+      await expect.poll(() => writes).toBe(index + 1)
+      await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
+      await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+    } finally {
+      gate.resolve()
+    }
+    await (await response).finished()
+    await expect(page).toHaveURL(`${postPath}/edit`)
+    await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+    if (!index) {
+      await expect(save).toBeEnabled()
+      await expect(title).toHaveValue('暂停后保存')
+      await expect(page.getByText('暂停期间保存失败')).toBeVisible()
+    }
+  }
+  await expect(page).toHaveURL(postPath)
+  await expect(page.getByRole('heading', { name: '暂停后保存' })).toBeVisible()
+  expect(writes).toBe(2)
+})
+
+test('保存和删除同步首页及文章列表，复核失败和后退都不恢复旧文章', async ({ page }) => {
+  await mockReader(page, ['posts.update', 'posts.delete'])
+  let post = announcement
+  let deleted = false
+  await page.route(listApi, (route) => route.fulfill(post === announcement ? { json: [post] } : { status: 503, json: {} }))
+  await page.route(`**/api${postPath}`, (route) => route.fulfill(deleted ? { status: 503, json: {} } : { json: post }))
+  await page.route(`**/api/edit${postPath}`, (route) => {
+    if (route.request().method() === 'DELETE') {
+      deleted = true
+      return route.fulfill({ status: 200 })
+    }
+    post = { ...post, title: '已保存的新公告' }
+    return route.fulfill({ json: post })
+  })
+  const nav = (name: string) => page.getByRole('link', { name, exact: true })
+  await page.goto('/')
+  await expect(nav(announcement.title)).toBeVisible()
+  await Promise.all([page.waitForResponse('**/api/posts'), nav('文章').click()])
+  await nav('编辑文章').click()
+  await page.getByLabel('文章标题').fill('已保存的新公告')
+  await page.getByRole('button', { name: '保存文章' }).click()
+  await expect(page.getByText('文章已保存')).toBeVisible()
+  for (const name of ['主页', '文章']) {
+    await Promise.all([page.waitForResponse(listApi), nav(name).click()])
+    await expect(page.getByText('文章加载失败')).toBeVisible()
+    await expect(nav('已保存的新公告')).toBeVisible()
+    await expect(nav(announcement.title)).toHaveCount(0)
+  }
+  await nav('编辑文章').click()
+  await page.getByRole('button', { name: '删除文章' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认' }).click()
+  await expect(page).toHaveURL('/posts')
+  await expect(page.getByText('暂无公告')).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/404')
+  await nav('主页').click()
+  await expect(page.getByText('暂无公告')).toBeVisible()
+  await expect(nav('已保存的新公告')).toHaveCount(0)
+})
+
+test('离开再编辑同一篇文章，先发后到的保存不回滚新标题或列表缓存', async ({ page }) => {
+  await mockReader(page, ['posts.update'])
+  const held = Promise.withResolvers<void>()
+  let writes = 0
+  await page.route(listApi, (route) => route.fulfill(writes < 2 ? { json: [announcement] } : { status: 503, json: {} }))
+  await page.route(`**/api${postPath}`, (route) => route.fulfill({ json: announcement }))
+  await page.route(`**/api/edit${postPath}`, async (route) => {
+    if (++writes === 1) await held.promise
+    return route.fulfill({ json: { ...announcement, ...route.request().postDataJSON() } })
+  })
+  const list = page.getByRole('link', { name: '文章', exact: true })
+  const title = page.getByLabel('文章标题')
+  const save = page.getByRole('button', { name: '保存文章' })
+  await page.goto(`${postPath}/edit`)
+  await title.fill('先发的旧标题')
+  const first = page.waitForRequest(`**/api/edit${postPath}`)
+  try {
+    await save.click()
+    await expect.poll(() => writes).toBe(1)
+    await list.click()
+    await page.getByRole('link', { name: '编辑文章' }).click()
+    await title.fill('后发的新标题')
+    await save.click()
+    await expect(page.getByText('文章已保存')).toBeVisible()
+  } finally {
+    held.resolve()
+  }
+  const response = await (await first).response()
+  await response?.finished()
+  await expect(title).toHaveValue('后发的新标题')
+  await list.click()
+  await expect(page.getByText('文章加载失败')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '后发的新标题' })).toBeVisible()
+})
 
 test('只改标题不覆盖正文；离开编辑页后迟到的保存不改变当前路由', async ({ page }) => {
   await mockReader(page, ['posts.update'])
@@ -213,7 +410,7 @@ test('两处公告沿同一桌面阅读轴排列，标题与摘要链接独立�
     await page.goto(path)
     const card = page.getByRole('article')
     const title = card.getByRole('link', { name: announcement.title, exact: true })
-    for (const width of [1080, 1280, 1440, 1920]) {
+    for (const width of [desktopMinWidth, 1440, 1920]) {
       await page.setViewportSize({ width, height: 844 })
       await expect(title).toHaveAttribute('href', postPath)
       await expect(card.getByRole('link', { name: '查看详情', exact: true })).toHaveAttribute('href', postPath)
@@ -239,7 +436,7 @@ test('两处公告沿同一桌面阅读轴排列，标题与摘要链接独立�
 
 test('桌面文章卡的空标签和折行标签均不遮挡标题行管理操作', async ({ page }) => {
   await mockReader(page, ['posts.update'])
-  await page.setViewportSize({ width: 1080, height: 640 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 640 })
   const longTag = '长标签'.repeat(24)
   const posts = [null, [], [longTag, '其他标签']].map((tags, index) => ({
     ...announcement, id: `news000${index}`, tags,
@@ -266,7 +463,7 @@ test('桌面文章卡的空标签和折行标签均不遮挡标题行管理操�
 
 test('文章列表的置顶和编辑操作不触发阅读链接', async ({ page }) => {
   await mockReader(page, ['posts.update'])
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   let post = announcement
   await page.route(listApi, (route) => route.fulfill({ json: [post] }))
   await page.route(`**/api${postPath}`, (route) => route.fulfill({ json: post }))
@@ -305,7 +502,7 @@ test('横版标志与标题、标语同排居中，桌面页脚沿用文章阅�
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50"/></svg>',
   }))
   await page.route(listApi, (route) => route.fulfill({ json: [announcement] }))
-  await page.setViewportSize({ width: 1080, height: 800 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 800 })
   await page.goto('/')
   const main = page.getByRole('main')
   const title = main.getByRole('heading', { name: '测试站', exact: true })
@@ -320,7 +517,7 @@ test('横版标志与标题、标语同排居中，桌面页脚沿用文章阅�
 })
 
 test('关于页的桌面标志与下方标题同轴', async ({ page }) => {
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/about')
   const main = page.getByRole('main')
   const icon = main.locator('svg[aria-label="YIIXCRM"]')

@@ -5,6 +5,18 @@ import { computeQuoteLineAmount, computeQuoteTotal, createConflictReload, getBus
 describe('冲突后的显式重载', () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it('重载返回前若已有更新版本，不再发布迟来的结果', async () => {
+    const publish = vi.fn()
+    const latest = { version: 5, steps: [] }
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: latest })
+    let current = 4
+    const reload = createConflictReload('/approval-settings', { version: 4, steps: [] }, publish, (v) => v >= current)
+    const pending = reload(4)
+    current = 6
+    expect(await pending).toBeUndefined()
+    expect(publish).not.toHaveBeenCalled()
+  })
+
   it('网络失败、旧版及无效配置均不替换编辑基线，只接纳新的有效响应', async () => {
     const read = vi.spyOn(axios, 'get')
     const publish = vi.fn().mockResolvedValue(undefined)

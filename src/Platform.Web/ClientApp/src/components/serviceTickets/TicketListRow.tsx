@@ -1,5 +1,5 @@
 import { Button, Text } from '@mantine/core'
-import { mdiEyeOutline } from '@mdi/js'
+import { mdiChevronRight } from '@mdi/js'
 import type { MouseEventHandler, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,7 +8,7 @@ import { TicketLevel, TicketStatus } from './TicketPresentation'
 import { TicketIcon } from './TicketVisuals'
 import styles from './TicketWorkspace.module.css'
 
-const fields = ['customer_column', 'product_line', 'start_date', 'status', 'problem_level']
+const fields = ['customer_column', 'product_line', 'problem_level', 'date', 'status']
 export function TicketListHeader() {
   const { t } = useTranslation()
   return <div aria-hidden="true" className={styles.listHeader}>
@@ -24,15 +24,13 @@ export function TicketListRow({ item, levels, onOpen }: { item: Ticket; levels?:
   return <li className={styles.ticketRow}>
     {cell('customer_column', <>
       <Text component={Link} fw={650} size="sm" lineClamp={2} className={styles.link} title={item.customerFullName} {...linkProps}>{item.customerName}</Text>
-      <Text className={styles.ticketNumber} size="xs" c="dimmed" fw={600}>{item.displayNumber}</Text>
+      <Text className={styles.ticketNumber} size="xs" c="dimmed">{item.displayNumber}</Text>
     </>, styles.rowIdentity)}
     {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>)}
-    {cell('start_date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
+    {cell('problem_level', <TicketLevel value={item.faultHandling.problemLevel} levels={levels} />, styles.rowLevel)}
+    {cell('date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
     {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />, styles.rowStatus)}
-    {cell('problem_level', <div role="region" aria-label={t('serviceTickets.problem_level')} tabIndex={0} className={styles.rowLevelContent}>
-      <TicketLevel value={item.faultHandling.problemLevel} levels={levels} compact />
-    </div>, styles.rowLevel)}
-    <Button className={styles.rowAction} component={Link} leftSection={<TicketIcon path={mdiEyeOutline} size={.72} />} variant="subtle" size="compact-sm"
+    <Button className={styles.rowAction} component={Link} rightSection={<TicketIcon path={mdiChevronRight} size={.72} />} variant="subtle" size="compact-sm"
       {...linkProps} aria-label={`${t('serviceTickets.view')} ${item.displayNumber}`}>{t('serviceTickets.view')}</Button>
   </li>
 }

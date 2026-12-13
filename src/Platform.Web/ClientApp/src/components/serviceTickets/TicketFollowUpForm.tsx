@@ -7,7 +7,7 @@ import { TicketDialog, TicketIcon } from './TicketVisuals'
 import { ticketTime } from './TicketPresentation'
 import styles from './TicketWorkspace.module.css'
 import { TicketDateField } from './TicketDateField'
-import { type ComparisonRow, TicketComparison } from './TicketComparison'
+import { type ComparisonRow, TicketComparison, useTicketComparison } from './TicketComparison'
 import { FormActions } from '@Components/ui/FormActions'
 import { MutationFeedback, TicketDiscardDialog } from './TicketFeedback'
 import type { FollowUp, TicketDetailsData } from './serviceTicketsApi'
@@ -42,8 +42,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
   const [etag, setEtag] = useState(detail.etag)
   const [baseline, setBaseline] = useState(item)
   const [discard, setDiscard] = useState(false)
-  const [latest, setLatest] = useState<{ detail: TicketDetailsData; item?: FollowUp }>()
-  const [compareError, setCompareError] = useState(false)
+  const { latest, compare, compareError, closeComparison } = useTicketComparison(showFeedback ? mutation.error : null, reload)
   const reserved = occupiedDates.filter((day) => day !== baseline?.followUpDate)
   const fieldErrors = showFeedback ? mutation.error?.fieldErrors : undefined
   const { formRef, focusInvalid } = useTicketFormFocus(fieldErrors)
@@ -76,6 +75,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
   }, [dirty, initialDate, item, form])
   const draft = useTicketDraft(owner, `${detail.ticket.id}:${item?.id ?? 'follow-up'}`, dirty, form.values, () => form.values.content, form.setValues, register)
   const locked = mutation.busy || Boolean(mutation.pending)
+  const saving = showFeedback && mutation.busy && !mutation.pending
   const close = () => { if (!locked && onClose) { if (dirty) setDiscard(true); else onClose() } }
   const submit = form.onSubmit((values) => {
     if (locked || disabled || detail.ticket.completedAt) return
@@ -90,7 +90,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     form.setInitialValues(values)
     if (!keep) form.setValues(values)
     mutation.clearError()
-    setLatest(undefined)
+    closeComparison()
   }
   const comparisonRows = (record?: FollowUp): ComparisonRow[] => {
     const mine = normalize(form.values)
@@ -112,14 +112,13 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
   const slotsError = firstError('timeSlots')
   const methodError = firstError('handlingMethod')
   const methodProps = { required: true, 'aria-invalid': Boolean(methodError), 'aria-describedby': methodError ? methodErrorId : undefined }
-  const feedback = <MutationFeedback mutation={mutation} copyText={() => form.values.content} onOccupied={showOccupied}
-    onCompare={() => { setCompareError(false); void reload().then((fresh) => fresh ? setLatest(fresh) : setCompareError(true)).catch(() => setCompareError(true)) }} />
-  const body = <Stack gap="sm" display={collapsed && !mutation.error ? 'none' : undefined}>
+  const feedback = <MutationFeedback mutation={mutation} copyText={() => form.values.content} onOccupied={showOccupied} onCompare={compare} />
+  const body = <Stack gap="sm" display={collapsed ? 'none' : undefined}>
     {showFeedback && feedback}
     {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
     {!collapsed && etag !== detail.etag && (dirty || item) && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
     {!collapsed && draft.banner}
-    <form hidden={collapsed} ref={formRef} id={!item ? addFollowUpFormId : undefined} onSubmit={submit} noValidate aria-busy={mutation.busy}>
+    <form hidden={collapsed} ref={formRef} id={!item ? addFollowUpFormId : undefined} onSubmit={submit} noValidate aria-busy={saving}>
       <Stack gap="sm">
         <Stack inert={locked || Boolean(detail.ticket.completedAt) || undefined}>
           <div className={`${styles.composerGrid}${item ? ` ${styles.editorComposer}` : ''}`}>
@@ -149,9 +148,9 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
           {item && <Text size="xs" className={styles.editorMeta}>{t('serviceTickets.author')}: {item.authorName} · {ticketTime(item.createdAt)} {t('serviceTickets.beijing')}</Text>}
         </Stack>
         {onClose ? <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')} submitLabel={t('serviceTickets.save_changes')}
-          saving={mutation.busy} submitDisabled={locked || disabled || Boolean(detail.ticket.completedAt) || !dirty} /> :
+          saving={saving} submitDisabled={locked || disabled || Boolean(detail.ticket.completedAt) || !dirty} /> :
           <div className={styles.composerActions}><Button variant="subtle" onClick={onCollapse} disabled={locked}>{t('serviceTickets.collapse')}</Button>
-            <Button type="submit" leftSection={<TicketIcon path={mdiCheck} />} loading={mutation.busy} disabled={locked || disabled || Boolean(detail.ticket.completedAt)}>{t('serviceTickets.save_follow_up')}</Button></div>}
+            <Button type="submit" leftSection={<TicketIcon path={mdiCheck} />} loading={saving} disabled={locked || disabled || Boolean(detail.ticket.completedAt)}>{t('serviceTickets.save_follow_up')}</Button></div>}
       </Stack>
     </form>
   </Stack>
@@ -159,6 +158,6 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     {item ? <TicketDialog appearance="form" icon={mdiPencilOutline} opened onClose={close} size="lg" title={t('serviceTickets.edit_follow_up')}
       withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>{body}</TicketDialog> : body}
     {onClose && <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />}
-    <TicketComparison rows={latest && comparisonRows(latest.item)} onClose={() => setLatest(undefined)} changeBaseline={changeBaseline} />
+    <TicketComparison rows={latest && comparisonRows(latest.item)} onClose={closeComparison} changeBaseline={changeBaseline} />
   </>
 }

@@ -24,7 +24,7 @@ test('首次在宽度不足的窗口访问任何入口都只显示原提示，�
     '/reports?compose=weekly', '/reports?section=service-tickets', '/reports/service-tickets/example',
     '/admin/users', '/admin/settings', '/404', '/missing-page', '/ui-showcase.html', '/ui-showcase.html?view=fixture',
   ]
-  const widths = [320, 390, 768, 1024, 1079]
+  const widths = [320, 390, 768, 1024, 1080, 1200, 1280, 1365]
   for (const [index, path] of paths.entries()) {
     await page.setViewportSize({ width: widths[index % widths.length], height: 560 })
     await page.goto(path)
@@ -35,27 +35,27 @@ test('首次在宽度不足的窗口访问任何入口都只显示原提示，�
   await page.reload()
   await expectWidthNotice(page)
   expect(requests).toEqual([])
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: 1366, height: 720 })
   await expect(page.getByTestId('showcase-ready')).toBeVisible()
 })
 
 test('直接打开深链接后增宽进入原页面，反复缩放不重建编辑器、不清空输入', async ({ page }) => {
   const url = '/reports?compose=weekly'
-  await page.setViewportSize({ width: 1079, height: 720 })
+  await page.setViewportSize({ width: 1365, height: 720 })
   await page.goto(url)
   await expectWidthNotice(page)
   await page.reload()
   await expectWidthNotice(page)
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: 1366, height: 720 })
   const field = page.getByRole('textbox', { name: '本周目标' })
   await expect(field).toBeEditable()
   await field.fill('调整窗口时保留')
-  for (const width of [1079, 390]) {
+  for (const width of [1365, 1080, 390]) {
     await page.setViewportSize({ width, height: 560 })
     await expectWidthNotice(page)
     await page.keyboard.press('Tab')
     await expect(field).toBeHidden()
-    await page.setViewportSize({ width: 1080, height: 720 })
+    await page.setViewportSize({ width: 1366, height: 720 })
     await expect(field).toBeFocused()
     await expect(field).toHaveValue('调整窗口时保留')
     await expect(page).toHaveURL(url)
@@ -77,7 +77,7 @@ for (const role of ['User', 'Admin']) {
     await page.keyboard.press('Escape')
     await expect(sidebar.getByRole('button', { name: '管理', exact: true })).toHaveCount(role === 'Admin' ? 1 : 0)
     await expect(sidebar.getByRole('link', { name: '项目管理' })).toHaveCount(role === 'Admin' ? 1 : 0)
-    for (const [width, height] of [[1080, 390], [1366, 480], [1366, 560]]) {
+    for (const [width, height] of [[1366, 390], [1366, 480], [1366, 560]]) {
       await page.setViewportSize({ width, height })
       await expect(account).toBeInViewport({ ratio: 1 })
       await links.first().focus()
@@ -109,8 +109,9 @@ for (const path of ['/customers', '/reports', '/admin/users', '/projects', '/rep
       expect(await page.evaluate((key) => getComputedStyle(document.documentElement)
         .getPropertyValue(`--mantine-breakpoint-${key}`).trim(), name)).toBe(value)
     }
-    for (const [width, height] of [[1080, 720], [1081, 560], [1199, 800], [1200, 800], [1201, 800],
-      [1280, 720], [1366, 768], [1407, 900], [1409, 900], [1440, 900], [1920, 1080], [2560, 1440]]) {
+    await page.setViewportSize({ width: 1365, height: 768 })
+    await expectWidthNotice(page)
+    for (const [width, height] of [[1366, 768], [1367, 560], [1407, 900], [1409, 900], [1440, 900], [1920, 1080], [2560, 1440]]) {
       await page.setViewportSize({ width, height })
       await expect(page.locator('[data-modal-workspace-sidebar]')).toHaveCSS('width', '65px')
       await expect(page.getByRole('button', { name: '打开导航菜单' })).toHaveCount(0)

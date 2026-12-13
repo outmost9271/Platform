@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/components/serviceTickets/serviceTicketsApi'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
 const root = '/api/service-tickets'
@@ -49,6 +50,10 @@ async function fixture(page: Page) {
 test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工单筛选', async ({ page }) => {
   await loginAdmin(page)
   const filteredPath = `${listPath}&q=product-management-test`
+  const managementRequests: string[] = []
+  page.on('request', (request) => {
+    if (/^\/(?:api\/)?product-lines\/?$/.test(new URL(request.url()).pathname)) managementRequests.push(request.url())
+  })
   await page.goto(filteredPath)
   const manage = button(page, '产品线管理')
   const add = button(page, '新增服务工单')
@@ -57,15 +62,13 @@ test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工�
   const manageRect = (await manage.boundingBox())!
   const addRect = (await add.boundingBox())!
   expect(manageRect.x + manageRect.width).toBeLessThan(addRect.x)
-  await page.setViewportSize({ width: 1080, height: 844 })
-  await expectCenteredRow(manage, add)
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
+  const packageIcon = manage.locator('svg')
+  await expect(packageIcon).toHaveAttribute('aria-hidden', 'true')
+  await expectCenteredRow(manage, packageIcon, add)
   await expect(manage).toBeInViewport({ ratio: 1 })
   await expect(add).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const managementRequests: string[] = []
-  page.on('request', (request) => {
-    if (/^\/(?:api\/)?product-lines\/?$/.test(new URL(request.url()).pathname)) managementRequests.push(request.url())
-  })
   expect(managementRequests).toEqual([])
   await manage.press('Enter')
   const catalog = page.getByRole('dialog', { name: '产品线管理' })
@@ -75,8 +78,22 @@ test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工�
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   expect(managementRequests).toHaveLength(1)
   await expect(page).toHaveURL((url) => url.pathname + url.search === filteredPath)
+  // The final hidden state alone cannot detect a loading placeholder shown during the exit transition.
+  const exit = await catalog.evaluateHandle((element) => {
+    const add = Array.from(element.querySelectorAll('button')).find((item) => item.textContent?.includes('新增产品线'))!
+    const failures = new Set<string>()
+    const observer = new MutationObserver(() => {
+      if (!element.isConnected) return
+      if (element.querySelector('.mantine-Skeleton-root')) failures.add('骨架')
+      if (add.disabled) failures.add('新增按钮禁用')
+    })
+    observer.observe(element, { subtree: true, childList: true, attributes: true })
+    return () => { observer.disconnect(); return [...failures] }
+  })
   await page.keyboard.press('Escape')
-  await expect(catalog).toBeHidden()
+  await expect(catalog).toHaveCount(0)
+  expect(await exit.evaluate((finish) => finish())).toEqual([])
+  expect(managementRequests).toHaveLength(1)
   await expect(manage).toBeFocused()
   await expect(label(page, '搜索编号或客户')).toHaveValue('product-management-test')
   await page.goto('/product-lines')
@@ -144,7 +161,7 @@ test('产品线新增和编辑使用独立对话框，逐层退出保留目录�
     return route.fulfill({ json: { items: matches, page: 1, total: matches.length, requestToken: 'fixture' } })
   })
   const path = `${listPath}&q=original`
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1440, height: 800 })
   await page.goto(path)
   await button(page, '产品线管理').click()
   const catalog = page.getByRole('dialog', { name: '产品线管理' })
@@ -176,7 +193,7 @@ test('产品线新增和编辑使用独立对话框，逐层退出保留目录�
   await expect(first).toBeFocused()
   await search.fill('恢复')
   await expect(catalog.getByText('找到 1 条产品线')).toBeVisible()
-  await page.setViewportSize({ width: 1080, height: 560 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const edit = catalog.getByRole('button', { name: '编辑产品线' })
   await edit.click()
   await expect(name).toHaveValue('数据备份')
@@ -306,6 +323,35 @@ test('产品线管理加载失败可重试，删除最后一页末条后返回�
   await expect(catalog.getByText('共 30 条产品线', { exact: true })).toBeVisible()
 })
 
+test('工单已确认空列表在同条件复核期间保持原节点和高度', async ({ page }) => {
+  await loginAdmin(page)
+  let hold = false
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  await page.route((url) => url.pathname === root, async (route) => {
+    if (hold) await pending
+    await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 30, businessToday: '2026-12-13', requestToken: 'fixture' } })
+  })
+  await page.goto(listPath)
+  const list = page.getByRole('region', { name: '工单列表' })
+  await expect(list).toContainText('暂无服务工单')
+  const original = (await list.elementHandle())!
+  const height = (await list.boundingBox())!.height
+  hold = true
+  try {
+    const requested = page.waitForRequest((request) => new URL(request.url()).pathname === root)
+    await button(page, '刷新').click()
+    await requested
+    await expect(page.locator('[aria-busy="true"]').filter({ has: list })).toBeVisible()
+    await expect(list).toContainText('暂无服务工单')
+    expect((await list.boundingBox())!.height).toBeCloseTo(height)
+  } finally {
+    release()
+  }
+  await expect(page.locator('[aria-busy="true"]').filter({ has: list })).toHaveCount(0)
+  expect(await original.evaluate((el) => el.isConnected)).toBe(true)
+})
+
 test('工单列表刷新失败保留旧记录，共享重试恢复读取', async ({ page }) => {
   const f = await fixture(page)
   const { api } = await f.create()
@@ -342,9 +388,10 @@ test('产品线加载失败、重试和候选满 30 项时，筛选及故障处�
   const product = filters.getByRole('combobox', { name: '产品线' })
   const more = button(page, '更多筛选')
   await expectFieldError(product, /选项加载失败/)
-  await expectCenteredRow(search, status, product, more)
-  await page.setViewportSize({ width: 1080, height: 900 })
-  await expectCenteredRow(search, status, product, more)
+  const toolbar = [search, status, product, more, button(page, '刷新'), button(page, '产品线管理'), button(page, '新增服务工单')]
+  await expectCenteredRow(...toolbar)
+  await page.setViewportSize({ width: desktopMinWidth, height: 900 })
+  await expectCenteredRow(...toolbar)
   failed = false
   await filters.getByRole('button', { name: '重试' }).click()
   const hint = '最多显示 30 项，可继续输入缩小范围。'
@@ -446,8 +493,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByText('按创建时间倒序')).toHaveCount(0)
     const row = page.getByRole('listitem').filter({ hasText: existingDetails.ticket.displayNumber })
     await expect(row.getByRole('link', { name: f.customer.shortName })).toHaveAttribute('href', existing.path)
-    await expect(row.getByText('数据丢失或损坏（配置/日志/文件/快照/元数据）')).toHaveCSS('white-space', 'nowrap')
-    expect(await row.getByRole('region', { name: '问题等级' }).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    const levelCell = row.getByRole('group', { name: '问题等级', exact: true })
+    await expect(levelCell.getByText('数据丢失或损坏（配置/日志/文件/快照/元数据）')).toBeVisible()
+    expect(await levelCell.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath('01-list.png'), animations: 'disabled', fullPage: true })
     await button(page, '新增服务工单').first().click()
     await expect(dialog(page).getByLabel('问题标题')).toHaveCount(0)
@@ -544,7 +592,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expectFieldError(completion)
     await completion.fill('第一轮结论')
     await dialog(page).getByRole('button', { name: '确认完结' }).click()
-    await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
+    // A matching textarea is not proof that the completed detail has rendered.
+    await expect(page.getByRole('dialog', { name: '完结工单' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: '完结说明' }).getByText('第一轮结论', { exact: true })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('04-completed.png'), animations: 'disabled', fullPage: true,
       style: '.mantine-Notification-root { visibility: hidden; }' })
     await button(page, '工单操作').click()
@@ -560,10 +610,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await button(page, '查看处理历史').click()
     await expect(page.getByText('第一轮结论', { exact: true })).toBeVisible()
     await expect(page.getByText('现场回访', { exact: true })).toBeVisible()
-    await page.setViewportSize({ width: 1080, height: 844 })
+    await page.setViewportSize({ width: desktopMinWidth, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.screenshot({ path: testInfo.outputPath('05-desktop-1080.png'), animations: 'disabled', fullPage: true,
+    await page.screenshot({ path: testInfo.outputPath('05-desktop-min.png'), animations: 'disabled', fullPage: true,
       style: '.mantine-Notification-root { visibility: hidden; }' })
     const number = (await page.getByRole('button', { name: /^复制工单编号 ST-/ }).textContent())!.trim()
     await button(page, '工单操作').click()
@@ -603,12 +653,13 @@ test('筛选地址、分页、返回和详情深链接可恢复', async ({ page 
   await expect(page).toHaveURL(/q=.+&page=2/)
   await expect(row).toHaveCount(1)
   await button(page, '更多筛选').click()
-  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '开始日期起'), button(page, '开始日期止')]) {
+  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '起始日期'), button(page, '截止日期')]) {
     await expect(control).toHaveCSS('height', '40px')
     await expect(control).toHaveCSS('border-radius', '8px')
   }
   await page.goto(`${listPath}&startFrom=2026-12-30&startTo=2026-12-01`)
-  await expect(page.getByRole('alert').filter({ hasText: '开始日期止不得早于开始日期起' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '截止日期不能早于起始日期' })).toBeVisible()
+  await expectFieldError(button(page, '截止日期'), /截止日期不能早于起始日期/)
 })
 
 test('补录历史跟进后可继续登记今天，不沿用提交前的工单版本', async ({ page }) => {
@@ -754,17 +805,47 @@ async function mockTicketWithFollowUp(page: Page) {
   return { path: `/reports/service-tickets/${id}`, followUpApi: `${api}/follow-ups/${followUpId}`, detail, item }
 }
 
+test('高级筛选收起后保留条件摘要，可单独移除和清空并恢复焦点', async ({ page }) => {
+  await mockTicketWithFollowUp(page)
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
+  await page.goto(`${listPath}&status=active&priority=P1&startFrom=2026-04-01&startTo=2026-04-10`)
+  const filters = page.getByRole('region', { name: '筛选工单' })
+  await expect(filters.getByText('日期', { exact: true })).toBeVisible()
+  await button(page, '收起筛选').click()
+  const more = button(page, '更多筛选')
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await expect(button(page, '起始日期')).toHaveCount(0)
+  for (const summary of ['问题等级 · P1', '起始日期 · 2026-04-01', '截止日期 · 2026-04-10']) {
+    await expect(filters.getByText(summary)).toBeVisible()
+  }
+  await button(page, '移除筛选：起始日期').press('Enter')
+  await expect(page).toHaveURL(`${listPath}&status=active&priority=P1&startTo=2026-04-10`)
+  await expect(more).toBeFocused()
+  await more.click()
+  await expect(button(page, '截止日期')).toContainText('2026年04月10日')
+  await button(page, '清空筛选').click()
+  await expect(page).toHaveURL(listPath)
+  await expect(label(page, '搜索编号或客户')).toBeFocused()
+  await expect(button(page, '清空筛选')).toBeHidden()
+})
+
 test('工单列表的产品线、日期与状态同排，窄容器等级通栏，详情等级跨列且时间完整', async ({ page }) => {
   const { detail } = await mockTicketWithFollowUp(page)
   await page.goto(listPath)
   const row = page.getByRole('listitem').filter({ hasText: detail.ticket.displayNumber })
   await expect(row.getByText(/数据丢失或损坏/)).toBeVisible()
   const field = (name: string) => row.getByRole('group', { name, exact: true })
-  const fields = ['产品线', '开始日期', '状态', '问题等级'].map(field)
+  const fields = ['产品线', '日期', '状态', '问题等级'].map(field)
   await page.setViewportSize({ width: 1440, height: 844 })
   await expectCenteredRow(...fields)
-  for (const width of [1199, 1080]) {
-    await page.setViewportSize({ width, height: 844 })
+  const header = page.getByRole('region', { name: '工单列表' })
+  await expect(header.getByText('日期', { exact: true }).first()).toBeVisible()
+  expect((await field('问题等级').boundingBox())!.x).toBeLessThan((await field('日期').boundingBox())!.x)
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
+  await expectCenteredRow(...fields)
+  expect(await row.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  for (const width of [1024, 900]) {
+    await header.evaluate((node, size) => { node.style.maxWidth = `${size}px` }, width)
     const [product, date, status, level] = await Promise.all(fields.map(async (cell) => (await cell.boundingBox())!))
     expect(product.y).toBe(date.y)
     expect(date.y).toBe(status.y)
@@ -778,7 +859,7 @@ test('工单列表的产品线、日期与状态同排，窄容器等级通栏�
   await row.getByRole('link', { name: `查看 ${detail.ticket.displayNumber}` }).click()
   const summary = page.locator('dl').filter({ hasText: detail.ticket.customerFullName })
   await expect(summary.getByText(/数据丢失或损坏/)).toBeVisible()
-  for (const width of [1080, 1199, 1200, 1440]) {
+  for (const width of [desktopMinWidth, 1440, 1920]) {
     await page.setViewportSize({ width, height: 844 })
     const level = (await summary.getByText('问题等级', { exact: true }).boundingBox())!
     const product = (await summary.getByText('产品线', { exact: true }).boundingBox())!
@@ -790,7 +871,7 @@ test('工单列表的产品线、日期与状态同排，窄容器等级通栏�
 
 test('跟进冲突按列核对本地化差异，载入最新记录不重提', async ({ page }) => {
   const { detail, path, followUpApi, item } = await mockTicketWithFollowUp(page)
-  await page.setViewportSize({ width: 1080, height: 844 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   let writes = 0
   await page.route((url) => url.pathname === followUpApi, (route) => {
     if (route.request().method() === 'PUT') {

@@ -21,7 +21,8 @@ import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
-import useSWR from 'swr'
+import useSWR, { type KeyedMutator } from 'swr'
+import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import classes from '@Styles/Projects.module.css'
 import { focusQuoteError } from './focusQuoteError'
@@ -34,12 +35,14 @@ import {
 } from './ProjectBadges'
 import { QuoteLinesReadonlyTable } from './ProjectQuoteSection'
 import rows from './ProjectRows.module.css'
+import { useProjectSession } from './useProjectSession'
 import {
   createConflictReload,
   formatDateTime,
   getApiErrorMessage,
   isConflictError,
   isNotFoundError,
+  isProjectUnavailable,
   loadProjectsData,
   type ProjectDetail,
   type ProjectMetadata,
@@ -54,30 +57,33 @@ export function ApprovalReviewPanel({
   metadata,
   backLabel,
   onBack,
-  onDecided,
 }: {
   projectId: string
   revision: number | null
   metadata: ProjectMetadata
   backLabel: string
   onBack: () => void
-  onDecided?: (updated: ProjectDetail) => void
 }) {
   const { t } = useTranslation()
   const url = `${projectsBaseUrl}/${projectId}`
-  const { data: project, error, isLoading, isValidating, mutate } = useSWR(url, loadProjectsData<ProjectDetail>, {
+  const { data, error, isValidating, mutate } = useSWR(url, loadProjectsData<ProjectDetail>, {
+    keepPreviousData: false,
     refreshInterval: 0,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,
   })
 
-  if (isLoading && !project) {
+  const project = isProjectUnavailable(error) ? undefined : data
+  if (!project && !error) {
     return (
-      <Stack gap="sm" aria-busy="true" role="status">
-        <Skeleton height={36} width="40%" />
-        <Skeleton height={220} />
-      </Stack>
+      <PendingRegion minHeight={220}>
+        <Stack gap="sm" role="status" aria-label={t('projects.common.loading')}>
+          <Skeleton height={36} width="40%" />
+          <Skeleton height={18} width="65%" />
+          <Skeleton height={32} />
+        </Stack>
+      </PendingRegion>
     )
   }
 
@@ -118,17 +124,15 @@ export function ApprovalReviewPanel({
 
   return (
     <ApprovalReviewContent
-      key={`${project.id}-${revision}`}
+      key={`${metadata.userId}-${project.id}-${revision}`}
       project={project}
+      readFailed={Boolean(error)}
       revision={revision}
       metadata={metadata}
       backLabel={backLabel}
       onBack={onBack}
-      onReload={createConflictReload(url, project, mutate)}
-      onUpdated={(updated) => {
-        void mutate(updated, { revalidate: false })
-        onDecided?.(updated)
-      }}
+      url={url}
+      mutate={mutate}
     />
   )
 }
@@ -139,18 +143,22 @@ function ApprovalReviewContent({
   metadata,
   backLabel,
   onBack,
-  onReload,
-  onUpdated,
+  url,
+  mutate,
+  readFailed,
 }: {
   project: ProjectDetail
   revision: number | null
   metadata: ProjectMetadata
   backLabel: string
   onBack: () => void
-  onReload: (baseVersion: number) => Promise<ProjectDetail | undefined>
-  onUpdated: (updated: ProjectDetail) => void
+  url: string
+  mutate: KeyedMutator<ProjectDetail>
+  readFailed: boolean
 }) {
   const { t } = useTranslation()
+  const { bind, isCurrent } = useProjectSession(metadata.userId, url)
+  const onReload = createConflictReload(url, project, mutate, isCurrent)
   const [baseVersion, setBaseVersion] = useState<number>(project.version)
   const { state } = useLocation()
   const [opinion, setOpinion] = useState('')
@@ -161,11 +169,13 @@ function ApprovalReviewContent({
   const [serverConflictMsg, setServerConflictMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
+  const busy = Boolean(submittingAction) || refreshing
   const hasVersionDrift = project.version !== baseVersion
   const conflictMsg = serverConflictMsg || (hasVersionDrift ? t('projects.common.conflict_hint') : '')
   const hasConflict = Boolean(conflictMsg)
 
   const handleExplicitRefresh = async () => {
+    if (busy) return
     setRefreshing(true)
     try {
       const latest = await onReload(baseVersion)
@@ -221,7 +231,7 @@ function ApprovalReviewContent({
   const lengthError = trimmedOpinion.length > 2000 ? t('projects.common.max_length', { max: 2000 }) : undefined
 
   const submitDecision = async (approve: boolean) => {
-    if (!canDecide || submittingAction || hasConflict) return
+    if (!canDecide || busy || hasConflict) return
     const needsReason = !approve && !trimmedOpinion
     setMissingReason(needsReason)
     setErrorMsg('')
@@ -244,13 +254,14 @@ function ApprovalReviewContent({
         metadata.requestToken,
         'post'
       )
+      if (!isCurrent(updated.version)) return
       setBaseVersion(updated.version)
       setOpinion('')
       notifications.show({
         message: t(approve ? 'projects.approvals.review.approved_success' : 'projects.approvals.review.rejected_success'),
         color: approve ? 'teal' : 'orange',
       })
-      onUpdated(updated)
+      void mutate(updated, { revalidate: false })
     } catch (err) {
       if (isConflictError(err)) {
         setServerConflictMsg(getApiErrorMessage(err, t('projects.common.conflict_hint')))
@@ -263,7 +274,7 @@ function ApprovalReviewContent({
   }
 
   return (
-    <Stack gap="md">
+    <Stack ref={bind} gap="md">
       <Stack gap={4} className={rows.header}>
         <Group justify="space-between" gap="sm">
           <Group gap="xs" miw={0}>
@@ -307,6 +318,7 @@ function ApprovalReviewContent({
 
       <Divider />
 
+      {readFailed && <Alert color="red" role="alert">{t('projects.common.load_error')}</Alert>}
       {conflictMsg && (
         <ConflictAlert message={conflictMsg} onRefresh={handleExplicitRefresh} refreshing={refreshing} />
       )}
@@ -405,7 +417,7 @@ function ApprovalReviewContent({
 
       {/* Decision Section: ONLY rendered for the designated pending approver */}
       {canDecide ? (
-        <Stack ref={decisionRef} gap="md" className={classes.panel} aria-busy={Boolean(submittingAction)}>
+        <Stack ref={decisionRef} gap="md" className={classes.panel} aria-busy={busy}>
           <Title order={4}>{t('projects.approvals.review.opinion_title')}</Title>
           <Textarea
             aria-label={t('projects.approvals.review.opinion_title')}
@@ -413,7 +425,7 @@ function ApprovalReviewContent({
             maxLength={2000}
             autosize
             minRows={3}
-            disabled={Boolean(submittingAction)}
+            disabled={busy}
             value={opinion}
             error={missingReason ? t('projects.approvals.review.reject_opinion_required') : lengthError}
             onChange={(e) => {
@@ -431,7 +443,7 @@ function ApprovalReviewContent({
                 })}
           </Text>
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-            <Button type="button" variant="default" disabled={Boolean(submittingAction)} onClick={onBack}>
+            <Button type="button" variant="default" disabled={busy} onClick={onBack}>
               {backLabel}
             </Button>
             <Group gap="xs" wrap="nowrap">
@@ -440,7 +452,7 @@ function ApprovalReviewContent({
                 color="red"
                 variant="outline"
                 loading={submittingAction === 'reject'}
-                disabled={Boolean(submittingAction) || hasConflict}
+                disabled={busy || hasConflict}
                 onClick={() => submitDecision(false)}
               >
                 {t('projects.approvals.review.reject')}
@@ -448,7 +460,7 @@ function ApprovalReviewContent({
               <Button
                 type="button"
                 loading={submittingAction === 'approve'}
-                disabled={Boolean(submittingAction) || hasConflict}
+                disabled={busy || hasConflict}
                 onClick={() => submitDecision(true)}
               >
                 {t(isFinalStep ? 'projects.approvals.review.approve_final' : 'projects.approvals.review.approve_next')}

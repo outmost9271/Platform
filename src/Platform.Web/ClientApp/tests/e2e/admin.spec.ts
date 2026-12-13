@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
@@ -83,7 +84,7 @@ test('用户管理同排搜索、状态和刷新在桌面及宽屏临界范围�
   const search = page.getByRole('textbox', { name: '搜索姓名、用户名、邮箱、手机号或职位' })
   const status = page.getByRole('combobox', { name: '全部状态' })
   const refresh = page.getByRole('button', { name: '刷新', exact: true })
-  for (const width of [1440, 1120]) {
+  for (const width of [1440, desktopMinWidth]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(search).toBeVisible()
     const y = (await search.boundingBox())!.y
@@ -126,7 +127,7 @@ test('系统设置文本与文件字段对齐，不随帮助文字和长文件�
   })
   await expect(logo).toContainText(filename)
   await checkRow()
-  await page.setViewportSize({ width: 1080, height: 720 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await checkRow()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.locator('main .mantine-ColorSwatch-root').last()).toBeInViewport({ ratio: 1 })
@@ -143,6 +144,22 @@ test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
   await expect.poll(readHistory).toBeNull()
 })
 
+test('普通用户直达后台不订阅管理接口和实时日志', async ({ page }) => {
+  const reads: string[] = []
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: {
+    role: 'User', userId: 'ordinary', userName: 'ordinary', permissions: [],
+  } }))
+  await page.route(/\/(?:api|hub)\/admin\//, (route) => {
+    reads.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 403 })
+  })
+  for (const path of ['roles', 'permissions', 'logs', 'settings', 'users']) {
+    await page.goto(`/admin/${path}`)
+    await expect(page).toHaveURL(/\/404$/)
+    expect(reads).toEqual([])
+  }
+})
+
 test('用户管理在慢请求和重复切换时不覆盖页面或移除已加载列表', async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/roles')
@@ -157,7 +174,11 @@ test('用户管理在慢请求和重复切换时不覆盖页面或移除已加�
   })
   await page.evaluate(() => {
     document.body.dataset.observedPageOverlays = '0'
+    document.body.dataset.observedFalseZero = '0'
     new MutationObserver((mutations) => {
+      if (/共\s*0\s*名用户/.test(document.querySelector('main')!.textContent ?? '')) {
+        document.body.dataset.observedFalseZero = '1'
+      }
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (!(node instanceof Element)) continue
@@ -173,9 +194,16 @@ test('用户管理在慢请求和重复切换时不覆盖页面或移除已加�
     await page.getByRole('tab', { name: '用户管理' }).click()
     await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
     await expect(page.getByRole('tab', { name: '权限目录' })).toBeEnabled()
-    await expect(page.locator('table [aria-busy="true"], table .mantine-Loader-root')).toBeVisible()
+    await expect(page.locator('table [aria-busy="true"]')).toBeVisible()
+    await expect(page.locator('table .mantine-Loader-root')).toBeVisible()
+    await expect(page.locator('main .mantine-Loader-root')).toHaveCount(1)
+    await expect(page.locator('thead')).toContainText('主属用户组')
+    const stats = page.getByRole('status').filter({ hasText: /共\s*\d+\s*名用户/ })
+    await expect(stats).toHaveCount(0)
+    await expect(page.getByText('当前范围内暂无用户')).toHaveCount(0)
     release()
     await expect(user).toBeVisible()
+    await expect(stats).toHaveText(/共\s*[1-9]\d*\s*名用户/)
     held = new Promise<void>((resolve) => {
       release = resolve
     })
@@ -183,8 +211,10 @@ test('用户管理在慢请求和重复切换时不覆盖页面或移除已加�
       await page.getByRole('tab', { name: tab }).click()
       await page.getByRole('tab', { name: '用户管理' }).click()
       await expect(user).toBeVisible()
+      await expect(stats).toHaveText(/共\s*[1-9]\d*\s*名用户/)
       expect(await sidebar!.evaluate((node) => node.isConnected)).toBe(true)
     }
+    await expect(page.locator('body')).toHaveAttribute('data-observed-false-zero', '0')
     await expect(page.locator('body')).toHaveAttribute('data-observed-page-overlays', '0')
   } finally {
     release()
@@ -216,6 +246,77 @@ test('用户范围标题只在用户组有负责人时显示姓名', async ({ pa
     expect((await header.boundingBox())!.height).toBeCloseTo(height, 0)
   } finally {
     await request.delete(`/api/admin/departments/${id}`)
+  }
+})
+
+test('角色根组未就绪时只在表内反馈，不能提前新建角色或角色组', async ({ page }) => {
+  await loginAdmin(page)
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/api/admin/role-groups', async (route) => {
+    await gate.promise
+    await route.fulfill({ json: [{ id: 'root', name: '顶层', parentId: null }] })
+  })
+  await page.route('**/api/admin/roles', (route) => route.fulfill({ json: [] }))
+  await page.goto('/admin/roles')
+  const create = page.getByRole('button', { name: '新建角色', exact: true })
+  try {
+    await expect(page.locator('table [aria-busy="true"]')).toBeVisible()
+    await expect(page.locator('main .mantine-Skeleton-root')).toHaveCount(0)
+    await expect(create).toBeDisabled()
+    await expect(page.locator('button[aria-label="新建角色组"]:enabled')).toHaveCount(0)
+    await expect(page.getByText('没有匹配的角色组')).toHaveCount(0)
+    await expect(page.getByText('暂无业务角色')).toHaveCount(0)
+  } finally {
+    gate.resolve()
+  }
+  await expect(create).toBeEnabled()
+  await expect(page.getByRole('button', { name: '新建角色组' })).toBeEnabled()
+  await expect(page.getByText('暂无业务角色')).toBeVisible()
+})
+
+test('权限目录失败后保留表头和筛选，重试成功后按原词筛选', async ({ page }) => {
+  await loginAdmin(page)
+  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['posts.delete', 'posts.create'] }))
+  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto('/admin/permissions')
+  const table = page.getByRole('table')
+  await expect(table.getByRole('alert')).toContainText('权限目录加载失败')
+  await expect(table.locator('thead')).toContainText('权限码')
+  await expect(page.getByText('暂无内置权限')).toHaveCount(0)
+  const search = page.getByRole('textbox', { name: '搜索权限名称、权限码或模块' })
+  await search.fill('删除文章')
+  await table.getByRole('button', { name: '重试' }).click()
+  await expect(search).toHaveValue('删除文章')
+  await expect(table.getByText('posts.delete')).toBeVisible()
+  await expect(table.getByText('posts.create')).toHaveCount(0)
+  await expect(table.getByRole('alert')).toHaveCount(0)
+})
+
+test('权限目录回访失败保留同键记录，权限撤销后不得再显示缓存', async ({ page }) => {
+  await loginAdmin(page)
+  await page.clock.install()
+  let status = 200
+  await page.route('**/api/admin/roles/permissions', (route) =>
+    route.fulfill({ status, json: status === 200 ? ['posts.delete'] : { status } }))
+  await page.goto('/admin/permissions')
+  const table = page.getByRole('table')
+  const code = table.getByText('posts.delete')
+  await expect(code).toBeVisible()
+  await page.getByRole('tab', { name: '用户管理' }).click()
+  await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
+  await page.clock.fastForward(3000)
+  status = 503
+  await page.getByRole('tab', { name: '权限目录' }).click()
+  const retry = table.getByRole('button', { name: '重试' })
+  await expect(retry).toBeVisible()
+  await expect(code).toBeVisible()
+  for (status of [403, 503]) {
+    const response = page.waitForResponse((r) => r.url().endsWith('/api/admin/roles/permissions') && r.status() === status)
+    await retry.click()
+    await response
+    await expect(retry).toBeEnabled()
+    await expect(code).toHaveCount(0)
+    await expect(page.getByText('共 1 项权限')).toHaveCount(0)
   }
 })
 
@@ -455,7 +556,19 @@ test('新增用户时可留空选填项并选择不激活，编辑时可以清�
   const activation = create.getByRole('switch', { name: '激活' })
   await expect(activation).toBeChecked()
   await activation.uncheck()
-  await create.getByRole('button', { name: '确认', exact: true }).click()
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/api/admin/users', async (route) => {
+    await gate.promise
+    await route.continue()
+  }, { times: 1 })
+  try {
+    await create.getByRole('button', { name: '确认', exact: true }).click()
+    await expect(create.getByRole('button', { name: '关闭窗口' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(create).toHaveAttribute('aria-busy', 'true')
+  } finally {
+    gate.resolve()
+  }
   await expect(create).toBeHidden()
 
   await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(userName)
@@ -476,6 +589,28 @@ test('新增用户时可留空选填项并选择不激活，编辑时可以清�
   await expect(edit).toBeHidden()
   await expect(row).not.toContainText('13800138000')
   await expect(row.getByRole('switch')).not.toBeChecked()
+})
+
+test('用户组根节点迟到只补默认上级，不重置已输入字段', async ({ page }) => {
+  await loginAdmin(page)
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/api/admin/departments/tree', async (route) => {
+    await gate.promise
+    await route.fulfill({ json: [{ id: 'root', name: '总部', parentId: null }] })
+  })
+  await page.goto('/admin/users')
+  const dialog = page.getByRole('dialog', { name: '新建用户组' })
+  const field = dialog.getByRole('textbox', { name: '用户组名称' })
+  try {
+    await page.getByRole('button', { name: '新建用户组' }).click()
+    await field.fill('等待上级')
+    await dialog.getByLabel('排序', { exact: true }).fill('12')
+  } finally {
+    gate.resolve()
+  }
+  await expect(dialog.getByRole('button', { name: '上级用户组' })).toHaveText('总部')
+  await expect(field).toHaveValue('等待上级')
+  await expect(dialog.getByLabel('排序', { exact: true })).toHaveValue('12')
 })
 
 test('提交用户组时锁定表单但不改变字段样式，失败后可继续编辑', async ({ page }) => {
@@ -524,11 +659,17 @@ test('提交用户组时锁定表单但不改变字段样式，失败后可继�
     await confirm.click()
     await expect(dialog.locator('[inert]')).toHaveCount(1)
     expect(await readColors()).toEqual(before)
+    await expect(dialog.getByRole('button', { name: '关闭窗口' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveAttribute('aria-busy', 'true')
   } finally {
     resolve()
   }
   await expect(dialog.locator('[inert]')).toHaveCount(0)
   await expect(name).toBeEditable()
+  await expect(name).toHaveValue('提交状态回归')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
 })
 
 test('用户组下拉先选中再展开，确认才应用，并可取消或选未分配', async ({ page }) => {
@@ -816,6 +957,10 @@ test('重置密码确认及结果对话框共用拖动和透明效果', async ({
   const result = dialog.filter({ hasText: 'mock-reset-password' })
   await expect(result).toBeVisible()
   await drag(result)
+  const content = await result.elementHandle()
+  await page.keyboard.press('Escape')
+  expect(await content!.evaluate((el) => !el.isConnected || !el.textContent?.includes('mock-reset-password'))).toBe(true)
+  await expect(dialog).toBeHidden()
 })
 
 test('账号密码弹窗复用统一表单样式，关闭不提交', async ({ page }) => {

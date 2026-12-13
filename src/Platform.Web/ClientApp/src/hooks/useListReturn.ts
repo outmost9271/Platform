@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useLocation } from 'react-router'
 
 // Only the opaque entry key travels through router state. Never persist searches or a return URL.
@@ -18,6 +18,7 @@ export function useListReturn<T>(defaults: T, pageSize: number) {
   })
   const [page, setPage] = useState(saved?.page ?? 1)
   const [ready, setReady] = useState(false)
+  const restored = useRef(false)
   const detailLink = (filters: T) => ({
     state: { listKey: key },
     onClick: (event: MouseEvent) => {
@@ -35,8 +36,11 @@ export function useListReturn<T>(defaults: T, pageSize: number) {
     else if (saved) setReady(true)
   }
   useLayoutEffect(() => {
-    if (!saved || !ready) return
-    const frame = requestAnimationFrame(() => window.scrollTo({ top: saved.top, behavior: 'instant' }))
+    if (!saved || !ready || restored.current) return
+    const frame = requestAnimationFrame(() => {
+      restored.current = true
+      window.scrollTo({ top: saved.top, behavior: 'instant' })
+    })
     return () => cancelAnimationFrame(frame)
   }, [saved, ready])
 

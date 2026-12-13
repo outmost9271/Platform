@@ -2,7 +2,6 @@ import {
   Avatar,
   Box,
   Group,
-  ModalProps,
   Radio,
   SimpleGrid,
   Stack,
@@ -22,7 +21,7 @@ import { FormActions } from '@Components/ui/FormActions'
 import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
-import { useSyncOnChange } from '@Hooks/useSyncOnChange'
+import { type EditorModalProps, useEditorLock } from '@Components/admin/useAdminEditor'
 import { useUser } from '@Hooks/useUser'
 import api, { AdminUserInfoModel, DepartmentModel, Role, UserInfoModel } from '@Api'
 import classes from '@Styles/Users.module.css'
@@ -32,7 +31,8 @@ export const RoleColorMap = new Map<Role, string>([
   [Role.User, 'green'],
 ])
 
-interface UserEditModalProps extends ModalProps {
+interface UserEditModalProps extends EditorModalProps {
+  title: string
   user: UserInfoModel
   departments: DepartmentModel[]
   onSaved: () => void
@@ -41,8 +41,7 @@ interface UserEditModalProps extends ModalProps {
 export const UserEditModal: FC<UserEditModalProps> = (props) => {
   const { user, departments, onSaved, ...modalProps } = props
   const { user: self } = useUser()
-  const [busy, setBusy] = useState(false)
-  const [rolesBusy, setRolesBusy] = useState(false)
+  const { busy, saving, requestClose, beginSave, unlock, onRolesBusy } = useEditorLock(modalProps.opened, modalProps.onClose)
   const [profile, setProfile] = useState<AdminUserInfoModel>(() => ({
     ...user,
     primaryDepartmentId: user.primaryDepartmentId ?? null,
@@ -50,14 +49,8 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
   const { t } = useTranslation()
   const isSelf = self?.userId === user.id
 
-  useSyncOnChange([user, modalProps.opened], () => {
-    if (!modalProps.opened) return
-    setProfile({ ...user, primaryDepartmentId: user.primaryDepartmentId ?? null })
-  })
-
   const save = async () => {
-    if (busy || rolesBusy || !modalProps.opened || !user.id) return
-    setBusy(true)
+    if (!user.id || !beginSave()) return
     try {
       const activationChanged = profile.active !== user.active
       // Changing the email clears its confirmation; keep an already active account active.
@@ -77,19 +70,17 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
       onSaved()
       modalProps.onClose()
     } catch (error) {
+      unlock()
       showErrorMsg(error, t)
-    } finally {
-      setBusy(false)
     }
   }
 
   return (
     <DraggableModal
       {...modalProps}
-      onClose={() => {
-        if (!rolesBusy) modalProps.onClose()
-      }}
-      busy={busy || rolesBusy}
+      onClose={requestClose}
+      closeButtonProps={{ disabled: busy }}
+      busy={busy}
       size="xl"
     >
       <Stack
@@ -204,17 +195,17 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             </Text>
           </Group>
         </SimpleGrid>
-        {modalProps.opened && user.id && user.role === Role.User && profile.role === Role.User && (
+        {user.id && user.role === Role.User && profile.role === Role.User && (
           <RoleAssignmentSection
-            key={user.id}
+            opened={modalProps.opened}
             target="users"
             id={user.id}
             name={user.realName || user.userName || ''}
-            onBusyChange={setRolesBusy}
+            onBusyChange={onRolesBusy}
           />
         )}
-        <FormActions onCancel={modalProps.onClose} cancelLabel={t('common.modal.cancel')}
-          submitLabel={t('admin.button.save')} saving={busy} />
+        <FormActions onCancel={requestClose} cancelLabel={t('common.modal.cancel')}
+          submitLabel={t('admin.button.save')} saving={saving} />
       </Stack>
     </DraggableModal>
   )

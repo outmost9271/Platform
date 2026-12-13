@@ -146,14 +146,15 @@ test('编辑时轮询发现同一客户变化，保留输入并阻止旧表单�
   expect(writes).toBe(0)
 })
 
-test('删除末页最后一位客户后回到上一页', async ({ page }) => {
+test('冷翻页保留工具行和列表高度，不沿用旧行或总数；删除末页最后一位客户后回到上一页', async ({ page }) => {
+  const held = Promise.withResolvers<void>()
   let items: Customer[] = Array.from({ length: 31 }, (_, i) => ({
     id: String(i),
     fullName: `客户${i}`,
     shortName: null,
     registrationStatus: 'normal',
   }))
-  await page.route('**/api/customers**', (route) => {
+  await page.route('**/api/customers**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     if (request.method() === 'DELETE') {
@@ -161,6 +162,7 @@ test('删除末页最后一位客户后回到上一页', async ({ page }) => {
       return route.fulfill({ status: 204 })
     }
     const current = Number(url.searchParams.get('page') || 1)
+    if (current === 2) await held.promise
     return route.fulfill({
       json: {
         items: items.slice((current - 1) * 30, current * 30),
@@ -171,7 +173,23 @@ test('删除末页最后一位客户后回到上一页', async ({ page }) => {
     })
   })
   await page.goto('/customers')
-  await page.locator('.mantine-Pagination-control').filter({ hasText: /^2$/ }).click()
+  const list = page.getByRole('list', { name: '客户', exact: true })
+  const add = page.getByRole('button', { name: '新增客户' })
+  const second = page.getByRole('button', { name: '2', exact: true })
+  await second.scrollIntoViewIfNeeded()
+  const height = await list.evaluate((node) => node.getBoundingClientRect().height)
+  const top = await add.evaluate((node) => node.getBoundingClientRect().top + scrollY)
+  await second.click()
+  const loading = page.getByText('正在加载客户信息…')
+  await expect(loading).toBeVisible()
+  await expect(add).toBeDisabled()
+  expect(await add.evaluate((node) => node.getBoundingClientRect().top + scrollY)).toBeCloseTo(top, 0)
+  expect(await loading.locator('..').evaluate((node) => node.getBoundingClientRect().height)).toBeCloseTo(height, 0)
+  await expect(page.getByRole('button', { name: '编辑客户' })).toHaveCount(0)
+  await expect(page.getByText(/共 .* 位客户/)).toHaveCount(0)
+  await expect(page.getByText('没有数据', { exact: true })).toHaveCount(0)
+  held.resolve()
+  await expect(add).toBeEnabled()
   const row = page.getByRole('listitem').filter({ hasText: /^客户30$/ })
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '删除客户', exact: true }).click()
@@ -179,4 +197,54 @@ test('删除末页最后一位客户后回到上一页', async ({ page }) => {
   await expect(page.getByText('共 30 位客户')).toBeVisible()
   await expect(page.getByRole('listitem')).toHaveCount(30)
   await expect(page.getByText('客户0', { exact: true })).toBeVisible()
+})
+
+test('删除按编号立即回写，复核失败保留其他客户，迟到的轮询不能恢复已删除行', async ({ page }) => {
+  await page.clock.install()
+  const old = Promise.withResolvers<void>()
+  const refresh = Promise.withResolvers<void>()
+  const items = ['待删除', '保留'].map((fullName) => ({ id: fullName, fullName, shortName: null, registrationStatus: 'normal' }))
+  let deleted = false
+  let reads = 0
+  let fail = true
+  await page.route('**/api/customers**', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      expect(route.request().headers()['x-csrf-token']).toBe('csrf')
+      deleted = true
+      return route.fulfill({ status: 204 })
+    }
+    const rows = deleted ? items.slice(1) : items
+    const json = { items: rows, page: 1, total: rows.length, requestToken: 'csrf' }
+    if (++reads === 2) {
+      await old.promise
+      return route.fulfill({ json, headers: { 'x-old-list': 'yes' } })
+    }
+    if (deleted && fail) {
+      await refresh.promise
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.fulfill({ json })
+  })
+  await page.goto('/customers')
+  const removed = page.getByRole('listitem').filter({ hasText: '待删除' })
+  await expect(removed).toBeVisible()
+  await page.clock.fastForward(10_100)
+  await expect.poll(() => reads).toBe(2)
+  await removed.getByRole('button', { name: '删除客户' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click()
+  await expect(page.getByText('共 1 位客户')).toBeVisible()
+  await expect(removed).toHaveCount(0)
+  refresh.resolve()
+  const warning = page.getByText('刷新失败，仍显示上次加载的数据。')
+  await expect(warning).toBeVisible()
+  await expect(page.getByRole('button', { name: '新增客户' })).toBeVisible()
+  const late = page.waitForResponse((response) => response.headers()['x-old-list'] === 'yes')
+  old.resolve()
+  await (await late).finished()
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(removed).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '保留', exact: true })).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(warning).toHaveCount(0)
 })

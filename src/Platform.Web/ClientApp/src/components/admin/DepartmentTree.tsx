@@ -4,6 +4,7 @@ import { Icon } from '@mdi/react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavigationTree } from '@Components/ui/NavigationTree'
+import { useDelayedFlag } from '@Components/ui/PendingRegion'
 import { RowAction } from '@Components/ui/RowAction'
 import type { OrganizationDepartment } from '@Utils/Organization'
 import { organizationTreeNodes } from './organizationTreeNodes'
@@ -14,6 +15,8 @@ export const UNASSIGNED_DEPARTMENT = 'unassigned'
 interface DepartmentTreeProps<T extends OrganizationDepartment> {
   departments: T[]
   isLoading?: boolean
+  failed?: boolean
+  sharedPending?: boolean
   variant?: 'departments' | 'roleGroups'
   paths?: ReadonlyMap<string, string>
   selectedId: string
@@ -24,11 +27,15 @@ interface DepartmentTreeProps<T extends OrganizationDepartment> {
 }
 
 export function DepartmentTree<T extends OrganizationDepartment>({
-  departments, isLoading, variant = 'departments', paths, selectedId, onSelect, onCreate, onEdit, onDelete,
+  departments, isLoading, failed, sharedPending, variant = 'departments', paths, selectedId, onSelect, onCreate, onEdit, onDelete,
 }: DepartmentTreeProps<T>) {
   const { t } = useTranslation()
   const roles = variant === 'roleGroups'
   const rootId = departments.find((department) => !department.parentId)?.id
+  // Only a tree still waiting after the list has settled needs a separate indicator.
+  const showSkeleton = useDelayedFlag(!!isLoading && !sharedPending && !roles)
+  const unknown = isLoading || (failed && !departments.length)
+  const canCreate = roles ? !!rootId : !failed || !!rootId
   const nodes = useMemo(() => organizationTreeNodes(departments), [departments])
   const byId = useMemo(() => new Map(departments.map((department) => [department.id, department])), [departments])
 
@@ -37,18 +44,18 @@ export function DepartmentTree<T extends OrganizationDepartment>({
       nodes={nodes}
       selectedId={selectedId}
       onSelect={onSelect}
-      loading={isLoading}
+      loading={showSkeleton}
       title={t(roles ? 'admin.roleGroups.title' : 'admin.content.departments.title')}
       icon={<Icon path={mdiDomain} size={1} aria-hidden="true" />}
       searchLabel={t(roles ? 'admin.roleGroups.search' : 'admin.placeholder.departments.search')}
-      emptyLabel={t(roles ? 'admin.roleGroups.empty' : 'admin.content.departments.empty')}
-      noResultsLabel={t(roles ? 'admin.roleGroups.empty' : 'admin.content.departments.no_results')}
+      emptyLabel={unknown ? '' : t(roles ? 'admin.roleGroups.empty' : 'admin.content.departments.empty')}
+      noResultsLabel={unknown ? '' : t(roles ? 'admin.roleGroups.empty' : 'admin.content.departments.no_results')}
       expandLabel={t('admin.content.departments.expand')}
       collapseLabel={t('admin.content.departments.collapse')}
       featuredNode={rootId}
       nodeHints={paths}
       metaDescription={roles ? t('admin.roleGroups.direct_hint') : undefined}
-      create={{ label: t(roles ? 'admin.roleGroups.add' : 'admin.button.departments.add'), onClick: onCreate }}
+      create={canCreate ? { label: t(roles ? 'admin.roleGroups.add' : 'admin.button.departments.add'), onClick: onCreate } : undefined}
       quickItems={[
         { value: ALL_DEPARTMENTS, label: t(roles ? 'admin.roleGroups.all' : 'admin.content.departments.all'),
           icon: <Icon path={mdiAccountGroupOutline} size={0.85} aria-hidden="true" /> },

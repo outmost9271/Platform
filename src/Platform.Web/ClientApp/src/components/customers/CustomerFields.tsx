@@ -37,11 +37,11 @@ export function useCustomerForm(section: Section = 'all') {
   return { ...form, section, begin, changedSinceOpen }
 }
 
-export function CustomerFields({ form }: { form: ReturnType<typeof useCustomerForm> }) {
+export function CustomerFields({ form, section = form.section }: { form: ReturnType<typeof useCustomerForm>; section?: Section }) {
   const { t } = useTranslation()
   return (
     <>
-      {form.section !== 'alias' && (
+      {section !== 'alias' && (
         <>
           <TextInput required maxLength={200} data-autofocus label={t('customers.full_name')} {...form.getInputProps('fullName')} />
           <AppSelect
@@ -53,13 +53,13 @@ export function CustomerFields({ form }: { form: ReturnType<typeof useCustomerFo
           />
         </>
       )}
-      {form.section === 'all' && <Title order={4}>{t('customerModules.alias')}</Title>}
-      {form.section !== 'base' && (
+      {section === 'all' && <Title order={4}>{t('customerModules.alias')}</Title>}
+      {section !== 'base' && (
         <TextInput
           maxLength={100}
           label={t('customers.short_name')}
-          description={form.section === 'alias' ? t('customerModules.alias_help') : undefined}
-          data-autofocus={form.section === 'alias' || undefined}
+          description={section === 'alias' ? t('customerModules.alias_help') : undefined}
+          data-autofocus={section === 'alias' || undefined}
           {...form.getInputProps('shortName')}
         />
       )}

@@ -157,9 +157,3 @@ table.employeeTable {
   height: 240px;
   text-align: center;
 }
-
-@media (max-width: 1200px) {
-  .workspace {
-    grid-template-columns: minmax(250px, 270px) minmax(0, 1fr);
-  }
-}

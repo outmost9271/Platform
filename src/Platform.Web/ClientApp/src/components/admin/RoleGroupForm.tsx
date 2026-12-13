@@ -40,6 +40,7 @@ export const RoleGroupForm: FC<RoleGroupFormProps> = ({ groups, activeId, group,
     <DraggableModal
       opened
       busy={busy}
+      closeButtonProps={{ disabled: busy }}
       onClose={() => {
         if (!busy) onClose()
       }}

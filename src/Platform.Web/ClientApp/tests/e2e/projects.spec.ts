@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { ApprovalConfiguration, ProjectDetail, ProjectMetadata } from '../../src/components/projects/projectApi'
+import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'
@@ -294,7 +295,7 @@ test('指定审批人可驳回当前轮，历史轮次保留意见且只读', as
   await page.goto(`/projects/${projectId}?mode=review&rev=1`)
   await expect(page.getByText('首轮意见', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: /驳回|通过/ })).toHaveCount(0)
-  await page.setViewportSize({ width: 1080, height: 600 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 600 })
   await page.goto(`/projects/${projectId}?mode=review&rev=2`)
   const reject = page.getByRole('button', { name: /驳回/ })
   const opinion = page.getByRole('textbox', { name: '审批意见' })
@@ -408,7 +409,7 @@ test('最小桌面宽度下夜间可登记完结，并进入只读详情', async
   await loginAdmin(page)
   await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
   await page.addInitScript(() => localStorage.setItem('mantine-color-scheme-value', 'dark'))
-  await page.setViewportSize({ width: 1080, height: 844 })
+  await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   const project = withApprovedQuote()
   const fixture = await mockProject(page, project, { userId: ownerId, isAdmin: false, canApprove: false })
   await page.goto(`/projects/${projectId}`)
