@@ -525,7 +525,7 @@ test('十个电话逐项标错，聚焦首错，增删行和修改原号码后�
 })
 
 async function expectFirstLine(name: Locator, peers: Locator[], wrapped = false) {
-  await peers[0].scrollIntoViewIfNeeded()
+  await peers[0].evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
   const first = await name.evaluate((node) => {
     const rect = node.getBoundingClientRect()
     const style = getComputedStyle(node)
