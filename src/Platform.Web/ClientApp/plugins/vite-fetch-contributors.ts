@@ -1,13 +1,14 @@
 import process from 'node:process'
 import { Plugin } from 'vite'
 
-export function fetchContributors(): Plugin {
+export function fetchContributors(enabled = true): Plugin {
   let contributorsData: any[] = []
 
   return {
     name: 'fetch-contributors',
     async buildStart() {
       contributorsData = []
+      if (!enabled) return
       try {
         // Build-only credential: never expose this through VITE_* or the virtual module.
         const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN

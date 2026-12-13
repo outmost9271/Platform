@@ -24,6 +24,7 @@
 | `docs/archive/` | 已结束的专项方案、改造取舍及历史验证记录 | 现行设计、业务和验收要求 |
 | `docs/maintenance.md` | 当前整改状态、关闭依据和待负责人决定事项 | 重复业务、设计或发布规则 |
 | `docs/deployment.md` | 发布门禁、产物身份与保留、应用回退、部署行为及数据验收 | 主机专属凭据 |
+| `docs/branch-environments.md` | 任务工作树、按需部署、端口分配、隔离、停用及销毁 | 主机专属凭据、具体实例清单 |
 
 根目录的 `REPORT_DATE_GUIDANCE.md`、`ACCOUNT_TYPES_AND_PERMISSIONS.md` 保留为旧入口，正文各自只有一个权威版本。
 
