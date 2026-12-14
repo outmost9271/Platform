@@ -39,6 +39,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Token)).Clone();
     }
     private static long Version(JsonElement p) => p.GetProperty("version").GetInt64();
+    private static JsonElement FollowUps(JsonElement p) => p.GetProperty("content").GetProperty("followUps");
     private static async Task BadRequest(HttpClient client, string path, object input, bool put = false)
     {
         using var response = put ? await client.PutAsJsonAsync(path, input, Token) : await client.PostAsJsonAsync(path, input, Token);
@@ -139,6 +140,77 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(client, basic, new { version = Version(p), input = updated }, true);
         Assert.Equal(updated.ContactId, p.GetProperty("contactId").GetGuid());
         Assert.Equal(replacement.GetProperty("name").GetString(), p.GetProperty("contactName").GetString());
+    }
+
+    [Fact]
+    public async Task FollowUpsOnLegacyProjectsPersistInDateThenEntryOrderWithoutChangingStage()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var legacy = new SalesProject { Name = "历史项目", CustomerId = await Customer(sales), OwnerId = sales.UserId,
+            Stage = 2, Content = """{"requirement":"原有需求"}""" };
+        await using (var scope = factory.Services.CreateAsyncScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.SalesProjects.Add(legacy);
+            await db.SaveChangesAsync(Token);
+        }
+        var path = $"/api/sales-projects/{legacy.Id}/follow-ups";
+        var p = await Detail(sales, legacy.Id);
+        Assert.Empty(FollowUps(p).EnumerateArray());
+        const string date = "2000-02-29";
+        p = await Send(client, path, new { version = Version(p), date, content = "  初次沟通\n", nextPlan = "\t发送方案  " });
+        Assert.Equal(legacy.Id, p.GetProperty("id").GetGuid());
+        Assert.Equal(legacy.Version + 1, Version(p));
+        var first = Assert.Single(FollowUps(p).EnumerateArray());
+        Assert.NotEqual(Guid.Empty, first.GetProperty("id").GetGuid());
+        Assert.Equal(date, first.GetProperty("date").GetString());
+        Assert.Equal("初次沟通", first.GetProperty("content").GetString());
+        Assert.Equal("发送方案", first.GetProperty("nextPlan").GetString());
+        Assert.Equal(sales.UserId, first.GetProperty("userId").GetGuid());
+        Assert.Equal(p.GetProperty("ownerName").GetString(), first.GetProperty("userName").GetString());
+        Assert.InRange(first.GetProperty("createdAt").GetInt64(), p.GetProperty("createdAt").GetInt64(), p.GetProperty("updatedAt").GetInt64());
+        var audit = Assert.Single(p.GetProperty("content").GetProperty("events").EnumerateArray());
+        Assert.Equal("followUp", audit.GetProperty("type").GetString());
+        Assert.DoesNotContain("初次沟通", audit.GetProperty("description").GetString());
+        Assert.DoesNotContain("发送方案", audit.GetProperty("description").GetString());
+
+        p = await Send(client, path, new { version = Version(p), date = "2099-01-01", content = "远期沟通" });
+        p = await Send(client, path, new { version = Version(p), date, content = "再次沟通", nextPlan = (string?)null });
+        p = await Send(client, path, new { version = Version(p), date = "1999-12-31", content = "补录", nextPlan = "  " });
+        var entries = FollowUps(p).EnumerateArray().ToArray();
+        Assert.Equal(new[] { "远期沟通", "再次沟通", "初次沟通", "补录" }, entries.Select(f => f.GetProperty("content").GetString()));
+        Assert.Equal(new[] { "", "", "发送方案", "" }, entries.Select(f => f.GetProperty("nextPlan").GetString()));
+        Assert.Distinct(entries.Select(f => f.GetProperty("id").GetGuid()));
+        var saved = await Detail(sales, legacy.Id);
+        Assert.True(JsonElement.DeepEquals(FollowUps(p), FollowUps(saved)));
+        Assert.Equal(2, saved.GetProperty("stage").GetInt32());
+        AssertRequirements(saved, "原有需求", "", null);
+    }
+
+    [Fact]
+    public async Task FollowUpsValidateRequiredFieldsAndLimitsAndOnlyAcceptOneWritePerVersion()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}/follow-ups";
+        var version = Version(await Detail(sales, id));
+        var input = new SalesFollowUpInput(version, Expected, new string('内', 4000), new string('计', 4000));
+        await BadRequest(client, path, new { version, content = "缺日期" });
+        await BadRequest(client, path, new { version, date = "2025-02-29", content = "无效日期" });
+        await BadRequest(client, path, input with { Date = default });
+        await BadRequest(client, path, new { version, date = Expected });
+        await BadRequest(client, path, input with { Content = " \t\n " });
+        await BadRequest(client, path, input with { Content = input.Content + "容" });
+        await BadRequest(client, path, input with { NextPlan = input.NextPlan + "划" });
+        await BadRequest(client, path, new { version, date = Expected, content = "代填", userId = Guid.NewGuid() });
+
+        var writes = await Task.WhenAll(client.PostAsJsonAsync(path, input, Token), client.PostAsJsonAsync(path, input, Token));
+        using var accepted = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
+        using var conflict = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
+        var saved = await Detail(sales, id);
+        Assert.Equal(version + 1, Version(saved));
+        var entry = Assert.Single(FollowUps(saved).EnumerateArray());
+        Assert.Equal(input.Content, entry.GetProperty("content").GetString());
+        Assert.Equal(input.NextPlan, entry.GetProperty("nextPlan").GetString());
     }
 
     [Fact]
@@ -305,6 +377,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(6, p.GetProperty("stage").GetInt32()); Assert.Equal(finalResult, p.GetProperty("result").GetString());
         using var after = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/quote/revise", new SalesVersionInput(Version(p)), Token);
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
+        using var followUp = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
+        Assert.Equal(HttpStatusCode.Conflict, followUp.StatusCode);
     }
 
     [Fact]
@@ -388,6 +462,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var p = await Detail(sales, id);
         using var forbidden = await o.PutAsJsonAsync($"/api/sales-projects/{id}/basic", new { version = Version(p), input }, Token);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var path = $"/api/sales-projects/{id}/follow-ups";
+        var followUp = new SalesFollowUpInput(Version(p), Expected, "确认需求");
+        using var denied = await o.PostAsJsonAsync(path, followUp, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        p = await Send(s, path, followUp);
+        Assert.Equal(sales.UserId, Assert.Single(FollowUps(p).EnumerateArray()).GetProperty("userId").GetGuid());
+        p = await Send(a, path, followUp with { Version = Version(p), Content = "管理员补充" });
+        Assert.Equal(admin.UserId, FollowUps(p)[0].GetProperty("userId").GetGuid());
         using var config = await s.PutAsJsonAsync("/api/sales-projects/approval-settings", new SalesConfigurationInput(1, []), Token);
         Assert.Equal(HttpStatusCode.Forbidden, config.StatusCode);
         using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{sales.UserId}/{roleId}", Token); revoke.EnsureSuccessStatusCode();
@@ -403,7 +485,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var input = await Input(admin);
         using var contacts = await client.GetAsync($"/api/sales-projects/contacts?customerId={input.CustomerId}", Token);
         Assert.Equal(HttpStatusCode.Forbidden, contacts.StatusCode);
+        var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        var followUp = new SalesFollowUpInput(Version(await Detail(admin, id)), Expected, "确认需求");
         a.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        await BadRequest(a, $"/api/sales-projects/{id}/follow-ups", followUp);
         using var csrf = await a.PostAsJsonAsync("/api/sales-projects", input, Token);
         Assert.Equal(HttpStatusCode.BadRequest, csrf.StatusCode);
     }

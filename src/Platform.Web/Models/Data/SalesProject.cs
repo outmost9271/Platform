@@ -58,11 +58,15 @@ public sealed class ProjectContent
     public string Requirement { get; set; } = "";
     public string Budget { get; set; } = "";
     public Dictionary<int, ProjectStageData> Stages { get; set; } = new();
+    public List<ProjectFollowUp> FollowUps { get; set; } = [];
     public List<ProjectQuote> Quotes { get; set; } = [];
     public List<ProjectEvent> Events { get; set; } = [];
     public string CompletionNote { get; set; } = "";
     public Guid? CompletedBy { get; set; }
 }
+
+public sealed record ProjectFollowUp(Guid Id, DateOnly Date, string Content, string NextPlan,
+    Guid UserId, string UserName, DateTimeOffset CreatedAt);
 
 public sealed class ProjectStageData
 {

@@ -21,6 +21,9 @@ public sealed record SalesProjectBasicInput(
     : SalesProjectInput(Name, CustomerId, ContactId, OwnerId);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectEdit(long Version, [Required] SalesProjectBasicInput Input);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesFollowUpInput(long Version, DateOnly Date,
+    [Required, StringLength(4000)] string Content, [StringLength(4000)] string? NextPlan = null);
 public sealed record SalesStageInput(long Version, int Stage, Dictionary<string, string> Fields, List<string> CompletedTasks,
     [StringLength(4000)] string? Requirement = null, [StringLength(2000)] string? Budget = null, DateOnly? ExpectedDate = null);
 public sealed record SalesLeadInput(
@@ -200,6 +203,17 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (await ApplyBasic(p, request.Input, actor, token) is { } error) return error;
         p.ExpectedDate = request.Input.ExpectedDate ?? p.ExpectedDate;
         Audit(content, actor, "basic", "更新项目基本信息"); return null;
+    });
+
+    [HttpPost("{id:guid}/follow-ups")]
+    public Task<IActionResult> AddFollowUp(Guid id, SalesFollowUpInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
+        if (input.Date == default) return Task.FromResult<string?>("请填写有效跟进日期");
+        // Insert before same-day entries even if the server clock has not advanced.
+        var index = content.FollowUps.TakeWhile(f => f.Date > input.Date).Count();
+        content.FollowUps.Insert(index, new(Guid.CreateVersion7(), input.Date, input.Content.Trim(), input.NextPlan?.Trim() ?? "",
+            actor.Id, UserName(actor), DateTimeOffset.UtcNow));
+        Audit(content, actor, "followUp", $"新增项目跟进（{input.Date:yyyy-MM-dd}）");
+        return Task.FromResult<string?>(null);
     });
 
     [HttpPut("{id:guid}/stage")]
