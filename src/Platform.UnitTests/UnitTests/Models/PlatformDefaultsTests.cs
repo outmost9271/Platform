@@ -11,7 +11,6 @@ public class PlatformDefaultsTests
         var config = new GlobalConfig();
 
         Assert.Equal("YIIXCRM", config.Title);
-        Assert.Equal("客户管理系统", config.Slogan);
         Assert.Equal("YIIXCRM 客户管理系统", config.Description);
         Assert.Equal("YIIXCRM", config.Platform);
 
@@ -27,7 +26,6 @@ public class PlatformDefaultsTests
     {
         var config = new ClientConfig();
         Assert.Equal("YIIXCRM", config.Title);
-        Assert.Equal("客户管理系统", config.Slogan);
 
         using var stream = typeof(Web.Program).Assembly.GetManifestResourceStream("Platform.Web.Resources.favicon.webp");
         Assert.NotNull(stream);

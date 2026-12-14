@@ -731,15 +731,6 @@
   <data name="Init_InvalidCacheConfig" xml:space="preserve">
     <value>캐시 구성이 잘못되었습니다. "RedisCache" 필드 구성을 확인하십시오. Redis를 사용하지 않는 경우 구성 항목을 비워두세요.</value>
   </data>
-  <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证。</value>
-  </data>
-  <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 客户管理系统</value>
-  </data>
-  <data name="Init_PostTitle" xml:space="preserve">
-    <value>Welcome to YIIXCRM!</value>
-  </data>
   <data name="Init_XorKeyNotSet" xml:space="preserve">
     <value>XorKey 필드가 구성되지 않았습니다. 플랫폼 시작 구성을 확인하세요</value>
   </data>
@@ -860,9 +851,6 @@
   <data name="Model_TitleRequired" xml:space="preserve">
     <value>제목을 적어주세요.</value>
   </data>
-  <data name="Model_TitleTooLong" xml:space="preserve">
-    <value>제목이 너무 깁니다.</value>
-  </data>
   <data name="Model_TitleTooShort" xml:space="preserve">
     <value>제목이 너무 짧습니다.</value>
   </data>
@@ -880,9 +868,6 @@
   </data>
   <data name="Model_ValidationFailed" xml:space="preserve">
     <value>입력 인증 실패. 다시 시도해주세요</value>
-  </data>
-  <data name="Post_NotFound" xml:space="preserve">
-    <value>해당 글을 찾을 수 없습니다.</value>
   </data>
   <data name="RateLimit_TooManyRequests" xml:space="preserve">
     <value>너무 많은 요청. {0} 초 후 다시 시도해주세요.</value>

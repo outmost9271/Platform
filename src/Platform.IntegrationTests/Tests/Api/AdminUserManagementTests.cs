@@ -177,8 +177,7 @@ public class AdminUserManagementTests(WebApplicationTestFactory factory)
         var userResponse = await userClient.GetAsync("/api/Admin/Users", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, userResponse.StatusCode);
 
-        var editResponse = await userClient.PostAsJsonAsync("/api/Edit/Posts", new { title = "Denied" },
-            IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Forbidden, editResponse.StatusCode);
+        var projects = await userClient.GetAsync("/api/sales-projects", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, projects.StatusCode);
     }
 }

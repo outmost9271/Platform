@@ -749,15 +749,6 @@
   <data name="Init_InvalidCacheConfig" xml:space="preserve">
     <value>Ungültige Cache-Konfiguration, bitte prüfen Sie die Konfiguration des "RedisCache"-Feldes. Wenn Sie Redis nicht verwenden, lassen Sie das Konfigurationselement bitte leer.</value>
   </data>
-  <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证。</value>
-  </data>
-  <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 客户管理系统</value>
-  </data>
-  <data name="Init_PostTitle" xml:space="preserve">
-    <value>Willkommen bei YIIXCRM!</value>
-  </data>
   <data name="Init_XorKeyNotSet" xml:space="preserve">
     <value>XorKey-Feld ist nicht konfiguriert, bitte überprüfen Sie die Plattformstart-Konfiguration</value>
   </data>
@@ -880,9 +871,6 @@
   <data name="Model_TitleRequired" xml:space="preserve">
     <value>Titel ist erforderlich</value>
   </data>
-  <data name="Model_TitleTooLong" xml:space="preserve">
-    <value>Titel ist zu lang</value>
-  </data>
   <data name="Model_TitleTooShort" xml:space="preserve">
     <value>Titel ist zu kurz</value>
   </data>
@@ -900,9 +888,6 @@
   </data>
   <data name="Model_ValidationFailed" xml:space="preserve">
     <value>Die Eingabe konnte nicht validiert werden, bitte erneut überprüfen</value>
-  </data>
-  <data name="Post_NotFound" xml:space="preserve">
-    <value>Der Beitrag wurde nicht gefunden</value>
   </data>
   <data name="RateLimit_TooManyRequests" xml:space="preserve">
     <value>Zu viele Anfragen. Bitte versuche es in {0} Sekunden erneut.</value>

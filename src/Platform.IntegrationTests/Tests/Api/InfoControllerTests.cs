@@ -3,11 +3,8 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Platform.IntegrationTests.Base;
-using Platform.Web.Models.Data;
 using Platform.Web.Models.Internal;
 using Platform.Web.Models.Request.Account;
-using Platform.Web.Models.Request.Info;
-using Platform.Web.Repositories.Interface;
 using Platform.Web.Services;
 using Platform.Web.Services.Cache;
 using Platform.Web.Services.Config;
@@ -16,7 +13,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Microsoft.Net.Http.Headers;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;
@@ -25,37 +21,17 @@ namespace Platform.IntegrationTests.Tests.Api;
 public class InfoControllerTests(WebApplicationTestFactory factory)
 {
     [Fact]
-    public async Task Posts_LimitOrderingNotFoundAndETagWork()
+    public async Task ClientConfig_ReturnsNotModifiedForMatchingETag()
     {
-        using var scope = factory.Services.CreateScope();
-        var repository = scope.ServiceProvider.GetRequiredService<IPostRepository>();
-        for (var i = 0; i < 25; i++)
-            await repository.CreatePost(new Post
-            {
-                Title = $"Info test {Guid.NewGuid():N}",
-                Summary = "Info test",
-                Content = "Info test content",
-                IsPinned = i == 24,
-                UpdateTimeUtc = DateTimeOffset.UtcNow.AddSeconds(i)
-            }, TestContext.Current.CancellationToken);
-
         using var client = factory.CreateClient();
-        var latest = await client.GetFromJsonAsync<PostInfoModel[]>("/api/Posts/Latest",
-            IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
-        Assert.Equal(20, latest!.Length);
-        Assert.True(latest[0].IsPinned);
-
-        var missing = await client.GetAsync("/api/Posts/not-found", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-
-        var first = await client.GetAsync("/api/Posts", TestContext.Current.CancellationToken);
+        using var first = await client.GetAsync("/api/Config", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var etag = first.Headers.ETag;
         Assert.NotNull(etag);
 
-        using var secondRequest = new HttpRequestMessage(HttpMethod.Get, "/api/Posts");
+        using var secondRequest = new HttpRequestMessage(HttpMethod.Get, "/api/Config");
         secondRequest.Headers.IfNoneMatch.Add(etag);
-        var second = await client.SendAsync(secondRequest, TestContext.Current.CancellationToken);
+        using var second = await client.SendAsync(secondRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotModified, second.StatusCode);
     }
 

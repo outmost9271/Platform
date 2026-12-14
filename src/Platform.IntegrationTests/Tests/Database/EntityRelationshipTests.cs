@@ -20,48 +20,6 @@ namespace Platform.IntegrationTests.Tests.Database;
 public class EntityRelationshipTests(WebApplicationTestFactory factory)
 {
     [Fact]
-    public async Task PostAuthorDeletion_SetsNullAndPreservesTagsAndTimestamp()
-    {
-        var user = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),
-            "P@ssw0rd!123", token: TestContext.Current.CancellationToken);
-        var timestamp = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero).AddMilliseconds(123);
-        string postId;
-        using (var scope = factory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var post = new Post
-            {
-                Title = $"Relationship {Guid.NewGuid():N}"[..40],
-                Summary = "Summary",
-                Content = "Content",
-                AuthorId = user.Id,
-                Tags = ["crm", "customer"],
-                UpdateTimeUtc = timestamp
-            };
-            await context.Posts.AddAsync(post, TestContext.Current.CancellationToken);
-            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-            postId = post.Id;
-        }
-
-        using (var scope = factory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var entity = await context.Users.SingleAsync(entity => entity.Id == user.Id,
-                TestContext.Current.CancellationToken);
-            context.Users.Remove(entity);
-            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        using var verifyScope = factory.Services.CreateScope();
-        var verifyContext = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var saved = await verifyContext.Posts.SingleAsync(post => post.Id == postId,
-            TestContext.Current.CancellationToken);
-        Assert.Null(saved.AuthorId);
-        Assert.Equal(["crm", "customer"], saved.Tags);
-        Assert.Equal(timestamp, saved.UpdateTimeUtc);
-    }
-
-    [Fact]
     public async Task ApiTokenCreatorDeletion_IsRestricted()
     {
         var user = await TestDataSeeder.CreateUserAsync(factory.Services, TestDataSeeder.RandomName(),

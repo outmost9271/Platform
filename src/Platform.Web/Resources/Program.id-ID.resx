@@ -731,15 +731,6 @@
   <data name="Init_InvalidCacheConfig" xml:space="preserve">
     <value>Konfigurasi cache tidak valid, silakan periksa konfigurasi field 'RedisCache'. Jika kamu tidak menggunakan Redis, biarkan item konfigurasi kosong.</value>
   </data>
-  <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证。</value>
-  </data>
-  <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 客户管理系统</value>
-  </data>
-  <data name="Init_PostTitle" xml:space="preserve">
-    <value>Selamat datang di YIIXCRM!</value>
-  </data>
   <data name="Init_XorKeyNotSet" xml:space="preserve">
     <value>Bidang XorKey belum dikonfigurasi, silakan periksa konfigurasi startup platform</value>
   </data>
@@ -860,9 +851,6 @@
   <data name="Model_TitleRequired" xml:space="preserve">
     <value>Judul diperlukan</value>
   </data>
-  <data name="Model_TitleTooLong" xml:space="preserve">
-    <value>Judul terlalu panjang</value>
-  </data>
   <data name="Model_TitleTooShort" xml:space="preserve">
     <value>Judul terlalu pendek</value>
   </data>
@@ -880,9 +868,6 @@
   </data>
   <data name="Model_ValidationFailed" xml:space="preserve">
     <value>Gagal memvalidasi inputan, silakan periksa kembali</value>
-  </data>
-  <data name="Post_NotFound" xml:space="preserve">
-    <value>Postingan tidak ditemukan</value>
   </data>
   <data name="RateLimit_TooManyRequests" xml:space="preserve">
     <value>Terlalu banyak permintaan. Silakan coba lagi dalam {0} detik.</value>

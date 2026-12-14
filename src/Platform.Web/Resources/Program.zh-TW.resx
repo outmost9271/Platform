@@ -731,15 +731,6 @@
   <data name="Init_InvalidCacheConfig" xml:space="preserve">
     <value>緩存配置無效，請檢查 RedisCache 欄位配置。如不使用 Redis 請將配置項置空。</value>
   </data>
-  <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证。</value>
-  </data>
-  <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 客户管理系统</value>
-  </data>
-  <data name="Init_PostTitle" xml:space="preserve">
-    <value>歡迎使用 YIIXCRM</value>
-  </data>
   <data name="Init_XorKeyNotSet" xml:space="preserve">
     <value>XorKey 欄位沒有被設定，請檢查平台啟動配置</value>
   </data>
@@ -860,9 +851,6 @@
   <data name="Model_TitleRequired" xml:space="preserve">
     <value>標題是必需的</value>
   </data>
-  <data name="Model_TitleTooLong" xml:space="preserve">
-    <value>標題過長</value>
-  </data>
   <data name="Model_TitleTooShort" xml:space="preserve">
     <value>標題過短</value>
   </data>
@@ -880,9 +868,6 @@
   </data>
   <data name="Model_ValidationFailed" xml:space="preserve">
     <value>校驗失敗，請檢查輸入。</value>
-  </data>
-  <data name="Post_NotFound" xml:space="preserve">
-    <value>文章不存在</value>
   </data>
   <data name="RateLimit_TooManyRequests" xml:space="preserve">
     <value>請求次數過多，請 {0} 秒後再試。</value>

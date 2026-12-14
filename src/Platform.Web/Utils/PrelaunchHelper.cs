@@ -131,19 +131,6 @@ public static class PrelaunchHelper
             await EnsureRoleGroupsAsync(context);
             await EnsureHeadquartersAsync(context);
 
-            if (!await context.Posts.AnyAsync())
-            {
-                await context.Posts.AddAsync(new()
-                {
-                    UpdateTimeUtc = DateTimeOffset.UtcNow,
-                    Title = StaticLocalizer[nameof(Resources.Program.Init_PostTitle)],
-                    Summary = StaticLocalizer[nameof(Resources.Program.Init_PostSummary)],
-                    Content = StaticLocalizer[nameof(Resources.Program.Init_PostContent)]
-                });
-
-                await context.SaveChangesAsync();
-            }
-
             var userManager = serviceScope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
             var password = app.Environment.IsDevelopment()
                 ? "Admin@2022"

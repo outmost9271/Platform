@@ -731,15 +731,6 @@
   <data name="Init_InvalidCacheConfig" xml:space="preserve">
     <value>キャッシュ構成は無効です。RedisCache フィールドを確認してください。Redis を使用しない場合は、構成を空に設定してください。</value>
   </data>
-  <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证。</value>
-  </data>
-  <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 客户管理系统</value>
-  </data>
-  <data name="Init_PostTitle" xml:space="preserve">
-    <value>YIIXCRM へようこそ！</value>
-  </data>
   <data name="Init_XorKeyNotSet" xml:space="preserve">
     <value>XorKey フィールドが設定されていません。プラットフォームの起動設定を確認してください</value>
   </data>
@@ -860,9 +851,6 @@
   <data name="Model_TitleRequired" xml:space="preserve">
     <value>タイトルは必須です</value>
   </data>
-  <data name="Model_TitleTooLong" xml:space="preserve">
-    <value>タイトルが長すぎます</value>
-  </data>
   <data name="Model_TitleTooShort" xml:space="preserve">
     <value>タイトルが短すぎます。</value>
   </data>
@@ -880,9 +868,6 @@
   </data>
   <data name="Model_ValidationFailed" xml:space="preserve">
     <value>入力が正しくありませんので確認してください。</value>
-  </data>
-  <data name="Post_NotFound" xml:space="preserve">
-    <value>投稿は見つかりませんでした</value>
   </data>
   <data name="RateLimit_TooManyRequests" xml:space="preserve">
     <value>リクエストが多すぎます。{0} 秒後にもう一度お試しください。</value>

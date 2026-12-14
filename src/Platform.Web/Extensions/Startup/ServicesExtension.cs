@@ -48,7 +48,6 @@ internal static class ServicesExtension
             builder.Services.AddScoped<ITokenService, TokenService>();
             builder.Services.AddScoped<ILogRepository, LogRepository>();
             builder.Services.AddScoped<IBlobRepository, BlobRepository>();
-            builder.Services.AddScoped<IPostRepository, PostRepository>();
             builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
 
             builder.Services.AddHttpClient("report-calendar", client =>

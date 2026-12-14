@@ -48,11 +48,6 @@ public static class Limits
     public const int FileHashLength = 64;
 
     /// <summary>
-    /// 最大标题长度
-    /// </summary>
-    public const int MaxPostTitleLength = 50;
-
-    /// <summary>
     /// 最大日志等级长度
     /// </summary>
     public const int MaxLogLevelLength = 15;
