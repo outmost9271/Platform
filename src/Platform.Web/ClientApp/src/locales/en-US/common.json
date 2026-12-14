@@ -142,6 +142,9 @@
     "customer_management": "Customer Management",
     "customers": "Customers",
     "projects": "Projects",
+    "marketing": "Marketing Workspace",
+    "planning_board": "Planning Board",
+    "weekly_monthly_plans": "Weekly and Monthly Plans",
     "daily_report": "Daily Report",
     "weekly_report": "Weekly Report",
     "theme": {

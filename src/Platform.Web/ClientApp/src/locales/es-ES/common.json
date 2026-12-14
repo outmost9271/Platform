@@ -120,6 +120,9 @@
     "home": "Inicio",
     "post": "Publicaciones",
     "reports": "Informes diarios y semanales",
+    "marketing": "Marketing",
+    "planning_board": "Tablero de planificación",
+    "weekly_monthly_plans": "Planes semanales y mensuales",
     "daily_report": "Informe diario",
     "weekly_report": "Informe semanal",
     "theme": {

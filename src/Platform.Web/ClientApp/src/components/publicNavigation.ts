@@ -1,4 +1,5 @@
 import {
+  mdiBullhornOutline,
   mdiFileChartOutline,
   mdiFolderOutline,
   mdiHandshakeOutline,
@@ -24,6 +25,7 @@ const publicItems: NavbarItem[] = [
   { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' },
   { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
   { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: Permission.ProjectsAccess },
+  { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
   { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
 ]
 

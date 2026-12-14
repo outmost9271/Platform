@@ -59,6 +59,27 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
 })
 
+test('从侧栏进入市场工作，切换计划标签后刷新和后退保持正确选中项', async ({ page }) => {
+  await page.goto('/')
+  const marketing = page.locator(sidebarSelector).getByRole('link', { name: '市场工作' })
+  await marketing.click()
+  await expect(page).toHaveURL('/marketing')
+  await expect(marketing).toHaveAttribute('aria-current', 'location')
+  const tabs = page.getByRole('tablist', { name: '市场工作' })
+  const board = tabs.getByRole('tab', { name: '计划看板' })
+  const plans = tabs.getByRole('tab', { name: '周与月计划' })
+  await expect(board).toHaveAttribute('aria-selected', 'true')
+  await board.press('ArrowRight')
+  await expect(plans).toBeFocused()
+  await expect(page).toHaveURL('/marketing?tab=weekly-monthly')
+  await page.reload()
+  await expect(plans).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: '周与月计划' })).toBeAttached()
+  await page.goBack()
+  await expect(board).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: '计划看板' })).toBeAttached()
+})
+
 test('桌面二级导航只有一项文字折行时，图标仍在同一排', async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/reports')
