@@ -284,7 +284,7 @@ const Configs: FC = () => {
                 checked={globalConfig.apiEncryption ?? false}
                 disabled={!webCryptoAvailable}
                 readOnly
-                label={<Text component="span" fw={500} lh="inherit">{t('admin.content.settings.platform.api_encryption.label')}</Text>}
+                label={<Text component="span" display="block" fw={500} lh="inherit">{t('admin.content.settings.platform.api_encryption.label')}</Text>}
                 aria-describedby={encryptionHelp}
                 onChange={(e) => changePlatform({ apiEncryption: e.currentTarget.checked })}
               />

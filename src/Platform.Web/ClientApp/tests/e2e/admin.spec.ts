@@ -138,6 +138,8 @@ test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
   await page.goto('/admin/settings')
   const readHistory = () => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))
   await expect.poll(readHistory).toContain('/admin/settings')
+  // A pending authenticated settings response can renew the cookie after it is cleared.
+  await expect(page.getByLabel('平台名称', { exact: true })).toBeVisible()
   await page.context().clearCookies()
   await page.reload()
   await expect(page).toHaveURL(/\/account\/login\?from=/)

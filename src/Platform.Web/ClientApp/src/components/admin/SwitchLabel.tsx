@@ -2,7 +2,7 @@ import { Stack, Text } from '@mantine/core'
 
 // Keep the track beside the first label line, not the centre of a wrapped label or description.
 export const firstLineSwitchStyles = {
-  body: { alignItems: 'flex-start' },
+  track: { alignSelf: 'flex-start' },
   labelWrapper: { minWidth: 0 },
   label: { lineHeight: 'var(--switch-height)', overflowWrap: 'anywhere' },
 } as const

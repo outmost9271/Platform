@@ -34,7 +34,7 @@
 ## 共享层边界
 
 - `RecordListItem` 的可选 `actions` 插槽把记录操作固定在名称右侧首行；联系人与产品线使用此插槽，桌面窄容器内长内容在左栏折行，操作不沉到长文之后。示例：`<RecordListItem actions={actions}><Stack>{content}</Stack></RecordListItem>`。
-- 宽表的行内操作在窄容器中需要与名称一起可见时，使用 [响应式表格样式](../../src/Platform.Web/ClientApp/src/styles/components/ResponsiveTable.module.css)，按内容选择普通或宽表档。见报价审批收件箱与报价明细。保留一套字段和表头关联，折行后给数据标明列名；不把所有只读表格改成卡片。
+- 宽表的行内操作在窄容器中需要与名称一起可见时，使用 [响应式表格样式](../../src/Platform.Web/ClientApp/src/styles/components/ResponsiveTable.module.css)，按内容选择普通或宽表档。见报价审批收件箱与报价明细。保留一套字段和表头关联，列头使用 `Table.Th scope="col"`，折行后给数据标明列名；不把所有只读表格改成卡片。
 - 业务组件组合共享组件；共享组件不反向依赖业务模块，也不持有接口地址、用户身份、权限判断、工作日历或业务保存流程。
 - 同一语义的选项对齐、日期格、列表容器、分页和表单操作区统一复用。数据、文案、校验和动作由调用方传入。
 - 保留影响操作含义的差异：侧栏树即时切换与表单树暂选确认、普通确认与失败留窗重试、单日与整周选择不能只因外观相似就合并。
@@ -44,6 +44,7 @@
 - 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。提交状态防止重复请求。
 - `ActionIcon` 全局默认透明；独立上下文动作可浅底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
+- 带说明的后台开关复用 [firstLineSwitchStyles](../../src/Platform.Web/ClientApp/src/components/admin/SwitchLabel.tsx)，标题按块排版并继承行高，让滑轨对齐标题首行，不随说明换行移动。
 - `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
 - `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
 - `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，日志保留独立游标。页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。

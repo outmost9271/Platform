@@ -122,13 +122,13 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
                 aria-label={handled ? handledLabel : pendingLabel}>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th w="25%">{text('项目 / 客户', 'Project / customer')}</Table.Th>
-                    <Table.Th w="14%">{amount}</Table.Th>
-                    <Table.Th w="16%">{submission}</Table.Th>
-                    <Table.Th w="12%">{level}</Table.Th>
-                    <Table.Th w="14%">{decision}</Table.Th>
-                    <Table.Th w="11%">{overall}</Table.Th>
-                    <Table.Th ta="end">{text('操作', 'Action')}</Table.Th>
+                    <Table.Th scope="col" w="25%">{text('项目 / 客户', 'Project / customer')}</Table.Th>
+                    <Table.Th scope="col" w="14%">{amount}</Table.Th>
+                    <Table.Th scope="col" w="16%">{submission}</Table.Th>
+                    <Table.Th scope="col" w="12%">{level}</Table.Th>
+                    <Table.Th scope="col" w="14%">{decision}</Table.Th>
+                    <Table.Th scope="col" w="11%">{overall}</Table.Th>
+                    <Table.Th scope="col" ta="end">{text('操作', 'Action')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
