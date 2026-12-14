@@ -1,0 +1,30 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+
+namespace Platform.Web.Models.Data;
+
+public sealed class MarketingPlan
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid UserId { get; set; }
+    [MaxLength(5)] public string Kind { get; set; } = "";
+    public DateOnly Start { get; set; }
+    public long Version { get; set; }
+    public int OpportunityCount { get; set; }
+    [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
+    public string Content { get; set; } = "";
+
+    // The ordered targets and tasks change together under one version. Never persist actual progress.
+    internal MarketingTargets Read() => JsonSerializer.Deserialize<MarketingTargets>(Content, JsonSerializerOptions.Web)!;
+    internal void Write(MarketingTargets targets) => Content = JsonSerializer.Serialize(targets, JsonSerializerOptions.Web);
+}
+
+internal sealed record MarketingTargets(ProjectTarget[] Projects, ChannelTarget[] Channels, MarketingTask[] Tasks);
+internal sealed record ProjectTarget(Guid Id, decimal Amount);
+// Channels are hard-deleted. Keep the original label so a removed target is still identifiable.
+internal sealed record ChannelTarget(Guid Id, string Name);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record MarketingTask([Required] string Title, [property: JsonRequired] bool Completed);

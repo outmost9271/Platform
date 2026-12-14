@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<SalesProject> SalesProjects { get; set; } = null!;
     public DbSet<SalesLead> SalesLeads { get; set; } = null!;
     public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
+    public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
     public DbSet<Department> Departments { get; set; } = null!;
     public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
     public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
@@ -77,6 +78,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(p => p.Code).IsUnique();
             entity.HasIndex(p => p.LeadId).IsUnique();
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
+            entity.HasIndex(p => new { p.OwnerId, p.CreatedAt });
             entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SalesLead>().WithMany().HasForeignKey(p => p.LeadId).OnDelete(DeleteBehavior.Restrict);
@@ -89,6 +91,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<SalesApprovalConfiguration>().Property(p => p.Version).IsConcurrencyToken();
+
+        builder.Entity<MarketingPlan>(entity =>
+        {
+            entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.HasIndex(p => new { p.UserId, p.Kind, p.Start }).IsUnique().HasDatabaseName(MarketingPlanSchema.UniquePeriod);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_MarketingPlans_Period", MarketingPlanSchema.PeriodCheck);
+                table.HasCheckConstraint("CK_MarketingPlans_Goals", MarketingPlanSchema.GoalsCheck);
+            });
+        });
 
         builder.Entity<UserInfo>(entity =>
         {
