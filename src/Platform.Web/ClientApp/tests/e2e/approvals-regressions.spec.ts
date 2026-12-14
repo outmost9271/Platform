@@ -304,10 +304,16 @@ test('我已处理分别说明我的决定和整单状态，包括后续驳回�
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/projects/approvals?handled=true')
+  const inbox = page.getByRole('table', { name: '我已处理' })
+  await expect(inbox.getByRole('columnheader', { name: '我的决定' })).toBeVisible()
+  await expect(inbox.getByRole('columnheader', { name: '整单状态' })).toBeVisible()
   for (const [index, [, , mine, overall]] of cases.entries()) {
-    const row = page.getByRole('row').filter({ hasText: items[index].name })
-    await expect(row.getByText(`我的审批：${mine}`, { exact: true })).toBeVisible()
-    await expect(row.getByText(`整单：${overall}`, { exact: true })).toBeVisible()
+    const { id, name, quote } = items[index]
+    const row = inbox.getByRole('row').filter({ hasText: name })
+    await expect(row.getByText(`我已${mine}`, { exact: true })).toBeVisible()
+    await expect(row.getByText(overall, { exact: true })).toBeVisible()
+    await expect(row.getByRole('link', { name: `查看 ${name} R${quote.revision}` })).toHaveAttribute(
+      'href', `/projects/${id}?view=quote&revision=${quote.revision}&from=approvals`)
   }
 })
 
@@ -357,15 +363,15 @@ test('直达审批等待权限时不假选项目，未获审批权限仍能只�
   await expect(page.getByRole('tab', { name: '报价审批' })).toHaveCount(0)
   await expect(selected).toHaveCount(0)
   await page.getByRole('link', { name: '查看审批设置' }).click()
-  await expect(page.getByText(/当前为只读查看/)).toBeVisible()
+  await expect(page.getByText('仅管理员可修改审批路线。')).toBeVisible()
   await expect(selected).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0)
 })
 
 test('同键复核已确认的空待办时全程保留空态，不插入列表骨架', async ({ page }) => {
   const project = await setup(page, 'reviewer')
   const requests = await mockPending(page, project, () => 0)
-  const empty = page.getByText('当前没有待您审批的报价', { exact: true })
+  const empty = page.getByText('暂无待我审批的报价', { exact: true })
   await expect(empty).toBeVisible()
   const held = Promise.withResolvers<void>()
   await page.route(`**${api}/approvals?*`, async (route) => {
@@ -373,14 +379,15 @@ test('同键复核已确认的空待办时全程保留空态，不插入列表�
     await route.fallback()
   }, { times: 1 })
   const probe = await empty.evaluateHandle((node) => {
-    const panel = node.closest('[role="tabpanel"]')!
+    const panel = node.closest('[role="region"][aria-label="审批记录"]')!
     let detached = false
     let skeleton = false
     const observer = new MutationObserver((records) => {
       for (const record of records) {
         if ([...record.removedNodes].some((removed) => removed.contains(node))) detached = true
         for (const added of record.addedNodes) {
-          if (added instanceof Element && (added.matches('.mantine-Skeleton-root') || added.querySelector('.mantine-Skeleton-root'))) {
+          const placeholder = '.mantine-Skeleton-root, [aria-label="正在读取审批记录"]'
+          if (added instanceof Element && (added.matches(placeholder) || added.querySelector(placeholder))) {
             skeleton = true
           }
         }
@@ -392,7 +399,7 @@ test('同键复核已确认的空待办时全程保留空态，不插入列表�
       return { detached: detached || !node.isConnected, skeleton }
     }
   })
-  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  const refresh = page.getByRole('button', { name: '刷新报价审批', exact: true })
   try {
     await refresh.click()
     await expect(refresh).toHaveAttribute('data-loading', 'true')
@@ -421,15 +428,17 @@ test('审批第 21 项后重读第一页，仍显示其余 20 条待办', async 
     return route.fulfill({ json: project })
   })
   await page.getByRole('button', { name: '2', exact: true }).click()
-  await page.getByRole('button', { name: project.name }).click()
+  const review = page.getByRole('link', { name: `去审批 ${project.name} R1` })
+  await expect(review).toHaveAttribute('href', `/projects/${project.id}?view=quote&revision=1&from=approvals`)
+  await review.click()
   await page.getByRole('button', { name: '驳回', exact: true }).click()
   await expect(page.getByLabel('审批意见')).toBeFocused()
   await page.getByRole('button', { name: '通过并交下一级' }).click()
   await expect(page.getByText(/当前报价不处于待您审批状态/)).toBeVisible()
   await page.getByRole('button', { name: '返回审批列表' }).click()
-  await expect(page.getByText('共 20 条待办')).toBeVisible()
-  await expect(page.getByRole('button', { name: '审批', exact: true })).toHaveCount(20)
-  await expect(page.getByText('当前没有待您审批的报价')).toHaveCount(0)
+  await expect(page.getByText('共 20 条待审批记录')).toBeVisible()
+  await expect(page.getByRole('link', { name: /^去审批 / })).toHaveCount(20)
+  await expect(page.getByText('暂无待我审批的报价')).toHaveCount(0)
   expect(requests.slice(-2)).toEqual([2, 1])
 })
 
@@ -438,13 +447,13 @@ test('审批详情停留期间末页被其他会话处理，返回时重新计�
   let total = 21
   const requests = await mockPending(page, project, () => total)
   await page.getByRole('button', { name: '2', exact: true }).click()
-  await page.getByRole('button', { name: project.name }).click()
+  await page.getByRole('link', { name: `去审批 ${project.name} R1` }).click()
   const back = page.getByRole('button', { name: '返回审批列表' }).first()
   await expect(back).toBeVisible()
   total = 20
   await back.click()
-  await expect(page.getByText('共 20 条待办')).toBeVisible()
-  await expect(page.getByRole('button', { name: project.name })).toHaveCount(0)
+  await expect(page.getByText('共 20 条待审批记录')).toBeVisible()
+  await expect(page.getByRole('link', { name: `去审批 ${project.name} R1` })).toHaveCount(0)
   expect(requests.slice(-2)).toEqual([2, 1])
 })
 
@@ -456,12 +465,12 @@ test('并发处理使 41 条待办连续缩页，最后一条消失后才显示�
     return total
   })
   await page.getByRole('button', { name: '3', exact: true }).click()
-  await expect(page.getByRole('button', { name: '待审批项目 41' })).toBeVisible()
-  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  await expect(page.getByRole('link', { name: '去审批 待审批项目 41 R1' })).toBeVisible()
+  const refresh = page.getByRole('button', { name: '刷新报价审批', exact: true })
   total = 40
   await refresh.click()
-  await expect(page.getByText('共 1 条待办')).toBeVisible()
-  await expect(page.getByRole('button', { name: '待审批项目 1', exact: true })).toBeVisible()
+  await expect(page.getByText('共 1 条待审批记录')).toBeVisible()
+  await expect(page.getByRole('link', { name: '去审批 待审批项目 1 R1', exact: true })).toBeVisible()
   expect(requests.slice(-3)).toEqual([3, 2, 1])
 
   // A missing slice on a valid page is not proof that the queue is empty.
@@ -469,14 +478,14 @@ test('并发处理使 41 条待办连续缩页，最后一条消失后才显示�
   await refresh.click()
   const retry = page.getByRole('button', { name: '重试', exact: true })
   await expect(retry).toBeVisible()
-  const empty = page.getByText('当前没有待您审批的报价')
+  const empty = page.getByText('暂无待我审批的报价')
   await expect(empty).toHaveCount(0)
   total = 0
   await retry.click()
   await expect(empty).toBeVisible()
 })
 
-test('最小桌面宽度下同屏核对层级和审批人，调整后保存并在宽表中回显', async ({ page }) => {
+test('最小桌面宽度下同屏核对层级和审批人，调整后保存并按新顺序回显', async ({ page }) => {
   await setup(page, 'owner', true)
   const writes: ApprovalConfiguration[] = []
   await page.route(`**${api}/approval-settings`, (route) => {
@@ -488,28 +497,28 @@ test('最小桌面宽度下同屏核对层级和审批人，调整后保存并�
   })
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await page.goto('/projects/settings')
-  const name = page.getByLabel('层级名称 1', { exact: true })
-  const approver = page.getByRole('combobox', { name: '审批人 1', exact: true })
+  const name = page.getByLabel('第 1 级名称', { exact: true })
+  const approver = page.getByRole('combobox', { name: '第 1 级审批人', exact: true })
   await expect(name).toHaveValue('初审')
   await name.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await expect(name).toBeInViewport({ ratio: 0.99 })
   await expect(approver).toBeInViewport({ ratio: 0.99 })
-  const down = page.getByRole('button', { name: '下移' }).first()
+  const down = page.getByRole('button', { name: '下移第 1 级' })
   await expect(down).toBeInViewport({ ratio: 0.99 })
   await expectCenteredRow(name, approver, down)
-  await expect(page.getByRole('button', { name: '删除层级' }).first()).toBeDisabled()
+  await expect(page.getByRole('button', { name: '删除第 1 级' })).toBeDisabled()
   await name.fill('复核')
   await approver.fill('复核人员')
   await page.getByRole('option', { name: '复核人员' }).click()
   await down.click()
   await expect(name).toHaveValue('终审')
   await expect(approver).toHaveValue('终审人员')
-  await page.getByRole('button', { name: '保存配置' }).click()
-  await expect(page.getByText('报价审批设置已保存')).toBeVisible()
+  await page.getByRole('button', { name: '保存设置' }).click()
+  await expect(page.getByText('审批设置已保存')).toBeVisible()
   expect(writes).toEqual([{ version: 1, steps: [steps[1], { label: '复核', userId: 'alternate' }] }])
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.getByRole('columnheader', { name: '审批人' })).toBeVisible()
-  await expect(page.getByRole('row').last().getByRole('combobox', { name: '审批人 2', exact: true })).toHaveValue('复核人员')
+  await expect(page.getByLabel('第 2 级名称', { exact: true })).toHaveValue('复核')
+  await expect(page.getByRole('combobox', { name: '第 2 级审批人', exact: true })).toHaveValue('复核人员')
 })
 
 test('审批设置定位首错，末级重复显示冲突层级，调序和改选后重新核对', async ({ page }) => {
@@ -523,46 +532,114 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
   })
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await page.goto('/projects/settings')
-  await page.getByRole('button', { name: '添加审批层级' }).click()
-  const name = page.getByLabel('层级名称 3', { exact: true })
-  const approver = page.getByRole('combobox', { name: '审批人 3', exact: true })
-  const save = page.getByRole('button', { name: '保存配置' })
+  await page.getByRole('button', { name: '添加一级' }).click()
+  const name = page.getByLabel('第 3 级名称', { exact: true })
+  const approver = page.getByRole('combobox', { name: '第 3 级审批人', exact: true })
+  const save = page.getByRole('button', { name: '保存设置' })
   await save.click()
   await expect(name).toBeFocused()
-  await expect(name).toHaveAccessibleDescription(/第 3 级请填写/)
-  await name.fill('复核')
+  await expect(name).toHaveAccessibleDescription('请填写层级名称')
+  await name.fill('名'.repeat(101))
+  await save.click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription('层级名称不能超过 100 字')
+  await name.fill('  复核  ')
   await save.click()
   await expect(approver).toBeFocused()
-  await expect(approver).toHaveAccessibleDescription('第 3 级请选择审批人')
+  await expect(approver).toHaveAccessibleDescription('请选择审批人')
   await approver.fill('初审人员')
   await page.getByRole('option', { name: '初审人员' }).click()
   await save.click()
-  const duplicate = /第 3 级与第 1 级审批人重复/
+  const duplicate = /与第 1 级审批人重复/
   await expect(approver).toBeFocused()
   await expect(approver).toHaveAccessibleDescription(duplicate)
   await expect(approver).toBeInViewport({ ratio: 0.99 })
   await expect(page.getByText(duplicate)).toBeInViewport({ ratio: 0.99 })
   await expect(page.getByRole('listbox')).toHaveCount(0)
   expect(writes).toEqual([])
-  await page.getByRole('button', { name: '下移' }).first().click()
-  await expect(approver).toHaveAccessibleDescription(/第 3 级与第 2 级审批人重复/)
+  await page.getByRole('button', { name: '下移第 1 级' }).click()
+  await expect(approver).toHaveAccessibleDescription(/与第 2 级审批人重复/)
   await approver.fill('复核人员')
   await page.getByRole('option', { name: '复核人员' }).click()
   await expect(approver).not.toHaveAttribute('aria-invalid', 'true')
   await expect(page.getByText(/审批人重复/)).toHaveCount(0)
   await save.click()
-  await expect(page.getByText('报价审批设置已保存')).toBeVisible()
+  await expect(page.getByText('审批设置已保存')).toBeVisible()
   expect(writes).toEqual([{ version: 1, steps: [steps[1], steps[0], { label: '复核', userId: 'alternate' }] }])
+})
+
+test('未配置时从两级开始编排，插入和删除不丢失后续输入，达到十级停止添加', async ({ page }) => {
+  await setup(page, 'owner', true)
+  await page.route(`**${api}/approval-settings`, (route) => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({ json: { version: 1, steps: [] } })
+  })
+  await page.goto('/projects/settings')
+  await page.getByRole('button', { name: '创建审批路线' }).click()
+  const names = page.getByRole('textbox', { name: /级名称/ })
+  await expect(names).toHaveCount(2)
+  await names.last().fill('终审')
+  await page.getByRole('button', { name: '在第 1 级后插入一级' }).click()
+  await expect(names.nth(1)).toBeFocused()
+  await expect(names.nth(2)).toHaveValue('终审')
+  await page.getByRole('button', { name: '删除第 2 级' }).click()
+  await expect(names.nth(1)).toHaveValue('终审')
+  const add = page.getByRole('button', { name: '添加一级' })
+  for (let index = 2; index < 10; index++) await add.click()
+  await expect(names).toHaveCount(10)
+  await expect(add).toBeDisabled()
+  await expect(page.getByRole('button', { name: '在第 1 级后插入一级' })).toBeDisabled()
+})
+
+test('审批设置冲突后保留本地值和提交锁，只接受更新版本，不自动重放保存', async ({ page }) => {
+  await setup(page, 'owner', true)
+  let reads = 0
+  const writes: ApprovalConfiguration[] = []
+  await page.route(`**${api}/approval-settings`, (route) => {
+    if (route.request().method() === 'PUT') {
+      writes.push(route.request().postDataJSON())
+      return route.fulfill({ status: 409 })
+    }
+    reads++
+    if (reads === 2) return route.fulfill({ status: 503 })
+    if (reads < 4) return route.fulfill({ json: { version: 1, steps } })
+    return route.fulfill({ json: { version: 2, steps: [steps[1], steps[0]] } })
+  })
+  await page.goto('/projects/settings')
+  const name = page.getByLabel('第 1 级名称', { exact: true })
+  const save = page.getByRole('button', { name: '保存设置' })
+  const refresh = page.getByRole('button', { name: '刷新审批设置' })
+  await name.fill('本地初审')
+  await expect(refresh).toBeDisabled()
+  await name.fill('初审')
+  await expect(refresh).toBeEnabled()
+  await name.fill('本地初审')
+  await save.click()
+  const reload = page.getByRole('button', { name: '刷新最新数据' })
+  await expect(reload).toBeVisible()
+  for (const count of [2, 3]) {
+    await reload.click()
+    await expect.poll(() => reads).toBe(count)
+    await expect(page.getByText(/未能获取更新的版本/)).toBeVisible()
+    await expect(name).toHaveValue('本地初审')
+    await expect(save).toBeDisabled()
+    await expect(refresh).toBeDisabled()
+  }
+  await reload.click()
+  await expect(name).toHaveValue('终审')
+  await expect(reload).toHaveCount(0)
+  await expect(refresh).toBeEnabled()
+  await expect(save).toBeDisabled()
+  expect(writes).toEqual([{ version: 1, steps: [{ label: '本地初审', userId: 'reviewer' }, steps[1]] }])
 })
 
 test('普通审批人可查看层级和审批人但无修改入口', async ({ page }) => {
   await setup(page, 'reviewer')
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto('/projects/settings')
-  await expect(page.getByLabel('层级名称 1')).toBeDisabled()
-  const approver = page.getByRole('combobox', { name: '审批人 1', exact: true })
-  await expect(approver).toBeDisabled()
-  await expect(approver).toHaveValue('初审人员')
-  await expect(approver).toBeInViewport({ ratio: 0.99 })
-  await expect(page.getByRole('button', { name: /上移|下移|删除层级|添加审批层级|保存配置/ })).toHaveCount(0)
+  await expect(page.getByText('只读', { exact: true })).toBeVisible()
+  await expect(page.getByText('初审', { exact: true })).toBeVisible()
+  await expect(page.getByText('初审人员', { exact: true })).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByRole('combobox')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /上移|下移|删除第|插入|添加一级|保存设置/ })).toHaveCount(0)
 })
