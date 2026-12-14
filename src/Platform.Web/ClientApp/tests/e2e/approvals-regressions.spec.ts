@@ -29,7 +29,7 @@ function projectFixture(): ProjectDetail {
     expectedDate: date, createdAt: date, updatedAt: date, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contactId: null, contactName: null, leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [quote], events: [], completionNote: '' },
+    content: { requirement: '', budget: '', stages: {}, quotes: [quote], followUps: [], events: [], completionNote: '' },
   }
 }
 

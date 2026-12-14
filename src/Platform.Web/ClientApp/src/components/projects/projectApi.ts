@@ -81,6 +81,16 @@ export interface ProjectQuote {
   steps: ApprovalStep[]
 }
 
+export interface ProjectFollowUp {
+  id: string
+  date: string
+  content: string
+  nextPlan: string
+  userId: string
+  userName: string
+  createdAt: number | string
+}
+
 export interface ProjectEvent {
   time: number | string
   userId: string
@@ -119,6 +129,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
     budget: string
     stages: Record<string, StageData>
     quotes: ProjectQuote[]
+    followUps: ProjectFollowUp[]
     events: ProjectEvent[]
     completionNote: string
     completedBy?: string | null

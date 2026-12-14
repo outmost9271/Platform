@@ -1,5 +1,5 @@
 import { Alert, Anchor, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
-import { mdiArrowLeft, mdiFileDocumentOutline, mdiHistory, mdiPencilOutline, mdiTransitConnectionVariant } from '@mdi/js'
+import { mdiArrowLeft, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiPencilOutline, mdiPlus, mdiTransitConnectionVariant } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -11,6 +11,7 @@ import { FormActions } from '@Components/ui/FormActions'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import BidDesk from './BidDesk'
 import ProjectEntry from './ProjectEntry'
+import { AddFollowUp, FollowUpList } from './ProjectFollowUps'
 import ProjectJourney from './ProjectJourney'
 import { useProjectMutation } from './ProjectMutation'
 import { MarketPending, ReadError, useMarketGuard, useMarketText } from './market'
@@ -40,7 +41,7 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
       })
     }}>
       <Stack gap="lg">
-        <Alert color="orange">{text('确认完结后，项目资料、阶段和报价将全部转为只读。', 'Closing this project permanently locks its details, stages and quotes.')}</Alert>
+        <Alert color="orange">{text('确认完结后，项目资料、阶段、跟进记录和报价将全部转为只读。', 'Closing this project permanently locks its details, stages, follow-ups and quotes.')}</Alert>
         <Radio.Group label={text('项目结果', 'Outcome')} value={result} onChange={setResult} required>
           <Group mt="sm" gap="xl"><Radio value="won" label={text('赢单', 'Won')} /><Radio value="lost" label={text('输单', 'Lost')} />
             <Radio value="invalid" label={text('无效', 'Invalid')} /></Group>
@@ -80,13 +81,12 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const reviewPage = location.state?.reviewPage
   if (Number.isInteger(reviewPage) && reviewPage > 1) reviewQuery.set('page', String(reviewPage))
   const back = approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects'
-  const requested = params.get('view') ?? params.get('tab')
-  const view = params.get('mode') === 'review' || requested === 'quote' ? 'quote' : requested === 'history' ? 'history' : 'stage'
+  const requested = params.get('mode') === 'review' ? 'quote' : params.get('view') ?? params.get('tab')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
   const [refreshing, setRefreshing] = useState(true)
   const [locked, setLocked] = useState(false)
-  const [editor, setEditor] = useState<'identity' | 'close' | null>(null)
+  const [editor, setEditor] = useState<'identity' | 'follow-up' | 'close' | null>(null)
   useEffect(() => {
     if (!refreshing) return
     let active = true
@@ -122,14 +122,17 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
   const tabs = [
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: <Icon path={mdiTransitConnectionVariant} size={0.85} /> },
+    { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: <Icon path={mdiNoteTextOutline} size={0.85} /> },
     { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: <Icon path={mdiFileDocumentOutline} size={0.85} /> },
     { tabKey: 'history', label: text('操作记录', 'Activity'), icon: <Icon path={mdiHistory} size={0.85} /> },
   ]
+  const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
+  const view = tabs[active].tabKey
   const revision = params.get('revision') ?? params.get('rev')
   const props = { project, meta, onChange: setProject, onLock: setLocked }
   function finish(next: ProjectDetail) { setEditor(null); setProject(next) }
   return <Stack gap="lg" className={css.file}>
-    <IconTabs tabs={tabs} active={tabs.findIndex((item) => item.tabKey === view)} aside={returned} onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
+    <IconTabs tabs={tabs} active={active} aside={returned} onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
       <Stack gap="md" className={css.summary}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <div className={css.heading}>
@@ -141,6 +144,8 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
             {editable && <Button variant="default" h={40} leftSection={<Icon path={mdiPencilOutline} size={0.75} />} disabled={locked || refreshing}
               onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
+            {editable && view === 'follow-ups' && <Button h={40} leftSection={<Icon path={mdiPlus} size={0.85} />} disabled={refreshing}
+              onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
           </Group>
         </Group>
         {view !== 'quote' && <dl className={css.data}>
@@ -154,11 +159,13 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}
           onHandled={() => approvals ? void navigate(back, { replace: true, state: location.state }) : changeView('history')} /> :
+          view === 'follow-ups' ? <FollowUpList records={project.content.followUps} /> :
           view === 'history' ? <EventLog project={project} /> :
             <ProjectJourney {...props} key={project.version} onQuote={() => changeView('quote')} onCloseProject={() => setEditor('close')} />}
       </div>
     </IconTabs>
     {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}
+    {editor === 'follow-up' && <AddFollowUp project={project} token={meta.requestToken} onClose={() => setEditor(null)} onChange={finish} />}
     {editor === 'close' && <CloseProject project={project} meta={meta} dismiss={() => setEditor(null)} onChange={finish} />}
   </Stack>
 }

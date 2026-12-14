@@ -34,6 +34,7 @@ async function setup(page: Page, reviewer = false) {
         steps: reviewer ? steps.map((item, i) => ({ ...item, userName: item.userId, status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '' })) : [],
         lines: [{ name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次', unitPrice: 120 }],
       }],
+      followUps: [{ id: 'follow-up', date, content: 'A'.repeat(300), nextPlan: '下次确认'.repeat(50), userId: 'owner', userName: '销售代表', createdAt: date }],
       events: [{ type: 'create', description: '创建项目'.repeat(40), userName: '销售代表', userId: 'owner', time: date }],
     },
   }
@@ -68,6 +69,11 @@ test('最小桌面宽度的长项目、客户及审批记录不挤走操作；�
   await row.click()
   await expect(page.getByRole('heading', { name: project.name })).toBeVisible()
   await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await fits(page)
+  await page.getByRole('tab', { name: '跟进记录' }).click()
+  const followUps = page.getByRole('list', { name: '跟进记录' })
+  await expect(followUps).toContainText(project.content.followUps[0].content)
+  await expect(followUps).toContainText(project.content.followUps[0].nextPlan)
   await fits(page)
   await page.getByRole('tab', { name: '操作记录' }).click()
   await expect(page.getByRole('list', { name: '操作记录' })).toContainText(project.content.events[0].description)
