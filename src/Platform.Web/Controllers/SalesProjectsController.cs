@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Platform.Web.Middlewares;
 using Microsoft.AspNetCore.Antiforgery;
@@ -36,7 +35,11 @@ public sealed record SalesVersionInput(long Version);
 public sealed record SalesQuoteInput(long Version, List<ProjectQuoteLine> Lines, [StringLength(4000)] string Note);
 public sealed record SalesDecisionInput(long Version, int Revision, int Step, bool Approve, [StringLength(2000)] string Opinion);
 public sealed record SalesCompletionInput(long Version, string Result, DateOnly Date, [Required, StringLength(500)] string Note);
-public sealed record SalesConfigurationInput(long Version, List<ProjectApprover> Steps);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesQuoteSubmitInput(long Version, long? ApprovalVersion = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesConfigurationInput(long Version, List<ProjectApprovalRoute> Routes, Guid? DefaultRouteId,
+    List<ProjectApprovalAssignment> Assignments);
 
 [ApiController, Route("api/sales-projects"), RequirePermission(PermissionCatalog.ProjectsAccess), AutoValidateAntiforgeryToken, ApiAntiforgeryFailure]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -175,10 +178,15 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return StatusCode(201, new { p.Id });
     }
 
+    private Task<IActionResult> Change(Guid id, long version, CancellationToken token,
+        Func<SalesProject, ProjectContent, UserInfo, Task<string?>> change, bool reviewer = false) =>
+        ChangeCore(id, version, async (p, content, actor) =>
+            await change(p, content, actor) is { } error ? BadRequest(Error(error)) : null, reviewer, token);
+
     // All mutations serialize on the project row and compare the client's version.
     // Quote decisions, revision creation and completion therefore cannot race past gates.
-    private async Task<IActionResult> Change(Guid id, long version, CancellationToken token,
-        Func<SalesProject, ProjectContent, UserInfo, Task<string?>> change, bool reviewer = false)
+    private async Task<IActionResult> ChangeCore(Guid id, long version,
+        Func<SalesProject, ProjectContent, UserInfo, Task<BadRequestObjectResult?>> change, bool reviewer, CancellationToken token)
     {
         var actor = await Actor(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
@@ -189,7 +197,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
         var content = p.Read();
         var error = await change(p, content, actor);
-        if (error != null) return BadRequest(Error(error));
+        if (error != null) return error;
         p.Version++; p.UpdatedAt = DateTimeOffset.UtcNow; p.Write(content);
         await db.SaveChangesAsync(token); await tx.CommitAsync(token);
         return Ok(await Details(p, token));
@@ -276,23 +284,39 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Task.FromResult<string?>(null);
     });
 
+    private IQueryable<UserInfo> ActiveApprovalUsers(Guid[] ids) => db.Users
+        .FromSql($"""SELECT * FROM "AspNetUsers" WHERE "Id" = ANY({ids}) FOR SHARE""")
+        .AsNoTracking().Where(u => u.EmailConfirmed && !u.IsDisabled);
+
     [HttpPost("{id:guid}/quote/submit")]
-    public Task<IActionResult> SubmitQuote(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, async (p, content, actor) => {
+    public Task<IActionResult> SubmitQuote(Guid id, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
+        // Keep the preview check and route snapshot on the same configuration until the project commits.
+        var config = await db.SalesApprovalConfigurations.FromSqlRaw("""SELECT * FROM "SalesApprovalConfigurations" WHERE "Id" = 1 FOR SHARE""")
+            .AsNoTracking().SingleAsync(token);
+        if (input.ApprovalVersion is { } version && version != config.Version)
+            return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
+
         var quote = content.Quotes.LastOrDefault();
-        if (p.Stage != 5 || quote?.Status != "draft") return "请先保存有效报价草稿";
-        try { quote.Total = SalesProjectRules.QuoteTotal(quote.Lines); } catch (ArgumentException e) { return e.Message; }
-        var config = await db.SalesApprovalConfigurations.AsNoTracking().SingleAsync(c => c.Id == 1, token);
-        var steps = JsonSerializer.Deserialize<List<ProjectApprover>>(config.Content, ProjectJson.Options)!;
-        if (steps.Count < 2) return "请先由管理员配置至少两级报价审批";
-        var users = await db.Users.Where(u => steps.Select(s => s.UserId).Contains(u.Id) && !u.IsDisabled).ToListAsync(token);
-        if (users.Count != steps.Count || steps.Any(s => s.UserId == actor.Id)) return "审批人已停用或包含提交人，请检查审批设置";
-        foreach (var u in users)
-            if (u.Role != Role.Admin && (!await PermissionCatalog.HasGrantAsync(db, u.Id, PermissionCatalog.ProjectsAccess, token) || !await PermissionCatalog.HasGrantAsync(db, u.Id, PermissionCatalog.ProjectsApprove, token))) return "审批人需要项目访问和报价审批权限";
-        quote.Steps = steps.Select((s, i) => new ProjectApprovalStep { Label = s.Label, UserId = s.UserId, UserName = UserName(users.Single(u => u.Id == s.UserId)), Status = i == 0 ? "pending" : "waiting" }).ToList();
+        if (p.Stage != 5 || quote?.Status != "draft") return BadRequest(Error("请先保存有效报价草稿"));
+        try { quote.Total = SalesProjectRules.QuoteTotal(quote.Lines); } catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+        var route = config.Read().RouteFor(actor.Id);
+        if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
+        var users = await ActiveApprovalUsers([.. steps.Select(s => s.UserId)]).ToDictionaryAsync(u => u.Id, token);
+        if (users.Count != steps.Count || users.ContainsKey(actor.Id)) return BadRequest(Error("审批人无效或包含提交人，请检查审批设置"));
+        foreach (var user in users.Values) {
+            if (user.Role == Role.Admin) continue;
+            var permissions = await PermissionCatalog.GrantedCodes(db, user.Id).Distinct().ToArrayAsync(token);
+            if (!permissions.Contains(PermissionCatalog.ProjectsAccess) || !permissions.Contains(PermissionCatalog.ProjectsApprove))
+                return BadRequest(Error("审批人需要项目访问和报价审批权限"));
+        }
+        quote.ApprovalRouteId = route.Id;
+        quote.ApprovalRouteName = route.Name;
+        quote.Steps = [.. steps.Select((s, i) => new ProjectApprovalStep {
+            Label = s.Label, UserId = s.UserId, UserName = UserName(users[s.UserId]), Status = i == 0 ? "pending" : "waiting" })];
         quote.Status = "pending"; quote.SubmittedAt = DateTimeOffset.UtcNow; quote.SubmittedBy = actor.Id;
         quote.CustomerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token);
         Audit(content, actor, "submit", $"报价 R{quote.Revision} 提交审批，从第一级开始"); return null;
-    });
+    }, reviewer: false, token);
 
     [HttpPost("{id:guid}/quote/decision"), RequirePermission(PermissionCatalog.ProjectsApprove)]
     public Task<IActionResult> Decide(Guid id, SalesDecisionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
@@ -324,20 +348,33 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpGet("approval-settings")]
     public async Task<IActionResult> Settings(CancellationToken token)
     {
+        var actor = await Actor(token);
         var c = await db.SalesApprovalConfigurations.AsNoTracking().SingleAsync(c => c.Id == 1, token);
-        return Ok(new { c.Version, steps = JsonSerializer.Deserialize<List<ProjectApprover>>(c.Content, ProjectJson.Options) });
+        var settings = c.Read();
+        var assignments = actor.Role == Role.Admin ? settings.Assignments : settings.Assignments.FindAll(a => a.UserId == actor.Id);
+        return Ok(new SalesConfigurationInput(c.Version, settings.Routes, settings.DefaultRouteId, assignments));
     }
+
     [HttpPut("approval-settings"), RequireAdmin]
     public async Task<IActionResult> SaveSettings(SalesConfigurationInput input, CancellationToken token)
     {
-        if (input.Steps == null || input.Steps.Count is < 2 or > 10 || input.Steps.Any(s => s is null) || input.Steps.Select(s => s.UserId).Distinct().Count() != input.Steps.Count || input.Steps.Any(s => string.IsNullOrWhiteSpace(s.Label) || s.Label.Length > 100))
-            return BadRequest(Error("请配置 2 至 10 级审批，每级填写名称并选择不同审批人"));
-        if (await db.Users.CountAsync(u => input.Steps.Select(s => s.UserId).Contains(u.Id) && !u.IsDisabled, token) != input.Steps.Count) return BadRequest(Error("请选择启用的审批人"));
-        var c = await db.SalesApprovalConfigurations.SingleAsync(c => c.Id == 1, token);
+        ProjectApprovalSettings settings;
+        try { settings = SalesProjectRules.ApprovalSettings(input.Routes, input.DefaultRouteId, input.Assignments); }
+        catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var c = await db.SalesApprovalConfigurations.FromSqlRaw("""SELECT * FROM "SalesApprovalConfigurations" WHERE "Id" = 1 FOR UPDATE""")
+            .SingleAsync(token);
         if (c.Version != input.Version) return Conflict(Error("审批设置已更新，请刷新后重试"));
-        c.Content = JsonSerializer.Serialize(input.Steps, ProjectJson.Options); c.Version++;
-        try { await db.SaveChangesAsync(token); } catch (DbUpdateConcurrencyException) { return Conflict(Error("审批设置已更新，请刷新后重试")); }
-        return Ok(new { c.Version, input.Steps });
+        var users = settings.Routes.SelectMany(r => r.Steps).Select(s => s.UserId)
+            .Union(settings.Assignments.Select(a => a.UserId)).ToArray();
+        if (await ActiveApprovalUsers(users).CountAsync(token) != users.Length)
+            return BadRequest(Error("请选择已确认且启用的审批人和指派用户"));
+        c.Write(settings);
+        c.Version++;
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return Ok(new SalesConfigurationInput(c.Version, settings.Routes, settings.DefaultRouteId, settings.Assignments));
     }
 
     [HttpGet("leads")]

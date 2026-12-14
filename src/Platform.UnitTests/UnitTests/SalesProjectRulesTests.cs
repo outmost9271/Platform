@@ -21,6 +21,41 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void ApprovalRoutesRequireUniqueIdsAndTrimmedNamesAndOneExistingDefault()
+    {
+        var route = new ProjectApprovalRoute(Guid.NewGuid(), "  Team A ", [new(" 初审 ", Guid.NewGuid()), new("复审", Guid.NewGuid())]);
+        var other = route with { Id = Guid.NewGuid(), Name = "Team B" };
+        var settings = SalesProjectRules.ApprovalSettings([route, other], other.Id, []);
+        Assert.Equal("Team A", settings.Routes[0].Name);
+        Assert.Equal("初审", settings.Routes[0].Steps[0].Label);
+        Assert.Equal(other.Id, settings.RouteFor(Guid.NewGuid())!.Id);
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([], null, []));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([route], null, []));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([route], other.Id, []));
+        foreach (var invalid in new[] { other with { Id = Guid.Empty }, other with { Id = route.Id },
+            other with { Name = "team a" }, other with { Name = "\t" }, other with { Name = new string('名', 101) }, null! })
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([route, invalid], route.Id, []));
+    }
+
+    [Fact]
+    public void ApprovalLevelsRequireTwoToTenNamedDistinctReviewersPerRoute()
+    {
+        var name = new string('名', 100);
+        var route = new ProjectApprovalRoute(Guid.NewGuid(), $" {name} ",
+            [.. Enumerable.Range(1, 10).Select(_ => new ProjectApprover($" {name} ", Guid.NewGuid()))]);
+        var saved = Assert.Single(SalesProjectRules.ApprovalSettings([route], route.Id, []).Routes);
+        Assert.Equal(name, saved.Name);
+        Assert.All(saved.Steps, step => Assert.Equal(name, step.Label));
+        var first = route.Steps[0];
+        var second = route.Steps[1];
+        foreach (var invalid in new[] { route with { Steps = [first] }, route with { Steps = [.. route.Steps, new("末级", Guid.NewGuid())] },
+            route with { Steps = [first, first] }, route with { Steps = [first, second with { UserId = Guid.Empty }] },
+            route with { Steps = [first, second with { Label = " " }] }, route with { Steps = [first, second with { Label = name + "字" }] },
+            route with { Steps = [first, null!] } })
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([invalid], route.Id, []));
+    }
+
+    [Fact]
     public void FirstStageRequiresBothDescriptionsDateAndEveryTask()
     {
         var date = new DateOnly(2026, 6, 15);

@@ -46,6 +46,30 @@ public sealed class SalesApprovalConfiguration
     public int Id { get; set; } = 1;
     public long Version { get; set; } = 1;
     public string Content { get; set; } = "[]";
+
+    // Legacy arrays have no identifier. Reading them must not change the configuration version.
+    private static readonly Guid _legacyRouteId = new("f25da36c-8dfa-4606-88c1-752ef09d8717");
+    internal ProjectApprovalSettings Read()
+    {
+        if (!Content.AsSpan().TrimStart().StartsWith("["))
+            return JsonSerializer.Deserialize<ProjectApprovalSettings>(Content, ProjectJson.Options)!;
+        var steps = JsonSerializer.Deserialize<List<ProjectApprover>>(Content, ProjectJson.Options)!;
+        return steps.Count == 0 ? new([], null, []) : new([new(_legacyRouteId, "默认审批路线", steps)], _legacyRouteId, []);
+    }
+
+    internal void Write(ProjectApprovalSettings settings) => Content = JsonSerializer.Serialize(settings, ProjectJson.Options);
+}
+
+public sealed record ProjectApprovalRoute(Guid Id, string Name, List<ProjectApprover> Steps);
+public sealed record ProjectApprovalAssignment(Guid UserId, Guid RouteId);
+internal sealed record ProjectApprovalSettings(List<ProjectApprovalRoute> Routes, Guid? DefaultRouteId,
+    List<ProjectApprovalAssignment> Assignments)
+{
+    public ProjectApprovalRoute? RouteFor(Guid submitterId)
+    {
+        var routeId = Assignments.SingleOrDefault(a => a.UserId == submitterId)?.RouteId ?? DefaultRouteId;
+        return Routes.SingleOrDefault(r => r.Id == routeId);
+    }
 }
 
 public static class ProjectJson
@@ -84,6 +108,8 @@ public sealed class ProjectQuote
     public Guid? SubmittedBy { get; set; }
     public DateTimeOffset? SubmittedAt { get; set; }
     public string CustomerName { get; set; } = "";
+    public Guid? ApprovalRouteId { get; set; }
+    public string? ApprovalRouteName { get; set; }
     public List<ProjectApprovalStep> Steps { get; set; } = [];
 }
 

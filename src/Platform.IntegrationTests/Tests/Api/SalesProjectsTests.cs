@@ -81,10 +81,40 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         }
         return p;
     }
+    private const string SettingsPath = "/api/sales-projects/approval-settings";
+    private static ProjectApprovalRoute Route(string name, params Session[] reviewers) => new(Guid.NewGuid(), name,
+        [.. reviewers.Select((r, i) => new ProjectApprover($"审批{i + 1}", r.UserId))]);
     private static async Task Configure(Session s, params Session[] reviewers)
     {
-        var config = await Read(s.Client, "/api/sales-projects/approval-settings");
-        await Send(s.Client, "/api/sales-projects/approval-settings", new SalesConfigurationInput(Version(config), reviewers.Select((r, i) => new ProjectApprover($"审批{i + 1}", r.UserId)).ToList()), true);
+        var route = Route("通常审批", reviewers);
+        var version = Version(await Read(s.Client, SettingsPath));
+        await Send(s.Client, SettingsPath, new SalesConfigurationInput(version, [route], route.Id, []), true);
+    }
+    private static async Task<Guid> GrantProjectAccess(Session admin, params Session[] users)
+    {
+        var role = await Send(admin.Client, "/api/admin/roles", new { name = "项目销售" + Guid.NewGuid().ToString("N"), permissions = new[] { PermissionCatalog.ProjectsAccess } });
+        var roleId = role.GetProperty("id").GetGuid();
+        foreach (var session in users) {
+            using var grant = await admin.Client.PutAsync($"/api/admin/roles/users/{session.UserId}/{roleId}", null, Token); grant.EnsureSuccessStatusCode();
+            var meta = await Read(session.Client, "/api/sales-projects/metadata");
+            session.Client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", meta.GetProperty("requestToken").GetString());
+        }
+        return roleId;
+    }
+    private static async Task<(Guid Id, JsonElement Project)> ReadyDraft(Session admin, Session owner)
+    {
+        var input = (await Input(admin)) with { OwnerId = owner.UserId };
+        var id = (await Send(admin.Client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        return (id, await Draft(owner, id, await MoveToBidding(owner, id)));
+    }
+    private static JsonElement Quotes(JsonElement p) => p.GetProperty("content").GetProperty("quotes");
+    private static void AssertRoute(JsonElement quote, Session submitter, ProjectApprovalRoute route)
+    {
+        Assert.Equal(submitter.UserId, quote.GetProperty("submittedBy").GetGuid());
+        Assert.Equal(route.Id, quote.GetProperty("approvalRouteId").GetGuid());
+        Assert.Equal(route.Name, quote.GetProperty("approvalRouteName").GetString());
+        Assert.Equal(route.Steps, quote.GetProperty("steps").EnumerateArray().Select(s =>
+            new ProjectApprover(s.GetProperty("label").GetString()!, s.GetProperty("userId").GetGuid())));
     }
     private static async Task<JsonElement> Draft(Session s, Guid id, JsonElement p)
     {
@@ -337,6 +367,191 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await tx.RollbackAsync(Token);
     }
 
+    [Fact]
+    public async Task LegacyApprovalArraysProvideAStableDefaultWithoutRewritingTheConfiguration()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var (id, draft) = await ReadyDraft(sales, sales);
+        var path = $"/api/sales-projects/{id}/quote/submit";
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var config = await db.SalesApprovalConfigurations.SingleAsync(Token);
+        config.Content = "[]"; config.Version++;
+        await db.SaveChangesAsync(Token);
+        var empty = await Read(client, SettingsPath);
+        Assert.Empty(empty.GetProperty("routes").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, empty.GetProperty("defaultRouteId").ValueKind);
+        Assert.Empty(empty.GetProperty("assignments").EnumerateArray());
+        await BadRequest(client, path, new SalesVersionInput(Version(draft)));
+
+        var route = Route("默认审批路线", first, second);
+        config.Content = JsonSerializer.Serialize(route.Steps, ProjectJson.Options); config.Version++;
+        await db.SaveChangesAsync(Token);
+        var legacy = await Read(client, SettingsPath);
+        Assert.Equal(config.Version, Version(legacy));
+        var routeId = legacy.GetProperty("defaultRouteId").GetGuid();
+        Assert.NotEqual(Guid.Empty, routeId);
+        route = route with { Id = routeId };
+        var expected = new SalesConfigurationInput(config.Version, [route], routeId, []);
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected, ProjectJson.Options), legacy));
+        Assert.True(JsonElement.DeepEquals(legacy, await Read(client, SettingsPath)));
+        var submitted = await Send(client, path, new SalesVersionInput(Version(draft)));
+        AssertRoute(Quotes(submitted)[0], sales, route);
+        var stored = await db.SalesApprovalConfigurations.AsNoTracking().SingleAsync(Token);
+        Assert.Equal(config.Content, stored.Content);
+        Assert.Equal(config.Version, stored.Version);
+        var saved = await Send(client, SettingsPath, legacy, true);
+        Assert.Equal(config.Version + 1, Version(saved));
+        Assert.Equal(routeId, saved.GetProperty("defaultRouteId").GetGuid());
+    }
+
+    [Fact]
+    public async Task ApprovalSettingsValidateReferencesAndOnlyOneConcurrentAggregateWriteWins()
+    {
+        var admin = await Login(); var reviewer = await Login(); var user = await Login(Role.User);
+        using var client = admin.Client; using var r = reviewer.Client; using var u = user.Client;
+        var previous = await Read(client, SettingsPath);
+        var main = Route("  通用  ", admin, reviewer);
+        main.Steps[0] = main.Steps[0] with { Label = " 初审 " };
+        var other = Route("地区", reviewer, admin);
+        var input = new SalesConfigurationInput(Version(previous), [main, other], main.Id, [new(admin.UserId, main.Id)]);
+        await BadRequest(client, SettingsPath, input with { Assignments = [new(admin.UserId, main.Id), new(admin.UserId, other.Id)] }, true);
+        await BadRequest(client, SettingsPath, input with { Assignments = [new(admin.UserId, Guid.NewGuid())] }, true);
+        await BadRequest(client, SettingsPath, input with { Assignments = [new(Guid.NewGuid(), main.Id)] }, true);
+        await BadRequest(client, SettingsPath, input with { Assignments = [null!] }, true);
+        await BadRequest(client, SettingsPath, input with { DefaultRouteId = Guid.NewGuid() }, true);
+        await BadRequest(client, SettingsPath, new { input.Version, input.Routes, input.DefaultRouteId }, true);
+        await using (var scope = factory.Services.CreateAsyncScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = db.Users.Where(x => x.Id == user.UserId);
+            foreach (var (disabled, confirmed) in new[] { (true, true), (false, false) }) {
+                await account.ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDisabled, disabled).SetProperty(x => x.EmailConfirmed, confirmed), Token);
+                await BadRequest(client, SettingsPath, input with { Assignments = [new(user.UserId, main.Id)] }, true);
+                await BadRequest(client, SettingsPath, input with { Routes = [main, Route("其他", user, admin)] }, true);
+            }
+        }
+        Assert.True(JsonElement.DeepEquals(previous, await Read(client, SettingsPath)));
+        var alternate = input with { DefaultRouteId = other.Id, Assignments = [new(reviewer.UserId, other.Id)] };
+        var writes = await Task.WhenAll(client.PutAsJsonAsync(SettingsPath, input, Token), client.PutAsJsonAsync(SettingsPath, alternate, Token));
+        using var accepted = Assert.Single(writes, response => response.StatusCode == HttpStatusCode.OK);
+        using var conflict = Assert.Single(writes, response => response.StatusCode == HttpStatusCode.Conflict);
+        var saved = await Read(client, SettingsPath);
+        Assert.True(JsonElement.DeepEquals(await accepted.Content.ReadFromJsonAsync<JsonElement>(Token), saved));
+        Assert.Equal(Version(previous) + 1, Version(saved));
+        Assert.Equal("通用", saved.GetProperty("routes")[0].GetProperty("name").GetString());
+        Assert.Equal("初审", saved.GetProperty("routes")[0].GetProperty("steps")[0].GetProperty("label").GetString());
+        var winner = writes[0].IsSuccessStatusCode ? input : alternate;
+        Assert.Equal(winner.DefaultRouteId, saved.GetProperty("defaultRouteId").GetGuid());
+        Assert.Equal(winner.Assignments, saved.GetProperty("assignments").Deserialize<ProjectApprovalAssignment[]>(ProjectJson.Options));
+    }
+
+    [Fact]
+    public async Task SubmissionChecksThePreviewVersionAfterAnInFlightSettingsWrite()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var (id, draft) = await ReadyDraft(sales, sales);
+        var path = $"/api/sales-projects/{id}/quote/submit";
+        await Configure(sales, first, second);
+        var version = Version(draft);
+        var approvalVersion = Version(await Read(client, SettingsPath));
+        using var conflict = await client.PostAsJsonAsync(path, new { version = version - 1, approvalVersion }, Token);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(Token);
+        await db.SalesApprovalConfigurations.Where(c => c.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(c => c.Version, c => c.Version + 1), Token);
+        var submission = client.PostAsJsonAsync(path, new { version, approvalVersion }, Token);
+        // Release the write only once PostgreSQL reports a waiter, not after an assumed request duration.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!submission.IsCompleted && !await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS "Value"
+            """).SingleAsync(timeout.Token))
+            await Task.Delay(20, timeout.Token);
+        await tx.CommitAsync(Token);
+        using var stale = await submission;
+        Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+        var error = await stale.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.Equal("approval_settings_changed", error.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("message").GetString()));
+        Assert.Equal(version, Version(await Detail(sales, id)));
+    }
+
+    [Fact]
+    public async Task SubmissionUsesTheActualActorAndPreservesEachSnapshotAfterUnassignment()
+    {
+        var admin = await Login(); var owner = await Login(Role.User); var first = await Login(); var second = await Login();
+        using var a = admin.Client; using var o = owner.Client; using var c1 = first.Client; using var c2 = second.Client;
+        await GrantProjectAccess(admin, owner);
+        var (id, p) = await ReadyDraft(admin, owner);
+        var submit = $"/api/sales-projects/{id}/quote/submit";
+        var decision = $"/api/sales-projects/{id}/quote/decision";
+        var special = Route("总部", first, second);
+        var regular = Route("地区", second, first);
+        var input = new SalesConfigurationInput(Version(await Read(a, SettingsPath)), [special, regular], special.Id,
+            [new(admin.UserId, special.Id), new(owner.UserId, regular.Id)]);
+        var saved = await Send(a, SettingsPath, input, true);
+        Assert.True(JsonElement.DeepEquals(saved, await Read(a, SettingsPath)));
+        var visible = await Read(o, SettingsPath);
+        Assert.True(JsonElement.DeepEquals(saved.GetProperty("routes"), visible.GetProperty("routes")));
+        Assert.Equal(special.Id, visible.GetProperty("defaultRouteId").GetGuid());
+        Assert.True(JsonElement.DeepEquals(saved.GetProperty("assignments")[1], Assert.Single(visible.GetProperty("assignments").EnumerateArray())));
+        await BadRequest(o, submit, new { version = Version(p), routeId = special.Id });
+        await BadRequest(o, submit, new { version = Version(p), approvalRouteId = special.Id });
+        p = await Send(o, submit, new { version = Version(p), approvalVersion = Version(visible) });
+        AssertRoute(Quotes(p)[0], owner, regular);
+        p = await Send(c2, decision, new SalesDecisionInput(Version(p), 1, 0, false, "请调整"));
+        p = await Draft(owner, id, p);
+
+        // An explicit binding to the old default survives changing the default.
+        var changed = await Send(a, SettingsPath, input with { Version = Version(saved), DefaultRouteId = regular.Id }, true);
+        p = await Send(a, submit, new { version = Version(p), approvalVersion = Version(changed) });
+        AssertRoute(Quotes(p)[1], admin, special);
+        var revised = special with { Name = "新总部", Steps = regular.Steps };
+        await Send(a, SettingsPath, new SalesConfigurationInput(Version(changed), [revised, regular], regular.Id, []), true);
+        Assert.Empty((await Read(o, SettingsPath)).GetProperty("assignments").EnumerateArray());
+        p = await Send(c1, decision, new SalesDecisionInput(Version(p), 2, 0, false, "请再调整"));
+        p = await Draft(owner, id, p);
+        p = await Send(a, submit, new SalesVersionInput(Version(p)));
+        AssertRoute(Quotes(p)[0], owner, regular);
+        AssertRoute(Quotes(p)[1], admin, special);
+        AssertRoute(Quotes(p)[2], admin, regular);
+    }
+
+    [Fact]
+    public async Task InvalidAssignedApproversCannotBeSkippedOrReplacedWithTheDefaultRoute()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login(); var reviewer = await Login(Role.User);
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client; using var r = reviewer.Client;
+        var (id, draft) = await ReadyDraft(sales, sales);
+        var path = $"/api/sales-projects/{id}/quote/submit";
+        var submit = new SalesVersionInput(Version(draft));
+        var main = Route("通用", first, second);
+        var assigned = Route("特殊", first, sales);
+        var config = new SalesConfigurationInput(Version(await Read(client, SettingsPath)), [main, assigned], main.Id, [new(sales.UserId, assigned.Id)]);
+        var saved = await Send(client, SettingsPath, config, true);
+        await BadRequest(client, path, submit);
+        var roleId = await GrantProjectAccess(sales, reviewer);
+        assigned = assigned with { Steps = [new("初审", reviewer.UserId), new("终审", second.UserId)] };
+        await Send(client, SettingsPath, config with { Version = Version(saved), Routes = [main, assigned] }, true);
+        await BadRequest(client, path, submit);
+        await Send(client, $"/api/admin/roles/{roleId}", new { name = $"项目审批{roleId:N}", permissions = PermissionCatalog.Codes }, true);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = db.Users.Where(u => u.Id == reviewer.UserId);
+        await account.ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, false), Token);
+        await BadRequest(client, path, submit);
+        await account.ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, true).SetProperty(u => u.IsDisabled, true), Token);
+        await BadRequest(client, path, submit);
+        await account.ExecuteUpdateAsync(s => s.SetProperty(u => u.IsDisabled, false), Token);
+        var p = await Send(client, path, submit);
+        AssertRoute(Quotes(p)[0], sales, assigned);
+        Assert.Equal("pending", Quotes(p)[0].GetProperty("steps")[0].GetProperty("status").GetString());
+    }
+
     [Theory]
     [InlineData("won")]
     [InlineData("lost")]
@@ -442,13 +657,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     {
         var admin = await Login(); var sales = await Login(Role.User); var other = await Login(Role.User);
         using var a = admin.Client; using var s = sales.Client; using var o = other.Client;
-        var role = await Send(a, "/api/admin/roles", new { name = "项目销售" + Guid.NewGuid().ToString("N"), permissions = new[] { PermissionCatalog.ProjectsAccess } });
-        var roleId = role.GetProperty("id").GetGuid();
-        foreach (var session in new[] { sales, other }) {
-            using var grant = await a.PutAsync($"/api/admin/roles/users/{session.UserId}/{roleId}", null, Token); grant.EnsureSuccessStatusCode();
-            var meta = await Read(session.Client, "/api/sales-projects/metadata");
-            session.Client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", meta.GetProperty("requestToken").GetString());
-        }
+        var roleId = await GrantProjectAccess(admin, sales, other);
         var input = (await Input(admin)) with { OwnerId = sales.UserId };
         await BadRequest(s, "/api/sales-projects", input with { OwnerId = other.UserId });
         var lead = await Send(s, "/api/sales-projects/leads", Lead(input.CustomerId, sales.UserId));
@@ -470,10 +679,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(sales.UserId, Assert.Single(FollowUps(p).EnumerateArray()).GetProperty("userId").GetGuid());
         p = await Send(a, path, followUp with { Version = Version(p), Content = "管理员补充" });
         Assert.Equal(admin.UserId, FollowUps(p)[0].GetProperty("userId").GetGuid());
-        using var config = await s.PutAsJsonAsync("/api/sales-projects/approval-settings", new SalesConfigurationInput(1, []), Token);
+        var route = Route("未授权的设置", admin, other);
+        var settings = new SalesConfigurationInput(Version(await Read(s, SettingsPath)), [route], route.Id, []);
+        using var config = await s.PutAsJsonAsync(SettingsPath, settings, Token);
         Assert.Equal(HttpStatusCode.Forbidden, config.StatusCode);
         using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{sales.UserId}/{roleId}", Token); revoke.EnsureSuccessStatusCode();
         using var blocked = await s.GetAsync($"/api/sales-projects/{id}", Token); Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        using var hidden = await s.GetAsync(SettingsPath, Token); Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
     }
 
     [Fact]

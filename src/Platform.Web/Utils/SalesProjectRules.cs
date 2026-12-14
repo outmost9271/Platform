@@ -27,6 +27,46 @@ public static class SalesProjectRules
         content.Quotes.LastOrDefault() is { Status: "approved", Steps.Count: >= 2 } quote &&
         quote.Steps.All(s => s.Status == "approved");
 
+    internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
+        List<ProjectApprovalAssignment> assignments)
+    {
+        if (routes is not { Count: > 0 }) throw new ArgumentException("请至少配置一条审批路线");
+        var ids = new HashSet<Guid>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new List<ProjectApprovalRoute>();
+        foreach (var route in routes)
+        {
+            if (route is null || route.Id == Guid.Empty || !ids.Add(route.Id))
+                throw new ArgumentException("审批路线编号不能为空或重复");
+            var name = route.Name?.Trim();
+            if (name is not { Length: >= 1 and <= 100 } || !names.Add(name))
+                throw new ArgumentException("审批路线名称须为 1 至 100 字且不能重复");
+            if (route.Steps is not { Count: >= 2 and <= 10 })
+                throw new ArgumentException("每条审批路线须配置 2 至 10 级审批");
+            var reviewers = new HashSet<Guid>();
+            var steps = new List<ProjectApprover>();
+            foreach (var step in route.Steps)
+            {
+                if (step?.Label?.Trim() is not { Length: >= 1 and <= 100 } label)
+                    throw new ArgumentException("每级审批名称须为 1 至 100 字");
+                if (step.UserId == Guid.Empty || !reviewers.Add(step.UserId))
+                    throw new ArgumentException("请为同一条路线的每一级选择不同审批人");
+                steps.Add(new(label, step.UserId));
+            }
+            normalized.Add(new(route.Id, name, steps));
+        }
+        if (defaultRouteId is not Guid id || !ids.Contains(id)) throw new ArgumentException("请选择有效的默认审批路线");
+        if (assignments is null) throw new ArgumentException("请提供用户路线指派列表");
+        var assigned = new HashSet<Guid>();
+        foreach (var assignment in assignments)
+        {
+            if (assignment is null || assignment.UserId == Guid.Empty || !ids.Contains(assignment.RouteId))
+                throw new ArgumentException("请指定有效的用户和审批路线");
+            if (!assigned.Add(assignment.UserId)) throw new ArgumentException("每个用户最多指定一条审批路线");
+        }
+        return new(normalized, defaultRouteId, assignments);
+    }
+
     public static decimal QuoteTotal(IReadOnlyList<ProjectQuoteLine> lines)
     {
         if (lines.Count is < 1 or > 100) throw new ArgumentException("请填写 1 至 100 条报价明细");
