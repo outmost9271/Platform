@@ -9,8 +9,9 @@ import { RecordEditor } from '@Components/ui/RecordEditor'
 import { moduleMutationOptions } from '@Utils/ModuleApi'
 import { channelDraft, channelsUrl, channelTypes, channelUrl, cooperationFields, responseStatus, type Channel } from './channels'
 
-export function useChannelEditor({ items, token, onSaved, onMissing, onDenied }: {
+export function useChannelEditor({ items, token, showingFollowUps, onSaved, onMissing, onDenied }: {
   items?: Channel[]
+  showingFollowUps: boolean
   token?: string
   onSaved: (saved: Channel, created: boolean) => void
   onMissing: (id: string) => void
@@ -19,6 +20,7 @@ export function useChannelEditor({ items, token, onSaved, onMissing, onDenied }:
   const { t } = useTranslation()
   const [original, setOriginal] = useState<Channel>()
   const [opened, setOpened] = useState(false)
+  if (opened && showingFollowUps) setOpened(false)
   const [error, setError] = useState('')
   const writing = useRef(false)
   const form = useForm({
@@ -74,6 +76,7 @@ export function useChannelEditor({ items, token, onSaved, onMissing, onDenied }:
   const dialog = (
     <RecordEditor
       title={t(original ? 'channels.edit' : 'channels.add')}
+      recordParam="channelId"
       opened={opened}
       onClose={() => setOpened(false)}
       saving={form.submitting}

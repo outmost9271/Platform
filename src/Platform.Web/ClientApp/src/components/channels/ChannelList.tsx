@@ -1,4 +1,4 @@
-import { Badge, Group, Text, UnstyledButton } from '@mantine/core'
+import { Badge, Button, Group, Text, UnstyledButton } from '@mantine/core'
 import { mdiChevronDown, mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
@@ -11,9 +11,10 @@ import styles from './ChannelList.module.css'
 
 const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray' }
 
-export function ChannelList({ items, deleting, onEdit, onDelete }: {
+export function ChannelList({ items, deleting, onFollowUps, onEdit, onDelete }: {
   items: Channel[]
   deleting: Set<string>
+  onFollowUps: (id: string, button: HTMLButtonElement) => void
   onEdit: (channel: Channel) => void
   onDelete: (channel: Channel) => void
 }) {
@@ -49,7 +50,9 @@ export function ChannelList({ items, deleting, onEdit, onDelete }: {
               <Text size="sm" role="group" aria-label={t('channels.mainVendors')} style={{ whiteSpace: 'pre-wrap' }}>
                 {channel.mainVendors || '—'}
               </Text>
-              <Group justify="flex-end" wrap="nowrap" gap={4}>
+              <Group justify="center" wrap="nowrap" gap={4}>
+                <Button variant="subtle" size="compact-sm" h="1.75rem" aria-haspopup="dialog"
+                  disabled={busy} onClick={(event) => onFollowUps(id, event.currentTarget)}>{t('channels.followUps')}</Button>
                 <RowAction action="edit" label={t('channels.edit')} disabled={busy} onClick={() => onEdit(channel)} />
                 <ConfirmRowAction
                   action="delete"

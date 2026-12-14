@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { channelDraft, channelPageUrl, lastPage, updateChannelPage, type Channel } from './channels'
+import {
+  channelDraft, channelFollowUpsUrl, channelPageUrl, isChannelId, lastPage, updateChannelPage, withFollowUp,
+  type Channel, type ChannelFollowUp,
+} from './channels'
 
 const item: Channel = {
   id: 'a', fullName: '渠道甲', channelType: 'Core', scale: null, mainVendors: 'A+B 厂商',
@@ -28,4 +31,30 @@ it('删除末页唯一记录后回到有效页，不重复扣减或移除其他�
   expect(updateChannelPage(removed, item.id)).toBe(removed)
   expect(updateChannelPage(page, 'b')).toBe(page)
   expect(lastPage(0)).toBe(1)
+})
+
+it('跟进按指定渠道独立读取，不把无效链接拼入接口路径', () => {
+  const id = '4fd08f12-1551-44fa-a783-59138f7b4890'
+  expect(isChannelId(id.toUpperCase())).toBe(true)
+  expect(channelFollowUpsUrl(id)).toBe(`/api/channels/${id}/follow-ups`)
+  for (const value of ['', 'invalid', '..', `${id}/other`, `${id}?page=2`]) expect(isChannelId(value)).toBe(false)
+})
+
+it('保存后立即按跟进日期和录入时间倒序回填，同步刷新已读到的新记录不重复追加', () => {
+  const entry: ChannelFollowUp = {
+    id: 'new', date: '2026-12-11', content: '到访', userId: 'u', userName: '员工', createdAt: 200,
+  }
+  const initial = {
+    channelId: item.id, fullName: item.fullName, requestToken: 'token',
+    items: [
+      { ...entry, id: 'laterDay', date: '2026-12-12', createdAt: 100 },
+      { ...entry, id: 'laterTime', createdAt: 300 },
+      { ...entry, id: 'earlierTime', createdAt: 100 },
+    ],
+  }
+  const updated = withFollowUp(initial, entry)
+  expect(updated.items.map(({ id }) => id)).toEqual(['laterDay', 'laterTime', 'new', 'earlierTime'])
+  expect(withFollowUp(updated, entry)).toBe(updated)
+  expect(initial.items).toHaveLength(3)
+  expect(withFollowUp({ ...initial, items: [] }, entry).items).toEqual([entry])
 })

@@ -1,4 +1,5 @@
 .directory {
+  --channel-actions: 10.5rem;
   font-size: var(--mantine-font-size-sm);
   line-height: var(--mantine-line-height-sm);
   overflow-wrap: anywhere;
@@ -8,7 +9,7 @@
 .header,
 li.row {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) 8rem minmax(0, 1fr) minmax(0, 1.4fr) 3.75rem;
+  grid-template-columns: minmax(0, 1.5fr) 8rem minmax(0, 1fr) minmax(0, 1.4fr) var(--channel-actions);
   gap: var(--mantine-spacing-md);
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
 }
@@ -55,7 +56,7 @@ button.name {
 
 @container (max-width: 48rem) {
   .header { display: none; }
-  li.row { grid-template-columns: minmax(0, 1fr) 8rem 3.75rem; row-gap: var(--mantine-spacing-xs); }
+  li.row { grid-template-columns: minmax(0, 1fr) 8rem var(--channel-actions); row-gap: var(--mantine-spacing-xs); }
   li.row > p { grid-column: 1 / -1; margin: 0; padding-inline-start: 1.75rem; }
   li.row > p::before { content: attr(aria-label) '：'; font-weight: 500; }
   li.row > :global(.mantine-Group-root) { grid-column: 3; grid-row: 1; }

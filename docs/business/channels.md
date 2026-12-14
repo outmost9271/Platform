@@ -10,8 +10,10 @@
 
 ## 渠道跟进
 
+- 点击渠道行的「跟进记录」，或通过 `/channels?channelId={guid}` 直接打开该渠道的记录。直达时不预先读取目录，登录后仍返回指定渠道。点击全称仍只展开或收起合作信息。从列表打开后再关闭，保留筛选、页码与展开状态；读取失败可重试，不视为暂无跟进。
+- 点击「新增跟进」时日期默认为中国标准时间当天，可另选日期。保存成功后回到该渠道记录，失败时保留输入。未保存的修改在关闭表单、离开页面或切换渠道前需要确认放弃。
 - 跟进沿用 `channels.access`，不要求项目权限。`GET /api/channels/{id}/follow-ups` 按渠道编号直接返回编号、全称、跟进记录和防伪令牌，不依赖目录分页或筛选。无记录时返回空数组，渠道不存在时读取或追加返回 404。
 - `POST /api/channels/{id}/follow-ups` 只接收跟进日期 `date` 和正文 `content`，成功返回 201 和新记录。日期必填，排除数据库映射为无穷的两个日期极值。正文必填，最多 4000 字，不能全为空白或含空字符；去除首尾空白，保留中间换行。服务端记录录入时间、当前用户编号和姓名快照（缺少姓名时用用户名），账号变动不改写历史。
 - [跟进记录](../../src/Platform.Web/Models/Data/ChannelFollowUp.cs)独立存表，既有库启动时增量补齐。只追加，同一天可多次录入，按跟进日期、录入时间倒序排列。并发追加互不覆盖，不更改渠道资料或列表顺序；编辑渠道不替换历史，永久删除渠道时数据库外键级联删除其全部跟进。
 
-实现与验证：[页面](../../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[接口](../../src/Platform.Web/Controllers/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Models/Request/Channels/ChannelModels.cs)、[既有库结构补齐](../../src/Platform.Web/Utils/ChannelSchema.cs)、[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。
+实现与验证：[页面](../../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[跟进弹窗](../../src/Platform.Web/ClientApp/src/components/channels/ChannelFollowUps.tsx)、[接口](../../src/Platform.Web/Controllers/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Models/Request/Channels/ChannelModels.cs)、[既有库结构补齐](../../src/Platform.Web/Utils/ChannelSchema.cs)、[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[列表与跟进回填测试](../../src/Platform.Web/ClientApp/src/components/channels/channels.test.ts)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。
