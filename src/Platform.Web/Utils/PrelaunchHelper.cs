@@ -126,6 +126,7 @@ public static class PrelaunchHelper
                 ALTER TABLE "CustomerContacts" DROP COLUMN IF EXISTS "IsPrimary";
                 ALTER TABLE "CustomerContacts" DROP COLUMN IF EXISTS "Email";
                 """);
+            await ChannelSchema.EnsureAsync(context);
             await ServiceTicketSchema.EnsureAsync(context);
             await SalesProjectSchema.EnsureAsync(context);
             await EnsureRoleGroupsAsync(context);

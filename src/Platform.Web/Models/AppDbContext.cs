@@ -22,6 +22,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicketFollowUp> ServiceTicketFollowUps { get; set; } = null!;
     public DbSet<ServiceTicketLifecycleEvent> ServiceTicketLifecycleEvents { get; set; } = null!;
     public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
+    public DbSet<Channel> Channels { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
@@ -145,6 +146,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasKey(grant => new { grant.UserId, grant.GroupId });
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(grant => grant.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<RoleGroup>().WithMany().HasForeignKey(grant => grant.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Channel>(entity =>
+        {
+            entity.HasIndex(channel => channel.FullName).IsUnique();
+            entity.HasIndex(channel => new { channel.CreatedAt, channel.Id }).IsDescending(true, false);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Channels_FullName", ChannelSchema.FullNameCheck);
+                table.HasCheckConstraint("CK_Channels_ChannelType", ChannelSchema.TypeCheck);
+            });
         });
 
         builder.Entity<Customer>(entity =>

@@ -4,10 +4,11 @@ namespace Platform.Web.Utils;
 
 public static class PermissionCatalog
 {
+    public const string ChannelsAccess = "channels.access";
     public const string ProjectsAccess = "projects.access";
     public const string ProjectsApprove = "projects.approve";
     internal const string ClaimType = "platform.permission";
-    public static IReadOnlyList<string> Codes { get; } = Array.AsReadOnly(new[] { ProjectsAccess, ProjectsApprove });
+    public static IReadOnlyList<string> Codes { get; } = Array.AsReadOnly(new[] { ChannelsAccess, ProjectsAccess, ProjectsApprove });
 
     public static bool Contains(string code) => Codes.Contains(code, StringComparer.Ordinal);
 
