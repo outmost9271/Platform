@@ -1,5 +1,6 @@
 import { Alert, Badge, Button, Group, Loader, Stack, Text, Textarea, Timeline, Title } from '@mantine/core'
 import { useRef, useState } from 'react'
+import { Link } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Components/Empty'
 import { PendingRegion } from '@Components/ui/PendingRegion'
@@ -50,9 +51,13 @@ function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: Pr
   }
   if (!chain.steps) {
     return (
-      <Empty appearance="compact" description={text('尚未配置审批链，请联系管理员设置至少两级审批。',
-        'Ask an administrator to configure at least two approval levels.')}
-        action={<Button type="button" variant="default" onClick={chain.retry}>{retryLabel}</Button>} />
+      <Empty appearance="compact" description={meta.isAdmin
+        ? text('提交前需配置至少两级审批。', 'Set up at least two approval levels before submitting.')
+        : text('尚未配置审批链，请联系管理员设置至少两级审批。', 'Ask an administrator to configure at least two approval levels.')}
+        action={<Group gap="xs" justify="center">
+          {meta.isAdmin && <Button component={Link} to="/projects/settings" variant="light">{text('去审批设置', 'Set up approvals')}</Button>}
+          <Button type="button" variant="default" onClick={chain.retry}>{retryLabel}</Button>
+        </Group>} />
     )
   }
   return (

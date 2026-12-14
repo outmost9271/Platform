@@ -75,18 +75,21 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const navigate = useNavigate()
   const from = params.get('from')
   const approvals = from === 'approvals' || params.get('mode') === 'review'
-  const back = approvals ? `/projects/approvals${params.get('handled') === 'true' ? '?handled=true' : ''}` : from === 'leads' ? '/projects/leads' : '/projects'
+  const reviewQuery = new URLSearchParams()
+  if (location.state?.handled || params.get('handled') === 'true') reviewQuery.set('handled', 'true')
+  const reviewPage = location.state?.reviewPage
+  if (Number.isInteger(reviewPage) && reviewPage > 1) reviewQuery.set('page', String(reviewPage))
+  const back = approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects'
   const requested = params.get('view') ?? params.get('tab')
   const view = params.get('mode') === 'review' || requested === 'quote' ? 'quote' : requested === 'history' ? 'history' : 'stage'
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
-  const [attempt, setAttempt] = useState(0)
   const [refreshing, setRefreshing] = useState(true)
   const [locked, setLocked] = useState(false)
   const [editor, setEditor] = useState<'identity' | 'close' | null>(null)
   useEffect(() => {
+    if (!refreshing) return
     let active = true
-    setRefreshing(true)
     loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${encodeURIComponent(id)}`).then((record) => {
       if (!active) return
       if (record.id !== id) throw new Error('Mismatched project')
@@ -98,9 +101,9 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       if (isProjectUnavailable(reason)) setProject(undefined)
     }).finally(() => { if (active) setRefreshing(false) })
     return () => { active = false }
-  }, [id, attempt])
+  }, [id, refreshing])
 
-  const refresh = () => setAttempt((n) => n + 1)
+  const refresh = () => { if (!locked && !editor) setRefreshing(true) }
   function changeView(next: string, revision?: number) {
     const query = new URLSearchParams()
     if (next !== 'stage') query.set('view', next)
@@ -140,12 +143,12 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
               onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
           </Group>
         </Group>
-        <dl className={css.data}>
+        {view !== 'quote' && <dl className={css.data}>
           <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
           <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>
           <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
           <div><dt>{text('预计推进时间', 'Target date')}</dt><dd>{project.expectedDate || text('待安排', 'Not set')}</dd></div>
-        </dl>
+        </dl>}
       </Stack>
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>

@@ -20,7 +20,7 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
   await expect(item('主页')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(item('文章')).toHaveAttribute('href', '/posts')
   await expect(item('关于')).toHaveAttribute('href', '/about')
-  await expect(item('项目管理')).toHaveAttribute('href', '/projects')
+  await expect(item('市场工作')).toHaveAttribute('href', '/projects')
   await item('汇报').click()
   await expect(page).toHaveURL(/\/reports$/)
   await expect(page.getByRole('menu')).toHaveCount(0)

@@ -1,7 +1,8 @@
 import { Alert, Center, Loader, Text } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { useLanguage } from '@Utils/I18n'
@@ -10,6 +11,12 @@ import { isForbiddenError, isUnauthorizedError } from './projectApi'
 export function useMarketText() {
   const { locale } = useLanguage()
   return useCallback((zh: string, en: string) => locale === 'zh' ? zh : en, [locale])
+}
+
+/** Translate only for display: the server uses the original names as field and task identifiers. */
+export function useStageText() {
+  const { t } = useTranslation()
+  return (name: string) => t(`projects.steps.${name}`, { defaultValue: name })
 }
 
 export function MarketPending() {
@@ -28,7 +35,7 @@ export function ReadError({ error, retry, loading }: { error: unknown; retry: ()
 
 // Only one router blocker, even when a modal is open on top of the current stage.
 type Guard = { dirty: boolean; busy: boolean }
-const Guards = createContext<Set<Guard> | null>(null)
+const Guards = createContext<Map<string, Guard> | null>(null)
 
 function useDiscardPrompt() {
   const text = useMarketText()
@@ -49,7 +56,7 @@ function useDiscardPrompt() {
 }
 
 export function MarketGuardProvider({ children }: { children: ReactNode }) {
-  const guards = useRef(new Set<Guard>()).current
+  const [guards] = useState(() => new Map<string, Guard>())
   const shouldBlock = useCallback(() => guards.size > 0, [guards])
   const blocker = useBlocker(shouldBlock)
   const ask = useDiscardPrompt()
@@ -58,7 +65,7 @@ export function MarketGuardProvider({ children }: { children: ReactNode }) {
   }, [shouldBlock]))
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if ([...guards].some((guard) => guard.busy)) blocker.reset()
+    if ([...guards.values()].some((guard) => guard.busy)) blocker.reset()
     else ask(blocker.proceed, blocker.reset)
   }, [blocker, guards, ask])
   return <Guards.Provider value={guards}>{children}</Guards.Provider>
@@ -66,18 +73,17 @@ export function MarketGuardProvider({ children }: { children: ReactNode }) {
 
 export function useMarketGuard(dirty: boolean, busy: boolean) {
   const guards = useContext(Guards)
-  const guard = useRef<Guard>({ dirty, busy }).current
+  const key = useId()
   const ask = useDiscardPrompt()
   useLayoutEffect(() => {
-    guard.dirty = dirty
-    guard.busy = busy
-    if (dirty || busy) guards?.add(guard)
-    return () => { guards?.delete(guard) }
-  }, [guards, guard, dirty, busy])
-  // Router tests blockers synchronously. Skip just this editor for the accepted transition.
+    if (dirty || busy) guards?.set(key, { dirty, busy })
+    return () => { guards?.delete(key) }
+  }, [guards, key, dirty, busy])
+  // A save callback predates the busy render. Always suspend the live registration by stable editor id.
   const commit = (action: () => void) => {
-    const active = guards?.delete(guard)
-    try { action() } finally { if (active) guards?.add(guard) }
+    const active = guards?.get(key)
+    guards?.delete(key)
+    try { action() } finally { if (active) guards?.set(key, active) }
   }
   return {
     commit,

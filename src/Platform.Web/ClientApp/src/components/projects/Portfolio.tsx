@@ -13,7 +13,7 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import { useListReturn } from '@Hooks/useListReturn'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
 import { readPhase } from '@Utils/readPhase'
-import { MarketPending, ReadError, useMarketText } from './market'
+import { MarketPending, ReadError, useMarketText, useStageText } from './market'
 import ProjectEntry, { LinkedEntry } from './ProjectEntry'
 import { projectQuery } from './workflow'
 import {
@@ -87,12 +87,13 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const close = () => direct ? void navigate(leadId ? '/projects/leads' : '/projects', { replace: true }) : setAdding(false)
   const list = usePortfolio<ProjectListResponse>(false)
   const results = { open: text('进行中', 'Open'), won: text('赢单', 'Won'), lost: text('输单', 'Lost'), invalid: text('无效', 'Invalid') }
-  const steps = [text('全部项目', 'All projects'), ...meta.stages.map((stage) => stage.name), text('已完结', 'Closed')]
+  const stageText = useStageText()
+  const steps = [text('项目总数', 'All stages'), ...meta.stages.map((stage) => stageText(stage.name)), text('已完结', 'Closed')]
   const counts = list.data?.stageCounts
   const total = counts?.reduce((sum, count) => sum + count, 0)
   return <Stack gap="lg" className={css.workspace}>
     <Group justify="space-between" align="center">
-      <Title order={2}>{steps[0]}</Title>
+      <Title order={2}>{list.mine ? text('我负责的项目', 'My projects') : text('全部项目', 'All projects')}</Title>
       <Group gap="xs">
         <SegmentedControl size="sm" h={40} value={list.mine ? 'mine' : 'all'} onChange={(v) => list.toggleMine(v === 'mine')}
           data={[{ value: 'all', label: text('全团队', 'Team') }, { value: 'mine', label: text('我负责的', 'Mine') }]} />
@@ -121,15 +122,16 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
       <RecordList aria-label={text('项目列表', 'Projects')}>
         {list.data?.items.map((item) => <li key={item.id}>
           <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link()}>
-            <div><Text fw={600} lineClamp={2} title={item.name}>{item.name}</Text><Text size="xs" c="dimmed">{item.code}</Text></div>
+            <div><Text fw={600} lineClamp={2} title={item.name}>{item.name}</Text><Text size="xs" c="dimmed">{item.code}{item.source === '线索转换' && text(' · 线索转入', ' · From lead')}</Text></div>
             <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName || '—'}</Text></div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
-              : <><Text size="sm">{getStageName(meta.stages, item.stage, '')}</Text>
+              : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
                 <div className={css.meter} aria-hidden="true">{meta.stages.map((s) => <i key={s.number} data-filled={s.number <= item.stage} />)}</div></>}</div>
-            <Text size="sm">{item.ownerName}</Text>
-            <Text size="sm" c={item.stage < 6 && item.expectedDate && item.expectedDate < getBusinessToday() ? 'orange.8' : undefined}>
-              {item.expectedDate || text('待安排', 'Not set')}</Text>
-            <Text c="dimmed" size="sm">{formatDateTime(item.updatedAt)}</Text><Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
+            <Text size="sm" data-label={text('负责销售', 'Sales owner')}>{item.ownerName}</Text>
+            <div data-label={text('预计推进时间', 'Target date')}><Text size="sm">{item.expectedDate || text('待安排', 'Not set')}</Text>
+              {item.stage < 6 && item.expectedDate && item.expectedDate < getBusinessToday() && <Text size="xs" className={css.overdue}>{text('已逾期', 'Overdue')}</Text>}
+            </div>
+            <Text c="dimmed" size="sm" data-label={text('最近更新', 'Updated')}>{formatDateTime(item.updatedAt)}</Text><Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
           </Link>
         </li>)}
       </RecordList>
@@ -161,7 +163,7 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
           <Group wrap="nowrap" justify="space-between" align="center">
             <UnstyledButton className={css.leadHeading} aria-expanded={expanded} onClick={() => setSelected(expanded ? null : lead.id)}>
               <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.85} aria-hidden="true" />
-              <div><Text fw={600}>{lead.name}</Text><Text size="xs" c="dimmed">{lead.code}</Text></div>
+              <div><Text fw={600}>{lead.name}</Text><Text size="xs" c="dimmed">{lead.code}{lead.projectId && text(' · 已转换', ' · Converted')}</Text></div>
               <Text size="sm">{lead.customerName}</Text>
               <div><Text c="dimmed" size="xs">{text('负责销售', 'Sales owner')}</Text><Text size="sm">{lead.ownerName}</Text></div>
               <div><Text c="dimmed" size="xs">{text('预计推进时间', 'Target date')}</Text><Text size="sm">{lead.expectedDate}</Text></div>

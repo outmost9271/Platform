@@ -42,9 +42,11 @@ export default function MarketWorkspace({ section, children }: {
     </Alert>
     if (session.status === 'pending') return <MarketPending />
     if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
-    if (!allowed || (section === 'approvals' && meta && !meta.canApprove)) {
-      return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
-    }
+    if (!allowed) return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
+    if (section === 'approvals' && meta && !meta.canApprove) return <Alert color="orange">
+      {text('当前账号没有报价审批权限。', 'You cannot review quotes.')} {' '}
+      <Anchor component={Link} to="/projects/settings">{text('查看审批设置', 'View approval settings')}</Anchor>
+    </Alert>
     return <Stack gap="md">
       {metadata.error && <ReadError error={metadata.error} loading={metadata.isValidating} retry={() => void metadata.mutate()} />}
       {meta ? <MarketGuardProvider key={meta.userId}>{children(meta)}</MarketGuardProvider> : !metadata.error && <MarketPending />}
@@ -52,7 +54,7 @@ export default function MarketWorkspace({ section, children }: {
   }
   return <WithNavBar width="min(90%, 1520px)">
     <Stack pt="xl" pb={56} gap="xl" style={{ minWidth: 0 }}>
-      {section === 'detail' ? content() : <IconTabs active={current < 0 ? null : current} tabs={tabs}
+      {section === 'detail' ? content() : <IconTabs aria-label={title} active={current < 0 ? null : current} tabs={tabs}
         aside={<Group><Title order={1} fz={25}>{title}</Title></Group>}
         onTabChange={(_, key) => { if (key !== section) void navigate(key === 'projects' ? '/projects' : `/projects/${key}`) }}>
         {content()}

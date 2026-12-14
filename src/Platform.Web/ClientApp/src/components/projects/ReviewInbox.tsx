@@ -187,7 +187,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
                         </Table.Td>
                         <Table.Td className={table.action} ta="end">
                           <Anchor component={Link} fw={600} size="sm" aria-label={`${action} ${name} ${round}`}
-                            to={`/projects/${id}?view=quote&revision=${quote.revision}&from=approvals`}>
+                            state={{ reviewPage: page, handled }} to={`/projects/${id}?view=quote&revision=${quote.revision}&from=approvals`}>
                             {action}
                           </Anchor>
                         </Table.Td>

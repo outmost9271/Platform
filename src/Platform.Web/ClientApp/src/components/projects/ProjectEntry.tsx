@@ -42,7 +42,9 @@ function CustomerField({ value, onChange, fixed, error }: {
   const echo = selected.data?.find((item) => item.id === value) ?? (picked?.id === value ? picked : undefined)
   const options = echo && !items.some((item) => item.id === value) ? [...items, echo] : items
   const label = text('客户', 'Customer')
-  return <Stack gap={5}>
+  return <Stack gap={5} pos="relative">
+    {!fixed && <Anchor size="xs" pos="absolute" top={2} right={0} style={{ zIndex: 1 }}
+      href="/customers" target="_blank" rel="noopener noreferrer">{text('添加客户 ↗', 'Add customer ↗')}</Anchor>}
     <AppSelect label={label} required disabled={fixed} searchable clearable={!fixed} allowDeselect={false}
       placeholder={text('搜索客户名称', 'Search customers')} maxLength={200}
       data={choices(options)} value={value || null} onSearchInput={setSearch} onChange={(id) => {
@@ -53,10 +55,7 @@ function CustomerField({ value, onChange, fixed, error }: {
       rightSection={pending ? <Loader size="xs" /> : undefined}
       nothingFoundMessage={pending ? text('正在查询…', 'Searching…') : text('没有匹配的客户', 'No matches')}
       error={error} />
-    {failure ? <ReadError error={failure} retry={() => { if (value) void selected.mutate(); setOpen(true); void results.mutate() }} loading={results.isValidating || selected.isValidating} /> :
-      !value && <Anchor size="xs" href="/customers" target="_blank" rel="noopener noreferrer">
-        {text('去客户管理添加客户', 'Add a customer in a new tab')}
-      </Anchor>}
+    {failure && <ReadError error={failure} retry={() => { if (value) void selected.mutate(); setOpen(true); void results.mutate() }} loading={results.isValidating || selected.isValidating} />}
   </Stack>
 }
 
