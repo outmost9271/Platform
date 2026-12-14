@@ -19,8 +19,8 @@ test('首次在宽度不足的窗口访问任何入口都只显示原提示，�
   })
   const paths = [
     '/', '/account/login', '/account/register', '/account/recovery', '/account/verify?token=test',
-    '/account/confirm', '/account/pending', '/account/reset', '/account/profile', '/about', '/posts',
-    '/posts/new/edit', '/customers?customer=example', '/projects', '/projects/new', '/projects/example',
+    '/account/confirm', '/account/pending', '/account/reset', '/account/profile', '/reports',
+    '/customers?customer=example', '/projects', '/projects/new', '/projects/example',
     '/reports?compose=weekly', '/reports?section=service-tickets', '/reports/service-tickets/example',
     '/admin/users', '/admin/settings', '/404', '/missing-page', '/ui-showcase.html', '/ui-showcase.html?view=fixture',
   ]
@@ -68,7 +68,7 @@ for (const role of ['User', 'Admin']) {
     await page.route('**/api/account/profile', (route) =>
       route.fulfill({ json: { userId: 'navigation-user', userName: '导航测试', role, permissions: [] } })
     )
-    await page.goto('/')
+    await page.goto('/reports')
     const sidebar = page.locator('[data-modal-workspace-sidebar]')
     const account = sidebar.getByRole('button', { name: '账号菜单' })
     const links = sidebar.locator('a[href], button')

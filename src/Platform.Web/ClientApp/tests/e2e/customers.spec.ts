@@ -5,7 +5,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`客户导航和页面：${scheme}`, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await page.setViewportSize({ width: desktopMinWidth, height: 844 })
-    await page.goto('/')
+    await page.goto('/reports')
     const entry = page.getByRole('link', { name: '客户管理', exact: true })
     await expect(entry).toBeVisible()
     await entry.click()

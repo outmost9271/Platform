@@ -440,7 +440,7 @@ test('矮窗口注册开启验证码并放大文字后，标志、首字段和�
   await page.goto('/account/register')
   await expect(page.getByText(/^验证码/)).toBeVisible()
   await page.evaluate(() => { document.documentElement.style.fontSize = '125%' })
-  const logo = page.getByRole('link', { name: /YIIXCRM.*主页/ })
+  const logo = page.getByRole('link', { name: 'YIIXCRM · 汇报', exact: true })
   await expect(logo).toBeInViewport({ ratio: 1 })
   for (const field of [page.getByRole('button', { name: '注册' }), page.getByLabel(/^邮箱/), logo]) {
     await field.scrollIntoViewIfNeeded()
@@ -519,7 +519,7 @@ test('邮件确认地址中的原始加号保留为编码字符', async ({ page 
 
 for (const [path, endpoint, button, target] of [
   ['verify', 'verify', '验证账户', '/account/login'],
-  ['confirm', 'mailchangeconfirm', '确认邮箱', '/'],
+  ['confirm', 'mailchangeconfirm', '确认邮箱', '/reports'],
 ]) {
   test(`${path} 损坏的邮箱编码不崩溃，正常链接保留原始参数、失败恢复和成功跳转`, async ({ page }) => {
     const requests: unknown[] = []

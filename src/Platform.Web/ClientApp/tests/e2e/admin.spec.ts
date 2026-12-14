@@ -40,13 +40,14 @@ test('侧栏在公共导航与后台分组之间切换，并显示语言提示',
   await page.reload()
   await expect(system).toHaveAttribute('aria-current', 'location')
   await manage.click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL('/reports')
   await expect(system).toHaveCount(0)
 })
 
 test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page }) => {
   await loginAdmin(page)
-  await page.goto('/about?view=public#version')
+  const publicPage = '/reports?tab=weekly#summary'
+  await page.goto(publicPage)
   const sidebar = page.locator('[data-modal-workspace-sidebar]')
   const manage = sidebar.getByRole('button', { name: '管理', exact: true })
   const originalSidebar = await sidebar.elementHandle()
@@ -64,7 +65,7 @@ test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page 
   await sidebar.getByRole('link', { name: '系统管理' }).click()
   await page.getByRole('tab', { name: '系统设置' }).click()
   await manage.click()
-  await expect(page).toHaveURL(/\/about\?view=public#version$/)
+  await expect(page).toHaveURL(publicPage)
   expect(await originalSidebar!.evaluate((element) => element.isConnected)).toBe(true)
 
   await page.reload()
@@ -100,12 +101,11 @@ test('系统设置文本与文件字段对齐，不随帮助文字和长文件�
   await loginAdmin(page)
   await expectMounted(page, '/admin/settings')
   const name = page.getByRole('textbox', { name: '平台名称', exact: true })
-  const slogan = page.getByRole('textbox', { name: '平台标语', exact: true })
   const logo = page.getByRole('button', { name: '平台 Logo', exact: true })
   const checkRow = async () => {
     await expect(name).toBeVisible()
     const y = (await name.boundingBox())!.y
-    for (const field of [name, slogan, logo]) {
+    for (const field of [name, logo]) {
       await expect(field).toHaveCSS('height', '36px')
       await expect(field).toHaveCSS('border-radius', '8px')
       expect(Math.abs((await field.boundingBox())!.y - y)).toBeLessThan(1)
@@ -116,7 +116,7 @@ test('系统设置文本与文件字段对齐，不随帮助文字和长文件�
     description.textContent = '用于页面标题和系统展示。'.repeat(12)
   })
   await checkRow()
-  await slogan.focus()
+  await name.focus()
   await page.keyboard.press('Tab')
   await expect(logo).toBeFocused()
   const filename = `logo-${'long-name-'.repeat(12)}.png`
@@ -276,7 +276,7 @@ test('角色根组未就绪时只在表内反馈，不能提前新建角色或�
 
 test('权限目录失败后保留表头和筛选，重试成功后按原词筛选', async ({ page }) => {
   await loginAdmin(page)
-  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['posts.delete', 'posts.create'] }))
+  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['projects.access', 'projects.approve'] }))
   await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ status: 503 }), { times: 1 })
   await page.goto('/admin/permissions')
   const table = page.getByRole('table')
@@ -284,11 +284,11 @@ test('权限目录失败后保留表头和筛选，重试成功后按原词筛�
   await expect(table.locator('thead')).toContainText('权限码')
   await expect(page.getByText('暂无内置权限')).toHaveCount(0)
   const search = page.getByRole('textbox', { name: '搜索权限名称、权限码或模块' })
-  await search.fill('删除文章')
+  await search.fill('报价审批')
   await table.getByRole('button', { name: '重试' }).click()
-  await expect(search).toHaveValue('删除文章')
-  await expect(table.getByText('posts.delete')).toBeVisible()
-  await expect(table.getByText('posts.create')).toHaveCount(0)
+  await expect(search).toHaveValue('报价审批')
+  await expect(table.getByText('projects.approve')).toBeVisible()
+  await expect(table.getByText('projects.access')).toHaveCount(0)
   await expect(table.getByRole('alert')).toHaveCount(0)
 })
 
@@ -297,10 +297,10 @@ test('权限目录回访失败保留同键记录，权限撤销后不得再显�
   await page.clock.install()
   let status = 200
   await page.route('**/api/admin/roles/permissions', (route) =>
-    route.fulfill({ status, json: status === 200 ? ['posts.delete'] : { status } }))
+    route.fulfill({ status, json: status === 200 ? ['projects.approve'] : { status } }))
   await page.goto('/admin/permissions')
   const table = page.getByRole('table')
-  const code = table.getByText('posts.delete')
+  const code = table.getByText('projects.approve')
   await expect(code).toBeVisible()
   await page.getByRole('tab', { name: '用户管理' }).click()
   await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
@@ -329,14 +329,15 @@ test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
   const response = await page.context().request.get('/api/admin/roles/permissions')
   expect(response.ok()).toBeTruthy()
   const codes: string[] = await response.json()
-  expect(codes).toContain('posts.delete')
+  expect(codes.toSorted()).toEqual(['projects.access', 'projects.approve'])
+  await expect(page.getByText('共 2 项权限', { exact: true })).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(codes.length)
   for (const code of codes) await expect(table.getByRole('cell', { name: code, exact: true })).toBeVisible()
 
   const search = page.getByRole('textbox', { name: '搜索权限名称、权限码或模块' })
-  await search.fill('删除文章')
+  await search.fill('报价审批')
   await expect(table.locator('tbody tr')).toHaveCount(1)
-  await expect(table.getByRole('cell', { name: 'posts.delete', exact: true })).toBeVisible()
+  await expect(table.getByRole('cell', { name: 'projects.approve', exact: true })).toBeVisible()
   await expect(page.getByText('共 1 项权限', { exact: true })).toBeVisible()
   await search.fill('permission-that-does-not-exist')
   await expect(table.getByText('没有匹配的权限')).toBeVisible()
@@ -354,19 +355,20 @@ test('管理员可以新建角色、修改角色权限并删除角色', async ({
   const create = page.getByRole('dialog', { name: '新建角色' })
   await expect(create.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
   await create.getByLabel('角色名称').fill(name)
-  await create.getByRole('checkbox', { name: '创建文章' }).check()
+  await create.getByRole('checkbox', { name: '项目管理访问与维护' }).check()
   await create.getByRole('button', { name: '保存更改' }).click()
   const row = page.getByRole('row').filter({ hasText: name })
-  await expect(row).toContainText('创建文章')
+  await expect(row).toContainText('项目管理访问与维护')
 
   await row.getByRole('button', { name: '编辑角色' }).click()
   const edit = page.getByRole('dialog', { name: '编辑角色' })
-  await expect(edit.getByRole('checkbox', { name: '创建文章' })).toBeChecked()
-  await edit.getByRole('checkbox', { name: '创建文章' }).uncheck()
-  await edit.getByRole('checkbox', { name: '编辑文章' }).check()
+  const access = edit.getByRole('checkbox', { name: '项目管理访问与维护' })
+  await expect(access).toBeChecked()
+  await access.uncheck()
+  await edit.getByRole('checkbox', { name: '报价审批' }).check()
   await edit.getByRole('button', { name: '保存更改' }).click()
-  await expect(row).toContainText('编辑文章')
-  await expect(row).not.toContainText('创建文章')
+  await expect(row).toContainText('报价审批')
+  await expect(row).not.toContainText('项目管理访问与维护')
 
   await row.getByRole('button', { name: '删除角色' }).click()
   const remove = page.getByRole('dialog', { name: '删除角色' })

@@ -16,14 +16,15 @@ test('身份未定或复核失败时不切到公共侧栏、不沿用后台权�
     await initial.promise
     await route.fulfill({ status, json: status === 200 ? admin : {} })
   })
-  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['posts.create'] }))
+  await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['projects.access', 'projects.approve'] }))
   await page.goto('/admin/permissions')
   const nav = sidebar(page)
   const group = nav.getByRole('link', { name: '用户与组织' })
+  const unexpectedItems = nav.locator('a[href="/customers"], a[href^="/admin/"], [data-admin-toggle], img[src="/old-avatar.png"]')
   const heading = page.getByRole('tab', { name: '权限目录', exact: true })
   try {
     await expect(nav).toBeVisible()
-    await expect(nav.locator('a[href="/posts"], [data-admin-toggle], img[src="/old-avatar.png"]')).toHaveCount(0)
+    await expect(unexpectedItems).toHaveCount(0)
     await expect(heading).toHaveCount(0)
   } finally {
     initial.resolve()
@@ -35,7 +36,7 @@ test('身份未定或复核失败时不切到公共侧栏、不沿用后台权�
   const retry = page.getByRole('main').getByRole('button', { name: '重试' })
   await expect(retry).toBeVisible()
   await expect(heading).toHaveCount(0)
-  await expect(nav.locator('a[href="/posts"], [data-admin-toggle], img[src="/old-avatar.png"]')).toHaveCount(0)
+  await expect(unexpectedItems).toHaveCount(0)
   status = 200
   await retry.click()
   await expect(heading).toBeVisible()
@@ -49,20 +50,27 @@ for (const status of [401, 403]) {
     await page.route('**/api/account/profile', (route) =>
       route.fulfill(expired ? { status, json: {} } : { json: admin })
     )
-    await page.goto('/posts')
-    const create = page.locator('main a[href="/posts/new/edit"]')
-    await expect(create).toBeVisible()
+    await page.route((url) => url.pathname === '/api/service-tickets', (route) => route.fulfill({
+      json: { items: [], total: 0, page: 1, pageSize: 30, requestToken: 'fixture', businessToday: '2026-12-11' },
+    }))
+    await page.goto('/reports?section=service-tickets')
+    const create = page.getByRole('button', { name: '新增服务工单', exact: true })
+    await expect(create).toBeEnabled()
+    await expect(sidebar(page).getByRole('link', { name: '项目管理' })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))).toContain('/reports')
     await page.evaluate(() => sessionStorage.setItem('service-ticket:pending', JSON.stringify({ owner: 'admin-a', items: [] })))
     expired = true
     await recheck(page)
     await expect(create).toHaveCount(0)
     await expect(sidebar(page).locator('[data-admin-toggle], a[href="/projects"], img[src="/old-avatar.png"]')).toHaveCount(0)
+    await sidebar(page).getByRole('button', { name: '账号菜单' }).click()
+    await expect(page.getByRole('menuitem', { name: '登录', exact: true })).toBeVisible()
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))).toBeNull()
     expect(await page.evaluate(() => sessionStorage.getItem('service-ticket:pending'))).toContain('admin-a')
   })
 }
 
-test('账号菜单只登出一次、默认回首页，清理回执而不删除品牌和主题偏好', async ({ page }) => {
+test('账号菜单只登出一次并返回登录页，清理回执而不删除品牌和主题偏好', async ({ page }) => {
   let exits = 0
   await page.route('**/api/account/profile', (route) =>
     route.fulfill(exits ? { status: 401, json: {} } : { json: admin })
@@ -72,8 +80,8 @@ test('账号菜单只登出一次、默认回首页，清理回执而不删除�
     return route.fulfill({ status: 200 })
   })
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: '会话测试' } }))
-  await page.goto('/about')
-  await expect(page).toHaveTitle(/会话测试$/)
+  await page.goto('/reports')
+  await expect(page).toHaveTitle('日报与周报 - 会话测试')
   await expect(sidebar(page).locator('[data-admin-toggle]')).toBeVisible()
   await page.evaluate(() => {
     sessionStorage.setItem('service-ticket:pending', JSON.stringify({ owner: 'admin-a', items: [] }))
@@ -81,9 +89,10 @@ test('账号菜单只登出一次、默认回首页，清理回执而不删除�
   })
   await sidebar(page).getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '登出' }).click()
-  await expect(page).toHaveURL('/')
-  await expect(page).toHaveTitle('会话测试')
-  await expect(sidebar(page).locator('[data-admin-toggle]')).toHaveCount(0)
+  await expect(page).toHaveURL('/account/login')
+  await expect(page).toHaveTitle('登录 - 会话测试')
+  await expect(page.getByRole('link', { name: '会话测试 · 汇报', exact: true })).toHaveAttribute('href', '/reports')
+  await expect(sidebar(page)).toHaveCount(0)
   expect(exits).toBe(1)
   expect(await page.evaluate(() => [sessionStorage.getItem('service-ticket:pending'),
     sessionStorage.getItem('platform-navigation-history'), localStorage.getItem('custom-theme')])).toEqual([null, null, 'brand'])
@@ -92,7 +101,7 @@ test('账号菜单只登出一次、默认回首页，清理回执而不删除�
 test('已确认的本地品牌在配置暂时不可用时仍用于页面标题和侧栏', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('client-config', JSON.stringify({ title: '上次的品牌' })))
   await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
-  await page.goto('/about')
-  await expect(page).toHaveTitle(/ - 上次的品牌$/)
-  await expect(sidebar(page).getByRole('link', { name: '上次的品牌 · 主页' })).toBeVisible()
+  await page.goto('/reports')
+  await expect(page).toHaveTitle('日报与周报 - 上次的品牌')
+  await expect(sidebar(page).getByRole('link', { name: '上次的品牌 · 汇报', exact: true })).toHaveAttribute('href', '/reports')
 })

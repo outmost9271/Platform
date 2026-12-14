@@ -16,11 +16,13 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
   await expect(sidebar.getByRole('button', { name: '切换到浅色主题' })).toBeVisible()
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   const item = (name: string) => sidebar.getByRole('link', { name, exact: true })
-  await expect(item('主页')).toHaveAttribute('aria-current', 'location')
-  await expect(item('主页')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(item('文章')).toHaveAttribute('href', '/posts')
-  await expect(item('关于')).toHaveAttribute('href', '/about')
+  await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
+  await expect(item('汇报')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(item('汇报')).toHaveAttribute('href', '/reports')
   await expect(item('项目管理')).toHaveAttribute('href', '/projects')
+  await expect(sidebar.getByRole('link', { name: /^(主页|文章|关于)$/ })).toHaveCount(0)
+  await item('客户管理').click()
+  await expect(page).toHaveURL('/customers')
   await item('汇报').click()
   await expect(page).toHaveURL(/\/reports$/)
   await expect(page.getByRole('menu')).toHaveCount(0)
@@ -76,7 +78,7 @@ test('桌面二级导航只有一项文字折行时，图标仍在同一排', as
 test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
-  await page.goto('/')
+  await page.goto('/reports')
   await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
   const dialog = page.getByRole('dialog', { name: '个人主题颜色' })
@@ -121,41 +123,61 @@ test('后台和项目跨路由切换后焦点仍在激活的二级标签', async
   }
 })
 
-test('认证标志、文章阅读与侧栏返回均为独立的原生链接', async ({ page }) => {
+for (const signedIn of [false, true]) {
+  test(`${signedIn ? '登录' : '匿名'}访问根路径时直接替换为汇报，后退不再经过根路径`, async ({ page }) => {
+    if (signedIn) await loginAdmin(page)
+    await page.goto('/customers')
+    await expect(page.getByRole('heading', { name: '客户', exact: true })).toBeVisible()
+    const before = await page.evaluate(() => history.length)
+    await page.goto('/')
+    await expect(page).toHaveURL('/reports')
+    await expect(page.getByRole('tab', { name: '日报与周报' })).toHaveAttribute('aria-selected', 'true')
+    if (signedIn) await expect(page.getByRole('button', { name: '管理', exact: true })).toBeVisible()
+    else await expect(page.getByText('请登录后查看和提交日报与周报。')).toBeVisible()
+    expect(await page.evaluate(() => history.length)).toBe(before + 1)
+    await page.goBack()
+    await expect(page).toHaveURL('/customers')
+  })
+}
+
+test('认证页和侧栏品牌均可用键盘通过原生链接进入汇报', async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
-  const post = { id: 'ab12cd34', title: '键盘阅读文章', summary: '文章摘要 [相关链接](/about)', content: '正文' }
-  await page.route('**/api/posts/latest', (route) => route.fulfill({ json: [post] }))
-  await page.route(`**/api/posts/${post.id}`, (route) => route.fulfill({ json: post }))
-  await page.route('**/api/account/profile', (route) =>
-    route.fulfill({ json: { userId: 'author', role: 'User', permissions: ['posts.update'] } })
-  )
   await page.goto('/account/login')
-  const home = page.getByRole('link', { name: /YIIXCRM.*主页/ })
-  await expect(home).toHaveAttribute('href', '/')
-  await home.press('Enter')
-  await expect(page).toHaveURL('/')
-  const read = page.getByRole('link', { name: post.title, exact: true })
-  await expect(read).toHaveAttribute('href', `/posts/${post.id}`)
-  await expect(read.locator('a, button')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: '相关链接' })).toHaveAttribute('href', '/about')
-  await expect(page.getByRole('link', { name: '编辑文章' })).toHaveAttribute('href', `/posts/${post.id}/edit`)
-  await expect(page.getByRole('button', { name: '置顶文章' })).toBeVisible()
-  await page.getByRole('button', { name: '账号菜单' }).press('Tab')
-  await expect(read).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(`/posts/${post.id}`)
-  await expect(page.getByRole('heading', { name: post.title })).toBeVisible()
-  await home.press('Enter')
-  await expect(page).toHaveURL('/')
+  const brand = { name: 'YIIXCRM · 汇报', exact: true }
+  const authLink = page.getByRole('link', brand)
+  await expect(authLink).toHaveAttribute('href', '/reports')
+  await authLink.press('Enter')
+  await expect(page).toHaveURL('/reports')
+  const sidebar = page.locator(sidebarSelector)
+  await sidebar.getByRole('link', { name: '客户管理' }).click()
+  await expect(page).toHaveURL('/customers')
+  const sidebarLink = sidebar.getByRole('link', brand)
+  await expect(sidebarLink).toHaveAttribute('href', '/reports')
+  await sidebarLink.press('Enter')
+  await expect(page).toHaveURL('/reports')
 })
 
-test('减少动态效果时首页副标题保留静态光标', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
-  const cursor = page.getByRole('heading', { name: /^>/ }).getByText('_', { exact: true })
-  await expect(cursor).toBeVisible()
-  await expect(cursor).toHaveCSS('animation-name', 'none')
-  await expect(cursor).toHaveCSS('opacity', '1')
+test('已移除的入口对管理员也只显示 404', async ({ page }) => {
+  await loginAdmin(page)
+  for (const path of ['/posts', '/posts/ab12cd34', '/posts/ab12cd34/edit', '/posts/new/edit', '/about']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
+  }
+})
+
+test('未知路径不追加历史项，直接打开 404 可替换为汇报', async ({ page }) => {
+  await page.goto('/customers')
+  await page.goto('/missing-page')
+  await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/customers')
+  await page.goto('/404')
+  const reports = page.getByRole('main').getByRole('link', { name: '汇报', exact: true })
+  await expect(reports).toHaveAttribute('href', '/reports')
+  await reports.click()
+  await expect(page).toHaveURL('/reports')
+  await page.goBack()
+  await expect(page).toHaveURL('/customers')
 })
 
 const authRoutes = [
@@ -205,20 +227,13 @@ for (const scheme of schemeCases) {
         }).observe(document.querySelector('main')!, { childList: true, subtree: true })
       }, overlaySelector)
 
-      const response = await page.request.get('/api/posts')
-      expect(response.ok()).toBeTruthy()
-      const posts: { id: string; title: string }[] = await response.json()
-      expect(posts.length).toBeGreaterThan(0)
-      const post = posts[0]
-      expect(post.id).toHaveLength(8)
-
       const routes: [string, () => Promise<void>][] = [
         ['/admin/roles', () => expect(main.getByRole('heading', { name: '全部角色' })).toBeVisible()],
-        ['/admin/permissions', () => expect(main.getByRole('cell', { name: 'posts.create' })).toBeVisible()],
+        ['/admin/permissions', () => expect(main.getByRole('cell', { name: 'projects.access' })).toBeVisible()],
         ['/admin/users', () => expect(main.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()],
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
-        ['/about', () => expect(main.getByRole('heading', { name: '相关资源' })).toBeVisible()],
+        ['/customers', () => expect(main.getByRole('heading', { name: '客户', exact: true })).toBeVisible()],
         [
           '/reports',
           async () => {
@@ -241,13 +256,8 @@ for (const scheme of schemeCases) {
             await expect(main.getByText('跟进内容将在相关业务模块接入后自动引用。')).toBeVisible()
           },
         ],
-        ['/posts', () => expect(main.getByRole('link', { name: post.title, exact: true }).first()).toBeVisible()],
-        [`/posts/${post.id}`, () => expect(main.getByRole('heading', { name: post.title, exact: true })).toBeVisible()],
-        [`/posts/${post.id}/edit`, () => expect(main.getByLabel('文章标题')).toHaveValue(post.title)],
-        ['/posts/new/edit', () => expect(main.getByLabel('文章标题')).toHaveValue('')],
         ['/account/profile', () => expect(main.getByRole('button', { name: '保存个人信息' })).toBeVisible()],
         ['/404', () => expect(main.getByRole('heading', { name: '页面不存在' })).toBeVisible()],
-        ['/', () => expect(main.getByRole('heading', { name: 'YIIXCRM', exact: true })).toBeVisible()],
       ]
 
       for (const [path, ready] of routes) {
@@ -274,6 +284,7 @@ for (const scheme of schemeCases) {
         await test.step(path, async () => {
           await page.goto(`/account/${path}`)
           await expect(page).toHaveTitle(`${title} - YIIXCRM`)
+          await expect(page.getByRole('link', { name: 'YIIXCRM · 汇报', exact: true })).toHaveAttribute('href', '/reports')
           await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme)
           await expect(page.locator(sidebarSelector)).toHaveCount(0)
           await expect(page.locator(overlaySelector)).toHaveCount(0)

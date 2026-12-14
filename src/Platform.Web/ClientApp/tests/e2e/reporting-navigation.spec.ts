@@ -4,7 +4,7 @@ import { desktopMinWidth } from '../../src/utils/breakpoints'
 for (const scheme of ['light', 'dark'] as const) {
   test(`汇报导航和服务工单空白页：${scheme}`, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
-    await page.goto('/')
+    await page.goto('/customers')
     await page.getByRole('link', { name: '汇报', exact: true }).click()
     const reports = page.getByRole('tab', { name: '日报与周报', exact: true })
     const tickets = page.getByRole('tab', { name: '服务工单', exact: true })
