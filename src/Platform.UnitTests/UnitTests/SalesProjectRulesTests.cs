@@ -21,18 +21,39 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void FirstStageRequiresBothDescriptionsDateAndEveryTask()
+    {
+        var date = new DateOnly(2026, 6, 15);
+        var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
+        content.Stages[1] = new() { CompletedTasks = SalesProjectRules.Stages[0].Tasks.ToList() };
+        Assert.True(SalesProjectRules.StageReady(1, content, date));
+        Assert.False(SalesProjectRules.StageReady(1, content, null));
+        Assert.False(SalesProjectRules.StageReady(1, content, DateOnly.MinValue));
+        content.Budget = " ";
+        Assert.False(SalesProjectRules.StageReady(1, content, date));
+        content.Budget = "预算";
+        content.Requirement = "";
+        Assert.False(SalesProjectRules.StageReady(1, content, date));
+        content.Requirement = "需求";
+        content.Stages[1].CompletedTasks.RemoveAt(0);
+        Assert.False(SalesProjectRules.StageReady(1, content, date));
+    }
+
+    [Fact]
     public void CompletionChecksAllStagesAndCurrentQuoteRatherThanHistoricalApproval()
     {
         var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
         foreach (var stage in SalesProjectRules.Stages)
             content.Stages[stage.Number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
         content.Quotes.Add(new() { Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }] });
-        Assert.True(SalesProjectRules.CanComplete(5, content));
-        Assert.False(SalesProjectRules.CanComplete(4, content));
+        var date = new DateOnly(2026, 6, 15);
+        Assert.True(SalesProjectRules.CanComplete(5, content, date));
+        Assert.False(SalesProjectRules.CanComplete(5, content, null));
+        Assert.False(SalesProjectRules.CanComplete(4, content, date));
         content.Stages[2].CompletedTasks.Clear();
-        Assert.False(SalesProjectRules.CanComplete(5, content));
+        Assert.False(SalesProjectRules.CanComplete(5, content, date));
         content.Stages[2].CompletedTasks = SalesProjectRules.Stages[1].Tasks.ToList();
         content.Quotes.Add(new() { Status = "draft" });
-        Assert.False(SalesProjectRules.CanComplete(5, content));
+        Assert.False(SalesProjectRules.CanComplete(5, content, date));
     }
 }

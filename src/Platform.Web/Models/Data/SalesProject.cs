@@ -11,11 +11,14 @@ public sealed class SalesProject
     [MaxLength(40)] public string Code { get; set; } = "XM" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
     [MaxLength(200)] public string Name { get; set; } = "";
     public Guid CustomerId { get; set; }
+    // Snapshot, not a foreign key: deleting a customer contact must not change project history.
+    public Guid? ContactId { get; set; }
+    [MaxLength(100)] public string? ContactName { get; set; }
     public Guid OwnerId { get; set; }
     public Guid? LeadId { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
-    public DateOnly ExpectedDate { get; set; }
+    public DateOnly? ExpectedDate { get; set; }
     public DateOnly? CompletedDate { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
