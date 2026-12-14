@@ -43,7 +43,7 @@ async function setup(page: Page, reviewer = false) {
     '/metadata': metadata, '/leads': { items: leads, total: leads.length },
     '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人' }],
     '/approvals': { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 },
-    '/approval-settings': { version: 1, steps }, [`/${id}`]: project,
+    '/approval-settings': { version: 1, routes: [{ id: 'standard', name: '通用路线', steps }], defaultRouteId: 'standard', assignments: [] }, [`/${id}`]: project,
   }
   await page.route(`**${api}**`, (route) => {
     const path = new URL(route.request().url()).pathname.slice(api.length)

@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { moduleMutationOptions } from '@Utils/ModuleApi'
+import { newUuid } from '@Utils/uuid'
 import { type OperationReceipt, type TicketDetailsData, type TicketError, type TicketList, ticketsUrl } from './serviceTicketsApi'
 
 interface Reference { id: string; ticketId: string | null; type: string }
@@ -13,14 +14,7 @@ interface Submission {
   type: string
 }
 const storageKey = 'service-ticket:pending'
-export function newTicketOperationId() {
-  // getRandomValues is also available in the HTTP-only internal test environment.
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 15) | 64
-  bytes[8] = (bytes[8] & 63) | 128
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
+export const newTicketOperationId = newUuid
 function readReference(owner: string, ticketId: string | null): Reference | null {
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as { owner: string; items: Reference[] } | null

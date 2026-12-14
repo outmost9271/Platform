@@ -40,7 +40,7 @@ test('审批设置只在读取成功后显示未配置，失败重试不开放�
       await held.promise
       return route.fulfill({ status: 503 })
     }
-    return route.fulfill({ json: { version: 1, steps: [] } })
+    return route.fulfill({ json: { version: 1, routes: [], defaultRouteId: null, assignments: [] } })
   })
   await page.goto('/projects/settings')
   const empty = page.getByText('尚未配置审批路线')

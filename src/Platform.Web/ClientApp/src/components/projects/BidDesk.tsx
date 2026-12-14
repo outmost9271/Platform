@@ -12,7 +12,7 @@ import { BidSheet } from './BidSheet'
 import { draftFromQuote, sameDraft, selectBid, validateBid, type BidDraft } from './bidDraft'
 import { useMarketGuard, useMarketText } from './market'
 import {
-  createConflictReload, getApiErrorMessage, isConflictError, isForbiddenError, isNotFoundError, isUnauthorizedError,
+  createConflictReload, getApiErrorMessage, isApprovalSettingsChanged, isConflictError, isForbiddenError, isNotFoundError, isUnauthorizedError,
   projectsBaseUrl, writeProjects,
 } from './projectApi'
 import type { ProjectDetail, ProjectMetadata, QuoteStatus } from './projectApi'
@@ -69,7 +69,7 @@ function BidRound({
   const [busy, setBusy] = useState<Command | 'reload' | null>(null)
   const inFlight = useRef(false)
   const inputVersion = useRef<number | null>(null)
-  const maySubmit = useRef(preview.ready)
+  const approvalVersion = useRef(preview.version)
   const paper = useRef<HTMLDivElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
   const original = editing && quote ? draftFromQuote(quote) : null
@@ -79,7 +79,7 @@ function BidRound({
   const locked = dirty || Boolean(busy || conflict)
   const { confirmLeave, commit } = useMarketGuard(dirty, Boolean(busy))
   const notifyLock = useEffectEvent((value: boolean) => onLock(value))
-  useLayoutEffect(() => { maySubmit.current = preview.ready }, [preview.ready])
+  useLayoutEffect(() => { approvalVersion.current = preview.version }, [preview.version])
   useLayoutEffect(() => { notifyLock(locked) }, [locked])
   useLayoutEffect(() => () => notifyLock(false), [])
   useLayoutEffect(() => {
@@ -205,11 +205,11 @@ function BidRound({
           return
         }
         // A focus revalidation may have invalidated the preview while the save request was in flight.
-        if (!maySubmit.current) {
+        if (preview.version === null || approvalVersion.current !== preview.version) {
           setFailure(text('草稿已保存。请核对审批链后重新提交。', 'Draft saved. Verify the reviewers before submitting again.'))
           return
         }
-        const submitted = await write('/submit')
+        const submitted = await write('/submit', { approvalVersion: preview.version })
         commit(() => {
           setEditing(null)
           onChange(submitted)
@@ -229,7 +229,11 @@ function BidRound({
       success(text('审批决定已记录', 'Decision recorded'))
     } catch (error) {
       const saved = command === 'submit' && version !== baseVersion
-      if (isConflictError(error)) {
+      if (saved && isApprovalSettingsChanged(error)) {
+        preview.chain.retry()
+        setFailure(text('草稿已保存，审批路线已更新。请核对最新审批预览后重新提交。',
+          'Draft saved. The approval route changed. Check the latest preview and submit again.'))
+      } else if (isConflictError(error)) {
         setConflict({ version, saved, reloadFailed: false })
       } else {
         const prefix = saved ? text('草稿已保存，提交审批未完成。', 'Draft saved. Submission not confirmed. ') : ''

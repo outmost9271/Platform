@@ -9,15 +9,14 @@
 
 .route {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 23%);
+  grid-template-columns: clamp(16rem, 23%, 19rem) minmax(0, 1fr);
   gap: var(--mantine-spacing-xl);
   align-items: start;
   overflow-wrap: anywhere;
 }
 
-.policy {
-  padding-inline-start: var(--mantine-spacing-lg);
-  border-inline-start: 1px solid var(--mantine-color-default-border);
+.route > aside {
+  block-size: clamp(22rem, calc(100dvh - 14rem), 48rem);
 }
 
 .level {
@@ -46,9 +45,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .policy {
-    padding-inline-start: 0;
-    border-inline-start: 0;
+  .route > aside {
+    block-size: 15rem;
+    padding-inline-end: 0;
+    border-inline-end: 0;
   }
 }
 
