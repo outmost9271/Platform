@@ -432,7 +432,8 @@ test('工作区未返回前不显示新增或空结果，首次失败后可重�
 
 async function refreshReports(page: Page) {
   const response = page.waitForResponse('**/api/reports')
-  await page.clock.fastForward(61_000)
+  // Run SWR's dedupe cleanup before the minute poll. fastForward collapses both timers onto the same tick.
+  await page.clock.runFor(61_000)
   await response
 }
 
@@ -461,7 +462,7 @@ test('临时会话错误保留确认及输入并禁止写入，恢复后可继�
   await page.route('**/api/reports', (route) => route.fulfill({ json: {
     today, userId: null, requestToken: null, followUp, dailyReports: [], weeklyReports: [],
   } }))
-  await page.clock.fastForward(61_000)
+  await refreshReports(page)
   await expect(page.getByText('请登录后查看和提交日报与周报。')).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(0)
   await expect(input).toHaveValue('')
