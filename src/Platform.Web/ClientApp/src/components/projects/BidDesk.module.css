@@ -1,0 +1,222 @@
+.desk {
+  container: bid-desk / inline-size;
+  min-inline-size: 0;
+  --bid-rule: color-mix(in srgb, var(--mantine-color-text) 16%, transparent);
+  --bid-tint: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
+  --bid-muted: var(--app-panel-dimmed, var(--mantine-color-dimmed));
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xl);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.sheet {
+  border-block-start: 2px solid var(--mantine-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(9rem, 1fr) minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: var(--mantine-spacing-lg) 0;
+}
+
+.facts:has(> :nth-child(4)) {
+  grid-template-columns: minmax(0, 2fr) minmax(9rem, 1fr) minmax(0, 1fr) minmax(9.5rem, 1fr);
+}
+
+.facts dt {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--bid-muted);
+}
+
+.facts dd {
+  margin: 4px 0 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+
+.items {
+  border-block-end: 1px solid var(--bid-rule);
+}
+
+.ledger th {
+  background: var(--bid-tint);
+  font-weight: 500;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.ledger th[data-field='quantity'] {
+  inline-size: 7.5rem;
+}
+
+.ledger th[data-field='unit'] {
+  inline-size: 5rem;
+}
+
+.ledger th[data-field='unitPrice'] {
+  inline-size: 8.75rem;
+}
+
+.ledger th[data-field='amount'] {
+  inline-size: 9.75rem;
+}
+
+.required {
+  color: var(--mantine-color-error);
+}
+
+.ledger td {
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.index,
+.ledger td[data-field='specification'],
+.secondary {
+  color: var(--bid-muted);
+}
+
+.numeric,
+.ledger :is(th, td):is([data-field='amount'], [data-field='quantity'], [data-field='unitPrice']) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger [data-editing] :is(.index, .amount, .remove) {
+  line-height: var(--app-form-field-size);
+}
+
+.ledger .remove button {
+  vertical-align: middle;
+}
+
+.amount {
+  font-weight: 550;
+}
+
+.settlement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 32%);
+  align-items: start;
+  gap: var(--mantine-spacing-xl);
+  margin-block-start: var(--mantine-spacing-md);
+}
+
+.total {
+  grid-area: 1 / 2;
+  display: grid;
+  gap: 4px;
+  text-align: end;
+  padding-block: var(--mantine-spacing-sm);
+  border-block: 1px solid var(--bid-rule);
+  border-block-end: 3px double var(--mantine-color-text);
+}
+
+.prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.review {
+  min-inline-size: 0;
+  padding-block-start: var(--mantine-spacing-lg);
+  border-block-start: 1px solid var(--bid-rule);
+}
+
+.review > h3 {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--app-toolbar-field-size);
+  margin-block-end: var(--mantine-spacing-md);
+}
+
+.reviewBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.timeline {
+  padding-inline-start: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline :global(.mantine-Timeline-itemBullet) {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+}
+
+.actionArea {
+  padding: var(--mantine-spacing-md);
+  background: var(--bid-tint);
+  min-inline-size: 0;
+}
+
+/* Preserve the single-line item grid while there is enough space for reviewers beside it. */
+@container bid-desk (width >= 73rem) {
+  .layout:has(> .review) {
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 25cqi, 22rem);
+  }
+
+  .review {
+    padding-block-start: 0;
+    padding-inline-start: var(--mantine-spacing-lg);
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--bid-rule);
+  }
+}
+
+@container bid-desk (48rem <= width < 73rem) {
+  .reviewBody:has(> .actionArea) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--mantine-spacing-xl);
+  }
+}
+
+/* Match ResponsiveTable.wide when the surrounding desktop workspace is constrained. */
+@container bid-desk (width < 52rem) {
+  .facts,
+  .facts:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .items {
+    --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr) 2rem;
+  }
+
+  .ledger .index {
+    grid-area: 2 / 1;
+  }
+
+  .ledger [data-editing] td[data-label] {
+    align-items: start;
+  }
+
+  .ledger td[data-field='name'],
+  .ledger td[data-field='specification'] {
+    grid-column: 2 / 4;
+  }
+
+  .ledger td[data-field='quantity'],
+  .ledger td[data-field='unitPrice'] {
+    grid-column: 2 / 3;
+  }
+
+  .ledger td[data-field='unit'],
+  .ledger td[data-field='amount'] {
+    grid-column: 3 / 4;
+  }
+
+  .ledger [data-editing] .remove {
+    grid-row: 2;
+    min-block-size: var(--app-form-field-size);
+  }
+}
