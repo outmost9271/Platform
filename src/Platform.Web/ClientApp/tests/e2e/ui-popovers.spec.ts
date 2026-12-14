@@ -158,16 +158,20 @@ for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [
   })
 }
 
-test('新建项目日期在矮屏初开和高度变化后可直接选择末行', async ({ page }) => {
+test('需求识别阶段的日期在矮屏初开和高度变化后可直接选择末行', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const userId = 'project-user'
-  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId, role: 'Admin' } }))
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({
-    json: { userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, stages: [], requestToken: 'token' },
+    json: { userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false,
+      stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['时间规划已明确'] }], requestToken: 'token' },
   }))
-  await page.route('**/api/sales-projects/customers**', (route) => route.fulfill({ json: [] }))
-  await page.goto('/projects/new')
+  await page.route('**/api/sales-projects/calendar', (route) => route.fulfill({ json: {
+    id: 'calendar', name: '日期测试', stage: 1, ownerId: userId, version: 1, expectedDate: null,
+    content: { requirement: '', budget: '', quotes: [], stages: {} },
+  } }))
+  await page.goto('/projects/calendar')
   const field = page.getByRole('button', { name: /预计推进时间/ })
   await field.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await field.click()

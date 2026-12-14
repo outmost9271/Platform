@@ -1,0 +1,62 @@
+import { Alert, Anchor, Group, Stack, Title } from '@mantine/core'
+import { mdiAccountSearchOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import type { ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import useSWR from 'swr'
+import { IconTabs } from '@Components/IconTabs'
+import { WithNavBar } from '@Components/WithNavbar'
+import { usePageTitle } from '@Hooks/usePageTitle'
+import { Permission, usePermission } from '@Hooks/useUser'
+import { MarketGuardProvider, MarketPending, ReadError, useMarketText } from './market'
+import { isProjectUnavailable, loadProjectsData, projectsBaseUrl, type ProjectMetadata } from './projectApi'
+
+export default function MarketWorkspace({ section, children }: {
+  section: 'projects' | 'leads' | 'approvals' | 'settings' | 'detail'
+  children: (meta: ProjectMetadata) => ReactNode
+}) {
+  const text = useMarketText()
+  const session = usePermission()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const allowed = session.allows(Permission.ProjectsAccess)
+  const metadata = useSWR<ProjectMetadata>(allowed ? [`${projectsBaseUrl}/metadata`, session.user?.userId] : null, ([url]: [string, string]) => loadProjectsData<ProjectMetadata>(url), {
+    keepPreviousData: false, shouldRetryOnError: false, refreshInterval: 0, revalidateOnFocus: true,
+  })
+  const meta = allowed && !isProjectUnavailable(metadata.error) ? metadata.data : undefined
+  const approval = meta?.canApprove
+  const tabs = [
+    { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: <Icon path={mdiFolderMultipleOutline} size={0.85} /> },
+    { tabKey: 'leads', label: text('线索池', 'Leads'), icon: <Icon path={mdiAccountSearchOutline} size={0.85} /> },
+    ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: <Icon path={mdiClipboardCheckOutline} size={0.85} /> }] : []),
+    { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: <Icon path={mdiTuneVariant} size={0.85} /> },
+  ]
+  const current = tabs.findIndex((item) => item.tabKey === section)
+  const title = text('市场工作', 'Sales workspace')
+  usePageTitle(tabs[current]?.label ?? text('项目详情', 'Project details'))
+
+  function content() {
+    if (session.status === 'anonymous') return <Alert>
+      {text('请先登录，再进入市场工作。', 'Sign in to access the sales workspace.')} {' '}
+      <Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>{text('登录', 'Sign in')}</Anchor>
+    </Alert>
+    if (session.status === 'pending') return <MarketPending />
+    if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
+    if (!allowed || (section === 'approvals' && meta && !meta.canApprove)) {
+      return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
+    }
+    return <Stack gap="md">
+      {metadata.error && <ReadError error={metadata.error} loading={metadata.isValidating} retry={() => void metadata.mutate()} />}
+      {meta ? <MarketGuardProvider key={meta.userId}>{children(meta)}</MarketGuardProvider> : !metadata.error && <MarketPending />}
+    </Stack>
+  }
+  return <WithNavBar width="min(90%, 1520px)">
+    <Stack pt="xl" pb={56} gap="xl" style={{ minWidth: 0 }}>
+      {section === 'detail' ? content() : <IconTabs active={current < 0 ? null : current} tabs={tabs}
+        aside={<Group><Title order={1} fz={25}>{title}</Title></Group>}
+        onTabChange={(_, key) => { if (key !== section) void navigate(key === 'projects' ? '/projects' : `/projects/${key}`) }}>
+        {content()}
+      </IconTabs>}
+    </Stack>
+  </WithNavBar>
+}

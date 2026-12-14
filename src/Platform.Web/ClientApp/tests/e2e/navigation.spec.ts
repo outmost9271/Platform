@@ -109,7 +109,7 @@ test('后台和项目跨路由切换后焦点仍在激活的二级标签', async
   await loginAdmin(page)
   for (const [start, from, key, to, destination] of [
     ['/admin/users', '用户管理', 'End', '权限目录', '/admin/permissions'],
-    ['/projects/new', '项目列表', 'ArrowRight', '线索池', '/projects/leads'],
+    ['/projects', '项目管理', 'ArrowRight', '线索池', '/projects/leads'],
   ]) {
     await page.goto(start)
     await page.getByRole('tab', { name: from, exact: true }).press(key)

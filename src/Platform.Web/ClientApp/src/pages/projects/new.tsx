@@ -1,15 +1,6 @@
-import { useTranslation } from 'react-i18next'
-import { ProjectCreateView } from '@Components/projects/ProjectCreateView'
-import { ProjectsShell } from '@Components/projects/ProjectsShell'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import MarketWorkspace from '@Components/projects/MarketWorkspace'
+import { Portfolio } from '@Components/projects/Portfolio'
 
-export default function NewProjectPage() {
-  const { t } = useTranslation()
-  usePageTitle(t('projects.create.title'))
-
-  return (
-    <ProjectsShell activeTab="projects">
-      {(metadata) => <ProjectCreateView metadata={metadata} />}
-    </ProjectsShell>
-  )
+export default function NewProject() {
+  return <MarketWorkspace section="projects">{(meta) => <Portfolio meta={meta} direct />}</MarketWorkspace>
 }

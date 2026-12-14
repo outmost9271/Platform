@@ -1,0 +1,176 @@
+import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { useDebouncedValue } from '@mantine/hooks'
+import { useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import useSWR from 'swr'
+import { DraggableModal } from '@Components/DraggableModal'
+import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { FormActions } from '@Components/ui/FormActions'
+import { MarketPending, ReadError, useMarketGuard, useMarketText } from './market'
+import { useProjectMutation } from './ProjectMutation'
+import { chooseCustomer, initialIdentity } from './workflow'
+import {
+  isProjectUnavailable, loadProjectsData, projectsBaseUrl, writeProjects,
+  type Choice, type ContactChoice, type Discovery, type PagedResponse, type ProjectDetail,
+  type ProjectIdentity, type ProjectMetadata, type SalesLead,
+} from './projectApi'
+
+type Entry = { mode: 'create' } | { mode: 'lead'; onAdded: () => void }
+  | { mode: 'convert'; lead: SalesLead } | { mode: 'edit'; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
+type EntryProps = { meta: ProjectMetadata; onClose: () => void; replaceRoute?: boolean } & Entry
+
+const choices = (people: Choice[]) => people.map(({ name, id }) => ({ value: id, label: name }))
+const candidates = { keepPreviousData: false, refreshInterval: 0, shouldRetryOnError: false }
+
+function CustomerField({ value, onChange, fixed, error }: {
+  value: string; onChange: (id: string) => void; fixed: boolean; error?: string
+}) {
+  const text = useMarketText()
+  const [search, setSearch] = useState('')
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState<Choice>()
+  const [query] = useDebouncedValue(search.trim(), 250)
+  const waiting = search.trim() !== query
+  const path = `${projectsBaseUrl}/customers`
+  const results = useSWR<Choice[]>(open && !waiting ? `${path}?search=${encodeURIComponent(query)}` : null,
+    loadProjectsData, { ...candidates, dedupingInterval: 0 })
+  const selected = useSWR<Choice[]>(value ? `${path}?selectedId=${encodeURIComponent(value)}` : null, loadProjectsData, candidates)
+  const failure = results.error || selected.error
+  const pending = waiting || results.isLoading
+  const items = !open || waiting || isProjectUnavailable(failure) ? [] : results.data ?? []
+  const echo = selected.data?.find((item) => item.id === value) ?? (picked?.id === value ? picked : undefined)
+  const options = echo && !items.some((item) => item.id === value) ? [...items, echo] : items
+  const label = text('客户', 'Customer')
+  return <Stack gap={5}>
+    <AppSelect label={label} required disabled={fixed} searchable clearable={!fixed} allowDeselect={false}
+      placeholder={text('搜索客户名称', 'Search customers')} maxLength={200}
+      data={choices(options)} value={value || null} onSearchInput={setSearch} onChange={(id) => {
+        setPicked(items.find((item) => item.id === id)); onChange(id ?? '')
+      }}
+      onDropdownOpen={() => setOpen(true)} onDropdownClose={() => setOpen(false)}
+      filter={() => choices(items)}
+      rightSection={pending ? <Loader size="xs" /> : undefined}
+      nothingFoundMessage={pending ? text('正在查询…', 'Searching…') : text('没有匹配的客户', 'No matches')}
+      error={error} />
+    {failure ? <ReadError error={failure} retry={() => { if (value) void selected.mutate(); setOpen(true); void results.mutate() }} loading={results.isValidating || selected.isValidating} /> :
+      !value && <Anchor size="xs" href="/customers" target="_blank" rel="noopener noreferrer">
+        {text('去客户管理添加客户', 'Add a customer in a new tab')}
+      </Anchor>}
+  </Stack>
+}
+
+export default function ProjectEntry(props: EntryProps) {
+  const { meta, mode, onClose } = props
+  const text = useMarketText()
+  const navigate = useNavigate()
+  const form = useRef<HTMLFormElement>(null)
+  const project = props.mode === 'edit' ? props.project : undefined
+  const lead = props.mode === 'convert' ? props.lead : undefined
+  const [initial] = useState(() => initialIdentity(meta, project ?? lead))
+  const [input, setInput] = useState<ProjectIdentity>(initial)
+  const [info, setInfo] = useState<Discovery>({ requirement: '', budget: '', expectedDate: project?.expectedDate ?? null })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const { busy, conflict, feedback, run } = useProjectMutation(project, props.mode === 'edit' ? props.onChange : undefined)
+  const dirty = JSON.stringify(input) !== JSON.stringify(initial) || Boolean(info.requirement || info.budget) || info.expectedDate !== (project?.expectedDate ?? null)
+  const { commit, confirmLeave } = useMarketGuard(dirty || conflict, busy)
+  const close = () => confirmLeave(onClose)
+  const registering = mode === 'lead'
+  const contacts = useSWR<ContactChoice[]>(!registering && input.customerId ?
+    `${projectsBaseUrl}/contacts?customerId=${encodeURIComponent(input.customerId)}` : null, loadProjectsData, candidates)
+  const people = isProjectUnavailable(contacts.error) ? undefined : contacts.data
+  const contactMissing = !registering && Boolean(input.customerId) && people?.length === 0
+  const dateShown = registering || Boolean(project && project.stage > 1)
+  const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
+  const title = registering ? text('登记线索', 'Register lead') : project ? text('编辑项目资料', 'Edit project')
+    : lead ? text('转为项目', 'Convert to project') : text('新建项目', 'New project')
+
+  function submit() {
+    if (busy || conflict) return
+    const failed: Record<string, string> = {}
+    if (!input.name.trim()) failed.name = registering ? text('请输入线索名称', 'Enter a lead name') : text('请输入项目名称', 'Enter a project name')
+    if (!input.customerId) failed.customer = text('请选择客户', 'Choose a customer')
+    if (!registering && input.customerId && !people?.some((item) => item.id === input.contactId)) failed.contact = text('请选择该客户的联系人', 'Choose a contact for this customer')
+    if (!input.ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
+    if (registering && !info.requirement.trim()) failed.requirement = text('请填写客户需求', 'Describe the need')
+    if (registering && !info.budget.trim()) failed.budget = text('请填写预算或资金情况', 'Describe the budget')
+    if (dateShown && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
+    setErrors(failed)
+    if (Object.keys(failed).length) {
+      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled),[data-error] input:not(:disabled)')?.focus())
+      return
+    }
+    const identity = { ...input, name: input.name.trim() }
+    void run(async () => {
+      if (props.mode === 'edit') {
+        const next = await writeProjects<ProjectDetail>(`/${props.project.id}/basic`, {
+          version: props.project.version, input: { ...identity, ...(dateShown && { expectedDate: info.expectedDate }) },
+        }, meta.requestToken, 'put')
+        commit(() => props.onChange(next))
+      } else if (props.mode === 'lead') {
+        await writeProjects('/leads', { name: identity.name, customerId: input.customerId, ownerId: input.ownerId, ...info }, meta.requestToken)
+        commit(props.onAdded)
+      } else {
+        const created = await writeProjects<{ id: string }>(lead ? `/leads/${lead.id}/convert` : '', identity, meta.requestToken)
+        commit(() => void navigate(`/projects/${created.id}${lead ? '?from=leads' : ''}`, { replace: props.replaceRoute }))
+      }
+    })
+  }
+
+  return <DraggableModal opened title={title} onClose={close} busy={busy} size="lg">
+    <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); submit() }}>
+      <Stack gap="md">
+        <TextInput data-autofocus label={registering ? text('线索名称', 'Lead name') : text('项目名称', 'Project name')}
+          required maxLength={200} error={errors.name} value={input.name}
+          placeholder={registering ? text('输入线索名称', 'Lead name') : text('输入项目名称', 'Project name')}
+          onChange={(event) => { setInput({ ...input, name: event.currentTarget.value }); clear('name') }} />
+        <CustomerField value={input.customerId} fixed={Boolean(project?.content.quotes.some((quote) => quote.submittedAt != null))}
+          error={errors.customer} onChange={(id) => { setInput(chooseCustomer(input, id)); clear('customer'); clear('contact') }} />
+        <SimpleGrid cols={registering ? 1 : 2} spacing="md">
+          {!registering && <Stack gap={4}>
+            <AppSelect key={input.customerId} label={text('联系人', 'Contact')} required searchable allowDeselect={false}
+              disabled={!input.customerId || !people?.length} value={input.contactId || null}
+              data={people?.map((item) => ({ value: item.id, label: item.name + (item.position ? ` · ${item.position}` : '') })) ?? []}
+              rightSection={contacts.isLoading ? <Loader size="xs" /> : undefined}
+              placeholder={!input.customerId ? text('请先选择客户', 'Choose customer first') : contactMissing ? text('暂无联系人', 'No contacts') : text('选择联系人', 'Choose contact')}
+              nothingFoundMessage={text('没有匹配的联系人', 'No matches')}
+              onChange={(id) => { setInput({ ...input, contactId: id ?? '' }); clear('contact') }} error={errors.contact} />
+            {contactMissing && <Anchor size="xs" href={`/customers?customer=${encodeURIComponent(input.customerId)}`} target="_blank" rel="noopener noreferrer">
+              {text('去客户资料添加联系人', 'Add a contact in a new tab')}
+            </Anchor>}
+          </Stack>}
+          <AppSelect label={text('负责销售', 'Sales owner')} required searchable allowDeselect={false} disabled={!meta.isAdmin}
+            value={input.ownerId || null} data={choices(meta.users)} placeholder={text('选择负责销售', 'Choose owner')}
+            onChange={(id) => { setInput({ ...input, ownerId: id ?? '' }); clear('owner') }} error={errors.owner} />
+        </SimpleGrid>
+        {contacts.error && <ReadError error={contacts.error} loading={contacts.isValidating} retry={() => void contacts.mutate()} />}
+        {registering && <>
+          <Textarea label={text('客户需求', 'Customer needs')} required maxLength={4000} value={info.requirement} error={errors.requirement}
+            onChange={(event) => { setInfo({ ...info, requirement: event.currentTarget.value }); clear('requirement') }} />
+          <TextInput label={text('预算或资金情况', 'Budget or funding')} required maxLength={2000} value={info.budget} error={errors.budget}
+            onChange={(event) => { setInfo({ ...info, budget: event.currentTarget.value }); clear('budget') }} />
+        </>}
+        {dateShown && <WorkDatePickerInput inDialog label={text('预计推进时间', 'Target date')} required value={info.expectedDate} error={errors.date}
+          onChange={(expectedDate) => { setInfo({ ...info, expectedDate }); clear('date') }} />}
+        {feedback}
+        <FormActions onCancel={close} saving={busy} submitDisabled={conflict || contactMissing || contacts.isLoading}
+          cancelLabel={text('取消', 'Cancel')} submitLabel={project ? text('保存修改', 'Save changes') : registering ? text('登记线索', 'Register lead') : text('创建项目', 'Create project')} />
+      </Stack>
+    </form>
+  </DraggableModal>
+}
+
+/** Keep bookmarked conversion links independent of the current page of the lead pool. */
+export function LinkedEntry({ leadId, meta, onClose }: { leadId: string; meta: ProjectMetadata; onClose: () => void }) {
+  const text = useMarketText()
+  const request = useSWR<PagedResponse<SalesLead>>(`${projectsBaseUrl}/leads?leadId=${encodeURIComponent(leadId)}`, loadProjectsData, candidates)
+  const lead = request.data?.items.find((row) => row.id === leadId)
+  if (!request.error && lead && !lead.projectId) return <ProjectEntry mode="convert" meta={meta} lead={lead} replaceRoute onClose={onClose} />
+  return <DraggableModal opened onClose={onClose} title={text('转为项目', 'Convert to project')}>
+    {request.error ? <ReadError error={request.error} retry={() => void request.mutate()} loading={request.isValidating} /> :
+      !request.data ? <MarketPending /> : lead?.projectId ? <Group>
+        <Text>{text('这条线索已转为项目。', 'Already converted.')}</Text>
+        <Button component={Link} replace to={`/projects/${lead.projectId}?from=leads`}>{text('查看项目', 'View project')}</Button>
+      </Group> : <Text>{text('找不到该线索或没有查看权限。', 'Lead not found or access denied.')}</Text>}
+  </DraggableModal>
+}
