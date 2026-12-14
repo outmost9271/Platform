@@ -9,7 +9,7 @@ export function useTicketFormFocus(fieldErrors?: TicketError['fieldErrors']) {
     requestAnimationFrame(() => {
       const form = formRef.current
       if (!form) return
-      // Inline and modal follow-ups share paths; choice groups put the path on their wrapper.
+      // Choice groups put the field path on their wrapper rather than on each input.
       for (const control of form.querySelectorAll<HTMLElement>(':enabled[aria-invalid="true"]')) {
         const path = control.closest<HTMLElement>('[data-path]')?.dataset.path
         if (errors && (!path || !errors[path])) continue

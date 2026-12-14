@@ -4,6 +4,10 @@ import type { FollowUp, TicketDetailsData } from '../../src/components/serviceTi
 import { loginAdmin } from './helpers'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const openRecord = async (page: Page) => {
+  await button(page, '新增工作记录').click()
+  await expect(page.getByRole('dialog', { name: '新增工作记录' })).toBeVisible()
+}
 const refresh = async (page: Page) => {
   await button(page, '工单操作').click()
   await page.getByRole('menuitem', { name: '刷新', exact: true }).click()
@@ -36,7 +40,8 @@ async function ticketFixture(page: Page) {
   })
   await page.route((url) => url.pathname === `${api}/follow-ups/dates`, (route) => {
     reads.dates++
-    return route.fulfill({ json: { items: [], businessToday: day, ticketVersion: detail.ticket.version } })
+    const items = detail.todayFollowUpId ? [{ date: day, followUpId: detail.todayFollowUpId }] : []
+    return route.fulfill({ json: { items, businessToday: day, ticketVersion: detail.ticket.version } })
   })
   await page.route((url) => url.pathname === `${api}/follow-ups`, (route) => {
     reads.list++
@@ -55,15 +60,31 @@ for (const [status, message] of [[401, '会话已失效。可先复制输入，�
     const { api, path } = await ticketFixture(page)
     await page.goto(path)
     const content = page.getByLabel('跟进内容', { exact: true })
-    await content.fill('临时输入')
-    await page.route((url) => url.pathname === api, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 })
-    await refresh(page)
+    await expect(button(page, '新增工作记录')).toBeEnabled()
+    const failDuringInput = async (code: number) => {
+      const held = Promise.withResolvers<void>()
+      await page.route((url) => url.pathname === api, async (route) => {
+        await held.promise
+        await route.fulfill({ status: code, json: {} })
+      }, { times: 1 })
+      try {
+        await refresh(page)
+        await openRecord(page)
+        if (code === 503) await content.fill('临时输入')
+        else await button(page, '恢复输入').click()
+        await expect(content).toHaveValue('临时输入')
+      } finally { held.resolve() }
+    }
+    await failDuringInput(503)
     await expect(page.getByText('工单信息加载失败，请重试。').first()).toBeVisible()
     await expect(content).toHaveValue('临时输入')
-    await page.route((url) => url.pathname === api, (route) => route.fulfill({ status, json: {} }))
-    await refresh(page)
+    await button(page, '取消').click()
+    await button(page, '保留输入并关闭').click()
+    await failDuringInput(status)
     await expect(page.getByText(message, { exact: false })).toBeVisible()
-    await expect(page.locator('#ticket-title, #ticket-composer-heading, [id^="follow-up-"]')).toHaveCount(0)
+    await expect(page.locator('#ticket-title, [id^="follow-up-"]')).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button(page, '新增工作记录')).toHaveCount(0)
     await expect(button(page, '工单操作')).toHaveCount(0)
     await expect(page.getByText('工单信息加载失败，请重试。')).toHaveCount(0)
     if (status === 401) {
@@ -75,7 +96,7 @@ for (const [status, message] of [[401, '会话已失效。可先复制输入，�
   })
 }
 
-test('矮窗口定位长跟进从日期开始，阅读时右栏仍可填写和保存', async ({ page }) => {
+test('矮窗口定位长跟进从日期开始，吸顶入口打开新增弹窗，校验失败保留输入', async ({ page }) => {
   const { path, item, detail } = await ticketFixture(page)
   item.content = '现场检查记录\n' + '排查'.repeat(1900)
   detail.ticket.contact = { id: randomUUID(), name: '示例联系人', salutation: '顾工', phones: ['000-00000001', '000-00000002'] }
@@ -90,6 +111,8 @@ test('矮窗口定位长跟进从日期开始，阅读时右栏仍可填写和�
   expect((await date.boundingBox())!.y).toBeGreaterThan(title.y + title.height)
   await page.evaluate(() => window.scrollBy(0, 700))
   await expect(records).toBeInViewport({ ratio: 1 })
+  await expect(button(page, '新增工作记录')).toBeInViewport({ ratio: 1 })
+  await openRecord(page)
   await expect(button(page, '保存跟进')).toBeInViewport({ ratio: 1 })
   await page.getByLabel('跟进内容', { exact: true }).fill('对照上一条记录')
   await button(page, '保存跟进').click()
@@ -103,7 +126,7 @@ test('分批到达的同版刷新不补查、不抢回焦点；确有差异时�
   await page.goto(`${path}?followUpId=${item.id}`)
   const row = page.locator(`#follow-up-${item.id}`)
   await expect(row).toBeFocused()
-  await expect(button(page, '保存跟进')).toBeEnabled()
+  await expect(button(page, '新增工作记录')).toBeEnabled()
   const before = { ...reads }
   const held = Promise.withResolvers<void>()
   await page.route((url) => url.pathname === `${api}/follow-ups/dates`, async (route) => {
@@ -115,6 +138,7 @@ test('分批到达的同版刷新不补查、不抢回焦点；确有差异时�
   await refresh(page)
   try {
     await expect(row).toContainText(item.content)
+    await openRecord(page)
     await expect(button(page, '保存跟进')).toBeDisabled()
     const input = page.getByLabel('跟进内容', { exact: true })
     await input.focus()
@@ -125,15 +149,17 @@ test('分批到达的同版刷新不补查、不抢回焦点；确有差异时�
     await expect(input).toBeFocused()
     expect(reads.dates).toBe(before.dates + 1)
   } finally { held.resolve() }
+  await button(page, '取消').click()
   await page.route((url) => url.pathname === `${api}/follow-ups/dates`, (route) => route.fulfill({ json: {
     items: [], businessToday: detail.businessToday, ticketVersion: '2',
   } }), { times: 1 })
   item.content = '重新对账后的跟进'
   await refresh(page)
   await expect.poll(() => reads.detail).toBe(before.detail + 3)
-  await expect(button(page, '保存跟进')).toBeEnabled()
   await expect(row).toContainText(item.content)
   await expect(row).not.toBeFocused()
+  await openRecord(page)
+  await expect(button(page, '保存跟进')).toBeEnabled()
 })
 
 test('再次定位今天记录时翻页，迟到结果不能切回首页', async ({ page }) => {
@@ -150,7 +176,8 @@ test('再次定位今天记录时翻页，迟到结果不能切回首页', async
     await route.fulfill({ json: { item, page: 1, ticketVersion: '2', businessToday: detail.businessToday } })
     finished.resolve()
   })
-  await button(page, '查看今天记录').click()
+  await page.getByRole('combobox', { name: '按日期定位' }).click()
+  await page.getByRole('option', { name: item.followUpDate, exact: true }).click()
   await started.promise
   try {
     await button(page, '2').click()
@@ -186,7 +213,6 @@ test('删除后慢刷新不重建新增表单、不抢走已转移的焦点', as
   const { api, path, item, location, detail } = await ticketFixture(page)
   await page.goto(`${path}?followUpId=${item.id}`)
   await expect(page.locator(`#follow-up-${item.id}`)).toBeFocused()
-  const composer = await page.locator('#service-ticket-new-follow-up').evaluateHandle((node) => node)
   const held = Promise.withResolvers<void>()
   const started = Promise.withResolvers<void>()
   await page.route((url) => url.pathname === location, (route) => {
@@ -209,11 +235,10 @@ test('删除后慢刷新不重建新增表单、不抢走已转移的焦点', as
   await started.promise
   const input = page.getByLabel('跟进内容', { exact: true })
   try {
-    await input.click()
+    await openRecord(page)
     await input.fill('下一条跟进')
   } finally { held.resolve() }
   await expect(page.getByText('删除后剩余跟进')).toBeVisible()
-  expect(await composer.evaluate((node) => node.isConnected)).toBe(true)
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('下一条跟进')
   await expect(page).toHaveURL(path)
@@ -229,15 +254,13 @@ test('完结冲突不展开或冒充跟进保存，比较退场保留两侧文�
     await route.fulfill({ status: 409, json: { code: 'ticket_version_mismatch' } })
   })
   await page.goto(path)
-  await button(page, '收起').click()
   await button(page, '完结工单').click()
   await page.getByRole('dialog').getByRole('textbox').fill('我的完结内容')
   await button(page, '确认完结').click()
   try {
     await expect(button(page, '确认完结')).toHaveAttribute('data-loading', 'true')
-    const composer = page.locator('#service-ticket-new-follow-up')
-    await expect(composer).toBeHidden()
-    await expect(composer).not.toHaveAttribute('aria-busy', 'true')
+    await expect(page.getByRole('dialog', { name: '新增工作记录' })).toHaveCount(0)
+    await expect(button(page, '保存跟进')).toHaveCount(0)
   } finally { held.resolve() }
   await button(page, '核对最新记录').click()
   const comparison = page.getByRole('dialog', { name: '核对最新记录' })

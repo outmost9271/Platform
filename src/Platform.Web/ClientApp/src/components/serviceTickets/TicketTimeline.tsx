@@ -1,6 +1,6 @@
-import { Alert, Badge, Button, Group, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { mdiCalendarSearch, mdiChevronDown, mdiChevronUp, mdiFileDocumentOutline, mdiHistory, mdiMapMarkerOutline, mdiMonitor } from '@mdi/js'
-import { useEffect } from 'react'
+import { Badge, Group, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { mdiCalendarSearch, mdiFileDocumentOutline, mdiMapMarkerOutline, mdiMonitor } from '@mdi/js'
+import { type ReactNode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Empty } from '@Components/Empty'
 import { AppSelect } from '@Components/ui/AppSelect'
@@ -10,7 +10,7 @@ import type { FollowUpFocus } from './useFollowUpNavigation'
 import { TicketLoadError } from './TicketFeedback'
 import { TicketMore, ticketTime } from './TicketPresentation'
 import { TicketIcon } from './TicketVisuals'
-import type { FollowUp, FollowUpDates, FollowUpList, LifecycleHistory, Ticket } from './serviceTicketsApi'
+import type { FollowUp, FollowUpDates, FollowUpList } from './serviceTicketsApi'
 import styles from './TicketDetails.module.css'
 
 function TicketStamp({ name, date }: { name: string | null; date: string }) {
@@ -18,8 +18,8 @@ function TicketStamp({ name, date }: { name: string | null; date: string }) {
   return <span>{name && `${name} · `}<time dateTime={date}>{ticketTime(date)}</time> {t('serviceTickets.beijing')}</span>
 }
 
-export function FollowUpTimeline({ count, dates, goToFollowUp, data, error, refresh, setPage, active, locked, focused, onEdit, onDelete }: {
-  count: number; dates?: FollowUpDates; goToFollowUp: (id: string) => void
+export function FollowUpTimeline({ count, dates, goToFollowUp, addAction, data, error, refresh, setPage, active, locked, focused, onEdit, onDelete }: {
+  count: number; dates?: FollowUpDates; goToFollowUp: (id: string) => void; addAction?: ReactNode
   data?: FollowUpList; error: unknown; refresh: () => unknown; setPage: (page: number) => void
   active: boolean; locked: boolean; focused: FollowUpFocus | null; onEdit: (item: FollowUp) => void; onDelete: (item: FollowUp) => void
 }) {
@@ -39,11 +39,14 @@ export function FollowUpTimeline({ count, dates, goToFollowUp, data, error, refr
       <Title order={2} size="h4" id="ticket-follow-up-heading" tabIndex={-1}>
         {t('serviceTickets.follow_ups')} <Text span inherit c="dimmed" fw={500}>({count})</Text>
       </Title>
-      {count > 1 && <AppSelect appearance="toolbar" searchable value={null} w="12rem" disabled={!dates}
-        aria-label={t('serviceTickets.locate_date')} placeholder={t('serviceTickets.locate_date')}
-        leftSection={<TicketIcon path={mdiCalendarSearch} size={.8} />} nothingFoundMessage={t('serviceTickets.no_options')}
-        data={dates?.items.map(({ date, followUpId }) => ({ value: followUpId, label: date })).reverse() ?? []}
-        onChange={(id) => { if (id) goToFollowUp(id) }} />}
+      <Group gap="xs">
+        {count > 1 && <AppSelect appearance="toolbar" searchable value={null} w="12rem" disabled={!dates}
+          aria-label={t('serviceTickets.locate_date')} placeholder={t('serviceTickets.locate_date')}
+          leftSection={<TicketIcon path={mdiCalendarSearch} size={.8} />} nothingFoundMessage={t('serviceTickets.no_options')}
+          data={dates?.items.map(({ date, followUpId }) => ({ value: followUpId, label: date })).reverse() ?? []}
+          onChange={(id) => { if (id) goToFollowUp(id) }} />}
+        {addAction}
+      </Group>
     </Group>
     {Boolean(error) && <TicketLoadError retry={refresh} />}
     {!error && !data && <PendingRegion minHeight={110}><Skeleton height={110} /></PendingRegion>}
@@ -78,48 +81,4 @@ export function FollowUpTimeline({ count, dates, goToFollowUp, data, error, refr
       </ListFooter>}
     </>)}
   </Stack>
-}
-
-export function TicketLifecycleHistory({ data, error, refresh, open, setOpen, setPage, ticket }: {
-  data?: LifecycleHistory; error: unknown; refresh: () => Promise<unknown>; open: boolean; setOpen: (open: boolean) => void
-  setPage: (page: number) => void; ticket: Ticket
-}) {
-  const { t } = useTranslation()
-  return <section className={styles.history} aria-label={t('serviceTickets.history')}>
-    <dl className={styles.audit}>
-      <dt>{t('serviceTickets.created')}</dt>
-      <dd><TicketStamp name={ticket.creatorName} date={ticket.createdAt} /></dd>
-      {ticket.modifiedByName && <>
-        <dt>{t('serviceTickets.modified')}</dt>
-        <dd><TicketStamp name={ticket.modifiedByName} date={ticket.modifiedAt} /></dd>
-      </>}
-    </dl>
-    <Button variant="subtle" size="compact-sm" leftSection={<TicketIcon path={mdiHistory} size={.75} />}
-      rightSection={<TicketIcon path={open ? mdiChevronUp : mdiChevronDown} size={.7} />}
-      onClick={() => setOpen(!open)} aria-controls="ticket-history" aria-expanded={open}>
-      {t(open ? 'serviceTickets.hide_history' : 'serviceTickets.view_history')}
-    </Button>
-    <div id="ticket-history" hidden={!open}>
-      {open && <Stack gap="sm" mt="sm">
-        {Boolean(error) && <TicketLoadError retry={() => void refresh().catch(() => {})} />}
-        {!error && !data && <PendingRegion minHeight={70}><Skeleton height={70} /></PendingRegion>}
-        {data?.items.length === 0 && <Text size="sm" c="dimmed">{t('serviceTickets.empty_history')}</Text>}
-        {data && data.items.length > 0 && <>
-          {data.ticketVersion !== ticket.version && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
-          <ol className={styles.events}>{data.items.map((event, index) => <li className={styles.event} key={event.id}>
-            <Group gap={6} mih={28}>
-              <Text fw={600} size="sm">{t(event.type === 'completed' ? 'serviceTickets.event_completed' : 'serviceTickets.event_reopened')}</Text>
-              <Text size="xs" c="dimmed"><TicketStamp name={event.actorName} date={event.occurredAt} /></Text>
-            </Group>
-            {ticket.completedAt && event.type === 'completed' && index === 0 && data.page === 1
-              ? <Button component="a" href="#ticket-completion" variant="subtle" size="compact-sm">{t('serviceTickets.view_completion')}</Button>
-              : <Text size="sm" className={styles.prose}>{event.details}</Text>}
-          </li>)}</ol>
-          <ListFooter appearance="compact" total={data.total} page={data.page} onPageChange={setPage}>
-            {t('serviceTickets.history_total', { count: data.total })}
-          </ListFooter>
-        </>}
-      </Stack>}
-    </div>
-  </section>
 }

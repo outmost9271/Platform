@@ -15,16 +15,13 @@ export function showTicketSuccess(message: string) {
   notifications.show({ id, message, color: 'teal', icon: <TicketIcon path={mdiCheckCircleOutline} />, position: 'top-right', autoClose: 3000 })
 }
 
-export function TicketPanel({ title, headingId, icon, aside, children }: {
-  title: string; headingId: string; icon: string; aside?: ReactNode; children: ReactNode
+export function TicketPanel({ title, headingId, icon, children }: {
+  title: string; headingId: string; icon: string; children: ReactNode
 }) {
   return <Stack component="section" gap="sm" className={detail.panel} aria-labelledby={headingId}>
-    <Group justify="space-between" gap="xs">
-      <Group gap={8} wrap="nowrap">
-        <TicketIcon path={icon} />
-        <Title order={2} size="h4" id={headingId} tabIndex={-1}>{title}</Title>
-      </Group>
-      {aside}
+    <Group gap={8} wrap="nowrap">
+      <TicketIcon path={icon} />
+      <Title order={2} size="h4" id={headingId}>{title}</Title>
     </Group>
     {children}
   </Stack>
