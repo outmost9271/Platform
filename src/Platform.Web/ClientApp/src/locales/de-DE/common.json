@@ -109,6 +109,9 @@
     },
     "admin": "Admin",
     "reports": "Tages- und Wochenberichte",
+    "marketing": "Marketingplanung",
+    "planning_board": "Planungstafel",
+    "weekly_monthly_plans": "Wochen- und Monatspläne",
     "daily_report": "Tagesbericht",
     "weekly_report": "Wochenbericht",
     "theme": {

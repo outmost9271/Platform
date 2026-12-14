@@ -1,4 +1,4 @@
-import { mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
+import { mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
 import { useLocation } from 'react-router'
 import { matchesNavPath } from '@Components/admin/adminNavigation'
 import type { PermissionCode, usePermission } from '@Hooks/useUser'
@@ -17,6 +17,7 @@ const publicItems: NavbarItem[] = [
   defaultDestination,
   { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
   { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
+  { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
 ]
 
 export const isPublicPage = (pathname: string) =>

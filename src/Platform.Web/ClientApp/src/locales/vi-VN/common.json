@@ -109,6 +109,9 @@
     },
     "admin": "Quản trị viên",
     "reports": "Báo cáo hằng ngày và hằng tuần",
+    "marketing": "Kế hoạch tiếp thị",
+    "planning_board": "Bảng kế hoạch",
+    "weekly_monthly_plans": "Kế hoạch tuần và tháng",
     "daily_report": "Báo cáo hằng ngày",
     "weekly_report": "Báo cáo hằng tuần",
     "theme": {

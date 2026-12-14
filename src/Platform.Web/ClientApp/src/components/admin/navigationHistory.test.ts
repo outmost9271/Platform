@@ -36,11 +36,14 @@ describe('navigation history', () => {
     expect(getModeDestination(owner, false)).toBe(`${pathname}?page=2`)
   })
 
-  it('restores the selected reports tab when leaving admin mode', () => {
-    rememberNavigation(owner, { pathname: '/reports', search: '?tab=weekly', hash: '' })
+  it.each([
+    ['/reports', '?tab=weekly'],
+    ['/marketing', '?tab=weekly-monthly'],
+  ])('退出管理模式时恢复 %s 的选中标签', (pathname, search) => {
+    rememberNavigation(owner, { pathname, search, hash: '' })
     rememberNavigation(owner, { pathname: '/admin/users', search: '', hash: '' })
 
-    expect(getModeDestination(owner, false)).toBe('/reports?tab=weekly')
+    expect(getModeDestination(owner, false)).toBe(`${pathname}${search}`)
   })
 
   it.each(['/', '/about', '/posts/example/edit'])('旧地址 %s 不再作为退出管理模式的目标', (publicPage) => {
