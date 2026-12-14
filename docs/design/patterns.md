@@ -42,8 +42,10 @@
 - [项目与线索](../../src/Platform.Web/ClientApp/src/components/projects/Portfolio.tsx)：团队范围、结果、搜索、刷新与主操作位于列表上方。阶段条从总数到完结横向排列，按钮同时呈现阶段、计数和按下状态。项目整行是可键盘操作的详情链接。线索在原位展开需求和预算，转换或查看项目是独立动作。
 - [建档弹窗](../../src/Platform.Web/ClientApp/src/components/projects/ProjectEntry.tsx)：从列表打开 `DraggableModal`，名称和客户各占一行，联系人与负责销售并排，底部 `FormActions`。客户和联系人由 `AppSelect` 联动，缺少资料时可另开客户页面补充。地址 `/projects/new` 仍打开同一弹窗，不显示独立表单页。线索转换也使用同一弹窗。
 - [项目进展](../../src/Platform.Web/ClientApp/src/components/projects/ProjectJourney.tsx)：项目头摘要下方，左侧用有序节点区分过去、当前、未到达和正在查看的阶段。中间是本阶段的录入或只读内容，右侧是确认清单。底部列明未完成项，并区分保存和推进。完结登记使用弹窗，历史阶段只读。项目资料单独编辑，阶段输入不与资料表单混放。
+- [跟进记录](../../src/Platform.Web/ClientApp/src/components/projects/ProjectFollowUps.tsx)：项目内标签位于「项目进展」之后。页头右侧提供「新增跟进」，在 `DraggableModal` 内依次放置日期选择、跟进内容和下一步计划，打开时聚焦跟进内容。保存成功回到当前标签，`RecordList` 每条先列跟进日期、录入人和录入时间，再展示保留换行的正文；未填写计划时不显示该行。跟进不与系统操作记录混排。
 - [报价单](../../src/Platform.Web/ClientApp/src/components/projects/BidDesk.tsx)：按轮次切换单据，客户和提交信息靠近明细，合计独立对齐；审批轨迹或预览与单据并列，空间不足时置于下方。历史轮次和不存在的轮次均不提供当前轮操作。
-- [审批收件箱](../../src/Platform.Web/ClientApp/src/components/projects/ReviewInbox.tsx) 分待办和已办，按轮次进入报价单。本人决定和整单状态分列。审批设置按竖向路线编排，层级名、审批人和调序操作同行。审批与阶段门槛见[项目业务规则](../business/projects.md)。
+- [审批收件箱](../../src/Platform.Web/ClientApp/src/components/projects/ReviewInbox.tsx) 分待办和已办，按轮次进入报价单。本人决定和整单状态分列。报价预览显示匹配的路线名称和来源，审批轨迹显示本轮提交时的路线和节点。
+- [审批设置](../../src/Platform.Web/ClientApp/src/components/projects/ApprovalFlow.tsx) 左侧用 `NavigationTree` 搜索和切换路线，标示全局默认；右侧编辑路线名称和竖向审批层级，层级名、审批人和调序操作同行。管理员从「用户指派」按用户查找，用 `AppSelect` 单选路线或恢复跟随默认。切换路线与指派时保留各自修改，页头统一保存或放弃，校验失败切到首错并定位字段。匹配及生效规则见[项目业务规则](../business/projects.md#审批路线与用户指派)。
 
 ## 组织树加列表
 

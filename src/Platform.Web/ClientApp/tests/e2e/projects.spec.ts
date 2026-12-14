@@ -28,7 +28,7 @@ async function setup(page: Page, stage = 1) {
     createdAt: `${date}T02:00:00Z`, updatedAt: `${date}T02:00:00Z`, ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [], events: [], completionNote: '' },
+    content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '' },
   }
   const writes: { action: string; input: Record<string, unknown> }[] = []
   let conflict = false
@@ -62,6 +62,12 @@ async function setup(page: Page, stage = 1) {
           project.expectedDate = input.expectedDate
         }
         project.stageReady = Boolean(project.content.requirement && project.content.budget && project.expectedDate && input.completedTasks.length)
+      } else if (action === `/${project.id}/follow-ups`) {
+        expect(request.method()).toBe('POST')
+        project.content.followUps.unshift({
+          id: String(project.version), date: input.date, content: input.content, nextPlan: input.nextPlan,
+          userId: ownerId, userName: project.ownerName, createdAt: project.updatedAt,
+        })
       } else if (action.endsWith('/advance')) {
         expect(project.stageReady).toBe(true)
         project.stage++
@@ -204,6 +210,45 @@ test('第一阶段可暂存，推进是独立命令；查看历史不丢失下�
   await expect(field).toHaveValue('')
 })
 
+test('跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段', async ({ page }) => {
+  const { writes } = await setup(page)
+  await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('tab', { name: '跟进记录' }).click()
+  await expect(page.getByText('暂无跟进记录')).toBeVisible()
+  const add = page.getByRole('button', { name: '新增跟进' })
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: '新增跟进' })
+  const day = dialog.getByRole('button', { name: /跟进日期/ })
+  const details = dialog.getByLabel('跟进内容')
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  await expect(day).toHaveText('2026年12月11日')
+  await dialog.getByRole('button', { name: '清除选择' }).click()
+  await details.fill('   ')
+  await save.click()
+  await expect(dialog.getByText('请选择跟进日期')).toBeVisible()
+  await expect(dialog.getByText('请填写跟进内容')).toBeVisible()
+  expect(writes).toHaveLength(0)
+  await day.click()
+  await page.getByRole('button', { name: date, exact: true }).click()
+  await details.fill('  已确认需求  ')
+  await save.click()
+  const list = page.getByRole('list', { name: '跟进记录' })
+  await expect(list).toContainText('已确认需求')
+  await expect(list).not.toContainText('下一步计划')
+  expect(writes).toEqual([{ action: `/${projectId}/follow-ups`, input: { version: 4, date, content: '已确认需求', nextPlan: '' } }])
+  await add.click()
+  await details.fill('完成沟通')
+  await dialog.getByLabel('下一步计划').fill('安排演示')
+  await save.click()
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await page.reload()
+  await expect(list.getByRole('listitem').first()).toContainText('安排演示')
+  await expect(list.getByRole('listitem').last()).toContainText('已确认需求')
+  await page.getByRole('tab', { name: '项目进展' }).click()
+  await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
+})
+
 for (const mode of ['阶段', '资料', '完结']) {
   test(`${mode}版本冲突后同版本和读取失败保留本地输入，只有最新版本解除写锁`, async ({ page }) => {
     const { project, writes, conflictNextWrite } = await setup(page, mode === '完结' ? 5 : 1)
@@ -258,6 +303,8 @@ test('最小桌面宽度夜间登记完结，未填说明不可提交，完结�
   await page.getByRole('button', { name: /制定投标策略/ }).click()
   await expect(page.getByRole('button', { name: /编辑项目资料|保存阶段/ })).toHaveCount(0)
   await expect(page.getByRole('checkbox')).toBeDisabled()
+  await page.getByRole('tab', { name: '跟进记录' }).click()
+  await expect(page.getByRole('button', { name: '新增跟进' })).toHaveCount(0)
 })
 
 test('真实客户和联系人转换线索，需求与预算作为第一阶段初值，线索池可回访项目', async ({ page }) => {

@@ -78,7 +78,19 @@ export interface ProjectQuote {
   submittedBy: string | null
   submittedAt: number | string | null
   customerName: string
+  approvalRouteId?: string | null
+  approvalRouteName?: string | null
   steps: ApprovalStep[]
+}
+
+export interface ProjectFollowUp {
+  id: string
+  date: string
+  content: string
+  nextPlan: string
+  userId: string
+  userName: string
+  createdAt: number | string
 }
 
 export interface ProjectEvent {
@@ -119,6 +131,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
     budget: string
     stages: Record<string, StageData>
     quotes: ProjectQuote[]
+    followUps: ProjectFollowUp[]
     events: ProjectEvent[]
     completionNote: string
     completedBy?: string | null
@@ -158,9 +171,40 @@ export interface ApprovalStepConfig {
   userId: string
 }
 
+export interface ApprovalRoute {
+  id: string
+  name: string
+  steps: ApprovalStepConfig[]
+}
+
 export interface ApprovalConfiguration {
   version: number
-  steps: ApprovalStepConfig[]
+  routes: ApprovalRoute[]
+  defaultRouteId: string | null
+  assignments: { userId: string; routeId: string }[]
+}
+
+// Settings contain per-user mappings. Never share an administrator's cache with a read-only account.
+export const approvalSettingsPath = '/approval-settings'
+export const approvalSettingsKey = (meta: Pick<ProjectMetadata, 'userId' | 'isAdmin'>) =>
+  [`${projectsBaseUrl}${approvalSettingsPath}`, meta.userId, meta.isAdmin] as const
+
+export function validApprovalSettings(data: ApprovalConfiguration): boolean {
+  if (!Number.isSafeInteger(data?.version) || !Array.isArray(data.routes) || !Array.isArray(data.assignments)) return false
+  const ids = new Set<string>()
+  for (const route of data.routes) {
+    if (typeof route?.id !== 'string' || !route.id || ids.has(route.id) || typeof route.name !== 'string' || !route.name.trim() ||
+      !Array.isArray(route.steps) || route.steps.length < 2 || route.steps.length > 10 ||
+      route.steps.some((step) => typeof step?.label !== 'string' || typeof step?.userId !== 'string')) return false
+    ids.add(route.id)
+  }
+  if (ids.size ? !data.defaultRouteId || !ids.has(data.defaultRouteId) : data.defaultRouteId !== null) return false
+  const assigned = new Set<string>()
+  for (const entry of data.assignments) {
+    if (typeof entry?.userId !== 'string' || !entry.userId || assigned.has(entry.userId) || !ids.has(entry.routeId)) return false
+    assigned.add(entry.userId)
+  }
+  return true
 }
 
 export function loadProjectsData<T>(url: string): Promise<T> {
@@ -182,7 +226,7 @@ export function createConflictReload<T extends ProjectDetail | ApprovalConfigura
       }
       if ('id' in current) {
         if (!('id' in latest) || latest.id !== current.id) return undefined
-      } else if (!('steps' in latest) || !Array.isArray(latest.steps)) {
+      } else if (!('routes' in latest) || !validApprovalSettings(latest)) {
         return undefined
       }
       if (!isCurrent(latest.version)) return undefined
@@ -206,6 +250,8 @@ export async function writeProjects<T>(
 export const isHttpStatus = (error: unknown, status: number) =>
   axios.isAxiosError(error) && error.response?.status === status
 
+export const isApprovalSettingsChanged = (error: unknown) =>
+  axios.isAxiosError(error) && error.response?.data?.code === 'approval_settings_changed'
 export const isConflictError = (error: unknown) => isHttpStatus(error, 409)
 export const isUnauthorizedError = (error: unknown) => isHttpStatus(error, 401)
 export const isForbiddenError = (error: unknown) => isHttpStatus(error, 403)

@@ -12,7 +12,7 @@ const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
   contactId: 'contact', contactName: '联系人', ownerId: 'me', ownerName: '我', expectedDate: null,
   createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
-  content: { requirement: '', budget: '', stages: {}, quotes: [], events: [], completionNote: '' },
+  content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '' },
 }
 
 describe('四项建档与阶段边界', () => {

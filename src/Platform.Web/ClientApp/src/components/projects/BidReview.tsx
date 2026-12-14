@@ -8,22 +8,21 @@ import { RetryNotice } from '@Components/ui/RetryNotice'
 import { approvalChainState, type ApprovalChain } from './approvalChain'
 import { opinionError, submissionIssue } from './bidDraft'
 import { useMarketText } from './market'
-import { formatDateTime, loadProjectsData, projectsBaseUrl, resolveUserName } from './projectApi'
+import { approvalSettingsKey, formatDateTime, loadProjectsData, resolveUserName } from './projectApi'
 import type { ApprovalConfiguration, ApprovalStepStatus, ProjectMetadata, ProjectQuote } from './projectApi'
 import styles from './BidDesk.module.css'
 
 export function useBidChain(enabled: boolean, meta: ProjectMetadata) {
   const text = useMarketText()
   const { data, error, isValidating, mutate } = useSWR<ApprovalConfiguration>(
-    enabled ? `${projectsBaseUrl}/approval-settings` : null, loadProjectsData,
+    enabled ? approvalSettingsKey(meta) : null, ([url]: readonly [string, string, boolean]) => loadProjectsData<ApprovalConfiguration>(url),
     { revalidateOnMount: true, shouldRetryOnError: false, keepPreviousData: false }
   )
-  const malformed = data !== undefined && (!data || !Array.isArray(data.steps) ||
-    data.steps.some((step) => typeof step?.userId !== 'string' || typeof step?.label !== 'string'))
-  const state = approvalChainState(data, error || malformed, isValidating)
+  const state = approvalChainState(data, error, isValidating, meta.userId)
   const chain: ApprovalChain = { ...state, retrying: isValidating, retry: () => { void mutate() } }
-  const issue = chain.status === 'ready' ? submissionIssue(chain.steps, meta, text) : null
-  return { chain, issue, ready: chain.status === 'ready' && !issue }
+  const issue = chain.status === 'ready' ? submissionIssue(chain.route.steps, meta, text) : null
+  const version = chain.status === 'ready' && !issue ? chain.version : null
+  return { chain, issue, version, ready: version !== null }
 }
 
 type Preview = ReturnType<typeof useBidChain>
@@ -49,7 +48,7 @@ function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: Pr
       </RetryNotice>
     )
   }
-  if (!chain.steps) {
+  if (!chain.route) {
     return (
       <Empty appearance="compact" description={meta.isAdmin
         ? text('提交前需配置至少两级审批。', 'Set up at least two approval levels before submitting.')
@@ -62,9 +61,13 @@ function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: Pr
   }
   return (
     <Stack gap="sm">
+      <Group gap="xs">
+        <Text size="sm" fw={600}>{chain.route.name}</Text>
+        <Badge variant="light">{chain.assigned ? text('用户指定', 'Assigned') : text('全局默认', 'Global default')}</Badge>
+      </Group>
       {chain.status === 'refreshing' && <Text size="sm" role="status">{text('正在核对审批链…', 'Verifying reviewers…')}</Text>}
       <Timeline bulletSize={24} lineWidth={1} active={-1} role="list" className={styles.timeline}>
-        {chain.steps.map((step, index) => (
+        {chain.route.steps.map((step, index) => (
           <Timeline.Item key={index} bullet={index + 1} lineVariant="dashed" role="listitem">
             <Text size="sm" fw={600}>{step.label}</Text>
             <Text size="sm" className={styles.secondary}>
@@ -175,6 +178,7 @@ export function BidReview({ meta, quote, preview, author, decision, submission }
     <section className={styles.review} aria-label={title}>
       <Title order={3}>{title}</Title>
       <div className={styles.reviewBody}>
+        {!draft && quote.approvalRouteName && <Text size="sm" fw={600}>{quote.approvalRouteName}</Text>}
         {draft ? <ApprovalPreview preview={preview} meta={meta} author={author} />
           : <ApprovalHistory quote={quote} userId={meta.userId} />}
         {decision && <Decision {...decision} />}

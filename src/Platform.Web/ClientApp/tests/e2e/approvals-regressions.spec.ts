@@ -19,6 +19,10 @@ const steps = [{ label: '初审', userId: 'reviewer' }, { label: '终审', userI
 const line = { name: '实施服务', quantity: 1, specification: '', unit: '项', unitPrice: 120.5 }
 const date = '2026-12-10'
 
+function standardSettings(levels = steps, version = 1): ApprovalConfiguration {
+  return { version, routes: [{ id: 'standard', name: '标准审批', steps: levels }], defaultRouteId: 'standard', assignments: [] }
+}
+
 function projectFixture(): ProjectDetail {
   const quote: ProjectQuote = {
     revision: 1, status: 'draft', lines: [line], note: '', total: line.unitPrice,
@@ -29,7 +33,7 @@ function projectFixture(): ProjectDetail {
     expectedDate: date, createdAt: date, updatedAt: date, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contactId: null, contactName: null, leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [quote], events: [], completionNote: '' },
+    content: { requirement: '', budget: '', stages: {}, quotes: [quote], followUps: [], events: [], completionNote: '' },
   }
 }
 
@@ -60,7 +64,7 @@ async function setup(page: Page, userId: string, isAdmin = false) {
     if (request.method() === 'GET') {
       if (path === '/metadata') return route.fulfill({ json: metadata })
       if (path === '/customers') return route.fulfill({ json: [] })
-      if (path === '/approval-settings') return route.fulfill({ json: { version: 1, steps } })
+      if (path === '/approval-settings') return route.fulfill({ json: standardSettings() })
       if (path === `/${project.id}`) return route.fulfill({ json: project })
     }
     throw new Error(`意外请求：${request.method()} ${path}`)
@@ -136,6 +140,7 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
       quote.total = line.unitPrice
     } else {
       expect(request.url()).toMatch(/\/quote\/submit$/)
+      expect(body).toEqual({ version: project.version, approvalVersion: 1 })
       submitQuote(project)
     }
     project.version++
@@ -191,6 +196,31 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
   await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
   await expect(prices).toHaveCount(0)
   expect(writes).toEqual(['PUT', 'PUT', 'POST'])
+})
+
+test('审批设置在保存草稿后变化时重新核对路线，不自动重新提交', async ({ page }) => {
+  const project = await setup(page, 'owner')
+  const settings = standardSettings()
+  const submissions: number[] = []
+  await page.route(`**${api}/approval-settings`, (route) => route.fulfill({ json: settings }))
+  await page.route(`**${api}/${project.id}/quote**`, (route) => {
+    if (route.request().method() === 'PUT') {
+      project.version++
+      return route.fulfill({ json: project })
+    }
+    submissions.push(route.request().postDataJSON().approvalVersion)
+    settings.version++
+    settings.routes[0].name = '新审批路线'
+    return route.fulfill({ status: 400, json: { code: 'approval_settings_changed' } })
+  })
+  await page.goto(`/projects/${project.id}?view=quote`)
+  await page.getByRole('button', { name: '编辑报价' }).click()
+  const submit = page.getByRole('button', { name: '提交审批', exact: true })
+  await submit.click()
+  await expect(page.getByText(/草稿已保存，审批路线已更新/)).toBeVisible()
+  await expect(page.getByRole('region', { name: '审批预览' })).toContainText('新审批路线')
+  await expect(submit).toBeEnabled()
+  expect(submissions).toEqual([1])
 })
 
 test('不存在的报价轮次不回退到当前可编辑或可审批版本，超过三轮使用选择器', async ({ page }) => {
@@ -466,7 +496,7 @@ test('最小桌面宽度下同屏核对层级和审批人，调整后保存并�
   await expect(approver).toHaveValue('终审人员')
   await page.getByRole('button', { name: '保存设置' }).click()
   await expect(page.getByText('审批设置已保存')).toBeVisible()
-  expect(writes).toEqual([{ version: 1, steps: [steps[1], { label: '复核', userId: 'alternate' }] }])
+  expect(writes).toEqual([standardSettings([steps[1], { label: '复核', userId: 'alternate' }])])
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByLabel('第 2 级名称', { exact: true })).toHaveValue('复核')
   await expect(page.getByRole('combobox', { name: '第 2 级审批人', exact: true })).toHaveValue('复核人员')
@@ -516,14 +546,14 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
   await expect(page.getByText(/审批人重复/)).toHaveCount(0)
   await save.click()
   await expect(page.getByText('审批设置已保存')).toBeVisible()
-  expect(writes).toEqual([{ version: 1, steps: [steps[1], steps[0], { label: '复核', userId: 'alternate' }] }])
+  expect(writes).toEqual([standardSettings([steps[1], steps[0], { label: '复核', userId: 'alternate' }])])
 })
 
 test('未配置时从两级开始编排，插入和删除不丢失后续输入，达到十级停止添加', async ({ page }) => {
   await setup(page, 'owner', true)
   await page.route(`**${api}/approval-settings`, (route) => {
     expect(route.request().method()).toBe('GET')
-    return route.fulfill({ json: { version: 1, steps: [] } })
+    return route.fulfill({ json: { version: 1, routes: [], defaultRouteId: null, assignments: [] } })
   })
   await page.goto('/projects/settings')
   await page.getByRole('button', { name: '创建审批路线' }).click()
@@ -553,8 +583,8 @@ test('审批设置冲突后保留本地值和提交锁，只接受更新版本�
     }
     reads++
     if (reads === 2) return route.fulfill({ status: 503 })
-    if (reads < 4) return route.fulfill({ json: { version: 1, steps } })
-    return route.fulfill({ json: { version: 2, steps: [steps[1], steps[0]] } })
+    if (reads < 4) return route.fulfill({ json: standardSettings() })
+    return route.fulfill({ json: standardSettings([steps[1], steps[0]], 2) })
   })
   await page.goto('/projects/settings')
   const name = page.getByLabel('第 1 级名称', { exact: true })
@@ -581,7 +611,66 @@ test('审批设置冲突后保留本地值和提交锁，只接受更新版本�
   await expect(reload).toHaveCount(0)
   await expect(refresh).toBeEnabled()
   await expect(save).toBeDisabled()
-  expect(writes).toEqual([{ version: 1, steps: [{ label: '本地初审', userId: 'reviewer' }, steps[1]] }])
+  expect(writes).toEqual([standardSettings([{ label: '本地初审', userId: 'reviewer' }, steps[1]])])
+})
+
+test('多条路线一起保存，指派为单选，撤销后报价预览使用新默认', async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  let settings = standardSettings()
+  await page.route(`**${api}/approval-settings`, async (route) => {
+    if (route.request().method() === 'PUT') {
+      const input = route.request().postDataJSON()
+      expect(input.version).toBe(settings.version)
+      settings = { ...input, version: settings.version + 1 }
+    }
+    await route.fulfill({ json: settings })
+  })
+  await page.goto('/projects/settings')
+  await page.getByRole('button', { name: '创建审批路线' }).click()
+  const save = page.getByRole('button', { name: '保存设置' })
+  const name = page.getByRole('textbox', { name: '路线名称' })
+  await name.fill('专项审批')
+  const assign = page.getByRole('button', { name: '用户指派' })
+  await assign.click()
+  await save.click()
+  await expect(page.getByLabel('第 1 级名称', { exact: true })).toBeFocused()
+  expect(settings.version).toBe(1)
+  for (const [i, user] of ['复核人员', '终审人员'].entries()) {
+    await page.getByLabel(`第 ${i + 1} 级名称`, { exact: true }).fill(`专项审批 ${i + 1}`)
+    await page.getByRole('combobox', { name: `第 ${i + 1} 级审批人` }).click()
+    await page.getByRole('option', { name: user }).click()
+  }
+  await page.getByRole('button', { name: '设为全局默认' }).click()
+  await assign.click()
+  const userRoute = page.getByRole('combobox', { name: '负责销售的审批路线' })
+  for (const label of ['专项审批', '标准审批']) {
+    await userRoute.click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+  }
+  await save.click()
+  await expect(page.getByText('审批设置已保存')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await expect.poll(() => settings.version).toBe(2)
+  expect(settings.routes).toHaveLength(2)
+  expect(settings.defaultRouteId).toBe(settings.routes[1].id)
+  expect(settings.assignments).toEqual([{ userId: 'owner', routeId: 'standard' }])
+  const quote = `/projects/${project.id}?view=quote`
+  const preview = page.getByRole('region', { name: '审批预览' })
+  await page.goto(quote)
+  await expect(preview).toContainText('标准审批')
+  await expect(preview).toContainText('用户指定')
+  await page.goto('/projects/settings')
+  await assign.click()
+  await expect(userRoute).toHaveValue('标准审批')
+  await userRoute.click()
+  await page.getByRole('option', { name: '跟随全局默认' }).click()
+  await save.click()
+  await expect(page.getByText('审批设置已保存')).toBeVisible()
+  await expect.poll(() => settings.version).toBe(3)
+  expect(settings.assignments).toEqual([])
+  await page.goto(quote)
+  await expect(preview).toContainText('专项审批')
+  await expect(preview).toContainText('全局默认')
 })
 
 test('普通审批人可查看层级和审批人但无修改入口', async ({ page }) => {
@@ -592,5 +681,5 @@ test('普通审批人可查看层级和审批人但无修改入口', async ({ pa
   await expect(page.getByText('初审', { exact: true })).toBeVisible()
   await expect(page.getByText('初审人员', { exact: true })).toBeInViewport({ ratio: 0.99 })
   await expect(page.getByRole('combobox')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /上移|下移|删除第|插入|添加一级|保存设置/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /上移|下移|删除第|插入|添加一级|保存设置|创建审批路线|用户指派|设为全局默认|删除路线/ })).toHaveCount(0)
 })
