@@ -183,10 +183,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });
             entity.HasOne<Customer>().WithMany().HasForeignKey(contact => contact.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(contact => new { contact.CustomerId, contact.CreatedAt, contact.Id });
+            entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerContacts_Name", "length(btrim(\"Name\")) > 0");
-                table.HasCheckConstraint("CK_CustomerContacts_Phones", "cardinality(\"Phones\") BETWEEN 1 AND 10 AND array_position(\"Phones\", NULL) IS NULL");
+                table.HasCheckConstraint("CK_CustomerContacts_Phones", CustomerContactSchema.PhonesCheck);
+                table.HasCheckConstraint("CK_CustomerContacts_Gender", CustomerContactSchema.GenderCheck);
+                table.HasCheckConstraint("CK_CustomerContacts_Emails", CustomerContactSchema.EmailsCheck);
             });
         });
 
