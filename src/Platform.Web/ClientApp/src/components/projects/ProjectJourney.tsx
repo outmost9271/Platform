@@ -1,8 +1,9 @@
 import { Badge, Button, Checkbox, Group, Progress, Stack, Text, Textarea, Title, UnstyledButton } from '@mantine/core'
+import { useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { mdiArrowRight, mdiCheck, mdiFlagOutline, mdiLockOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { useMarketGuard, useMarketText, useStageText } from './market'
 import { useProjectMutation } from './ProjectMutation'
@@ -23,6 +24,12 @@ function StageFields({ step, draft, edit }: {
   const text = useMarketText()
   const stageText = useStageText()
   const first = step.number === 1
+  const dateField = useRef<HTMLButtonElement>(null)
+  useWindowEvent('resize', () => {
+    // Mantine hides the calendar when its trigger leaves the viewport.
+    const field = dateField.current
+    if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
+  })
   const labels = first ? [text('客户需求', 'Customer needs'), text('预算或资金情况', 'Budget or funding')] : step.fields
   return <Stack gap="lg">
     {labels.map((label, index) => {
@@ -39,7 +46,7 @@ function StageFields({ step, draft, edit }: {
           edit(first ? index === 0 ? { requirement: next } : { budget: next } : { fields: { ...draft.fields, [label]: next } })
         }} />
     })}
-    {first && (edit ? <WorkDatePickerInput label={text('预计推进时间', 'Target date')} required clearable
+    {first && (edit ? <WorkDatePickerInput ref={dateField} label={text('预计推进时间', 'Target date')} required clearable
       value={draft.expectedDate} onChange={(expectedDate) => edit({ expectedDate })} /> :
       <div><Text c="dimmed" size="sm">{text('预计推进时间', 'Target date')}</Text><Text>{draft.expectedDate || '—'}</Text></div>)}
   </Stack>

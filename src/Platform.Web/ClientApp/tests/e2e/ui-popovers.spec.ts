@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import type { ProjectDetail, ProjectMetadata } from '../../src/components/projects/projectApi'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 
 // Check before clicking: Playwright can otherwise scroll a clipped row into view for us.
@@ -163,26 +164,45 @@ test('需求识别阶段的日期在矮屏初开和高度变化后可直接选�
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const userId = 'project-user'
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId, role: 'Admin' } }))
-  await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({
-    json: { userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false,
-      stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['时间规划已明确'] }], requestToken: 'token' },
-  }))
-  await page.route('**/api/sales-projects/calendar', (route) => route.fulfill({ json: {
-    id: 'calendar', name: '日期测试', stage: 1, ownerId: userId, version: 1, expectedDate: null,
-    content: { requirement: '', budget: '', quotes: [], stages: {} },
-  } }))
+  const metadata: ProjectMetadata = {
+    userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, requestToken: 'token',
+    stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理', '时间规划已明确', '预算或资金情况已确认', '负责销售已确认'] }],
+  }
+  const project: ProjectDetail = {
+    id: 'calendar', code: 'XM123456789ABC', name: '日期测试', stage: 1, result: 'open', expectedDate: null,
+    ownerId: userId, ownerName: '销售', customerId: 'customer', customerName: '测试客户', contactId: 'contact', contactName: '客户代表',
+    leadId: null, leadCode: null, completedDate: null, createdAt: '2026-08-26T03:00:00Z', updatedAt: '2026-08-26T03:00:00Z',
+    version: 1, stageReady: false, canComplete: false,
+    content: { requirement: '', budget: '', quotes: [], stages: {}, followUps: [], events: [], completionNote: '' },
+  }
+  await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({ json: metadata }))
+  await page.route('**/api/sales-projects/calendar', (route) => route.fulfill({ json: project }))
   await page.goto('/projects/calendar')
   const field = page.getByRole('button', { name: /预计推进时间/ })
   await field.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await field.click()
   const calendar = page.locator('[data-dates-dropdown]')
+  await expect(calendar.locator('tbody tr')).toHaveCount(6)
   await expectCalendarFits(calendar)
   for (const height of [390, 560]) {
     await page.setViewportSize({ width: desktopMinWidth, height })
     await expectCalendarFits(calendar)
+    await expect(field).toBeInViewport()
   }
   await calendar.getByRole('button', { name: '2026-08-31', exact: true }).click()
   await expect(field).toHaveText('2026年08月31日')
+  await expect(calendar).toBeHidden()
+
+  // A larger resize can leave even the last week below the viewport if only the popup stays open.
+  await page.setViewportSize({ width: desktopMinWidth, height: 740 })
+  await field.click()
+  await expectCalendarFits(calendar)
+  await page.setViewportSize({ width: desktopMinWidth, height: 390 })
+  await expectCalendarFits(calendar)
+  await expect(field).toBeInViewport()
+  await calendar.getByRole('button', { name: '2026-09-01', exact: true }).click()
+  await expect(field).toHaveText('2026年09月01日')
+  await expect(calendar).toBeHidden()
 })
 
 test('独立日期可按名称清除，短弹窗中的日历不被正文裁切', async ({ page }) => {
