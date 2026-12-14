@@ -31,6 +31,62 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**${api}/customers**`, (route) => route.fulfill({ json: [customer] }))
 })
 
+test('审批设置只在读取成功后显示未配置，失败重试不开放只读账号的编辑入口', async ({ page }) => {
+  const held = Promise.withResolvers<void>()
+  let reads = 0
+  await page.route(`**${api}/approval-settings`, async (route) => {
+    expect(route.request().method()).toBe('GET')
+    if (++reads === 1) {
+      await held.promise
+      return route.fulfill({ status: 503 })
+    }
+    return route.fulfill({ json: { version: 1, steps: [] } })
+  })
+  await page.goto('/projects/settings')
+  const empty = page.getByText('尚未配置审批路线')
+  try {
+    await expect(page.getByRole('status', { name: '正在读取审批设置' })).toBeVisible()
+    await expect(empty).toHaveCount(0)
+  } finally {
+    held.resolve()
+  }
+  await expect(page.getByText('审批设置读取失败，请重试。')).toBeVisible()
+  await expect(empty).toHaveCount(0)
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(empty).toBeVisible()
+  await expect(page.getByRole('button', { name: '创建审批路线' })).toHaveCount(0)
+  expect(reads).toBe(2)
+})
+
+test('从待我审批切到我已处理时不沿用待办的空态和总数', async ({ page }) => {
+  await page.route(`**${api}/metadata`, (route) => route.fulfill({ json: { ...metadata, canApprove: true } }))
+  const held = Promise.withResolvers<void>()
+  const reads: string[] = []
+  await page.route(`**${api}/approvals?*`, async (route) => {
+    const params = new URL(route.request().url()).searchParams
+    reads.push(`${params.get('handled')}:${params.get('page')}`)
+    if (params.get('handled') === 'true') await held.promise
+    return route.fulfill({ json: { total: 0, items: [] } })
+  })
+  await page.goto('/projects/approvals')
+  const pending = page.getByText('暂无待我审批的报价')
+  const handled = page.getByText('暂无已处理的报价')
+  await expect(pending).toBeVisible()
+  await expect(page.getByText('共 0 条待审批记录')).toBeVisible()
+  try {
+    await page.getByText('我已处理', { exact: true }).click()
+    await expect(page.getByRole('status', { name: '正在读取审批记录' })).toBeVisible()
+    await expect(pending).toHaveCount(0)
+    await expect(handled).toHaveCount(0)
+    await expect(page.getByText(/共 0 条/)).toHaveCount(0)
+  } finally {
+    held.resolve()
+  }
+  await expect(handled).toBeVisible()
+  await expect(page.getByText('共 0 条已处理记录')).toBeVisible()
+  expect(reads).toEqual(['false:1', 'true:1'])
+})
+
 for (const [title, path, placeholder, row] of [
   ['项目', '', '搜索项目、客户或编号', project],
   ['线索', '/leads', '搜索线索名称、编号', lead],
