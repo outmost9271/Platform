@@ -7,7 +7,7 @@ import useSWR from 'swr'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { Permission, usePermission } from '@Hooks/useUser'
+import { usePermission } from '@Hooks/useUser'
 import { MarketGuardProvider, MarketPending, ReadError, useMarketText } from './market'
 import { isProjectUnavailable, loadProjectsData, projectsBaseUrl, type ProjectMetadata } from './projectApi'
 
@@ -19,7 +19,7 @@ export default function MarketWorkspace({ section, children }: {
   const session = usePermission()
   const location = useLocation()
   const navigate = useNavigate()
-  const allowed = session.allows(Permission.ProjectsAccess)
+  const allowed = session.allows('projects.access')
   const metadata = useSWR<ProjectMetadata>(allowed ? [`${projectsBaseUrl}/metadata`, session.user?.userId] : null, ([url]: [string, string]) => loadProjectsData<ProjectMetadata>(url), {
     keepPreviousData: false, shouldRetryOnError: false, refreshInterval: 0, revalidateOnFocus: true,
   })
