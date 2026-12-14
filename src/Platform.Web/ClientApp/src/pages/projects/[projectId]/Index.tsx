@@ -1,15 +1,8 @@
 import { useParams } from 'react-router'
-import { ProjectDetailWorkspace } from '@Components/projects/ProjectDetailWorkspace'
-import { ProjectsShell } from '@Components/projects/ProjectsShell'
+import MarketWorkspace from '@Components/projects/MarketWorkspace'
+import ProjectFile from '@Components/projects/ProjectFile'
 
-export default function ProjectDetailPage() {
-  const { projectId } = useParams<{ projectId: string }>()
-
-  return (
-    <ProjectsShell activeTab="projects">
-      {(metadata) =>
-        projectId ? <ProjectDetailWorkspace key={projectId} projectId={projectId} metadata={metadata} /> : null
-      }
-    </ProjectsShell>
-  )
+export default function Project() {
+  const { projectId = '' } = useParams()
+  return <MarketWorkspace section="detail">{(meta) => <ProjectFile key={projectId} id={projectId} meta={meta} />}</MarketWorkspace>
 }

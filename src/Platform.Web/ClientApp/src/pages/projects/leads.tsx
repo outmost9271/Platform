@@ -1,18 +1,13 @@
-import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
-import { LeadsWorkspaceView } from '@Components/projects/LeadsWorkspaceView'
-import { ProjectsShell } from '@Components/projects/ProjectsShell'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import { useNavigate, useSearchParams } from 'react-router'
+import MarketWorkspace from '@Components/projects/MarketWorkspace'
+import { LeadPool } from '@Components/projects/Portfolio'
+import { LinkedEntry } from '@Components/projects/ProjectEntry'
 
-export default function ProjectLeadsPage() {
-  const { t } = useTranslation()
-  const [searchParams] = useSearchParams()
-  const converting = Boolean(searchParams.get('convert'))
-  usePageTitle(t(converting ? 'projects.leads.convert_page.title' : 'projects.tabs.leads'))
-
-  return (
-    <ProjectsShell activeTab="leads">
-      {(metadata) => <LeadsWorkspaceView metadata={metadata} />}
-    </ProjectsShell>
-  )
+export default function Leads() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const id = params.get('convert')
+  return <MarketWorkspace section="leads">{(meta) => id ?
+    <LinkedEntry key={id} leadId={id} meta={meta} onClose={() => void navigate('/projects/leads', { replace: true })} /> :
+    <LeadPool meta={meta} />}</MarketWorkspace>
 }

@@ -12,17 +12,18 @@ public static class SalesProjectRules
         new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["投标策略已制定", "投标材料已准备完成"])
     ];
 
-    public static bool StageReady(int stage, ProjectContent content)
+    public static bool StageReady(int stage, ProjectContent content, DateOnly? expectedDate)
     {
         if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
+        if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget) ||
+            expectedDate is null || expectedDate == DateOnly.MinValue)) return false;
         var definition = Stages[stage - 1];
         return definition.Tasks.All(data.CompletedTasks.Contains) && definition.Fields.All(f =>
-            data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value)) &&
-            (stage != 1 || !string.IsNullOrWhiteSpace(content.Requirement) && !string.IsNullOrWhiteSpace(content.Budget));
+            data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value));
     }
 
-    public static bool CanComplete(int stage, ProjectContent content) => stage == 5 &&
-        Enumerable.Range(1, 5).All(s => StageReady(s, content)) &&
+    public static bool CanComplete(int stage, ProjectContent content, DateOnly? expectedDate) => stage == 5 &&
+        Enumerable.Range(1, 5).All(s => StageReady(s, content, expectedDate)) &&
         content.Quotes.LastOrDefault() is { Status: "approved", Steps.Count: >= 2 } quote &&
         quote.Steps.All(s => s.Status == "approved");
 

@@ -19,7 +19,7 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
   await expect(item('汇报')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(item('汇报')).toHaveAttribute('href', '/reports')
-  await expect(item('项目管理')).toHaveAttribute('href', '/projects')
+  await expect(item('市场工作')).toHaveAttribute('href', '/projects')
   await expect(sidebar.getByRole('link', { name: /^(主页|文章|关于)$/ })).toHaveCount(0)
   await item('客户管理').click()
   await expect(page).toHaveURL('/customers')
@@ -111,7 +111,7 @@ test('后台和项目跨路由切换后焦点仍在激活的二级标签', async
   await loginAdmin(page)
   for (const [start, from, key, to, destination] of [
     ['/admin/users', '用户管理', 'End', '权限目录', '/admin/permissions'],
-    ['/projects/new', '项目列表', 'ArrowRight', '线索池', '/projects/leads'],
+    ['/projects', '项目管理', 'ArrowRight', '线索池', '/projects/leads'],
   ]) {
     await page.goto(start)
     await page.getByRole('tab', { name: from, exact: true }).press(key)

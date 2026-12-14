@@ -30,13 +30,21 @@ export interface ProjectMetadata {
   users: Choice[]
 }
 
-export interface BasicInput {
+export interface ProjectIdentity {
   name: string
   customerId: string
+  contactId: string
   ownerId: string
+}
+
+export interface ContactChoice extends Choice {
+  position: string | null
+}
+
+export interface Discovery {
   requirement: string
   budget: string
-  expectedDate: string
+  expectedDate: string | null
 }
 
 export interface StageData {
@@ -87,7 +95,9 @@ export interface ProjectSummary {
   name: string
   stage: number
   result: ProjectResult
-  expectedDate: string
+  expectedDate: string | null
+  contactId: string | null
+  contactName: string | null
   updatedAt: number | string
   ownerId: string
   customerName: string
@@ -95,7 +105,7 @@ export interface ProjectSummary {
   source: string
 }
 
-export interface ProjectDetail extends ProjectSummary {
+export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
   customerId: string
   leadId: string | null
   leadCode: string | null
@@ -117,6 +127,7 @@ export interface ProjectDetail extends ProjectSummary {
 
 export interface ProjectListResponse {
   items: ProjectSummary[]
+  stageCounts: number[]
   total: number
   page: number
 }
@@ -126,7 +137,7 @@ export interface PagedResponse<T> {
   total: number
 }
 
-export interface SalesLead extends BasicInput {
+export interface SalesLead extends Omit<ProjectIdentity, 'contactId'>, Discovery {
   id: string
   code: string
   customerName: string
@@ -291,24 +302,6 @@ export const hasAtMostDecimals = (value: number, maxDecimals: number): boolean =
   const factor = 10 ** maxDecimals
   return Math.abs(Math.round(value * factor) - value * factor) < 1e-6
 }
-
-export const blankBasicInput = (ownerId: string): BasicInput => ({
-  name: '',
-  customerId: '',
-  ownerId,
-  requirement: '',
-  budget: '',
-  expectedDate: '',
-})
-
-export const basicInputFromProject = (project: ProjectDetail): BasicInput => ({
-  name: project.name,
-  customerId: project.customerId,
-  ownerId: project.ownerId,
-  requirement: project.content.requirement,
-  budget: project.content.budget,
-  expectedDate: project.expectedDate,
-})
 
 export const resolveUserName = (users: readonly Choice[], userId: string | null | undefined, fallback = '—'): string => {
   if (!userId) return fallback

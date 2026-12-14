@@ -9,7 +9,7 @@
 - 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/components/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/components/admin/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
-- 公共一级导航依次为汇报、客户管理、项目管理（按权限显示）。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
+- 公共一级导航依次为汇报、客户管理、市场工作（按权限显示）。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/components/admin/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - [WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) 内容默认占工作区约80%，[AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx) 约90%。局部容器变窄时调整内容排布，不触发全站宽度提示。
 - 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/components/AccountView.tsx)，表单约300px，正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。
@@ -28,9 +28,19 @@
 
 从客户或项目列表进入详情，只在当前标签页内存保留原条目的页码、筛选与滚动坐标。浏览器后退和显式返回都使用原条目，数据载入后恢复滚动；末页消失时回到有效页。直接进入详情没有来源时返回默认列表，退出或重登清理来源。不要保存业务记录或根据外部传入地址任意跳转。
 
-项目、线索、审批和操作记录在窄容器切换为带字段名的网格时，同排的字段名和值各自对齐。提交时间要有自己的字段名；报价明细的删除操作与产品输入框对齐，而不是和框上方的标签对齐。校验错误不挤动同排其他输入框。
+项目与线索使用语义列表，审批与报价明细使用表格。窄容器内允许信息折行。审批提交人和时间成组显示；报价明细的删除操作与产品输入框对齐，而不是和框上方的标签对齐。校验错误不挤动同排其他输入框。
 
 客户和联系人复用 [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx) 及共享行样式。工单复用 `RecordList` 容器和列表语义，但保留专用的对齐网格行与跟进时间轴，见[服务工单](#服务工单)。普通计数与分页使用 [ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx)，用户管理保留后台表格，页脚使用 `appearance="compact"`。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
+
+## 市场工作
+
+[市场工作区](../../src/Platform.Web/ClientApp/src/components/projects/MarketWorkspace.tsx) 使用 `WithNavBar` 和 `IconTabs`，项目、线索池、报价审批和审批设置共享同一内容宽度；审批资格未确认时不假选其他工作区。下钻详情后，用返回链接和项目内标签替代上层标签，不重复排列两层导航。
+
+- [项目与线索](../../src/Platform.Web/ClientApp/src/components/projects/Portfolio.tsx)：团队范围、结果、搜索、刷新与主操作位于列表上方。阶段条从总数到完结横向排列，按钮同时呈现阶段、计数和按下状态。项目整行是可键盘操作的详情链接。线索在原位展开需求和预算，转换或查看项目是独立动作。
+- [建档弹窗](../../src/Platform.Web/ClientApp/src/components/projects/ProjectEntry.tsx)：从列表打开 `DraggableModal`，名称和客户各占一行，联系人与负责销售并排，底部 `FormActions`。客户和联系人由 `AppSelect` 联动，缺少资料时可另开客户页面补充。地址 `/projects/new` 仍打开同一弹窗，不显示独立表单页。线索转换也使用同一弹窗。
+- [项目进展](../../src/Platform.Web/ClientApp/src/components/projects/ProjectJourney.tsx)：项目头摘要下方，左侧用有序节点区分过去、当前、未到达和正在查看的阶段。中间是本阶段的录入或只读内容，右侧是确认清单。底部列明未完成项，并区分保存和推进。完结登记使用弹窗，历史阶段只读。项目资料单独编辑，阶段输入不与资料表单混放。
+- [报价单](../../src/Platform.Web/ClientApp/src/components/projects/BidDesk.tsx)：按轮次切换单据，客户和提交信息靠近明细，合计独立对齐；审批轨迹或预览与单据并列，空间不足时置于下方。历史轮次和不存在的轮次均不提供当前轮操作。
+- [审批收件箱](../../src/Platform.Web/ClientApp/src/components/projects/ReviewInbox.tsx) 分待办和已办，按轮次进入报价单。本人决定和整单状态分列。审批设置按竖向路线编排，层级名、审批人和调序操作同行。审批与阶段门槛见[项目业务规则](../business/projects.md)。
 
 ## 组织树加列表
 

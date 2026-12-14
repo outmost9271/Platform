@@ -27,7 +27,7 @@ public static class SalesProjectSchema
             "LeadId" uuid NULL REFERENCES "SalesLeads"("Id") ON DELETE RESTRICT,
             "Stage" integer NOT NULL,
             "Result" varchar(16) NOT NULL,
-            "ExpectedDate" date NOT NULL,
+            "ExpectedDate" date NULL,
             "CompletedDate" date NULL,
             "CreatedAt" timestamptz NOT NULL,
             "UpdatedAt" timestamptz NOT NULL,
@@ -37,6 +37,10 @@ public static class SalesProjectSchema
                 ("Stage" BETWEEN 1 AND 5 AND "Result" = 'open' AND "CompletedDate" IS NULL)
                 OR ("Stage" = 6 AND "Result" IN ('won','lost','invalid') AND "CompletedDate" IS NOT NULL))
         );
+        ALTER TABLE "SalesProjects"
+            ADD COLUMN IF NOT EXISTS "ContactId" uuid NULL,
+            ADD COLUMN IF NOT EXISTS "ContactName" varchar(100) NULL,
+            ALTER COLUMN "ExpectedDate" DROP NOT NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_Code" ON "SalesProjects"("Code");
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_LeadId" ON "SalesProjects"("LeadId");
         CREATE INDEX IF NOT EXISTS "IX_SalesProjects_OwnerId_UpdatedAt" ON "SalesProjects"("OwnerId", "UpdatedAt");
