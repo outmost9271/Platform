@@ -20,7 +20,7 @@ function lead(id: string): SalesLead {
 
 function project(id: string): ProjectSummary {
   return {
-    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, result: 'open',
+    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, result: 'open', opportunityAmount: 0,
     contactId: null, contactName: null, ownerId: owner.id, ownerName: owner.name, source: '销售新建', updatedAt: date, expectedDate: date,
   }
 }
@@ -205,6 +205,7 @@ test('登记成功退场时不清空表单，下次打开从空白开始', async
   const open = page.getByRole('button', { name: '登记线索' })
   const dialog = page.getByRole('dialog', { name: '登记线索' })
   await open.click()
+  await expect(dialog.getByLabel('商机金额（元）')).toHaveCount(0)
   const name = dialog.getByRole('textbox', { name: /^线索名称/ })
   await name.fill(saved.name)
   await dialog.getByPlaceholder('搜索客户名称').click()

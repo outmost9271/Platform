@@ -9,7 +9,7 @@
 .data {
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: var(--mantine-spacing-md);
   & dt { color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
   & dd { margin: 3px 0 0; font-size: var(--mantine-font-size-sm); font-weight: 500; }

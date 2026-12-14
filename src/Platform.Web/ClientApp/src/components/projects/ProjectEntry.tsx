@@ -9,11 +9,11 @@ import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { MarketPending, ReadError, useMarketGuard, useMarketText } from './market'
 import { useProjectMutation } from './ProjectMutation'
-import { chooseCustomer, initialIdentity } from './workflow'
+import { chooseCustomer, initialIdentity, projectInput } from './workflow'
 import {
   isProjectUnavailable, loadProjectsData, projectsBaseUrl, writeProjects,
   type Choice, type ContactChoice, type Discovery, type PagedResponse, type ProjectDetail,
-  type ProjectIdentity, type ProjectMetadata, type SalesLead,
+  type ProjectMetadata, type SalesLead,
 } from './projectApi'
 
 type Entry = { mode: 'create' } | { mode: 'lead'; onAdded: () => void }
@@ -67,7 +67,7 @@ export default function ProjectEntry(props: EntryProps) {
   const project = props.mode === 'edit' ? props.project : undefined
   const lead = props.mode === 'convert' ? props.lead : undefined
   const [initial] = useState(() => initialIdentity(meta, project ?? lead))
-  const [input, setInput] = useState<ProjectIdentity>(initial)
+  const [input, setInput] = useState(initial)
   const [info, setInfo] = useState<Discovery>({ requirement: '', budget: '', expectedDate: project?.expectedDate ?? null })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, conflict, feedback, run } = useProjectMutation(project, props.mode === 'edit' ? props.onChange : undefined)
@@ -91,15 +91,17 @@ export default function ProjectEntry(props: EntryProps) {
     if (!input.customerId) failed.customer = text('请选择客户', 'Choose a customer')
     if (!registering && input.customerId && !people?.some((item) => item.id === input.contactId)) failed.contact = text('请选择该客户的联系人', 'Choose a contact for this customer')
     if (!input.ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
+    const identity = projectInput(input)
+    if (!identity) failed.opportunityAmount = text('请输入 0 至 9999999999.99 元，最多两位小数',
+      'Enter 0 to 9,999,999,999.99 with at most two decimal places.')
     if (registering && !info.requirement.trim()) failed.requirement = text('请填写客户需求', 'Describe the need')
     if (registering && !info.budget.trim()) failed.budget = text('请填写预算或资金情况', 'Describe the budget')
     if (dateShown && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
     setErrors(failed)
-    if (Object.keys(failed).length) {
+    if (!identity || Object.keys(failed).length) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled),[data-error] input:not(:disabled)')?.focus())
       return
     }
-    const identity = { ...input, name: input.name.trim() }
     void run(async () => {
       if (props.mode === 'edit') {
         const next = await writeProjects<ProjectDetail>(`/${props.project.id}/basic`, {
@@ -149,8 +151,13 @@ export default function ProjectEntry(props: EntryProps) {
           <TextInput label={text('预算或资金情况', 'Budget or funding')} required maxLength={2000} value={info.budget} error={errors.budget}
             onChange={(event) => { setInfo({ ...info, budget: event.currentTarget.value }); clear('budget') }} />
         </>}
-        {dateShown && <WorkDatePickerInput inDialog label={text('预计推进时间', 'Target date')} required value={info.expectedDate} error={errors.date}
-          onChange={(expectedDate) => { setInfo({ ...info, expectedDate }); clear('date') }} />}
+        <SimpleGrid cols={!registering && dateShown ? 2 : 1} spacing="md">
+          {!registering && <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} inputMode="decimal"
+            placeholder={text('留空按 0 元保存', 'Leave blank to save as 0.00')} value={input.opportunityAmount} error={errors.opportunityAmount}
+            onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />}
+          {dateShown && <WorkDatePickerInput inDialog label={text('预计推进时间', 'Target date')} required value={info.expectedDate} error={errors.date}
+            onChange={(expectedDate) => { setInfo({ ...info, expectedDate }); clear('date') }} />}
+        </SimpleGrid>
         {feedback}
         <FormActions onCancel={close} saving={busy} submitDisabled={conflict || contactMissing || contacts.isLoading}
           cancelLabel={text('取消', 'Cancel')} submitLabel={project ? text('保存修改', 'Save changes') : registering ? text('登记线索', 'Register lead') : text('创建项目', 'Create project')} />
