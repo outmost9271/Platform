@@ -23,6 +23,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicketLifecycleEvent> ServiceTicketLifecycleEvents { get; set; } = null!;
     public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
     public DbSet<Channel> Channels { get; set; } = null!;
+    public DbSet<ChannelFollowUp> ChannelFollowUps { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
@@ -156,6 +157,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             {
                 table.HasCheckConstraint("CK_Channels_FullName", ChannelSchema.FullNameCheck);
                 table.HasCheckConstraint("CK_Channels_ChannelType", ChannelSchema.TypeCheck);
+            });
+        });
+
+        builder.Entity<ChannelFollowUp>(entity =>
+        {
+            entity.HasOne<Channel>().WithMany().HasForeignKey(f => f.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(f => new { f.ChannelId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ChannelFollowUps_Date", ChannelSchema.FollowUpDateCheck);
+                table.HasCheckConstraint("CK_ChannelFollowUps_Content", ChannelSchema.FollowUpContentCheck);
             });
         });
 

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -45,6 +46,53 @@ public sealed class ChannelsController(AppDbContext context, IAntiforgery antifo
             .Select(c => ChannelModel.FromChannel(c)).ToArrayAsync(token);
         await snapshot.CommitAsync(token);
         return new ChannelListModel(items, total, antiforgery.GetAndStoreTokens(HttpContext).RequestToken!);
+    }
+
+    [HttpGet("{id:guid}/follow-ups")]
+    [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ChannelFollowUpsModel>> FollowUps(Guid id, CancellationToken token)
+    {
+        var channel = await context.Channels.AsNoTracking().Where(c => c.Id == id)
+            .Select(c => new
+            {
+                c.FullName,
+                Items = context.ChannelFollowUps.Where(f => f.ChannelId == c.Id)
+                    .OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id)
+                    .Select(f => ChannelFollowUpModel.FromFollowUp(f)).ToArray()
+            }).SingleOrDefaultAsync(token);
+        if (channel is null) return ChannelNotFound();
+        return new ChannelFollowUpsModel(id, channel.FullName, channel.Items,
+            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!);
+    }
+
+    [HttpPost("{id:guid}/follow-ups")]
+    [ProducesResponseType<ChannelFollowUpModel>(StatusCodes.Status201Created)]
+    [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AddFollowUp(Guid id, ChannelFollowUpInput input, CancellationToken token)
+    {
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var actor = await context.Users.FindAsync([userId], token);
+        if (actor is null) return Unauthorized();
+        var followUp = new ChannelFollowUp
+        {
+            ChannelId = id,
+            Date = input.Date,
+            UserId = actor.Id,
+            UserName = string.IsNullOrWhiteSpace(actor.RealName) ? actor.UserName! : actor.RealName,
+            Content = input.Content.Trim()
+        };
+        context.ChannelFollowUps.Add(followUp);
+        try
+        {
+            await context.SaveChangesAsync(token);
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: "FK_ChannelFollowUps_Channels_ChannelId" })
+        {
+            // The FK also covers a deletion racing this insert; there is no check-then-write gap.
+            return ChannelNotFound();
+        }
+        return StatusCode(StatusCodes.Status201Created, ChannelFollowUpModel.FromFollowUp(followUp));
     }
 
     [HttpPost]
