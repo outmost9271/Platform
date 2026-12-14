@@ -16,7 +16,7 @@ import ProjectJourney from './ProjectJourney'
 import { useProjectMutation } from './ProjectMutation'
 import { MarketPending, ReadError, useMarketGuard, useMarketText } from './market'
 import {
-  formatDateTime, getBusinessToday, isNotFoundError, isProjectUnavailable, loadProjectsData, projectsBaseUrl,
+  formatDateTime, formatMoney, getBusinessToday, isNotFoundError, isProjectUnavailable, loadProjectsData, projectsBaseUrl,
   toBusinessDate, writeProjects, type ProjectDetail, type ProjectMetadata,
 } from './projectApi'
 import css from './Journey.module.css'
@@ -152,6 +152,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
           <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
           <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>
           <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
+          <div><dt>{text('商机金额（元）', 'Opportunity amount (CNY)')}</dt><dd>{formatMoney(project.opportunityAmount)}</dd></div>
           <div><dt>{text('预计推进时间', 'Target date')}</dt><dd>{project.expectedDate || text('待安排', 'Not set')}</dd></div>
         </dl>}
       </Stack>

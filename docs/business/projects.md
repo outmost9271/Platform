@@ -18,6 +18,7 @@
 
 - `POST /api/sales-projects` 和 `POST /api/sales-projects/leads/{id}/convert` 接受必填的 `name`、`customerId`、`contactId`、`ownerId` 和选填的 `opportunityAmount`。名称去除首尾空白后不得为空，最长 200 字。普通账号固定本人，管理员可分配其他启用且已确认的账号。
 - 商机金额用于市场计划统计，独立保存在项目根表，不从线索或项目预算中解析，也不取报价。以元为单位，范围为 0 至 9999999999.99，最多两位小数，超出范围或精度时拒绝保存。建档未填和旧库补列时默认为 0；`PUT /api/sales-projects/{id}/basic` 中 `input.opportunityAmount` 省略或为 `null` 时保留原值，传 `0` 可清零。项目详情和列表项均返回数值 `opportunityAmount`。
+- 新建和转为项目时商机金额初始留空，登记线索不填写该项。项目资料按元显示到分；编辑时回显两位小数，清空后保存按 0 元处理。无效金额保留原始输入并在字段旁提示，不自动舍入。完结或无编辑权限时仍可在项目摘要查看金额。
 - 客户候选按名称搜索；`GET /api/sales-projects/contacts?customerId=…` 只返回该客户的联系人编号、姓名、职务。变更客户必须重新选择联系人，服务端也核对归属。项目保存联系人编号和姓名快照；删除联系人不抹去历史。既有项目未登记联系人的显示空值，下一次编辑项目资料时补选。
 - 直接创建的项目没有默认日期，不生成占位需求。线索登记仍独立记录意向、预算和日期，转换时由服务端带入第一阶段作为可编辑初值，确认事项仍须办理。
 - 第一阶段 `PUT /api/sales-projects/{id}/stage` 把 `requirement`（最多 4000 字）、`budget`（最多 2000 字）、`expectedDate`（可空日期）与阶段事项在同一版本内保存。仅提交事项、不带这三项时不清空原资料。后续阶段不得写入第一阶段的需求或预算。`basic` 只维护项目资料，第二阶段起可另改预计推进时间。
@@ -77,4 +78,4 @@
 
 长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖三种结果、多级审批与驳回重提、旧报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
 
-前端回归：[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/components/projects/approvalChain.test.ts)、[建档和阶段边界](../../src/Platform.Web/ClientApp/src/components/projects/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/components/projects/bidDraft.test.ts)、[金额预览与业务日期](../../src/Platform.Web/ClientApp/src/components/projects/projectApi.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。
+前端回归：[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/components/projects/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/components/projects/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/components/projects/bidDraft.test.ts)、[金额预览与业务日期](../../src/Platform.Web/ClientApp/src/components/projects/projectApi.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。

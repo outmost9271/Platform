@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseCustomer, initialIdentity, projectQuery, stageCommand, stageDraft, stageGaps } from './workflow'
+import { chooseCustomer, initialIdentity, projectInput, projectQuery, stageCommand, stageDraft, stageGaps } from './workflow'
 import type { ProjectDetail, ProjectMetadata, SalesLead } from './projectApi'
 
 const first = { number: 1, name: '需求识别', fields: [], tasks: ['预算已确认'] }
@@ -10,21 +10,39 @@ const lead: SalesLead = {
 }
 const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
-  contactId: 'contact', contactName: '联系人', ownerId: 'me', ownerName: '我', expectedDate: null,
+  contactId: 'contact', contactName: '联系人', ownerId: 'me', ownerName: '我', expectedDate: null, opportunityAmount: 123.4,
   createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '' },
 }
 
-describe('四项建档与阶段边界', () => {
-  it('直接建档和线索转换均不把需求、资金、时间夹带到创建请求', () => {
-    expect(initialIdentity(meta)).toEqual({ name: '', ownerId: 'me', customerId: '', contactId: '' })
-    expect(initialIdentity(meta, lead)).toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactId: '' })
+describe('项目建档与阶段边界', () => {
+  it('新建和转项目均默认留空商机金额，不带入需求、预算或时间', () => {
+    const blank = initialIdentity(meta)
+    const conversion = initialIdentity(meta, { ...lead, budget: '888.88' })
+    expect(blank.opportunityAmount).toBe('')
+    expect(conversion.opportunityAmount).toBe('')
+    expect(projectInput(blank)).toEqual({ name: '', ownerId: 'me', customerId: '', contactId: '', opportunityAmount: 0 })
+    expect(projectInput({ ...conversion, opportunityAmount: '0.01' }))
+      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactId: '', opportunityAmount: 0.01 })
     expect(initialIdentity({ ...meta, isAdmin: true }, lead).ownerId).toBe('other')
+  })
+  it('编辑时回显到分，清空明确传零，最大金额按原值提交', () => {
+    const draft = initialIdentity(meta, project)
+    expect(draft.opportunityAmount).toBe('123.40')
+    expect(projectInput(draft)?.opportunityAmount).toBe(123.4)
+    expect(projectInput({ ...draft, opportunityAmount: '' })?.opportunityAmount).toBe(0)
+    expect(projectInput({ ...draft, opportunityAmount: ' 9999999999.99 ' })?.opportunityAmount).toBe(9999999999.99)
+  })
+  it('在数字转换前拒绝负数、超限、超过分的精度与非十进制写法', () => {
+    const draft = initialIdentity(meta)
+    for (const opportunityAmount of ['-0.01', '10000000000', '0.001', '1.230', '9999999999.990001', '1e2', '0x10', '.', 'NaN']) {
+      expect(projectInput({ ...draft, opportunityAmount })).toBeNull()
+    }
   })
   it('只有切换客户才清空已选联系人', () => {
     const input = initialIdentity(meta, project)
     expect(chooseCustomer(input, 'client')).toBe(input)
-    expect(chooseCustomer(input, 'other').contactId).toBe('')
+    expect(chooseCustomer(input, 'other')).toMatchObject({ contactId: '', opportunityAmount: '123.40' })
     expect(chooseCustomer(input, '').contactId).toBe('')
   })
   it('确认事项不能代替需求填写；仅第一阶段原子提交需求、预算和时间', () => {
