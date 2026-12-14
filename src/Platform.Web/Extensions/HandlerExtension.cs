@@ -185,6 +185,10 @@ public static class HandlerExtension
         IOptionsSnapshot<GlobalConfig> globalConfig,
         CancellationToken token = default)
     {
+        // Retired API routes must not return the SPA document as a successful response.
+        if (context.Request.Path.StartsWithSegments("/api"))
+            return Results.NotFound();
+
         if (context.Request.Method != HttpMethods.Get && context.Request.Method != HttpMethods.Head)
             return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
 

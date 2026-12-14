@@ -104,6 +104,20 @@ public class BasicApiTests(WebApplicationTestFactory factory, ITestOutputHelper 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("GET", "/api/posts")]
+    [InlineData("GET", "/api/Posts/Latest")]
+    [InlineData("GET", "/api/posts/ab12cd34")]
+    [InlineData("POST", "/api/edit/posts")]
+    [InlineData("PUT", "/api/edit/posts/ab12cd34")]
+    [InlineData("DELETE", "/api/edit/posts/ab12cd34")]
+    public async Task RetiredApiRoutes_DoNotFallBackToIndex(string method, string path)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        using var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task Fallback_GET_Method_ReturnsIndex()
     {
