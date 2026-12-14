@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Controllers;
+using Platform.Web.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Platform.Web.Models.Request.Account;
 using Platform.Web.Utils;
 using Xunit;
@@ -18,7 +21,6 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
         var (admin, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
         var (client, user, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
         var root = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var post = new { title = $"Department authorization {TestDataSeeder.RandomName()}" };
 
         async Task<Guid> Department(Guid parentId)
         {
@@ -32,7 +34,7 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
         var parent = await Department(root);
         var leaf = await Department(parent);
         using var created = await admin.PostAsJsonAsync("/api/admin/roles",
-            new { name = TestDataSeeder.RandomName(), permissions = new[] { PermissionCatalog.CreatePost } }, token);
+            new { name = TestDataSeeder.RandomName(), permissions = new[] { PermissionCatalog.ProjectsAccess } }, token);
         created.EnsureSuccessStatusCode();
         var role = (await created.Content.ReadFromJsonAsync<BusinessRoleModel>(cancellationToken: token))!;
         var rootGrant = $"/api/admin/roles/departments/{root}/{role.Id}";
@@ -43,7 +45,7 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(rootGrant, null, token)).StatusCode);
             (await admin.PutAsync(rootGrant, null, token)).EnsureSuccessStatusCode();
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/sales-projects", token)).StatusCode);
             (await admin.PutAsJsonAsync($"/api/admin/users/{user.Id}", new { primaryDepartmentId = leaf }, token))
                 .EnsureSuccessStatusCode();
             var assignment = await admin.GetFromJsonAsync<RoleAssignmentModel>(
@@ -56,23 +58,23 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
             Assert.Contains(role.Id, employee.Inherited);
             var profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile",
                 IntegrationTestClient.JsonOptions, token);
-            Assert.Contains(PermissionCatalog.CreatePost, profile!.Permissions);
-            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+            Assert.Contains(PermissionCatalog.ProjectsAccess, profile!.Permissions);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sales-projects", token)).StatusCode);
 
             (await admin.PutAsync(parentGrant, null, token)).EnsureSuccessStatusCode();
             (await admin.DeleteAsync(rootGrant, token)).EnsureSuccessStatusCode();
             profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile",
                 IntegrationTestClient.JsonOptions, token);
-            Assert.Contains(PermissionCatalog.CreatePost, profile!.Permissions);
+            Assert.Contains(PermissionCatalog.ProjectsAccess, profile!.Permissions);
             (await admin.PutAsJsonAsync($"/api/admin/users/{user.Id}", new { primaryDepartmentId = root }, token))
                 .EnsureSuccessStatusCode();
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/sales-projects", token)).StatusCode);
 
             (await admin.PutAsync(direct, null, token)).EnsureSuccessStatusCode();
             await admin.DeleteAsync(parentGrant, token);
             profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile",
                 IntegrationTestClient.JsonOptions, token);
-            Assert.Contains(PermissionCatalog.CreatePost, profile!.Permissions);
+            Assert.Contains(PermissionCatalog.ProjectsAccess, profile!.Permissions);
         }
         finally
         {
@@ -89,10 +91,9 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
         var token = TestContext.Current.CancellationToken;
         var (admin, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
         var (client, user, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
-        var post = new { title = "Test role authorization" };
-        var roleModel = new { name = TestDataSeeder.RandomName(), permissions = new[] { PermissionCatalog.CreatePost } };
+        var roleModel = new { name = TestDataSeeder.RandomName(), permissions = new[] { PermissionCatalog.ProjectsAccess } };
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/sales-projects", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/admin/roles", roleModel, token)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/roles",
             new { name = TestDataSeeder.RandomName(), permissions = new[] { "iam.admin" } }, token)).StatusCode);
@@ -109,14 +110,59 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
             IntegrationTestClient.JsonOptions, token);
         Assert.NotNull(profile);
         Assert.Equal(Role.User, profile.Role);
-        Assert.Equal(new[] { PermissionCatalog.CreatePost }, profile.Permissions);
+        Assert.Equal(new[] { PermissionCatalog.ProjectsAccess }, profile.Permissions);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/Edit/Posts/12345678", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sales-projects", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/sales-projects/approvals", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/Admin/Users", token)).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(assignment, token)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/sales-projects", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/sales-projects", token)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetiredPermissions_AreHiddenAndDoNotBlockRoleEdits(bool hasProjectPermissions)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (admin, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
+        var (client, user, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        const string roles = "/api/admin/roles";
+        string[] projects = ["projects.access", "projects.approve"];
+        string[] retired = ["posts.create", "posts.update", "posts.delete"];
+        var catalog = await admin.GetFromJsonAsync<string[]>($"{roles}/permissions", token);
+        Assert.Equal(projects, catalog!.Order(StringComparer.Ordinal));
+        var permissions = hasProjectPermissions ? projects : Array.Empty<string>();
+        using var created = await admin.PostAsJsonAsync(roles, new { name = TestDataSeeder.RandomName(), permissions }, token);
+        created.EnsureSuccessStatusCode();
+        var role = (await created.Content.ReadFromJsonAsync<BusinessRoleModel>(cancellationToken: token))!;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.RoleClaims.AddRange(retired.Select(code => new IdentityRoleClaim<Guid>
+            {
+                RoleId = role.Id, ClaimType = "platform.permission", ClaimValue = code
+            }));
+            await db.SaveChangesAsync(token);
+        }
+        (await admin.PutAsync($"{roles}/users/{user.Id}/{role.Id}", null, token)).EnsureSuccessStatusCode();
+
+        var listed = Assert.Single((await admin.GetFromJsonAsync<BusinessRoleModel[]>(roles, token))!, r => r.Id == role.Id);
+        Assert.Equal(permissions, listed.Permissions);
+        var profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile",
+            IntegrationTestClient.JsonOptions, token);
+        Assert.Equal(permissions, profile!.Permissions.Order(StringComparer.Ordinal));
+        var expected = hasProjectPermissions ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
+        Assert.Equal(expected, (await client.GetAsync("/api/sales-projects/approvals", token)).StatusCode);
+
+        using var invalid = await admin.PutAsJsonAsync($"{roles}/{role.Id}", new { listed.Name, permissions = retired }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var renamed = await admin.PutAsJsonAsync($"{roles}/{role.Id}",
+            new { name = TestDataSeeder.RandomName(), listed.Permissions }, token);
+        renamed.EnsureSuccessStatusCode();
+        Assert.Equal(permissions, (await renamed.Content.ReadFromJsonAsync<BusinessRoleModel>(cancellationToken: token))!.Permissions);
+        Assert.Equal(expected, (await client.GetAsync("/api/sales-projects/approvals", token)).StatusCode);
     }
 }

@@ -32,43 +32,43 @@ public class RoleGroupTests(WebApplicationTestFactory factory)
         var leaf = await Create<RoleGroup>(groups, new { name = TestDataSeeder.RandomName(), parentId = parent.Id });
         var destination = await Create<RoleGroup>(groups, new { name = TestDataSeeder.RandomName() });
         var roleName = TestDataSeeder.RandomName();
-        var permissions = new[] { PermissionCatalog.CreatePost };
+        var permissions = new[] { PermissionCatalog.ProjectsAccess };
         var role = await Create<BusinessRoleModel>(roles, new { name = roleName, permissions, groupId = leaf.Id });
         var groupGrant = $"{groups}/users/{user.Id}/{parent.Id}";
         var directGrant = $"{roles}/users/{user.Id}/{role.Id}";
-        var post = new { title = $"Group permission {roleName}" };
+        const string projects = "/api/sales-projects";
         Assert.Equal(leaf.Id, role.GroupId);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.DeleteAsync($"{groups}/{root.Id}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"{groups}/{leaf.Id}", token)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"{groups}/{parent.Id}",
             new { parent.Name, parentId = leaf.Id }, token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(groupGrant, null, token)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(projects, token)).StatusCode);
 
         (await admin.PutAsync(groupGrant, null, token)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"{groups}/{parent.Id}", token)).StatusCode);
         var assignment = await admin.GetFromJsonAsync<RoleAssignmentModel>($"{roles}/users/{user.Id}/assignment", token);
         Assert.Contains(parent.Id, assignment!.Groups!);
         Assert.Contains(role.Id, assignment.Inherited);
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(projects, token)).StatusCode);
 
         (await admin.PutAsJsonAsync($"{roles}/{role.Id}", new { name = roleName, permissions, groupId = destination.Id }, token))
             .EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(projects, token)).StatusCode);
         var destinationGrant = $"{groups}/users/{user.Id}/{destination.Id}";
         (await admin.PutAsync(destinationGrant, null, token)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(projects, token)).StatusCode);
         using var unassigned = await admin.PutAsJsonAsync($"{roles}/{role.Id}",
             new { name = roleName, permissions, groupId = (Guid?)null }, token);
         unassigned.EnsureSuccessStatusCode();
         Assert.Null((await unassigned.Content.ReadFromJsonAsync<BusinessRoleModel>(cancellationToken: token))!.GroupId);
         var allRoles = await admin.GetFromJsonAsync<BusinessRoleModel[]>(roles, token);
         Assert.Null(Assert.Single(allRoles!, item => item.Id == role.Id).GroupId);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(projects, token)).StatusCode);
         (await admin.PutAsync(directGrant, null, token)).EnsureSuccessStatusCode();
         (await admin.DeleteAsync(destinationGrant, token)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(projects, token)).StatusCode);
         (await admin.DeleteAsync(directGrant, token)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/Edit/Posts", post, token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(projects, token)).StatusCode);
     }
 }

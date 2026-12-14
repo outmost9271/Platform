@@ -731,15 +731,6 @@
   <data name="Init_InvalidCacheConfig" xml:space="preserve">
     <value>Неверная конфигурация кэша, пожалуйста проверьте поле "RedisCache". Если Redis не используется, пожалуйста, оставьте поле пустым.</value>
   </data>
-  <data name="Init_PostContent" xml:space="preserve">
-    <value>项目基于 AGPL-3.0 许可证。</value>
-  </data>
-  <data name="Init_PostSummary" xml:space="preserve">
-    <value>YIIXCRM 客户管理系统</value>
-  </data>
-  <data name="Init_PostTitle" xml:space="preserve">
-    <value>Добро пожаловать в YIIXCRM!</value>
-  </data>
   <data name="Init_XorKeyNotSet" xml:space="preserve">
     <value>Поле XorKey не сконфигурировано, пожалуйста проверьте конфигурацию запуска платформы</value>
   </data>
@@ -860,9 +851,6 @@
   <data name="Model_TitleRequired" xml:space="preserve">
     <value>Необходимо указать название</value>
   </data>
-  <data name="Model_TitleTooLong" xml:space="preserve">
-    <value>Название слишком длинное</value>
-  </data>
   <data name="Model_TitleTooShort" xml:space="preserve">
     <value>Название слишком короткое</value>
   </data>
@@ -880,9 +868,6 @@
   </data>
   <data name="Model_ValidationFailed" xml:space="preserve">
     <value>Не удалось проверить ввод. Пожалуйста, убедитесь, что он соответствует требованиям</value>
-  </data>
-  <data name="Post_NotFound" xml:space="preserve">
-    <value>Пост не найден</value>
   </data>
   <data name="RateLimit_TooManyRequests" xml:space="preserve">
     <value>Слишком много запросов. Пожалуйста, повторите попытку через {0} секунд.</value>

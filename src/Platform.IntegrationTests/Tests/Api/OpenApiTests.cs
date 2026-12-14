@@ -61,6 +61,9 @@ public class OpenApiTests(WebApplicationTestFactory factory, ITestOutputHelper o
         ];
 
         // Assert
+        Assert.DoesNotContain(paths.EnumerateObject(), path =>
+            path.Name.StartsWith("/api/Posts", StringComparison.OrdinalIgnoreCase) ||
+            path.Name.StartsWith("/api/Edit/Posts", StringComparison.OrdinalIgnoreCase));
         foreach (var endpoint in expectedEndpoints)
         {
             var hasEndpoint = paths.EnumerateObject()
@@ -83,6 +86,14 @@ public class OpenApiTests(WebApplicationTestFactory factory, ITestOutputHelper o
         // Assert - should have components/schemas section
         Assert.True(jsonDoc.RootElement.TryGetProperty("components", out var components));
         Assert.True(components.TryGetProperty("schemas", out var schemas));
+
+        foreach (var name in new[] { "GlobalConfig", "ClientConfig" })
+        {
+            var properties = schemas.GetProperty(name).GetProperty("properties");
+            Assert.True(properties.TryGetProperty("title", out _));
+            Assert.False(properties.TryGetProperty("slogan", out _));
+            Assert.False(properties.TryGetProperty("footerInfo", out _));
+        }
 
         var schemaCount = schemas.EnumerateObject().Count();
         output.WriteLine($"Number of schema definitions: {schemaCount}");

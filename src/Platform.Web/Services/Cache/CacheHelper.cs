@@ -174,11 +174,6 @@ public static class CacheKey
     public const string Index = "_Index";
 
     /// <summary>
-    /// Posts
-    /// </summary>
-    public const string Posts = "_Posts";
-
-    /// <summary>
     /// The client configuration
     /// </summary>
     public const string ClientConfig = "_ClientConfig";

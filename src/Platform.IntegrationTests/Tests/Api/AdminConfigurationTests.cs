@@ -30,7 +30,7 @@ public class AdminConfigurationTests(WebApplicationTestFactory factory, ITestOut
         {
             var response = await client.PutAsJsonAsync("/api/Admin/Config", new ConfigEditModel
             {
-                GlobalConfig = new GlobalConfig { Title = "Platform-TEST", Slogan = "测试标语" },
+                GlobalConfig = new GlobalConfig { Title = "Platform-TEST" },
                 AccountPolicy = new AccountPolicy { AllowRegister = false, EmailDomainList = "example.local" }
             }, IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -45,7 +45,6 @@ public class AdminConfigurationTests(WebApplicationTestFactory factory, ITestOut
             var clientConfig = await client.GetStringAsync("/api/Config", TestContext.Current.CancellationToken);
             using var json = JsonDocument.Parse(clientConfig);
             Assert.Equal("Platform-TEST", json.RootElement.GetProperty("title").GetString());
-            Assert.Equal("测试标语", json.RootElement.GetProperty("slogan").GetString());
 
             using var registerClient = factory.CreateClient();
             var register = await registerClient.PostAsJsonAsync("/api/Account/Register", new RegisterModel

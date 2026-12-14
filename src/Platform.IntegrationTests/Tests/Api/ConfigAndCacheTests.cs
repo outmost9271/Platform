@@ -27,10 +27,10 @@ public class ConfigAndCacheTests(WebApplicationTestFactory factory)
         var key = $"test-{Guid.NewGuid():N}";
         var calls = 0;
 
-        async Task<DataWithModifiedTime<string>> Factory(DistributedCacheEntryOptions _)
+        Task<ClientConfig> Factory(DistributedCacheEntryOptions _)
         {
             calls++;
-            return new DataWithModifiedTime<string>("cached-value", DateTimeOffset.UtcNow);
+            return Task.FromResult(new ClientConfig { Title = "cached-value" });
         }
 
         var first = await cache.GetOrCreateAsync(NullLogger<CacheHelper>.Instance, key, Factory,
@@ -38,15 +38,15 @@ public class ConfigAndCacheTests(WebApplicationTestFactory factory)
         var second = await cache.GetOrCreateAsync(NullLogger<CacheHelper>.Instance, key, Factory,
             token: TestContext.Current.CancellationToken);
 
-        Assert.Equal("cached-value", first.Data);
-        Assert.Equal("cached-value", second.Data);
+        Assert.Equal("cached-value", first.Title);
+        Assert.Equal("cached-value", second.Title);
         Assert.Equal(1, calls);
 
-        var cached = await cache.GetAsync<DataWithModifiedTime<string>>(key, TestContext.Current.CancellationToken);
-        Assert.Equal("cached-value", cached!.Data);
+        var cached = await cache.GetAsync<ClientConfig>(key, TestContext.Current.CancellationToken);
+        Assert.Equal("cached-value", cached!.Title);
 
         await cache.RemoveAsync(key, TestContext.Current.CancellationToken);
-        Assert.Null(await cache.GetAsync<DataWithModifiedTime<string>>(key, TestContext.Current.CancellationToken));
+        Assert.Null(await cache.GetAsync<ClientConfig>(key, TestContext.Current.CancellationToken));
 
         await cache.GetOrCreateAsync(NullLogger<CacheHelper>.Instance, key, Factory,
             token: TestContext.Current.CancellationToken);
@@ -66,14 +66,14 @@ public class ConfigAndCacheTests(WebApplicationTestFactory factory)
             async _ =>
             {
                 await Task.Delay(100, TestContext.Current.CancellationToken);
-                return new DataWithModifiedTime<string>("released", DateTimeOffset.UtcNow);
+                return new ClientConfig { Title = "released" };
             }, token: TestContext.Current.CancellationToken);
 
         await Task.Delay(100, TestContext.Current.CancellationToken);
         await distributed.RemoveAsync(CacheKey.UpdateLock(key), TestContext.Current.CancellationToken);
         var result = await task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-        Assert.Equal("released", result.Data);
+        Assert.Equal("released", result.Title);
         Assert.Null(await distributed.GetAsync(CacheKey.UpdateLock(key), TestContext.Current.CancellationToken));
     }
 

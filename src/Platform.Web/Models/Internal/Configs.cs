@@ -199,22 +199,10 @@ public class GlobalConfig
     public string Title { get; set; } = "YIIXCRM";
 
     /// <summary>
-    /// Platform slogan
-    /// </summary>
-    [CacheFlush(CacheKey.ClientConfig)]
-    public string Slogan { get; set; } = "客户管理系统";
-
-    /// <summary>
     /// Site description information
     /// </summary>
     [CacheFlush(CacheKey.Index)]
     public string? Description { get; set; } = DefaultDescription;
-
-    /// <summary>
-    /// Footer information
-    /// </summary>
-    [CacheFlush(CacheKey.ClientConfig)]
-    public string? FooterInfo { get; set; }
 
     /// <summary>
     /// Custom theme color
@@ -244,7 +232,7 @@ public class GlobalConfig
     public string? LogoUrl => string.IsNullOrEmpty(LogoHash) ? null : $"/assets/{LogoHash}/logo";
 
     /// <summary>
-    /// Platform name, used for email and homepage rendering
+    /// Platform name, used for email and the page title
     /// </summary>
     [JsonIgnore]
     public string Platform => string.IsNullOrEmpty(Title) ? "YIIXCRM" : Title;
@@ -260,16 +248,6 @@ public partial class ClientConfig
     /// Platform prefix name
     /// </summary>
     public string Title { get; set; } = "YIIXCRM";
-
-    /// <summary>
-    /// Platform slogan
-    /// </summary>
-    public string Slogan { get; set; } = "客户管理系统";
-
-    /// <summary>
-    /// Footer information
-    /// </summary>
-    public string? FooterInfo { get; set; }
 
     /// <summary>
     /// Custom theme color
@@ -297,8 +275,6 @@ public partial class ClientConfig
         return new()
         {
             Title = globalConfig.Title,
-            Slogan = globalConfig.Slogan,
-            FooterInfo = globalConfig.FooterInfo,
             CustomTheme = globalConfig.CustomTheme,
             LogoUrl = globalConfig.LogoUrl,
             ApiPublicKey = globalConfig.ApiEncryption ? managedConfig.ApiEncryption.PublicKey : null

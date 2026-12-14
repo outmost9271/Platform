@@ -3,20 +3,17 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Net;
 using Platform.Web.Models.Request.Account;
 using Platform.Web.Models.Request.Admin;
-using MemoryPack;
 using Microsoft.AspNetCore.Identity;
 
 namespace Platform.Web.Models.Data;
 
-[MemoryPackable]
-public partial class UserInfo : IdentityUser<Guid>
+public class UserInfo : IdentityUser<Guid>
 {
     internal const string BuiltInAdministratorName = "xiaoshae";
     internal const string BuiltInAdministratorRealName = "小沙鳄Crocodile";
     internal const string BuiltInAdministratorAvatarUrl = "/assets/builtin-admin-avatar.png";
 
     [NotMapped]
-    [MemoryPackIgnore]
     public bool IsBuiltInAdministrator =>
         string.Equals(UserName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
 
@@ -43,7 +40,6 @@ public partial class UserInfo : IdentityUser<Guid>
     /// <summary>
     /// User's recent IP address
     /// </summary>
-    [IPAddressFormatter]
     public IPAddress IP { get; set; } = IPAddress.Any;
 
     /// <summary>
@@ -88,7 +84,6 @@ public partial class UserInfo : IdentityUser<Guid>
     public Guid? PrimaryDepartmentId { get; set; }
 
     [NotMapped]
-    [MemoryPackIgnore]
     public string? AvatarUrl => IsBuiltInAdministrator
         ? BuiltInAdministratorAvatarUrl
         : AvatarHash is null ? null : $"/assets/{AvatarHash}/avatar";
@@ -148,7 +143,6 @@ public partial class UserInfo : IdentityUser<Guid>
     /// <summary>
     /// Primary department navigation.
     /// </summary>
-    [MemoryPackIgnore]
     public Department? PrimaryDepartment { get; set; }
 
     #endregion

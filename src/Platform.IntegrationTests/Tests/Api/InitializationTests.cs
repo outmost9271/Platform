@@ -8,7 +8,6 @@ using Platform.Web.Models.Data;
 using Platform.Web.Models.Internal;
 using Platform.Web.Models.Request.Account;
 using Platform.Web.Utils;
-using Platform.Web.Models.Request.Info;
 using Platform.Web.Services.Cache;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -42,7 +41,8 @@ public class InitializationTests(WebApplicationTestFactory factory)
         var configText = await config.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var configJson = JsonDocument.Parse(configText);
         Assert.Equal("YIIXCRM", configJson.RootElement.GetProperty("title").GetString());
-        Assert.Equal("客户管理系统", configJson.RootElement.GetProperty("slogan").GetString());
+        Assert.False(configJson.RootElement.TryGetProperty("slogan", out _));
+        Assert.False(configJson.RootElement.TryGetProperty("footerInfo", out _));
 
         using var scope = factory.Services.CreateScope();
         var globalConfig = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<GlobalConfig>>().Value;
@@ -66,22 +66,6 @@ public class InitializationTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task DefaultPost_HasExpectedSummaryAndContent()
-    {
-        var client = factory.CreateClient();
-        var posts = await client.GetFromJsonAsync<PostInfoModel[]>("/api/Posts", IntegrationTestClient.JsonOptions,
-            TestContext.Current.CancellationToken);
-
-        var postInfo = Assert.Single(posts!, post => post.Summary == "YIIXCRM 客户管理系统");
-        var detail = await client.GetFromJsonAsync<PostDetailModel>($"/api/Posts/{postInfo.Id}",
-            IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
-
-        Assert.NotNull(detail);
-        Assert.Equal("YIIXCRM 客户管理系统", detail.Summary);
-        Assert.Equal("项目基于 AGPL-3.0 许可证。", detail.Content);
-    }
-
-    [Fact]
     public async Task DatabaseSchema_ContainsOnlyBaseTables()
     {
         using var scope = factory.Services.CreateScope();
@@ -97,12 +81,12 @@ public class InitializationTests(WebApplicationTestFactory factory)
 
         string[] expected =
         [
-            "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "Posts"
+            "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "SalesProjects"
         ];
         foreach (var table in expected)
             Assert.Contains(table, tables);
 
-        string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions"];
+        string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions", "Posts"];
         foreach (var table in removed)
             Assert.DoesNotContain(table, tables);
     }
