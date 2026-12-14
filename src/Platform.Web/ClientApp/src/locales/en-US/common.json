@@ -19,17 +19,8 @@
   "date_picker": { "placeholder": "Select a date" },
   "content": {
     "404": {
-      "home": "Back to home",
       "text": "A desolation, why is it here",
       "title": "Page does not exist"
-    },
-    "about": {
-      "contributors": "Contributors",
-      "documentation": "Official Documentation",
-      "repository": "GitHub Repository",
-      "resources": "Resources",
-      "slogan": "Customer Relationship Management",
-      "version": "Version"
     },
     "color": {
       "custom": {
@@ -61,7 +52,6 @@
     "no_data": "No data",
     "report_error": "Please report this error to the administrator if you think this is a bug",
     "wider": {
-      "home": "Back to home",
       "text": "Try to use a wider device",
       "title": "Not wide enough"
     }
@@ -121,7 +111,6 @@
     "last": "Last page"
   },
   "tab": {
-    "about": "About",
     "account": {
       "menu": "Account menu",
       "clean_cache": "Clear Cache",
@@ -134,8 +123,6 @@
     "admin_system": "System Management",
     "switch_language": "Switch Page Language",
     "menu": "Open navigation menu",
-    "home": "Home",
-    "post": "Posts",
     "reporting": "Reporting",
     "service_tickets": "Service Tickets",
     "reports": "Daily and Weekly Reports",
@@ -151,7 +138,6 @@
     }
   },
   "title": {
-    "404": "The Nowhere",
-    "about": "About"
+    "404": "The Nowhere"
   }
 }

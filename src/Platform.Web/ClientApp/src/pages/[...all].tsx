@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { WithNavBar } from '@Components/WithNavbar'
 import { Icon404 } from '@Components/icon/404Icon'
+import { defaultDestination } from '@Components/publicNavigation'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/Placeholder.module.css'
 
@@ -17,8 +18,8 @@ const Error404: FC = () => {
         <Icon404 />
         <Title order={1}>{t('common.content.404.title')}</Title>
         <Text fw="bold">{t('common.content.404.text')}</Text>
-        <Button component={Link} to="/" replace mt="lg">
-          {t('common.content.404.home')}
+        <Button component={Link} to={defaultDestination.link} replace mt="lg">
+          {t(defaultDestination.label)}
         </Button>
       </Stack>
     </WithNavBar>

@@ -35,7 +35,7 @@ export const AccountView: FC<AccountViewProps> = ({ onSubmit, width = 300, child
   return (
     <Center mih="100dvh" py="lg" px="xs">
       <Stack w={width} maw="100%" style={{ overflowWrap: 'anywhere' }}>
-        <LogoHeader homeLink justify="center" />
+        <LogoHeader withLink justify="center" />
         {onSubmit ? <form onSubmit={onSubmit}>{content}</form> : content}
       </Stack>
     </Center>

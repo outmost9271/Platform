@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountView, usePasswordConfig } from '@Components/AccountView'
 import { Captcha, useCaptchaRef } from '@Components/Captcha'
 import { clearNavigationHistory } from '@Components/admin/navigationHistory'
+import { defaultDestination } from '@Components/publicNavigation'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { encryptApiData } from '@Utils/Crypto'
 import { loginWithPasskey, showPasskeyError, supportsPasskeys } from '@Utils/Passkey'
@@ -134,7 +135,7 @@ const Login: FC = () => {
     })
     if (typeof confirmation === 'string' && confirmation.startsWith('?')) {
       navigate({ pathname: '/account/confirm', search: confirmation }, { replace: true })
-    } else navigate(params.get('from') ?? '/')
+    } else navigate(params.get('from') || defaultDestination.link)
   }
 
   return (

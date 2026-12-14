@@ -58,10 +58,6 @@
           "description": "Deskripsi situs dibutuhkan untuk SEO",
           "label": "Deskripsi situs"
         },
-        "footer": {
-          "description": "Mendukung sintaks Markdown, <mbr/> akan diganti dengan <br/> di perangkat seluler",
-          "label": "Footer"
-        },
         "logo": {
           "description": "Gunakan untuk favicon dan logo pada halaman",
           "label": "Logo platform"
@@ -69,10 +65,6 @@
         "name": {
           "label": "Nama platform",
           "description": "Digunakan pada judul halaman dan tampilan sistem"
-        },
-        "slogan": {
-          "description": "Akan ditampilkan di bagian atas halaman",
-          "label": "Slogan platform"
         },
         "title": "Pengaturan platform"
       }
@@ -147,7 +139,6 @@
     "empty": "Kosong",
     "settings": {
       "email_domain_list": "Tidak ada pembatasan",
-      "footer": "`Test` <mbr/> Sesuatu...",
       "logo": {
         "custom": "Kustom logo",
         "default": "Gunakan YIIXCRM icon"
@@ -171,9 +162,7 @@
     "count": "Total {{count}} izin",
     "empty": "Tidak ada izin bawaan",
     "no_results": "Tidak ada izin yang cocok",
-    "fetch_failed": "Gagal memuat katalog izin",
-    "modules": { "posts": "Artikel" },
-    "names": { "posts_create": "Buat artikel", "posts_update": "Edit artikel", "posts_delete": "Hapus artikel" }
+    "fetch_failed": "Gagal memuat katalog izin"
   },
   "tab": {
     "permissions": "Izin",

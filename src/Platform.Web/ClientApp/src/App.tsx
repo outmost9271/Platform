@@ -11,11 +11,12 @@ import { Notifications } from '@mantine/notifications'
 import { FC, lazy, Suspense } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useRoutes } from 'react-router'
+import { Navigate, useLocation, useRoutes } from 'react-router'
 import routes from '~react-pages'
 import { useModalDrag } from '@Components/DraggableModal'
 import { ErrorFallback } from '@Components/ErrorFallback'
 import { PageShell } from '@Components/PageShell'
+import { defaultDestination } from '@Components/publicNavigation'
 import { useDelayedFlag } from '@Components/ui/PendingRegion'
 import { useLanguage } from '@Utils/I18n'
 import { useCustomTheme } from '@Utils/ThemeOverride'
@@ -24,7 +25,11 @@ import { appCssVariables } from '@Utils/ThemeDefinition'
 import './styles/App.css'
 
 const TicketReports = lazy(() => import('./pages/Reports'))
-const appRoutes = [{ path: '/reports/service-tickets/:ticketId', element: <TicketReports /> }, ...routes]
+const appRoutes = [
+  { path: '/', element: <Navigate to={defaultDestination.link} replace /> },
+  { path: '/reports/service-tickets/:ticketId', element: <TicketReports /> },
+  ...routes,
+]
 
 const standaloneAccountRoute = /^\/account\/(login|register|confirm|pending|recovery|reset|verify)\/?$/i
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { optimizeCssModules } from 'vite-plugin-optimize-css-modules'
 
-// Separate entry and output: no application routes, API proxy, contributor fetch or remote fonts.
+// Separate entry and output: no application routes, API proxy or remote fonts.
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   server: { host: '127.0.0.1', port: 63010, strictPort: true },

@@ -9,9 +9,10 @@
 - 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/components/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/components/admin/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
+- 公共一级导航依次为汇报、客户管理、项目管理（按权限显示）。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/components/admin/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - [WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) 内容默认占工作区约80%，[AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx) 约90%。局部容器变窄时调整内容排布，不触发全站宽度提示。
-- 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/components/AccountView.tsx)，表单约300px，正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。页脚按页面启用，既有高度240px，不给每个工作台添加。
+- 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/components/AccountView.tsx)，表单约300px，正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。
 
 ## 列表工作台
 
@@ -73,4 +74,4 @@
 
 ## 其他页面
 
-首页和文章列表共用居中的阅读宽度、空态和 [PostCard](../../src/Platform.Web/ClientApp/src/components/PostCard.tsx)。标题进入正文，管理操作独立，完整署名只展示一次；编辑时保存优先于跳转。首页与关于页使用相同的平台标语来源。个人资料页的邮箱与修改入口相邻，安全操作独立于资料提交。系统日志使用自己的定高滚动表和吸顶表头，时间弱化为等宽文本，级别和任务状态分开标识，长消息可展开。系统设置按网格与分组组织，帮助文字贴字段，既有保存按钮右下。关于页上限56rem，可保留弱光晕、48px网格和玻璃卡片，但不向业务工作台扩散。
+个人资料页的邮箱与修改入口相邻，安全操作独立于资料提交。系统日志使用自己的定高滚动表和吸顶表头，时间弱化为等宽文本，级别和任务状态分开标识，长消息可展开。系统设置按网格与分组组织，帮助文字贴字段，既有保存按钮右下。

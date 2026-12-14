@@ -19,14 +19,6 @@
       "text": "Một sự hoang vắng, tại sao lại ở đây",
       "title": "Trang không tồn tại"
     },
-    "about": {
-      "contributors": "Người đóng góp",
-      "documentation": "Tài liệu chính thức",
-      "repository": "Kho GitHub",
-      "resources": "Tài nguyên",
-      "slogan": "Hệ thống quản lý khách hàng",
-      "version": "Phiên bản"
-    },
     "color": {
       "custom": {
         "description": "Chọn màu cơ bản bạn muốn sử dụng",
@@ -109,7 +101,6 @@
     "delete": "Xóa"
   },
   "tab": {
-    "about": "Giới thiệu",
     "account": {
       "clean_cache": "Xóa bộ nhớ đệm",
       "login": "Đăng nhập",
@@ -117,8 +108,6 @@
       "profile": "Hồ sơ"
     },
     "admin": "Quản trị viên",
-    "home": "Trang chủ",
-    "post": "Bài đăng",
     "reports": "Báo cáo hằng ngày và hằng tuần",
     "daily_report": "Báo cáo hằng ngày",
     "weekly_report": "Báo cáo hằng tuần",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "Hư vô",
-    "about": "Giới thiệu"
+    "404": "Hư vô"
   }
 }

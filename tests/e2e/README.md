@@ -19,4 +19,4 @@ bash scripts/verify.sh reports
 
 直接调用 `ClientApp` 的 `pnpm test:e2e` 仍可用于已知的独立测试环境，但不会替你构建和启动应用；统一入口不依赖默认18080端口。展示页的固定视觉回归是另一套无后端测试，见[视觉回归指南](../../docs/design/visual-regression.md)。
 
-范围、参数、失败退出码和完整报告格式见[统一验证指南](../../docs/verification.md)。部署站点只运行单独的只读 `smoke`，不把会创建用户或文章的端到端用例指向部署环境。
+范围、参数、失败退出码和完整报告格式见[统一验证指南](../../docs/verification.md)。部署站点只运行单独的只读 `smoke`，不把会创建用户或业务记录的端到端用例指向部署环境。

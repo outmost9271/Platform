@@ -65,10 +65,6 @@
           "description": "向搜索引擎和爬虫程序提供的平台摘要",
           "label": "平台摘要"
         },
-        "footer": {
-          "description": "显示在网页底部的附加信息，支持 Markdown 语法, <mbr/> 会在移动设备中替换为 <br/>",
-          "label": "页脚附加信息"
-        },
         "logo": {
           "description": "平台 Logo 将会被用于页面顶部和页面 favicon",
           "label": "平台 Logo"
@@ -76,10 +72,6 @@
         "name": {
           "label": "平台名称",
           "description": "用于页面标题和系统展示"
-        },
-        "slogan": {
-          "description": "平台标语将显示在页面顶部和关于页面",
-          "label": "平台标语"
         },
         "title": "平台设置"
       }
@@ -163,7 +155,6 @@
     "empty": "未填写",
     "settings": {
       "email_domain_list": "不限制注册域名",
-      "footer": "`Test` <mbr/> [某 IPC 备 XXXXXXXX 号-X](http://beian.miit.gov.cn/)",
       "logo": {
         "custom": "自定义 Logo",
         "default": "使用 YIIXCRM 图标"
@@ -188,11 +179,8 @@
     "empty": "暂无内置权限",
     "no_results": "没有匹配的权限",
     "fetch_failed": "权限目录加载失败",
-    "modules": { "posts": "文章", "projects": "项目管理" },
+    "modules": { "projects": "项目管理" },
     "names": {
-      "posts_create": "创建文章",
-      "posts_update": "编辑文章",
-      "posts_delete": "删除文章",
       "projects_access": "项目管理访问与维护",
       "projects_approve": "报价审批"
     }

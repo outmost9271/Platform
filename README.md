@@ -1,6 +1,6 @@
 # Platform
 
-Platform is an internal customer management system with customers, contacts, independent product lines, service tickets and follow-ups, daily/weekly reports, and platform capabilities for accounts, organization, roles, posts, logs, files, settings, and API tokens.
+Platform is an internal customer management system with customers, contacts, independent product lines, service tickets and follow-ups, daily/weekly reports, and platform capabilities for accounts, organization, roles, logs, files, settings, and API tokens.
 
 [中文说明](README.zh.md) · [日本語](README.ja.md)
 
@@ -24,7 +24,7 @@ The versioned guides below are the authoritative sources (currently in Chinese).
 
 Release builds require an ImageSharp license. The independent local test deployment currently publishes Debug builds while running in Production; see the guides for the distinction. Existing database passwords are not reset by changing initialization variables.
 
-Repository: <https://github.com/outmost9271/Platform>. Build-only credentials for private contributor data must not use browser-exposed `VITE_*` variables.
+Repository: <https://github.com/outmost9271/Platform>.
 
 ## License
 

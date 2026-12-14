@@ -109,8 +109,4 @@
   box-shadow: var(--mantine-shadow-sm);
   background-color: var(--app-page-surface);
   min-height: 100vh;
-
-  &[data-pb] {
-    padding-bottom: var(--mantine-spacing-xl);
-  }
 }

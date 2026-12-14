@@ -19,14 +19,6 @@
       "text": "Une désolation, pourquoi est-ce ici",
       "title": "Page inexistante"
     },
-    "about": {
-      "contributors": "Contributeurs",
-      "documentation": "Documentation Officielle",
-      "repository": "Dépôt GitHub",
-      "resources": "Ressources",
-      "slogan": "Gestion de la relation client",
-      "version": "Version"
-    },
     "color": {
       "custom": {
         "description": "Sélectionnez la couleur de base que vous souhaitez utiliser",
@@ -109,7 +101,6 @@
     "delete": "Supprimer"
   },
   "tab": {
-    "about": "À propos",
     "account": {
       "clean_cache": "Vider le cache",
       "login": "Connexion",
@@ -117,8 +108,6 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "home": "Accueil",
-    "post": "Articles",
     "reports": "Rapports quotidiens et hebdomadaires",
     "daily_report": "Rapport quotidien",
     "weekly_report": "Rapport hebdomadaire",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "The Nowhere",
-    "about": "À propos"
+    "404": "The Nowhere"
   }
 }

@@ -23,7 +23,6 @@
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketDateField.tsx) 附加手动录入 |
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 组合 `DateField`；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/components/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
-| 正文排版 | [MarkdownRenderer](../../src/Platform.Web/ClientApp/src/components/MarkdownRenderer.tsx)、[Typography.module.css](../../src/Platform.Web/ClientApp/src/styles/shared/Typography.module.css) | 保留段落、代码、链接；不使用表格单行截断规则 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
 | 业务列表与分页 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 列表共用语义容器，普通行共用表面；工单仍保留网格行，后台仍用表格及紧凑页脚。内容、操作、请求与分页状态由业务拥有 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
@@ -45,7 +44,7 @@
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
 - `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
 - `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
-- `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，文章列表开启首末页，日志保留独立游标。页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
+- `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，日志保留独立游标。页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
 - 密码显示切换可用键盘聚焦并保留按下状态。下拉清除、日期清除、弹窗关闭和纯图标导航必须有本地化名称；业务可提供更具体的动作名称。
 - 全局 Loader 为条形。页面切换和后台刷新不遮住导航及标题；有数据时保留内容，首载在受影响区域占位。旧页面可能仍使用遮罩；本条是维护约定，不表示全部统一。既有遮罩默认值不作为推荐新方案。
 - 有异步提交的页面，点击只表示开始请求，不得提前显示成功。成功后才离开或反馈完成，失败保留输入并允许重试；多步保存应说明哪一步已完成、哪一步仍待重试。临时锁定与权限禁用分开。

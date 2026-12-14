@@ -58,10 +58,6 @@
           "description": "Für SEO bereitgestellte Seitenbeschreibung",
           "label": "Seitenbeschreibung"
         },
-        "footer": {
-          "description": "Unterstützt Markdown-Syntax, <mbr/> wird auf Mobilgeräten durch <br/> ersetzt",
-          "label": "Fußzeile"
-        },
         "logo": {
           "description": "Wird für das Favicon und das Logo auf den Seiten verwendet",
           "label": "Plattform-Logo"
@@ -69,10 +65,6 @@
         "name": {
           "label": "Plattformname",
           "description": "Wird in Seitentiteln und im System angezeigt"
-        },
-        "slogan": {
-          "description": "Wird oben auf der Seite angezeigt",
-          "label": "Plattform-Slogan"
         },
         "title": "Plattform-Einstellungen"
       }
@@ -147,7 +139,6 @@
     "empty": "Leer",
     "settings": {
       "email_domain_list": "Keine Einschränkungen",
-      "footer": "`Test` <mbr/> Etwas...",
       "logo": {
         "custom": "Benutzerdefiniertes Logo",
         "default": "YIIXCRM-Icon verwenden"
@@ -172,9 +163,7 @@
     "count_other": "{{count}} Berechtigungen",
     "empty": "Keine integrierten Berechtigungen",
     "no_results": "Keine passenden Berechtigungen",
-    "fetch_failed": "Berechtigungen konnten nicht geladen werden",
-    "modules": { "posts": "Beiträge" },
-    "names": { "posts_create": "Beiträge erstellen", "posts_update": "Beiträge bearbeiten", "posts_delete": "Beiträge löschen" }
+    "fetch_failed": "Berechtigungen konnten nicht geladen werden"
   },
   "tab": {
     "permissions": "Berechtigungen",

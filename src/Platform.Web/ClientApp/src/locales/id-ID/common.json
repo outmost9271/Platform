@@ -19,14 +19,6 @@
       "text": "Sebuah kehampaan, mengapa ini ada di sini",
       "title": "Halaman tidak ada"
     },
-    "about": {
-      "contributors": "Kontributor",
-      "documentation": "Dokumentasi Resmi",
-      "repository": "Repositori GitHub",
-      "resources": "Sumber Daya",
-      "slogan": "Sistem manajemen pelanggan",
-      "version": "Versi"
-    },
     "color": {
       "custom": {
         "description": "Pilih warna dasar yang ingin kamu gunakan",
@@ -109,7 +101,6 @@
     "delete": "Hapus"
   },
   "tab": {
-    "about": "Tentang",
     "account": {
       "clean_cache": "Hapus Cache",
       "login": "Masuk",
@@ -117,8 +108,6 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "home": "Beranda",
-    "post": "Postingan",
     "reports": "Laporan Harian dan Mingguan",
     "daily_report": "Laporan harian",
     "weekly_report": "Laporan mingguan",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "Tempat yang Tidak Ada",
-    "about": "Tentang"
+    "404": "Tempat yang Tidak Ada"
   }
 }

@@ -58,10 +58,6 @@
           "description": "Descripción del sitio proporcionada para SEO",
           "label": "Descripción del Sitio"
         },
-        "footer": {
-          "description": "Soporta sintaxis Markdown, <mbr/> se reemplazará con <br/> en dispositivo móvil",
-          "label": "Pie de página"
-        },
         "logo": {
           "description": "Se utiliza para el favicon y el logo en las páginas",
           "label": "Logo de la Plataforma"
@@ -69,10 +65,6 @@
         "name": {
           "label": "Nombre de la Plataforma",
           "description": "Se usa en los títulos de página y en el sistema"
-        },
-        "slogan": {
-          "description": "Se mostrará en la parte superior de la página",
-          "label": "Eslogan de la Plataforma"
         },
         "title": "Configuraciones de la Plataforma"
       }
@@ -147,7 +139,6 @@
     "empty": "Vacío",
     "settings": {
       "email_domain_list": "Sin restricciones",
-      "footer": "`Test` <mbr/> Algo...",
       "logo": {
         "custom": "Logo personalizado",
         "default": "Usar icono YIIXCRM"
@@ -172,9 +163,7 @@
     "count_other": "{{count}} permisos",
     "empty": "No hay permisos predefinidos",
     "no_results": "No hay permisos que coincidan",
-    "fetch_failed": "No se pudo cargar el catálogo de permisos",
-    "modules": { "posts": "Artículos" },
-    "names": { "posts_create": "Crear artículos", "posts_update": "Editar artículos", "posts_delete": "Eliminar artículos" }
+    "fetch_failed": "No se pudo cargar el catálogo de permisos"
   },
   "tab": {
     "permissions": "Permisos",

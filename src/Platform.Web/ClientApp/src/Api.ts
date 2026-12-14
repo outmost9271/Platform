@@ -263,12 +263,8 @@ export interface AccountPolicy {
 export interface GlobalConfig {
   /** Platform prefix name */
   title?: string;
-  /** Platform slogan */
-  slogan?: string;
   /** Site description information */
   description?: string | null;
-  /** Footer information */
-  footerInfo?: string | null;
   /** Custom theme color */
   customTheme?: string | null;
   /** Use asymmetric encryption for API requests */
@@ -623,100 +619,10 @@ export interface DepartmentEditModel {
   sortOrder?: number;
 }
 
-/** Post item (Edit) */
-export interface PostEditModel {
-  /**
-   * Post title
-   * @maxLength 50
-   */
-  title?: string | null;
-  /** Post summary */
-  summary?: string | null;
-  /** Post content */
-  content?: string | null;
-  /** Post tags */
-  tags?: string[] | null;
-  /** Is pinned */
-  isPinned?: boolean | null;
-}
-
-/** Post details */
-export interface PostDetailModel {
-  /**
-   * Post ID
-   * @minLength 1
-   */
-  id: string;
-  /**
-   * Post title
-   * @minLength 1
-   */
-  title: string;
-  /**
-   * Post summary
-   * @minLength 1
-   */
-  summary: string;
-  /**
-   * Post content
-   * @minLength 1
-   */
-  content: string;
-  /** Is pinned */
-  isPinned: boolean;
-  /** Post tags */
-  tags?: string[] | null;
-  /** Author avatar */
-  authorAvatar?: string | null;
-  /** Author name */
-  authorName?: string | null;
-  /**
-   * Publish time
-   * @format uint64
-   */
-  time: number;
-}
-
-/** Post information */
-export interface PostInfoModel {
-  /**
-   * Post ID
-   * @minLength 1
-   */
-  id: string;
-  /**
-   * Post title
-   * @minLength 1
-   */
-  title: string;
-  /**
-   * Post summary
-   * @minLength 1
-   */
-  summary: string;
-  /** Is pinned */
-  isPinned: boolean;
-  /** Post tags */
-  tags?: string[] | null;
-  /** Author avatar */
-  authorAvatar?: string | null;
-  /** Author name */
-  authorName?: string | null;
-  /**
-   * Update time
-   * @format uint64
-   */
-  time: number;
-}
-
 /** Client configuration */
 export interface ClientConfig {
   /** Platform prefix name */
   title?: string;
-  /** Platform slogan */
-  slogan?: string;
-  /** Footer information */
-  footerInfo?: string | null;
   /** Custom theme color */
   customTheme?: string | null;
   /** The public key used for API requests */
@@ -1980,62 +1886,6 @@ export class Api<
         ...params,
       }),
   };
-  edit = {
-    /**
-     * @description Adding a post requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditAddPost
-     * @summary Add Post
-     * @request POST:/api/edit/posts
-     */
-    editAddPost: (data: PostEditModel, params: RequestParams = {}) =>
-      this.request<string, RequestResponse>({
-        path: `/api/edit/posts`,
-        method: "POST",
-        body: data,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Deleting a post requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditDeletePost
-     * @summary Delete Post
-     * @request DELETE:/api/edit/posts/{id}
-     */
-    editDeletePost: (id: string, params: RequestParams = {}) =>
-      this.request<void, RequestResponse>({
-        path: `/api/edit/posts/${id}`,
-        method: "DELETE",
-        ...params,
-      }),
-
-    /**
-     * @description Updating a post requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditUpdatePost
-     * @summary Update Post
-     * @request PUT:/api/edit/posts/{id}
-     */
-    editUpdatePost: (
-      id: string,
-      data: PostEditModel,
-      params: RequestParams = {},
-    ) =>
-      this.request<PostDetailModel, RequestResponse>({
-        path: `/api/edit/posts/${id}`,
-        method: "PUT",
-        body: data,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-  };
   info = {
     /**
      * @description Get Captcha configuration
@@ -2090,89 +1940,6 @@ export class Api<
       data?: ClientConfig | Promise<ClientConfig>,
       options?: MutatorOptions,
     ) => mutate<ClientConfig>(`/api/config`, data, options),
-
-    /**
-     * @description Get the latest posts
-     *
-     * @tags Info
-     * @name InfoGetLatestPosts
-     * @summary Get the latest posts
-     * @request GET:/api/posts/latest
-     */
-    infoGetLatestPosts: (params: RequestParams = {}) =>
-      this.request<PostInfoModel[], any>({
-        path: `/api/posts/latest`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-    useInfoGetLatestPosts: (
-      options?: SWRConfiguration,
-      doFetch: boolean = true,
-    ) =>
-      useSWR<PostInfoModel[], any>(
-        doFetch ? `/api/posts/latest` : null,
-        options,
-      ),
-
-    mutateInfoGetLatestPosts: (
-      data?: PostInfoModel[] | Promise<PostInfoModel[]>,
-      options?: MutatorOptions,
-    ) => mutate<PostInfoModel[]>(`/api/posts/latest`, data, options),
-
-    /**
-     * @description Get post details
-     *
-     * @tags Info
-     * @name InfoGetPost
-     * @summary Get post details
-     * @request GET:/api/posts/{id}
-     */
-    infoGetPost: (id: string, params: RequestParams = {}) =>
-      this.request<PostDetailModel, RequestResponse>({
-        path: `/api/posts/${id}`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-    useInfoGetPost: (
-      id: string,
-      options?: SWRConfiguration,
-      doFetch: boolean = true,
-    ) =>
-      useSWR<PostDetailModel, RequestResponse>(
-        doFetch ? `/api/posts/${id}` : null,
-        options,
-      ),
-
-    mutateInfoGetPost: (
-      id: string,
-      data?: PostDetailModel | Promise<PostDetailModel>,
-      options?: MutatorOptions,
-    ) => mutate<PostDetailModel>(`/api/posts/${id}`, data, options),
-
-    /**
-     * @description Get all posts
-     *
-     * @tags Info
-     * @name InfoGetPosts
-     * @summary Get all posts
-     * @request GET:/api/posts
-     */
-    infoGetPosts: (params: RequestParams = {}) =>
-      this.request<PostInfoModel[], any>({
-        path: `/api/posts`,
-        method: "GET",
-        format: "json",
-        ...params,
-      }),
-    useInfoGetPosts: (options?: SWRConfiguration, doFetch: boolean = true) =>
-      useSWR<PostInfoModel[], any>(doFetch ? `/api/posts` : null, options),
-
-    mutateInfoGetPosts: (
-      data?: PostInfoModel[] | Promise<PostInfoModel[]>,
-      options?: MutatorOptions,
-    ) => mutate<PostInfoModel[]>(`/api/posts`, data, options),
 
     /**
      * @description Create Pow Captcha, valid for 5 minutes

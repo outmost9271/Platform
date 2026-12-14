@@ -1,24 +1,23 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SWRConfig, unstable_serialize, useSWRConfig, type State } from 'swr'
-import { expect, it } from 'vitest'
-import { publicPostEntries } from './Cache'
+import { expect, it, vi } from 'vitest'
+import { localCacheProvider } from './Cache'
 import { profileKey, sessionFor } from './sessionCache'
 
-it('旧快照和新落盘都只允许公共文章数据，不包含请求错误或验证码', () => {
-  const entries: [string, State][] = [
-    ['/api/posts/latest', { data: [], error: { request: 'private' } }],
-    ['/api/posts/abcd1234', { data: { title: '公开' } }],
-    [profileKey, { data: { userId: 'one' } }],
-    ['/api/config', { data: {} }],
-    ['/api/captcha', { data: {} }],
-    ['/api/captcha/powchallenge', { data: {} }],
-    ['/api/customers?page=1', { data: {} }],
-    [unstable_serialize(['/api/reports', 'one']), { data: {} }],
-  ]
-  expect(publicPostEntries(entries)).toEqual([
-    ['/api/posts/latest', { data: [] }],
-    ['/api/posts/abcd1234', { data: { title: '公开' } }],
-  ])
+it('只清理旧接口快照，新建的缓存不恢复用户数据', () => {
+  const removeItem = vi.fn()
+  const deleteDatabase = vi.fn()
+  vi.stubGlobal('localStorage', { removeItem })
+  vi.stubGlobal('indexedDB', { deleteDatabase })
+  try {
+    const cache = localCacheProvider()
+    expect(removeItem).toHaveBeenCalledExactlyOnceWith('platform-cache')
+    expect(deleteDatabase).toHaveBeenCalledExactlyOnceWith('platform-cache')
+    cache.set(profileKey, { data: { userId: 'one' } })
+    expect(localCacheProvider().get(profileKey)).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('在真实自定义提供器上退出工作区，拒绝旧写回且保留公共数据和其他缓存', async () => {
@@ -40,7 +39,7 @@ it('在真实自定义提供器上退出工作区，拒绝旧写回且保留公�
   const keys = ['/api/customers?page=1', '/api/passkey#one', '/api/product-lines', '/api/service-tickets',
     '/api/sales-projects/metadata', unstable_serialize(['/api/admin/users', { skip: 0 }]),
     unstable_serialize(['/api/reports', 'one'])]
-  const keep = ['/api/config', '/api/captcha', '/api/posts/latest', 'unrelated']
+  const keep = ['/api/config', '/api/captcha', 'unrelated']
   for (const key of [...keys, ...keep, profileKey]) await workspace.mutate(key, 'one', false)
   const old = Promise.withResolvers<string>()
   const late = workspace.mutate(keys[0], old.promise, false)

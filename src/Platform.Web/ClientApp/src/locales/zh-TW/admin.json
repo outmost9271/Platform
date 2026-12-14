@@ -58,10 +58,6 @@
           "description": "向搜尋引擎和爬蟲程序提供的平臺摘要",
           "label": "平臺摘要"
         },
-        "footer": {
-          "description": "顯示在網頁底部的附加信息，支持 Markdown 語法, <mbr/> 會在行動裝置中替換為 <br/>",
-          "label": "頁腳附加信息"
-        },
         "logo": {
           "description": "平臺 Logo 將會被用於頁面頂部和頁面 favicon",
           "label": "平臺 Logo"
@@ -69,10 +65,6 @@
         "name": {
           "label": "平臺名稱",
           "description": "用於頁面標題和系統展示"
-        },
-        "slogan": {
-          "description": "平臺標語將顯示在頁面頂部和關於頁面",
-          "label": "平臺標語"
         },
         "title": "平臺設置"
       }
@@ -148,7 +140,6 @@
     "empty": "未填寫",
     "settings": {
       "email_domain_list": "不限制註冊域名",
-      "footer": "`Test` <mbr/> [某 IPC 備 XXXXXXXX 號-X](http://beian.miit.gov.cn/)",
       "logo": {
         "custom": "自定義 Logo",
         "default": "使用 YIIXCRM 圖標"
@@ -172,9 +163,7 @@
     "count": "共 {{count}} 項權限",
     "empty": "暫無內建權限",
     "no_results": "找不到符合的權限",
-    "fetch_failed": "載入權限目錄失敗",
-    "modules": { "posts": "文章" },
-    "names": { "posts_create": "建立文章", "posts_update": "編輯文章", "posts_delete": "刪除文章" }
+    "fetch_failed": "載入權限目錄失敗"
   },
   "roleAssignment": {
     "title": "業務角色",

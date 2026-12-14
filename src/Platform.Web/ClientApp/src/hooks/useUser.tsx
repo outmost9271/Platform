@@ -87,15 +87,7 @@ export const useUserRole = () => {
   return { role: error ? undefined : user?.role, error }
 }
 
-export const Permission = {
-  CreatePost: 'posts.create',
-  UpdatePost: 'posts.update',
-  DeletePost: 'posts.delete',
-  ProjectsAccess: 'projects.access',
-  ProjectsApprove: 'projects.approve',
-} as const
-
-export type PermissionCode = (typeof Permission)[keyof typeof Permission]
+export type PermissionCode = 'projects.access' | 'projects.approve'
 
 export const usePermission = () => {
   const session = useUser()
@@ -114,7 +106,7 @@ export const useLogOut = () => {
   const session = sessionFor(cache, mutate)
   const { t } = useTranslation()
 
-  return async (target = '/') => {
+  return async ({ notify = true } = {}) => {
     if (!session.beginLogout()) return
     let success = false
     try {
@@ -128,11 +120,11 @@ export const useLogOut = () => {
       retireWorkspace(session)
       clearTicketOperationReferences()
       await session.clearProfile()
-      await navigate(target)
+      await navigate('/account/login', { replace: true })
     } finally {
       session.endLogout()
     }
-    if (success && target === '/') {
+    if (success && notify) {
       showNotification({
         color: 'teal',
         message: t('account.notification.logout'),

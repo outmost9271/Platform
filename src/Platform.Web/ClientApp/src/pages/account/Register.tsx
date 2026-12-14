@@ -10,6 +10,7 @@ import { AccountView, usePasswordConfig } from '@Components/AccountView'
 import { Captcha, useCaptchaRef } from '@Components/Captcha'
 import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { clearNavigationHistory } from '@Components/admin/navigationHistory'
+import { defaultDestination } from '@Components/publicNavigation'
 import { encryptApiData } from '@Utils/Crypto'
 import { tryGetClientError } from '@Utils/Shared'
 import { usePageTitle } from '@Hooks/usePageTitle'
@@ -97,7 +98,7 @@ const Register: FC = () => {
 
         if (res.data.data === RegisterStatus.LoggedIn) {
           clearNavigationHistory()
-          navigate('/')
+          navigate(defaultDestination.link)
         } else if (res.data.data === RegisterStatus.EmailConfirmationRequired)
           navigate('/account/pending', { state: { email } })
         else navigate('/account/login')

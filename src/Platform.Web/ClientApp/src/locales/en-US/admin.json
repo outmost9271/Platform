@@ -65,10 +65,6 @@
           "description": "Site description provided for SEO",
           "label": "Site Description"
         },
-        "footer": {
-          "description": "Supports Markdown syntax, <mbr/> will be replaced with <br/> on mobile device",
-          "label": "Footer"
-        },
         "logo": {
           "description": "Used for favicon and the logo on pages",
           "label": "Platform Logo"
@@ -76,10 +72,6 @@
         "name": {
           "label": "Platform Name",
           "description": "Used in page titles and across the platform"
-        },
-        "slogan": {
-          "description": "Will be displayed at the top of the page",
-          "label": "Platform Slogan"
         },
         "title": "Platform Settings"
       }
@@ -163,7 +155,6 @@
     "empty": "Empty",
     "settings": {
       "email_domain_list": "No restrictions",
-      "footer": "`Test` <mbr/> Something...",
       "logo": {
         "custom": "Custom Logo",
         "default": "Use YIIXCRM Icon"
@@ -189,11 +180,8 @@
     "empty": "No built-in permissions",
     "no_results": "No matching permissions",
     "fetch_failed": "Could not load the permission catalog",
-    "modules": { "posts": "Posts", "projects": "Projects" },
+    "modules": { "projects": "Projects" },
     "names": {
-      "posts_create": "Create posts",
-      "posts_update": "Edit posts",
-      "posts_delete": "Delete posts",
       "projects_access": "Access and maintain projects",
       "projects_approve": "Approve quotations"
     }

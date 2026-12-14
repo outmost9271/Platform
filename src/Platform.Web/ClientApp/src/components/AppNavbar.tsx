@@ -18,7 +18,7 @@ import { LogoBox } from '@Components/LogoBox'
 import type { AppControlProps } from '@Components/PageShell'
 import { adminGroups, getAdminGroup } from '@Components/admin/adminNavigation'
 import { getGroupDestination, getModeDestination, rememberNavigation } from '@Components/admin/navigationHistory'
-import { type NavbarItem, usePublicNavigation } from '@Components/publicNavigation'
+import { defaultDestination, type NavbarItem, usePublicNavigation } from '@Components/publicNavigation'
 import { clearLocalCache } from '@Utils/Cache'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Utils/I18n'
 import { useConfig } from '@Hooks/useConfig'
@@ -112,8 +112,8 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
         size={40}
         className={classes.logo}
         component={Link}
-        to="/"
-        aria-label={`${config.title || 'YIIXCRM'} · ${t('common.tab.home')}`}
+        to={defaultDestination.link}
+        aria-label={`${config.title || 'YIIXCRM'} · ${t(defaultDestination.label)}`}
       />
       <AppShell.Section className={classes.section} aria-busy={status === 'pending' || undefined}>
         {links}

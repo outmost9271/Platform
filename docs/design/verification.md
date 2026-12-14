@@ -51,7 +51,7 @@
 
 - 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度使其呈单栏，选中线索后应能立即读到详情，收起后焦点回到原记录。
 - 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
-- 文章、个人资料与设置使用模拟慢请求、失败及重试，核对成功标志的时间、跳转时机和草稿。配置已生效而标志上传失败时单独提示部分完成。
+- 个人资料与设置使用模拟慢请求、失败及重试，核对成功标志的时间、跳转时机和草稿。配置已生效而标志上传失败时单独提示部分完成。
 - 工单主页核对搜索、状态、产品线、更多筛选、刷新及右侧操作的对齐，「产品线管理」显示包装盒图标，候选加载异常时也要按输入框本身对齐。核对表头和范围均显示「日期」，折叠后高级条件仍可读、可逐项移除且其他条件不变。检查长等级说明换行、窄容器重排、单页计数和多页翻页。
 - 日期数字按实际选中底色核对对比度；切换管理员提供、默认或自定义主题，对照预览色盘与实际页面。默认日间、夜间和非绿色品牌都要检查。
 
@@ -66,7 +66,7 @@
 | 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
 | 视口边界、桌面导航与布局稳定 | [breakpoints.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/breakpoints.spec.ts)、[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
-| 首页与文章、认证与资料 | [posts.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/posts.spec.ts)、[account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
+| 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
 | 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |

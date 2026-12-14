@@ -3,14 +3,11 @@ import type { Cache, Middleware, ScopedMutator } from 'swr'
 
 export const profileKey = '/api/account/profile'
 
-// Only these GETs are independent of the current account. Captcha challenges are not configuration.
-export const isPublicPost = (key: string) => /^\/api\/posts(?:\/(?:latest|[\w-]{8}))?$/.test(key)
-
 function isPrivateResource(key: string) {
   // cache.keys() includes SWR's serialized tuple keys (reports and admin queries).
   if (key.startsWith('@"/api/')) return true
   if (key === profileKey || key === '/api/config' || key === '/api/captcha') return false
-  return key.startsWith('/api/') && !isPublicPost(key)
+  return key.startsWith('/api/')
 }
 
 const sessions = new WeakMap<Cache, SessionCache>()

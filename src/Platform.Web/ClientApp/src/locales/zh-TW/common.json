@@ -20,14 +20,6 @@
       "text": "一處荒蕪，為何於此駐足",
       "title": "頁面不存在"
     },
-    "about": {
-      "contributors": "貢獻者",
-      "documentation": "官方文檔",
-      "repository": "GitHub 倉庫",
-      "resources": "相關資源",
-      "slogan": "客戶管理系統",
-      "version": "版本資訊"
-    },
     "color": {
       "custom": {
         "description": "選擇自定義顏色",
@@ -110,7 +102,6 @@
     "delete": "刪除"
   },
   "tab": {
-    "about": "關於",
     "account": {
       "clean_cache": "清除緩存",
       "login": "登錄",
@@ -122,8 +113,6 @@
     "admin_system": "系統管理",
     "switch_language": "切換頁面語言",
     "menu": "開啟導覽選單",
-    "home": "主頁",
-    "post": "文章",
     "reporting": "彙報",
     "service_tickets": "服務工單",
     "reports": "日報與週報",
@@ -138,7 +127,6 @@
     }
   },
   "title": {
-    "404": "無埞走",
-    "about": "關於"
+    "404": "無埞走"
   }
 }

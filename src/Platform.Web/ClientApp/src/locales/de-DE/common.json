@@ -19,14 +19,6 @@
       "text": "Eine Ödnis, warum ist es hier",
       "title": "Seite existiert nicht"
     },
-    "about": {
-      "contributors": "Mitwirkende",
-      "documentation": "Offizielle Dokumentation",
-      "repository": "GitHub-Repository",
-      "resources": "Ressourcen",
-      "slogan": "Kundenverwaltung",
-      "version": "Version"
-    },
     "color": {
       "custom": {
         "description": "Wählen Sie die Basisfarbe aus, die Sie verwenden möchten",
@@ -109,7 +101,6 @@
     "delete": "Löschen"
   },
   "tab": {
-    "about": "Über",
     "account": {
       "clean_cache": "Cache leeren",
       "login": "Anmelden",
@@ -117,8 +108,6 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "home": "Startseite",
-    "post": "Beiträge",
     "reports": "Tages- und Wochenberichte",
     "daily_report": "Tagesbericht",
     "weekly_report": "Wochenbericht",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "The Nowhere",
-    "about": "Über"
+    "404": "The Nowhere"
   }
 }

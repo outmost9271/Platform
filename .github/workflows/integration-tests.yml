@@ -16,7 +16,6 @@ on:
         required: false
 
 env:
-  GH_TOKEN: ${{ github.token }}
   CONFIGURATION: Release
 
 permissions:

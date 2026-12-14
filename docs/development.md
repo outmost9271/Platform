@@ -29,7 +29,7 @@ Pi本机命令通过 `fnm exec --using=26.14.0 --` 执行；SDK可通过PATH或 
 
 新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。初始化实现见 [PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)，独立测试账号另见仓库外环境约定。
 
-环境变量前缀为 `PLATFORM_`。私有贡献者读取凭据 `GH_TOKEN/GITHUB_TOKEN` 只用于构建，不放入浏览器可见的 `VITE_*`；读取失败应警告并继续构建。
+环境变量前缀为 `PLATFORM_`。不把凭据放入浏览器可见的 `VITE_*` 变量。
 
 ## 检查入口
 

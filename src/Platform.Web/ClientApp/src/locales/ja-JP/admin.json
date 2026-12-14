@@ -58,10 +58,6 @@
           "description": "検索エンジンとクローラーに提供されるプラットフォームの説明。",
           "label": "プラットフォーム説明"
         },
-        "footer": {
-          "description": "ウエーブページの下部に表示される追加情報です。Markdown構文をサポートしています。 <mbr/> はモバイルデバイスで <br/>に置き換えられます。",
-          "label": "フッターの追加情報"
-        },
         "logo": {
           "description": "アイコンはページの左上隅に表示され、faviconにも使用されます。",
           "label": "プラットフォームアイコン"
@@ -69,10 +65,6 @@
         "name": {
           "label": "プラットフォーム名",
           "description": "ページタイトルとシステム表示に使用します"
-        },
-        "slogan": {
-          "description": "スローガンはページの上部とプラットフォーム情報ページに表示されます。",
-          "label": "スローガン"
         },
         "title": "プラットフォーム設定"
       }
@@ -147,7 +139,6 @@
     "empty": "未入力",
     "settings": {
       "email_domain_list": "新規登録のドメインを制限しません",
-      "footer": "`テスト` <mbr/> [某大学ホームページ](...)",
       "logo": {
         "custom": "アイコンをカスタマイズします。",
         "default": "YIIXCRMのアイコンを使用"
@@ -171,9 +162,7 @@
     "count": "権限 {{count}} 件",
     "empty": "組み込みの権限はありません",
     "no_results": "一致する権限はありません",
-    "fetch_failed": "権限一覧の読み込みに失敗しました",
-    "modules": { "posts": "記事" },
-    "names": { "posts_create": "記事の作成", "posts_update": "記事の編集", "posts_delete": "記事の削除" }
+    "fetch_failed": "権限一覧の読み込みに失敗しました"
   },
   "tab": {
     "permissions": "権限一覧",

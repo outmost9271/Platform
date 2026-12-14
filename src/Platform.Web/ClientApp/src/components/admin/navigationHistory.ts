@@ -1,6 +1,7 @@
 import type { Location } from 'react-router'
 import { clearListReturns } from '@Hooks/useListReturn'
-import { adminGroups, getAdminGroup, matchesNavPath } from './adminNavigation'
+import { defaultDestination, isPublicPage } from '@Components/publicNavigation'
+import { adminGroups, getAdminGroup } from './adminNavigation'
 
 const storageKey = 'platform-navigation-history'
 
@@ -14,8 +15,6 @@ interface NavigationHistory {
 let inMemory: NavigationHistory | undefined
 
 const pathnameOf = (page: string) => page.split(/[?#]/, 1)[0]
-const isPublicPage = (pathname: string) =>
-  pathname === '/' || ['/posts', '/reports', '/customers', '/projects', '/about', '/account/profile'].some((path) => matchesNavPath(pathname, path))
 
 function getHistory(userId: string): NavigationHistory {
   let history = inMemory
@@ -64,7 +63,7 @@ export function getModeDestination(userId: string, enteringAdmin: boolean) {
     return typeof page === 'string' && getAdminGroup(pathnameOf(page)) ? page : adminGroups[0].pages[0].link
   }
   const page = history.publicPage
-  return typeof page === 'string' && isPublicPage(pathnameOf(page)) ? page : '/'
+  return typeof page === 'string' && isPublicPage(pathnameOf(page)) ? page : defaultDestination.link
 }
 
 export function getGroupDestination(userId: string, group: (typeof adminGroups)[number]) {

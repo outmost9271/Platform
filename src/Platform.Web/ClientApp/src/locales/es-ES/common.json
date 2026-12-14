@@ -19,14 +19,6 @@
       "text": "Una desolación, ¿por qué está aquí?",
       "title": "La página no existe"
     },
-    "about": {
-      "contributors": "Contribuyentes",
-      "documentation": "Documentación Oficial",
-      "repository": "Repositorio GitHub",
-      "resources": "Recursos",
-      "slogan": "Gestión de relaciones con clientes",
-      "version": "Versión"
-    },
     "color": {
       "custom": {
         "description": "Selecciona el color base que deseas usar",
@@ -109,7 +101,6 @@
     "delete": "Eliminar"
   },
   "tab": {
-    "about": "Acerca de",
     "account": {
       "clean_cache": "Limpiar caché",
       "login": "Iniciar sesión",
@@ -117,8 +108,6 @@
       "profile": "Perfil"
     },
     "admin": "Administración",
-    "home": "Inicio",
-    "post": "Publicaciones",
     "reports": "Informes diarios y semanales",
     "daily_report": "Informe diario",
     "weekly_report": "Informe semanal",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "La Nada",
-    "about": "Acerca de"
+    "404": "La Nada"
   }
 }

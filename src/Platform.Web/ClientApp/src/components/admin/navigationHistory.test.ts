@@ -20,11 +20,11 @@ afterEach(() => {
 
 describe('navigation history', () => {
   it('keeps separate destinations for the public area and each admin group', () => {
-    rememberNavigation(owner, { pathname: '/posts/example', search: '?page=2', hash: '#comments' })
+    rememberNavigation(owner, { pathname: '/projects/example', search: '?page=2', hash: '#quotes' })
     rememberNavigation(owner, { pathname: '/admin/permissions', search: '', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/settings', search: '?tab=mail', hash: '' })
 
-    expect(getModeDestination(owner, false)).toBe('/posts/example?page=2#comments')
+    expect(getModeDestination(owner, false)).toBe('/projects/example?page=2#quotes')
     expect(getModeDestination(owner, true)).toBe('/admin/settings?tab=mail')
     expect(getGroupDestination(owner, adminGroups[0])).toBe('/admin/permissions')
     expect(getGroupDestination(owner, adminGroups[1])).toBe('/admin/settings?tab=mail')
@@ -43,11 +43,19 @@ describe('navigation history', () => {
     expect(getModeDestination(owner, false)).toBe('/reports?tab=weekly')
   })
 
+  it.each(['/', '/about', '/posts/example/edit'])('旧地址 %s 不再作为退出管理模式的目标', (publicPage) => {
+    sessionStorage.setItem('platform-navigation-history', JSON.stringify({ userId: owner, publicPage, groups: {} }))
+    expect(getModeDestination(owner, false)).toBe('/reports')
+    rememberNavigation(owner, { pathname: '/customers', search: '', hash: '' })
+    rememberNavigation(owner, { pathname: publicPage, search: '', hash: '' })
+    expect(getModeDestination(owner, false)).toBe('/customers')
+  })
+
   it('does not remember auth pages or reuse the history for another user', () => {
     rememberNavigation(owner, { pathname: '/admin/settings', search: '', hash: '' })
     rememberNavigation(owner, { pathname: '/account/login', search: '?from=/admin/settings', hash: '' })
 
-    expect(getModeDestination(owner, false)).toBe('/')
+    expect(getModeDestination(owner, false)).toBe('/reports')
     expect(getModeDestination('admin-b', true)).toBe('/admin/users')
 
     clearNavigationHistory()

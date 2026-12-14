@@ -19,14 +19,6 @@
       "text": "どこでもしまい、なぜここに？",
       "title": "ページが存在しません"
     },
-    "about": {
-      "contributors": "貢献者",
-      "documentation": "公式ドキュメント",
-      "repository": "GitHub リポジトリ",
-      "resources": "リソース",
-      "slogan": "顧客管理システム",
-      "version": "バージョン"
-    },
     "color": {
       "custom": {
         "description": "カスタムカラーを指定する",
@@ -109,7 +101,6 @@
     "delete": "削除"
   },
   "tab": {
-    "about": "プラットフォーム情報",
     "account": {
       "clean_cache": "キャッシュを削除",
       "login": "ログイン",
@@ -117,8 +108,6 @@
       "profile": "ユーザー情報"
     },
     "admin": "管理",
-    "home": "ホーム",
-    "post": "記事",
     "reports": "日報・週報",
     "daily_report": "日報",
     "weekly_report": "週報",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "どこにもない",
-    "about": "プラットフォーム情報"
+    "404": "どこにもない"
   }
 }

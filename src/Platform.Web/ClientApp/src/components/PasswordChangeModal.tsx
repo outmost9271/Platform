@@ -77,7 +77,7 @@ export const PasswordChangeModal: FC<ModalProps> = (props) => {
       message: t('account.notification.profile.password_updated'),
       icon: <Icon path={mdiCheck} size={1} />,
     })
-    await logout('/account/login')
+    await logout({ notify: false })
   }
 
   return (

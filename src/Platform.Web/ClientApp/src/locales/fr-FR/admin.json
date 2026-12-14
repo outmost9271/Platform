@@ -58,10 +58,6 @@
           "description": "Description du site fournie pour le SEO",
           "label": "Description du site"
         },
-        "footer": {
-          "description": "Prend en charge la syntaxe Markdown, <mbr/> sera remplacé par <br/> sur les appareils mobiles",
-          "label": "Pied de page"
-        },
         "logo": {
           "description": "Utilisé pour le favicon et le logo sur les pages",
           "label": "Logo de la plateforme"
@@ -69,10 +65,6 @@
         "name": {
           "label": "Nom de la plateforme",
           "description": "Utilisé dans les titres de page et l’affichage du système"
-        },
-        "slogan": {
-          "description": "Sera affiché en haut de la page",
-          "label": "Slogan de la plateforme"
         },
         "title": "Paramètres de la plateforme"
       }
@@ -147,7 +139,6 @@
     "empty": "Vide",
     "settings": {
       "email_domain_list": "Aucune restriction",
-      "footer": "`Test` <mbr/> Quelque chose...",
       "logo": {
         "custom": "Logo personnalisé",
         "default": "Utiliser l'icône YIIXCRM"
@@ -172,9 +163,7 @@
     "count_other": "{{count}} autorisations",
     "empty": "Aucune autorisation intégrée",
     "no_results": "Aucune autorisation correspondante",
-    "fetch_failed": "Échec du chargement du catalogue des autorisations",
-    "modules": { "posts": "Articles" },
-    "names": { "posts_create": "Créer des articles", "posts_update": "Modifier des articles", "posts_delete": "Supprimer des articles" }
+    "fetch_failed": "Échec du chargement du catalogue des autorisations"
   },
   "tab": {
     "permissions": "Autorisations",

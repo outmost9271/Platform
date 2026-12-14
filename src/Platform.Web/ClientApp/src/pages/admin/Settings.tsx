@@ -37,7 +37,6 @@ import { IMAGE_MIME_TYPES, tryGetErrorMsg } from '@Utils/Shared'
 import { OnceSWRConfig, useCaptchaConfig, useConfig } from '@Hooks/useConfig'
 import api, { AccountPolicy, ConfigEditModel, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
-import classes from './Settings.module.css'
 
 // Explanations can wrap without shifting a field away from its neighbours.
 const platformFieldOrder: InputWrapperProps['inputWrapperOrder'] = ['label', 'input', 'description', 'error']
@@ -201,16 +200,6 @@ const Configs: FC = () => {
               />
             </Grid.Col>
             <Grid.Col span="auto" miw={0}>
-              <TextInput
-                inputWrapperOrder={platformFieldOrder}
-                label={t('admin.content.settings.platform.slogan.label')}
-                description={t('admin.content.settings.platform.slogan.description')}
-                placeholder="客户管理系统"
-                value={globalConfig.slogan ?? ''}
-                onChange={(e) => changePlatform({ slogan: e.currentTarget.value })}
-              />
-            </Grid.Col>
-            <Grid.Col span="auto" miw={0}>
               <FileInput
                 size="sm"
                 inputWrapperOrder={platformFieldOrder}
@@ -289,26 +278,17 @@ const Configs: FC = () => {
                 }}
               />
             </Grid.Col>
-            <Grid.Col span={4} className={classes.footerRow}>
-              <TextInput
-                classNames={{ root: classes.footerField, wrapper: classes.footerControl, description: classes.help }}
-                inputWrapperOrder={platformFieldOrder}
-                label={t('admin.content.settings.platform.footer.label')}
-                description={t('admin.content.settings.platform.footer.description')}
-                placeholder={t('admin.placeholder.settings.footer')}
-                value={globalConfig.footerInfo ?? ''}
-                onChange={(e) => changePlatform({ footerInfo: e.currentTarget.value })}
-              />
+            <Grid.Col span={4}>
               <Switch
-                className={classes.encryption}
+                styles={firstLineSwitchStyles}
                 checked={globalConfig.apiEncryption ?? false}
                 disabled={!webCryptoAvailable}
                 readOnly
-                label={<Text component="span" fw={500}>{t('admin.content.settings.platform.api_encryption.label')}</Text>}
+                label={<Text component="span" fw={500} lh="inherit">{t('admin.content.settings.platform.api_encryption.label')}</Text>}
                 aria-describedby={encryptionHelp}
                 onChange={(e) => changePlatform({ apiEncryption: e.currentTarget.checked })}
               />
-              <Stack id={encryptionHelp} className={classes.help} gap={1}>
+              <Stack id={encryptionHelp} mt={5} gap={1}>
                 <Text size="xs" c="dimmed">{t('admin.content.settings.platform.api_encryption.description')}</Text>
                 {!webCryptoAvailable && (
                   <Text size="xs" c="alert" fw={500}>{t('admin.content.settings.platform.api_encryption.not_available')}</Text>

@@ -21,7 +21,7 @@
 | 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/components/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Controllers/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Services/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |
 | 用户、组织、角色 | [后台组件](../src/Platform.Web/ClientApp/src/components/admin) | [AdminController](../src/Platform.Web/Controllers/AdminController.cs)、[DepartmentController](../src/Platform.Web/Controllers/DepartmentController.cs)、[BusinessRoleController](../src/Platform.Web/Controllers/BusinessRoleController.cs)、[RoleGroupController](../src/Platform.Web/Controllers/RoleGroupController.cs) | [账号与权限](business/permissions.md) |
 
-账户、文章、日志、文件、设置、接口令牌、Passkey 仍属于通用平台，入口见 [Controllers](../src/Platform.Web/Controllers)。文件存储支持本地或S3兼容存储；Redis用于缓存和SignalR，未配置时部分缓存回落内存。`AdminHub` 提供后台实时日志；保留已有健康检查、OpenTelemetry及结构化日志配置。
+账户、日志、文件、设置、接口令牌、Passkey 属于通用平台，入口见 [Controllers](../src/Platform.Web/Controllers)。文件存储支持本地或S3兼容存储；Redis用于缓存和SignalR，未配置时部分缓存回落内存。`AdminHub` 提供后台实时日志；保留已有健康检查、OpenTelemetry及结构化日志配置。
 
 ## 已决策的模块重设计
 

@@ -5,7 +5,6 @@ import banner from 'vite-plugin-banner'
 import { optimizeCssModules } from 'vite-plugin-optimize-css-modules'
 import Pages from 'vite-plugin-pages'
 import webfontDownload from 'vite-plugin-webfont-dl'
-import { fetchContributors } from './plugins/vite-fetch-contributors.ts'
 import { i18nVirtualManifest } from './plugins/vite-i18n-virtual-manifest.ts'
 
 function workbenchPlugin(): Plugin {
@@ -54,7 +53,7 @@ export default defineConfig(({ command, mode }) => {
     // so the first visit to a lazy route does not reload other open workbench tabs.
     ...(workbench && {
       optimizeDeps: {
-        entries: ['*.html', 'src/pages/**/*.tsx', 'src/utils/marked/*.ts'],
+        entries: ['*.html', 'src/pages/**/*.tsx'],
         include: ['@microsoft/signalr', '@marsidev/react-turnstile'],
       },
     }),
@@ -104,7 +103,6 @@ export default defineConfig(({ command, mode }) => {
       ),
       Pages({ dirs: [{ dir: './src/pages', baseRoute: '', filePattern: '**/*.tsx' }] }),
       i18nVirtualManifest(),
-      fetchContributors(!workbench),
       optimizeCssModules(),
     ],
   }

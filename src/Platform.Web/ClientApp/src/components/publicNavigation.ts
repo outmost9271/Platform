@@ -1,14 +1,7 @@
-import {
-  mdiFileChartOutline,
-  mdiFolderOutline,
-  mdiHandshakeOutline,
-  mdiHomeVariantOutline,
-  mdiInformationOutline,
-  mdiNoteTextOutline,
-} from '@mdi/js'
+import { mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
 import { useLocation } from 'react-router'
 import { matchesNavPath } from '@Components/admin/adminNavigation'
-import { Permission, type PermissionCode, type usePermission } from '@Hooks/useUser'
+import type { PermissionCode, usePermission } from '@Hooks/useUser'
 
 export interface NavbarItem {
   icon: string
@@ -17,15 +10,17 @@ export interface NavbarItem {
   permission?: PermissionCode
 }
 
+export const defaultDestination = { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' }
+
 // Public destinations in sidebar order. Admin groups have their own navigation.
 const publicItems: NavbarItem[] = [
-  { icon: mdiHomeVariantOutline, label: 'common.tab.home', link: '/' },
-  { icon: mdiNoteTextOutline, label: 'common.tab.post', link: '/posts' },
-  { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' },
+  defaultDestination,
   { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
-  { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: Permission.ProjectsAccess },
-  { icon: mdiInformationOutline, label: 'common.tab.about', link: '/about' },
+  { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
 ]
+
+export const isPublicPage = (pathname: string) =>
+  pathname === '/account/profile' || publicItems.some(({ link }) => matchesNavPath(pathname, link))
 
 export function usePublicNavigation({ allows, status }: ReturnType<typeof usePermission>) {
   const { pathname } = useLocation()

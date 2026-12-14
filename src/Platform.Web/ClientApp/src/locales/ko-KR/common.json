@@ -19,14 +19,6 @@
       "text": "아무것도 없어요!",
       "title": "페이지가 존재하지 않습니다"
     },
-    "about": {
-      "contributors": "기여자",
-      "documentation": "공식 문서",
-      "repository": "GitHub 저장소",
-      "resources": "리소스",
-      "slogan": "고객 관리 시스템",
-      "version": "버전"
-    },
     "color": {
       "custom": {
         "description": "당신이 원하는 베이스 색상을 선택해주세요",
@@ -109,7 +101,6 @@
     "delete": "삭제"
   },
   "tab": {
-    "about": "정보",
     "account": {
       "clean_cache": "캐시 초기화",
       "login": "로그인",
@@ -117,8 +108,6 @@
       "profile": "프로필"
     },
     "admin": "관리자",
-    "home": "홈",
-    "post": "게시글",
     "reports": "일일 및 주간 보고",
     "daily_report": "일일 보고",
     "weekly_report": "주간 보고",
@@ -129,7 +118,6 @@
     }
   },
   "title": {
-    "404": "아무것도 없습니다",
-    "about": "정보"
+    "404": "아무것도 없습니다"
   }
 }

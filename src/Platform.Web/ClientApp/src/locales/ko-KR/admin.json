@@ -58,10 +58,6 @@
           "description": "SEO 를 위해 제공된 설명입니다.",
           "label": "사이트 설명"
         },
-        "footer": {
-          "description": "마크다운 문법을 지원하여 모바일 기기에서 <mbr/> 는 <br/> 로 대체됩니다.",
-          "label": "꼬리말"
-        },
         "logo": {
           "description": "페이지 로고인 favicon 에 사용됩니다.",
           "label": "플랫폼 로고"
@@ -69,10 +65,6 @@
         "name": {
           "label": "플랫폼 이름",
           "description": "페이지 제목과 시스템 표시에 사용됩니다"
-        },
-        "slogan": {
-          "description": "페이지 맨 위에 표시됩니다.",
-          "label": "플랫폼 슬로건"
         },
         "title": "플랫폼 설정"
       }
@@ -147,7 +139,6 @@
     "empty": "비어 있음",
     "settings": {
       "email_domain_list": "제한 없음",
-      "footer": "`Test` <mbr/> 중...",
       "logo": {
         "custom": "커스텀 로고",
         "default": "YIIXCRM 아이콘 사용하기"
@@ -171,9 +162,7 @@
     "count": "권한 총 {{count}}개",
     "empty": "기본 권한이 없습니다",
     "no_results": "일치하는 권한이 없습니다",
-    "fetch_failed": "권한 목록을 불러오지 못했습니다",
-    "modules": { "posts": "게시글" },
-    "names": { "posts_create": "게시글 작성", "posts_update": "게시글 편집", "posts_delete": "게시글 삭제" }
+    "fetch_failed": "권한 목록을 불러오지 못했습니다"
   },
   "tab": {
     "permissions": "권한 목록",
