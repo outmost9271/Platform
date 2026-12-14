@@ -10,7 +10,7 @@ import { Empty } from '@Components/Empty'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RowAction } from '@Components/ui/RowAction'
-import { CustomerEditor } from './CustomerEditor'
+import { RecordEditor } from '@Components/ui/RecordEditor'
 import { CustomerPageResults } from './CustomerPageResults'
 import styles from './CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from './customerModulesApi'
@@ -288,7 +288,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             />
           ))}
       </CustomerPageResults>
-      <CustomerEditor
+      <RecordEditor
+        recordParam="customer"
         title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
         opened={opened}
         unavailable={unavailable}
@@ -371,7 +372,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
           resize="vertical"
           {...form.getInputProps('notes')}
         />
-      </CustomerEditor>
+      </RecordEditor>
     </Stack>
   )
 }

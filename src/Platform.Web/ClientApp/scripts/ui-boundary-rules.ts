@@ -181,7 +181,7 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
   const dateInput = join(src, 'components/WorkDatePickerInput.tsx')
   if (existsSync(dateInput)) roots.push(dateInput)
   const forbidden = (file: string) =>
-    /^(?:components\/(?:admin|customers|reports|serviceTickets)\/|pages\/|hooks\/(?:useConfig|useUser|usePageTitle)\.|styles\/pages\/|Api\.ts$)/.test(
+    /^(?:components\/(?:admin|channels|customers|reports|serviceTickets)\/|pages\/|hooks\/(?:useConfig|useUser|usePageTitle)\.|styles\/pages\/|Api\.ts$)/.test(
       normalized(relative(src, file))
     )
   for (const entry of roots) {

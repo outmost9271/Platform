@@ -5,7 +5,7 @@ import axios from 'axios'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppSelect } from '@Components/ui/AppSelect'
-import { CustomerEditor } from './CustomerEditor'
+import { RecordEditor } from '@Components/ui/RecordEditor'
 import { csrfOptions } from './customerModulesApi'
 import {
   createCustomer,
@@ -114,7 +114,8 @@ export function CustomerFields({
   })
 
   return (
-    <CustomerEditor
+    <RecordEditor
+      recordParam="customer"
       opened={opened}
       unavailable={unavailable}
       title={t(
@@ -158,6 +159,6 @@ export function CustomerFields({
           )}
         </>
       )}
-    </CustomerEditor>
+    </RecordEditor>
   )
 }

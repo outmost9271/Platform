@@ -30,7 +30,7 @@ describe('navigation history', () => {
     expect(getGroupDestination(owner, adminGroups[1])).toBe('/admin/settings?tab=mail')
   })
 
-  it.each(['/customers', '/projects/leads'])('从管理模式回到业务模块 %s', (pathname) => {
+  it.each(['/customers', '/channels', '/projects/leads'])('从管理模式回到业务模块 %s', (pathname) => {
     rememberNavigation(owner, { pathname, search: '?page=2', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/users', search: '', hash: '' })
     expect(getModeDestination(owner, false)).toBe(`${pathname}?page=2`)

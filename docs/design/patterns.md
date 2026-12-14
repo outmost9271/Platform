@@ -9,7 +9,7 @@
 - 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/components/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/components/admin/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
-- 公共一级导航依次为汇报、客户管理、市场工作（按权限显示）、市场计划。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
+- 公共一级导航依次为汇报、客户管理、渠道管理、市场工作、市场计划。渠道管理与市场工作分别按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)是独立的公共入口，默认打开「计划看板」（`/marketing`），可切换到「周与月计划」（`/marketing?tab=weekly-monthly`）。两个标签的正文暂时留空。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/components/admin/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - [WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) 内容默认占工作区约80%，[AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx) 约90%。局部容器变窄时调整内容排布，不触发全站宽度提示。
@@ -24,6 +24,8 @@
 修改单行时只锁该行操作，不阻塞其他行；后台刷新保留现有数据，失败恢复原状态。计数写实际含义，如“共1项权限”，不要混淆树直属人数和右侧筛选总数。
 
 客户工作区只有单一列表，不为单个入口另设重复的同名标签。标题、名称或简称搜索、状态筛选、刷新、清空筛选与新增同排。输入防抖时撤下旧行及其操作，Enter 立即查询，Escape 清空搜索，清空筛选后焦点返回搜索框。无客户与无匹配分别提示，空结果不再附零条计数。客户名称是详情链接，状态、客户简称、联系人数量与行操作分列。详情上方保留返回链接、名称、状态和基础编辑，下方扩展区将简称与联系人分栏；联系人姓名下显示称呼，职务、电话、备注独立成列。多电话表单两列排列，新增电话后聚焦新项。字段和保存边界见[客户业务](../business/customers.md)。
+
+[渠道管理](../business/channels.md)沿用单一列表工作区。工具栏提供全称或合作厂商搜索、渠道类型筛选、刷新、清空筛选和新增。列表显示全称、类型、规模、主要合作厂商与行操作，点击全称在该行下方展开或收起三项合作信息。新增与编辑共用 `RecordEditor`，首行并排全称与类型，长文本按字段分行。
 
 项目和线索在最小桌面宽度下仍保持搜索与刷新同行；报价审批设置优先同时展示层级和审批人，避免编辑必须左右来回滚动。工单新增与清除筛选各保留一个入口，空态提供说明，不重复同一操作。
 

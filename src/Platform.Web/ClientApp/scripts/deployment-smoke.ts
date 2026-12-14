@@ -34,6 +34,7 @@ export function smokeConfig(env: NodeJS.ProcessEnv, scope: SmokeScope): SmokeCon
 }
 export const smokePages = [
   { scope: 'customers', path: '/customers', api: '/api/customers', heading: '客户' },
+  { scope: 'all', path: '/channels', api: '/api/channels', heading: '渠道管理' },
   {
     scope: 'service-tickets',
     path: '/reports?section=service-tickets',
