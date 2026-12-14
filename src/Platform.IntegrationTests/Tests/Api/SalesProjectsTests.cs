@@ -166,6 +166,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertRequirements(saved, "升级方案", "", null);
         p = await Send(client, path + "/stage", full, true);
         Assert.True(p.GetProperty("stageReady").GetBoolean());
+        p = await Send(client, path + "/stage", FirstStage(Version(p)) with { Requirement = "", Budget = "", ExpectedDate = null }, true);
+        AssertRequirements(p, "", "", null);
         p = await Send(client, path + "/stage", FirstStage(Version(p)) with { ExpectedDate = null }, true);
         Assert.False(p.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
@@ -219,6 +221,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             Assert.Equal(Expected, item.GetProperty("expectedDate").Deserialize<DateOnly>());
         }
         Assert.True(p.GetProperty("stageReady").GetBoolean());
+        p = await Send(client, $"/api/sales-projects/{first.Id}/stage", new {
+            version = Version(p), stage = 1, fields = new { }, completedTasks = SalesProjectRules.Stages[0].Tasks }, true);
+        AssertRequirements(p, "历史需求", "历史预算", Expected);
         p = await Send(client, $"/api/sales-projects/{first.Id}/advance", new SalesVersionInput(Version(p)));
         AssertRequirements(p, "历史需求", "历史预算", Expected);
         Assert.Equal(2, p.GetProperty("stage").GetInt32());

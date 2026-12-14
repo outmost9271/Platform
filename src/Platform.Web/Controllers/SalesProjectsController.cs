@@ -208,13 +208,13 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
             return Task.FromResult<string?>("阶段字段或事项不正确");
-        if (p.Stage == 1) {
+        // A legacy tasks-only save must not erase the existing or inherited requirements.
+        if (input.Requirement != null || input.Budget != null || input.ExpectedDate != null) {
+            if (p.Stage != 1) return Task.FromResult<string?>("需求识别历史保持只读，请在基本信息中修改预计推进时间");
             if (input.ExpectedDate == DateOnly.MinValue) return Task.FromResult<string?>("请填写有效预计推进时间");
             content.Requirement = input.Requirement?.Trim() ?? "";
             content.Budget = input.Budget?.Trim() ?? "";
             p.ExpectedDate = input.ExpectedDate;
-        } else if (input.Requirement != null || input.Budget != null || input.ExpectedDate != null) {
-            return Task.FromResult<string?>("需求识别历史保持只读，请在基本信息中修改预计推进时间");
         }
         content.Stages[p.Stage] = new() { Fields = input.Fields, CompletedTasks = input.CompletedTasks.Distinct().ToList() };
         Audit(content, actor, "stage", $"保存{definition.Name}信息与事项（{input.CompletedTasks.Distinct().Count()}/{definition.Tasks.Length}）");
