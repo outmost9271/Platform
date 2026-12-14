@@ -1,7 +1,7 @@
 import { Alert, Checkbox, Group, NumberInput, Radio, Stack, Text, Textarea, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { mdiPencilOutline } from '@mdi/js'
-import { useEffect, useId, useState } from 'react'
+import { mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TicketDialog } from './TicketVisuals'
 import { ticketTime } from './TicketPresentation'
@@ -30,22 +30,22 @@ const normalize = (values: ReturnType<typeof valuesFor>) => ({ ...values, conten
   timeSlots: slots.filter((slot) => values.timeSlots.includes(slot)),
   travelHours: values.handlingMethod === 'on_site' ? values.travelHours : null,
 })
-export const addFollowUpFormId = 'service-ticket-new-follow-up'
 
-export function TicketFollowUpForm({ url, owner, register, detail, initialDate, occupiedDates, item, onClose, mutation,
-  reload, showOccupied, onCollapse, onInvalid, collapsed, disabled, showFeedback = true }: {
-  url: string; owner: string; register: DraftRegistration; detail: TicketDetailsData; initialDate?: string | null
-  occupiedDates: readonly string[]; item?: FollowUp; onClose?: () => void; mutation: TicketMutation
+export function TicketFollowUpForm({ url, owner, register, detail, occupiedDates, item, onClose, onKeep, mutation,
+  reload, showOccupied, disabled, datesNotice }: {
+  url: string; owner: string; register: DraftRegistration; detail: TicketDetailsData
+  occupiedDates: readonly string[]; item?: FollowUp; onClose: () => void; onKeep: () => void; mutation: TicketMutation
   reload: () => Promise<{ detail: TicketDetailsData; item?: FollowUp } | undefined>; showOccupied: (id: string) => void
-  onCollapse?: () => void; onInvalid?: () => void; collapsed?: boolean; disabled?: boolean; showFeedback?: boolean
+  disabled: boolean; datesNotice: ReactNode
 }) {
   const { t } = useTranslation()
+  const initialDate = detail.todayFollowUpId ? null : detail.businessToday
   const [etag, setEtag] = useState(detail.etag)
   const [baseline, setBaseline] = useState(item)
   const [discard, setDiscard] = useState(false)
-  const { latest, compare, compareError, closeComparison } = useTicketComparison(showFeedback ? mutation.error : null, reload)
+  const { latest, compare, compareError, closeComparison } = useTicketComparison(mutation.error, reload)
   const reserved = occupiedDates.filter((day) => day !== baseline?.followUpDate)
-  const fieldErrors = showFeedback ? mutation.error?.fieldErrors : undefined
+  const fieldErrors = mutation.error?.fieldErrors
   const { formRef, focusInvalid } = useTicketFormFocus(fieldErrors)
   const slotsMessageId = useId()
   const methodErrorId = useId()
@@ -64,8 +64,7 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
     },
   })
   const dirty = JSON.stringify(normalize(form.values)) !== JSON.stringify(normalize(form.getInitialValues()))
-  // A backfill can reset the composer before its refreshed ticket arrives. Adopt the
-  // new version only while this is an untouched new form, never over an edit.
+  // Only an untouched new record can adopt a refreshed ticket or business day.
   if (!item && !dirty && etag !== detail.etag) setEtag(detail.etag)
   useEffect(() => {
     if (!item && !dirty && form.getInitialValues().followUpDate !== (initialDate ?? null)) {
@@ -76,13 +75,13 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
   }, [dirty, initialDate, item, form])
   const draft = useTicketDraft(owner, `${detail.ticket.id}:${item?.id ?? 'follow-up'}`, dirty, form.values, () => form.values.content, form.setValues, register)
   const locked = mutation.busy || Boolean(mutation.pending)
-  const saving = showFeedback && mutation.busy && !mutation.pending
-  const close = () => { if (!locked && onClose) { if (dirty) setDiscard(true); else onClose() } }
+  const saving = mutation.busy && !mutation.pending
+  const close = () => { if (!locked) { if (dirty) setDiscard(true); else onClose() } }
   const submit = form.onSubmit((values) => {
     if (locked || disabled || detail.ticket.completedAt) return
     void mutation.submit({ url: item ? `${url}/${item.id}` : url, method: item ? 'put' : 'post', etag: dirty || item ? etag : detail.etag,
       data: normalize(values), type: item ? 'follow_up.update' : 'follow_up.create' })
-  }, (errors) => { onInvalid?.(); focusInvalid(errors) })
+  }, focusInvalid)
   const changeBaseline = (keep: boolean) => {
     if (!latest) return
     setEtag(latest.detail.etag)
@@ -113,13 +112,13 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
   const slotsError = firstError('timeSlots')
   const methodError = firstError('handlingMethod')
   const methodProps = { required: true, 'aria-invalid': Boolean(methodError), 'aria-describedby': methodError ? methodErrorId : undefined }
-  const feedback = <MutationFeedback mutation={mutation} copyText={() => form.values.content} onOccupied={showOccupied} onCompare={compare} />
-  const body = <Stack gap="sm" display={collapsed ? 'none' : undefined}>
-    {showFeedback && feedback}
+  const body = <Stack gap="sm">
+    {datesNotice}
+    <MutationFeedback mutation={mutation} copyText={() => form.values.content} onOccupied={showOccupied} onCompare={compare} />
     {compareError && <Alert color="red">{t('serviceTickets.load_error')}</Alert>}
-    {!collapsed && etag !== detail.etag && (dirty || item) && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
-    {!collapsed && draft.banner}
-    <form hidden={collapsed} ref={formRef} id={!item ? addFollowUpFormId : undefined} onSubmit={submit} noValidate aria-busy={saving}>
+    {etag !== detail.etag && (dirty || item) && <Alert color="yellow">{t('serviceTickets.external_change')}</Alert>}
+    {draft.banner}
+    <form ref={formRef} onSubmit={submit} noValidate aria-busy={saving}>
       <Stack gap="sm">
         <Stack inert={locked || Boolean(detail.ticket.completedAt) || undefined}>
           <div className={item ? layout.editorGrid : layout.composerGrid}>
@@ -150,17 +149,18 @@ export function TicketFollowUpForm({ url, owner, register, detail, initialDate, 
           </div>
           {item && <Text size="xs" className={styles.editorMeta}>{t('serviceTickets.author')}: {item.authorName} · {ticketTime(item.createdAt)} {t('serviceTickets.beijing')}</Text>}
         </Stack>
-        <FormActions onCancel={onCollapse ?? close} cancelDisabled={locked}
-          cancelLabel={t(item ? 'common.modal.cancel' : 'serviceTickets.collapse')}
+        <FormActions onCancel={close} cancelDisabled={locked} cancelLabel={t('common.modal.cancel')}
           submitLabel={t(item ? 'serviceTickets.save_changes' : 'serviceTickets.save_follow_up')}
           saving={saving} submitDisabled={locked || disabled || Boolean(detail.ticket.completedAt) || Boolean(item && !dirty)} />
       </Stack>
     </form>
   </Stack>
   return <>
-    {item ? <TicketDialog appearance="form" icon={mdiPencilOutline} opened onClose={close} size="lg" title={t('serviceTickets.edit_follow_up')}
-      withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>{body}</TicketDialog> : body}
-    {onClose && <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} discard={() => { draft.forget(); onClose() }} />}
+    <TicketDialog appearance="form" icon={item ? mdiPencilOutline : mdiPlus} opened onClose={close} size="lg"
+      title={t(item ? 'serviceTickets.edit_follow_up' : 'serviceTickets.new_follow_up')}
+      withCloseButton={!locked} closeOnEscape={!locked} closeOnClickOutside={!locked}>{body}</TicketDialog>
+    <TicketDiscardDialog opened={discard} close={() => setDiscard(false)} keep={item ? undefined : onKeep}
+      discard={() => { draft.forget(); onClose() }} />
     <TicketComparison rows={latest && comparisonRows(latest.item)} onClose={closeComparison} changeBaseline={changeBaseline} />
   </>
 }

@@ -303,6 +303,15 @@ for (const state of ['list', 'detail', 'recovery']) {
       expect(Math.abs(await center('处理中') - await center('2026-12-01'))).toBeLessThan(0.5)
       expect(Math.abs(await center('查看') - await center('处理中'))).toBeLessThan(0.5)
     }
+    if (state === 'detail') {
+      const summary = page.locator('dl[aria-label="工单基础信息"]')
+      const label = summary.getByText('问题等级', { exact: true })
+      const value = summary.getByText(/产品功能效果不达预期/)
+      await expect(label).toHaveCSS('font-size', '16px')
+      await expect(label).toHaveCSS('font-weight', '600')
+      await expect(value).toHaveCSS('font-size', '16px')
+      await expect(value).toHaveCSS('font-weight', '400')
+    }
     if (state === 'recovery') {
       await page.getByLabel('跟进日期', { exact: true }).click()
       await expect(page.getByRole('button', { name: '2026-12-08', exact: true })).toBeDisabled()

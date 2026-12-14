@@ -74,12 +74,6 @@ export interface FollowUpLocation {
   ticketVersion: string
   businessToday: string
 }
-export interface LifecycleHistory {
-  items: { id: string; type: 'completed' | 'reopened'; occurredAt: string; actorName: string; details: string; ticketVersion: string }[]
-  total: number
-  page: number
-  ticketVersion: string
-}
 export interface OperationReceipt {
   operationId: string
   operationType: string | null

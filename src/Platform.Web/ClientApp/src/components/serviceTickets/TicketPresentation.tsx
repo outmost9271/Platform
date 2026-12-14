@@ -43,16 +43,20 @@ export function TicketHeading({ ticket, back, actions }: { ticket: Ticket; back?
   </header>
 }
 
-export function TicketLevel({ value, levels }: { value: string; levels?: ProblemLevel[] }) {
+export function TicketLevel({ value, levels, summary }: { value: string; levels?: ProblemLevel[]; summary?: boolean }) {
   const option = levels?.find((level) => level.value === value)
   if (!option) return null
-  return <TicketLevelLabel option={option} />
+  return <TicketLevelLabel option={option} summary={summary} />
 }
 
-export function TicketLevelLabel({ option, singleLine }: { option: ProblemLevel; singleLine?: boolean }) {
+export function TicketLevelLabel({ option, singleLine, summary }: { option: ProblemLevel; singleLine?: boolean; summary?: boolean }) {
   const color = ({ P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' } as Record<string, string>)[option.priority]
-  return <div className={styles.levelInline}><Badge className={styles.priority} variant="light" size="md" color={color}>{option.priority}</Badge>
-    <Text size="sm" className={singleLine ? styles.levelText : styles.wrap} lh={1.45}>{option.label.replace(/^[^-]+-/, '')}</Text></div>
+  return <div className={styles.levelInline}>
+    <Badge className={styles.priority} variant="light" size={summary ? 'lg' : 'md'} color={color}>{option.priority}</Badge>
+    <Text className={singleLine ? styles.levelText : styles.wrap} {...(summary ? { inherit: true } : { size: 'sm', lh: 1.45 })}>
+      {option.label.replace(/^[^-]+-/, '')}
+    </Text>
+  </div>
 }
 
 export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: ProblemLevel[] }) {
@@ -62,7 +66,7 @@ export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: Pro
     <div><dt>{t('serviceTickets.type')}</dt><dd>{t('serviceTickets.fault')}</dd></div>
     <div><dt>{t('serviceTickets.product_line')}</dt><dd>{faultHandling.productLineName}</dd></div>
     <div className={detail.problem}><dt>{t('serviceTickets.problem_level')}</dt>
-      <dd><TicketLevel value={faultHandling.problemLevel} levels={levels} /></dd>
+      <dd><TicketLevel value={faultHandling.problemLevel} levels={levels} summary /></dd>
     </div>
     <div><dt>{t('serviceTickets.start_date')}</dt><dd><time dateTime={startDate} className={styles.eventDate}>{startDate}</time></dd></div>
     <div><dt>{t('serviceTickets.contact')}</dt>
@@ -71,7 +75,7 @@ export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: Pro
         {contact.phones.length > 0 && <span className={detail.phones}>
           {contact.phones.map((phone, index) => <span key={index}>{phone}</span>)}
         </span>}
-      </> : <Text span size="sm" c="dimmed">{t('serviceTickets.no_contact')}</Text>}</dd>
+      </> : t('serviceTickets.no_contact')}</dd>
     </div>
   </dl>
 }

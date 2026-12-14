@@ -6,7 +6,7 @@ import { TicketDateField } from '@Components/serviceTickets/TicketDateField'
 import { MutationFeedback } from '@Components/serviceTickets/TicketFeedback'
 import { TicketListHeader, TicketListRow } from '@Components/serviceTickets/TicketListRow'
 import { TicketCompletion, TicketHeading, TicketSummary } from '@Components/serviceTickets/TicketPresentation'
-import { FollowUpTimeline, TicketLifecycleHistory } from '@Components/serviceTickets/TicketTimeline'
+import { FollowUpTimeline } from '@Components/serviceTickets/TicketTimeline'
 import type { FollowUp, ProblemLevel, Ticket } from '@Components/serviceTickets/serviceTicketsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { Empty } from '@Components/Empty'
@@ -36,7 +36,6 @@ const followUp: FollowUp = { id: '00000000-0000-4000-9000-000000000006', content
 
 export function TicketShowcase({ state }: { state: string }) {
   const [date, setDate] = useState<string | null>('2026-12-09')
-  const [historyOpen, setHistoryOpen] = useState(true)
   const preventLink = (event: React.MouseEvent) => event.preventDefault()
   return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
@@ -49,19 +48,9 @@ export function TicketShowcase({ state }: { state: string }) {
     </> : state === 'detail' ? <Stack className={detail.detail}>
       <TicketHeading ticket={completed} />
       <TicketSummary ticket={completed} levels={levels} />
-      <div className={detail.columns}>
-        <FollowUpTimeline count={1} goToFollowUp={() => {}} data={{ items: [followUp], total: 1, page: 1, pageSize: 30, ticketVersion: completed.version }}
-          active={false} locked={false} focused={null} error={undefined} setPage={() => {}} refresh={() => {}} onEdit={() => {}} onDelete={() => {}} />
-        <div className={detail.sidebar}>
-          <TicketCompletion ticket={completed} completedByName="示例协作者" />
-          <TicketLifecycleHistory ticket={completed} open={historyOpen} setOpen={setHistoryOpen} error={undefined} refresh={async () => {}} setPage={() => {}}
-            data={{ total: 3, page: 1, ticketVersion: completed.version, items: [
-              { id: '3', type: 'completed', actorName: '示例协作者', occurredAt: completed.completedAt!, ticketVersion: '7', details: completed.completionDetails! },
-              { id: '2', type: 'reopened', actorName: '示例录入者', occurredAt: '2026-12-09T02:00:00Z', ticketVersion: '5', details: '复查接入范围。' },
-              { id: '1', type: 'completed', actorName: '示例协作者', occurredAt: '2026-12-08T08:00:00Z', ticketVersion: '4', details: '临时恢复。' },
-            ] }} />
-        </div>
-      </div>
+      <TicketCompletion ticket={completed} completedByName="示例协作者" />
+      <FollowUpTimeline count={1} goToFollowUp={() => {}} data={{ items: [followUp], total: 1, page: 1, pageSize: 30, ticketVersion: completed.version }}
+        active={false} locked={false} focused={null} error={undefined} setPage={() => {}} refresh={() => {}} onEdit={() => {}} onDelete={() => {}} />
     </Stack> : <>
       <Title order={3}>表单、日期与恢复</Title>
       <AppSelect label="工单类型" withAsterisk data={[{ value: 'fault', label: '故障处理' }]} />

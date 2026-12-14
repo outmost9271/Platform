@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import type { FollowUpLocation } from './serviceTicketsApi'
 import { isTicketId } from './ticketFilters'
@@ -7,7 +7,7 @@ import { followUpReadFailure, type TicketUnavailableStatus } from './useTicketRe
 
 export type FollowUpFocus = { id: string; page: number; version: string; consume: () => boolean }
 
-export function useFollowUpNavigation(url: string, enabled: boolean, active: boolean, setPage: (page: number) => void,
+export function useFollowUpNavigation(url: string, enabled: boolean, setPage: (page: number) => void,
   onUnavailable: (status: TicketUnavailableStatus) => void) {
   const { state } = useLocation()
   const [params, setParams] = useSearchParams()
@@ -19,11 +19,9 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
   const locateError = enabled && deepLink && !target ? 'missing' : result && 'error' in result ? result.error : null
   const request = useRef<AbortController | null>(null)
   const intent = useRef(0)
-  const composer = useRef(Boolean(state?.focusTicketComposer) && !deepLink)
   const interrupt = useCallback(() => {
     request.current?.abort()
     request.current = null
-    composer.current = false
     return ++intent.current
   }, [])
   useLayoutEffect(() => () => {
@@ -72,27 +70,16 @@ export function useFollowUpNavigation(url: string, enabled: boolean, active: boo
     setPage(page)
     if (deepLink) replace()
   }
-  const focusComposer = useCallback(() => {
-    const current = interrupt()
-    window.requestAnimationFrame(() => {
-      if (current === intent.current) document.getElementById('ticket-composer-heading')?.focus()
-    })
-  }, [interrupt])
-  useEffect(() => {
-    if (active && composer.current) focusComposer()
-  }, [active, focusComposer])
 
   // A receipt still settles after a new user action, but its slow refresh no longer owns navigation.
   const afterSave = (kind: string | null, id: string | null) => {
     const current = interrupt()
-    if (kind === 'ticket.reopen') composer.current = true
     if (kind === 'follow_up.delete' && deepLink === id) { setResult(null); replace() }
     return () => {
-      if (intent.current !== current) return false
+      if (intent.current !== current) return
       if ((kind === 'follow_up.create' || kind === 'follow_up.update') && id) goToFollowUp(id)
-      if (kind === 'follow_up.delete') document.getElementById('ticket-follow-up-heading')?.focus()
-      return true
+      if (kind === 'follow_up.delete' || kind === 'ticket.reopen') document.getElementById('ticket-follow-up-heading')?.focus()
     }
   }
-  return { focused, locateError, retry, changePage, goToFollowUp, focusComposer, interrupt, afterSave }
+  return { focused, locateError, retry, changePage, goToFollowUp, interrupt, afterSave }
 }

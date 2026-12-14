@@ -38,11 +38,12 @@ export function TicketLeaveDialog({ dirty, locked, onKeep, onDiscard, allowNavig
   </TicketDialog>
 }
 
-export function TicketDiscardDialog({ opened, close, discard }: { opened: boolean; close: () => void; discard: () => void }) {
+export function TicketDiscardDialog({ opened, close, discard, keep }: { opened: boolean; close: () => void; discard: () => void; keep?: () => void }) {
   const { t } = useTranslation()
   return <TicketDialog opened={opened} icon={mdiAlertOutline} tone="warning" onClose={close} title={t('serviceTickets.unsaved')}>
     <Group justify="flex-end">
       <Button variant="default" data-autofocus onClick={close}>{t('serviceTickets.continue_editing')}</Button>
+      {keep && <Button variant="light" onClick={keep}>{t('serviceTickets.keep_close')}</Button>}
       <Button color="red" onClick={discard}>{t('serviceTickets.discard')}</Button>
     </Group>
   </TicketDialog>
