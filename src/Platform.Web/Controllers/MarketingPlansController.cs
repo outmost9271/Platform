@@ -1,0 +1,99 @@
+using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Platform.Web.Middlewares;
+using Platform.Web.Models.Request.MarketingPlans;
+using Platform.Web.Services;
+
+namespace Platform.Web.Controllers;
+
+[ApiController, Route("api/marketing-plans")]
+[RequirePermission(PermissionCatalog.ProjectsAccess)]
+[AutoValidateAntiforgeryToken, ApiAntiforgeryFailure]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antiforgery) : ControllerBase
+{
+    private readonly MarketingPlanService plans = new(db);
+    private Guid ActorId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private BadRequestObjectResult InvalidPeriod() => BadRequest(new { message = "请选择有效的自然周或自然月。" });
+    private ConflictObjectResult Stale() => Conflict(new { message = "计划已更新，请刷新后重试。" });
+
+    [HttpGet]
+    public async Task<IActionResult> Get([FromQuery] string kind, [FromQuery] string date, CancellationToken token)
+    {
+        if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(p =>
+            p.UserId == ActorId && p.Kind == kind && p.Start == period.Start, token);
+        var details = plan == null ? null : await plans.Details(plan, period.End, await plans.CanAccessChannels(ActorId, token), token);
+        await snapshot.CommitAsync(token);
+        return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details });
+    }
+
+    [HttpGet("options")]
+    public async Task<IActionResult> Options([FromQuery] string type, CancellationToken token,
+        [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(0, int.MaxValue)] int offset = 0)
+    {
+        if (type is not ("project" or "channel") || search?.Contains('\0') == true)
+            return BadRequest(new { message = "请检查候选类型和搜索词。" });
+        if (type == "channel" && !await plans.CanAccessChannels(ActorId, token)) return Forbid();
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var result = await plans.Options(type, search, offset, token);
+        await snapshot.CommitAsync(token);
+        return Ok(result);
+    }
+
+    [HttpPost]
+    public Task<IActionResult> Create(MarketingPlanInput input, CancellationToken token) => Save(null, input, token);
+
+    [HttpPut("{id:guid}")]
+    public Task<IActionResult> Edit(Guid id, MarketingPlanInput input, CancellationToken token) => Save(id, input, token);
+
+    private async Task<IActionResult> Save(Guid? id, MarketingPlanInput input, CancellationToken token)
+    {
+        if (MarketingPeriod.From(input.Kind, input.Date) is not { } period) return InvalidPeriod();
+        var canAccessChannels = await plans.CanAccessChannels(ActorId, token);
+        if (!canAccessChannels && input.ChannelIds.Length > 0) return Forbid();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        MarketingPlan plan;
+        if (id is Guid planId)
+        {
+            if (input.Version == null) return BadRequest(new { message = "请提交计划版本。" });
+            var existing = await db.MarketingPlans.SingleOrDefaultAsync(p => p.Id == planId && p.UserId == ActorId, token);
+            if (existing == null) return NotFound();
+            if (existing.Version != input.Version) return Stale();
+            if (existing.Kind != input.Kind || existing.Start != period.Start)
+                return BadRequest(new { message = "不能更改计划所属周期。" });
+            plan = existing;
+        }
+        else
+        {
+            plan = new() { UserId = ActorId, Kind = input.Kind, Start = period.Start };
+            db.MarketingPlans.Add(plan);
+        }
+
+        if (await plans.SetTargets(plan, input, canAccessChannels, token) is { } message) return BadRequest(new { message });
+        plan.Version++;
+        try
+        {
+            await db.SaveChangesAsync(token);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Stale();
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: MarketingPlanSchema.UniquePeriod })
+        {
+            return Conflict(new { message = "本周期已有计划，请刷新后编辑。" });
+        }
+        var details = await plans.Details(plan, period.End, canAccessChannels, token);
+        await transaction.CommitAsync(token);
+        return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, details);
+    }
+}
