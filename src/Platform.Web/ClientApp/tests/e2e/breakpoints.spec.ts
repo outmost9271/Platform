@@ -20,7 +20,7 @@ test('首次在宽度不足的窗口访问任何入口都只显示原提示，�
   const paths = [
     '/', '/account/login', '/account/register', '/account/recovery', '/account/verify?token=test',
     '/account/confirm', '/account/pending', '/account/reset', '/account/profile', '/reports',
-    '/customers?customer=example', '/projects', '/projects/new', '/projects/example',
+    '/customers?customer=example', '/channels', '/projects', '/projects/new', '/projects/example',
     '/reports?compose=weekly', '/reports?section=service-tickets', '/reports/service-tickets/example',
     '/admin/users', '/admin/settings', '/404', '/missing-page', '/ui-showcase.html', '/ui-showcase.html?view=fixture',
   ]
@@ -76,6 +76,7 @@ for (const role of ['User', 'Admin']) {
     await expect(page.getByRole('menuitem', { name: '用户信息' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(sidebar.getByRole('button', { name: '管理', exact: true })).toHaveCount(role === 'Admin' ? 1 : 0)
+    await expect(sidebar.getByRole('link', { name: '渠道管理' })).toHaveCount(role === 'Admin' ? 1 : 0)
     await expect(sidebar.getByRole('link', { name: '市场工作' })).toHaveCount(role === 'Admin' ? 1 : 0)
     await expect(sidebar.getByRole('link', { name: '市场计划' })).toHaveCount(1)
     for (const [width, height] of [[1366, 390], [1366, 480], [1366, 560]]) {
@@ -99,7 +100,7 @@ for (const role of ['User', 'Admin']) {
   })
 }
 
-for (const path of ['/customers', '/reports', '/admin/users', '/projects', '/reports?section=service-tickets']) {
+for (const path of ['/customers', '/channels', '/reports', '/admin/users', '/projects', '/reports?section=service-tickets']) {
   test(`桌面临界宽度和常用分辨率：${path}`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))

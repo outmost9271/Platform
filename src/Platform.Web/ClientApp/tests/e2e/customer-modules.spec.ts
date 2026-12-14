@@ -82,6 +82,8 @@ test('客户详情返回与后退恢复列表页，原页消失时回退到有�
 function longContact(customerId: string, id: string, name: string): Contact {
   return {
     id, customerId, name, salutation: '老师', position: '项目负责人',
+    gender: 'female', isEmployed: false, attitude: '认可服务质量',
+    emails: Array.from({ length: 10 }, (_, i) => `project-${i}@example.com`),
     phones: Array.from({ length: 10 }, (_, i) => `1390013900${i}`),
     notes: `${name}的备注\n${'交接记录。'.repeat(60)}\n备注末行`,
   }
@@ -127,7 +129,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog.getByLabel('电话 1', { exact: true })).toHaveAttribute('required', '')
     await expect(dialog.getByRole('button', { name: '移除电话', exact: true })).toBeDisabled()
     await expect(dialog.getByRole('checkbox')).toHaveCount(0)
-    await expect(dialog.getByLabel('邮箱', { exact: true })).toHaveCount(0)
+    await expect(dialog.getByLabel('邮箱 1', { exact: true })).not.toHaveAttribute('required', '')
+    for (const label of ['性别', '是否在职', '对我司态度']) {
+      await expect(dialog.getByLabel(label, { exact: true })).toHaveValue('')
+    }
     await dialog.getByLabel('职务', { exact: true }).fill('采购经理')
     await dialog.getByLabel('电话 1', { exact: true }).fill('invalid')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
@@ -478,6 +483,57 @@ test('联系人失权立即撤下表单和记录，后续暂时错误不恢复�
   await expect(page.getByText('待复核联系人', { exact: true })).toBeVisible()
 })
 
+test('联系人选填资料可新增和清空，邮箱重复时聚焦并跟随移除操作更新序号', async ({ page }) => {
+  const mock = await mockModules(page)
+  await page.goto(`/customers?customer=${mock.id}`)
+  await page.getByRole('button', { name: '新增联系人' }).click()
+  const dialog = page.getByRole('dialog')
+  const email = (n: number) => dialog.getByLabel(`邮箱 ${n}`, { exact: true })
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  const add = dialog.getByRole('button', { name: '添加邮箱' })
+  const remove = dialog.getByRole('button', { name: '移除邮箱' })
+  await dialog.getByLabel('联系人姓名').fill('陈佳')
+  await dialog.getByLabel('电话 1', { exact: true }).fill('13900139000')
+  await dialog.getByLabel('性别').click()
+  await page.getByRole('option', { name: '女', exact: true }).click()
+  await dialog.getByLabel('是否在职').click()
+  await page.getByRole('option', { name: '否', exact: true }).click()
+  await dialog.getByLabel('对我司态度').fill('  认可方案  ')
+  await email(1).fill('错误地址')
+  await add.click()
+  await email(2).fill('Chen@example.com')
+  await add.click()
+  await expect(email(3)).toBeFocused()
+  await email(3).fill('chen@EXAMPLE.com')
+  await save.click()
+  await expect(email(1)).toBeFocused()
+  await expect(email(3)).toHaveAccessibleDescription('与邮箱 2 重复。')
+  await remove.first().click()
+  await expect(email(2)).toHaveAccessibleDescription('与邮箱 1 重复。')
+  expect(mock.contactWrites).toBe(0)
+  await email(2).fill('chen+work@example.com')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(mock.contacts[0]).toMatchObject({
+    gender: 'female', isEmployed: false, emails: ['Chen@example.com', 'chen+work@example.com'], attitude: '认可方案',
+  })
+  await page.reload()
+  await page.getByRole('button', { name: '编辑联系人' }).click()
+  await expect(dialog.getByRole('combobox', { name: '是否在职' })).toHaveValue('否')
+  await expect(dialog.getByRole('combobox', { name: '性别' })).toHaveValue('女')
+  await expect(email(2)).toHaveValue('chen+work@example.com')
+  await expect(dialog.getByLabel('对我司态度')).toHaveValue('认可方案')
+  await dialog.getByRole('button', { name: '清除选择：性别' }).click()
+  await dialog.getByRole('button', { name: '清除选择：是否在职' }).click()
+  await dialog.getByLabel('对我司态度').clear()
+  await remove.last().click()
+  await remove.first().click()
+  await expect(email(1)).toHaveValue('')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(mock.contacts[0]).toMatchObject({ gender: null, isEmployed: null, emails: [], attitude: '' })
+})
+
 test('十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示', async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const mock = await mockModules(page)
@@ -491,6 +547,7 @@ test('十个电话逐项标错，聚焦首错，增删行和修改原号码后�
   const add = dialog.getByRole('button', { name: '添加电话' })
   const remove = dialog.getByRole('button', { name: '移除电话' })
   await expect(add).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '添加邮箱' })).toBeDisabled()
   await phone(2).fill('abc')
   await phone(9).fill(` ${contact.phones[2]} `)
   await save.click()
@@ -602,6 +659,10 @@ test('相邻联系人将编辑、删除对齐各自姓名首行，完整展示�
         row.getByRole('button', { name: '删除联系人' }),
       ], index === 0)
       await expect(row.getByRole('group', { name: '电话' }).getByText(/^1390013900\d$/)).toHaveCount(10)
+      await expect(row.getByRole('group', { name: '邮箱' }).getByText(/@example.com$/)).toHaveCount(10)
+      await expect(row.getByRole('group', { name: '是否在职' })).toHaveText('不在职')
+      await expect(row.getByRole('group', { name: '性别' })).toHaveText('女')
+      await expect(row.getByRole('group', { name: '对我司态度' })).toHaveText('认可服务质量')
       const notes = row.getByText('备注末行')
       await expect(notes).toHaveText(contact.notes!)
       expect(await notes.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)

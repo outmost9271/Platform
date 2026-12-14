@@ -180,8 +180,9 @@
     "empty": "No built-in permissions",
     "no_results": "No matching permissions",
     "fetch_failed": "Could not load the permission catalog",
-    "modules": { "projects": "Projects" },
+    "modules": { "channels": "Channel Management", "projects": "Projects" },
     "names": {
+      "channels_access": "Access and maintain channels",
       "projects_access": "Access and maintain projects",
       "projects_approve": "Approve quotations"
     }

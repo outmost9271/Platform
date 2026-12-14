@@ -97,6 +97,11 @@
     "actions": "Actions"
   },
   "modal": {
+    "save": "Save",
+    "discard_title": "Discard unsaved changes?",
+    "discard_message": "Only changes in this form will be lost. Changes saved in other sections will be kept.",
+    "keep_editing": "Keep editing",
+    "discard": "Discard changes",
     "close": "Close dialog",
     "cancel": "Cancel",
     "confirm": "Confirm",
@@ -127,6 +132,7 @@
     "service_tickets": "Service Tickets",
     "reports": "Daily and Weekly Reports",
     "customer_management": "Customer Management",
+    "channels": "Channel Management",
     "customers": "Customers",
     "projects": "Sales workspace",
     "marketing": "Marketing Plans",

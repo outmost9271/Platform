@@ -329,8 +329,9 @@ test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
   const response = await page.context().request.get('/api/admin/roles/permissions')
   expect(response.ok()).toBeTruthy()
   const codes: string[] = await response.json()
-  expect(codes.toSorted()).toEqual(['projects.access', 'projects.approve'])
-  await expect(page.getByText('共 2 项权限', { exact: true })).toBeVisible()
+  expect(codes.toSorted()).toEqual(['channels.access', 'projects.access', 'projects.approve'])
+  await expect(page.getByText('共 3 项权限', { exact: true })).toBeVisible()
+  await expect(table.getByRole('cell', { name: '渠道管理访问与维护' })).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(codes.length)
   for (const code of codes) await expect(table.getByRole('cell', { name: code, exact: true })).toBeVisible()
 

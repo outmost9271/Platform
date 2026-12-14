@@ -25,6 +25,8 @@
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/components/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
 | 业务列表与分页 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 列表共用语义容器，普通行共用表面；工单仍保留网格行，后台仍用表格及紧凑页脚。内容、操作、请求与分页状态由业务拥有 |
+| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/components/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/components/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/components/customers/CustomerFields.tsx)另传 `recordParam="customer"`，同一路径中切换客户也触发离开检查。只为打开的表单注册拦截，不代管数据。 |
+| 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/components/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/components/customers/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；紧凑摘要可省略正常，客户列表与详情用 `showNormal` 明示正常、`size="lg"` 突出异常；不与工单优先级合并 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
@@ -75,7 +77,7 @@
 
 尺寸按所在区域选，同一行对齐字段本身，不按标签、说明和错误提示的整体高度对齐。多行文本框共用状态样式，不固定高度。工单列表起止日期使用工具栏档；日期触发框的尺寸与浮层外观分开，日报及周报的齐平日期保留原样。
 
-系统设置的同排字段把帮助文字放在输入框下方，避免说明换行推低某个框。数字框、密码框和单文件选择沿用普通表单档，不另封装。联系人电话的移除动作放在字段末端，与电话框垂直居中；备注仍可纵向调整。
+系统设置的同排字段把帮助文字放在输入框下方，避免说明换行推低某个框。数字框、密码框和单文件选择沿用普通表单档，不另封装。多项文本输入的移除动作放在字段末端，与输入框垂直居中。联系人对我司态度和备注可纵向调整。
 
 ## 平级下拉与组织工具栏
 

@@ -75,7 +75,7 @@ fnm exec --using="$(<.node-version)" -- bash scripts/branch-env.sh test up
 - 例如端口池为空时，先创建工作台得到 `63001`，再建同分支测试站得到 `63002`。停止不会释放端口预留，销毁才释放。旧实例仍可保留其原端口，不作为新工作台的后端。
 - 实例目录为 `/docker/Platform-<规范化分支名>-<test或preview>-<端口>`，包含 `worktree`、`branch`、Compose 文件及权限 `0600` 的 `.env`、`smoke.env`。每个实例独立生成数据库口令和应用密钥，独立命名 Compose 项目、镜像、容器、网络、数据库卷和文件卷。Redis 使用独立临时存储。不要提交运行目录。
 - [基础模板](../scripts/test-deploy/compose.yml)与[工作台覆盖模板](../scripts/test-deploy/preview.yml)组合：工作台撤销应用端口发布，只有 Vite 对外；`/api`、`/assets`、`/hub` 等固定转给本项目 `app:8080`。数据库和缓存在内部数据网络，Vite 不加入数据网络。[构建镜像](../scripts/test-deploy/preview.Dockerfile)使用工作树声明的 Node.js、pnpm 和 .NET SDK 版本。工作台仅在 Debug 发布时跳过重复打包前端。
-- 浏览器 Cookie 不按端口隔离，因此登录和防伪 Cookie 均带实例名。业务页的写操作会真实修改**当前实例**，不要将开发服务公开到互联网。宿主机只发布到指定地址；容器内部的通配监听不代表宿主机所有网卡开放。
+- 浏览器 Cookie 不按端口隔离，因此登录和防伪 Cookie 均带实例名。多实例登录时这些 Cookie 会一起发出，工作台 Vite 的请求头上限与后端默认值对齐为 32 KiB，避免携带防伪令牌的写入请求先被代理以 431 拒绝。业务页的写操作会真实修改**当前实例**，不要将开发服务公开到互联网。宿主机只发布到指定地址；容器内部的通配监听不代表宿主机所有网卡开放。
 
 ## 4. 查看、停止、恢复与验收
 

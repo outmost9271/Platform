@@ -22,6 +22,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicketFollowUp> ServiceTicketFollowUps { get; set; } = null!;
     public DbSet<ServiceTicketLifecycleEvent> ServiceTicketLifecycleEvents { get; set; } = null!;
     public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
+    public DbSet<Channel> Channels { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
@@ -147,6 +148,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasOne<RoleGroup>().WithMany().HasForeignKey(grant => grant.GroupId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        builder.Entity<Channel>(entity =>
+        {
+            entity.HasIndex(channel => channel.FullName).IsUnique();
+            entity.HasIndex(channel => new { channel.CreatedAt, channel.Id }).IsDescending(true, false);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Channels_FullName", ChannelSchema.FullNameCheck);
+                table.HasCheckConstraint("CK_Channels_ChannelType", ChannelSchema.TypeCheck);
+            });
+        });
+
         builder.Entity<Customer>(entity =>
         {
             entity.HasIndex(customer => customer.FullName).IsUnique();
@@ -171,10 +183,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });
             entity.HasOne<Customer>().WithMany().HasForeignKey(contact => contact.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(contact => new { contact.CustomerId, contact.CreatedAt, contact.Id });
+            entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerContacts_Name", "length(btrim(\"Name\")) > 0");
-                table.HasCheckConstraint("CK_CustomerContacts_Phones", "cardinality(\"Phones\") BETWEEN 1 AND 10 AND array_position(\"Phones\", NULL) IS NULL");
+                table.HasCheckConstraint("CK_CustomerContacts_Phones", CustomerContactSchema.PhonesCheck);
+                table.HasCheckConstraint("CK_CustomerContacts_Gender", CustomerContactSchema.GenderCheck);
+                table.HasCheckConstraint("CK_CustomerContacts_Emails", CustomerContactSchema.EmailsCheck);
             });
         });
 

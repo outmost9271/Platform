@@ -133,7 +133,7 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
         string[] projects = ["projects.access", "projects.approve"];
         string[] retired = ["posts.create", "posts.update", "posts.delete"];
         var catalog = await admin.GetFromJsonAsync<string[]>($"{roles}/permissions", token);
-        Assert.Equal(projects, catalog!.Order(StringComparer.Ordinal));
+        Assert.Equal(["channels.access", .. projects], catalog!.Order(StringComparer.Ordinal));
         var permissions = hasProjectPermissions ? projects : Array.Empty<string>();
         using var created = await admin.PostAsJsonAsync(roles, new { name = TestDataSeeder.RandomName(), permissions }, token);
         created.EnsureSuccessStatusCode();

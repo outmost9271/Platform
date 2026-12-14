@@ -95,6 +95,11 @@
     "actions": "Actions"
   },
   "modal": {
+    "save": "儲存",
+    "discard_title": "放棄未儲存的修改？",
+    "discard_message": "只會放棄目前表單的修改，不影響其他模組已儲存的內容。",
+    "keep_editing": "繼續編輯",
+    "discard": "放棄修改",
     "cancel": "取消",
     "confirm": "確認",
     "confirm_delete": "確認刪除",
@@ -117,6 +122,7 @@
     "service_tickets": "服務工單",
     "reports": "日報與週報",
     "customer_management": "客戶管理",
+    "channels": "渠道管理",
     "customers": "客戶",
     "marketing": "市場計畫",
     "planning_board": "計畫看板",

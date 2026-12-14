@@ -6,8 +6,10 @@ import { DraggableModal } from '@Components/DraggableModal'
 import { FormActions } from '@Components/ui/FormActions'
 import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 
-interface CustomerEditorProps {
+interface RecordEditorProps {
   title: string
+  /** When a detail view shares the list route, changes to this parameter also leave the record. */
+  recordParam?: string
   opened: boolean
   unavailable?: boolean
   size?: 'md' | 'lg'
@@ -21,14 +23,14 @@ interface CustomerEditorProps {
 
 type BlockedNavigation = Extract<Blocker, { state: 'blocked' }>
 
-// The profile and contacts share a route. Only the open modal may register a blocker.
-function CustomerLeaveGuard({ saving, isDirty, onBlock }: Pick<CustomerEditorProps, 'saving' | 'isDirty'> & {
+// Only the open modal may register a blocker.
+function RecordLeaveGuard({ saving, isDirty, recordParam, onBlock }: Pick<RecordEditorProps, 'saving' | 'isDirty' | 'recordParam'> & {
   onBlock: (navigation: BlockedNavigation) => void
 }) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    const customer = (search: string) => new URLSearchParams(search).get('customer')
+    const record = (search: string) => recordParam && new URLSearchParams(search).get(recordParam)
     const leaving = currentLocation.pathname !== nextLocation.pathname ||
-      customer(currentLocation.search) !== customer(nextLocation.search)
+      record(currentLocation.search) !== record(nextLocation.search)
     return leaving && (saving || isDirty())
   })
   useBeforeUnload((event) => {
@@ -45,10 +47,10 @@ function CustomerLeaveGuard({ saving, isDirty, onBlock }: Pick<CustomerEditorPro
   return null
 }
 
-/** Only the current customer form participates in this confirmation, never other saved modules. */
-export function CustomerEditor({
-  title, opened, unavailable, size = 'lg', saving, error, isDirty, onClose, onSubmit, children,
-}: CustomerEditorProps) {
+/** The caller owns the draft, validation, and persistence. */
+export function RecordEditor({
+  title, opened, unavailable, recordParam, size = 'lg', saving, error, isDirty, onClose, onSubmit, children,
+}: RecordEditorProps) {
   const { t } = useTranslation()
   const exit = useExitSnapshot(opened, saving)
   const [confirmation, setConfirmation] = useState<'close' | BlockedNavigation | null>(null)
@@ -68,7 +70,7 @@ export function CustomerEditor({
 
   return (
     <>
-      {opened && <CustomerLeaveGuard saving={saving} isDirty={isDirty} onBlock={setConfirmation} />}
+      {opened && <RecordLeaveGuard recordParam={recordParam} saving={saving} isDirty={isDirty} onBlock={setConfirmation} />}
       <DraggableModal
         title={title}
         opened={opened}
@@ -89,7 +91,7 @@ export function CustomerEditor({
             <FormActions
               onCancel={requestClose}
               cancelLabel={t('common.modal.cancel')}
-              submitLabel={t('customers.save')}
+              submitLabel={t('common.modal.save')}
               saving={exit.display}
             />
           </Stack>
@@ -99,16 +101,16 @@ export function CustomerEditor({
         appearance="compact"
         size="sm"
         zIndex={getDefaultZIndex('modal') + 1}
-        title={t('customers.discard_title')}
+        title={t('common.modal.discard_title')}
         opened={opened && confirming}
         onClose={keepEditing}
       >
         <Stack>
-          <Text size="sm">{t('customers.discard_message')}</Text>
+          <Text size="sm">{t('common.modal.discard_message')}</Text>
           <FormActions
             onCancel={keepEditing}
-            cancelLabel={t('customers.keep_editing')}
-            submitLabel={t('customers.discard')}
+            cancelLabel={t('common.modal.keep_editing')}
+            submitLabel={t('common.modal.discard')}
             submitColor="red"
             onSubmitClick={() => {
               setConfirmation(null)

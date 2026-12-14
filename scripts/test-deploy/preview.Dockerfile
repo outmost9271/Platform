@@ -11,7 +11,8 @@ RUN pnpm install --frozen-lockfile
 COPY src/Platform.Web/ClientApp/*.html src/Platform.Web/ClientApp/tsconfig*.json src/Platform.Web/ClientApp/vite.config.mts src/Platform.Web/ClientApp/postcss.config.mjs ./
 COPY src/Platform.Web/ClientApp/plugins/ ./plugins/
 # /client/src is the only bind mount and is read-only. Dependencies live in the image.
-CMD ["node", "node_modules/vite/bin/vite.js", "--mode", "workbench", "--configLoader", "runner"]
+# Cookies span ports. Match the API's 32 KiB header limit when several workbenches are signed in.
+CMD ["node", "--max-http-header-size=32768", "node_modules/vite/bin/vite.js", "--mode", "workbench", "--configLoader", "runner"]
 
 FROM mcr.microsoft.com/dotnet/sdk:${SDK_VERSION} AS publish
 WORKDIR /src

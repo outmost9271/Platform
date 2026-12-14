@@ -1,0 +1,62 @@
+.directory {
+  font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height-sm);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.header,
+li.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) 8rem minmax(0, 1fr) minmax(0, 1.4fr) 3.75rem;
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+}
+
+.header {
+  background: var(--app-page-field);
+  border-radius: 6px 6px 0 0;
+  font-weight: 600;
+  padding-block: var(--mantine-spacing-xs);
+}
+.header > :first-child { padding-inline-start: 1.75rem; }
+.header > :last-child { text-align: center; }
+li.row { align-items: start; }
+li.row:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+}
+li.row > p { margin-block-start: max(0px, (1.75rem - 1lh) / 2); }
+li.row > :global(.mantine-Badge-root) { margin-block-start: calc((1.75rem - var(--badge-height)) / 2); }
+
+button.name {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  font: inherit;
+  font-weight: 600;
+  padding-block: max(0px, (1.75rem - 1lh) / 2);
+  text-align: start;
+}
+.name svg { margin-block-start: max(0px, (1lh - 1.2rem) / 2); }
+.name:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--app-tinted-text); }
+
+.details {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  margin: 0 0 var(--mantine-spacing-xs) 1.75rem;
+}
+.details > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+}
+.details dt { font-weight: 500; color: var(--app-panel-dimmed); }
+.details dd { margin: 0; white-space: pre-wrap; }
+
+@container (max-width: 48rem) {
+  .header { display: none; }
+  li.row { grid-template-columns: minmax(0, 1fr) 8rem 3.75rem; row-gap: var(--mantine-spacing-xs); }
+  li.row > p { grid-column: 1 / -1; margin: 0; padding-inline-start: 1.75rem; }
+  li.row > p::before { content: attr(aria-label) '：'; font-weight: 500; }
+  li.row > :global(.mantine-Group-root) { grid-column: 3; grid-row: 1; }
+}

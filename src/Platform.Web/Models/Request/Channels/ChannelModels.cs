@@ -1,0 +1,44 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Platform.Web.Models.Request.Channels;
+
+public sealed record ChannelInput(
+    [Required, StringLength(Channel.MaxNameLength)] string FullName,
+    [Required, StringLength(32)] string ChannelType,
+    [StringLength(Channel.MaxScaleLength)] string? Scale = null,
+    [StringLength(Channel.MaxVendorsLength)] string? MainVendors = null,
+    [StringLength(Channel.MaxCooperationLength)] string? CooperationNeeds = null,
+    [StringLength(Channel.MaxCooperationLength)] string? CooperationOpportunities = null,
+    [StringLength(Channel.MaxCooperationLength)] string? CooperationRecognition = null) : IValidatableObject
+{
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!Channel.IsValidType(ChannelType?.Trim()))
+            yield return new ValidationResult("Select a valid channel type.", [nameof(ChannelType)]);
+        if (new[] { FullName, Scale, MainVendors, CooperationNeeds, CooperationOpportunities, CooperationRecognition }
+            .Any(value => value?.Contains('\0') == true))
+            yield return new ValidationResult("Channel fields must not contain null characters.");
+    }
+
+    public Channel ToChannel() => new()
+    {
+        FullName = FullName.Trim(),
+        ChannelType = ChannelType.Trim(),
+        Scale = Clean(Scale),
+        MainVendors = Clean(MainVendors),
+        CooperationNeeds = Clean(CooperationNeeds),
+        CooperationOpportunities = Clean(CooperationOpportunities),
+        CooperationRecognition = Clean(CooperationRecognition)
+    };
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+public sealed record ChannelModel(Guid Id, string FullName, string ChannelType, string? Scale, string? MainVendors,
+    string? CooperationNeeds, string? CooperationOpportunities, string? CooperationRecognition)
+{
+    public static ChannelModel FromChannel(Channel channel) => new(channel.Id, channel.FullName, channel.ChannelType,
+        channel.Scale, channel.MainVendors, channel.CooperationNeeds, channel.CooperationOpportunities, channel.CooperationRecognition);
+}
+
+public sealed record ChannelListModel(ChannelModel[] Items, int Total, string RequestToken);

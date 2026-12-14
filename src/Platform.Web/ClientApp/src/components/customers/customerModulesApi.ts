@@ -9,14 +9,19 @@ export interface ContactInput {
   name: string
   position: string
   phones: string[]
+  emails: string[]
+  gender: 'male' | 'female' | null
+  isEmployed: boolean | null
   salutation: string
+  attitude: string
   notes: string
 }
-export interface Contact extends Omit<ContactInput, 'position' | 'salutation' | 'notes'> {
+export interface Contact extends Omit<ContactInput, 'position' | 'salutation' | 'attitude' | 'notes'> {
   id: string
   customerId: string
   position: string | null
   salutation: string | null
+  attitude: string | null
   notes: string | null
 }
 export interface ContactsData {

@@ -179,8 +179,9 @@
     "empty": "暂无内置权限",
     "no_results": "没有匹配的权限",
     "fetch_failed": "权限目录加载失败",
-    "modules": { "projects": "项目管理" },
+    "modules": { "channels": "渠道管理", "projects": "项目管理" },
     "names": {
+      "channels_access": "渠道管理访问与维护",
       "projects_access": "项目管理访问与维护",
       "projects_approve": "报价审批"
     }

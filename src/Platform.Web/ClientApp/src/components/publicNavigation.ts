@@ -1,4 +1,4 @@
-import { mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
+import { mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
 import { useLocation } from 'react-router'
 import { matchesNavPath } from '@Components/admin/adminNavigation'
 import type { PermissionCode, usePermission } from '@Hooks/useUser'
@@ -16,6 +16,7 @@ export const defaultDestination = { icon: mdiFileChartOutline, label: 'common.ta
 const publicItems: NavbarItem[] = [
   defaultDestination,
   { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
+  { icon: mdiAccountNetworkOutline, label: 'common.tab.channels', link: '/channels', permission: 'channels.access' },
   { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
   { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
 ]

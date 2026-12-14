@@ -47,7 +47,7 @@ pnpm preview:ui
 | 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
-| 行操作与表单：编辑、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
+| 行操作与表单：编辑示例中的多项别名输入、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
 | 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
 
 源码入口：[实时预览](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcase.tsx)和[截图夹具](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。固定场景的数据不是业务规则。

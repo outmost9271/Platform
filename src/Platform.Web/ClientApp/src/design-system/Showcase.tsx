@@ -34,6 +34,7 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
+import { RepeatedTextInputs } from '@Components/ui/RepeatedTextInputs'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { TreeSelect } from '@Components/ui/TreeSelect'
 import { type UiTreeNode } from '@Components/ui/treeModel'
@@ -285,6 +286,22 @@ function BusinessCalendarSample() {
   )
 }
 
+function RepeatedInputSample() {
+  const [items, setItems] = useState([''])
+  return (
+    <RepeatedTextInputs
+      label="示例别名" addLabel="添加别名" removeLabel="移除别名"
+      count={items.length} maxItems={3} canRemove={items.length > 1}
+      inputProps={(index) => ({
+        label: `别名 ${index + 1}`, value: items[index],
+        onChange: (event) => setItems(items.with(index, event.currentTarget.value)),
+      })}
+      onAdd={() => setItems([...items, ''])}
+      onRemove={(index) => setItems(items.toSpliced(index, 1))}
+    />
+  )
+}
+
 function RowActionSample() {
   const modalProps = useModalDrag()
   const [editing, setEditing] = useState(false)
@@ -308,6 +325,7 @@ function RowActionSample() {
           }}>
             <Stack>
               <TextInput label="名称" defaultValue="虚拟记录" required />
+              <RepeatedInputSample />
               <FormActions cancelLabel="取消" submitLabel="保存" onCancel={() => setEditing(false)} />
             </Stack>
           </form>
