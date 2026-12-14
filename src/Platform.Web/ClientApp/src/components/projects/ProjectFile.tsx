@@ -7,6 +7,7 @@ import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { IconTabs } from '@Components/IconTabs'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
+import { planReturn } from '@Components/marketing/plans'
 import { FormActions } from '@Components/ui/FormActions'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import BidDesk from './BidDesk'
@@ -80,7 +81,8 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   if (location.state?.handled || params.get('handled') === 'true') reviewQuery.set('handled', 'true')
   const reviewPage = location.state?.reviewPage
   if (Number.isInteger(reviewPage) && reviewPage > 1) reviewQuery.set('page', String(reviewPage))
-  const back = approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects'
+  const plan = planReturn(location.state?.marketPlan)
+  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects')
   const requested = params.get('mode') === 'review' ? 'quote' : params.get('view') ?? params.get('tab')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
@@ -114,7 +116,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   }
   const returned = <Anchor component={Link} to={back} state={location.state} size="sm" fw={500} className={css.back}>
     <Icon path={mdiArrowLeft} size={0.82} aria-hidden="true" />
-    {approvals ? text('返回报价审批', 'Back to approvals') : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')}
+    {plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals') : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')}
   </Anchor>
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null

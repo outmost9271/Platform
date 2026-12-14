@@ -12,12 +12,15 @@ export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | 
   }
 }
 
+// Check the original digits before numeric conversion can hide extra decimal places.
+export function validOpportunityAmount(raw: string) {
+  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
+}
+
 export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
   const raw = draft.opportunityAmount.trim()
-  // Check the original digits before numeric conversion can hide extra decimal places.
-  if (raw && !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw)) return null
-  const opportunityAmount = raw ? Number(raw) : 0
-  if (opportunityAmount > 9_999_999_999.99) return null
+  if (raw && !validOpportunityAmount(raw)) return null
+  const opportunityAmount = Number(raw)
   return { ...draft, name: draft.name.trim(), opportunityAmount }
 }
 

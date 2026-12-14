@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
+import { Plans } from '@Components/marketing/Plans'
 import { usePageTitle } from '@Hooks/usePageTitle'
 
 export default function Marketing() {
@@ -27,8 +28,8 @@ export default function Marketing() {
   usePageTitle(tabs[active].label)
 
   return (
-    <WithNavBar width="90%">
-      <Stack pt="md">
+    <WithNavBar width="min(90%, 1520px)">
+      <Stack pt="xl" pb={56} gap="xl">
         <IconTabs
           withIcon
           aria-label={t('common.tab.marketing')}
@@ -36,8 +37,7 @@ export default function Marketing() {
           active={active}
           onTabChange={(index, key) => setSearchParams(index === 0 ? {} : { tab: key })}
         >
-          {/* 保留标签关联的空面板。 */}
-          {null}
+          <Plans board={active === 0} />
         </IconTabs>
       </Stack>
     </WithNavBar>

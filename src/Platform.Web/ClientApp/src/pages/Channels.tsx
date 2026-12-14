@@ -5,7 +5,7 @@ import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Components/Empty'
 import { WithNavBar } from '@Components/WithNavbar'
@@ -16,6 +16,7 @@ import {
   channelFollowUpsUrl, channelPageUrl, channelsUrl, channelTypes, channelUrl, lastPage, pageSize, responseStatus, updateChannelPage,
   type Channel, type ChannelPage,
 } from '@Components/channels/channels'
+import { planReturn } from '@Components/marketing/plans'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { PendingRegion } from '@Components/ui/PendingRegion'
@@ -70,6 +71,8 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
   const { t } = useTranslation()
   const { mutate: updateCache } = useSWRConfig()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const { state } = useLocation()
   const channelId = params.get('channelId')?.toLowerCase()
   // A direct visit needs only the history request, including its own antiforgery token.
   // Keep an already mounted list alive under the dialog so filters and expansion survive.
@@ -82,6 +85,8 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
     trigger.current = null
   }, [channelId])
   const showFollowUps = (id?: string, button?: HTMLButtonElement) => {
+    const plan = planReturn(state?.marketPlan)
+    if (!id && plan) return void navigate(plan, { replace: true, state })
     if (button) trigger.current = button
     const next = new URLSearchParams(params)
     if (id) next.set('channelId', id)

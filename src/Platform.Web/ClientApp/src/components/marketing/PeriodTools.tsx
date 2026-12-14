@@ -1,0 +1,53 @@
+import { ActionIcon, Button, Group, SegmentedControl, Tooltip } from '@mantine/core'
+import { mdiCalendarMonthOutline, mdiChevronLeft, mdiChevronRight } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import dayjs from 'dayjs'
+import { useMarketText } from '@Components/projects/market'
+import { AppSelect } from '@Components/ui/AppSelect'
+import { DateField } from '@Components/ui/DateField'
+import calendar from '@Styles/DailyReports.module.css'
+import { periodFor, shiftDate, type PlanKind } from './plans'
+
+export function PeriodTools({ kind, date, today, change }: {
+  kind: PlanKind; date: string; today: string; change: (kind: PlanKind, date: string) => void
+}) {
+  const text = useMarketText()
+  const weekly = kind === 'week'
+  const { start, end } = periodFor(kind, date)
+  const current = today >= start && today <= end
+  function arrow(step: -1 | 1) {
+    const previous = step < 0
+    const label = weekly ? previous ? text('上一周', 'Previous week') : text('下一周', 'Next week')
+      : previous ? text('上个月', 'Previous month') : text('下个月', 'Next month')
+    return <Tooltip label={label}>
+      <ActionIcon size={40} variant="default" aria-label={label} onClick={() => change(kind, shiftDate(kind, date, step))}>
+        <Icon path={previous ? mdiChevronLeft : mdiChevronRight} size={0.85} aria-hidden="true" />
+      </ActionIcon>
+    </Tooltip>
+  }
+  return <Group gap="sm">
+    <SegmentedControl h={40} aria-label={text('计划周期', 'Plan period')} value={kind}
+      data={[{ value: 'week', label: text('周计划', 'Weekly') }, { value: 'month', label: text('月计划', 'Monthly') }]}
+      onChange={(value) => change(value === 'month' ? 'month' : 'week', current ? today : date)} />
+    <Group gap={6} wrap="nowrap">
+      {arrow(-1)}
+      {weekly ? <DateField key={date} appearance="toolbar" dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
+        w={280} firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false} value={date} allowDeselect={false}
+        valueFormatter={() => `${start} – ${end}`} getDayAriaLabel={(day) => day}
+        getDayAppearance={(day) => ({ highlighted: day === today })}
+        getDayProps={(day) => ({ selected: day >= start && day <= end, 'aria-current': day === today ? 'date' : undefined })}
+        classNames={{ month: calendar.weekPickerMonth, monthRow: calendar.weekPickerRow, day: calendar.weekPickerDay }}
+        onChange={(value) => { if (value) change(kind, value) }} />
+        : <AppSelect appearance="toolbar" aria-label={text('选择计划月', 'Select month')} w={200}
+          leftSection={<Icon path={mdiCalendarMonthOutline} size={0.75} aria-hidden="true" />} allowDeselect={false} value={start}
+          data={Array.from({ length: 49 }, (_, index) => {
+            const value = shiftDate('month', start, index - 24)
+            return { value, label: dayjs(value).format(text('YYYY年M月', 'MMMM YYYY')) }
+          })} onChange={(value) => { if (value) change(kind, value) }} />}
+      {arrow(1)}
+    </Group>
+    {!current && <Button variant="subtle" h={40} onClick={() => change(kind, today)}>
+      {weekly ? text('回到本周', 'This week') : text('回到本月', 'This month')}
+    </Button>}
+  </Group>
+}

@@ -1,0 +1,30 @@
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(32rem, 100%), 1fr));
+  gap: var(--mantine-spacing-xl);
+}
+
+.overview {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+
+  /* Keep each pair of weekly and monthly rows aligned even without a goal. */
+  & tbody > tr {
+    height: 4rem;
+  }
+}
+
+.summary {
+  & > thead {
+    background: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
+  }
+
+  & > tbody:nth-of-type(even) {
+    background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
+  }
+}
+
+.metric {
+  max-inline-size: 22rem;
+  font-variant-numeric: tabular-nums;
+}
