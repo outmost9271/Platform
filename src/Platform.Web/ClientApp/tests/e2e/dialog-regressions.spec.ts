@@ -74,7 +74,12 @@ test('矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操
   const add = dialog.getByRole('button', { name: '添加电话' })
   await add.click()
   await add.focus()
-  const fields = ['称呼', '职务', '备注'].map((name) => dialog.getByRole('textbox', { name }))
+  const fields = [
+    dialog.getByLabel('邮箱 1', { exact: true }),
+    dialog.getByRole('button', { name: '添加邮箱' }),
+    dialog.getByRole('textbox', { name: '对我司态度' }),
+    dialog.getByRole('textbox', { name: '备注' }),
+  ]
   for (const field of [...fields, dialog.getByRole('button', { name: '取消' })]) {
     await page.keyboard.press('Tab')
     await expectFocusHit(field)
@@ -84,8 +89,13 @@ test('矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操
     await expectFocusHit(field)
   }
   await dialog.getByLabel('电话 1', { exact: true }).focus()
-  await page.keyboard.press('Shift+Tab')
-  await expectFocusHit(dialog.getByRole('textbox', { name: /^联系人姓名/ }))
+  for (const field of [
+    dialog.getByLabel('职务'), dialog.getByLabel('称呼'), dialog.getByLabel('是否在职'),
+    dialog.getByLabel('性别'), dialog.getByRole('textbox', { name: /^联系人姓名/ }),
+  ]) {
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusHit(field)
+  }
 })
 
 async function mockReports(page: Page) {

@@ -1,5 +1,5 @@
-import { Button, Group, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { useForm, type FormErrors } from '@mantine/form'
+import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountMultipleOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -11,24 +11,14 @@ import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RowAction } from '@Components/ui/RowAction'
 import { RecordEditor } from '@Components/ui/RecordEditor'
+import { ContactFields } from './ContactFields'
+import { contactErrors, contactPayload, contactValues } from './contactForm'
 import { CustomerPageResults } from './CustomerPageResults'
 import styles from './CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from './customerModulesApi'
 import { customerUrl } from './customersApi'
 import { useCustomerCache } from './useCustomerCache'
 import { customerPageSize, useCustomerPage } from './useCustomerPage'
-
-const maxPhones = 10
-
-function contactValues(contact?: Contact) {
-  return {
-    name: contact?.name ?? '',
-    phones: contact?.phones.length ? [...contact.phones] : [''],
-    position: contact?.position ?? '',
-    salutation: contact?.salutation ?? '',
-    notes: contact?.notes ?? '',
-  }
-}
 
 export function PendingContacts() {
   const { t } = useTranslation()
@@ -70,24 +60,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   const revalidate = useRef(false)
   const form = useForm({
     initialValues: contactValues(),
-    validate: ({ name, phones }) => {
-      const errors: FormErrors = {}
-      if (!name.trim() || name.length > 100) errors.name = t('customerModules.name_error')
-      if (!phones.length || phones.length > maxPhones) {
-        errors.phones = t('customerModules.phone_count_error', { max: maxPhones })
-      }
-      const numbers = phones.map((value) => value.trim())
-      numbers.forEach((phone, index) => {
-        const first = numbers.indexOf(phone)
-        if (phone && first !== index) {
-          errors[`phones.${index}`] = t('customerModules.duplicate_phone', { number: first + 1 })
-        } else if (!/[0-9]/.test(phone) || !/^\+?[0-9()][0-9 ()xX#.-]{2,39}$/.test(phone)) {
-          errors[`phones.${index}`] = t('customerModules.phone_error')
-        }
-      })
-      return errors
-    },
-    // Editing or removing an earlier number can change both the error and the row it refers to.
+    validate: (values) => contactErrors(values, t),
+    // Removing a phone or email can change which earlier entry a duplicate refers to.
     onValuesChange: () => {
       if (revalidate.current) form.validate()
     },
@@ -137,15 +111,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       setSaving(true)
       setSaveError('')
       try {
-        const input = {
-          ...values,
-          name: values.name.trim(),
-          phones: values.phones.map((phone) => phone.trim()),
-          salutation: values.salutation.trim(),
-          position: values.position.trim(),
-          notes: values.notes.trim(),
-        }
-        const { data: saved } = await saveContact(url, input, requestToken, editing?.id)
+        const { data: saved } = await saveContact(url, contactPayload(values), requestToken, editing?.id)
         if (editing) {
           await mutate(
             (current) =>
@@ -217,7 +183,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
               <div className={`${styles.columns} ${styles.contacts}`} aria-hidden="true">
                 <span>{t('customerModules.name')}</span>
                 <span>{t('customerModules.position')}</span>
-                <span>{t('customerModules.phone')}</span>
+                <span>{t('customerModules.contact_methods')}</span>
+                <span>{t('customerModules.attitude')}</span>
                 <span>{t('customerModules.notes')}</span>
                 <span>{t('common.label.actions')}</span>
               </div>
@@ -248,28 +215,44 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       <Text fw={600} size="sm">
                         {contact.name}
                       </Text>
-                      {contact.salutation && (
-                        <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.salutation')}>
-                          {contact.salutation}
-                        </Text>
-                      )}
-                    </div>
-                    <Text size="sm" role="group" aria-label={t('customerModules.position')}>
-                      {contact.position || <span className={styles.missing}>—</span>}
-                    </Text>
-                    <div role="group" aria-label={t('customerModules.phone')}>
-                      {contact.phones.length ? (
-                        contact.phones.map((phone, index) => (
-                          <Text key={index} size="sm" dir="ltr" className={styles.phone}>
-                            {phone}
+                      <Group gap="xs">
+                        {contact.salutation && (
+                          <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.salutation')}>
+                            {contact.salutation}
                           </Text>
-                        ))
-                      ) : (
-                        <Text size="sm" c="orange">
-                          {t('customerModules.missing_phone')}
+                        )}
+                        {contact.gender && (
+                          <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.gender')}>
+                            {t(`customerModules.${contact.gender}`)}
+                          </Text>
+                        )}
+                      </Group>
+                    </div>
+                    <div>
+                      <Text size="sm" role="group" aria-label={t('customerModules.position')}>
+                        {contact.position || <span className={styles.missing}>—</span>}
+                      </Text>
+                      {contact.isEmployed != null && (
+                        <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.is_employed')}>
+                          {t(contact.isEmployed ? 'customerModules.employed' : 'customerModules.not_employed')}
                         </Text>
                       )}
                     </div>
+                    <Stack gap={4}>
+                      <div role="group" aria-label={t('customerModules.phone')}>
+                        {contact.phones.length ? contact.phones.map((phone) => (
+                          <Text key={phone} size="sm" dir="ltr" className={styles.phone}>{phone}</Text>
+                        )) : <Text size="sm" c="orange">{t('customerModules.missing_phone')}</Text>}
+                      </div>
+                      {!!contact.emails?.length && (
+                        <div role="group" aria-label={t('customerModules.email')}>
+                          {contact.emails.map((email) => <Text key={email} size="sm" dir="ltr">{email}</Text>)}
+                        </div>
+                      )}
+                    </Stack>
+                    <Text size="sm" role="group" aria-label={t('customerModules.attitude')} className={styles.notes}>
+                      {contact.attitude || <span className={styles.missing}>—</span>}
+                    </Text>
                     <Text size="sm" role="group" aria-label={t('customerModules.notes')} className={styles.notes}>
                       {contact.notes || <span className={styles.missing}>—</span>}
                     </Text>
@@ -295,83 +278,14 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
         unavailable={unavailable}
         saving={saving}
         error={saveError}
-        isDirty={() => form.isDirty() || form.isDirty('phones')}
+        isDirty={() => form.isDirty() || form.isDirty('phones') || form.isDirty('emails')}
         onClose={() => setOpened(false)}
         onSubmit={(event) => {
           revalidate.current = true
           submit(event)
         }}
       >
-        <TextInput
-          label={t('customerModules.name')}
-          required
-          maxLength={100}
-          data-autofocus
-          {...form.getInputProps('name')}
-        />
-        <Stack gap="xs" role="group" aria-label={t('customerModules.phone')}>
-          <SimpleGrid cols={form.values.phones.length > 1 ? 2 : 1} spacing="md" verticalSpacing="xs">
-            {form.values.phones.map((_, index) => (
-              <TextInput
-                key={index}
-                type="tel"
-                required
-                label={t('customerModules.phone_number', { number: index + 1 })}
-                aria-label={t('customerModules.phone_number', { number: index + 1 })}
-                maxLength={40}
-                rightSectionWidth={40}
-                rightSection={
-                  <RowAction
-                    action="delete"
-                    label={t('customerModules.remove_phone')}
-                    disabled={form.values.phones.length === 1}
-                    onClick={() => form.removeListItem('phones', index)}
-                  />
-                }
-                {...form.getInputProps(`phones.${index}`)}
-              />
-            ))}
-          </SimpleGrid>
-          {form.errors.phones && (
-            <Text c="red" size="sm" role="alert">
-              {form.errors.phones}
-            </Text>
-          )}
-          <Button
-            variant="subtle"
-            leftSection={<Icon path={mdiPlus} size={0.8} />}
-            disabled={form.values.phones.length >= maxPhones}
-            onClick={(event) => {
-              const button = event.currentTarget
-              const index = form.values.phones.length
-              form.insertListItem('phones', '')
-              requestAnimationFrame(() => {
-                form.getInputNode(`phones.${index}`)?.focus({ preventScroll: true })
-                // Leave room for another number above the sticky action bar on short screens.
-                button.scrollIntoView({ block: 'nearest' })
-              })
-            }}
-            style={{ alignSelf: 'flex-start', scrollMarginBlockEnd: '5rem' }}
-          >
-            {t('customerModules.add_phone')}
-          </Button>
-        </Stack>
-        <SimpleGrid cols={2} spacing="md">
-          <TextInput
-            label={t('customerModules.salutation')}
-            placeholder={t('customerModules.salutation_placeholder')}
-            maxLength={100}
-            {...form.getInputProps('salutation')}
-          />
-          <TextInput label={t('customerModules.position')} maxLength={100} {...form.getInputProps('position')} />
-        </SimpleGrid>
-        <Textarea
-          label={t('customerModules.notes')}
-          maxLength={1000}
-          rows={3}
-          resize="vertical"
-          {...form.getInputProps('notes')}
-        />
+        <ContactFields form={form} />
       </RecordEditor>
     </Stack>
   )
