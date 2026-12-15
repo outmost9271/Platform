@@ -168,6 +168,10 @@ test('计划详情左侧类别保持可见，右侧项目长表可滚动并在�
 test('看板新建后留在列表，待填写不计为零目标，清空或离开保留条目', async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/marketing')
+  const periods = page.getByRole('radiogroup', { name: '看板周期' })
+  await expect(periods.getByRole('radio', { name: '周看板' })).toBeChecked()
+  await expect(page.getByRole('link', { name: '新建月计划' })).toHaveCount(0)
+  await periods.getByText('月看板').click()
   await page.getByRole('link', { name: '新建月计划' }).click()
   await expect(page).toHaveURL(/tab=weekly-monthly&create=month&date=/)
   const create = page.getByRole('dialog', { name: '新建月计划' })
@@ -177,6 +181,7 @@ test('看板新建后留在列表，待填写不计为零目标，清空或离�
   const current = page.getByRole('list', { name: '计划列表' }).getByRole('link').filter({ hasText: '本月' })
   await expect(current).toContainText('待填写')
   await page.getByRole('tab', { name: '计划看板' }).click()
+  await periods.getByText('月看板').click()
   await expect(page.getByRole('table', { name: '月计划完成情况' })).toHaveCount(0)
   await page.getByRole('link', { name: '填写计划' }).click()
   const form = page.getByRole('form', { name: '填写月计划' })
@@ -204,6 +209,11 @@ test('看板新建后留在列表，待填写不计为零目标，清空或离�
   await page.getByRole('link', { name: '返回计划列表' }).click()
   await expect(current).toContainText('已填写')
   await expect(current).toContainText('¥0.00')
+  await page.getByRole('tab', { name: '计划看板' }).click()
+  await periods.getByText('月看板').click()
+  await expect(page.getByRole('table', { name: '月计划完成情况' })).toBeVisible()
+  await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('—')
+  await expect(page.getByRole('link', { name: '查看计划' })).toBeVisible()
 })
 
 test('周与月计划列表先建周期再点行填写，重复定位、筛选和返回不丢失', async ({ page }, testInfo) => {

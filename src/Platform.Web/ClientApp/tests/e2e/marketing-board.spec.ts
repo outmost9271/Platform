@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test'
+import { loginAdmin } from './helpers'
+
+const people = ['陈晓', '周明', '李文', '赵敏'].map((name, index) => ({ id: `user-${index}`, name, groupName: '市场一组' }))
+const items = people.map(({ id: userId, name }, index) => ({
+  userId, name, status: ['filled', 'filled', 'missing', 'pending'][index],
+  metrics: index > 1 ? null : {
+    opportunities: { count: 6, goal: 4, amount: 750000, amountGoal: 1000000 },
+    projects: { count: 2, goal: 3, amount: 250000.5, amountGoal: 500000 },
+    channels: { count: 1, goal: 1 }, tasks: { count: index ? 4 : 0, goal: index ? 4 : 2 },
+  },
+}))
+
+test('计划看板分周月，个人、组长和自定义范围独立，成员数据可切换为百分比', async ({ page }, testInfo) => {
+  await loginAdmin(page)
+  const queries: URLSearchParams[] = []
+  let revoked = false
+  await page.route('**/api/marketing-plans/board**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/scope')) return route.fulfill({ json: {
+      groups: revoked ? [] : [{ id: 'team', name: '市场一组' }], people: revoked ? people.slice(0, 1) : people,
+    } })
+    const query = url.searchParams
+    queries.push(query)
+    const kind = query.get('kind')
+    const view = query.get('scope')
+    if (revoked && view !== 'personal') return route.fulfill({ status: 403, json: {} })
+    const selected = query.get('ids')?.split(',') ?? []
+    const result = view === 'personal' ? items.slice(0, 1) : view === 'team' ? items : items.filter((p) => selected.includes(p.userId))
+    await route.fulfill({ json: {
+      kind, start: query.get('date'), end: kind === 'month' ? '2030-03-31' : '2030-03-03', canUseChannels: true, items: result,
+    } })
+  })
+  await page.setViewportSize({ width: 1366, height: 720 })
+  await page.goto('/marketing?kind=week&date=2030-03-01')
+  const switchView = (name: string) => page.getByRole('radiogroup', { name: '看板视角' }).getByText(name, { exact: true }).click()
+  const rate = page.getByRole('group', { name: '任务执行率' })
+  const breakdown = page.getByRole('table', { name: '成员明细' })
+  await expect(page.getByRole('table', { name: '周计划完成情况' })).toBeVisible()
+  await expect(rate).toContainText('50%')
+  await expect(page.getByRole('group', { name: '商机数量达成率' })).toContainText('150%')
+  await expect(breakdown).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('personal.png'), animations: 'disabled', fullPage: true })
+  await page.getByText('月看板', { exact: true }).click()
+  await expect(page.getByRole('table', { name: '月计划完成情况' })).toBeVisible()
+  await expect(page.getByRole('table', { name: '周计划完成情况' })).toHaveCount(0)
+  await expect(page.getByLabel('选择计划月')).toHaveText('2030年3月')
+  await switchView('组长视角')
+  await expect(breakdown).toBeVisible()
+  await expect(rate).toContainText('71.4%')
+  expect(queries.at(-1)?.get('groupId')).toBe('team')
+  await expect(breakdown.getByRole('row').filter({ hasText: '李文' })).toContainText('未创建')
+  await expect(breakdown.getByRole('row').filter({ hasText: '赵敏' })).toContainText('待填写')
+  await expect(page.getByRole('link', { name: '查看计划' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('team.png'), animations: 'disabled', fullPage: true })
+  await page.getByText('百分比', { exact: true }).click()
+  await expect(breakdown.getByRole('row').filter({ hasText: '周明' })).toContainText('87.5%')
+  await expect(breakdown.getByRole('row').filter({ hasText: '周明' })).toContainText('150%')
+  await switchView('自定义视角')
+  const picker = page.getByRole('dialog', { name: '选择成员' })
+  await picker.getByRole('checkbox', { name: '周明' }).check()
+  await picker.getByRole('textbox').fill('赵敏')
+  await picker.getByRole('checkbox', { name: '赵敏' }).check()
+  await picker.getByRole('button', { name: '确定' }).click()
+  await expect(rate).toContainText('87.5%')
+  await expect(breakdown.getByText('陈晓')).toHaveCount(0)
+  expect(queries.at(-1)?.get('ids')).toBe('user-1,user-3')
+  await page.getByRole('button', { name: '选择成员' }).click()
+  await picker.getByRole('button', { name: '清空' }).click()
+  await expect(picker.getByRole('button', { name: '确定' })).toBeDisabled()
+  await picker.getByRole('button', { name: '取消' }).click()
+  await expect(rate).toContainText('87.5%')
+  await page.getByRole('button', { name: '下个月' }).click()
+  await expect.poll(() => queries.at(-1)?.get('date')).toBe('2030-04-01')
+  expect(queries.at(-1)?.get('scope')).toBe('custom')
+  await expect(breakdown).toBeVisible()
+  await expect(page.getByRole('radio', { name: '百分比' })).toBeChecked()
+  await page.screenshot({ path: testInfo.outputPath('custom-rates.png'), animations: 'disabled', fullPage: true })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  revoked = true
+  await page.getByRole('button', { name: '刷新计划看板' }).click()
+  await expect(breakdown).toHaveCount(0)
+  await expect(page.getByText(/周明/)).toHaveCount(0)
+  await switchView('个人视角')
+  await expect(rate).toContainText('50%')
+})
+
+test('普通用户看板不开放组长范围，未授权的渠道不参与执行率', async ({ page }, testInfo) => {
+  await loginAdmin(page)
+  await page.setViewportSize({ width: 1366, height: 560 })
+  await page.evaluate(() => {
+    localStorage.setItem('mantine-color-scheme-value', 'dark')
+    localStorage.setItem('custom-theme', '#6655CC')
+  })
+  await page.route('**/api/marketing-plans/board**', (route) => {
+    if (route.request().url().endsWith('/scope')) return route.fulfill({ json: { groups: [], people: [people[0]] } })
+    return route.fulfill({ json: {
+      kind: 'week', start: '2030-02-25', end: '2030-03-03', canUseChannels: false,
+      items: [{ ...items[0], metrics: { ...items[0].metrics, channels: null } }],
+    } })
+  })
+  await page.goto('/marketing?kind=week&date=2030-03-01')
+  await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('40%')
+  await expect(page.getByRole('radio', { name: '组长视角' })).toBeDisabled()
+  await expect(page.getByRole('table').getByText('渠道跟进')).toHaveCount(0)
+  await expect(page.getByText(/无渠道权限/)).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: testInfo.outputPath('board-dark.png'), animations: 'disabled', fullPage: true })
+})

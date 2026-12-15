@@ -6,7 +6,7 @@ import { useMarketText } from '@Components/projects/market'
 import { formatMoney } from '@Components/projects/projectApi'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import table from '@Styles/ResponsiveTable.module.css'
-import { dimensions, PlanGroup, PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
+import { PlanGroup, PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
 import { planTotals, type Plan } from './plans'
 import classes from './Plans.module.css'
 
@@ -43,32 +43,6 @@ function useProgress({ plan, canUseChannels }: ProgressProps) {
     }
   }
   return { totals, groups, count, amount, title, status, metrics }
-}
-
-/** The board compares all four totals without the detail navigation. */
-export function PlanOverview(props: ProgressProps) {
-  const text = useMarketText()
-  const { groups, title, count, amount, status, metrics } = useProgress(props)
-  return <div className={classes.overview}>
-    <Table layout="fixed" withRowBorders={false} horizontalSpacing="sm" verticalSpacing="md" className={classes.summary} aria-label={title}>
-      <Table.Thead>
-        <Table.Tr>
-          <Table.Th scope="col" w="25%">{text('任务维度', 'Work')}</Table.Th>
-          <Table.Th scope="col" w="30%">{count}</Table.Th>
-          <Table.Th scope="col">{amount}</Table.Th>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>{dimensions.map((dimension) => {
-        const message = status(dimension)
-        const { quantity, money } = metrics(dimension)
-        return <Table.Tr key={dimension}>
-          <Table.Td><Text size="sm" fw={600}>{groups[dimension].label}</Text></Table.Td>
-          <Table.Td>{message ?? quantity}</Table.Td>
-          <Table.Td>{!message && money ? money : '—'}</Table.Td>
-        </Table.Tr>
-      })}</Table.Tbody>
-    </Table>
-  </div>
 }
 
 function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dimension; plan: Plan }) {
