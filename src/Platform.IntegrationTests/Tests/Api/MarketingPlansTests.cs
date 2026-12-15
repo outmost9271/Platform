@@ -15,7 +15,7 @@ using Xunit;
 namespace Platform.IntegrationTests.Tests.Api;
 
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class MarketingPlansTests(WebApplicationTestFactory factory)
+public sealed partial class MarketingPlansTests(WebApplicationTestFactory factory)
 {
     private const string Url = "/api/marketing-plans";
     private const string EntriesUrl = Url + "/entries";

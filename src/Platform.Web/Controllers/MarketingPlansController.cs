@@ -34,6 +34,33 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details });
     }
 
+    [HttpGet("board/scope")]
+    public async Task<IActionResult> BoardScope(CancellationToken token)
+    {
+        if (Request.Query.Count != 0) return BadRequest(new { message = "查看可选范围无需参数。" });
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var result = await new MarketingBoardService(db, ActorId).Scope(token);
+        await snapshot.CommitAsync(token);
+        return result == null ? Forbid() : Ok(result);
+    }
+
+    [HttpGet("board")]
+    public async Task<IActionResult> Board([FromQuery] string kind, [FromQuery] string date, [FromQuery] string scope,
+        [FromQuery] Guid? groupId, [FromQuery] string? ids, CancellationToken token)
+    {
+        if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
+        // Model binding alone would silently take the first of several ids or scope arguments.
+        if (Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "groupId" or "ids") ||
+                p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
+            MarketingBoardSelection.From(ActorId, scope, groupId, ids) is not { } selection)
+            return BadRequest(new { message = "请选择有效的看板范围。" });
+
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var result = await new MarketingBoardService(db, ActorId).Board(period, selection, token);
+        await snapshot.CommitAsync(token);
+        return result == null ? Forbid() : Ok(result);
+    }
+
     [HttpGet("entries")]
     public async Task<IActionResult> Entries(CancellationToken token)
     {
