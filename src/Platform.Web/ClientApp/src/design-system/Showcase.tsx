@@ -24,7 +24,7 @@ import { WeeklyReportPicker } from '@Components/reports/WeeklyReportPicker'
 import type { ReportEntry } from '@Components/reports/reportsApi'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { CalendarDay } from '@Components/ui/CalendarDay'
-import { DateField } from '@Components/ui/DateField'
+import { DateField, MonthField } from '@Components/ui/DateField'
 import { ConfirmRowAction } from '@Components/ui/ConfirmRowAction'
 import { RowAction } from '@Components/ui/RowAction'
 import { NavigationTree } from '@Components/ui/NavigationTree'
@@ -192,6 +192,7 @@ function DateFieldSample() {
       <DateField {...limits} label="示例日期" surface="square" value={date} onChange={setDate} clearable
         getDayAppearance={(day) => ({ status: day === '2026-12-07' ? 'submitted' : undefined })} />
       <Text role="status">{date ?? '未选择'}</Text>
+      <MonthField label="示例月份" defaultValue="2026-12-01" minDate="2026-02-01" maxDate="2027-11-01" />
       <Group><Button onClick={() => setOpened(true)}>打开日期弹窗</Button></Group>
       {/* This single-field dialog has no scrollable form; keep its local calendar outside the short body's clip. */}
       <DraggableModal title="日期演示" opened={opened} onClose={() => setOpened(false)}

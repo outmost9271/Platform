@@ -383,6 +383,28 @@ test('共享日期字段可独立选择，并按调用方指定位置挂载浮�
   await expect(modal).toBeVisible()
 })
 
+test('共享月份日历一次显示全年，跨年选择、键盘操作与上下界', async ({ page }, info) => {
+  await open(page, info, 'calendars', 'field')
+  const field = page.getByLabel('示例月份', { exact: true })
+  const popup = page.locator('[data-dates-dropdown]')
+  const month = (number: number) => popup.getByRole('button', { name: `${number}月`, exact: true })
+  await expect(field).toHaveText('2026年12月')
+  await field.click()
+  await expect(popup.locator('[data-picker-control]')).toHaveCount(12)
+  await expect(month(1)).toBeDisabled()
+  await expect(month(12)).toHaveAttribute('data-selected', 'true')
+  expect(await month(12).evaluate(foregroundContrast, false)).toBeGreaterThanOrEqual(4.5)
+  await popup.getByRole('button', { name: '下一年' }).click()
+  await expect(month(12)).toBeDisabled()
+  await expect(field).toHaveText('2026年12月')
+  await month(2).press('ArrowRight')
+  await expect(month(3)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(popup).toBeHidden()
+  await expect(field).toHaveText('2027年3月')
+  await expect(field).toBeFocused()
+})
+
 test('工单开始日期和跟进日期的浮层及禁用语义', async ({ page }, info) => {
   await open(page, info, 'calendars')
   const today = page.getByRole('button', { name: '日期示例 2026-12-10' }).locator('[data-calendar-number]')

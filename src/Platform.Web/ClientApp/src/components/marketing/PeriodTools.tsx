@@ -1,10 +1,8 @@
 import { ActionIcon, Button, Group, Stack, Text, Tooltip } from '@mantine/core'
-import { mdiCalendarMonthOutline, mdiChevronLeft, mdiChevronRight } from '@mdi/js'
+import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import dayjs from 'dayjs'
 import { useMarketText } from '@Components/projects/market'
-import { AppSelect } from '@Components/ui/AppSelect'
-import { DateField } from '@Components/ui/DateField'
+import { DateField, MonthField, type DateFieldProps } from '@Components/ui/DateField'
 import calendar from '@Styles/DailyReports.module.css'
 import { periodFor, shiftDate, type PlanKind } from './plans'
 
@@ -15,6 +13,10 @@ export function PeriodTools({ kind, date, today, change, onPickerChange }: {
   const weekly = kind === 'week'
   const { start, end } = periodFor(kind, date)
   const current = today >= start && today <= end
+  const popoverProps: DateFieldProps['popoverProps'] = {
+    withinPortal: true, onOpen: () => onPickerChange(true), onClose: () => onPickerChange(false),
+    middlewares: { flip: { fallbackPlacements: ['top-start', 'right', 'left'] } },
+  }
   function arrow(step: -1 | 1) {
     const previous = step < 0
     const label = weekly ? previous ? text('上一周', 'Previous week') : text('下一周', 'Next week')
@@ -35,21 +37,18 @@ export function PeriodTools({ kind, date, today, change, onPickerChange }: {
     <Group gap="xs" wrap="nowrap">
       {arrow(-1)}
       {weekly ? <DateField key={date} data-autofocus flex={1} dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
-        popoverProps={{ withinPortal: true, onOpen: () => onPickerChange(true), onClose: () => onPickerChange(false),
-          middlewares: { flip: { fallbackPlacements: ['top-start', 'right', 'left'] } } }}
+        popoverProps={popoverProps}
         firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false} value={date} allowDeselect={false}
         valueFormatter={() => `${start} – ${end}`} getDayAriaLabel={(day) => day}
         getDayAppearance={(day) => ({ highlighted: day === today })}
         getDayProps={(day) => ({ selected: day >= start && day <= end, 'aria-current': day === today ? 'date' : undefined })}
         classNames={{ month: calendar.weekPickerMonth, monthRow: calendar.weekPickerRow, day: calendar.weekPickerDay }}
         onChange={(value) => { if (value) change(value) }} />
-        : <AppSelect data-autofocus flex={1} aria-label={text('选择计划月', 'Select month')}
-          onDropdownOpen={() => onPickerChange(true)} onDropdownClose={() => onPickerChange(false)}
-          leftSection={<Icon path={mdiCalendarMonthOutline} size={0.75} aria-hidden="true" />} allowDeselect={false} value={start}
-          data={Array.from({ length: 49 }, (_, index) => {
-            const value = shiftDate('month', start, index - 24)
-            return { value, label: dayjs(value).format(text('YYYY年M月', 'MMMM YYYY')) }
-          })} onChange={(value) => { if (value) change(value) }} />}
+        : <MonthField data-autofocus flex={1} aria-label={text('选择计划月', 'Select month')}
+          popoverProps={popoverProps} value={start} allowDeselect={false}
+          getMonthControlProps={(month) => ({ 'aria-current': month.slice(0, 7) === today.slice(0, 7) ? 'date' : undefined,
+            'aria-pressed': month === start })}
+          onChange={(value) => { if (value) change(value) }} />}
       {arrow(1)}
     </Group>
   </Stack>

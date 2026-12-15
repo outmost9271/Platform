@@ -89,8 +89,8 @@ it('识别控件导入别名、命名空间与直接重导出', () => {
   expect(auditUiBoundaries(root).filter((item) => item.rule === 'reuse')).toHaveLength(3)
 })
 
-it('日期原生控件只允许在共享 DateField 中渲染', () => {
-  const source = "import { DatePickerInput } from '@mantine/dates'; export const Field = () => <DatePickerInput />"
+it.each(['DatePickerInput', 'MonthPickerInput'])('%s 只允许在共享日期字段中渲染', (control) => {
+  const source = `import { ${control} as Raw } from '@mantine/dates'; export const Field = () => <Raw />`
   const root = fixture({
     'src/components/ui/DateField.tsx': source,
     'src/components/reports/Date.tsx': source,
