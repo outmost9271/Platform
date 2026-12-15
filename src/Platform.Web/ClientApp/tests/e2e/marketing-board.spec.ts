@@ -6,7 +6,7 @@ const items = people.map(({ id: userId, name }, index) => ({
   userId, name, status: ['filled', 'filled', 'missing', 'pending'][index],
   metrics: index > 1 ? null : {
     opportunities: { count: 6, goal: 4, amount: 750000, amountGoal: 1000000 },
-    projects: { count: 2, goal: 3, amount: 250000.5, amountGoal: 500000 },
+    projects: { count: 2, goal: 3 },
     channels: { count: 1, goal: 1 }, tasks: { count: index ? 4 : 0, goal: index ? 4 : 2 },
   },
 }))
@@ -36,7 +36,8 @@ test('计划看板分周月，个人、组长和自定义范围独立，成员�
   const switchView = (name: string) => page.getByRole('radiogroup', { name: '看板视角' }).getByText(name, { exact: true }).click()
   const rate = page.getByRole('group', { name: '任务执行率' })
   const breakdown = page.getByRole('table', { name: '成员明细' })
-  await expect(page.getByRole('table', { name: '周计划完成情况' })).toBeVisible()
+  const personal = page.getByRole('table', { name: '周计划完成情况' })
+  await expect(personal.getByRole('button')).toHaveText(['商机数量', '商机金额', '项目推进', '渠道跟进', '其他工作'])
   await expect(rate).toContainText('50%')
   await expect(page.getByRole('group', { name: '商机数量达成率' })).toContainText('150%')
   await expect(breakdown).toHaveCount(0)
@@ -46,7 +47,8 @@ test('计划看板分周月，个人、组长和自定义范围独立，成员�
   await expect(page.getByRole('table', { name: '周计划完成情况' })).toHaveCount(0)
   await expect(page.getByLabel('选择计划月')).toHaveText('2030年3月')
   await switchView('组长视角')
-  await expect(breakdown).toBeVisible()
+  const columns = ['成员', '计划状态', '商机数量', '商机金额', '项目推进', '渠道跟进', '其他工作', '任务执行率']
+  await expect(breakdown.getByRole('columnheader')).toHaveText(columns)
   await expect(rate).toContainText('71.4%')
   expect(queries.at(-1)?.get('groupId')).toBe('team')
   await expect(breakdown.getByRole('row').filter({ hasText: '李文' })).toContainText('未创建')
@@ -63,6 +65,7 @@ test('计划看板分周月，个人、组长和自定义范围独立，成员�
   await picker.getByRole('checkbox', { name: '赵敏' }).check()
   await picker.getByRole('button', { name: '确定' }).click()
   await expect(rate).toContainText('87.5%')
+  await expect(breakdown.getByRole('columnheader')).toHaveText(columns)
   await expect(breakdown.getByText('陈晓')).toHaveCount(0)
   expect(queries.at(-1)?.get('ids')).toBe('user-1,user-3')
   await page.getByRole('button', { name: '选择成员' }).click()
@@ -102,7 +105,14 @@ test('个人和组长的商机数量金额共用明细，成员看板可再次�
     if (url.pathname.endsWith('/details')) {
       queries.push(query)
       const member = personal ? people[0].id : query.get('memberId')
-      return route.fulfill({ json: { ...period, dimension: query.get('dimension'), items: projects.filter((p) => !member || p.userId === member) } })
+      const dimension = query.get('dimension')
+      const rows = projects.filter((p) => !member || p.userId === member)
+      if (dimension === 'projects') {
+        return route.fulfill({ json: { ...period, dimension, items: rows.slice(0, 3).map(({ amount: _amount, ...project }, index) => ({
+          ...project, type: 'projects', completed: index < 2, date: index < 2 ? project.date : null,
+        })) } })
+      }
+      return route.fulfill({ json: { ...period, dimension, items: rows } })
     }
     return route.fulfill({ json: { ...period, canUseChannels: true, items: personal ? items.slice(0, 1) : items } })
   })
@@ -135,6 +145,14 @@ test('个人和组长的商机数量金额共用明细，成员看板可再次�
   const member = page.getByRole('dialog', { name: '周明 · 个人看板' })
   await expect(member.getByRole('group', { name: '任务执行率' })).toContainText('87.5%')
   await expect(member.getByRole('link')).toHaveCount(0)
+  await expect(member.getByRole('table').getByRole('button')).toHaveText(['商机数量', '商机金额', '项目推进', '渠道跟进', '其他工作'])
+  await member.getByRole('button', { name: '项目推进', exact: true }).click()
+  const progress = page.getByRole('dialog', { name: '项目推进明细' })
+  await expect(progress.getByRole('columnheader')).toHaveText(['项目名称 / 编号', '关联客户', '计划成员', '最近跟进', '执行状态'])
+  await expect(progress.getByText('已完成 2 / 3 项', { exact: true })).toBeVisible()
+  await expect(progress).not.toContainText('¥')
+  await page.keyboard.press('Escape')
+  await expect(progress).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('member.png'), animations: 'disabled' })
   const drill = member.getByRole('button', { name: '商机金额', exact: true })
   await drill.click()

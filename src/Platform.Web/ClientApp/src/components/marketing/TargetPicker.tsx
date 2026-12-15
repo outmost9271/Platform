@@ -1,10 +1,10 @@
-import { Checkbox, Group, ScrollArea, Stack, Text } from '@mantine/core'
+import { Checkbox, ScrollArea, Stack, Text } from '@mantine/core'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { MarketPending, ReadError, useMarketText } from '@Components/projects/market'
-import { formatMoney, isProjectUnavailable, type PagedResponse } from '@Components/projects/projectApi'
+import { isProjectUnavailable, type PagedResponse } from '@Components/projects/projectApi'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
@@ -12,15 +12,14 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
 import { loadModule } from '@Utils/ModuleApi'
 import { readPhase } from '@Utils/readPhase'
-import { plansUrl, sumAmounts, type Option, type Target, type TargetType } from './plans'
+import { plansUrl, type Option, type Target, type TargetType } from './plans'
 
 const pageSize = 30
 
-export function TargetPicker({ type, userId, value, originalProjects, onCancel, onConfirm }: {
+export function TargetPicker({ type, userId, value, onCancel, onConfirm }: {
   type: TargetType
   userId: string
   value: Target[]
-  originalProjects: Target[]
   onCancel: () => void
   onConfirm: (targets: Target[]) => void
 }) {
@@ -60,16 +59,12 @@ export function TargetPicker({ type, userId, value, originalProjects, onCancel, 
         <ScrollArea.Autosize key={url} mah="min(40dvh, 360px)" offsetScrollbars scrollbarSize={5}>
           <RecordList aria-label={title}>
             {data.items.map((item) => {
-              const selected = selection.find((target) => target.id === item.id)
-              const original = project ? originalProjects.find((target) => target.id === item.id) ?? item : item
+              const selected = selection.some((target) => target.id === item.id)
               return <RecordListItem key={item.id}>
-                <Checkbox w="100%" aria-label={item.name} checked={Boolean(selected)} disabled={!selected && limitReached}
+                <Checkbox w="100%" aria-label={item.name} checked={selected} disabled={!selected && limitReached}
                   styles={{ labelWrapper: { flex: 1, minWidth: 0 }, label: { overflowWrap: 'anywhere', cursor: 'pointer' } }}
-                  label={<Group component="span" justify="space-between" wrap="nowrap" align="flex-start">
-                    <Text span size="sm">{item.name}</Text>
-                    {project && <Text span size="sm" flex="none">{formatMoney(original.amount ?? 0)}</Text>}
-                  </Group>} description={item.code || undefined}
-                  onChange={() => setSelection(selected ? selection.filter((target) => target.id !== item.id) : [...selection, original])} />
+                  label={item.name} description={item.code || undefined}
+                  onChange={() => setSelection(selected ? selection.filter((target) => target.id !== item.id) : [...selection, item])} />
               </RecordListItem>
             })}
           </RecordList>
@@ -79,7 +74,7 @@ export function TargetPicker({ type, userId, value, originalProjects, onCancel, 
         </ListFooter>
       </>}
       <Text size="sm" role="status" fw={500}>
-        {text(`已选 ${total} 项`, `${total} selected`)}{project && ` · ${formatMoney(sumAmounts(selection))}`}
+        {text(`已选 ${total} 项`, `${total} selected`)}
         {limitReached && text('（已达上限）', ' (limit reached)')}
       </Text>
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={onCancel} submitDisabled={denied}

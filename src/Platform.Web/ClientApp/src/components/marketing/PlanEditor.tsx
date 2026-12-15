@@ -3,12 +3,12 @@ import { notifications } from '@mantine/notifications'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Empty } from '@Components/Empty'
 import { useMarketGuard, useMarketText } from '@Components/projects/market'
-import { formatMoney, getApiErrorMessage, isConflictError } from '@Components/projects/projectApi'
+import { getApiErrorMessage, isConflictError } from '@Components/projects/projectApi'
 import { FormActions } from '@Components/ui/FormActions'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RepeatedTextInputs } from '@Components/ui/RepeatedTextInputs'
 import { RowAction } from '@Components/ui/RowAction'
-import { initialDraft, needsInput, savePlan, sumAmounts, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType } from './plans'
+import { initialDraft, needsInput, savePlan, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType } from './plans'
 import { PlanGroup, PlanTabs, usePlanGroups, type PlanSelection } from './PlanGroup'
 import { TargetPicker } from './TargetPicker'
 import classes from './Plans.module.css'
@@ -28,18 +28,12 @@ function SelectedTargets({ type, targets, onChoose, onRemove }: {
   }>
     {count === 0 ? <Empty appearance="panel" mdiPath={icon}
       title={project ? text('尚未选择项目', 'No projects selected') : text('尚未选择渠道', 'No channels selected')} /> : <>
-      <Text size="sm" c="dimmed" role="status">
-        {text(`已选 ${count} 项`, `${count} selected`)}
-        {project && ` · ${text('商机金额合计', 'Total opportunity amount')} ${formatMoney(sumAmounts(targets))}`}
-      </Text>
+      <Text size="sm" c="dimmed" role="status">{text(`已选 ${count} 项`, `${count} selected`)}</Text>
       <ScrollArea.Autosize mah="max(13rem, 100dvh - 21rem)" offsetScrollbars="y" scrollbarSize={5}>
         <RecordList aria-label={label}>
           {targets.map((item) => <RecordListItem key={item.id} style={{ paddingBlock: 'var(--mantine-spacing-xs)' }}
             actions={<RowAction action="delete" label={text(`移除${item.name}`, `Remove ${item.name}`)} onClick={() => onRemove(item.id)} />}>
-            <Group wrap="nowrap" justify="space-between" align="flex-start" py={3}>
-              <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{item.name}{item.deleted && text('（已删除）', ' (deleted)')}</Text>
-              {project && <Text size="sm" flex="none">{formatMoney(item.amount ?? 0)}</Text>}
-            </Group>
+            <Text size="sm" py={3} style={{ overflowWrap: 'anywhere' }}>{item.name}{item.deleted && text('（已删除）', ' (deleted)')}</Text>
           </RecordListItem>)}
         </RecordList>
       </ScrollArea.Autosize>
@@ -207,7 +201,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
       </Stack>
     </form>
     {picker && <TargetPicker type={picker} userId={userId} value={picker === 'project' ? draft.projects : draft.channels}
-      originalProjects={original.projects} onCancel={closePicker} onConfirm={(targets) => {
+      onCancel={closePicker} onConfirm={(targets) => {
         setDraft({ ...draft, [picker === 'project' ? 'projects' : 'channels']: targets })
         closePicker()
       }} />}

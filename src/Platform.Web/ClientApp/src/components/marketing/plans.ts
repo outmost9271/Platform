@@ -9,8 +9,8 @@ export const entriesUrl = `${plansUrl}/entries`
 export type PlanKind = 'week' | 'month'
 export type TargetType = 'project' | 'channel'
 export type Period = { kind: PlanKind; start: string; end: string }
-export type Target = { id: string; name: string; amount?: number; deleted?: boolean }
-export type Option = Target & { code: string; amount: number }
+export type Target = { id: string; name: string; deleted?: boolean }
+export type Option = Target & { code: string }
 export type Task = { title: string; completed: boolean }
 export type PlanEntry = Period & {
   id: string
@@ -21,7 +21,7 @@ export type PlanEntry = Period & {
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
 export type Plan = PlanEntry & {
   opportunities: { id: string; name: string; amount: number; date: string }[]
-  projects: (Target & { amount: number; followUpDate: string | null })[]
+  projects: (Target & { followUpDate: string | null })[]
   channels: (Target & { deleted: boolean; followUpDate: string | null })[]
   tasks: Task[]
 }
@@ -85,7 +85,7 @@ export function validateDraft(draft: Draft) {
   }
 }
 
-// Do not send derived amounts or completion flags for projects and channels.
+// Project and channel progress is derived from the selected IDs and follow-up dates.
 export function planCommand(period: Period, draft: Draft, version?: number) {
   return {
     kind: period.kind, date: period.start, version,
@@ -104,16 +104,14 @@ export async function savePlan(period: Period, { plan, requestToken }: PlanRespo
   return (await axios.put<Plan>(`${plansUrl}/${plan.id}`, planCommand(period, draft, plan.version), moduleMutationOptions(requestToken))).data
 }
 
-export const sumAmounts = (items: readonly Target[]) =>
-  items.reduce((cents, item) => cents + Math.round((item.amount ?? 0) * 100), 0) / 100
+export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
+  items.reduce((cents, item) => cents + Math.round(item.amount * 100), 0) / 100
 
 export function planTotals(plan: Plan) {
-  const completed = plan.projects.filter((project) => project.followUpDate)
   return {
     opportunities: { count: plan.opportunities.length, goal: plan.opportunityCount,
-      amount: sumAmounts(plan.opportunities), amountGoal: plan.opportunityAmount },
-    projects: { count: completed.length, goal: plan.projects.length,
-      amount: sumAmounts(completed), amountGoal: sumAmounts(plan.projects) },
+      amount: sumOpportunityAmounts(plan.opportunities), amountGoal: plan.opportunityAmount },
+    projects: { count: plan.projects.filter((project) => project.followUpDate).length, goal: plan.projects.length },
     channels: { count: plan.channels.filter((channel) => channel.followUpDate).length, goal: plan.channels.length },
     tasks: { count: plan.tasks.filter((task) => task.completed).length, goal: plan.tasks.length },
   }

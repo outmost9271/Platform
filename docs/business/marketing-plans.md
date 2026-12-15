@@ -19,7 +19,7 @@
 - **任务执行率** = 已完成的项目推进、渠道跟进和其他工作项数之和 ÷ 对应计划项数之和。商机数量和金额是结果指标，分别显示达成率，不与工作项数相加。各指标完成率为实际值 ÷ 目标值；团队先汇总实际与目标，再求比例，不平均成员百分比。目标为零显示「—」，超额显示实际百分比，进度条上限为 100%。
 - [看板接口](../../src/Platform.Web/Controllers/MarketingPlansController.cs) `GET /api/marketing-plans/board/scope` 提供当前可选组与人员；`GET /api/marketing-plans/board` 接收 `kind`、`date`、`scope=personal|team|custom`。组长视角传 `groupId`，自定义传以逗号分隔的 `ids`。[服务端](../../src/Platform.Web/Services/MarketingBoardService.cs)在同一快照中重新校验整个请求范围并批量统计，不能靠前端筛选实现隔离；汇总接口只返回成员身份、计划状态和指标数值。
 - `GET /api/marketing-plans/board/details` 按 `kind`、`date` 和指标类别 `dimension` 读取关联记录。`scope=personal` 限本人，不接受人员或组编号；`scope=team` 必须指定有权查看的 `groupId`，可用 `memberId` 限定到该组的一个启用直属成员。每次重新核对权限和当前归属，不能将越权成员查询降级为全组查询。未创建、待填写的计划不提供明细。
-- 商机数量和金额共用 `opportunities`，列出本期新建且由相应成员负责的项目、客户、新建日期及当前商机金额。推进数量和金额共用 `projects`，金额取计划快照；`channels` 按查看者渠道权限返回选中渠道名称、删除状态和最近跟进日期；`tasks` 只展示任务标题与完成状态。`execution` 合并后三种可见工作项。同一项目或渠道在多份计划中分别计入，不额外披露联系人、跟进正文或完整项目内容。
+- 商机数量和金额共用 `opportunities`，列出本期新建且由相应成员负责的项目、客户、新建日期及当前商机金额。`projects` 列出计划选中的项目、客户、计划成员及本期跟进状态，只按项目数统计；`channels` 按查看者渠道权限返回选中渠道名称、删除状态和最近跟进日期；`tasks` 只展示任务标题与完成状态。`execution` 合并后三种可见工作项。同一项目或渠道在多份计划中分别计入，不额外披露联系人、跟进正文或完整项目内容。
 - 回归：[看板权限与统计](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.Board.cs)、[关联明细与范围校验](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.BoardDetails.cs)、[汇总和比例](../../src/Platform.Web/ClientApp/src/components/marketing/board.test.ts)、[切换视角与周期](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts)。
 
 ## 四个任务维度
@@ -27,7 +27,7 @@
 | 维度 | 目标 | 实际完成 |
 | --- | --- | --- |
 | 商机工作 | 手填商机数量、商机金额，两者必填，可明确填 0 | 本人负责、在周期内创建的每个项目计一次，包含线索转入和已经完结的项目。合计这些项目当前的商机金额，不使用预算、报价或线索金额。 |
-| 项目推进 | 从可查看的未完结项目中选择，目标为项目数和选入时的商机金额合计 | 选中项目有至少一条跟进日期在周期内的记录即完成，计一次数量和该项目的计划金额。以后修改项目金额不改写已保存的推进目标，修改计划时仍保留原选项的金额。 |
+| 项目推进 | 从可查看的未完结项目中选择，按去重后的项目数设定目标 | 选中项目在周期内有至少一条跟进记录即完成，每个项目只计一次。计划只保存项目编号，已选项目完结后仍可保留。 |
 | 渠道工作 | 从渠道目录选择，目标为渠道数 | 按渠道跟进日期判断，每个选中渠道在周期内跟进一次即完成，不累计跟进次数。渠道永久删除后保留计划中的名称、标明已删除，不再显示跟进入口；关联跟进已删除，不计完成，可编辑移除目标。 |
 | 其他工作 | 自行添加待办事项 | 在计划明细中逐项勾选，允许取消勾选。只统计已保存的完成状态。 |
 
@@ -38,5 +38,5 @@
 - [计划接口](../../src/Platform.Web/Controllers/MarketingPlansController.cs) `GET /api/marketing-plans?kind=week&date=2026-12-14` 读取计划与防伪令牌；`GET /api/marketing-plans/options` 根据 `type=project|channel`、`search`、`offset` 分页读取候选，每页 30 项。项目按名称或编号、渠道按全称搜索。
 - `GET /api/marketing-plans/entries` 返回本人全部条目摘要与防伪令牌，按周期首日倒序，同日起始的周计划在月计划之前；不包含业务明细。`POST /api/marketing-plans/entries` 只收 `kind`、`date`，返回创建的条目。版本 0 表示待填写，数值 0 仅为占位；首次填写用 `PUT /api/marketing-plans/{id}` 带版本 0，成功后进入版本 1。已填写的两个目标允许同时为 0。
 - 保留 `POST /api/marketing-plans` 一次性创建完整计划的接口，填写和编辑通过 `PUT /api/marketing-plans/{id}` 带版本更新。填报内容只包含周期、商机目标、项目和渠道编号以及其他任务，所有写入均须防伪令牌。商机数量为 0–999999 的整数，金额单位元，0–9999999999.99，最多两位小数。项目、渠道分别最多 100 个，不重复计数；其他工作最多 50 项，内容去首尾空白后为 1–200 字。
-- [计划实体](../../src/Platform.Web/Models/Data/MarketingPlan.cs)按用户、类型、周期首日唯一，[增量结构](../../src/Platform.Web/Utils/MarketingPlanSchema.cs)保留已有数据。并发重复创建、版本过期返回 409，不自动覆盖。保存失败保留输入；冲突后可放弃修改，重新读取最新计划再编辑。
+- [计划实体](../../src/Platform.Web/Models/Data/MarketingPlan.cs)按用户、类型、周期首日唯一，[增量结构](../../src/Platform.Web/Utils/MarketingPlanSchema.cs)保留已有数据。旧计划的项目目标按编号读取，忽略多余字段；再次保存时每项只写 `id`，不批量重写历史计划。并发重复创建、版本过期返回 409，不自动覆盖。保存失败保留输入；冲突后可放弃修改，重新读取最新计划再编辑。
 - 回归：[真实数据库中的周期、权限、统计及并发](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.cs)、[前端周期、金额与提交边界](../../src/Platform.Web/ClientApp/src/components/marketing/plans.test.ts)、[跨入口与跟进联动](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts)。

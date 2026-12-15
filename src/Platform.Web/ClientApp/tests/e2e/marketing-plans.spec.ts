@@ -144,12 +144,15 @@ test('计划详情左侧类别保持可见，右侧项目长表可滚动并在�
   await loginAdmin(page)
   const projects = Array.from({ length: 24 }, (_, i) => ({
     id: String(i + 1), name: `项目 ${i + 1} · ${i === 2 ? '长名称'.repeat(30) : '园区信息化改造'}`,
-    amount: 120000, followUpDate: i < 3 ? '2030-03-02' : null,
+    followUpDate: i < 3 ? '2030-03-02' : null,
   }))
   await page.route('**/api/marketing-plans?**', (route) => route.fulfill({ json: { requestToken: '', plan: {
     kind: 'month', start: '2030-03-01', end: '2030-03-31', id: 'example', version: 1,
     opportunityCount: 5, opportunityAmount: 1000000, opportunities: [], projects, channels: [], tasks: [],
   } } }))
+  await page.route('**/api/marketing-plans/options?**', (route) => route.fulfill({ json: {
+    items: [{ id: '25', name: '新增推进项目', code: 'XM025' }], total: 1,
+  } }))
   for (const dark of [false, true]) {
     await page.evaluate((night) => {
       localStorage.setItem('mantine-color-scheme-value', night ? 'dark' : 'light')
@@ -162,7 +165,8 @@ test('计划详情左侧类别保持可见，右侧项目长表可滚动并在�
     await projectsTab.click()
     await expect(projectsTab).toContainText('3 / 24')
     const panel = page.getByRole('tabpanel', { name: '项目推进' })
-    await expect(panel.getByRole('columnheader', { name: '商机金额' })).toBeVisible()
+    await expect(panel.getByRole('columnheader')).toHaveText(['项目名称', '跟进状态'])
+    await expect(panel).not.toContainText(/金额|¥/)
     const left = (await rail.boundingBox())!
     const right = (await panel.boundingBox())!
     expect(left.x + left.width).toBeLessThan(right.x)
@@ -174,7 +178,14 @@ test('计划详情左侧类别保持可见，右侧项目长表可滚动并在�
     await expect(rail).toBeInViewport({ ratio: 1 })
     await page.getByRole('button', { name: '编辑月计划' }).click()
     await expect(panel.getByRole('button', { name: '选择项目' })).toBeVisible()
-    await expect(panel.getByText('已选 24 项', { exact: false })).toBeVisible()
+    await expect(panel.getByText('已选 24 项', { exact: true })).toBeVisible()
+    await expect(panel).not.toContainText(/金额|¥/)
+    await panel.getByRole('button', { name: '选择项目' }).click()
+    const picker = page.getByRole('dialog', { name: '选择项目' })
+    await picker.getByRole('checkbox', { name: '新增推进项目' }).check()
+    await expect(picker.getByText('已选 25 项', { exact: true })).toBeVisible()
+    await expect(picker).not.toContainText(/金额|¥/)
+    await picker.getByRole('button', { name: '取消' }).click()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   }
 })

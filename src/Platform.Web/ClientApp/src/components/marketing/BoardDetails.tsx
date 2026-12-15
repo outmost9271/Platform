@@ -9,7 +9,7 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import table from '@Styles/ResponsiveTable.module.css'
 import { readPhase } from '@Utils/readPhase'
 import { detailQuery, type BoardDetail, type DetailKind, type DetailResponse, type DetailScope } from './board'
-import type { Period } from './plans'
+import { sumOpportunityAmounts, type Period } from './plans'
 import { useBoardRead } from './useBoardRead'
 import classes from './Board.module.css'
 
@@ -25,7 +25,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
   const customer = text('关联客户', 'Customer')
   const member = opportunities ? text('负责销售', 'Owner') : text('计划成员', 'Member')
   const date = opportunities ? text('新建日期', 'Created') : text('最近跟进', 'Last follow-up')
-  const money = opportunities ? text('商机金额', 'Opportunity amount') : text('计划金额', 'Planned amount')
+  const money = text('商机金额', 'Opportunity amount')
   const status = text('执行状态', 'Status')
   const types = {
     opportunities: text('商机工作', 'Opportunities'), projects: text('项目推进', 'Projects'),
@@ -39,7 +39,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Th scope="col" w="22%">{customer}</Table.Th>}
         <Table.Th scope="col" w="18%">{member}</Table.Th>
         {dimension !== 'tasks' && <Table.Th scope="col" w={126}>{date}</Table.Th>}
-        {project && <Table.Th scope="col" w={165} ta="right">{money}</Table.Th>}
+        {opportunities && <Table.Th scope="col" w={165} ta="right">{money}</Table.Th>}
         {!opportunities && <Table.Th scope="col" w={112}>{status}</Table.Th>}
       </Table.Tr></Table.Thead>
       <Table.Tbody>{items.map((item, index) => <Table.Tr key={`${item.userId}/${item.type}/${item.id ?? index}`}>
@@ -50,7 +50,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Td data-label={customer}>{item.customerName || '—'}</Table.Td>}
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         {dimension !== 'tasks' && <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>}
-        {project && <Table.Td data-label={money} ta="right">{item.amount === null ? '—' : formatMoney(item.amount)}</Table.Td>}
+        {item.type === 'opportunities' && <Table.Td data-label={money} ta="right">{formatMoney(item.amount)}</Table.Td>}
         {!opportunities && <Table.Td data-label={status}>
           <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
             {item.deleted ? text('已删除', 'Deleted') : item.completed ? text('已完成', 'Done') : text('未完成', 'Open')}
@@ -72,8 +72,8 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
   const opportunities = data.dimension === 'opportunities'
   const project = data.dimension === 'projects' || opportunities
-  const completed = items.filter((item) => item.completed)
-  const sum = (rows: BoardDetail[]) => rows.reduce((total, row) => total + Math.round((row.amount ?? 0) * 100), 0) / 100
+  const amount = opportunities ? formatMoney(sumOpportunityAmounts(items.filter((item) => item.type === 'opportunities'))) : null
+  const completed = items.filter((item) => item.completed).length
   function changeSearch(next: string) { setPage(1); setSearch(next) }
   if (!data.items.length) return <Empty appearance="panel" title={text('本期暂无关联记录', 'No records for this period')} />
   return <Stack gap="sm">
@@ -87,9 +87,8 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
           { value: 'all', label: text('全部', 'All') }, { value: 'done', label: text('已完成', 'Done') }, { value: 'open', label: text('未完成', 'Open') },
         ]} />}
       {items.length > 0 && <Text size="sm" fw={600}>
-        {opportunities ? text(`商机 ${items.length} 个 · 金额合计 ${formatMoney(sum(items))}`, `${items.length} opportunities · ${formatMoney(sum(items))}`)
-          : text(`已完成 ${completed.length} / ${items.length} 项`, `Completed ${completed.length} / ${items.length}`)}
-        {data.dimension === 'projects' && ` · ${formatMoney(sum(completed))} / ${formatMoney(sum(items))}`}
+        {opportunities ? text(`商机 ${items.length} 个 · 金额合计 ${amount}`, `${items.length} opportunities · ${amount}`)
+          : text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)}
       </Text>}
     </Group>
     {items.length ? <>

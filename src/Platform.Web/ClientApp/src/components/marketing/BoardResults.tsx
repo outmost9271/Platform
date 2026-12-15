@@ -72,7 +72,6 @@ function useIndicators(channels: boolean) {
     { title: text('商机数量', 'New opportunities'), dimension: 'opportunities', value: (m) => m.opportunities },
     { title: text('商机金额', 'Opportunity amount'), dimension: 'opportunities', value: (m) => amountOf(m.opportunities), money: true },
     { title: text('项目推进', 'Project follow-ups'), dimension: 'projects', value: (m) => m.projects },
-    { title: text('推进项目金额', 'Project amount'), dimension: 'projects', value: (m) => amountOf(m.projects), money: true },
   ]
   if (channels) columns.push({ title: text('渠道跟进', 'Channel follow-ups'), dimension: 'channels', value: (m) => m.channels! })
   columns.push({ title: text('其他工作', 'Other tasks'), dimension: 'tasks', value: (m) => m.tasks })

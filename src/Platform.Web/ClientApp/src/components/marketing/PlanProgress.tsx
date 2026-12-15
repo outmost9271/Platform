@@ -67,7 +67,7 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
     <Table layout="fixed" stickyHeader withRowBorders={false} horizontalSpacing="md" verticalSpacing="sm" className={classes.records}>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{channel ? text('渠道名称', 'Channel') : text('项目名称', 'Project')}</Table.Th>
-        {!channel && <Table.Th scope="col" w="26%" ta="right">{amount}</Table.Th>}
+        {dimension === 'opportunities' && <Table.Th scope="col" w="26%" ta="right">{amount}</Table.Th>}
         <Table.Th scope="col" w={210}>{status}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{plan[dimension].map((target) => {
@@ -80,7 +80,7 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
               : <Anchor component={Link} to={href} state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }} size="sm"
                 ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>{target.name}</Anchor>}
           </Table.Td>
-          {!channel && <Table.Td data-label={amount} ta="right">{formatMoney(target.amount ?? 0)}</Table.Td>}
+          {opportunity && <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>}
           <Table.Td data-label={status}>
             {opportunity ? target.date : target.followUpDate
               ? <Badge color="teal" variant="light">{text('已跟进', 'Followed up')} · {target.followUpDate}</Badge>
@@ -97,7 +97,7 @@ export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle,
   const { totals, groups, title, count, amount, status, metrics } = useProgress({ plan, canUseChannels })
   const descriptions = {
     opportunities: text('统计周期内新建且由我负责的项目', 'Projects created this period and owned by me'),
-    projects: text('周期内跟进一次即完成，金额按选入时计算', 'One follow-up per project, at its planned amount'),
+    projects: text('每个项目在周期内跟进一次即完成', 'One follow-up per project in this period'),
     channels: text('每个渠道在周期内跟进一次即完成', 'One follow-up per channel in this period'),
     tasks: text('勾选已完成的任务', 'Check off completed tasks'),
   }

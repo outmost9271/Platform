@@ -4,7 +4,7 @@ import { periodFor } from './plans'
 
 const metrics: Metrics = {
   opportunities: { count: 6, goal: 4, amount: 0.1, amountGoal: 1 },
-  projects: { count: 1, goal: 2, amount: 0.2, amountGoal: 30 },
+  projects: { count: 1, goal: 2 },
   channels: { count: 1, goal: 3 }, tasks: { count: 1, goal: 1 },
 }
 const first: Member = { userId: 'a', name: '甲', status: 'filled', metrics }
@@ -27,12 +27,13 @@ describe('市场计划看板', () => {
   it('成员汇总先求和再算比例，金额按分相加，未建和待填写不冒充零目标', () => {
     const second: Member = { userId: 'b', name: '乙', status: 'filled', metrics: {
       opportunities: { count: 0, goal: 1, amount: 0.2, amountGoal: 0.3 },
-      projects: { count: 0, goal: 0, amount: 0, amountGoal: 0 },
+      projects: { count: 0, goal: 0 },
       channels: { count: 0, goal: 0 }, tasks: { count: 2, goal: 2 },
     } }
     const result = summarize([first, second, ...blank], true)
     expect(result.statuses).toEqual({ filled: 2, pending: 1, missing: 1 })
     expect(percent(execution(result.totals!))).toBe(62.5)
+    expect(result.totals?.projects).toEqual({ count: 1, goal: 2 })
     expect(amountOf(result.totals!.opportunities)).toEqual({ count: 0.3, goal: 1.3 })
     expect(summarize(blank, true).totals).toBeNull()
     expect(summarize([first], false).totals?.channels).toBeNull()

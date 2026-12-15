@@ -9,8 +9,8 @@ const plan: Plan = {
     { id: 'b', name: '新商机乙', amount: 0.2, date: '2026-12-31' },
   ],
   projects: [
-    { id: 'a', name: '推进甲', amount: 0.1, followUpDate: '2027-01-01' },
-    { id: 'c', name: '推进丙', amount: 0.2, followUpDate: null },
+    { id: 'a', name: '推进甲', followUpDate: '2027-01-01' },
+    { id: 'c', name: '推进丙', followUpDate: null },
   ],
   channels: [
     { id: 'd', name: '渠道甲', deleted: false, followUpDate: '2026-12-28' },
@@ -48,10 +48,10 @@ describe('市场工作周月计划', () => {
     expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, opportunityCount: 0, opportunityAmount: 0 })
   })
 
-  it('按分汇总，保留超额商机，仅计入已跟进项目的快照金额', () => {
+  it('商机按分汇总并保留超额完成，项目推进只统计数量', () => {
     expect(planTotals(plan)).toEqual({
       opportunities: { count: 2, goal: 1, amount: 0.3, amountGoal: 0.1 },
-      projects: { count: 1, goal: 2, amount: 0.1, amountGoal: 0.3 },
+      projects: { count: 1, goal: 2 },
       channels: { count: 1, goal: 2 }, tasks: { count: 1, goal: 2 },
     })
   })
