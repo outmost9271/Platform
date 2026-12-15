@@ -4,8 +4,11 @@ using Platform.Web.Models.Request.MarketingPlans;
 
 namespace Platform.Web.Services;
 
-internal readonly record struct MarketingPeriod(DateOnly Start, DateOnly End)
+internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
 {
+    private int Days => Kind == "week" ? 7 : DateTime.DaysInMonth(Start.Year, Start.Month);
+    public DateOnly End => Start.AddDays(Days - 1);
+
     public static MarketingPeriod? From(string kind, string date)
     {
         if (kind is not ("week" or "month") ||
@@ -13,15 +16,22 @@ internal readonly record struct MarketingPeriod(DateOnly Start, DateOnly End)
             return null;
 
         var start = kind == "week" ? day.AddDays(-(((int)day.DayOfWeek + 6) % 7)) : day.AddDays(1 - day.Day);
-        var days = kind == "week" ? 7 : DateTime.DaysInMonth(day.Year, day.Month);
+        var period = new MarketingPeriod(kind, start);
         // Both midnight boundaries must be representable as UTC instants.
-        if (start == DateOnly.MinValue || start.DayNumber + days > DateOnly.MaxValue.DayNumber) return null;
-        return new(start, start.AddDays(days - 1));
+        if (start == DateOnly.MinValue || start.DayNumber + period.Days > DateOnly.MaxValue.DayNumber) return null;
+        return period;
     }
 }
 
 internal sealed class MarketingPlanService(AppDbContext db)
 {
+    public Task<MarketingPlanEntry[]> Entries(Guid userId, CancellationToken token) =>
+        db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
+            .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
+            .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
+                p.Version, p.OpportunityCount, p.OpportunityAmount))
+            .ToArrayAsync(token);
+
     public async Task<bool> CanAccessChannels(Guid userId, CancellationToken token) =>
         (await db.Users.FindAsync([userId], token))?.Role == Role.Admin ||
         await PermissionCatalog.HasGrantAsync(db, userId, PermissionCatalog.ChannelsAccess, token);

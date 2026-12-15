@@ -18,6 +18,7 @@ namespace Platform.IntegrationTests.Tests.Api;
 public sealed class MarketingPlansTests(WebApplicationTestFactory factory)
 {
     private const string Url = "/api/marketing-plans";
+    private const string EntriesUrl = Url + "/entries";
     private const string Csrf = "X-CSRF-TOKEN";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private static MarketingPlanInput Week => new("week", "2025-01-01", 0, 0, [], [], []);
@@ -29,6 +30,22 @@ public sealed class MarketingPlansTests(WebApplicationTestFactory factory)
 
     private static async Task<Envelope> Get(HttpClient client, string kind = "week", string date = "2025-01-01") =>
         (await client.GetFromJsonAsync<Envelope>($"{Url}?kind={kind}&date={date}", Token))!;
+
+    private static MarketingPlanEntry ReadEntry(JsonElement item)
+    {
+        Assert.Equal(7, item.EnumerateObject().Count());
+        return new(item.GetProperty("id").GetGuid(), item.GetProperty("kind").GetString()!,
+            item.GetProperty("start").Deserialize<DateOnly>(), item.GetProperty("end").Deserialize<DateOnly>(),
+            item.GetProperty("version").GetInt64(), item.GetProperty("opportunityCount").GetInt32(),
+            item.GetProperty("opportunityAmount").GetDecimal());
+    }
+
+    private static async Task<(string RequestToken, MarketingPlanEntry[] Items)> Entries(HttpClient client)
+    {
+        var result = await client.GetFromJsonAsync<JsonElement>(EntriesUrl, Token);
+        Assert.Equal(2, result.EnumerateObject().Count());
+        return (result.GetProperty("requestToken").GetString()!, result.GetProperty("items").EnumerateArray().Select(ReadEntry).ToArray());
+    }
 
     private async Task<Session> Login(Role role = Role.Admin)
     {
@@ -56,6 +73,70 @@ public sealed class MarketingPlansTests(WebApplicationTestFactory factory)
     private static Channel Channel() => new() { FullName = $"渠道{Guid.NewGuid():N}", ChannelType = "Core" };
     private static SalesProject Project(Customer customer, Guid owner, string name, decimal amount, DateTimeOffset created) =>
         new() { CustomerId = customer.Id, OwnerId = owner, Name = name, OpportunityAmount = amount, CreatedAt = created };
+
+    [Fact]
+    public async Task EmptyEntriesRequireProjectAccessAndOnlyOneFirstFillCanSaveExplicitZeroGoals()
+    {
+        using var anonymous = factory.CreateClient();
+        await Expect(HttpStatusCode.Unauthorized, anonymous.GetAsync(EntriesUrl, Token));
+        using var admin = await Login();
+        using var sales = await Login(Role.User);
+        var client = sales.Client;
+        var input = new { Week.Kind, Week.Date };
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(EntriesUrl, Token));
+        var grant = await Grant(admin.Client, sales.Id, PermissionCatalog.ProjectsAccess);
+        var (requestToken, items) = await Entries(client);
+        Assert.Empty(items);
+        await Expect(HttpStatusCode.BadRequest, client.PostAsJsonAsync(EntriesUrl, input, Token));
+        client.DefaultRequestHeaders.Add(Csrf, requestToken);
+
+        var creates = await Task.WhenAll(client.PostAsJsonAsync(EntriesUrl, input, Token),
+            client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, date = "2025-01-05" }, Token));
+        using var created = Assert.Single(creates, r => r.StatusCode == HttpStatusCode.Created);
+        using var duplicate = Assert.Single(creates, r => r.StatusCode == HttpStatusCode.Conflict);
+        var entry = ReadEntry(await created.Content.ReadFromJsonAsync<JsonElement>(Token));
+        Assert.Equal(new MarketingPlanEntry(entry.Id, "week", new(2024, 12, 30), new(2025, 1, 5), 0, 0, 0), entry);
+        Assert.Equal(entry, Assert.Single((await Entries(client)).Items));
+        Assert.Empty((await Entries(admin.Client)).Items);
+        await Expect(HttpStatusCode.Conflict, client.PostAsJsonAsync(Url, Week, Token));
+        var plan = (await Get(client)).Plan!;
+        Assert.Equal(entry.Id, plan.Id);
+        Assert.Equal(0, plan.Version);
+        Assert.Empty(plan.Projects);
+        Assert.Empty(plan.Channels);
+        Assert.Empty(plan.Tasks);
+
+        var url = $"{Url}/{entry.Id}";
+        var fill = Week with { Version = 0 };
+        await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, Week, Token));
+        await Expect(HttpStatusCode.NotFound, admin.Client.PutAsJsonAsync(url, fill, Token));
+        var edits = await Task.WhenAll(client.PutAsJsonAsync(url, fill, Token), client.PutAsJsonAsync(url, fill, Token));
+        using var updated = Assert.Single(edits, r => r.StatusCode == HttpStatusCode.OK);
+        using var stale = Assert.Single(edits, r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(1, (await updated.Content.ReadFromJsonAsync<MarketingPlanModel>(Token))!.Version);
+        Assert.Equal(entry with { Version = 1 }, Assert.Single((await Entries(client)).Items));
+
+        using var revoke = await admin.Client.DeleteAsync(grant, Token);
+        revoke.EnsureSuccessStatusCode();
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(EntriesUrl, Token));
+        await Expect(HttpStatusCode.Forbidden, client.PostAsJsonAsync(EntriesUrl, input, Token));
+    }
+
+    [Fact]
+    public async Task EntriesMixFilledAndUnfilledPeriodsNewestFirstWithWeekBeforeMonthOnTheSameStart()
+    {
+        using var sales = await Login();
+        var client = sales.Client;
+        var latest = await Save(client, Week with { OpportunityCount = 3, OpportunityAmount = 12.34m, Tasks = [new("拜访", true)] });
+        using var created = await client.PostAsJsonAsync(EntriesUrl, new { kind = "month", date = "2024-04-29" }, Token);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var month = ReadEntry(await created.Content.ReadFromJsonAsync<JsonElement>(Token));
+        Assert.Equal(new MarketingPlanEntry(month.Id, "month", new(2024, 4, 1), new(2024, 4, 30), 0, 0, 0), month);
+        var week = await Save(client, Week with { Date = "2024-04-07" });
+        await Expect(HttpStatusCode.Conflict, client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, Week.Date }, Token));
+        Assert.Equal([new MarketingPlanEntry(latest.Id, "week", latest.Start, latest.End, 1, 3, 12.34m),
+            new MarketingPlanEntry(week.Id, "week", month.Start, new(2024, 4, 7), 1, 0, 0), month], (await Entries(client)).Items);
+    }
 
     [Fact]
     public async Task OpportunitiesUseChinaMidnightsCurrentOwnerAndAmountIncludingConvertedAndCompletedProjects()
@@ -298,6 +379,15 @@ public sealed class MarketingPlansTests(WebApplicationTestFactory factory)
         foreach (var query in new[] { "?date=2025-01-01", "?kind=month", "?kind=week&date=2025-02-29", "?kind=week&date=2025-1-2",
             "?kind=year&date=2025-01-01", "?kind=week&date=9999-12-31", "/options?type=user", "/options?type=project&offset=-1" })
             await Expect(HttpStatusCode.BadRequest, client.GetAsync(Url + query, Token));
+
+        object[] invalidEntries =
+        [
+            new { Week.Kind }, new { Week.Date }, new { kind = "year", Week.Date }, new { Week.Kind, date = "2025-02-29" },
+            new { Week.Kind, Week.Date, userId = sales.Id }, new { Week.Kind, Week.Date, version = 0 }, Week
+        ];
+        foreach (var body in invalidEntries)
+            await Expect(HttpStatusCode.BadRequest, client.PostAsJsonAsync(EntriesUrl, body, Token));
+        Assert.Empty((await Entries(client)).Items);
 
         var title = new string('字', 200);
         var tasks = Enumerable.Repeat(new MarketingTask($" {title} ", false), 50).ToArray();

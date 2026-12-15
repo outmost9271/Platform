@@ -4,6 +4,9 @@ using System.Text.Json.Serialization;
 namespace Platform.Web.Models.Request.MarketingPlans;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record MarketingPlanEntryInput([Required] string Kind, [Required] string Date);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 [JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record MarketingPlanInput(
     [Required] string Kind, [Required] string Date,
@@ -23,6 +26,8 @@ public sealed record MarketingPlanInput(
     }
 }
 
+public sealed record MarketingPlanEntry(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
+    int OpportunityCount, decimal OpportunityAmount);
 public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
     int OpportunityCount, decimal OpportunityAmount, MarketingOpportunity[] Opportunities,
     MarketingProject[] Projects, MarketingChannel[] Channels, MarketingTask[] Tasks);

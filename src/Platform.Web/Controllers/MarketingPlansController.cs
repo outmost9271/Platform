@@ -34,6 +34,25 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details });
     }
 
+    [HttpGet("entries")]
+    public async Task<IActionResult> Entries(CancellationToken token)
+    {
+        var items = await plans.Entries(ActorId, token);
+        return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, items });
+    }
+
+    [HttpPost("entries")]
+    public async Task<IActionResult> CreateEntry(MarketingPlanEntryInput input, CancellationToken token)
+    {
+        if (MarketingPeriod.From(input.Kind, input.Date) is not { } period) return InvalidPeriod();
+        var plan = AddPlan(period);
+        // Version zero distinguishes an unfilled plan from explicitly saved zero goals.
+        plan.Write(new([], [], []));
+        if (await SaveChanges(token) is { } conflict) return conflict;
+        return StatusCode(StatusCodes.Status201Created, new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start,
+            period.End, plan.Version, plan.OpportunityCount, plan.OpportunityAmount));
+    }
+
     [HttpGet("options")]
     public async Task<IActionResult> Options([FromQuery] string type, CancellationToken token,
         [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(0, int.MaxValue)] int offset = 0)
@@ -52,6 +71,13 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
 
     [HttpPut("{id:guid}")]
     public Task<IActionResult> Edit(Guid id, MarketingPlanInput input, CancellationToken token) => Save(id, input, token);
+
+    private MarketingPlan AddPlan(MarketingPeriod period)
+    {
+        var plan = new MarketingPlan { UserId = ActorId, Kind = period.Kind, Start = period.Start };
+        db.MarketingPlans.Add(plan);
+        return plan;
+    }
 
     private async Task<IActionResult> Save(Guid? id, MarketingPlanInput input, CancellationToken token)
     {
@@ -73,15 +99,23 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         }
         else
         {
-            plan = new() { UserId = ActorId, Kind = input.Kind, Start = period.Start };
-            db.MarketingPlans.Add(plan);
+            plan = AddPlan(period);
         }
 
         if (await plans.SetTargets(plan, input, canAccessChannels, token) is { } message) return BadRequest(new { message });
         plan.Version++;
+        if (await SaveChanges(token) is { } conflict) return conflict;
+        var details = await plans.Details(plan, period.End, canAccessChannels, token);
+        await transaction.CommitAsync(token);
+        return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, details);
+    }
+
+    private async Task<ConflictObjectResult?> SaveChanges(CancellationToken token)
+    {
         try
         {
             await db.SaveChangesAsync(token);
+            return null;
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -92,8 +126,5 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         {
             return Conflict(new { message = "本周期已有计划，请刷新后编辑。" });
         }
-        var details = await plans.Details(plan, period.End, canAccessChannels, token);
-        await transaction.CommitAsync(token);
-        return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, details);
     }
 }
