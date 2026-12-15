@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Stack, Text, Tooltip } from '@mantine/core'
 import { mdiCalendarMonthOutline, mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
@@ -8,8 +8,8 @@ import { DateField } from '@Components/ui/DateField'
 import calendar from '@Styles/DailyReports.module.css'
 import { periodFor, shiftDate, type PlanKind } from './plans'
 
-export function PeriodTools({ kind, date, today, change }: {
-  kind: PlanKind; date: string; today: string; change: (date: string) => void
+export function PeriodTools({ kind, date, today, change, onPickerChange }: {
+  kind: PlanKind; date: string; today: string; change: (date: string) => void; onPickerChange: (opened: boolean) => void
 }) {
   const text = useMarketText()
   const weekly = kind === 'week'
@@ -20,22 +20,31 @@ export function PeriodTools({ kind, date, today, change }: {
     const label = weekly ? previous ? text('上一周', 'Previous week') : text('下一周', 'Next week')
       : previous ? text('上个月', 'Previous month') : text('下个月', 'Next month')
     return <Tooltip label={label}>
-      <ActionIcon type="button" size={40} variant="default" aria-label={label} onClick={() => change(shiftDate(kind, date, step))}>
+      <ActionIcon type="button" size={36} variant="default" aria-label={label} onClick={() => change(shiftDate(kind, date, step))}>
         <Icon path={previous ? mdiChevronLeft : mdiChevronRight} size={0.85} aria-hidden="true" />
       </ActionIcon>
     </Tooltip>
   }
-  return <Group gap="sm">
-    <Group gap={6} wrap="nowrap">
+  return <Stack gap={6}>
+    <Group justify="space-between" mih={26}>
+      <Text size="sm" fw={500}>{text('计划周期', 'Plan period')}</Text>
+      {!current && <Button type="button" variant="subtle" size="compact-sm" onClick={() => change(today)}>
+        {weekly ? text('回到本周', 'This week') : text('回到本月', 'This month')}
+      </Button>}
+    </Group>
+    <Group gap="xs" wrap="nowrap">
       {arrow(-1)}
-      {weekly ? <DateField key={date} appearance="toolbar" dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
-        w={280} firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false} value={date} allowDeselect={false}
+      {weekly ? <DateField key={date} data-autofocus flex={1} dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
+        popoverProps={{ withinPortal: true, onOpen: () => onPickerChange(true), onClose: () => onPickerChange(false),
+          middlewares: { flip: { fallbackPlacements: ['top-start', 'right', 'left'] } } }}
+        firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false} value={date} allowDeselect={false}
         valueFormatter={() => `${start} – ${end}`} getDayAriaLabel={(day) => day}
         getDayAppearance={(day) => ({ highlighted: day === today })}
         getDayProps={(day) => ({ selected: day >= start && day <= end, 'aria-current': day === today ? 'date' : undefined })}
         classNames={{ month: calendar.weekPickerMonth, monthRow: calendar.weekPickerRow, day: calendar.weekPickerDay }}
         onChange={(value) => { if (value) change(value) }} />
-        : <AppSelect appearance="toolbar" aria-label={text('选择计划月', 'Select month')} w={200}
+        : <AppSelect data-autofocus flex={1} aria-label={text('选择计划月', 'Select month')}
+          onDropdownOpen={() => onPickerChange(true)} onDropdownClose={() => onPickerChange(false)}
           leftSection={<Icon path={mdiCalendarMonthOutline} size={0.75} aria-hidden="true" />} allowDeselect={false} value={start}
           data={Array.from({ length: 49 }, (_, index) => {
             const value = shiftDate('month', start, index - 24)
@@ -43,8 +52,5 @@ export function PeriodTools({ kind, date, today, change }: {
           })} onChange={(value) => { if (value) change(value) }} />}
       {arrow(1)}
     </Group>
-    {!current && <Button type="button" variant="subtle" h={40} onClick={() => change(today)}>
-      {weekly ? text('回到本周', 'This week') : text('回到本月', 'This month')}
-    </Button>}
-  </Group>
+  </Stack>
 }

@@ -1,10 +1,11 @@
-import { Alert, Badge, Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiArrowRight, mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { MarketPending, ReadError, useMarketGuard, useMarketText } from '@Components/projects/market'
 import { formatMoney, getApiErrorMessage, getBusinessToday, isConflictError, isProjectUnavailable } from '@Components/projects/projectApi'
@@ -28,6 +29,7 @@ function NewEntry({ initial, data, close, show, refresh }: {
 }) {
   const text = useMarketText()
   const [date, setDate] = useState(initial.start)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locked = useRef(false)
@@ -54,18 +56,17 @@ function NewEntry({ initial, data, close, show, refresh }: {
     }
   }
 
-  return <Stack gap="xs" role="group" aria-label={title} aria-busy={busy} inert={busy || undefined}>
-    <Group justify="space-between">
-      <Group>
-        <Title order={2} size="md">{title}</Title>
-        <PeriodTools kind={period.kind} date={date} today={getBusinessToday()} change={(next) => { setError(''); setDate(next) }} />
-        {existing && <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>}
-      </Group>
-      <FormActions className={classes.actions} gap="sm" cancelLabel={text('取消', 'Cancel')} onCancel={close}
+  return <DraggableModal opened title={title} size="md" busy={busy} onClose={close} returnFocus={false}
+    withCloseButton={!busy} closeOnEscape={!busy && !pickerOpen} closeOnClickOutside={!busy && !pickerOpen}>
+    <Stack gap="sm">
+      <PeriodTools kind={period.kind} date={date} today={getBusinessToday()} onPickerChange={setPickerOpen}
+        change={(next) => { setPickerOpen(false); setError(''); setDate(next) }} />
+      {existing && <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>}
+      {error && !existing && <Alert color="red" role="alert">{error}</Alert>}
+      <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close}
         submitLabel={existing ? text('定位已有计划', 'Locate existing plan') : text('创建', 'Create')} saving={busy} onSubmitClick={submit} />
-    </Group>
-    {error && !existing && <Alert color="red" role="alert">{error}</Alert>}
-  </Stack>
+    </Stack>
+  </DraggableModal>
 }
 
 export function PlanList({ userId, canUseChannels, prefill }: {
@@ -78,6 +79,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
   const { initial, page, setPage, detailLink, onPageLoaded } = useListReturn<Filter>('all', pageSize)
   const [filter, setFilter] = useState(initial)
   const [creating, setCreating] = useState(prefill)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [highlight, setHighlight] = useState<string>()
   const highlighted = useRef<HTMLAnchorElement>(null)
   const request = useSWR<PlanListResponse>([entriesUrl, userId], () => loadModule(entriesUrl), {
@@ -99,6 +101,11 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     setCreating(undefined)
     if (prefill) void navigate(planListPath(pathname), { replace: true })
   }
+  function cancel() {
+    const button = trigger.current
+    close()
+    requestAnimationFrame(() => button?.focus({ preventScroll: true }))
+  }
   function show(entry: PlanEntry, created: boolean) {
     if (!data) return
     let next = data.items
@@ -116,27 +123,27 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     close()
   }
   return <Stack gap="md" miw={0} className={classes.list}>
-    {creating && data ? <NewEntry initial={creating} data={data} close={close} show={show} refresh={refresh} />
-      : <Group justify="space-between" gap="sm">
-        <Group gap="sm">
-          <SegmentedControl h={40} aria-label={text('计划类型', 'Plan type')} value={filter}
-            data={[{ value: 'all', label: text('全部', 'All') }, { value: 'week', label: text('周计划', 'Weekly') }, { value: 'month', label: text('月计划', 'Monthly') }]}
-            onChange={(value) => { setFilter(value as Filter); setPage(1); setHighlight(undefined) }} />
-          <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
-        </Group>
-        <Group gap="sm">
-          {(['week', 'month'] as const).map((kind) => <Button key={kind} h={40} variant={kind === 'week' ? 'filled' : 'light'} disabled={!data}
-            leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />} onClick={() => { setHighlight(undefined); setCreating(periodFor(kind, today)) }}>
-            {kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
-          </Button>)}
-        </Group>
-      </Group>}
+    <Group justify="space-between" gap="sm">
+      <Group gap="sm">
+        <SegmentedControl h={40} aria-label={text('计划类型', 'Plan type')} value={filter}
+          data={[{ value: 'all', label: text('全部', 'All') }, { value: 'week', label: text('周计划', 'Weekly') }, { value: 'month', label: text('月计划', 'Monthly') }]}
+          onChange={(value) => { setFilter(value as Filter); setPage(1); setHighlight(undefined) }} />
+        <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
+      </Group>
+      <Group gap="sm">
+        {(['week', 'month'] as const).map((kind) => <Button key={kind} h={40} variant={kind === 'week' ? 'filled' : 'light'} disabled={!data}
+          aria-haspopup="dialog" ref={creating?.kind === kind ? trigger : undefined}
+          leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />} onClick={() => { setHighlight(undefined); setCreating(periodFor(kind, today)) }}>
+          {kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
+        </Button>)}
+      </Group>
+    </Group>
+    {creating && data && <NewEntry initial={creating} data={data} close={cancel} show={show} refresh={refresh} />}
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
     {phase === 'pending' && <MarketPending />}
     {items?.length === 0 && <Empty appearance="panel" mdiPath={mdiCalendarMonthOutline} iconSize={2}
       title={filter === 'all' ? text('还没有计划', 'No plans yet') : filter === 'week' ? text('暂无周计划', 'No weekly plans') : text('暂无月计划', 'No monthly plans')}
-      description={creating ? text('选择周期并创建，再点击计划填写内容。', 'Create a period, then select its row to fill it in.')
-        : text('先新建周计划或月计划，再点击计划填写内容。', 'Create a weekly or monthly plan, then select it to fill in the details.')} />}
+      description={text('先新建周计划或月计划，再点击计划填写内容。', 'Create a weekly or monthly plan, then select it to fill in the details.')} />}
     {items && items.length > 0 && <>
       <div>
         <div className={`${classes.entry} ${classes.columns}`} aria-hidden="true">
