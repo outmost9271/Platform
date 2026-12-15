@@ -35,8 +35,9 @@ function PlanSection({ userId, canUseChannels, period, tools }: Owner & { period
   const data = isProjectUnavailable(request.error) ? undefined : request.data
   const plan = data?.plan
   const phase = readPhase({ hasData: Boolean(data), empty: !plan, error: request.error, validating: request.isValidating })
-  const action = plan ? (weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan'))
-    : weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')
+  // A blank period is immediately editable. Pin its original response once the user starts
+  // so a background refresh cannot replace their draft with a plan created elsewhere.
+  const editing = !compact && data && (editor ?? (!plan ? data : undefined))
   const refresh = () => {
     setTaskError('')
     void request.mutate()
@@ -73,31 +74,36 @@ function PlanSection({ userId, canUseChannels, period, tools }: Owner & { period
     }
   }
 
+  const toolbar = <Group gap="sm">
+    {tools ?? <div>
+      <Title order={2} size="lg">{weekly ? text('本周计划', 'This week') : text('本月计划', 'This month')}</Title>
+      <Text size="sm" c="dimmed">{period.start} – {period.end}</Text>
+    </div>}
+    <RefreshButton label={weekly ? text('刷新周计划', 'Refresh weekly plan') : text('刷新月计划', 'Refresh monthly plan')}
+      disabled={busy || !!editor} loading={request.isValidating} onClick={refresh} />
+  </Group>
   return <Stack gap="lg" miw={0}>
-    <Group justify="space-between" gap="sm">
-      <Group gap="sm">
-        {tools ?? <div>
-          <Title order={2} size="lg">{weekly ? text('本周计划', 'This week') : text('本月计划', 'This month')}</Title>
-          <Text size="sm" c="dimmed">{period.start} – {period.end}</Text>
-        </div>}
-        <RefreshButton label={weekly ? text('刷新周计划', 'Refresh weekly plan') : text('刷新月计划', 'Refresh monthly plan')}
-          disabled={busy} loading={request.isValidating} onClick={refresh} />
-      </Group>
-      {compact && plan ? <Button component={Link} variant="light" h={40} rightSection={<Icon path={mdiArrowRight} size={0.8} />}
-        to={`/marketing?tab=weekly-monthly&kind=${period.kind}&date=${period.start}`}>
-        {text('查看计划', 'View plan')}
-      </Button> : data && <Button h={40} disabled={busy} onClick={() => setEditor(data)}
-        leftSection={<Icon path={plan ? mdiPencilOutline : mdiPlus} size={0.8} aria-hidden="true" />}>{action}</Button>}
-    </Group>
+    {editing ? <PlanEditor initial={editing} period={period} userId={userId} canUseChannels={canUseChannels} toolbar={toolbar}
+      setEditor={setEditor} onSaved={saved} reload={reload} />
+      : <Group justify="space-between" gap="sm">
+        {toolbar}
+        {compact && data ? <Button component={Link} variant={plan ? 'light' : 'filled'} h={40}
+          leftSection={!plan && <Icon path={mdiPlus} size={0.8} aria-hidden="true" />}
+          rightSection={plan && <Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />}
+          to={`/marketing?tab=weekly-monthly&kind=${period.kind}&date=${period.start}`}>
+          {plan ? text('查看计划', 'View plan') : weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
+        </Button> : data && <Button h={40} disabled={busy} onClick={() => setEditor(data)}
+          leftSection={<Icon path={mdiPencilOutline} size={0.8} aria-hidden="true" />}>
+          {weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan')}
+        </Button>}
+      </Group>}
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
     {taskError && <Alert color="orange" role="alert">{taskError}</Alert>}
     {phase === 'pending' && <MarketPending />}
-    {data && (plan ? <PlanProgress plan={plan} canUseChannels={canUseChannels} busy={busy} onToggle={compact ? undefined : toggleTask} />
+    {!editing && data && (plan ? <PlanProgress plan={plan} canUseChannels={canUseChannels} busy={busy} onToggle={compact ? undefined : toggleTask} />
       : <Empty appearance="panel" iconSize={2.2} mdiPath={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
         title={weekly ? text('这一周还没有计划', 'No plan for this week') : text('这个月还没有计划', 'No plan for this month')}
         description={text('设定商机目标，安排项目推进、渠道跟进和其他工作。', 'Set opportunity goals, choose projects and channels, and add other tasks.')} />)}
-    {editor && data && <PlanEditor initial={editor} period={period} userId={userId} canUseChannels={canUseChannels}
-      onClose={() => setEditor(undefined)} onSaved={saved} reload={reload} />}
   </Stack>
 }
 

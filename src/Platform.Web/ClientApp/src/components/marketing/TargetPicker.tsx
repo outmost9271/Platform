@@ -1,4 +1,4 @@
-import { Checkbox, getDefaultZIndex, Group, ScrollArea, Stack, Text } from '@mantine/core'
+import { Checkbox, Group, ScrollArea, Stack, Text } from '@mantine/core'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
@@ -41,7 +41,7 @@ export function TargetPicker({ type, userId, value, originalProjects, onCancel, 
     error: request.error, validating: request.isValidating })
   const limitReached = selection.length >= 100
   const total = selection.length
-  return <DraggableModal opened title={title} size="lg" returnFocus={false} zIndex={getDefaultZIndex('modal') + 1} onClose={onCancel}>
+  return <DraggableModal opened title={title} size="lg" returnFocus={false} onClose={onCancel}>
     <Stack gap="sm">
       <SearchInput appearance="form" data-autofocus value={search.input} maxLength={200}
         placeholder={project ? text('搜索项目名称或编号', 'Search project name or code') : text('搜索渠道全称', 'Search channel name')}

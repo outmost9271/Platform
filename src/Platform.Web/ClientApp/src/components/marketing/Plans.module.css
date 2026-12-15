@@ -19,12 +19,80 @@
     background: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
   }
 
-  & > tbody:nth-of-type(even) {
+  & > tbody > tr:nth-child(even) {
     background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
   }
 }
 
 .metric {
-  max-inline-size: 22rem;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(40%, 28rem)), 1fr));
+  column-gap: clamp(2rem, 4vw, 4rem);
+  row-gap: var(--mantine-spacing-lg);
+
+  & > section {
+    border-block-start: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
+    padding-block-start: var(--mantine-spacing-md);
+    overflow-wrap: anywhere;
+  }
+}
+
+.actions button {
+  height: 40px;
+}
+
+.groupIcon {
+  color: var(--mantine-color-anchor);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--mantine-spacing-lg);
+}
+
+.details {
+  container-type: inline-size;
+
+  & li {
+    padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  }
+}
+
+/* Align amounts across rows even when only some have a dated follow-up badge. */
+.targets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: var(--mantine-spacing-sm);
+  font-variant-numeric: tabular-nums;
+
+  & > li {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    gap: var(--mantine-spacing-sm);
+    justify-items: end;
+  }
+
+  & > li > :first-child {
+    justify-self: start;
+    min-inline-size: 0;
+  }
+
+  & > li > :last-child {
+    grid-column: -2;
+  }
+
+  @container (width < 27rem) {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    & > li > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
 }

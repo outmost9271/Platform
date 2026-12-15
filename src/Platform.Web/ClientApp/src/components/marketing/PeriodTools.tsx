@@ -20,7 +20,7 @@ export function PeriodTools({ kind, date, today, change }: {
     const label = weekly ? previous ? text('上一周', 'Previous week') : text('下一周', 'Next week')
       : previous ? text('上个月', 'Previous month') : text('下个月', 'Next month')
     return <Tooltip label={label}>
-      <ActionIcon size={40} variant="default" aria-label={label} onClick={() => change(kind, shiftDate(kind, date, step))}>
+      <ActionIcon type="button" size={40} variant="default" aria-label={label} onClick={() => change(kind, shiftDate(kind, date, step))}>
         <Icon path={previous ? mdiChevronLeft : mdiChevronRight} size={0.85} aria-hidden="true" />
       </ActionIcon>
     </Tooltip>
@@ -46,7 +46,7 @@ export function PeriodTools({ kind, date, today, change }: {
           })} onChange={(value) => { if (value) change(kind, value) }} />}
       {arrow(1)}
     </Group>
-    {!current && <Button variant="subtle" h={40} onClick={() => change(kind, today)}>
+    {!current && <Button type="button" variant="subtle" h={40} onClick={() => change(kind, today)}>
       {weekly ? text('回到本周', 'This week') : text('回到本月', 'This month')}
     </Button>}
   </Group>
