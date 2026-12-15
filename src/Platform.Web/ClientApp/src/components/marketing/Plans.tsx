@@ -13,7 +13,8 @@ import { loadModule } from '@Utils/ModuleApi'
 import { readPhase } from '@Utils/readPhase'
 import { PlanList } from './PlanList'
 import { PlanEditor } from './PlanEditor'
-import { PlanProgress } from './PlanProgress'
+import { dimensions, type Dimension } from './PlanGroup'
+import { PlanOverview, PlanProgress } from './PlanProgress'
 import { entriesUrl, entryPath, initialDraft, needsInput, periodFor, planListPath, planUrl, savePlan, validDate, type Period, type Plan, type PlanListResponse, type PlanResponse } from './plans'
 import classes from './Plans.module.css'
 
@@ -24,6 +25,13 @@ function PlanSection({ userId, canUseChannels, period, compact = false }: Owner 
   const { pathname, state } = useLocation()
   const { mutate } = useSWRConfig()
   const weekly = period.kind === 'week'
+  const [active, setActive] = useState<Dimension>(() => {
+    const source = state?.marketPlan
+    if (source?.workspace === pathname && source.kind === period.kind && source.start === period.start) {
+      return dimensions.find((key) => key === source.dimension) ?? 'opportunities'
+    }
+    return 'opportunities'
+  })
   const [editor, setEditor] = useState<PlanResponse>()
   const [taskError, setTaskError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,7 +99,7 @@ function PlanSection({ userId, canUseChannels, period, compact = false }: Owner 
   </Group>
   return <Stack gap="lg" miw={0}>
     {editing ? <PlanEditor initial={editing} period={period} userId={userId} canUseChannels={canUseChannels} toolbar={toolbar}
-      setEditor={setEditor} onSaved={saved} reload={reload} />
+      active={active} onSelect={setActive} setEditor={setEditor} onSaved={saved} reload={reload} />
       : <Group justify="space-between" gap="sm">
         {toolbar}
         {data && (compact || !plan) ? <Button component={Link} variant={plan ? 'light' : 'filled'} h={40}
@@ -108,11 +116,12 @@ function PlanSection({ userId, canUseChannels, period, compact = false }: Owner 
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
     {taskError && <Alert color="orange" role="alert">{taskError}</Alert>}
     {phase === 'pending' && <MarketPending />}
-    {!editing && data && (plan && !pending ? <PlanProgress plan={plan} canUseChannels={canUseChannels} busy={busy} onToggle={compact ? undefined : toggleTask} />
-      : <Empty appearance="panel" iconSize={2.2} mdiPath={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
+    {!editing && plan && !pending && (compact ? <PlanOverview plan={plan} canUseChannels={canUseChannels} />
+      : <PlanProgress plan={plan} canUseChannels={canUseChannels} active={active} onSelect={setActive} busy={busy} onToggle={toggleTask} />)}
+    {!editing && data && (!plan || pending) && <Empty appearance="panel" iconSize={2.2} mdiPath={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
         title={pending ? text('待填写', 'Not filled in') : weekly ? text('这一周还没有计划', 'No plan for this week') : text('这个月还没有计划', 'No plan for this month')}
         description={pending ? text('计划已创建，尚未填写目标和工作安排。', 'This plan has been created, but has no goals yet.')
-          : text('新建计划后，点击列表中的条目填写内容。', 'Create a plan, then select its row to fill in the details.')} />)}
+          : text('新建计划后，点击列表中的条目填写内容。', 'Create a plan, then select its row to fill in the details.')} />}
   </Stack>
 }
 
