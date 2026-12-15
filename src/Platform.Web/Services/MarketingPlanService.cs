@@ -46,7 +46,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             var channels = db.Channels.AsNoTracking();
             if (term.Length > 0) channels = channels.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\"));
             query = channels.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
-                .Select(c => new MarketingOption(c.Id, c.FullName, 0, ""));
+                .Select(c => new MarketingOption(c.Id, c.FullName, ""));
         }
         else
         {
@@ -55,7 +55,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             if (term.Length > 0) projects = projects.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
                 EF.Functions.ILike(p.Code, pattern, "\\"));
             query = projects.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id)
-                .Select(p => new MarketingOption(p.Id, p.Name, p.OpportunityAmount, p.Code));
+                .Select(p => new MarketingOption(p.Id, p.Name, p.Code));
         }
         var total = await query.CountAsync(token);
         return new(await query.Skip(offset).Take(30).ToArrayAsync(token), total);
@@ -68,15 +68,13 @@ internal sealed class MarketingPlanService(AppDbContext db)
     {
         var previous = plan.Version == 0 ? new MarketingTargets([], [], []) : plan.Read();
         var projectIds = input.ProjectIds.Distinct().ToArray();
-        var projects = previous.Projects.ToDictionary(p => p.Id);
-        var addedProjects = projectIds.Except(projects.Keys).ToArray();
+        var addedProjects = projectIds.Except(previous.Projects.Select(p => p.Id)).ToArray();
         if (addedProjects.Length > 0)
         {
             var selected = await db.SalesProjects.FromSql($"""
                 SELECT * FROM "SalesProjects" WHERE "Id" = ANY({addedProjects}) AND "Stage" <> 6 FOR SHARE
-                """).Select(p => new ProjectTarget(p.Id, p.OpportunityAmount)).ToArrayAsync(token);
+                """).Select(p => p.Id).ToArrayAsync(token);
             if (selected.Length != addedProjects.Length) return "请选择有效的未完结项目。";
-            foreach (var target in selected) projects.Add(target.Id, target);
         }
 
         var channelTargets = previous.Channels;
@@ -98,7 +96,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
 
         plan.OpportunityCount = input.OpportunityCount;
         plan.OpportunityAmount = input.OpportunityAmount;
-        plan.Write(new(projectIds.Select(id => projects[id]).ToArray(), channelTargets,
+        plan.Write(new(projectIds.Select(id => new ProjectTarget(id)).ToArray(), channelTargets,
             input.Tasks.Select(t => t with { Title = t.Title.Trim() }).ToArray()));
         return null;
     }
@@ -132,7 +130,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         {
             var project = projects.GetValueOrDefault(target.Id);
             var latest = project == null ? null : LatestFollowUp(project, start, end);
-            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", target.Amount, latest);
+            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", latest);
         }).ToArray();
     }
 

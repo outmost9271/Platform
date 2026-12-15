@@ -32,7 +32,7 @@ public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, Da
     int OpportunityCount, decimal OpportunityAmount, MarketingOpportunity[] Opportunities,
     MarketingProject[] Projects, MarketingChannel[] Channels, MarketingTask[] Tasks);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
-public sealed record MarketingProject(Guid Id, string Name, decimal Amount, DateOnly? FollowUpDate);
+public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDate);
 public sealed record MarketingChannel(Guid Id, string Name, DateOnly? FollowUpDate, bool Deleted);
-public sealed record MarketingOption(Guid Id, string Name, decimal Amount, string Code);
+public sealed record MarketingOption(Guid Id, string Name, string Code);
 public sealed record MarketingOptions(MarketingOption[] Items, int Total);

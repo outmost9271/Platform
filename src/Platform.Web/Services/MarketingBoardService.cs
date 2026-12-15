@@ -132,7 +132,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             .GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount) })
             .ToDictionaryAsync(g => g.OwnerId, token);
 
-        // Only the follow-up is shared: two plans can hold different amounts for the same project.
+        // Look up each project once, but count its follow-up separately for each plan.
         var projectIds = targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray();
         var projects = await FollowedProjects(projectIds, period.Start, period.End, token);
         var channels = new HashSet<Guid>();
@@ -148,10 +148,9 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         {
             var actual = opportunities.GetValueOrDefault(plan.UserId);
             var target = targets[plan.UserId];
-            var completed = target.Projects.Where(p => projects.Contains(p.Id)).ToArray();
             return new MarketingBoardMetrics(
                 new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount),
-                new(completed.Length, target.Projects.Length, completed.Sum(p => p.Amount), target.Projects.Sum(p => p.Amount)),
+                new(target.Projects.Count(p => projects.Contains(p.Id)), target.Projects.Length),
                 canUseChannels ? new(target.Channels.Count(c => channels.Contains(c.Id)), target.Channels.Length) : null,
                 new(target.Tasks.Count(t => t.Completed), target.Tasks.Length));
         });
@@ -231,7 +230,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
                 {
                     var current = projects.GetValueOrDefault(p.Id);
                     items.Add(new("projects", user.Id, user.Name, p.Id, current?.Name ?? "项目已失效", current?.Code,
-                        current?.CustomerName, p.Amount, current?.Date, current?.Date != null));
+                        current?.CustomerName, null, current?.Date, current?.Date != null));
                 }
             if (channels != null)
                 foreach (var c in target.Channels)

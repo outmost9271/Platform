@@ -31,6 +31,9 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static async Task<Envelope> Get(HttpClient client, string kind = "week", string date = "2025-01-01") =>
         (await client.GetFromJsonAsync<Envelope>($"{Url}?kind={kind}&date={date}", Token))!;
 
+    private static void Only(JsonElement element, params string[] names) =>
+        Assert.Equal(names.Order(), element.EnumerateObject().Select(p => p.Name).Order());
+
     private static MarketingPlanEntry ReadEntry(JsonElement item)
     {
         Assert.Equal(7, item.EnumerateObject().Count());
@@ -60,7 +63,10 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             await client.PutAsJsonAsync($"{Url}/{id}", input, Token);
         Assert.True(response.StatusCode == (id == null ? HttpStatusCode.Created : HttpStatusCode.OK),
             $"{response.StatusCode}: {await response.Content.ReadAsStringAsync(Token)}");
-        return (await response.Content.ReadFromJsonAsync<MarketingPlanModel>(Token))!;
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+        foreach (var project in json.GetProperty("projects").EnumerateArray())
+            Only(project, "id", "name", "followUpDate");
+        return json.Deserialize<MarketingPlanModel>(JsonSerializerOptions.Web)!;
     }
 
     private static async Task Expect(HttpStatusCode expected, Task<HttpResponseMessage> request)
@@ -202,7 +208,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     }
 
     [Fact]
-    public async Task TargetsKeepTheirAmountsAndCountOnlyTheLatestInPeriodFollowUpByAnyActor()
+    public async Task TargetsKeepOnlyTheLatestInPeriodFollowUpByAnyActor()
     {
         using var sales = await Login();
         using var coworker = await Login();
@@ -234,8 +240,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         };
         var plan = await Save(sales.Client, input);
         Assert.Empty(plan.Opportunities);
-        Assert.Equal([new MarketingProject(selected.Id, selected.Name, 100.01m, plan.Start),
-            new MarketingProject(waiting.Id, waiting.Name, 20, null)], plan.Projects);
+        Assert.Equal([new MarketingProject(selected.Id, selected.Name, plan.Start),
+            new MarketingProject(waiting.Id, waiting.Name, null)], plan.Projects);
         Assert.Equal([new MarketingChannel(channel.Id, channel.FullName, plan.Start, false),
             new MarketingChannel(other.Id, other.FullName, null, false)], plan.Channels);
         Assert.Equal([new MarketingTask("核对资料", false), new MarketingTask("回访", true)], plan.Tasks);
@@ -244,16 +250,14 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         await Follow(selected.Id, 3, channel.Id, "2025-01-05");
         await Follow(selected.Id, 4, channel.Id, "2025-01-06");
         await db.SalesProjects.Where(p => p.Id == selected.Id).ExecuteUpdateAsync(set => set
-            .SetProperty(p => p.OpportunityAmount, 999m).SetProperty(p => p.Stage, 6)
-            .SetProperty(p => p.Result, "won").SetProperty(p => p.CompletedDate, plan.End), Token);
-        await db.SalesProjects.Where(p => p.Id == waiting.Id).ExecuteUpdateAsync(set => set.SetProperty(p => p.OpportunityAmount, 25m), Token);
+            .SetProperty(p => p.Stage, 6).SetProperty(p => p.Result, "won").SetProperty(p => p.CompletedDate, plan.End), Token);
         var update = input with { Date = "2024-12-31", Version = plan.Version, Tasks = [new("核对资料", true), new("回访", true)] };
         var checkedOff = await Save(sales.Client, update, plan.Id);
-        Assert.Equal(120.01m, checkedOff.Projects.Sum(p => p.Amount));
-        Assert.Equal(plan.End, Assert.Single(checkedOff.Projects, p => p.FollowUpDate != null).FollowUpDate);
+        Assert.Equal([plan.Projects[0] with { FollowUpDate = plan.End }, plan.Projects[1]], checkedOff.Projects);
         Assert.Equal(plan.End, Assert.Single(checkedOff.Channels, c => c.FollowUpDate != null).FollowUpDate);
         var json = (await sales.Client.GetFromJsonAsync<JsonElement>($"{Url}?kind=week&date=2025-01-01", Token)).GetProperty("plan");
-        Assert.Equal(100.01m, json.GetProperty("projects")[0].GetProperty("amount").GetDecimal());
+        foreach (var project in json.GetProperty("projects").EnumerateArray())
+            Only(project, "id", "name", "followUpDate");
         Assert.Equal("2025-01-05", json.GetProperty("projects")[0].GetProperty("followUpDate").GetString());
         Assert.Equal("2025-01-05", json.GetProperty("channels")[0].GetProperty("followUpDate").GetString());
         Assert.Equal(JsonValueKind.Null, json.GetProperty("channels")[1].GetProperty("followUpDate").ValueKind);
@@ -271,7 +275,51 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         await Expect(HttpStatusCode.BadRequest, sales.Client.PutAsJsonAsync($"{Url}/{plan.Id}",
             Week with { ChannelIds = [channel.Id], Version = cleared.Version }, Token));
         var addedAgain = await Save(sales.Client, Week with { ProjectIds = [waiting.Id], Version = cleared.Version }, plan.Id);
-        Assert.Equal(25m, Assert.Single(addedAgain.Projects).Amount);
+        Assert.Equal(plan.Projects[1], Assert.Single(addedAgain.Projects));
+    }
+
+    [Fact]
+    public async Task LegacyProjectAmountsAreIgnoredOnReadAndRemovedOnlyWhenThePlanIsSaved()
+    {
+        using var sales = await Login();
+        var customer = Customer();
+        var project = Project(customer, sales.Id, "原计划项目", 12.34m, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        project.Stage = 6;
+        project.Result = "won";
+        project.CompletedDate = new(2025, 1, 2);
+        var legacy = new MarketingPlan
+        {
+            UserId = sales.Id, Kind = Week.Kind, Start = new(2024, 12, 30), Version = 1,
+            OpportunityCount = 2, OpportunityAmount = 50m,
+            Content = $$"""{"projects":[{"id":"{{project.Id}}","amount":99.99}],"channels":[],"tasks":[]}"""
+        };
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.AddRange(customer, project, legacy);
+        await db.SaveChangesAsync(Token);
+        var stored = db.MarketingPlans.Where(p => p.Id == legacy.Id).Select(p => p.Content);
+
+        var plan = (await Get(sales.Client)).Plan!;
+        Assert.Equal(new MarketingProject(project.Id, project.Name, null), Assert.Single(plan.Projects));
+        Assert.Equal(12.34m, Assert.Single(plan.Opportunities).Amount);
+        var metrics = Assert.Single((await Board(sales.Client, "personal")).Items).Metrics!;
+        Assert.Equal(new MarketingBoardAmounts(1, 2, 12.34m, 50m), metrics.Opportunities);
+        Assert.Equal(new MarketingBoardCounts(0, 1), metrics.Projects);
+        Assert.Equal(project.Id, Assert.Single(await Details(sales.Client, "personal", "projects")).Id);
+        Assert.Equal(legacy.Content, await stored.SingleAsync(Token));
+
+        var edited = await Save(sales.Client, Week with
+        {
+            Version = plan.Version, OpportunityCount = plan.OpportunityCount, OpportunityAmount = plan.OpportunityAmount,
+            ProjectIds = [project.Id], Tasks = [new("补充任务", false)]
+        }, plan.Id);
+        Assert.Equal(plan.Version + 1, edited.Version);
+        Assert.Equal(plan.Projects, edited.Projects);
+        Assert.Equal(50m, edited.OpportunityAmount);
+        using var content = JsonDocument.Parse(await stored.SingleAsync(Token));
+        var target = Assert.Single(content.RootElement.GetProperty("projects").EnumerateArray());
+        Only(target, "id");
+        Assert.Equal(project.Id, target.GetProperty("id").GetGuid());
     }
 
     [Fact]
@@ -469,19 +517,23 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         db.SalesProjects.AddRange(projects);
         await db.SaveChangesAsync(Token);
 
-        async Task<MarketingOptions> Search(string term, int offset = 0) =>
-            (await employee.Client.GetFromJsonAsync<MarketingOptions>($"{Url}/options?type=project&search={term}&offset={offset}", Token))!;
-        var first = await Search(prefix.ToLowerInvariant());
+        static async Task<MarketingOptions> Search(HttpClient client, string type, string term, int offset = 0)
+        {
+            var json = await client.GetFromJsonAsync<JsonElement>($"{Url}/options?type={type}&search={term}&offset={offset}", Token);
+            foreach (var option in json.GetProperty("items").EnumerateArray()) Only(option, "id", "name", "code");
+            return json.Deserialize<MarketingOptions>(JsonSerializerOptions.Web)!;
+        }
+        var first = await Search(employee.Client, "project", prefix.ToLowerInvariant());
         Assert.Equal(31, first.Total);
         Assert.Equal(30, first.Items.Length);
         Assert.Equal(projects[1..].Reverse().Take(30).Select(p => p.Id), first.Items.Select(p => p.Id));
-        var last = await Search(prefix, 30);
+        var last = await Search(employee.Client, "project", prefix, 30);
         Assert.Equal(31, last.Total);
         Assert.Equal(projects[1].Id, Assert.Single(last.Items).Id);
         var match = projects[4];
-        Assert.Equal(new MarketingOption(match.Id, match.Name, match.OpportunityAmount, match.Code),
-            Assert.Single((await Search(match.Code.ToLowerInvariant())).Items));
-        var channels = await admin.Client.GetFromJsonAsync<MarketingOptions>($"{Url}/options?type=channel&search={prefix}%25", Token);
-        Assert.Equal(new MarketingOption(channel.Id, channel.FullName, 0, ""), Assert.Single(channels!.Items));
+        Assert.Equal(new MarketingOption(match.Id, match.Name, match.Code),
+            Assert.Single((await Search(employee.Client, "project", match.Code.ToLowerInvariant())).Items));
+        var channels = await Search(admin.Client, "channel", $"{prefix}%25");
+        Assert.Equal(new MarketingOption(channel.Id, channel.FullName, ""), Assert.Single(channels.Items));
     }
 }

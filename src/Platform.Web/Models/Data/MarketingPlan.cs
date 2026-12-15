@@ -22,7 +22,8 @@ public sealed class MarketingPlan
 }
 
 internal sealed record MarketingTargets(ProjectTarget[] Projects, ChannelTarget[] Channels, MarketingTask[] Tasks);
-internal sealed record ProjectTarget(Guid Id, decimal Amount);
+// Older targets may contain an amount. Ignore it on read and write only the id on the next save.
+internal sealed record ProjectTarget(Guid Id);
 // Channels are hard-deleted. Keep the original label so a removed target is still identifiable.
 internal sealed record ChannelTarget(Guid Id, string Name);
 

@@ -129,7 +129,7 @@ public sealed partial class MarketingPlansTests
         Assert.Contains(new MarketingBoardItem(member.Id, person.Name, "pending", null), items);
         var zero = Assert.Single(items, item => item.UserId == admin.Id);
         Assert.Equal("filled", zero.Status);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0, 0, 0), null, new(0, 0)), zero.Metrics);
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), null, new(0, 0)), zero.Metrics);
         var custom = $"custom&ids={leader.Id},{peer.Id},{member.Id},{leader.Id}";
         var mixed = (await Board(client, custom)).Items;
         Assert.Equal(new[] { leader.Id, peer.Id, member.Id }.Order(), mixed.Select(item => item.UserId).Order());
@@ -162,7 +162,7 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
-    public async Task BoardAggregatesByOwnerAndBusinessPeriodWithIndividualSnapshotsAndViewerChannelAccess()
+    public async Task BoardAggregatesByOwnerAndBusinessPeriodWithSharedProjectsAndViewerChannelAccess()
     {
         using var sales = await Login();
         using var colleague = await Login();
@@ -218,24 +218,22 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(new DateOnly(2024, 12, 30), week.Start);
         Assert.Equal(new DateOnly(2025, 1, 5), week.End);
         Assert.Equal(2, week.Items.Length);
-        var expected = new MarketingBoardMetrics(new(2, 3, 60.17m, 90.99m), new(1, 2, 10.01m, 40.04m), new(1, 2), new(1, 2));
+        var expected = new MarketingBoardMetrics(new(2, 3, 60.17m, 90.99m), new(1, 2), new(1, 2), new(1, 2));
         Assert.Equal(expected, Assert.Single(week.Items, item => item.UserId == sales.Id).Metrics);
         Assert.Equal(expected, Assert.Single((await Board(sales.Client, "personal")).Items).Metrics);
-        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77.77m, 0), new(1, 1, 40.15m, 40.15m), new(0, 0), new(0, 0)),
+        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77.77m, 0), new(1, 1), new(0, 0), new(0, 0)),
             Assert.Single(week.Items, item => item.UserId == colleague.Id).Metrics);
         var month = await Board(client, $"custom&ids={sales.Id},{colleague.Id}", "month", "2025-01-31");
         Assert.Equal("month", month.Kind);
         Assert.Equal(new DateOnly(2025, 1, 1), month.Start);
         Assert.Equal(new DateOnly(2025, 1, 31), month.End);
-        Assert.Equal(new MarketingBoardMetrics(new(2, 8, 50.05m, 90.99m), new(1, 2, 30.03m, 70.18m), new(0, 1), new(0, 0)),
+        Assert.Equal(new MarketingBoardMetrics(new(2, 8, 50.05m, 90.99m), new(1, 2), new(0, 1), new(0, 0)),
             Assert.Single(month.Items, item => item.UserId == sales.Id).Metrics);
         Assert.Equal("missing", Assert.Single(month.Items, item => item.UserId == colleague.Id).Status);
 
         using var revoke = await sales.Client.DeleteAsync(channels, Token);
         revoke.EnsureSuccessStatusCode();
         var hidden = await client.GetFromJsonAsync<JsonElement>(BoardWeek + $"custom&ids={sales.Id}", Token);
-        static void Only(JsonElement element, params string[] names) =>
-            Assert.Equal(names.Order(), element.EnumerateObject().Select(p => p.Name).Order());
         Only(hidden, "kind", "start", "end", "canUseChannels", "items");
         Assert.False(hidden.GetProperty("canUseChannels").GetBoolean());
         var item = Assert.Single(hidden.GetProperty("items").EnumerateArray());
@@ -243,7 +241,7 @@ public sealed partial class MarketingPlansTests
         var metrics = item.GetProperty("metrics");
         Only(metrics, "opportunities", "projects", "channels", "tasks");
         Only(metrics.GetProperty("opportunities"), "count", "goal", "amount", "amountGoal");
-        Only(metrics.GetProperty("projects"), "count", "goal", "amount", "amountGoal");
+        Only(metrics.GetProperty("projects"), "count", "goal");
         Only(metrics.GetProperty("tasks"), "count", "goal");
         Assert.Equal(JsonValueKind.Null, metrics.GetProperty("channels").ValueKind);
         Assert.Equal(expected with { Channels = null }, metrics.Deserialize<MarketingBoardMetrics>(JsonSerializerOptions.Web));
