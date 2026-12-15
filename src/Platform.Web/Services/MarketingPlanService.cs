@@ -120,6 +120,9 @@ internal sealed class MarketingPlanService(AppDbContext db)
             opportunities, projects, channels, targets.Tasks);
     }
 
+    internal static DateOnly? LatestFollowUp(SalesProject project, DateOnly start, DateOnly end) =>
+        project.Read().FollowUps.Where(f => f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date);
+
     private async Task<MarketingProject[]> Projects(ProjectTarget[] targets, DateOnly start, DateOnly end, CancellationToken token)
     {
         if (targets.Length == 0) return [];
@@ -128,19 +131,24 @@ internal sealed class MarketingPlanService(AppDbContext db)
         return targets.Select(target =>
         {
             var project = projects.GetValueOrDefault(target.Id);
-            var latest = project?.Read().FollowUps.Where(f => f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date);
+            var latest = project == null ? null : LatestFollowUp(project, start, end);
             return new MarketingProject(target.Id, project?.Name ?? "项目已失效", target.Amount, latest);
         }).ToArray();
     }
 
     private async Task<MarketingChannel[]> Channels(ChannelTarget[] targets, DateOnly start, DateOnly end, CancellationToken token)
     {
-        if (targets.Length == 0) return [];
-        var ids = targets.Select(c => c.Id).ToArray();
-        var channels = await db.Channels.Where(c => ids.Contains(c.Id))
+        var channels = await ChannelProgress(targets.Select(c => c.Id).ToArray(), start, end, token);
+        return targets.Select(c => channels.GetValueOrDefault(c.Id) ?? new MarketingChannel(c.Id, c.Name, null, true)).ToArray();
+    }
+
+    internal async Task<Dictionary<Guid, MarketingChannel>> ChannelProgress(Guid[] ids, DateOnly start, DateOnly end,
+        CancellationToken token)
+    {
+        if (ids.Length == 0) return [];
+        return await db.Channels.Where(c => ids.Contains(c.Id))
             .Select(c => new MarketingChannel(c.Id, c.FullName, db.ChannelFollowUps
                 .Where(f => f.ChannelId == c.Id && f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date), false))
             .ToDictionaryAsync(c => c.Id, token);
-        return targets.Select(c => channels.GetValueOrDefault(c.Id) ?? new MarketingChannel(c.Id, c.Name, null, true)).ToArray();
     }
 }

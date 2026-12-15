@@ -10,3 +10,7 @@ public sealed record MarketingBoardMetrics(MarketingBoardAmounts Opportunities, 
     MarketingBoardCounts? Channels, MarketingBoardCounts Tasks);
 public sealed record MarketingBoardAmounts(int Count, int Goal, decimal Amount, decimal AmountGoal);
 public sealed record MarketingBoardCounts(int Count, int Goal);
+
+public sealed record MarketingBoardDetails(string Kind, DateOnly Start, DateOnly End, string Dimension, MarketingBoardDetail[] Items);
+public sealed record MarketingBoardDetail(string Type, Guid UserId, string UserName, Guid? Id, string Name,
+    string? Code, string? CustomerName, decimal? Amount, DateOnly? Date, bool Completed, bool Deleted = false);

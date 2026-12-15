@@ -61,6 +61,23 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         return result == null ? Forbid() : Ok(result);
     }
 
+    [HttpGet("board/details")]
+    public async Task<IActionResult> BoardDetails([FromQuery] string kind, [FromQuery] string date, [FromQuery] string scope,
+        [FromQuery] string dimension, [FromQuery] Guid? groupId, [FromQuery] Guid? memberId, CancellationToken token)
+    {
+        if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
+        if (Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "dimension" or "groupId" or "memberId") ||
+                p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
+            dimension is not ("opportunities" or "projects" or "channels" or "tasks" or "execution") ||
+            MarketingBoardSelection.ForDetails(ActorId, scope, groupId, memberId) is not { } selection)
+            return BadRequest(new { message = "请选择有效的看板范围和指标。" });
+
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var result = await new MarketingBoardService(db, ActorId).Details(period, selection, dimension, token);
+        await snapshot.CommitAsync(token);
+        return result == null ? Forbid() : Ok(result);
+    }
+
     [HttpGet("entries")]
     public async Task<IActionResult> Entries(CancellationToken token)
     {
