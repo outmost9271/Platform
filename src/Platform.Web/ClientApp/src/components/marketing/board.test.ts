@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountOf, boardQuery, execution, percent, summarize, type BoardScope, type Member, type Metrics } from './board'
+import { amountOf, boardQuery, detailQuery, execution, percent, summarize, type BoardScope, type Member, type Metrics } from './board'
 import { periodFor } from './plans'
 
 const metrics: Metrics = {
@@ -36,6 +36,14 @@ describe('市场计划看板', () => {
     expect(amountOf(result.totals!.opportunities)).toEqual({ count: 0.3, goal: 1.3 })
     expect(summarize(blank, true).totals).toBeNull()
     expect(summarize([first], false).totals?.channels).toBeNull()
+  })
+
+  it('明细查询区分本人、全组和组内指定成员，数量与金额指向同一类记录', () => {
+    const period = periodFor('month', '2030-03-15')
+    const base = '/api/marketing-plans/board/details?kind=month&date=2030-03-01&scope='
+    expect(detailQuery(period, { scope: 'personal' }, 'opportunities')).toBe(`${base}personal&dimension=opportunities`)
+    expect(detailQuery(period, { scope: 'team', groupId: 'g' }, 'opportunities')).toBe(`${base}team&dimension=opportunities&groupId=g`)
+    expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'projects')).toBe(`${base}team&dimension=projects&groupId=g&memberId=a`)
   })
 
   it('切换周期按周期首日查询，越权、空选择或已撤销的范围不会降级查询其他成员', () => {

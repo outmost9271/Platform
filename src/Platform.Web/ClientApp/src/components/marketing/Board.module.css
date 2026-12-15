@@ -17,6 +17,46 @@
   }
 }
 
+/* A single native button covers the row (or the individual total), preserving table semantics. */
+.clickable {
+  position: relative;
+
+  & .drill,
+  & .totalButton {
+    position: static;
+    font: inherit;
+    color: var(--mantine-color-anchor);
+    overflow-wrap: anywhere;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      border-radius: var(--mantine-radius-sm);
+    }
+
+    &:hover::after,
+    &:focus-visible::after {
+      background: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
+    }
+
+    &:focus-visible::after { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
+  }
+
+  & .drill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+
+    & svg { flex: none; }
+  }
+}
+
+.table.details > thead {
+  background: color-mix(in srgb, var(--mantine-color-text) 5%, var(--app-dialog-surface));
+}
+
 .table {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

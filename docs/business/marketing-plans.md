@@ -11,14 +11,16 @@
 
 ## 计划看板与查看范围
 
-看板一次只统计一个自然周或自然月，默认个人本周。查看汇总不授予他人的计划、项目、渠道和待办明细访问权，也不能代填、代改。
+看板一次只统计一个自然周或自然月，默认个人本周。个人和组长视角可按下述范围核对指标的关联记录；自定义视角仍只看汇总和成员指标。看板不授予他人计划的读写接口权限，不能代填、代改或代勾选。
 
 - 个人视角只统计本人。组长视角按组织架构中的用户组负责人确定，可选择自己负责的组，包含该组所有启用的直属成员，不递归包含下级组；负责人只有主属该组时才计为该组成员。管理员可以选择任意用户组。
 - 自定义视角从有权查看的人员中选择 1 至 100 人。普通成员仅本人，组长可选本人和所负责各组的启用直属成员，管理员可选所有启用账号（含未分组）。用户组不是角色组。按当前人员归属校验，即使查看历史周期也不沿用旧授权。无渠道权限的查看者看不到渠道数据，渠道不计入其执行率。
 - 成员明细保留未创建和待填写人员，区分两种状态，均不把他们当作零目标或零执行率。汇总只计已填写计划；相同项目或渠道列入多份计划时，按各计划的安排分别统计。无已填计划时不显示假零。
 - **任务执行率** = 已完成的项目推进、渠道跟进和其他工作项数之和 ÷ 对应计划项数之和。商机数量和金额是结果指标，分别显示达成率，不与工作项数相加。各指标完成率为实际值 ÷ 目标值；团队先汇总实际与目标，再求比例，不平均成员百分比。目标为零显示「—」，超额显示实际百分比，进度条上限为 100%。
-- [看板接口](../../src/Platform.Web/Controllers/MarketingPlansController.cs) `GET /api/marketing-plans/board/scope` 提供当前可选组与人员；`GET /api/marketing-plans/board` 接收 `kind`、`date`、`scope=personal|team|custom`。组长视角传 `groupId`，自定义传以逗号分隔的 `ids`。[服务端](../../src/Platform.Web/Services/MarketingBoardService.cs)在同一快照中重新校验整个请求范围并批量统计，不能靠前端筛选实现隔离；看板只返回成员身份、计划状态和指标数值。
-- 回归：[看板权限与统计](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.Board.cs)、[汇总和比例](../../src/Platform.Web/ClientApp/src/components/marketing/board.test.ts)、[切换视角与周期](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts)。
+- [看板接口](../../src/Platform.Web/Controllers/MarketingPlansController.cs) `GET /api/marketing-plans/board/scope` 提供当前可选组与人员；`GET /api/marketing-plans/board` 接收 `kind`、`date`、`scope=personal|team|custom`。组长视角传 `groupId`，自定义传以逗号分隔的 `ids`。[服务端](../../src/Platform.Web/Services/MarketingBoardService.cs)在同一快照中重新校验整个请求范围并批量统计，不能靠前端筛选实现隔离；汇总接口只返回成员身份、计划状态和指标数值。
+- `GET /api/marketing-plans/board/details` 按 `kind`、`date` 和指标类别 `dimension` 读取关联记录。`scope=personal` 限本人，不接受人员或组编号；`scope=team` 必须指定有权查看的 `groupId`，可用 `memberId` 限定到该组的一个启用直属成员。每次重新核对权限和当前归属，不能将越权成员查询降级为全组查询。未创建、待填写的计划不提供明细。
+- 商机数量和金额共用 `opportunities`，列出本期新建且由相应成员负责的项目、客户、新建日期及当前商机金额。推进数量和金额共用 `projects`，金额取计划快照；`channels` 按查看者渠道权限返回选中渠道名称、删除状态和最近跟进日期；`tasks` 只展示任务标题与完成状态。`execution` 合并后三种可见工作项。同一项目或渠道在多份计划中分别计入，不额外披露联系人、跟进正文或完整项目内容。
+- 回归：[看板权限与统计](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.Board.cs)、[关联明细与范围校验](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.BoardDetails.cs)、[汇总和比例](../../src/Platform.Web/ClientApp/src/components/marketing/board.test.ts)、[切换视角与周期](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts)。
 
 ## 四个任务维度
 

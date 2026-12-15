@@ -12,6 +12,23 @@ export type Member = { userId: string; name: string } & (
   | { status: 'filled'; metrics: Metrics }
 )
 export type BoardResponse = Period & { canUseChannels: boolean; items: Member[] }
+export type DetailKind = keyof Metrics | 'execution'
+export type DetailScope = { scope: 'personal' } | { scope: 'team'; groupId: string; memberId?: string }
+export type BoardDetail = {
+  type: keyof Metrics; userId: string; userName: string; id: string | null; name: string
+  code: string | null; customerName: string | null; amount: number | null; date: string | null
+  completed: boolean; deleted: boolean
+}
+export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
+
+export function detailQuery(period: Period, target: DetailScope, dimension: DetailKind) {
+  const params = new URLSearchParams({ kind: period.kind, date: period.start, scope: target.scope, dimension })
+  if (target.scope === 'team') {
+    params.set('groupId', target.groupId)
+    if (target.memberId) params.set('memberId', target.memberId)
+  }
+  return `${boardUrl}/details?${params}`
+}
 
 export function boardQuery(period: Period, view: BoardView, scope: BoardScope | undefined, groupId: string, ids: string[]) {
   const params = new URLSearchParams({ kind: period.kind, date: period.start, scope: view })

@@ -3,7 +3,6 @@ import { mdiAccountGroupOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { MarketPending, ReadError, useMarketText } from '@Components/projects/market'
@@ -13,29 +12,12 @@ import { FormActions } from '@Components/ui/FormActions'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { SearchInput } from '@Components/ui/SearchInput'
-import { loadModule } from '@Utils/ModuleApi'
 import { readPhase } from '@Utils/readPhase'
 import { BoardResults } from './BoardResults'
 import { PeriodTools } from './PeriodTools'
 import { boardQuery, boardUrl, summarize, type BoardPerson, type BoardResponse, type BoardScope, type BoardView } from './board'
 import { periodFor, validDate, type PlanKind } from './plans'
-
-// On a fresh visit or scope change, wait for the server to confirm access before showing any cached names or totals.
-function useBoardRead<T>(url: string | null, userId: string, canUseChannels: boolean, denied?: () => void) {
-  const [confirmed, setConfirmed] = useState<string | null>(null)
-  const request = useSWR<T>(url ? [url, userId, canUseChannels] : null, ([path]: [string, string, boolean]) => loadModule<T>(path), {
-    dedupingInterval: 0, keepPreviousData: false, shouldRetryOnError: false, revalidateOnMount: true,
-    onSuccess: () => setConfirmed(url),
-    onError: (error) => {
-      if (isProjectUnavailable(error)) {
-        setConfirmed(null)
-        denied?.()
-      }
-    },
-  })
-  const data = url && confirmed === url && !isProjectUnavailable(request.error) ? request.data : undefined
-  return { data, error: request.error, isValidating: request.isValidating, mutate: request.mutate }
-}
+import { useBoardRead } from './useBoardRead'
 
 function PeoplePicker({ people, selected, close, confirm }: {
   people: BoardPerson[]; selected: string[]; close: () => void; confirm: (ids: string[]) => void
@@ -156,6 +138,8 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
     {(request.error || scopeRequest.error) && <ReadError error={request.error || scopeRequest.error} retry={refresh} loading={request.isValidating} />}
     {!url && scope && <Alert color="orange">{text('可查看的人员范围已变化，请重新选择。', 'Access changed. Please select a scope again.')}</Alert>}
     {phase === 'pending' && <MarketPending />}
-    {data && summary && <BoardResults key={url} data={data} personal={view === 'personal'} totals={summary.totals} mode={mode} setMode={setMode} />}
+    {data && summary && <BoardResults key={url} data={data} view={view} userId={userId} onDenied={refresh}
+      group={view === 'team' ? scope?.groups.find((item) => item.id === groupId) : undefined}
+      totals={summary.totals} mode={mode} setMode={setMode} />}
   </Stack>
 }
