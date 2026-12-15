@@ -24,7 +24,7 @@ async function setup(page: Page, stage = 1) {
     users: [{ id: ownerId, name: '王晓' }, { id: 'other', name: '李明' }],
   }
   const project: ProjectDetail = {
-    id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', expectedDate: null,
+    id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', expectedDate: null, opportunityAmount: 0,
     createdAt: `${date}T02:00:00Z`, updatedAt: `${date}T02:00:00Z`, ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
@@ -47,7 +47,10 @@ async function setup(page: Page, stage = 1) {
       const input = request.postDataJSON()
       expect(request.headers()['x-csrf-token']).toBe('project-csrf')
       writes.push({ action, input })
-      if (action === '' && request.method() === 'POST') return route.fulfill({ status: 201, json: { id: project.id } })
+      if (action === '' && request.method() === 'POST') {
+        project.opportunityAmount = input.opportunityAmount
+        return route.fulfill({ status: 201, json: { id: project.id } })
+      }
       expect(input.version).toBe(project.version)
       project.version++
       if (conflict) {
@@ -122,12 +125,15 @@ test('项目阶段按团队统计，筛选和分页在显式返回和浏览器�
   await expect(row).toBeVisible()
 })
 
-test('弹窗建档仅四字段，切换客户清空联系人，创建后直接进入需求识别', async ({ page }) => {
+test('弹窗建档可选填商机金额，切换客户清空联系人，创建后直接进入需求识别', async ({ page }) => {
   const { project, writes } = await setup(page)
   await page.goto('/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
   const form = page.getByRole('dialog', { name: '新建项目' })
-  await expect(form.getByRole('textbox')).toHaveCount(1)
+  await expect(form.getByRole('textbox')).toHaveCount(2)
+  const amount = form.getByLabel('商机金额（元）')
+  await expect(amount).toHaveValue('')
+  await expect(amount).not.toHaveAttribute('required')
   await expect(form.getByRole('combobox')).toHaveCount(3)
   await expect(form.getByText(/需求|预算|预计推进/)).toHaveCount(0)
   const contact = form.getByRole('combobox', { name: /联系人/ })
@@ -145,9 +151,18 @@ test('弹窗建档仅四字段，切换客户清空联系人，创建后直接�
   await select('客户', project.customerName)
   await select('联系人', project.contactName!)
   await select('负责销售', '李明')
-  await form.getByRole('button', { name: '创建项目' }).click()
+  const submit = form.getByRole('button', { name: '创建项目' })
+  await amount.fill('128.009')
+  await submit.click()
+  await expect(amount).toBeFocused()
+  await expect(amount).toHaveValue('128.009')
+  await expect(form.getByText(/最多两位小数/)).toBeVisible()
+  expect(writes).toHaveLength(0)
+  await amount.fill('128.09')
+  await submit.click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
-  expect(writes).toEqual([{ action: '', input: { name: project.name, customerId, contactId, ownerId: 'other' } }])
+  expect(writes).toEqual([{ action: '', input: { name: project.name, customerId, contactId, ownerId: 'other', opportunityAmount: 128.09 } }])
+  await expect(page.locator('dd').filter({ hasText: /128\.09/ })).toBeVisible()
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -287,6 +302,7 @@ for (const mode of ['阶段', '资料', '完结']) {
 test('最小桌面宽度夜间登记完结，未填说明不可提交，完结后历史只读', async ({ page }) => {
   const { project, writes } = await setup(page, 5)
   project.canComplete = true
+  project.opportunityAmount = 900.5
   await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
   await page.addInitScript(() => localStorage.setItem('mantine-color-scheme-value', 'dark'))
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
@@ -302,6 +318,7 @@ test('最小桌面宽度夜间登记完结，未填说明不可提交，完结�
   expect(writes).toEqual([{ action: `/${projectId}/complete`, input: { version: 4, result: 'lost', date: '2026-12-11', note: '客户未采购' } }])
   await page.getByRole('button', { name: /制定投标策略/ }).click()
   await expect(page.getByRole('button', { name: /编辑项目资料|保存阶段/ })).toHaveCount(0)
+  await expect(page.locator('dd').filter({ hasText: /900\.50/ })).toBeVisible()
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '跟进记录' }).click()
   await expect(page.getByRole('button', { name: '新增跟进' })).toHaveCount(0)
@@ -331,10 +348,22 @@ test('真实客户和联系人转换线索，需求与预算作为第一阶段�
   await expect(page.getByLabel('客户需求')).toHaveCount(0)
   await page.getByRole('combobox', { name: /联系人/ }).click()
   await page.getByRole('option', { name: '陈工' }).click()
+  const amount = page.getByLabel('商机金额（元）')
+  await expect(amount).toHaveValue('')
+  await amount.fill('1234.5')
   await page.getByRole('button', { name: '创建项目' }).click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('textbox', { name: '客户需求' })).toHaveValue('线索带入需求')
   await expect(page.getByRole('textbox', { name: '预算或资金情况' })).toHaveValue('线索带入预算')
+  await expect(page.locator('dd').filter({ hasText: /1,234\.50/ })).toBeVisible()
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  await expect(amount).toHaveValue('1234.50')
+  await amount.clear()
+  await amount.press('Escape')
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(amount).toHaveValue('')
+  await page.getByRole('button', { name: '保存修改' }).click()
+  await expect(page.locator('dd').filter({ hasText: /0\.00$/ })).toBeVisible()
   const href = new URL(page.url()).pathname + new URL(page.url()).search
   await page.getByRole('link', { name: '返回线索池' }).click()
   await expect(row.getByRole('link', { name: '查看项目' })).toHaveAttribute('href', href)

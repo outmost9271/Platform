@@ -40,7 +40,16 @@ public static class SalesProjectSchema
         ALTER TABLE "SalesProjects"
             ADD COLUMN IF NOT EXISTS "ContactId" uuid NULL,
             ADD COLUMN IF NOT EXISTS "ContactName" varchar(100) NULL,
+            ADD COLUMN IF NOT EXISTS "OpportunityAmount" numeric(12,2) NOT NULL DEFAULT 0,
             ALTER COLUMN "ExpectedDate" DROP NOT NULL;
+        -- EnsureCreated already creates the decimal column on a fresh database.
+        ALTER TABLE "SalesProjects" ALTER COLUMN "OpportunityAmount" SET DEFAULT 0;
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_OpportunityAmount') THEN
+                ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_OpportunityAmount"
+                    CHECK ("OpportunityAmount" BETWEEN 0 AND 9999999999.99);
+            END IF;
+        END $$;
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_Code" ON "SalesProjects"("Code");
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_LeadId" ON "SalesProjects"("LeadId");
         CREATE INDEX IF NOT EXISTS "IX_SalesProjects_OwnerId_UpdatedAt" ON "SalesProjects"("OwnerId", "UpdatedAt");

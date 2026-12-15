@@ -173,6 +173,37 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task OpportunityAmountPreservesCentsAndOmittedBasicEditsButAllowsExplicitZero()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = await Input(sales);
+        var legacy = new { input.Name, input.CustomerId, input.ContactId, input.OwnerId };
+        var oldId = (await Send(client, root, legacy)).GetProperty("id").GetGuid();
+        Assert.Equal(0m, (await Detail(sales, oldId)).GetProperty("opportunityAmount").GetDecimal());
+
+        const decimal maximum = 9999999999.99m;
+        var id = (await Send(client, root, input with { OpportunityAmount = maximum })).GetProperty("id").GetGuid();
+        var project = await Detail(sales, id);
+        Assert.Equal(maximum, project.GetProperty("opportunityAmount").GetDecimal());
+        var list = await Read(client, $"{root}?search={project.GetProperty("code").GetString()}");
+        Assert.Equal(maximum, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("opportunityAmount").GetDecimal());
+
+        var path = $"{root}/{id}/basic";
+        var edit = new SalesProjectBasicInput(input.Name, input.CustomerId, input.ContactId, input.OwnerId);
+        foreach (var invalid in new[] { -0.01m, 0.001m, 10000000000m }) {
+            await BadRequest(client, root, input with { OpportunityAmount = invalid });
+            await BadRequest(client, path, new SalesProjectEdit(Version(project), edit with { OpportunityAmount = invalid }), true);
+        }
+        project = await Send(client, path, new { version = Version(project), input = legacy }, true);
+        Assert.Equal(maximum, project.GetProperty("opportunityAmount").GetDecimal());
+        project = await Send(client, path, new SalesProjectEdit(Version(project), edit with { OpportunityAmount = 0.01m }), true);
+        Assert.Equal(0.01m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
+        await Send(client, path, new SalesProjectEdit(Version(project), edit with { OpportunityAmount = 0m }), true);
+        Assert.Equal(0m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
+    }
+
+    [Fact]
     public async Task FollowUpsOnLegacyProjectsPersistInDateThenEntryOrderWithoutChangingStage()
     {
         var sales = await Login(); using var client = sales.Client;
@@ -349,21 +380,25 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var id = Guid.NewGuid();
         var content = JsonSerializer.Serialize(new ProjectContent { Requirement = "原需求", Budget = "原预算" }, ProjectJson.Options);
         await db.Database.ExecuteSqlAsync($"""
-            ALTER TABLE "SalesProjects" DROP COLUMN "ContactId", DROP COLUMN "ContactName", ALTER COLUMN "ExpectedDate" SET NOT NULL;
+            ALTER TABLE "SalesProjects" DROP COLUMN "ContactId", DROP COLUMN "ContactName",
+                DROP COLUMN "OpportunityAmount", ALTER COLUMN "ExpectedDate" SET NOT NULL;
             INSERT INTO "Customers" VALUES ({customerId});
             INSERT INTO "AspNetUsers" VALUES ({ownerId});
             INSERT INTO "SalesProjects" ("Id","Code","Name","CustomerId","OwnerId","Stage","Result","ExpectedDate","CreatedAt","UpdatedAt","Version","Content")
                 VALUES ({id},'XM001','历史项目',{customerId},{ownerId},2,'open',{Expected},now(),now(),4,{content});
             """, Token);
         await SalesProjectSchema.EnsureAsync(db);
-        db.SalesProjects.Add(new SalesProject { Name = "新项目", CustomerId = customerId, OwnerId = ownerId, ContactId = Guid.NewGuid(), ContactName = "张工" });
+        db.SalesProjects.Add(new SalesProject { Name = "新项目", CustomerId = customerId, OwnerId = ownerId,
+            ContactId = Guid.NewGuid(), ContactName = "张工", OpportunityAmount = 123.45m });
         await db.SaveChangesAsync(Token);
         await SalesProjectSchema.EnsureAsync(db);
         var old = await db.SalesProjects.AsNoTracking().SingleAsync(p => p.Id == id, Token);
         Assert.Null(old.ContactId); Assert.Null(old.ContactName);
+        Assert.Equal(0m, old.OpportunityAmount);
         Assert.Equal(Expected, old.ExpectedDate); Assert.Equal(4, old.Version); Assert.Equal(content, old.Content);
         var created = await db.SalesProjects.AsNoTracking().SingleAsync(p => p.Id != id, Token);
         Assert.Null(created.ExpectedDate); Assert.Equal("张工", created.ContactName);
+        Assert.Equal(123.45m, created.OpportunityAmount);
         await tx.RollbackAsync(Token);
     }
 
@@ -624,8 +659,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, leads, source with { Budget = " " });
         await BadRequest(client, leads, source with { ExpectedDate = default });
         var lead = await Send(client, leads, source); var lid = lead.GetProperty("id").GetGuid();
-        var input = await Input(sales, source.CustomerId);
+        var input = (await Input(sales, source.CustomerId)) with { OpportunityAmount = 876.54m };
         var convert = $"{leads}/{lid}/convert";
+        await BadRequest(client, convert, input with { OpportunityAmount = -1m });
         await BadRequest(client, convert, new { input.Name, input.CustomerId, input.OwnerId });
         var conversions = await Task.WhenAll(Send(client, convert, input), Send(client, convert, input));
         var id = conversions[0].GetProperty("id").GetGuid(); Assert.Equal(id, conversions[1].GetProperty("id").GetGuid());
@@ -644,6 +680,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(1, persisted.GetProperty("stage").GetInt32());
         Assert.Equal(Version(p) + 1, Version(persisted));
         AssertRequirements(persisted, winner.Requirement!, winner.Budget!, winner.ExpectedDate);
+        Assert.Equal(876.54m, persisted.GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(winner == update, persisted.GetProperty("stageReady").GetBoolean());
         var original = Assert.Single((await Read(client, $"{leads}?leadId={lid}")).GetProperty("items").EnumerateArray());
         Assert.Equal(source.Requirement, original.GetProperty("requirement").GetString());

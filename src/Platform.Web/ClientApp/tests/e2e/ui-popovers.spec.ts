@@ -169,7 +169,7 @@ test('需求识别阶段的日期在矮屏初开和高度变化后可直接选�
     stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理', '时间规划已明确', '预算或资金情况已确认', '负责销售已确认'] }],
   }
   const project: ProjectDetail = {
-    id: 'calendar', code: 'XM123456789ABC', name: '日期测试', stage: 1, result: 'open', expectedDate: null,
+    id: 'calendar', code: 'XM123456789ABC', name: '日期测试', stage: 1, result: 'open', expectedDate: null, opportunityAmount: 0,
     ownerId: userId, ownerName: '销售', customerId: 'customer', customerName: '测试客户', contactId: 'contact', contactName: '客户代表',
     leadId: null, leadCode: null, completedDate: null, createdAt: '2026-08-26T03:00:00Z', updatedAt: '2026-08-26T03:00:00Z',
     version: 1, stageReady: false, canComplete: false,

@@ -49,7 +49,7 @@
 
 ## 列表、状态与提交验收
 
-- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认线索在原记录下展开，收起后焦点留在原记录。新建和线索转入弹窗只有名称、客户、联系人、负责销售；更换客户不得沿用原联系人。验证创建成功直达需求识别、部分保存与推进分离。
+- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认线索在原记录下展开，收起后焦点留在原记录。新建和线索转入弹窗包含名称、客户、联系人、负责销售及选填的商机金额；更换客户不得沿用原联系人。验证创建成功直达需求识别、部分保存与推进分离。
 - 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
 - 个人资料与设置使用模拟慢请求、失败及重试，核对成功标志的时间、跳转时机和草稿。配置已生效而标志上传失败时单独提示部分完成。
 - 工单主页核对搜索、状态、产品线、更多筛选、刷新及右侧操作的对齐，「产品线管理」显示包装盒图标，候选加载异常时也要按输入框本身对齐。核对表头和范围均显示「日期」，折叠后高级条件仍可读、可逐项移除且其他条件不变。检查长等级说明换行、窄容器重排、单页计数和多页翻页。
@@ -61,6 +61,8 @@
 
 | 场景 | 用例 |
 | --- | --- |
+| 计划看板周月切换、个人与多人范围、百分比、指标与成员明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
+| 周月计划列表、按周期创建、左右分栏与长表、跨类别填报及校验、离开保护、目标选择、跨月跟进和任务勾选 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
 | 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |

@@ -15,6 +15,7 @@
 | 模块 | 前端入口 | 后端入口 | 业务规则 |
 | --- | --- | --- | --- |
 | 项目与报价审批 | [项目管理路由](../src/Platform.Web/ClientApp/src/pages/projects/) | [SalesProjectsController](../src/Platform.Web/Controllers/SalesProjectsController.cs) | [项目管理](business/projects.md) |
+| 市场周月计划 | [市场工作计划](../src/Platform.Web/ClientApp/src/pages/projects/plans.tsx)、[市场计划看板](../src/Platform.Web/ClientApp/src/pages/Marketing.tsx) | [MarketingPlansController](../src/Platform.Web/Controllers/MarketingPlansController.cs) | [市场计划](business/marketing-plans.md) |
 | 客户与联系人 | [Customers](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[customers](../src/Platform.Web/ClientApp/src/components/customers) | [CustomersController](../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Controllers/CustomerModulesController.cs) | [客户](business/customers.md) |
 | 渠道管理 | [Channels](../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[channels](../src/Platform.Web/ClientApp/src/components/channels) | [ChannelsController](../src/Platform.Web/Controllers/ChannelsController.cs) | [渠道](business/channels.md) |
 | 产品线 | 管理页已移除；工单保留产品线选择 | [ProductLinesController](../src/Platform.Web/Controllers/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |

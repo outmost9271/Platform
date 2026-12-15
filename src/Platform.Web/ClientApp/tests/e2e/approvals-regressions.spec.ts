@@ -29,7 +29,7 @@ function projectFixture(): ProjectDetail {
     customerName: '', submittedBy: null, submittedAt: null, steps: [],
   }
   return {
-    id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 5, result: 'open',
+    id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 5, result: 'open', opportunityAmount: 0,
     expectedDate: date, createdAt: date, updatedAt: date, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contactId: null, contactName: null, leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,

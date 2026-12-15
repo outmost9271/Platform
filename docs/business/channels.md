@@ -2,10 +2,18 @@
 
 [模块地图](../architecture.md) · [业务权限](permissions.md) · [列表工作台](../design/patterns.md#列表工作台)
 
-- `/channels` 是独立渠道目录，管理员或具有 `channels.access` 的用户可查看和维护全部渠道。服务端逐次鉴权，新增、编辑和删除同时要求防伪令牌。
+- `/channels` 是独立渠道目录，管理员或具有 `channels.access` 的用户可查看和维护全部渠道。服务端逐次鉴权，所有写入（包括追加跟进）同时要求防伪令牌。
 - 必填渠道全称（最多 200 字）和渠道类型。类型只接受核心（`Core`）、高价值（`HighValue`）、普通（`Standard`），新增时不预选。全称去首尾空白后唯一，数据库约束兜底；新增或编辑重名返回 409。
 - 选填文本：渠道规模（200 字）、主要合作厂商（1000 字）、合作诉求、合作结合点、合作认可（各 2000 字）。去除首尾空白，清空后保存为 `null`，保留中间换行。
 - `GET /api/channels` 按全称或主要合作厂商做不区分大小写的字面子串搜索（`search`），与类型（`channelType`）取交集，再按创建时间倒序分页。界面每页 30 条，新增成功回到未筛选首页。
 - `POST /api/channels` 新增，`PUT /api/channels/{id}` 整条更新七个字段。编辑中如列表已发现原记录变化，保留输入并提示重新核对；此检查不是服务端版本锁。放弃未保存修改需要确认。`DELETE /api/channels/{id}` 经用户确认后永久删除。编辑或删除不存在的记录返回 404。
 
-实现与验证：[页面](../../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[接口](../../src/Platform.Web/Controllers/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Models/Request/Channels/ChannelModels.cs)、[既有库结构补齐](../../src/Platform.Web/Utils/ChannelSchema.cs)、[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。
+## 渠道跟进
+
+- 点击渠道行的「跟进记录」，或通过 `/channels?channelId={guid}` 直接打开该渠道的记录。直达时不预先读取目录，登录后仍返回指定渠道。点击全称仍只展开或收起合作信息。从列表打开后再关闭，保留筛选、页码与展开状态；读取失败可重试，不视为暂无跟进。
+- 点击「新增跟进」时日期默认为中国标准时间当天，可另选日期。保存成功后回到该渠道记录，失败时保留输入。未保存的修改在关闭表单、离开页面或切换渠道前需要确认放弃。
+- 跟进沿用 `channels.access`，不要求项目权限。`GET /api/channels/{id}/follow-ups` 按渠道编号直接返回编号、全称、跟进记录和防伪令牌，不依赖目录分页或筛选。无记录时返回空数组，渠道不存在时读取或追加返回 404。
+- `POST /api/channels/{id}/follow-ups` 只接收跟进日期 `date` 和正文 `content`，成功返回 201 和新记录。日期必填，排除数据库映射为无穷的两个日期极值。正文必填，最多 4000 字，不能全为空白或含空字符；去除首尾空白，保留中间换行。服务端记录录入时间、当前用户编号和姓名快照（缺少姓名时用用户名），账号变动不改写历史。
+- [跟进记录](../../src/Platform.Web/Models/Data/ChannelFollowUp.cs)独立存表，既有库启动时增量补齐。只追加，同一天可多次录入，按跟进日期、录入时间倒序排列。并发追加互不覆盖，不更改渠道资料或列表顺序；编辑渠道不替换历史，永久删除渠道时数据库外键级联删除其全部跟进。
+
+实现与验证：[页面](../../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[跟进弹窗](../../src/Platform.Web/ClientApp/src/components/channels/ChannelFollowUps.tsx)、[接口](../../src/Platform.Web/Controllers/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Models/Request/Channels/ChannelModels.cs)、[既有库结构补齐](../../src/Platform.Web/Utils/ChannelSchema.cs)、[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[列表与跟进回填测试](../../src/Platform.Web/ClientApp/src/components/channels/channels.test.ts)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。

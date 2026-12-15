@@ -12,12 +12,12 @@ namespace Platform.Web.Controllers;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record SalesProjectInput(
     [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid ContactId, Guid OwnerId);
+    Guid CustomerId, Guid ContactId, Guid OwnerId, decimal? OpportunityAmount = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectBasicInput(
     [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid ContactId, Guid OwnerId, DateOnly? ExpectedDate = null)
-    : SalesProjectInput(Name, CustomerId, ContactId, OwnerId);
+    Guid CustomerId, Guid ContactId, Guid OwnerId, DateOnly? ExpectedDate = null, decimal? OpportunityAmount = null)
+    : SalesProjectInput(Name, CustomerId, ContactId, OwnerId, OpportunityAmount);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectEdit(long Version, [Required] SalesProjectBasicInput Input);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -103,7 +103,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
             join c in db.Customers on p.CustomerId equals c.Id
             join u in db.Users on p.OwnerId equals u.Id
-            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.ExpectedDate, p.UpdatedAt, p.OwnerId, p.ContactId, p.ContactName,
+            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ExpectedDate, p.UpdatedAt, p.OwnerId, p.ContactId, p.ContactName,
                 customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName, source = p.LeadId == null ? "销售新建" : "线索转换" })
             .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
         return Ok(new { items, total, page, stageCounts });
@@ -113,7 +113,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         var content = p.Read();
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.ContactId, p.ContactName, p.OwnerId, p.LeadId, p.Stage, p.Result, p.ExpectedDate,
-            p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
+            p.OpportunityAmount, p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
             leadCode = p.LeadId == null ? null : await db.SalesLeads.Where(l => l.Id == p.LeadId).Select(l => l.Code).SingleAsync(token),
@@ -141,12 +141,15 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     private async Task<string?> ApplyBasic(SalesProject p, SalesProjectInput input, UserInfo actor, CancellationToken token)
     {
+        if (input.OpportunityAmount is { } amount && (amount is < 0 or > 9999999999.99m || amount.Scale > 2))
+            return "商机金额须为 0 至 9999999999.99 元，最多两位小数";
         if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return error;
         var name = await db.CustomerContacts.Where(c => c.CustomerId == input.CustomerId && c.Id == input.ContactId)
             .Select(c => c.Name).SingleOrDefaultAsync(token);
         if (string.IsNullOrWhiteSpace(name)) return "请选择该客户的有效联系人";
         p.Name = input.Name.Trim(); p.CustomerId = input.CustomerId; p.OwnerId = input.OwnerId;
         p.ContactId = input.ContactId; p.ContactName = name;
+        p.OpportunityAmount = input.OpportunityAmount ?? p.OpportunityAmount;
         return null;
     }
     private static void Audit(ProjectContent content, UserInfo actor, string type, string description) =>

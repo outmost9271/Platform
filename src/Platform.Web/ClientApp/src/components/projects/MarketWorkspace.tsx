@@ -1,5 +1,5 @@
 import { Alert, Anchor, Group, Stack, Title } from '@mantine/core'
-import { mdiAccountSearchOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
+import { mdiAccountSearchOutline, mdiCalendarMonthOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
@@ -12,7 +12,7 @@ import { MarketGuardProvider, MarketPending, ReadError, useMarketText } from './
 import { isProjectUnavailable, loadProjectsData, projectsBaseUrl, type ProjectMetadata } from './projectApi'
 
 export default function MarketWorkspace({ section, children }: {
-  section: 'projects' | 'leads' | 'approvals' | 'settings' | 'detail'
+  section: 'projects' | 'leads' | 'plans' | 'approvals' | 'settings' | 'detail'
   children: (meta: ProjectMetadata) => ReactNode
 }) {
   const text = useMarketText()
@@ -28,6 +28,7 @@ export default function MarketWorkspace({ section, children }: {
   const tabs = [
     { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: <Icon path={mdiFolderMultipleOutline} size={0.85} /> },
     { tabKey: 'leads', label: text('线索池', 'Leads'), icon: <Icon path={mdiAccountSearchOutline} size={0.85} /> },
+    { tabKey: 'plans', label: text('周与月计划', 'Weekly and monthly plans'), icon: <Icon path={mdiCalendarMonthOutline} size={0.85} /> },
     ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: <Icon path={mdiClipboardCheckOutline} size={0.85} /> }] : []),
     { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: <Icon path={mdiTuneVariant} size={0.85} /> },
   ]

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Models.Data;
 
@@ -16,6 +17,7 @@ public sealed class SalesProject
     [MaxLength(100)] public string? ContactName { get; set; }
     public Guid OwnerId { get; set; }
     public Guid? LeadId { get; set; }
+    [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
     public DateOnly? ExpectedDate { get; set; }

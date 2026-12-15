@@ -28,7 +28,7 @@
 
 ## 日期字段与日历
 
-原生 `DatePickerInput` 已收口到 `DateField`。页面与弹窗共用图标、字段表面、浮层外观及 `CalendarDay`；工作日期、日报、周报的调用方仍拥有日期边界、整周选择、缺报和浮层挂载，工单跟进保留手输日期。`check:ui` 只允许共享层渲染原生控件。固定展示：`/ui-showcase.html?view=fixture&case=calendars&state=field`。
+按日选择复用 `DateField`（原生 `DatePickerInput`），按月选择复用同文件的 `MonthField`（原生 `MonthPickerInput`），不将连续月份做成平级下拉。页面与弹窗共用图标、字段表面和浮层外观，日历的日期格使用 `CalendarDay`；工作日期、日报、周报的调用方仍拥有日期边界、整周选择、缺报和浮层挂载，工单跟进保留手输日期。`check:ui` 只允许共享层渲染原生控件。固定展示：`/ui-showcase.html?view=fixture&case=calendars&state=field`。
 
 ## 侧栏、反馈与列表
 

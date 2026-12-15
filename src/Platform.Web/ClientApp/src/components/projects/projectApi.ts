@@ -35,6 +35,7 @@ export interface ProjectIdentity {
   customerId: string
   contactId: string
   ownerId: string
+  opportunityAmount?: number
 }
 
 export interface ContactChoice extends Choice {
@@ -107,6 +108,7 @@ export interface ProjectSummary {
   name: string
   stage: number
   result: ProjectResult
+  opportunityAmount: number
   expectedDate: string | null
   contactId: string | null
   contactName: string | null
@@ -150,7 +152,7 @@ export interface PagedResponse<T> {
   total: number
 }
 
-export interface SalesLead extends Omit<ProjectIdentity, 'contactId'>, Discovery {
+export interface SalesLead extends Omit<ProjectIdentity, 'contactId' | 'opportunityAmount'>, Discovery {
   id: string
   code: string
   customerName: string

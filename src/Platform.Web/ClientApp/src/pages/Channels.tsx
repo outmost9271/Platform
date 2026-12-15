@@ -3,18 +3,20 @@ import { notifications } from '@mantine/notifications'
 import { mdiAccountNetworkOutline, mdiMagnify, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Components/Empty'
 import { WithNavBar } from '@Components/WithNavbar'
 import { useChannelEditor } from '@Components/channels/ChannelEditor'
+import { ChannelFollowUps } from '@Components/channels/ChannelFollowUps'
 import { ChannelList } from '@Components/channels/ChannelList'
 import {
-  channelPageUrl, channelsUrl, channelTypes, channelUrl, lastPage, pageSize, responseStatus, updateChannelPage,
+  channelFollowUpsUrl, channelPageUrl, channelsUrl, channelTypes, channelUrl, lastPage, pageSize, responseStatus, updateChannelPage,
   type Channel, type ChannelPage,
 } from '@Components/channels/channels'
+import { planReturn } from '@Components/marketing/plans'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { PendingRegion } from '@Components/ui/PendingRegion'
@@ -32,19 +34,23 @@ const isChannelPage = (key: unknown) => typeof key === 'string' && key.startsWit
 export default function Channels() {
   const { t } = useTranslation()
   const session = usePermission()
+  const location = useLocation()
   const { mutate } = useSWRConfig()
   const [denied, setDenied] = useState(false)
   const title = t('common.tab.channels')
   usePageTitle(title)
   const revoke = () => {
     setDenied(true)
-    void mutate(isChannelPage, undefined, { revalidate: false })
+    void mutate((key) => isChannelPage(key) || (typeof key === 'string' && key.startsWith(`${channelsUrl}/`)),
+      undefined, { revalidate: false })
     void session.mutate()
   }
   function content() {
     if (session.status === 'pending') return <PendingRegion minHeight={225}>{t('channels.loading')}</PendingRegion>
     if (session.status === 'anonymous') return (
-      <Alert><Anchor component={Link} to="/account/login?from=/channels">{t('channels.login')}</Anchor></Alert>
+      <Alert><Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>
+        {t('channels.login')}
+      </Anchor></Alert>
     )
     if (session.status === 'unavailable') return (
       <RetryNotice retryLabel={t('common.button.retry')} onRetry={() => void session.mutate()} loading={session.isValidating}>
@@ -64,13 +70,36 @@ export default function Channels() {
 function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
   const { t } = useTranslation()
   const { mutate: updateCache } = useSWRConfig()
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  const channelId = params.get('channelId')?.toLowerCase()
+  // A direct visit needs only the history request, including its own antiforgery token.
+  // Keep an already mounted list alive under the dialog so filters and expansion survive.
+  const [directoryStarted, setDirectoryStarted] = useState(channelId === undefined)
+  if (!directoryStarted && channelId === undefined) setDirectoryStarted(true)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (channelId !== undefined) return
+    trigger.current?.focus({ preventScroll: true })
+    trigger.current = null
+  }, [channelId])
+  const showFollowUps = (id?: string, button?: HTMLButtonElement) => {
+    const plan = planReturn(state?.marketPlan)
+    if (!id && plan) return void navigate(plan, { replace: true, state })
+    if (button) trigger.current = button
+    const next = new URLSearchParams(params)
+    if (id) next.set('channelId', id)
+    else next.delete('channelId')
+    setParams(next, { replace: !id, preventScrollReset: true })
+  }
   const [page, setPage] = useState(1)
   const [type, setType] = useState('')
   const search = usePagedSearch('', setPage)
   const searchBox = useRef<HTMLInputElement>(null)
   const filtered = Boolean(search.input.trim() || type)
   const url = channelPageUrl(page, search.query, type)
-  const { data: result, error, mutate, isValidating } = useSWR(search.pending ? null : url, loadModule<ChannelPage>, {
+  const { data: result, error, mutate, isValidating } = useSWR(!directoryStarted || search.pending ? null : url, loadModule<ChannelPage>, {
     keepPreviousData: false,
     dedupingInterval: 0,
     shouldRetryOnError: false,
@@ -80,7 +109,7 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
     },
   })
   const data = result && page <= lastPage(result.total) ? result : undefined
-  const phase = readPhase({ hasData: !!data, empty: data?.total === 0, error, validating: isValidating })
+  const phase = readPhase({ enabled: directoryStarted, hasData: !!data, empty: data?.total === 0, error, validating: isValidating })
   const refresh = () => { void mutate() }
   const reset = () => {
     search.setInput('')
@@ -90,11 +119,13 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
 
   // A deletion may finish after changing pages. Never apply it to a different row or query.
   const forget = (id: string) => {
+    void updateCache(channelFollowUpsUrl(id), undefined, { revalidate: false })
     void updateCache<ChannelPage>(isChannelPage, (current) => current && updateChannelPage(current, id))
   }
   const saved = (channel: Channel, created: boolean) => {
     const target = created ? channelPageUrl(1) : url
     if (created) reset()
+    else void updateCache(channelFollowUpsUrl(channel.id), undefined, { revalidate: false })
     void updateCache((key) => isChannelPage(key) && key !== target, undefined, { revalidate: false })
     void updateCache<ChannelPage>(target, (current) => {
       if (!current) return current
@@ -103,7 +134,10 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
       return { ...current, items: [channel, ...current.items].slice(0, pageSize), total: current.total + 1 }
     })
   }
-  const editor = useChannelEditor({ items: result?.items, token: result?.requestToken, onSaved: saved, onMissing: forget, onDenied })
+  const editor = useChannelEditor({
+    items: result?.items, token: result?.requestToken, showingFollowUps: channelId !== undefined,
+    onSaved: saved, onMissing: forget, onDenied,
+  })
   if (result && !editor.opened && !isValidating && page > lastPage(result.total)) setPage(lastPage(result.total))
 
   const deletingRef = useRef(new Set<string>())
@@ -184,7 +218,7 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
         <PendingRegion minHeight={225}><Text c="dimmed" role="status">{t('channels.loading')}</Text></PendingRegion>
       )}
       {data && (data.items.length ? (
-        <ChannelList key={url} items={data.items} deleting={deleting} onEdit={editor.open} onDelete={remove} />
+        <ChannelList key={url} items={data.items} deleting={deleting} onFollowUps={showFollowUps} onEdit={editor.open} onDelete={remove} />
       ) : (
         <Empty appearance="panel" mdiPath={filtered ? mdiMagnify : mdiAccountNetworkOutline} iconSize={1.6}
           title={t(filtered ? 'channels.noMatch' : 'channels.empty')}
@@ -196,6 +230,10 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
         </ListFooter>
       )}
       {editor.dialog}
+      {channelId !== undefined && (
+        <ChannelFollowUps key={channelId} channelId={channelId} onClose={() => showFollowUps()}
+          onDenied={onDenied} onMissing={forget} />
+      )}
     </>
   )
 }

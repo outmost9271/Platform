@@ -1,15 +1,30 @@
 import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition } from './projectApi'
 
-export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): ProjectIdentity {
+type IdentityDraft = Omit<ProjectIdentity, 'opportunityAmount'> & { opportunityAmount: string }
+
+export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): IdentityDraft {
   return {
     name: source?.name ?? '',
     customerId: source?.customerId ?? '',
     contactId: source && 'contactId' in source ? source.contactId ?? '' : '',
     ownerId: meta.isAdmin && source ? source.ownerId : meta.userId,
+    opportunityAmount: source && 'opportunityAmount' in source ? source.opportunityAmount.toFixed(2) : '',
   }
 }
 
-export function chooseCustomer(input: ProjectIdentity, customerId: string) {
+// Check the original digits before numeric conversion can hide extra decimal places.
+export function validOpportunityAmount(raw: string) {
+  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
+}
+
+export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
+  const raw = draft.opportunityAmount.trim()
+  if (raw && !validOpportunityAmount(raw)) return null
+  const opportunityAmount = Number(raw)
+  return { ...draft, name: draft.name.trim(), opportunityAmount }
+}
+
+export function chooseCustomer(input: IdentityDraft, customerId: string) {
   return input.customerId === customerId ? input : { ...input, customerId, contactId: '' }
 }
 

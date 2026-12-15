@@ -25,6 +25,7 @@ async function setup(page: Page, reviewer = false) {
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 5, result: 'open', createdAt: date, updatedAt: date,
+    opportunityAmount: 9999999999.99,
     contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '',
@@ -69,6 +70,7 @@ test('最小桌面宽度的长项目、客户及审批记录不挤走操作；�
   await row.click()
   await expect(page.getByRole('heading', { name: project.name })).toBeVisible()
   await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.locator('dd').filter({ hasText: /9,999,999,999\.99/ })).toBeVisible()
   await fits(page)
   await page.getByRole('tab', { name: '跟进记录' }).click()
   const followUps = page.getByRole('list', { name: '跟进记录' })

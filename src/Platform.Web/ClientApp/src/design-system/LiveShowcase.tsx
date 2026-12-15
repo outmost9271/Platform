@@ -17,6 +17,7 @@ import { RemoteChoiceSelect } from '@Components/serviceTickets/RemoteChoiceSelec
 import { type FollowUpDates, loadTickets, ticketsUrl } from '@Components/serviceTickets/serviceTicketsApi'
 import { getTicketToday } from '@Components/serviceTickets/ticketDates'
 import { AppSelect } from '@Components/ui/AppSelect'
+import { MonthField } from '@Components/ui/DateField'
 import { FormActions } from '@Components/ui/FormActions'
 import { PendingRegion } from '@Components/ui/PendingRegion'
 import { loadModule } from '@Utils/ModuleApi'
@@ -145,6 +146,8 @@ function DatesPreview() {
         )}
         <Text size="sm" c="dimmed">工作日历和提交状态来自业务接口；登录后可查看当前账号的记录。</Text>
         {workspace?.today && <CalendarStatesPreview today={workspace.today} />}
+        <Title order={3}>月份日历</Title>
+        <MonthField label="选择月份" placeholder="请选择月份" clearable />
       </Stack>
     </div>
   )

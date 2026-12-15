@@ -100,6 +100,7 @@ public static class PrelaunchHelper
             await ChannelSchema.EnsureAsync(context);
             await ServiceTicketSchema.EnsureAsync(context);
             await SalesProjectSchema.EnsureAsync(context);
+            await MarketingPlanSchema.EnsureAsync(context);
             await EnsureRoleGroupsAsync(context);
             await EnsureHeadquartersAsync(context);
 

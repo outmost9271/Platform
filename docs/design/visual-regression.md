@@ -19,7 +19,7 @@ pnpm preview:ui
 
 本机Pi环境执行命令使用 `fnm exec --using=26 --` 前缀。Linux/WSL需要本机检查固定镜像截图时运行下文容器命令。
 
-部署后的 `/ui-showcase.html` 默认只实时预览组件，不嵌入业务页面。下拉、日期、列表、表单和反馈复用业务组件与主题。日期分类直接展示周报、日报和服务工单的控件；周报按业务系统当前日期进入当周，状态与选项从业务接口读取。表单复用字段和校验，完成演示时不发出写入请求。默认跟随业务的主题与品牌，打开日夜和品牌选择可以只切换展示页。可用 `case` 分享预览入口，例如 `/ui-showcase.html?case=calendars`。
+部署后的 `/ui-showcase.html` 默认只实时预览组件，不嵌入业务页面。下拉、日期、列表、表单和反馈复用业务组件与主题。日期分类直接展示月份日历、周报、日报和服务工单的控件；周报按业务系统当前日期进入当周，状态与选项从业务接口读取。表单复用字段和校验，完成演示时不发出写入请求。默认跟随业务的主题与品牌，打开日夜和品牌选择可以只切换展示页。可用 `case` 分享预览入口，例如 `/ui-showcase.html?case=calendars`。
 
 实际选项、列表、联系人和日历状态读取业务接口；真实记录为空时不补假数据。组件旁同时提供可点击的状态演示，包括下拉的校验、禁用和加载，日期格的选中与角标，表单的保存中、失败保留输入及弹窗日期浮层，还有加载、空态和错误提示。这些演示状态不会替换实际业务数据或发出写入请求。
 
@@ -46,7 +46,7 @@ pnpm preview:ui
 | 读取状态：首载、确认零条、复核时保留空结果 | `/ui-showcase.html?view=fixture&case=feedback&state=read` |
 | 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
-| 通用日期字段：日期上下界、状态角标、弹窗内浮层 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
+| 通用日期字段：日期上下界、状态角标、弹窗内浮层、月份日历跨年选择 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
 | 行操作与表单：编辑示例中的多项别名输入、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
 | 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
 
@@ -125,8 +125,8 @@ pnpm check:ui
 - 桌面界面边界：检查手机专属组件路径、移动布局标识、菜单入口、低于准入宽度的视口上限规则及小屏混入样式。新场景不得另加手机专属样式或交互；桌面窄容器和矮窗口适配仍需保留。
 - 共享UI与通用日期的本地传递依赖，不得反向到业务组件、页面、业务hooks、生成API和页面样式。
 - 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
-- JSX中直接使用原生 `Select/Modal/DatePickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
-- 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期统一从 `DateField` 进入，普通日期、周报和日报编辑只在调用层保留策略差异。
+- JSX中直接使用原生 `Select/Modal/DatePickerInput/MonthPickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
+- 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期和月份统一从 `DateField.tsx` 的 `DateField` 和 `MonthField` 进入，普通日期、周报和日报编辑只在调用层保留策略差异。
 - 跨文件相同样式声明只提示核对，不自动合并、不直接阻塞。相同声明不是同一设计语义的充分证据。
 
 这不是完整程序证明：运行时计算出的模块路径、任意值传递、所有相似样式与可访问性仍需要评审和浏览器验证。默认Mantine基础控件、业务插槽和有依据的局部差异不被一刀切禁止。

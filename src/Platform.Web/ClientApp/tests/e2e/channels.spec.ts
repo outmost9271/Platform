@@ -40,6 +40,15 @@ test('渠道管理：必填校验、新增、展开合作信息、筛选、修�
   for (const value of ['50 人', vendor, '联合交付', '本地支持', '认可技术方案']) {
     await expect(row.getByText(value, { exact: true })).toBeVisible()
   }
+  await row.getByRole('button', { name: '跟进记录' }).click()
+  const history = page.getByRole('dialog', { name: '跟进记录' })
+  await expect(history).toContainText(name)
+  await expect(page).toHaveURL(/\/channels\?channelId=[\da-f-]+$/)
+  await history.getByRole('button', { name: '关闭窗口' }).click()
+  await expect(page).toHaveURL('/channels')
+  await expect(row.getByRole('button', { name: '跟进记录' })).toBeFocused()
+  await expect(search.getByRole('textbox', { name: /搜索渠道/ })).toHaveValue(vendor)
+  await expect(row.getByText('联合交付')).toBeVisible()
   await row.getByRole('button', { name: '编辑渠道' }).click()
   const edit = page.getByRole('dialog', { name: '编辑渠道' })
   await expect(edit.getByLabel('合作诉求')).toHaveValue('联合交付')
@@ -61,15 +70,86 @@ test('渠道管理：必填校验、新增、展开合作信息、筛选、修�
   await expect(page.getByText('已删除渠道')).toBeVisible()
 })
 
+test('渠道直达不依赖列表：跟进读取重试、日期校验、放弃确认、失败保留与保存后回访', async ({ page }) => {
+  await loginAdmin(page)
+  await page.setViewportSize({ width: 1366, height: 560 })
+  const root = '/api/channels'
+  const { requestToken } = await (await page.request.get(root)).json()
+  const fullName = `跟进渠道${Date.now()}`
+  const created = await page.request.post(root, {
+    headers: { 'X-CSRF-TOKEN': requestToken }, data: { fullName, channelType: 'Standard' },
+  })
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
+  await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
+  let directoryReads = 0
+  await page.route((url) => url.pathname === root, (route) => {
+    directoryReads++
+    return route.fulfill({ status: 503 })
+  })
+  let reads = 0
+  let writes = 0
+  await page.route(`**${root}/${id}/follow-ups`, (route) => {
+    if (route.request().method() === 'GET' && ++reads === 1) return route.fulfill({ status: 503 })
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ date: '2026-12-11', content: '拜访渠道\n已约演示' })
+      if (++writes === 1) return route.fulfill({ status: 503 })
+    }
+    return route.continue()
+  })
+  await page.goto(`/channels?channelId=${id.toUpperCase()}`)
+  const history = page.getByRole('dialog', { name: '跟进记录' })
+  await expect(history.getByText('跟进记录加载失败，请重试。')).toBeVisible()
+  await expect(history.getByText('暂无跟进记录')).toHaveCount(0)
+  await history.getByRole('button', { name: '重试' }).click()
+  await expect(history.getByText(fullName)).toBeVisible()
+  await expect(history.getByText('暂无跟进记录')).toBeVisible()
+  const add = history.getByRole('button', { name: '新增跟进' })
+  await add.click()
+  const editor = page.getByRole('dialog', { name: '新增跟进' })
+  const content = editor.getByLabel('跟进内容')
+  const save = editor.getByRole('button', { name: '保存', exact: true })
+  await expect(content).toBeFocused()
+  await expect(editor.getByRole('button', { name: /跟进日期/ })).toHaveText('2026年12月11日')
+  await editor.getByRole('button', { name: '清除选择' }).click()
+  await content.fill('  ')
+  await save.click()
+  await expect(editor.getByText('请选择跟进日期。')).toBeVisible()
+  await expect(editor.getByText('请填写跟进内容。')).toBeVisible()
+  expect(writes).toBe(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '放弃修改' }).click()
+  await add.click()
+  await content.fill('  拜访渠道\n已约演示  ')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await save.click()
+  await expect(editor.getByText('保存失败，输入内容已保留，请重试。')).toBeVisible()
+  await expect(content).toHaveValue('  拜访渠道\n已约演示  ')
+  await save.click()
+  const records = history.getByRole('listitem')
+  await expect(records).toHaveCount(1)
+  await expect(records).toContainText('拜访渠道')
+  await page.reload()
+  await expect(records).toHaveCount(1)
+  await expect(records).toContainText('2026-12-11')
+  await expect(records).toContainText('已约演示')
+  expect(writes).toBe(2)
+  expect(directoryReads).toBe(0)
+})
+
 test('未获渠道权限时不可见侧栏入口，直接打开也不请求渠道数据', async ({ page }) => {
   let reads = 0
   await page.route('**/api/account/profile', (route) => route.fulfill({
     json: { userId: 'other', role: 'User', permissions: ['projects.access'] },
   }))
   await page.route('**/api/channels**', (route) => { reads++; return route.abort() })
-  await page.goto('/channels')
-  await expect(page.getByText('当前账号没有渠道管理权限，请联系管理员。')).toBeVisible()
-  await expect(page.getByRole('link', { name: '渠道管理' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '新增渠道' })).toHaveCount(0)
-  expect(reads).toBe(0)
+  for (const path of ['/channels', `/channels?channelId=${crypto.randomUUID()}`]) {
+    await page.goto(path)
+    await expect(page.getByText('当前账号没有渠道管理权限，请联系管理员。')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '跟进记录' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '渠道管理' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '新增渠道' })).toHaveCount(0)
+    expect(reads).toBe(0)
+  }
 })
