@@ -42,7 +42,7 @@ function Evidence({ dimension, plan, onToggle, busy }: {
         : `/projects/${target.id}${opportunity ? '' : '?view=follow-ups'}`
       return <RecordListItem key={target.id}>
         {deleted ? <Text size="sm">{target.name} · {text('已删除', 'Deleted')}</Text>
-          : <Anchor component={Link} to={href} state={{ marketPlan: { ...source, id: target.id } }} size="sm"
+          : <Anchor component={Link} to={href} state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }} size="sm"
             ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>{target.name}</Anchor>}
         {'amount' in target && <Text size="sm">{formatMoney(target.amount ?? 0)}</Text>}
         {opportunity ? <Text size="sm" c="dimmed">{text('新建于', 'Created')} {target.date}</Text>

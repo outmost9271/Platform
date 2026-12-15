@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialDraft, periodFor, planCommand, planReturn, planTotals, shiftDate, validDate, validateDraft, type Plan } from './plans'
+import { entryPath, initialDraft, needsInput, periodFor, planCommand, planReturn, planTotals, shiftDate, validDate, validateDraft, type Plan } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
@@ -34,6 +34,18 @@ describe('市场工作周月计划', () => {
     expect(planReturn({ workspace: '/projects/plans', ...period })).toBe('/projects/plans?kind=week&date=2026-12-28')
     expect(planReturn({ workspace: '//example.com', ...period })).toBeUndefined()
     expect(planReturn({ workspace: '/projects/plans', ...period, start: '2026-12-28&redirect=elsewhere' })).toBeUndefined()
+  })
+
+  it('新建只定位周期，待填写和明确保存的零目标有不同显示，首次填报带版本零', () => {
+    expect(entryPath('/projects/plans', period, true)).toBe('/projects/plans?create=week&date=2026-12-28')
+    expect(entryPath('/marketing', period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
+    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, projects: [], channels: [], tasks: [] }
+    expect(needsInput(blank)).toBe(true)
+    expect(initialDraft(blank)).toMatchObject({ count: '', amount: '' })
+    const saved = { ...blank, version: 1 }
+    expect(needsInput(saved)).toBe(false)
+    expect(initialDraft(saved)).toMatchObject({ count: '0', amount: '0' })
+    expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, opportunityCount: 0, opportunityAmount: 0 })
   })
 
   it('按分汇总，保留超额商机，仅计入已跟进项目的快照金额', () => {

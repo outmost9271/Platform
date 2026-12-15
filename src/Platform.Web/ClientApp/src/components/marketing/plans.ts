@@ -5,17 +5,21 @@ import { getReportWeek } from '@Components/reports/reportDates'
 import { moduleMutationOptions } from '@Utils/ModuleApi'
 
 export const plansUrl = '/api/marketing-plans'
+export const entriesUrl = `${plansUrl}/entries`
 export type PlanKind = 'week' | 'month'
 export type TargetType = 'project' | 'channel'
 export type Period = { kind: PlanKind; start: string; end: string }
 export type Target = { id: string; name: string; amount?: number; deleted?: boolean }
 export type Option = Target & { code: string; amount: number }
 export type Task = { title: string; completed: boolean }
-export type Plan = Period & {
+export type PlanEntry = Period & {
   id: string
   version: number
   opportunityCount: number
   opportunityAmount: number
+}
+export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
+export type Plan = PlanEntry & {
   opportunities: { id: string; name: string; amount: number; date: string }[]
   projects: (Target & { amount: number; followUpDate: string | null })[]
   channels: (Target & { deleted: boolean; followUpDate: string | null })[]
@@ -35,12 +39,20 @@ export function validDate(date: string | null): date is string {
   return Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && dayjs(date).format(iso) === date)
 }
 
+export const planListPath = (workspace: string) => workspace === '/marketing' ? '/marketing?tab=weekly-monthly' : '/projects/plans'
+
+export function entryPath(workspace: string, { kind, start }: Pick<Period, 'kind' | 'start'>, create = false) {
+  const list = planListPath(workspace)
+  return `${list}${list.includes('?') ? '&' : '?'}${create ? 'create' : 'kind'}=${kind}&date=${start}`
+}
+
+export const planUrl = (period: Period) => `${plansUrl}?kind=${period.kind}&date=${period.start}`
+
 // Only restore known workspaces and period values, never an arbitrary return URL.
 export function planReturn(source?: { workspace: string; kind: string; start: string }) {
-  if (!source || !validDate(source.start) || !['week', 'month'].includes(source.kind)) return
-  const prefix = source.workspace === '/marketing' ? '/marketing?tab=weekly-monthly&'
-    : source.workspace === '/projects/plans' ? '/projects/plans?' : null
-  if (prefix) return `${prefix}kind=${source.kind}&date=${source.start}`
+  if (!source || !validDate(source.start) || (source.kind !== 'week' && source.kind !== 'month')) return
+  if (source.workspace !== '/marketing' && source.workspace !== '/projects/plans') return
+  return entryPath(source.workspace, { kind: source.kind, start: source.start })
 }
 
 export function periodFor(kind: PlanKind, date: string): Period {
@@ -53,10 +65,14 @@ export function shiftDate(kind: PlanKind, date: string, by: number) {
   return dayjs(date).add(by, kind).format(iso)
 }
 
+// Version zero reserves the period only. An explicitly saved pair of zero goals is different.
+export const needsInput = (entry: PlanEntry) => entry.version === 0
+
 export function initialDraft(plan: Plan | null): Draft {
+  const filled = plan && !needsInput(plan)
   return {
-    count: plan ? String(plan.opportunityCount) : '',
-    amount: plan ? String(plan.opportunityAmount) : '',
+    count: filled ? String(plan.opportunityCount) : '',
+    amount: filled ? String(plan.opportunityAmount) : '',
     projects: plan?.projects ?? [], channels: plan?.channels ?? [], tasks: plan?.tasks ?? [],
   }
 }
@@ -79,11 +95,13 @@ export function planCommand(period: Period, draft: Draft, version?: number) {
   }
 }
 
+export async function createEntry(period: Period, requestToken: string) {
+  return (await axios.post<PlanEntry>(entriesUrl, { kind: period.kind, date: period.start }, moduleMutationOptions(requestToken))).data
+}
+
 export async function savePlan(period: Period, { plan, requestToken }: PlanResponse, draft: Draft) {
-  const command = planCommand(period, draft, plan?.version)
-  const options = moduleMutationOptions(requestToken)
-  return (plan ? await axios.put<Plan>(`${plansUrl}/${plan.id}`, command, options)
-    : await axios.post<Plan>(plansUrl, command, options)).data
+  if (!plan) throw new Error('Expected an existing plan entry')
+  return (await axios.put<Plan>(`${plansUrl}/${plan.id}`, planCommand(period, draft, plan.version), moduleMutationOptions(requestToken))).data
 }
 
 export const sumAmounts = (items: readonly Target[]) =>

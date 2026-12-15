@@ -7,7 +7,7 @@ import { FormActions } from '@Components/ui/FormActions'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RepeatedTextInputs } from '@Components/ui/RepeatedTextInputs'
 import { RowAction } from '@Components/ui/RowAction'
-import { initialDraft, savePlan, sumAmounts, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType } from './plans'
+import { initialDraft, needsInput, savePlan, sumAmounts, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType } from './plans'
 import { PlanGroup, usePlanGroups } from './PlanGroup'
 import { TargetPicker } from './TargetPicker'
 import classes from './Plans.module.css'
@@ -60,15 +60,16 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, s
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
   const weekly = period.kind === 'week'
-  const title = initial.plan ? (weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan'))
-    : weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')
+  const pending = initial.plan && needsInput(initial.plan)
+  const title = pending ? (weekly ? text('填写周计划', 'Fill weekly plan') : text('填写月计划', 'Fill monthly plan'))
+    : weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan')
   const errors = validateDraft(draft)
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
   const { confirmLeave } = useMarketGuard(dirty, busy)
-  // A pristine new plan can follow revalidation again after clearing or cancelling a picker.
+  // Keep a draft tied to the version the user started filling, even after a background refresh.
   useLayoutEffect(() => {
-    if (!initial.plan) setEditor(dirty || picker || busy || conflict ? initial : undefined)
-  }, [initial, dirty, picker, busy, conflict, setEditor])
+    if (pending) setEditor(dirty || picker || busy || conflict ? initial : undefined)
+  }, [pending, initial, dirty, picker, busy, conflict, setEditor])
 
   function choose(type: TargetType, button: HTMLButtonElement) {
     trigger.current = button
@@ -135,8 +136,8 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, s
       <Stack gap="lg">
         <Group justify="space-between" gap="sm">
           {toolbar}
-          <FormActions className={classes.actions} gap="sm" cancelLabel={initial.plan ? text('取消', 'Cancel') : text('清空', 'Clear')}
-            cancelDisabled={!initial.plan && !dirty && !submitted} onCancel={cancel}
+          <FormActions className={classes.actions} gap="sm" cancelLabel={pending ? text('清空', 'Clear') : text('取消', 'Cancel')}
+            cancelDisabled={Boolean(pending && !dirty && !submitted)} onCancel={cancel}
             submitLabel={weekly ? text('保存周计划', 'Save weekly plan') : text('保存月计划', 'Save monthly plan')}
             saving={busy} submitDisabled={conflict} />
         </Group>
@@ -145,7 +146,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, s
         }}>
           <PlanGroup dimension="opportunities">
             <SimpleGrid cols={2}>
-              <TextInput autoFocus={Boolean(initial.plan)} required inputMode="numeric" label={text('商机数量', 'Opportunity count')}
+              <TextInput autoFocus required inputMode="numeric" label={text('商机数量', 'Opportunity count')}
                 value={draft.count} onChange={(event) => setDraft({ ...draft, count: event.currentTarget.value })}
                 error={submitted && errors.count && text('请输入 0 至 999999 的整数', 'Enter an integer from 0 to 999999')} />
               <TextInput required inputMode="decimal" label={text('商机金额（元）', 'Opportunity amount (CNY)')}
@@ -179,7 +180,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, s
         </div>
         {(error || conflict) && <Stack gap="xs" ref={feedback} tabIndex={-1}>
           {conflict && <Alert color="orange" role="alert">
-            {text('该周期已有计划或计划已被修改。请核对最新版本后再编辑。', 'This plan already exists or has changed. Review the latest version before editing.')}
+            {text('计划已被修改。请核对最新版本后再编辑。', 'This plan has changed. Review the latest version before editing.')}
             <Button type="button" variant="subtle" color="red" onClick={() => confirmLeave(() => void refresh())}>
               {text('重新加载计划', 'Reload plan')}
             </Button>
