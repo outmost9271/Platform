@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Checkbox, Group, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton } from '@mantine/core'
+import { Alert, Badge, Button, Checkbox, Group, Indicator, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { mdiArrowRight, mdiCheckBold, mdiEyeOutline, mdiFlagOutline, mdiLockOutline, mdiUndoVariant } from '@mdi/js'
@@ -148,8 +148,11 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         return <UnstyledButton key={number} className={css.step} data-active={number === view} data-done={done}
           aria-pressed={number === view} aria-current={number === project.stage ? 'step' : undefined}
           disabled={future || busy} onClick={() => setView(number)}>
-          <span className={css.node}>{done ? <Icon path={mdiCheckBold} size={0.72} aria-hidden /> : number === 6 ? <Icon path={mdiFlagOutline} size={0.72} aria-hidden /> : number}</span>
-          <span>{stageText(label)}</span>
+          <Indicator disabled={!done} position="bottom-end" offset={3} size={16} color="teal.9" zIndex={1}
+            classNames={{ indicator: css.check }} label={<Icon path={mdiCheckBold} size={0.48} aria-hidden />}>
+            <span className={css.node}>{number === 6 ? <Icon path={mdiFlagOutline} size={0.72} aria-hidden /> : number}</span>
+          </Indicator>
+          <span>{stageText(label)}{done && <VisuallyHidden>{text('已完成', 'Completed')}</VisuallyHidden>}</span>
           {number === project.stage && !closed && <Badge variant="light" size="sm">{text('当前', 'Now')}</Badge>}
         </UnstyledButton>
       })}
