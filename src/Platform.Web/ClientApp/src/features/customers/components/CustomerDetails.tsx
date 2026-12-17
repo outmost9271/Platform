@@ -23,8 +23,8 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
   usePageTitle(data?.customer.fullName || t('customerModules.details'))
 
   return (
-    <WithNavBar width="90%">
-      <Stack className={styles.workspace}>
+    <WithNavBar>
+      <Stack className={styles.workspace} gap="lg">
         <Anchor component={Link} to="/customers" state={state} className={styles.back} size="sm" fw={500}>
           <Icon path={mdiArrowLeft} size={0.8} aria-hidden />
           {t('customerModules.back')}
@@ -32,7 +32,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
         {notice}
         {phase === 'pending' && (
           <>
-            <PendingRegion minHeight={84}>
+            <PendingRegion minHeight="var(--app-toolbar-field-size)">
               <Text c="dimmed" role="status">
                 {t('customers.loading')}
               </Text>
@@ -58,13 +58,14 @@ function CustomerProfile({ customer, requestToken, validating }: CustomerDetails
         <div className={styles.companyMark}>
           <Icon path={mdiDomain} size={1.1} aria-hidden />
         </div>
-        <Title order={2}>{customer.fullName}</Title>
+        <Title order={1} size="h2">{customer.fullName}</Title>
         <div className={styles.status} role="group" aria-label={t('customers.registration_status')}>
           <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
         </div>
         <Button
           variant="default"
-          leftSection={<Icon path={mdiPencilOutline} size={0.76} aria-hidden />}
+          h="var(--app-toolbar-field-size)"
+          leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden />}
           disabled={!requestToken}
           onClick={() => editor.open({ mode: 'base', customer })}
         >
@@ -73,9 +74,9 @@ function CustomerProfile({ customer, requestToken, validating }: CustomerDetails
       </section>
       <section className={styles.extensions} aria-label={t('customerModules.extensions')}>
         <Stack component="section" aria-label={t('customers.short_name')} gap="sm" className={styles.alias}>
-          <Group gap="xs" mih="var(--app-form-field-size)">
+          <Group gap="xs" mih="var(--app-toolbar-field-size)">
             <Icon path={mdiTagOutline} size={0.9} aria-hidden />
-            <Title order={3}>{t('customers.short_name')}</Title>
+            <Title order={2}>{t('customers.short_name')}</Title>
           </Group>
           {customer.shortName ? (
             <Text fw={500}>{customer.shortName}</Text>

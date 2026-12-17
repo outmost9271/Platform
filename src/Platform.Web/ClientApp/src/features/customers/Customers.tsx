@@ -1,4 +1,4 @@
-import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Anchor, Button, Group, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountSearchOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -7,7 +7,8 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Empty } from '@Shared/ui/Empty'
-import { WithNavBar } from '@App/layout/WithNavbar'
+import { WorkspacePage } from '@App/layout/WorkspacePage'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { CustomerDetails } from './components/CustomerDetails'
 import { CustomerFields, useCustomerForm } from './components/CustomerFields'
 import { CustomerPageResults } from './components/CustomerPageResults'
@@ -39,8 +40,8 @@ export default function Customers() {
 
 function CustomerListPage() {
   const { t } = useTranslation()
-  const title = t('common.tab.customers')
-  usePageTitle(title)
+  const listTitle = t('common.tab.customers')
+  usePageTitle(listTitle)
   const { page, setPage, initial, detailLink, onPageLoaded } = useListReturn(
     { search: '', status: '' },
     customerPageSize
@@ -101,152 +102,150 @@ function CustomerListPage() {
   }
 
   return (
-    <WithNavBar width="90%">
-      <Stack className={styles.workspace}>
-        <Group component="header" gap="xl">
-          <Title order={2}>{title}</Title>
-          {!unavailable && (
-            <>
-              <Group gap="xs" role="search" aria-label={title}>
-                <SearchInput
-                  ref={searchBox}
-                  className={styles.search}
-                  placeholder={t('customers.search')}
-                  maxLength={200}
-                  value={search.input}
-                  loading={search.pending}
-                  onChange={(event) => search.setInput(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return
-                    if (event.key === 'Escape') search.setInput('')
-                    if (event.key === 'Enter') search.apply()
-                  }}
-                />
-                <AppSelect
-                  appearance="toolbar"
-                  className={styles.statusFilter}
-                  aria-label={t('customers.registration_status')}
-                  value={status || 'all'}
-                  allowDeselect={false}
-                  data={[
-                    { value: 'all', label: t('customers.all_statuses') },
-                    ...registrationStatuses.map((value) => ({ value, label: t(`customers.status.${value}`) })),
-                  ]}
-                  onChange={(value) => {
-                    setStatus(value === 'all' ? '' : (value ?? ''))
-                    search.apply()
-                  }}
-                />
-                <RefreshButton
-                  label={t('common.button.refresh')}
-                  loading={isValidating}
-                  disabled={search.pending}
-                  onClick={() => void mutate().catch(() => {})}
-                />
-                {filtered && (
-                  <Button
-                    variant="subtle"
-                    px="xs"
-                    h="var(--app-toolbar-field-size)"
-                    onClick={() => {
-                      reset()
-                      searchBox.current?.focus()
-                    }}
-                  >
-                    {t('customers.clear_filters')}
-                  </Button>
-                )}
-              </Group>
-              <Button
-                ms="auto"
-                h="var(--app-toolbar-field-size)"
-                leftSection={<Icon path={mdiPlus} size={0.8} />}
-                disabled={!result?.requestToken || !!notice}
-                onClick={() => editor.open({ mode: 'create' })}
-              >
-                {t('customers.add')}
-              </Button>
-            </>
-          )}
-        </Group>
-        {notice}
-        <CustomerPageResults
-          page={page}
-          setPage={setPage}
-          total={result?.total}
-          pending={phase === 'pending'}
-          validating={isValidating}
+    <WorkspacePage title={t('common.tab.customer_management')}>
+      {!unavailable && (
+        <WorkspaceToolbar
+          actions={
+            <Button
+              h="var(--app-toolbar-field-size)"
+              leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}
+              disabled={!result?.requestToken || !!notice}
+              onClick={() => editor.open({ mode: 'create' })}
+            >
+              {t('customers.add')}
+            </Button>
+          }
         >
-          {result &&
-            (result.items.length ? (
-              <>
-                <div className={`${styles.columns} ${styles.directory}`} aria-hidden="true">
-                  <span>{t('customers.full_name')}</span>
-                  <span>{t('customers.registration_status')}</span>
-                  <span>{t('customers.short_name')}</span>
-                  <span>{t('customerModules.contacts')}</span>
-                  <span>{t('common.label.actions')}</span>
-                </div>
-                <RecordList aria-label={title}>
-                  {result.items.map((customer) => {
-                    const busy = deleting.has(customer.id) || (editor.saving && editingId === customer.id)
-                    return (
-                      <RecordListItem key={customer.id} className={`${styles.row} ${styles.directory}`}>
-                        <Anchor
-                          component={Link}
-                          to={`/customers?customer=${encodeURIComponent(customer.id)}`}
-                          {...detailLink(filters)}
-                          className={styles.customerLink}
-                          size="sm"
-                          fw={600}
-                          underline="hover"
-                        >
-                          {customer.fullName}
-                        </Anchor>
-                        <div role="group" aria-label={t('customers.registration_status')} className={styles.status}>
-                          <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
-                        </div>
-                        <Text size="sm" role="group" aria-label={t('customers.short_name')}>
-                          {customer.shortName || <span className={styles.missing}>—</span>}
-                        </Text>
-                        <Text size="sm" role="group" aria-label={t('customerModules.contacts')}>
-                          {customer.contactCount != null
-                            ? t('customers.contacts_count', { count: customer.contactCount })
-                            : '—'}
-                        </Text>
-                        <Group gap={4} wrap="nowrap" justify="flex-end" aria-busy={busy}>
-                          <RowAction
-                            action="edit"
-                            label={t('customers.edit')}
-                            disabled={busy}
-                            onClick={() => editor.open({ mode: 'base', customer })}
-                          />
-                          <ConfirmRowAction
-                            action="delete"
-                            label={t('customers.delete')}
-                            disabled={busy}
-                            message={t('customers.delete_confirm', { name: customer.fullName })}
-                            onConfirm={() => remove(customer)}
-                          />
-                        </Group>
-                      </RecordListItem>
-                    )
-                  })}
-                </RecordList>
-              </>
-            ) : (
-              <Empty
-                appearance="panel"
-                className={styles.empty}
-                illustration={
-                  filtered ? <Icon path={mdiAccountSearchOutline} size={1.7} aria-hidden /> : <EmptyDirectory />
-                }
-                title={t(filtered ? 'customers.no_match' : 'customers.empty')}
-                description={t(filtered ? 'customers.no_match_hint' : 'customers.empty_hint')}
-              />
-            ))}
-        </CustomerPageResults>
-      </Stack>
+          <Group gap="xs" miw={0} role="search" aria-label={listTitle}>
+            <SearchInput
+              ref={searchBox}
+              w="clamp(17rem, 25vw, 24rem)"
+              maw="100%"
+              placeholder={t('customers.search')}
+              maxLength={200}
+              value={search.input}
+              loading={search.pending}
+              onChange={(event) => search.setInput(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return
+                if (event.key === 'Escape') search.setInput('')
+                if (event.key === 'Enter') search.apply()
+              }}
+            />
+            <AppSelect
+              appearance="toolbar"
+              className={styles.statusFilter}
+              aria-label={t('customers.registration_status')}
+              value={status || 'all'}
+              allowDeselect={false}
+              data={[
+                { value: 'all', label: t('customers.all_statuses') },
+                ...registrationStatuses.map((value) => ({ value, label: t(`customers.status.${value}`) })),
+              ]}
+              onChange={(value) => {
+                setStatus(value === 'all' ? '' : (value ?? ''))
+                search.apply()
+              }}
+            />
+            <RefreshButton
+              label={t('common.button.refresh')}
+              loading={isValidating}
+              disabled={search.pending}
+              onClick={() => void mutate().catch(() => {})}
+            />
+            {filtered && (
+              <Button
+                variant="subtle"
+                px="xs"
+                h="var(--app-toolbar-field-size)"
+                onClick={() => {
+                  reset()
+                  searchBox.current?.focus()
+                }}
+              >
+                {t('customers.clear_filters')}
+              </Button>
+            )}
+          </Group>
+        </WorkspaceToolbar>
+      )}
+      {notice}
+      <CustomerPageResults
+        page={page}
+        setPage={setPage}
+        total={result?.total}
+        pending={phase === 'pending'}
+        validating={isValidating}
+      >
+        {result &&
+          (result.items.length ? (
+            <>
+              <div className={`${styles.columns} ${styles.directory}`} aria-hidden="true">
+                <span>{t('customers.full_name')}</span>
+                <span>{t('customers.registration_status')}</span>
+                <span>{t('customers.short_name')}</span>
+                <span>{t('customerModules.contacts')}</span>
+                <span>{t('common.label.actions')}</span>
+              </div>
+              <RecordList aria-label={listTitle}>
+                {result.items.map((customer) => {
+                  const busy = deleting.has(customer.id) || (editor.saving && editingId === customer.id)
+                  return (
+                    <RecordListItem key={customer.id} className={`${styles.row} ${styles.directory}`}>
+                      <Anchor
+                        component={Link}
+                        to={`/customers?customer=${encodeURIComponent(customer.id)}`}
+                        {...detailLink(filters)}
+                        className={styles.customerLink}
+                        size="sm"
+                        fw={600}
+                        underline="hover"
+                      >
+                        {customer.fullName}
+                      </Anchor>
+                      <div role="group" aria-label={t('customers.registration_status')} className={styles.status}>
+                        <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
+                      </div>
+                      <Text size="sm" role="group" aria-label={t('customers.short_name')}>
+                        {customer.shortName || <span className={styles.missing}>—</span>}
+                      </Text>
+                      <Text size="sm" role="group" aria-label={t('customerModules.contacts')}>
+                        {customer.contactCount != null
+                          ? t('customers.contacts_count', { count: customer.contactCount })
+                          : '—'}
+                      </Text>
+                      <Group gap={4} wrap="nowrap" justify="flex-end" aria-busy={busy}>
+                        <RowAction
+                          action="edit"
+                          label={t('customers.edit')}
+                          disabled={busy}
+                          onClick={() => editor.open({ mode: 'base', customer })}
+                        />
+                        <ConfirmRowAction
+                          action="delete"
+                          label={t('customers.delete')}
+                          disabled={busy}
+                          message={t('customers.delete_confirm', { name: customer.fullName })}
+                          onConfirm={() => remove(customer)}
+                        />
+                      </Group>
+                    </RecordListItem>
+                  )
+                })}
+              </RecordList>
+            </>
+          ) : (
+            <Empty
+              appearance="panel"
+              className={styles.empty}
+              illustration={
+                filtered ? <Icon path={mdiAccountSearchOutline} size={1.7} aria-hidden /> : <EmptyDirectory />
+              }
+              title={t(filtered ? 'customers.no_match' : 'customers.empty')}
+              description={t(filtered ? 'customers.no_match_hint' : 'customers.empty_hint')}
+            />
+          ))}
+      </CustomerPageResults>
       <CustomerFields
         editor={editor}
         current={data?.items.find((row) => row.id === editingId)}
@@ -254,7 +253,7 @@ function CustomerListPage() {
         requestToken={data?.requestToken}
         onCreated={created}
       />
-    </WithNavBar>
+    </WorkspacePage>
   )
 }
 

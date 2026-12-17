@@ -13,8 +13,9 @@ for (const scheme of ['light', 'dark'] as const) {
     const checkHeading = async () => {
       await expect(entry).toHaveAttribute('aria-current', 'location')
       await expect(entry).toBeInViewport({ ratio: 1 })
-      const title = page.getByRole('heading', { name: '客户', exact: true })
+      const title = page.getByRole('heading', { level: 1 })
       await expect(title).toHaveCount(1)
+      await expect(title).toHaveAccessibleName('客户管理')
       await expect(title).toBeVisible()
       await expect(page.getByRole('tab', { name: '客户', exact: true })).toHaveCount(0)
       await expect(page.getByRole('tablist', { name: '客户管理' })).toHaveCount(0)

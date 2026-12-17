@@ -6,6 +6,7 @@ import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
 import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
@@ -24,8 +25,8 @@ export function PendingContacts() {
   const { t } = useTranslation()
   return (
     <Stack gap="md" component="section" aria-label={t('customerModules.contacts')} aria-busy="true" mih={212}>
-      <Group mih="var(--app-form-field-size)">
-        <Title order={3}>{t('customerModules.contacts')}</Title>
+      <Group mih="var(--app-toolbar-field-size)">
+        <Title order={2}>{t('customerModules.contacts')}</Title>
       </Group>
     </Stack>
   )
@@ -153,21 +154,24 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   )
   return (
     <Stack gap="md" component="section" aria-label={t('customerModules.contacts')}>
-      <Group justify="space-between">
-        <Group gap="xs">
-          <Icon path={mdiAccountMultipleOutline} size={1} aria-hidden />
-          <Title order={3}>{t('customerModules.contacts')}</Title>
-        </Group>
-        {!unavailable && (
+      <WorkspaceToolbar
+        mih="var(--app-toolbar-field-size)"
+        actions={!unavailable && (
           <Button
-            leftSection={<Icon path={mdiPlus} size={0.8} />}
+            h="var(--app-toolbar-field-size)"
+            leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}
             disabled={!requestToken || !data}
             onClick={() => open()}
           >
             {t('customerModules.add_contact')}
           </Button>
         )}
-      </Group>
+      >
+        <Group gap="xs">
+          <Icon path={mdiAccountMultipleOutline} size={1} aria-hidden />
+          <Title order={2}>{t('customerModules.contacts')}</Title>
+        </Group>
+      </WorkspaceToolbar>
       {notice}
       <CustomerPageResults
         contacts

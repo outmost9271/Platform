@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Group, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountNetworkOutline, mdiMagnify, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -8,7 +8,8 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Shared/ui/Empty'
-import { WithNavBar } from '@App/layout/WithNavbar'
+import { WorkspacePage } from '@App/layout/WorkspacePage'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { useChannelEditor } from './ChannelEditor'
 import { ChannelFollowUps } from './ChannelFollowUps'
 import { ChannelList } from './ChannelList'
@@ -60,11 +61,7 @@ export default function Channels() {
     if (denied || !session.allows('channels.access')) return <Alert color="orange">{t('channels.forbidden')}</Alert>
     return <ChannelDirectory onDenied={revoke} />
   }
-  return (
-    <WithNavBar width="min(90%, 96rem)">
-      <Stack py="xl" gap="lg" miw={0}>{content()}</Stack>
-    </WithNavBar>
-  )
+  return <WorkspacePage title={title}>{content()}</WorkspacePage>
 }
 
 function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
@@ -161,15 +158,25 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
     }
   }
 
-  const title = t('common.tab.channels')
   return (
     <>
-      <Group component="header" gap="xl">
-        <Title order={2}>{title}</Title>
-        <Group gap="xs" role="search" aria-label={title}>
+      <WorkspaceToolbar
+        actions={
+          <Button
+            h="var(--app-toolbar-field-size)"
+            leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}
+            disabled={!data?.requestToken || !!error}
+            onClick={() => editor.open()}
+          >
+            {t('channels.add')}
+          </Button>
+        }
+      >
+        <Group gap="xs" miw={0} role="search" aria-label={t('common.tab.channels')}>
           <SearchInput
             ref={searchBox}
             w="clamp(17rem, 25vw, 24rem)"
+            maw="100%"
             placeholder={t('channels.search')}
             maxLength={200}
             value={search.input}
@@ -204,11 +211,7 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
             }}>{t('channels.clearFilters')}</Button>
           )}
         </Group>
-        <Button ms="auto" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.8} />}
-          disabled={!data?.requestToken || !!error} onClick={() => editor.open()}>
-          {t('channels.add')}
-        </Button>
-      </Group>
+      </WorkspaceToolbar>
       {error && (
         <RetryNotice appearance={data ? 'quiet' : 'default'} loading={isValidating} retryLabel={t('common.button.retry')} onRetry={refresh}>
           {t(data ? 'channels.refreshError' : 'channels.loadError')}

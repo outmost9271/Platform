@@ -15,8 +15,8 @@ li.row {
 }
 
 .header {
-  background: var(--app-page-field);
-  border-radius: 6px 6px 0 0;
+  background: var(--app-list-header-bg);
+  border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
   font-weight: 600;
   padding-block: var(--mantine-spacing-xs);
 }
@@ -24,7 +24,7 @@ li.row {
 .header > :last-child { text-align: center; }
 li.row { align-items: start; }
 li.row:is(:hover, :focus-within) {
-  background: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  background: var(--app-list-hover);
 }
 li.row > p { margin-block-start: max(0px, (1.75rem - 1lh) / 2); }
 li.row > :global(.mantine-Badge-root) { margin-block-start: calc((1.75rem - var(--badge-height)) / 2); }

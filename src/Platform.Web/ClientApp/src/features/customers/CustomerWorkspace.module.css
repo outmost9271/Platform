@@ -1,16 +1,16 @@
 .workspace {
   --customer-rule: color-mix(in srgb, var(--mantine-color-text) 13%, transparent);
-  --customer-muted: light-dark(var(--mantine-color-gray-5), var(--app-panel-dimmed));
-  margin-inline: auto;
-  padding-block: var(--mantine-spacing-xl);
-  max-inline-size: 96rem;
-  gap: var(--mantine-spacing-lg);
   min-inline-size: 0;
   overflow-wrap: anywhere;
   container: directory / inline-size;
 }
 
-.search { inline-size: clamp(17rem, 25vw, 24rem); }
+.missing,
+.empty,
+.emptyContacts {
+  --customer-muted: light-dark(var(--mantine-color-gray-5), var(--app-panel-dimmed));
+}
+
 .statusFilter { inline-size: 10rem; }
 .statusFilter:lang(en) { inline-size: 15rem; }
 
@@ -22,6 +22,7 @@ li.row {
   padding-inline: var(--mantine-spacing-md);
   font-size: var(--mantine-font-size-sm);
   line-height: var(--mantine-line-height-sm);
+  overflow-wrap: anywhere;
 }
 
 .directory {
@@ -39,8 +40,8 @@ li.row.contacts {
 
 .columns {
   padding-block: var(--mantine-spacing-xs);
-  border-radius: 6px 6px 0 0;
-  background: var(--app-page-field);
+  border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
+  background: var(--app-list-header-bg);
   font-weight: 600;
 }
 .columns > :last-child { text-align: center; }
@@ -50,7 +51,7 @@ li.row {
   padding-block: var(--mantine-spacing-sm);
 }
 li.row:is(:focus-within, :hover) {
-  background: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  background: var(--app-list-hover);
 }
 
 /* Align the first line, not the center of a multi-line name, phone list or note, with the row actions. */
@@ -124,32 +125,32 @@ li.row > .status { margin-block-start: 0; }
   display: flex;
   align-items: flex-start;
   gap: var(--mantine-spacing-md);
-  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
-  border-block-end: 1px solid var(--customer-rule);
 }
 .companyMark {
   flex: none;
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: var(--app-toolbar-field-size);
+  block-size: var(--app-toolbar-field-size);
   color: var(--app-tinted-text);
   background: var(--mantine-primary-color-light);
   border-radius: var(--mantine-radius-default);
 }
-.identity h2 { min-inline-size: 0; margin-block-start: max(0px, (2.75rem - 1lh) / 2); }
-.identity .status { flex: none; min-block-size: 2.75rem; }
-.identity button { flex: none; margin-inline-start: auto; margin-block-start: 4px; }
+.identity h1 {
+  min-inline-size: 0;
+  margin-block-start: max(0px, (var(--app-toolbar-field-size) - 1lh) / 2);
+}
+.identity .status { flex: none; min-block-size: var(--app-toolbar-field-size); }
+.identity button { flex: none; margin-inline-start: auto; }
 
 .extensions {
   display: grid;
   align-items: start;
   grid-template-columns: clamp(14rem, 22%, 20rem) minmax(0, 1fr);
   gap: var(--mantine-spacing-xl);
-  padding-block-start: var(--mantine-spacing-xs);
 }
 .extensions > section { min-inline-size: 0; }
-.extensions h3 { font-size: var(--mantine-font-size-lg); }
+.extensions h2 { font-size: var(--app-section-title-size); }
 .alias {
   padding-inline-end: var(--mantine-spacing-xl);
   border-inline-end: 1px solid var(--customer-rule);
