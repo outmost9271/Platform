@@ -14,7 +14,7 @@ using Xunit;
 namespace Platform.IntegrationTests.Tests.Api;
 
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class CustomerModulesTests(WebApplicationTestFactory factory)
+public sealed partial class CustomerModulesTests(WebApplicationTestFactory factory)
 {
     private async Task<(HttpClient Client, CustomerModel Customer)> Setup()
     {
