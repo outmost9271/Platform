@@ -54,6 +54,11 @@
   min-width: 0;
 }
 
+.tableScroll {
+  /* scrollLeft advances in whole CSS pixels. Keep the last cell entirely reachable. */
+  inline-size: round(down, 100%, 1px);
+}
+
 .employeeList {
   grid-row: 2 / -1;
   padding-block-start: var(--mantine-spacing-xs);

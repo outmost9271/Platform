@@ -23,6 +23,8 @@
   }
 }
 
+.exiting { pointer-events: none; }
+
 .inner {
   overflow: clip;
 }

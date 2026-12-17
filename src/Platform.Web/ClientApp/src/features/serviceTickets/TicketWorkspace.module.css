@@ -91,7 +91,7 @@ button.secondaryAction[data-variant='default'] {
 .comparisonActions button span { white-space: normal; line-height: 1.35; }
 @container (max-width: 64rem) {
   .listHeader { display: none; }
-  .ticketRow {
+  .resultsPanel .ticketRow {
     grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
     align-items: start;
     reading-flow: grid-rows;

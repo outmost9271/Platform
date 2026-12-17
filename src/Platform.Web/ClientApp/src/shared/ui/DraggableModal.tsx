@@ -12,7 +12,7 @@ function topDialog() {
   let top: HTMLElement | undefined
   let level = -Infinity
   for (const dialog of document.querySelectorAll<HTMLElement>('[data-dialog-layer]')) {
-    if (!dialog.parentElement || !dialog.getClientRects().length) continue
+    if (!dialog.parentElement || dialog.classList.contains(classes.exiting) || !dialog.getClientRects().length) continue
     const zIndex = Number(getComputedStyle(dialog.parentElement).zIndex) || 0
     if (zIndex >= level) {
       top = dialog
@@ -146,7 +146,9 @@ export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = '
         ...original,
         header: [original?.header, classes.modalHeader].filter(Boolean).join(' '),
         body: [original?.body, appearance === 'form' && classes.formBody].filter(Boolean).join(' '),
-        content: [original?.content, classes.content, appearance === 'form' && classes.formContent].filter(Boolean).join(' '),
+        // Provider confirmations expose the live open state here, not to useModalDrag().
+        content: [original?.content, classes.content, appearance === 'form' && classes.formContent,
+          modalProps.opened === false && classes.exiting].filter(Boolean).join(' '),
         inner: [original?.inner, draggable && !modalProps.fullScreen && classes.inner].filter(Boolean).join(' '),
         overlay: [original?.overlay, classes.overlay, draggable && !modalProps.fullScreen && classes.workspaceOverlay]
           .filter(Boolean)
