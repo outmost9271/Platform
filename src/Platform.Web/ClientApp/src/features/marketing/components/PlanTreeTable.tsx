@@ -2,7 +2,7 @@ import { Badge, Button, Group, Progress, Table, Text } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useRef, type MouseEventHandler } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable, TreeTableNode } from '@Shared/ui/BusinessTable'
 import responsive from '@Shared/styles/ResponsiveTable.module.css'
@@ -23,7 +23,6 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
 }) {
   const text = useBilingualText()
   const { current, periodLabel, treeLabel, money, breakdown, action, names } = usePlanLabels()
-  const { pathname } = useLocation()
   const selected = useRef<HTMLAnchorElement>(null)
   const rows = visiblePlans(roots, expanded)
   const located = rows.some((node) => node.key === highlight && node.entry)
@@ -75,7 +74,7 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
             <TreeTableNode depth={ancestors.length} expanded={children.length ? open : undefined} onToggle={() => toggle(key)}
               toggleLabel={open ? text(`收起${fullName}`, `Collapse ${fullName}`) : text(`展开${fullName}`, `Expand ${fullName}`)}
               action={addButton(node)}>
-              {entry ? <Link to={entryPath(pathname, entry)} {...detailLink} className={table.trigger} aria-label={fullName}
+              {entry ? <Link to={entryPath(entry)} {...detailLink} className={table.trigger} aria-label={fullName}
                 ref={highlight === key ? selected : undefined}>
                 {title}{isCurrent && <Badge component="span" ms="xs" variant="light">{current[period.kind]}</Badge>}
               </Link> : <Text span size="sm" c="dimmed">{title}</Text>}

@@ -9,6 +9,7 @@ import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
 import { planTotals, type Plan } from '../model/plans'
+import { planWorkspace } from '../public/planLinks'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
 
@@ -75,8 +76,8 @@ function TaskList({ plan, busy, onToggle }: Tasks & { plan: Plan }) {
 
 function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dimension; plan: Plan }) {
   const text = useBilingualText()
-  const { pathname, state } = useLocation()
-  const source = { workspace: pathname, kind: plan.kind, start: plan.start, dimension }
+  const { state } = useLocation()
+  const source = { workspace: planWorkspace, kind: plan.kind, start: plan.start, dimension }
   const restored = state?.marketPlan
   const targetLink = useRef<HTMLAnchorElement>(null)
   useEffect(() => {

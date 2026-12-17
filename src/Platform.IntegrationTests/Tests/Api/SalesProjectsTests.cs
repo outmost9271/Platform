@@ -322,6 +322,59 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task RollbackRequiresWriteAccessAndAnEarlierStageAndPreservesSavedWork()
+    {
+        var admin = await Login(); var owner = await Login(Role.User); var other = await Login(Role.User);
+        using var a = admin.Client; using var client = owner.Client; using var o = other.Client;
+        await GrantProjectAccess(admin, owner, other);
+        var input = (await Input(admin)) with { OwnerId = owner.UserId };
+        var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}";
+        var rollback = path + "/rollback";
+        var p = await MoveToBidding(owner, id);
+        p = await Send(client, path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "复核采购要求"));
+        var request = new SalesRollbackInput(Version(p), 2);
+        using var forbidden = await o.PostAsJsonAsync(rollback, request, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        await BadRequest(client, rollback, new { request.Version, request.TargetStage, completedTasks = Array.Empty<string>() });
+
+        var rolled = await Send(client, rollback, request);
+        Assert.Equal(Version(p) + 1, Version(rolled));
+        Assert.Equal(2, rolled.GetProperty("stage").GetInt32());
+        Assert.True(rolled.GetProperty("stageReady").GetBoolean());
+        AssertRequirements(rolled, "升级方案", "已落实", Expected);
+        Assert.Empty(Quotes(rolled).EnumerateArray());
+        Assert.True(JsonElement.DeepEquals(FollowUps(p), FollowUps(rolled)));
+        var before = p.GetProperty("content"); var after = rolled.GetProperty("content");
+        Assert.True(JsonElement.DeepEquals(before.GetProperty("stages"), after.GetProperty("stages")));
+        var history = before.GetProperty("events"); var events = after.GetProperty("events");
+        for (var i = 0; i < history.GetArrayLength(); i++) Assert.True(JsonElement.DeepEquals(history[i], events[i]));
+        var audit = Assert.Single(events.EnumerateArray().Skip(history.GetArrayLength()));
+        Assert.Equal("rollback", audit.GetProperty("type").GetString());
+        Assert.Equal(owner.UserId, audit.GetProperty("userId").GetGuid());
+        Assert.Contains("制定投标策略", audit.GetProperty("description").GetString());
+        Assert.Contains("价值认可", audit.GetProperty("description").GetString());
+        Assert.True(JsonElement.DeepEquals(after, (await Detail(owner, id)).GetProperty("content")));
+
+        using var stale = await client.PostAsJsonAsync(rollback, request with { TargetStage = 1 }, Token);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        foreach (var target in new[] { -1, 0, 2, 3, 6 })
+            await BadRequest(client, rollback, new SalesRollbackInput(Version(rolled), target));
+        var first = new SalesRollbackInput(Version(rolled), 1);
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        await BadRequest(client, rollback, first);
+        p = await Send(a, rollback, first);
+        Assert.Equal(1, p.GetProperty("stage").GetInt32());
+        await BadRequest(a, rollback, new SalesRollbackInput(Version(p), 1));
+        p = await Send(a, path + "/stage", FirstStage(Version(p)) with { Budget = "" }, true);
+        await BadRequest(a, path + "/advance", new SalesVersionInput(Version(p)));
+        p = await Send(a, path + "/stage", FirstStage(Version(p)) with { Budget = "重新确认" }, true);
+        p = await Send(a, path + "/advance", new SalesVersionInput(Version(p)));
+        Assert.Equal(2, p.GetProperty("stage").GetInt32());
+        AssertRequirements(p, "升级方案", "重新确认", Expected);
+    }
+
+    [Fact]
     public async Task StageCountsIncludeAllResultsRespectSearchAndMineAndKeepLegacyProjectsReadable()
     {
         var sales = await Login(); using var client = sales.Client;
@@ -639,6 +692,56 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
         using var followUp = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
         Assert.Equal(HttpStatusCode.Conflict, followUp.StatusCode);
+        using var rollback = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/rollback", new SalesRollbackInput(Version(p), 5), Token);
+        Assert.Equal(HttpStatusCode.Conflict, rollback.StatusCode);
+    }
+
+    [Fact]
+    public async Task RollbackProtectsPendingReviewsAndOnlyRevisesTheLatestApprovedQuote()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var (id, original) = await ReadyDraft(sales, sales);
+        await Configure(sales, first, second);
+        var path = $"/api/sales-projects/{id}";
+        var submit = path + "/quote/submit"; var decision = path + "/quote/decision";
+        var rollback = path + "/rollback";
+        var p = await Send(client, submit, new SalesVersionInput(Version(original)));
+        p = await Send(c1, decision, new SalesDecisionInput(Version(p), 1, 0, true, "初审通过"));
+        await BadRequest(client, rollback, new SalesRollbackInput(Version(p), 3));
+        var inbox = await Read(c2, "/api/sales-projects/approvals");
+        var pending = Assert.Single(inbox.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == id);
+        Assert.Equal(Version(p), Version(pending));
+        Assert.True(JsonElement.DeepEquals(Quotes(p)[0], pending.GetProperty("quote")));
+        var approved = await Send(c2, decision, new SalesDecisionInput(Version(p), 1, 1, true, "终审通过"));
+        Assert.True(approved.GetProperty("canComplete").GetBoolean());
+
+        p = await Send(client, rollback, new SalesRollbackInput(Version(approved), 3));
+        Assert.Equal(Version(approved) + 1, Version(p));
+        Assert.Equal(3, p.GetProperty("stage").GetInt32());
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        var quotes = Quotes(p);
+        Assert.Equal(2, quotes.GetArrayLength());
+        Assert.True(JsonElement.DeepEquals(Quotes(approved)[0], quotes[0]));
+        var expectedDraft = Quotes(original)[0].Deserialize<ProjectQuote>(ProjectJson.Options)!;
+        expectedDraft.Revision = 2;
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expectedDraft, ProjectJson.Options), quotes[1]));
+        var audit = p.GetProperty("content").GetProperty("events").EnumerateArray().Last();
+        Assert.Contains("草稿 R2", audit.GetProperty("description").GetString());
+        await BadRequest(client, submit, new SalesVersionInput(Version(p)));
+        p = await Send(client, rollback, new SalesRollbackInput(Version(p), 2));
+        Assert.True(JsonElement.DeepEquals(quotes, Quotes(p)));
+        for (var stage = 3; stage <= 5; stage++) {
+            p = await Send(client, path + "/advance", new SalesVersionInput(Version(p)));
+            Assert.Equal(stage, p.GetProperty("stage").GetInt32());
+        }
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(p), "won", DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "确认赢单"));
+        p = await Send(client, submit, new SalesVersionInput(Version(p)));
+        Assert.Equal("pending", Quotes(p)[1].GetProperty("steps")[0].GetProperty("status").GetString());
+        p = await Send(c1, decision, new SalesDecisionInput(Version(p), 2, 0, false, "请调整"));
+        var rejected = await Send(client, rollback, new SalesRollbackInput(Version(p), 4));
+        Assert.True(JsonElement.DeepEquals(Quotes(p), Quotes(rejected)));
     }
 
     [Fact]

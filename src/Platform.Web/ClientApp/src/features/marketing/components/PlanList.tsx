@@ -27,7 +27,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
   userId: string; canUseChannels: boolean; prefill?: Period
 }) {
   const text = useBilingualText()
-  const { pathname, state } = useLocation()
+  const { state } = useLocation()
   const navigate = useNavigate()
   const { mutate } = useSWRConfig()
   const today = getBusinessToday()
@@ -73,7 +73,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
   }
   function close() {
     setCreating(undefined)
-    if (prefill) void navigate(planListPath(pathname), { replace: true })
+    if (prefill) void navigate(planListPath, { replace: true })
   }
   function cancel() {
     close()

@@ -1,10 +1,10 @@
 # 市场计划管理
 
-[模块地图](../architecture.md) · [界面与交互](../design/patterns.md#市场工作) · [项目](projects.md) · [渠道](channels.md)
+[模块地图](../architecture.md) · [界面与交互](../design/patterns.md#市场计划) · [项目](projects.md) · [渠道](channels.md)
 
 ## 创建和查看
 
-- 「市场工作 → 计划管理」对应 `/projects/plans`，「市场计划 → 计划管理」沿用 `/marketing?tab=weekly-monthly`，共用个人计划列表。[计划看板](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)可从本人未创建的周期进入新建弹窗。
+- 个人计划统一从「市场计划 → 计划管理」（`/marketing?tab=weekly-monthly`）进入。「市场工作」不再提供计划入口，旧地址 `/projects/plans` 显示页面不存在。[计划看板](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)可从本人未创建的周期进入新建弹窗。
 - 按北京时间计算自然年、自然季度（1–3 月、4–6 月、7–9 月、10–12 月）、自然月及周一至周日的自然周。`kind=year|quarter|month|week` 和 `date=YYYY-MM-DD` 可定位周期内任一天；仅给日期时按周定位。允许提前计划、回看和编辑其他周期，每人每个周期仅一份。访问未建周期不自动写入，重复新建可定位已有计划。
 - 按年 → 季 → 月 → 周逐级创建，服务端校验本人相应周期的完整上级链，不借用其他账号或其他周期的计划。跨月或跨年的周按周一归属，例如 2027 年 1 月 1 日所在周从 2026 年 12 月 28 日开始，需先创建 2026 年、第四季度和 12 月计划。归属只用于建档和换算，不截断周内统计日期。
 - 年、季、月只有商机金额一个目标，创建时直接填写。周计划先选择周期，创建后为「待填写」，点击条目再填商机目标、项目、渠道和其他工作。离开或清空未保存的内容不会删除已建条目。首次保存后为「已填写」，不代表任务已完成。待填写的目标显示为缺省，不按已填零目标展示或比较。
@@ -54,4 +54,4 @@
 - `POST /api/marketing-plans` 一次性创建完整计划，填写和编辑通过 `PUT /api/marketing-plans/{id}` 带版本更新，所有写入均须防伪令牌。年、季、月提交 `kind`、`date`、`opportunityAmount`，编辑另带 `version`。金额单位元，0–9999999999.99，最多两位小数。周计划另需商机数量（0–999999 的整数）、项目和渠道编号以及其他任务。项目、渠道分别最多 100 个，不重复计数；其他工作最多 50 项，内容去首尾空白后为 1–200 字。
 - 旧周、月计划不补建上级，仍可查看和修改。旧月计划的数量及任务数据保留在库中，不再作为目标展示、统计或由金额表单修改。新建下级时仍需补齐上级链。
 - [计划实体](../../src/Platform.Web/Features/MarketingPlans/Models/MarketingPlan.cs)按用户、类型、周期首日唯一，[增量结构](../../src/Platform.Web/Infrastructure/Database/Schemas/MarketingPlanSchema.cs)保留已有数据。旧计划的项目目标按编号读取，忽略多余字段；再次保存时每项只写 `id`，不批量重写历史计划。并发重复创建、版本过期返回 409，不自动覆盖。保存失败保留输入；冲突后可放弃修改，重新读取最新计划再编辑。
-- 回归：[真实数据库中的周期、权限、统计及并发](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.cs)、[前端周期、金额与提交边界](../../src/Platform.Web/ClientApp/src/features/marketing/model/plans.test.ts)、[跨入口与跟进联动](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts)。
+- 回归：[真实数据库中的周期、权限、统计及并发](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.cs)、[前端周期、金额与提交边界](../../src/Platform.Web/ClientApp/src/features/marketing/model/plans.test.ts)、[分级建档、计划填报与跟进联动](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts)。

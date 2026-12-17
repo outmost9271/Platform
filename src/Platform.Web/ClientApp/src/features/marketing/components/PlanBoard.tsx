@@ -91,7 +91,7 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
   const status = data?.personal.week.status
   const missing = status === 'missing'
   const action = data && <Button component={Link} variant="light" h="var(--app-toolbar-field-size)"
-    to={entryPath('/marketing', data.periods.week, missing)}
+    to={entryPath(data.periods.week, missing)}
     leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
     rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
     {missing ? text('新建周计划', 'New weekly plan')

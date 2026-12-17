@@ -80,7 +80,7 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
       return <Stack key={kind} gap="xs" className={classes.column}>
         {header}
         <Text size="sm" c="dimmed">{create ? missing : pending}</Text>
-        {personal && kind !== 'week' && <Anchor component={Link} size="sm" w="fit-content" to={entryPath('/marketing', period, create)}>
+        {personal && kind !== 'week' && <Anchor component={Link} size="sm" w="fit-content" to={entryPath(period, create)}>
           {create ? action(kind, '新建', 'New') : action(kind, '填写', 'Fill in')}
         </Anchor>}
       </Stack>

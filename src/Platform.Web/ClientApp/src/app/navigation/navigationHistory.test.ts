@@ -46,7 +46,7 @@ describe('navigation history', () => {
     expect(getModeDestination(owner, false)).toBe(`${pathname}${search}`)
   })
 
-  it.each(['/', '/about', '/posts/example/edit'])('旧地址 %s 不再作为退出管理模式的目标', (publicPage) => {
+  it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/'])('旧地址 %s 不再作为退出管理模式的目标', (publicPage) => {
     sessionStorage.setItem('platform-navigation-history', JSON.stringify({ userId: owner, publicPage, groups: {} }))
     expect(getModeDestination(owner, false)).toBe('/reports')
     rememberNavigation(owner, { pathname: '/customers', search: '', hash: '' })

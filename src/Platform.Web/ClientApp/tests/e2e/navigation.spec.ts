@@ -181,7 +181,11 @@ test('brand-links', { tag: '@认证页和侧栏品牌均可用键盘通过原生
 
 test('removed-routes', { tag: '@已移除的入口对管理员也只显示 404' }, async ({ page }) => {
   await loginAdmin(page)
-  for (const path of ['/posts', '/posts/ab12cd34', '/posts/ab12cd34/edit', '/posts/new/edit', '/about']) {
+  await page.goto('/projects')
+  const tabs = page.getByRole('tablist', { name: '市场工作' })
+  await expect(tabs.getByRole('tab', { name: '项目管理' })).toBeVisible()
+  await expect(tabs.getByRole('tab', { name: /周与月计划|计划管理/ })).toHaveCount(0)
+  for (const path of ['/posts', '/posts/ab12cd34', '/posts/ab12cd34/edit', '/posts/new/edit', '/about', '/projects/plans']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
   }
