@@ -27,7 +27,7 @@ bash ../../../scripts/with-toolchain.sh pnpm dev
 
 Pi本机命令通过 `fnm exec --using=26.14.0 --` 执行；SDK可通过PATH或 `DOTNET_ROOT` 指定。应用8080、前端63000、健康检查和指标3000，准确绑定以启动配置为准。
 
-新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。启动编排见 [PrelaunchHelper](../src/Platform.Web/Extensions/Startup/PrelaunchHelper.cs)，账号初始化见 [AdministratorInitializer](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)，独立测试账号另见仓库外环境约定。
+新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。启动编排见 [PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs)，账号初始化见 [AdministratorInitializer](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)，独立测试账号另见仓库外环境约定。
 
 环境变量前缀为 `PLATFORM_`。不把凭据放入浏览器可见的 `VITE_*` 变量。
 

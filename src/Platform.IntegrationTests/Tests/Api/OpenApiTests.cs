@@ -37,6 +37,9 @@ public class OpenApiTests(WebApplicationTestFactory factory, ITestOutputHelper o
         Assert.True(root.TryGetProperty("openapi", out var openApiVersion));
         Assert.True(root.TryGetProperty("info", out var info));
         Assert.True(root.TryGetProperty("paths", out var paths));
+        var tags = root.GetProperty("tags").EnumerateArray().Select(tag => tag.GetProperty("name").GetString()).ToArray();
+        Assert.NotEmpty(tags);
+        Assert.Equal(tags.Order(StringComparer.Ordinal), tags);
 
         output.WriteLine($"OpenAPI version: {openApiVersion.GetString()}");
         output.WriteLine($"Title: {info.GetProperty("title").GetString()}");

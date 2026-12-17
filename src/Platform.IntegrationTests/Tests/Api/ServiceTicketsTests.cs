@@ -5,12 +5,12 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.ProductLines.Models;
 using Platform.Web.Features.ServiceTickets.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Infrastructure.Database.Schemas;
-using Platform.Web.Models.Data;
-using Platform.Web.Models.Request.Customers;
 using Platform.Web.Shared;
 using Xunit;
 

@@ -1,16 +1,14 @@
-using Platform.Web.Security;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Platform.IntegrationTests.Base;
-using Platform.Web.Models.Data;
-using Platform.Web.Models.Request.Admin;
-using Platform.Web.Repositories.Interface;
-using Platform.Web.Services.Token;
-using Platform.Web.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Admin.Models;
+using Platform.Web.Security;
+using Platform.Web.Security.Tokens;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

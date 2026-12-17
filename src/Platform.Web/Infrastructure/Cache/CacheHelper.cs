@@ -2,6 +2,7 @@
 using MemoryPack;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Platform.Web.Infrastructure.Logging;
 
 namespace Platform.Web.Infrastructure.Cache;
 

@@ -74,7 +74,7 @@
 
 ## 实现与验证
 
-后端：[控制器](../../src/Platform.Web/Controllers/SalesProjectsController.cs)、[聚合实体](../../src/Platform.Web/Models/Data/SalesProject.cs)、[业务规则](../../src/Platform.Web/Features/SalesProjects/SalesProjectRules.cs)、[增量建表](../../src/Platform.Web/Infrastructure/Database/Schemas/SalesProjectSchema.cs)。
+后端：[控制器](../../src/Platform.Web/Features/SalesProjects/SalesProjectsController.cs)、[聚合实体](../../src/Platform.Web/Features/SalesProjects/Models/SalesProject.cs)、[业务规则](../../src/Platform.Web/Features/SalesProjects/SalesProjectRules.cs)、[增量建表](../../src/Platform.Web/Infrastructure/Database/Schemas/SalesProjectSchema.cs)。
 
 长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖三种结果、多级审批与驳回重提、旧报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
 

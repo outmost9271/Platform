@@ -54,5 +54,5 @@
 ## 实现与验证入口
 
 - [组织工作台浏览器回归](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts)。
-- [业务角色控制器](../../src/Platform.Web/Controllers/BusinessRoleController.cs)、[角色组控制器](../../src/Platform.Web/Controllers/RoleGroupController.cs)、[组织控制器](../../src/Platform.Web/Controllers/DepartmentController.cs)、[鉴权中间件目录](../../src/Platform.Web/Middlewares)。
+- [业务角色控制器](../../src/Platform.Web/Features/Organization/BusinessRoleController.cs)、[角色组控制器](../../src/Platform.Web/Features/Organization/RoleGroupController.cs)、[组织控制器](../../src/Platform.Web/Features/Organization/DepartmentController.cs)、[鉴权中间件目录](../../src/Platform.Web/Security)。
 - [BusinessRoleTests](../../src/Platform.IntegrationTests/Tests/Api/BusinessRoleTests.cs)、[RoleGroupTests](../../src/Platform.IntegrationTests/Tests/Api/RoleGroupTests.cs)、[OrganizationTests](../../src/Platform.IntegrationTests/Tests/Api/OrganizationTests.cs)。

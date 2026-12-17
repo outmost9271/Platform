@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.ProductLines.Models;
 
 namespace Platform.Web.Features.ServiceTickets.Models;

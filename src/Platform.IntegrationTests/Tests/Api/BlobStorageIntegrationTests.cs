@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using Platform.IntegrationTests.Base;
-using Platform.Web.Models.Data;
-using Platform.Web.Models.Request.Account;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Shared;
 using Xunit;
 

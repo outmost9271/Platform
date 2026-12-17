@@ -1,11 +1,11 @@
-﻿using Platform.Web.Infrastructure.Storage;
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Net;
 using System.Text;
-using Platform.Web.Extensions;
-using Platform.Web.Extensions.Startup;
-using Platform.Web.Models.Internal;
 using Microsoft.Extensions.Options;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Configuration;
+using Platform.Web.Infrastructure.Storage;
+using Platform.Web.Startup;
 using Serilog;
 using Serilog.Context;
 using Serilog.Events;

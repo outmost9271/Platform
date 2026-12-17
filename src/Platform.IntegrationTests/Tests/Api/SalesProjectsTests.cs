@@ -1,15 +1,15 @@
-using Platform.Web.Features.SalesProjects;
-using Platform.Web.Infrastructure.Database.Schemas;
-using Platform.Web.Security;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
-using Platform.Web.Controllers;
+using Platform.Web.Features.Customers.Models;
+using Platform.Web.Features.SalesProjects;
+using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
-using Platform.Web.Models.Data;
+using Platform.Web.Infrastructure.Database.Schemas;
+using Platform.Web.Security;
 using Platform.Web.Shared;
 using Xunit;
 

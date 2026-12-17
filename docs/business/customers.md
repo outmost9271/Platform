@@ -27,7 +27,7 @@
 
 ## 实现与验证入口
 
-- [CustomersController](../../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../../src/Platform.Web/Controllers/CustomerModulesController.cs)。
-- [Customer](../../src/Platform.Web/Models/Data/Customer.cs)、[CustomerModules](../../src/Platform.Web/Models/Data/CustomerModules.cs)、[请求模型](../../src/Platform.Web/Models/Request/Customers)、[数据库约束](../../src/Platform.Web/Infrastructure/Database/AppDbContext.cs)。
+- [CustomersController](../../src/Platform.Web/Features/Customers/CustomersController.cs)、[CustomerModulesController](../../src/Platform.Web/Features/Customers/CustomerModulesController.cs)。
+- [Customer](../../src/Platform.Web/Features/Customers/Models/Customer.cs)、[CustomerModules](../../src/Platform.Web/Features/Customers/Models/CustomerModules.cs)、[请求模型](../../src/Platform.Web/Features/Customers/Models)、[数据库约束](../../src/Platform.Web/Infrastructure/Database/AppDbContext.cs)。
 - [Customers 页面](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[详情及接口封装](../../src/Platform.Web/ClientApp/src/features/customers)。
 - [CustomersTests](../../src/Platform.IntegrationTests/Tests/Api/CustomersTests.cs)、[CustomerModulesTests](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.cs)；浏览器入口见[设计验收](../design/verification.md)。

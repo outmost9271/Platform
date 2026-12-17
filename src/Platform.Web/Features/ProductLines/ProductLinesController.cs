@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Platform.Web.Features.ProductLines.Models;
-using Platform.Web.Middlewares;
+using Platform.Web.Security;
 
 namespace Platform.Web.Features.ProductLines;
 

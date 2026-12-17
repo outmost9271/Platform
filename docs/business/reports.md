@@ -83,6 +83,6 @@
 
 ## 实现与验证入口
 
-- [ReportsController](../../src/Platform.Web/Controllers/ReportsController.cs)、[请求与响应模型](../../src/Platform.Web/Models/Request/Reports/ReportModels.cs)、[日历服务](../../src/Platform.Web/Services/Reports)。
+- [ReportsController](../../src/Platform.Web/Features/Reports/ReportsController.cs)、[请求与响应模型](../../src/Platform.Web/Features/Reports/Models/ReportModels.cs)、[日历服务](../../src/Platform.Web/Features/Reports/ReportCalendarService.cs)。
 - [ReportsTests](../../src/Platform.IntegrationTests/Tests/Api/ReportsTests.cs)、[ReportCalendarTests](../../src/Platform.UnitTests/UnitTests/Services/ReportCalendarTests.cs)。
 - [前端组件及纯逻辑测试](../../src/Platform.Web/ClientApp/src/features/reports)、[浏览器汇报测试](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[提醒测试](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts)。

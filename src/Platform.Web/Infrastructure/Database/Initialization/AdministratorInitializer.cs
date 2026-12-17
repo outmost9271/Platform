@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Platform.Web.Features.Account.Models;
 
 namespace Platform.Web.Infrastructure.Database.Initialization;
 

@@ -1,3 +1,5 @@
+using Platform.Web.Features.Organization.Models;
+
 namespace Platform.Web.Features.Organization;
 
 /// <summary>
