@@ -56,9 +56,12 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken token, [FromQuery, Range(1, 100000)] int page = 1,
-        [FromQuery, StringLength(200)] string? search = null, int? stage = null, string? result = null, bool mine = false)
+        [FromQuery, StringLength(200)] string? search = null, int? stage = null, string? result = null, bool mine = false,
+        [FromQuery] Guid? customerId = null)
     {
+        if (customerId == Guid.Empty) return BadRequest(Error("请选择客户"));
         var q = db.SalesProjects.AsNoTracking();
+        if (customerId is { } customer) q = q.Where(p => p.CustomerId == customer);
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(p => p.Name.Contains(search.Trim()) || p.Code.Contains(search.Trim()) || db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search.Trim())));
         if (mine) q = q.Where(p => p.OwnerId == ActorId);
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);

@@ -153,6 +153,13 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         Assert.Equal("1", ticket.Ticket.Version);
         Assert.Equal(customer.FullName, ticket.Ticket.CustomerFullName);
         Assert.NotEmpty(ticket.Ticket.CreatorName);
+        var related = await Read<TicketListModel>(client, $"{Root}?customerId={customer.Id}&productLineId={f.Product.Id}&page=42");
+        Assert.Equal(1, related.Total);
+        Assert.Equal(1, related.Page);
+        Assert.Equal(ticket.Ticket.Id, Assert.Single(related.Items).Id);
+        var unrelated = await Read<TicketListModel>(client, $"{Root}?customerId={f.Other.Id}&q={ticket.Ticket.Number}");
+        Assert.Equal(0, unrelated.Total);
+        Assert.Empty(unrelated.Items);
         var result = await Read<TicketListModel>(client, $"{Root}?q={Uri.EscapeDataString($"alpha%_{nonce}")}&status=active&priority=P1&productLineId={f.Product.Id}&startFrom={input.StartDate:yyyy-MM-dd}&startTo={input.StartDate:yyyy-MM-dd}&page=42");
         Assert.Equal(1, result.Page);
         Assert.Equal(ticket.Ticket.Id, Assert.Single(result.Items).Id);
@@ -162,7 +169,7 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
         result = await Read<TicketListModel>(client, $"{Root}?q={Uri.EscapeDataString(customer.FullName)}&priority=P4&page=23");
         Assert.Empty(result.Items);
         Assert.Equal(1, result.Page);
-        foreach (var query in new[] { "page=0", "page=1.2", "status=unknown", "priority=unknown", "startFrom=2026-12-11&startTo=2026-12-10", "productLineId=bad" })
+        foreach (var query in new[] { "page=0", "page=1.2", "status=unknown", "priority=unknown", "startFrom=2026-12-11&startTo=2026-12-10", "productLineId=bad", $"customerId={Guid.Empty}" })
         {
             using var response = await client.GetAsync($"{Root}?{query}", Ct);
             await Code(response, HttpStatusCode.BadRequest, "validation_failed");

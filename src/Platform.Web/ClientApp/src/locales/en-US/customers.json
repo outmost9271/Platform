@@ -34,6 +34,23 @@
   "short_name_error": "Use no more than 100 characters for the short name.",
   "status_error": "Select a valid registration status.",
   "total": "{{count}} customers",
+  "related": {
+    "projects": "Related projects",
+    "projects_empty": "No related projects yet",
+    "projects_total_one": "{{count}} project",
+    "projects_total_other": "{{count}} projects",
+    "project": "Project / Code",
+    "stage": "Stage",
+    "closed": "Closed",
+    "amount": "Opportunity amount",
+    "owner": "Sales owner",
+    "result": "Project status",
+    "open": "Open",
+    "won": "Won",
+    "lost": "Lost",
+    "invalid": "Invalid",
+    "ticket_number": "Ticket number"
+  },
   "status": {
     "normal": "Normal",
     "cancelled": "Deregistered",
