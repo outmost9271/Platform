@@ -23,7 +23,7 @@
     background: var(--app-list-hover);
     & > svg { color: var(--mantine-color-anchor); }
   }
-  &:is(:hover, :focus-visible, [data-highlight]) > :first-child { color: var(--mantine-color-anchor); }
+  &[data-highlight] > [data-record-title] { color: var(--mantine-color-anchor); }
 }
 
 @container (width < 58rem) {
@@ -111,12 +111,11 @@
   gap: var(--mantine-spacing-lg);
 }
 
-.records {
-  composes: records from '../../shared/styles/Table.module.css';
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+.task {
+  grid-template-columns: minmax(0, 1fr) auto 1.25rem;
+}
 
-  & > tbody > tr:nth-child(even) { background: var(--app-list-stripe); }
-
-  & a { scroll-margin-block-start: 3.5rem; }
+.target {
+  composes: trigger from '../../shared/styles/Table.module.css';
+  scroll-margin-block-start: 3.5rem;
 }

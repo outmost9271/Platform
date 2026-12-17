@@ -1,10 +1,13 @@
-import { Anchor, Badge, Checkbox, Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
-import { useEffect, useRef } from 'react'
+import { Badge, Checkbox, Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
+import { mdiArrowRight } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { formatMoney } from '@Shared/utils/currency'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
 import { planTotals, type Plan } from '../model/plans'
@@ -45,6 +48,31 @@ function useProgress({ plan, canUseChannels }: ProgressProps) {
   return { totals, groups, count, amount, title, status, metrics }
 }
 
+function TaskList({ plan, busy, onToggle }: Tasks & { plan: Plan }) {
+  const text = useBilingualText()
+  const [selected, setSelected] = useState<number>()
+  const current = selected === undefined ? undefined : plan.tasks[selected]
+  const title = text('其他工作', 'Other tasks')
+  return <>
+    <RecordList variant="clickable" aria-label={title} aria-busy={busy} inert={busy || undefined}>
+      {plan.tasks.map((task, index) => <li key={index}>
+        <RecordButton className={classes.task} onClick={() => setSelected(index)}>
+          <span data-record-title>{task.title}</span>
+          <Badge component="span" color={task.completed ? 'teal' : 'gray'} variant="light">
+            {task.completed ? text('已完成', 'Completed') : text('未完成', 'Open')}
+          </Badge>
+        </RecordButton>
+      </li>)}
+    </RecordList>
+    {current && selected !== undefined && <RecordDialog title={title} size="md" onClose={() => setSelected(undefined)} busy={busy}>
+      <Checkbox label={current.title} checked={current.completed} onChange={() => {
+        setSelected(undefined)
+        onToggle(selected)
+      }} />
+    </RecordDialog>}
+  </>
+}
+
 function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dimension; plan: Plan }) {
   const text = useBilingualText()
   const { pathname, state } = useLocation()
@@ -54,17 +82,13 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
   useEffect(() => {
     targetLink.current?.scrollIntoView({ block: 'nearest' })
   }, [])
-  if (dimension === 'tasks') return <RecordList aria-busy={busy} inert={busy || undefined}>
-    {plan.tasks.map((task, index) => <RecordListItem key={index}>
-      <Checkbox label={task.title} checked={task.completed} onChange={() => onToggle(index)} />
-    </RecordListItem>)}
-  </RecordList>
+  if (dimension === 'tasks') return <TaskList key={plan.version} plan={plan} busy={busy} onToggle={onToggle} />
 
   const channel = dimension === 'channels'
   const amount = text('商机金额', 'Opportunity amount')
   const status = dimension === 'opportunities' ? text('新建日期', 'Created') : text('跟进状态', 'Follow-up status')
   return <div className={table.regular}>
-    <Table layout="fixed" stickyHeader withRowBorders={false} horizontalSpacing="md" verticalSpacing="sm" className={classes.records}>
+    <BusinessTable variant="clickable" layout="fixed" stickyHeader tabularNums>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{channel ? text('渠道名称', 'Channel') : text('项目名称', 'Project')}</Table.Th>
         {dimension === 'opportunities' && <Table.Th scope="col" w="26%" ta="right">{amount}</Table.Th>}
@@ -77,8 +101,10 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
         return <Table.Tr key={target.id}>
           <Table.Td className={table.full}>
             {deleted ? <Text size="sm">{target.name} · {text('已删除', 'Deleted')}</Text>
-              : <Anchor component={Link} to={href} state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }} size="sm"
-                ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>{target.name}</Anchor>}
+              : <Link className={classes.target} to={href} state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }}
+                ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>
+                {target.name}<Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
+              </Link>}
           </Table.Td>
           {opportunity && <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>}
           <Table.Td data-label={status}>
@@ -88,7 +114,7 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
           </Table.Td>
         </Table.Tr>
       })}</Table.Tbody>
-    </Table>
+    </BusinessTable>
   </div>
 }
 
@@ -99,7 +125,7 @@ export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle,
     opportunities: text('统计周期内新建且由我负责的项目', 'Projects created this period and owned by me'),
     projects: text('每个项目在周期内跟进一次即完成', 'One follow-up per project in this period'),
     channels: text('每个渠道在周期内跟进一次即完成', 'One follow-up per channel in this period'),
-    tasks: text('勾选已完成的任务', 'Check off completed tasks'),
+    tasks: text('点击任务，在弹窗中勾选或取消完成。', 'Open a task to mark it complete or incomplete.'),
   }
   const summary = (key: Dimension) => status(key) ?? `${totals[key].count} / ${totals[key].goal}`
   const message = status(active)

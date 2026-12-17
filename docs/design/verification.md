@@ -49,7 +49,9 @@
 
 ## 列表、状态与提交验收
 
-- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认线索在原记录下展开，收起后焦点留在原记录。新建和线索转入弹窗包含名称、客户、联系人、负责销售及选填的商机金额；更换客户不得沿用原联系人。验证创建成功直达需求识别、部分保存与推进分离。
+- 业务数据表格对比普通展示、整行点击、指标统计三型，核对表头、从首行起的隔行色、长字段换行与列对齐。只读行无点击暗示；可点击行核对悬停、按下、键盘焦点、末列命中与返回。行内不展示展开内容与操作列，核对记录弹窗、编辑或确认叠层每次只关闭一层，不串记录。
+
+- 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认点击任意列打开详情弹窗，关闭后焦点回到原记录。新建和线索转入弹窗包含名称、客户、联系人、负责销售及选填的商机金额；更换客户不得沿用原联系人。验证创建成功直达需求识别、部分保存与推进分离。
 - 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
 - 个人资料与设置使用模拟慢请求、失败及重试，核对成功标志的时间、跳转时机和草稿。配置已生效而标志上传失败时单独提示部分完成。
 - 工单主页核对搜索、状态、产品线、更多筛选、刷新及右侧操作的对齐，「产品线管理」显示包装盒图标，候选加载异常时也要按输入框本身对齐。核对表头和范围均显示「日期」，折叠后高级条件仍可读、可逐项移除且其他条件不变。检查长等级说明换行、窄容器重排、单页计数和多页翻页。
@@ -70,7 +72,7 @@
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
-| 渠道权限、筛选、编辑放弃确认、展开与删除 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
+| 渠道权限、筛选、编辑放弃确认、记录弹窗与删除 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
 | 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |

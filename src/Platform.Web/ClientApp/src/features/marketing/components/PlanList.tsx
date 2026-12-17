@@ -154,7 +154,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
           <span>{text('计划类型', 'Type')}</span><span>{text('计划周期', 'Period')}</span>
           <span>{text('目标商机数', 'Target count')}</span><span>{text('目标商机金额', 'Target amount')}</span><span>{text('填写状态', 'Status')}</span>
         </div>
-        <RecordList aria-label={text('计划列表', 'Plans')}>
+        <RecordList variant="clickable" aria-label={text('计划列表', 'Plans')}>
           {items.slice((page - 1) * pageSize, page * pageSize).map((entry) => {
             const weekly = entry.kind === 'week'
             const pending = needsInput(entry)
@@ -162,7 +162,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
             return <li key={entry.id}>
               <Link to={entryPath(pathname, entry)} {...detailLink(filter)} ref={selected ? highlighted : undefined}
                 className={`${classes.entry} ${classes.row}`} data-highlight={selected || undefined}>
-                <Group gap="xs" wrap="nowrap" fw={600}>
+                <Group gap="xs" wrap="nowrap" data-record-title>
                   <Icon path={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline} size={0.85} aria-hidden="true" />
                   {weekly ? text('周计划', 'Weekly') : text('月计划', 'Monthly')}
                 </Group>

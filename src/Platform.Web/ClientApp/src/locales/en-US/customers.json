@@ -12,7 +12,7 @@
   "empty_hint": "Start with a name and status. You can add a short name and contacts later.",
   "no_match": "No matching customers",
   "no_match_hint": "Try a different name, short name or status.",
-  "create_hint": "After saving, select the customer’s name to add a short name and contacts.",
+  "create_hint": "After saving, select the customer row and open customer details in the dialog to add a short name and contacts.",
   "deleted": "Customer deleted",
   "not_found": "This customer has been deleted. Refresh the list.",
   "delete_error": "Deletion failed. Customer information has been preserved. Please try again.",

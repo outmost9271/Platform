@@ -27,19 +27,32 @@
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/WeeklyReportPicker.tsx) | 组合 `DateField`，周报与市场计划共用[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css)；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
-| 业务列表与分页 | [RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 列表共用语义容器，普通行共用表面；工单仍保留网格行，后台仍用表格及紧凑页脚。内容、操作、请求与分页状态由业务拥有 |
+| [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 原生表与语义列表共用三型契约，按信息结构选用；分页、查询、权限与数据由业务提供 |
 | 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam="customer"`，同一路径中切换客户也触发离开检查。只为打开的表单注册拦截，不代管数据。 |
 | 多编辑区与加载反馈 | [WorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[ReadFeedback](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划共用一个工作区导航拦截器；保存期间阻止离开，离开脏表单需确认。读取反馈组合 `PendingRegion` 与 `RetryNotice`，权限错误不误报为空结果。 |
 | 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/shared/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；紧凑摘要可省略正常，客户列表与详情用 `showNormal` 明示正常、`size="lg"` 突出异常；不与工单优先级合并 |
-| 网格行与表格 | [RecordList.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/RecordList.module.css)、[Table.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/Table.module.css) | 网格表头用 `columns`，末列为操作时用 `actionColumns`；可交互行用 `interactive`，整行链接用 `link`。原生表格组合 `records` 取得统一表头和隔行、悬停色。内容、列宽、吸顶与业务状态由调用方控制 |
+| 网格行与表格样式 | [RecordList.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/RecordList.module.css)、[Table.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/Table.module.css) | 网格表头用 `columns`，整行链接用 `link`；原生表格由 `BusinessTable` 应用 `records`。列宽、吸顶与业务状态由调用方控制 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/features/admin/AdminListTable.module.css) | 后台表格保留独立语义、列宽与滚动，常规表头和隔行、悬停颜色取自 [App.css](../../src/Platform.Web/ClientApp/src/shared/styles/App.css) 的 `--app-list-*` 变量 |
+
+## 业务数据表格
+
+全站只提供以下三种变体。字段能按列比较时用 `BusinessTable`；以名称为主的多行记录可以用 `RecordList` 渲染语义列表，不另立变体。示例：`/ui-showcase.html?view=fixture&case=lists`。
+
+| 变体 | 入口与用途 |
+| --- | --- |
+| 普通展示型 `plain`（默认） | 权限目录、明细、跟进历史等只读记录。网格列表用 `RecordListItem`，没有可点击暗示。 |
+| 整行点击型 `clickable` | 每行只有一个入口。弹窗用 `li` 内的 `RecordButton`，主名称标注 `data-record-title`；原生表在主名称单元格放 `TableTrigger`。进入独立详情用整行链接；原生表的链接应用 `trigger`。保留键盘、焦点及链接的修饰键行为。 |
+| 指标统计型 `metrics` | 原生表，使用等宽数字、对齐目标与完成值，可含进度条和合计。允许有权限的指标或成员行用 `TableTrigger` 打开明细；合计中含不同指标时按数值分别打开。只读项不假装可点击。 |
+
+- 视觉以渠道目录为准：浅表头、首尾顶角 6px、单行基准高度 52px，内容多时自然增高；从首行起交替使用文字色 3% 混合，不加外框或逐行线。整行交互沿用项目列表：悬停和键盘聚焦时使用 7% 混合，主名称和箭头变为主题色，键盘焦点另加内轮廓；按下用 11% 混合，不改变尺寸。
+- 不设行内展开、操作列或嵌套按钮。点击原本可展开或操作的记录后，`RecordDialog` 通过 `DraggableModal` 显示当前记录，`fields` 放标签和值，`children` 可补充正文，`actions` 放跟进、编辑、删除等原操作。可用 `useRecordSelection` 按当页标识匹配记录，失效后不复用旧值；子窗打开时用 `paused` 隔离下层，提交中用 `busy` 防止关闭或重复操作，关闭后回到仍存在的触发行。删除等操作仍需按原规则确认。
+- 树节点、多选候选、报价录入等表单字段、长文阅读区与时间轴不是业务数据表格，不把勾选、输入或导航树操作套进记录弹窗。
 
 ## 共享层边界
 
-- `RecordListItem` 的可选 `actions` 插槽把记录操作固定在名称右侧首行；联系人与产品线使用此插槽，桌面窄容器内长内容在左栏折行，操作不沉到长文之后。示例：`<RecordListItem actions={actions}><Stack>{content}</Stack></RecordListItem>`。
-- 宽表的行内操作在窄容器中需要与名称一起可见时，使用 [响应式表格样式](../../src/Platform.Web/ClientApp/src/shared/styles/ResponsiveTable.module.css)，按内容选择普通或宽表档。见报价审批收件箱与报价明细。保留一套字段和表头关联，列头使用 `Table.Th scope="col"`，折行后给数据标明列名；不把所有只读表格改成卡片。
+- 窄容器使用[响应式表格样式](../../src/Platform.Web/ClientApp/src/shared/styles/ResponsiveTable.module.css)，按内容选择普通或宽表档。保留一套字段和表头关联，列头使用 `Table.Th scope="col"`，折行后给数据标明列名；不把所有只读表格改成卡片。
 - 业务组件组合共享组件；共享组件不反向依赖业务模块，也不持有接口地址、用户身份、权限判断、工作日历或业务保存流程。
 - 同一语义的选项对齐、日期格、列表容器、分页和表单操作区统一复用。数据、文案、校验和动作由调用方传入。
 - 保留影响操作含义的差异：侧栏树即时切换与表单树暂选确认、普通确认与失败留窗重试、单日与整周选择不能只因外观相似就合并。

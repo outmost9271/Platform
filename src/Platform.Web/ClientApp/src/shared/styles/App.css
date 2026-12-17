@@ -18,6 +18,8 @@ body {
   --app-list-header-radius: 6px;
   --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
   --app-list-hover: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  --app-list-pressed: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
+  --app-list-row-height: calc(3.25rem * var(--mantine-scale));
   --app-section-title-size: 1.25rem;
 
   padding: 0;

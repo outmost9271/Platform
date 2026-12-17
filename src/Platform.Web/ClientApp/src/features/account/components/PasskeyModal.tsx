@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Loader, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Loader, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import dayjs from 'dayjs'
 import { FC, useEffect, useRef, useState } from 'react'
@@ -8,6 +8,8 @@ import { usePasswordConfig } from './AccountView'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
+import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { encryptApiData } from '@Shared/api/Crypto'
 import { passkeyHeaders, registerPasskey, showPasskeyError, supportsPasskeys } from '../api/Passkey'
@@ -36,6 +38,8 @@ const PasskeyManager: FC<{ userId: string; onClose: () => void }> = ({ userId, o
     },
     { revalidateOnFocus: false, keepPreviousData: false, refreshInterval: 0, dedupingInterval: 0, shouldRetryOnError: false }
   )
+  const [selected, setSelected] = useState<string>()
+  const current = !error && passkeys?.find(({ credentialId }) => credentialId === selected)
   const [editing, setEditing] = useState<PasskeyModel | 'new' | null>(null)
   const [removing, setRemoving] = useState<PasskeyModel | null>(null)
   const [name, setName] = useState('')
@@ -107,6 +111,8 @@ const PasskeyManager: FC<{ userId: string; onClose: () => void }> = ({ userId, o
       appearance={editing ? 'form' : 'compact'}
       opened
       onClose={editing || removing ? cancel : onClose}
+      trapFocus={!current} closeOnEscape={!current} closeOnClickOutside={!current}
+      attributes={{ content: { inert: !!current || undefined } }}
       title={title}
       size={editing || removing ? 'md' : 'lg'}
     >
@@ -162,32 +168,32 @@ const PasskeyManager: FC<{ userId: string; onClose: () => void }> = ({ userId, o
           ) : !passkeys && (
             <PendingRegion minHeight={40}><Loader mx="auto" /></PendingRegion>
           )}
-          {!error && passkeys?.map((passkey) => (
-            <Group key={passkey.credentialId} align="flex-start" wrap="wrap">
-              <Stack gap={0} style={{ overflowWrap: 'anywhere', flex: '1 1 8ch' }}>
-                <Text>{passkey.name || t('account.passkey.unnamed')}</Text>
-                <Text size="xs" c="dimmed">
-                  {t('account.passkey.created', { date: dayjs(passkey.createdAt).format('LLL') })}
-                </Text>
-              </Stack>
-              {/* Center the actions on the first name line, independent of wrapping and the date. */}
-              <Group gap="xs" wrap="nowrap" ms="auto" fz="md" lh="md" h="1lh">
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  onClick={() => {
-                    setName(passkey.name ?? '')
-                    setEditing(passkey)
-                  }}
-                >
-                  {t('account.passkey.rename')}
-                </Button>
-                <Button size="xs" variant="subtle" color="red" onClick={() => setRemoving(passkey)}>
-                  {t('account.passkey.remove')}
-                </Button>
-              </Group>
-            </Group>
-          ))}
+          {!error && !!passkeys?.length && <RecordList variant="clickable" aria-label={t('account.passkey.title')}>
+            {passkeys.map((passkey) => <li key={passkey.credentialId}>
+              <RecordButton onClick={() => setSelected(passkey.credentialId)}>
+                <span>
+                  <span data-record-title>{passkey.name || t('account.passkey.unnamed')}</span>
+                  <Text span display="block" size="xs" c="dimmed">
+                    {t('account.passkey.created', { date: dayjs(passkey.createdAt).format('LLL') })}
+                  </Text>
+                </span>
+              </RecordButton>
+            </li>)}
+          </RecordList>}
+          {current && <RecordDialog title={current.name || t('account.passkey.unnamed')} size="md"
+            onClose={() => setSelected(undefined)} actions={<>
+              <Button variant="subtle" color="red" onClick={() => {
+                setSelected(undefined)
+                setRemoving(current)
+              }}>{t('account.passkey.remove')}</Button>
+              <Button onClick={() => {
+                setSelected(undefined)
+                setName(current.name ?? '')
+                setEditing(current)
+              }}>{t('account.passkey.rename')}</Button>
+            </>}>
+            <Text size="sm">{t('account.passkey.created', { date: dayjs(current.createdAt).format('LLL') })}</Text>
+          </RecordDialog>}
           <Button
             disabled={!supportsPasskeys() || !!error || !passkeys || passkeys.length >= 10}
             onClick={() => {

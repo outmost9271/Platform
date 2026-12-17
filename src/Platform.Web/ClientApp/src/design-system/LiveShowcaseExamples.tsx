@@ -9,7 +9,8 @@ import { AppSelect } from '@Shared/ui/AppSelect'
 import { CalendarDay, type CalendarDayStatus } from '@Shared/ui/CalendarDay'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordButton, RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordDialog } from '@Shared/ui/BusinessTable'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
 import listClasses from '@Shared/styles/RecordList.module.css'
 
@@ -125,22 +126,16 @@ export function CustomerRecordsPreview() {
       )}
       {data && (data.items.length ? (
         <>
-          <RecordList aria-label="客户记录">
+          <RecordList variant="clickable" aria-label="客户记录">
             {data.items.map((customer) => (
-              <RecordListItem key={customer.id}>
-                <Stack gap={4} className={listClasses.name}>
-                  <Text fw={600}>{customer.fullName}</Text>
-                  {customer.shortName && <Text size="sm" c="dimmed">{customer.shortName}</Text>}
-                </Stack>
-                <Group className={listClasses.actions} gap="xs">
-                  <CustomerStatus status={customer.registrationStatus} />
-                  <Button
-                    variant="subtle"
-                    aria-expanded={customerId === customer.id}
-                    onClick={() => setCustomerId((current) => current === customer.id ? null : customer.id)}
-                  >查看联系人</Button>
-                </Group>
-              </RecordListItem>
+              <li key={customer.id}>
+                <RecordButton aria-label={`查看联系人：${customer.fullName}`} onClick={() => setCustomerId(customer.id)}>
+                  <span>
+                    <span data-record-title>{customer.fullName}</span> <CustomerStatus status={customer.registrationStatus} />
+                    {customer.shortName && <Text span display="block" size="sm" c="dimmed">{customer.shortName}</Text>}
+                  </span>
+                </RecordButton>
+              </li>
             ))}
           </RecordList>
           <ListFooter total={data.total} page={page} onPageChange={(value) => { setPage(value); setCustomerId(null) }}>
@@ -148,11 +143,11 @@ export function CustomerRecordsPreview() {
           </ListFooter>
         </>
       ) : <Empty />)}
-      {customerId && (
-        <Stack>
+      {customerId && selectedCustomer && (
+        <RecordDialog title={selectedCustomer.fullName} onClose={() => setCustomerId(null)}>
           <Group>
             <Title order={4}>联系人</Title>
-            {selectedCustomer && <CustomerStatus status={selectedCustomer.registrationStatus} showNormal />}
+            <CustomerStatus status={selectedCustomer.registrationStatus} showNormal />
           </Group>
           {contactsError && <Alert color="red">联系人读取失败。</Alert>}
           {!contacts && !contactsError && (
@@ -171,7 +166,7 @@ export function CustomerRecordsPreview() {
               ))}
             </RecordList>
           ) : <Empty />)}
-        </Stack>
+        </RecordDialog>
       )}
     </Stack>
   )

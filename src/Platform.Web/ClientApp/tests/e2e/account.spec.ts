@@ -256,7 +256,8 @@ for (const [id, action] of [['rename', '重命名'], ['remove', '移除']]) {
     await page.goto('/account/profile')
     await page.getByRole('button', { name: '通行密钥', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: action, exact: true }).click()
+    await dialog.getByRole('button', { name: /旧设备/ }).click()
+    await page.getByRole('dialog', { name: '旧设备' }).getByRole('button', { name: action, exact: true }).click()
     if (action === '重命名') await dialog.getByLabel(/^通行密钥名称/).fill('新设备')
     await dialog.getByRole('button', { name: action === '移除' ? action : '确认', exact: true }).click()
     await expect(dialog.getByText(/无法加载通行密钥/)).toBeVisible()
@@ -372,7 +373,7 @@ test('profile-save', { tag: '@资料连续保存、失败重试和缓存回显�
   await expect(name).toHaveValue(retry.userName)
 })
 
-test('profile-alignment', { tag: '@头像与用户名框居中，通行密钥操作与名称首行对齐而不随日期或折行下沉' }, async ({ page }) => {
+test('profile-alignment', { tag: '@头像与用户名框居中，通行密钥长名称折行且操作只在详情弹窗内' }, async ({ page }) => {
   const names = ['工作设备', 'LongDeviceName'.repeat(6)]
   const keys = names.map((name, index) => ({ credentialId: `device${index}`, name, createdAt: 1700000000000 }))
   await page.route('**/api/passkey', (route) => route.fulfill({ json: keys }))
@@ -398,14 +399,14 @@ test('profile-alignment', { tag: '@头像与用户名框居中，通行密钥操
     await expect(label).toBeVisible()
     const lineHeight = await label.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
     if (index === 1) expect((await label.boundingBox())!.height).toBeGreaterThan(lineHeight)
+    await expect(dialog.getByRole('button', { name: /重命名|移除/ })).toHaveCount(0)
+    await label.click()
+    const record = page.getByRole('dialog', { name, exact: true })
     for (const action of ['重命名', '移除']) {
-      const control = dialog.getByRole('button', { name: action, exact: true }).nth(index)
-      await expect.poll(async () => {
-        const text = (await label.boundingBox())!
-        const rect = (await control.boundingBox())!
-        return Math.abs(text.y + lineHeight / 2 - (rect.y + rect.height / 2))
-      }).toBeLessThan(1)
+      await expect(record.getByRole('button', { name: action, exact: true })).toBeVisible()
     }
+    await page.keyboard.press('Escape')
+    await expect(record).toBeHidden()
   }
 })
 

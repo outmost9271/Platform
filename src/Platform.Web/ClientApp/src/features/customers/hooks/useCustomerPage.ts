@@ -7,19 +7,6 @@ import { useCustomerResource } from './useCustomerResource'
 export const customerPageSize = 30
 const lastPage = (total: number) => Math.max(1, Math.ceil(total / customerPageSize))
 
-/** Only keep the entry point, never a stale copy of a row after polling or an access change. */
-export function useCustomerSelection<T extends { id: string }>(items: T[] | undefined) {
-  const [selection, select] = useState<{ id: string; trigger: HTMLButtonElement }>()
-  const selected = selection && items?.find((item) => item.id === selection.id)
-  if (selection && !selected) select(undefined)
-
-  const close = () => {
-    select(undefined)
-    requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }))
-  }
-  return { selected, select, close }
-}
-
 export function useCustomerPage<T extends CustomerList | ContactsData>(
   url: string,
   load: (key: string) => Promise<T>,

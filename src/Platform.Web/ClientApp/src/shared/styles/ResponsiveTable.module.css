@@ -40,12 +40,6 @@
   grid-column: span 2;
 }
 
-.action {
-  grid-area: 1 / -2;
-  justify-self: end;
-  max-inline-size: 100%;
-}
-
 @define-mixin stacked-rows {
   & > table,
   & > table > :is(tbody, tfoot) {
@@ -64,6 +58,7 @@
 
   & > table > :is(tbody, tfoot) > tr {
     display: grid;
+    height: auto;
     grid-template-columns: var(--stacked-columns, repeat(2, minmax(0, 1fr)));
     gap: var(--mantine-spacing-xs);
     padding: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
@@ -82,13 +77,6 @@
   /* Give the first line a compact control's height without spacing out wrapped lines. */
   & .primary {
     padding-block: calc((var(--app-compact-field-size) - 1lh) / 2);
-  }
-
-  & .action {
-    display: flex;
-    align-self: start;
-    align-items: center;
-    min-block-size: var(--app-compact-field-size);
   }
 
   & td[data-label]::before {

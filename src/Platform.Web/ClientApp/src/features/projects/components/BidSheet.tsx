@@ -1,10 +1,11 @@
 import { Button, Group, Stack, Table, Text, Textarea, TextInput } from '@mantine/core'
-import { mdiPlus } from '@mdi/js'
+import { mdiDeleteOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useRef } from 'react'
-import { BusinessTable } from '@Shared/ui/BusinessTable'
+import { useRef, useState } from 'react'
+import { AppSelect } from '@Shared/ui/AppSelect'
+import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
-import { RowAction } from '@Shared/ui/RowAction'
+import { FormActions } from '@Shared/ui/FormActions'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { newBidLine, type BidDraft, type BidReport } from '../model/bidDraft'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -63,6 +64,31 @@ function SheetHeader({ meta, project, quote }: SheetProps) {
       )}
     </dl>
   )
+}
+
+function RemoveBidLine({ editor }: { editor: BidEditor }) {
+  const text = useBilingualText()
+  const [opened, setOpened] = useState(false)
+  const [key, setKey] = useState<string | null>(null)
+  const { lines } = editor.draft
+  const selected = lines.find((line) => String(line.key) === key)
+  const label = text('删除明细', 'Remove item')
+  const close = () => { setOpened(false); setKey(null) }
+  return <>
+    <Button type="button" variant="subtle" color="red" aria-haspopup="dialog" disabled={!lines.length}
+      leftSection={<Icon path={mdiDeleteOutline} size={0.8} aria-hidden="true" />} onClick={() => setOpened(true)}>{label}</Button>
+    {opened && <RecordDialog title={label} onClose={close} size="md">
+      <AppSelect searchable label={text('报价明细', 'Quote item')} value={key} onChange={setKey}
+        data={lines.map((line, index) => ({ value: String(line.key), label: `${index + 1} · ${line.name || '—'}` }))} />
+      {selected && <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{selected.specification || '—'}</Text>}
+      <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={label} submitColor="red"
+        submitDisabled={!selected} onSubmitClick={() => {
+          if (!selected) return
+          editor.change({ ...editor.draft, lines: lines.filter((line) => line.key !== selected.key) })
+          close()
+        }} />
+    </RecordDialog>}
+  </>
 }
 
 function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
@@ -131,7 +157,6 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
                 </Table.Th>
               ))}
               <Table.Th scope="col" data-field="amount">{amountLabel}</Table.Th>
-              {editor && <Table.Th scope="col" w="2.75rem" aria-label={text('操作', 'Actions')} />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody ref={body}>
@@ -149,14 +174,6 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
                   <Table.Td data-field="amount" data-label={amountLabel}>
                     <span className={styles.amount}>{amount === null ? '—' : formatMoney(amount)}</span>
                   </Table.Td>
-                  {editor && (
-                    <Table.Td className={`${table.action} ${styles.remove}`}>
-                      <RowAction action="delete" label={text(`删除第 ${index + 1} 行`, `Remove line ${index + 1}`)}
-                        onClick={() => editor.change({
-                          ...editor.draft, lines: editor.draft.lines.filter((_, i) => i !== index),
-                        })} />
-                    </Table.Td>
-                  )}
                 </Table.Tr>
               )
             })}
@@ -169,6 +186,7 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
             disabled={lines.length >= 100} onClick={addLine} data-bid-invalid={editor.attempted && !lines.length ? true : undefined}>
             {text('添加明细', 'Add item')}
           </Button>
+          <RemoveBidLine editor={editor} />
           <Text size="xs" c="dimmed">{lines.length} / 100</Text>
           {editor.attempted && editor.report.countError && <Text size="sm" c="red" role="alert">{editor.report.countError}</Text>}
         </Group>

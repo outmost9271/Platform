@@ -7,9 +7,9 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
 import { FormActions } from '@Shared/ui/FormActions'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
+import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { RepeatedTextInputs } from '@Shared/ui/RepeatedTextInputs'
-import { RowAction } from '@Shared/ui/RowAction'
 import { savePlan } from '../api/marketingPlansApi'
 import {
   initialDraft, needsInput, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType,
@@ -26,6 +26,7 @@ function SelectedTargets({ type, targets, onChoose, onRemove }: {
   const dimension = project ? 'projects' : 'channels'
   const { label, icon } = usePlanGroups()[dimension]
   const count = targets.length
+  const { selected: current, select, close } = useRecordSelection(targets)
   return <>
     <WorkspaceToolbar actions={
       <Button type="button" h="var(--app-toolbar-field-size)" variant="light" aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
@@ -37,14 +38,21 @@ function SelectedTargets({ type, targets, onChoose, onRemove }: {
     {count === 0 ? <Empty appearance="panel" mdiPath={icon}
       title={project ? text('尚未选择项目', 'No projects selected') : text('尚未选择渠道', 'No channels selected')} /> : (
       <ScrollArea.Autosize mah="max(13rem, 100dvh - 21rem)" offsetScrollbars="y" scrollbarSize={5}>
-        <RecordList aria-label={label}>
-          {targets.map((item) => <RecordListItem key={item.id} style={{ paddingBlock: 'var(--mantine-spacing-xs)' }}
-            actions={<RowAction action="delete" label={text(`移除${item.name}`, `Remove ${item.name}`)} onClick={() => onRemove(item.id)} />}>
-            <Text size="sm" py={3} style={{ overflowWrap: 'anywhere' }}>{item.name}{item.deleted && text('（已删除）', ' (deleted)')}</Text>
-          </RecordListItem>)}
+        <RecordList variant="clickable" aria-label={label}>
+          {targets.map((item) => <li key={item.id}>
+            <RecordButton onClick={() => select(item.id)}>
+              <span data-record-title>{item.name}{item.deleted && text('（已删除）', ' (deleted)')}</span>
+            </RecordButton>
+          </li>)}
         </RecordList>
       </ScrollArea.Autosize>
     )}
+    {current && <RecordDialog title={current.name} size="md" onClose={close}
+      fields={[{ label: text('工作类别', 'Category'), value: label }]}
+      actions={<Button type="button" color="red" variant="light" onClick={() => {
+        close()
+        onRemove(current.id)
+      }}>{text('从计划移除', 'Remove from plan')}</Button>} />}
   </>
 }
 

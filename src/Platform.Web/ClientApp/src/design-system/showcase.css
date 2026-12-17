@@ -63,9 +63,3 @@
   background: transparent;
   color: var(--mantine-color-text);
 }
-
-.specimen-actions {
-  display: flex;
-  gap: var(--mantine-spacing-xs);
-  flex-shrink: 0;
-}

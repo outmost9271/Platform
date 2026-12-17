@@ -1,10 +1,11 @@
-import { Badge, Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core'
+import { Badge, Button, SegmentedControl, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { ListFooter } from '@Shared/ui/ListFooter'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
+import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { assignRoute, type RouteDraft } from '../model/approvalRoutes'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -32,6 +33,12 @@ export function RouteAssignments({ settings, users, onChange }: {
   }))
   const defaultName = routes.find(({ value }) => value === settings.defaultRouteId)?.label
   const options = [{ value: 'inherit', label: text('跟随全局默认', 'Use global default') }, ...routes]
+  const items = filtered.slice((current - 1) * projectsPageSize, current * projectsPageSize)
+  const { selected: user, select, close } = useRecordSelection(items)
+  const assign = (id: string, value: string) => {
+    onChange(assignRoute(settings, id, value === 'inherit' ? null : value))
+    close()
+  }
   return <Stack gap="md" miw={0}>
     <WorkspaceToolbar>
       <Title order={2} fz="var(--app-section-title-size)">{text('用户指派', 'User assignments')}</Title>
@@ -45,24 +52,29 @@ export function RouteAssignments({ settings, users, onChange }: {
     <Text size="sm" c="dimmed">{text(`未指定的用户跟随全局默认「${defaultName}」。指定后，即使全局默认改变，该用户仍使用指定路线。`,
       `Unassigned users follow the global default “${defaultName}”. Explicit assignments remain fixed when the default changes.`)}</Text>
     {filtered.length ? <>
-      <RecordList aria-label={text('用户审批路线', 'Approval routes by user')}>
-        {filtered.slice((current - 1) * projectsPageSize, current * projectsPageSize).map(({ id, name }) => {
+      <RecordList variant="clickable" aria-label={text('用户审批路线', 'Approval routes by user')}>
+        {items.map(({ id, name }) => {
           const routeId = assigned.get(id)
-          return <RecordListItem key={id}>
-            <Group gap="xs" miw={0}>
-              <Text size="sm" fw={500}>{name}</Text>
-              {routeId && <Badge variant="light">{text('已指定', 'Assigned')}</Badge>}
-            </Group>
-            {available.has(id) ? <AppSelect searchable allowDeselect={false} w="min(52%, 24rem)" miw={0}
-              aria-label={text(`${name}的审批路线`, `Approval route for ${name}`)} data={options} value={routeId ?? 'inherit'}
-              nothingFoundMessage={text('未找到匹配路线', 'No matching routes')}
-              onChange={(value) => { if (value) onChange(assignRoute(settings, id, value === 'inherit' ? null : value)) }} />
-              : <Button type="button" variant="default" onClick={() => onChange(assignRoute(settings, id, null))}>
-                {text('取消指派', 'Remove assignment')}
-              </Button>}
-          </RecordListItem>
+          return <li key={id}>
+            <RecordButton onClick={() => select(id)}>
+              <span>
+                <span data-record-title>{name}</span> {routeId && <Badge component="span" variant="light">{text('已指定', 'Assigned')}</Badge>}
+                <Text span display="block" size="sm" c="dimmed">{routeId ? routes.find((route) => route.value === routeId)?.label : options[0].label}</Text>
+              </span>
+            </RecordButton>
+          </li>
         })}
       </RecordList>
+      {user && <RecordDialog title={user.name} size="md" onClose={close}
+        actions={!available.has(user.id) && <Button type="button" variant="default" onClick={() => assign(user.id, 'inherit')}>
+          {text('取消指派', 'Remove assignment')}
+        </Button>}>
+        {available.has(user.id) ? <AppSelect searchable allowDeselect={false}
+          label={text(`${user.name}的审批路线`, `Approval route for ${user.name}`)} data={options} value={assigned.get(user.id) ?? 'inherit'}
+          nothingFoundMessage={text('未找到匹配路线', 'No matching routes')}
+          onChange={(value) => { if (value) assign(user.id, value) }} />
+          : <Text size="sm">{routes.find((route) => route.value === assigned.get(user.id))?.label}</Text>}
+      </RecordDialog>}
       <ListFooter total={filtered.length} page={current} pageSize={projectsPageSize} onPageChange={setPage}>
         {text(`共 ${filtered.length} 位用户`, `${filtered.length} users`)}
       </ListFooter>

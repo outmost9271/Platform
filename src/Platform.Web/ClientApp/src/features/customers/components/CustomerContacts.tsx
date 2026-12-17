@@ -1,5 +1,6 @@
 import { Button, Group, Stack, Text, Title } from '@mantine/core'
 import { useForm } from '@mantine/form'
+import { useModals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountMultipleOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -8,7 +9,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
-import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RecordEditor } from '@Shared/ui/RecordEditor'
 import { ContactFields } from './ContactFields'
@@ -18,7 +19,7 @@ import styles from '../CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
 import { useCustomerCache } from '../hooks/useCustomerCache'
-import { customerPageSize, useCustomerPage, useCustomerSelection } from '../hooks/useCustomerPage'
+import { customerPageSize, useCustomerPage } from '../hooks/useCustomerPage'
 
 function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
   const { t } = useTranslation()
@@ -66,7 +67,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     opened,
     onPageLoaded: ({ total }) => void updateCache(customerId, { contactCount: total }),
   })
-  const { selected, select, close } = useCustomerSelection(data?.items)
+  const { selected, select, close } = useRecordSelection(data?.items)
+  const { modals } = useModals()
   const [editing, setEditing] = useState<Contact | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -213,7 +215,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       className={styles.contacts}
                       aria-label={contact.name}
                       aria-description={[contact.position, contact.phones[0]].filter(Boolean).join(' · ')}
-                      onClick={(event) => select({ id: contact.id, trigger: event.currentTarget })}
+                      onClick={() => select(contact.id)}
                     >
                       <span>
                         <span data-record-title>{contact.name}</span>
@@ -259,7 +261,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
           key={selected.id}
           title={selected.name}
           onClose={close}
-          paused={opened}
+          paused={opened || modals.length > 0}
           busy={busy}
           fields={[
             { label: t('customerModules.salutation'), value: selected.salutation || '—' },

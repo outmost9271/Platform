@@ -22,7 +22,7 @@ import { resolveUserName } from '../model/projectLabels'
 export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
   const scope = useRef<HTMLDivElement>(null)
-  const [selection, setSelection] = useState<{ key: string; trigger: HTMLButtonElement }>()
+  const [selection, setSelection] = useState<string>()
   const [params, setParams] = useSearchParams()
   const handled = params.get('handled') === 'true'
   const requested = Number(params.get('page'))
@@ -108,12 +108,8 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     ]
     return { key: `${id}:${quote.revision}`, id, name, code, quote, round: `R${quote.revision}`, fields }
   })
-  const selected = selection && rows?.find((row) => row.key === selection.key)
+  const selected = selection && rows?.find((row) => row.key === selection)
   if (selection && !selected) setSelection(undefined)
-  const close = () => {
-    setSelection(undefined)
-    requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }))
-  }
 
   return (
     <Stack gap="md">
@@ -170,7 +166,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
                         <Group gap="xs" wrap="nowrap" align="flex-start">
                           <Badge color="gray" variant="light" flex="none">{round}</Badge>
                           <TableTrigger aria-label={`${detailTitle} ${name} ${round}`}
-                            onClick={(event) => setSelection({ key, trigger: event.currentTarget })}>
+                            onClick={() => setSelection(key)}>
                             <Text span inherit lineClamp={2}>{name}</Text>
                           </TableTrigger>
                         </Group>
@@ -187,7 +183,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
               </BusinessTable>
             </div>
           ))}
-          {selected && <RecordDialog title={detailTitle} onClose={close} fields={[
+          {selected && <RecordDialog title={detailTitle} onClose={() => setSelection(undefined)} fields={[
             { label: text('项目名称', 'Project name'), value: selected.name },
             { label: text('项目编号', 'Project code'), value: selected.code },
             { label: text('客户', 'Customer'), value: selected.quote.customerName },

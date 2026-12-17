@@ -37,7 +37,7 @@ export function TicketShowcase({ state }: { state: string }) {
   return <MemoryRouter><Stack gap="lg" className={styles.workspace}>
     {state === 'list' ? <>
       <Title order={3}>列表与筛选空态</Title>
-      <div className={styles.resultsPanel}><TicketListHeader /><RecordList>
+      <div className={styles.resultsPanel}><TicketListHeader /><RecordList variant="clickable">
         <TicketListRow item={base} levels={levels} onOpen={preventLink} />
         <TicketListRow item={completed} levels={levels} onOpen={preventLink} />
       </RecordList></div>

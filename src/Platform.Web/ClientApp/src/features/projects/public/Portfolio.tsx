@@ -156,7 +156,7 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
   const list = usePortfolio<PagedResponse<SalesLead>>(true)
   const [registering, setRegistering] = useState(false)
-  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; converting?: boolean }>()
+  const [selection, setSelection] = useState<{ id: string; converting?: boolean }>()
   const lead = selection && list.data?.items.find((item) => item.id === selection.id)
   if (selection && !lead) setSelection(undefined)
   const converting = selection?.converting && !lead?.projectId
@@ -164,10 +164,6 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
   const customer = text('客户', 'Customer')
   const owner = text('负责销售', 'Sales owner')
   const target = text('预计推进时间', 'Target date')
-  const close = () => {
-    setSelection(undefined)
-    requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }))
-  }
   return <Stack gap="md" className={css.workspace}>
     <WorkspaceToolbar actions={
       <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={() => setRegistering(true)}>
@@ -184,7 +180,7 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
       <RecordList variant="clickable" aria-label={text('客户线索', 'Sales leads')}>
         {list.data?.items.map((item) => <li key={item.id}>
           <RecordButton className={css.leadLine} aria-label={`${detailTitle} ${item.name} ${item.code}`} aria-haspopup="dialog"
-            onClick={(event) => setSelection({ id: item.id, trigger: event.currentTarget })}>
+            onClick={() => setSelection({ id: item.id })}>
             <span>
               <Text span data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text>
               <Text span display="block" size="xs" c="dimmed">{item.code}{item.projectId && text(' · 已转换', ' · Converted')}</Text>
@@ -198,7 +194,7 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
     </div>}
     {list.footer}
     {selection && lead && <>
-      <RecordDialog title={detailTitle} onClose={close} paused={converting} fields={[
+      <RecordDialog title={detailTitle} onClose={() => setSelection(undefined)} paused={converting} fields={[
         { label: text('线索名称', 'Lead name'), value: lead.name },
         { label: text('线索编号', 'Lead code'), value: lead.code },
         { label: customer, value: lead.customerName },

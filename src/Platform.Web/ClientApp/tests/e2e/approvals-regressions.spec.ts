@@ -662,8 +662,10 @@ test('route-assignment', { tag: '@多条路线一起保存，指派为单选，�
   }
   await page.getByRole('button', { name: '设为全局默认' }).click()
   await assign.click()
+  const ownerRow = page.getByRole('list', { name: '用户审批路线' }).getByRole('button', { name: /负责销售/ })
   const userRoute = page.getByRole('combobox', { name: '负责销售的审批路线' })
   for (const label of ['专项审批', '标准审批']) {
+    await ownerRow.click()
     await userRoute.click()
     await page.getByRole('option', { name: label, exact: true }).click()
   }
@@ -681,6 +683,7 @@ test('route-assignment', { tag: '@多条路线一起保存，指派为单选，�
   await expect(preview).toContainText('用户指定')
   await page.goto('/projects/settings')
   await assign.click()
+  await ownerRow.click()
   await expect(userRoute).toHaveValue('标准审批')
   await userRoute.click()
   await page.getByRole('option', { name: '跟随全局默认' }).click()

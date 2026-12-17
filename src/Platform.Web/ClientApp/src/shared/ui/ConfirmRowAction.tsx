@@ -1,5 +1,6 @@
 import { Text } from '@mantine/core'
 import { useModals } from '@mantine/modals'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RowAction, type RowActionProps } from './RowAction'
 
@@ -28,6 +29,12 @@ export function useActionConfirmation() {
 export function ConfirmRowAction({ action, label, message, onConfirm, ...props }:
   Omit<RowActionProps, 'onClick' | 'action'> & Omit<Confirmation, 'title'>) {
   const confirm = useActionConfirmation()
+  const { closeModal } = useModals()
+  const confirmation = useRef<string>(undefined)
+  // A global confirmation must not outlive a record removed by refresh or lost access.
+  useEffect(() => () => {
+    if (confirmation.current) closeModal(confirmation.current)
+  }, [closeModal])
   return <RowAction {...props} action={action} label={label}
-    onClick={() => confirm({ action, title: label, message, onConfirm })} />
+    onClick={() => { confirmation.current = confirm({ action, title: label, message, onConfirm }) }} />
 }

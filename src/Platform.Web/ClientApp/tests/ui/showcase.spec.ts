@@ -199,6 +199,20 @@ test('toolbar-tree', { tag: '@共享工具栏尺寸及通用树选择的暂选�
   await expect(picker).toHaveText('门户')
 })
 
+test('business-tables', { tag: '@普通展示、整行点击弹窗与指标表共用三种记录契约' }, async ({ page }, info) => {
+  await open(page, info, 'lists')
+  await expect(page.getByRole('table', { name: '示例联系人' }).getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('table', { name: '示例完成率' }).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
+  const row = page.getByRole('list', { name: '虚拟业务列表' }).getByRole('listitem').first()
+  const trigger = row.getByRole('button')
+  await expect(trigger).toHaveCount(1)
+  await trigger.press('Space')
+  const record = page.getByRole('dialog', { name: '示例客户 Alpha' })
+  await expect(record.getByText('正常', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
 test('row-actions', { tag: '@行操作尺寸、确认取消及表单原生提交' }, async ({ page }, info) => {
   await open(page, info, 'lists', 'actions')
   const edit = page.getByRole('button', { name: '编辑示例' })
@@ -318,7 +332,10 @@ for (const state of ['list', 'detail', 'recovery']) {
       }
       expect(Math.abs(await center('P1') - await center(/数据丢失或损坏/))).toBeLessThan(0.5)
       expect(Math.abs(await center('处理中') - await center('2026-12-01'))).toBeLessThan(0.5)
-      expect(Math.abs(await center('查看') - await center('处理中'))).toBeLessThan(0.5)
+      const link = row.getByRole('link')
+      await expect(link).toHaveCount(1)
+      const arrow = (await link.locator(':scope > svg').boundingBox())!
+      expect(Math.abs(arrow.y + arrow.height / 2 - await center('处理中'))).toBeLessThan(0.5)
     }
     if (state === 'detail') {
       const summary = page.locator('dl[aria-label="工单基础信息"]')

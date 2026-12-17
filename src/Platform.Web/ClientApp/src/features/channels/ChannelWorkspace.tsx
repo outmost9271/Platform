@@ -72,7 +72,7 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
   const { state } = useLocation()
   const channelId = params.get('channelId')?.toLowerCase()
   // A direct visit needs only the history request, including its own antiforgery token.
-  // Keep an already mounted list alive under the dialog so filters and expansion survive.
+  // Keep the directory and selected record mounted under the history dialog.
   const [directoryStarted, setDirectoryStarted] = useState(channelId === undefined)
   if (!directoryStarted && channelId === undefined) setDirectoryStarted(true)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -221,7 +221,8 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
         <PendingRegion minHeight={225}><Text c="dimmed" role="status">{t('channels.loading')}</Text></PendingRegion>
       )}
       {data && (data.items.length ? (
-        <ChannelList key={url} items={data.items} deleting={deleting} onFollowUps={showFollowUps} onEdit={editor.open} onDelete={remove} />
+        <ChannelList key={url} items={data.items} deleting={deleting} paused={editor.opened || channelId !== undefined}
+          onFollowUps={showFollowUps} onEdit={editor.open} onDelete={remove} />
       ) : (
         <Empty appearance="panel" mdiPath={filtered ? mdiMagnify : mdiAccountNetworkOutline} iconSize={1.6}
           title={t(filtered ? 'channels.noMatch' : 'channels.empty')}

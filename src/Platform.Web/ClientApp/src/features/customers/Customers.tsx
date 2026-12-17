@@ -4,6 +4,7 @@ import { mdiAccountSearchOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
+import { useModals } from '@mantine/modals'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Empty } from '@Shared/ui/Empty'
@@ -21,9 +22,9 @@ import {
   registrationStatuses,
   type Customer,
 } from './api/customersApi'
-import { customerPageSize, useCustomerPage, useCustomerSelection } from './hooks/useCustomerPage'
+import { customerPageSize, useCustomerPage } from './hooks/useCustomerPage'
 import { AppSelect } from '@Shared/ui/AppSelect'
-import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -59,7 +60,8 @@ function CustomerListPage() {
   )
   const deletingRef = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
-  const { selected, select, close } = useCustomerSelection(result?.items)
+  const { selected, select, close } = useRecordSelection(result?.items)
+  const { modals } = useModals()
   const busy = !!selected && deleting.has(selected.id)
   const contactsCount = (count: number) => count != null ? t('customers.contacts_count', { count }) : '—'
   if (unavailable && editor.opened) editor.close()
@@ -196,7 +198,7 @@ function CustomerListPage() {
                       aria-label={customer.fullName}
                       aria-description={[t(`customers.status.${customer.registrationStatus}`), customer.shortName]
                         .filter(Boolean).join(' · ')}
-                      onClick={(event) => select({ id: customer.id, trigger: event.currentTarget })}
+                      onClick={() => select(customer.id)}
                     >
                       <span data-record-title>{customer.fullName}</span>
                       <span className={styles.status}>
@@ -226,7 +228,7 @@ function CustomerListPage() {
           key={selected.id}
           title={selected.fullName}
           onClose={close}
-          paused={editor.opened}
+          paused={editor.opened || modals.length > 0}
           busy={busy}
           fields={[
             {

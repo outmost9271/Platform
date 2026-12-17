@@ -1,4 +1,4 @@
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, Table } from '@mantine/core'
 import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -10,7 +10,8 @@ import { FormActions } from './FormActions'
 import common from '../../locales/zh-CN/common.json'
 import { ListFooter, PageNumbers } from './ListFooter'
 import { PendingRegion } from './PendingRegion'
-import { RecordList, RecordListItem } from './RecordList'
+import { RecordButton, RecordList, RecordListItem } from './RecordList'
+import { BusinessTable, TableTrigger } from './BusinessTable'
 import { RowAction } from './RowAction'
 
 const i18n = createInstance()
@@ -44,9 +45,28 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain('custom-row')
   })
 
-  it('长记录的操作与名称同属一条记录，保留原生按钮和正文', () => {
-    const html = render(<RecordListItem actions={<button>编辑</button>}><div>联系人<br />电话</div></RecordListItem>)
-    expect(html).toContain('<div>联系人<br/>电话</div><button>编辑</button></li>')
+  it('业务列表整行仅有一个原生弹窗入口，不提交外层表单', () => {
+    const html = renderToStaticMarkup(<RecordList variant="clickable"><li>
+      <RecordButton aria-label="联系人"><span data-record-title>联系人</span><span>电话</span></RecordButton>
+    </li></RecordList>)
+    expect(html).toContain('data-business-table="clickable"')
+    expect(html.match(/<button /g)).toHaveLength(1)
+    expect(html).toContain('type="button" aria-haspopup="dialog" aria-label="联系人"')
+    expect(html).toContain('<span>电话</span>')
+    expect(html).not.toContain('aria-expanded')
+  })
+
+  it('普通表、可点击表和指标表保留原生行列，只有可钻取记录提供入口', () => {
+    for (const variant of ['plain', 'clickable', 'metrics'] as const) {
+      const html = render(<BusinessTable variant={variant} aria-label="项目">
+        <Table.Thead><Table.Tr><Table.Th scope="col">名称</Table.Th></Table.Tr></Table.Thead>
+        <Table.Tbody><Table.Tr><Table.Td>{variant === 'plain' ? '项目' : <TableTrigger>项目</TableTrigger>}</Table.Td></Table.Tr></Table.Tbody>
+      </BusinessTable>)
+      expect(html).toContain(`data-business-table="${variant}"`)
+      expect(html).toContain('scope="col"')
+      expect(html).toContain('<td ')
+      expect(html.includes('aria-haspopup="dialog"')).toBe(variant !== 'plain')
+    }
   })
 
   it('总数未确认时保留状态栏，但不播报假零或上一范围的页码', () => {

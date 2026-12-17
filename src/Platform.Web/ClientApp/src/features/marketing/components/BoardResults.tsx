@@ -11,7 +11,7 @@ import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { amountOf, execution, percent, type BoardResponse, type BoardView, type Counts, type DetailKind, type Member, type Metrics } from '../model/board'
 import { BoardDetails } from './BoardDetails'
-import plans from '../Plans.module.css'
+import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
 import classes from '../Board.module.css'
 
 const rateText = (value: number | null) => value === null ? '—' : `${value}%`
@@ -86,7 +86,7 @@ function PersonalTable({ totals, weekly, open, returnTo }: { totals: Metrics; we
   const remaining = text('距目标还差', 'Remaining')
   const rate = text('完成率', 'Attainment')
   return <div className={table.regular}>
-    <Table className={plans.records} withRowBorders={false} layout="fixed" horizontalSpacing="md" verticalSpacing="sm"
+    <BusinessTable variant="metrics" layout="fixed"
       aria-label={weekly ? text('周计划完成情况', 'Weekly progress') : text('月计划完成情况', 'Monthly progress')}>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{text('工作指标', 'Indicator')}</Table.Th>
@@ -98,9 +98,10 @@ function PersonalTable({ totals, weekly, open, returnTo }: { totals: Metrics; we
       <Table.Tbody>{columns.map((column) => {
         const metric = column.value(totals)
         const format = column.money ? formatMoney : String
-        return <Table.Tr key={column.title} className={classes.clickable}>
-          <Table.Td className={table.full} fw={600}>
-            <DrillLabel label={column.title} returnTo={returnTo} open={(trigger) => open(column.dimension, trigger, column.title)} />
+        return <Table.Tr key={column.title}>
+          <Table.Td className={table.full}>
+            <TableTrigger data-autofocus={returnTo === column.title || undefined}
+              onClick={(event) => open(column.dimension, event.currentTarget, column.title)}>{column.title}</TableTrigger>
           </Table.Td>
           <Table.Td data-label={goal} ta="right">{format(metric.goal)}</Table.Td>
           <Table.Td data-label={actual} ta="right">{format(metric.count)}</Table.Td>
@@ -108,7 +109,7 @@ function PersonalTable({ totals, weekly, open, returnTo }: { totals: Metrics; we
           <Table.Td data-label={rate}><Rate metric={metric} label={`${column.title} · ${rate}`} /></Table.Td>
         </Table.Tr>
       })}</Table.Tbody>
-    </Table>
+    </BusinessTable>
   </div>
 }
 
@@ -154,7 +155,7 @@ function MemberTable({ items, totals, channels, mode, setMode, open, openMember 
       ]} />
     </WorkspaceToolbar>
     <div className={table.wide}>
-      <Table className={plans.records} layout="fixed" horizontalSpacing="sm" verticalSpacing="sm" withRowBorders={false} aria-label={title}>
+      <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="sm" aria-label={title}>
         <Table.Thead><Table.Tr>
           <Table.Th scope="col" w="15%">{text('成员', 'Member')}</Table.Th>
           <Table.Th scope="col" w="9%">{text('计划状态', 'Status')}</Table.Th>
@@ -163,13 +164,15 @@ function MemberTable({ items, totals, channels, mode, setMode, open, openMember 
         </Table.Tr></Table.Thead>
         <Table.Tbody>
           <Table.Tr className={classes.total}><Table.Td colSpan={2} className={table.full}>{text('合计', 'Total')}</Table.Td>{cells(totals, true)}</Table.Tr>
-          {items.slice((current - 1) * pageSize, current * pageSize).map((member) => <Table.Tr key={member.userId} className={openMember && classes.clickable}>
-            <Table.Td fw={500}><DrillLabel label={member.name} open={openMember && ((trigger) => openMember(member.userId, trigger))} /></Table.Td>
+          {items.slice((current - 1) * pageSize, current * pageSize).map((member) => <Table.Tr key={member.userId}>
+            <Table.Td fw={600}>{openMember
+              ? <TableTrigger onClick={(event) => openMember(member.userId, event.currentTarget)}>{member.name}</TableTrigger>
+              : member.name}</Table.Td>
             <Table.Td><Badge color={member.status === 'filled' ? 'teal' : member.status === 'pending' ? 'orange' : 'gray'} variant="light">{status[member.status]}</Badge></Table.Td>
             {cells(member.metrics)}
           </Table.Tr>)}
         </Table.Tbody>
-      </Table>
+      </BusinessTable>
     </div>
     <ListFooter page={current} pageSize={pageSize} total={items.length} onPageChange={setPage}>
       {text(`共 ${items.length} 人`, `${items.length} members`)}
@@ -198,11 +201,11 @@ export function BoardResults({ data, view, group, userId, onDenied, totals, mode
   if (detail && (!current || (selection && !member) || (detail.dimension === 'channels' && !current.channels))) setDetail(undefined)
   function closeMember() {
     setSelection(undefined)
-    requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }))
+    queueMicrotask(() => selection?.trigger.focus({ preventScroll: true }))
   }
   function closeDetail() {
     setDetail(undefined)
-    if (!selection) requestAnimationFrame(() => detail?.trigger.focus({ preventScroll: true }))
+    if (!selection) queueMicrotask(() => detail?.trigger.focus({ preventScroll: true }))
   }
   if (!data.items.length) return <Empty appearance="panel" title={text('当前范围没有成员', 'No members in this scope')} />
   const missing = data.items[0].status === 'missing'

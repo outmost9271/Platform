@@ -17,7 +17,7 @@
   }
 }
 
-/* A single native button covers the row (or the individual total), preserving table semantics. */
+/* Summary cards and individual totals drill down independently of the table rows. */
 .clickable {
   position: relative;
 
@@ -53,7 +53,7 @@
   }
 }
 
-tr.total {
+tbody > tr.total {
   background: var(--app-page-field);
   font-weight: 600;
 }

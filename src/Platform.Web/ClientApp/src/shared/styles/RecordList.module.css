@@ -2,30 +2,67 @@
   list-style: none;
   padding: 0;
   margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height-sm);
+  overflow-wrap: anywhere;
 }
 
-/* Column tracks belong to each directory; the label strip and trailing action column are common. */
 .columns {
   padding-block: var(--mantine-spacing-xs);
   border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
   background: var(--app-list-header-bg);
   font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height-sm);
   font-weight: 600;
 }
 
-.actionColumns { composes: columns; }
-.actionColumns > :last-child { text-align: center; }
-
-/* An entire record can be a link instead of having a trailing column of actions. */
+.row,
 .link {
-  padding-block: var(--mantine-spacing-md);
-  color: inherit;
-  text-decoration: none;
+  min-block-size: var(--app-list-row-height);
+  padding-block: var(--mantine-spacing-sm);
+  align-items: center;
 }
 
-:where(li:nth-child(odd)) > .link { background: var(--app-list-stripe); }
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
+}
+
+:where(.row:nth-child(odd)),
+:where(li:nth-child(odd)) > .link { background-color: var(--app-list-stripe); }
+
+/* The default is a name and an arrow. Multi-column grids supply their own tracks. */
+:where(.link) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.25rem;
+  gap: var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
+  background: transparent;
+}
+
+.link {
+  inline-size: 100%;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.link > * { min-inline-size: 0; }
 .link > svg { color: var(--mantine-color-dimmed); }
-.link:is(:hover, :focus-visible) > svg { color: var(--mantine-color-anchor); }
+.link [data-record-title] { font-weight: 600; }
+.link:disabled { cursor: default; }
+.link:not(:disabled):is(:hover, :focus-visible) {
+  background-color: var(--app-list-hover);
+  & > svg, & [data-record-title] { color: var(--mantine-color-anchor); }
+}
+.link:not(:disabled):active { background-color: var(--app-list-pressed); }
+.link:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
 
 @container (width < 58rem) {
   .link > [data-label]::before {
@@ -36,52 +73,7 @@
   }
 }
 
-.link:is(:hover, :focus-visible),
-li.interactive:is(:focus-within, :hover) {
-  background: var(--app-list-hover);
-}
-
-.row {
-  padding: var(--mantine-spacing-md);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mantine-spacing-md);
-
-  &:nth-child(odd) {
-    background: var(--app-list-stripe);
-  }
-}
-
-.row.withActions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  gap: var(--mantine-spacing-xs);
-}
-
-/* Match the regular RowAction (md) only while the actions share the name row. */
-.row.withActions,
-.row.stackActions {
-  --record-action-size: calc(1.75rem * var(--mantine-scale));
-  align-items: flex-start;
-}
-
-.inlineTitle {
-  --record-action-size: var(--app-form-field-size);
-}
-
-/* Center the first line without increasing the spacing of wrapped lines. */
-.name > .primaryName,
-.inlineTitle > .primaryName {
-  margin-block: max(0px, (var(--record-action-size) - 1lh) / 2);
-}
-
-.name,
-.primaryName {
+.name {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.actions {
-  flex-shrink: 0;
 }

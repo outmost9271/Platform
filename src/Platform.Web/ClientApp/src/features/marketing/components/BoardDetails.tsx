@@ -14,7 +14,7 @@ import { detailQuery } from '../api/marketingPlansApi'
 import type { BoardDetail, DetailKind, DetailResponse, DetailScope } from '../model/board'
 import { sumOpportunityAmounts, type Period } from '../model/plans'
 import { useBoardRead } from '../hooks/useBoardRead'
-import classes from '../Plans.module.css'
+import { BusinessTable } from '@Shared/ui/BusinessTable'
 
 const pageSize = 20
 
@@ -35,8 +35,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
     channels: text('渠道跟进', 'Channels'), tasks: text('其他工作', 'Other tasks'),
   }
   return <div className={table.wide}>
-    <Table className={classes.records} stickyHeader layout="fixed" withRowBorders={false}
-      horizontalSpacing="sm" verticalSpacing="sm" aria-label={title}>
+    <BusinessTable stickyHeader layout="fixed" horizontalSpacing="sm" tabularNums aria-label={title}>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{subject}</Table.Th>
         {project && <Table.Th scope="col" w="22%">{customer}</Table.Th>}
@@ -60,7 +59,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
           </Badge>
         </Table.Td>}
       </Table.Tr>)}</Table.Tbody>
-    </Table>
+    </BusinessTable>
   </div>
 }
 

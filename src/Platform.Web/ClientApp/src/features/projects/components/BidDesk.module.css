@@ -83,12 +83,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ledger [data-editing] :is(.index, .amount, .remove) {
+.ledger [data-editing] :is(.index, .amount) {
   line-height: var(--app-form-field-size);
-}
-
-.ledger .remove button {
-  vertical-align: middle;
 }
 
 .amount {
@@ -183,7 +179,7 @@
   }
 
   .items {
-    --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr) 2rem;
+    --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .ledger .index {
@@ -207,10 +203,5 @@
   .ledger td[data-field='unit'],
   .ledger td[data-field='amount'] {
     grid-column: 3 / 4;
-  }
-
-  .ledger [data-editing] .remove {
-    grid-row: 2;
-    min-block-size: var(--app-form-field-size);
   }
 }

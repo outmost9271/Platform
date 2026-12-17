@@ -2,6 +2,13 @@
 table.records {
   --table-striped-color: var(--app-list-stripe);
   --table-hover-color: var(--app-list-hover);
+  font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height-sm);
+  overflow-wrap: anywhere;
+
+  &[data-business-table='metrics'] { font-variant-numeric: tabular-nums; }
+  & > tbody > tr { height: var(--app-list-row-height); }
+  & > tbody > :where(tr:nth-child(odd)) { background-color: var(--app-list-stripe); }
 
   & > thead > tr > th {
     background: var(--app-list-header-bg);
@@ -12,6 +19,76 @@ table.records {
     &:first-child { border-start-start-radius: var(--app-list-header-radius); }
     &:last-child { border-start-end-radius: var(--app-list-header-radius); }
   }
+}
+
+/* One native button/link inside a genuine cell; its hit target fills the row. */
+.trigger {
+  position: static;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  max-inline-size: 100%;
+  text-decoration: none;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:disabled { cursor: default; }
+  &:not(:disabled)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+  &:focus-visible { outline: none; }
+  &:focus-visible::after { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
+  & > svg:last-child { color: var(--mantine-color-dimmed); }
+}
+
+.records > tbody > tr:has(.trigger) { position: relative; }
+.records > tbody > tr:has(.trigger:not(:disabled)) {
+  &:is(:hover, :focus-within) {
+    background-color: var(--app-list-hover);
+    & .trigger, & .trigger > svg:last-child { color: var(--mantine-color-anchor); }
+  }
+  &:active { background-color: var(--app-list-pressed); }
+}
+
+.records[data-business-table='clickable'] tr:has(.trigger) {
+  & > td:last-child { padding-inline-end: 3rem; }
+  & .trigger > svg:last-child {
+    position: absolute;
+    inset-inline-end: var(--mantine-spacing-md);
+    top: 50%;
+    translate: 0 -50%;
+  }
+}
+
+.records[data-business-table='metrics'] .trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  & > svg:last-child { flex: none; }
+}
+
+.title { overflow-wrap: anywhere; }
+.details {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  overflow-wrap: anywhere;
+
+  & > div {
+    display: grid;
+    grid-template-columns: min(30%, 9rem) minmax(0, 1fr);
+    gap: var(--mantine-spacing-md);
+  }
+  & dt { color: var(--mantine-color-dimmed); font-weight: 500; }
+  & dd { margin: 0; white-space: pre-wrap; }
 }
 
 @keyframes fade {

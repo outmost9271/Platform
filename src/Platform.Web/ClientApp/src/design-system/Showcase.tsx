@@ -4,8 +4,10 @@ import {
   Group,
   Loader,
   MantineProvider,
+  Progress,
   SimpleGrid,
   Stack,
+  Table,
   Text,
   Textarea,
   TextInput,
@@ -30,7 +32,8 @@ import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordButton, RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RepeatedTextInputs } from '@Shared/ui/RepeatedTextInputs'
@@ -39,7 +42,6 @@ import { TreeSelect } from '@Shared/ui/TreeSelect'
 import { type UiTreeNode } from '@Shared/ui/treeModel'
 import { appCssVariables, createAppTheme } from '@Shared/theme/ThemeDefinition'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
-import listClasses from '@Shared/styles/RecordList.module.css'
 import geometry from '@Shared/styles/FieldGeometry.module.css'
 
 const examples = [
@@ -366,60 +368,48 @@ function WorkspaceSample() {
   )
 }
 
+const exampleCustomers = [
+  { name: '示例客户 Alpha', status: 'normal', notes: '正常状态在详情中明确显示。' },
+  { name: '名称较长的示例客户，用于检查文本换行与整行点击范围', status: 'abnormal', notes: '独立描述可以有多行。\n详情保留原有换行。' },
+  { name: '示例客户 Gamma', status: 'revoked', notes: '登记状态已吊销。' },
+] as const
+
 function ListSample() {
   const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState<typeof exampleCustomers[number]>()
   if (params.get('state') === 'actions') return <RowActionSample />
   if (params.get('state') === 'workspace') return <WorkspaceSample />
   return (
     <Stack>
-      <Title order={3}>业务内容不同，列表骨架相同</Title>
-      <RecordList aria-label="虚拟业务列表">
-        <RecordListItem>
-          <Stack gap={4} className={listClasses.name}>
-            <Text fw={600}>示例客户 Alpha</Text>
-            <Text c="dimmed" size="sm">
-              正常状态在列表省略，详情明确显示。
-            </Text>
-          </Stack>
-          <div className={`specimen-actions ${listClasses.actions}`}>
-            <CustomerStatus status="normal" />
-            <RowAction action="edit" label="编辑示例" onClick={() => update('state', 'actions')} />
-          </div>
-        </RecordListItem>
-        <RecordListItem>
-          <Stack gap={4} className={listClasses.name}>
-            <Text fw={600}>名称较长的示例客户，用于检查文本换行与操作区位置</Text>
-            <Text c="dimmed" size="sm">
-              独立描述可以有多行，不强制采用用户表格的单行截断。
-            </Text>
-          </Stack>
-          <Group className={listClasses.actions}>
-            <CustomerStatus status="abnormal" />
-            <Button variant="subtle">查看详情</Button>
-          </Group>
-        </RecordListItem>
-        <RecordListItem>
-          <div className={listClasses.name}>
-            <Text fw={600}>示例联系人</Text>
-            <Text size="sm">示例电话：000-00000000</Text>
-            <Text size="sm" c="dimmed">
-              备注保留换行与可读性。
-            </Text>
-          </div>
-          <Group className={listClasses.actions}>
-            <Button variant="subtle">编辑联系人</Button>
-          </Group>
-        </RecordListItem>
+      <Title order={3}>普通展示型</Title>
+      <BusinessTable aria-label="示例联系人">
+        <Table.Thead><Table.Tr><Table.Th scope="col">联系人</Table.Th><Table.Th scope="col">电话</Table.Th></Table.Tr></Table.Thead>
+        <Table.Tbody><Table.Tr><Table.Td>示例联系人</Table.Td><Table.Td>000-00000000</Table.Td></Table.Tr></Table.Tbody>
+      </BusinessTable>
+      <Title order={3}>整行点击型</Title>
+      <RecordList variant="clickable" aria-label="虚拟业务列表">
+        {exampleCustomers.map((item) => <li key={item.name}>
+          <RecordButton onClick={() => setSelected(item)}>
+            <span><span data-record-title>{item.name}</span> <CustomerStatus status={item.status} /></span>
+          </RecordButton>
+        </li>)}
       </RecordList>
+      {selected && <RecordDialog title={selected.name} onClose={() => setSelected(undefined)}
+        fields={[{ label: '登记状态', value: <CustomerStatus status={selected.status} showNormal /> }, { label: '备注', value: selected.notes }]}
+        actions={<Button onClick={() => update('state', 'actions')}>查看操作示例</Button>} />}
       <ListFooter total={61} page={page} onPageChange={setPage}>
         共61项示例，第{page}页
       </ListFooter>
-      <Group>
-        <Text>详情中的正常状态：</Text>
-        <CustomerStatus status="normal" showNormal />
-        <Text>吊销客户：</Text>
-        <CustomerStatus status="revoked" />
-      </Group>
+      <Title order={3}>指标统计型</Title>
+      <BusinessTable variant="metrics" aria-label="示例完成率">
+        <Table.Thead><Table.Tr>
+          <Table.Th scope="col">指标</Table.Th><Table.Th scope="col" ta="end">完成 / 目标</Table.Th><Table.Th scope="col">完成率</Table.Th>
+        </Table.Tr></Table.Thead>
+        <Table.Tbody><Table.Tr>
+          <Table.Td>项目推进</Table.Td><Table.Td ta="end">3 / 4</Table.Td>
+          <Table.Td><Group wrap="nowrap"><Progress aria-label="项目推进" value={75} flex={1} />75%</Group></Table.Td>
+        </Table.Tr></Table.Tbody>
+      </BusinessTable>
     </Stack>
   )
 }
