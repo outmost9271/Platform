@@ -160,7 +160,7 @@
   }
 }
 .readField {
-  & + & { border-block-start: 1px solid var(--line); padding-block-start: var(--mantine-spacing-lg); }
+  & + & { padding-block-start: var(--mantine-spacing-lg); }
   &:not(:last-child) { padding-block-end: var(--mantine-spacing-lg); }
   & .prose {
     margin-block-start: 8px;
