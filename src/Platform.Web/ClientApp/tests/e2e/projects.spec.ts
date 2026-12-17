@@ -75,6 +75,9 @@ async function setup(page: Page, stage = 1) {
         expect(project.stageReady).toBe(true)
         project.stage++
         project.stageReady = false
+      } else if (action.endsWith('/rollback')) {
+        expect(request.method()).toBe('POST')
+        project.stage = input.targetStage
       } else if (action.endsWith('/basic')) project.name = input.input.name
       else if (action.endsWith('/complete')) {
         expect(project.canComplete).toBe(true)
@@ -217,19 +220,48 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '操作记录' }).click()
   await page.getByRole('button', { name: '继续编辑' }).click()
-  const resume = page.getByRole('button', { name: '返回当前阶段' })
-  const stage = page.getByRole('heading', { name: '需求识别' })
-  const stageBox = (await stage.boundingBox())!
-  const resumeBox = (await resume.boundingBox())!
-  expect(resumeBox.x).toBeGreaterThan(stageBox.x + stageBox.width)
-  expect(resumeBox.x - stageBox.x - stageBox.width).toBeLessThan(160)
+  const resume = page.getByRole('button', { name: '查看当前阶段' })
+  const rollback = page.getByRole('button', { name: '将项目退回此阶段' })
+  await expect(rollback).toBeDisabled()
+  const checklist = (await page.getByText('确认事项', { exact: true }).boundingBox())!
+  for (const action of [rollback, resume]) {
+    const box = (await action.boundingBox())!
+    expect(box.y + box.height).toBeLessThan(checklist.y)
+    expect(box.x + box.width / 2).toBeGreaterThan(checklist.x)
+  }
   await resume.click()
+  expect(writes).toHaveLength(3)
   await expect(field).toHaveValue('认可')
   await expect(page.getByRole('checkbox')).toBeChecked()
   await page.getByRole('tab', { name: '操作记录' }).click()
   await page.getByRole('button', { name: '放弃修改' }).click()
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(field).toHaveValue('')
+})
+
+test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退后才改变项目阶段并复用已保存内容' }, async ({ page }) => {
+  const { project, writes } = await setup(page, 4)
+  project.content.stages[2] = { fields: { 客户反馈: '已认可' }, completedTasks: ['已记录客户反馈'] }
+  await page.goto(`/projects/${projectId}`)
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  const previous = timeline.getByRole('button', { name: '价值认可', exact: true })
+  await expect(previous.locator('svg')).toHaveCount(1)
+  const dialog = page.getByRole('dialog', { name: '回退项目阶段' })
+  await page.getByRole('button', { name: '回退项目阶段' }).click()
+  await expect(dialog.getByRole('combobox', { name: '退回到' })).toHaveValue('推动立项')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await previous.click()
+  await expect(timeline.locator('[aria-current=step]')).toContainText('引导采购')
+  await page.getByRole('button', { name: '将项目退回此阶段' }).click()
+  await expect(dialog).toContainText('从「引导采购」退回到「价值认可」')
+  expect(writes).toHaveLength(0)
+  await dialog.getByRole('button', { name: '确认回退' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(timeline.locator('[aria-current=step]')).toContainText('价值认可')
+  await expect(timeline.getByRole('button', { name: /引导采购/ })).toBeDisabled()
+  await expect(page.getByRole('textbox', { name: '客户反馈' })).toHaveValue('已认可')
+  await expect(page.getByRole('checkbox', { name: '已记录客户反馈' })).toBeChecked()
+  expect(writes).toEqual([{ action: `/${projectId}/rollback`, input: { version: 4, targetStage: 2 } }])
 })
 
 test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段' }, async ({ page }) => {
@@ -324,7 +356,8 @@ test('completion-dark', { tag: '@最小桌面宽度夜间登记完结，未填�
   await expect(page.getByText('客户未采购', { exact: true })).toBeVisible()
   expect(writes).toEqual([{ action: `/${projectId}/complete`, input: { version: 4, result: 'lost', date: '2026-12-11', note: '客户未采购' } }])
   await page.getByRole('button', { name: /制定投标策略/ }).click()
-  await expect(page.getByRole('button', { name: /编辑项目资料|保存阶段/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /编辑项目资料|保存阶段|退回此阶段|回退项目阶段/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '查看完结结果' })).toBeVisible()
   await expect(page.locator('dd').filter({ hasText: /900\.50/ })).toBeVisible()
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '跟进记录' }).click()

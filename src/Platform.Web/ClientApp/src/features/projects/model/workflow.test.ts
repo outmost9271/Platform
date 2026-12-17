@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseCustomer, initialIdentity, projectInput, projectQuery, stageCommand, stageDraft, stageGaps } from './workflow'
+import { chooseCustomer, initialIdentity, projectInput, projectQuery, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
 import type { ProjectDetail, ProjectMetadata, SalesLead } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: [], tasks: ['预算已确认'] }
@@ -52,6 +52,27 @@ describe('项目建档与阶段边界', () => {
     expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0 })
     expect(stageCommand(project, ready)).toEqual({ ...ready, version: 3, stage: 1 })
     expect(stageCommand({ ...project, stage: 2 }, ready)).toEqual({ stage: 2, version: 3, fields: {}, completedTasks: first.tasks })
+  })
+  it('只有负责人和管理员能退回未完结项目，目标只含早于实际进度的阶段', () => {
+    const second = { ...first, number: 2, name: '价值认可' }
+    const stages = [first, second, { ...first, number: 3 }, { ...first, number: 4 }]
+    const actor = { ...meta, stages }
+    const third = { ...project, stage: 3 }
+    expect(stageRollback(project, actor)).toBeNull()
+    expect(stageRollback({ ...project, stage: 6, result: 'won' }, actor)).toBeNull()
+    expect(stageRollback({ ...third, ownerId: 'other' }, actor)).toBeNull()
+    expect(stageRollback(third, actor)?.targets).toEqual([first, second])
+    expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])
+  })
+  it('回退受审批中报价保护，仅最新报价已通过时提示重新审批', () => {
+    const quote = { revision: 1, status: 'approved' as const, lines: [], note: '', total: 0, steps: [],
+      submittedAt: null, submittedBy: null, customerName: '' }
+    const fifth = { ...project, stage: 5, content: { ...project.content, quotes: [quote] } }
+    expect(stageRollback(fifth, meta)).toMatchObject({ pending: false, needsApproval: true })
+    const withRevision = (status: 'draft' | 'pending') => ({ ...fifth, content: { ...project.content,
+      quotes: [quote, { ...quote, revision: 2, status }] } })
+    expect(stageRollback(withRevision('draft'), meta)).toMatchObject({ pending: false, needsApproval: false })
+    expect(stageRollback(withRevision('pending'), meta)).toMatchObject({ pending: true, needsApproval: false })
   })
   it('项目筛选保留页码及团队范围，正确编码搜索条件', () => {
     expect(Object.fromEntries(new URLSearchParams(projectQuery(2, 'A & B', true, 6, 'won'))))

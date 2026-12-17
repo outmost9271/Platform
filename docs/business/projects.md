@@ -12,7 +12,13 @@
 4. 报价提交后内容固定，投标策略与材料事项仍可编辑。指定审批人从「待我审批」处理当前级，也可在「我已处理」查看历史轮次。逐级通过；任一级驳回结束本轮。修改建立新草稿，重新提交从第一级开始。
 5. 五个阶段的事项完成且当前报价全部通过后，登记赢单、输单或无效。完结日期为创建日至今天，结果说明必填，最长 500 字。完结命令原子写入阶段 6 和结果，完结后只读。
 
-本版所有结果都经过相同审批门槛，不支持提前输单/无效、阶段回退、跳阶段、删除项目和完结重开。报价没有附件功能，核心流程仅要求报价明细与说明。
+所有结果都经过相同审批门槛，不支持提前输单/无效、跳过阶段向前推进、删除项目和完结重开。报价没有附件功能，核心流程仅要求报价明细与说明。
+
+## 阶段回退
+
+- 点击左侧阶段或「查看当前阶段」只切换查看内容，不改变项目进度。负责人和管理员可将未完结的第 2 至第 5 阶段项目退回任一更早阶段。可在当前阶段选择目标，也可查看历史后直接选择「将项目退回此阶段」。有未保存的修改时先保存；有版本冲突时先刷新核对。取消确认不写入。
+- 确认后调用 `POST /api/sales-projects/{id}/rollback`，提交 `version`、`targetStage`。沿用项目行锁、防伪、负责人权限和版本校验。写入新的当前阶段和包含起止阶段的操作记录，返回最新项目详情。已保存的阶段内容、勾选、跟进及历史记录不删除；回退后仅目标阶段可编辑，后续阶段须按原条件逐级推进。
+- 报价审批中不可回退。最新报价已通过时，回退会保留原审批历史，复制报价明细和说明生成新草稿；再次进入制定投标策略阶段后须重新提交审批，不能凭旧审批完结。已有草稿或已驳回的报价保持原状。
 
 ## 建档、联系人和阶段数据
 
@@ -67,15 +73,15 @@
 - 通过时意见选填，驳回时须填写非空白的修改要求，意见最长 2000 字。审批设置每级名称去除首尾空白后须为 1—100 字，并选定审批人；重复选择时在后出现的层级指出与哪一级重复，调序后按新顺序核对。本地校验失败不提交，提示贴近字段并定位首错；服务端版本冲突仍按上述冲突恢复规则处理。
 - 「待我审批」每页 20 项。处理待办返回列表或其他人同时处理导致总数减少时，按最新总数将超出范围的页码回退到最后一个有效页并重新请求；只有总数为零才展示暂无待办，不能因当前页空白隐藏其他页的待办。
 - 报价提交固定内容、客户名称与审批路线快照。旧版本与节点结果保留。缺省轮次读取最新报价；指定的轮次不存在时提示未找到，不替用户改选其他轮次进行编辑或审批。历史轮次只读，修订后一次切换到新轮次与编辑状态，不展示针对其他轮次的编辑入口。已通过报价创建新草稿时，旧审批立即失去当前放行资格。
-- 完结、报价修订、审批和阶段保存使用同一项目行锁，避免竞态绕过门槛。
+- 完结、报价修订、审批、阶段保存和回退使用同一项目行锁，避免竞态绕过门槛。
 - 进入下一阶段后历史阶段只读；需求与预算在阶段 1 之后只读。客户在第一份报价提交后固定。项目名称、商机金额、预计推进时间、负责销售可按权限修改。
-- 操作历史自动记录创建、信息保存、新增跟进、推进、报价修改、提交、审批及完结。既有阶段字段用于历史查看，事件本身不是逐字段审计系统。
+- 操作历史自动记录创建、信息保存、新增跟进、推进、回退、报价修改、提交、审批及完结。既有阶段字段用于历史查看，事件本身不是逐字段审计系统。
 - 新表通过现有初始化方式增量创建，保留现有客户、工单等数据，不重建数据库。
 
 ## 实现与验证
 
 后端：[控制器](../../src/Platform.Web/Features/SalesProjects/SalesProjectsController.cs)、[聚合实体](../../src/Platform.Web/Features/SalesProjects/Models/SalesProject.cs)、[业务规则](../../src/Platform.Web/Features/SalesProjects/SalesProjectRules.cs)、[增量建表](../../src/Platform.Web/Infrastructure/Database/Schemas/SalesProjectSchema.cs)。
 
-长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖三种结果、多级审批与驳回重提、旧报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
+长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖阶段回退权限和数据保留、三种结果、多级审批与驳回重提、旧报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
 
-前端回归：[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。
+前端回归：[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、只查看与实际回退的区分、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。
