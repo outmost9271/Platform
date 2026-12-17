@@ -1,5 +1,4 @@
 .board {
-  --mantine-color-dimmed: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-1));
   container-type: inline-size;
   min-inline-size: 0;
   font-variant-numeric: tabular-nums;

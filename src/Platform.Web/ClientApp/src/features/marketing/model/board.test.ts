@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { boardQuery, detailQuery } from '../api/marketingPlansApi'
-import { amountOf, execution, percent, summarize, type BoardScope, type Member, type Metrics } from './board'
+import {
+  amountOf, elapsedPercent, execution, groupSummary, percent, summarize,
+  type BoardOverview, type BoardPerson, type Metrics, type PlanState,
+} from './board'
 import { periodFor } from './plans'
 
 const metrics: Metrics = {
@@ -8,13 +11,24 @@ const metrics: Metrics = {
   projects: { count: 1, goal: 2 },
   channels: { count: 1, goal: 3 }, tasks: { count: 1, goal: 1 },
 }
-const first: Member = { userId: 'a', name: '甲', status: 'filled', metrics }
-const blank: Member[] = [
-  { userId: 'c', name: '丙', status: 'missing', metrics: null },
-  { userId: 'd', name: '丁', status: 'pending', metrics: null },
-]
+const first: PlanState = { status: 'filled', metrics }
+const missing: PlanState = { status: 'missing', metrics: null }
+const pending: PlanState = { status: 'pending', metrics: null }
+const person = (userId: string, amount: number, amountGoal: number): BoardPerson => ({
+  userId, name: userId, year: missing, quarter: first,
+  month: { status: 'filled', metrics: { ...metrics, opportunities: { ...metrics.opportunities, amount, amountGoal } } },
+  week: pending,
+})
+const me = { ...person('me', 80, 100), week: first }
+const overview: BoardOverview = {
+  groups: [{ id: 'g', name: '一组' }], groupId: 'g', canUseChannels: true, personal: me, members: [],
+  periods: {
+    year: periodFor('year', '2026-12-28'), quarter: periodFor('quarter', '2026-12-28'),
+    month: periodFor('month', '2026-12-28'), week: periodFor('week', '2026-12-28'),
+  },
+}
 
-describe('市场计划看板', () => {
+describe('统一市场计划看板', () => {
   it('执行率只合并跟进与待办，超额商机不抵消未执行任务，无渠道权限时排除渠道', () => {
     expect(percent(metrics.opportunities)).toBe(150)
     expect(execution(metrics)).toEqual({ count: 3, goal: 6 })
@@ -26,29 +40,60 @@ describe('市场计划看板', () => {
   })
 
   it('成员汇总先求和再算比例，金额按分相加，未建和待填写不冒充零目标', () => {
-    const second: Member = { userId: 'b', name: '乙', status: 'filled', metrics: {
+    const second: PlanState = { status: 'filled', metrics: {
       opportunities: { count: 0, goal: 1, amount: 0.2, amountGoal: 0.3 },
       projects: { count: 0, goal: 0 },
       channels: { count: 0, goal: 0 }, tasks: { count: 2, goal: 2 },
     } }
-    const result = summarize([first, second, ...blank], true)
-    expect(result.statuses).toEqual({ filled: 2, pending: 1, missing: 1 })
-    expect(percent(execution(result.totals!))).toBe(62.5)
-    expect(result.totals?.projects).toEqual({ count: 1, goal: 2 })
-    expect(amountOf(result.totals!.opportunities)).toEqual({ count: 0.3, goal: 1.3 })
-    expect(summarize(blank, true).totals).toBeNull()
-    expect(summarize([first], false).totals?.channels).toBeNull()
+    const totals = summarize([first, second, missing, pending], true)!
+    expect(percent(execution(totals))).toBe(62.5)
+    expect(totals.projects).toEqual({ count: 1, goal: 2 })
+    expect(amountOf(totals.opportunities)).toEqual({ count: 0.3, goal: 1.3 })
+    expect(summarize([missing, pending], true)).toBeNull()
+    expect(summarize([first], false)?.channels).toBeNull()
   })
 
-  it.each([
-    { kind: 'year', start: '2030-01-01' }, { kind: 'quarter', start: '2030-10-01' }, { kind: 'month', start: '2030-11-01' },
-  ] as const)('$kind 看板和商机金额明细按同一周期首日查询', ({ kind, start }) => {
-    const period = periodFor(kind, '2030-11-15')
-    const query = `kind=${kind}&date=${start}&scope=team`
-    const scope: BoardScope = { groups: [{ id: 'g', name: '一组' }], people: [] }
-    expect(boardQuery(period, 'team', scope, 'g', [])).toBe(`/api/marketing-plans/board?${query}&groupId=g`)
-    expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'opportunities'))
-      .toBe(`/api/marketing-plans/board/details?${query}&dimension=opportunities&groupId=g&memberId=a`)
+  it('本人只在上方显示，但所属组的所有周期都计入本人，不平均百分比', () => {
+    const members = [person('a', 10, 20), me, person('b', 5, 5)]
+    const { others, totals, includesSelf } = groupSummary({ ...overview, members })
+    expect(includesSelf).toBe(true)
+    expect(others.map((p) => p.userId)).toEqual(['b', 'a'])
+    expect(members.map((p) => p.userId)).toEqual(['a', 'me', 'b'])
+    expect(totals.year).toBeNull()
+    expect(amountOf(totals.quarter!.opportunities)).toEqual({ count: 0.3, goal: 3 })
+    expect(percent(amountOf(totals.month!.opportunities))).toBe(76)
+    expect(execution(totals.week!)).toEqual({ count: 3, goal: 6 })
+  })
+
+  it('切换到本人不隶属的组不额外加本人；月度原始比例降序，零达成率排在无目标之前', () => {
+    const members = [person('无目标', 1, 0), person('零', 0, 1), person('甲', 5000, 10000),
+      person('乙', 5000.01, 10000), { ...person('未创建', 0, 1), month: missing }]
+    const { others, totals, includesSelf } = groupSummary({ ...overview, members })
+    expect(includesSelf).toBe(false)
+    expect(others.map((p) => p.userId)).toEqual(['乙', '甲', '零', '无目标', '未创建'])
+    expect(totals.week).toBeNull()
+    expect(amountOf(totals.month!.opportunities)).toEqual({ count: 10001.01, goal: 20001 })
+    expect(groupSummary(overview).others).toEqual([])
+  })
+
+  it('时间进度按北京时间业务日期含当日，支持未来、历史、闰月和跨年周', () => {
+    const week = overview.periods.week
+    expect(elapsedPercent(week, '2026-12-27')).toBe(0)
+    expect(elapsedPercent(week, '2026-12-28')).toBe(14.29)
+    expect(elapsedPercent(week, '2027-01-01')).toBe(71.43)
+    expect(elapsedPercent(week, '2027-01-03')).toBe(100)
+    expect(elapsedPercent(week, '2027-01-05')).toBe(100)
+    expect(elapsedPercent(periodFor('month', '2028-02-01'), '2028-02-28')).toBe(96.55)
+  })
+
+  it('看板只传周一起点与可选组，四个周期的商机明细按各自首日查询', () => {
+    const week = periodFor('week', '2027-01-01')
+    expect(boardQuery(week)).toBe('/api/marketing-plans/board/overview?date=2026-12-28')
+    expect(boardQuery(week, 'g')).toBe('/api/marketing-plans/board/overview?date=2026-12-28&groupId=g')
+    for (const period of Object.values(overview.periods)) {
+      const url = `/api/marketing-plans/board/details?kind=${period.kind}&date=${period.start}&scope=team&dimension=opportunities`
+      expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'opportunities')).toBe(`${url}&groupId=g&memberId=a`)
+    }
   })
 
   it('周计划明细查询区分本人、全组和组内指定成员，数量与金额指向同一类记录', () => {
@@ -57,18 +102,5 @@ describe('市场计划看板', () => {
     expect(detailQuery(period, { scope: 'personal' }, 'opportunities')).toBe(`${base}personal&dimension=opportunities`)
     expect(detailQuery(period, { scope: 'team', groupId: 'g' }, 'opportunities')).toBe(`${base}team&dimension=opportunities&groupId=g`)
     expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'projects')).toBe(`${base}team&dimension=projects&groupId=g&memberId=a`)
-  })
-
-  it('切换周期按周期首日查询，越权、空选择或已撤销的范围不会降级查询其他成员', () => {
-    const week = periodFor('week', '2030-03-01')
-    const scope: BoardScope = { groups: [{ id: 'group', name: '一组' }], people: [
-      { id: 'a', name: '甲', groupName: '一组' }, { id: 'b', name: '乙', groupName: '一组' },
-    ] }
-    expect(boardQuery(week, 'personal', scope, 'group', ['b'])).toBe('/api/marketing-plans/board?kind=week&date=2030-02-25&scope=personal')
-    expect(boardQuery(week, 'team', scope, 'group', [])).toContain('scope=team&groupId=group')
-    expect(boardQuery(week, 'team', scope, 'other', [])).toBeNull()
-    expect(boardQuery(week, 'custom', scope, '', [])).toBeNull()
-    expect(boardQuery(week, 'custom', scope, '', ['a', 'x'])).toBeNull()
-    expect(boardQuery(week, 'custom', scope, '', ['b', 'a', 'a'])).toContain('scope=custom&ids=a%2Cb')
   })
 })

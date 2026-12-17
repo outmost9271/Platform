@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { moduleMutationOptions } from '@Shared/api/moduleApi'
-import type { BoardScope, BoardView, DetailKind, DetailScope } from '../model/board'
+import type { DetailKind, DetailScope } from '../model/board'
 import { amountCommand, entryFromPlan, planCommand, type Draft, type Period, type Plan, type PlanEntry, type PlanResponse } from '../model/plans'
 
 export const plansUrl = '/api/marketing-plans'
@@ -28,15 +28,8 @@ export function detailQuery(period: Period, target: DetailScope, dimension: Deta
   return `${boardUrl}/details?${params}`
 }
 
-export function boardQuery(period: Period, view: BoardView, scope: BoardScope | undefined, groupId: string, ids: string[]) {
-  const params = new URLSearchParams({ kind: period.kind, date: period.start, scope: view })
-  if (view === 'team') {
-    if (!scope?.groups.some((group) => group.id === groupId)) return null
-    params.set('groupId', groupId)
-  } else if (view === 'custom') {
-    const available = new Set(scope?.people.map((person) => person.id))
-    if (!ids.length || !ids.every((id) => available.has(id))) return null
-    params.set('ids', [...new Set(ids)].sort().join(','))
-  }
-  return `${boardUrl}?${params}`
+export function boardQuery(week: Period, groupId?: string) {
+  const params = new URLSearchParams({ date: week.start })
+  if (groupId) params.set('groupId', groupId)
+  return `${boardUrl}/overview?${params}`
 }

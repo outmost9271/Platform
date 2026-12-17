@@ -36,7 +36,7 @@ function ProgressLine({ label, rate, elapsed }: { label: string; rate: number | 
 
 export function BoardResults({ person, periods, today, personal, canUseChannels, open, returnTo }: Props) {
   const text = useBilingualText()
-  const { action, current, money, periodLabel } = usePlanLabels()
+  const { action, targets, money, periodLabel } = usePlanLabels()
   const id = useId()
   const targetsTitle = personal ? text('我的商机目标', 'My opportunity targets') : text('商机目标', 'Opportunity targets')
   const workTitle = personal ? text('我的本周工作', 'My work this week') : text('本周工作', 'Work this week')
@@ -68,7 +68,7 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
   function amountColumn(kind: PlanKind) {
     const period = periods[kind]
     const state = person[kind]
-    const label = current[kind]
+    const label = targets[kind]
     const subject = text(`${label}商机金额`, `${label} · Opportunity amount`)
     const source = `${kind}-amount`
     const header = <Group gap={6} justify="space-between" align="baseline">
@@ -122,7 +122,7 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
       <strong>{label}</strong>
       <Text size="sm" c="dimmed">{dimension === 'channels' && restricted ? text('受限', 'Restricted') : '—'}</Text>
     </Stack>
-    const rate = percent(metric)
+    const rate = percent(metric, 2)
     return <Stack key={dimension} gap={6} className={classes.column}>
       {trigger(periods.week, dimension, source, label)}
       <Stack gap={6} id={`${id}-${source}`}>
@@ -154,7 +154,7 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
         {tasks && <Text size="xs" c="dimmed">{completed} / {target} · {executionNote}</Text>}
         {tasks ? <Group className={classes.execution} ms="auto" gap="xs" role="group" aria-label={executionLabel}>
           {trigger(periods.week, 'execution', 'week-execution', executionLabel)}
-          <span id={`${id}-week-execution`}><Text span size="lg" fw={600}>{rateText(percent(tasks))}</Text>
+          <span id={`${id}-week-execution`}><Text span size="lg" fw={600}>{rateText(percent(tasks, 2))}</Text>
             <Text span size="sm" c="dimmed"> ({tasks.count} / {tasks.goal})</Text>
           </span>
         </Group> : <Text size="sm" c="dimmed" ms="auto">{person.week.status === 'missing'

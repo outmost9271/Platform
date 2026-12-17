@@ -104,26 +104,35 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   </Stack>
 }
 
-export function BoardDetails({ period, target, dimension, userId, canUseChannels, name, close, onDenied }: {
-  period: Period; target: DetailScope; dimension: DetailKind; userId: string; canUseChannels: boolean
-  name: string; close: () => void; onDenied: () => void
-}) {
+type DetailProps = {
+  period: Period; target: DetailScope; dimension: DetailKind; userId: string; canUseChannels: boolean; onDenied: () => void
+}
+
+/** The same read-only records are used by a member's work list and by metric drill-downs. */
+export function BoardRecords({ period, target, dimension, userId, canUseChannels, onDenied, title }: DetailProps & { title: string }) {
+  const url = detailQuery(period, target, dimension)
+  const { data, error, mutate, isValidating } = useBoardRead<DetailResponse>(url, userId, canUseChannels, onDenied)
+  const phase = readPhase({ hasData: !!data, empty: data?.items.length === 0, error, validating: isValidating })
+  return <>
+    {error && <ReadError error={error} retry={() => void mutate()} loading={isValidating} />}
+    {phase === 'pending' && <WorkspacePending />}
+    {data && <Records data={data} title={title} />}
+  </>
+}
+
+export function BoardDetails({ name, close, ...props }: DetailProps & { name: string; close: () => void }) {
+  const { period, target, dimension } = props
   const text = useBilingualText()
   const title = {
     opportunities: period.kind === 'week' ? text('商机明细', 'Opportunity details') : text('商机金额明细', 'Opportunity amount details'),
     projects: text('项目推进明细', 'Project progress'),
     channels: text('渠道跟进明细', 'Channel follow-ups'), tasks: text('其他工作明细', 'Other work'), execution: text('任务执行明细', 'Task execution'),
   }[dimension]
-  const url = detailQuery(period, target, dimension)
-  const { data, error, mutate, isValidating } = useBoardRead<DetailResponse>(url, userId, canUseChannels, onDenied)
-  const phase = readPhase({ hasData: !!data, empty: data?.items.length === 0, error, validating: isValidating })
   return <DraggableModal opened title={title} size="min(75rem, 90vw)" returnFocus={false} onClose={close}
     zIndex={getDefaultZIndex('modal') + 1} overlayProps={target.scope === 'team' && target.memberId ? { backgroundOpacity: 0.25 } : undefined}>
     <Stack gap="sm">
       <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{name} · {period.start} – {period.end}</Text>
-      {error && <ReadError error={error} retry={() => void mutate()} loading={isValidating} />}
-      {phase === 'pending' && <WorkspacePending />}
-      {data && <Records data={data} title={title} />}
+      <BoardRecords {...props} title={title} />
     </Stack>
   </DraggableModal>
 }

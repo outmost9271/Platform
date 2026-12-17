@@ -8,6 +8,10 @@ export function usePlanLabels() {
     year: text('年计划', 'Annual plan'), quarter: text('季度计划', 'Quarterly plan'),
     month: text('月计划', 'Monthly plan'), week: text('周计划', 'Weekly plan'),
   }
+  const targets = {
+    year: text('年度目标', 'Annual target'), quarter: text('季度目标', 'Quarterly target'),
+    month: text('月度目标', 'Monthly target'), week: text('周度目标', 'Weekly target'),
+  }
   const current = {
     year: text('今年', 'This year'), quarter: text('本季度', 'This quarter'),
     month: text('本月', 'This month'), week: text('本周', 'This week'),
@@ -47,5 +51,5 @@ export function usePlanLabels() {
   function action(kind: PlanKind, zh: string, en: string) {
     return text(`${zh}${names[kind]}`, `${en} ${names[kind].toLowerCase()}`)
   }
-  return { names, current, periodLabel, treeLabel, money, breakdown, action }
+  return { names, targets, current, periodLabel, treeLabel, money, breakdown, action }
 }
