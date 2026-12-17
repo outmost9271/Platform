@@ -37,6 +37,22 @@
   "short_name_error": "客户简称请控制在 100 个字符以内。",
   "status_error": "请选择有效的状态。",
   "total": "共 {{count}} 位客户",
+  "related": {
+    "projects": "关联项目",
+    "projects_empty": "暂无关联项目",
+    "projects_total": "共 {{count}} 个项目",
+    "project": "项目 / 编号",
+    "stage": "当前阶段",
+    "closed": "已完结",
+    "amount": "商机金额",
+    "owner": "负责销售",
+    "result": "项目状态",
+    "open": "进行中",
+    "won": "赢单",
+    "lost": "输单",
+    "invalid": "无效",
+    "ticket_number": "工单编号"
+  },
   "status": {
     "normal": "正常",
     "cancelled": "注销",

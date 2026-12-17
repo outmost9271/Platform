@@ -34,6 +34,22 @@
   "short_name_error": "客戶簡稱請控制在 100 個字元以內。",
   "status_error": "請選擇有效的狀態。",
   "total": "共 {{count}} 位客戶",
+  "related": {
+    "projects": "關聯專案",
+    "projects_empty": "暫無關聯專案",
+    "projects_total": "共 {{count}} 個專案",
+    "project": "專案 / 編號",
+    "stage": "目前階段",
+    "closed": "已完結",
+    "amount": "商機金額",
+    "owner": "負責業務",
+    "result": "專案狀態",
+    "open": "進行中",
+    "won": "贏單",
+    "lost": "輸單",
+    "invalid": "無效",
+    "ticket_number": "工單編號"
+  },
   "status": {
     "normal": "正常",
     "cancelled": "註銷",
