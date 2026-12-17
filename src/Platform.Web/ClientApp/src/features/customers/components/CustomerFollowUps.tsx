@@ -9,7 +9,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { formatDateTime } from '@Shared/utils/businessDate'
-import { customerPageSize } from '../hooks/useCustomerPage'
+import { customerPageSize, useCustomerPanelPage } from '../hooks/useCustomerPage'
 import { useCustomerResource } from '../hooks/useCustomerResource'
 import { followUpPageTarget, followUpsUrl, type CustomerFollowUp, type FollowUpPage } from '../model/customerFollowUps'
 import { CustomerFollowUpEditor } from './CustomerFollowUpEditor'
@@ -28,16 +28,17 @@ export function CustomerFollowUps(props: CustomerFollowUpsProps) {
 
 function FollowUpPanel({ customerId, requestToken, onTotalChange }: CustomerFollowUpsProps) {
   const { t } = useTranslation()
-  const [page, setPage] = useState(1)
+  const { filters, page, setPage, refreshCounts } = useCustomerPanelPage(customerId, 'follow-ups')
+  const key = `${followUpsUrl(customerId)}?${new URLSearchParams({ page: String(page), ...filters })}`
   const [opened, setOpened] = useState(false)
-  const [correction, setCorrection] = useState<number | null>(null)
+  const [correction, setCorrection] = useState<{ from: string; to: number } | null>(null)
   const mounted = useRef(false)
   useLayoutEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
   const { data, phase, notice, unavailable, isValidating, mutate } = useCustomerResource(
-    `${followUpsUrl(customerId)}?page=${page}`,
+    key,
     async (url) => {
       const result = await loadModule<FollowUpPage>(url)
       return { ...result, target: followUpPageTarget(result, page, customerPageSize) }
@@ -47,20 +48,21 @@ function FollowUpPanel({ customerId, requestToken, onTotalChange }: CustomerFoll
       pageState: (result) => result.target !== page ? 'pending' : result.items.length ? 'ready' : 'empty',
       onSuccess: ({ target, total }) => {
         if (!mounted.current) return
-        onTotalChange(total)
-        setCorrection(target === page ? null : target)
+        if (!filters) onTotalChange(total)
+        setCorrection(target === page ? null : { from: key, to: target })
       },
     }
   )
   if (opened && unavailable) setOpened(false)
   if (!opened && correction !== null) {
     setCorrection(null)
-    if (!unavailable) setPage(correction)
+    if (!unavailable && correction.from === key) setPage(correction.to)
   }
   const saved = () => {
     setOpened(false)
     setCorrection(null)
     if (!mounted.current) return
+    refreshCounts()
     // Backdated entries may belong to another page. Let the server reconcile order and total together.
     if (page === 1) void mutate().catch(() => {})
     else setPage(1)

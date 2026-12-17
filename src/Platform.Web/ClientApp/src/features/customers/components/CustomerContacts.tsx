@@ -19,8 +19,8 @@ import { CustomerDeleteAction, CustomerPageResults } from './CustomerPageResults
 import styles from '../CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
-import { useCustomerCache } from '../hooks/useCustomerCache'
-import { customerPageSize, useCustomerPage } from '../hooks/useCustomerPage'
+import { useContactCache, useCustomerCache } from '../hooks/useCustomerCache'
+import { customerPageSize, useCustomerPage, useCustomerPanelPage } from '../hooks/useCustomerPage'
 
 function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
   const { t } = useTranslation()
@@ -47,10 +47,11 @@ export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
   customerId: string; requestToken: string; onTotalChange: (total: number) => void
 }) {
   const { t } = useTranslation()
-  const [page, setPage] = useState(1)
+  const { filters, page, setPage, refreshCounts } = useCustomerPanelPage(customerId, 'contacts')
   const url = `${customerUrl(customerId)}/contacts`
   const [opened, setOpened] = useState(false)
   const updateCache = useCustomerCache()
+  const updateContact = useContactCache(customerId)
   const {
     result: data,
     notice,
@@ -61,10 +62,12 @@ export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
     removeFromCache,
   } = useCustomerPage(url, loadContacts, {
     customerId,
+    filters,
     page,
     setPage,
     opened,
     onPageLoaded: ({ total }) => {
+      if (filters) return
       onTotalChange(total)
       void updateCache(customerId, { contactCount: total })
     },
@@ -102,11 +105,13 @@ export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
     try {
       await axios.delete(`${url}/${contact.id}`, csrfOptions(requestToken))
       await removeFromCache(contact.id)
+      refreshCounts()
       notifications.show({ message: t('customerModules.contact_deleted'), color: 'teal' })
     } catch (error) {
       const status = axios.isAxiosError(error) && error.response?.status
       if (status === 404) {
         await removeFromCache(contact.id)
+        refreshCounts()
         notifications.show({ message: t('customerModules.missing'), color: 'orange' })
       } else {
         notifications.show({
@@ -133,16 +138,9 @@ export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
       try {
         const { data: saved } = await saveContact(url, contactPayload(values), requestToken, editing?.id)
         if (editing) {
-          await mutate(
-            (current) =>
-              current && {
-                ...current,
-                items: current.items.map((item) =>
-                  item.id === saved.id && saved.customerId === customerId ? saved : item
-                ),
-              }
-          )
+          await updateContact(editing, saved)
         } else {
+          refreshCounts()
           // Contacts are ordered oldest first, so a new contact belongs on the last page.
           const last = Math.ceil(((data?.total ?? 0) + 1) / customerPageSize)
           if (last === page) void mutate().catch(() => {})
@@ -289,7 +287,7 @@ export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
       )}
       {(!editing || opened) && (
         <RecordEditor
-          recordParam={['customer', 'tab']}
+          recordParam={['customer', 'tab', 'drill', 'from', 'to', 'employment']}
           title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
           opened={opened}
           unavailable={unavailable}
