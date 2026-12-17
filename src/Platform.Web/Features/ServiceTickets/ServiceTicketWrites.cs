@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.ServiceTickets.Models;
 
 namespace Platform.Web.Features.ServiceTickets;

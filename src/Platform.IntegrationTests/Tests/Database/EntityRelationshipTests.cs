@@ -1,11 +1,4 @@
-using Platform.Web.Security;
 using System.Security.Claims;
-using Platform.IntegrationTests.Base;
-using Platform.Web.Infrastructure.Database;
-using Platform.Web.Models.Data;
-using Platform.Web.Services.HealthCheck;
-using Platform.Web.Storage.Interface;
-using Platform.Web.Shared;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -13,6 +6,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Infrastructure.HealthChecks;
+using Platform.Web.Infrastructure.Storage;
+using Platform.Web.Security;
+using Platform.Web.Security.Tokens;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Database;

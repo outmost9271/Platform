@@ -5,8 +5,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.ServiceTickets.Models;
-using Platform.Web.Middlewares;
+using Platform.Web.Security;
 using static Platform.Web.Features.ServiceTickets.ServiceTicketWrites;
 
 namespace Platform.Web.Features.ServiceTickets;

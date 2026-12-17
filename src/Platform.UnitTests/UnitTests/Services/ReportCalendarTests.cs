@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using Platform.Web.Services.Reports;
+using Platform.Web.Features.Reports;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests.Services;

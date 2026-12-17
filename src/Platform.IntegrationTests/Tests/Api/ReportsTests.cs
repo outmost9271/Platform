@@ -3,14 +3,14 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Platform.Web.Models.Data;
-using Platform.Web.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
-using Platform.Web.Services.Reports;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Platform.IntegrationTests.Base;
-using Platform.Web.Models.Request.Reports;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Reports;
+using Platform.Web.Features.Reports.Models;
+using Platform.Web.Infrastructure.Database;
 using Platform.Web.Shared;
 using Xunit;
 

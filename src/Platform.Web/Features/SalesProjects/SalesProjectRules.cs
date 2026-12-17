@@ -1,3 +1,5 @@
+using Platform.Web.Features.SalesProjects.Models;
+
 namespace Platform.Web.Features.SalesProjects;
 
 public sealed record SalesStageDefinition(int Number, string Name, string[] Fields, string[] Tasks);

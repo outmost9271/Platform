@@ -1,4 +1,4 @@
-using Platform.Web.Models.Internal;
+using Platform.Web.Infrastructure.Configuration;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests.Models;

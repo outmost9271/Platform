@@ -1,7 +1,7 @@
-using Platform.Web.Features.Organization;
 using System;
 using System.Linq;
-using Platform.Web.Models.Data;
+using Platform.Web.Features.Organization;
+using Platform.Web.Features.Organization.Models;
 using Platform.Web.Shared;
 using Xunit;
 

@@ -1,7 +1,3 @@
-using Platform.Web.Infrastructure.Database;
-using Platform.Web.Services;
-using Platform.Web.Storage;
-using Platform.Web.Storage.Interface;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
@@ -11,6 +7,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Infrastructure.Storage;
+using Platform.Web.Security.Captcha;
 using Testcontainers.PostgreSql;
 using Xunit;
 

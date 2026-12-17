@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.Organization.Models;
 using Platform.Web.Infrastructure.Database.Schemas;
 
 namespace Platform.Web.Infrastructure.Database.Initialization;

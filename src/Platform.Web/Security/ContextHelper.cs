@@ -1,6 +1,6 @@
 ﻿using System.Security.Claims;
-using Platform.Web.Services.Token;
 using Microsoft.EntityFrameworkCore;
+using Platform.Web.Security.Tokens;
 
 namespace Platform.Web.Security;
 
