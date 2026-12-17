@@ -6,6 +6,15 @@ public sealed record MarketingBoardScope(MarketingBoardGroup[] Groups, Marketing
 public sealed record MarketingBoardGroup(Guid Id, string Name);
 public sealed record MarketingBoardPerson(Guid Id, string Name, string? GroupName);
 
+public sealed record MarketingBoardOverview(MarketingBoardGroup[] Groups, Guid? GroupId, bool CanUseChannels,
+    MarketingBoardPeriods Periods, MarketingBoardMember Personal, MarketingBoardMember[] Members);
+public sealed record MarketingBoardPeriods(MarketingBoardPeriod Year, MarketingBoardPeriod Quarter,
+    MarketingBoardPeriod Month, MarketingBoardPeriod Week);
+public sealed record MarketingBoardPeriod(string Kind, DateOnly Start, DateOnly End);
+public sealed record MarketingBoardMember(Guid UserId, string Name, MarketingBoardSummary Year,
+    MarketingBoardSummary Quarter, MarketingBoardSummary Month, MarketingBoardSummary Week);
+public sealed record MarketingBoardSummary(string Status, MarketingBoardMetrics? Metrics);
+
 public sealed record MarketingBoard(string Kind, DateOnly Start, DateOnly End, bool CanUseChannels, MarketingBoardItem[] Items);
 public sealed record MarketingBoardItem(Guid UserId, string Name, string Status, MarketingBoardMetrics? Metrics);
 public sealed record MarketingBoardMetrics(MarketingBoardAmounts Opportunities, MarketingBoardCounts Projects,
