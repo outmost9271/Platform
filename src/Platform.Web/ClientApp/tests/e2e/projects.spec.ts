@@ -319,8 +319,12 @@ test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空
   await expect(latest.locator('dt')).toHaveText(['跟进内容', '下一步计划'])
   const values = latest.locator('dd')
   await expect(values).toHaveText(['完成沟通', '安排演示'])
-  const [contentLeft, planLeft] = await values.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left))
-  expect(planLeft).toBeCloseTo(contentLeft, 0)
+  const layout = await values.evaluateAll((nodes) => nodes.map((node) => ({
+    left: node.getBoundingClientRect().left,
+    belowTitle: node.getBoundingClientRect().top >= node.previousElementSibling!.getBoundingClientRect().bottom,
+  })))
+  expect(layout.every((field) => field.belowTitle)).toBe(true)
+  expect(layout[1].left).toBeCloseTo(layout[0].left, 0)
   await expect(list.getByRole('listitem').last()).toContainText('已确认需求')
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
