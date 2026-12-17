@@ -1,15 +1,18 @@
 import axios from 'axios'
 import { moduleMutationOptions } from '@Shared/api/moduleApi'
 import type { BoardScope, BoardView, DetailKind, DetailScope } from '../model/board'
-import { planCommand, type Draft, type Period, type Plan, type PlanEntry, type PlanResponse } from '../model/plans'
+import { amountCommand, planCommand, type Draft, type Period, type Plan, type PlanEntry, type PlanResponse } from '../model/plans'
 
 export const plansUrl = '/api/marketing-plans'
 export const entriesUrl = `${plansUrl}/entries`
 export const boardUrl = `${plansUrl}/board`
 export const planUrl = (period: Period) => `${plansUrl}?kind=${period.kind}&date=${period.start}`
 
-export async function createEntry(period: Period, requestToken: string) {
-  return (await axios.post<PlanEntry>(entriesUrl, { kind: period.kind, date: period.start }, moduleMutationOptions(requestToken))).data
+export async function createEntry(period: Period, requestToken: string, amount: string) {
+  const options = moduleMutationOptions(requestToken)
+  if (period.kind === 'week') return (await axios.post<PlanEntry>(entriesUrl, { kind: period.kind, date: period.start }, options)).data
+  const { id, version, opportunityCount, opportunityAmount } = (await axios.post<Plan>(plansUrl, amountCommand(period, amount), options)).data
+  return { ...period, id, version, opportunityCount, opportunityAmount }
 }
 
 export async function savePlan(period: Period, { plan, requestToken }: PlanResponse, draft: Draft) {

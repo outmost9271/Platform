@@ -1,7 +1,51 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { getBusinessToday } from '../../src/shared/utils/businessDate'
+import { getCalendarWeek } from '../../src/shared/utils/calendarWeek'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
-test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和保存不丢草稿，跟进与任务按各自周期更新' }, async ({ page }, testInfo) => {
+async function createParents(page: Page, monday: string) {
+  const url = '/api/marketing-plans'
+  const { requestToken } = await (await page.request.get(`${url}/entries`)).json()
+  for (const kind of ['year', 'quarter', 'month']) {
+    const result = await page.request.post(url, { headers: { 'X-CSRF-TOKEN': requestToken },
+      data: { kind, date: monday, opportunityAmount: 100 } })
+    expect(result.status()).toBe(201)
+  }
+}
+
+test('hierarchy', { tag: '@年度至月份只填金额，按上级引导建档并双向换算占比' }, async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/projects/plans?create=quarter&date=2033-04-01')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('请先为 2033 年 创建年计划')
+  await expect(dialog.getByLabel('商机金额（元）')).toHaveCount(0)
+  await dialog.getByRole('button', { name: '新建年计划' }).click()
+  await expect(dialog.getByRole('textbox', { name: /占.*目标/ })).toHaveCount(0)
+  await dialog.getByLabel('商机金额（元）').fill('1000')
+  await dialog.getByRole('button', { name: '创建', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  for (const [kind, label, rate, amount] of [['quarter', '占年目标', '25', '250.00'], ['month', '占季度目标', '40', '100.00']]) {
+    await page.goto(`/projects/plans?create=${kind}&date=2033-04-01`)
+    await expect(dialog.getByLabel('商机数量')).toHaveCount(0)
+    await dialog.getByLabel(label).fill(rate)
+    await expect(dialog.getByLabel('商机金额（元）')).toHaveValue(amount)
+    await dialog.getByRole('button', { name: '创建', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  const row = page.getByRole('list', { name: '计划列表' }).getByRole('link', { name: /月计划.*2033/ })
+  await expect(row).toContainText('40%')
+  await row.click()
+  await expect(page.getByRole('tablist', { name: '工作类别' })).toHaveCount(0)
+  await page.getByRole('button', { name: '编辑月计划' }).click()
+  await page.getByLabel('商机金额（元）').fill('125')
+  await expect(page.getByLabel('占季度目标')).toHaveValue('50')
+  await page.getByRole('button', { name: '保存月计划' }).click()
+  await expect(page.getByRole('group', { name: '月计划完成情况' })).toContainText('¥125.00')
+  await page.getByRole('link', { name: '返回计划列表' }).click()
+  await expect(row).toContainText('50%')
+})
+
+test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保存不丢草稿，跟进与任务按各自周期更新' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   const channels = '/api/channels'
@@ -14,14 +58,15 @@ test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和�
   const date = '2030-03-01'
   const categories = page.getByRole('tablist', { name: '工作类别' })
   const tab = (name: string) => categories.getByRole('tab', { name, exact: true })
-  for (const kind of ['周计划', '月计划']) {
-    const weekly = kind === '周计划'
-    const start = weekly ? '2030-02-25' : date
-    await page.goto(`/projects/plans?kind=${weekly ? 'week' : 'month'}&date=${date}`)
-    await expect(page.getByRole('tab', { name: '周与月计划' })).toHaveAttribute('aria-selected', 'true')
+  const start = '2030-02-25'
+  await createParents(page, start)
+  await test.step('weekly-draft', async () => {
+    const kind = '周计划'
+    await page.goto(`/projects/plans?kind=week&date=${date}`)
+    await expect(page.getByRole('tab', { name: '计划管理' })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('link', { name: `新建${kind}` }).click()
     const create = page.getByRole('dialog', { name: `新建${kind}` })
-    await expect(create.getByLabel(weekly ? '选择计划周' : '选择计划月')).toBeVisible()
+    await expect(create.getByLabel('选择计划周')).toBeVisible()
     await create.getByRole('button', { name: '创建', exact: true }).click()
     await expect(create).toHaveCount(0)
     await expect(page).toHaveURL('/projects/plans')
@@ -37,7 +82,7 @@ test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和�
     await expect(categories).toHaveAttribute('aria-orientation', 'vertical')
     await expect(categories.getByRole('tab')).toHaveCount(4)
     await expect(form.getByRole('tabpanel')).toHaveCount(1)
-    if (weekly) await page.screenshot({ path: testInfo.outputPath('empty.png'), animations: 'disabled' })
+    await page.screenshot({ path: testInfo.outputPath('empty.png'), animations: 'disabled' })
     await tab('商机工作').press('ArrowDown')
     await expect(tab('项目推进')).toBeFocused()
     await expect(form.getByRole('button', { name: '选择项目' })).toBeVisible()
@@ -47,12 +92,11 @@ test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和�
     await expect(form.getByLabel('商机数量')).toBeFocused()
     await form.getByLabel('商机数量').fill('2')
     await form.getByLabel('商机金额（元）').fill('16.50')
-    if (kind === '周计划') {
-      await form.getByRole('link', { name: '返回计划列表' }).click()
-      await page.getByRole('button', { name: '继续编辑' }).click()
-      await expect(form.getByLabel('商机金额（元）')).toHaveValue('16.50')
-      await expect(page).toHaveURL(`/projects/plans?kind=week&date=${start}`)
-    }
+    await expect(form.getByLabel('占月目标')).toHaveValue('16.5')
+    await form.getByRole('link', { name: '返回计划列表' }).click()
+    await page.getByRole('button', { name: '继续编辑' }).click()
+    await expect(form.getByLabel('商机金额（元）')).toHaveValue('16.50')
+    await expect(page).toHaveURL(`/projects/plans?kind=week&date=${start}`)
     await tab('渠道工作').click()
     await form.getByRole('button', { name: '选择渠道' }).click()
     const picker = page.getByRole('dialog', { name: '选择渠道' })
@@ -84,19 +128,19 @@ test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和�
     await expect(progress.getByRole('button', { name: new RegExp(`${kind}准备材料`) })).toContainText('未完成')
     await tab('渠道工作').click()
     await expect(progress.getByRole('link', { name })).toBeVisible()
-  }
-  await page.getByRole('button', { name: '编辑月计划' }).click()
-  const editor = page.getByRole('form', { name: '编辑月计划' })
+  })
+  await page.getByRole('button', { name: '编辑周计划' }).click()
+  const editor = page.getByRole('form', { name: '编辑周计划' })
   await expect(tab('渠道工作')).toHaveAttribute('aria-selected', 'true')
   await expect(editor.getByText(name)).toBeVisible()
   await tab('其他工作').click()
-  await editor.getByLabel('任务 1').fill('月计划准备材料修订版')
+  await editor.getByLabel('任务 1').fill('周计划准备材料修订版')
   await editor.getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '放弃修改' }).click()
-  const task = page.getByRole('button', { name: /月计划准备材料/ })
+  const task = page.getByRole('button', { name: /周计划准备材料/ })
   await task.click()
   const taskDialog = page.getByRole('dialog', { name: '其他工作' })
-  const check = taskDialog.getByRole('checkbox', { name: '月计划准备材料', exact: true })
+  const check = taskDialog.getByRole('checkbox', { name: '周计划准备材料', exact: true })
   await expect(check).not.toBeChecked()
   await check.click()
   await expect(taskDialog).toHaveCount(0)
@@ -111,11 +155,14 @@ test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和�
   await tab('其他工作').click()
   await expect(task).toContainText('已完成')
   await tab('渠道工作').click()
-  await expect(page.getByText('未跟进', { exact: true })).toBeVisible()
+  await expect(page.getByText('已跟进 · 2030-02-28')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('progress.png'), animations: 'disabled', fullPage: true })
   await page.goto(`/marketing?tab=weekly-monthly&kind=week&date=${date}`)
   await tab('其他工作').click()
-  await expect(page.getByRole('button', { name: /周计划准备材料/ })).toContainText('未完成')
+  await expect(task).toContainText('已完成')
+  await task.click()
+  await check.uncheck()
+  await expect(task).toContainText('未完成')
   await tab('渠道工作').click()
   await expect(tab('渠道工作')).toContainText('1 / 1')
   await expect(page.getByText('已跟进 · 2030-02-28')).toBeVisible()
@@ -125,7 +172,7 @@ test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和�
   const history = page.getByRole('dialog', { name: '跟进记录' })
   await expect(history.getByText('核对渠道合作事项')).toBeVisible()
   await history.getByRole('button', { name: '关闭窗口' }).click()
-  await expect(page.getByRole('tab', { name: '周与月计划' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: '计划管理' })).toHaveAttribute('aria-selected', 'true')
   await expect(tab('渠道工作')).toHaveAttribute('aria-selected', 'true')
   await expect(channel).toBeVisible()
   await page.goto(`/marketing?kind=week&date=${date}`)
@@ -152,7 +199,7 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
     followUpDate: i < 3 ? '2030-03-02' : null,
   }))
   await page.route('**/api/marketing-plans?**', (route) => route.fulfill({ json: { requestToken: '', plan: {
-    kind: 'month', start: '2030-03-01', end: '2030-03-31', id: 'example', version: 1,
+    kind: 'week', start: '2030-02-25', end: '2030-03-03', id: 'example', version: 1,
     opportunityCount: 5, opportunityAmount: 1000000, opportunities: [], projects, channels: [], tasks: [],
   } } }))
   await page.route('**/api/marketing-plans/options?**', (route) => route.fulfill({ json: {
@@ -164,7 +211,7 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
       localStorage.setItem('custom-theme', night ? '#6655CC' : 'brand')
     }, dark)
     await page.setViewportSize(dark ? { width: 1366, height: 560 } : { width: 1440, height: 900 })
-    await page.goto('/projects/plans?kind=month&date=2030-03-01')
+    await page.goto('/projects/plans?kind=week&date=2030-03-01')
     const rail = page.getByRole('tablist', { name: '工作类别' })
     const projectsTab = rail.getByRole('tab', { name: '项目推进' })
     await projectsTab.click()
@@ -181,7 +228,7 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport()
     await expect(rail).toBeInViewport({ ratio: 1 })
-    await page.getByRole('button', { name: '编辑月计划' }).click()
+    await page.getByRole('button', { name: '编辑周计划' }).click()
     await expect(panel.getByRole('button', { name: '选择项目' })).toBeVisible()
     await expect(panel.getByText('已选 24 项', { exact: true })).toBeVisible()
     await expect(panel).not.toContainText(/金额|¥/)
@@ -197,30 +244,30 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
 
 test('board-creation', { tag: '@看板新建后留在列表，待填写不计为零目标，清空或离开保留条目' }, async ({ page }) => {
   await loginAdmin(page)
-  await page.goto('/marketing')
+  const url = '/marketing?kind=week&date=2031-07-14'
+  await createParents(page, '2031-07-14')
+  await page.goto(url)
   const periods = page.getByRole('radiogroup', { name: '看板周期' })
   await expect(periods.getByRole('radio', { name: '周看板' })).toBeChecked()
   await expect(page.getByRole('link', { name: '新建月计划' })).toHaveCount(0)
-  await periods.getByText('月看板').click()
-  await page.getByRole('link', { name: '新建月计划' }).click()
-  await expect(page).toHaveURL(/tab=weekly-monthly&create=month&date=/)
-  const create = page.getByRole('dialog', { name: '新建月计划' })
+  await page.getByRole('link', { name: '新建周计划' }).click()
+  await expect(page).toHaveURL(/tab=weekly-monthly&create=week&date=/)
+  const create = page.getByRole('dialog', { name: '新建周计划' })
   await create.getByRole('button', { name: '创建', exact: true }).click()
   await expect(create).toHaveCount(0)
   await expect(page).toHaveURL('/marketing?tab=weekly-monthly')
-  const current = page.getByRole('list', { name: '计划列表' }).getByRole('link').filter({ hasText: '本月' })
+  const current = page.getByRole('list', { name: '计划列表' }).getByRole('link').filter({ hasText: '2031-07-14' })
   await expect(current).toContainText('待填写')
-  await page.getByRole('tab', { name: '计划看板' }).click()
-  await periods.getByText('月看板').click()
-  await expect(page.getByRole('table', { name: '月计划完成情况' })).toHaveCount(0)
+  await page.goto(url)
+  await expect(page.getByRole('table', { name: '周计划完成情况' })).toHaveCount(0)
   await page.getByRole('link', { name: '填写计划' }).click()
-  const form = page.getByRole('form', { name: '填写月计划' })
+  const form = page.getByRole('form', { name: '填写周计划' })
   await form.getByRole('tab', { name: '项目推进' }).click()
   const choose = form.getByRole('button', { name: '选择项目' })
   await choose.click()
   await page.getByRole('dialog', { name: '选择项目' }).getByRole('button', { name: '取消' }).click()
   await expect(choose).toBeFocused()
-  await expect(form.getByRole('button', { name: '刷新月计划' })).toBeEnabled()
+  await expect(form.getByRole('button', { name: '刷新周计划' })).toBeEnabled()
   await form.getByRole('tab', { name: '商机工作' }).click()
   await form.getByLabel('商机数量').fill('12')
   await form.getByRole('button', { name: '清空' }).click()
@@ -234,20 +281,20 @@ test('board-creation', { tag: '@看板新建后留在列表，待填写不计为
   await expect(form.getByLabel('商机数量')).toHaveValue('')
   await form.getByLabel('商机数量').fill('0')
   await form.getByLabel('商机金额（元）').fill('0')
-  await form.getByRole('button', { name: '保存月计划' }).click()
-  await expect(page.getByRole('button', { name: '编辑月计划' })).toBeVisible()
+  await form.getByRole('button', { name: '保存周计划' }).click()
+  await expect(page.getByRole('button', { name: '编辑周计划' })).toBeVisible()
   await page.getByRole('link', { name: '返回计划列表' }).click()
   await expect(current).toContainText('已填写')
   await expect(current).toContainText('¥0.00')
-  await page.getByRole('tab', { name: '计划看板' }).click()
-  await periods.getByText('月看板').click()
-  await expect(page.getByRole('table', { name: '月计划完成情况' })).toBeVisible()
+  await page.goto(url)
+  await expect(page.getByRole('table', { name: '周计划完成情况' })).toBeVisible()
   await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('—')
   await expect(page.getByRole('link', { name: '查看计划' })).toBeVisible()
 })
 
-test('period-list', { tag: '@周与月计划列表先建周期再点行填写，重复定位、筛选和返回不丢失' }, async ({ page }, testInfo) => {
+test('period-list', { tag: '@计划管理周计划先建周期再点行填写，重复定位、筛选和返回不丢失' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
+  await createParents(page, getCalendarWeek(getBusinessToday()).start)
   await page.goto('/projects/plans')
   const weekly = page.getByRole('button', { name: '新建周计划' })
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('市场工作')
@@ -283,13 +330,13 @@ test('period-list', { tag: '@周与月计划列表先建周期再点行填写，
   await expect(row).toBeVisible()
 })
 
-test('period-dialog', { tag: '@周月计划新建弹窗在矮窗口内逐层收起周期选择，关闭不创建条目' }, async ({ page }, testInfo) => {
+test('period-dialog', { tag: '@计划管理新建弹窗在矮窗口内逐层收起周期选择，关闭不创建条目' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   await page.goto('/projects/plans')
   const creates: string[] = []
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/marketing-plans/entries')) creates.push(request.url())
+    if (request.method() === 'POST' && /\/api\/marketing-plans(\/entries)?$/.test(request.url())) creates.push(request.url())
   })
   for (const weekly of [true, false]) {
     const title = weekly ? '新建周计划' : '新建月计划'

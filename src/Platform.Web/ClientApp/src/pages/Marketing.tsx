@@ -17,7 +17,7 @@ export default function Marketing() {
     },
     {
       tabKey: 'weekly-monthly',
-      label: t('common.tab.weekly_monthly_plans'),
+      label: t('common.tab.plan_management'),
       icon: mdiCalendarMonthOutline,
     },
   ]

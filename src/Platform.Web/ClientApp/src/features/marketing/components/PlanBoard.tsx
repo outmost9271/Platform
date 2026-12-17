@@ -23,6 +23,7 @@ import { summarize, type BoardPerson, type BoardResponse, type BoardScope, type 
 import { isPlanKind, periodFor, planKinds, type PlanKind } from '../model/plans'
 import { entryPath, validDate } from '../public/planLinks'
 import { useBoardRead } from '../hooks/useBoardRead'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 
 const toolbarSegments = { label: { paddingInline: 6 } }
 
@@ -71,11 +72,10 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
   const today = getBusinessToday()
   const requested = params.get('kind')
   const kind = isPlanKind(requested) ? requested : 'week'
+  const { action: planAction } = usePlanLabels()
   const labels = {
-    year: { board: text('年看板', 'Yearly'), create: text('新建年计划', 'New yearly plan') },
-    quarter: { board: text('季看板', 'Quarterly'), create: text('新建季计划', 'New quarterly plan') },
-    month: { board: text('月看板', 'Monthly'), create: text('新建月计划', 'New monthly plan') },
-    week: { board: text('周看板', 'Weekly'), create: text('新建周计划', 'New weekly plan') },
+    year: text('年看板', 'Annual'), quarter: text('季度看板', 'Quarterly'),
+    month: text('月看板', 'Monthly'), week: text('周看板', 'Weekly'),
   }
   const anchor = params.get('date')
   const date = validDate(anchor) ? anchor : today
@@ -114,13 +114,13 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
     <Button component={Link} variant={missing ? 'filled' : 'light'} h="var(--app-toolbar-field-size)" to={entryPath('/marketing', data, missing)}
       leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
       rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
-      {missing ? labels[data.kind].create : !summary?.totals ? text('填写计划', 'Fill in plan') : text('查看计划', 'View plan')}
+      {missing ? planAction(data.kind, '新建', 'New') : !summary?.totals ? text('填写计划', 'Fill in plan') : text('查看计划', 'View plan')}
     </Button>
   )
   return <Stack gap="md" miw={0}>
     <WorkspaceToolbar gap={8} actions={action}>
       <SegmentedControl<PlanKind> h="var(--app-toolbar-field-size)" styles={toolbarSegments} value={kind} aria-label={text('看板周期', 'Period')}
-        data={planKinds.map((value) => ({ value, label: labels[value].board }))}
+        data={planKinds.map((value) => ({ value, label: labels[value] }))}
         onChange={(value) => changePeriod(value, today >= period.start && today <= period.end ? today : date)} />
       <PeriodTools kind={kind} date={date} today={today} toolbar change={(next) => changePeriod(kind, next)} />
       <SegmentedControl h="var(--app-toolbar-field-size)" styles={toolbarSegments} value={view} aria-label={text('看板视角', 'Perspective')} data={[

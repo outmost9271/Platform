@@ -4,7 +4,7 @@
 
 .entry {
   display: grid;
-  grid-template-columns: minmax(7rem, 1fr) minmax(19rem, 2.4fr) 1fr 1.4fr minmax(7rem, 1fr);
+  grid-template-columns: minmax(7rem, 1fr) minmax(19rem, 2.4fr) 2fr 1fr minmax(7rem, 1fr);
   align-items: center;
   gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);

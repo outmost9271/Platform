@@ -11,6 +11,7 @@ import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { amountOf, execution, percent, type BoardResponse, type BoardView, type Counts, type DetailKind, type Member, type Metrics } from '../model/board'
 import type { PlanKind } from '../model/plans'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 import { BoardDetails } from './BoardDetails'
 import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
 import classes from '../Board.module.css'
@@ -90,10 +91,8 @@ function useIndicators(weekly: boolean, channels: boolean) {
 function PersonalTable({ totals, kind, open, returnTo }: { totals: Metrics; kind: PlanKind; open: OpenMetric; returnTo?: string }) {
   const text = useBilingualText()
   const columns = useIndicators(kind === 'week', Boolean(totals.channels))
-  const title = {
-    year: text('年计划完成情况', 'Yearly progress'), quarter: text('季计划完成情况', 'Quarterly progress'),
-    month: text('月计划完成情况', 'Monthly progress'), week: text('周计划完成情况', 'Weekly progress'),
-  }[kind]
+  const { names } = usePlanLabels()
+  const title = text(`${names[kind]}完成情况`, `${names[kind]} progress`)
   const goal = text('目标', 'Target')
   const actual = text('已完成', 'Actual')
   const remaining = text('距目标还差', 'Remaining')

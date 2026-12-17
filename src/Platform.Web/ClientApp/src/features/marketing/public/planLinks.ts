@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import type { Period } from '../model/plans'
+import { isPlanKind, type Period } from '../model/plans'
 
 const iso = 'YYYY-MM-DD'
 export function validDate(date: string | null): date is string {
@@ -15,7 +15,7 @@ export function entryPath(workspace: string, { kind, start }: Pick<Period, 'kind
 
 // Only restore known workspaces and period values, never an arbitrary return URL.
 export function planReturn(source?: { workspace: string; kind: string; start: string }) {
-  if (!source || !validDate(source.start) || (source.kind !== 'week' && source.kind !== 'month')) return
+  if (!source || !validDate(source.start) || !isPlanKind(source.kind)) return
   if (source.workspace !== '/marketing' && source.workspace !== '/projects/plans') return
   return entryPath(source.workspace, { kind: source.kind, start: source.start })
 }

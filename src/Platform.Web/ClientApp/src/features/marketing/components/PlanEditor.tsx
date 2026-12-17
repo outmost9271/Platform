@@ -1,4 +1,4 @@
-import { Alert, Button, ScrollArea, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
@@ -16,6 +16,8 @@ import {
 } from '../model/plans'
 import { PlanTabs, usePlanGroups, type PlanSelection } from './PlanGroup'
 import { TargetPicker } from './TargetPicker'
+import { AmountFields } from './AmountFields'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
 
 function SelectedTargets({ type, targets, onChoose, onRemove }: {
@@ -67,7 +69,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
   const [picker, setPicker] = useState<TargetType>()
   const trigger = useRef<HTMLButtonElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
-  const countField = useRef<HTMLInputElement>(null)
+  const firstField = useRef<HTMLInputElement>(null)
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -75,13 +77,13 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
   const locked = useRef(false)
   const weekly = period.kind === 'week'
   const pending = initial.plan && needsInput(initial.plan)
-  const title = pending ? (weekly ? text('填写周计划', 'Fill weekly plan') : text('填写月计划', 'Fill monthly plan'))
-    : weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan')
-  const errors = validateDraft(draft)
+  const { action } = usePlanLabels()
+  const title = pending ? action(period.kind, '填写', 'Fill') : action(period.kind, '编辑', 'Edit')
+  const errors = validateDraft(draft, period.kind)
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   // Only focus on entry. Keyboard navigation between tabs must keep focus on the tab.
-  useLayoutEffect(() => { countField.current?.focus() }, [])
+  useLayoutEffect(() => { firstField.current?.focus() }, [])
   // Keep a draft tied to the version the user started filling, even after a background refresh.
   useLayoutEffect(() => {
     if (pending) setEditor(dirty || picker || busy || conflict ? initial : undefined)
@@ -148,13 +150,20 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
     }
   }
 
+  const goals = <AmountFields period={period} parentAmount={initial.parentAmount} value={draft} submitted={submitted}
+    amountRef={weekly ? undefined : firstField} change={(next) => setDraft({ ...draft, ...next })}>
+    {weekly && <TextInput ref={firstField} required inputMode="numeric" label={text('商机数量', 'Opportunity count')}
+      value={draft.count} onChange={(event) => setDraft({ ...draft, count: event.currentTarget.value })}
+      error={submitted && errors.count && text('请输入 0 至 999999 的整数', 'Enter an integer from 0 to 999999')} />}
+  </AmountFields>
+
   return <>
     <form noValidate onSubmit={submit} aria-label={title} aria-busy={busy} inert={busy || !!picker || undefined}>
       <Stack gap="md">
         <WorkspaceToolbar actions={
           <FormActions className={classes.actions} gap="sm" cancelLabel={pending ? text('清空', 'Clear') : text('取消', 'Cancel')}
             cancelDisabled={Boolean(pending && !dirty && !submitted)} onCancel={cancel}
-            submitLabel={weekly ? text('保存周计划', 'Save weekly plan') : text('保存月计划', 'Save monthly plan')}
+            submitLabel={action(period.kind, '保存', 'Save')}
             saving={busy} submitDisabled={conflict} />
         }>
           {toolbar}
@@ -162,21 +171,14 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
         <div onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.repeat && !event.defaultPrevented) cancel()
         }}>
-          <PlanTabs active={active} onSelect={onSelect} caption={text('计划数量', 'Planned')} summaries={{
+          {!weekly ? goals : <PlanTabs active={active} onSelect={onSelect} caption={text('计划数量', 'Planned')} summaries={{
             opportunities: errors.count || errors.amount ? text('待填写', 'Required') : String(Number(draft.count)),
             projects: String(draft.projects.length),
             channels: canUseChannels ? String(draft.channels.length) : text('无权限', 'Restricted'),
             tasks: errors.tasks.some(Boolean) ? text('待填写', 'Incomplete') : String(draft.tasks.length),
           }}>
             {active === 'opportunities' && <>
-              <SimpleGrid cols={2} maw={720}>
-                <TextInput ref={countField} required inputMode="numeric" label={text('商机数量', 'Opportunity count')}
-                  value={draft.count} onChange={(event) => setDraft({ ...draft, count: event.currentTarget.value })}
-                  error={submitted && errors.count && text('请输入 0 至 999999 的整数', 'Enter an integer from 0 to 999999')} />
-                <TextInput required inputMode="decimal" label={text('商机金额（元）', 'Opportunity amount (CNY)')}
-                  value={draft.amount} onChange={(event) => setDraft({ ...draft, amount: event.currentTarget.value })}
-                  error={submitted && errors.amount && text('请输入 0 至 9999999999.99 的金额，最多两位小数', 'Enter 0–9999999999.99 with up to two decimal places')} />
-              </SimpleGrid>
+              {goals}
               <Text size="sm" c="dimmed">{text('按周期内新建且由我负责的项目统计数量和商机金额。', 'Counts projects created in this period that you own, and their opportunity amounts.')}</Text>
             </>}
             {active === 'projects' && <SelectedTargets type="project" targets={draft.projects} onChoose={(button) => choose('project', button)}
@@ -201,7 +203,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
                   })} />
               </ScrollArea.Autosize>
             )}
-          </PlanTabs>
+          </PlanTabs>}
         </div>
         {(error || conflict) && <Stack gap="xs" ref={feedback} tabIndex={-1}>
           {conflict && <Alert color="orange" role="alert">

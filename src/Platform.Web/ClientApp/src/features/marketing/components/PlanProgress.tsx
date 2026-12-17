@@ -8,7 +8,8 @@ import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
-import { planTotals, type Plan } from '../model/plans'
+import { percentageOf, planTotals, type Plan } from '../model/plans'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
 
 type ProgressProps = { plan: Plan; canUseChannels: boolean }
@@ -30,7 +31,8 @@ function useProgress({ plan, canUseChannels }: ProgressProps) {
   const groups = usePlanGroups()
   const count = text('数量（已完成 / 目标）', 'Count (actual / goal)')
   const amount = text('金额（已完成 / 目标）', 'Amount (actual / goal)')
-  const title = plan.kind === 'week' ? text('周计划完成情况', 'Weekly progress') : text('月计划完成情况', 'Monthly progress')
+  const { names } = usePlanLabels()
+  const title = text(`${names[plan.kind]}完成情况`, `${names[plan.kind]} progress`)
   function status(dimension: Dimension) {
     if (dimension === 'channels' && !canUseChannels) return text('无渠道权限', 'No channel access')
     if (!totals[dimension].goal && dimension !== 'opportunities') return text('未安排', 'Not planned')
@@ -116,7 +118,9 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
   </div>
 }
 
-export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle, busy }: ProgressProps & PlanSelection & Tasks) {
+export function PlanProgress({ active, onSelect, plan, parentAmount, canUseChannels, onToggle, busy }: ProgressProps & PlanSelection & Tasks & {
+  parentAmount: number | null
+}) {
   const text = useBilingualText()
   const { totals, groups, title, count, amount, status, metrics } = useProgress({ plan, canUseChannels })
   const descriptions = {
@@ -125,6 +129,20 @@ export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle,
     channels: text('每个渠道在周期内跟进一次即完成', 'One follow-up per channel in this period'),
     tasks: text('点击任务，在弹窗中勾选或取消完成。', 'Open a task to mark it complete or incomplete.'),
   }
+  const share = percentageOf(String(plan.opportunityAmount), parentAmount)
+  const shareNote = parentAmount != null && share && <Text size="sm" c="dimmed">
+    {text(`占上级目标 ${formatMoney(parentAmount)} 的 ${share}%`, `${share}% of the parent goal of ${formatMoney(parentAmount)}`)}
+  </Text>
+  if (plan.kind !== 'week') return <Stack role="group" aria-label={title} gap="md">
+    <Stack gap={6} maw={600}>
+      <Text size="sm" c="dimmed">{text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')}</Text>
+      {metrics('opportunities').money}
+      {shareNote}
+    </Stack>
+    <Text size="sm" c="dimmed">{descriptions.opportunities}</Text>
+    {plan.opportunities.length ? <Evidence dimension="opportunities" plan={plan} busy={busy} onToggle={onToggle} />
+      : <Empty appearance="compact" mdiPath={groups.opportunities.icon} title={text('本期暂无新增商机', 'No new opportunities this period')} />}
+  </Stack>
   const summary = (key: Dimension) => status(key) ?? `${totals[key].count} / ${totals[key].goal}`
   const message = status(active)
   const { quantity, money } = metrics(active)
@@ -136,7 +154,7 @@ export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle,
         <Text size="sm" c="dimmed">{descriptions[active]}</Text>
         <div className={money ? classes.metrics : undefined}>
           <Stack gap={4}><Text size="sm" c="dimmed">{count}</Text>{quantity}</Stack>
-          {money && <Stack gap={4}><Text size="sm" c="dimmed">{amount}</Text>{money}</Stack>}
+          {money && <Stack gap={4}><Text size="sm" c="dimmed">{amount}</Text>{money}{shareNote}</Stack>}
         </div>
         {plan[active].length ? <ScrollArea.Autosize mah="max(12rem, 100dvh - 24rem)" scrollbarSize={5} offsetScrollbars="y">
           <Evidence dimension={active} plan={plan} busy={busy} onToggle={onToggle} />

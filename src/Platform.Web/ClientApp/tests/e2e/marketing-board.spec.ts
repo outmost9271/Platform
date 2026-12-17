@@ -49,7 +49,7 @@ test('scopes', { tag: '@年季月只展示商机金额，周保留各项目标�
   await page.screenshot({ path: testInfo.outputPath('personal.png'), animations: 'disabled', fullPage: true })
   await expect(periods.getByRole('radio')).toHaveCount(4)
   const amountRate = page.getByRole('group', { name: '商机金额达成率' })
-  for (const [label, kind, start] of [['年', 'year', '2030-01-01'], ['季', 'quarter', '2030-01-01'], ['月', 'month', '2030-03-01']]) {
+  for (const [label, kind, start] of [['年', 'year', '2030-01-01'], ['季度', 'quarter', '2030-01-01'], ['月', 'month', '2030-03-01']]) {
     await periods.getByText(`${label}看板`, { exact: true }).click()
     const table = page.getByRole('table', { name: `${label}计划完成情况` })
     await expect(table.getByRole('button')).toHaveText(['商机金额'])
@@ -119,7 +119,7 @@ test('new-links', { tag: '@未建的年季月看板按对应周期首日跳转�
   await loginAdmin(page)
   await page.goto('/marketing?kind=year&date=2042-11-15')
   const periods = page.getByRole('radiogroup', { name: '看板周期' })
-  for (const [label, kind, start] of [['年', 'year', '2042-01-01'], ['季', 'quarter', '2042-10-01'], ['月', 'month', '2042-11-01']]) {
+  for (const [label, kind, start] of [['年', 'year', '2042-01-01'], ['季度', 'quarter', '2042-10-01'], ['月', 'month', '2042-11-01']]) {
     if (kind !== 'year') await periods.getByText(`${label}看板`, { exact: true }).click()
     await expect(page.getByRole('link', { name: `新建${label}计划` })).toHaveAttribute('href', new RegExp(`create=${kind}&date=${start}$`))
     await expect(page.getByText('填写商机金额目标后，即可查看达成进度。')).toBeVisible()

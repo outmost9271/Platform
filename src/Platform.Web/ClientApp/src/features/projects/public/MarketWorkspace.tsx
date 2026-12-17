@@ -32,7 +32,7 @@ export default function MarketWorkspace({ section, children }: {
   const tabs = [
     { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: mdiFolderMultipleOutline },
     { tabKey: 'leads', label: text('线索池', 'Leads'), icon: mdiAccountSearchOutline },
-    { tabKey: 'plans', label: t('common.tab.weekly_monthly_plans'), icon: mdiCalendarMonthOutline },
+    { tabKey: 'plans', label: t('common.tab.plan_management'), icon: mdiCalendarMonthOutline },
     ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: mdiClipboardCheckOutline }] : []),
     { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: mdiTuneVariant },
   ]

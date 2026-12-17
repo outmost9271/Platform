@@ -23,9 +23,10 @@ import { dimensions, type Dimension } from './components/PlanGroup'
 import { PlanProgress } from './components/PlanProgress'
 import { entriesUrl, planUrl, savePlan } from './api/marketingPlansApi'
 import {
-  initialDraft, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
+  initialDraft, isPlanKind, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
 } from './model/plans'
 import { entryPath, planListPath, validDate } from './public/planLinks'
+import { usePlanLabels } from './hooks/usePlanLabels'
 
 type Owner = { userId: string; canUseChannels: boolean }
 
@@ -33,7 +34,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   const text = useBilingualText()
   const { pathname, state } = useLocation()
   const { mutate } = useSWRConfig()
-  const weekly = period.kind === 'week'
+  const { names, action, periodLabel } = usePlanLabels()
   const [active, setActive] = useState<Dimension>(() => {
     const source = state?.marketPlan
     if (source?.workspace === pathname && source.kind === period.kind && source.start === period.start) {
@@ -70,7 +71,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   function saved(next: Plan) {
     setEditor(undefined)
     setTaskError('')
-    void request.mutate({ requestToken: data!.requestToken, plan: next }, { revalidate: false })
+    void request.mutate({ ...data!, plan: next }, { revalidate: false })
     // Returning to the cached list should never briefly show a just-filled row as pending.
     void mutate<PlanListResponse>([entriesUrl, userId], (current) => current && ({
       ...current, items: current.items.map((entry) => entry.id === next.id ? { ...entry, version: next.version,
@@ -98,9 +99,9 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
 
   const toolbar = <>
     <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath(pathname)} state={{ listKey: state?.listKey }} />
-    <Title order={2} fz="var(--app-section-title-size)">{weekly ? text('周计划', 'Weekly plan') : text('月计划', 'Monthly plan')}</Title>
-    <Text size="sm" c="dimmed">{period.start} – {period.end}</Text>
-    <RefreshButton label={weekly ? text('刷新周计划', 'Refresh weekly plan') : text('刷新月计划', 'Refresh monthly plan')}
+    <Title order={2} fz="var(--app-section-title-size)">{names[period.kind]}</Title>
+    <Text size="sm" c="dimmed">{periodLabel(period)}</Text>
+    <RefreshButton label={action(period.kind, '刷新', 'Refresh')}
       disabled={busy || !!editor} loading={request.isValidating} onClick={refresh} />
   </>
   return <Stack gap="md" miw={0}>
@@ -109,12 +110,12 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
       : <WorkspaceToolbar actions={data && (!plan ? (
         <Button component={Link} h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
           to={entryPath(pathname, period, true)}>
-          {weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
+          {action(period.kind, '新建', 'New')}
         </Button>
       ) : (
         <Button h="var(--app-toolbar-field-size)" disabled={busy} onClick={() => setEditor(data)}
           leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}>
-          {weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan')}
+          {action(period.kind, '编辑', 'Edit')}
         </Button>
       ))}>
         {toolbar}
@@ -122,10 +123,10 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
     {taskError && <Alert color="orange" role="alert">{taskError}</Alert>}
     {phase === 'pending' && <WorkspacePending />}
-    {!editing && plan && <PlanProgress plan={plan} canUseChannels={canUseChannels} active={active} onSelect={setActive} busy={busy} onToggle={toggleTask} />}
-    {!editing && data && !plan && <Empty appearance="panel" iconSize={2.2} mdiPath={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
-      title={weekly ? text('这一周还没有计划', 'No plan for this week') : text('这个月还没有计划', 'No plan for this month')}
-      description={text('新建计划后，点击列表中的条目填写内容。', 'Create a plan, then select its row to fill in the details.')} />}
+    {!editing && plan && <PlanProgress plan={plan} parentAmount={data.parentAmount} canUseChannels={canUseChannels}
+      active={active} onSelect={setActive} busy={busy} onToggle={toggleTask} />}
+    {!editing && data && !plan && <Empty appearance="panel" iconSize={2.2} mdiPath={period.kind === 'week' ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
+      title={text(`本期还没有${names[period.kind]}`, `No ${names[period.kind].toLowerCase()} for this period`)} />}
   </Stack>
 }
 
@@ -136,9 +137,10 @@ function PlanWorkspace({ board, ...owner }: Owner & { board: boolean }) {
   const create = params.get('create')
   const anchor = params.get('date')
   const date = validDate(anchor) ? anchor : today
-  const prefill = create === 'week' || create === 'month' ? periodFor(create, date) : undefined
+  const prefill = isPlanKind(create) ? periodFor(create, date) : undefined
   if (prefill || (!params.has('kind') && !validDate(anchor))) return <PlanList {...owner} prefill={prefill} />
-  const period = periodFor(params.get('kind') === 'month' ? 'month' : 'week', date)
+  const kind = params.get('kind')
+  const period = periodFor(isPlanKind(kind) ? kind : 'week', date)
   return <PlanSection key={`${period.kind}/${period.start}`} {...owner} period={period} />
 }
 
