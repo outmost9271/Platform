@@ -73,7 +73,8 @@ export function useChannelEditor({ items, token, showingFollowUps, onSaved, onMi
     }
   }
 
-  const dialog = (
+  // Editing hands the same layer back to the record immediately. Creation exits to the toolbar as usual.
+  const dialog = (!original || opened) && (
     <RecordEditor
       title={t(original ? 'channels.edit' : 'channels.add')}
       recordParam="channelId"

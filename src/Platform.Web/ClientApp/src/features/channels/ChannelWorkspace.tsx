@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications'
 import { mdiAccountNetworkOutline, mdiMagnify, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
@@ -72,19 +72,12 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
   const { state } = useLocation()
   const channelId = params.get('channelId')?.toLowerCase()
   // A direct visit needs only the history request, including its own antiforgery token.
-  // Keep the directory and selected record mounted under the history dialog.
+  // A visit from the directory keeps its page, scroll position and record selection.
   const [directoryStarted, setDirectoryStarted] = useState(channelId === undefined)
   if (!directoryStarted && channelId === undefined) setDirectoryStarted(true)
-  const trigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (channelId !== undefined) return
-    trigger.current?.focus({ preventScroll: true })
-    trigger.current = null
-  }, [channelId])
-  const showFollowUps = (id?: string, button?: HTMLButtonElement) => {
+  const showFollowUps = (id?: string) => {
     const plan = planReturn(state?.marketPlan)
     if (!id && plan) return void navigate(plan, { replace: true, state })
-    if (button) trigger.current = button
     const next = new URLSearchParams(params)
     if (id) next.set('channelId', id)
     else next.delete('channelId')
@@ -221,7 +214,7 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
         <PendingRegion minHeight={225}><Text c="dimmed" role="status">{t('channels.loading')}</Text></PendingRegion>
       )}
       {data && (data.items.length ? (
-        <ChannelList key={url} items={data.items} deleting={deleting} paused={editor.opened || channelId !== undefined}
+        <ChannelList key={url} items={data.items} deleting={deleting} replaced={editor.opened || channelId !== undefined}
           onFollowUps={showFollowUps} onEdit={editor.open} onDelete={remove} />
       ) : (
         <Empty appearance="panel" mdiPath={filtered ? mdiMagnify : mdiAccountNetworkOutline} iconSize={1.6}
