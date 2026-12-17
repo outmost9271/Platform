@@ -183,8 +183,6 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
           <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
           {editable && <Button variant="default" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
             disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
-          {editable && view === 'follow-ups' && <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
-            disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
         </>
       }>
         <ProjectFacts project={project} codesOnly={view === 'quote'} />
@@ -193,7 +191,9 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}
           onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} /> :
-          view === 'follow-ups' ? <FollowUpList records={project.content.followUps} /> :
+          view === 'follow-ups' ? <FollowUpList records={project.content.followUps} addAction={editable &&
+            <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
+              disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>} /> :
           view === 'history' ? <EventLog project={project} /> :
             <ProjectJourney {...props} key={project.version} onQuote={() => changeView('quote')} onCloseProject={() => setEditor('close')} />}
       </div>
