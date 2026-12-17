@@ -33,6 +33,22 @@ it('当前共享入口和反向依赖满足规范', () => {
   expect(auditUiBoundaries(fileURLToPath(new URL('../../', import.meta.url)))).toEqual([])
 })
 
+it('旧目录只保留原有受限文件，业务内同名子目录仍可用', () => {
+  const root = fixture({
+    'src/components/Copyright.tsx': 'export {}',
+    'src/hooks/useConfig.ts': 'export {}',
+    'src/components/orders/Editor.tsx': 'export {}',
+    'src/styles/pages/Orders.css': '.form {}',
+    'src/hooks/useOrder.ts': 'export {}',
+    'src/utils/order.ts': 'export {}',
+    'src/features/orders/components/Editor.tsx': 'export {}',
+    'src/shared/hooks/useInput.ts': 'export {}',
+  })
+  expect(auditUiBoundaries(root).filter((item) => item.rule === 'layout').map((item) => item.file).sort()).toEqual([
+    'components/orders/Editor.tsx', 'hooks/useOrder.ts', 'styles/pages/Orders.css', 'utils/order.ts',
+  ])
+})
+
 it('桌面端禁止恢复移动布局及导航，同时允许容器重排和矮窗口样式', () => {
   const root = fixture({
     'src/components/mobile/Card.tsx': 'export const Card = () => null',
@@ -165,7 +181,13 @@ it('允许纯UI工具hooks，但拒绝用户会话与平台配置依赖', () => 
   expect(auditUiBoundaries(root)).toEqual([expect.objectContaining({ rule: 'dependency' })])
 })
 
-it('缺失的本地依赖不会静默跳过', () => {
-  const root = fixture({ 'src/shared/ui/Field.tsx': "export { value } from '@Shared/utils/missing'" })
-  expect(auditUiBoundaries(root)).toEqual([expect.objectContaining({ rule: 'unresolved' })])
+it('共享入口和业务路由的本地依赖缺失均阻止通过', () => {
+  const root = fixture({
+    'src/shared/ui/Field.tsx': "export { value } from '@Shared/utils/missing'",
+    'src/pages/Orders.tsx': "export { default } from '@Features/orders'",
+  })
+  expect(auditUiBoundaries(root)).toEqual([
+    expect.objectContaining({ rule: 'unresolved', file: 'pages/Orders.tsx' }),
+    expect.objectContaining({ rule: 'unresolved', file: 'shared/ui/Field.tsx' }),
+  ])
 })

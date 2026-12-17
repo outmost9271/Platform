@@ -25,7 +25,7 @@ bash ../../../scripts/with-toolchain.sh pnpm install --frozen-lockfile
 bash ../../../scripts/with-toolchain.sh pnpm dev
 ```
 
-Pi本机命令通过 `fnm exec --using=26.14.0 --` 执行；SDK可通过PATH或 `DOTNET_ROOT` 指定。应用8080、前端63000、健康检查和指标3000，准确绑定以启动配置为准。
+Pi本机命令通过 `fnm exec --using=26.14.0 --` 执行；SDK可通过PATH或 `DOTNET_ROOT` 指定。应用8080、前端63000、健康检查和指标3000，准确绑定以启动配置为准。普通开发服务器默认代理 `http://localhost:8080/`，自定义后端地址在客户端未跟踪的 `.env.local` 设置 `VITE_BACKEND_URL`；容器工作台始终只连本实例后端。
 
 新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。启动编排见 [PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs)，账号初始化见 [AdministratorInitializer](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)，独立测试账号另见仓库外环境约定。
 

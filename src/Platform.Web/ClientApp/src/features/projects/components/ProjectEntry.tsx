@@ -10,7 +10,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
-import { useProjectMutation } from '../hooks/ProjectMutation'
+import { useProjectMutation } from '../hooks/useProjectMutation'
 import { chooseCustomer, initialIdentity, projectInput } from '../model/workflow'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import {

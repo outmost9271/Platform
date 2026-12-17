@@ -56,7 +56,7 @@ pnpm preview:ui
 
 默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务导航。实时预览不绕过业务页面原有的登录或权限要求；固定场景不需要登录。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。
 
-`pnpm check:ui:production` 验证正常应用构建包含可独立打开的展示页、其专用资源和字体许可，并确认业务首页不引用展示资源。
+`pnpm check:ui:production` 验证正常应用构建包含可独立打开的展示页、其专用资源和字体许可，并确认业务首页不引用展示资源。工作台、独立静态预览和打包页面共用[展示页入口](../../src/Platform.Web/ClientApp/ui-showcase.html)中的内联图标，不依赖站点的 `/favicon.ico`。
 
 `pnpm build:ui` 仍通过[独立 Vite 配置](../../src/Platform.Web/ClientApp/vite.showcase.config.mts)输出 `build-ui/`，可用独立静态服务器提供 `/ui-showcase.html?view=fixture`，此模式无需后端。独立服务应对 HTML 重新验证缓存，不将缺失资源回退到业务首页。
 
@@ -123,7 +123,7 @@ pnpm check:ui
 [实现](../../src/Platform.Web/ClientApp/scripts/ui-boundary-rules.ts) 使用Babel AST解析脚本、PostCSS解析样式，检查：
 
 - 桌面界面边界：检查手机专属组件路径、移动布局标识、菜单入口、低于准入宽度的视口上限规则及小屏混入样式。新场景不得另加手机专属样式或交互；桌面窄容器和矮窗口适配仍需保留。
-- `shared/` 的本地传递依赖不得反向到业务模块、页面、应用装配或平台配置；其中 `shared/ui/` 还不得访问生成客户端和请求层。按[模块公开入口](../architecture.md#目录与依赖约定)检查跨模块引用和业务反向依赖路由。
+- `shared/` 的本地传递依赖不得反向到业务模块、页面、应用装配或平台配置；其中 `shared/ui/` 还不得访问生成客户端和请求层。按[目录与依赖约定](../architecture.md#目录与依赖约定)检查旧目录回流、跨模块引用、未解析的本地导入和业务反向依赖路由。
 - 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
 - JSX中直接使用原生 `Select/Modal/DatePickerInput/MonthPickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
 - 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期和月份统一从 `DateField.tsx` 的 `DateField` 和 `MonthField` 进入，普通日期、周报和日报编辑只在调用层保留策略差异。

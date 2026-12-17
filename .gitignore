@@ -243,12 +243,13 @@ docs
 **/appsettings.json
 **/appsettings.*.json
 !**/appsettings.Template.json
-!**/GZCTF.AppHost/appsettings*.json
 **/kube-config.yaml
 
-.VSCodeCounter/*
-.idea/**
-.vscode/**
+.VSCodeCounter/
+.idea/
+**/.vscode/*
+!/src/Platform.Web/ClientApp/.vscode/extensions.json
+!/src/Platform.Web/ClientApp/.vscode/settings.json
 
 **/*.key
 **/*.db*
@@ -263,6 +264,9 @@ docs
 # Node package lock files (npm)
 **/package-lock.json
 
-# Local verification logs, reports and screenshots
+# Local environments and verification artifacts; checked-in examples use .env.example.
+.env
+.env.local
+.env.*.local
 /.artifacts/
 **/smoke.env

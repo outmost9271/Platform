@@ -5,7 +5,7 @@ import postcss from 'postcss'
 import { desktopMinWidth } from '../src/shared/theme/breakpoints.ts'
 
 export interface UiDiagnostic {
-  rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax' | 'desktop'
+  rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax' | 'desktop' | 'layout'
   file: string
   message: string
 }
@@ -160,8 +160,13 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
   }
   const sourceName = (file: string) => normalized(relative(src, file))
   const allFiles = filesUnder(src)
+  // The two licensed files must stay at their original paths. Do not reopen the retired roots.
+  const retained = new Set(['components/Copyright.tsx', 'hooks/useConfig.ts'])
   for (const file of allFiles) {
     const name = sourceName(file)
+    if (/^(?:components|hooks|styles|utils)\//.test(name) && !retained.has(name)) {
+      diagnostics.push({ rule: 'layout', file: name, message: '旧目录不再新增实现，请按职责放在 app、features 或 shared 下。' })
+    }
     try {
       const { imports, mobileLayout, rawControls } = load(file)
       // Shared entries are checked transitively below, including re-exports and styles.

@@ -11,7 +11,13 @@ Platform 是面向公司内部的客户管理系统，包含客户、简称、�
 
 ```text
 src/
-├── Platform.Web/              # 后端与 React 前端
+├── Platform.Web/
+│   ├── Features/              # 按业务划分的后端模块
+│   ├── Infrastructure/        # 数据库、缓存、日志、存储等
+│   ├── Security/              # 身份与访问控制
+│   ├── Shared/                # 后端公共类型与工具
+│   ├── Startup/               # 服务注册与启动编排
+│   └── ClientApp/src/         # React 入口、pages、app、features、shared
 ├── Platform.AppHost/          # Aspire 开发编排
 ├── Platform.UnitTests/        # 后端单元测试
 └── Platform.IntegrationTests/ # 后端集成测试

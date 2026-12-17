@@ -16,10 +16,6 @@
       "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
       "groupName": "browser and visual baseline",
       "automerge": false
-    },
-    {
-      "matchPackageNames": ["pdfjs-dist"],
-      "allowedVersions": "<=5.4.296"
     }
   ]
 }

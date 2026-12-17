@@ -33,9 +33,3 @@ export const computeQuoteTotal = (lines: readonly QuoteLine[]): number => {
   }
   return Number(totalCents) / 100
 }
-
-export const hasAtMostDecimals = (value: number, maxDecimals: number): boolean => {
-  if (!Number.isFinite(value)) return false
-  const factor = 10 ** maxDecimals
-  return Math.abs(Math.round(value * factor) - value * factor) < 1e-6
-}
