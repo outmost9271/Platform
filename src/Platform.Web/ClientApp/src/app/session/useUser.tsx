@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
 import { clearNavigationHistory } from '@App/navigation/navigationHistory'
 import { profileKey, sessionFor } from '@App/session/sessionCache'
-import { clearTicketDrafts, clearTicketOperationReferences } from '@Components/serviceTickets/public/session'
+import { clearTicketDrafts, clearTicketOperationReferences } from '@Features/serviceTickets/public/session'
 import api, { type ProfileUserInfoModel, Role } from '@Api'
 
 type Session = ReturnType<typeof sessionFor>

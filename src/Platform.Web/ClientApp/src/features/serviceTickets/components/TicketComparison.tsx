@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { FormActions } from '@Components/ui/FormActions'
 import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { TicketDialog } from './TicketVisuals'
-import type { TicketError } from './serviceTicketsApi'
-import styles from './TicketWorkspace.module.css'
+import type { TicketError } from '../api/serviceTicketsApi'
+import styles from '../TicketWorkspace.module.css'
 
 export interface ComparisonRow {
   field: string

@@ -1,6 +1,6 @@
 import type { FormErrors } from '@mantine/form'
 import { useCallback, useEffect, useRef } from 'react'
-import type { TicketError } from './serviceTicketsApi'
+import type { TicketError } from '../api/serviceTicketsApi'
 
 export function useTicketFormFocus(fieldErrors?: TicketError['fieldErrors']) {
   const formRef = useRef<HTMLFormElement>(null)

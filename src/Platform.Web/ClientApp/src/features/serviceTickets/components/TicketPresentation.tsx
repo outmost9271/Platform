@@ -4,10 +4,10 @@ import { notifications } from '@mantine/notifications'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import type { ProblemLevel, Ticket } from './serviceTicketsApi'
+import type { ProblemLevel, Ticket } from '../api/serviceTicketsApi'
 import { TicketIcon, TicketPanel } from './TicketVisuals'
-import styles from './TicketWorkspace.module.css'
-import detail from './TicketDetails.module.css'
+import styles from '../TicketWorkspace.module.css'
+import detail from '../TicketDetails.module.css'
 
 export const ticketTime = (date: string) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }).format(new Date(date))
 export const customerPath = (id: string) => `/customers?${new URLSearchParams({ customer: id })}`

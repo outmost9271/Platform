@@ -12,16 +12,16 @@
 | 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
 | 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台内容布局和角色边界，不直接套给普通业务页 |
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Reports](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx) |
-| 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketEditorModal.tsx)；共享拖动及叠层行为 |
+| 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/components/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/components/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/components/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/components/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
 | 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption` |
 | 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
 | 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/components/ui/NavigationTree.tsx) | 点击立即切换范围，重复点击已选分组只展开或收起；节点图标、计数与行操作由调用方提供 |
-| 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/components/serviceTickets/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
+| 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
 | 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 共用触发图标、浮层外观、日期格和状态角标；调用方传日期限制、选中逻辑、状态与浮层挂载。`DateField` 是按日选择的共享入口 |
 | 月份日历 | [MonthField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx) | 与 `DateField` 共用触发框和浮层，按年浏览、一次展示十二个月；选中返回该月首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/components/marketing/PeriodTools.tsx) |
-| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketDateField.tsx) 附加手动录入 |
+| 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketDateField.tsx) 附加手动录入 |
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 组合 `DateField`；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/components/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
@@ -68,7 +68,7 @@
 - 同一排的编号、状态、顺序或进度优先用 Mantine `Badge` 同一尺寸，不分别覆盖字号、圆角或内边距。常规列表与表单用默认 `md`，整组需要突出时一起升级。颜色、描边与等宽字体可以表达不同语义。紧凑树计数、日历角标等有独立用途，不要求与普通列表同高。
 - 徽标内的图标使用 `leftSection` / `rightSection`，避免在标签行盒内再嵌行内弹性盒而产生基线空隙。单元格里独立显示的徽标不参与文本基线。分别检查外框、图标、文字行的垂直中心，不能只看父级是否写了居中。
 - 标题和旁边的操作共用首行，副标题、说明与错误信息放在该行外。长名称换行时按首行对齐行操作；整组换行时不要把编号与状态拆散。提示图标按首行对齐，多行内容保留自然行高。紧邻刷新按钮的工具栏操作按工具栏档等高。
-- 示例：工单 [TicketHeading](../../src/Platform.Web/ClientApp/src/components/serviceTickets/TicketPresentation.tsx) 使用同一规格的状态与可复制编号；编号仍是原生按钮，有键盘焦点与可访问名称。`/ui-showcase.html?view=fixture&case=tickets&state=detail` 直接展示业务标题组件。
+- 示例：工单 [TicketHeading](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketPresentation.tsx) 使用同一规格的状态与可复制编号；编号仍是原生按钮，有键盘焦点与可访问名称。`/ui-showcase.html?view=fixture&case=tickets&state=detail` 直接展示业务标题组件。
 
 ## 字段尺寸与对齐
 

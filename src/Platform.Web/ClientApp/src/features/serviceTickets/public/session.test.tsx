@@ -4,11 +4,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getModeDestination, rememberNavigation } from '@App/navigation/navigationHistory'
 import { profileKey } from '@App/session/sessionCache'
 import { useLogOut, useUser } from '@App/session/useUser'
-import { setTicketDraftOwner } from './public/session'
-import { getTicketDraft, putTicketDraft } from './ticketDrafts'
-import { readReference, storeReference } from './ticketOperationReferences'
+import { setTicketDraftOwner } from './session'
+import { getTicketDraft, putTicketDraft } from '../model/ticketDrafts'
+import { readReference, storeReference } from '../model/ticketOperationReferences'
 
-vi.mock('./useTicketMutation', () => { throw new Error('会话清理不能加载工单写入钩子') })
+vi.mock('../hooks/useTicketMutation', () => { throw new Error('会话清理不能加载工单写入钩子') })
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn(), useLocation: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: vi.fn() }) }))
 vi.mock('@Api', () => ({ default: { account: {

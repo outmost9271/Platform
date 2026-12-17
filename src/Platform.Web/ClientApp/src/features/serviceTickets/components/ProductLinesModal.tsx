@@ -23,11 +23,11 @@ import geometry from '@Styles/FieldGeometry.module.css'
 import classes from '@Styles/RecordList.module.css'
 import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
 import styles from './ProductLinesModal.module.css'
-import { productLinesUrl } from './serviceTicketsApi'
-import { ticketListResult } from './ticketReads'
+import { productLinesUrl } from '../api/serviceTicketsApi'
+import { ticketListResult } from '../model/ticketReads'
 import { TicketDiscardDialog } from './TicketFeedback'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
-import { useTicketFormFocus } from './useTicketFormFocus'
+import { useTicketFormFocus } from '../hooks/useTicketFormFocus'
 
 const pageSize = 30
 interface ProductLine { id: string; name: string; description: string }

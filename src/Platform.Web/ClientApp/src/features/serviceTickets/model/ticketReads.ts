@@ -1,5 +1,5 @@
 import { readPhase } from '@Utils/readPhase'
-import type { TicketList } from './serviceTicketsApi'
+import type { TicketList } from '../api/serviceTicketsApi'
 
 /** Clearing bypasses the debounce. Selection lookup is scoped to the resource, never to the search term. */
 export function ticketChoiceKeys(url: string | null, value: string | null, term: string, debounced: string) {

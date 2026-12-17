@@ -3,9 +3,9 @@ import { mdiCalendarBlankOutline, mdiKeyboardOutline } from '@mdi/js'
 import { type ComponentProps, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
-import { isBusinessDate } from './ticketFilters'
+import { isBusinessDate } from '../model/ticketFilters'
 import { TicketIcon } from './TicketVisuals'
-import styles from './TicketDetails.module.css'
+import styles from '../TicketDetails.module.css'
 
 type Props = Omit<ComponentProps<typeof WorkDatePickerInput>, 'value' | 'onChange' | 'type' | 'onBlur'> & {
   compact?: boolean

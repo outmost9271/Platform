@@ -1,7 +1,7 @@
 import { Alert, Button, Group } from '@mantine/core'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { deleteTicketDraft, getTicketDraft, putTicketDraft } from './ticketDrafts'
+import { deleteTicketDraft, getTicketDraft, putTicketDraft } from '../model/ticketDrafts'
 
 export interface DraftControl { keep: () => void; discard: () => void; text: () => string }
 export type DraftRegistration = (key: string, control: DraftControl | null) => void

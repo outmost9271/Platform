@@ -3,10 +3,10 @@ import { mdiChevronRight } from '@mdi/js'
 import type { MouseEventHandler, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { type ProblemLevel, type Ticket, ticketPath } from './serviceTicketsApi'
+import { type ProblemLevel, type Ticket, ticketPath } from '../api/serviceTicketsApi'
 import { TicketLevel, TicketStatus } from './TicketPresentation'
 import { TicketIcon } from './TicketVisuals'
-import styles from './TicketWorkspace.module.css'
+import styles from '../TicketWorkspace.module.css'
 
 const fields = ['customer_column', 'product_line', 'problem_level', 'date', 'status']
 export function TicketListHeader() {

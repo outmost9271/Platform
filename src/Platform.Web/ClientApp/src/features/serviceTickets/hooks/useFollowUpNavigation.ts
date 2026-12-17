@@ -1,8 +1,8 @@
 import axios from 'axios'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
-import type { FollowUpLocation } from './serviceTicketsApi'
-import { isTicketId } from './ticketFilters'
+import type { FollowUpLocation } from '../api/serviceTicketsApi'
+import { isTicketId } from '../model/ticketFilters'
 import { followUpReadFailure, type TicketUnavailableStatus } from './useTicketReads'
 
 export type FollowUpFocus = { id: string; page: number; version: string; consume: () => boolean }

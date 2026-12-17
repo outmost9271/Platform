@@ -6,12 +6,12 @@ import { Empty } from '@Components/Empty'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { PendingRegion } from '@Components/ui/PendingRegion'
-import type { FollowUpFocus } from './useFollowUpNavigation'
+import type { FollowUpFocus } from '../hooks/useFollowUpNavigation'
 import { TicketLoadError } from './TicketFeedback'
 import { TicketMore, ticketTime } from './TicketPresentation'
 import { TicketIcon } from './TicketVisuals'
-import type { FollowUp, FollowUpDates, FollowUpList } from './serviceTicketsApi'
-import styles from './TicketDetails.module.css'
+import type { FollowUp, FollowUpDates, FollowUpList } from '../api/serviceTicketsApi'
+import styles from '../TicketDetails.module.css'
 
 function TicketStamp({ name, date }: { name: string | null; date: string }) {
   const { t } = useTranslation()

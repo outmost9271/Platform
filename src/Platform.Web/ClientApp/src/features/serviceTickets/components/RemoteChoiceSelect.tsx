@@ -7,7 +7,7 @@ import useSWR from 'swr'
 import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
 import { loadModule } from '@Shared/api/moduleApi'
 import { TicketIcon } from './TicketVisuals'
-import { ticketChoiceKeys } from './ticketReads'
+import { ticketChoiceKeys } from '../model/ticketReads'
 
 export interface Choice {
   id: string

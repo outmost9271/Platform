@@ -1,20 +1,14 @@
-import { Alert, Skeleton, Stack } from '@mantine/core'
+import { Stack } from '@mantine/core'
 import { mdiClipboardListOutline, mdiTicketConfirmationOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { ReportsWorkspace } from '@Components/reports/DailyReports'
 import { readReportListMode, type ReportListMode } from '@Components/reports/reportModes'
-import { ServiceTicketsWorkspace } from '@Components/serviceTickets/ServiceTicketsWorkspace'
-import { TicketDetails } from '@Components/serviceTickets/TicketDetails'
-import { readTicketFilters, writeTicketFilters } from '@Components/serviceTickets/ticketFilters'
-import { PendingRegion } from '@Components/ui/PendingRegion'
-import { clearTicketDrafts, setTicketDraftOwner } from '@Components/serviceTickets/public/session'
+import { TicketSection, readTicketFilters, writeTicketFilters } from '@Features/serviceTickets'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { useUser } from '@App/session/useUser'
 
 export default function Reports() {
   const { t } = useTranslation()
@@ -80,19 +74,4 @@ export default function Reports() {
       </Stack>
     </WithNavBar>
   )
-}
-
-function TicketSection({ ticketId }: { ticketId?: string }) {
-  const { t } = useTranslation()
-  const { user, error } = useUser()
-  const expired = error?.status === 401 || error?.status === 403
-  const owner = expired ? undefined : user?.userId
-  useLayoutEffect(() => {
-    if (expired) clearTicketDrafts()
-    else if (owner) setTicketDraftOwner(owner)
-  }, [owner, expired])
-  if (owner) return ticketId ? <TicketDetails key={`${owner}:${ticketId}`} owner={owner} id={ticketId} />
-    : <ServiceTicketsWorkspace key={owner} owner={owner} />
-  if (!error) return <PendingRegion minHeight={120}><Skeleton h={120} /></PendingRegion>
-  return <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>
 }

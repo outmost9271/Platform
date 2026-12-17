@@ -4,8 +4,8 @@ import { mdiCheckCircleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { DraggableModal } from '@Components/DraggableModal'
-import styles from './TicketWorkspace.module.css'
-import detail from './TicketDetails.module.css'
+import styles from '../TicketWorkspace.module.css'
+import detail from '../TicketDetails.module.css'
 
 export const TicketIcon = ({ path, size = .85 }: { path: string; size?: number }) => <Icon path={path} size={size} aria-hidden="true" />
 

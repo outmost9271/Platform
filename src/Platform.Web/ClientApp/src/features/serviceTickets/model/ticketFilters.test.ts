@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { invalidRange, isBusinessDate, readTicketFilters, writeTicketFilters } from './ticketFilters'
 import { clearTicketDrafts, getTicketDraft, putTicketDraft, setTicketDraftOwner } from './ticketDrafts'
-import { newTicketOperationId } from './useTicketMutation'
+import { newTicketOperationId } from '../hooks/useTicketMutation'
 
 describe('service ticket query and session state', () => {
   it('omits defaults and canonicalizes the supported parameters', () => {

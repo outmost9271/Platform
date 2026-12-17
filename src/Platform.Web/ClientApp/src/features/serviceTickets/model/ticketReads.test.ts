@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TicketList } from './serviceTicketsApi'
+import type { TicketList } from '../api/serviceTicketsApi'
 import { ticketChoiceKeys, ticketListResult, ticketPageState } from './ticketReads'
 
 const empty: TicketList = { items: [], page: 1, pageSize: 30, total: 0, businessToday: '2026-12-11', requestToken: '' }

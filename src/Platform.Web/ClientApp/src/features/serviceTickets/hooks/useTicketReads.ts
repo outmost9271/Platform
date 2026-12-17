@@ -2,7 +2,7 @@ import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { loadModule } from '@Shared/api/moduleApi'
-import { type FollowUpDates, loadFollowUps, loadProblemLevels, loadTicketDetails, ticketsUrl } from './serviceTicketsApi'
+import { type FollowUpDates, loadFollowUps, loadProblemLevels, loadTicketDetails, ticketsUrl } from '../api/serviceTicketsApi'
 import { useTicketBusinessDay } from './useTicketBusinessDay'
 
 export type TicketUnavailableStatus = 401 | 403 | 404

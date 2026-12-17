@@ -2,8 +2,8 @@ import axios from 'axios'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { moduleMutationOptions } from '@Shared/api/moduleApi'
 import { newUuid } from '@Utils/uuid'
-import { type OperationReceipt, type TicketDetailsData, type TicketError, type TicketList, ticketsUrl } from './serviceTicketsApi'
-import { readReference, type Reference, storeReference } from './ticketOperationReferences'
+import { type OperationReceipt, type TicketDetailsData, type TicketError, type TicketList, ticketsUrl } from '../api/serviceTicketsApi'
+import { readReference, type Reference, storeReference } from '../model/ticketOperationReferences'
 
 interface Submission {
   method: 'post' | 'put' | 'delete'

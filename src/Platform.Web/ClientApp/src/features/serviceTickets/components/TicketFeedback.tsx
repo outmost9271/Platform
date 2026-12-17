@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useBeforeUnload, useBlocker } from 'react-router'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
-import styles from './TicketWorkspace.module.css'
-import type { TicketMutation } from './useTicketMutation'
+import styles from '../TicketWorkspace.module.css'
+import type { TicketMutation } from '../hooks/useTicketMutation'
 
 export function TicketLoadError({ retry, children }: { retry: () => unknown; children?: ReactNode }) {
   const { t } = useTranslation()
