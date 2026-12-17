@@ -2,9 +2,9 @@ import type { ComponentPropsWithRef, ComponentPropsWithoutRef } from 'react'
 import type { BusinessTableVariant } from './BusinessTable'
 import classes from '@Shared/styles/RecordList.module.css'
 
-/** Grid/list rendering of business records. Metrics use native column associations in BusinessTable. */
+/** Grid/list rendering of business records. Metrics and trees require native table columns. */
 export function RecordList({ className, variant = 'plain', ...props }: ComponentPropsWithoutRef<'ul'> & {
-  variant?: Exclude<BusinessTableVariant, 'metrics'>
+  variant?: Extract<BusinessTableVariant, 'plain' | 'clickable'>
 }) {
   return <ul {...props} data-business-table={variant} className={[classes.list, className].filter(Boolean).join(' ')} />
 }

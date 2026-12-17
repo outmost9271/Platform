@@ -28,7 +28,7 @@
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/WeeklyReportPicker.tsx) | 组合 `DateField`，周报与市场计划共用[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css)；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
-| [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 原生表与语义列表共用三型契约，按信息结构选用；分页、查询、权限与数据由业务提供 |
+| [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 普通展示与整行点击可用原生表或语义列表；指标统计与树形数据仅用原生表。分页、查询、权限与数据由业务提供 |
 | 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam="customer"`，同一路径中切换客户也触发离开检查。只为打开的表单注册拦截，不代管数据。 |
 | 多编辑区与加载反馈 | [WorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[ReadFeedback](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划共用一个工作区导航拦截器；保存期间阻止离开，离开脏表单需确认。读取反馈组合 `PendingRegion` 与 `RetryNotice`，权限错误不误报为空结果。 |
 | 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
@@ -39,18 +39,26 @@
 
 ## 业务数据表格
 
-全站只提供以下三种变体。字段能按列比较时用 `BusinessTable`；以名称为主的多行记录可以用 `RecordList` 渲染语义列表，不另立变体。示例：`/ui-showcase.html?view=fixture&case=lists`。
+字段能按列比较时用 `BusinessTable`，支持以下四种变体。以名称为主的多行记录可以用 `RecordList` 渲染语义列表，仅支持 `plain` 和 `clickable`。示例：`/ui-showcase.html?view=fixture&case=lists`，树形表另加 `&state=tree`。
 
 | 变体 | 入口与用途 |
 | --- | --- |
 | 普通展示型 `plain`（默认） | 权限目录、明细、跟进历史等只读记录。网格列表用 `RecordListItem`，没有可点击暗示。 |
 | 整行点击型 `clickable` | 每行只有一个入口。弹窗用 `li` 内的 `RecordButton`，主名称标注 `data-record-title`；原生表在主名称单元格放 `TableTrigger`。进入独立详情用整行链接；原生表的链接应用 `trigger`。保留键盘、焦点及链接的修饰键行为。 |
 | 指标统计型 `metrics` | 原生表，使用等宽数字、对齐目标与完成值，可含进度条和合计。允许有权限的指标或成员行用 `TableTrigger` 打开明细；合计中含不同指标时按数值分别打开。只读项不假装可点击。 |
+| 树形数据型 `tree` | 父行展开下级同类型记录，各级沿用同一组列头。首列用 [TreeTableNode](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx) 组合折叠按钮、可选的新增下级入口与名称。不是在行内展开详情、表单或另一张表。 |
 
-- 视觉以渠道目录为准：浅表头、首尾顶角 6px、单行基准高度 52px，内容多时自然增高；从首行起交替使用文字色 3% 混合，不加外框或逐行线。业务数据行不显示右箭头，也不保留箭头列。整行交互沿用项目列表：悬停和键盘聚焦时使用 7% 混合，主名称变为主题色，键盘焦点另加内轮廓；按下用 11% 混合，不改变尺寸。
-- 不设行内展开、操作列或嵌套按钮。按[页面层级](patterns.md#主页面嵌入式详情与弹窗)选择入口：复杂对象直接用 `Link` 进入工作区详情，不通过 `RecordDialog` 中转。示例：[客户列表](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[报价审批](../../src/Platform.Web/ClientApp/src/features/projects/public/ReviewInbox.tsx)。
+- 视觉以渠道目录为准：浅表头、首尾顶角 6px、单行基准高度 52px，内容多时自然增高；从首行起交替使用文字色 3% 混合，不加外框或逐行线。不以右箭头暗示详情，也不保留箭头列；树形表首列的方向图标只表示开合。整行交互沿用项目列表：悬停和键盘聚焦时使用 7% 混合，主名称变为主题色，键盘焦点另加内轮廓；按下用 11% 混合，不改变尺寸。
+- 不设行内详情、操作列或嵌套按钮。按[页面层级](patterns.md#主页面嵌入式详情与弹窗)选择入口：复杂对象直接用 `Link` 进入工作区详情，不通过 `RecordDialog` 中转。示例：[客户列表](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[报价审批](../../src/Platform.Web/ClientApp/src/features/projects/public/ReviewInbox.tsx)。
 - 简单对象用 `RecordDialog` 显示记录，`fields` 放标签和值，`children` 补充正文，`actions` 放操作。`useRecordSelection` 按当页标识匹配，记录失效后不复用旧值。第二层确认用 `paused` 隔离下层；编辑、跟进等同层步骤用 `replaced` 暂时卸载记录窗口，保留原行和详情滚动位置，回来时用 `data-autofocus` 或 `RowAction` 的 `returnTarget` 恢复焦点。示例：[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelList.tsx)。提交用 `busy` 防止关闭或重复操作，删除仍需确认。
-- 树节点、多选候选、报价录入等表单字段、长文阅读区与时间轴不是业务数据表格，不把勾选、输入或导航树操作套进记录弹窗。
+- 导航树、树形选择、多选候选、报价录入等表单字段、长文阅读区与时间轴不是业务数据表格，不把勾选、输入或导航树操作套进记录弹窗。
+
+### 树形表首列
+
+- `BusinessTable variant="tree"` 保留原生表格语义。调用方决定可见行、顺序、`Table.Tr` 属性和展开状态，每条记录各占一个 `Table.Tr`，在首个 `Table.Td` 中放 `TreeTableNode`。参见[分类目录示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。
+- `depth` 从 0 开始，每级缩进 `18px`。`expanded` 为布尔值时显示带 `aria-expanded` 的原生按钮，`toggleLabel` 由调用方标明动作和对象。点击、Enter 或空格切换；右方向键展开、左方向键收起，仅状态需要改变时调用 `onToggle`。叶子省略 `expanded`，保留对齐空位，不增加焦点。
+- `action` 只放独立的新增下级入口，例如带 `type="button"` 和 `aria-label` 的 `ActionIcon`。权限和动作由调用方提供。入口不依赖悬停；标准图标按钮至少 `28×28px`，粗指针设备至少 `40×40px`。
+- `children` 放 `<Link className={tableStyles.trigger}>名称</Link>` 或无链接文字，可并列徽标。链接延展到除折叠与新增按钮外的整行，保留原生链接行为；不在行上代理点击，不给链接与行之间的容器另设定位。无链接时只响应实际提供的按钮。
 
 ## 共享层边界
 

@@ -1,9 +1,11 @@
 import { Group, Stack, Table, type ModalProps, type TableProps } from '@mantine/core'
+import { mdiChevronDown, mdiChevronRight } from '@mdi/js'
+import { Icon } from '@mdi/react'
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { DraggableModal } from './DraggableModal'
 import classes from '@Shared/styles/Table.module.css'
 
-export type BusinessTableVariant = 'plain' | 'clickable' | 'metrics'
+export type BusinessTableVariant = 'plain' | 'clickable' | 'metrics' | 'tree'
 
 /** Keep table headers, cells and column sizing native. The surface owns spacing and interaction. */
 export function BusinessTable({ variant = 'plain', className, ...props }: Omit<TableProps, 'variant'> & {
@@ -17,6 +19,37 @@ export function BusinessTable({ variant = 'plain', className, ...props }: Omit<T
 /** A single native focus target, stretched over the row without replacing its table semantics. */
 export function TableTrigger({ className, ...props }: ComponentPropsWithRef<'button'>) {
   return <button type="button" aria-haspopup="dialog" {...props} className={[classes.trigger, className].filter(Boolean).join(' ')} />
+}
+
+interface TreeTableNodeProps {
+  depth: number
+  /** Omit for a leaf. Only the caller knows which child rows are visible. */
+  expanded?: boolean
+  toggleLabel: string
+  onToggle: () => void
+  action?: ReactNode
+  children: ReactNode
+}
+
+/** First cell content only. The disclosure and add action are siblings of the stretched link. */
+export function TreeTableNode({ depth, expanded, toggleLabel, onToggle, action, children }: TreeTableNodeProps) {
+  return <div className={classes.treeNode} style={{ paddingInlineStart: depth * 18 }}>
+    {expanded === undefined ? <span className={classes.treeToggle} aria-hidden="true" /> : (
+      <button type="button" className={classes.treeToggle} aria-expanded={expanded} aria-label={toggleLabel}
+        onClick={() => onToggle()}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          const shouldExpand = event.key === 'ArrowRight'
+          if (expanded !== shouldExpand) onToggle()
+        }}>
+        <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.85} aria-hidden="true" />
+      </button>
+    )}
+    <div className={classes.treeAction}>{action}</div>
+    <div className={classes.treeLabel}>{children}</div>
+  </div>
 }
 
 /** Resolve the selection against the current page. Never reopen stale data on a later refresh. */

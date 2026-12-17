@@ -3,8 +3,9 @@ import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import selectionClasses from '@Shared/styles/SelectionControls.module.css'
+import tableStyles from '@Shared/styles/Table.module.css'
 import { AppSelect } from './AppSelect'
 import { CalendarDay } from './CalendarDay'
 import { DetailBackLink } from './DetailBackLink'
@@ -13,7 +14,7 @@ import common from '../../locales/zh-CN/common.json'
 import { ListFooter, PageNumbers } from './ListFooter'
 import { PendingRegion } from './PendingRegion'
 import { RecordButton, RecordList, RecordListItem } from './RecordList'
-import { BusinessTable, RecordDialog, TableTrigger } from './BusinessTable'
+import { BusinessTable, RecordDialog, TableTrigger, TreeTableNode } from './BusinessTable'
 import { RowAction } from './RowAction'
 
 const i18n = createInstance()
@@ -45,6 +46,7 @@ describe('共享UI呈现契约', () => {
   })
 
   it('列表保留原生列表语义、可访问名称和调用方属性', () => {
+    expectTypeOf<React.ComponentProps<typeof RecordList>['variant']>().toEqualTypeOf<'plain' | 'clickable' | undefined>()
     const html = renderToStaticMarkup(
       <RecordList aria-label="产品线" className="custom-list">
         <RecordListItem aria-busy="true" className="custom-row">
@@ -90,6 +92,39 @@ describe('共享UI呈现契约', () => {
       expect(html.includes('aria-haspopup="dialog"')).toBe(variant !== 'plain')
       if (variant !== 'plain') expect(html).toContain('>项目</button>')
     }
+  })
+
+  it('树形表的折叠、新增下级和原生详情链接互不嵌套，开合状态由调用方提供', () => {
+    for (const expanded of [false, true]) {
+      const label = expanded ? '收起分类' : '展开分类'
+      const html = render(<BusinessTable variant="tree"><Table.Tbody>
+        <Table.Tr id="category"><Table.Td>
+          <TreeTableNode depth={0} expanded={expanded} toggleLabel={label} onToggle={() => {}}
+            action={<button type="button">新增下级</button>}>
+            <a className={tableStyles.trigger} href="#category">分类</a>
+          </TreeTableNode>
+        </Table.Td><Table.Td>说明</Table.Td></Table.Tr>
+      </Table.Tbody></BusinessTable>)
+      expect(html).toContain('data-business-table="tree"')
+      expect(html).toMatch(/<tr [^>]*id="category"/)
+      expect(html.match(/<button /g)).toHaveLength(2)
+      expect(html.match(/type="button"/g)).toHaveLength(2)
+      expect(html).toContain(`aria-expanded="${expanded}"`)
+      expect(html).toContain(`aria-label="${label}"`)
+      expect(html).toMatch(/<\/button>.*<button [^>]*>新增下级<\/button>.*<a [^>]*href="#category">分类<\/a>/)
+      expect(html).not.toContain('aria-haspopup')
+    }
+  })
+
+  it('树形表叶子按层级缩进，保留空位但不产生折叠按钮或虚假详情入口', () => {
+    const html = renderToStaticMarkup(<TreeTableNode depth={2} toggleLabel="展开分类" onToggle={() => {}}>
+      只读分类
+    </TreeTableNode>)
+    expect(html).toContain('padding-inline-start:36px')
+    expect(html).toContain(tableStyles.treeToggle)
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain('只读分类')
+    expect(html).not.toMatch(/<button|<a |aria-expanded|展开分类/)
   })
 
   it('总数未确认时保留状态栏，但不播报假零或上一范围的页码', () => {

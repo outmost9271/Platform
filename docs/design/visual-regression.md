@@ -34,7 +34,7 @@ pnpm preview:ui
 | --- | --- |
 | 下拉 | 表单/工具栏、搜索、长选项、加载、错误、禁用及右侧对勾 |
 | 日期 | 工单开始日期、工单跟进日期、日报单日、周报整周、角标、禁用与浮层；工单和日报使用固定日期演示未来日期限制 |
-| 列表 | [业务数据表格](components.md#业务数据表格)的普通展示、整行点击与指标统计；长名称、详情弹窗、分页与登记状态 |
+| 列表 | [业务数据表格](components.md#业务数据表格)的普通展示、整行点击与指标统计；长名称、详情弹窗、分页与登记状态。树形表另用独立状态展示 |
 | 表单 | 普通、失败保留输入、提交中、弹窗与日期叠层 |
 | 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
 | 工单 | `?view=fixture&case=tickets&state=list`（列表及筛选空态）、`state=detail`（详情、跟进和当前完结说明）、`state=recovery`（表单、占用日期、冲突及结果未知）；均仅使用虚拟数据 |
@@ -48,7 +48,10 @@ pnpm preview:ui
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层、月份日历跨年选择 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
 | 行操作与表单：编辑示例中的多项别名输入、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
+| 树形表：三级分类、开合、叶子占位、新增下级入口、整行链接和只读名称 | `/ui-showcase.html?view=fixture&case=lists&state=tree` |
 | 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
+
+树形表不改变默认 `lists.png`，没有单独的候选截图。核对[首列交互](components.md#树形表首列)时，在日夜与自定义品牌下检查键盘焦点、左右方向键、Enter 和空格；点击新增只提示对应上级，点击有链接行的末列直接进入示例详情。触控时两个按钮均可见，按钮和链接的命中范围不重叠。
 
 源码入口：[实时预览](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcase.tsx)和[截图夹具](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。固定场景的数据不是业务规则。
 
