@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Customers;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
 
@@ -57,10 +58,17 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken token, [FromQuery, Range(1, 100000)] int page = 1,
         [FromQuery, StringLength(200)] string? search = null, int? stage = null, string? result = null, bool mine = false,
-        [FromQuery] Guid? customerId = null)
+        [FromQuery] Guid? customerId = null, [FromQuery] string? from = null, [FromQuery] string? to = null,
+        [FromQuery] bool overdue = false)
     {
         if (customerId == Guid.Empty) return BadRequest(Error("请选择客户"));
-        var q = db.SalesProjects.AsNoTracking();
+        if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest(Error("请选择有效的起止日期"));
+        var q = db.SalesProjects.AsNoTracking().InRange(range);
+        if (overdue)
+        {
+            var today = BusinessDate.Today;
+            q = q.Where(p => p.Result == "open" && p.ExpectedDate < today);
+        }
         if (customerId is { } customer) q = q.Where(p => p.CustomerId == customer);
         if (!string.IsNullOrWhiteSpace(search)) q = q.Where(p => p.Name.Contains(search.Trim()) || p.Code.Contains(search.Trim()) || db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search.Trim())));
         if (mine) q = q.Where(p => p.OwnerId == ActorId);
