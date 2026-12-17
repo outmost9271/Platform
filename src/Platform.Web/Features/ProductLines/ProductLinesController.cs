@@ -1,12 +1,12 @@
 using System.ComponentModel.DataAnnotations;
-using Platform.Web.Middlewares;
-using Platform.Web.Models.Request.ServiceTickets;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Platform.Web.Features.ProductLines.Models;
+using Platform.Web.Middlewares;
 
-namespace Platform.Web.Controllers;
+namespace Platform.Web.Features.ProductLines;
 
 [ApiController, Route("api/product-lines"), RequireUser, AutoValidateAntiforgeryToken, ApiAntiforgeryFailure]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

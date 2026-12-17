@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Platform.Web.Models.Request.ServiceTickets;
+namespace Platform.Web.Features.ServiceTickets.Models;
 
 internal static class TicketText
 {
@@ -29,10 +29,6 @@ public static class FaultHandlingCatalog
     ];
 }
 
-public sealed record ProductLineInput([Required, StringLength(100)] string Name, [StringLength(1000)] string? Description = null);
-public sealed record ProductLineModel(Guid Id, string Name, string Description);
-public sealed record ProductLineListModel(ProductLineModel[] Items, int Total, int Page, string RequestToken);
-public sealed record ChoiceModel(Guid Id, string Name);
 public sealed record ContactChoiceModel(Guid Id, string Name, string[] Phones, string? Salutation);
 public sealed record FaultHandlingInput([Required, StringLength(32)] string ProblemLevel, Guid ProductLineId) : IValidatableObject
 {
