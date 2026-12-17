@@ -30,11 +30,12 @@ export function execution({ projects, channels, tasks }: Metrics): Counts {
 
 export const amountOf = ({ amount, amountGoal }: WithAmount): Counts => ({ count: amount, goal: amountGoal })
 
-export function percent({ count, goal }: Counts) {
+export function percent({ count, goal }: Counts, decimals: 1 | 2 = 1) {
   if (!goal) return null
-  const rounded = Math.round(count / goal * 1000) / 10
+  const scale = 10 ** decimals
+  const rounded = Math.round(count / goal * (100 * scale)) / scale
   // Don't show 100% for a target still short by a small amount.
-  return count < goal ? Math.min(99.9, rounded) : rounded
+  return count < goal ? Math.min(100 - 1 / scale, rounded) : rounded
 }
 
 function add(target: Counts, source: Counts) {

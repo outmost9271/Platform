@@ -1,36 +1,13 @@
-.list {
-  container-type: inline-size;
-}
-
-.entry {
-  display: grid;
-  grid-template-columns: minmax(7rem, 1fr) minmax(19rem, 2.4fr) 2fr 1fr minmax(7rem, 1fr);
-  align-items: center;
-  gap: var(--mantine-spacing-md);
-  padding-inline: var(--mantine-spacing-md);
-  font-size: var(--mantine-font-size-sm);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.columns { composes: columns from '../../shared/styles/RecordList.module.css'; }
-
-.row {
-  composes: link from '../../shared/styles/RecordList.module.css';
-  & > :first-child svg { color: var(--mantine-color-anchor); }
+.planRow {
+  scroll-margin-block-start: 3.5rem;
+  &[data-plan-kind='year'] { font-weight: 600; }
+  &[data-plan-kind='week'] a { font-weight: 400; }
+  & a :global(.mantine-Badge-root) { vertical-align: middle; }
   &[data-highlight] {
     box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
-    background: var(--app-list-hover);
+    background-color: var(--app-list-hover);
   }
-  &[data-highlight] > [data-record-title] { color: var(--mantine-color-anchor); }
-}
-
-@container (width < 58rem) {
-  .columns { display: none; }
-  .row {
-    grid-template-columns: 1fr 2fr auto;
-    & > [data-label] { grid-row: 2; }
-  }
+  &[data-highlight] a { color: var(--mantine-color-anchor); }
 }
 
 .metric {

@@ -1,5 +1,6 @@
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import type { Period, PlanKind } from '../model/plans'
+import { ancestorsOf, percentageOf, type Period, type PlanKind } from '../model/plans'
+import { planMoney } from '../model/planTree'
 
 export function usePlanLabels() {
   const text = useBilingualText()
@@ -22,8 +23,29 @@ export function usePlanLabels() {
       case 'week': return `${start} – ${end}`
     }
   }
+  function treeLabel(period: Period) {
+    const { kind, start, end } = period
+    const month = Number(start.slice(5, 7))
+    switch (kind) {
+      case 'year': return periodLabel(period)
+      case 'quarter': return text(['第一季度', '第二季度', '第三季度', '第四季度'][Math.floor((month - 1) / 3)], `Q${Math.ceil(month / 3)}`)
+      case 'month': return text(`${month} 月`, start.slice(0, 7))
+      case 'week': return `${start.slice(5).replace('-', '.')} – ${end.slice(5).replace('-', '.')}`
+    }
+  }
+  const money = (amount: number) => text(planMoney(amount, true), planMoney(amount, false))
+  function breakdown(period: Period, amount: number, parentAmount: number | null) {
+    const parent = ancestorsOf(period).at(-1)
+    if (!parent) return '—'
+    const name = treeLabel(parent)
+    if (parentAmount == null) return text(`${name} · 暂无目标`, `${name} · No goal`)
+    const base = `${name} ${money(parentAmount)}`
+    if (!parentAmount) return base
+    const share = percentageOf(String(amount), parentAmount)
+    return `${base} × ${amount > 0 && share === '0' ? '<0.0001' : share}%`
+  }
   function action(kind: PlanKind, zh: string, en: string) {
     return text(`${zh}${names[kind]}`, `${en} ${names[kind].toLowerCase()}`)
   }
-  return { names, current, periodLabel, action }
+  return { names, current, periodLabel, treeLabel, money, breakdown, action }
 }

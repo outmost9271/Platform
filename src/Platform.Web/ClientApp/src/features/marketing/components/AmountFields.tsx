@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react'
 import { validOpportunityAmount } from '@Features/projects/public/opportunity'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { formatMoney } from '@Shared/utils/currency'
-import { amountFromPercentage, percentageOf, periodFor, type AmountDraft, type Period } from '../model/plans'
+import { amountFromPercentage, ancestorsOf, percentageOf, type AmountDraft, type Period } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 
 export function PeriodGoal({ period, amount, forConversion = false }: {
@@ -22,8 +22,7 @@ export function AmountFields({ period, parentAmount, value, change, submitted, a
   submitted: boolean; amountRef?: Ref<HTMLInputElement>; children?: ReactNode
 }) {
   const text = useBilingualText()
-  const parent = period.kind === 'year' ? null : periodFor(
-    period.kind === 'quarter' ? 'year' : period.kind === 'month' ? 'quarter' : 'month', period.start)
+  const parent = ancestorsOf(period).at(-1)
   const label = {
     year: '', quarter: text('占年目标', 'Share of annual goal'),
     month: text('占季度目标', 'Share of quarterly goal'), week: text('占月目标', 'Share of monthly goal'),

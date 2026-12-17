@@ -10,10 +10,10 @@ import { getBusinessToday } from '@Shared/utils/businessDate'
 import { createEntry } from '../api/marketingPlansApi'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
-  amountFromPercentage, needsInput, periodFor, planHierarchy, type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
+  amountFromPercentage, periodFor, planHierarchy, withinParent, type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
 } from '../model/plans'
 import { AmountFields, PeriodGoal } from './AmountFields'
-import { PeriodTools, withinParent } from './PeriodTools'
+import { PeriodTools } from './PeriodTools'
 
 export function NewEntry({ initial, parent, data, close, show, refresh }: {
   initial: Period; parent?: Period; data: PlanListResponse
@@ -30,7 +30,6 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
   const locked = useRef(false)
   const { commit, confirmLeave } = useWorkspaceGuard(Boolean(draft.amount || draft.percentage), busy)
   const { existing, missing, parentAmount } = planHierarchy(period, data.items)
-  const year = parent && parent.kind !== 'year' && planHierarchy(periodFor('year', parent.start), data.items).existing
   // A missing ancestor can be created in place only when the dialog is not tied to a row.
   const submitBlocked = !withinParent(period, parent) || Boolean(parent && missing && !existing)
   const weekly = period.kind === 'week'
@@ -80,7 +79,6 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
       <Stack gap="sm">
         <PeriodTools kind={period.kind} date={period.start} parent={parent} today={getBusinessToday()} onPickerChange={setPickerOpen}
           change={(next) => select(periodFor(period.kind, next))} />
-        {year && <PeriodGoal period={year} amount={needsInput(year) ? null : year.opportunityAmount} />}
         {parent && (weekly || existing || missing) && <PeriodGoal period={parent} amount={parentAmount} />}
         {existing ? <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>
           : missing ? <Alert color="orange" role="status">

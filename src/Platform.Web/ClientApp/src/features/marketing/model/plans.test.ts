@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { entryPath, planReturn, validDate } from '../public/planLinks'
+import { availableChild, buildPlanTree, currentPath, periodKey, planMoney, visiblePlans } from './planTree'
+import { percent } from './board'
 import {
-  amountFromPercentage, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
-  planTotals, shiftDate, validateDraft, type Plan,
+  amountFromPercentage, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
+  planTotals, shiftDate, validateDraft, withinParent, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
@@ -22,6 +24,75 @@ const plan: Plan = {
   ],
   tasks: [{ title: '已完成', completed: true }, { title: '待办', completed: false }],
 }
+
+describe('计划管理层级', () => {
+  const entry = (kind: Plan['kind'], date: string) => ({ ...entryFromPlan(plan), ...periodFor(kind, date), id: `${kind}-${date}` })
+
+  it('无序记录按年倒序、年内正序；折叠隐藏整枝，不拆分同日起始的各级', () => {
+    const today = '2024-01-15'
+    const tree = buildPlanTree([
+      entry('week', '2024-01-15'), entry('quarter', '2024-07-01'), entry('year', '2023-01-01'),
+      entry('month', '2024-02-01'), entry('week', '2024-01-01'), entry('quarter', '2024-01-01'),
+      entry('year', '2024-01-01'), entry('month', '2024-01-01'), entry('quarter', '2023-01-01'),
+    ])
+    const rows = (keys: string[]) => visiblePlans(tree.roots, new Set(keys)).map((n) => n.key)
+    const current = currentPath(today).slice(0, 3)
+    expect(rows([])).toEqual(['year:2024-01-01', 'year:2023-01-01'])
+    expect(rows(current)).toEqual(['year:2024-01-01', 'quarter:2024-01-01', 'month:2024-01-01',
+      'week:2024-01-01', 'week:2024-01-15', 'month:2024-02-01', 'quarter:2024-07-01', 'year:2023-01-01'])
+    expect(rows(tree.branches).at(-1)).toBe('quarter:2023-01-01')
+    expect(rows([current[0], current[2]])).toEqual(['year:2024-01-01', 'quarter:2024-01-01', 'quarter:2024-07-01', 'year:2023-01-01'])
+  })
+
+  it('跨年周归入周一所在月，历史缺级只提供占位而不捏造目标，补建后复用原路径', () => {
+    const week = entry('week', '2027-01-01')
+    const tree = buildPlanTree([week])
+    const node = tree.nodes.get(periodKey(week))!
+    expect(node.ancestors.map((n) => n.key)).toEqual(['year:2026-01-01', 'quarter:2026-10-01', 'month:2026-12-01'])
+    expect(node.ancestors.every((n) => !n.entry)).toBe(true)
+    const month = entry('month', '2026-12-01')
+    const repaired = buildPlanTree([week, month])
+    expect(repaired.nodes.get(periodKey(week))?.ancestors.at(-1)?.entry).toBe(month)
+    expect(repaired.nodes.size).toBe(4)
+  })
+
+  it('新建下级优先本期，否则取首个空缺；首个周一、第五周和已建满的父级均不越界', () => {
+    const year = entry('year', '2026-01-01')
+    const q4 = entry('quarter', '2026-10-01')
+    const month = entry('month', '2026-11-01')
+    const today = '2026-11-30'
+    expect(availableChild(buildPlanTree([year]).roots[0], today)?.start).toBe(q4.start)
+    const tree = buildPlanTree([year, q4, month])
+    expect(availableChild(tree.roots[0], today)?.start).toBe('2026-01-01')
+    expect(availableChild(tree.nodes.get(periodKey(q4))!, today)?.start).toBe('2026-10-01')
+    const november = tree.nodes.get(periodKey(month))!
+    expect(withinParent(periodFor('week', '2026-11-01'), month)).toBe(false)
+    expect(withinParent(periodFor('week', '2026-12-06'), month)).toBe(true)
+    expect(withinParent(periodFor('week', '2026-12-07'), month)).toBe(false)
+    expect(withinParent(month, year)).toBe(false)
+    expect(withinParent(month, q4)).toBe(true)
+    expect(withinParent(periodFor('quarter', '2027-01-01'), year)).toBe(false)
+    expect(availableChild(november, '2026-11-01')?.start).toBe('2026-11-02')
+    expect(availableChild(november, today)).toEqual({ kind: 'week', start: '2026-11-30', end: '2026-12-06' })
+    const weeks = ['02', '09', '16', '23', '30'].map((day) => entry('week', `2026-11-${day}`))
+    const full = buildPlanTree([month, ...weeks]).nodes.get(periodKey(month))!
+    expect(availableChild(full, today)).toBeUndefined()
+    expect(availableChild(full.children[0], today)).toBeUndefined()
+  })
+
+  it('缓存只保存各期实绩摘要，待填写不显示假零；万元简写不丢分，未达标不进位到百分之百', () => {
+    const summary = entryFromPlan(plan)
+    expect(summary.completedAmount).toBe(0.3)
+    expect(summary).not.toHaveProperty('opportunities')
+    expect(entryFromPlan({ ...plan, version: 0 }).completedAmount).toBeNull()
+    expect(planMoney(12000000, true)).toBe('1,200 万')
+    expect(planMoney(12000000.01, true)).toBe('¥12,000,000.01')
+    expect(percent({ count: 860, goal: 1200 }, 2)).toBe(71.67)
+    expect(percent({ count: 999999, goal: 1000000 }, 2)).toBe(99.99)
+    expect(percent({ count: 110, goal: 100 }, 2)).toBe(110)
+    expect(percent({ count: 12, goal: 0 }, 2)).toBeNull()
+  })
+})
 
 describe('市场计划管理', () => {
   it('年、季按自然周期划分，闰年和跨年翻页不串季度', () => {

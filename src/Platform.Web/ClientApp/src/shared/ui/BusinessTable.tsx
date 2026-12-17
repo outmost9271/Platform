@@ -47,8 +47,10 @@ export function TreeTableNode({ depth, expanded, toggleLabel, onToggle, action, 
         <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.85} aria-hidden="true" />
       </button>
     )}
-    <div className={classes.treeAction}>{action}</div>
-    <div className={classes.treeLabel}>{children}</div>
+    <div className={classes.treeLabel}>
+      {children}
+      {action && <div className={classes.treeAction}>{action}</div>}
+    </div>
   </div>
 }
 

@@ -5,13 +5,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DateField, MonthField, type DateFieldProps } from '@Shared/ui/DateField'
 import calendar from '@Shared/styles/WeekPicker.module.css'
-import { periodFor, planKinds, shiftDate, type Period, type PlanKind } from '../model/plans'
-
-// Check the normalized start, not the clicked day: a week belongs to its Monday's month.
-export function withinParent(period: Period, parent?: Period) {
-  return !parent || (planKinds[planKinds.indexOf(parent.kind) + 1] === period.kind &&
-    period.start >= parent.start && period.start <= parent.end)
-}
+import { periodFor, shiftDate, withinParent, type Period, type PlanKind } from '../model/plans'
 
 export function PeriodTools({ kind, date, today, parent, change, onPickerChange, toolbar = false }: {
   kind: PlanKind; date: string; today: string; parent?: Period; change: (date: string) => void

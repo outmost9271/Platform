@@ -15,6 +15,8 @@ export type PlanEntry = Period & {
   version: number
   opportunityCount: number
   opportunityAmount: number
+  // List summaries only. Detail responses carry the underlying opportunities instead.
+  completedAmount?: number | null
 }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
 export type Plan = PlanEntry & {
@@ -47,9 +49,18 @@ export function shiftDate(kind: PlanKind, date: string, by: number) {
 }
 
 // A week belongs to the month of its Monday, even if the selected day is in another year.
+export function ancestorsOf(period: Period) {
+  return planKinds.slice(0, planKinds.indexOf(period.kind)).map((kind) => periodFor(kind, period.start))
+}
+
+export function withinParent(period: Period, parent?: Period) {
+  return !parent || (planKinds[planKinds.indexOf(parent.kind) + 1] === period.kind &&
+    period.start >= parent.start && period.start <= parent.end)
+}
+
 export function planHierarchy(period: Period, items: PlanEntry[]) {
   const find = (p: Period) => items.find((item) => item.kind === p.kind && item.start === p.start)
-  const ancestors = planKinds.slice(0, planKinds.indexOf(period.kind)).map((kind) => periodFor(kind, period.start))
+  const ancestors = ancestorsOf(period)
   const missing = ancestors.find((p) => !find(p))
   const parent = ancestors.length ? find(ancestors[ancestors.length - 1]) : undefined
   return { existing: find(period), missing, parentAmount: parent && !needsInput(parent) ? parent.opportunityAmount : null }
@@ -113,6 +124,12 @@ export function planCommand(period: Period, draft: Draft, version?: number) {
 
 export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
   items.reduce((cents, item) => cents + Math.round(item.amount * 100), 0) / 100
+
+export function entryFromPlan(plan: Plan): PlanEntry {
+  const { id, kind, start, end, version, opportunityCount, opportunityAmount } = plan
+  return { id, kind, start, end, version, opportunityCount, opportunityAmount,
+    completedAmount: needsInput(plan) ? null : sumOpportunityAmounts(plan.opportunities) }
+}
 
 export function planTotals(plan: Plan) {
   return {

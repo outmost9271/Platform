@@ -111,7 +111,7 @@ describe('共享UI呈现契约', () => {
       expect(html.match(/type="button"/g)).toHaveLength(2)
       expect(html).toContain(`aria-expanded="${expanded}"`)
       expect(html).toContain(`aria-label="${label}"`)
-      expect(html).toMatch(/<\/button>.*<button [^>]*>新增下级<\/button>.*<a [^>]*href="#category">分类<\/a>/)
+      expect(html).toMatch(/<\/button>.*<a [^>]*href="#category">分类<\/a>.*<button [^>]*>新增下级<\/button>/)
       expect(html).not.toContain('aria-haspopup')
     }
   })

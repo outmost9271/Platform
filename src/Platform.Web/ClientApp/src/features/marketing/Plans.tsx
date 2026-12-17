@@ -23,7 +23,7 @@ import { dimensions, type Dimension } from './components/PlanGroup'
 import { PlanProgress } from './components/PlanProgress'
 import { entriesUrl, planUrl, savePlan } from './api/marketingPlansApi'
 import {
-  initialDraft, isPlanKind, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
+  entryFromPlan, initialDraft, isPlanKind, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
 } from './model/plans'
 import { entryPath, planListPath, validDate } from './public/planLinks'
 import { usePlanLabels } from './hooks/usePlanLabels'
@@ -74,8 +74,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
     void request.mutate({ ...data!, plan: next }, { revalidate: false })
     // Returning to the cached list should never briefly show a just-filled row as pending.
     void mutate<PlanListResponse>([entriesUrl, userId], (current) => current && ({
-      ...current, items: current.items.map((entry) => entry.id === next.id ? { ...entry, version: next.version,
-        opportunityCount: next.opportunityCount, opportunityAmount: next.opportunityAmount } : entry),
+      ...current, items: current.items.map((entry) => entry.id === next.id ? entryFromPlan(next) : entry),
     }), { revalidate: false })
   }
   async function toggleTask(index: number) {
@@ -98,7 +97,8 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   }
 
   const toolbar = <>
-    <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath(pathname)} state={{ listKey: state?.listKey }} />
+    <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath(pathname)}
+      state={state?.listKey ? { listKey: state.listKey } : { locatePlan: { kind: period.kind, date: period.start } }} />
     <Title order={2} fz="var(--app-section-title-size)">{names[period.kind]}</Title>
     <Text size="sm" c="dimmed">{periodLabel(period)}</Text>
     <RefreshButton label={action(period.kind, '刷新', 'Refresh')}

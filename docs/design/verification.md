@@ -49,7 +49,7 @@
 
 ## 列表、状态与提交验收
 
-- 业务数据表格对比普通展示、整行点击、指标统计三型，核对表头、从首行起的隔行色、长字段换行与列对齐。只读行无点击暗示；可点击行核对悬停、按下、键盘焦点、末列命中与返回。行内不展示展开内容与操作列。客户、审批等复杂对象应一步直达工作区详情，按原筛选、页码与滚动位置返回。检查联系人、线索、渠道和产品线的详情、编辑与放弃步骤，同层切换不累加遮罩，最多两层窗口，只有当前层可操作；退出时恢复草稿或原记录焦点。
+- 业务数据表格对比普通展示、整行点击、指标统计和树形四型，核对表头、从首行起的隔行色、长字段换行与列对齐。只读行无点击暗示；可点击行核对悬停、按下、键盘焦点、末列命中与返回。不提供行内详情与操作列。树形表格单独核对缩进、展开按钮键盘操作、显示下级行与新增下级操作，确认均不误触详情。客户、审批等复杂对象应一步直达工作区详情，按原筛选、页码与滚动位置返回。检查联系人、线索、渠道和产品线的详情、编辑与放弃步骤，同层切换不累加遮罩，最多两层窗口，只有当前层可操作；退出时恢复草稿或原记录焦点。
 
 - 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认点击任意列打开详情弹窗，关闭后焦点回到原记录。新建和线索转入弹窗包含名称、客户、联系人、负责销售及选填的商机金额；更换客户不得沿用原联系人。验证创建成功直达需求识别、部分保存与推进分离。
 - 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
@@ -64,7 +64,7 @@
 | 场景 | 用例 |
 | --- | --- |
 | 计划看板年季月周切换、个人与多人范围、百分比、指标与成员明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
-| 计划管理列表、按年季月周逐级创建、金额与占比换算、周计划左右分栏与长表、跨类别填报及校验、离开保护、目标选择、跨月跟进和任务勾选 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
+| 计划管理层级展开、排序、返回恢复、从父级限定周期新建、目标分解与实绩、金额与占比换算、周计划左右分栏与长表、跨类别填报及校验、离开保护、目标选择、跨月跟进和任务勾选 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
 | 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |

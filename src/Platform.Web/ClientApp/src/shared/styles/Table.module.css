@@ -6,7 +6,7 @@ table.records {
   line-height: var(--mantine-line-height-sm);
   overflow-wrap: anywhere;
 
-  &[data-business-table='metrics'] { font-variant-numeric: tabular-nums; }
+  &:is([data-business-table='metrics'], [data-business-table='tree']) { font-variant-numeric: tabular-nums; }
   &[data-business-table='tree'] > tbody > tr { isolation: isolate; }
   & > tbody > tr { height: var(--app-list-row-height); }
   & > tbody > :where(tr:nth-child(odd)) { background-color: var(--app-list-stripe); }
@@ -89,12 +89,9 @@ table.records {
   min-block-size: var(--tree-control-size);
 }
 
-/* Reserve the add slot across peers only if the table offers an action. */
-.records[data-business-table='tree']:not(:has(.treeAction:not(:empty))) .treeAction { display: none; }
-
 /* Only real controls sit above .trigger::after. Blank slots still open the record. */
 button.treeToggle,
-.treeAction:not(:empty) {
+.treeAction {
   position: relative;
   z-index: 2;
 }

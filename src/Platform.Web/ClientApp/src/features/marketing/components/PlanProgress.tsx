@@ -8,7 +8,7 @@ import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
-import { percentageOf, planTotals, type Plan } from '../model/plans'
+import { planTotals, type Plan } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
 
@@ -129,9 +129,9 @@ export function PlanProgress({ active, onSelect, plan, parentAmount, canUseChann
     channels: text('每个渠道在周期内跟进一次即完成', 'One follow-up per channel in this period'),
     tasks: text('点击任务，在弹窗中勾选或取消完成。', 'Open a task to mark it complete or incomplete.'),
   }
-  const share = percentageOf(String(plan.opportunityAmount), parentAmount)
-  const shareNote = parentAmount != null && share && <Text size="sm" c="dimmed">
-    {text(`占上级目标 ${formatMoney(parentAmount)} 的 ${share}%`, `${share}% of the parent goal of ${formatMoney(parentAmount)}`)}
+  const { breakdown } = usePlanLabels()
+  const shareNote = plan.kind !== 'year' && <Text size="sm" c="dimmed">
+    {text('目标分解：', 'Target breakdown: ')}{breakdown(plan, plan.opportunityAmount, parentAmount)}
   </Text>
   if (plan.kind !== 'week') return <Stack role="group" aria-label={title} gap="md">
     <Stack gap={6} maw={600}>
