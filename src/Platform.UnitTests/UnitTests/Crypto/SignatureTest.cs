@@ -1,5 +1,6 @@
+using Platform.Web.Security;
 using System.Text;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;

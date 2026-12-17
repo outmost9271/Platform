@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Customer } from '../../src/components/customers/customersApi'
+import type { Customer } from '../../src/features/customers/public/contracts'
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`edit-delete-${scheme}`, { tag: `@编辑基础资料不覆盖简称，删除前确认：${scheme}` }, async ({ page }) => {

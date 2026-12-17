@@ -1,17 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Platform.IntegrationTests.Base;
-using Platform.Web.Models;
-using Platform.Web.Models.Data;
-using Platform.Web.Models.Internal;
-using Platform.Web.Models.Request.Account;
-using Platform.Web.Models.Request.Admin;
-using Platform.Web.Services.Cache;
-using Platform.Web.Services.Config;
-using Platform.Web.Utils;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Admin.Models;
+using Platform.Web.Infrastructure.Cache;
+using Platform.Web.Infrastructure.Configuration;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Infrastructure.Storage;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

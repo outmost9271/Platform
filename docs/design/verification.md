@@ -79,7 +79,7 @@
 
 树选择另测长列表、1440×560px、搜索引起滚动条变化，核对行与对勾不横移。汇报另测列表/编辑独立切换、单层与叠层弹窗前后的横坐标/宽度、滚到底后的最后一行、复制单段及多段。
 
-共享UI呈现由 [sharedUi.test.tsx](../../src/Platform.Web/ClientApp/src/components/ui/sharedUi.test.tsx) 等单元测试检查，扩展边界门禁为 `pnpm check:ui`，支持本地传递依赖及原生控件入口。截图与交互见 [showcase.spec.ts](../../src/Platform.Web/ClientApp/tests/ui/showcase.spec.ts)，固定镜像运行方式见[视觉回归指南](visual-regression.md)。
+共享UI呈现由 [sharedUi.test.tsx](../../src/Platform.Web/ClientApp/src/shared/ui/sharedUi.test.tsx) 等单元测试检查，扩展边界门禁为 `pnpm check:ui`，支持本地传递依赖及原生控件入口。截图与交互见 [showcase.spec.ts](../../src/Platform.Web/ClientApp/tests/ui/showcase.spec.ts)，固定镜像运行方式见[视觉回归指南](visual-regression.md)。
 
 ## 当前限制
 

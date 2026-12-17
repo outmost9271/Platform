@@ -1,0 +1,210 @@
+import { Button, Group, Stack, Table, Text, Textarea, TextInput } from '@mantine/core'
+import { mdiPlus } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { useRef } from 'react'
+import { Empty } from '@Shared/ui/Empty'
+import { RowAction } from '@Shared/ui/RowAction'
+import table from '@Shared/styles/ResponsiveTable.module.css'
+import { newBidLine, type BidDraft, type BidReport } from '../model/bidDraft'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { computeQuoteLineAmount } from '../model/quoteMath'
+import { formatDateTime } from '@Shared/utils/businessDate'
+import { formatMoney } from '@Shared/utils/currency'
+import { resolveUserName } from '../model/projectLabels'
+import type { ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from '../api/projectApi'
+import styles from './BidDesk.module.css'
+
+interface BidEditor {
+  draft: BidDraft
+  report: BidReport
+  attempted: boolean
+  change: (next: BidDraft) => void
+}
+
+interface SheetProps {
+  meta: ProjectMetadata
+  project: ProjectDetail
+  quote: ProjectQuote
+  editor?: BidEditor
+}
+
+function SheetHeader({ meta, project, quote }: SheetProps) {
+  const text = useBilingualText()
+  const submitted = quote.status !== 'draft'
+  const submitter = submitted && project.content.events.find((event) =>
+    event.type === 'submit' && event.userId === quote.submittedBy)
+  return (
+    <dl className={styles.facts}>
+      <div>
+        <dt>{text('客户', 'Customer')}</dt>
+        <dd>{submitted ? quote.customerName : project.customerName}</dd>
+      </div>
+      <div>
+        <dt>{text('项目编号', 'Project code')}</dt>
+        <dd>{project.code}</dd>
+      </div>
+      {submitted ? (
+        <>
+          <div>
+            <dt>{text('提交人', 'Submitted by')}</dt>
+            <dd>{resolveUserName(meta.users, quote.submittedBy, submitter ? submitter.userName : '—')}</dd>
+          </div>
+          <div>
+            <dt>{text('提交时间', 'Submitted at')}</dt>
+            <dd>{formatDateTime(quote.submittedAt)}</dd>
+          </div>
+        </>
+      ) : (
+        <div>
+          <dt>{text('负责销售', 'Sales owner')}</dt>
+          <dd>{project.ownerName}</dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
+  const text = useBilingualText()
+  const body = useRef<HTMLTableSectionElement>(null)
+  const lines = editor?.draft.lines ?? quote.lines
+  const columns = [
+    { field: 'name', title: text('产品名称', 'Product') },
+    { field: 'specification', title: text('规格说明', 'Specification') },
+    { field: 'quantity', title: text('数量', 'Quantity') },
+    { field: 'unit', title: text('单位', 'Unit') },
+    { field: 'unitPrice', title: text('含税单价', 'Unit price incl. tax') },
+  ] as const
+  const amountLabel = text('含税小计', 'Subtotal incl. tax')
+
+  function addLine() {
+    if (!editor || editor.draft.lines.length >= 100) return
+    const { draft } = editor
+    const key = (draft.lines.at(-1)?.key ?? -1) + 1
+    editor.change({ ...draft, lines: [...draft.lines, newBidLine(key)] })
+    requestAnimationFrame(() => body.current?.querySelector<HTMLInputElement>('tr:last-child input')?.focus())
+  }
+
+  function update(index: number, field: keyof QuoteLine, value: string) {
+    if (!editor) return
+    const next = editor.draft.lines.map((line, i) => i === index ? { ...line, [field]: value } : line)
+    editor.change({ ...editor.draft, lines: next })
+  }
+
+  function cell(index: number, field: keyof QuoteLine, title: string) {
+    if (!editor) {
+      const line = quote.lines[index]
+      if (field === 'unitPrice') return formatMoney(line.unitPrice)
+      return line[field] === '' ? '—' : line[field]
+    }
+    const error = editor.attempted ? editor.report.rows[index].errors[field] : undefined
+    const props = {
+      'aria-label': text(`第 ${index + 1} 行${title}`, `Line ${index + 1}: ${title}`),
+      'data-bid-invalid': error ? true : undefined,
+      value: editor.draft.lines[index][field],
+      error,
+    }
+    if (field === 'specification') {
+      return <Textarea {...props} autosize minRows={1} maxRows={6}
+        onChange={(event) => update(index, field, event.currentTarget.value)} />
+    }
+    const numeric = field === 'quantity' || field === 'unitPrice'
+    return (
+      <TextInput {...props} required inputMode={numeric ? 'decimal' : 'text'}
+        classNames={numeric ? { input: styles.numeric } : undefined}
+        onChange={(event) => update(index, field, event.currentTarget.value)} />
+    )
+  }
+
+  return (
+    <Stack gap="xs">
+      <div className={`${table.wide} ${styles.items}`}>
+        <Table aria-label={text('报价明细', 'Quote items')} layout="fixed" tabularNums
+          horizontalSpacing={6} verticalSpacing="xs" className={styles.ledger}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th scope="col" w="2.5rem" aria-label={text('序号', 'Line')}>#</Table.Th>
+              {columns.map(({ field, title }) => (
+                <Table.Th scope="col" key={field} data-field={field}>
+                  {title}{editor && field !== 'specification' && <span aria-hidden="true" className={styles.required}> *</span>}
+                </Table.Th>
+              ))}
+              <Table.Th scope="col" data-field="amount">{amountLabel}</Table.Th>
+              {editor && <Table.Th scope="col" w="2.75rem" aria-label={text('操作', 'Actions')} />}
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody ref={body}>
+            {lines.map((_, index) => {
+              const saved = quote.lines[index]
+              const amount = editor ? editor.report.rows[index].amount : computeQuoteLineAmount(saved.quantity, saved.unitPrice)
+              return (
+                <Table.Tr key={editor?.draft.lines[index].key ?? index} data-editing={editor ? true : undefined}>
+                  <Table.Td className={styles.index}>{String(index + 1).padStart(2, '0')}</Table.Td>
+                  {columns.map(({ field, title }) => (
+                    <Table.Td key={field} data-field={field} data-label={title}>
+                      {cell(index, field, title)}
+                    </Table.Td>
+                  ))}
+                  <Table.Td data-field="amount" data-label={amountLabel}>
+                    <span className={styles.amount}>{amount === null ? '—' : formatMoney(amount)}</span>
+                  </Table.Td>
+                  {editor && (
+                    <Table.Td className={`${table.action} ${styles.remove}`}>
+                      <RowAction action="delete" label={text(`删除第 ${index + 1} 行`, `Remove line ${index + 1}`)}
+                        onClick={() => editor.change({
+                          ...editor.draft, lines: editor.draft.lines.filter((_, i) => i !== index),
+                        })} />
+                    </Table.Td>
+                  )}
+                </Table.Tr>
+              )
+            })}
+          </Table.Tbody>
+        </Table>
+      </div>
+      {editor ? (
+        <Group gap="sm">
+          <Button type="button" variant="subtle" leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />}
+            disabled={lines.length >= 100} onClick={addLine} data-bid-invalid={editor.attempted && !lines.length ? true : undefined}>
+            {text('添加明细', 'Add item')}
+          </Button>
+          <Text size="xs" c="dimmed">{lines.length} / 100</Text>
+          {editor.attempted && editor.report.countError && <Text size="sm" c="red" role="alert">{editor.report.countError}</Text>}
+        </Group>
+      ) : !lines.length && <Empty appearance="compact" description={text('暂无报价明细', 'No items yet')} />}
+    </Stack>
+  )
+}
+
+export function BidSheet({ meta, project, quote, editor }: SheetProps) {
+  const text = useBilingualText()
+  const total = editor ? editor.report.total : quote.total
+  const totalError = editor?.attempted && editor.report.totalError
+  const noteError = editor?.attempted ? editor.report.noteError : undefined
+  const noteLabel = text('报价说明', 'Quote notes')
+  return (
+    <div className={styles.sheet}>
+      <SheetHeader meta={meta} project={project} quote={quote} />
+      <BidItems quote={quote} editor={editor} />
+      <div className={styles.settlement}>
+        <div className={styles.total} aria-live="polite" aria-atomic="true">
+          <Text size="sm" fw={500}>
+            {editor ? text('本次草稿合计（含税）', 'Draft total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
+          </Text>
+          <Text component="output" fw={650} size="xl">{total === null ? '—' : formatMoney(total)}</Text>
+          {totalError && <Text size="sm" c="red" tabIndex={-1} data-bid-invalid>{totalError}</Text>}
+        </div>
+        {editor ? (
+          <Textarea label={noteLabel} autosize minRows={2} maxRows={10} value={editor.draft.note}
+            error={noteError} data-bid-invalid={noteError ? true : undefined}
+            onChange={(event) => editor.change({ ...editor.draft, note: event.currentTarget.value })} />
+        ) : (
+          <Stack gap={4}>
+            <Text size="sm" c="dimmed">{noteLabel}</Text>
+            <Text size="sm" className={styles.prose}>{quote.note || '—'}</Text>
+          </Stack>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -12,12 +12,11 @@
     "paths": {
       "@Api": ["./src/Api.ts"],
       "@App": ["./src/App"],
-      "@Components/*": ["./src/components/*"],
-      "@Hooks/*": ["./src/hooks/*"],
-      "@Pages/*": ["./src/pages/*"],
-      "@Resources/*": ["./src/resources/*"],
-      "@Styles/*": ["./src/styles/components/*", "./src/styles/shared/*", "./src/styles/pages/*"],
-      "@Utils/*": ["./src/utils/*"]
+      "@App/*": ["./src/app/*"],
+      "@Features/*": ["./src/features/*"],
+      "@Shared/*": ["./src/shared/*"],
+      "@Hooks/useConfig": ["./src/hooks/useConfig.ts"],
+      "@Utils/I18n": ["./src/shared/i18n/I18n.tsx"]
     },
     "skipLibCheck": true,
     "strict": true,

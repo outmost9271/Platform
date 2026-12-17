@@ -2,20 +2,20 @@ import { parseSync, traverse, types as t } from '@babel/core'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import postcss from 'postcss'
-import { desktopMinWidth } from '../src/utils/breakpoints.ts'
+import { desktopMinWidth } from '../src/shared/theme/breakpoints.ts'
 
 export interface UiDiagnostic {
-  rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax' | 'desktop'
+  rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax' | 'desktop' | 'layout'
   file: string
   message: string
 }
 
 // Adapter exceptions are narrow and documented; directories are never blanket-exempted.
 export const uiAdapters: Record<string, { files: string[]; reason: string }> = {
-  Select: { files: ['components/ui/AppSelect.tsx'], reason: '共享下拉底座' },
-  Modal: { files: ['components/DraggableModal.tsx'], reason: '共享拖动弹窗底座' },
-  DatePickerInput: { files: ['components/ui/DateField.tsx'], reason: '共享日期字段底座；日期规则和浮层挂载由调用方决定' },
-  MonthPickerInput: { files: ['components/ui/DateField.tsx'], reason: '共享月份日历 MonthField 与日期字段共用浮层及触发框' },
+  Select: { files: ['shared/ui/AppSelect.tsx'], reason: '共享下拉底座' },
+  Modal: { files: ['shared/ui/DraggableModal.tsx'], reason: '共享拖动弹窗底座' },
+  DatePickerInput: { files: ['shared/ui/DateField.tsx'], reason: '共享日期字段底座；日期规则和浮层挂载由调用方决定' },
+  MonthPickerInput: { files: ['shared/ui/DateField.tsx'], reason: '共享月份日历 MonthField 与日期字段共用浮层及触发框' },
 }
 
 const normalized = (path: string) => path.split(sep).join('/')
@@ -158,11 +158,33 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
     }
     return { local: false }
   }
+  const sourceName = (file: string) => normalized(relative(src, file))
   const allFiles = filesUnder(src)
+  // The two licensed files must stay at their original paths. Do not reopen the retired roots.
+  const retained = new Set(['components/Copyright.tsx', 'hooks/useConfig.ts'])
   for (const file of allFiles) {
-    const name = normalized(relative(src, file))
+    const name = sourceName(file)
+    if (/^(?:components|hooks|styles|utils)\//.test(name) && !retained.has(name)) {
+      diagnostics.push({ rule: 'layout', file: name, message: '旧目录不再新增实现，请按职责放在 app、features 或 shared 下。' })
+    }
     try {
-      const { mobileLayout, rawControls } = load(file)
+      const { imports, mobileLayout, rawControls } = load(file)
+      // Shared entries are checked transitively below, including re-exports and styles.
+      for (const specifier of name.startsWith('shared/') ? [] : imports) {
+        const target = localTarget(file, specifier)
+        if (!target.file) {
+          if (target.local) diagnostics.push({ rule: 'unresolved', file: name, message: `本地依赖未解析：${specifier}` })
+          continue
+        }
+        const path = sourceName(target.file)
+        const [, feature, member] = /^features\/([^/]+)\/(.+)$/.exec(path) ?? []
+        if (feature && !name.startsWith(`features/${feature}/`) && !/^(?:index\.tsx?$|public\/)/.test(member)) {
+          diagnostics.push({ rule: 'dependency', file: name, message: `请通过业务模块公开入口访问：${path}` })
+        }
+        if (name.startsWith('features/') && path.startsWith('pages/')) {
+          diagnostics.push({ rule: 'dependency', file: name, message: `业务模块不能反向依赖路由：${path}` })
+        }
+      }
       if (mobileLayout || /(^|\/)(mobile\/|Mobile[A-Z]|AppHeader\.)/.test(name)) {
         diagnostics.push({ rule: 'desktop', file: name, message: '桌面端由 WithWiderScreen 统一限制访问，不新增手机布局分支。' })
       }
@@ -178,14 +200,10 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
       diagnostics.push({ rule: 'syntax', file: name, message: error instanceof Error ? error.message : String(error) })
     }
   }
-  const roots = allFiles.filter((file) => normalized(relative(src, file)).startsWith('components/ui/'))
-  const dateInput = join(src, 'components/WorkDatePickerInput.tsx')
-  if (existsSync(dateInput)) roots.push(dateInput)
-  const forbidden = (file: string) =>
-    /^(?:components\/(?:admin|channels|customers|reports|serviceTickets)\/|pages\/|hooks\/(?:useConfig|useUser|usePageTitle)\.|styles\/pages\/|Api\.ts$)/.test(
-      normalized(relative(src, file))
-    )
-  for (const entry of roots) {
+  for (const entry of allFiles.filter((file) => sourceName(file).startsWith('shared/'))) {
+    const ui = sourceName(entry).startsWith('shared/ui/')
+    const forbidden = (name: string) =>
+      !/^(?:shared\/|locales\/|types\/|Api\.ts$)/.test(name) || (ui && /^(?:Api\.ts$|shared\/api\/)/.test(name))
     const visited = new Set<string>()
     const visit = (file: string, chain: string[]) => {
       if (visited.has(file)) return
@@ -202,7 +220,7 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
           continue
         }
         const next = [...chain, normalized(relative(src, target.file))]
-        if (forbidden(target.file))
+        if (forbidden(sourceName(target.file)))
           diagnostics.push({
             rule: 'dependency',
             file: normalized(relative(src, entry)),
@@ -223,7 +241,7 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
 /** Advisory only: equal declarations can still be intentionally different designs. */
 export function repeatedUiStyles(root: string): string[] {
   const groups = new Map<string, { file: string; selector: string }[]>()
-  for (const file of filesUnder(join(root, 'src/styles')).filter((file) => file.endsWith('.css'))) {
+  for (const file of filesUnder(join(root, 'src')).filter((file) => file.endsWith('.css'))) {
     postcss.parse(readFileSync(file, 'utf8'), { from: file }).walkRules((rule) => {
       const declarations = rule.nodes.filter((node) => node.type === 'decl')
       if (

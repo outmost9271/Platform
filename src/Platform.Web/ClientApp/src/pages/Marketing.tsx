@@ -3,10 +3,10 @@ import { mdiCalendarMonthOutline, mdiViewDashboardOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { IconTabs } from '@Components/IconTabs'
-import { WithNavBar } from '@Components/WithNavbar'
-import { Plans } from '@Components/marketing/Plans'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import { IconTabs } from '@App/layout/IconTabs'
+import { WithNavBar } from '@App/layout/WithNavbar'
+import { Plans } from '@Features/marketing'
+import { usePageTitle } from '@App/navigation/usePageTitle'
 
 export default function Marketing() {
   const { t } = useTranslation()

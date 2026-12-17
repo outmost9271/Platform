@@ -1,4 +1,4 @@
-import { postcssBreakpoints } from './src/utils/breakpoints.ts'
+import { postcssBreakpoints } from './src/shared/theme/breakpoints.ts'
 
 export default {
   plugins: {

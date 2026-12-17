@@ -1,0 +1,383 @@
+using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Security;
+
+namespace Platform.Web.Features.SalesProjects;
+
+[ApiController, Route("api/sales-projects"), RequirePermission(PermissionCatalog.ProjectsAccess), AutoValidateAntiforgeryToken, ApiAntiforgeryFailure]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antiforgery) : ControllerBase
+{
+    private Guid ActorId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Task<UserInfo> Actor(CancellationToken token) => db.Users.SingleAsync(u => u.Id == ActorId, token);
+    private static string UserName(UserInfo u) => string.IsNullOrWhiteSpace(u.RealName) ? u.UserName! : u.RealName;
+    private static object Error(string message) => new { message };
+
+    [HttpGet("metadata")]
+    public async Task<IActionResult> Metadata(CancellationToken token)
+    {
+        var actor = await Actor(token);
+        return Ok(new {
+            requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
+            userId = actor.Id, isAdmin = actor.Role == Role.Admin,
+            canApprove = actor.Role == Role.Admin || await PermissionCatalog.HasGrantAsync(db, actor.Id, PermissionCatalog.ProjectsApprove, token),
+            stages = SalesProjectRules.Stages,
+            users = await db.Users.Where(u => u.EmailConfirmed && !u.IsDisabled).OrderBy(u => u.RealName).Select(u => new { u.Id, name = u.RealName == "" ? u.UserName : u.RealName }).ToArrayAsync(token)
+        });
+    }
+
+    [HttpGet("customers")]
+    public async Task<IActionResult> Customers(CancellationToken token, [FromQuery, StringLength(200)] string? search = null, Guid? selectedId = null)
+    {
+        var q = db.Customers.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search)) q = q.Where(c => c.FullName.Contains(search.Trim()));
+        var items = await q.OrderBy(c => c.FullName).Take(30).Select(c => new { c.Id, name = c.FullName }).ToListAsync(token);
+        if (selectedId is { } id && items.All(c => c.Id != id)) {
+            var selected = await db.Customers.Where(c => c.Id == id).Select(c => new { c.Id, name = c.FullName }).SingleOrDefaultAsync(token);
+            if (selected != null) items.Add(selected);
+        }
+        return Ok(items);
+    }
+
+    [HttpGet("contacts")]
+    public async Task<IActionResult> Contacts([FromQuery] Guid customerId, CancellationToken token)
+    {
+        if (customerId == Guid.Empty) return BadRequest(Error("请选择客户"));
+        return Ok(await db.CustomerContacts.AsNoTracking().Where(c => c.CustomerId == customerId)
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => new { c.Id, c.Name, c.Position }).ToArrayAsync(token));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken token, [FromQuery, Range(1, 100000)] int page = 1,
+        [FromQuery, StringLength(200)] string? search = null, int? stage = null, string? result = null, bool mine = false)
+    {
+        var q = db.SalesProjects.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search)) q = q.Where(p => p.Name.Contains(search.Trim()) || p.Code.Contains(search.Trim()) || db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search.Trim())));
+        if (mine) q = q.Where(p => p.OwnerId == ActorId);
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var stageCounts = new int[6];
+        var counts = await q.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);
+        foreach (var group in counts) stageCounts[group.Stage - 1] = group.Count;
+
+        if (stage != null) q = q.Where(p => p.Stage == stage);
+        if (!string.IsNullOrEmpty(result)) q = q.Where(p => p.Result == result);
+        var total = await q.CountAsync(token);
+        var items = await (from p in q orderby p.UpdatedAt descending, p.Id
+            join c in db.Customers on p.CustomerId equals c.Id
+            join u in db.Users on p.OwnerId equals u.Id
+            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ExpectedDate, p.UpdatedAt, p.OwnerId, p.ContactId, p.ContactName,
+                customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName, source = p.LeadId == null ? "销售新建" : "线索转换" })
+            .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
+        return Ok(new { items, total, page, stageCounts });
+    }
+
+    private async Task<object> Details(SalesProject p, CancellationToken token)
+    {
+        var content = p.Read();
+        return new { p.Id, p.Code, p.Name, p.CustomerId, p.ContactId, p.ContactName, p.OwnerId, p.LeadId, p.Stage, p.Result, p.ExpectedDate,
+            p.OpportunityAmount, p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
+            customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
+            ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
+            leadCode = p.LeadId == null ? null : await db.SalesLeads.Where(l => l.Id == p.LeadId).Select(l => l.Code).SingleAsync(token),
+            stageReady = SalesProjectRules.StageReady(p.Stage, content, p.ExpectedDate),
+            canComplete = SalesProjectRules.CanComplete(p.Stage, content, p.ExpectedDate) };
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken token)
+    {
+        var p = await db.SalesProjects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, token);
+        return p == null ? NotFound() : Ok(await Details(p, token));
+    }
+
+    private async Task<string?> ValidateAssignment(Guid customerId, Guid ownerId, UserInfo actor, CancellationToken token)
+    {
+        if (actor.Role != Role.Admin && ownerId != actor.Id) return "仅管理员可为其他销售分配项目";
+        if (!await db.Users.FromSql($"SELECT * FROM \"AspNetUsers\" WHERE \"Id\" = {ownerId} FOR SHARE")
+            .AnyAsync(u => u.EmailConfirmed && !u.IsDisabled, token)) return "请选择有效负责销售";
+        // Contact edits and deletion take FOR UPDATE on the same customer before writing.
+        if (!await db.Customers.FromSql($"SELECT * FROM \"Customers\" WHERE \"Id\" = {customerId} FOR KEY SHARE")
+            .AnyAsync(token)) return "请选择有效客户";
+        return null;
+    }
+
+    private async Task<string?> ApplyBasic(SalesProject p, SalesProjectInput input, UserInfo actor, CancellationToken token)
+    {
+        if (input.OpportunityAmount is { } amount && (amount is < 0 or > 9999999999.99m || amount.Scale > 2))
+            return "商机金额须为 0 至 9999999999.99 元，最多两位小数";
+        if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return error;
+        var name = await db.CustomerContacts.Where(c => c.CustomerId == input.CustomerId && c.Id == input.ContactId)
+            .Select(c => c.Name).SingleOrDefaultAsync(token);
+        if (string.IsNullOrWhiteSpace(name)) return "请选择该客户的有效联系人";
+        p.Name = input.Name.Trim(); p.CustomerId = input.CustomerId; p.OwnerId = input.OwnerId;
+        p.ContactId = input.ContactId; p.ContactName = name;
+        p.OpportunityAmount = input.OpportunityAmount ?? p.OpportunityAmount;
+        return null;
+    }
+    private static void Audit(ProjectContent content, UserInfo actor, string type, string description) =>
+        content.Events.Add(new(DateTimeOffset.UtcNow, actor.Id, UserName(actor), type, description));
+
+    [HttpPost]
+    public async Task<IActionResult> Create(SalesProjectInput input, CancellationToken token) => await CreateProject(input, null, token);
+
+    private async Task<IActionResult> CreateProject(SalesProjectInput input, Guid? leadId, CancellationToken token)
+    {
+        var actor = await Actor(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var p = new SalesProject { LeadId = leadId };
+        if (await ApplyBasic(p, input, actor, token) is { } error) return BadRequest(Error(error));
+        var content = new ProjectContent();
+        if (leadId is { } lid) {
+            var lead = await db.SalesLeads.FromSql($"SELECT * FROM \"SalesLeads\" WHERE \"Id\" = {lid} FOR UPDATE").SingleOrDefaultAsync(token);
+            if (lead == null) return NotFound();
+            if (lead.OwnerId != actor.Id && actor.Role != Role.Admin) return Forbid();
+            var existing = await db.SalesProjects.SingleOrDefaultAsync(p => p.LeadId == lid, token);
+            if (existing != null) return Ok(new { existing.Id });
+            content.Requirement = lead.Requirement;
+            content.Budget = lead.Budget;
+            p.ExpectedDate = lead.ExpectedDate;
+        }
+        Audit(content, actor, "create", leadId == null ? "销售新建项目" : "从线索转换为项目");
+        p.Write(content); db.SalesProjects.Add(p);
+        await db.SaveChangesAsync(token); await tx.CommitAsync(token);
+        return StatusCode(201, new { p.Id });
+    }
+
+    private Task<IActionResult> Change(Guid id, long version, CancellationToken token,
+        Func<SalesProject, ProjectContent, UserInfo, Task<string?>> change, bool reviewer = false) =>
+        ChangeCore(id, version, async (p, content, actor) =>
+            await change(p, content, actor) is { } error ? BadRequest(Error(error)) : null, reviewer, token);
+
+    // All mutations serialize on the project row and compare the client's version.
+    // Quote decisions, revision creation and completion therefore cannot race past gates.
+    private async Task<IActionResult> ChangeCore(Guid id, long version,
+        Func<SalesProject, ProjectContent, UserInfo, Task<BadRequestObjectResult?>> change, bool reviewer, CancellationToken token)
+    {
+        var actor = await Actor(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var p = await db.SalesProjects.FromSql($"SELECT * FROM \"SalesProjects\" WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(token);
+        if (p == null) return NotFound();
+        if (!reviewer && p.OwnerId != actor.Id && actor.Role != Role.Admin) return Forbid();
+        if (p.Version != version) return Conflict(Error("记录已更新，请刷新后重试；当前输入仍保留"));
+        if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
+        var content = p.Read();
+        var error = await change(p, content, actor);
+        if (error != null) return error;
+        p.Version++; p.UpdatedAt = DateTimeOffset.UtcNow; p.Write(content);
+        await db.SaveChangesAsync(token); await tx.CommitAsync(token);
+        return Ok(await Details(p, token));
+    }
+
+    [HttpPut("{id:guid}/basic")]
+    public Task<IActionResult> Edit(Guid id, SalesProjectEdit request, CancellationToken token) => Change(id, request.Version, token, async (p, content, actor) => {
+        if (content.Quotes.Any(q => q.SubmittedAt != null) && request.Input.CustomerId != p.CustomerId) return "已有提交报价，客户保持固定";
+        if (request.Input.ExpectedDate is not null && p.Stage == 1) return "请在需求识别阶段填写预计推进时间";
+        if (request.Input.ExpectedDate == DateOnly.MinValue) return "请填写有效预计推进时间";
+        if (await ApplyBasic(p, request.Input, actor, token) is { } error) return error;
+        p.ExpectedDate = request.Input.ExpectedDate ?? p.ExpectedDate;
+        Audit(content, actor, "basic", "更新项目基本信息"); return null;
+    });
+
+    [HttpPost("{id:guid}/follow-ups")]
+    public Task<IActionResult> AddFollowUp(Guid id, SalesFollowUpInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
+        if (input.Date == default) return Task.FromResult<string?>("请填写有效跟进日期");
+        // Insert before same-day entries even if the server clock has not advanced.
+        var index = content.FollowUps.TakeWhile(f => f.Date > input.Date).Count();
+        content.FollowUps.Insert(index, new(Guid.CreateVersion7(), input.Date, input.Content.Trim(), input.NextPlan?.Trim() ?? "",
+            actor.Id, UserName(actor), DateTimeOffset.UtcNow));
+        Audit(content, actor, "followUp", $"新增项目跟进（{input.Date:yyyy-MM-dd}）");
+        return Task.FromResult<string?>(null);
+    });
+
+    [HttpPut("{id:guid}/stage")]
+    public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return Task.FromResult<string?>("仅支持编辑当前阶段");
+        var definition = SalesProjectRules.Stages[p.Stage - 1];
+        if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
+            return Task.FromResult<string?>("阶段字段或事项不正确");
+        // A legacy tasks-only save must not erase the existing or inherited requirements.
+        if (input.Requirement != null || input.Budget != null || input.ExpectedDate != null) {
+            if (p.Stage != 1) return Task.FromResult<string?>("需求识别历史保持只读，请在基本信息中修改预计推进时间");
+            if (input.ExpectedDate == DateOnly.MinValue) return Task.FromResult<string?>("请填写有效预计推进时间");
+            content.Requirement = input.Requirement?.Trim() ?? "";
+            content.Budget = input.Budget?.Trim() ?? "";
+            p.ExpectedDate = input.ExpectedDate;
+        }
+        content.Stages[p.Stage] = new() { Fields = input.Fields, CompletedTasks = input.CompletedTasks.Distinct().ToList() };
+        Audit(content, actor, "stage", $"保存{definition.Name}信息与事项（{input.CompletedTasks.Distinct().Count()}/{definition.Tasks.Length}）");
+        return Task.FromResult<string?>(null);
+    });
+
+    [HttpPost("{id:guid}/advance")]
+    public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (p.Stage >= 5) return Task.FromResult<string?>("请通过完结登记提交最终结果");
+        if (!SalesProjectRules.StageReady(p.Stage, content, p.ExpectedDate)) return Task.FromResult<string?>("请先保存并完成当前阶段信息与全部事项");
+        Audit(content, actor, "advance", $"{SalesProjectRules.Stages[p.Stage - 1].Name} → {SalesProjectRules.Stages[p.Stage].Name}");
+        p.Stage++; return Task.FromResult<string?>(null);
+    });
+
+    [HttpPost("{id:guid}/complete")]
+    public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (!SalesProjectRules.CanComplete(p.Stage, content, p.ExpectedDate)) return Task.FromResult<string?>("投标事项与当前报价全部审批通过后才可完结");
+        if (input.Result is not ("won" or "lost" or "invalid") || string.IsNullOrWhiteSpace(input.Note) || input.Date < DateOnly.FromDateTime(p.CreatedAt.UtcDateTime.AddHours(8)) || input.Date > DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)))
+            return Task.FromResult<string?>("请核对完结结果、说明与日期（创建日至今天）");
+        p.Stage = 6; p.Result = input.Result; p.CompletedDate = input.Date;
+        content.CompletionNote = input.Note.Trim(); content.CompletedBy = actor.Id;
+        Audit(content, actor, "complete", $"项目完结：{input.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}；{input.Note.Trim()}");
+        return Task.FromResult<string?>(null);
+    });
+
+    [HttpPost("{id:guid}/quote/revise")]
+    public Task<IActionResult> Revise(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (p.Stage != 5) return Task.FromResult<string?>("仅在制定投标策略阶段编制报价");
+        var last = content.Quotes.LastOrDefault();
+        if (last?.Status is "pending" or "draft") return Task.FromResult<string?>("当前报价审批中或已有草稿");
+        content.Quotes.Add(new() { Revision = content.Quotes.Count + 1, Lines = last?.Lines.ToList() ?? [], Note = last?.Note ?? "", Total = last?.Total ?? 0 });
+        Audit(content, actor, "quote", "建立新报价草稿；历史审批不再作为当前报价放行依据");
+        return Task.FromResult<string?>(null);
+    });
+
+    [HttpPut("{id:guid}/quote")]
+    public Task<IActionResult> SaveQuote(Guid id, SalesQuoteInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        var quote = content.Quotes.LastOrDefault();
+        if (p.Stage != 5 || quote?.Status != "draft") return Task.FromResult<string?>("请先建立报价草稿；已提交报价保持只读");
+        if (input.Lines == null) return Task.FromResult<string?>("请填写报价明细");
+        try { quote.Total = SalesProjectRules.QuoteTotal(input.Lines); }
+        catch (ArgumentException e) { return Task.FromResult<string?>(e.Message); }
+        quote.Lines = input.Lines; quote.Note = input.Note ?? "";
+        Audit(content, actor, "quote", $"保存报价 R{quote.Revision}，含税总额 {quote.Total:0.00} 元");
+        return Task.FromResult<string?>(null);
+    });
+
+    private IQueryable<UserInfo> ActiveApprovalUsers(Guid[] ids) => db.Users
+        .FromSql($"""SELECT * FROM "AspNetUsers" WHERE "Id" = ANY({ids}) FOR SHARE""")
+        .AsNoTracking().Where(u => u.EmailConfirmed && !u.IsDisabled);
+
+    [HttpPost("{id:guid}/quote/submit")]
+    public Task<IActionResult> SubmitQuote(Guid id, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
+        // Keep the preview check and route snapshot on the same configuration until the project commits.
+        var config = await db.SalesApprovalConfigurations.FromSqlRaw("""SELECT * FROM "SalesApprovalConfigurations" WHERE "Id" = 1 FOR SHARE""")
+            .AsNoTracking().SingleAsync(token);
+        if (input.ApprovalVersion is { } version && version != config.Version)
+            return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
+
+        var quote = content.Quotes.LastOrDefault();
+        if (p.Stage != 5 || quote?.Status != "draft") return BadRequest(Error("请先保存有效报价草稿"));
+        try { quote.Total = SalesProjectRules.QuoteTotal(quote.Lines); } catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+        var route = config.Read().RouteFor(actor.Id);
+        if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
+        var users = await ActiveApprovalUsers([.. steps.Select(s => s.UserId)]).ToDictionaryAsync(u => u.Id, token);
+        if (users.Count != steps.Count || users.ContainsKey(actor.Id)) return BadRequest(Error("审批人无效或包含提交人，请检查审批设置"));
+        foreach (var user in users.Values) {
+            if (user.Role == Role.Admin) continue;
+            var permissions = await PermissionCatalog.GrantedCodes(db, user.Id).Distinct().ToArrayAsync(token);
+            if (!permissions.Contains(PermissionCatalog.ProjectsAccess) || !permissions.Contains(PermissionCatalog.ProjectsApprove))
+                return BadRequest(Error("审批人需要项目访问和报价审批权限"));
+        }
+        quote.ApprovalRouteId = route.Id;
+        quote.ApprovalRouteName = route.Name;
+        quote.Steps = [.. steps.Select((s, i) => new ProjectApprovalStep {
+            Label = s.Label, UserId = s.UserId, UserName = UserName(users[s.UserId]), Status = i == 0 ? "pending" : "waiting" })];
+        quote.Status = "pending"; quote.SubmittedAt = DateTimeOffset.UtcNow; quote.SubmittedBy = actor.Id;
+        quote.CustomerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token);
+        Audit(content, actor, "submit", $"报价 R{quote.Revision} 提交审批，从第一级开始"); return null;
+    }, reviewer: false, token);
+
+    [HttpPost("{id:guid}/quote/decision"), RequirePermission(PermissionCatalog.ProjectsApprove)]
+    public Task<IActionResult> Decide(Guid id, SalesDecisionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        var q = content.Quotes.LastOrDefault();
+        if (q?.Status != "pending" || q.Revision != input.Revision) return Task.FromResult<string?>("当前报价已变更或本轮审批已结束");
+        var index = q.Steps.FindIndex(s => s.Status == "pending");
+        if (index < 0 || index != input.Step || q.Steps[index].UserId != actor.Id) return Task.FromResult<string?>("仅当前级指定审批人可处理");
+        if (!input.Approve && string.IsNullOrWhiteSpace(input.Opinion)) return Task.FromResult<string?>("驳回时请说明修改要求");
+        var step = q.Steps[index]; step.Status = input.Approve ? "approved" : "rejected"; step.Opinion = input.Opinion?.Trim() ?? ""; step.DecidedAt = DateTimeOffset.UtcNow;
+        if (!input.Approve) q.Status = "rejected";
+        else if (index == q.Steps.Count - 1) q.Status = "approved";
+        else q.Steps[index + 1].Status = "pending";
+        Audit(content, actor, "approval", $"报价 R{q.Revision} 第{index + 1}级{(input.Approve ? "通过" : "驳回")}；{step.Opinion}");
+        return Task.FromResult<string?>(null);
+    }, reviewer: true);
+
+    [HttpGet("approvals"), RequirePermission(PermissionCatalog.ProjectsApprove)]
+    public async Task<IActionResult> Approvals(CancellationToken token, bool handled = false, [Range(1,100000)] int page = 1)
+    {
+        // Filter at the database; a prior approval participant may inspect their historic round.
+        var uid = ActorId.ToString();
+        var candidates = db.SalesProjects.FromSql($"SELECT * FROM \"SalesProjects\" WHERE \"Content\"::jsonb @> jsonb_build_object('quotes', jsonb_build_array(jsonb_build_object('steps', jsonb_build_array(jsonb_build_object('userId', {uid}::text)))))").AsNoTracking();
+        var projects = await candidates.OrderByDescending(p => p.UpdatedAt).ToListAsync(token);
+        var items = projects.SelectMany(p => p.Read().Quotes.Where(q => handled ? q.Steps.Any(s => s.UserId == ActorId && s.DecidedAt != null) : q.Status == "pending" && q.Steps.Any(s => s.UserId == ActorId && s.Status == "pending"))
+            .Select(q => new { p.Id, p.Name, p.Code, p.Version, quote = q })).ToList();
+        return Ok(new { items = items.Skip((page - 1) * 20).Take(20), total = items.Count });
+    }
+
+    [HttpGet("approval-settings")]
+    public async Task<IActionResult> Settings(CancellationToken token)
+    {
+        var actor = await Actor(token);
+        var c = await db.SalesApprovalConfigurations.AsNoTracking().SingleAsync(c => c.Id == 1, token);
+        var settings = c.Read();
+        var assignments = actor.Role == Role.Admin ? settings.Assignments : settings.Assignments.FindAll(a => a.UserId == actor.Id);
+        return Ok(new SalesConfigurationInput(c.Version, settings.Routes, settings.DefaultRouteId, assignments));
+    }
+
+    [HttpPut("approval-settings"), RequireAdmin]
+    public async Task<IActionResult> SaveSettings(SalesConfigurationInput input, CancellationToken token)
+    {
+        ProjectApprovalSettings settings;
+        try { settings = SalesProjectRules.ApprovalSettings(input.Routes, input.DefaultRouteId, input.Assignments); }
+        catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var c = await db.SalesApprovalConfigurations.FromSqlRaw("""SELECT * FROM "SalesApprovalConfigurations" WHERE "Id" = 1 FOR UPDATE""")
+            .SingleAsync(token);
+        if (c.Version != input.Version) return Conflict(Error("审批设置已更新，请刷新后重试"));
+        var users = settings.Routes.SelectMany(r => r.Steps).Select(s => s.UserId)
+            .Union(settings.Assignments.Select(a => a.UserId)).ToArray();
+        if (await ActiveApprovalUsers(users).CountAsync(token) != users.Length)
+            return BadRequest(Error("请选择已确认且启用的审批人和指派用户"));
+        c.Write(settings);
+        c.Version++;
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return Ok(new SalesConfigurationInput(c.Version, settings.Routes, settings.DefaultRouteId, settings.Assignments));
+    }
+
+    [HttpGet("leads")]
+    public async Task<IActionResult> Leads(CancellationToken token, [Range(1,100000)] int page = 1,
+        [StringLength(200)] string? search = null, Guid? leadId = null)
+    {
+        var actor = await Actor(token);
+        var q = db.SalesLeads.AsNoTracking().Where(l => actor.Role == Role.Admin || l.OwnerId == actor.Id);
+        if (leadId is { } id) q = q.Where(l => l.Id == id);
+        if (!string.IsNullOrWhiteSpace(search)) q = q.Where(l => l.Name.Contains(search.Trim()) || l.Code.Contains(search.Trim()));
+        var total = await q.CountAsync(token);
+        var items = await (from l in q orderby l.CreatedAt descending
+            join c in db.Customers on l.CustomerId equals c.Id
+            join u in db.Users on l.OwnerId equals u.Id
+            select new { l.Id, l.Code, l.Name, l.CustomerId, l.OwnerId, l.Requirement, l.Budget, l.ExpectedDate,
+                customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName,
+                projectId = db.SalesProjects.Where(p => p.LeadId == l.Id).Select(p => (Guid?)p.Id).FirstOrDefault() })
+            .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
+        return Ok(new { items, total });
+    }
+    [HttpPost("leads")]
+    public async Task<IActionResult> CreateLead(SalesLeadInput input, CancellationToken token)
+    {
+        var actor = await Actor(token);
+        if (input.ExpectedDate == default) return BadRequest(Error("请填写有效预计推进时间"));
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return BadRequest(Error(error));
+        var lead = new SalesLead { Name = input.Name.Trim(), CustomerId = input.CustomerId, OwnerId = input.OwnerId, Requirement = input.Requirement.Trim(), Budget = input.Budget.Trim(), ExpectedDate = input.ExpectedDate };
+        db.SalesLeads.Add(lead); await db.SaveChangesAsync(token); await tx.CommitAsync(token);
+        return StatusCode(201, new { lead.Id });
+    }
+    [HttpPost("leads/{id:guid}/convert")]
+    public Task<IActionResult> ConvertLead(Guid id, SalesProjectInput input, CancellationToken token) => CreateProject(input, id, token);
+}

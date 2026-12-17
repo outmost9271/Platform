@@ -7,23 +7,35 @@
 - [Platform.Web](../src/Platform.Web)：.NET 11 / ASP.NET Core、EF Core、PostgreSQL，主命名空间 `Platform.Web`；内含 React 19 / TypeScript / Vite / Mantine 前端。
 - [Platform.AppHost](../src/Platform.AppHost)：Aspire 编排开发依赖，包括 PostgreSQL、Redis、RustFS。
 - [Platform.UnitTests](../src/Platform.UnitTests)：后端单元测试；[Platform.IntegrationTests](../src/Platform.IntegrationTests)：Testcontainers 集成测试。
-- [ClientApp/src](../src/Platform.Web/ClientApp/src)：`pages` 文件路由、`components` 组件与业务模块、`hooks`、`styles`、`locales`。
+- [ClientApp/src](../src/Platform.Web/ClientApp/src)：[文件路由](../src/Platform.Web/ClientApp/src/pages/)、[应用装配](../src/Platform.Web/ClientApp/src/app/)、[业务模块](../src/Platform.Web/ClientApp/src/features/)、[共享层](../src/Platform.Web/ClientApp/src/shared/)、`locales` 语言资源、`types` 环境声明和 `design-system` 展示入口。
 - [ClientApp/tests/e2e](../src/Platform.Web/ClientApp/tests/e2e)：Playwright；[独立测试编排](../tests/e2e/compose.yml)。
+
+## 目录与依赖约定
+
+保持一个 Web 工程和一个客户端。按业务组织代码，不按目录数拆工程。模块名称与位置见下表。
+
+- 前端 `pages/` 保留文件路由与页面组合，`app/` 负责应用装配、导航和会话。`features/<业务>/` 收纳该业务的视图、请求和规则；小模块可平铺，较大模块按需要增设 `components/`、`api/`、`hooks/`、`model/`。专属样式及单元测试随实现存放。
+- 外部通过 `@Features/<业务>` 的 `index.ts` 访问模块。会话清理、路由辅助等需要独立加载的能力可用 `public/` 子入口；不把内部文件全部重新导出。模块不得导入 `pages/`。跨模块先核对业务语义，不将专有算法提升为通用方法。
+- `shared/` 仅放不依赖具体业务、应用装配或页面的代码。`shared/ui/` 不调用业务接口。`pnpm check:ui` 按解析后的路径检查依赖方向和模块公开入口，包括动态导入、重导出及样式组合。共享的工作区组合与纯控件分别放在 `shared/layout/` 和 `shared/ui/`，依赖会话、品牌配置或导航的布局放在 `app/layout/`。
+- 手写代码使用 `@App/*`、`@Features/*`、`@Shared/*`；`@Utils/I18n` 为生成客户端和模板保留精确映射。`hooks/useConfig.ts` 和 `components/Copyright.tsx` 按[受限组件清单](../PROPRIETARY_COMPONENTS.md)原样保留。检查脚本不允许在客户端根级 `components/`、`hooks/`、`utils/`、`styles/` 增加其他实现；模块内部的同名目录不受此限制。
+- 后端 `Features/<业务>/` 放控制器、请求、实体及专有服务；数据库初始化、存储、缓存等归 `Infrastructure/`，安全策略归 `Security/`。`Shared/` 只放跨业务的公共类型和工具。数据库结构补齐由启动流程集中编排，不因迁移改变执行顺序及数据保留策略。
+- 仓库级命令保留在 `scripts/`，实现按[验证](../scripts/verification/)、[部署](../scripts/deployment/)、[发布](../scripts/publication/)划分；共用[工具链和记录处理](../scripts/lib/)。这些脚本只依赖 Node 内置能力。需使用客户端依赖或构建产物的文档解析、界面检查、浏览器冒烟留在 [ClientApp/scripts](../src/Platform.Web/ClientApp/scripts/)，共用同一个冻结锁文件。
+- [工具测试](../src/Platform.Web/ClientApp/tests/tooling/)与[业务浏览器测试](../src/Platform.Web/ClientApp/tests/e2e/)、[视觉测试](../src/Platform.Web/ClientApp/tests/ui/)独立发现。迁移时同步检查类型配置、构建、测试发现、共享边界、文档链接和受控路径，不在旧位置保留第二份实现。
 
 ## 业务模块
 
 | 模块 | 前端入口 | 后端入口 | 业务规则 |
 | --- | --- | --- | --- |
-| 项目与报价审批 | [项目管理路由](../src/Platform.Web/ClientApp/src/pages/projects/) | [SalesProjectsController](../src/Platform.Web/Controllers/SalesProjectsController.cs) | [项目管理](business/projects.md) |
-| 市场周月计划 | [市场工作计划](../src/Platform.Web/ClientApp/src/pages/projects/plans.tsx)、[市场计划看板](../src/Platform.Web/ClientApp/src/pages/Marketing.tsx) | [MarketingPlansController](../src/Platform.Web/Controllers/MarketingPlansController.cs) | [市场计划](business/marketing-plans.md) |
-| 客户与联系人 | [Customers](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[customers](../src/Platform.Web/ClientApp/src/components/customers) | [CustomersController](../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Controllers/CustomerModulesController.cs) | [客户](business/customers.md) |
-| 渠道管理 | [Channels](../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[channels](../src/Platform.Web/ClientApp/src/components/channels) | [ChannelsController](../src/Platform.Web/Controllers/ChannelsController.cs) | [渠道](business/channels.md) |
-| 产品线 | 管理页已移除；工单保留产品线选择 | [ProductLinesController](../src/Platform.Web/Controllers/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
-| 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/components/reports) | [ReportsController](../src/Platform.Web/Controllers/ReportsController.cs)、[日历服务](../src/Platform.Web/Services/Reports) | [汇报](business/reports.md) |
-| 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/components/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Controllers/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Services/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |
-| 用户、组织、角色 | [后台组件](../src/Platform.Web/ClientApp/src/components/admin) | [AdminController](../src/Platform.Web/Controllers/AdminController.cs)、[DepartmentController](../src/Platform.Web/Controllers/DepartmentController.cs)、[BusinessRoleController](../src/Platform.Web/Controllers/BusinessRoleController.cs)、[RoleGroupController](../src/Platform.Web/Controllers/RoleGroupController.cs) | [账号与权限](business/permissions.md) |
+| 项目与报价审批 | [项目管理路由](../src/Platform.Web/ClientApp/src/pages/projects/)、[项目工作区](../src/Platform.Web/ClientApp/src/features/projects/) | [SalesProjectsController](../src/Platform.Web/Features/SalesProjects/SalesProjectsController.cs)、[请求模型](../src/Platform.Web/Features/SalesProjects/Models/SalesProjectModels.cs) | [项目管理](business/projects.md) |
+| 市场周月计划 | [市场工作计划](../src/Platform.Web/ClientApp/src/pages/projects/plans.tsx)、[市场计划看板](../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)、[市场模块](../src/Platform.Web/ClientApp/src/features/marketing/) | [MarketingPlansController](../src/Platform.Web/Features/MarketingPlans/MarketingPlansController.cs) | [市场计划](business/marketing-plans.md) |
+| 客户与联系人 | [客户路由](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[客户模块](../src/Platform.Web/ClientApp/src/features/customers/) | [CustomersController](../src/Platform.Web/Features/Customers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Features/Customers/CustomerModulesController.cs) | [客户](business/customers.md) |
+| 渠道管理 | [渠道路由](../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[渠道模块](../src/Platform.Web/ClientApp/src/features/channels/) | [ChannelsController](../src/Platform.Web/Features/Channels/ChannelsController.cs) | [渠道](business/channels.md) |
+| 产品线 | [工单内产品线目录](../src/Platform.Web/ClientApp/src/features/serviceTickets/components/ProductLinesModal.tsx) | [ProductLinesController](../src/Platform.Web/Features/ProductLines/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
+| 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/features/reports) | [ReportsController](../src/Platform.Web/Features/Reports/ReportsController.cs)、[日历服务](../src/Platform.Web/Features/Reports/ReportCalendarService.cs) | [汇报](business/reports.md) |
+| 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/features/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Features/ServiceTickets/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Features/ServiceTickets/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |
+| 用户、组织、角色 | [后台组件](../src/Platform.Web/ClientApp/src/features/admin) | [AdminController](../src/Platform.Web/Features/Admin/AdminController.cs)、[DepartmentController](../src/Platform.Web/Features/Organization/DepartmentController.cs)、[BusinessRoleController](../src/Platform.Web/Features/Organization/BusinessRoleController.cs)、[RoleGroupController](../src/Platform.Web/Features/Organization/RoleGroupController.cs) | [账号与权限](business/permissions.md) |
 
-账户、日志、文件、设置、接口令牌、Passkey 属于通用平台，入口见 [Controllers](../src/Platform.Web/Controllers)。文件存储支持本地或S3兼容存储；Redis用于缓存和SignalR，未配置时部分缓存回落内存。`AdminHub` 提供后台实时日志；保留已有健康检查、OpenTelemetry及结构化日志配置。
+[账号前端](../src/Platform.Web/ClientApp/src/features/account/)与[账号、通行密钥接口](../src/Platform.Web/Features/Account/)对应。通用站点、文件和错误接口见 [Site](../src/Platform.Web/Features/Site/)，后台配置、令牌管理和实时日志入口见 [Admin](../src/Platform.Web/Features/Admin/)。文件存储支持本地或 S3 兼容存储；Redis 用于缓存和 SignalR，未配置时部分缓存回落内存。服务注册、健康检查及遥测装配见 [Startup](../src/Platform.Web/Startup/)。
 
 ## 已决策的模块重设计
 
@@ -34,6 +46,7 @@
 一次业务变更按“页面 → 模块组件及接口封装 → 请求模型 → 控制器 → 实体/约束 → 测试”核对。
 
 - 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、渠道、工单、汇报还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
-- 数据层包括 [Repositories](../src/Platform.Web/Repositories) 和直接使用 `AppDbContext` 的控制器，不强称全项目统一仓储模式。
-- 结构入口为 [AppDbContext](../src/Platform.Web/Models/AppDbContext.cs)、[PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)、[ServiceTicketSchema](../src/Platform.Web/Utils/ServiceTicketSchema.cs)。新库初始化与既有库补齐逻辑并存；数据保留边界见[部署指南](deployment.md)。
-- 前端共享代码仍与业务目录存在部分耦合，见[组件索引](design/components.md)；本轮不声明已经完成分层重构。
+- [仓储基类](../src/Platform.Web/Infrastructure/Database/RepositoryBase.cs)由[文件](../src/Platform.Web/Infrastructure/Storage/)、[日志](../src/Platform.Web/Infrastructure/Logging/)及[接口令牌](../src/Platform.Web/Security/Tokens/)按需复用；业务控制器也可直接使用 `AppDbContext`。
+- [PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs) 编排启动检查、[数据库初始化](../src/Platform.Web/Infrastructure/Database/Initialization/DatabaseInitializer.cs)、[内置管理员](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)和缓存检查。[AppDbContext](../src/Platform.Web/Infrastructure/Database/AppDbContext.cs) 定义新库实体与约束，既有库按原顺序执行[分模块结构补齐](../src/Platform.Web/Infrastructure/Database/Schemas/)；数据保留边界见[部署指南](deployment.md)。
+- [安全策略](../src/Platform.Web/Security/)与[公共类型](../src/Platform.Web/Shared/)分别维护。应用级日志、序列化、缓存与存储辅助代码见[基础设施](../src/Platform.Web/Infrastructure/)。
+- 客户端共享[请求与分页](../src/Platform.Web/ClientApp/src/shared/api/moduleApi.ts)、[接口错误分类](../src/Platform.Web/ClientApp/src/shared/api/httpError.ts)、[东八区业务日期](../src/Platform.Web/ClientApp/src/shared/utils/businessDate.ts)、[自然周](../src/Platform.Web/ClientApp/src/shared/utils/calendarWeek.ts)和[人民币展示](../src/Platform.Web/ClientApp/src/shared/utils/currency.ts)。报价舍入留在项目模块；市场计划和项目只通过各自公开的跳转、金额校验入口协作。共享交互见[组件索引](design/components.md)。

@@ -1,9 +1,9 @@
-using Platform.Web.Models;
-using Platform.Web.Models.Data;
-using Platform.Web.Utils;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Shared;
 
 namespace Platform.IntegrationTests.Base;
 

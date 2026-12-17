@@ -7,7 +7,7 @@
 | G01 发布闭环 | 实现及本地隔离演练完成；远端失败拦截已验证，成功发布待配置 | [发布约定](deployment.md#镜像发布门禁)。本次核验时仓库未配置 `SIXLABORS_LICENSE`、`DOCKER_PASSWORD`；远端已实证前置失败会跳过构建、冒烟及标签提升。Release及原生arm64成功验证需配置后执行，Debug通过不替代 |
 | G02 主按钮对比度 | 实现及旧版浏览器、截图检查完成；负责人审核待完成 | [设计策略](design/foundations.md#表面颜色与主题)。保留品牌底色，普通及悬停各选黑白前景；[基线清单](../src/Platform.Web/ClientApp/tests/ui/baselines/manifest.json)仍为候选，不代负责人签字 |
 | G05 轻量测试 | 完成 | [验证选择与生命周期](verification.md#验证选择与执行时机)，`quick`定向检查及零匹配失败已实现 |
-| G06 同名断点 | 共享断点整理完成 | [共享来源](../src/Platform.Web/ClientApp/src/utils/breakpoints.ts)统一通用档位，汇报双栏阈值单独命名。全站入口限制另见[视口规则](design/foundations.md#全站视口规则) |
+| G06 同名断点 | 共享断点整理完成 | [共享来源](../src/Platform.Web/ClientApp/src/shared/theme/breakpoints.ts)统一通用档位，汇报双栏阈值单独命名。全站入口限制另见[视口规则](design/foundations.md#全站视口规则) |
 | 全站仅支持桌面 | 已统一入口限制并移除手机布局 | [全站视口验收](design/verification.md#全站视口验收)覆盖提示、表单与焦点恢复及桌面布局；[视觉对比矩阵](design/visual-regression.md#当前候选基线)中的截图均为候选，待负责人审核 |
 | G07 文档治理 | 完成；统一检查及远端文档工作流通过 | `docs`目标检查相对链接和标题锚点；独立文档工作流及发布门禁复用同一入口。历史后台失败已关联关闭依据 |
 | G08 既有警告 | 三项已修复，全量代码检查零警告 | 联系人正则、跟进回调事件边界、用户分页成功回调及删除后回退页刷新；lint使用 `--deny-warnings`，不全局关闭规则 |

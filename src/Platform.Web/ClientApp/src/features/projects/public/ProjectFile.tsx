@@ -1,0 +1,176 @@
+import { Alert, Anchor, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
+import { mdiArrowLeft, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiPencilOutline, mdiPlus, mdiTransitConnectionVariant } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { DraggableModal } from '@Shared/ui/DraggableModal'
+import { Empty } from '@Shared/ui/Empty'
+import { IconTabs } from '@App/layout/IconTabs'
+import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
+import { planReturn } from '@Features/marketing/public/planLinks'
+import { FormActions } from '@Shared/ui/FormActions'
+import { RefreshButton } from '@Shared/ui/RefreshButton'
+import BidDesk from '../components/BidDesk'
+import ProjectEntry from '../components/ProjectEntry'
+import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
+import ProjectJourney from '../components/ProjectJourney'
+import { useProjectMutation } from '../hooks/useProjectMutation'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { formatDateTime, getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
+import { formatMoney } from '@Shared/utils/currency'
+import { isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
+import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectMetadata } from '../api/projectApi'
+import css from '../components/Journey.module.css'
+
+type Props = { meta: ProjectMetadata; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
+
+function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: () => void }) {
+  const text = useBilingualText()
+  const today = getBusinessToday()
+  const [result, setResult] = useState('')
+  const [date, setDate] = useState<string | null>(today)
+  const [note, setNote] = useState('')
+  const { run, busy, feedback, conflict } = useProjectMutation(project, onChange)
+  const { confirmLeave } = useWorkspaceGuard(Boolean(result || note || date !== today || conflict), busy)
+  const cancel = () => confirmLeave(dismiss)
+  return <DraggableModal opened onClose={cancel} title={text('登记完结', 'Close project')} busy={busy} size="lg">
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      if (!result || !note.trim() || !date || conflict) return
+      void run(async () => {
+        onChange(await writeProjects<ProjectDetail>(`/${project.id}/complete`, { version: project.version, result, date, note: note.trim() }, meta.requestToken))
+      })
+    }}>
+      <Stack gap="lg">
+        <Alert color="orange">{text('确认完结后，项目资料、阶段、跟进记录和报价将全部转为只读。', 'Closing this project permanently locks its details, stages, follow-ups and quotes.')}</Alert>
+        <Radio.Group label={text('项目结果', 'Outcome')} value={result} onChange={setResult} required>
+          <Group mt="sm" gap="xl"><Radio value="won" label={text('赢单', 'Won')} /><Radio value="lost" label={text('输单', 'Lost')} />
+            <Radio value="invalid" label={text('无效', 'Invalid')} /></Group>
+        </Radio.Group>
+        <WorkDatePickerInput inDialog required label={text('完结日期', 'Closing date')} minDate={toBusinessDate(project.createdAt)} maxDate={today} value={date} onChange={setDate} />
+        <Textarea required label={text('结果说明', 'Closing notes')} minRows={4} maxLength={500} value={note} onChange={(event) => setNote(event.currentTarget.value)} />
+        {feedback}
+        <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('确认完结', 'Confirm closure')} onCancel={cancel} saving={busy}
+          submitDisabled={conflict || !result || !date || !note.trim()} />
+      </Stack>
+    </form>
+  </DraggableModal>
+}
+
+function EventLog({ project }: { project: ProjectDetail }) {
+  const text = useBilingualText()
+  const events = project.content.events.slice().reverse()
+  if (!events.length) return <Empty appearance="panel" title={text('暂无操作记录', 'No activity yet')} />
+  return <ol className={css.events} aria-label={text('操作记录', 'Activity log')}>
+    {events.map((item, index) => <li key={events.length - index}>
+      <Text c="dimmed" size="sm">{formatDateTime(item.time)}</Text>
+      <Text fw={600} size="sm">{item.userName}</Text>
+      <Text size="sm" className={css.prose}>{item.description}</Text>
+    </li>)}
+  </ol>
+}
+
+export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMetadata }) {
+  const text = useBilingualText()
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const from = params.get('from')
+  const approvals = from === 'approvals' || params.get('mode') === 'review'
+  const reviewQuery = new URLSearchParams()
+  if (location.state?.handled || params.get('handled') === 'true') reviewQuery.set('handled', 'true')
+  const reviewPage = location.state?.reviewPage
+  if (Number.isInteger(reviewPage) && reviewPage > 1) reviewQuery.set('page', String(reviewPage))
+  const plan = planReturn(location.state?.marketPlan)
+  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects')
+  const requested = params.get('mode') === 'review' ? 'quote' : params.get('view') ?? params.get('tab')
+  const [project, setProject] = useState<ProjectDetail>()
+  const [error, setError] = useState<unknown>()
+  const [refreshing, setRefreshing] = useState(true)
+  const [locked, setLocked] = useState(false)
+  const [editor, setEditor] = useState<'identity' | 'follow-up' | 'close' | null>(null)
+  useEffect(() => {
+    if (!refreshing) return
+    let active = true
+    loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${encodeURIComponent(id)}`).then((record) => {
+      if (!active) return
+      if (record.id !== id) throw new Error('Mismatched project')
+      setProject(record)
+      setError(null)
+    }).catch((reason) => {
+      if (!active) return
+      setError(reason)
+      if (isResourceUnavailable(reason)) setProject(undefined)
+    }).finally(() => { if (active) setRefreshing(false) })
+    return () => { active = false }
+  }, [id, refreshing])
+
+  const refresh = () => { if (!locked && !editor) setRefreshing(true) }
+  function changeView(next: string, revision?: number) {
+    const query = new URLSearchParams()
+    if (next !== 'stage') query.set('view', next)
+    if (revision != null) query.set('revision', String(revision))
+    if (from || approvals) query.set('from', approvals ? 'approvals' : from!)
+    if (params.get('handled') === 'true') query.set('handled', 'true')
+    setParams(query, { replace: true, state: location.state })
+  }
+  const returned = <Anchor component={Link} to={back} state={location.state} size="sm" fw={500} className={css.back}>
+    <Icon path={mdiArrowLeft} size={0.82} aria-hidden="true" />
+    {plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals') : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')}
+  </Anchor>
+  const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
+    error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
+  if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
+  const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
+  const tabs = [
+    { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: <Icon path={mdiTransitConnectionVariant} size={0.85} /> },
+    { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: <Icon path={mdiNoteTextOutline} size={0.85} /> },
+    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: <Icon path={mdiFileDocumentOutline} size={0.85} /> },
+    { tabKey: 'history', label: text('操作记录', 'Activity'), icon: <Icon path={mdiHistory} size={0.85} /> },
+  ]
+  const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
+  const view = tabs[active].tabKey
+  const revision = params.get('revision') ?? params.get('rev')
+  const props = { project, meta, onChange: setProject, onLock: setLocked }
+  function finish(next: ProjectDetail) { setEditor(null); setProject(next) }
+  return <Stack gap="lg" className={css.file}>
+    <IconTabs tabs={tabs} active={active} aside={returned} onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
+      <Stack gap="md" className={css.summary}>
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <div className={css.heading}>
+            <Text size="xs" c="dimmed" fw={500}>{project.code}{project.leadCode && `  /  ${project.leadCode}`}</Text>
+            <Title order={1} fz={26}>{project.name}</Title>
+          </div>
+          <Group gap="xs" wrap="nowrap">
+            {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
+            <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
+            {editable && <Button variant="default" h={40} leftSection={<Icon path={mdiPencilOutline} size={0.75} />} disabled={locked || refreshing}
+              onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
+            {editable && view === 'follow-ups' && <Button h={40} leftSection={<Icon path={mdiPlus} size={0.85} />} disabled={refreshing}
+              onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
+          </Group>
+        </Group>
+        {view !== 'quote' && <dl className={css.data}>
+          <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
+          <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>
+          <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
+          <div><dt>{text('商机金额（元）', 'Opportunity amount (CNY)')}</dt><dd>{formatMoney(project.opportunityAmount)}</dd></div>
+          <div><dt>{text('预计推进时间', 'Target date')}</dt><dd>{project.expectedDate || text('待安排', 'Not set')}</dd></div>
+        </dl>}
+      </Stack>
+      {feedback}
+      <div inert={refreshing || undefined} aria-busy={refreshing}>
+        {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}
+          onHandled={() => approvals ? void navigate(back, { replace: true, state: location.state }) : changeView('history')} /> :
+          view === 'follow-ups' ? <FollowUpList records={project.content.followUps} /> :
+          view === 'history' ? <EventLog project={project} /> :
+            <ProjectJourney {...props} key={project.version} onQuote={() => changeView('quote')} onCloseProject={() => setEditor('close')} />}
+      </div>
+    </IconTabs>
+    {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}
+    {editor === 'follow-up' && <AddFollowUp project={project} token={meta.requestToken} onClose={() => setEditor(null)} onChange={finish} />}
+    {editor === 'close' && <CloseProject project={project} meta={meta} dismiss={() => setEditor(null)} onChange={finish} />}
+  </Stack>
+}

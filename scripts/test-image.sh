@@ -24,7 +24,7 @@ cleanup() {
       import { pathToFileURL } from "node:url";
       const { redactOutput } = await import(pathToFileURL(process.argv[2]).href);
       process.stdout.write(redactOutput(readFileSync(0, "utf8"), process.env));
-    ' image-log "$repo_dir/src/Platform.Web/ClientApp/scripts/verify.ts" > "$artifact/image-services.log" || result=1
+    ' image-log "$repo_dir/scripts/lib/artifacts.ts" > "$artifact/image-services.log" || result=1
     "${compose[@]}" down --timeout 3 --volumes --remove-orphans || result=1
   fi
   rm -rf -- "$context"
@@ -64,7 +64,7 @@ node --input-type=module -e '
     commit: process.env.EXPECTED_REVISION, source, configuration: process.env.CONFIGURATION ?? "Release",
     installSatori: true, workflowRun: process.env.GITHUB_RUN_ID ?? null
   }, null, 2), { mode: 0o600 });
-' image-record "$repo_dir/src/Platform.Web/ClientApp/scripts/verify.ts" "$repo_dir"
+' image-record "$repo_dir/scripts/lib/artifacts.ts" "$repo_dir"
 printf 'services:\n  app:\n    image: %s\n    platform: %s\n    pull_policy: never\n    ports: !override\n      - "127.0.0.1::8080"\n' "$IMAGE" "$platform" > "$context/image.yml"
 started=1
 "${compose[@]}" up -d --no-build --wait --wait-timeout 120

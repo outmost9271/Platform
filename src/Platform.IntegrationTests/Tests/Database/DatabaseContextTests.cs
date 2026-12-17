@@ -1,8 +1,8 @@
-using Platform.IntegrationTests.Base;
-using Platform.Web.Models;
-using Platform.Web.Models.Data;
-using Platform.Web.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Database;

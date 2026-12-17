@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
-import type { ProjectDetail, ProjectMetadata } from '../../src/components/projects/projectApi'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import type { ProjectDetail, ProjectMetadata } from '../../src/features/projects/public/contracts'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 
 // Check before clicking: Playwright can otherwise scroll a clipped row into view for us.
 async function expectCalendarFits(calendar: Locator) {

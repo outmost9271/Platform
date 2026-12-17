@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 test('admin-resize', { tag: '@后台跨过最低桌面宽度后保留表单、焦点和树形下拉，宽度不足时无可操作入口' }, async ({ page }) => {

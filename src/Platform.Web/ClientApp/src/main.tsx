@@ -1,6 +1,6 @@
 import { App } from '@App'
-import { WithWiderScreen } from '@Components/WithWiderScreen'
-import { localCacheProvider } from '@Utils/Cache'
+import { WithWiderScreen } from '@App/layout/WithWiderScreen'
+import { localCacheProvider } from '@App/session/Cache'
 import { fetcher } from '@Api'
 import { SWRConfig } from 'swr'
 import i18n from 'i18next'
@@ -11,7 +11,7 @@ import ReactDOM from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import manifest from 'virtual:i18n-manifest'
-import { convertLanguage, LanguageProvider } from '@Utils/I18n'
+import { convertLanguage, LanguageProvider } from '@Shared/i18n/I18n'
 
 i18n
   .use(LanguageDetector)

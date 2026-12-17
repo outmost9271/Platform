@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { formatReportDate, getReportWeek } from '../../src/components/reports/reportDates'
-import { shiftDate } from '../../src/components/reports/reportGuidance'
-import type { DailyReportEntry, WeeklyReportEntry } from '../../src/components/reports/reportsApi'
+import { formatReportDate, getReportWeek, shiftDate } from '../../src/features/reports/public/calendar'
+import type { DailyReportEntry, WeeklyReportEntry } from '../../src/features/reports/public/contracts'
 
 const author = { id: 'guidance-owner', name: '目标承接测试', position: '', avatarUrl: null }
 

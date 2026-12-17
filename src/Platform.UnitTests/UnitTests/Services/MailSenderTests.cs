@@ -1,9 +1,9 @@
 using System.Globalization;
-using Platform.Web.Models.Internal;
-using Platform.Web.Services.Mail;
-using Platform.Web.Utils;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Platform.Web.Infrastructure.Configuration;
+using Platform.Web.Infrastructure.Mail;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests.Services;

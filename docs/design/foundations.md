@@ -4,11 +4,11 @@
 
 ## 权威实现
 
-- [ThemeDefinition.ts](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)：无业务请求的色板、字体、断点和组件默认样式；生产应用与展示页共用。
-- [ThemeOverride.ts](../../src/Platform.Web/ClientApp/src/utils/ThemeOverride.ts)：平台配置、个人选择及主题应用。
-- [App.css](../../src/Platform.Web/ClientApp/src/styles/App.css)：全局表面、滚动和背景滚动锁定。
+- [ThemeDefinition.ts](../../src/Platform.Web/ClientApp/src/shared/theme/ThemeDefinition.ts)：无业务请求的色板、字体、断点和组件默认样式；生产应用与展示页共用。
+- [ThemeOverride.ts](../../src/Platform.Web/ClientApp/src/app/theme/ThemeOverride.ts)：平台配置、个人选择及主题应用。
+- [App.css](../../src/Platform.Web/ClientApp/src/shared/styles/App.css)：全局表面、滚动和背景滚动锁定。
 - [App.tsx](../../src/Platform.Web/ClientApp/src/App.tsx)：主题入口，当前 `defaultColorScheme="light"`；已保存的个人选择可覆盖。
-- [共享断点](../../src/Platform.Web/ClientApp/src/utils/breakpoints.ts)：主题与[PostCSS配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)共用的通用值和显式业务阈值。
+- [共享断点](../../src/Platform.Web/ClientApp/src/shared/theme/breakpoints.ts)：主题与[PostCSS配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)共用的通用值和显式业务阈值。
 
 源码承载实际值；下面保留既有设计基线，不能据此假定所有历史页面状态已经浏览器核验。
 
@@ -43,7 +43,7 @@
 - 链接与面包屑复用 `--mantine-color-anchor`。当前品牌的文字、描边和浅底前景分别校验；描边考虑半透明悬停层，`light`、`subtle` 的悬停底色另算 `--app-light-hover-color`。着色表面的工单链接和图标用 `--app-tinted-text`。
 - `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和周报今天共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。周报范围的连续浅底不使用该实心前景；状态角标仍保留语义色。
 - 工单详情摘要使用 `--app-page-field`，完结说明在主表面混入 5% 正文色，跟进录入使用表单弹窗的字段表面。夜间工单空态及详情次要说明使用 `--app-panel-dimmed`，不整体提亮全站弱化文字。
-- [主题对比度测试](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.test.ts) 覆盖默认品牌及极亮、极暗、高饱和自定义色。视觉比较重点核对日间列表当前页数字、夜间工单列表空态与详情说明；不因前景调整批量重录候选图。
+- [主题对比度测试](../../src/Platform.Web/ClientApp/src/shared/theme/ThemeDefinition.test.ts) 覆盖默认品牌及极亮、极暗、高饱和自定义色。视觉比较重点核对日间列表当前页数字、夜间工单列表空态与详情说明；不因前景调整批量重录候选图。
 
 ## 字体、间距与形状
 
@@ -61,9 +61,9 @@
 
 ## 全站视口规则
 
-[应用入口](../../src/Platform.Web/ClientApp/src/main.tsx)和[组件展示入口](../../src/Platform.Web/ClientApp/src/design-system/main.tsx)统一使用 [WithWiderScreen](../../src/Platform.Web/ClientApp/src/components/WithWiderScreen.tsx)，阈值由 [desktopMinWidth](../../src/Platform.Web/ClientApp/src/utils/breakpoints.ts) 定义。只看浏览器视口宽度（CSS 像素），不按设备类型、窗口高度或内容容器宽度判断。公共页面、业务工作台、后台、认证页、错误页、实时展示和固定场景均适用。
+[应用入口](../../src/Platform.Web/ClientApp/src/main.tsx)和[组件展示入口](../../src/Platform.Web/ClientApp/src/design-system/main.tsx)统一使用 [WithWiderScreen](../../src/Platform.Web/ClientApp/src/app/layout/WithWiderScreen.tsx)，阈值由 [desktopMinWidth](../../src/Platform.Web/ClientApp/src/shared/theme/breakpoints.ts) 定义。只看浏览器视口宽度（CSS 像素），不按设备类型、窗口高度或内容容器宽度判断。公共页面、业务工作台、后台、认证页、错误页、实时展示和固定场景均适用。
 
-- **小于 `1366px`**：仅显示[原插图](../../src/Platform.Web/ClientApp/src/components/icon/WiderScreenRequiredIcon.tsx)、标题“页面宽度不足”和说明“请使用更宽的设备浏览本页面”。没有“返回首页”按钮、移动业务导航或其他操作入口。
+- **小于 `1366px`**：仅显示[原插图](../../src/Platform.Web/ClientApp/src/shared/icons/WiderScreenRequiredIcon.tsx)、标题“页面宽度不足”和说明“请使用更宽的设备浏览本页面”。没有“返回首页”按钮、移动业务导航或其他操作入口。
 - **首次打开时宽度不足**：不挂载业务或展示内容，直到视口达到 `1366px`。不能先加载业务界面再用提示遮盖。
 - **从桌面临时缩小**：隐藏并暂停已挂载的页面，不卸载原表单。弹窗、浮层和导航也必须隐藏，不能操作或获得焦点。恢复至 `1366px` 及以上时继续原页面，保留未提交输入并恢复原焦点。只保证同一页面内的宽度切换，不承诺刷新后恢复。
 - **`1366px` 及以上**：正常显示对应桌面页面，沿用既有语言选择和语言包。带导航的页面使用[桌面侧栏](patterns.md#页面壳与导航)。不保留手机专属组件、样式或交互；将来如需手机界面，另行设计。

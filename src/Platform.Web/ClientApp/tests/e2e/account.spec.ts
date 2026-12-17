@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 
 const user = {
   userId: 'profile-test', role: 'User', userName: 'example', realName: '示例用户',

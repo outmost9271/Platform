@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { chooseCustomer, initialIdentity, projectInput, projectQuery, stageCommand, stageDraft, stageGaps } from './workflow'
+import type { ProjectDetail, ProjectMetadata, SalesLead } from '../api/projectApi'
+
+const first = { number: 1, name: '需求识别', fields: [], tasks: ['预算已确认'] }
+const meta: ProjectMetadata = { requestToken: '', userId: 'me', isAdmin: false, canApprove: false, stages: [first], users: [] }
+const lead: SalesLead = {
+  id: 'lead', name: '线索', code: 'L', customerId: 'client', customerName: '客户', ownerId: 'other', ownerName: '销售',
+  requirement: '线索需求', budget: '未定', expectedDate: '2027-01-01', projectId: null,
+}
+const project: ProjectDetail = {
+  id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
+  contactId: 'contact', contactName: '联系人', ownerId: 'me', ownerName: '我', expectedDate: null, opportunityAmount: 123.4,
+  createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
+  content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '' },
+}
+
+describe('项目建档与阶段边界', () => {
+  it('新建和转项目均默认留空商机金额，不带入需求、预算或时间', () => {
+    const blank = initialIdentity(meta)
+    const conversion = initialIdentity(meta, { ...lead, budget: '888.88' })
+    expect(blank.opportunityAmount).toBe('')
+    expect(conversion.opportunityAmount).toBe('')
+    expect(projectInput(blank)).toEqual({ name: '', ownerId: 'me', customerId: '', contactId: '', opportunityAmount: 0 })
+    expect(projectInput({ ...conversion, opportunityAmount: '0.01' }))
+      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactId: '', opportunityAmount: 0.01 })
+    expect(initialIdentity({ ...meta, isAdmin: true }, lead).ownerId).toBe('other')
+  })
+  it('编辑时回显到分，清空明确传零，最大金额按原值提交', () => {
+    const draft = initialIdentity(meta, project)
+    expect(draft.opportunityAmount).toBe('123.40')
+    expect(projectInput(draft)?.opportunityAmount).toBe(123.4)
+    expect(projectInput({ ...draft, opportunityAmount: '' })?.opportunityAmount).toBe(0)
+    expect(projectInput({ ...draft, opportunityAmount: ' 9999999999.99 ' })?.opportunityAmount).toBe(9999999999.99)
+  })
+  it('在数字转换前拒绝负数、超限、超过分的精度与非十进制写法', () => {
+    const draft = initialIdentity(meta)
+    for (const opportunityAmount of ['-0.01', '10000000000', '0.001', '1.230', '9999999999.990001', '1e2', '0x10', '.', 'NaN']) {
+      expect(projectInput({ ...draft, opportunityAmount })).toBeNull()
+    }
+  })
+  it('只有切换客户才清空已选联系人', () => {
+    const input = initialIdentity(meta, project)
+    expect(chooseCustomer(input, 'client')).toBe(input)
+    expect(chooseCustomer(input, 'other')).toMatchObject({ contactId: '', opportunityAmount: '123.40' })
+    expect(chooseCustomer(input, '').contactId).toBe('')
+  })
+  it('确认事项不能代替需求填写；仅第一阶段原子提交需求、预算和时间', () => {
+    const draft = { ...stageDraft(project, first), completedTasks: first.tasks, requirement: ' ' }
+    expect(stageGaps(first, draft)).toEqual({ fields: 3, tasks: 0 })
+    const ready = { ...draft, requirement: '新建机房', budget: '待评估', expectedDate: '2027-01-01' }
+    expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0 })
+    expect(stageCommand(project, ready)).toEqual({ ...ready, version: 3, stage: 1 })
+    expect(stageCommand({ ...project, stage: 2 }, ready)).toEqual({ stage: 2, version: 3, fields: {}, completedTasks: first.tasks })
+  })
+  it('项目筛选保留页码及团队范围，正确编码搜索条件', () => {
+    expect(Object.fromEntries(new URLSearchParams(projectQuery(2, 'A & B', true, 6, 'won'))))
+      .toEqual({ page: '2', search: 'A & B', mine: 'true', stage: '6', result: 'won' })
+  })
+})

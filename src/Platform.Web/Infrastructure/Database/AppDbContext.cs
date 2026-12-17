@@ -1,0 +1,336 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Channels.Models;
+using Platform.Web.Features.Customers.Models;
+using Platform.Web.Features.MarketingPlans.Models;
+using Platform.Web.Features.Organization.Models;
+using Platform.Web.Features.ProductLines.Models;
+using Platform.Web.Features.Reports.Models;
+using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Features.ServiceTickets.Models;
+using Platform.Web.Infrastructure.Configuration;
+using Platform.Web.Infrastructure.Database.Schemas;
+using Platform.Web.Infrastructure.Logging;
+using Platform.Web.Infrastructure.Storage;
+using Platform.Web.Security.Tokens;
+
+namespace Platform.Web.Infrastructure.Database;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options) :
+    IdentityDbContext<UserInfo, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
+{
+    public DbSet<SalesProject> SalesProjects { get; set; } = null!;
+    public DbSet<SalesLead> SalesLeads { get; set; } = null!;
+    public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
+    public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
+    public DbSet<Department> Departments { get; set; } = null!;
+    public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
+    public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
+    public DbSet<UserRoleGroupGrant> UserRoleGroupGrants { get; set; } = null!;
+    public DbSet<ProductLine> ProductLines { get; set; } = null!;
+    public DbSet<ServiceTicket> ServiceTickets { get; set; } = null!;
+    public DbSet<FaultHandlingTicket> FaultHandlingTickets { get; set; } = null!;
+    public DbSet<ServiceTicketFollowUp> ServiceTicketFollowUps { get; set; } = null!;
+    public DbSet<ServiceTicketLifecycleEvent> ServiceTicketLifecycleEvents { get; set; } = null!;
+    public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
+    public DbSet<Channel> Channels { get; set; } = null!;
+    public DbSet<ChannelFollowUp> ChannelFollowUps { get; set; } = null!;
+    public DbSet<Customer> Customers { get; set; } = null!;
+    public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
+    public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
+    public DbSet<DailyReport> DailyReports { get; set; } = null!;
+    public DbSet<WeeklyReport> WeeklyReports { get; set; } = null!;
+    public DbSet<Config> Configs { get; set; } = null!;
+    public DbSet<LogModel> Logs { get; set; } = null!;
+    public DbSet<LocalFile> Files { get; set; } = null!;
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+    public DbSet<ApiToken> ApiTokens { get; set; } = null!;
+
+    // Npgsql's timestamptz mapping reports a DateTime comparer; pin ours so EF 11's
+    // compiled model does not wrap the wrong one.
+    private static readonly ValueComparer<DateTimeOffset> DateTimeOffsetComparer = new(
+        (left, right) => left.Equals(right),
+        value => value.GetHashCode(),
+        value => value);
+
+    private static readonly ValueComparer<DateTimeOffset?> NullableDateTimeOffsetComparer = new(
+        (left, right) => left == right,
+        value => value.GetHashCode(),
+        value => value);
+
+    private static void ConfigureDateTimeOffsetComparers(ModelBuilder builder)
+    {
+        foreach (var property in builder.Model.GetEntityTypes().SelectMany(e => e.GetDeclaredProperties()))
+            if (property.ClrType == typeof(DateTimeOffset))
+                property.SetValueComparer(DateTimeOffsetComparer);
+            else if (property.ClrType == typeof(DateTimeOffset?))
+                property.SetValueComparer(NullableDateTimeOffsetComparer);
+    }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<IdentityUserPasskey<Guid>>(entity =>
+        {
+            entity.ToTable("AspNetUserPasskeys");
+            entity.HasKey(p => p.CredentialId);
+            entity.Property(p => p.CredentialId).HasMaxLength(1024);
+            entity.OwnsOne(p => p.Data).ToJson();
+            entity.HasOne<UserInfo>()
+                .WithMany()
+                .HasForeignKey(p => p.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SalesProject>(entity =>
+        {
+            entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.HasIndex(p => p.Code).IsUnique();
+            entity.HasIndex(p => p.LeadId).IsUnique();
+            entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
+            entity.HasIndex(p => new { p.OwnerId, p.CreatedAt });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SalesLead>().WithMany().HasForeignKey(p => p.LeadId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)"));
+        });
+        builder.Entity<SalesLead>(entity =>
+        {
+            entity.HasIndex(p => p.Code).IsUnique();
+            entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<SalesApprovalConfiguration>().Property(p => p.Version).IsConcurrencyToken();
+
+        builder.Entity<MarketingPlan>(entity =>
+        {
+            entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.HasIndex(p => new { p.UserId, p.Kind, p.Start }).IsUnique().HasDatabaseName(MarketingPlanSchema.UniquePeriod);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_MarketingPlans_Period", MarketingPlanSchema.PeriodCheck);
+                table.HasCheckConstraint("CK_MarketingPlans_Goals", MarketingPlanSchema.GoalsCheck);
+            });
+        });
+
+        builder.Entity<UserInfo>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_AspNetUsers_AccountRole",
+                $"\"Role\" IN ({(int)Role.User}, {(int)Role.Admin})"));
+
+            entity.Property(e => e.Role)
+                .HasConversion<int>();
+
+            entity.Property(e => e.UserName)
+                .HasMaxLength(16);
+
+            entity.HasOne(e => e.PrimaryDepartment)
+                .WithMany()
+                .HasForeignKey(e => e.PrimaryDepartmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Department>(entity =>
+        {
+            entity.HasOne(e => e.Parent)
+                .WithMany()
+                .HasForeignKey(e => e.ParentId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Leader)
+                .WithMany()
+                .HasForeignKey(e => e.LeaderId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(e => new { e.ParentId, e.Name })
+                .IsUnique();
+        });
+
+        builder.Entity<DepartmentRoleGrant>(entity =>
+        {
+            entity.HasKey(grant => new { grant.DepartmentId, grant.RoleId });
+            entity.HasOne<Department>().WithMany().HasForeignKey(grant => grant.DepartmentId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IdentityRole<Guid>>().WithMany().HasForeignKey(grant => grant.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<RoleGroup>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_RoleGroups_Root",
+                $"(\"Id\" = '{RoleGroup.RootId}') = (\"ParentId\" IS NULL)"));
+            entity.HasOne<RoleGroup>().WithMany().HasForeignKey(group => group.ParentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(group => new { group.ParentId, group.Name }).IsUnique();
+        });
+
+        builder.Entity<IdentityRole<Guid>>().HasOne<RoleGroup>().WithMany()
+            .HasForeignKey("GroupId").OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<UserRoleGroupGrant>(entity =>
+        {
+            entity.HasKey(grant => new { grant.UserId, grant.GroupId });
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(grant => grant.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<RoleGroup>().WithMany().HasForeignKey(grant => grant.GroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Channel>(entity =>
+        {
+            entity.HasIndex(channel => channel.FullName).IsUnique();
+            entity.HasIndex(channel => new { channel.CreatedAt, channel.Id }).IsDescending(true, false);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Channels_FullName", ChannelSchema.FullNameCheck);
+                table.HasCheckConstraint("CK_Channels_ChannelType", ChannelSchema.TypeCheck);
+            });
+        });
+
+        builder.Entity<ChannelFollowUp>(entity =>
+        {
+            entity.HasOne<Channel>().WithMany().HasForeignKey(f => f.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(f => new { f.ChannelId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ChannelFollowUps_Date", ChannelSchema.FollowUpDateCheck);
+                table.HasCheckConstraint("CK_ChannelFollowUps_Content", ChannelSchema.FollowUpContentCheck);
+            });
+        });
+
+        builder.Entity<Customer>(entity =>
+        {
+            entity.HasIndex(customer => customer.FullName).IsUnique();
+            entity.HasIndex(customer => new { customer.CreatedAt, customer.Id });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Customers_FullName", "length(btrim(\"FullName\")) > 0");
+                table.HasCheckConstraint("CK_Customers_RegistrationStatus",
+                    "\"RegistrationStatus\" IN ('normal', 'cancelled', 'revoked', 'revoked_not_cancelled', 'abnormal', 'other_abnormal')");
+            });
+        });
+
+        builder.Entity<CustomerAlias>(entity =>
+        {
+            entity.HasKey(alias => alias.CustomerId);
+            entity.HasOne<Customer>().WithOne(customer => customer.Alias)
+                .HasForeignKey<CustomerAlias>(alias => alias.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table => table.HasCheckConstraint("CK_CustomerAliases_Name", "length(btrim(\"Name\")) > 0"));
+        });
+        builder.Entity<CustomerContact>(entity =>
+        {
+            entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });
+            entity.HasOne<Customer>().WithMany().HasForeignKey(contact => contact.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(contact => new { contact.CustomerId, contact.CreatedAt, contact.Id });
+            entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_CustomerContacts_Name", "length(btrim(\"Name\")) > 0");
+                table.HasCheckConstraint("CK_CustomerContacts_Phones", CustomerContactSchema.PhonesCheck);
+                table.HasCheckConstraint("CK_CustomerContacts_Gender", CustomerContactSchema.GenderCheck);
+                table.HasCheckConstraint("CK_CustomerContacts_Emails", CustomerContactSchema.EmailsCheck);
+            });
+        });
+
+        builder.Entity<ProductLine>(entity =>
+        {
+            entity.HasIndex(line => line.Name).IsUnique();
+            entity.ToTable(table => table.HasCheckConstraint("CK_ProductLines_Name", "length(btrim(\"Name\")) > 0"));
+        });
+        builder.HasSequence<long>("ServiceTicketNumbers");
+        builder.Entity<ServiceTicket>(entity =>
+        {
+            entity.Property(ticket => ticket.Number).HasDefaultValueSql("nextval('\"ServiceTicketNumbers\"')");
+            entity.HasIndex(ticket => ticket.Number).IsUnique();
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(ticket => ticket.CreatorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(ticket => ticket.ModifiedById).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(ticket => ticket.Customer).WithMany().HasForeignKey(ticket => ticket.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(ticket => ticket.Contact).WithMany().HasForeignKey(ticket => new { ticket.ContactId, ticket.CustomerId })
+                .HasPrincipalKey(contact => new { contact.Id, contact.CustomerId }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(ticket => new { ticket.CreatedAt, ticket.Id });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ServiceTickets_Completion", "(\"CompletedAt\" IS NULL AND \"CompletionDetails\" IS NULL) OR (\"CompletedAt\" IS NOT NULL AND \"CompletionDetails\" IS NOT NULL AND length(btrim(\"CompletionDetails\")) > 0)");
+                table.HasCheckConstraint("CK_ServiceTickets_Identity", ServiceTicketSchema.IdentityCheck);
+                table.HasCheckConstraint("CK_ServiceTickets_Type", "\"Type\" = 'fault'");
+                table.HasCheckConstraint("CK_ServiceTickets_StartDate", "\"StartDate\" >= DATE '0001-01-02'");
+            });
+        });
+        builder.Entity<FaultHandlingTicket>(entity =>
+        {
+            entity.HasKey(fault => fault.TicketId);
+            entity.HasOne<ServiceTicket>().WithOne(ticket => ticket.FaultHandling).HasForeignKey<FaultHandlingTicket>(fault => fault.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(fault => fault.ProductLine).WithMany().HasForeignKey(fault => fault.ProductLineId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_FaultHandlingTickets_Level", "\"ProblemLevel\" IN ('p1_data_loss', 'p1_security', 'p1_complaint', 'p1_key_function', 'p2_function_hardware', 'p2_network_business', 'p2_virus', 'p3_analysis', 'p4_consultation')"));
+        });
+        builder.Entity<ServiceTicketFollowUp>(entity =>
+        {
+            entity.HasOne<ServiceTicket>().WithMany().HasForeignKey(followUp => followUp.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(followUp => followUp.AuthorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(followUp => followUp.ModifiedById).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(followUp => new { followUp.TicketId, followUp.CreatedAt, followUp.Id });
+            entity.HasIndex(followUp => new { followUp.TicketId, followUp.FollowUpDate }).IsUnique();
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ServiceTicketFollowUps_Content", "length(btrim(\"Content\")) > 0");
+                table.HasCheckConstraint("CK_ServiceTicketFollowUps_Schedule", "\"FollowUpDate\" >= DATE '0001-01-02' AND cardinality(\"TimeSlots\") BETWEEN 1 AND 3 AND \"TimeSlots\" <@ ARRAY['morning', 'afternoon', 'evening']::text[] AND array_position(\"TimeSlots\", NULL) IS NULL AND ((\"HandlingMethod\" = 'remote' AND \"TravelHours\" IS NULL) OR (\"HandlingMethod\" = 'on_site' AND \"TravelHours\" IS NOT NULL AND \"TravelHours\" BETWEEN 1 AND 24))");
+            });
+        });
+
+        builder.Entity<ServiceTicketLifecycleEvent>(entity =>
+        {
+            entity.HasOne<ServiceTicket>().WithMany().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(e => e.ActorId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(e => new { e.TicketId, e.TicketVersion }).IsUnique();
+            entity.HasIndex(e => new { e.TicketId, e.OccurredAt, e.Id });
+            entity.ToTable(table => table.HasCheckConstraint("CK_ServiceTicketLifecycleEvents_Event", ServiceTicketSchema.EventCheck));
+        });
+        builder.Entity<ServiceTicketOperation>(entity =>
+        {
+            entity.HasKey(o => new { o.ActorId, o.OperationId });
+            entity.ToTable(table => table.HasCheckConstraint("CK_ServiceTicketOperations_Outcome", ServiceTicketSchema.OperationCheck));
+        });
+
+        builder.Entity<DailyReport>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_DailyReports_Source", "\"SourceDate\" IS NULL OR \"SourceDate\" < \"Date\""));
+            entity.HasKey(report => new { report.UserId, report.Date });
+            entity.HasIndex(report => report.Date);
+            entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
+            entity.Property(report => report.TodayGoal).HasMaxLength(DailyReport.MaxGoalLength);
+            entity.Property(report => report.TomorrowGoal).HasMaxLength(DailyReport.MaxGoalLength);
+        });
+
+        builder.Entity<WeeklyReport>(entity =>
+        {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_WeeklyReports_Monday", WeeklyReport.MondayConstraint);
+                table.HasCheckConstraint("CK_WeeklyReports_Source", "\"SourceDate\" IS NULL OR (\"SourceDate\" < \"WeekStart\" AND EXTRACT(ISODOW FROM \"SourceDate\") = 1)");
+            });
+            entity.HasKey(report => new { report.UserId, report.WeekStart });
+            entity.HasIndex(report => report.WeekStart);
+            entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
+            entity.Property(report => report.ThisWeekGoal).HasMaxLength(WeeklyReport.MaxGoalLength);
+            entity.Property(report => report.NextWeekGoal).HasMaxLength(WeeklyReport.MaxGoalLength);
+        });
+
+        builder.Entity<ApiToken>(entity =>
+        {
+            entity.HasOne(e => e.Creator)
+                .WithMany()
+                .HasForeignKey(e => e.CreatorId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<LogModel>(entity =>
+        {
+            entity.Property(e => e.Status)
+                .HasConversion<string>()
+                .HasMaxLength(Limits.MaxLogStatusLength);
+        });
+
+        ConfigureDateTimeOffsetComparers(builder);
+    }
+}

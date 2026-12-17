@@ -1,0 +1,139 @@
+import axios from 'axios'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { moduleMutationOptions } from '@Shared/api/moduleApi'
+import { newUuid } from '@Shared/utils/uuid'
+import { type OperationReceipt, type TicketDetailsData, type TicketError, type TicketList, ticketsUrl } from '../api/serviceTicketsApi'
+import { readReference, type Reference, storeReference } from '../model/ticketOperationReferences'
+
+interface Submission {
+  method: 'post' | 'put' | 'delete'
+  url: string
+  data?: object
+  etag?: string
+  confirmation?: string
+  type: string
+}
+
+export const newTicketOperationId = newUuid
+
+export function useTicketMutation(owner: string, ticketId: string | null, onApplied: (receipt: OperationReceipt) => void) {
+  const [pending, setPending] = useState<Reference | null>(() => readReference(owner, ticketId))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<TicketError | null>(null)
+  const original = useRef<Submission | null>(null)
+  const active = useRef(pending)
+  const locked = useRef(false)
+  const onAppliedRef = useRef(onApplied)
+  useLayoutEffect(() => { onAppliedRef.current = onApplied }, [onApplied])
+  const clearError = () => setError(null)
+
+  function update(reference: Reference | null) {
+    active.current = reference
+    setPending(reference)
+    storeReference(owner, ticketId, reference)
+    if (!reference) original.current = null
+  }
+  function confirm(receipt: OperationReceipt, reference: Reference) {
+    if (receipt?.operationId !== reference.id || !['applied', 'not_applied'].includes(receipt.outcome) ||
+      (receipt.outcome === 'applied' && (!receipt.ticketId || receipt.operationType !== reference.type))) throw new Error('invalid operation receipt')
+    update(null)
+    if (receipt.outcome === 'applied') {
+      setError(null)
+      onAppliedRef.current(receipt)
+    } else setError({ code: 'operation_finalized' })
+  }
+  const get = async <T>(path: string) => (await axios.get<T>(path, { timeout: 12000 })).data
+  const getToken = async () => {
+    if (ticketId) {
+      try { return (await get<TicketDetailsData>(`${ticketsUrl}/${ticketId}`)).requestToken } catch (error) {
+        if (!axios.isAxiosError(error) || error.response?.status !== 404) throw error
+      }
+    }
+    return (await get<TicketList>(ticketsUrl)).requestToken
+  }
+  async function lookup(reference: Reference) {
+    const receipt = await get<OperationReceipt>(`${ticketsUrl}/operations/${reference.id}`)
+    if (active.current?.id === reference.id) confirm(receipt, reference)
+  }
+  async function recover(action: 'query' | 'retry' | 'resolve') {
+    const reference = active.current
+    if (!reference || locked.current) return false
+    if (action === 'retry' && original.current) return execute(reference, original.current)
+    locked.current = true
+    setBusy(true)
+    try {
+      if (action === 'resolve') {
+        const token = await getToken()
+        const result = await axios.post<OperationReceipt>(`${ticketsUrl}/operations/${reference.id}/resolve`, null, { ...moduleMutationOptions(token), timeout: 15000 })
+        confirm(result.data, reference)
+      } else await lookup(reference)
+      return true
+    } catch (e) {
+      if (axios.isAxiosError(e) && e.response?.status === 401) setError({ status: 401 })
+      return false
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (!pending || error?.status === 401) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const delays = [1000, 2000, 4000]
+    const next = (index: number) => {
+      if (stopped || index === delays.length) return
+      timer = setTimeout(() => {
+        if (active.current?.id !== pending.id) return
+        void recover('query').then((done) => { if (!done) next(index + 1) })
+      }, delays[index])
+    }
+    next(0)
+    return () => { stopped = true; clearTimeout(timer) }
+    // A polling cycle is scoped to one immutable operation reference.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, error?.status])
+
+  async function execute(reference: Reference, submission: Submission) {
+    locked.current = true
+    setBusy(true)
+    setError(null)
+    let sent = false
+    try {
+      const token = await getToken()
+      const headers: Record<string, string> = { ...moduleMutationOptions(token).headers, 'Idempotency-Key': reference.id }
+      if (submission.etag) headers['If-Match'] = submission.etag
+      if (submission.confirmation) headers['X-Ticket-Confirmation'] = submission.confirmation
+      sent = true
+      const { data } = await axios.request<OperationReceipt>({ ...submission, headers, timeout: 15000 })
+      confirm(data, reference)
+      return true
+    } catch (e) {
+      const response = axios.isAxiosError<TicketError>(e) ? e.response : undefined
+      const status = response?.status
+      const code = response?.data?.code
+      if (sent && (!status || status >= 500 || code === 'operation_finalized' || code === 'antiforgery_failed')) {
+        update(reference)
+        try { await lookup(reference) } catch { /* A missing receipt is not a definite failure. */ }
+      } else {
+        // If this is already a recovery, definitive transport errors do not establish the outcome of the original request.
+        if (!active.current) update(null)
+        setError({ ...response?.data, status, retryAfter: response?.headers['retry-after'] as string | undefined })
+      }
+      return false
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+  function submit(input: Submission) {
+    if (locked.current || active.current) return Promise.resolve(false)
+    const reference = { id: newTicketOperationId(), ticketId, type: input.type }
+    original.current = structuredClone(input)
+    // Persist only an identifier before dispatching; a reload must first check the receipt.
+    storeReference(owner, ticketId, reference)
+    return execute(reference, original.current)
+  }
+  return { submit, recover, pending, canRetry: Boolean(original.current), busy, error, clearError }
+}
+export type TicketMutation = ReturnType<typeof useTicketMutation>

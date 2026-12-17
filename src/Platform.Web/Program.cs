@@ -12,16 +12,17 @@
  * Modifications to these identifiers are prohibited as per the LICENSE_ADDENDUM.txt
  */
 
-global using Platform.Web.Models.Data;
-global using Platform.Web.Utils;
+global using Platform.Web.Shared;
 global using static Platform.Web.Server;
-global using AppDbContext = Platform.Web.Models.AppDbContext;
-global using TaskStatus = Platform.Web.Utils.TaskStatus;
+global using AppDbContext = Platform.Web.Infrastructure.Database.AppDbContext;
+global using TaskStatus = Platform.Web.Shared.TaskStatus;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
-using Platform.Web.Extensions.Startup;
-using Platform.Web.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Infrastructure.Logging;
+using Platform.Web.Infrastructure.Storage;
+using Platform.Web.Startup;
 using Serilog;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

@@ -17,7 +17,7 @@ function workbenchPlugin(): Plugin {
       })
     },
     transformIndexHtml(html, { path }) {
-      if (path === '/ui-showcase.html') return html.replace('</head>', '<link rel="icon" href="data:,"></head>')
+      if (path === '/ui-showcase.html') return html
       const font = `@font-face{font-family:Lexend;font-weight:100 900;src:url('/src/design-system/fonts/lexend-latin.woff2')}`
       return html.replace('</head>', `<style>${font}</style></head>`).replace('<title>%title%</title>', '<title>实时设计工作台</title>')
     },
@@ -35,7 +35,7 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd())
   const workbench = command === 'serve' && mode === 'workbench'
   // Do not let the developer's .env redirect a workbench to another deployment.
-  const TARGET = workbench ? 'http://app:8080' : (env.VITE_BACKEND_URL ?? 'http://localhost:8080')
+  const TARGET = workbench ? 'http://app:8080' : (env.VITE_BACKEND_URL ?? 'http://localhost:8080/')
   const current = new Date()
 
   const BANNER =

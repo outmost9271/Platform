@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Customer } from '../../src/components/customers/customersApi'
+import type { Customer } from '../../src/features/customers/public/contracts'
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`basic-fields-${scheme}`, { tag: `@客户只提交两项基础信息，默认状态与异常提示：${scheme}` }, async ({ page }) => {

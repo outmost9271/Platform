@@ -2,17 +2,14 @@ import { Alert, Stack, Textarea, Title } from '@mantine/core'
 import { mdiMagnify } from '@mdi/js'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
-import { TicketDateField } from '@Components/serviceTickets/TicketDateField'
-import { MutationFeedback } from '@Components/serviceTickets/TicketFeedback'
-import { TicketListHeader, TicketListRow } from '@Components/serviceTickets/TicketListRow'
-import { TicketCompletion, TicketHeading, TicketSummary } from '@Components/serviceTickets/TicketPresentation'
-import { FollowUpTimeline } from '@Components/serviceTickets/TicketTimeline'
-import type { FollowUp, ProblemLevel, Ticket } from '@Components/serviceTickets/serviceTicketsApi'
-import { AppSelect } from '@Components/ui/AppSelect'
-import { Empty } from '@Components/Empty'
-import { RecordList } from '@Components/ui/RecordList'
-import detail from '@Components/serviceTickets/TicketDetails.module.css'
-import styles from '@Components/serviceTickets/TicketWorkspace.module.css'
+import {
+  TicketDateField, MutationFeedback, TicketListHeader, TicketListRow, TicketCompletion, TicketHeading,
+  TicketSummary, FollowUpTimeline, detailStyles as detail, workspaceStyles as styles,
+  type FollowUp, type ProblemLevel, type Ticket,
+} from '@Features/serviceTickets/public/showcase'
+import { AppSelect } from '@Shared/ui/AppSelect'
+import { Empty } from '@Shared/ui/Empty'
+import { RecordList } from '@Shared/ui/RecordList'
 
 const levels: ProblemLevel[] = [
   { priority: 'P1', groupLabel: 'P1', value: 'p1_data_loss', label: 'P1-数据丢失或损坏（配置/日志/文件/快照/元数据）' },

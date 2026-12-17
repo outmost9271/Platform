@@ -5,5 +5,3 @@ minimumReleaseAgeExclude:
   - "@mantine/*"
 overrides:
   canvas: npm:dry-uninstall
-publicHoistPattern:
-  - pdfjs-dist

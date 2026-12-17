@@ -1,0 +1,52 @@
+import { showNotification } from '@mantine/notifications'
+import { mdiClose } from '@mdi/js'
+import { Icon } from '@mdi/react'
+
+/**
+ * Client Error class to encapsulate client-side errors
+ */
+export class ClientError {
+  constructor(
+    public title: string,
+    public message: string
+  ) {}
+}
+
+const showErrorNotification = (title: string, message: string) => {
+  showNotification({
+    color: 'red',
+    title,
+    message,
+    icon: <Icon path={mdiClose} size={1} />,
+  })
+}
+
+export const tryGetErrorMsg = (err: any, t: (key: string) => string): string => {
+  const tryGetErrorString = (err: any): string | null => {
+    return typeof err === 'string' ? err : null
+  }
+
+  return (
+    tryGetErrorString(err) ||
+    tryGetErrorString(err.title) ||
+    tryGetErrorString(err.response?.data?.title) ||
+    tryGetErrorString(err.message) ||
+    tryGetErrorString(err.cause) ||
+    t('common.error.unknown')
+  )
+}
+
+export const tryGetClientError = (err: any, t: (key: string) => string): ClientError => {
+  return err instanceof ClientError ? err : new ClientError(t('common.error.encountered'), tryGetErrorMsg(err, t))
+}
+
+export const showErrorMsg = (err: any, t: (key: string) => string) => {
+  if (err?.response?.status === 429) {
+    showErrorNotification(t('common.error.try_later'), tryGetErrorMsg(err, t))
+    return
+  }
+
+  console.warn(err)
+  const clientError = tryGetClientError(err, t)
+  showErrorNotification(clientError.title, clientError.message)
+}

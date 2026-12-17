@@ -1,7 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using Platform.Web.Models.Request.Account;
-using Platform.Web.Utils;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Serialization;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Base;

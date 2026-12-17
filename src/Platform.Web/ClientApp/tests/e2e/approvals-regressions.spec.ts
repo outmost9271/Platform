@@ -4,8 +4,8 @@ import type {
   ProjectDetail,
   ProjectMetadata,
   ProjectQuote,
-} from '../../src/components/projects/projectApi'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+} from '../../src/features/projects/public/contracts'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'

@@ -14,7 +14,7 @@
 - 联系人归属单个客户，可有多个平级联系人。姓名必填；称呼、职务、性别（男／女）、是否在职（是／否）、邮箱、对我司态度及备注选填。性别和是否在职不预选，可清空；未填写不等于不在职。对我司态度和备注各为不超过 1000 个字符的独立文本。列表完整展示已填写的内容。
 - 每位联系人须填写 1 至 10 个电话，每项格式有效且去首尾空格后不重复。邮箱可不填，填写时为 1 至 10 个有效地址，单个最长 254 个字符。同一联系人内按去首尾空白、忽略大小写判重，保留原始大小写和顺序。表单提交时跳过空白邮箱，全部清空后提交空数组。不同联系人可共用邮箱。
 - 电话和邮箱分别计数，提交时逐项提示错误并聚焦首个错误字段；重复项指向第一次出现的序号。校验失败后，修改、添加或移除均按当前顺序重新校验。新增资料不改变项目、工单的联系人候选规则。
-- 编辑请求省略新增的四个字段时保留原值，传 `null` 清空，邮箱也可用 `[]` 清空。旧库中仍存在的非空 `Email` 由[联系人结构补齐](../../src/Platform.Web/Utils/CustomerContactSchema.cs)迁入 `Emails`，不重复添加；更早版本已删除的数据不会被恢复。
+- 编辑请求省略新增的四个字段时保留原值，传 `null` 清空，邮箱也可用 `[]` 清空。旧库中仍存在的非空 `Email` 由[联系人结构补齐](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerContactSchema.cs)迁入 `Emails`，不重复添加；更早版本已删除的数据不会被恢复。
 - 联系人查询和修改同时限定客户编号，不能跨客户访问。客户模块写入使用事务/客户行锁协调并发删除。
 - 没有服务工单引用时，删除客户级联删除简称及联系人；被工单引用的客户或联系人禁止删除并返回冲突。不要只根据前端列表决定是否可删。
 - 客户和联系人列表当前每页30条。全称重复由数据库约束兜底，并发重复返回冲突；记录已删除返回未找到。
@@ -27,7 +27,7 @@
 
 ## 实现与验证入口
 
-- [CustomersController](../../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../../src/Platform.Web/Controllers/CustomerModulesController.cs)。
-- [Customer](../../src/Platform.Web/Models/Data/Customer.cs)、[CustomerModules](../../src/Platform.Web/Models/Data/CustomerModules.cs)、[请求模型](../../src/Platform.Web/Models/Request/Customers)、[数据库约束](../../src/Platform.Web/Models/AppDbContext.cs)。
-- [Customers 页面](../../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[详情及接口封装](../../src/Platform.Web/ClientApp/src/components/customers)。
+- [CustomersController](../../src/Platform.Web/Features/Customers/CustomersController.cs)、[CustomerModulesController](../../src/Platform.Web/Features/Customers/CustomerModulesController.cs)。
+- [Customer](../../src/Platform.Web/Features/Customers/Models/Customer.cs)、[CustomerModules](../../src/Platform.Web/Features/Customers/Models/CustomerModules.cs)、[请求模型](../../src/Platform.Web/Features/Customers/Models)、[数据库约束](../../src/Platform.Web/Infrastructure/Database/AppDbContext.cs)。
+- [Customers 页面](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[详情及接口封装](../../src/Platform.Web/ClientApp/src/features/customers)。
 - [CustomersTests](../../src/Platform.IntegrationTests/Tests/Api/CustomersTests.cs)、[CustomerModulesTests](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.cs)；浏览器入口见[设计验收](../design/verification.md)。

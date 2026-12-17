@@ -1,12 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
-using Platform.IntegrationTests.Base;
-using Platform.Web.Controllers;
-using Platform.Web.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
-using Platform.Web.Models.Request.Account;
-using Platform.Web.Utils;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Organization.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Security;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;
@@ -27,7 +28,7 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
             using var response = await admin.PostAsJsonAsync("/api/admin/departments",
                 new { name = TestDataSeeder.RandomName(), parentId }, token);
             response.EnsureSuccessStatusCode();
-            return (await response.Content.ReadFromJsonAsync<Platform.Web.Models.Request.Admin.DepartmentModel>(
+            return (await response.Content.ReadFromJsonAsync<DepartmentModel>(
                 IntegrationTestClient.JsonOptions, token))!.Id;
         }
 

@@ -1,7 +1,8 @@
 using System;
 using System.Linq;
-using Platform.Web.Models.Data;
-using Platform.Web.Utils;
+using Platform.Web.Features.SalesProjects;
+using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests;

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { loginAdmin } from './helpers'
 
 const configPath = '**/api/admin/config'

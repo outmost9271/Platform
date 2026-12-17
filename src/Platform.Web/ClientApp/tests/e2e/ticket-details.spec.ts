@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import type { FollowUp, TicketDetailsData } from '../../src/components/serviceTickets/serviceTicketsApi'
+import type { FollowUp, TicketDetailsData } from '../../src/features/serviceTickets/public/contracts'
 import { loginAdmin } from './helpers'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })

@@ -1,9 +1,4 @@
 using System.Text;
-using Platform.IntegrationTests.Base;
-using Platform.Web.Models.Internal;
-using Platform.Web.Services.Cache;
-using Platform.Web.Services.Config;
-using Platform.Web.Utils;
 using DotNet.Testcontainers.Builders;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -12,6 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Org.BouncyCastle.Crypto.Parameters;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Infrastructure.Cache;
+using Platform.Web.Infrastructure.Configuration;
+using Platform.Web.Security;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;
