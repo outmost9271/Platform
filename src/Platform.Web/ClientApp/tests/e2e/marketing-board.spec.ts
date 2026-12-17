@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { loginAdmin } from './helpers'
+import { expectCenteredRow, loginAdmin } from './helpers'
 
 const people = ['陈晓', '周明', '李文', '赵敏'].map((name, index) => ({ id: `user-${index}`, name, groupName: '市场一组' }))
 const items = people.map(({ id: userId, name }, index) => ({
@@ -33,6 +33,10 @@ test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范�
   })
   await page.setViewportSize({ width: 1366, height: 720 })
   await page.goto('/marketing?kind=week&date=2030-03-01')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('市场计划')
+  const tools = await expectCenteredRow(page.getByRole('radiogroup', { name: '看板周期' }), page.getByRole('button', { name: '上一周' }),
+    page.getByRole('radiogroup', { name: '看板视角' }), page.getByRole('button', { name: '刷新计划看板' }), page.getByRole('link', { name: '查看计划' }))
+  for (const tool of tools) expect(tool.height).toBe(40)
   const switchView = (name: string) => page.getByRole('radiogroup', { name: '看板视角' }).getByText(name, { exact: true }).click()
   const rate = page.getByRole('group', { name: '任务执行率' })
   const breakdown = page.getByRole('table', { name: '成员明细' })

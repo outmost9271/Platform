@@ -1,26 +1,25 @@
-import { Stack } from '@mantine/core'
 import { mdiCalendarMonthOutline, mdiViewDashboardOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { IconTabs } from '@App/layout/IconTabs'
-import { WithNavBar } from '@App/layout/WithNavbar'
-import { Plans } from '@Features/marketing'
+import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { usePageTitle } from '@App/navigation/usePageTitle'
+import { Plans } from '@Features/marketing'
 
 export default function Marketing() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const title = t('common.tab.marketing')
   const tabs = [
     {
       tabKey: 'board',
       label: t('common.tab.planning_board'),
-      icon: <Icon path={mdiViewDashboardOutline} size={1} aria-hidden="true" />,
+      icon: <Icon path={mdiViewDashboardOutline} size={0.85} aria-hidden="true" />,
     },
     {
       tabKey: 'weekly-monthly',
       label: t('common.tab.weekly_monthly_plans'),
-      icon: <Icon path={mdiCalendarMonthOutline} size={1} aria-hidden="true" />,
+      icon: <Icon path={mdiCalendarMonthOutline} size={0.85} aria-hidden="true" />,
     },
   ]
   const selected = searchParams.get('tab')
@@ -28,18 +27,12 @@ export default function Marketing() {
   usePageTitle(tabs[active].label)
 
   return (
-    <WithNavBar width="min(90%, 1520px)">
-      <Stack pt="xl" pb={56} gap="xl">
-        <IconTabs
-          withIcon
-          aria-label={t('common.tab.marketing')}
-          tabs={tabs}
-          active={active}
-          onTabChange={(index, key) => setSearchParams(index === 0 ? {} : { tab: key })}
-        >
-          <Plans board={active === 0} />
-        </IconTabs>
-      </Stack>
-    </WithNavBar>
+    <WorkspacePage title={title} navigation={{
+      tabs,
+      active,
+      onTabChange: (_, key) => setSearchParams(key === 'board' ? {} : { tab: key }),
+    }}>
+      <Plans board={active === 0} />
+    </WorkspacePage>
   )
 }

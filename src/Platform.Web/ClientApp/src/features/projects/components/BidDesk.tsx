@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, Stack, Text } from '@mantine/core'
 import { useModals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
 import { mdiCheck, mdiPencilOutline, mdiPlus } from '@mdi/js'
@@ -12,6 +12,7 @@ import { BidSheet } from './BidSheet'
 import { draftFromQuote, sameDraft, selectBid, validateBid, type BidDraft } from '../model/bidDraft'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { createConflictReload, isApprovalSettingsChanged, projectsBaseUrl, writeProjects } from '../api/projectApi'
 import { getApiErrorMessage, isConflictError, isForbiddenError, isNotFoundError, isUnauthorizedError } from '@Shared/api/httpError'
 import type { ProjectDetail, ProjectMetadata, QuoteStatus } from '../api/projectApi'
@@ -284,36 +285,27 @@ function BidRound({
         )}
         <div className={styles.layout}>
           <Stack gap="md" ref={paper} miw={0} role="region" aria-label={text('报价单', 'Quotation')}>
-            <Group justify="space-between" gap="sm" mih={40}>
-              <Group gap="sm">
-                <Title order={3}>{text('报价单', 'Quotation')}</Title>
-                {quote && <Badge variant="light" color={colors[quote.status]}>{status[quote.status]}</Badge>}
-                {historical && <Text size="sm" c="dimmed">{text('历史轮次 · 只读', 'History · Read only')}</Text>}
-                {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
-              </Group>
-              <Group gap="xs">
-                {!!quotes.length && (
-                  <AppSelect appearance="toolbar" aria-label={text('报价轮次', 'Quote revision')} w="14rem"
-                    value={quote ? String(quote.revision) : null} allowDeselect={false}
-                    placeholder={text('选择报价轮次', 'Choose a revision')}
-                    data={quotes.slice().reverse().map((item, i) => ({
-                      value: String(item.revision),
-                      label: `R${item.revision} · ${status[item.status]}${i === 0 ? text('（最新）', ' (latest)') : ''}`,
-                    }))}
-                    onChange={(value) => {
-                      if (value && Number(value) !== quote?.revision) leaveEditor(Number(value))
-                    }} />
-                )}
-                {quote && canEdit && !editing && (
-                  <Button type="button" h={40} leftSection={<Icon path={mdiPencilOutline} size={0.8} aria-hidden="true" />}
-                    disabled={Boolean(conflict)} onClick={() => setEditing(quote.revision)}>{text('编辑报价', 'Edit quote')}</Button>
-                )}
-                {quote && canRevise && (
-                  <Button type="button" h={40} variant="outline" disabled={Boolean(conflict)} onClick={revise}
-                    loading={busy === 'revise'}>{text('修订报价', 'Revise quote')}</Button>
-                )}
-              </Group>
-            </Group>
+            {!!quotes.length && <WorkspaceToolbar actions={quote && (canEdit && !editing ? (
+              <Button type="button" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
+                disabled={Boolean(conflict)} onClick={() => setEditing(quote.revision)}>{text('编辑报价', 'Edit quote')}</Button>
+            ) : canRevise && (
+              <Button type="button" h="var(--app-toolbar-field-size)" variant="outline" disabled={Boolean(conflict)} onClick={revise}
+                loading={busy === 'revise'}>{text('修订报价', 'Revise quote')}</Button>
+            ))}>
+              <AppSelect appearance="toolbar" aria-label={text('报价轮次', 'Quote revision')} w="14rem"
+                value={quote ? String(quote.revision) : null} allowDeselect={false}
+                placeholder={text('选择报价轮次', 'Choose a revision')}
+                data={quotes.slice().reverse().map((item, i) => ({
+                  value: String(item.revision),
+                  label: `R${item.revision} · ${status[item.status]}${i === 0 ? text('（最新）', ' (latest)') : ''}`,
+                }))}
+                onChange={(value) => {
+                  if (value && Number(value) !== quote?.revision) leaveEditor(Number(value))
+                }} />
+              {quote && <Badge variant="light" color={colors[quote.status]}>{status[quote.status]}</Badge>}
+              {historical && <Text size="sm" c="dimmed">{text('历史轮次 · 只读', 'History · Read only')}</Text>}
+              {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
+            </WorkspaceToolbar>}
             {quote ? (
               <>
                 <BidSheet meta={meta} project={project} quote={quote}

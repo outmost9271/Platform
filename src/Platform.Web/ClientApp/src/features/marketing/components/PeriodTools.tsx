@@ -18,21 +18,23 @@ export function PeriodTools({ kind, date, today, change, onPickerChange, toolbar
     withinPortal: true, onOpen: () => onPickerChange?.(true), onClose: () => onPickerChange?.(false),
     middlewares: { flip: { fallbackPlacements: ['top-start', 'right', 'left'] } },
   }
+  const arrowSize = toolbar ? 'var(--app-toolbar-field-size)' : 'var(--app-form-field-size)'
   function arrow(step: -1 | 1) {
     const previous = step < 0
     const label = weekly ? previous ? text('上一周', 'Previous week') : text('下一周', 'Next week')
       : previous ? text('上个月', 'Previous month') : text('下个月', 'Next month')
     return <Tooltip label={label}>
-      <ActionIcon type="button" size={toolbar ? 40 : 36} variant="default" aria-label={label} onClick={() => change(shiftDate(kind, date, step))}>
+      <ActionIcon type="button" w={arrowSize} h={arrowSize} flex="none" variant="default" aria-label={label} onClick={() => change(shiftDate(kind, date, step))}>
         <Icon path={previous ? mdiChevronLeft : mdiChevronRight} size={0.85} aria-hidden="true" />
       </ActionIcon>
     </Tooltip>
   }
-  const reset = !current && <Button type="button" variant="subtle" size="compact-sm" onClick={() => change(today)}>
+  const reset = !current && <Button type="button" variant="subtle" size="compact-sm" h={toolbar ? 'var(--app-toolbar-field-size)' : undefined}
+    onClick={() => change(today)}>
     {weekly ? text('回到本周', 'This week') : text('回到本月', 'This month')}
   </Button>
   const field = { flex: 1, 'data-autofocus': !toolbar || undefined, appearance: toolbar ? 'toolbar' as const : undefined, popoverProps }
-  const controls = <Group gap="xs" wrap="nowrap" w={toolbar ? weekly ? 380 : 280 : undefined}>
+  const controls = <Group gap="xs" wrap="nowrap" maw="100%" w={toolbar ? weekly ? 380 : 280 : undefined}>
       {arrow(-1)}
       {weekly ? <DateField key={date} {...field} dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
         firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false} value={date} allowDeselect={false}

@@ -10,6 +10,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatMoney } from '@Shared/utils/currency'
 import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { getBusinessToday } from '@Shared/utils/businessDate'
@@ -129,21 +130,18 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     close()
   }
   return <Stack gap="md" miw={0} className={classes.list}>
-    <Group justify="space-between" gap="sm">
-      <Group gap="sm">
-        <SegmentedControl h={40} aria-label={text('计划类型', 'Plan type')} value={filter}
-          data={[{ value: 'all', label: text('全部', 'All') }, { value: 'week', label: text('周计划', 'Weekly') }, { value: 'month', label: text('月计划', 'Monthly') }]}
-          onChange={(value) => { setFilter(value as Filter); setPage(1); setHighlight(undefined) }} />
-        <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
-      </Group>
-      <Group gap="sm">
-        {(['week', 'month'] as const).map((kind) => <Button key={kind} h={40} variant={kind === 'week' ? 'filled' : 'light'} disabled={!data}
-          aria-haspopup="dialog" ref={creating?.kind === kind ? trigger : undefined}
-          leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />} onClick={() => { setHighlight(undefined); setCreating(periodFor(kind, today)) }}>
-          {kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
-        </Button>)}
-      </Group>
-    </Group>
+    <WorkspaceToolbar actions={(['week', 'month'] as const).map((kind) => (
+      <Button key={kind} h="var(--app-toolbar-field-size)" variant={kind === 'week' ? 'filled' : 'light'} disabled={!data}
+        aria-haspopup="dialog" ref={creating?.kind === kind ? trigger : undefined}
+        leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={() => { setHighlight(undefined); setCreating(periodFor(kind, today)) }}>
+        {kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
+      </Button>
+    ))}>
+      <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('计划类型', 'Plan type')} value={filter}
+        data={[{ value: 'all', label: text('全部', 'All') }, { value: 'week', label: text('周计划', 'Weekly') }, { value: 'month', label: text('月计划', 'Monthly') }]}
+        onChange={(value) => { setFilter(value as Filter); setPage(1); setHighlight(undefined) }} />
+      <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
+    </WorkspaceToolbar>
     {creating && data && <NewEntry initial={creating} data={data} close={cancel} show={show} refresh={refresh} />}
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
     {phase === 'pending' && <WorkspacePending />}

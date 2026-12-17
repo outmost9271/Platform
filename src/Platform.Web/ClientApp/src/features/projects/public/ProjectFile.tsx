@@ -18,6 +18,7 @@ import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatDateTime, getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import { isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
@@ -117,7 +118,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     setParams(query, { replace: true, state: location.state })
   }
   const returned = <Anchor component={Link} to={back} state={location.state} size="sm" fw={500} className={css.back}>
-    <Icon path={mdiArrowLeft} size={0.82} aria-hidden="true" />
+    <Icon path={mdiArrowLeft} size={0.85} aria-hidden="true" />
     {plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals') : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')}
   </Anchor>
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
@@ -125,33 +126,33 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
   const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
   const tabs = [
-    { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: <Icon path={mdiTransitConnectionVariant} size={0.85} /> },
-    { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: <Icon path={mdiNoteTextOutline} size={0.85} /> },
-    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: <Icon path={mdiFileDocumentOutline} size={0.85} /> },
-    { tabKey: 'history', label: text('操作记录', 'Activity'), icon: <Icon path={mdiHistory} size={0.85} /> },
+    { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: <Icon path={mdiTransitConnectionVariant} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: <Icon path={mdiNoteTextOutline} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: <Icon path={mdiFileDocumentOutline} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'history', label: text('操作记录', 'Activity'), icon: <Icon path={mdiHistory} size={0.85} aria-hidden="true" /> },
   ]
   const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
   const view = tabs[active].tabKey
   const revision = params.get('revision') ?? params.get('rev')
   const props = { project, meta, onChange: setProject, onLock: setLocked }
   function finish(next: ProjectDetail) { setEditor(null); setProject(next) }
-  return <Stack gap="lg" className={css.file}>
-    <IconTabs tabs={tabs} active={active} aside={returned} onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
+  return <Stack gap="md" className={css.file}>
+    <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active} aside={returned}
+      onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
       <Stack gap="md" className={css.summary}>
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <WorkspaceToolbar align="flex-start" actions={<>
+          {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
+          <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
+          {editable && <Button variant="default" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
+            disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
+          {editable && view === 'follow-ups' && <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
+            disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
+        </>}>
           <div className={css.heading}>
             <Text size="xs" c="dimmed" fw={500}>{project.code}{project.leadCode && `  /  ${project.leadCode}`}</Text>
-            <Title order={1} fz={26}>{project.name}</Title>
+            <Title order={1} fz={26} lh="40px">{project.name}</Title>
           </div>
-          <Group gap="xs" wrap="nowrap">
-            {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
-            <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
-            {editable && <Button variant="default" h={40} leftSection={<Icon path={mdiPencilOutline} size={0.75} />} disabled={locked || refreshing}
-              onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
-            {editable && view === 'follow-ups' && <Button h={40} leftSection={<Icon path={mdiPlus} size={0.85} />} disabled={refreshing}
-              onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
-          </Group>
-        </Group>
+        </WorkspaceToolbar>
         {view !== 'quote' && <dl className={css.data}>
           <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
           <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>

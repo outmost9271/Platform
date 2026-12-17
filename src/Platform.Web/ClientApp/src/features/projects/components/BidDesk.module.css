@@ -46,8 +46,18 @@
   border-block-end: 1px solid var(--bid-rule);
 }
 
+table.inbox {
+  --table-striped-color: var(--app-list-stripe);
+  --table-hover-color: var(--app-list-hover);
+}
+
+:is(.inbox, .ledger) th {
+  background: var(--app-list-header-bg);
+  &:first-child { border-start-start-radius: var(--app-list-header-radius); }
+  &:last-child { border-start-end-radius: var(--app-list-header-radius); }
+}
+
 .ledger th {
-  background: var(--bid-tint);
   font-weight: 500;
   font-size: var(--mantine-font-size-sm);
 }
@@ -130,7 +140,7 @@
   border-block-start: 1px solid var(--bid-rule);
 }
 
-.review > h3 {
+.review > h2 {
   display: flex;
   align-items: center;
   min-block-size: var(--app-toolbar-field-size);

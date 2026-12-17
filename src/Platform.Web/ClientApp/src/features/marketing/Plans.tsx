@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Stack, Text, Title } from '@mantine/core'
 import { mdiArrowLeft, mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
@@ -8,6 +8,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard, WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
@@ -94,27 +95,30 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
     }
   }
 
-  const toolbar = <Group gap="sm">
-    <Button component={Link} variant="subtle" h={40} to={planListPath(pathname)} state={{ listKey: state?.listKey }}
-      leftSection={<Icon path={mdiArrowLeft} size={0.8} aria-hidden="true" />}>{text('返回计划列表', 'Back to plans')}</Button>
-    <Title order={2} size="lg">{weekly ? text('周计划', 'Weekly plan') : text('月计划', 'Monthly plan')}</Title>
+  const toolbar = <>
+    <Button component={Link} variant="subtle" h="var(--app-toolbar-field-size)" to={planListPath(pathname)} state={{ listKey: state?.listKey }}
+      leftSection={<Icon path={mdiArrowLeft} size={0.85} aria-hidden="true" />}>{text('返回计划列表', 'Back to plans')}</Button>
+    <Title order={2} fz="var(--app-section-title-size)">{weekly ? text('周计划', 'Weekly plan') : text('月计划', 'Monthly plan')}</Title>
     <Text size="sm" c="dimmed">{period.start} – {period.end}</Text>
     <RefreshButton label={weekly ? text('刷新周计划', 'Refresh weekly plan') : text('刷新月计划', 'Refresh monthly plan')}
       disabled={busy || !!editor} loading={request.isValidating} onClick={refresh} />
-  </Group>
-  return <Stack gap="lg" miw={0}>
+  </>
+  return <Stack gap="md" miw={0}>
     {editing ? <PlanEditor initial={editing} period={period} userId={userId} canUseChannels={canUseChannels} toolbar={toolbar}
       active={active} onSelect={setActive} setEditor={setEditor} onSaved={saved} reload={reload} />
-      : <Group justify="space-between" gap="sm">
-        {toolbar}
-        {data && !plan ? <Button component={Link} h={40} leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />}
+      : <WorkspaceToolbar actions={data && (!plan ? (
+        <Button component={Link} h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
           to={entryPath(pathname, period, true)}>
           {weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
-        </Button> : data && <Button h={40} disabled={busy} onClick={() => setEditor(data)}
-          leftSection={<Icon path={mdiPencilOutline} size={0.8} aria-hidden="true" />}>
+        </Button>
+      ) : (
+        <Button h="var(--app-toolbar-field-size)" disabled={busy} onClick={() => setEditor(data)}
+          leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}>
           {weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan')}
-        </Button>}
-      </Group>}
+        </Button>
+      ))}>
+        {toolbar}
+      </WorkspaceToolbar>}
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
     {taskError && <Alert color="orange" role="alert">{taskError}</Alert>}
     {phase === 'pending' && <WorkspacePending />}

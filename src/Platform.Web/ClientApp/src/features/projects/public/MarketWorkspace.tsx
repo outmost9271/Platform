@@ -1,11 +1,11 @@
-import { Alert, Anchor, Group, Stack, Title } from '@mantine/core'
+import { Alert, Anchor, Stack } from '@mantine/core'
 import { mdiAccountSearchOutline, mdiCalendarMonthOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import useSWR from 'swr'
-import { IconTabs } from '@App/layout/IconTabs'
 import { WithNavBar } from '@App/layout/WithNavbar'
+import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 import { usePermission } from '@App/session/useUser'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -29,15 +29,15 @@ export default function MarketWorkspace({ section, children }: {
   const meta = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
   const approval = meta?.canApprove
   const tabs = [
-    { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: <Icon path={mdiFolderMultipleOutline} size={0.85} /> },
-    { tabKey: 'leads', label: text('线索池', 'Leads'), icon: <Icon path={mdiAccountSearchOutline} size={0.85} /> },
-    { tabKey: 'plans', label: text('周与月计划', 'Weekly and monthly plans'), icon: <Icon path={mdiCalendarMonthOutline} size={0.85} /> },
-    ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: <Icon path={mdiClipboardCheckOutline} size={0.85} /> }] : []),
-    { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: <Icon path={mdiTuneVariant} size={0.85} /> },
+    { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: <Icon path={mdiFolderMultipleOutline} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'leads', label: text('线索池', 'Leads'), icon: <Icon path={mdiAccountSearchOutline} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'plans', label: text('周与月计划', 'Weekly and monthly plans'), icon: <Icon path={mdiCalendarMonthOutline} size={0.85} aria-hidden="true" /> },
+    ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: <Icon path={mdiClipboardCheckOutline} size={0.85} aria-hidden="true" /> }] : []),
+    { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: <Icon path={mdiTuneVariant} size={0.85} aria-hidden="true" /> },
   ]
   const current = tabs.findIndex((item) => item.tabKey === section)
   const title = text('市场工作', 'Sales workspace')
-  usePageTitle(tabs[current]?.label ?? text('项目详情', 'Project details'))
+  usePageTitle(section === 'detail' ? text('项目详情', 'Project details') : tabs[current]?.label ?? title)
 
   function content() {
     if (session.status === 'anonymous') return <Alert>
@@ -56,13 +56,12 @@ export default function MarketWorkspace({ section, children }: {
       {meta ? <WorkspaceGuardProvider key={meta.userId}>{children(meta)}</WorkspaceGuardProvider> : !metadata.error && <WorkspacePending />}
     </Stack>
   }
-  return <WithNavBar width="min(90%, 1520px)">
-    <Stack pt="xl" pb={56} gap="xl" style={{ minWidth: 0 }}>
-      {section === 'detail' ? content() : <IconTabs aria-label={title} active={current < 0 ? null : current} tabs={tabs}
-        aside={<Group><Title order={1} fz={25}>{title}</Title></Group>}
-        onTabChange={(_, key) => { if (key !== section) void navigate(key === 'projects' ? '/projects' : `/projects/${key}`) }}>
-        {content()}
-      </IconTabs>}
-    </Stack>
-  </WithNavBar>
+  if (section === 'detail') return <WithNavBar>{content()}</WithNavBar>
+  return <WorkspacePage title={title} navigation={{
+    tabs,
+    active: current < 0 ? null : current,
+    onTabChange: (_, key) => { if (key !== section) void navigate(key === 'projects' ? '/projects' : `/projects/${key}`) },
+  }}>
+    {content()}
+  </WorkspacePage>
 }

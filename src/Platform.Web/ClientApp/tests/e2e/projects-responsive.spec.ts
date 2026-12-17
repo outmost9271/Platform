@@ -62,13 +62,17 @@ async function fits(page: Page) {
 test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示' }, async ({ page }) => {
   const project = await setup(page, true)
   await page.goto('/projects')
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toHaveText('市场工作')
   await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或编号'), page.getByRole('button', { name: '刷新', exact: true }),
     page.getByRole('button', { name: '新建项目' }))
   const row = page.getByRole('link', { name: /安装项目/ })
   await expect(row).toContainText(project.contactName!)
   await fits(page)
   await row.click()
-  await expect(page.getByRole('heading', { name: project.name })).toBeVisible()
+  await expect(title).toHaveText(project.name)
+  await expect(title).toBeVisible()
+  await expect(page.getByRole('tablist')).toHaveAccessibleName('项目详情')
   await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
   await expect(page.locator('dd').filter({ hasText: /9,999,999,999\.99/ })).toBeVisible()
   await fits(page)
@@ -81,6 +85,8 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await expect(page.getByRole('list', { name: '操作记录' })).toContainText(project.content.events[0].description)
   await fits(page)
   await page.goto('/projects/approvals')
+  await expect(title).toHaveText('市场工作')
+  await expectCenteredRow(page.getByRole('radiogroup', { name: '审批范围' }), page.getByRole('button', { name: '刷新报价审批' }))
   await expect(page.getByRole('link', { name: /^去审批 / })).toBeVisible()
   await fits(page)
 })
@@ -88,6 +94,8 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
 test('lead-expansion', { tag: '@线索就地展开和收起，保留焦点，转换只带入项目资料而非需求字段' }, async ({ page }) => {
   await setup(page)
   await page.goto('/projects/leads')
+  await expectCenteredRow(page.getByPlaceholder('搜索线索名称、编号'), page.getByRole('button', { name: '刷新', exact: true }),
+    page.getByRole('button', { name: '登记线索' }))
   for (const index of [0, 10, 19]) {
     const row = page.getByRole('list', { name: '客户线索' }).getByRole('listitem').nth(index)
     const expand = row.getByRole('button', { expanded: false })

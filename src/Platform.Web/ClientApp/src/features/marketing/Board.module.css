@@ -38,7 +38,7 @@
 
     &:hover::after,
     &:focus-visible::after {
-      background: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
+      background: var(--app-list-hover);
     }
 
     &:focus-visible::after { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
@@ -53,25 +53,7 @@
   }
 }
 
-.table.details > thead {
-  background: color-mix(in srgb, var(--mantine-color-text) 5%, var(--app-dialog-surface));
-}
-
-.table {
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-
-  & > thead {
-    background: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
-    color: var(--mantine-color-dimmed);
-  }
-
-  & > tbody > tr:nth-child(even) {
-    background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
-  }
-
-  & > tbody > .total {
-    background: var(--app-page-field);
-    font-weight: 600;
-  }
+tr.total {
+  background: var(--app-page-field);
+  font-weight: 600;
 }
