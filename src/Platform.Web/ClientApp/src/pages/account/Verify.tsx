@@ -1,4 +1,4 @@
-import { EmailConfirmation } from '@Components/AccountLink'
+import { EmailConfirmation } from '@Features/account'
 import api from '@Api'
 
 export default function Verify() {

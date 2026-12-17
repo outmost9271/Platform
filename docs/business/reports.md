@@ -85,4 +85,4 @@
 
 - [ReportsController](../../src/Platform.Web/Controllers/ReportsController.cs)、[请求与响应模型](../../src/Platform.Web/Models/Request/Reports/ReportModels.cs)、[日历服务](../../src/Platform.Web/Services/Reports)。
 - [ReportsTests](../../src/Platform.IntegrationTests/Tests/Api/ReportsTests.cs)、[ReportCalendarTests](../../src/Platform.UnitTests/UnitTests/Services/ReportCalendarTests.cs)。
-- [前端组件及纯逻辑测试](../../src/Platform.Web/ClientApp/src/components/reports)、[浏览器汇报测试](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[提醒测试](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts)。
+- [前端组件及纯逻辑测试](../../src/Platform.Web/ClientApp/src/features/reports)、[浏览器汇报测试](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[提醒测试](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts)。

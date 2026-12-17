@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { ProjectDetail, ProjectMetadata } from '../../src/components/projects/projectApi'
+import type { ProjectDetail, ProjectMetadata } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { loginAdmin } from './helpers'
 

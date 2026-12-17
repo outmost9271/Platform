@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
-import { Plans } from '@Components/marketing/Plans'
+import { Plans } from '@Features/marketing'
 import { usePageTitle } from '@Hooks/usePageTitle'
 
 export default function Marketing() {

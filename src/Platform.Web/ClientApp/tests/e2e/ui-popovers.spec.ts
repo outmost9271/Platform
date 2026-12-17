@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import type { ProjectDetail, ProjectMetadata } from '../../src/components/projects/projectApi'
+import type { ProjectDetail, ProjectMetadata } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 
 // Check before clicking: Playwright can otherwise scroll a clipped row into view for us.

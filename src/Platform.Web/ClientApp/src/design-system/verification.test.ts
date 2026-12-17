@@ -93,7 +93,7 @@ it('前端检查不要求数据库、Docker或后端，也不自动修复源码'
 })
 
 it('轻量计划仅执行必要静态检查及指定测试，不构建应用或启动容器', () => {
-  const testFiles = ['src/design-system/verification.test.ts', 'src/components/reports/reportGuidance.test.ts']
+  const testFiles = ['src/design-system/verification.test.ts', 'src/features/reports/model/reportGuidance.test.ts']
   const plan = verificationPlan({ ...defaults, target: 'quick', testFiles })
   expect(plan.map((step) => step.id)).toEqual([
     'toolchain',

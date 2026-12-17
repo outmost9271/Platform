@@ -1,9 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectCenteredRow } from './helpers'
-import { formatReportDate, formatReportRange, getReportWeek } from '../../src/components/reports/reportDates'
-import { shiftDate } from '../../src/components/reports/reportGuidance'
-import type { DailyReportEntry, WeeklyReportEntry } from '../../src/components/reports/reportsApi'
+import { formatReportDate, formatReportRange, getReportWeek, shiftDate } from '../../src/features/reports/public/calendar'
+import type { DailyReportEntry, WeeklyReportEntry } from '../../src/features/reports/public/contracts'
 
 const author = { id: '1', name: '测试人员', position: '', avatarUrl: null }
 const today = '2026-12-03'

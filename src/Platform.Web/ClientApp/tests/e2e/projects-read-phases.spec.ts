@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { ProjectMetadata, ProjectSummary, SalesLead } from '../../src/components/projects/projectApi'
+import type { ProjectMetadata, ProjectSummary, SalesLead } from '../../src/features/projects/public/contracts'
 import { loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'

@@ -1,6 +1,6 @@
 import { useParams } from 'react-router'
-import MarketWorkspace from '@Components/projects/MarketWorkspace'
-import ProjectFile from '@Components/projects/ProjectFile'
+import MarketWorkspace from '@Features/projects/public/MarketWorkspace'
+import ProjectFile from '@Features/projects/public/ProjectFile'
 
 export default function Project() {
   const { projectId = '' } = useParams()

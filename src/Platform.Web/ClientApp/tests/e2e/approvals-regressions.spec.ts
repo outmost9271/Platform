@@ -4,7 +4,7 @@ import type {
   ProjectDetail,
   ProjectMetadata,
   ProjectQuote,
-} from '../../src/components/projects/projectApi'
+} from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
 

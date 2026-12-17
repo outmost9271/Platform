@@ -1,0 +1,37 @@
+.weekPickerMonth {
+  border-collapse: separate;
+  border-spacing: 0 4px;
+}
+
+.weekPickerRow > td:first-child {
+  border-start-start-radius: var(--mantine-radius-default);
+  border-end-start-radius: var(--mantine-radius-default);
+}
+
+.weekPickerRow > td:last-child {
+  border-start-end-radius: var(--mantine-radius-default);
+  border-end-end-radius: var(--mantine-radius-default);
+}
+
+.weekPickerRow:has([data-selected]) {
+  & > td,
+  &:hover > td {
+    background-color: var(--mantine-primary-color-light);
+  }
+}
+
+.weekPickerDay,
+.weekPickerDay[data-selected] {
+  color: var(--mantine-color-text);
+  background-color: transparent;
+}
+
+.weekPickerDay[aria-current='date'] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .weekPickerRow:not(:has([data-selected])):hover > td {
+    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+  }
+}

@@ -1,4 +1,4 @@
-import { EmailConfirmation } from '@Components/AccountLink'
+import { EmailConfirmation } from '@Features/account'
 import { defaultDestination } from '@App/navigation/publicNavigation'
 import api from '@Api'
 

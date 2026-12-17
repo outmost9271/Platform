@@ -1,5 +1,5 @@
-import { Plans } from '@Components/marketing/Plans'
-import MarketWorkspace from '@Components/projects/MarketWorkspace'
+import { Plans } from '@Features/marketing'
+import MarketWorkspace from '@Features/projects/public/MarketWorkspace'
 
 export default function ProjectPlans() {
   return <MarketWorkspace section="plans">{() => <Plans inProjects />}</MarketWorkspace>

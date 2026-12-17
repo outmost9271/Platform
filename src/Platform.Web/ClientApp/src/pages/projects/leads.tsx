@@ -1,7 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router'
-import MarketWorkspace from '@Components/projects/MarketWorkspace'
-import { LeadPool } from '@Components/projects/Portfolio'
-import { LinkedEntry } from '@Components/projects/ProjectEntry'
+import MarketWorkspace from '@Features/projects/public/MarketWorkspace'
+import { LeadPool, LinkedEntry } from '@Features/projects/public/Portfolio'
 
 export default function Leads() {
   const [params] = useSearchParams()

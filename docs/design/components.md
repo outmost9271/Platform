@@ -10,28 +10,28 @@
 | --- | --- | --- |
 | 全站宽度提示 | [WithWiderScreen](../../src/Platform.Web/ClientApp/src/components/WithWiderScreen.tsx) | 应用与组件展示在入口统一执行[视口规则](foundations.md#全站视口规则)，不由页面或弹窗各自判断 |
 | 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx)、[WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
-| 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/components/admin/WithAdminTab.tsx) | 后台内容布局和角色边界，不直接套给普通业务页 |
+| 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/features/admin/components/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/features/admin/components/WithAdminTab.tsx) | 后台内容布局和角色边界，不直接套给普通业务页 |
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/components/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Reports](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx) |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/components/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/components/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/components/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/components/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/components/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
 | 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/components/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption` |
-| 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/components/admin/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
+| 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/components/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
 | 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/components/ui/NavigationTree.tsx) | 点击立即切换范围，重复点击已选分组只展开或收起；节点图标、计数与行操作由调用方提供 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
 | 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/components/ui/CalendarDay.tsx) | 共用触发图标、浮层外观、日期格和状态角标；调用方传日期限制、选中逻辑、状态与浮层挂载。`DateField` 是按日选择的共享入口 |
-| 月份日历 | [MonthField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx) | 与 `DateField` 共用触发框和浮层，按年浏览、一次展示十二个月；选中返回该月首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/components/marketing/PeriodTools.tsx) |
+| 月份日历 | [MonthField](../../src/Platform.Web/ClientApp/src/components/ui/DateField.tsx) | 与 `DateField` 共用触发框和浮层，按年浏览、一次展示十二个月；选中返回该月首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/components/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketDateField.tsx) 附加手动录入 |
-| 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/components/reports/WeeklyReportPicker.tsx) | 组合 `DateField`；日报缺报和周报整周规则仍归汇报业务 |
+| 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/WeeklyReportPicker.tsx) | 组合 `DateField`；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/components/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/components/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/components/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
 | 业务列表与分页 | [RecordList](../../src/Platform.Web/ClientApp/src/components/ui/RecordList.tsx)、[RecordList.module.css](../../src/Platform.Web/ClientApp/src/styles/components/RecordList.module.css)、[ListFooter](../../src/Platform.Web/ClientApp/src/components/ui/ListFooter.tsx) | 列表共用语义容器，普通行共用表面；工单仍保留网格行，后台仍用表格及紧凑页脚。内容、操作、请求与分页状态由业务拥有 |
-| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/components/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/components/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/components/customers/CustomerFields.tsx)另传 `recordParam="customer"`，同一路径中切换客户也触发离开检查。只为打开的表单注册拦截，不代管数据。 |
+| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/components/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam="customer"`，同一路径中切换客户也触发离开检查。只为打开的表单注册拦截，不代管数据。 |
 | 多编辑区与加载反馈 | [WorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[ReadFeedback](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划共用一个工作区导航拦截器；保存期间阻止离开，离开脏表单需确认。读取反馈组合 `PendingRegion` 与 `RetryNotice`，权限错误不误报为空结果。 |
-| 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/components/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/components/customers/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
+| 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/components/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/components/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
-| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/components/customers/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；紧凑摘要可省略正常，客户列表与详情用 `showNormal` 明示正常、`size="lg"` 突出异常；不与工单优先级合并 |
-| 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/styles/components/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
+| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；紧凑摘要可省略正常，客户列表与详情用 `showNormal` 明示正常、`size="lg"` 突出异常；不与工单优先级合并 |
+| 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/features/admin/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
 
 ## 共享层边界
 
@@ -46,7 +46,7 @@
 - 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。提交状态防止重复请求。
 - `ActionIcon` 全局默认透明；独立上下文动作可浅底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
-- 带说明的后台开关复用 [firstLineSwitchStyles](../../src/Platform.Web/ClientApp/src/components/admin/SwitchLabel.tsx)，标题按块排版并继承行高，让滑轨对齐标题首行，不随说明换行移动。
+- 带说明的后台开关复用 [firstLineSwitchStyles](../../src/Platform.Web/ClientApp/src/features/admin/components/SwitchLabel.tsx)，标题按块排版并继承行高，让滑轨对齐标题首行，不随说明换行移动。
 - `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
 - `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
 - `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，日志保留独立游标。页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
