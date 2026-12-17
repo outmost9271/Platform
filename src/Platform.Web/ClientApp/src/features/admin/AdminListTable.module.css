@@ -1,19 +1,42 @@
+.viewport {
+  /* WorkspacePage: 24px top, 40px heading, 20px gap and 32px bottom. */
+  height: calc(100dvh - 116px);
+  width: 100%;
+  min-width: 0;
+}
+
+.tableViewport {
+  /* Keep keyboard targets clear of the sticky header. */
+  scroll-padding-block: 72px 8px;
+}
+
+.tableContent {
+  /* Constrain fixed-layout tables even when a cell contains a long unbroken value. */
+  display: block;
+}
+
+.logValue {
+  composes: overflow from '../../shared/styles/Table.module.css';
+  white-space: nowrap;
+}
+
 table.table {
-  --table-striped-color: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
-  --table-hover-color: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  --table-striped-color: var(--app-list-stripe);
+  --table-hover-color: var(--app-list-hover);
+
+  & thead {
+    background-color: var(--app-page-surface);
+  }
 
   & thead th {
-    background-color: light-dark(
-      color-mix(in srgb, var(--mantine-color-body) 88%, #a7b9bc),
-      color-mix(in srgb, var(--mantine-color-body) 89%, #d6e2e2)
-    );
+    background-color: var(--app-list-header-bg);
 
     &:first-child {
-      border-start-start-radius: 6px;
+      border-start-start-radius: var(--app-list-header-radius);
     }
 
     &:last-child {
-      border-start-end-radius: 6px;
+      border-start-end-radius: var(--app-list-header-radius);
     }
   }
 

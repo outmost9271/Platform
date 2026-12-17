@@ -2,12 +2,10 @@ import {
   Avatar,
   Box,
   Button,
-  Center,
   Divider,
   Group,
   Image,
   Loader,
-  Paper,
   SimpleGrid,
   Stack,
   Text,
@@ -25,7 +23,7 @@ import { Link } from 'react-router'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { PasskeyModal } from '../components/PasskeyModal'
 import { PasswordChangeModal } from '../components/PasswordChangeModal'
-import { WithNavBar } from '@App/layout/WithNavbar'
+import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { FormActions } from '@Shared/ui/FormActions'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
@@ -42,31 +40,25 @@ const Profile: FC = () => {
   const { t } = useTranslation()
   usePageTitle(t('account.title.profile'))
 
-  if (error?.status === 401 || error?.status === 403) {
-    return (
-      <WithNavBar>
-        <Button component={Link} to="/account/login?from=/account/profile" mt="md">
-          {t('account.button.login')}
-        </Button>
-      </WithNavBar>
-    )
-  }
-  if (!user) {
-    return (
-      <WithNavBar>
-        <Center mt="md">
-          {error ? (
-            <RetryNotice retryLabel={t('common.button.retry')} onRetry={() => void mutate()}>
-              {tryGetErrorMsg(error, t)}
-            </RetryNotice>
-          ) : (
-            <PendingRegion minHeight={36}><Loader mx="auto" /></PendingRegion>
-          )}
-        </Center>
-      </WithNavBar>
-    )
-  }
-  return <ProfileEditor key={user.userId} user={user} mutate={mutate} />
+  return (
+    <WorkspacePage title={t('account.title.profile')}>
+      <Box w="100%" maw={600} style={{ alignSelf: 'flex-start' }}>
+        {error?.status === 401 || error?.status === 403 ? (
+          <Button component={Link} to="/account/login?from=/account/profile">
+            {t('account.button.login')}
+          </Button>
+        ) : user ? (
+          <ProfileEditor key={user.userId} user={user} mutate={mutate} />
+        ) : error ? (
+          <RetryNotice retryLabel={t('common.button.retry')} onRetry={() => void mutate()}>
+            {tryGetErrorMsg(error, t)}
+          </RetryNotice>
+        ) : (
+          <PendingRegion minHeight={36}><Loader mx="auto" /></PendingRegion>
+        )}
+      </Box>
+    </WorkspacePage>
+  )
 }
 
 function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: ReturnType<typeof useUser>['mutate'] }) {
@@ -190,10 +182,8 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
     }
   }
 
-  const context = (
+  return (
     <>
-      <Title order={2}>{t('account.title.profile')}</Title>
-      <Divider mt="xs" mb="md" />
       <Stack gap="md">
         <form onSubmit={onChangeProfile} aria-busy={savingProfile}>
           <Stack inert={savingProfile || undefined}>
@@ -251,44 +241,33 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             />
           </Stack>
           <Group justify="flex-end" mt="md">
-            <Button type="submit" loading={savingProfile}>
+            <Button type="submit" h="var(--app-toolbar-field-size)" loading={savingProfile}>
               {t('account.button.save_profile')}
             </Button>
           </Group>
         </form>
-        <Divider label={t('account.title.security')} labelPosition="left" />
-        <Stack gap={4}>
-          <Group justify="space-between" gap="xs">
-            <Text size="sm" fw={500}>
-              {t('account.label.email')}
+        <Divider />
+        <Title order={2} fz="var(--app-section-title-size)">{t('account.title.security')}</Title>
+        <Group wrap="nowrap">
+          <Stack flex={1} miw={0} gap={4}>
+            <Text size="sm" fw={500}>{t('account.label.email')}</Text>
+            <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+              {user.email || '—'}
             </Text>
-            <Button variant="subtle" onClick={() => setMailEditOpened(true)}>
-              {t('account.button.update_email')}
-            </Button>
-          </Group>
-          <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-            {user.email || '—'}
-          </Text>
-        </Stack>
-        <SimpleGrid cols={2} spacing="sm">
-          <Button variant="outline" onClick={() => setPwdChangeOpened(true)}>
+          </Stack>
+          <Button type="button" variant="subtle" onClick={() => setMailEditOpened(true)}>
+            {t('account.button.update_email')}
+          </Button>
+        </Group>
+        <SimpleGrid cols={2}>
+          <Button type="button" variant="default" onClick={() => setPwdChangeOpened(true)}>
             {t('account.button.change_password')}
           </Button>
-          <Button variant="light" onClick={() => setPasskeysOpened(true)}>
+          <Button type="button" variant="default" onClick={() => setPasskeysOpened(true)}>
             {t('account.passkey.title')}
           </Button>
         </SimpleGrid>
       </Stack>
-    </>
-  )
-
-  return (
-    <WithNavBar>
-      <Center mih="100dvh" py="md">
-        <Paper w="55%" miw="min(100%, 440px)" maw={600} shadow="sm" p="xl">
-          {context}
-        </Paper>
-      </Center>
 
       <PasswordChangeModal
         opened={pwdChangeOpened}
@@ -380,7 +359,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
           {t('common.avatar.save')}
         </Button>
       </DraggableModal>
-    </WithNavBar>
+    </>
   )
 }
 

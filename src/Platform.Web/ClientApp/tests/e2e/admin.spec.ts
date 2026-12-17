@@ -28,12 +28,16 @@ test('sidebar-groups', { tag: '@侧栏在公共导航与后台分组之间切换
   const organization = sidebar.getByRole('link', { name: '用户与组织' })
   const system = sidebar.getByRole('link', { name: '系统管理' })
   await expect(organization).toHaveAttribute('aria-current', 'location')
+  const heading = page.getByRole('main').getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('用户与组织')
   await expect(page.getByRole('tab')).toHaveText(['用户管理', '角色管理', '权限目录'])
+  await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeHidden()
   await system.hover()
   await expect(page.getByRole('tooltip', { name: '系统管理' })).toBeVisible()
   await system.click()
   await expect(page).toHaveURL(/\/admin\/logs$/)
   await expect(system).toHaveAttribute('aria-current', 'location')
+  await expect(heading).toHaveText('系统管理')
   await expect(page.getByRole('tab')).toHaveText(['系统日志', '系统设置'])
   await page.getByRole('tab', { name: '系统设置' }).click()
   await expect(page).toHaveURL(/\/admin\/settings$/)
@@ -55,7 +59,7 @@ test('sidebar-history', { tag: '@管理切换保留两侧的最近页面，并�
   await expect(page).toHaveURL(/\/admin\/users$/)
   const navigation = (await sidebar.boundingBox())!
   const group = (await sidebar.getByRole('link', { name: '用户与组织' }).boundingBox())!
-  const heading = (await page.getByRole('heading', { name: '用户管理', exact: true }).boundingBox())!
+  const heading = (await page.getByRole('heading', { name: '用户与组织', level: 1 }).boundingBox())!
   expect(group.width).toBeCloseTo(40)
   expect(Math.abs(group.y + group.height / 2 - navigation.y - navigation.height / 2)).toBeLessThan(
     navigation.height / 4
@@ -194,7 +198,7 @@ test('slow-user-list', { tag: '@用户管理在慢请求和重复切换时不覆
   const user = page.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })
   try {
     await page.getByRole('tab', { name: '用户管理' }).click()
-    await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
+    await expect(page.getByRole('tabpanel', { name: '用户管理', exact: true })).toBeVisible()
     await expect(page.getByRole('tab', { name: '权限目录' })).toBeEnabled()
     await expect(page.locator('table [aria-busy="true"]')).toBeVisible()
     await expect(page.locator('table .mantine-Loader-root')).toBeVisible()
@@ -305,7 +309,7 @@ test('permission-cache', { tag: '@权限目录回访失败保留同键记录，�
   const code = table.getByText('projects.approve')
   await expect(code).toBeVisible()
   await page.getByRole('tab', { name: '用户管理' }).click()
-  await expect(page.getByRole('heading', { name: '用户管理' })).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: '用户管理', exact: true })).toBeVisible()
   await page.clock.fastForward(3000)
   status = 503
   await page.getByRole('tab', { name: '权限目录' }).click()
@@ -333,6 +337,7 @@ test('permission-search', { tag: '@管理员可以查看和搜索内置权限目
   const codes: string[] = await response.json()
   expect(codes.toSorted()).toEqual(['channels.access', 'projects.access', 'projects.approve'])
   await expect(page.getByText('共 3 项权限', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '权限目录', exact: true })).toBeHidden()
   await expect(table.getByRole('cell', { name: '渠道管理访问与维护' })).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(codes.length)
   for (const code of codes) await expect(table.getByRole('cell', { name: code, exact: true })).toBeVisible()
@@ -352,6 +357,8 @@ test('role-lifecycle', { tag: '@管理员可以新建角色、修改角色权限
   await expectMounted(page, '/admin/users')
   await page.getByRole('tab', { name: '角色管理' }).click()
   await expect(page).toHaveURL(/\/admin\/roles$/)
+  await expect(page.getByRole('tabpanel', { name: '角色管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeHidden()
 
   const name = `测试角色 ${Date.now()}`
   await page.getByRole('button', { name: '新建角色', exact: true }).click()
@@ -987,7 +994,7 @@ test('system-logs', { tag: '@管理员可以打开系统日志页面且无脚本
   await loginAdmin(page)
   await expectMounted(page, '/admin/logs')
   await expect(page).toHaveTitle('系统日志 - YIIXCRM')
-  await expect(page.getByRole('cell', { name: '信息', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '信息', exact: true })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'User successfully logged in' }).first()).toContainText(
     'xiaoshae'
   )

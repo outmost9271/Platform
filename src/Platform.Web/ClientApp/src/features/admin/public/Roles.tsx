@@ -216,10 +216,7 @@ const Roles: FC = () => {
   }
 
   return (
-    <WithAdminTab
-      head={<Title order={2}>{t('admin.tab.roles')}</Title>}
-      headProps={{ h: 'auto', className: classes.pageHeading }}
-    >
+    <WithAdminTab>
       <Box className={classes.workspace}>
         <DepartmentTree
           variant="roleGroups"
@@ -242,6 +239,7 @@ const Roles: FC = () => {
               <Title order={3} tabIndex={active ? 0 : undefined}>{scopeName}</Title>
             </Tooltip>
             <Button
+              h="var(--app-toolbar-field-size)"
               disabled={!root}
               leftSection={<Icon path={mdiPlus} size={0.85} />}
               onClick={() => setEditing('new')}
@@ -265,8 +263,8 @@ const Roles: FC = () => {
                 </RetryNotice>
               )}
             </Stack>
-            <ScrollArea className={classes.tableScroll} classNames={{ content: classes.tableContent }}
-              scrollbarSize={5} offsetScrollbars="present">
+            <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
+              classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
               <Table
                 className={adminTable.table}
                 layout="fixed"
@@ -282,10 +280,10 @@ const Roles: FC = () => {
               >
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th w="25%">{t('admin.roles.name')}</Table.Th>
-                    <Table.Th w="25%">{t('admin.roleGroups.role_group')}</Table.Th>
-                    <Table.Th>{t('admin.roles.permissions')}</Table.Th>
-                    <Table.Th ta="right" w={100}>
+                    <Table.Th scope="col" w="25%">{t('admin.roles.name')}</Table.Th>
+                    <Table.Th scope="col" w="25%">{t('admin.roleGroups.role_group')}</Table.Th>
+                    <Table.Th scope="col">{t('admin.roles.permissions')}</Table.Th>
+                    <Table.Th scope="col" ta="right" w={100}>
                       {t('common.label.actions')}
                     </Table.Th>
                   </Table.Tr>

@@ -134,12 +134,12 @@ const Configs: FC = () => {
       <WithAdminTab>
         <Stack w="100%" gap="md">
           <Stack gap="sm">
-            <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
+            <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.platform.title')}</Title>
             <Divider />
             {retry || <PendingRegion minHeight={300}><Loader size="sm" /></PendingRegion>}
           </Stack>
           <Stack gap="sm">
-            <Title order={2}>{t('admin.content.settings.account.title')}</Title>
+            <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
             <Divider />
           </Stack>
         </Stack>
@@ -156,25 +156,6 @@ const Configs: FC = () => {
 
   return (
     <WithAdminTab>
-      <Button
-        className={misc.fixedButton}
-        __vars={{
-          '--fixed-right': 'calc(0.05 * (100vw - 70px - 2rem) + 1rem)',
-        }}
-        variant="filled"
-        size="md"
-        leftSection={
-          busy ? <Loader size="xs" /> : <Icon path={state.kind === 'saved' ? mdiCheck : mdiContentSaveOutline} size={1} />
-        }
-        onClick={updateConfig}
-        disabled={busy || state.kind === 'saved'}
-        aria-busy={busy}
-        aria-live="polite"
-      >
-        {state.kind === 'idle' || state.kind === 'config_failed' || state.kind === 'reset_failed'
-          ? t('admin.button.save')
-          : buttonLabels[state.kind]}
-      </Button>
       <Stack w="100%" gap="md" aria-busy={busy} inert={busy || undefined}>
         {retry}
         {'detail' in state && (
@@ -187,7 +168,7 @@ const Configs: FC = () => {
           </Alert>
         )}
         <Stack gap="sm">
-          <Title order={2}>{t('admin.content.settings.platform.title')}</Title>
+          <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.platform.title')}</Title>
           <Divider />
           <Grid align="flex-start">
             <Grid.Col span="auto" miw={0}>
@@ -299,7 +280,7 @@ const Configs: FC = () => {
           </Grid>
         </Stack>
         <Stack gap="sm">
-          <Title order={2}>{t('admin.content.settings.account.title')}</Title>
+          <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
           <Divider />
           <SimpleGrid cols={4}>
             <Switch
@@ -348,6 +329,22 @@ const Configs: FC = () => {
           />
         </Stack>
       </Stack>
+      <Group justify="flex-end" w="100%">
+        <Button
+          h="var(--app-toolbar-field-size)"
+          leftSection={
+            busy ? <Loader size="xs" /> : <Icon path={state.kind === 'saved' ? mdiCheck : mdiContentSaveOutline} size={0.85} />
+          }
+          onClick={updateConfig}
+          disabled={busy || state.kind === 'saved'}
+          aria-busy={busy}
+          aria-live="polite"
+        >
+          {state.kind === 'idle' || state.kind === 'config_failed' || state.kind === 'reset_failed'
+            ? t('admin.button.save')
+            : buttonLabels[state.kind]}
+        </Button>
+      </Group>
     </WithAdminTab>
   )
 }

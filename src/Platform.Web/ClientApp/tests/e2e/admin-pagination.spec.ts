@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { loginAdmin } from './helpers'
 
 test('search-reset', { tag: '@从第二页检索只提交新词首页，切换范围不沿用旧操作和总数' }, async ({ page }) => {
@@ -149,6 +150,16 @@ test('log-retry', { tag: '@日志失败可在表内重试，空结果与恰好�
   await page.getByRole('radiogroup', { name: '日志级别' }).getByText('警告', { exact: true }).click()
   await expect(table.locator('tbody tr')).toHaveCount(50)
   await expect(next).toBeDisabled()
+
+  const viewport = page.locator('[data-scrollarea-viewport]').filter({ has: table })
+  for (const height of [900, 560]) {
+    await page.setViewportSize({ width: desktopMinWidth, height })
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1)
+    await viewport.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await expect(table.getByText('测试警告 49', { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(table.getByRole('columnheader', { name: '信息', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(next).toBeInViewport({ ratio: 1 })
+  }
 })
 
 for (const scheme of ['light', 'dark']) {

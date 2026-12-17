@@ -3,10 +3,10 @@ import {
   Badge,
   Group,
   Loader,
-  Paper,
   ScrollArea,
   SegmentedControl,
   Spoiler,
+  Stack,
   Table,
   Text,
   rem,
@@ -19,6 +19,7 @@ import cx from 'clsx'
 import dayjs from 'dayjs'
 import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
 import { withAdminPage } from '../components/AdminPage'
 import { WithAdminTab } from '../components/WithAdminTab'
@@ -30,6 +31,7 @@ import { useLanguage } from '@Shared/i18n/I18n'
 import { TaskStatusColorMap } from '../model/taskStatus'
 import api, { LogMessageModel } from '@Api'
 import tableClasses from '@Shared/styles/Table.module.css'
+import adminTable from '../AdminListTable.module.css'
 
 const ITEM_COUNT_PER_PAGE = 50
 // Match the default md badge and keep the collapsed message at two lines.
@@ -139,18 +141,18 @@ const Logs: FC = () => {
         })}
       >
         <Table.Td>
-          <Text ff="monospace" size="xs" c="dimmed" lh="inherit">
+          <Text ff="monospace" size="xs" c="dimmed" lh="inherit" className={adminTable.logValue}>
             {item.time == null ? '—' : dayjs(item.time).locale(locale).format('SL HH:mm:ss')}
           </Text>
         </Table.Td>
         <Table.Td>{renderLevel(item.level)}</Table.Td>
         <Table.Td>
-          <Text ff="monospace" size="sm" fw={500} lh="inherit" className={tableClasses.overflow}>
+          <Text ff="monospace" size="sm" fw={500} lh="inherit" className={adminTable.logValue}>
             {item.ip || ''}
           </Text>
         </Table.Td>
         <Table.Td>
-          <Text ff="monospace" size="sm" fw="bold" lh="inherit" className={tableClasses.overflow}>
+          <Text ff="monospace" size="sm" fw="bold" lh="inherit" className={adminTable.logValue}>
             {item.name || ''}
           </Text>
         </Table.Td>
@@ -181,15 +183,37 @@ const Logs: FC = () => {
   const phase = readPhase({ hasData: !!logs, empty: rows.length === 0, error, validating: isValidating })
 
   return (
-    <WithAdminTab
-      head={
-        <>
+    <WithAdminTab>
+      <Stack className={adminTable.viewport} gap="md" mih={320}>
+        <WorkspaceToolbar
+          actions={
+            <Group gap="xs" wrap="nowrap">
+              <ActionIcon
+                aria-label={t('common.pagination.previous')}
+                size="var(--app-toolbar-field-size)"
+                disabled={activePage <= 1}
+                onClick={() => changePage(activePage - 1)}
+              >
+                <Icon path={mdiArrowLeftBold} size={0.85} />
+              </ActionIcon>
+              <Text fw="bold" size="sm">{activePage}</Text>
+              <ActionIcon
+                aria-label={t('common.pagination.next')}
+                size="var(--app-toolbar-field-size)"
+                disabled={!hasNext}
+                onClick={() => changePage(activePage + 1)}
+              >
+                <Icon path={mdiArrowRightBold} size={0.85} />
+              </ActionIcon>
+            </Group>
+          }
+        >
           <SegmentedControl
             aria-label={t('admin.label.logs.level')}
             color={theme.primaryColor}
             autoContrast
             value={level}
-            bg="transparent"
+            h="var(--app-toolbar-field-size)"
             onChange={(value) => {
               setLevel(value as LogLevel)
               // reset to the first page whenever the filter changes
@@ -200,41 +224,34 @@ const Logs: FC = () => {
               label: levels.get(value)?.label ?? t('admin.label.logs.all'),
             }))}
           />
-          <Group justify="right">
-            <ActionIcon
-              aria-label={t('common.pagination.previous')}
-              size="lg"
-              disabled={activePage <= 1}
-              onClick={() => changePage(activePage - 1)}
-            >
-              <Icon path={mdiArrowLeftBold} size={1} />
-            </ActionIcon>
-            <Text fw="bold" size="sm">
-              {activePage}
-            </Text>
-            <ActionIcon
-              aria-label={t('common.pagination.next')}
-              size="lg"
-              disabled={!hasNext}
-              onClick={() => changePage(activePage + 1)}
-            >
-              <Icon path={mdiArrowRightBold} size={1} />
-            </ActionIcon>
-          </Group>
-        </>
-      }
-    >
-      <Paper p="md" w="100%">
-        <ScrollArea viewportRef={viewport} offsetScrollbars scrollbarSize={4} h="calc(100vh - 190px)">
-          <Table className={cx(tableClasses.table, tableClasses.fixed)} horizontalSpacing="0.3rem">
+        </WorkspaceToolbar>
+        <ScrollArea
+          flex={1}
+          mih={0}
+          viewportRef={viewport}
+          classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}
+          offsetScrollbars="present"
+          scrollbarSize={5}
+        >
+          <Table
+            className={adminTable.table}
+            layout="fixed"
+            miw={860}
+            horizontalSpacing="sm"
+            verticalSpacing="sm"
+            withRowBorders={false}
+            stickyHeader
+            striped
+            highlightOnHover
+          >
             <Table.Thead>
               <Table.Tr>
-                <Table.Th w="8rem">{t('common.label.time')}</Table.Th>
-                <Table.Th w="6rem">{t('admin.label.logs.level')}</Table.Th>
-                <Table.Th w="9rem">{t('common.label.ip')}</Table.Th>
-                <Table.Th w="7rem">{t('common.label.user')}</Table.Th>
-                <Table.Th>{t('admin.label.logs.message')}</Table.Th>
-                <Table.Th w="7rem">{t('admin.label.logs.status')}</Table.Th>
+                <Table.Th scope="col" w="10rem">{t('common.label.time')}</Table.Th>
+                <Table.Th scope="col" w="7rem">{t('admin.label.logs.level')}</Table.Th>
+                <Table.Th scope="col" w="9rem">{t('common.label.ip')}</Table.Th>
+                <Table.Th scope="col" w="8rem">{t('common.label.user')}</Table.Th>
+                <Table.Th scope="col">{t('admin.label.logs.message')}</Table.Th>
+                <Table.Th scope="col" w="8rem">{t('admin.label.logs.status')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -263,7 +280,7 @@ const Logs: FC = () => {
             </Table.Tbody>
           </Table>
         </ScrollArea>
-      </Paper>
+      </Stack>
     </WithAdminTab>
   )
 }
