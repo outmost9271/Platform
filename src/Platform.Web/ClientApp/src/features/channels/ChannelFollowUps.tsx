@@ -4,7 +4,7 @@ import { notifications } from '@mantine/notifications'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
@@ -28,6 +28,10 @@ export function ChannelFollowUps({ channelId, onClose, onDenied, onMissing }: {
 }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
+  const historyTop = useRef(0)
+  const restoreHistory = useCallback((viewport: HTMLDivElement | null) => {
+    if (viewport) viewport.scrollTop = historyTop.current
+  }, [])
   const validId = isChannelId(channelId)
   const [missing, setMissing] = useState(!validId)
   const url = channelFollowUpsUrl(channelId)
@@ -53,10 +57,11 @@ export function ChannelFollowUps({ channelId, onClose, onDenied, onMissing }: {
     notifications.show({ color: 'teal', message: t('channels.followUpSaved') })
   }
 
-  return <>
-    <DraggableModal opened title={t('channels.followUps')} size="xl" onClose={onClose}
-      trapFocus={!editing} closeOnClickOutside={!editing} closeOnEscape={!editing}
-      attributes={{ content: { inert: editing || undefined } }}>
+  if (editing) return <AddChannelFollowUp url={url} token={data?.requestToken} missing={missing}
+    onClose={() => setEditing(false)} onSaved={saved} onUnavailable={handleUnavailable} />
+
+  return (
+    <DraggableModal opened title={t('channels.followUps')} size="xl" onClose={onClose} returnFocus={false}>
       <Stack>
         {missing && <Alert color="orange">{t(validId ? 'channels.missing' : 'channels.invalidLink')}</Alert>}
         {phase === 'pending' && <PendingRegion minHeight={160}>
@@ -78,7 +83,8 @@ export function ChannelFollowUps({ channelId, onClose, onDenied, onMissing }: {
             </Button>
           </Group>
           {data.items.length ? (
-            <ScrollArea.Autosize mah="min(56dvh, 32rem)" offsetScrollbars="present" scrollbars="y">
+            <ScrollArea.Autosize mah="min(56dvh, 32rem)" offsetScrollbars="present" scrollbars="y"
+              viewportRef={restoreHistory} onScrollPositionChange={({ y }) => { historyTop.current = y }}>
               <RecordList aria-label={t('channels.followUps')}>
                 {data.items.map((entry) => <RecordListItem key={entry.id}>
                   <Stack gap="xs" w="100%" miw={0} style={{ overflowWrap: 'anywhere' }}>
@@ -95,9 +101,7 @@ export function ChannelFollowUps({ channelId, onClose, onDenied, onMissing }: {
         </>}
       </Stack>
     </DraggableModal>
-    {editing && <AddChannelFollowUp url={url} token={data?.requestToken} missing={missing}
-      onClose={() => setEditing(false)} onSaved={saved} onUnavailable={handleUnavailable} />}
-  </>
+  )
 }
 
 function AddChannelFollowUp({ url, token, missing, onClose, onSaved, onUnavailable }: {
