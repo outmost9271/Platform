@@ -1,67 +1,76 @@
-.summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  row-gap: var(--mantine-spacing-lg);
-  background: var(--app-page-field);
-  padding-block: var(--mantine-spacing-lg);
+.board {
+  --mantine-color-dimmed: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-1));
+  container-type: inline-size;
+  min-inline-size: 0;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-
-  & > div {
-    min-inline-size: 0;
-    padding-inline: var(--mantine-spacing-xl);
-  }
-
-  & > div:only-child {
-    flex-flow: row wrap;
-    align-items: center;
-    column-gap: var(--mantine-spacing-xl);
-
-    & .values { flex: 1 1 auto; }
-  }
-
-  & > div + div {
-    border-inline-start: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
-  }
 }
 
-/* Summary cards and individual totals drill down independently of the table rows. */
-.clickable {
+.columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--app-page-field);
+  --divider: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
+}
+
+.column {
+  min-inline-size: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.column + .column { border-inline-start: var(--divider); }
+
+.execution {
+  font-size: var(--mantine-font-size-sm);
+  padding-inline: var(--mantine-spacing-xs);
+}
+
+/* Scope the shared stretched trigger to one metric, leaving read-only columns inert. */
+.column,
+.execution {
   position: relative;
 
-  & .drill,
-  & .totalButton {
-    position: static;
-    font: inherit;
-    color: var(--mantine-color-anchor);
-    overflow-wrap: anywhere;
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      z-index: 1;
-      border-radius: var(--mantine-radius-sm);
-    }
-
-    &:hover::after,
-    &:focus-visible::after {
-      background: var(--app-list-hover);
-    }
-
-    &:focus-visible::after { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
-  }
-
-  & .drill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-
-    & svg { flex: none; }
-  }
+  & .drill { color: var(--mantine-color-anchor); }
+  &:has(.drill:is(:hover, :focus-visible)) { background-color: var(--app-list-hover); }
+  &:has(.drill:active) { background-color: var(--app-list-pressed); }
 }
 
-tbody > tr.total {
-  background: var(--app-page-field);
-  font-weight: 600;
+.amount {
+  margin-inline-start: auto;
+  font-size: clamp(1.25rem, 2.2cqi, 1.75rem);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.progress {
+  position: relative;
+  isolation: isolate;
+  margin-block: 3px;
+
+  & .track { background-color: var(--app-list-pressed); }
+}
+
+/* Outside the clipped progress track so day one and the last day remain visible. */
+.marker {
+  position: absolute;
+  inset-block: -4px;
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  background: var(--mantine-color-text);
+  box-shadow: 0 0 0 1px var(--app-page-field);
+}
+
+@container (width < 60rem) {
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .column:nth-child(odd) { border-inline-start: none; }
+  .column:nth-child(n + 3) { border-block-start: var(--divider); }
+}
+
+@container (width < 30rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .column + .column {
+    border-inline-start: none;
+    border-block-start: var(--divider);
+  }
 }
