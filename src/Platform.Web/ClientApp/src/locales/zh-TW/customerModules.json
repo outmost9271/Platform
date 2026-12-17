@@ -48,6 +48,34 @@
   "name_error": "請輸入不超過 100 個字元的聯絡人姓名。",
   "phone_error": "請輸入有效的電話號碼，最多 40 個字元。",
   "phone_count_error": "請填寫 1 至 {{max}} 個電話。",
+  "follow_up": {
+    "add": "新增跟進",
+    "date": "跟進日期",
+    "contact": "聯絡人",
+    "choose_contact": "搜尋或選擇聯絡人",
+    "loading_contacts": "正在載入聯絡人…",
+    "no_match": "沒有相符的聯絡人",
+    "method": "跟進方式",
+    "methods": {
+      "phone": "電話",
+      "wechat": "微信",
+      "visit": "拜訪",
+      "other": "其他"
+    },
+    "content": "跟進內容",
+    "next_plan": "下一步計畫",
+    "optional": "選填",
+    "required_date": "請選擇跟進日期。",
+    "invalid_contact": "所選聯絡人已無法使用，請重新選擇或留空。",
+    "required_content": "請填寫跟進內容。",
+    "too_long": "請控制在 {{max}} 個字元以內。",
+    "saved": "跟進記錄已儲存",
+    "loading": "正在載入跟進記錄…",
+    "empty": "暫無跟進記錄",
+    "total": "共 {{count}} 筆跟進記錄",
+    "with_contact": "聯絡人：{{name}}",
+    "recorded": "跟進人：{{name}} · 輸入於 {{time}}"
+  },
   "saved": "儲存成功",
   "missing": "客戶或聯絡人已被刪除，請返回客戶清單。"
 }

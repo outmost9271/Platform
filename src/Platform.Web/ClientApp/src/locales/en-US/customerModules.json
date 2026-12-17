@@ -48,6 +48,34 @@
   "name_error": "Enter a contact name of up to 100 characters.",
   "phone_error": "Enter a valid phone number of up to 40 characters.",
   "phone_count_error": "Enter 1 to {{max}} phone numbers.",
+  "follow_up": {
+    "add": "Add follow-up",
+    "date": "Follow-up date",
+    "contact": "Contact",
+    "choose_contact": "Search or select a contact",
+    "loading_contacts": "Loading contacts…",
+    "no_match": "No matching contacts",
+    "method": "Method",
+    "methods": {
+      "phone": "Phone",
+      "wechat": "WeChat",
+      "visit": "Visit",
+      "other": "Other"
+    },
+    "content": "Follow-up details",
+    "next_plan": "Next steps",
+    "optional": "Optional",
+    "required_date": "Choose a follow-up date.",
+    "invalid_contact": "This contact is no longer available. Choose another or leave it blank.",
+    "required_content": "Enter follow-up details.",
+    "too_long": "Enter up to {{max}} characters.",
+    "saved": "Follow-up saved",
+    "loading": "Loading follow-ups…",
+    "empty": "No follow-ups yet",
+    "total": "{{count}} follow-ups",
+    "with_contact": "Contact: {{name}}",
+    "recorded": "Followed up by {{name}} · Recorded at {{time}}"
+  },
   "saved": "Saved",
   "missing": "The customer or contact has been deleted. Return to the customer list."
 }
