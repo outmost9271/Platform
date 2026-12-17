@@ -1,4 +1,4 @@
-import { Anchor, Button, Group, Text } from '@mantine/core'
+import { Anchor, Button, Group } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountSearchOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -11,7 +11,7 @@ import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { CustomerDetails } from './components/CustomerDetails'
 import { CustomerFields, useCustomerForm } from './components/CustomerFields'
-import { CustomerPageResults } from './components/CustomerPageResults'
+import { CustomerPageResults, CustomerRecordActions } from './components/CustomerPageResults'
 import { CustomerStatus } from './components/CustomerStatus'
 import styles from './CustomerWorkspace.module.css'
 import {
@@ -21,12 +21,11 @@ import {
   registrationStatuses,
   type Customer,
 } from './api/customersApi'
-import { customerPageSize, useCustomerPage } from './hooks/useCustomerPage'
+import { customerPageSize, useCustomerPage, useCustomerSelection } from './hooks/useCustomerPage'
 import { AppSelect } from '@Shared/ui/AppSelect'
-import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
-import { RowAction } from '@Shared/ui/RowAction'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { useListReturn } from '@App/navigation/useListReturn'
 import { usePageTitle } from '@App/navigation/usePageTitle'
@@ -60,6 +59,9 @@ function CustomerListPage() {
   )
   const deletingRef = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
+  const { selected, select, close } = useCustomerSelection(result?.items)
+  const busy = !!selected && deleting.has(selected.id)
+  const contactsCount = (count: number) => count != null ? t('customers.contacts_count', { count }) : '—'
   if (unavailable && editor.opened) editor.close()
 
   const reset = () => {
@@ -185,53 +187,26 @@ function CustomerListPage() {
                 <span>{t('customers.registration_status')}</span>
                 <span>{t('customers.short_name')}</span>
                 <span>{t('customerModules.contacts')}</span>
-                <span>{t('common.label.actions')}</span>
               </div>
-              <RecordList aria-label={listTitle}>
-                {result.items.map((customer) => {
-                  const busy = deleting.has(customer.id) || (editor.saving && editingId === customer.id)
-                  return (
-                    <RecordListItem key={customer.id} className={`${styles.row} ${styles.directory}`}>
-                      <Anchor
-                        component={Link}
-                        to={`/customers?customer=${encodeURIComponent(customer.id)}`}
-                        {...detailLink(filters)}
-                        className={styles.customerLink}
-                        size="sm"
-                        fw={600}
-                        underline="hover"
-                      >
-                        {customer.fullName}
-                      </Anchor>
-                      <div role="group" aria-label={t('customers.registration_status')} className={styles.status}>
+              <RecordList variant="clickable" aria-label={listTitle}>
+                {result.items.map((customer) => (
+                  <li key={customer.id}>
+                    <RecordButton
+                      className={styles.directory}
+                      aria-label={customer.fullName}
+                      aria-description={[t(`customers.status.${customer.registrationStatus}`), customer.shortName]
+                        .filter(Boolean).join(' · ')}
+                      onClick={(event) => select({ id: customer.id, trigger: event.currentTarget })}
+                    >
+                      <span data-record-title>{customer.fullName}</span>
+                      <span className={styles.status}>
                         <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
-                      </div>
-                      <Text size="sm" role="group" aria-label={t('customers.short_name')}>
-                        {customer.shortName || <span className={styles.missing}>—</span>}
-                      </Text>
-                      <Text size="sm" role="group" aria-label={t('customerModules.contacts')}>
-                        {customer.contactCount != null
-                          ? t('customers.contacts_count', { count: customer.contactCount })
-                          : '—'}
-                      </Text>
-                      <Group gap={4} wrap="nowrap" justify="flex-end" aria-busy={busy}>
-                        <RowAction
-                          action="edit"
-                          label={t('customers.edit')}
-                          disabled={busy}
-                          onClick={() => editor.open({ mode: 'base', customer })}
-                        />
-                        <ConfirmRowAction
-                          action="delete"
-                          label={t('customers.delete')}
-                          disabled={busy}
-                          message={t('customers.delete_confirm', { name: customer.fullName })}
-                          onConfirm={() => remove(customer)}
-                        />
-                      </Group>
-                    </RecordListItem>
-                  )
-                })}
+                      </span>
+                      <span>{customer.shortName || <span className={styles.missing}>—</span>}</span>
+                      <span>{contactsCount(customer.contactCount)}</span>
+                    </RecordButton>
+                  </li>
+                ))}
               </RecordList>
             </>
           ) : (
@@ -246,6 +221,48 @@ function CustomerListPage() {
             />
           ))}
       </CustomerPageResults>
+      {selected && (
+        <RecordDialog
+          key={selected.id}
+          title={selected.fullName}
+          onClose={close}
+          paused={editor.opened}
+          busy={busy}
+          fields={[
+            {
+              label: t('customers.registration_status'),
+              value: (
+                <span className={styles.status}>
+                  <CustomerStatus status={selected.registrationStatus} size="lg" showNormal />
+                </span>
+              ),
+            },
+            { label: t('customers.short_name'), value: selected.shortName || '—' },
+            { label: t('customerModules.contacts'), value: contactsCount(selected.contactCount) },
+          ]}
+          actions={
+            <>
+              <Anchor
+                component={Link}
+                to={`/customers?customer=${encodeURIComponent(selected.id)}`}
+                {...detailLink(filters)}
+                size="sm"
+                fw={600}
+                underline="always"
+              >
+                {t('customerModules.details')}
+              </Anchor>
+              <CustomerRecordActions
+                name={selected.fullName}
+                editing={editor.opened}
+                disabled={busy || !result?.requestToken}
+                onEdit={() => editor.open({ mode: 'base', customer: selected })}
+                onDelete={() => remove(selected)}
+              />
+            </>
+          }
+        />
+      )}
       <CustomerFields
         editor={editor}
         current={data?.items.find((row) => row.id === editingId)}

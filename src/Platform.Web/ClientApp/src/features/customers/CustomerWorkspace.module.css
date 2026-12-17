@@ -15,72 +15,48 @@
 .statusFilter:lang(en) { inline-size: 15rem; }
 
 /* Both directories share their column definitions with the corresponding header. */
-.columns,
-li.row {
+.columns { composes: columns from '../../shared/styles/RecordList.module.css'; }
+
+.directory,
+.contacts {
   display: grid;
+  align-items: center;
   gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);
   font-size: var(--mantine-font-size-sm);
-  line-height: var(--mantine-line-height-sm);
   overflow-wrap: anywhere;
 }
 
 .directory {
-  grid-template-columns: minmax(0, 2fr) minmax(9rem, .7fr) minmax(0, 1.1fr) minmax(6rem, .55fr) 3.75rem;
+  grid-template-columns: minmax(0, 2fr) minmax(9rem, .7fr) minmax(0, 1.1fr) minmax(6rem, .55fr) 20px;
 }
 
 .directory:lang(en) {
-  grid-template-columns: minmax(0, 2fr) 14rem minmax(0, 1.1fr) 7.5rem 3.75rem;
+  grid-template-columns: minmax(0, 2fr) 14rem minmax(0, 1.1fr) 7.5rem 20px;
 }
 
-.columns.contacts,
-li.row.contacts {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.9fr) repeat(2, minmax(0, 1.4fr)) 3.75rem;
-}
-
-.columns { composes: actionColumns from '../../shared/styles/RecordList.module.css'; }
-.row { composes: interactive from '../../shared/styles/RecordList.module.css'; }
-
-li.row {
+.contacts {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.9fr) repeat(2, minmax(0, 1.4fr)) 20px;
   align-items: start;
-  padding-block: var(--mantine-spacing-sm);
 }
-
-/* Align the first line, not the center of a multi-line name, phone list or note, with the row actions. */
-li.row > :not(:last-child) {
-  min-inline-size: 0;
-  margin-block-start: max(0px, (1.75rem - 1lh) / 2);
-}
-li.row > .status { margin-block-start: 0; }
-
-.customerLink {
-  justify-self: start;
-  color: var(--mantine-color-text);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-  text-decoration-color: color-mix(in srgb, var(--mantine-color-text) 24%, transparent);
-}
-.customerLink:hover,
-.customerLink:focus-visible {
-  color: var(--app-tinted-text);
-  text-decoration-color: currentColor;
-}
+.directory > *, .contacts > * { min-inline-size: 0; }
+.directory [data-record-title], .contacts [data-record-title] { font-weight: 600; }
+.methods, .values { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.methods { gap: 4px; }
 .missing { color: var(--customer-muted); }
 .status {
   --mantine-color-orange-light-color: light-dark(#9c3b05, var(--mantine-color-orange-3));
   --mantine-color-red-light-color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
   display: flex;
   align-items: center;
-  min-block-size: 1.75rem;
 }
-.status > p {
+.status > :global(.mantine-Text-root) {
   font-size: var(--mantine-font-size-sm);
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
-.status > p::before {
+.status > :global(.mantine-Text-root)::before {
   content: '';
   width: 7px;
   height: 7px;
