@@ -78,7 +78,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSa
   return (
     <RecordEditor
       opened
-      recordParam={['customer', 'tab']}
+      recordParam={['customer', 'tab', 'drill', 'from', 'to']}
       title={t('customerModules.follow_up.add')}
       onClose={onClose}
       saving={form.submitting}
