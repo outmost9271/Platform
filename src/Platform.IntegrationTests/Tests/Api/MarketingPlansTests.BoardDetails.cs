@@ -29,7 +29,11 @@ public sealed partial class MarketingPlansTests
         var details = json.Deserialize<MarketingBoardDetails>(JsonSerializerOptions.Web)!;
         Assert.Equal(kind, details.Kind);
         Assert.Equal(kind == "week" ? new DateOnly(2024, 12, 30) : new DateOnly(2025, 1, 1), details.Start);
-        Assert.Equal(kind == "week" ? new DateOnly(2025, 1, 5) : new DateOnly(2025, 1, 31), details.End);
+        Assert.Equal(kind switch
+        {
+            "year" => new DateOnly(2025, 12, 31), "quarter" => new DateOnly(2025, 3, 31),
+            "month" => new DateOnly(2025, 1, 31), _ => new DateOnly(2025, 1, 5)
+        }, details.End);
         Assert.Equal(dimension, details.Dimension);
         return details.Items;
     }
@@ -70,6 +74,7 @@ public sealed partial class MarketingPlansTests
             await Expect(HttpStatusCode.BadRequest, client.GetAsync(DetailsWeek + "personal" + suffix, Token));
         await Expect(HttpStatusCode.BadRequest, client.GetAsync(DetailsUrl + "?kind=month&date=2025-02-29&scope=personal&dimension=tasks", Token));
 
+        await SeedWeekParents(admin, member);
         await Save(admin.Client, Week with { Tasks = [new("下级组工作", true)] });
         foreach (var viewer in new[] { client, admin.Client })
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + cross + "&dimension=tasks", Token));
@@ -78,7 +83,7 @@ public sealed partial class MarketingPlansTests
         await Expect(HttpStatusCode.Created, member.Client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, Week.Date }, Token));
         Assert.Empty(await Details(client, team, "opportunities"));
         Assert.Empty(await Details(member.Client, "personal", "opportunities"));
-        var entry = Assert.Single((await Entries(member.Client)).Items);
+        var entry = Assert.Single((await Entries(member.Client)).Items, p => p.Kind == "week");
         await Save(member.Client, Week with { Version = 0, Tasks = [new("直属工作", false)] }, entry.Id);
         var opportunity = Assert.Single(await Details(client, direct, "opportunities"));
         Assert.Equal(member.Id, opportunity.UserId);
@@ -132,12 +137,13 @@ public sealed partial class MarketingPlansTests
         var channel = Channel();
         db.AddRange(customer, shared, next, closed, channel, Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
         await db.SaveChangesAsync(Token);
+        await SeedWeekParents(sales, colleague);
         await Save(sales.Client, Week with { ProjectIds = [shared.Id, next.Id], ChannelIds = [channel.Id],
             Tasks = [new("回访", true), new("核对资料", false)] });
         shared.OpportunityAmount = 45.67m;
         await db.SaveChangesAsync(Token);
         await Save(colleague.Client, Week with { ProjectIds = [shared.Id], ChannelIds = [channel.Id] });
-        await Save(sales.Client, Week with { Kind = "month", ProjectIds = [shared.Id] });
+        await CreateJanuary(sales.Client, 100);
         var latest = new DateOnly(2025, 1, 5);
         var content = new ProjectContent();
         foreach (var date in new[] { latest.AddDays(1), latest, latest.AddDays(-6) })
@@ -158,8 +164,13 @@ public sealed partial class MarketingPlansTests
             customer.FullName, 1.23m, board.End, true), new MarketingBoardDetail("opportunities", sales.Id, seller.Name,
             shared.Id, shared.Name, shared.Code, customer.FullName, 45.67m, board.Start, true)], opportunities);
         Assert.Equal([opportunities[1]], await Details(client, direct, "opportunities"));
-        Assert.Equal(next.Id, Assert.Single(await Details(client, team, "opportunities", "month")).Id);
-        Assert.Equal(latest.AddDays(1), Assert.Single(await Details(client, team, "projects", "month")).Date);
+        foreach (var kind in new[] { "month", "quarter", "year" })
+        {
+            Assert.Equal(next.Id, Assert.Single(await Details(client, team, "opportunities", kind)).Id);
+            foreach (var dimension in new[] { "projects", "channels", "tasks", "execution" })
+                await Expect(HttpStatusCode.BadRequest, client.GetAsync(
+                    $"{DetailsUrl}?kind={kind}&date=2025-01-01&scope={team}&dimension={dimension}", Token));
+        }
 
         var projects = await Details(client, team, "projects");
         var channels = await Details(client, team, "channels");

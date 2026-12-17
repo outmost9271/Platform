@@ -9,12 +9,12 @@ public sealed class MarketingPlan
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid UserId { get; set; }
-    [MaxLength(5)] public string Kind { get; set; } = "";
+    [MaxLength(7)] public string Kind { get; set; } = "";
     public DateOnly Start { get; set; }
     public long Version { get; set; }
     public int OpportunityCount { get; set; }
     [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
-    public string Content { get; set; } = "";
+    public string Content { get; set; } = """{"projects":[],"channels":[],"tasks":[]}""";
 
     // The ordered targets and tasks change together under one version. Never persist actual progress.
     internal MarketingTargets Read() => JsonSerializer.Deserialize<MarketingTargets>(Content, JsonSerializerOptions.Web)!;

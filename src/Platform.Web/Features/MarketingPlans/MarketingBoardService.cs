@@ -108,7 +108,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     {
         var range = await Resolve(period, selection, token);
         if (range == null) return null;
-        var plans = await range.Plans.ToDictionaryAsync(p => p.UserId, token);
+        var plans = await MarketingPlanService.ForDisplay(range.Plans, period).ToDictionaryAsync(p => p.UserId, token);
         var filled = plans.Values.Where(p => p.Version != 0).ToArray();
         var metrics = await Metrics(filled, period, range.CanUseChannels, token);
         var items = range.People.Select(person =>
@@ -131,8 +131,19 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         bool canUseChannels, CancellationToken token)
     {
         if (plans.Length == 0) return [];
+        var query = Opportunities(plans.Select(p => p.UserId).ToArray(), period);
+        if (period.Kind != "week")
+        {
+            var amounts = await query.GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Amount = g.Sum(p => p.OpportunityAmount) })
+                .ToDictionaryAsync(g => g.OwnerId, g => g.Amount, token);
+            // Keep the metrics shape and visibility contract without counting weekly work or opportunities.
+            return plans.ToDictionary(p => p.UserId, p => new MarketingBoardMetrics(
+                new(0, 0, amounts.GetValueOrDefault(p.UserId), p.OpportunityAmount),
+                new(0, 0), canUseChannels ? new(0, 0) : null, new(0, 0)));
+        }
+
         var targets = plans.ToDictionary(p => p.UserId, p => p.Read());
-        var opportunities = await Opportunities(targets.Keys.ToArray(), period)
+        var opportunities = await query
             .GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount) })
             .ToDictionaryAsync(g => g.OwnerId, token);
 
