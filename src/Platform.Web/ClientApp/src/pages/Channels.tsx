@@ -25,7 +25,7 @@ import { RetryNotice } from '@Components/ui/RetryNotice'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
-import { usePermission } from '@Hooks/useUser'
+import { usePermission } from '@App/session/useUser'
 import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
 import { readPhase } from '@Utils/readPhase'
 

@@ -1,5 +1,5 @@
 import { EmailConfirmation } from '@Components/AccountLink'
-import { defaultDestination } from '@Components/publicNavigation'
+import { defaultDestination } from '@App/navigation/publicNavigation'
 import api from '@Api'
 
 export default function Confirm() {

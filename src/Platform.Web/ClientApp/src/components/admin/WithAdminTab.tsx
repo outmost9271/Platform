@@ -4,7 +4,7 @@ import React, { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { IconTabs } from '@Components/IconTabs'
-import { adminGroups, getAdminGroup, matchesNavPath } from '@Components/admin/adminNavigation'
+import { adminGroups, getAdminGroup, matchesNavPath } from '@App/navigation/adminNavigation'
 import { usePageTitle } from '@Hooks/usePageTitle'
 
 export interface AdminTabProps extends React.PropsWithChildren {

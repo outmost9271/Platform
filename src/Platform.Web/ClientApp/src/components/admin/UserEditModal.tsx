@@ -22,7 +22,7 @@ import { DepartmentSelect } from '@Components/admin/DepartmentSelect'
 import { RoleAssignmentSection } from '@Components/admin/RoleAssignmentSection'
 import { showErrorMsg } from '@Utils/Shared'
 import { type EditorModalProps, useEditorLock } from '@Components/admin/useAdminEditor'
-import { useUser } from '@Hooks/useUser'
+import { useUser } from '@App/session/useUser'
 import api, { AdminUserInfoModel, DepartmentModel, Role, UserInfoModel } from '@Api'
 import classes from '@Styles/Users.module.css'
 

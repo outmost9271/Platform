@@ -5,10 +5,9 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
-import { clearNavigationHistory } from '@Components/admin/navigationHistory'
-import { clearTicketDrafts } from '@Components/serviceTickets/ticketDrafts'
-import { clearTicketOperationReferences } from '@Components/serviceTickets/useTicketMutation'
-import { profileKey, sessionFor } from '@Utils/sessionCache'
+import { clearNavigationHistory } from '@App/navigation/navigationHistory'
+import { profileKey, sessionFor } from '@App/session/sessionCache'
+import { clearTicketDrafts, clearTicketOperationReferences } from '@Components/serviceTickets/public/session'
 import api, { type ProfileUserInfoModel, Role } from '@Api'
 
 type Session = ReturnType<typeof sessionFor>

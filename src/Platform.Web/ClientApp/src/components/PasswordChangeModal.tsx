@@ -11,7 +11,7 @@ import { StrengthPasswordInput } from '@Components/StrengthPasswordInput'
 import { FormActions } from '@Components/ui/FormActions'
 import { encryptApiData } from '@Utils/Crypto'
 import { showErrorMsg } from '@Utils/Shared'
-import { useLogOut } from '@Hooks/useUser'
+import { useLogOut } from '@App/session/useUser'
 import api from '@Api'
 
 export const PasswordChangeModal: FC<ModalProps> = (props) => {

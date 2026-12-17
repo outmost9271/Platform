@@ -7,7 +7,7 @@ import useSWR from 'swr'
 import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { usePermission } from '@Hooks/useUser'
+import { usePermission } from '@App/session/useUser'
 import { MarketGuardProvider, MarketPending, ReadError, useMarketText } from './market'
 import { isProjectUnavailable, loadProjectsData, projectsBaseUrl, type ProjectMetadata } from './projectApi'
 

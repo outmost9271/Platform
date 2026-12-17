@@ -27,7 +27,7 @@ import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RowAction } from '@Components/ui/RowAction'
 import { SearchInput } from '@Components/ui/SearchInput'
-import { useListReturn } from '@Hooks/useListReturn'
+import { useListReturn } from '@App/navigation/useListReturn'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
 

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { WithNavBar } from '@Components/WithNavbar'
 import { Icon404 } from '@Components/icon/404Icon'
-import { defaultDestination } from '@Components/publicNavigation'
+import { defaultDestination } from '@App/navigation/publicNavigation'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import classes from '@Styles/Placeholder.module.css'
 

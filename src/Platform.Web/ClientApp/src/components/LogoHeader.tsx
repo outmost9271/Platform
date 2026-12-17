@@ -3,7 +3,7 @@ import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { LogoBox } from '@Components/LogoBox'
-import { defaultDestination } from '@Components/publicNavigation'
+import { defaultDestination } from '@App/navigation/publicNavigation'
 import { useConfig } from '@Hooks/useConfig'
 import classes from '@Styles/LogoHeader.module.css'
 
