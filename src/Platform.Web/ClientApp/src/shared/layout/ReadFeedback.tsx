@@ -1,6 +1,6 @@
 import { Alert, Center, Loader } from '@mantine/core'
-import { PendingRegion } from '@Components/ui/PendingRegion'
-import { RetryNotice } from '@Components/ui/RetryNotice'
+import { PendingRegion } from '@Shared/ui/PendingRegion'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { isForbiddenError, isUnauthorizedError } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 

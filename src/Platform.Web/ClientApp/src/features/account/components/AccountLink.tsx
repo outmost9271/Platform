@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AccountView } from './AccountView'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import { usePageTitle } from '@App/navigation/usePageTitle'
 import type { AccountVerifyModel } from '@Api'
 
 export function useAccountLink() {

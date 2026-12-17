@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 const centerY = (locator: Locator) => locator.evaluate((element) => {

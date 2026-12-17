@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 test('login-cookie', { tag: '@内置管理员登录并生成正确的 Cookie' }, async ({ page }) => {

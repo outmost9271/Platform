@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
-import { PendingRegion } from '@Components/ui/PendingRegion'
+import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { useUser } from '@App/session/useUser'
 import { loadModule } from '@Shared/api/moduleApi'
 import type { TicketListOrigin } from './ServiceTicketsWorkspace'

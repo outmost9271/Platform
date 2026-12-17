@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useLanguage } from '@Utils/I18n'
+import { useLanguage } from '@Shared/i18n/I18n'
 
 export function useBilingualText() {
   const { locale } = useLanguage()

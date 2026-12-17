@@ -1,8 +1,8 @@
 import { Grid, SimpleGrid, Textarea, TextInput } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
 import { useTranslation } from 'react-i18next'
-import { AppSelect } from '@Components/ui/AppSelect'
-import { RepeatedTextInputs } from '@Components/ui/RepeatedTextInputs'
+import { AppSelect } from '@Shared/ui/AppSelect'
+import { RepeatedTextInputs } from '@Shared/ui/RepeatedTextInputs'
 import { maxEmailLength, maxEmails, maxPhones } from '../model/contactForm'
 import type { ContactInput } from '../api/customerModulesApi'
 

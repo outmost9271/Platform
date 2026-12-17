@@ -3,11 +3,11 @@ import { mdiClipboardListOutline, mdiTicketConfirmationOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { IconTabs } from '@Components/IconTabs'
-import { WithNavBar } from '@Components/WithNavbar'
+import { IconTabs } from '@App/layout/IconTabs'
+import { WithNavBar } from '@App/layout/WithNavbar'
 import { ReportsWorkspace, readReportListMode, type ReportListMode } from '@Features/reports'
 import { TicketSection, readTicketFilters, writeTicketFilters } from '@Features/serviceTickets'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import { usePageTitle } from '@App/navigation/usePageTitle'
 
 export default function Reports() {
   const { t } = useTranslation()

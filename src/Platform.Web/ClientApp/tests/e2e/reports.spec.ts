@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectCenteredRow } from './helpers'
 import { formatReportDate, formatReportRange, getReportWeek, shiftDate } from '../../src/features/reports/public/calendar'
 import type { DailyReportEntry, WeeklyReportEntry } from '../../src/features/reports/public/contracts'

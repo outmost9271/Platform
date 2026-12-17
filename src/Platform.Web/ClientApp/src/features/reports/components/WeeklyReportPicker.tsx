@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DateField } from '@Components/ui/DateField'
+import { DateField } from '@Shared/ui/DateField'
 import classes from '../DailyReports.module.css'
 import weekStyles from '@Shared/styles/WeekPicker.module.css'
 import { formatReportDate, formatReportRange, getReportWeek } from '../model/reportDates'

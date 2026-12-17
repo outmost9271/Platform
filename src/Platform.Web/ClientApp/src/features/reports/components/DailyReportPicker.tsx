@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { DateField } from '@Components/ui/DateField'
+import { DateField } from '@Shared/ui/DateField'
 import { formatReportDate, reportDateFormat } from '../model/reportDates'
 import type { ReportCalendar } from '../model/reportGuidance'
 import type { ReportEntry } from '../api/reportsApi'

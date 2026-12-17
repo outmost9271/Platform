@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { commonBreakpoints } from '../../src/utils/breakpoints'
+import { commonBreakpoints } from '../../src/shared/theme/breakpoints'
 import { loginAdmin } from './helpers'
 
 async function expectWidthNotice(page: Page) {

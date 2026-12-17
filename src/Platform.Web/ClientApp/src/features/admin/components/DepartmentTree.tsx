@@ -3,9 +3,9 @@ import { mdiAccountGroupOutline, mdiAccountQuestionOutline, mdiDomain } from '@m
 import { Icon } from '@mdi/react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavigationTree } from '@Components/ui/NavigationTree'
-import { useDelayedFlag } from '@Components/ui/PendingRegion'
-import { RowAction } from '@Components/ui/RowAction'
+import { NavigationTree } from '@Shared/ui/NavigationTree'
+import { useDelayedFlag } from '@Shared/ui/PendingRegion'
+import { RowAction } from '@Shared/ui/RowAction'
 import type { OrganizationDepartment } from '../model/Organization'
 import { organizationTreeNodes } from '../model/organizationTreeNodes'
 

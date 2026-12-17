@@ -3,8 +3,8 @@ import axios from 'axios'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
-import { RetryNotice } from '@Components/ui/RetryNotice'
-import { readPhase } from '@Utils/readPhase'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
+import { readPhase } from '@Shared/utils/readPhase'
 
 function unavailableStatus(error: unknown) {
   const status = axios.isAxiosError(error) && error.response?.status

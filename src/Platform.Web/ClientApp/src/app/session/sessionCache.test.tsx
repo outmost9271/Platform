@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SWRConfig, unstable_serialize, useSWRConfig, type State } from 'swr'
 import { expect, it, vi } from 'vitest'
-import { localCacheProvider } from '@Utils/Cache'
+import { localCacheProvider } from './Cache'
 import { profileKey, sessionFor } from './sessionCache'
 
 it('只清理旧接口快照，新建的缓存不恢复用户数据', () => {

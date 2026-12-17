@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { amountOf, boardQuery, detailQuery, execution, percent, summarize, type BoardScope, type Member, type Metrics } from './board'
+import { boardQuery, detailQuery } from '../api/marketingPlansApi'
+import { amountOf, execution, percent, summarize, type BoardScope, type Member, type Metrics } from './board'
 import { periodFor } from './plans'
 
 const metrics: Metrics = {

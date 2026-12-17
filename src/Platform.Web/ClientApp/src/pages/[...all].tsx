@@ -2,11 +2,11 @@ import { Button, Stack, Text, Title } from '@mantine/core'
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { WithNavBar } from '@Components/WithNavbar'
-import { Icon404 } from '@Components/icon/404Icon'
+import { WithNavBar } from '@App/layout/WithNavbar'
+import { Icon404 } from '@Shared/icons/404Icon'
 import { defaultDestination } from '@App/navigation/publicNavigation'
-import { usePageTitle } from '@Hooks/usePageTitle'
-import classes from '@Styles/Placeholder.module.css'
+import { usePageTitle } from '@App/navigation/usePageTitle'
+import classes from '@Shared/styles/Placeholder.module.css'
 
 const Error404: FC = () => {
   const { t } = useTranslation()

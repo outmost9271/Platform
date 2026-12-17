@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications'
 import { mdiCheckCircleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { DraggableModal } from '@Components/DraggableModal'
+import { DraggableModal } from '@Shared/ui/DraggableModal'
 import styles from '../TicketWorkspace.module.css'
 import detail from '../TicketDetails.module.css'
 

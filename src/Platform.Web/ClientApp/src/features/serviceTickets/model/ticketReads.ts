@@ -1,4 +1,4 @@
-import { readPhase } from '@Utils/readPhase'
+import { readPhase } from '@Shared/utils/readPhase'
 import type { TicketList } from '../api/serviceTicketsApi'
 
 /** Clearing bypasses the debounce. Selection lookup is scoped to the resource, never to the search term. */

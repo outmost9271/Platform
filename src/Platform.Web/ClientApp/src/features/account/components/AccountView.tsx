@@ -1,9 +1,9 @@
 import { Center, Stack } from '@mantine/core'
 import { FC, PropsWithChildren } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LogoHeader } from '@Components/LogoHeader'
-import { useDelayedFlag } from '@Components/ui/PendingRegion'
-import { RetryNotice } from '@Components/ui/RetryNotice'
+import { LogoHeader } from '@App/layout/LogoHeader'
+import { useDelayedFlag } from '@Shared/ui/PendingRegion'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { useConfig } from '@Hooks/useConfig'
 
 // Subscribe to the same configuration as the shell, not its local/default display fallback.

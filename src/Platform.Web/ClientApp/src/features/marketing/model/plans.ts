@@ -1,11 +1,7 @@
-import axios from 'axios'
 import dayjs from 'dayjs'
 import { validOpportunityAmount } from '@Features/projects/public/opportunity'
 import { getCalendarWeek } from '@Shared/utils/calendarWeek'
-import { moduleMutationOptions } from '@Shared/api/moduleApi'
 
-export const plansUrl = '/api/marketing-plans'
-export const entriesUrl = `${plansUrl}/entries`
 export type PlanKind = 'week' | 'month'
 export type TargetType = 'project' | 'channel'
 export type Period = { kind: PlanKind; start: string; end: string }
@@ -35,7 +31,6 @@ export type Draft = {
 }
 
 const iso = 'YYYY-MM-DD'
-export const planUrl = (period: Period) => `${plansUrl}?kind=${period.kind}&date=${period.start}`
 
 export function periodFor(kind: PlanKind, date: string): Period {
   if (kind === 'week') return { kind, ...getCalendarWeek(date) }
@@ -75,15 +70,6 @@ export function planCommand(period: Period, draft: Draft, version?: number) {
     projectIds: draft.projects.map(({ id }) => id), channelIds: draft.channels.map(({ id }) => id),
     tasks: draft.tasks.map(({ title, completed }) => ({ title: title.trim(), completed })),
   }
-}
-
-export async function createEntry(period: Period, requestToken: string) {
-  return (await axios.post<PlanEntry>(entriesUrl, { kind: period.kind, date: period.start }, moduleMutationOptions(requestToken))).data
-}
-
-export async function savePlan(period: Period, { plan, requestToken }: PlanResponse, draft: Draft) {
-  if (!plan) throw new Error('Expected an existing plan entry')
-  return (await axios.put<Plan>(`${plansUrl}/${plan.id}`, planCommand(period, draft, plan.version), moduleMutationOptions(requestToken))).data
 }
 
 export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>

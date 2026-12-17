@@ -23,7 +23,7 @@ pnpm preview:ui
 
 实际选项、列表、联系人和日历状态读取业务接口；真实记录为空时不补假数据。组件旁同时提供可点击的状态演示，包括下拉的校验、禁用和加载，日期格的选中与角标，表单的保存中、失败保留输入及弹窗日期浮层，还有加载、空态和错误提示。这些演示状态不会替换实际业务数据或发出写入请求。
 
-独立静态预览和截图回归显式传 `view=fixture`。固定场景复用生产组件与[同一主题定义](../../src/Platform.Web/ClientApp/src/utils/ThemeDefinition.ts)，使用本地中文文案和虚拟数据，不访问业务接口。主题、品牌、类别和表单状态记录在URL中；自定义品牌可用 `color=%23FFFFFF` 等六位色值覆盖测试样例：
+独立静态预览和截图回归显式传 `view=fixture`。固定场景复用生产组件与[同一主题定义](../../src/Platform.Web/ClientApp/src/shared/theme/ThemeDefinition.ts)，使用本地中文文案和虚拟数据，不访问业务接口。主题、品牌、类别和表单状态记录在URL中；自定义品牌可用 `color=%23FFFFFF` 等六位色值覆盖测试样例：
 
 ```text
 /ui-showcase.html?view=fixture&case=selects&theme=dark&brand=custom
@@ -80,7 +80,7 @@ pnpm preview:ui
 - 工单专项为列表、详情和恢复三个场景。工单链接使用对比度较高的文字，聚焦或悬停时以主题色和下划线强调；表格和时间轴使用中性主题表面。业务浏览器测试另保存已填数据的真实页截图，不由展示页截图替代。主按钮计算样式对比度和日报日期交互检查不生成额外截图。
 - 固定Playwright 1.56.1 noble镜像及摘要、Chromium、中文回退字体、语言、时区和设备比例；Lexend本地资产与许可见[字体说明](../../src/Platform.Web/ClientApp/src/design-system/fonts/README.md)。
 - 固定虚拟数据和日期，截图等待字体，关闭动画和光标；每张最多容忍50个差异像素，像素阈值0.2，不通过大比例容差掩盖布局变化。
-- 周报内嵌日期外观使用 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/styles/components/DateInputSurfaces.module.css)，不依赖日报容器，不改变整周规则、日期限制和浮层挂载方式。
+- 周报内嵌日期外观使用 [DateInputSurfaces.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/DateInputSurfaces.module.css)，不依赖日报容器，不改变整周规则、日期限制和浮层挂载方式。
 
 主按钮已在共享主题层按实际背景选择黑字或白字，正常及悬停分别计算，保留品牌底色；日夜及自定义浅深品牌均需检查计算样式。下拉与树形选择的选中底色及对勾已接入自定义品牌，默认品牌保留原色。候选基线的后续审核统一见[维护状态](../maintenance.md)，不把实现者检查写成负责人认可。
 
@@ -123,11 +123,11 @@ pnpm check:ui
 [实现](../../src/Platform.Web/ClientApp/scripts/ui-boundary-rules.ts) 使用Babel AST解析脚本、PostCSS解析样式，检查：
 
 - 桌面界面边界：检查手机专属组件路径、移动布局标识、菜单入口、低于准入宽度的视口上限规则及小屏混入样式。新场景不得另加手机专属样式或交互；桌面窄容器和矮窗口适配仍需保留。
-- 共享UI与通用日期的本地传递依赖，不得反向到业务组件、页面、业务hooks、生成API和页面样式。
+- `shared/` 的本地传递依赖不得反向到业务模块、页面、应用装配或平台配置；其中 `shared/ui/` 还不得访问生成客户端和请求层。按[模块公开入口](../architecture.md#目录与依赖约定)检查跨模块引用和业务反向依赖路由。
 - 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
 - JSX中直接使用原生 `Select/Modal/DatePickerInput/MonthPickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
 - 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期和月份统一从 `DateField.tsx` 的 `DateField` 和 `MonthField` 进入，普通日期、周报和日报编辑只在调用层保留策略差异。
-- 跨文件相同样式声明只提示核对，不自动合并、不直接阻塞。相同声明不是同一设计语义的充分证据。
+- 扫描客户端 `src/` 中共享及模块内的样式，跨文件相同声明只提示核对，不自动合并、不直接阻塞。相同声明不是同一设计语义的充分证据。
 
 这不是完整程序证明：运行时计算出的模块路径、任意值传递、所有相似样式与可访问性仍需要评审和浏览器验证。默认Mantine基础控件、业务插槽和有依据的局部差异不被一刀切禁止。
 

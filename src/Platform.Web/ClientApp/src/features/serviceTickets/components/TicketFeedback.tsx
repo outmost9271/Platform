@@ -3,7 +3,7 @@ import { mdiAlertCircleOutline, mdiAlertOutline, mdiClockOutline } from '@mdi/js
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBeforeUnload, useBlocker } from 'react-router'
-import { RetryNotice } from '@Components/ui/RetryNotice'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
 import styles from '../TicketWorkspace.module.css'
 import type { TicketMutation } from '../hooks/useTicketMutation'

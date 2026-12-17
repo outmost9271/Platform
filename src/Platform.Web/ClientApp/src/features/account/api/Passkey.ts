@@ -1,6 +1,6 @@
 import { isCancel } from 'axios'
 import { TFunction } from 'i18next'
-import { showErrorMsg } from '@Utils/Shared'
+import { showErrorMsg } from '@Shared/api/clientErrors'
 import api from '@Api'
 
 type CredentialDescriptorJSON = Omit<PublicKeyCredentialDescriptor, 'id'> & { id: string }

@@ -2,8 +2,8 @@ import { Text } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListFooter } from '@Components/ui/ListFooter'
-import { PendingRegion } from '@Components/ui/PendingRegion'
+import { ListFooter } from '@Shared/ui/ListFooter'
+import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { customerPageSize } from '../hooks/useCustomerPage'
 
 /** Preserve the last rendered height, never the previous page's rows, actions or count. */

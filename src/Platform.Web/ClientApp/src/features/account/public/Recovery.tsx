@@ -8,10 +8,10 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AccountView } from '../components/AccountView'
 import { Captcha, useCaptchaRef } from '../components/Captcha'
-import { tryGetErrorMsg } from '@Utils/Shared'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import { tryGetErrorMsg } from '@Shared/api/clientErrors'
+import { usePageTitle } from '@App/navigation/usePageTitle'
 import api from '@Api'
-import misc from '@Styles/Misc.module.css'
+import misc from '@Shared/styles/Misc.module.css'
 
 const Recovery: FC = () => {
   const [email, setEmail] = useInputState('')

@@ -4,7 +4,7 @@ import { forwardRef, useState, useEffect, useImperativeHandle, useLayoutEffect }
 import { useTranslation } from 'react-i18next'
 import type { CaptchaInstance } from './Captcha'
 import { PowWorker } from './PowWorker'
-import { RetryNotice } from '@Components/ui/RetryNotice'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
 import workerScript from '../model/PowWorker'
 import api, { HashPowChallenge } from '@Api'
 import classes from './HashPow.module.css'

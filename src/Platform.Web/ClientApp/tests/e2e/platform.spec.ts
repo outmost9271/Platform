@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
 test('default-brand', { tag: '@汇报页使用默认平台名称、标志和站点图标' }, async ({ page }) => {

@@ -1,6 +1,6 @@
 import type { FC } from 'react'
-import { WithNavBar } from '@Components/WithNavbar'
-import { WithRole } from '@Components/WithRole'
+import { WithNavBar } from '@App/layout/WithNavbar'
+import { WithRole } from '@App/session/WithRole'
 import { Role } from '@Api'
 
 /** Mount the page (including its data hooks and live connections) only inside the admin boundary. */

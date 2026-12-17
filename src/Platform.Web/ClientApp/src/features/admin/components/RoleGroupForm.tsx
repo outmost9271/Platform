@@ -1,11 +1,11 @@
 import { Stack, TextInput } from '@mantine/core'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DraggableModal } from '@Components/DraggableModal'
+import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { DepartmentSelect } from './DepartmentSelect'
-import { FormActions } from '@Components/ui/FormActions'
+import { FormActions } from '@Shared/ui/FormActions'
 import { subtreeIds } from '../model/Organization'
-import { showErrorMsg } from '@Utils/Shared'
+import { showErrorMsg } from '@Shared/api/clientErrors'
 import api, { RoleGroupModel } from '@Api'
 
 interface RoleGroupFormProps {

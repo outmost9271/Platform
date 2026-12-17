@@ -7,7 +7,7 @@
 - [Platform.Web](../src/Platform.Web)：.NET 11 / ASP.NET Core、EF Core、PostgreSQL，主命名空间 `Platform.Web`；内含 React 19 / TypeScript / Vite / Mantine 前端。
 - [Platform.AppHost](../src/Platform.AppHost)：Aspire 编排开发依赖，包括 PostgreSQL、Redis、RustFS。
 - [Platform.UnitTests](../src/Platform.UnitTests)：后端单元测试；[Platform.IntegrationTests](../src/Platform.IntegrationTests)：Testcontainers 集成测试。
-- [ClientApp/src](../src/Platform.Web/ClientApp/src)：`pages` 文件路由、`components` 组件与业务模块、`hooks`、`styles`、`locales`。
+- [ClientApp/src](../src/Platform.Web/ClientApp/src)：[文件路由](../src/Platform.Web/ClientApp/src/pages/)、[应用装配](../src/Platform.Web/ClientApp/src/app/)、[业务模块](../src/Platform.Web/ClientApp/src/features/)、[共享层](../src/Platform.Web/ClientApp/src/shared/)、`locales` 语言资源、`types` 环境声明和 `design-system` 展示入口。
 - [ClientApp/tests/e2e](../src/Platform.Web/ClientApp/tests/e2e)：Playwright；[独立测试编排](../tests/e2e/compose.yml)。
 
 ## 目录与依赖约定
@@ -16,7 +16,8 @@
 
 - 前端 `pages/` 保留文件路由与页面组合，`app/` 负责应用装配、导航和会话。`features/<业务>/` 收纳该业务的视图、请求和规则；小模块可平铺，较大模块按需要增设 `components/`、`api/`、`hooks/`、`model/`。专属样式及单元测试随实现存放。
 - 外部通过 `@Features/<业务>` 的 `index.ts` 访问模块。会话清理、路由辅助等需要独立加载的能力可用 `public/` 子入口；不把内部文件全部重新导出。模块不得导入 `pages/`。跨模块先核对业务语义，不将专有算法提升为通用方法。
-- `shared/` 仅放不依赖具体业务、应用装配或页面的代码。`shared/ui/` 不调用业务接口。`pnpm check:ui` 按解析后的路径检查依赖方向和模块公开入口；迁移中的 `components/ui/` 和通用日期入口仍受保护。
+- `shared/` 仅放不依赖具体业务、应用装配或页面的代码。`shared/ui/` 不调用业务接口。`pnpm check:ui` 按解析后的路径检查依赖方向和模块公开入口，包括动态导入、重导出及样式组合。共享的工作区组合与纯控件分别放在 `shared/layout/` 和 `shared/ui/`，依赖会话、品牌配置或导航的布局放在 `app/layout/`。
+- 手写代码使用 `@App/*`、`@Features/*`、`@Shared/*`；`@Utils/I18n` 为生成客户端和模板保留精确映射。`hooks/useConfig.ts` 和 `components/Copyright.tsx` 按[受限组件清单](../PROPRIETARY_COMPONENTS.md)原样保留，不作为新代码存放位置。
 - 后端 `Features/<业务>/` 放控制器、请求、实体及专有服务；数据库初始化、存储、缓存等归 `Infrastructure/`，安全策略归 `Security/`。`Shared/` 只放跨业务的公共类型和工具。数据库结构补齐由启动流程集中编排，不因迁移改变执行顺序及数据保留策略。
 - 仓库级验证和部署保留 `scripts/` 下的稳定命令；脚本测试不属于界面展示。迁移时同步检查类型配置、构建、测试发现、共享边界、文档链接和受控路径，不在旧位置保留第二份实现。
 
@@ -27,7 +28,7 @@
 | 项目与报价审批 | [项目管理路由](../src/Platform.Web/ClientApp/src/pages/projects/) | [SalesProjectsController](../src/Platform.Web/Controllers/SalesProjectsController.cs) | [项目管理](business/projects.md) |
 | 市场周月计划 | [市场工作计划](../src/Platform.Web/ClientApp/src/pages/projects/plans.tsx)、[市场计划看板](../src/Platform.Web/ClientApp/src/pages/Marketing.tsx) | [MarketingPlansController](../src/Platform.Web/Controllers/MarketingPlansController.cs) | [市场计划](business/marketing-plans.md) |
 | 客户与联系人 | [Customers](../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[customers](../src/Platform.Web/ClientApp/src/features/customers) | [CustomersController](../src/Platform.Web/Controllers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Controllers/CustomerModulesController.cs) | [客户](business/customers.md) |
-| 渠道管理 | [Channels](../src/Platform.Web/ClientApp/src/features/channels/Channels.tsx)、[channels](../src/Platform.Web/ClientApp/src/features/channels) | [ChannelsController](../src/Platform.Web/Controllers/ChannelsController.cs) | [渠道](business/channels.md) |
+| 渠道管理 | [Channels](../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[channels](../src/Platform.Web/ClientApp/src/features/channels) | [ChannelsController](../src/Platform.Web/Controllers/ChannelsController.cs) | [渠道](business/channels.md) |
 | 产品线 | [工单内产品线目录](../src/Platform.Web/ClientApp/src/features/serviceTickets/components/ProductLinesModal.tsx) | [ProductLinesController](../src/Platform.Web/Features/ProductLines/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
 | 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/features/reports) | [ReportsController](../src/Platform.Web/Controllers/ReportsController.cs)、[日历服务](../src/Platform.Web/Services/Reports) | [汇报](business/reports.md) |
 | 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/features/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Features/ServiceTickets/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Features/ServiceTickets/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |

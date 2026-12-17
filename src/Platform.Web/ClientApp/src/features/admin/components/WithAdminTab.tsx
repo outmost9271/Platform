@@ -3,9 +3,9 @@ import { Icon } from '@mdi/react'
 import React, { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
-import { IconTabs } from '@Components/IconTabs'
+import { IconTabs } from '@App/layout/IconTabs'
 import { adminGroups, getAdminGroup, matchesNavPath } from '@App/navigation/adminNavigation'
-import { usePageTitle } from '@Hooks/usePageTitle'
+import { usePageTitle } from '@App/navigation/usePageTitle'
 
 export interface AdminTabProps extends React.PropsWithChildren {
   head?: React.ReactNode

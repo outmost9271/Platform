@@ -2,7 +2,7 @@ import { parseSync, traverse, types as t } from '@babel/core'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import postcss from 'postcss'
-import { desktopMinWidth } from '../src/utils/breakpoints.ts'
+import { desktopMinWidth } from '../src/shared/theme/breakpoints.ts'
 
 export interface UiDiagnostic {
   rule: 'dependency' | 'reuse' | 'unresolved' | 'syntax' | 'desktop'
@@ -12,10 +12,10 @@ export interface UiDiagnostic {
 
 // Adapter exceptions are narrow and documented; directories are never blanket-exempted.
 export const uiAdapters: Record<string, { files: string[]; reason: string }> = {
-  Select: { files: ['components/ui/AppSelect.tsx'], reason: '共享下拉底座' },
-  Modal: { files: ['components/DraggableModal.tsx'], reason: '共享拖动弹窗底座' },
-  DatePickerInput: { files: ['components/ui/DateField.tsx'], reason: '共享日期字段底座；日期规则和浮层挂载由调用方决定' },
-  MonthPickerInput: { files: ['components/ui/DateField.tsx'], reason: '共享月份日历 MonthField 与日期字段共用浮层及触发框' },
+  Select: { files: ['shared/ui/AppSelect.tsx'], reason: '共享下拉底座' },
+  Modal: { files: ['shared/ui/DraggableModal.tsx'], reason: '共享拖动弹窗底座' },
+  DatePickerInput: { files: ['shared/ui/DateField.tsx'], reason: '共享日期字段底座；日期规则和浮层挂载由调用方决定' },
+  MonthPickerInput: { files: ['shared/ui/DateField.tsx'], reason: '共享月份日历 MonthField 与日期字段共用浮层及触发框' },
 }
 
 const normalized = (path: string) => path.split(sep).join('/')
@@ -164,12 +164,16 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
     const name = sourceName(file)
     try {
       const { imports, mobileLayout, rawControls } = load(file)
-      for (const specifier of imports) {
-        const target = localTarget(file, specifier).file
-        if (!target) continue
-        const path = sourceName(target)
+      // Shared entries are checked transitively below, including re-exports and styles.
+      for (const specifier of name.startsWith('shared/') ? [] : imports) {
+        const target = localTarget(file, specifier)
+        if (!target.file) {
+          if (target.local) diagnostics.push({ rule: 'unresolved', file: name, message: `本地依赖未解析：${specifier}` })
+          continue
+        }
+        const path = sourceName(target.file)
         const [, feature, member] = /^features\/([^/]+)\/(.+)$/.exec(path) ?? []
-        if (feature && !name.startsWith(`features/${feature}/`) && !/^(?:index\.tsx?|public\/)/.test(member)) {
+        if (feature && !name.startsWith(`features/${feature}/`) && !/^(?:index\.tsx?$|public\/)/.test(member)) {
           diagnostics.push({ rule: 'dependency', file: name, message: `请通过业务模块公开入口访问：${path}` })
         }
         if (name.startsWith('features/') && path.startsWith('pages/')) {
@@ -191,14 +195,10 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
       diagnostics.push({ rule: 'syntax', file: name, message: error instanceof Error ? error.message : String(error) })
     }
   }
-  // During migration the existing UI and the new shared tree have the same dependency direction.
-  const isUi = (name: string) => /^(?:(?:components|shared)\/ui\/|components\/WorkDatePickerInput\.tsx$)/.test(name)
-  const roots = allFiles.filter((file) => isUi(sourceName(file)) || sourceName(file).startsWith('shared/'))
-  for (const entry of roots) {
-    const ui = isUi(sourceName(entry))
+  for (const entry of allFiles.filter((file) => sourceName(file).startsWith('shared/'))) {
+    const ui = sourceName(entry).startsWith('shared/ui/')
     const forbidden = (name: string) =>
-      /^(?:features\/|app\/|pages\/|components\/(?!ui\/|icon\/)[^/]+\/|styles\/pages\/|hooks\/(?:useConfig|useUser|usePageTitle)\.)/.test(name) ||
-      (ui && /^(?:Api\.ts$|shared\/api\/)/.test(name))
+      !/^(?:shared\/|locales\/|types\/|Api\.ts$)/.test(name) || (ui && /^(?:Api\.ts$|shared\/api\/)/.test(name))
     const visited = new Set<string>()
     const visit = (file: string, chain: string[]) => {
       if (visited.has(file)) return
@@ -236,7 +236,7 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
 /** Advisory only: equal declarations can still be intentionally different designs. */
 export function repeatedUiStyles(root: string): string[] {
   const groups = new Map<string, { file: string; selector: string }[]>()
-  for (const file of filesUnder(join(root, 'src/styles')).filter((file) => file.endsWith('.css'))) {
+  for (const file of filesUnder(join(root, 'src')).filter((file) => file.endsWith('.css'))) {
     postcss.parse(readFileSync(file, 'utf8'), { from: file }).walkRules((rule) => {
       const declarations = rule.nodes.filter((node) => node.type === 'decl')
       if (

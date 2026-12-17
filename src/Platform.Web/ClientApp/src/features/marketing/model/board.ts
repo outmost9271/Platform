@@ -1,6 +1,5 @@
-import { plansUrl, type Period } from './plans'
+import type { Period } from './plans'
 
-export const boardUrl = `${plansUrl}/board`
 export type BoardPerson = { id: string; name: string; groupName: string | null }
 export type BoardScope = { groups: { id: string; name: string }[]; people: BoardPerson[] }
 export type BoardView = 'personal' | 'team' | 'custom'
@@ -20,28 +19,6 @@ export type BoardDetail = {
   completed: boolean; deleted: boolean
 } & ({ type: 'opportunities'; amount: number } | { type: Exclude<keyof Metrics, 'opportunities'> })
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
-
-export function detailQuery(period: Period, target: DetailScope, dimension: DetailKind) {
-  const params = new URLSearchParams({ kind: period.kind, date: period.start, scope: target.scope, dimension })
-  if (target.scope === 'team') {
-    params.set('groupId', target.groupId)
-    if (target.memberId) params.set('memberId', target.memberId)
-  }
-  return `${boardUrl}/details?${params}`
-}
-
-export function boardQuery(period: Period, view: BoardView, scope: BoardScope | undefined, groupId: string, ids: string[]) {
-  const params = new URLSearchParams({ kind: period.kind, date: period.start, scope: view })
-  if (view === 'team') {
-    if (!scope?.groups.some((group) => group.id === groupId)) return null
-    params.set('groupId', groupId)
-  } else if (view === 'custom') {
-    const available = new Set(scope?.people.map((person) => person.id))
-    if (!ids.length || !ids.every((id) => available.has(id))) return null
-    params.set('ids', [...new Set(ids)].sort().join(','))
-  }
-  return `${boardUrl}?${params}`
-}
 
 // Compare like units only. A new opportunity or a large amount cannot complete a follow-up task.
 export function execution({ projects, channels, tasks }: Metrics): Counts {

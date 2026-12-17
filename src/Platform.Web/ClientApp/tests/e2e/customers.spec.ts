@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`navigation-${scheme}`, { tag: `@客户导航和页面：${scheme}` }, async ({ page }) => {

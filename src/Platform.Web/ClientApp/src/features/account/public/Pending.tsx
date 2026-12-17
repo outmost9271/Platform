@@ -3,8 +3,8 @@ import { FC } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import { AccountView } from '../components/AccountView'
-import { usePageTitle } from '@Hooks/usePageTitle'
-import misc from '@Styles/Misc.module.css'
+import { usePageTitle } from '@App/navigation/usePageTitle'
+import misc from '@Shared/styles/Misc.module.css'
 
 const EmailConfirmationPending: FC = () => {
   const location = useLocation()

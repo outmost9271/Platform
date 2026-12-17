@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/features/serviceTickets/public/contracts'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
 const root = '/api/service-tickets'

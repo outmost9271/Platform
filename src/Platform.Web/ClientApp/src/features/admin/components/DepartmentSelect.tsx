@@ -2,7 +2,7 @@ import { mdiAccountOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TreeSelect } from '@Components/ui/TreeSelect'
+import { TreeSelect } from '@Shared/ui/TreeSelect'
 import type { OrganizationDepartment } from '../model/Organization'
 import { organizationTreeNodes } from '../model/organizationTreeNodes'
 

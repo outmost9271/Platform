@@ -1,6 +1,6 @@
 import { Alert } from '@mantine/core'
 import { useRef, useState } from 'react'
-import { RetryNotice } from '@Components/ui/RetryNotice'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, type ProjectDetail } from '../api/projectApi'

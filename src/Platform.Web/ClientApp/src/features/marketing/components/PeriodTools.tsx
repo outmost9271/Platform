@@ -2,7 +2,7 @@ import { ActionIcon, Button, Group, Stack, Text, Tooltip } from '@mantine/core'
 import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { DateField, MonthField, type DateFieldProps } from '@Components/ui/DateField'
+import { DateField, MonthField, type DateFieldProps } from '@Shared/ui/DateField'
 import calendar from '@Shared/styles/WeekPicker.module.css'
 import { periodFor, shiftDate, type PlanKind } from '../model/plans'
 

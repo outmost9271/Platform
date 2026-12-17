@@ -1,4 +1,4 @@
-import type { UiTreeNode } from '@Components/ui/treeModel'
+import type { UiTreeNode } from '@Shared/ui/treeModel'
 import { buildDepartmentTree, type DepartmentTreeNode, type OrganizationDepartment } from './Organization'
 
 const toNodes = (nodes: DepartmentTreeNode<OrganizationDepartment>[]): UiTreeNode[] =>

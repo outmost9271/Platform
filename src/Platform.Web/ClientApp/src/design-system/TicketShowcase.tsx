@@ -7,9 +7,9 @@ import {
   TicketSummary, FollowUpTimeline, detailStyles as detail, workspaceStyles as styles,
   type FollowUp, type ProblemLevel, type Ticket,
 } from '@Features/serviceTickets/public/showcase'
-import { AppSelect } from '@Components/ui/AppSelect'
-import { Empty } from '@Components/Empty'
-import { RecordList } from '@Components/ui/RecordList'
+import { AppSelect } from '@Shared/ui/AppSelect'
+import { Empty } from '@Shared/ui/Empty'
+import { RecordList } from '@Shared/ui/RecordList'
 
 const levels: ProblemLevel[] = [
   { priority: 'P1', groupLabel: 'P1', value: 'p1_data_loss', label: 'P1-数据丢失或损坏（配置/日志/文件/快照/元数据）' },

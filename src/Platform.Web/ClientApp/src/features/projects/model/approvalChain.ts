@@ -1,4 +1,4 @@
-import { readPhase } from '@Utils/readPhase'
+import { readPhase } from '@Shared/utils/readPhase'
 import { validApprovalSettings, type ApprovalConfiguration, type ApprovalRoute } from '../api/projectApi'
 
 type ChainState =

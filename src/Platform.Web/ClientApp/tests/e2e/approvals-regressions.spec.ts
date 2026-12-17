@@ -5,7 +5,7 @@ import type {
   ProjectMetadata,
   ProjectQuote,
 } from '../../src/features/projects/public/contracts'
-import { desktopMinWidth } from '../../src/utils/breakpoints'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'

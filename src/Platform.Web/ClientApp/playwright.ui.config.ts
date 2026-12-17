@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { desktopMinWidth } from './src/utils/breakpoints'
+import { desktopMinWidth } from './src/shared/theme/breakpoints'
 
 const updating = process.argv.some((value) => value.startsWith('--update-snapshots'))
 if (process.env.CI && updating) throw new Error('持续集成只比较基线，不接受截图更新。')
