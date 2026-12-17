@@ -1,0 +1,29 @@
+.timeline {
+  min-inline-size: 0;
+  padding-inline-start: 0.75rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline :global(.mantine-Timeline-itemBullet) {
+  color: var(--mantine-color-anchor);
+  background-color: var(--app-page-field);
+}
+
+.metadata {
+  color: var(--app-panel-dimmed, var(--mantine-color-gray-5));
+}
+
+.prose {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.plan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--mantine-spacing-sm);
+  align-items: baseline;
+  padding-inline-start: var(--mantine-spacing-sm);
+  border-inline-start: 2px solid color-mix(in srgb, var(--mantine-color-text) 18%, transparent);
+}

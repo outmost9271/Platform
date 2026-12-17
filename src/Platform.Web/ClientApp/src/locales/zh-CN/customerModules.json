@@ -48,6 +48,34 @@
   "name_error": "请输入不超过 100 个字符的联系人姓名。",
   "phone_error": "请输入有效的电话号码，最多 40 个字符。",
   "phone_count_error": "请填写 1 至 {{max}} 个电话。",
+  "follow_up": {
+    "add": "新增跟进",
+    "date": "跟进日期",
+    "contact": "联系人",
+    "choose_contact": "搜索或选择联系人",
+    "loading_contacts": "正在加载联系人…",
+    "no_match": "没有匹配的联系人",
+    "method": "跟进方式",
+    "methods": {
+      "phone": "电话",
+      "wechat": "微信",
+      "visit": "拜访",
+      "other": "其他"
+    },
+    "content": "跟进内容",
+    "next_plan": "下一步计划",
+    "optional": "选填",
+    "required_date": "请选择跟进日期。",
+    "invalid_contact": "所选联系人已不可用，请重新选择或留空。",
+    "required_content": "请填写跟进内容。",
+    "too_long": "请控制在 {{max}} 个字符以内。",
+    "saved": "跟进记录已保存",
+    "loading": "正在加载跟进记录…",
+    "empty": "暂无跟进记录",
+    "total": "共 {{count}} 条跟进记录",
+    "with_contact": "联系人：{{name}}",
+    "recorded": "跟进人：{{name}} · 录入于 {{time}}"
+  },
   "saved": "保存成功",
   "missing": "客户或联系人已被删除，请返回客户列表。"
 }
