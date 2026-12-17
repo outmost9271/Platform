@@ -68,8 +68,7 @@ test('contact-focus', { tag: '@矮屏联系人表单正反向 Tab 时焦点不�
     return route.fulfill({ json: { customer, requestToken: 'test' } })
   })
   await page.goto('/customers')
-  await page.getByRole('button', { name: customer.fullName }).click()
-  await page.getByRole('dialog').getByRole('link').click()
+  await page.getByRole('link', { name: customer.fullName }).click()
   await page.getByRole('button', { name: '新增联系人' }).click()
   const dialog = page.getByRole('dialog', { name: '新增联系人' })
   const add = dialog.getByRole('button', { name: '添加电话' })
@@ -167,7 +166,7 @@ test('ticket-escape', { tag: '@新增工单按 Escape 依次关闭下拉、请�
   await expect(type).toHaveValue('故障处理')
 })
 
-test('product-line-escape', { tag: '@产品线保留专用关闭名称，Escape 只关闭上层通用删除确认' }, async ({ page }) => {
+test('product-line-escape', { tag: '@产品线保留专用关闭名称，删除确认替换详情且可逐层返回' }, async ({ page }) => {
   await mockReports(page)
   await page.route('**/api/product-lines?*', (route) => route.fulfill({
     json: { items: [{ id: 'line', name: '测试产品线', description: '' }], total: 1, page: 1, requestToken: 'test' },
@@ -181,6 +180,8 @@ test('product-line-escape', { tag: '@产品线保留专用关闭名称，Escape 
   await remove.click()
   const confirm = page.getByRole('dialog', { name: '删除产品线' })
   await expect(confirm.getByRole('button', { name: /^关闭/ })).toBeVisible()
+  await expect(record).toHaveCount(0)
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(2)
   await page.keyboard.press('Escape')
   await expect(confirm).toBeHidden()
   await expect(remove).toBeFocused()

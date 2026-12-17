@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
 
+function readCustomer(url: string, items: Customer[], requestToken = 'csrf') {
+  const path = new URL(url).pathname
+  if (path.endsWith('/contacts')) return { items: [], page: 1, total: 0 }
+  if (path === '/api/customers') return { items, total: items.length, page: 1, requestToken }
+  const customer = items.find(({ id }) => id === decodeURIComponent(path.split('/').pop()!))
+  expect(customer).toBeDefined()
+  return { customer, requestToken }
+}
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`edit-delete-${scheme}`, { tag: `@编辑基础资料不覆盖简称，删除前确认：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
@@ -14,7 +23,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.route('**/api/customers**', async (route) => {
       const request = route.request()
       if (request.method() === 'GET')
-        return route.fulfill({ json: { items, total: items.length, page: 1, requestToken: 'csrf' } })
+        return route.fulfill({ json: readCustomer(request.url(), items) })
       expect(request.headers()['x-csrf-token']).toBe('csrf')
       if (request.method() === 'PUT') {
         expect(new URL(request.url()).pathname).toBe('/api/customers/one/base')
@@ -36,12 +45,15 @@ for (const scheme of ['light', 'dark'] as const) {
     })
     await page.goto('/customers')
     const row = page.getByRole('listitem').filter({ hasText: '客户全称有限公司' })
-    await expect(row.getByRole('button')).toHaveCount(1)
-    await expect(row.getByRole('link')).toHaveCount(0)
-    await row.getByRole('button', { name: items[0].fullName }).press('Enter')
-    const record = page.getByRole('dialog', { name: items[0].fullName, exact: true })
+    await expect(row.getByRole('button')).toHaveCount(0)
+    await expect(row.getByRole('link')).toHaveCount(1)
+    await row.getByRole('link', { name: items[0].fullName }).press('Enter')
+    await expect(page).toHaveURL('/customers?customer=one')
+    const record = page.getByRole('region', { name: '基础信息' })
     await expect(record.getByText('吊销', { exact: true })).toBeVisible()
-    await record.getByRole('button', { name: '编辑客户', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const edit = record.getByRole('button', { name: '编辑基础信息' })
+    await edit.click()
     const dialog = page.getByRole('dialog', { name: '编辑基础信息' })
     await expect(dialog.getByLabel('客户名称')).toHaveValue('客户全称有限公司')
     await expect(dialog.getByLabel('客户简称')).toHaveCount(0)
@@ -55,30 +67,32 @@ for (const scheme of ['light', 'dark'] as const) {
     rejectEdit = false
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await expect(dialog).not.toBeVisible()
-    const updated = page.getByRole('listitem').filter({ hasText: '更新后的客户有限公司' })
+    const updated = record.getByRole('heading', { name: '更新后的客户有限公司' })
     await expect(updated).toBeVisible()
-    await expect(updated.locator('.mantine-Badge-root')).toHaveCount(0)
-    await expect(updated.getByText('客户简称', { exact: true })).toBeVisible()
-    await expect(updated.getByText('正常', { exact: true })).toBeVisible()
+    await expect(edit).toBeFocused()
+    await expect(record.locator('.mantine-Badge-root')).toHaveCount(0)
+    await expect(record.getByText('正常', { exact: true })).toBeVisible()
     expect(items[0].shortName).toBe('客户简称')
-    const current = page.getByRole('dialog', { name: '更新后的客户有限公司', exact: true })
-    await expect(current.getByRole('button', { name: '编辑客户' })).toBeFocused()
-    await expect(current.getByText('正常', { exact: true })).toBeVisible()
-    const remove = current.getByRole('button', { name: '删除客户', exact: true })
+    await page.getByRole('link', { name: '返回客户列表' }).click()
+    const saved = page.getByRole('link', { name: items[0].fullName, exact: true })
+    await expect(saved.getByText('客户简称', { exact: true })).toBeVisible()
+    await expect(saved.getByText('正常', { exact: true })).toBeVisible()
+    await saved.click()
+    const remove = record.getByRole('button', { name: '删除客户', exact: true })
     const confirm = page.getByRole('dialog', { name: '删除客户', exact: true })
     await remove.click()
     await expect(confirm).toContainText('更新后的客户有限公司')
     await confirm.getByRole('button', { name: '取消', exact: true }).click()
     await expect(confirm).toBeHidden()
-    await expect(current).toBeVisible()
+    await expect(record).toBeVisible()
     expect(deleted).toBe(0)
     await remove.click()
     await confirm.getByRole('button', { name: '确认', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect.poll(() => deleted).toBe(1)
     await page.keyboard.press('Escape')
-    await expect(current).toBeVisible()
-    await expect(remove).toBeDisabled()
+    await expect(page).toHaveURL('/customers?customer=one')
+    await expect(page.locator('button[aria-label="删除客户"]')).toBeDisabled()
     pendingDelete.resolve()
     await expect(page.getByText('删除失败，请稍后重试。客户信息已保留。')).toBeVisible()
     await expect(updated).toBeVisible()
@@ -86,6 +100,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await remove.click()
     await confirm.getByRole('button', { name: '确认', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).toHaveURL('/customers')
     await expect(page.getByText('暂无客户', { exact: true })).toBeVisible()
     await expect(page.getByText('共 0 位客户')).toHaveCount(0)
     expect(deleted).toBe(2)
@@ -94,22 +109,23 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('record-access', { tag: '@客户记录无写令牌时仅可查看，轮询失权后撤下记录与编辑器' }, async ({ page }) => {
   await page.clock.install()
-  const customer = { id: 'one', fullName: '授权复核客户', shortName: null, registrationStatus: 'normal' }
+  const customer: Customer = { id: 'one', fullName: '授权复核客户', shortName: null, registrationStatus: 'normal' }
   let requestToken = ''
   let denied = false
   await page.route('**/api/customers**', (route) => {
     expect(route.request().method()).toBe('GET')
     return denied
       ? route.fulfill({ status: 403, json: {} })
-      : route.fulfill({ json: { items: [customer], page: 1, total: 1, requestToken } })
+      : route.fulfill({ json: readCustomer(route.request().url(), [customer], requestToken) })
   })
   await page.goto('/customers')
-  await page.getByRole('button', { name: customer.fullName }).click()
-  const record = page.getByRole('dialog', { name: customer.fullName })
-  const edit = record.getByRole('button', { name: '编辑客户' })
+  const link = page.getByRole('link', { name: customer.fullName })
+  await expect(link).toHaveAttribute('href', '/customers?customer=one')
+  await link.click()
+  const record = page.getByRole('region', { name: '基础信息' })
+  const edit = record.getByRole('button', { name: '编辑基础信息' })
   await expect(edit).toBeDisabled()
   await expect(record.getByRole('button', { name: '删除客户' })).toBeDisabled()
-  await expect(record.getByRole('link', { name: '客户详情' })).toHaveAttribute('href', '/customers?customer=one')
   requestToken = 'csrf'
   await page.clock.fastForward(10_100)
   await edit.click()
@@ -121,8 +137,8 @@ test('record-access', { tag: '@客户记录无写令牌时仅可查看，轮询�
   await expect(page.getByText(customer.fullName, { exact: true })).toHaveCount(0)
 })
 
-test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和迟到的旧列表都不回滚新值' }, async ({ page }) => {
-  const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal' }
+test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和迟到的旧详情都不回滚新值' }, async ({ page }) => {
+  const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal' } satisfies Customer
   const confirmed = { ...original, fullName: '服务端确认名称' }
   const other = { ...original, id: 'two', fullName: '另一个客户', shortName: '独立简称' }
   const writes: Pick<Customer, 'fullName' | 'registrationStatus'>[] = []
@@ -134,19 +150,19 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
       writes.push(request.postDataJSON())
       return route.fulfill({ json: writes.length === 1 ? confirmed : { ...original, ...writes[1] } })
     }
-    const list = { items: [original, other], page: 1, total: 2, requestToken: 'csrf' }
-    if (!writes.length) return route.fulfill({ json: list })
+    const path = new URL(request.url()).pathname
+    if (!writes.length || path.endsWith('/contacts')) return route.fulfill({ json: readCustomer(request.url(), [original, other]) })
     if (writes.length === 1) {
       delayed = true
       await held.promise
-      return route.fulfill({ json: { ...list, items: [confirmed, other] }, headers: { 'x-delayed': 'yes' } })
+      return route.fulfill({ json: readCustomer(request.url(), [confirmed, other]), headers: { 'x-delayed': 'yes' } })
     }
     return route.fulfill({ status: 503, json: {} })
   })
   await page.goto('/customers')
   const row = page.getByRole('listitem').filter({ hasText: original.shortName })
-  await row.getByRole('button', { name: original.fullName }).click()
-  const edit = page.getByRole('dialog').getByRole('button', { name: '编辑客户', exact: true })
+  await row.getByRole('link', { name: original.fullName }).click()
+  const edit = page.getByRole('button', { name: '编辑基础信息', exact: true })
   const dialog = page.getByRole('dialog', { name: '编辑基础信息' })
   const save = dialog.getByRole('button', { name: '保存', exact: true })
   await edit.click()
@@ -154,8 +170,7 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
   await save.click()
   await expect.poll(() => delayed).toBe(true)
   await expect(dialog).toBeHidden()
-  await expect(row.getByRole('button')).toHaveAccessibleName(confirmed.fullName)
-  await expect(page.getByRole('dialog', { name: confirmed.fullName })).toBeVisible()
+  await expect(page.getByRole('heading', { name: confirmed.fullName })).toBeVisible()
   await edit.click()
   await expect(dialog.getByLabel('客户名称')).toHaveValue(confirmed.fullName)
   await dialog.getByLabel('状态').click()
@@ -169,44 +184,44 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
   held.resolve()
   await (await late).finished()
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  await expect(row).toContainText('吊销')
-  const otherRow = page.getByRole('listitem').filter({ hasText: other.shortName })
-  await expect(otherRow.getByRole('button')).toHaveAccessibleName(other.fullName)
+  await expect(page.getByRole('region', { name: '基础信息' })).toContainText('吊销')
   await edit.click()
   await expect(dialog.getByLabel('状态')).toHaveValue('吊销')
   await expect(dialog.getByLabel('客户名称')).toHaveValue(confirmed.fullName)
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(edit).toBeFocused()
-  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: '返回客户列表' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(row.getByRole('button')).toBeFocused()
+  await expect(row.getByRole('link')).toHaveAccessibleName(confirmed.fullName)
+  await expect(row).toContainText('吊销')
+  const otherRow = page.getByRole('listitem').filter({ hasText: other.shortName })
+  await expect(otherRow.getByRole('link')).toHaveAccessibleName(other.fullName)
 })
 
 test('poll-conflict', { tag: '@编辑时轮询发现同一客户变化，保留输入并阻止旧表单整行覆盖' }, async ({ page }) => {
   await page.clock.install()
-  const customer = { id: 'one', fullName: '编辑中有限公司', shortName: '旧简称', registrationStatus: 'normal' }
+  const customer: Customer = { id: 'one', fullName: '编辑中有限公司', shortName: '旧简称', registrationStatus: 'normal' }
   let writes = 0
   await page.route('**/api/customers**', (route) => {
     if (route.request().method() !== 'GET') writes++
-    return route.fulfill({ json: { items: [customer], page: 1, total: 1, requestToken: 'csrf' } })
+    return route.fulfill({ json: readCustomer(route.request().url(), [customer]) })
   })
   await page.goto('/customers')
-  await page.getByRole('button', { name: customer.fullName }).click()
-  await page.getByRole('dialog').getByRole('button', { name: '编辑客户' }).click()
+  await page.getByRole('link', { name: customer.fullName }).click()
+  await page.getByRole('button', { name: '编辑基础信息' }).click()
   const editor = page.getByRole('dialog', { name: '编辑基础信息' })
   await editor.getByLabel('客户名称').fill('本地全称')
   customer.fullName = '其他人保存的名称'
   await page.clock.fastForward(10_100)
-  await expect(page.getByRole('listitem').getByText(customer.fullName, { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: customer.fullName, exact: true })).toBeVisible()
   await editor.getByRole('button', { name: '保存', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('这条记录已发生变化')
   await expect(editor.getByLabel('客户名称')).toHaveValue('本地全称')
   await editor.getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '放弃修改', exact: true }).click()
   await expect(editor).toBeHidden()
-  const current = page.getByRole('dialog', { name: customer.fullName })
-  await current.getByRole('button', { name: '关闭窗口' }).click()
+  await expect(page.getByRole('heading', { name: customer.fullName })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes).toBe(0)
 })
@@ -226,6 +241,7 @@ test('delete-last-page', { tag: '@冷翻页保留工具行和列表高度，不�
       items = items.filter((item) => item.id !== url.pathname.split('/').pop())
       return route.fulfill({ status: 204 })
     }
+    if (url.pathname !== '/api/customers') return route.fulfill({ json: readCustomer(request.url(), items) })
     const current = Number(url.searchParams.get('page') || 1)
     if (current === 2) await held.promise
     return route.fulfill({
@@ -255,8 +271,8 @@ test('delete-last-page', { tag: '@冷翻页保留工具行和列表高度，不�
   await expect(page.getByText('暂无客户', { exact: true })).toHaveCount(0)
   held.resolve()
   await expect(add).toBeEnabled()
-  await list.getByRole('button', { name: '客户30', exact: true }).click()
-  await page.getByRole('dialog', { name: '客户30' }).getByRole('button', { name: '删除客户' }).click()
+  await list.getByRole('link', { name: '客户30', exact: true }).click()
+  await page.getByRole('button', { name: '删除客户' }).click()
   await page.getByRole('dialog', { name: '删除客户' }).getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('共 30 位客户')).toBeVisible()
@@ -268,7 +284,7 @@ test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留�
   await page.clock.install()
   const old = Promise.withResolvers<void>()
   const refresh = Promise.withResolvers<void>()
-  const items = ['待删除', '保留'].map((fullName) => ({ id: fullName, fullName, shortName: null, registrationStatus: 'normal' }))
+  const items = ['待删除', '保留'].map<Customer>((fullName) => ({ id: fullName, fullName, shortName: null, registrationStatus: 'normal' }))
   let deleted = false
   let reads = 0
   let fail = true
@@ -278,6 +294,8 @@ test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留�
       deleted = true
       return route.fulfill({ status: 204 })
     }
+    if (new URL(route.request().url()).pathname !== '/api/customers')
+      return route.fulfill({ json: readCustomer(route.request().url(), items) })
     const rows = deleted ? items.slice(1) : items
     const json = { items: rows, page: 1, total: rows.length, requestToken: 'csrf' }
     if (++reads === 2) {
@@ -295,8 +313,8 @@ test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留�
   await expect(removed).toBeVisible()
   await page.clock.fastForward(10_100)
   await expect.poll(() => reads).toBe(2)
-  await removed.getByRole('button', { name: '待删除' }).click()
-  await page.getByRole('dialog', { name: '待删除' }).getByRole('button', { name: '删除客户' }).click()
+  await removed.getByRole('link', { name: '待删除' }).click()
+  await page.getByRole('button', { name: '删除客户' }).click()
   await page.getByRole('dialog', { name: '删除客户' }).getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByText('共 1 位客户')).toBeVisible()
   await expect(removed).toHaveCount(0)
@@ -309,7 +327,7 @@ test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留�
   await (await late).finished()
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await expect(removed).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '保留', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '保留', exact: true })).toBeVisible()
   fail = false
   await page.getByRole('button', { name: '重试', exact: true }).click()
   await expect(warning).toHaveCount(0)

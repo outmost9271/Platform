@@ -349,6 +349,9 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   })
   expect(lead.status()).toBe(201)
   await page.goto('/projects/leads')
+  const search = page.getByPlaceholder('搜索线索名称、编号')
+  await search.fill(name)
+  await search.press('Enter')
   const row = page.getByRole('list', { name: '客户线索' }).getByRole('listitem').filter({ hasText: name })
   const details = page.getByRole('dialog', { name: '线索详情' })
   await row.getByRole('button').click()
@@ -378,6 +381,7 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   await expect(page.locator('dd').filter({ hasText: /0\.00$/ })).toBeVisible()
   const href = new URL(page.url()).pathname + new URL(page.url()).search
   await page.getByRole('link', { name: '返回线索池' }).click()
+  await expect(search).toHaveValue(name)
   await expect(row).toContainText('已转换')
   await row.getByRole('button').click()
   await expect(details.getByRole('button', { name: '转为项目' })).toHaveCount(0)

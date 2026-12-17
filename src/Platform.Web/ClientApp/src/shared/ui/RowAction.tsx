@@ -15,12 +15,14 @@ export interface RowActionProps {
   label: string
   onClick: MouseEventHandler<HTMLButtonElement>
   appearance?: 'row' | 'compact'
+  /** Target when returning to a record dialog from its editor. */
+  returnTarget?: boolean
   disabled?: boolean
   loading?: boolean
 }
 
 /** A semantic icon trigger; confirmation and mutations are separate concerns. */
-export function RowAction({ action, label, onClick, appearance = 'row', disabled, loading }: RowActionProps) {
+export function RowAction({ action, label, onClick, appearance = 'row', disabled, loading, returnTarget }: RowActionProps) {
   const { icon, color } = actions[action]
   const compact = appearance === 'compact'
   return (
@@ -28,6 +30,7 @@ export function RowAction({ action, label, onClick, appearance = 'row', disabled
       <ActionIcon
         type="button"
         aria-label={label}
+        data-autofocus={returnTarget || undefined}
         color={color}
         size={compact ? 'sm' : 'md'}
         variant={compact ? 'subtle' : 'transparent'}

@@ -50,9 +50,9 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
 }
 
 async function goToCustomer(page: Page, name: string) {
-  await page.getByRole('button', { name, exact: true }).click()
-  const record = page.getByRole('dialog', { name, exact: true })
-  await record.getByRole('link', { name: '客户详情', exact: true }).click()
+  await page.getByRole('link', { name, exact: true }).click()
+  await expect(page).toHaveURL(/\/customers\?customer=/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 }
 
 async function editContact(page: Page, name: string) {
@@ -75,7 +75,7 @@ test('restore-list', { tag: '@客户详情返回与后退恢复列表页，原�
   await page.goto('/customers')
   await page.getByRole('button', { name: '3', exact: true }).click()
   const name = '第3页客户30'
-  const row = page.getByRole('button', { name, exact: true })
+  const row = page.getByRole('link', { name, exact: true })
   await row.scrollIntoViewIfNeeded()
   const y = await page.evaluate(() => scrollY)
   await goToCustomer(page, name)
@@ -91,7 +91,7 @@ test('restore-list', { tag: '@客户详情返回与后退恢复列表页，原�
   await goToCustomer(page, name)
   total = 55
   await back.click()
-  await expect(page.getByRole('button', { name: '第2页客户1', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '第2页客户1', exact: true })).toBeVisible()
 })
 
 function longContact(customerId: string, id: string, name: string): Contact {
@@ -223,10 +223,10 @@ test('customer-heading', { tag: '@最小桌面宽度下客户名称始终是唯�
   const setAlias = page.getByRole('button', { name: '设置简称' })
   const openCustomer = async (name: string) => {
     await page.goto('/customers')
-    await page.getByRole('button', { name, exact: true }).click()
-    const link = page.getByRole('dialog', { name, exact: true }).getByRole('link', { name: '客户详情' })
-    await expect(link).toHaveCSS('text-decoration-line', 'underline')
-    await link.click()
+    const link = page.getByRole('link', { name, exact: true })
+    await expect(link).toHaveCSS('text-decoration-line', 'none')
+    await link.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     const title = page.getByRole('heading', { level: 1 })
     await expect(title).toHaveCount(1)
     await expect(title).toHaveAccessibleName(name)
@@ -298,10 +298,9 @@ test('alias-save', { tag: '@简称保存和取消退场不切换为基础资料�
   await page.getByRole('link', { name: '返回客户列表' }).click()
   await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
   await expect(page.getByRole('listitem').getByText('已保存简称', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: mock.customer.fullName, exact: true }).click()
-  const record = page.getByRole('dialog', { name: mock.customer.fullName })
-  await expect(record).toContainText('已保存简称')
-  await record.getByRole('button', { name: '编辑客户' }).click()
+  await goToCustomer(page, mock.customer.fullName)
+  await expect(page.getByRole('region', { name: '客户简称' })).toContainText('已保存简称')
+  await page.getByRole('button', { name: '编辑基础信息' }).click()
   const base = page.getByRole('dialog', { name: '编辑基础信息' })
   await expect(base.getByLabel('客户简称')).toHaveCount(0)
   await expect(base.getByLabel('客户名称')).toHaveValue('模块演示客户有限公司')
@@ -404,6 +403,7 @@ test('contact-retry', { tag: '@详情轮询暂时失败不卸载联系人表单�
   const edit = await editContact(page, '未提交联系人')
   await edit.getByRole('button', { name: '移除电话' }).first().click()
   await edit.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(2)
   await page.getByRole('button', { name: '放弃修改', exact: true }).click()
   await expect(edit).toBeHidden()
   const record = page.getByRole('dialog', { name: '未提交联系人', exact: true })
@@ -640,19 +640,20 @@ async function expectFirstLine(name: Locator, peers: Locator[], wrapped = false)
   }
 }
 
-async function expectRecordRow(row: Locator, name: string, wrapped = false) {
-  const button = row.getByRole('button')
-  await expect(button).toHaveCount(1)
-  await expect(button).toHaveAttribute('aria-haspopup', 'dialog')
-  await expect(row.getByRole('link')).toHaveCount(0)
-  await expect(button.locator(':scope > svg')).toHaveCount(0)
-  const title = button.locator('[data-record-title]')
+async function expectRecordRow(row: Locator, name: string, wrapped = false, role: 'button' | 'link' = 'button') {
+  const trigger = row.getByRole(role)
+  await expect(trigger).toHaveCount(1)
+  if (role === 'button') await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+  else await expect(trigger).not.toHaveAttribute('aria-haspopup')
+  await expect(row.getByRole(role === 'button' ? 'link' : 'button')).toHaveCount(0)
+  await expect(trigger.locator(':scope > svg')).toHaveCount(0)
+  const title = trigger.locator('[data-record-title]')
   await expect(title).toHaveText(name)
   if (wrapped) {
     const lines = await title.evaluate((node) => node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight))
     expect(lines).toBeGreaterThan(1.5)
   }
-  const layout = await button.evaluate((node) => ({
+  const layout = await trigger.evaluate((node) => ({
     uncovered: node.parentElement!.clientWidth - node.getBoundingClientRect().width,
     overflow: node.scrollWidth - node.clientWidth,
   }))
@@ -667,24 +668,22 @@ test('customer-rows', { tag: '@客户整行可点，长全称与简称各自折�
   customer.registrationStatus = 'revoked'
   await page.goto('/customers')
   const row = page.getByRole('listitem').filter({ hasText: customer.fullName })
-  const button = row.getByRole('button', { name: customer.fullName, exact: true })
+  const link = row.getByRole('link', { name: customer.fullName, exact: true })
   const status = row.locator('.mantine-Badge-root')
   for (const width of [1440, desktopMinWidth]) {
     await page.setViewportSize({ width, height: 844 })
-    await expectRecordRow(row, customer.fullName, true)
-    const full = (await button.locator('[data-record-title]').boundingBox())!
+    await expectRecordRow(row, customer.fullName, true, 'link')
+    const full = (await link.locator('[data-record-title]').boundingBox())!
     const badge = (await status.boundingBox())!
     const short = (await row.getByText(customer.shortName, { exact: true }).boundingBox())!
-    const contacts = (await button.locator(':scope > :last-child').boundingBox())!
+    const contacts = (await link.locator(':scope > :last-child').boundingBox())!
     expect(badge.x).toBeGreaterThanOrEqual(full.x + full.width)
     expect(short.x).toBeGreaterThanOrEqual(badge.x + badge.width)
     expect(short.x + short.width).toBeLessThanOrEqual(contacts.x)
   }
   await status.click()
-  const record = page.getByRole('dialog', { name: customer.fullName, exact: true })
-  await expect(record.getByText(customer.shortName, { exact: true })).toBeVisible()
-  expect(await record.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
-  await record.getByRole('link', { name: '客户详情' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(`/customers?customer=${customer.id}`)
   const alias = page.getByRole('region', { name: '客户简称' })
   const base = page.getByRole('region', { name: '基础信息' })
   const editBase = base.getByRole('button', { name: '编辑基础信息' })
@@ -732,6 +731,7 @@ test('contact-rows', { tag: '@联系人整行展示完整资料，键盘与鼠�
   await record.getByRole('button', { name: '编辑联系人' }).click()
   const edit = page.getByRole('dialog', { name: '编辑联系人' })
   await expect(edit.getByLabel('联系人姓名')).toHaveValue('李四')
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1)
   await edit.getByRole('button', { name: '取消' }).click()
   await expect(edit).toBeHidden()
   await expect(record.getByRole('button', { name: '编辑联系人' })).toBeFocused()

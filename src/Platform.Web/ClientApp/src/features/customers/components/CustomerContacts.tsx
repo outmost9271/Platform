@@ -12,9 +12,10 @@ import { Empty } from '@Shared/ui/Empty'
 import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RecordEditor } from '@Shared/ui/RecordEditor'
+import { RowAction } from '@Shared/ui/RowAction'
 import { ContactFields } from './ContactFields'
 import { contactErrors, contactPayload, contactValues } from '../model/contactForm'
-import { CustomerPageResults, CustomerRecordActions } from './CustomerPageResults'
+import { CustomerDeleteAction, CustomerPageResults } from './CustomerPageResults'
 import styles from '../CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
@@ -215,7 +216,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       className={styles.contacts}
                       aria-label={contact.name}
                       aria-description={[contact.position, contact.phones[0]].filter(Boolean).join(' · ')}
-                      onClick={() => select(contact.id)}
+                      onClick={() => { setEditing(null); select(contact.id) }}
                     >
                       <span>
                         <span data-record-title>{contact.name}</span>
@@ -261,7 +262,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
           key={selected.id}
           title={selected.name}
           onClose={close}
-          paused={opened || modals.length > 0}
+          replaced={opened}
+          paused={modals.length > 0}
           busy={busy}
           fields={[
             { label: t('customerModules.salutation'), value: selected.salutation || '—' },
@@ -278,34 +280,31 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             { label: t('customerModules.attitude'), value: <span className={styles.notes}>{selected.attitude || '—'}</span> },
             { label: t('customerModules.notes'), value: <span className={styles.notes}>{selected.notes || '—'}</span> },
           ]}
-          actions={
-            <CustomerRecordActions
-              contact
-              name={selected.name}
-              editing={opened}
-              disabled={busy || !requestToken}
-              onEdit={() => open(selected)}
-              onDelete={() => remove(selected)}
-            />
-          }
+          actions={<>
+            <RowAction action="edit" label={t('customerModules.edit_contact')} disabled={busy || !requestToken}
+              returnTarget={editing?.id === selected.id} onClick={() => open(selected)} />
+            <CustomerDeleteAction contact name={selected.name} disabled={busy || !requestToken} onDelete={() => remove(selected)} />
+          </>}
         />
       )}
-      <RecordEditor
-        recordParam="customer"
-        title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
-        opened={opened}
-        unavailable={unavailable}
-        saving={saving}
-        error={saveError}
-        isDirty={() => form.isDirty() || form.isDirty('phones') || form.isDirty('emails')}
-        onClose={() => setOpened(false)}
-        onSubmit={(event) => {
-          revalidate.current = true
-          submit(event)
-        }}
-      >
-        <ContactFields form={form} />
-      </RecordEditor>
+      {(!editing || opened) && (
+        <RecordEditor
+          recordParam="customer"
+          title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
+          opened={opened}
+          unavailable={unavailable}
+          saving={saving}
+          error={saveError}
+          isDirty={() => form.isDirty() || form.isDirty('phones') || form.isDirty('emails')}
+          onClose={() => setOpened(false)}
+          onSubmit={(event) => {
+            revalidate.current = true
+            submit(event)
+          }}
+        >
+          <ContactFields form={form} />
+        </RecordEditor>
+      )}
     </Stack>
   )
 }

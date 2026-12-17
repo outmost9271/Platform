@@ -48,7 +48,8 @@
 | 指标统计型 `metrics` | 原生表，使用等宽数字、对齐目标与完成值，可含进度条和合计。允许有权限的指标或成员行用 `TableTrigger` 打开明细；合计中含不同指标时按数值分别打开。只读项不假装可点击。 |
 
 - 视觉以渠道目录为准：浅表头、首尾顶角 6px、单行基准高度 52px，内容多时自然增高；从首行起交替使用文字色 3% 混合，不加外框或逐行线。业务数据行不显示右箭头，也不保留箭头列。整行交互沿用项目列表：悬停和键盘聚焦时使用 7% 混合，主名称变为主题色，键盘焦点另加内轮廓；按下用 11% 混合，不改变尺寸。
-- 不设行内展开、操作列或嵌套按钮。点击原本可展开或操作的记录后，`RecordDialog` 通过 `DraggableModal` 显示当前记录，`fields` 放标签和值，`children` 可补充正文，`actions` 放跟进、编辑、删除等原操作。可用 `useRecordSelection` 按当页标识匹配记录，失效后不复用旧值；子窗打开时用 `paused` 隔离下层，提交中用 `busy` 防止关闭或重复操作，关闭后回到仍存在的触发行。删除等操作仍需按原规则确认。
+- 不设行内展开、操作列或嵌套按钮。按[页面层级](patterns.md#主页面嵌入式详情与弹窗)选择入口：复杂对象直接用 `Link` 进入工作区详情，不通过 `RecordDialog` 中转。示例：[客户列表](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[报价审批](../../src/Platform.Web/ClientApp/src/features/projects/public/ReviewInbox.tsx)。
+- 简单对象用 `RecordDialog` 显示记录，`fields` 放标签和值，`children` 补充正文，`actions` 放操作。`useRecordSelection` 按当页标识匹配，记录失效后不复用旧值。第二层确认用 `paused` 隔离下层；编辑、跟进等同层步骤用 `replaced` 暂时卸载记录窗口，保留原行和详情滚动位置，回来时用 `data-autofocus` 或 `RowAction` 的 `returnTarget` 恢复焦点。示例：[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelList.tsx)。提交用 `busy` 防止关闭或重复操作，删除仍需确认。
 - 树节点、多选候选、报价录入等表单字段、长文阅读区与时间轴不是业务数据表格，不把勾选、输入或导航树操作套进记录弹窗。
 
 ## 共享层边界

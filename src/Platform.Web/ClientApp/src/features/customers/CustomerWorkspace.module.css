@@ -16,6 +16,7 @@
 
 /* Both directories share their column definitions with the corresponding header. */
 .columns { composes: columns from '../../shared/styles/RecordList.module.css'; }
+.record { composes: link from '../../shared/styles/RecordList.module.css'; }
 
 .directory,
 .contacts {
@@ -93,7 +94,7 @@
   margin-block-start: max(0px, (var(--app-toolbar-field-size) - 1lh) / 2);
 }
 .identity .status { flex: none; min-block-size: var(--app-toolbar-field-size); }
-.identity button { flex: none; margin-inline-start: auto; }
+.identity .actions { flex: none; margin-inline-start: auto; }
 
 .extensions {
   display: grid;

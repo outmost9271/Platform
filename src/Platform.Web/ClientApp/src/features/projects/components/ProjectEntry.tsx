@@ -20,7 +20,7 @@ import { type PagedResponse } from '@Shared/api/moduleApi'
 
 type Entry = { mode: 'create' } | { mode: 'lead'; onAdded: () => void }
   | { mode: 'convert'; lead: SalesLead } | { mode: 'edit'; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
-type EntryProps = { meta: ProjectMetadata; onClose: () => void; replaceRoute?: boolean } & Entry
+type EntryProps = { meta: ProjectMetadata; onClose: () => void; replaceRoute?: boolean; rememberList?: () => { listKey: string } } & Entry
 
 const choices = (people: Choice[]) => people.map(({ name, id }) => ({ value: id, label: name }))
 const candidates = { keepPreviousData: false, refreshInterval: 0, shouldRetryOnError: false }
@@ -115,7 +115,9 @@ export default function ProjectEntry(props: EntryProps) {
         commit(props.onAdded)
       } else {
         const created = await writeProjects<{ id: string }>(lead ? `/leads/${lead.id}/convert` : '', identity, meta.requestToken)
-        commit(() => void navigate(`/projects/${created.id}${lead ? '?from=leads' : ''}`, { replace: props.replaceRoute }))
+        commit(() => void navigate(`/projects/${created.id}${lead ? '?from=leads' : ''}`, {
+          replace: props.replaceRoute, state: props.rememberList?.(),
+        }))
       }
     })
   }

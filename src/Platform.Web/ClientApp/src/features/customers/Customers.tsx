@@ -1,10 +1,7 @@
-import { Anchor, Button, Group } from '@mantine/core'
-import { notifications } from '@mantine/notifications'
+import { Button, Group } from '@mantine/core'
 import { mdiAccountSearchOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import axios from 'axios'
 import { useRef, useState } from 'react'
-import { useModals } from '@mantine/modals'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Empty } from '@Shared/ui/Empty'
@@ -12,20 +9,18 @@ import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { CustomerDetails } from './components/CustomerDetails'
 import { CustomerFields, useCustomerForm } from './components/CustomerFields'
-import { CustomerPageResults, CustomerRecordActions } from './components/CustomerPageResults'
+import { CustomerPageResults } from './components/CustomerPageResults'
 import { CustomerStatus } from './components/CustomerStatus'
 import styles from './CustomerWorkspace.module.css'
 import {
   customersUrl,
-  deleteCustomer,
   loadCustomers,
   registrationStatuses,
   type Customer,
 } from './api/customersApi'
 import { customerPageSize, useCustomerPage } from './hooks/useCustomerPage'
 import { AppSelect } from '@Shared/ui/AppSelect'
-import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
-import { RecordButton, RecordList } from '@Shared/ui/RecordList'
+import { RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { useListReturn } from '@App/navigation/useListReturn'
@@ -52,17 +47,11 @@ function CustomerListPage() {
   const filtered = Boolean(search.input.trim() || status)
   const searchBox = useRef<HTMLInputElement>(null)
   const editor = useCustomerForm()
-  const editingId = editor.target.mode === 'base' ? editor.target.customer.id : undefined
-  const { data, result, notice, mutate, unavailable, phase, isValidating, removeFromCache } = useCustomerPage(
+  const { data, result, notice, mutate, unavailable, phase, isValidating } = useCustomerPage(
     customersUrl,
     loadCustomers,
     { page, setPage, filters: search.pending ? null : filters, opened: editor.opened, onPageLoaded }
   )
-  const deletingRef = useRef(new Set<string>())
-  const [deleting, setDeleting] = useState(new Set<string>())
-  const { selected, select, close } = useRecordSelection(result?.items)
-  const { modals } = useModals()
-  const busy = !!selected && deleting.has(selected.id)
   const contactsCount = (count: number) => count != null ? t('customers.contacts_count', { count }) : '—'
   if (unavailable && editor.opened) editor.close()
 
@@ -79,30 +68,6 @@ function CustomerListPage() {
       const items = [{ ...customer, contactCount: 0 }, ...current.items].slice(0, customerPageSize)
       return { ...current, items, total: current.total + 1 }
     })
-  }
-  const remove = async (customer: Customer) => {
-    if (!data?.requestToken || deletingRef.current.has(customer.id)) return
-    deletingRef.current.add(customer.id)
-    setDeleting(new Set(deletingRef.current))
-    try {
-      await deleteCustomer(customer.id, data.requestToken)
-      await removeFromCache(customer.id)
-      notifications.show({ message: t('customers.deleted'), color: 'teal' })
-    } catch (error) {
-      const status = axios.isAxiosError(error) && error.response?.status
-      if (status === 404) {
-        await removeFromCache(customer.id)
-        notifications.show({ message: t('customers.not_found'), color: 'orange' })
-      } else {
-        notifications.show({
-          message: t(status === 409 ? 'serviceTickets.referenced' : 'customers.delete_error'),
-          color: 'red',
-        })
-      }
-    } finally {
-      deletingRef.current.delete(customer.id)
-      setDeleting(new Set(deletingRef.current))
-    }
   }
 
   return (
@@ -193,12 +158,13 @@ function CustomerListPage() {
               <RecordList variant="clickable" aria-label={listTitle}>
                 {result.items.map((customer) => (
                   <li key={customer.id}>
-                    <RecordButton
-                      className={styles.directory}
+                    <Link
+                      to={`/customers?customer=${encodeURIComponent(customer.id)}`}
+                      {...detailLink(filters)}
+                      className={`${styles.directory} ${styles.record}`}
                       aria-label={customer.fullName}
                       aria-description={[t(`customers.status.${customer.registrationStatus}`), customer.shortName]
                         .filter(Boolean).join(' · ')}
-                      onClick={() => select(customer.id)}
                     >
                       <span data-record-title>{customer.fullName}</span>
                       <span className={styles.status}>
@@ -206,7 +172,7 @@ function CustomerListPage() {
                       </span>
                       <span>{customer.shortName || <span className={styles.missing}>—</span>}</span>
                       <span>{contactsCount(customer.contactCount)}</span>
-                    </RecordButton>
+                    </Link>
                   </li>
                 ))}
               </RecordList>
@@ -223,51 +189,8 @@ function CustomerListPage() {
             />
           ))}
       </CustomerPageResults>
-      {selected && (
-        <RecordDialog
-          key={selected.id}
-          title={selected.fullName}
-          onClose={close}
-          paused={editor.opened || modals.length > 0}
-          busy={busy}
-          fields={[
-            {
-              label: t('customers.registration_status'),
-              value: (
-                <span className={styles.status}>
-                  <CustomerStatus status={selected.registrationStatus} size="lg" showNormal />
-                </span>
-              ),
-            },
-            { label: t('customers.short_name'), value: selected.shortName || '—' },
-            { label: t('customerModules.contacts'), value: contactsCount(selected.contactCount) },
-          ]}
-          actions={
-            <>
-              <Anchor
-                component={Link}
-                to={`/customers?customer=${encodeURIComponent(selected.id)}`}
-                {...detailLink(filters)}
-                size="sm"
-                fw={600}
-                underline="always"
-              >
-                {t('customerModules.details')}
-              </Anchor>
-              <CustomerRecordActions
-                name={selected.fullName}
-                editing={editor.opened}
-                disabled={busy || !result?.requestToken}
-                onEdit={() => editor.open({ mode: 'base', customer: selected })}
-                onDelete={() => remove(selected)}
-              />
-            </>
-          }
-        />
-      )}
       <CustomerFields
         editor={editor}
-        current={data?.items.find((row) => row.id === editingId)}
         unavailable={unavailable}
         requestToken={data?.requestToken}
         onCreated={created}

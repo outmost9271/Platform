@@ -51,7 +51,7 @@ export function useCustomerForm() {
   return { form, target, opened, open, close: () => setOpened(false), error, setError, saving, setSaving }
 }
 
-/** List and detail edits use the same field boundaries, including when polling updates a different module. */
+/** Creation, base edits and alias edits have distinct field boundaries, even during polling. */
 export function CustomerFields({
   editor,
   current,

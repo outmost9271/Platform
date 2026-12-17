@@ -19,13 +19,18 @@ export function useListReturn<T>(defaults: T, pageSize: number) {
   const [page, setPage] = useState(saved?.page ?? 1)
   const [ready, setReady] = useState(false)
   const restored = useRef(false)
+  // Creating a project or converting a lead can navigate without a link click.
+  const remember = (filters: T) => {
+    entries.delete(key)
+    entries.set(key, { path, page, filters, top: window.scrollY })
+    if (entries.size > 40) entries.delete(entries.keys().next().value!)
+    return { listKey: key }
+  }
   const detailLink = (filters: T) => ({
     state: { listKey: key },
     onClick: (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      entries.delete(key)
-      entries.set(key, { path, page, filters, top: window.scrollY })
-      if (entries.size > 40) entries.delete(entries.keys().next().value!)
+      remember(filters)
     },
   })
 
@@ -44,5 +49,5 @@ export function useListReturn<T>(defaults: T, pageSize: number) {
     return () => cancelAnimationFrame(frame)
   }, [saved, ready])
 
-  return { initial: saved ? (saved.filters as T) : defaults, page, setPage, detailLink, onPageLoaded }
+  return { initial: saved ? (saved.filters as T) : defaults, page, setPage, detailLink, remember, onPageLoaded }
 }

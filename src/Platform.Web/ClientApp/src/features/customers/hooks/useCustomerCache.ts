@@ -1,8 +1,31 @@
 import { useSWRConfig } from 'swr'
-import type { CustomerDetailsData } from '../api/customerModulesApi'
+import type { ContactsData, CustomerDetailsData } from '../api/customerModulesApi'
 import { customersUrl, customerUrl, type Customer, type CustomerList } from '../api/customersApi'
 
 type ListItem = CustomerList['items'][number]
+
+/** Patch every cached page that actually contains the record, including unmounted return destinations. */
+export function useRemoveCustomerRecord<T extends CustomerList | ContactsData>(url: string) {
+  const { cache, mutate } = useSWRConfig()
+  const prefix = `${url}?page=`
+  return async (id: string) => {
+    const removed = customerUrl(id)
+    const updates = []
+    for (const key of cache.keys()) {
+      if (url === customersUrl && (key === removed || key.startsWith(`${removed}/contacts?page=`))) {
+        // Cancel in-flight detail and contact reads without refetching a deleted customer.
+        updates.push(mutate(key, null, { revalidate: false }))
+      } else if (key.startsWith(prefix) && cache.get(key)?.data !== null) {
+        updates.push(mutate<T | null>(key, (current) => {
+          if (!current) return current
+          const items = current.items.filter((item) => customerUrl(item.id) !== removed)
+          return items.length === current.items.length ? current : { ...current, items, total: current.total - 1 }
+        }))
+      }
+    }
+    await Promise.all(updates)
+  }
+}
 
 function matchesFilters(key: string, customer: Customer) {
   const params = new URLSearchParams(key.slice(key.indexOf('?')))

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useSWRConfig } from 'swr'
 import type { ContactsData } from '../api/customerModulesApi'
-import { customerUrl, type CustomerList } from '../api/customersApi'
+import type { CustomerList } from '../api/customersApi'
+import { useRemoveCustomerRecord } from './useCustomerCache'
 import { useCustomerResource } from './useCustomerResource'
 
 export const customerPageSize = 30
@@ -19,9 +20,9 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
     onPageLoaded?: (data: T) => void
   }
 ) {
-  const { cache, mutate } = useSWRConfig()
+  const { cache } = useSWRConfig()
+  const removeRecord = useRemoveCustomerRecord<T>(url)
   const [correction, setCorrection] = useState<{ from: string; to: number } | null>(null)
-  const prefix = `${url}?page=`
   const params = new URLSearchParams({ page: String(page) })
   if (filters?.search) params.set('search', filters.search)
   if (filters?.status) params.set('status', filters.status)
@@ -54,23 +55,10 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
   }
 
   const removeFromCache = async (id: string) => {
-    const removed = customerUrl(id)
-    // A delete can finish after a page change. Target this collection, not SWR's current bound key.
-    await mutate<T | null>(
-      (key) => typeof key === 'string' && key.startsWith(prefix) && cache.get(key)?.data !== null,
-      (current) => {
-        if (!current) return current
-        const items = current.items.filter((item) => customerUrl(item.id) !== removed)
-        return items.length === current.items.length ? current : { ...current, items, total: current.total - 1 }
-      }
-    )
+    await removeRecord(id)
     // Different filters can have the same page number but different totals.
     const updated = cache.get(key)?.data as T | null | undefined
     if (updated && page > lastPage(updated.total)) setCorrection({ from: key, to: lastPage(updated.total) })
-    if (!customerId) {
-      // Customer deletion cascades to the profile and all its contact pages.
-      await mutate((key) => typeof key === 'string' && (key === removed || key.startsWith(`${removed}/contacts?page=`)), null)
-    }
   }
 
   // A checked but out-of-range response is useful for conflict detection, never as an empty view.

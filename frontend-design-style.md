@@ -20,6 +20,10 @@
 | 权限、日期计算、校验及保存规则 | [业务文档入口](docs/architecture.md#业务模块) |
 | 服务工单 | [页面与交互](docs/design/patterns.md#服务工单)、[业务规则](docs/business/service-tickets.md) |
 
+## 业务页面层级
+
+统一按[主页面、嵌入式详情与弹窗](docs/design/patterns.md#主页面嵌入式详情与弹窗)选型。复杂记录从列表一步进入工作区详情，简单记录整行打开弹窗，不增加中转步骤。短操作优先使用弹窗，原则上最多两层；返回保留原工作位置。
+
 ## 全局组件优先
 
 **任何新增或修改的界面都适用**：新模块、新页面、已有页面新增控件，以及弹窗、浮层、工具栏、局部业务区。设计和写代码之前，先从[组件索引](docs/design/components.md)、[控件清单](docs/design/control-inventory.md)和[组件展示](docs/design/visual-regression.md)查找全局通用实现，核对接口、变体和实际用例。先查全局，再决定怎么做，不从旧页面复制一套。

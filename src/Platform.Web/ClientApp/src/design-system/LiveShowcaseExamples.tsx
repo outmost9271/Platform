@@ -1,6 +1,7 @@
 import { Alert, Button, Group, Loader, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, MemoryRouter, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { CustomerStatus, loadContacts, customersUrl, loadCustomers } from '@Features/customers/public/showcase'
@@ -9,8 +10,9 @@ import { AppSelect } from '@Shared/ui/AppSelect'
 import { CalendarDay, type CalendarDayStatus } from '@Shared/ui/CalendarDay'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
-import { RecordButton, RecordList, RecordListItem } from '@Shared/ui/RecordList'
-import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
+import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
+import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
 import listClasses from '@Shared/styles/RecordList.module.css'
 
@@ -108,15 +110,44 @@ export function CalendarStatesPreview({ today }: { today: string }) {
 }
 
 export function CustomerRecordsPreview() {
+  return <MemoryRouter initialEntries={[location.pathname + location.search]}><PreviewDirectory /></MemoryRouter>
+}
+
+function PreviewDirectory() {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
-  const [customerId, setCustomerId] = useState<string | null>(null)
+  const [params] = useSearchParams()
   const { data, error } = useSWR(`${customersUrl}?page=${page}`, loadCustomers)
+  const selectedCustomer = data?.items.find((item) => item.id === params.get('customer'))
   const { data: contacts, error: contactsError } = useSWR(
-    customerId ? `${customersUrl}/${encodeURIComponent(customerId)}/contacts` : null,
+    selectedCustomer ? `${customersUrl}/${encodeURIComponent(selectedCustomer.id)}/contacts` : null,
     loadContacts
   )
-  const selectedCustomer = data?.items.find((item) => item.id === customerId)
+  const { selected, select, close } = useRecordSelection(contacts?.items)
+  if (selectedCustomer) return (
+    <Stack>
+      <Group gap="sm">
+        <DetailBackLink label="返回客户列表" to="?case=lists" />
+        <Title order={3}>{selectedCustomer.fullName}</Title>
+        <CustomerStatus status={selectedCustomer.registrationStatus} showNormal />
+      </Group>
+      <Title order={4}>联系人</Title>
+      {contactsError && <Alert color="red">联系人读取失败。</Alert>}
+      {!contacts && !contactsError && <PendingRegion minHeight={80}><Skeleton animate={false} h={80} /></PendingRegion>}
+      {contacts && (contacts.items.length ? (
+        <RecordList variant="clickable" aria-label="联系人记录">
+          {contacts.items.map((contact) => (
+            <li key={contact.id}>
+              <RecordButton onClick={() => select(contact.id)}><span data-record-title>{contact.name}</span></RecordButton>
+            </li>
+          ))}
+        </RecordList>
+      ) : <Empty />)}
+      {selected && <RecordDialog title={selected.name} onClose={close} fields={[
+        { label: '电话', value: selected.phones.join('、') || '—' }, { label: '备注', value: selected.notes || '—' },
+      ]} />}
+    </Stack>
+  )
   return (
     <Stack>
       <Title order={3}>客户状态与联系人列表</Title>
@@ -129,45 +160,20 @@ export function CustomerRecordsPreview() {
           <RecordList variant="clickable" aria-label="客户记录">
             {data.items.map((customer) => (
               <li key={customer.id}>
-                <RecordButton aria-label={`查看联系人：${customer.fullName}`} onClick={() => setCustomerId(customer.id)}>
+                <Link className={listClasses.link} aria-label={customer.fullName} to={`?case=lists&customer=${encodeURIComponent(customer.id)}`}>
                   <span>
                     <span data-record-title>{customer.fullName}</span> <CustomerStatus status={customer.registrationStatus} />
                     {customer.shortName && <Text span display="block" size="sm" c="dimmed">{customer.shortName}</Text>}
                   </span>
-                </RecordButton>
+                </Link>
               </li>
             ))}
           </RecordList>
-          <ListFooter total={data.total} page={page} onPageChange={(value) => { setPage(value); setCustomerId(null) }}>
+          <ListFooter total={data.total} page={page} onPageChange={setPage}>
             {t('customers.total', { count: data.total })}
           </ListFooter>
         </>
       ) : <Empty />)}
-      {customerId && selectedCustomer && (
-        <RecordDialog title={selectedCustomer.fullName} onClose={() => setCustomerId(null)}>
-          <Group>
-            <Title order={4}>联系人</Title>
-            <CustomerStatus status={selectedCustomer.registrationStatus} showNormal />
-          </Group>
-          {contactsError && <Alert color="red">联系人读取失败。</Alert>}
-          {!contacts && !contactsError && (
-            <PendingRegion key={customerId} minHeight={80}><Skeleton animate={false} h={80} /></PendingRegion>
-          )}
-          {contacts && (contacts.items.length ? (
-            <RecordList aria-label="联系人记录">
-              {contacts.items.map((contact) => (
-                <RecordListItem key={contact.id}>
-                  <Stack gap={4} className={listClasses.name}>
-                    <Text fw={600}>{contact.name}</Text>
-                    <Text size="sm">{contact.phones.join('、')}</Text>
-                    {contact.notes && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{contact.notes}</Text>}
-                  </Stack>
-                </RecordListItem>
-              ))}
-            </RecordList>
-          ) : <Empty />)}
-        </RecordDialog>
-      )}
     </Stack>
   )
 }

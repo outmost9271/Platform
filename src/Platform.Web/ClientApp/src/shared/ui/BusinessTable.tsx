@@ -1,5 +1,5 @@
 import { Group, Stack, Table, type ModalProps, type TableProps } from '@mantine/core'
-import { useLayoutEffect, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { DraggableModal } from './DraggableModal'
 import classes from '@Shared/styles/Table.module.css'
 
@@ -35,11 +35,13 @@ interface RecordDialogProps {
   children?: ReactNode
   actions?: ReactNode
   paused?: boolean
+  /** Swap the detail for a form that may need its own discard confirmation. */
+  replaced?: boolean
   busy?: boolean
 }
 
 /** Mount only for the current record. Data, permissions and any nested editor stay with the caller. */
-export function RecordDialog({ title, onClose, size = 'lg', fields, children, actions, paused = false, busy = false }: RecordDialogProps) {
+export function RecordDialog({ title, onClose, size = 'lg', fields, children, actions, paused = false, replaced, busy = false }: RecordDialogProps) {
   // Conditional dialogs unmount without an `opened=false` render. Restore the actual row, not its index.
   useLayoutEffect(() => {
     const trigger = document.activeElement
@@ -51,12 +53,21 @@ export function RecordDialog({ title, onClose, size = 'lg', fields, children, ac
       })
     }
   }, [])
+  const top = useRef(0)
+  const restorePosition = useCallback((body: HTMLDivElement | null) => {
+    const dialog = body?.closest<HTMLElement>('[role="dialog"]')
+    if (!dialog) return
+    dialog.scrollTop = top.current
+    return () => { top.current = dialog.scrollTop }
+  }, [])
+  // Keep the original return target across steps without retaining another portal or focus trap.
+  if (replaced) return null
   const locked = paused || busy
   return <DraggableModal opened title={<span className={classes.title}>{title}</span>} size={size} busy={busy}
     withCloseButton={!busy}
     onClose={() => { if (!locked) onClose() }} closeOnEscape={!locked} closeOnClickOutside={!locked}
     trapFocus={!paused} returnFocus={false} attributes={{ content: { inert: paused || undefined } }}>
-    <Stack gap="md">
+    <Stack gap="md" ref={restorePosition}>
       {!!fields?.length && <dl className={classes.details}>
         {fields.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
       </dl>}

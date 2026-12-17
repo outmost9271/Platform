@@ -13,7 +13,7 @@ import common from '../../locales/zh-CN/common.json'
 import { ListFooter, PageNumbers } from './ListFooter'
 import { PendingRegion } from './PendingRegion'
 import { RecordButton, RecordList, RecordListItem } from './RecordList'
-import { BusinessTable, TableTrigger } from './BusinessTable'
+import { BusinessTable, RecordDialog, TableTrigger } from './BusinessTable'
 import { RowAction } from './RowAction'
 
 const i18n = createInstance()
@@ -67,6 +67,15 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain('type="button" aria-haspopup="dialog" aria-label="联系人"')
     expect(html).toContain('<span>电话</span></button>')
     expect(html).not.toContain('aria-expanded')
+  })
+
+  it('记录被同层表单替换时不渲染原窗口，返回入口可明确指定焦点', () => {
+    const hidden = renderToStaticMarkup(<RecordDialog title="联系人" replaced onClose={() => {}}>
+      联系资料
+    </RecordDialog>)
+    expect(hidden).toBe('')
+    const action = render(<RowAction action="edit" label="编辑联系人" returnTarget onClick={() => {}} />)
+    expect(action).toContain('data-autofocus="true"')
   })
 
   it('普通表、可点击表和指标表保留原生行列，只有可钻取记录提供入口', () => {

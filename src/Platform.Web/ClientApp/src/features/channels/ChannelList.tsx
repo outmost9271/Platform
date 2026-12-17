@@ -1,6 +1,6 @@
 import { Badge, Button } from '@mantine/core'
 import { useModals } from '@mantine/modals'
-import { useCallback, useRef } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
@@ -22,19 +22,7 @@ export function ChannelList({ items, deleting, replaced, onFollowUps, onEdit, on
   const { t } = useTranslation()
   const { selected: current, select, close } = useRecordSelection(items)
   const { modals } = useModals()
-  const source = useRef<{ action: 'edit' | 'followUps'; top: number } | null>(null)
-  const remember = (button: HTMLButtonElement, action: 'edit' | 'followUps') => {
-    source.current = { action, top: button.closest('[role="dialog"]')?.scrollTop ?? 0 }
-  }
-  // Both actions are recreated on return. RowAction does not forward a ref or data-autofocus.
-  const restore = useCallback((followUps: HTMLButtonElement | null) => {
-    if (!followUps) return
-    const dialog = followUps.closest('[role="dialog"]')
-    if (dialog && source.current) dialog.scrollTop = source.current.top
-    const edit = source.current?.action === 'edit' && dialog?.querySelector(`button[aria-label="${CSS.escape(t('channels.edit'))}"]`)
-    const target = edit || followUps
-    target.setAttribute('data-autofocus', 'true')
-  }, [t])
+  const [returnTo, setReturnTo] = useState<'edit' | 'followUps'>('followUps')
   const badge = (type: Channel['channelType']) => <Badge component="span" variant="light" color={colors[type]} tt="none">{t(`channels.types.${type}`)}</Badge>
   return (
     <div className={styles.directory}>
@@ -48,7 +36,7 @@ export function ChannelList({ items, deleting, replaced, onFollowUps, onEdit, on
         {items.map(({ id, fullName, channelType, scale, mainVendors }) => (
           <li key={id}>
             <RecordButton className={styles.line} aria-label={fullName} disabled={deleting.has(id)} onClick={() => {
-              source.current = null
+              setReturnTo('followUps')
               select(id)
             }}>
               <span data-record-title>{fullName}</span>
@@ -66,14 +54,14 @@ export function ChannelList({ items, deleting, replaced, onFollowUps, onEdit, on
             label: t(`channels.${field}`), value: current[field] || '—',
           })),
         ]} actions={<>
-          <RowAction action="edit" label={t('channels.edit')} onClick={(event) => {
-            remember(event.currentTarget, 'edit')
+          <RowAction action="edit" label={t('channels.edit')} returnTarget={returnTo === 'edit'} onClick={() => {
+            setReturnTo('edit')
             onEdit(current)
           }} />
           <ConfirmRowAction action="delete" label={t('channels.delete')} loading={deleting.has(current.id)}
             message={t('channels.deleteConfirm', { name: current.fullName })} onConfirm={() => onDelete(current)} />
-          <Button ref={restore} aria-haspopup="dialog" onClick={(event) => {
-            remember(event.currentTarget, 'followUps')
+          <Button data-autofocus={returnTo === 'followUps' || undefined} aria-haspopup="dialog" onClick={() => {
+            setReturnTo('followUps')
             onFollowUps(current.id)
           }}>
             {t('channels.followUps')}

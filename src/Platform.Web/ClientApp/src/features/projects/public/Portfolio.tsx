@@ -33,7 +33,7 @@ export { LinkedEntry }
 const defaults = { search: '', mine: false, result: '', stage: 0 }
 
 function usePortfolio<T extends { total: number }>(leads: boolean) {
-  const { initial, detailLink, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
+  const { initial, detailLink, remember, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
   const [mine, setMine] = useState(initial.mine)
   const [stage, setStage] = useState(initial.stage)
   const [result, setResult] = useState(initial.result)
@@ -80,6 +80,7 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
   return {
     data, mine, stage, result, feedback, footer, tools, reset, refresh,
     link: () => detailLink(filters),
+    remember: () => remember(filters),
     toggleMine: (value: boolean) => { search.apply(); setMine(value) },
     selectStage: (value: number) => { search.apply(); setStage(value); setResult('') },
     selectResult: (value: string) => { search.apply(); setResult(value); setStage(value && value !== 'open' ? 6 : 0) },
@@ -148,7 +149,8 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
     </div>}
     {list.footer}
     {direct && leadId ? <LinkedEntry key={leadId} leadId={leadId} meta={meta} onClose={close} /> :
-      (adding || direct) && <ProjectEntry meta={meta} mode="create" replaceRoute={direct} onClose={close} />}
+      (adding || direct) && <ProjectEntry meta={meta} mode="create" replaceRoute={direct}
+        rememberList={direct ? undefined : list.remember} onClose={close} />}
   </Stack>
 }
 
@@ -194,7 +196,7 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
     </div>}
     {list.footer}
     {selection && lead && <>
-      <RecordDialog title={detailTitle} onClose={() => setSelection(undefined)} paused={converting} fields={[
+      <RecordDialog title={detailTitle} onClose={() => setSelection(undefined)} replaced={converting} fields={[
         { label: text('线索名称', 'Lead name'), value: lead.name },
         { label: text('线索编号', 'Lead code'), value: lead.code },
         { label: customer, value: lead.customerName },
@@ -206,9 +208,11 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
       ]} actions={lead.projectId ? (
         <Button component={Link} to={`/projects/${lead.projectId}?from=leads`} {...list.link()}>{text('查看项目', 'View project')}</Button>
       ) : (
-        <Button aria-haspopup="dialog" onClick={() => setSelection({ ...selection, converting: true })}>{text('转为项目', 'Convert')}</Button>
+        <Button aria-haspopup="dialog" data-autofocus={selection.converting === false || undefined}
+          onClick={() => setSelection({ ...selection, converting: true })}>{text('转为项目', 'Convert')}</Button>
       )} />
-      {converting && <ProjectEntry mode="convert" lead={lead} meta={meta} onClose={() => setSelection({ ...selection, converting: false })} />}
+      {converting && <ProjectEntry mode="convert" lead={lead} meta={meta} rememberList={list.remember}
+        onClose={() => setSelection({ ...selection, converting: false })} />}
     </>}
     {registering && <ProjectEntry mode="lead" meta={meta} onClose={() => setRegistering(false)} onAdded={() => {
       setRegistering(false); list.reset(); list.refresh()

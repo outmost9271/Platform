@@ -49,7 +49,7 @@
 
 ## 列表、状态与提交验收
 
-- 业务数据表格对比普通展示、整行点击、指标统计三型，核对表头、从首行起的隔行色、长字段换行与列对齐。只读行无点击暗示；可点击行核对悬停、按下、键盘焦点、末列命中与返回。行内不展示展开内容与操作列，核对记录弹窗、编辑或确认叠层每次只关闭一层，不串记录。
+- 业务数据表格对比普通展示、整行点击、指标统计三型，核对表头、从首行起的隔行色、长字段换行与列对齐。只读行无点击暗示；可点击行核对悬停、按下、键盘焦点、末列命中与返回。行内不展示展开内容与操作列。客户、审批等复杂对象应一步直达工作区详情，按原筛选、页码与滚动位置返回。检查联系人、线索、渠道和产品线的详情、编辑与放弃步骤，同层切换不累加遮罩，最多两层窗口，只有当前层可操作；退出时恢复草稿或原记录焦点。
 
 - 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认点击任意列打开详情弹窗，关闭后焦点回到原记录。新建和线索转入弹窗包含名称、客户、联系人、负责销售及选填的商机金额；更换客户不得沿用原联系人。验证创建成功直达需求识别、部分保存与推进分离。
 - 报价修改单价、查看历史轮次及多级审批时，区分已保存与草稿金额、个人与整单结果。多电话和审批设置提交失败时，应能直接到达出错字段。
@@ -73,7 +73,7 @@
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
 | 渠道权限、筛选、编辑放弃确认、记录弹窗与删除 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
-| 客户列表、操作、详情模块 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
+| 客户列表直达详情、详情编辑删除及联系人弹窗 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |
 | 共享下拉、长选项和跨页面状态 | [shared-ui.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/shared-ui.spec.ts)，覆盖日间、夜间和非绿色品牌色 |
