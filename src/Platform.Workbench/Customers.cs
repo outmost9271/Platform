@@ -5,223 +5,135 @@ using Platform.Web.Infrastructure.Database;
 
 internal static partial class Workbench
 {
-    private sealed record ContactCard(string Name, string Salutation, string Position, string? Gender,
-        int[] Extensions, string[] Accounts, string Notes, string? Attitude = null, bool? Employed = true);
+    // Stratified dates keep both the history and the most recent page populated.
+    private static IEnumerable<DateOnly> Touchpoints(DateOnly until, int count, Random random)
+    {
+        count = Math.Min(count, until.DayOfYear);
+        for (var i = 0; i < count; i++)
+        {
+            var start = i * until.DayOfYear / count;
+            var end = (i + 1) * until.DayOfYear / count;
+            yield return i == count - 1 ? until : YearStart.AddDays(random.Next(start, end));
+        }
+    }
 
     internal static (Customer Customer, CustomerContact Contact, string Alias)[] AddCustomers(
-        AppDbContext db, DateOnly today, Random random)
+        AppDbContext db, UserInfo[] people, DateOnly today, Random random)
     {
         var result = new List<(Customer, CustomerContact, string)>();
+        string[] methods = ["phone", "wechat", "visit", "other"];
+        (string Text, string Next)[] conversations = [
+            ("核对了现网台账，现场还有一批设备没有录入维保清单。", "请服务台按机柜补齐序列号和保修截止日期。"),
+            ("使用部门反馈午间是业务高峰，希望把集中操作移到晚班交接后。", "和现场值班员确认两段可用的维护窗口。"),
+            ("技术组认可分区实施，先选一处业务量较小的点位核实影响。", "发出施工步骤和中止条件，等对方签回。"),
+            ("采购希望单列驻场人工和原厂配件费用，服务期限按自然年核算。", "把含税明细和不同年限的费用对照发给采购。"),
+            ("收到新一版平面图，新增点位和原来的走线路径有两处交叉。", "带施工方复核现场距离及可用桥架。"),
+            ("已核实服务边界，外包人员只参与现场操作，不接触业务数据。", "整理授权清单，提前登记到访人员。"),
+            ("对方要求验收时提供高峰和低峰两组记录，并留存原始数据。", "和运维约定采集时间，补充验收表格。"),
+            ("交付回访中提到夜间响应较慢，已补充值班电话和升级联系人。", "下一次巡检时抽查交接记录。"),
+            ("评审会上确认本轮只保留必要配置，扩展项等下批预算。", "按确认范围调整清单，核实到货周期。"),
+            ("已逐项核对上一轮遗留事项，剩下的两项需要原厂配合。", "安排三方线上沟通并回传会议纪要。")
+        ];
 
-        // 总机使用区号后以 0 起始的虚构本地号码，分机和邮箱账号归属各自企业。
-        void Add(int age, string name, string alias, string domain, string switchboard,
-            ContactCard first, ContactCard? second = null, ContactCard? third = null, string status = "normal")
+        void Add(string name, string alias, string domain, string phone, string[] topics,
+            params (string Name, string Position, string Gender, string Notes)[] cards)
         {
-            var date = today.AddDays(-age);
-            var customer = new Customer
-            {
-                FullName = name, ShortName = alias, RegistrationStatus = status,
-                CreatedAt = At(date, 9, random.Next(60))
-            };
+            var customer = new Customer { FullName = name, ShortName = alias, RegistrationStatus = "normal", CreatedAt = At(YearStart, 8, 45) };
             db.Add(customer);
-
-            CustomerContact Register(ContactCard card, int delay)
+            var contacts = new List<CustomerContact>();
+            for (var i = 0; i < cards.Length; i++)
             {
-                var contact = new CustomerContact
-                {
-                    CustomerId = customer.Id, Name = card.Name, Salutation = card.Salutation,
-                    Position = card.Position, Gender = card.Gender, IsEmployed = card.Employed,
-                    Phones = card.Extensions.Select(ext => $"{switchboard}#{ext}").ToArray(),
-                    Emails = card.Accounts.Select(account => $"{account}@{domain}.invalid").ToArray(),
-                    Notes = card.Notes, Attitude = card.Attitude,
-                    CreatedAt = At(date.AddDays(delay), random.Next(10, 18), random.Next(60))
+                var card = cards[i];
+                var date = i < 2 ? YearStart : YearStart.AddDays((today.DayOfYear - 1) * (i - 1) / (cards.Length - 1));
+                var contact = new CustomerContact {
+                    CustomerId = customer.Id, Name = card.Name, Salutation = card.Name[..1] + (i == 1 ? "经理" : "工"),
+                    Position = card.Position, Gender = card.Gender, IsEmployed = i != 3 || result.Count % 2 == 0,
+                    Phones = [$"{phone}#{random.Next(201, 900)}"], Emails = [$"{new[] { "it", "purchase", "ops", "delivery" }[i]}@{domain}.invalid"],
+                    Notes = card.Notes, Attitude = i == 1 ? "重视交付周期和付款节点。" : "愿意共同确认现场情况，变更前需书面通知。",
+                    CreatedAt = At(date, 8, 48 + i)
                 };
+                contacts.Add(contact);
                 db.Add(contact);
-                return contact;
             }
-
-            result.Add((customer, Register(first, 0), alias));
-            if (second is not null) Register(second, random.Next(1, 5));
-            if (third is not null) Register(third, random.Next(5, 12));
+            var index = result.Count;
+            result.Add((customer, contacts[0], alias));
+            var n = 0;
+            foreach (var date in Touchpoints(InYear(today.AddDays(-index)), random.Next(37, 49), random))
+            {
+                var available = contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= At(date, 9)).ToArray();
+                var contact = available[random.Next(available.Length)];
+                var author = people[(index + n) % people.Length];
+                var conversation = conversations[n % conversations.Length];
+                var topic = topics[(n + n / conversations.Length) % topics.Length];
+                db.Add(new CustomerFollowUp {
+                    CustomerId = customer.Id, Date = date, ContactId = contact.Id, ContactName = contact.Name,
+                    Method = methods[random.Next(methods.Length)], AuthorId = author.Id, AuthorName = Display(author),
+                    Content = $"与{contact.Name}沟通{topic}。{conversation.Text}", NextPlan = n % 7 == 6 ? null : conversation.Next,
+                    CreatedAt = At(date, random.Next(10, 18), random.Next(60))
+                });
+                n++;
+            }
         }
 
-        // 前 24 家的首位联系人同时作为销售和工单对接人。
-        Add(386, "湖南麓衡精密传动有限公司", "麓衡传动", "luheng", "0731-06835172",
-            new("唐奕川", "唐工", "信息部主管", "male", [628, 610], ["tang.yc", "it"], "负责两座厂区，第二个分机接夜班值守室。", "认可上次割接的回退安排，愿意协调停线窗口。"),
-            new("何蓓", "何经理", "采购经理", "female", [352], ["he.bei"], "维保与备件分开报价，注明交期。", "更看重本地备件库存。"),
-            new("樊绍安", "樊师傅", "自动化班长", "male", [815], [], "进冲压车间前找他办临时通行证。"));
-        Add(319, "武汉汀港冷链物流有限公司", "汀港冷链", "tinggang", "027-05736218",
-            new("宋俐", "宋主管", "网络运维主管", "female", [217], ["li.song"], "冷库手持终端由她统一登记，上午十点后方便接听。", "希望先看低温库的漫游记录。"),
-            new("甘泽华", "甘主任", "仓配中心主任", "male", [506], ["gan.zh"], "月台收货高峰不安排现场勘察。"));
-        Add(284, "广州柏穗医学检验有限公司", "柏穗检验", "baisui", "020-03681752",
-            new("郁文琪", "郁工", "信息中心副主任", "female", [312, 308], ["yu.wq", "ops"], "负责检验系统和影像归档，日志外发须先脱敏。", "愿意一起核对恢复耗时，不接受只报容量。"),
-            new("许致远", "许老师", "质量管理专员", "male", [255], ["xuzhiyuan"], "保留期限和调阅审批由质量部确认。"));
-        Add(410, "江苏澄汐新材料股份有限公司", "澄汐材料", "chengxi", "0510-08257316",
-            new("陆启明", "陆经理", "数字化部经理", "male", [806], ["luqm"], "园区机房与实验楼分别走变更审批。", "对长期驻场持保留意见，倾向按次巡检。"),
-            new("章宁", "章工", "系统管理员", "female", [823], ["ning.zhang"], "保管虚拟化平台配置和离线副本。"),
-            new("周廷光", "周工", "原网络管理员", "male", [821], [], "已离职，交接清单在章工处。", Employed: false));
-        Add(233, "杭州研舟工业软件有限公司", "研舟软件", "yanzhou", "0571-06943721",
-            new("邵青禾", "青禾", "研发基础设施负责人", "female", [462], ["qinghe.shao"], "构建集群工作日持续运行，扩容前先发兼容清单。", "接受分批迁移，关心编译高峰的读写时延。"));
-        Add(372, "湖南溆江水务运营有限公司", "溆江水务", "xujiang", "0745-0376128",
-            new("戴骁", "戴工", "调度中心工程师", "male", [712, 700], ["dai.xiao", "dispatch"], "泵站链路告警转调度台，进站需提前报车牌。", "信任现场团队，希望留下纸质接线图。"),
-            new("黎悦", "黎科长", "设备科科长", "female", [236], ["yue.li"], "核对户外机柜供电与防雷条件。"));
-        Add(259, "佛山市南砚家居制造有限公司", "南砚家居", "nanyan", "0757-04268153",
-            new("梁纪安", "梁工", "网络工程师", "male", [368], ["liangja"], "展厅客网和工厂内网分开维护。", "愿提供展会期间的终端并发数据。"),
-            new("潘婧", "潘总", "运营副总经理", "female", [203], ["pan.jing"], "跨厂事项由她协调，需要一页成本对比。"));
-        Add(305, "安徽栖原新能源科技有限公司", "栖原能源", "qiyuan", "0551-06391527",
-            new("方楚云", "方经理", "信息安全经理", "female", [515], ["fang.cy", "security"], "外协接入必须实名授权，验收要留审计记录。", "对远程支持较谨慎，要求按次授权。"),
-            new("汪致诚", "汪工", "基础架构师", "male", [528], ["zc.wang"], "负责研发网与办公网的边界设计。"));
-        Add(196, "成都锦帆商业管理有限公司", "锦帆商业", "jinfan", "028-07142385",
-            new("杜婉晴", "杜经理", "商场信息经理", "female", [308], ["du.wq"], "统筹三座商场网络，收银区仅闭店后可调整。", "倾向先在一家店落地，确认稳定再铺开。"),
-            new("乔彦斌", "乔工", "弱电主管", "male", [327, 1196], ["qiaoyb"], "第二个号码为南区工程值班分机。"),
-            new("罗妍", "罗女士", "招商运营专员", "female", [572], [], "收集商户开网申请，不负责设备采购。"));
-        Add(329, "深圳市栈桥微电子有限公司", "栈桥微电", "zhanqiao", "0755-03618924",
-            new("钟睿", "钟工", "安全架构师", "male", [614], ["rui.zhong"], "研发区禁止携带移动存储，访客电脑需登记。", "愿共同梳理设计文件外发流程，关注误拦截。"),
-            new("欧阳芮", "欧阳经理", "研发平台经理", "female", [627], ["ouyang.rui"], "授权策略改动先与版图组确认。"));
-        Add(246, "江西青畴种业股份有限公司", "青畴种业", "qingchou", "0791-05246817",
-            new("熊明舒", "熊老师", "育种数据平台主管", "female", [216], ["xiong.ms"], "外地基地上传田间影像，集中入库前邮件约时间。", "已有自管存储，希望保留旧设备作副本。"));
-        Add(443, "湖南湘帆轨道装备股份有限公司", "湘帆轨装", "xiangfan", "0731-07946825",
-            new("尹少棠", "尹主任", "信息中心主任", "male", [361], ["yin.st"], "厂内设备接入由信息中心与工艺部会签。", "认可分区建设，要求先说清旧设备如何接入。"),
-            new("蒋可欣", "蒋工", "机房运维工程师", "female", [397], ["jiang.kx", "noc"], "机柜位置与光纤台账由她维护。"),
-            new("陶磊", "陶工", "工艺工程师", "male", [582], ["lei.tao"], "对接装配线采集终端，周二下午有班组例会。"));
-        Add(268, "宁波北岚港务有限公司", "北岚港务", "beilan", "0574-03957168",
-            new("戚海峰", "戚工", "港区通信主管", "male", [857, 800], ["qi.hf"], "堆场无线点位变更须避开吊机作业。", "看重海边设备的防腐保障。"),
-            new("应漫", "应经理", "物资部经理", "female", [312], ["man.ying"], "备件送港前需提交箱单和入库凭证。"));
-        Add(211, "厦门鹭荷食品有限公司", "鹭荷食品", "luhe", "0592-0681375",
-            new("蔡允嘉", "蔡主管", "信息技术主管", "female", [502], ["cai.yj"], "门店与工厂共用订货平台，日结后再切换线路。", "更希望按门店规模给出不同配置。"),
-            new("郭辰宇", "郭工", "门店支持工程师", "male", [539], ["guocy", "stores"], "收银终端和路由器故障先到门店支持组。"));
-        Add(338, "上海弦屿数字影像制作有限公司", "弦屿影像", "xianyu", "021-05934726",
-            new("卫子凝", "卫老师", "后期技术总监", "female", [223], ["weizn"], "调色与剪辑共用素材库，项目交片前不挪动目录。", "愿意提供匿名素材核算多机位回放带宽。"));
-        Add(294, "湖北岸青医药连锁有限公司", "岸青药房", "anqingyy", "027-08432675",
-            new("夏景和", "夏经理", "信息部经理", "male", [602], ["xia.jh"], "负责总部专线与药店组网，省外门店需单列。", "认可统一运维，但对单店月费敏感。"),
-            new("洪琳", "洪主管", "合规主管", "female", [329], ["lin.hong"], "负责审阅门店远程协助授权书。"));
-        Add(182, "东莞市睿景光学有限公司", "睿景光学", "ruijing", "0769-02851763",
-            new("温昊", "温工", "制造系统工程师", "male", [478], ["wen.hao"], "检测图像按产线和批次归档，夜班也有写入。", "希望现场核算压缩前后的实际占用。"),
-            new("陈伊南", "陈经理", "品质部经理", "female", [316], ["chen.yn"], "抽检图片须按序列号可追溯。"));
-        Add(356, "重庆简途汽车零部件有限公司", "简途汽配", "jiantu", "023-06182957",
-            new("袁世柏", "袁工", "基础设施主管", "male", [252, 256], ["yuan.sb", "ops"], "一厂与新仓分属不同运营商，链路台账向他索取。", "对线路备份感兴趣，需要给出切换时间。"),
-            new("覃晓蕊", "覃主任", "生产计划室主任", "female", [699], [], "核准停机时间，旺季周末也有排产。"));
-        Add(225, "南京林渡工程设计有限公司", "林渡设计", "lindu", "025-04892631",
-            new("殷皓然", "殷工", "协同设计平台主管", "male", [385], ["yin.hr"], "异地设计院协同出图，需保留文件版本和权限。", "对跨城大文件同步有顾虑，愿先试一个专业组。"),
-            new("莫妍希", "莫主任", "档案室主任", "female", [671], ["mo.yx"], "核对竣工图目录和归档期限。"));
-        Add(273, "广西漓谷糖业有限公司", "漓谷糖业", "ligu", "0771-0538612",
-            new("蓝启航", "蓝工", "生产信息化主管", "male", [216], ["lan.qh"], "榨季连续生产，车间改造只约检修期。", "对驻点响应满意，建议再备一套光模块。"));
-        Add(316, "长沙松照酒店管理有限公司", "松照酒店", "songzhao", "0731-03681427",
-            new("邓清茹", "邓经理", "区域信息经理", "female", [361], ["deng.qr"], "负责客房无线和会议网络，满房日期提前确认。", "倾向把大型会议保障单独列项。"),
-            new("柳晟", "柳工", "工程部主管", "male", [801, 809], ["liu.sheng"], "物业钥匙和楼层弱电井由工程部管理。"),
-            new("贺曼", "贺女士", "原会务协调员", "female", [423], [], "已离职，会议保障改由邓经理统筹。", Employed: false));
-        Add(201, "山东渤屿风电运维有限公司", "渤屿风电", "boyu-fd", "0532-08246759",
-            new("姜泓宇", "姜工", "场站通信工程师", "male", [728], ["jiang.hy", "station"], "海上作业期间电话不便，重要事项抄送场站。", "认可远程巡检，要求离线也能保留记录。"),
-            new("曲云霞", "曲主任", "安监室主任", "female", [273], ["qu.yx"], "登塔人员资质和安全交底由她审核。"));
-        Add(168, "郑州砺行图书发行有限公司", "砺行图书", "lixingbooks", "0371-06732915",
-            new("屈佳宁", "屈主管", "仓储系统主管", "female", [325], ["qu.jn"], "开学季分拣量大，库内扫码枪按巷道分组。", "希望先解决高货架遮挡问题。"));
-        Add(249, "西安朔野测绘科技有限公司", "朔野测绘", "shuoye", "029-03571864",
-            new("白继远", "白工", "地理信息平台主管", "male", [521], ["bai.jy"], "航测原片回场后先校验再入库，外业点网络不稳定。", "愿意共拟断点续传和异地备份方案。"),
-            new("骆雨桐", "骆队长", "外业队长", "female", [536], ["luo.yt"], "每批硬盘由她签收，出差期间优先邮件。"));
-
-        Add(42, "苏州叶隙纺织科技有限公司", "叶隙纺织", "yexi", "0512-05621847",
-            new("施悦", "施经理", "信息化经理", "female", [237], ["shi.yue"], "花型文件需按客户隔离访问权限。", "正在比较云端和本地存储。"));
-        Add(177, "长沙砚池展览服务有限公司", "砚池会展", "yanchi", "0731-02183476",
-            new("康韬", "康先生", "项目统筹", "male", [118], [], "办公地址已变，合同主体待财务复核。", Employed: null), status: "abnormal");
-        Add(15, "合肥芦汀生物仪器有限公司", "芦汀仪器", "luting", "0551-08516243",
-            new("童易安", "童工", "仪器联网工程师", "male", [628], ["tong.ya"], "新实验楼进场前需确认仪器接口。"),
-            new("沈萱", "沈经理", "行政采购经理", "female", [332], ["shen.xuan"], "负责施工单位入场备案。"));
-        Add(483, "南昌岭舟包装制品有限公司", "岭舟包装", "lingzhou", "0791-07321854",
-            new("喻书文", "喻经理", "原厂务经理", "male", [382], [], "工厂已清算，设备交接单归档。", Employed: false), status: "cancelled");
-        Add(63, "珠海棠屿游艇制造有限公司", "棠屿游艇", "tangyu", "0756-0784125",
-            new("林思远", "林工", "船舶电气工程师", "male", [523], ["lin.sy"], "联调需配合船坞排期，关注盐雾防护。", "愿安排实船勘察。"),
-            new("万瑜", "万主管", "采购主管", "female", [257], ["wan.yu"], "核对船用设备认证和到货周期。"));
-        Add(312, "宜昌望埠商贸有限公司", "望埠商贸", "wangbu", "0717-0521387",
-            new("易岚", "易女士", "原办公室主任", "female", [208], [], "门店已关闭，留存旧设备签收记录。", Employed: false), status: "revoked");
-        Add(28, "福州闽穗茶业有限公司", "闽穗茶业", "minsui", "0591-06753182",
-            new("翁珊", "翁经理", "电商运营经理", "female", [236], ["weng.shan"], "直播间上行链路要与办公网络分开。", "先核实高峰丢帧原因再谈增带宽。"));
-        Add(287, "佛山市榕栖装饰工程有限公司", "榕栖装饰", "rongqi", "0757-01856432",
-            new("冯卓", "冯先生", "清算联络人", "male", [138], [], "仅联系旧合同结算，不新增供货。", Employed: null), status: "revoked_not_cancelled");
-        Add(56, "武汉青麓机动车检测有限公司", "青麓车检", "qinglu", "027-03758246",
-            new("高翎", "高站长", "检测站站长", "female", [362], ["gao.ling"], "视频留存期以监管通知为准。", "希望减少人工换盘次数。"),
-            new("向淳", "向工", "驻站网管", null, [318], [], "负责检测线终端和摄像机点位。"));
-        Add(137, "无锡泊岑供应链管理有限公司", "泊岑供应链", "bocen", "0510-05327916",
-            new("严可", "严经理", "商务经理", null, [519], ["business"], "主体信息待核实，暂停授信申请。", Employed: null), status: "other_abnormal");
-        Add(3, "长沙沐星康复医院有限公司", "沐星康复", "muxing", "0731-05832164",
-            new("汤雪晴", "汤主任", "信息科主任", "female", [621], ["tang.xq", "it"], "新院区弱电图纸已收齐，预约康复楼现场踏勘。"));
-        return result.ToArray();
+        Add("湖南麓衡精密传动有限公司", "麓衡传动", "luheng", "0731-06835172",
+            ["冲压车间采集网", "二厂光纤改造", "工位终端替换", "设备巡检", "生产区准入"],
+            ("唐奕川", "信息部主管", "male", "负责两座厂区，夜间变更提前一天通知。"), ("何蓓", "采购经理", "female", "维保与备件分开报价。"),
+            ("樊绍安", "自动化班长", "male", "负责冲压车间入场手续。"), ("方晴", "交付专员", "female", "核对交接单与验收资料。"));
+        Add("武汉汀港冷链物流有限公司", "汀港冷链", "tinggang", "027-05736218",
+            ["冷库无线覆盖", "扫码终端", "车辆调度系统", "仓储专线", "月台监控"],
+            ("宋俐", "网络运维主管", "female", "冷库终端由她统一登记，上午十点后方便接听。"), ("甘泽华", "采购经理", "male", "月台收货高峰不安排现场勘察。"),
+            ("杨鸿", "仓配中心主任", "male", "负责仓储业务连续性。"), ("林斌", "原项目协调员", "male", "资料已交接至仓配中心。"));
+        Add("广州柏穗医学检验有限公司", "柏穗检验", "baisui", "020-03681752",
+            ["检验系统备份", "影像归档", "异地调阅", "设备联网", "报告签章服务"],
+            ("郁文琪", "信息中心副主任", "female", "负责检验系统和影像归档，日志外发须脱敏。"), ("梁颖", "采购经理", "female", "核对原厂服务资质。"),
+            ("许致远", "质量管理专员", "male", "负责保留期限与调阅审批。"), ("谭俊", "平台管理员", "male", "维护机房台账和恢复手册。"));
+        Add("江苏澄汐新材料股份有限公司", "澄汐材料", "chengxi", "0510-08257316",
+            ["研发园区互联", "实验楼安防", "研发资料隔离", "厂区机房", "设备维保"],
+            ("陆启明", "数字化部经理", "male", "园区机房与实验楼分别走变更审批。"), ("谢妍", "采购经理", "female", "报价需附明细和原厂函。"),
+            ("章宁", "系统管理员", "female", "保管虚拟化平台配置和离线副本。"), ("周廷光", "原网络管理员", "male", "交接清单在章工处。"));
+        Add("杭州研舟工业软件有限公司", "研舟软件", "yanzhou", "0571-06943721",
+            ["构建集群", "源码归档", "研发云桌面", "共享存储", "远程接入"],
+            ("邵青禾", "研发基础设施负责人", "female", "构建集群持续运行，扩容前先发兼容清单。"), ("田宇", "商务经理", "male", "负责供应商准入。"),
+            ("冯文琪", "技术支持", "female", "协调各研发组的变更排期。"), ("顾敏", "运维专员", "female", "夜间安排同步至值班室。"));
+        return [.. result];
     }
 
     internal static Channel[] AddChannels(AppDbContext db, UserInfo[] people, DateOnly today, Random random)
     {
-        var daysSinceMonday = ((int)today.DayOfWeek + 6) % 7;
-        var midweek = Math.Max(0, daysSinceMonday - 2);
-
-        Channel Add(int age, ChannelInput profile, params (int DaysAgo, int Author, string Content)[] history)
+        string[] updates = ["双方已核对设备型号，尚缺两项原厂授权。", "收到新版工时表，夜间施工另列费用。", "技术接口人已到位，周四一起去客户现场。",
+            "对方建议首批先到一套设备，由现场人员核实安装条件。", "已收到勘查照片，机柜还有余量，需追加电源线。", "折扣申请已转商务复核，报价有效期延长至月底。",
+            "双方确认分工，现场布线由合作方负责，我方提供配置和验收记录。", "已核实本地备件库存，交货前两天通知现场收货。",
+            "联合拜访纪要已回传，客户希望补充维保到期后的续费口径。", "原厂工程师可参加评审，已预留远程会议时段。"];
+        Channel Add(int index, ChannelInput profile, string customer, string[] topics)
         {
             var channel = profile.ToChannel();
-            channel.CreatedAt = At(today.AddDays(-age), random.Next(9, 18), random.Next(60));
+            channel.CreatedAt = At(YearStart, 8, 50);
             db.Add(channel);
-            foreach (var (daysAgo, author, content) in history)
+            var n = 0;
+            var until = index < 3 ? today.AddDays(-Math.Min(index, ((int)today.DayOfWeek + 6) % 7)) : today.AddDays(-index * 3);
+            foreach (var date in Touchpoints(InYear(until), random.Next(29, 40), random))
             {
-                var actor = people[author];
-                var date = today.AddDays(-daysAgo);
-                db.Add(new ChannelFollowUp
-                {
-                    ChannelId = channel.Id, Date = date, Content = content, UserId = actor.Id,
-                    UserName = string.IsNullOrWhiteSpace(actor.RealName) ? actor.UserName! : actor.RealName,
+                var actor = people[(index + n) % people.Length];
+                db.Add(new ChannelFollowUp {
+                    ChannelId = channel.Id, Date = date, UserId = actor.Id, UserName = Display(actor),
+                    Content = $"{customer} · {topics[n % topics.Length]}：{updates[(n + index + n / updates.Length) % updates.Length]}",
                     CreatedAt = At(date, random.Next(9, 18), random.Next(60))
                 });
+                n++;
             }
             return channel;
         }
-
         return [
-            Add(405, new("湖南桥桐系统集成有限公司", "Core", "长株潭三地驻点，交付团队约四十人", "新华三、华为、山石网科",
-                "补齐工业园双核心割接和夜间保障能力。", "对方负责光缆施工，我方负责核心交换、分区及回退预案。", "认可联合巡检，愿意共享厂区年度检修排期。"),
-                (66, 6, "与董经理走访麓衡传动，确认冲压车间的老交换机仍带着两段采集网。"),
-                (18, 3, "唐工补了二厂上联图。桥桐核对光纤长度，我们把不能停的采集点单列出来。"),
-                (daysSinceMonday, 6, "收到桥桐的熔纤记录，两条上联实际共用一根管道。已请董经理补一条绕行线路的工时估算。")),
-            Add(362, new("武汉泓塔通信工程有限公司", "HighValue", "鄂中六个施工班组，另有两名无线工程师", "锐捷网络、信锐、普联",
-                "需要低温仓库无线覆盖设计支持。", "施工队负责高位布点，我们做漫游优化和验收指导。", "对按巷道出具覆盖报告感兴趣，人工费用待核。"),
-                (43, 4, "汀港冷链的宋主管圈出三处扫码断连点，泓塔安排升降车进场。"),
-                (9, 6, "陈队确认空库和满库差异很大，建议等下一批货上架再采一轮信号，对方负责协调库位。")),
-            Add(321, new("广州云杏医疗信息技术有限公司", "Core", "华南检验机构驻场服务商，技术人员六十余人", "迈普通信、华为、爱数",
-                "检验平台交付需要配套备份和容灾服务。", "对方梳理业务依赖，我方制定分级恢复顺序与演练计划。", "同意由双方技术负责人共同签署恢复记录。"),
-                (54, 1, "和云杏梁总确认联合服务边界，检验应用由原厂启停，我方只处理数据卷和备份任务。"),
-                (12, 5, "柏穗检验郁工给了脱敏后的调阅频次，近三个月影像优先恢复。"),
-                (midweek, 6, "梁总回传恢复清单，漏了报告签章服务。已请应用组补齐依赖，下一轮按完整报告能否调阅计时。")),
-            Add(235, new("南京格嵩图文科技有限公司", "Standard", "设计行业软件代理，售后八人", "联想、群晖、佳能",
-                "补足大文件跨城协同经验。", "从设计院出图室切入，联动文件缓存和归档。", "愿意转介技术咨询，暂不备货。"),
-                (32, 3, "格嵩引荐林渡设计殷工。先选暖通组统计单日出图量，档案室只读目录不参与同步。")),
-            Add(346, new("杭州森序数据技术有限公司", "HighValue", "研发云服务团队约三十人，杭州和苏州设点", "浪潮信息、海光、忆联",
-                "需要共享存储选型和性能分析人员。", "将编译节点交付与高速存储联调合并排期。", "赞成使用客户实际构建耗时验收，不只比峰值带宽。"),
-                (37, 2, "与森序架构组拆分研舟软件的构建负载，缓存目录和源码目录分别测算。"),
-                (13, 4, "研舟的邵青禾提供了高峰作业数，森序重算节点网卡需求，暂时保留原来的接入交换机。"),
-                (0, 4, "收到新配置单，双口网卡已改成分接两台交换机。还需核对机柜到汇聚间的光模块规格。")),
-            Add(279, new("四川榆庭商业设施服务有限公司", "Core", "川渝零售及商业综合体运维，夜间有专班", "锐捷网络、深信服、海康威视",
-                "统一商户开网、收银区隔离与门店报修流程。", "榆庭驻点处理现场报修，我方提供策略模板与远程二线。", "认可分级响应，节假日值守费用需单独谈。"),
-                (48, 6, "榆庭罗经理带队复盘锦帆商业南区开店流程，原有表单没有标注收银设备归属。"),
-                (16, 5, "杜经理已确认开网申请新增商户编号和收银终端数量。先在南区留一份纸质交接单。"),
-                (8, 2, "发去节假日驻点与远程值守两档报价，罗经理下次例会反馈可承担的班次。")),
-            Add(351, new("深圳市砚锋信息安全有限公司", "HighValue", "二十余名安全顾问，服务电子研发企业", "奇安信、天融信、安恒信息",
-                "希望有人承接合规评估后的网络整改。", "对方给出风险分级，我方落实终端准入和研发网隔离。", "认可先梳理例外流程，再分批启用策略。"),
-                (25, 6, "与砚锋顾问核对栈桥微电的外协接入场景，版图组对临时授权的有效期有要求。"),
-                (daysSinceMonday, 5, "钟工同意先用一个外协小组核对流程。砚锋补审批流程，我们补到期回收记录。")),
-            Add(218, new("青岛澈湾海工技术有限公司", "Standard", "沿海四支作业队，岸上设备件库", "东土科技、研华、中兴通讯",
-                "寻找可长期供货的工业通信设备及替代件。", "随海上检修班次安排链路巡查，岸上预置备机。", "认可预配置备机，暂不考虑年度包干。"),
-                (61, 3, "澈湾收集了渤屿风电两种机柜尺寸，导轨旁净空不够，先核对电源模块宽度。"),
-                (23, 6, "对方补发机柜照片，短机身型号可装。下次出海由姜工带一套备机核对接头。")),
-            Add(257, new("福建元燧零售科技有限公司", "HighValue", "闽南连锁门店服务商，覆盖两百余个网点", "商米、星网锐捷、深信服",
-                "需要适合小门店的双链路接入方案。", "结合收银换机同步更换出口，按店型配置备线。", "同意合并上门，关心外岛门店的差旅成本。"),
-                (28, 4, "与元燧林经理核对鹭荷食品的门店维护窗口，避开周末促销，商场店和街边店分两批。"),
-                (midweek, 6, "蔡主管确认街边店可在日结后操作。元燧随收银机配送一张链路核对表，第一批先收三家反馈。")),
-            Add(394, new("湖南清涧自控工程有限公司", "Core", "水务自控集成商，常驻湘西和怀化", "和利时、东土科技、华为",
-                "远端泵站需要统一告警及链路保障。", "清涧负责控制柜，我方负责站点传输与调度中心接入。", "此前联调顺畅，认可按站点打包巡检。"),
-                (81, 1, "与清涧许总敲定联合巡检分工，通信链路故障先由我方响应，控制回路仍由原班组处置。"),
-                (34, 6, "溆江水务戴工已经标注无固定宽带的三个站点，请清涧核对柜内能否增加备用电源。"),
-                (11, 3, "清涧反馈山塘站柜内无余位，已改为外置防水箱，等设备科确认安装位置。")),
-            Add(163, new("陕西图枢空间信息有限公司", "Standard", "西北测绘行业软件服务商，西安设技术中心", "超图、联想、宏杉科技",
-                "外业数据回传慢，想增加本地缓存选项。", "外业端做校验和续传，回场统一归档。", "愿意安排一次联合踏勘，采购方式未定。"),
-                (17, 2, "图枢推荐朔野测绘作为首个调研点，请白工按架次提供原片大小和回场时间。"),
-                (0, 6, "拿到两支外业队的交盘登记表，晚间有集中写入。已约图枢一起核算单晚可完成的入库量。")),
-            Add(39, new("河南书瀚智能装备有限公司", "Standard", "图书分拣设备厂商，郑州设售后中心", "新大陆、霍尼韦尔、锐捷网络",
-                "希望补齐高货架库区的无线覆盖能力。", "在分拣线交付前联合核对扫码终端与接入点位置。"))
+            Add(0, new("湖南桥桐系统集成有限公司", "Core", "长株潭三地驻点，交付团队约四十人", "新华三、华为、山石网科",
+                "补齐工业园双核心割接和夜间保障能力。", "联合承接厂区网络改造。", "愿意共享厂区年度检修排期。"), "麓衡传动", ["二厂上联", "冲压车间", "办公楼核心", "园区门禁"]),
+            Add(1, new("武汉泓塔通信工程有限公司", "HighValue", "鄂中六个施工班组，另有两名无线工程师", "锐捷网络、信锐、普联",
+                "需要低温仓库无线覆盖设计支持。", "配合高位布点及漫游优化。", "希望按巷道出具覆盖报告。"), "汀港冷链", ["低温库", "扫码终端", "月台专线", "调度中心"]),
+            Add(2, new("广州云杏医疗信息技术有限公司", "Core", "华南检验机构驻场服务商，技术人员六十余人", "迈普通信、华为、爱数",
+                "检验平台需要配套备份与容灾服务。", "制定分级恢复顺序与演练计划。", "同意由双方技术负责人签署恢复记录。"), "柏穗检验", ["检验平台", "影像存储", "异地机房", "签章节点"]),
+            Add(3, new("南京格嵩图文科技有限公司", "Standard", "设计行业软件代理，售后八人", "联想、群晖、佳能",
+                "补足大文件跨城协同经验。", "联动文件缓存和归档。", "愿意转介技术咨询，暂不备货。"), "澄汐材料", ["出图室", "研发机房", "异地缓存", "档案归集"]),
+            Add(4, new("杭州森序数据技术有限公司", "HighValue", "研发云服务团队约三十人，杭州和苏州设点", "浪潮信息、海光、忆联",
+                "需要共享存储选型支持。", "将编译节点交付与高速存储联调合并排期。", "赞成使用实际构建耗时验收。"), "研舟软件", ["构建集群", "缓存目录", "存储节点", "源码库"])
         ];
     }
 }

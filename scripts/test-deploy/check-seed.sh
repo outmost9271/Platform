@@ -39,11 +39,26 @@ sql 'UPDATE "Customers" SET "FullName" = "FullName" || $$（已更名）$$ WHERE
 seed
 [[ $(sql 'SELECT count(*) FROM "Customers" WHERE "FullName" LIKE $$%（已更名）$$') == 1 ]]
 [[ $(sql 'SELECT (SELECT count(*) FROM "AspNetUsers"), (SELECT count(*) FROM "Customers"),
-    (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(*) FROM "ServiceTickets"),
-    (SELECT count(*) FROM "MarketingPlans" WHERE "Version" > 0) >= 14,
-    (SELECT count(*) FROM "DailyReports") > 30, (SELECT count(*) FROM "WeeklyReports") > 10') == '10|35|6|32|t|t|t' ]]
+    (SELECT count(*) FROM "Channels"), (SELECT count(*) FROM "CustomerContacts"),
+    (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
+    (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
+        GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
+# Volume scales with the elapsed part of the year, including on the first days of January.
+[[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today)
+  SELECT (SELECT count(DISTINCT "Kind") = 4 AND count(DISTINCT "UserId") = 8 FROM "MarketingPlans" WHERE "Version" > 0)
+    AND (SELECT count(*) >= 8 FROM "DailyReports" WHERE "Date" = today)
+    AND (SELECT count(*) >= 8 FROM "WeeklyReports")
+    AND (SELECT count(*) >= 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
+        AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
+        AND min(jsonb_array_length("Content"::jsonb->$$followUps$$)) > 0 FROM "SalesProjects")
+    AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")
+    AND (SELECT count(DISTINCT "CustomerId") = 5 FROM "CustomerFollowUps")
+    AND (SELECT count(DISTINCT "ChannelId") = 5 FROM "ChannelFollowUps")
+    AND NOT EXISTS (SELECT 1 FROM "CustomerFollowUps" GROUP BY "CustomerId" HAVING count(*) < least(30, greatest(1, extract(doy FROM today) - 4)))
+    AND NOT EXISTS (SELECT 1 FROM "ChannelFollowUps" GROUP BY "ChannelId" HAVING count(*) < least(25, greatest(1, extract(doy FROM today) - 12)))
+  FROM calendar') == t ]]
 # Check visible material, including localized strings encoded inside JSON documents.
-for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts Channels ChannelFollowUps \
+for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelFollowUps \
     ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects SalesLeads \
     SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
   case $table in

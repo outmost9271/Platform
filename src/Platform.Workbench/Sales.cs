@@ -30,13 +30,14 @@ internal static partial class Workbench
         var monday = MarketingPeriod.From("week", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))!.Value.Start;
         var week = today.DayNumber - monday.DayNumber;
         var projects = new List<SalesProject>();
-        static string Display(UserInfo user) => string.IsNullOrWhiteSpace(user.RealName) ? user.UserName! : user.RealName;
+        DateOnly Ago(int days) => InYear(today.AddDays(-days));
 
         SalesLead Lead(int client, int owner, string title, string need, string budget, DateOnly expected, DateOnly created)
         {
+            var account = clients[client % clients.Length];
             var lead = new SalesLead {
-                Name = clients[client].Alias + title, CustomerId = clients[client].Customer.Id, OwnerId = people[owner].Id,
-                Requirement = need, Budget = budget, ExpectedDate = expected, CreatedAt = At(created, 10, random.Next(60))
+                Name = account.Alias + title, CustomerId = account.Customer.Id, OwnerId = people[owner].Id,
+                Requirement = need, Budget = budget, ExpectedDate = expected, CreatedAt = At(InYear(created), 9, random.Next(30))
             };
             db.Add(lead);
             return lead;
@@ -140,22 +141,56 @@ internal static partial class Workbench
                 new("运维审计系统", "500 项资产许可", 1, "套", 126000),
                 new("接入实施", "账号梳理及策略配置", 1, "项", 12500)], "资产数量已确认。", "符合本期采购范围。")],
             outcome: ("invalid", "集团改为统一采购审计平台，分公司撤销本次采购。"));
+        // Two distinct opportunities per account and month. The latest batch includes every owner this week.
+        for (var month = 1; month <= today.Month; month++)
+        {
+            var first = new DateOnly(today.Year, month, 1);
+            var days = month == today.Month ? today.Day : DateTime.DaysInMonth(today.Year, month);
+            for (var slot = 0; slot < clients.Length * 2; slot++)
+            {
+                var client = slot % clients.Length;
+                var owner = (slot + month * 3) % people.Length;
+                var topic = Portfolio[(2 * (month - 1) + slot / clients.Length + client * 5) % Portfolio.Length];
+                var opened = first.AddDays(random.Next(days));
+                if (month == 1 && slot == 0) opened = first;
+                if (month == today.Month && slot < people.Length) opened = today.AddDays(-random.Next(Math.Min(week + 1, days)));
+                var age = today.DayNumber - opened.DayNumber;
+                var closed = age >= 38 && slot % 4 != 3;
+                var stage = closed ? 5 : age < 7 ? 1 : 1 + (slot + month) % 5;
+                var amount = random.Next(48, 481) * 1000m;
+                var savedAgo = closed ? age - random.Next(14, Math.Min(52, age - 17)) : random.Next(Math.Min(age, 18) + 1);
+                var quote = closed ? "approved" : ((month + slot / 5) % 3) switch { 0 => "pending", 1 => "rejected", _ => "draft" };
+                SalesOffer[]? offers = stage == 5 ? [new(quote, "按确认范围包干，含交付和一年支持。",
+                    [new(topic.Title, topic.Scope, 1, "项", amount * 0.9m), new("实施与培训", "部署、复核及运维交接", 1, "项", amount * 0.08m)],
+                    quote == "draft" ? "" : "交付范围和差旅费用已确认。", quote switch {
+                        "rejected" => "请分列延保和驻场费用后重报。", "approved" => "含税价格在授权范围内，同意。", _ => ""
+                    })] : null;
+                (string, string)? outcome = !closed ? null : ((month + slot) % 6) switch {
+                    0 => ("invalid", "客户将本项纳入集团统采，本地申请撤回。"),
+                    1 or 2 => ("lost", "客户沿用原服务商的框架合同，本轮未入选。"),
+                    _ => ("won", "采购已确认合同，交付组接收现场联系人与实施排期。")
+                };
+                Add(client, owner, stage, savedAgo, topic.Title, amount, topic.Need, $"专项经费约 {amount / 10000:0.#} 万元。",
+                    topic.Scope, "使用部门同意分批切换，先验证业务影响。", topic.Acceptance,
+                    converted: slot % 3 == 1, offers: offers, outcome: outcome, opened: opened);
+            }
+        }
         return [.. projects];
 
         void Add(int client, int owner, int stage, int daysAgo, string title, decimal amount, string need, string budget,
             string solution = "", string feedback = "", string criterion = "", bool converted = false,
-            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null)
+            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null,
+            DateOnly? opened = null)
         {
-            var (customer, contact, alias) = clients[client];
+            var (customer, contact, alias) = clients[client % clients.Length];
             var seller = people[owner];
-            var saved = today.AddDays(-daysAgo);
-            var interval = random.Next(4, 9);
-            var created = saved.AddDays(-(stage - 1) * interval);
+            var saved = Ago(daysAgo);
+            var created = opened ?? InYear(saved.AddDays(-Math.Max(1, stage - 1) * random.Next(4, 9)));
             var expected = saved.AddDays((5 - stage) * 9 + random.Next(10, 15));
             var lead = converted ? Lead(client, owner, title, need, budget, expected, created.AddDays(-random.Next(3, 12))) : null;
             var project = new SalesProject {
                 Name = alias + title, OwnerId = seller.Id, CustomerId = customer.Id, ContactId = contact.Id, ContactName = contact.Name,
-                LeadId = lead?.Id, OpportunityAmount = amount, ExpectedDate = expected, CreatedAt = At(created, 9, random.Next(60)), Stage = stage
+                LeadId = lead?.Id, OpportunityAmount = amount, ExpectedDate = expected, CreatedAt = At(created, 9, random.Next(30, 60)), Stage = stage
             };
             var content = new ProjectContent { Requirement = need, Budget = budget };
             void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null)
@@ -176,7 +211,7 @@ internal static partial class Workbench
                 _ => ("运维负责人确认范围，采购部核价。", "按年度框架办理专项立项。", "框架内比选", "工作量清单和验收标准", "沿用框架单价，重点说明服务时限。")
             };
             foreach (var def in SalesProjectRules.Stages.Take(stage)) {
-                var day = created.AddDays((def.Number - 1) * interval);
+                var day = created.AddDays((def.Number - 1) * (saved.DayNumber - created.DayNumber) / Math.Max(stage - 1, 1));
                 string[] values = def.Number switch {
                     2 => [solution, feedback, criterion],
                     3 => [flow, budget, plan],
@@ -193,10 +228,24 @@ internal static partial class Workbench
                 if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}");
                 Log(At(day, 17), "advance", $"{def.Name} → {SalesProjectRules.Stages[def.Number].Name}");
             }
-            if (visit is { } v) Follow(today.AddDays(-v.Ago), v.Text, v.Next);
+            if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next);
+            var last = outcome != null ? expected.AddDays(2) : Ago(random.Next(0, 12));
+            if (last > today) last = today;
+            if (last < created) last = created;
+            var duration = last.DayNumber - created.DayNumber;
+            var count = Math.Min(duration + 1, random.Next(6, 12));
+            for (var n = 0; n < count; n++)
+            {
+                var day = created.AddDays(n * duration / Math.Max(1, count - 1));
+                if (content.FollowUps.Any(f => f.Date == day)) continue;
+                var item = ProjectNotes[n];
+                Follow(day, $"{contact.Name} · {title}：{item.Text}", item.Next);
+            }
+            content.FollowUps = [.. content.FollowUps.OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt)];
 
             foreach (var offer in offers ?? []) {
                 var day = saved.AddDays(1 + 4 * content.Quotes.Count);
+                if (day > today) day = today;
                 var quote = new ProjectQuote {
                     Revision = content.Quotes.Count + 1, Status = offer.Status, Lines = offer.Lines,
                     Total = SalesProjectRules.QuoteTotal(offer.Lines), Note = offer.Note
@@ -231,7 +280,7 @@ internal static partial class Workbench
                 if (!SalesProjectRules.CanComplete(stage, content, expected)) throw new InvalidOperationException(project.Name);
                 project.Stage = 6;
                 project.Result = result.Result;
-                project.CompletedDate = expected.AddDays(3);
+                project.CompletedDate = expected.AddDays(3) > today ? today : expected.AddDays(3);
                 content.CompletedBy = seller.Id;
                 content.CompletionNote = result.Note;
                 var label = result.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" };

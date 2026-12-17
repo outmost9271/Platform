@@ -8,36 +8,54 @@ using Platform.Web.Shared;
 
 internal static partial class Workbench
 {
-    private static void AddReports(AppDbContext db, UserInfo[] people, SalesProject[] projects, Channel[] channels, DateOnly today)
+    private static void AddReports(AppDbContext db, UserInfo[] people, SalesProject[] projects, Channel[] channels, DateOnly today, Random random)
     {
         var monday = MarketingPeriod.From("week", today.ToString("yyyy-MM-dd"))!.Value.Start;
-        var days = Enumerable.Range(0, 9).Select(i => today.AddDays(-i))
-            .Where(d => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).Take(5).Reverse().ToArray();
+        var days = Enumerable.Range(0, today.DayOfYear).Select(YearStart.AddDays)
+            .Where(d => d == today || d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).ToArray();
+        var firstMonday = MarketingPeriod.From("week", YearStart.ToString("yyyy-MM-dd"))!.Value.Start;
 
         // Each goal becomes the opening text for the next report of the same author and kind.
         void Journal(int person, string previousWeek, string thisWeek, string nextWeek, params string[] goals)
         {
             var author = people[person];
-            var joined = BusinessDate.FromInstant(author.RegisterTimeUtc);
-            var dates = days.Where(d => d >= joined).TakeLast(goals.Length - 1).ToArray();
-            if (person == 0) dates = [today];
-            for (int i = 0; i < dates.Length; i++)
-                db.DailyReports.Add(new DailyReport
-                {
-                    UserId = author.Id, Date = dates[i], SourceDate = i == 0 ? null : dates[i - 1],
-                    TodayGoal = goals[i], TomorrowGoal = goals[i + 1]
-                });
-            var lastMonday = monday.AddDays(-7);
-            if (joined < monday)
-                db.WeeklyReports.Add(new WeeklyReport
-                {
-                    UserId = author.Id, WeekStart = lastMonday, ThisWeekGoal = previousWeek, NextWeekGoal = thisWeek
-                });
-            db.WeeklyReports.Add(new WeeklyReport
+            var owned = projects.Where(p => p.OwnerId == author.Id).OrderBy(p => p.CreatedAt).ToArray();
+            string Work(DateOnly date)
             {
-                UserId = author.Id, WeekStart = monday, SourceDate = joined < monday ? lastMonday : null,
-                ThisWeekGoal = thisWeek, NextWeekGoal = nextWeek
-            });
+                var available = owned.Where(p => BusinessDate.FromInstant(p.CreatedAt) <= date &&
+                    (p.CompletedDate == null || p.CompletedDate >= date)).ToArray();
+                var channel = channels[random.Next(channels.Length)].FullName;
+                if (available.Length == 0 || random.Next(5) == 0) return $"与{channel}核实联合拜访安排和可用技术资源。";
+                var project = available[random.Next(available.Length)];
+                return $"《{project.Name}》：{ProjectNotes[random.Next(ProjectNotes.Length)].Next}";
+            }
+            string? carry = null;
+            DateOnly? previous = null;
+            for (var i = 0; i < days.Length; i++)
+            {
+                var day = days[i];
+                if (day < monday && random.Next(8) == 0) continue;
+                var index = days.Length - 1 - i;
+                var next = index < goals.Length ? goals[^(index + 1)] : Work(day) + "\n" + goals[random.Next(goals.Length)];
+                db.DailyReports.Add(new DailyReport {
+                    UserId = author.Id, Date = day, SourceDate = previous, TodayGoal = carry ?? goals[0], TomorrowGoal = next
+                });
+                carry = next;
+                previous = day;
+            }
+            carry = null;
+            for (var start = firstMonday; start <= monday; start = start.AddDays(7))
+            {
+                var next = (monday.DayNumber - start.DayNumber) switch {
+                    0 => nextWeek, 7 => thisWeek, 14 => previousWeek,
+                    _ => Work(start.AddDays(6)) + "\n" + goals[random.Next(goals.Length)]
+                };
+                db.WeeklyReports.Add(new WeeklyReport {
+                    UserId = author.Id, WeekStart = start, SourceDate = carry == null ? null : start.AddDays(-7),
+                    ThisWeekGoal = carry ?? (start == monday ? thisWeek : previousWeek), NextWeekGoal = next
+                });
+                carry = next;
+            }
         }
 
         string Project(int person) => projects.Where(p => p.Stage < 6).OrderByDescending(p => p.OwnerId == people[person].Id)
@@ -67,11 +85,6 @@ internal static partial class Workbench
             "整理近三个月的容量增长曲线，核对客户的保留周期。", "将归档数据与在线业务分开估算，复核冗余容量。",
             "和商务核对三年维保价格，列出延保和增购的差异。", $"向客户同步《{Project(4)}》的沟通纪要，补齐预算联系人。",
             "约采购经理确认付款节点，更新本月预计回款表。");
-        Journal(5, "整理区域活动收集的名片和来访记录。", "回访有明确建设计划的客户，推动意向转立项。",
-            "安排现场调研，争取拿到预算批复的时间表。",
-            "和渠道核对园区走访名单，筛选近期有扩建安排的企业。", "电话回访上周交流会的三家意向客户，记录现有厂商品牌。",
-            "向售前说明客户现网的接入方式，准备两页方案摘要。", "确认客户内部立项会的材料格式和提交时间。",
-            "梳理今日回访中尚未明确的预算来源，补齐线索记录。", $"确认《{Project(5)}》后续沟通的负责人和会议时间。");
         Journal(6, "确认各区域合作方可投入的交付资源。", "落定联合走访日程，补齐两家渠道的授权材料。",
             "组织合作伙伴技术交流，核对联合报价清单。",
             "核对代理授权到期时间，请厂商补齐缺失的原件。", "按驻场能力和服务半径筛选本地合作方。",
@@ -82,12 +95,7 @@ internal static partial class Workbench
             "按业务影响重新安排待处理工单，协调两处现场的人员。", "审核周末变更方案，补齐回退条件和联系人。",
             "复查上次现场遗留问题，确认备机与替换件到货时间。", "召集工程师复盘异常告警，分配整改责任人。",
             "抽查已关闭工单的回访情况，补齐客户确认记录。", "排定下周巡检路线，并与销售同步可用的售前时段。");
-        Journal(8, "核对园区出口冗余链路和运行状态。", "定位两处无线覆盖盲区，复核交换机端口告警。",
-            "分楼层调整接入点功率，安排业务时段回访。",
-            "导出早高峰链路利用率，找出丢包时段。", "到现场核对光模块收发功率，并拍照记录链路标签。",
-            "调整访客区信道规划，记录调整前后的漫游时延。", "复核晚高峰接入情况，向客户反馈告警收敛结果。",
-            "整理巡检报告，标注需要更换的跳线和备件型号。");
-        Journal(9, "检查核心业务备份任务和存储健康度。", "完成一次隔离恢复演练，核实关键业务的恢复耗时。",
+        Journal(5, "检查核心业务备份任务和存储健康度。", "完成一次隔离恢复演练，核实关键业务的恢复耗时。",
             "调整备份保留策略，复核异地副本容量。",
             "复查凌晨备份失败的任务，核对目标端剩余空间。", "确认归档目录的保留期限，导出过期快照清单。",
             "在隔离环境恢复一份业务副本，核对文件数量与校验值。", "记录恢复耗时和磁盘吞吐，核对与服务约定的差距。",

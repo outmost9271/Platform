@@ -13,6 +13,10 @@ internal static partial class Workbench
     private static readonly Guid MarketRolesId = new("bf11fd9c-e07a-4750-9c54-13305f9dcc8c");
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 
+    private static readonly DateOnly YearStart = new(BusinessDate.FromInstant(Now).Year, 1, 1);
+    private static DateOnly InYear(DateOnly day) => day < YearStart ? YearStart : day;
+    private static string Display(UserInfo user) => string.IsNullOrWhiteSpace(user.RealName) ? user.UserName! : user.RealName;
+
     private static DateTimeOffset At(DateOnly date, int hour, int minute = 0)
     {
         var instant = BusinessDate.StartUtc(date).AddHours(hour).AddMinutes(minute);
@@ -63,20 +67,23 @@ internal static partial class Workbench
         }
 
         var today = BusinessDate.FromInstant(Now);
-        var random = new Random(7319); // Reproduce the same mix after a rebuild, relative to the import date.
-        var people = await AddOrganization(db, scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>(), admin, today, random);
-        var clients = AddCustomers(db, today, random);
+        // A fresh day gives a new mix; separate sites seeded on the same day have comparable workloads.
+        var random = new Random(today.DayNumber);
+        var people = await AddOrganization(db, scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>(), admin, random);
+        var clients = AddCustomers(db, people, today, random);
         var channels = AddChannels(db, people, today, random);
         await db.SaveChangesAsync();
         var projects = AddSales(db, people, clients, today, random);
         AddTickets(db, people, clients, today, random);
         await db.SaveChangesAsync();
         await AddPlans(db, people, projects, channels, today, random);
-        AddReports(db, people, projects, channels, today);
+        AddReports(db, people, projects, channels, today, random);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
-            $"{projects.Length} 个项目，{db.ServiceTickets.Local.Count} 张工单，{db.MarketingPlans.Local.Count} 份计划，" +
+            $"{db.CustomerFollowUps.Local.Count} 条客户跟进，{db.ChannelFollowUps.Local.Count} 条渠道跟进，" +
+            $"{projects.Length} 个项目，{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
+            $"{db.ServiceTickets.Local.Count} 张工单，{db.ServiceTicketFollowUps.Local.Count} 条工单跟进，{db.MarketingPlans.Local.Count} 份计划，" +
             $"{db.DailyReports.Local.Count} 份日报，{db.WeeklyReports.Local.Count} 份周报。");
         return 0;
     }

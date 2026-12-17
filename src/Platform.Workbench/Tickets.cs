@@ -13,8 +13,8 @@ internal static partial class Workbench
         (Customer Customer, CustomerContact Contact, string Alias)[] clients, DateOnly today, Random random)
     {
         var lead = people[7];
-        var net = people[8];
-        var sys = people[9];
+        var net = people[6];
+        var sys = people[5];
         string[] morning = ["morning"], afternoon = ["afternoon"], evening = ["evening"];
         string[] day = ["morning", "afternoon"], late = ["afternoon", "evening"];
 
@@ -30,7 +30,6 @@ internal static partial class Workbench
         var endpoint = Line("终端防护", "办公终端防病毒、恶意软件处置及外设管控。");
 
         DateTimeOffset Stamp(DateOnly date, int hour) => At(date, hour + random.Next(2), random.Next(60));
-        static string Name(UserInfo user) => string.IsNullOrWhiteSpace(user.RealName) ? user.UserName ?? "用户" : user.RealName;
         static TicketStep Work(int ago, UserInfo by, string[] slots, string text, int? travel = null) =>
             new(ago, by, text, slots, travel);
         static TicketStep Close(int ago, UserInfo by, string text) => new(ago, by, text, [], EventType: "completed");
@@ -41,14 +40,16 @@ internal static partial class Workbench
         {
             var first = steps[0];
             var start = today.AddDays(-first.DaysAgo);
+            if (start < YearStart) return; // Never collapse several visits onto one ticket date in January.
+            var account = clients[client % clients.Length];
             var created = Stamp(start, first.Slots[0] switch { "morning" => 8, "afternoon" => 13, _ => 18 });
             var ticket = new ServiceTicket
             {
-                CustomerId = clients[client].Customer.Id,
-                ContactId = clients[client].Contact.Id,
+                CustomerId = account.Customer.Id,
+                ContactId = account.Contact.Id,
                 FaultHandling = new() { ProductLineId = product, ProblemLevel = level },
                 StartDate = start, CreatedAt = created, ModifiedAt = created,
-                CreatorId = first.Actor.Id, CreatorName = Name(first.Actor)
+                CreatorId = first.Actor.Id, CreatorName = Display(first.Actor)
             };
             db.Add(ticket);
 
@@ -62,7 +63,7 @@ internal static partial class Workbench
                     _ => step.Slots[^1] switch { "morning" => 10, "afternoon" => 15, _ => 20 }
                 };
                 var at = Stamp(date, hour);
-                var name = Name(step.Actor);
+                var name = Display(step.Actor);
                 ticket.Version++;
                 ticket.ModifiedAt = at;
                 ticket.ModifiedById = step.Actor.Id;
@@ -87,6 +88,49 @@ internal static partial class Workbench
                     TicketId = ticket.Id, TicketVersion = ticket.Version, Type = step.EventType,
                     ActorId = step.Actor.Id, ActorName = name, OccurredAt = at, Details = step.Text
                 });
+            }
+        }
+
+        // Spread incidents across the year, retaining a distinct timeline for each product and severity.
+        (Guid Product, string Level, string Symptom, string Action, string Check)[] issues = [
+            (campus, "p2_network_business", "无线终端漫游时会反复认证", "调整相邻接入点的功率和信道", "跨区移动时会话保持正常"),
+            (wan, "p1_key_function", "分支到总部的业务专线间歇中断", "切至备用线路并更换异常光模块", "两条线路切换时均可正常登录"),
+            (storage, "p2_function_hardware", "共享盘响应变慢，控制器持续告警", "更换缓存电池并恢复写入策略", "批量写入时延已回到日常范围"),
+            (backup, "p1_data_loss", "归档目录缺少最近一批附件", "从增量副本恢复到临时目录，逐项校验", "缺失附件已补齐，原有文件未覆盖"),
+            (compute, "p3_analysis", "业务主机早班时内存占用持续上升", "错开批处理任务并调整资源预留", "高峰时段未再发生资源争抢"),
+            (ops, "p4_consultation", "需要调整夜间告警的通知范围", "按故障级别拆分通知组，更新值班表", "轮班人员均能收到对应级别的通知"),
+            (access, "p1_security", "外协离场后仍收到远程访问提醒", "暂停关联账号并复核授权清单", "到期授权已回收，正常账号访问不受影响"),
+            (endpoint, "p2_virus", "办公终端出现异常弹窗", "隔离相关终端，清除异常启动项并更新防护库", "全盘复查完成，未再检出异常进程")
+        ];
+        string[] sites = ["总部办公区", "研发中心", "档案室", "分支办公室", "培训中心", "运营中心", "财务部", "综合楼"];
+        for (var month = 1; month <= today.Month; month++)
+        {
+            var first = new DateOnly(today.Year, month, 1);
+            var days = month == today.Month ? today.Day : DateTime.DaysInMonth(today.Year, month);
+            for (var j = 0; j < issues.Length; j++)
+            {
+                var issue = issues[j];
+                var client = (month + j) % clients.Length;
+                var site = sites[(j * 3 + month) % sites.Length];
+                var start = first.AddDays((j * days + random.Next(days)) / issues.Length);
+                var ago = today.DayNumber - start.DayNumber;
+                var engineer = j < 2 || j == 6 ? net : sys;
+                var steps = new List<TicketStep> {
+                    Work(ago, engineer, morning, $"{site}反馈{issue.Symptom}。已与{clients[client].Contact.Name}核对影响范围并收集现场记录。")
+                };
+                if (ago >= 1) steps.Add(Work(ago - 1, engineer, day, $"已在{site}{issue.Action}。请值班组保留后续运行记录。", j % 2 == 0 ? random.Next(1, 5) : null));
+                if (ago >= 3) steps.Add(Work(ago - 3, lead, afternoon, $"和{clients[client].Contact.Name}一起复核：{issue.Check}。继续观察业务高峰。"));
+                if (ago >= 5 && (ago > 45 || (month + j) % 3 != 0))
+                {
+                    steps.Add(Close(ago - 5, lead, $"{site}确认{issue.Check}，本次处理记录已归档。"));
+                    if (ago >= 9 && (month + j) % 4 == 0)
+                    {
+                        steps.Add(Reopen(ago - 7, lead, "客户补充相邻区域也有相同现象，需要扩大核查范围。"));
+                        steps.Add(Work(ago - 8, engineer, afternoon, $"核对相邻区域的同类设备，已同步处理：{issue.Action}。"));
+                        if (ago >= 14) steps.Add(Close(ago - 11, lead, $"两处负责人均确认{issue.Check}。"));
+                    }
+                }
+                Ticket(client, issue.Product, issue.Level, [.. steps]);
             }
         }
 
