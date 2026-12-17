@@ -21,8 +21,11 @@ const publicItems: NavbarItem[] = [
   { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
 ]
 
+// The removed plans page would otherwise match the dynamic project detail route.
+export const isRetiredProjectPath = (pathname: string) => /^\/projects\/plans\/*$/i.test(pathname)
+
 export const isPublicPage = (pathname: string) =>
-  pathname === '/account/profile' || publicItems.some(({ link }) => matchesNavPath(pathname, link))
+  pathname === '/account/profile' || (!isRetiredProjectPath(pathname) && publicItems.some(({ link }) => matchesNavPath(pathname, link)))
 
 export function usePublicNavigation({ allows, status }: ReturnType<typeof usePermission>) {
   const { pathname } = useLocation()
@@ -32,6 +35,6 @@ export function usePublicNavigation({ allows, status }: ReturnType<typeof usePer
     .map((item) => ({
       ...item,
       placeholder: unresolved && Boolean(item.permission),
-      isActive: matchesNavPath(pathname, item.link),
+      isActive: !isRetiredProjectPath(pathname) && matchesNavPath(pathname, item.link),
     }))
 }

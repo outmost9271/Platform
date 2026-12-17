@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications'
 import { mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
@@ -80,7 +80,6 @@ export function PlanList({ userId, canUseChannels, prefill }: {
   userId: string; canUseChannels: boolean; prefill?: Period
 }) {
   const text = useBilingualText()
-  const { pathname } = useLocation()
   const navigate = useNavigate()
   const { mutate } = useSWRConfig()
   const { initial, page, setPage, detailLink, onPageLoaded } = useListReturn<Filter>('all', pageSize)
@@ -106,7 +105,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
 
   function close() {
     setCreating(undefined)
-    if (prefill) void navigate(planListPath(pathname), { replace: true })
+    if (prefill) void navigate(planListPath, { replace: true })
   }
   function cancel() {
     const button = trigger.current
@@ -160,7 +159,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
             const pending = needsInput(entry)
             const selected = highlight === entry.id
             return <li key={entry.id}>
-              <Link to={entryPath(pathname, entry)} {...detailLink(filter)} ref={selected ? highlighted : undefined}
+              <Link to={entryPath(entry)} {...detailLink(filter)} ref={selected ? highlighted : undefined}
                 className={`${classes.entry} ${classes.row}`} data-highlight={selected || undefined}>
                 <Group gap="xs" wrap="nowrap" data-record-title>
                   <Icon path={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline} size={0.85} aria-hidden="true" />

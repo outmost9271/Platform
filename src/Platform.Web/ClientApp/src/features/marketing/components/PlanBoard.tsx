@@ -102,7 +102,7 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
   const summary = data && summarize(data.items, data.canUseChannels)
   const missing = data?.items[0]?.status === 'missing'
   const action = view === 'personal' && data && data.items.length > 0 && (
-    <Button component={Link} variant={missing ? 'filled' : 'light'} h="var(--app-toolbar-field-size)" to={entryPath('/marketing', data, missing)}
+    <Button component={Link} variant={missing ? 'filled' : 'light'} h="var(--app-toolbar-field-size)" to={entryPath(data, missing)}
       leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
       rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
       {missing ? data.kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')

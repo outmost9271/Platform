@@ -25,18 +25,18 @@ import { entriesUrl, planUrl, savePlan } from './api/marketingPlansApi'
 import {
   initialDraft, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
 } from './model/plans'
-import { entryPath, planListPath, validDate } from './public/planLinks'
+import { entryPath, planListPath, planWorkspace, validDate } from './public/planLinks'
 
 type Owner = { userId: string; canUseChannels: boolean }
 
 function PlanSection({ userId, canUseChannels, period }: Owner & { period: Period }) {
   const text = useBilingualText()
-  const { pathname, state } = useLocation()
+  const { state } = useLocation()
   const { mutate } = useSWRConfig()
   const weekly = period.kind === 'week'
   const [active, setActive] = useState<Dimension>(() => {
     const source = state?.marketPlan
-    if (source?.workspace === pathname && source.kind === period.kind && source.start === period.start) {
+    if (source?.workspace === planWorkspace && source.kind === period.kind && source.start === period.start) {
       return dimensions.find((key) => key === source.dimension) ?? 'opportunities'
     }
     return 'opportunities'
@@ -97,7 +97,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   }
 
   const toolbar = <>
-    <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath(pathname)} state={{ listKey: state?.listKey }} />
+    <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath} state={{ listKey: state?.listKey }} />
     <Title order={2} fz="var(--app-section-title-size)">{weekly ? text('周计划', 'Weekly plan') : text('月计划', 'Monthly plan')}</Title>
     <Text size="sm" c="dimmed">{period.start} – {period.end}</Text>
     <RefreshButton label={weekly ? text('刷新周计划', 'Refresh weekly plan') : text('刷新月计划', 'Refresh monthly plan')}
@@ -108,7 +108,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
       active={active} onSelect={setActive} setEditor={setEditor} onSaved={saved} reload={reload} />
       : <WorkspaceToolbar actions={data && (!plan ? (
         <Button component={Link} h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
-          to={entryPath(pathname, period, true)}>
+          to={entryPath(period, true)}>
           {weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')}
         </Button>
       ) : (
@@ -142,8 +142,7 @@ function PlanWorkspace({ board, ...owner }: Owner & { board: boolean }) {
   return <PlanSection key={`${period.kind}/${period.start}`} {...owner} period={period} />
 }
 
-/** Both entry points use the same personal plan, cache key and leave guard. */
-export function Plans({ board = false, inProjects = false }: { board?: boolean; inProjects?: boolean }) {
+export function Plans({ board }: { board: boolean }) {
   const text = useBilingualText()
   const location = useLocation()
   const session = usePermission()
@@ -157,7 +156,8 @@ export function Plans({ board = false, inProjects = false }: { board?: boolean; 
     {text('当前账号没有市场工作权限，请联系管理员。', 'Ask an administrator for access to the sales workspace.')}
   </Alert>
   const canUseChannels = session.allows('channels.access')
-  const workspace = <PlanWorkspace key={`${session.user.userId}/${canUseChannels}`} board={board}
-    userId={session.user.userId} canUseChannels={canUseChannels} />
-  return inProjects ? workspace : <WorkspaceGuardProvider>{workspace}</WorkspaceGuardProvider>
+  return <WorkspaceGuardProvider>
+    <PlanWorkspace key={`${session.user.userId}/${canUseChannels}`} board={board}
+      userId={session.user.userId} canUseChannels={canUseChannels} />
+  </WorkspaceGuardProvider>
 }
