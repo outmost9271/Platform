@@ -18,7 +18,7 @@ export function RefreshButton({ label, loading, disabled, onClick }: {
     <Tooltip label={label}>
       <ActionIcon
         type="button"
-        className={classes.refresh}
+        className={classes.toolbarIcon}
         variant="default"
         aria-label={label}
         aria-busy={loading || undefined}

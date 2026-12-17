@@ -83,26 +83,10 @@
 .empty > div,
 .emptyContacts > div { --mantine-color-dimmed: var(--customer-muted); }
 
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-}
 .identity {
   display: flex;
   align-items: flex-start;
-  gap: var(--mantine-spacing-md);
-}
-.companyMark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  inline-size: var(--app-toolbar-field-size);
-  block-size: var(--app-toolbar-field-size);
-  color: var(--app-tinted-text);
-  background: var(--mantine-primary-color-light);
-  border-radius: var(--mantine-radius-default);
+  gap: var(--mantine-spacing-sm);
 }
 .identity h1 {
   min-inline-size: 0;

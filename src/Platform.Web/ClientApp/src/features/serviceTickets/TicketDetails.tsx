@@ -1,9 +1,10 @@
-import { ActionIcon, Alert, Button, Skeleton, Stack, Tooltip } from '@mantine/core'
-import { mdiArrowLeft, mdiCheck, mdiPlus, mdiRefresh } from '@mdi/js'
+import { Alert, Button, Skeleton, Stack } from '@mantine/core'
+import { mdiCheck, mdiPlus, mdiRefresh } from '@mdi/js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
+import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { useUser } from '@App/session/useUser'
 import { loadModule } from '@Shared/api/moduleApi'
@@ -147,10 +148,7 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
   }
   const waitingOnDates = !dates.data || dates.data.ticketVersion !== data?.ticket.version
   const datesNotice = dates.error && <TicketLoadError retry={() => void dates.mutate().catch(() => {})}>{t('serviceTickets.dates_error')}</TicketLoadError>
-  const back = <Tooltip label={t('serviceTickets.back')}>
-    <ActionIcon component={Link} to={listUrl} state={backState} aria-label={t('serviceTickets.back')}
-      variant="default" size="lg" className={styles.back}><TicketIcon path={mdiArrowLeft} /></ActionIcon>
-  </Tooltip>
+  const back = <DetailBackLink label={t('serviceTickets.back')} to={listUrl} state={backState} />
   if (failure) return <Stack gap="sm" className={workspace.workspace}>
     {back}
     <TicketUnavailable status={failure} mutation={mutation} draft={draft ?? undefined} />

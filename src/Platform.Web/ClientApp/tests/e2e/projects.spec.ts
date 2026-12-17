@@ -217,7 +217,13 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '操作记录' }).click()
   await page.getByRole('button', { name: '继续编辑' }).click()
-  await page.getByRole('button', { name: '返回当前阶段' }).click()
+  const resume = page.getByRole('button', { name: '返回当前阶段' })
+  const stage = page.getByRole('heading', { name: '需求识别' })
+  const stageBox = (await stage.boundingBox())!
+  const resumeBox = (await resume.boundingBox())!
+  expect(resumeBox.x).toBeGreaterThan(stageBox.x + stageBox.width)
+  expect(resumeBox.x - stageBox.x - stageBox.width).toBeLessThan(160)
+  await resume.click()
   await expect(field).toHaveValue('认可')
   await expect(page.getByRole('checkbox')).toBeChecked()
   await page.getByRole('tab', { name: '操作记录' }).click()

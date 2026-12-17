@@ -1,7 +1,7 @@
 import { Badge, Button, Checkbox, Group, Progress, Stack, Text, Textarea, Title, UnstyledButton } from '@mantine/core'
 import { useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { mdiArrowRight, mdiCheck, mdiFlagOutline, mdiLockOutline } from '@mdi/js'
+import { mdiArrowRight, mdiCheck, mdiFlagOutline, mdiKeyboardReturn, mdiLockOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
@@ -111,12 +111,12 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       <Text className={css.prose}>{project.content.completionNote}</Text>
       <Button variant="default" w="fit-content" onClick={onQuote}>{text('查看最终报价', 'View final quote')}</Button>
     </Stack> : <Stack gap="lg" className={css.work}>
-      <Group justify="space-between">
-        <Group gap="sm"><Title order={2} fz="var(--app-section-title-size)">{stageText(step.name)}</Title>
-          {!editing && <Badge color="gray" leftSection={<Icon path={mdiLockOutline} size={0.58} />}>{text('只读', 'Read only')}</Badge>}
-          {dirty && viewingCurrent && <Text size="xs" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
-        </Group>
-        {!viewingCurrent && <Button variant="subtle" size="sm" onClick={() => setView(project.stage)}>
+      <Group gap="sm">
+        <Title order={2} fz="var(--app-section-title-size)">{stageText(step.name)}</Title>
+        {!editing && <Badge color="gray" leftSection={<Icon path={mdiLockOutline} size={0.58} />}>{text('只读', 'Read only')}</Badge>}
+        {dirty && viewingCurrent && <Text size="xs" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
+        {!viewingCurrent && <Button variant="light" size="compact-sm" leftSection={<Icon path={mdiKeyboardReturn} size={0.72} aria-hidden />}
+          onClick={() => setView(project.stage)}>
           {closed ? text('返回完结结果', 'Back to result') : text('返回当前阶段', 'Back to current stage')}</Button>}
       </Group>
       <div className={css.main} inert={busy || undefined} aria-busy={busy}>

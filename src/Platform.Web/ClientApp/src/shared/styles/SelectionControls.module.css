@@ -2,14 +2,14 @@
   composes: toolbar from './FieldGeometry.module.css';
 }
 
-.refresh {
+.toolbarIcon {
   composes: toolbar from './FieldGeometry.module.css';
 }
 
 .input,
 .section,
 .dropdown,
-.refresh {
+.toolbarIcon {
   --org-control-background: var(--app-page-field);
   --org-control-dropdown: var(--app-picker-surface);
   --org-control-dropdown-shadow: light-dark(#203b4424, #0006);
@@ -22,7 +22,7 @@
 }
 
 input.input,
-button.refresh {
+:is(button, a).toolbarIcon {
   color: var(--org-control-color);
   background-color: var(--org-control-background);
   border: 1px solid transparent;
@@ -47,7 +47,7 @@ button.refresh {
   color: var(--org-control-icon-color);
 }
 
-.refresh {
+.toolbarIcon {
   width: var(--app-toolbar-field-size);
   min-width: var(--app-toolbar-field-size);
   flex-shrink: 0;
@@ -55,6 +55,11 @@ button.refresh {
   &:hover {
     background-color: var(--org-control-hover);
   }
+}
+
+a.toolbarIcon {
+  &:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
+  &:focus-visible { outline: 2px solid var(--app-field-focus); outline-offset: 2px; }
 }
 
 div.dropdown {

@@ -15,16 +15,10 @@
 }
 .heading {
   align-items: flex-start;
-  gap: var(--mantine-spacing-md);
+  gap: var(--mantine-spacing-sm);
 }
-.heading .back {
-  flex: none;
-  background: var(--app-page-field);
-  border-color: transparent;
-}
-.heading .back:hover { background: var(--mantine-color-default-hover); }
 .identity { flex: 1; min-inline-size: 0; }
-.nameRow { min-block-size: 36px; flex-wrap: wrap; gap: 6px var(--mantine-spacing-sm); }
+.nameRow { min-block-size: var(--app-toolbar-field-size); flex-wrap: wrap; gap: 6px var(--mantine-spacing-sm); }
 .nameRow h2 { min-inline-size: 0; }
 .nameRow h2 svg { margin-inline-start: 4px; color: var(--detail-muted); }
 .badges { flex-wrap: wrap; gap: 8px; }

@@ -1,9 +1,10 @@
 import { Alert, Anchor, Button, Stack, Text, Title } from '@mantine/core'
-import { mdiArrowLeft, mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
@@ -96,8 +97,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   }
 
   const toolbar = <>
-    <Button component={Link} variant="subtle" h="var(--app-toolbar-field-size)" to={planListPath(pathname)} state={{ listKey: state?.listKey }}
-      leftSection={<Icon path={mdiArrowLeft} size={0.85} aria-hidden="true" />}>{text('返回计划列表', 'Back to plans')}</Button>
+    <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath(pathname)} state={{ listKey: state?.listKey }} />
     <Title order={2} fz="var(--app-section-title-size)">{weekly ? text('周计划', 'Weekly plan') : text('月计划', 'Monthly plan')}</Title>
     <Text size="sm" c="dimmed">{period.start} – {period.end}</Text>
     <RefreshButton label={weekly ? text('刷新周计划', 'Refresh weekly plan') : text('刷新月计划', 'Refresh monthly plan')}

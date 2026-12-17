@@ -1,8 +1,9 @@
-import { Alert, Anchor, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
-import { mdiArrowLeft, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiPencilOutline, mdiPlus, mdiTransitConnectionVariant } from '@mdi/js'
+import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
+import { mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiPencilOutline, mdiPlus, mdiTransitConnectionVariant } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { IconTabs } from '@App/layout/IconTabs'
@@ -123,10 +124,9 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     if (params.get('handled') === 'true') query.set('handled', 'true')
     setParams(query, { replace: true, state: location.state })
   }
-  const returned = <Anchor component={Link} to={back} state={location.state} size="sm" fw={500} className={css.back}>
-    <Icon path={mdiArrowLeft} size={0.85} aria-hidden="true" />
-    {plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals') : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')}
-  </Anchor>
+  const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
+    : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')
+  const returned = <DetailBackLink to={back} state={location.state} label={backLabel} />
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
@@ -143,30 +143,33 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const props = { project, meta, onChange: setProject, onLock: setLocked }
   function finish(next: ProjectDetail) { setEditor(null); setProject(next) }
   return <Stack gap="md" className={css.file}>
-    <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active} aside={returned}
+    <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active}
+      aside={<div className={css.heading}>{returned}<Title order={1}>{project.name}</Title></div>}
       onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
-      <Stack gap="md" className={css.summary}>
-        <WorkspaceToolbar align="flex-start" actions={<>
+      <WorkspaceToolbar className={css.summary} actions={
+        <>
           {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
           <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
           {editable && <Button variant="default" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
             disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
           {editable && view === 'follow-ups' && <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
             disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
-        </>}>
-          <div className={css.heading}>
-            <Text size="xs" c="dimmed" fw={500}>{project.code}{project.leadCode && `  /  ${project.leadCode}`}</Text>
-            <Title order={1} fz={26} lh="40px">{project.name}</Title>
-          </div>
-        </WorkspaceToolbar>
-        {view !== 'quote' && <dl className={css.data}>
-          <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
-          <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>
-          <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
-          <div><dt>{text('商机金额（元）', 'Opportunity amount (CNY)')}</dt><dd>{formatMoney(project.opportunityAmount)}</dd></div>
-          <div><dt>{text('预计推进时间', 'Target date')}</dt><dd>{project.expectedDate || text('待安排', 'Not set')}</dd></div>
-        </dl>}
-      </Stack>
+        </>
+      }>
+        <div className={css.facts}>
+          <dl className={css.data}>
+            <div><dt>{text('项目编号', 'Project code')}</dt><dd>{project.code}</dd></div>
+            {project.leadCode && <div><dt>{text('线索编号', 'Lead code')}</dt><dd>{project.leadCode}</dd></div>}
+            {view !== 'quote' && <>
+              <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
+              <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>
+              <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
+              <div><dt>{text('商机金额（元）', 'Opportunity amount (CNY)')}</dt><dd>{formatMoney(project.opportunityAmount)}</dd></div>
+              <div><dt>{text('预计推进时间', 'Target date')}</dt><dd>{project.expectedDate || text('待安排', 'Not set')}</dd></div>
+            </>}
+          </dl>
+        </div>
+      </WorkspaceToolbar>
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}

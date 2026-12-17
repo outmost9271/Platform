@@ -2,10 +2,12 @@ import { MantineProvider, Table } from '@mantine/core'
 import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import selectionClasses from '@Shared/styles/SelectionControls.module.css'
 import { AppSelect } from './AppSelect'
 import { CalendarDay } from './CalendarDay'
+import { DetailBackLink } from './DetailBackLink'
 import { FormActions } from './FormActions'
 import common from '../../locales/zh-CN/common.json'
 import { ListFooter, PageNumbers } from './ListFooter'
@@ -29,6 +31,17 @@ describe('共享UI呈现契约', () => {
       'data-status="submitted"'
     )
     expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="missing" />)).toContain('data-status="missing"')
+  })
+
+  it('详情返回使用带去向名称的图标链接，保留调用方指定的来源与页码', () => {
+    const html = render(<MemoryRouter>
+      <DetailBackLink label="返回报价审批" to="/projects/approvals?handled=true&page=3" />
+    </MemoryRouter>)
+    expect(html).toContain('href="/projects/approvals?handled=true&amp;page=3"')
+    expect(html).toContain('aria-label="返回报价审批"')
+    expect(html).toContain(selectionClasses.toolbarIcon)
+    expect(html).toContain('<svg')
+    expect(html).not.toContain('>返回报价审批<')
   })
 
   it('列表保留原生列表语义、可访问名称和调用方属性', () => {

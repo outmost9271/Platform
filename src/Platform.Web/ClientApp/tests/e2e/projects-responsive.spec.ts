@@ -72,6 +72,15 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await row.click()
   await expect(title).toHaveText(project.name)
   await expect(title).toBeVisible()
+  const back = page.getByRole('link', { name: '返回项目列表' })
+  await expect(back).toHaveAttribute('href', '/projects')
+  await expect(back).toHaveCSS('width', '40px')
+  await expect(back).toHaveCSS('height', '40px')
+  const entry = (await back.boundingBox())!
+  const name = (await title.boundingBox())!
+  const line = await title.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight))
+  expect(name.x - entry.x - entry.width).toBeCloseTo(12, 0)
+  expect(Math.abs(entry.y + entry.height / 2 - name.y - line / 2)).toBeLessThan(1)
   await expect(page.getByRole('tablist')).toHaveAccessibleName('项目详情')
   await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
   await expect(page.locator('dd').filter({ hasText: /9,999,999,999\.99/ })).toBeVisible()

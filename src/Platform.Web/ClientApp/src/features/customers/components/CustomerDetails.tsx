@@ -1,8 +1,9 @@
-import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
-import { mdiArrowLeft, mdiDomain, mdiPencilOutline, mdiTagOutline } from '@mdi/js'
+import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { mdiPencilOutline, mdiTagOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
+import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { WithNavBar } from '@App/layout/WithNavbar'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { usePageTitle } from '@App/navigation/usePageTitle'
@@ -16,7 +17,6 @@ import { useCustomerResource } from '../hooks/useCustomerResource'
 
 export function CustomerDetails({ customerId }: { customerId: string }) {
   const { t } = useTranslation()
-  const { state } = useLocation()
   const { data, notice, phase, isValidating } = useCustomerResource(customerUrl(customerId), loadDetails, {
     customerId,
   })
@@ -25,10 +25,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
   return (
     <WithNavBar>
       <Stack className={styles.workspace} gap="lg">
-        <Anchor component={Link} to="/customers" state={state} className={styles.back} size="sm" fw={500}>
-          <Icon path={mdiArrowLeft} size={0.8} aria-hidden />
-          {t('customerModules.back')}
-        </Anchor>
+        {!data && <CustomerBackLink />}
         {notice}
         {phase === 'pending' && (
           <>
@@ -49,15 +46,19 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
   )
 }
 
+function CustomerBackLink() {
+  const { t } = useTranslation()
+  const { state } = useLocation()
+  return <DetailBackLink to="/customers" state={state} label={t('customerModules.back')} />
+}
+
 function CustomerProfile({ customer, requestToken, validating }: CustomerDetailsData & { validating: boolean }) {
   const { t } = useTranslation()
   const editor = useCustomerForm()
   return (
     <>
       <section aria-label={t('customerModules.base')} className={styles.identity} aria-busy={validating}>
-        <div className={styles.companyMark}>
-          <Icon path={mdiDomain} size={1.1} aria-hidden />
-        </div>
+        <CustomerBackLink />
         <Title order={1} size="h2">{customer.fullName}</Title>
         <div className={styles.status} role="group" aria-label={t('customers.registration_status')}>
           <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
