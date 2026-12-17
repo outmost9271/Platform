@@ -19,6 +19,7 @@ import { entryPath, validDate } from '../public/planLinks'
 import { BoardDetails, BoardRecords } from './BoardDetails'
 import { BoardResults } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
+import { FollowUpWorkbench } from './FollowUpWorkbench'
 import { PeriodTools } from './PeriodTools'
 
 type DrillDown = { period: Period; dimension: DetailKind; trigger: HTMLButtonElement; target: DetailScope }
@@ -84,11 +85,12 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
   groupId?: string; changeGroup: (group?: string) => void; onDenied: () => void
 }) {
   const text = useBilingualText()
+  const [following, setFollowing] = useState(false)
   const { data, error, mutate, isValidating } = useBoardRead<BoardOverview>(url, userId, canUseChannels)
   const refresh = () => void mutate()
   const status = data?.personal.week.status
   const missing = status === 'missing'
-  const action = data && <Button component={Link} variant={missing ? 'filled' : 'light'} h="var(--app-toolbar-field-size)"
+  const action = data && <Button component={Link} variant="light" h="var(--app-toolbar-field-size)"
     to={entryPath('/marketing', data.periods.week, missing)}
     leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
     rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
@@ -96,7 +98,11 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
       : status === 'pending' ? text('填写周计划', 'Fill weekly plan') : text('查看周计划', 'View weekly plan')}
   </Button>
   return <Stack gap="md" miw={0}>
-    <WorkspaceToolbar actions={action}>
+    <WorkspaceToolbar actions={<>
+      {action}
+      <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog" onClick={() => setFollowing(true)}
+        leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新增跟进', 'Add follow-up')}</Button>
+    </>}>
       <PeriodTools kind="week" date={date} today={today} toolbar change={changeDate} />
       <RefreshButton label={text('刷新计划看板', 'Refresh board')} onClick={refresh} loading={isValidating} />
     </WorkspaceToolbar>
@@ -105,6 +111,8 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
       <Button variant="subtle" onClick={() => changeGroup()}>{text('重新载入看板', 'Reload board')}</Button>
     </Alert> : <ReadError error={error} retry={refresh} loading={isValidating} />)}
     {!error && !data && <WorkspacePending />}
+    {following && <FollowUpWorkbench userId={userId} week={periodFor('week', date)}
+      canUseChannels={canUseChannels && (data?.canUseChannels ?? true)} onClose={() => setFollowing(false)} onSaved={refresh} />}
     {data && <BoardContent key={`${data.groupId}/${data.canUseChannels}`} data={data} today={today} changeGroup={changeGroup} onDenied={onDenied} />}
   </Stack>
 }

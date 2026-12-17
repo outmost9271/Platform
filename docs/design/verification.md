@@ -64,6 +64,7 @@
 
 | 场景 | 用例 |
 | --- | --- |
+| 计划看板快捷跟进：双栏选取、历史摘要、离开保护、连续录入、冲突核对和只读限制 | [marketing-follow-ups.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts) |
 | 统一看板选周联动四周期、时间标记、组员排序与含本人合计、切组、只读明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
 | 计划管理层级展开、排序、返回恢复、从父级限定周期新建、目标分解与实绩、金额与占比换算、周计划左右分栏与长表、跨类别填报及校验、离开保护、目标选择、跨月跟进和任务勾选 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |

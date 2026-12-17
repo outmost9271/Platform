@@ -487,6 +487,10 @@ function FormSample() {
         }}
         saving={saving}
         cancelLabel="取消"
+        secondaryAction={mode === 'continue' && <Button type="button" variant="light" onClick={() => {
+          setName('')
+          setMessage('示例已保存，可继续录入，未发送请求')
+        }}>保存并继续</Button>}
         submitLabel="保存示例"
       />
     </Stack>
@@ -503,6 +507,7 @@ function FormSample() {
             { value: 'normal', label: '普通' },
             { value: 'error', label: '失败后保留输入' },
             { value: 'saving', label: '提交中，不闪灰' },
+            { value: 'continue', label: '连续录入' },
           ]}
         />
         <Button onClick={() => setOpened(true)} disabled={saving}>

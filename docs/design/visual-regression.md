@@ -48,6 +48,7 @@ pnpm preview:ui
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层、月份日历跨年选择 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
 | 行操作与表单：编辑示例中的多项别名输入、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
+| 表单次操作：取消和原生提交之间的「保存并继续」，只重置示例输入，不发送请求 | `/ui-showcase.html?view=fixture&case=forms&state=continue` |
 | 树形表：三级分类、开合、叶子占位、新增下级入口、整行链接和只读名称 | `/ui-showcase.html?view=fixture&case=lists&state=tree` |
 | 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
 

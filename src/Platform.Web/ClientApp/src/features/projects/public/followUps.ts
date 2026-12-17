@@ -1,5 +1,7 @@
 import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectFollowUp } from '../api/projectApi'
 
+export { projectsBaseUrl }
+
 export class ProjectFollowUpUnavailableError extends Error {
   override name = 'ProjectFollowUpUnavailableError'
 }

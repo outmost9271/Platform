@@ -1,9 +1,21 @@
-import { addChannelFollowUp, readChannelFollowUps } from '@Features/channels/public/followUps'
-import { addCustomerFollowUp, readCustomerFollowUps } from '@Features/customers/public/followUps'
-import { addProjectFollowUp, readProjectFollowUps } from '@Features/projects/public/followUps'
+import { addChannelFollowUp, channelFollowUpsUrl, readChannelFollowUps } from '@Features/channels/public/followUps'
+import { addCustomerFollowUp, customerUrl, followUpsUrl, readCustomerFollowUps } from '@Features/customers/public/followUps'
+import { addProjectFollowUp, projectsBaseUrl, readProjectFollowUps } from '@Features/projects/public/followUps'
 import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
+import { plansUrl } from './marketingPlansApi'
 
 export { ProjectFollowUpUnavailableError } from '@Features/projects/public/followUps'
+
+/** Invalidate cached files and progress without discarding unrelated drafts or the active board. */
+export function affectedByFollowUp(kind: FollowUpKind, id: string, key: unknown) {
+  const url = Array.isArray(key) ? key[0] : key
+  if (typeof url !== 'string') return false
+  if (kind === 'customer') {
+    return url === customerUrl(id) || url.startsWith(`${followUpsUrl(id)}?`) || url.startsWith(`${customerUrl(id)}/overview`)
+  }
+  if (url.startsWith(`${plansUrl}?kind=week&`) || url.startsWith(`${plansUrl}/board/details?`)) return true
+  return kind === 'channel' ? url === channelFollowUpsUrl(id) : url.startsWith(`${projectsBaseUrl}?`)
+}
 
 function recent<T extends { date: string; createdAt: number | string }>(items: readonly T[]) {
   return [...items].sort((a, b) => b.date.localeCompare(a.date) ||

@@ -185,6 +185,13 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain('disabled')
   })
 
+  it('额外操作放在取消与提交之间，连续保存不会把按钮变成第二个默认提交', () => {
+    const html = render(<FormActions onCancel={() => {}} cancelLabel="取消" submitLabel="保存"
+      secondaryAction={<button type="button">保存并继续</button>} />)
+    expect(html).toMatch(/取消.*type="button">保存并继续.*type="submit".*保存/)
+    expect(html.match(/type="submit"/g)).toHaveLength(1)
+  })
+
   it('非表单操作仍用普通按钮，不悄悄转成表单提交', () => {
     const html = render(<FormActions onCancel={() => {}} cancelLabel="取消" submitLabel="更新" onSubmitClick={() => {}} />)
     expect(html).not.toContain('type="submit"')

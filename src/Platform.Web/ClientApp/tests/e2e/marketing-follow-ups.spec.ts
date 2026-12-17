@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test'
+import { getBusinessToday } from '../../src/shared/utils/businessDate'
+import { loginAdmin } from './helpers'
+
+const targets = '**/api/marketing-plans/follow-up-targets?**'
+const row = (id: string, name: string, completed = false) => ({ id, name, completed, lastDate: null, code: null, customerName: null })
+const list = (planned: ReturnType<typeof row>[], items: ReturnType<typeof row>[] = []) => ({
+  requestToken: 'follow-up-test', planned, items, total: items.length, page: 1,
+})
+
+async function open(page: Page) {
+  await page.goto('/marketing?date=2026-01-05')
+  const trigger = page.getByRole('button', { name: '新增跟进', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '新增跟进' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保留草稿和连续保存后自动选择' }, async ({ page }) => {
+  await loginAdmin(page)
+  await page.setViewportSize({ width: 1366, height: 560 })
+  let version = 4
+  let saved = false
+  const writes: object[] = []
+  await page.route(targets, (route) => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get('date')).toBe('2026-01-05')
+    const first = row('p1', '在办项目一', saved)
+    const second = row('p2', '在办项目二')
+    const other = row('p3', '计划外项目')
+    return route.fulfill({ json: query.has('search') ? list([], [other]) : list(saved ? [second, first] : [first, second], [other]) })
+  })
+  await page.route(/\/api\/sales-projects\/p[123]$/, (route) => {
+    const id = route.request().url().split('/').at(-1)
+    const followUps = [1, 2, 3, 4].map((n) => ({ id: String(n), date: `2026-01-0${n}`, content: `沟通内容 ${n}`, userName: '跟进人', createdAt: n }))
+    return route.fulfill({ json: { id, version, stage: 2, content: { followUps } } })
+  })
+  await page.route('**/api/sales-projects/p1/follow-ups', (route) => {
+    const body = route.request().postDataJSON()
+    writes.push(body)
+    if (body.version === 4) {
+      version++
+      return route.fulfill({ status: 409, json: {} })
+    }
+    saved = true
+    return route.fulfill({ json: {} })
+  })
+  const dialog = await open(page)
+  const search = dialog.getByPlaceholder('搜索项目名称、编号或客户')
+  await search.fill('计划外')
+  await expect(dialog.getByRole('button', { name: /计划外项目/ })).toBeVisible()
+  await search.press('Escape')
+  await dialog.getByRole('button', { name: /在办项目一/ }).click()
+  const content = dialog.getByLabel('跟进内容')
+  await expect(content).toBeFocused()
+  await expect(dialog.getByText('沟通内容 4')).toBeVisible()
+  await expect(dialog.getByText('沟通内容 3')).toHaveCount(0)
+  await dialog.getByRole('button', { name: '展开最近 3 条' }).click()
+  await expect(dialog.getByText('沟通内容 2')).toBeVisible()
+  await expect(dialog.getByText('沟通内容 1')).toHaveCount(0)
+  await content.fill('确认需求')
+  await dialog.getByLabel('下一步计划').fill('整理方案')
+  await dialog.getByRole('button', { name: /在办项目二/ }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(content).toHaveValue('确认需求')
+  const submit = dialog.getByRole('button', { name: '保存并继续' })
+  await expect(submit).toBeInViewport()
+  await submit.click()
+  await expect(submit).toBeDisabled()
+  await dialog.getByRole('button', { name: '刷新跟进记录' }).click()
+  await expect(content).toHaveValue('确认需求')
+  expect(writes).toHaveLength(1)
+  await submit.click()
+  await expect(dialog.getByRole('button', { name: /在办项目二/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(content).toBeFocused()
+  await expect(content).toHaveValue('')
+  await expect(dialog.getByLabel('下一步计划')).toHaveValue('')
+  expect(writes).toEqual([4, 5].map((v) => ({ version: v, date: getBusinessToday(), content: '确认需求', nextPlan: '整理方案' })))
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('independent-targets', { tag: '@看板只写当前对象，客户联系人及方式与渠道隔离，切换前确认放弃' }, async ({ page }) => {
+  await loginAdmin(page)
+  await page.route(targets, (route) => {
+    const kind = new URL(route.request().url()).searchParams.get('type')
+    return route.fulfill({ json: kind === 'customer' ? list([row('client', '客户甲')])
+      : kind === 'channel' ? list([], [row('partner', '渠道乙')]) : list([]) })
+  })
+  const posts: { path: string; body: object }[] = []
+  await page.route('**/api/customers/client/follow-up-contacts', (route) => route.fulfill({ json: [{ id: 'c1', name: '张经理', position: '主管' }] }))
+  await page.route(/\/api\/(customers\/client|channels\/partner)\/follow-ups(\?.*)?$/, (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: { channelId: 'partner', items: [], total: 0, page: 1 } })
+    posts.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() })
+    return route.fulfill({ status: 201, json: {} })
+  })
+  const dialog = await open(page)
+  const type = dialog.getByRole('radiogroup', { name: '跟进类型' })
+  await type.getByText('客户跟进').click()
+  await dialog.getByRole('button', { name: /客户甲/ }).click()
+  await dialog.getByLabel('联系人', { exact: true }).click()
+  await page.getByRole('option', { name: '张经理 · 主管' }).click()
+  await dialog.getByLabel('跟进方式', { exact: true }).click()
+  await page.getByRole('option', { name: '微信' }).click()
+  await dialog.getByLabel('跟进内容').fill('拜访时间已确定')
+  await type.getByText('渠道跟进').click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(dialog.getByLabel('跟进内容')).toHaveValue('拜访时间已确定')
+  await dialog.getByRole('button', { name: '保存并继续' }).click()
+  await expect(dialog.getByText('请选择左侧的跟进对象')).toBeVisible()
+  await type.getByText('渠道跟进').click()
+  await dialog.getByRole('button', { name: /渠道乙/ }).click()
+  await dialog.getByLabel('跟进内容').fill('渠道已确认')
+  await expect(dialog.getByLabel('下一步计划')).toHaveCount(0)
+  await expect(dialog.getByLabel('联系人', { exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const date = getBusinessToday()
+  expect(posts).toEqual([
+    { path: '/api/customers/client/follow-ups', body: { date, contactId: 'c1', method: 'wechat', content: '拜访时间已确定', nextPlan: null } },
+    { path: '/api/channels/partner/follow-ups', body: { date, content: '渠道已确认' } },
+  ])
+})

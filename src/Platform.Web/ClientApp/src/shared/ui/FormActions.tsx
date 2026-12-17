@@ -10,6 +10,7 @@ export function FormActions({
   saving,
   submitDisabled,
   submitColor,
+  secondaryAction,
   onSubmitClick,
   ...groupProps
 }: Omit<GroupProps, 'children'> & {
@@ -20,6 +21,8 @@ export function FormActions({
   saving?: boolean
   submitDisabled?: boolean
   submitColor?: string
+  /** Optional alternate action between cancel and submit. The caller owns its button type and locking. */
+  secondaryAction?: ReactNode
   /** Explicit action for non-form workflows; the default remains native form submission. */
   onSubmitClick?: () => void
 }) {
@@ -28,6 +31,7 @@ export function FormActions({
       <Button type="button" variant="default" onClick={onCancel} disabled={cancelDisabled}>
         {cancelLabel}
       </Button>
+      {secondaryAction}
       <Button
         type={onSubmitClick ? 'button' : 'submit'}
         onClick={onSubmitClick}

@@ -27,6 +27,15 @@
 - 商机数量和金额共用 `opportunities`，列出本期新建且由相应成员负责的项目、客户、新建日期及当前商机金额。`projects` 列出计划选中的项目、客户、计划成员及本期跟进状态，只按项目数统计；`channels` 按查看者渠道权限返回选中渠道名称、删除状态和最近跟进日期；`tasks` 只展示任务标题与完成状态。`execution` 合并后三种可见工作项。同一项目或渠道在多份计划中分别计入，不额外披露联系人、跟进正文或完整项目内容。
 - 回归：[看板权限与统计](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.Board.cs)、[关联明细与范围校验](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.BoardDetails.cs)、[汇总和比例](../../src/Platform.Web/ClientApp/src/features/marketing/model/board.test.ts)、[指标与只读入口](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.test.tsx)、[周期联动、组员与只读明细](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts)。
 
+## 看板快捷跟进
+
+- 「新增跟进」只在本人看板工具栏提供，成员只读弹窗没有录入入口。无需先创建周计划，也可跟进计划外对象，不自动改写周计划。每次只向所选业务对象追加一条跟进，不同步复制到其他模块。
+- `GET /api/marketing-plans/follow-up-targets` 按 `type=project|customer|channel`、`date`、`search`、`page` 查询，日期定位本人自然周，不接受成员或组编号。返回防伪令牌、命中本周计划的 `planned` 和其余候选 `items`；`total`、`page` 只对应其余候选，每页 30 条。项目与渠道按周内跟进日期判定，未跟进排在前面。
+- 项目仅限本人负责的未完结项目，管理员可选全部未完结项目，搜索名称、编号或客户全称。渠道要求 `channels.access`，按全称或主要合作厂商搜索，已删除渠道不可选。客户按全称或简称搜索，优先展示本人计划内项目关联的客户，按编号去重；最近日期来自独立客户跟进，不按项目的写入权限过滤客户。
+- 沿用[项目](projects.md#跟进记录)、[客户](customers.md#独立客户跟进)、[渠道](channels.md#渠道跟进)各自的跟进接口、权限和字段。日期默认北京时间今天；不在看板所选周时提示，但仍按实际填写日期保存。客户跟进不计入项目、渠道任务。切换对象重新读取记录与候选，保存项目带读取时的版本；冲突或结果不明先刷新并核对，保留输入，不自动重发。
+- 成功后刷新看板。「保存并继续」保留日期和类别，清空正文及其他字段，恢复未筛选候选，项目或渠道自动定位下一个本周未跟进且本轮未录入的对象；客户或没有待办时等用户手选。修改对象、类别或离开时若有未保存输入，需确认放弃。
+- 回归：[候选及权限](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.FollowUpTargets.cs)、[分流、缓存与连续录入](../../src/Platform.Web/ClientApp/src/features/marketing/model/followUps.test.ts)、[看板录入交互](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts)。
+
 ## 周计划的四个任务维度
 
 | 维度 | 目标 | 实际完成 |
