@@ -1,5 +1,7 @@
 import {
+  ActionIcon,
   Alert,
+  Badge,
   Button,
   Group,
   Loader,
@@ -16,7 +18,9 @@ import {
 import { DatesProvider } from '@mantine/dates'
 import { MantineEmotionProvider, emotionTransform } from '@mantine/emotion'
 import { ModalsProvider } from '@mantine/modals'
-import { useState } from 'react'
+import { mdiPlus } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { DraggableModal, useModalDrag } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
@@ -33,7 +37,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RecordButton, RecordList, RecordListItem } from '@Shared/ui/RecordList'
-import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
+import { BusinessTable, RecordDialog, TreeTableNode } from '@Shared/ui/BusinessTable'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RepeatedTextInputs } from '@Shared/ui/RepeatedTextInputs'
@@ -43,6 +47,7 @@ import { type UiTreeNode } from '@Shared/ui/treeModel'
 import { appCssVariables, createAppTheme } from '@Shared/theme/ThemeDefinition'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
 import geometry from '@Shared/styles/FieldGeometry.module.css'
+import tableStyles from '@Shared/styles/Table.module.css'
 
 const examples = [
   { value: 'alpha', label: '示例产品线 Alpha' },
@@ -368,6 +373,49 @@ function WorkspaceSample() {
   )
 }
 
+function TreeTableSample() {
+  const [open, setOpen] = useState<Record<string, boolean>>({ products: true, hardware: true })
+  const [message, setMessage] = useState('')
+  const detail = params.get('detail')
+  if (detail) {
+    const back = new URLSearchParams(params)
+    back.delete('detail')
+    return <Stack><Title order={3}>分类详情：{detail}</Title><a href={`?${back}`}>返回分类表</a></Stack>
+  }
+
+  const rows = (nodes: UiTreeNode[], depth: number): ReactNode => nodes.map(({ value, label, children }) => {
+    const expanded = children?.length ? !!open[value] : undefined
+    const target = new URLSearchParams(params)
+    target.set('detail', label)
+    return <Fragment key={value}>
+      <Table.Tr>
+        <Table.Td>
+          <TreeTableNode depth={depth} expanded={expanded} toggleLabel={`${expanded ? '收起' : '展开'}${label}`}
+            onToggle={() => setOpen({ ...open, [value]: !expanded })}
+            action={children && <ActionIcon type="button" variant="subtle" aria-label={`在${label}下新增分类`}
+              onClick={() => setMessage(`新增下级示例：上级为${label}`)}>
+              <Icon path={mdiPlus} size={0.85} aria-hidden="true" />
+            </ActionIcon>}>
+            {value === 'sensor' ? label : <a className={tableStyles.trigger} href={`?${target}`}>{label}</a>}
+            {value === 'hardware' && <Badge>常用</Badge>}
+          </TreeTableNode>
+        </Table.Td>
+        <Table.Td>{children?.length ?? 0}</Table.Td>
+      </Table.Tr>
+      {expanded && children && rows(children, depth + 1)}
+    </Fragment>
+  })
+
+  return <Stack>
+    <Title order={3}>树形数据表格</Title>
+    <BusinessTable variant="tree" aria-label="分类目录">
+      <Table.Thead><Table.Tr><Table.Th scope="col">分类</Table.Th><Table.Th scope="col">直属下级数</Table.Th></Table.Tr></Table.Thead>
+      <Table.Tbody>{rows(categoryNodes, 0)}</Table.Tbody>
+    </BusinessTable>
+    <Text role="status">{message}</Text>
+  </Stack>
+}
+
 const exampleCustomers = [
   { name: '示例客户 Alpha', status: 'normal', notes: '正常状态在详情中明确显示。' },
   { name: '名称较长的示例客户，用于检查文本换行与整行点击范围', status: 'abnormal', notes: '独立描述可以有多行。\n详情保留原有换行。' },
@@ -379,6 +427,7 @@ function ListSample() {
   const [selected, setSelected] = useState<typeof exampleCustomers[number]>()
   if (params.get('state') === 'actions') return <RowActionSample />
   if (params.get('state') === 'workspace') return <WorkspaceSample />
+  if (params.get('state') === 'tree') return <TreeTableSample />
   return (
     <Stack>
       <Title order={3}>普通展示型</Title>
