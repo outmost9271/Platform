@@ -45,33 +45,15 @@ table.records {
   }
   &:focus-visible { outline: none; }
   &:focus-visible::after { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
-  & > svg:last-child { color: var(--mantine-color-dimmed); }
 }
 
 .records > tbody > tr:has(.trigger) { position: relative; }
 .records > tbody > tr:has(.trigger:not(:disabled)) {
   &:is(:hover, :focus-within) {
     background-color: var(--app-list-hover);
-    & .trigger, & .trigger > svg:last-child { color: var(--mantine-color-anchor); }
+    & .trigger { color: var(--mantine-color-anchor); }
   }
   &:active { background-color: var(--app-list-pressed); }
-}
-
-.records[data-business-table='clickable'] tr:has(.trigger) {
-  & > td:last-child { padding-inline-end: 3rem; }
-  & .trigger > svg:last-child {
-    position: absolute;
-    inset-inline-end: var(--mantine-spacing-md);
-    top: 50%;
-    translate: 0 -50%;
-  }
-}
-
-.records[data-business-table='metrics'] .trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  & > svg:last-child { flex: none; }
 }
 
 .title { overflow-wrap: anywhere; }

@@ -24,7 +24,7 @@
 .header,
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: center;
   gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);

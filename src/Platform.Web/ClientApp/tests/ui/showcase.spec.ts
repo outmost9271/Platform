@@ -334,8 +334,9 @@ for (const state of ['list', 'detail', 'recovery']) {
       expect(Math.abs(await center('处理中') - await center('2026-12-01'))).toBeLessThan(0.5)
       const link = row.getByRole('link')
       await expect(link).toHaveCount(1)
-      const arrow = (await link.locator(':scope > svg').boundingBox())!
-      expect(Math.abs(arrow.y + arrow.height / 2 - await center('处理中'))).toBeLessThan(0.5)
+      await expect(link.locator(':scope > svg')).toHaveCount(0)
+      const bounds = (await link.boundingBox())!
+      expect(Math.abs(bounds.y + bounds.height / 2 - await center('处理中'))).toBeLessThan(0.5)
     }
     if (state === 'detail') {
       const summary = page.locator('dl[aria-label="工单基础信息"]')

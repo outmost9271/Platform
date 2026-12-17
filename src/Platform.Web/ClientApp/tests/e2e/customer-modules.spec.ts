@@ -645,7 +645,7 @@ async function expectRecordRow(row: Locator, name: string, wrapped = false) {
   await expect(button).toHaveCount(1)
   await expect(button).toHaveAttribute('aria-haspopup', 'dialog')
   await expect(row.getByRole('link')).toHaveCount(0)
-  await expect(button.locator(':scope > svg')).toHaveCount(1)
+  await expect(button.locator(':scope > svg')).toHaveCount(0)
   const title = button.locator('[data-record-title]')
   await expect(title).toHaveText(name)
   if (wrapped) {
@@ -660,7 +660,7 @@ async function expectRecordRow(row: Locator, name: string, wrapped = false) {
   expect(layout.overflow).toBeLessThanOrEqual(1)
 }
 
-test('customer-rows', { tag: '@客户整行可点，长全称与简称各自折行、不挤压状态、箭头及详情' }, async ({ page }) => {
+test('customer-rows', { tag: '@客户整行可点，长全称与简称各自折行、不挤压状态及联系人数量' }, async ({ page }) => {
   const { customer } = await mockModules(page)
   customer.shortName = `客户简称${'W'.repeat(88)}`
   customer.fullName = `客户全称${'A'.repeat(100)}有限公司`
@@ -675,10 +675,10 @@ test('customer-rows', { tag: '@客户整行可点，长全称与简称各自折�
     const full = (await button.locator('[data-record-title]').boundingBox())!
     const badge = (await status.boundingBox())!
     const short = (await row.getByText(customer.shortName, { exact: true }).boundingBox())!
-    const arrow = (await button.locator(':scope > svg').boundingBox())!
+    const contacts = (await button.locator(':scope > :last-child').boundingBox())!
     expect(badge.x).toBeGreaterThanOrEqual(full.x + full.width)
     expect(short.x).toBeGreaterThanOrEqual(badge.x + badge.width)
-    expect(short.x + short.width).toBeLessThanOrEqual(arrow.x)
+    expect(short.x + short.width).toBeLessThanOrEqual(contacts.x)
   }
   await status.click()
   const record = page.getByRole('dialog', { name: customer.fullName, exact: true })

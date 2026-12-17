@@ -1,6 +1,4 @@
 import { Badge, Checkbox, Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
-import { mdiArrowRight } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Empty } from '@Shared/ui/Empty'
@@ -103,7 +101,7 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
             {deleted ? <Text size="sm">{target.name} · {text('已删除', 'Deleted')}</Text>
               : <Link className={classes.target} to={href} state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }}
                 ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>
-                {target.name}<Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
+                {target.name}
               </Link>}
           </Table.Td>
           {opportunity && <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>}

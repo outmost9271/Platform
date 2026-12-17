@@ -1,11 +1,9 @@
 import { Text } from '@mantine/core'
-import { mdiArrowRight } from '@mdi/js'
 import type { MouseEventHandler, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { type ProblemLevel, type Ticket, ticketPath } from '../api/serviceTicketsApi'
 import { TicketLevel, TicketStatus } from './TicketPresentation'
-import { TicketIcon } from './TicketVisuals'
 import styles from '../TicketWorkspace.module.css'
 
 const fields = ['customer_column', 'product_line', 'problem_level', 'date', 'status']
@@ -30,7 +28,6 @@ export function TicketListRow({ item, levels, onOpen }: { item: Ticket; levels?:
       {cell('problem_level', <TicketLevel value={item.faultHandling.problemLevel} levels={levels} />, styles.rowLevel)}
       {cell('date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
       {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />, styles.rowStatus)}
-      <TicketIcon path={mdiArrowRight} size={.8} />
     </Link>
   </li>
 }

@@ -1,5 +1,5 @@
 import { Badge, Button, Group, SegmentedControl, Stack, Text, Title, UnstyledButton } from '@mantine/core'
-import { mdiArrowRight, mdiBriefcaseOutline, mdiChevronRight, mdiFilterOffOutline, mdiPlus, mdiTextSearch } from '@mdi/js'
+import { mdiBriefcaseOutline, mdiChevronRight, mdiFilterOffOutline, mdiPlus, mdiTextSearch } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -141,7 +141,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
             <div data-label={text('预计推进时间', 'Target date')}><Text size="sm">{item.expectedDate || text('待安排', 'Not set')}</Text>
               {item.stage < 6 && item.expectedDate && item.expectedDate < getBusinessToday() && <Text size="xs" className={css.overdue}>{text('已逾期', 'Overdue')}</Text>}
             </div>
-            <Text c="dimmed" size="sm" data-label={text('最近更新', 'Updated')}>{formatDateTime(item.updatedAt)}</Text><Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
+            <Text c="dimmed" size="sm" data-label={text('最近更新', 'Updated')}>{formatDateTime(item.updatedAt)}</Text>
           </Link>
         </li>)}
       </RecordList>

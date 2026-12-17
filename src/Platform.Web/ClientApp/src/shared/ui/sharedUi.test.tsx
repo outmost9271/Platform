@@ -52,7 +52,7 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain('data-business-table="clickable"')
     expect(html.match(/<button /g)).toHaveLength(1)
     expect(html).toContain('type="button" aria-haspopup="dialog" aria-label="联系人"')
-    expect(html).toContain('<span>电话</span>')
+    expect(html).toContain('<span>电话</span></button>')
     expect(html).not.toContain('aria-expanded')
   })
 
@@ -66,6 +66,7 @@ describe('共享UI呈现契约', () => {
       expect(html).toContain('scope="col"')
       expect(html).toContain('<td ')
       expect(html.includes('aria-haspopup="dialog"')).toBe(variant !== 'plain')
+      if (variant !== 'plain') expect(html).toContain('>项目</button>')
     }
   })
 

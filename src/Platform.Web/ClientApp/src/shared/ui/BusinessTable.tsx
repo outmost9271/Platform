@@ -1,6 +1,4 @@
 import { Group, Stack, Table, type ModalProps, type TableProps } from '@mantine/core'
-import { mdiArrowRight } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import { useLayoutEffect, useState, type ComponentPropsWithRef, type ReactNode } from 'react'
 import { DraggableModal } from './DraggableModal'
 import classes from '@Shared/styles/Table.module.css'
@@ -17,11 +15,8 @@ export function BusinessTable({ variant = 'plain', className, ...props }: Omit<T
 }
 
 /** A single native focus target, stretched over the row without replacing its table semantics. */
-export function TableTrigger({ className, children, ...props }: ComponentPropsWithRef<'button'>) {
-  return <button type="button" aria-haspopup="dialog" {...props}
-    className={[classes.trigger, className].filter(Boolean).join(' ')}>
-    {children}<Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
-  </button>
+export function TableTrigger({ className, ...props }: ComponentPropsWithRef<'button'>) {
+  return <button type="button" aria-haspopup="dialog" {...props} className={[classes.trigger, className].filter(Boolean).join(' ')} />
 }
 
 /** Resolve the selection against the current page. Never reopen stale data on a later refresh. */

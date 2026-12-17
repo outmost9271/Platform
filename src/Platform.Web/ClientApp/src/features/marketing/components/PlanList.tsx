@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiArrowRight, mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPlus } from '@mdi/js'
+import { mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
@@ -172,7 +172,6 @@ export function PlanList({ userId, canUseChannels, prefill }: {
                 <span data-label={text('目标商机数', 'Target count')}>{pending ? '—' : entry.opportunityCount}</span>
                 <span data-label={text('目标商机金额', 'Target amount')}>{pending ? '—' : formatMoney(entry.opportunityAmount)}</span>
                 <Badge variant="light" color={pending ? 'orange' : 'teal'}>{pending ? text('待填写', 'Not filled in') : text('已填写', 'Filled in')}</Badge>
-                <Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
               </Link>
             </li>
           })}

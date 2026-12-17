@@ -1,5 +1,3 @@
-import { mdiArrowRight } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import type { ComponentPropsWithRef, ComponentPropsWithoutRef } from 'react'
 import type { BusinessTableVariant } from './BusinessTable'
 import classes from '@Shared/styles/RecordList.module.css'
@@ -16,8 +14,6 @@ export function RecordListItem({ className, ...props }: ComponentPropsWithoutRef
 }
 
 /** Use a real link for navigation, this button for a record dialog. Never nest row actions. */
-export function RecordButton({ className, children, ...props }: ComponentPropsWithRef<'button'>) {
-  return <button type="button" aria-haspopup="dialog" {...props} className={[classes.link, className].filter(Boolean).join(' ')}>
-    {children}<Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />
-  </button>
+export function RecordButton({ className, ...props }: ComponentPropsWithRef<'button'>) {
+  return <button type="button" aria-haspopup="dialog" {...props} className={[classes.link, className].filter(Boolean).join(' ')} />
 }

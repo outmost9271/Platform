@@ -33,10 +33,10 @@
 :where(.row:nth-child(odd)),
 :where(li:nth-child(odd)) > .link { background-color: var(--app-list-stripe); }
 
-/* The default is a name and an arrow. Multi-column grids supply their own tracks. */
+/* Multi-column grids supply their own tracks. */
 :where(.link) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);
   background: transparent;
@@ -54,12 +54,11 @@
 }
 
 .link > * { min-inline-size: 0; }
-.link > svg { color: var(--mantine-color-dimmed); }
 .link [data-record-title] { font-weight: 600; }
 .link:disabled { cursor: default; }
 .link:not(:disabled):is(:hover, :focus-visible) {
   background-color: var(--app-list-hover);
-  & > svg, & [data-record-title] { color: var(--mantine-color-anchor); }
+  & [data-record-title] { color: var(--mantine-color-anchor); }
 }
 .link:not(:disabled):active { background-color: var(--app-list-pressed); }
 .link:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
