@@ -6,7 +6,8 @@ import {
 } from '../model/customerFollowUps'
 
 export { followUpDraft, followUpErrors, followUpMethods, followUpTextLimit } from '../model/customerFollowUps'
-export { followUpPayload, type FollowUpContact }
+export { customerUrl } from '../api/customersApi'
+export { followUpPayload, followUpsUrl, type FollowUpContact }
 
 export async function readCustomerFollowUps(id: string) {
   const [contacts, history] = await Promise.all([
