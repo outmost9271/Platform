@@ -22,9 +22,21 @@ RUN dotnet restore Platform.Web/Platform.Web.csproj
 COPY src/Platform.Web/ Platform.Web/
 RUN dotnet publish Platform.Web/Platform.Web.csproj --no-restore -c Debug -p:PlatformPreview=true -o /publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS api
+# An explicit seed command builds the importer. Neither the app nor Vite ships it.
+FROM publish AS seed-build
+COPY src/Platform.Workbench/ Platform.Workbench/
+RUN dotnet publish Platform.Workbench/Platform.Workbench.csproj -c Debug -p:PlatformPreview=true --source /root/.nuget/packages -o /seed
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS runtime
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false LC_ALL=en_US.UTF-8
 RUN apk add --no-cache wget icu-data-full icu-libs ca-certificates tzdata krb5-libs
 WORKDIR /app
+
+FROM runtime AS seed
+COPY --from=seed-build /seed .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Platform.Workbench.dll"]
+
+FROM runtime AS api
 COPY --from=publish /publish .
 ENTRYPOINT ["dotnet", "Platform.Web.dll"]

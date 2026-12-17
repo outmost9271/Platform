@@ -1,0 +1,83 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Organization.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Shared;
+
+internal static partial class Workbench
+{
+    // A stable key on one of our own role groups is the import receipt. No new table or site setting.
+    private static readonly Guid MarketRolesId = new("bf11fd9c-e07a-4750-9c54-13305f9dcc8c");
+    private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+
+    private static DateTimeOffset At(DateOnly date, int hour, int minute = 0)
+    {
+        var instant = BusinessDate.StartUtc(date).AddHours(hour).AddMinutes(minute);
+        return instant < Now ? instant : Now;
+    }
+
+    public static async Task<int> Main()
+    {
+        // The disposable container can only see its own workbench's internal data network.
+        var connection = new NpgsqlConnectionStringBuilder
+        {
+            Host = "db", Database = Environment.GetEnvironmentVariable("POSTGRES_DB"),
+            Username = Environment.GetEnvironmentVariable("POSTGRES_USER"),
+            Password = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD")
+        };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connection.ConnectionString));
+        services.AddIdentityCore<UserInfo>().AddEntityFrameworkStores<AppDbContext>();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Keep normal reads available, but do not mix concurrent edits with initial population.
+        await db.Database.ExecuteSqlRawAsync("""
+            LOCK TABLE "AspNetUsers", "Departments", "RoleGroups", "AspNetRoles", "SalesApprovalConfigurations",
+                "Customers", "Channels", "ProductLines", "SalesProjects", "SalesLeads", "ServiceTickets",
+                "DailyReports", "WeeklyReports", "MarketingPlans" IN SHARE ROW EXCLUSIVE MODE NOWAIT
+            """);
+        if (await db.RoleGroups.AnyAsync(g => g.Id == MarketRolesId))
+        {
+            Console.WriteLine("当前工作台已导入，保留现有数据。");
+            return 0;
+        }
+
+        var admin = await db.Users.SingleOrDefaultAsync(u => u.UserName == UserInfo.BuiltInAdministratorName);
+        if (admin is not { Role: Role.Admin, IsDisabled: false, EmailConfirmed: true } ||
+            await db.Users.AnyAsync(u => u.Id != admin.Id) || await db.Roles.AnyAsync() ||
+            await db.RoleGroups.AnyAsync(g => g.Id != RoleGroup.RootId) ||
+            await db.Departments.AnyAsync(d => d.Id != Department.HeadquartersId) ||
+            await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.ProductLines.AnyAsync() ||
+            await db.SalesProjects.AnyAsync() || await db.SalesLeads.AnyAsync() || await db.ServiceTickets.AnyAsync() ||
+            await db.DailyReports.AnyAsync() || await db.WeeklyReports.AnyAsync() || await db.MarketingPlans.AnyAsync() ||
+            !await db.SalesApprovalConfigurations.AnyAsync(c => c.Id == 1 && c.Version == 1 && c.Content == "[]"))
+        {
+            Console.Error.WriteLine("仅允许导入已初始化的空白工作台。检测到已有业务数据或非初始配置，未写入。");
+            return 1;
+        }
+
+        var today = BusinessDate.FromInstant(Now);
+        var random = new Random(7319); // Reproduce the same mix after a rebuild, relative to the import date.
+        var people = await AddOrganization(db, scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>(), admin, today, random);
+        var clients = AddCustomers(db, today, random);
+        var channels = AddChannels(db, people, today, random);
+        await db.SaveChangesAsync();
+        var projects = AddSales(db, people, clients, today, random);
+        AddTickets(db, people, clients, today, random);
+        await db.SaveChangesAsync();
+        await AddPlans(db, people, projects, channels, today, random);
+        AddReports(db, people, projects, channels, today);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
+            $"{projects.Length} 个项目，{db.ServiceTickets.Local.Count} 张工单，{db.MarketingPlans.Local.Count} 份计划，" +
+            $"{db.DailyReports.Local.Count} 份日报，{db.WeeklyReports.Local.Count} 份周报。");
+        return 0;
+    }
+}

@@ -4,11 +4,12 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 fail() { echo "$*" >&2; exit 1; }
-usage() { fail '用法：scripts/branch-env.sh {preview|test} {up|start|stop|status|destroy 实例名}'; }
+usage() { fail '用法：scripts/branch-env.sh {preview|test} {up|start|stop|status|destroy 实例名} 或 scripts/branch-env.sh preview seed'; }
 kind=${1:-}; action=${2:-}
 [[ $kind == preview || $kind == test ]] || usage
 case $action in
   up|start|stop|status) [[ $# == 2 ]] || usage ;;
+  seed) [[ $kind == preview && $# == 2 ]] || usage ;;
   destroy) [[ $# == 3 ]] || usage ;;
   *) usage ;;
 esac
@@ -101,6 +102,7 @@ if [[ $kind == preview ]]; then
   export PLATFORM_WORKTREE=$repo NODE_VERSION SDK_VERSION
   NODE_VERSION=$(<.node-version); SDK_VERSION=$(jq -er .sdk.version src/global.json)
   compose+=(-f "$dir/preview.yml")
+  if [[ $action == seed ]]; then compose+=(-f "$repo/scripts/test-deploy/seed.yml"); fi
   entry=vite
 fi
 # Validate the effective model without printing credentials, including before destructive actions.
@@ -121,7 +123,7 @@ case $action in
     [[ $3 == "$name" ]] || fail '销毁前须提供 status 显示的完整实例名。'
     exec 9>"$dir/.deploy.lock"; flock -n 9 || fail '该实例正在部署。'
     "${compose[@]}" down --volumes
-    for service in app vite; do
+    for service in app vite seed; do
       tags=$(docker image ls "$project-$service" --format '{{.Repository}}:{{.Tag}}')
       if [[ $tags ]]; then printf '%s\n' "$tags" | xargs -r docker image rm; fi
     done
@@ -142,6 +144,13 @@ case $action in
     [[ $(git symbolic-ref --short HEAD) == "$branch" ]] || fail '构建期间工作树分支已改变。'
     check_binding "$name-$entry" "$host" "$port"
     "${compose[@]}" up -d --no-build --wait ;;
+  seed)
+    "${compose[@]}" ps --format json db app cache vite | jq -se --arg project "$project" '
+      (map(.Service) | sort) == ["app", "cache", "db", "vite"] and all(.Project == $project and .Health == "healthy")
+    ' >/dev/null || fail '请先用 preview up 启动当前工作台。'
+    "${compose[@]}" build seed
+    [[ $(git symbolic-ref --short HEAD) == "$branch" ]] || fail '构建期间工作树分支已改变。'
+    "${compose[@]}" run --rm --no-deps -T --name "$name-seed" seed ;;
   start)
     check_binding "$name-$entry" "$host" "$port"
     "${compose[@]}" start --wait ;;

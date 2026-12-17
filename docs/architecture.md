@@ -6,6 +6,7 @@
 
 - [Platform.Web](../src/Platform.Web)：.NET 11 / ASP.NET Core、EF Core、PostgreSQL，主命名空间 `Platform.Web`；内含 React 19 / TypeScript / Vite / Mantine 前端。
 - [Platform.AppHost](../src/Platform.AppHost)：Aspire 编排开发依赖，包括 PostgreSQL、Redis、RustFS。
+- [Platform.Workbench](../src/Platform.Workbench)：仅在[工作台导入](branch-environments.md#一键导入工作台业务数据)时单独构建的控制台工具，复用 Web 的实体、业务规则和数据库上下文；不作为应用启动步骤或正式发布依赖。
 - [Platform.UnitTests](../src/Platform.UnitTests)：后端单元测试；[Platform.IntegrationTests](../src/Platform.IntegrationTests)：Testcontainers 集成测试。
 - [ClientApp/src](../src/Platform.Web/ClientApp/src)：[文件路由](../src/Platform.Web/ClientApp/src/pages/)、[应用装配](../src/Platform.Web/ClientApp/src/app/)、[业务模块](../src/Platform.Web/ClientApp/src/features/)、[共享层](../src/Platform.Web/ClientApp/src/shared/)、`locales` 语言资源、`types` 环境声明和 `design-system` 展示入口。
 - [ClientApp/tests/e2e](../src/Platform.Web/ClientApp/tests/e2e)：Playwright；[独立测试编排](../tests/e2e/compose.yml)。

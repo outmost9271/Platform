@@ -51,4 +51,9 @@ for purpose in test preview; do
         (.services | keys == ["app","cache","db"]) and .services.app.ports[0].target == 8080
       end' >/dev/null
 done
-echo '端口分配、工作树保护和两种 Compose 隔离配置检查通过。'
+if bash scripts/branch-env.sh test seed 2>"$tmp/error"; then exit 1; fi
+grep -q '用法' "$tmp/error"
+docker compose --env-file "$tmp/.env" "${files[@]}" -f scripts/test-deploy/seed.yml config --format json |
+  jq -e '.services.seed | .build.target == "seed" and .read_only and .ports == null and .volumes == null and
+    (.networks | keys == ["data"]) and (.environment | keys == ["POSTGRES_DB", "POSTGRES_PASSWORD", "POSTGRES_USER"])' >/dev/null
+echo '端口分配、工作树保护、两种 Compose 配置和工作台导入隔离检查通过。'

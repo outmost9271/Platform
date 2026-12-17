@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Exercise the real importer against a disposable, unpublished stack, not a branch database.
+set -euo pipefail
+cd "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+export PLATFORM_WORKTREE=$PWD PLATFORM_LISTEN_HOST=192.0.2.1 PLATFORM_PREVIEW_CLIENT=192.0.2.2 PLATFORM_PORT=63001
+export POSTGRES_USER=platform POSTGRES_DB=platform POSTGRES_PASSWORD PLATFORM_ADMIN_PASSWORD PLATFORM_XOR_KEY
+export NODE_VERSION SDK_VERSION PLATFORM_INSTANCE_NAME PLATFORM_PROJECT_NAME
+NODE_VERSION=$(<.node-version); SDK_VERSION=$(jq -er .sdk.version src/global.json)
+PLATFORM_INSTANCE_NAME="Platform-seed-check-$(openssl rand -hex 8)"
+PLATFORM_PROJECT_NAME=${PLATFORM_INSTANCE_NAME,,}
+POSTGRES_PASSWORD=$(openssl rand -hex 24); PLATFORM_XOR_KEY=$(openssl rand -hex 32)
+PLATFORM_ADMIN_PASSWORD="Aa1!$(openssl rand -hex 20)"
+compose=(docker compose --env-file /dev/null -p "$PLATFORM_PROJECT_NAME" -f scripts/test-deploy/compose.yml
+  -f scripts/test-deploy/preview.yml -f scripts/test-deploy/seed.yml)
+cleanup() {
+  "${compose[@]}" down --volumes >/dev/null
+  docker image rm "$PLATFORM_PROJECT_NAME-app:local" "$PLATFORM_PROJECT_NAME-seed:local" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+sql() { "${compose[@]}" exec -T db psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"; }
+seed() { "${compose[@]}" run --rm --no-deps -T seed; }
+"${compose[@]}" config --format json | jq -e 'all(.services | del(.vite)[]; .ports == null)' >/dev/null
+"${compose[@]}" build app seed
+"${compose[@]}" up -d --wait --no-build app
+
+# Refuse to mix manual work with the initial data, even if only one catalog was edited.
+sql 'INSERT INTO "ProductLines" ("Id", "Name", "Description") VALUES (gen_random_uuid(), $$数据归档$$, $$离线保留$$)'
+if seed; then echo '未阻止向非空库导入。' >&2; exit 1; fi
+[[ $(sql 'SELECT count(*) FROM "ProductLines"') == 1 ]]
+sql 'DELETE FROM "ProductLines" WHERE "Name" = $$数据归档$$'
+
+# Fail at the last SaveChanges. No identities, grants or earlier aggregates may survive.
+sql 'ALTER TABLE "WeeklyReports" ADD CONSTRAINT fail_at_end CHECK (false)'
+if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发预期的末批回滚。' >&2; exit 1; fi
+sql 'ALTER TABLE "WeeklyReports" DROP CONSTRAINT fail_at_end'
+[[ $(sql 'SELECT count(*) FROM "AspNetUsers"') == 1 ]]
+seed
+sql 'UPDATE "Customers" SET "FullName" = "FullName" || $$（已更名）$$ WHERE "Id" = (SELECT "Id" FROM "Customers" LIMIT 1)'
+seed
+[[ $(sql 'SELECT count(*) FROM "Customers" WHERE "FullName" LIKE $$%（已更名）$$') == 1 ]]
+[[ $(sql 'SELECT (SELECT count(*) FROM "AspNetUsers"), (SELECT count(*) FROM "Customers"),
+    (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(*) FROM "ServiceTickets"),
+    (SELECT count(*) FROM "MarketingPlans" WHERE "Version" > 0) >= 14,
+    (SELECT count(*) FROM "DailyReports") > 30, (SELECT count(*) FROM "WeeklyReports") > 10') == '10|35|6|32|t|t|t' ]]
+# Check visible material, including localized strings encoded inside JSON documents.
+for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts Channels ChannelFollowUps \
+    ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects SalesLeads \
+    SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
+  case $table in
+    SalesProjects|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
+    *) text='to_jsonb(t)::text' ;;
+  esac
+  [[ $(sql "SELECT count(*) FROM \"$table\" t WHERE ($text) ~* '示例|演示|测试|样例|占位|模拟数据|demo|sample' ") == 0 ]] || {
+    echo "$table 包含不应展示的字样。" >&2; exit 1;
+  }
+done
+echo '空库导入、重复导入、已有数据保护、失败回滚和业务文案检查通过。'

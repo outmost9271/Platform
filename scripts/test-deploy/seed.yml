@@ -1,0 +1,18 @@
+# Applied only to the explicit workbench import, never to up/start.
+services:
+  seed:
+    container_name: ${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}-seed
+    image: ${PLATFORM_PROJECT_NAME:?Set PLATFORM_PROJECT_NAME}-seed:local
+    build:
+      context: ${PLATFORM_WORKTREE:?Set PLATFORM_WORKTREE}
+      dockerfile: scripts/test-deploy/preview.Dockerfile
+      target: seed
+      args:
+        SDK_VERSION: ${SDK_VERSION:?Set SDK_VERSION}
+        NODE_VERSION: ${NODE_VERSION:?Set NODE_VERSION}
+    read_only: true
+    networks: [data]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

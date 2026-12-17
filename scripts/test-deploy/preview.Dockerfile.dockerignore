@@ -2,6 +2,7 @@
 !src/global.json
 !src/Directory.Packages.props
 !src/Platform.Web/**
+!src/Platform.Workbench/**
 src/Platform.Web/ClientApp/**
 !src/Platform.Web/ClientApp/package.json
 !src/Platform.Web/ClientApp/pnpm-lock.yaml

@@ -84,6 +84,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Platform.UnitTests" />
+    <InternalsVisibleTo Include="Platform.Workbench" Condition="'$(PlatformPreview)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
