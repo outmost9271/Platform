@@ -85,7 +85,7 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按月排
   await expect(page.getByText(/含本人/)).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: testInfo.outputPath('overview.png'), animations: 'disabled', fullPage: true })
-  await page.getByLabel('查看用户组').click()
+  await page.getByRole('combobox', { name: '查看用户组' }).click()
   await page.getByRole('option', { name: '市场二组' }).click()
   await expect(team.getByRole('button', { name: '王清' })).toBeVisible()
   await expect(team.getByText('周明')).toHaveCount(0)
