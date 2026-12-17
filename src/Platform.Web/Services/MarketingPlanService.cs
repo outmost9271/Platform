@@ -1,3 +1,4 @@
+using Platform.Web.Security;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Models.Request.MarketingPlans;

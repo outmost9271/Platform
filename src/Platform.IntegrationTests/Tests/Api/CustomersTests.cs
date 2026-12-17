@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Models.Request.Customers;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

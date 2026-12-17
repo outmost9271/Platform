@@ -4,7 +4,7 @@ using Platform.IntegrationTests.Base;
 using Platform.Web.Models.Data;
 using Platform.Web.Models.Request.Account;
 using Platform.Web.Models.Request.Admin;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

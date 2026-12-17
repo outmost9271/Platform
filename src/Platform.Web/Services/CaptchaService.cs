@@ -1,7 +1,7 @@
 ﻿using System.Security.Cryptography;
 using Platform.Web.Models.Internal;
 using Platform.Web.Models.Request.Info;
-using Platform.Web.Services.Cache;
+using Platform.Web.Infrastructure.Cache;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Options;
 

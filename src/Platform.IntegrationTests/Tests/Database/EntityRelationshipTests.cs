@@ -1,10 +1,11 @@
+using Platform.Web.Security;
 using System.Security.Claims;
 using Platform.IntegrationTests.Base;
-using Platform.Web.Models;
+using Platform.Web.Infrastructure.Database;
 using Platform.Web.Models.Data;
 using Platform.Web.Services.HealthCheck;
 using Platform.Web.Storage.Interface;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;

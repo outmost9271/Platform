@@ -4,7 +4,7 @@ using Platform.Web.Models.Internal;
 using Platform.Web.Models.Request.Account;
 using Platform.Web.Models.Request.Info;
 using Platform.Web.Services;
-using Platform.Web.Services.Cache;
+using Platform.Web.Infrastructure.Cache;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Caching.Distributed;
@@ -51,7 +51,7 @@ public class InfoController(
 
         var lastModified = data.UpdateTimeUtc;
         var eTag = $"\"cfg-{lastModified.ToUnixTimeSeconds():X}\"";
-        if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
+        if (HttpCache.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
         return Ok(data);
     }
@@ -78,7 +78,7 @@ public class InfoController(
 
         var lastModified = data.UpdateTimeUtc;
         var eTag = $"\"cap-{lastModified.ToUnixTimeSeconds():X}\"";
-        if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
+        if (HttpCache.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
         return Ok(data);
     }

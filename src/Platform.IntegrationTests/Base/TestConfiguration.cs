@@ -1,5 +1,5 @@
 using Platform.Web.Models.Internal;
-using Platform.Web.Services.Cache;
+using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Services.Config;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

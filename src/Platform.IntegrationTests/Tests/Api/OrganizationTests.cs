@@ -1,10 +1,11 @@
+using Platform.Web.Infrastructure.Serialization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Models.Request.Account;
 using Platform.Web.Models.Request.Admin;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Platform.Web.Infrastructure.Storage;
+using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using Platform.Web.Middlewares;
 using Platform.Web.Repositories.Interface;

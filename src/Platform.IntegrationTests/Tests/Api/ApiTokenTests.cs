@@ -1,3 +1,4 @@
+using Platform.Web.Security;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,7 +7,7 @@ using Platform.Web.Models.Data;
 using Platform.Web.Models.Request.Admin;
 using Platform.Web.Repositories.Interface;
 using Platform.Web.Services.Token;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;

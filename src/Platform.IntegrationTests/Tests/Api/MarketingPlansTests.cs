@@ -1,3 +1,5 @@
+using Platform.Web.Infrastructure.Database.Schemas;
+using Platform.Web.Security;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,10 +8,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Controllers;
-using Platform.Web.Models;
+using Platform.Web.Infrastructure.Database;
 using Platform.Web.Models.Data;
 using Platform.Web.Models.Request.MarketingPlans;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

@@ -4,14 +4,14 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Platform.Web.Models.Data;
-using Platform.Web.Models;
+using Platform.Web.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Services.Reports;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Models.Request.Reports;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

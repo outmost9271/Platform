@@ -1,3 +1,4 @@
+using Platform.Web.Infrastructure.Database.Schemas;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,11 +6,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
-using Platform.Web.Models;
+using Platform.Web.Infrastructure.Database;
 using Platform.Web.Models.Data;
 using Platform.Web.Models.Request.Customers;
 using Platform.Web.Models.Request.ServiceTickets;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

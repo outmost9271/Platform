@@ -1,9 +1,10 @@
+using Platform.Web.Security;
 using System.Net;
 using System.Net.Http.Json;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Controllers;
 using Platform.Web.Models.Data;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

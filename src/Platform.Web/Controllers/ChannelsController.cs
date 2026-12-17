@@ -1,3 +1,4 @@
+using Platform.Web.Security;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Claims;

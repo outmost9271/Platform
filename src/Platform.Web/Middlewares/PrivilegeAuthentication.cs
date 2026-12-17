@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using Platform.Web.Security;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;

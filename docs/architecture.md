@@ -45,5 +45,6 @@
 
 - 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、渠道、工单、汇报还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
 - 数据层包括 [Repositories](../src/Platform.Web/Repositories) 和直接使用 `AppDbContext` 的控制器，不强称全项目统一仓储模式。
-- 结构入口为 [AppDbContext](../src/Platform.Web/Models/AppDbContext.cs)、[PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)、[ServiceTicketSchema](../src/Platform.Web/Utils/ServiceTicketSchema.cs)。新库初始化与既有库补齐逻辑并存；数据保留边界见[部署指南](deployment.md)。
+- [PrelaunchHelper](../src/Platform.Web/Extensions/Startup/PrelaunchHelper.cs) 编排启动检查、[数据库初始化](../src/Platform.Web/Infrastructure/Database/Initialization/DatabaseInitializer.cs)、[内置管理员](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)和缓存检查。[AppDbContext](../src/Platform.Web/Infrastructure/Database/AppDbContext.cs) 定义新库实体与约束，既有库按原顺序执行[分模块结构补齐](../src/Platform.Web/Infrastructure/Database/Schemas/)；数据保留边界见[部署指南](deployment.md)。
+- [安全策略](../src/Platform.Web/Security/)与[公共类型](../src/Platform.Web/Shared/)分别维护。应用级日志、序列化、缓存与存储辅助代码见[基础设施](../src/Platform.Web/Infrastructure/)。
 - 客户端共享[请求与分页](../src/Platform.Web/ClientApp/src/shared/api/moduleApi.ts)、[接口错误分类](../src/Platform.Web/ClientApp/src/shared/api/httpError.ts)、[东八区业务日期](../src/Platform.Web/ClientApp/src/shared/utils/businessDate.ts)、[自然周](../src/Platform.Web/ClientApp/src/shared/utils/calendarWeek.ts)和[人民币展示](../src/Platform.Web/ClientApp/src/shared/utils/currency.ts)。报价舍入留在项目模块；市场计划和项目只通过各自公开的跳转、金额校验入口协作。共享交互见[组件索引](design/components.md)。

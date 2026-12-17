@@ -1,10 +1,11 @@
+using Platform.Web.Infrastructure.Serialization;
 using System.Net.Mime;
 using Platform.Web.Middlewares;
 using Platform.Web.Models.Internal;
 using Platform.Web.Repositories;
 using Platform.Web.Repositories.Interface;
 using Platform.Web.Services;
-using Platform.Web.Services.Cache;
+using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Services.Config;
 using Platform.Web.Services.Mail;
 using Platform.Web.Services.Token;

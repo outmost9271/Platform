@@ -1,6 +1,6 @@
-using Platform.Web.Models;
+using Platform.Web.Infrastructure.Database;
 using Platform.Web.Models.Data;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,9 +1,10 @@
+using Platform.Web.Security;
 using System.Text;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Models.Internal;
-using Platform.Web.Services.Cache;
+using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Services.Config;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using DotNet.Testcontainers.Builders;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;

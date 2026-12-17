@@ -1,4 +1,4 @@
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests.Utils;

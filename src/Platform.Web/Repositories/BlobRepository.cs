@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using Platform.Web.Infrastructure.Storage;
+using System.Security.Cryptography;
 using Platform.Web.Repositories.Interface;
 using Platform.Web.Storage.Interface;
 using Microsoft.EntityFrameworkCore;

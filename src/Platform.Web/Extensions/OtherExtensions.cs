@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using Platform.Web.Infrastructure.Serialization;
+using System.Net;
 using System.Text.Json;
 
 namespace Platform.Web.Extensions;

@@ -1,10 +1,11 @@
-﻿using System.Net.Mime;
+﻿using Platform.Web.Infrastructure.Storage;
+using System.Net.Mime;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using Platform.Web.Models.Internal;
 using Platform.Web.Providers;
-using Platform.Web.Services.Cache;
+using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Storage.Interface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;

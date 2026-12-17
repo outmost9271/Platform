@@ -1,7 +1,7 @@
 using System.Globalization;
 using Platform.Web.Models.Internal;
 using Platform.Web.Services.Mail;
-using Platform.Web.Utils;
+using Platform.Web.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
