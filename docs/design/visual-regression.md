@@ -88,16 +88,14 @@ pnpm preview:ui
 
 ## 日常比较与显式更新
 
-Linux/WSL安装依赖后，推荐使用运行器：它挂载当前受控Node.js 26二进制，不采用镜像内的默认Node版本。
+**固定镜像对比不属于日常轻量检查。** 先遵守[测试执行边界](../verification.md#日常界面改动的执行边界)，用户明确授权或对应阶段门禁要求时，才按受影响的环境和用例过滤。Linux/WSL 运行器挂载当前受控 Node.js 26 二进制，不采用镜像内的默认版本。
 
 ```bash
-pnpm check:ui
-pnpm test:ui:container
-# 只检查某个场景
-pnpm test:ui:container --project=light-desktop -g 长选项
+# 获准后，例如只比较日间长选项
+pnpm test:ui:container --project=light-desktop -g long-options
 ```
 
-已处于相同固定镜像、Node.js 26及浏览器环境中，可直接 `pnpm test:ui`。其他系统本地运行得到的字体或抗锯齿差异，不直接用于更新Linux基线。
+已处于相同固定镜像、Node.js 26及浏览器环境中，可直接 `pnpm test:ui` 并沿用相同过滤条件。不带过滤条件将执行整套视觉回归。其他系统本地运行得到的字体或抗锯齿差异，不直接用于更新Linux基线。
 
 变更流程：
 
