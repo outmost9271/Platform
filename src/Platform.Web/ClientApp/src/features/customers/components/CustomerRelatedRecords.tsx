@@ -24,6 +24,7 @@ import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { formatMoney } from '@Shared/utils/currency'
 import { readPhase } from '@Shared/utils/readPhase'
 import customerStyles from '../CustomerWorkspace.module.css'
+import { customerDrillRequest, customerOriginQuery, type RelatedTab } from '../model/customerDrill'
 import { CustomerPanelActions } from './CustomerPanelActions'
 import styles from './CustomerRelatedRecords.module.css'
 
@@ -50,9 +51,9 @@ function Status({ value, label }: { value: keyof typeof statusAppearance; label:
   )
 }
 
-function useRelatedPage(customerId: string, projects: boolean, page: number) {
+function useRelatedPage(customerId: string, projects: boolean, page: number, filters?: Record<string, string>) {
   const base = projects ? projectsBaseUrl : ticketsUrl
-  const url = `${base}?${new URLSearchParams({ customerId, page: String(page) })}`
+  const url = `${base}?${new URLSearchParams({ customerId, page: String(page), ...filters })}`
   const { mutate: updateCache } = useSWRConfig()
   const [verified, setVerified] = useState<string>()
   if (verified && verified !== url) setVerified(undefined)
@@ -84,14 +85,15 @@ function useRelatedPage(customerId: string, projects: boolean, page: number) {
   const validPage = result && (projects ? Math.min(page, Math.max(1, Math.ceil(result.total / pageSize))) : result.page)
   const data = validPage === page ? result : undefined
   const actualPage = verified === url && !list.error ? validPage : undefined
-  const total = denied ? null : result?.total
+  // Access loss still revokes the project tab, including while drilling into a subset.
+  const total = denied ? null : filters ? undefined : result?.total
   const phase = readPhase({ hasData: !!data, empty: data?.total === 0, error, validating })
   return { data, labels: labels.data, total, pageSize, actualPage, phase, error, denied, validating, refresh }
 }
 
 export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
   customerId: string
-  kind: 'projects' | 'tickets'
+  kind: RelatedTab
   onTotalChange: (total: number | null) => void
 }) {
   const { t } = useTranslation()
@@ -102,7 +104,11 @@ export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
   const requested = params.get('page') ?? ''
   const maxPage = projects ? 100_000 : 2_147_483_647
   const page = /^[1-9]\d*$/.test(requested) && Number(requested) <= maxPage ? Number(requested) : 1
-  const { data, labels, total, pageSize, actualPage, phase, error, denied, validating, refresh } = useRelatedPage(customerId, projects, page)
+  const filters = customerDrillRequest(params, kind)
+  const query = customerOriginQuery(params, kind).toString()
+  const customerOrigin = { customerId, tab: kind, page, listKey: location.state?.listKey, query }
+  const { data, labels, total, pageSize, actualPage, phase, error, denied, validating, refresh } =
+    useRelatedPage(customerId, projects, page, filters)
   const setPage = (nextPage: number) => {
     const next = new URLSearchParams(params)
     if (nextPage > 1) next.set('page', String(nextPage))
@@ -158,7 +164,7 @@ export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
               return (
                 <li key={item.id}>
                   <Link className={styles.row} to={project ? `/projects/${item.id}` : ticketPath(item.id)}
-                    state={{ customerOrigin: { customerId, tab: kind, page, listKey: location.state?.listKey } }}>
+                    state={{ customerOrigin }}>
                     {project ? <>
                       <div>
                         <span data-record-title>{item.name}</span>

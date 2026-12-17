@@ -1,18 +1,37 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useSWRConfig } from 'swr'
 import type { ContactsData } from '../api/customerModulesApi'
-import type { CustomerList } from '../api/customersApi'
+import { customerUrl, type CustomerList } from '../api/customersApi'
+import { customerDrillRequest } from '../model/customerDrill'
 import { useRemoveCustomerRecord } from './useCustomerCache'
 import { useCustomerResource } from './useCustomerResource'
 
 export const customerPageSize = 30
 const lastPage = (total: number) => Math.max(1, Math.ceil(total / customerPageSize))
 
+/** Reset local pagination on a scope change without unmounting an open editor. */
+export function useCustomerPanelPage(customerId: string, tab: 'contacts' | 'follow-ups') {
+  const [params] = useSearchParams()
+  const { mutate } = useSWRConfig()
+  const filters = customerDrillRequest(params, tab)
+  const scope = JSON.stringify([customerId, tab, filters])
+  const [current, setCurrent] = useState({ scope, page: 1 })
+  const page = current.scope === scope ? current.page : 1
+  const setPage = (next: number) => setCurrent({ scope, page: next })
+  if (current.scope !== scope) setPage(1)
+  const refreshCounts = () => {
+    // A filtered page cannot tell us how a write changed the full customer snapshot.
+    if (filters) void mutate(customerUrl(customerId))
+  }
+  return { filters, page, setPage, refreshCounts }
+}
+
 export function useCustomerPage<T extends CustomerList | ContactsData>(
   url: string,
   load: (key: string) => Promise<T>,
   { page, setPage, opened, customerId, onPageLoaded, filters }: {
-    filters?: { search: string; status: string } | null
+    filters?: Partial<Record<'search' | 'status' | 'from' | 'to' | 'employment', string>> | null
     page: number
     setPage: (page: number) => void
     opened: boolean
@@ -24,8 +43,9 @@ export function useCustomerPage<T extends CustomerList | ContactsData>(
   const removeRecord = useRemoveCustomerRecord<T>(url)
   const [correction, setCorrection] = useState<{ from: string; to: number } | null>(null)
   const params = new URLSearchParams({ page: String(page) })
-  if (filters?.search) params.set('search', filters.search)
-  if (filters?.status) params.set('status', filters.status)
+  for (const [name, value] of Object.entries(filters ?? {})) {
+    if (value) params.set(name, value)
+  }
   const key = `${url}?${params}`
   // A debounced search has no active scope until both the query and first page are committed.
   const resource = useCustomerResource(filters === null ? null : key, async (url) => {
