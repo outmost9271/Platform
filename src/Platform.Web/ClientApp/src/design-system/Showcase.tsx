@@ -417,7 +417,7 @@ function TreeTableSample() {
 }
 
 const exampleCustomers = [
-  { name: '示例客户 Alpha', status: 'normal', notes: '正常状态在详情中明确显示。' },
+  { name: '示例客户 Alpha', status: 'normal', notes: '列表与详情使用相同的正常状态徽标。' },
   { name: '名称较长的示例客户，用于检查文本换行与整行点击范围', status: 'abnormal', notes: '独立描述可以有多行。\n详情保留原有换行。' },
   { name: '示例客户 Gamma', status: 'revoked', notes: '登记状态已吊销。' },
 ] as const
@@ -444,7 +444,7 @@ function ListSample() {
         </li>)}
       </RecordList>
       {selected && <RecordDialog title={selected.name} onClose={() => setSelected(undefined)}
-        fields={[{ label: '登记状态', value: <CustomerStatus status={selected.status} showNormal /> }, { label: '备注', value: selected.notes }]}
+        fields={[{ label: '登记状态', value: <CustomerStatus status={selected.status} /> }, { label: '备注', value: selected.notes }]}
         actions={<Button onClick={() => update('state', 'actions')}>查看操作示例</Button>} />}
       <ListFooter total={61} page={page} onPageChange={setPage}>
         共61项示例，第{page}页

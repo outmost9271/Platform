@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
+import { customerOverview } from './helpers'
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`basic-fields-${scheme}`, { tag: `@客户只提交两项基础信息，默认状态与异常提示：${scheme}` }, async ({ page }) => {
@@ -26,7 +27,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(list.getByText('正常客户有限公司')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('客户管理')
     await expect(page.getByRole('heading', { name: '客户', exact: true })).toHaveCount(0)
-    await expect(list.locator('.mantine-Badge-root')).toHaveCount(0)
+    const normal = list.locator('.mantine-Badge-root')
+    await expect(normal).toHaveText('正常')
+    await expect(normal).toHaveCSS('border-top-style', 'solid')
+    expect(await normal.evaluate((badge) => parseFloat(getComputedStyle(badge).borderTopWidth))).toBeGreaterThan(0)
     await page.getByRole('button', { name: '新增客户' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByLabel('客户简称')).toHaveCount(0)
@@ -37,6 +41,7 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(submissions).toBe(0)
     await dialog.getByLabel('客户名称').fill('  异常客户有限公司  ')
     await dialog.getByLabel('状态').click()
+    await expect(page.getByRole('option').locator('.mantine-Badge-root')).toHaveCount(6)
     await page.getByRole('option', { name: '吊销', exact: true }).click()
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
     await expect(dialog).not.toBeVisible()
@@ -44,7 +49,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(row.getByRole('link', { name: '异常客户有限公司' })).toHaveAttribute('href', '/customers?customer=new')
     await expect(row.getByRole('button')).toHaveCount(0)
     await expect(row.getByText('异常客户有限公司', { exact: true })).toBeVisible()
-    await expect(row.getByText('吊销', { exact: true })).toBeVisible()
+    await expect(row.locator('.mantine-Badge-root')).toHaveText('吊销')
     expect(items[0].fullName).toBe('异常客户有限公司')
     expect(items[0].shortName).toBeNull()
     await page.reload()
@@ -141,6 +146,7 @@ test('combined-search', { tag: '@客户按名称或简称和状态组合检索�
   const urls: URL[] = []
   await page.route('**/api/customers**', (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/overview')) return route.fulfill({ json: customerOverview(customer.contactCount) })
     if (url.pathname.endsWith('/contacts')) return route.fulfill({ json: { items: [], total: 0, page: 1 } })
     if (url.pathname.endsWith('/east')) return route.fulfill({ json: { customer, requestToken: 'csrf' } })
     urls.push(url)

@@ -5,7 +5,7 @@ import classes from './IconTabs.module.css'
 import layout from './WorkspacePage.module.css'
 
 export interface WorkspaceNavigation {
-  tabs: { tabKey: string; icon: string; label: string }[]
+  tabs: { tabKey: string; icon: string; label: string; count?: number }[]
   /** null when the requested page is not yet in the authorized tab list. */
   active: number | null
   onTabChange: (tabIndex: number, tabKey: string) => void
@@ -14,6 +14,7 @@ export interface WorkspaceNavigation {
 interface IconTabsProps extends WorkspaceNavigation {
   'aria-label': string
   aside: ReactNode
+  asidePosition?: 'start' | 'end'
   children: ReactNode
 }
 
@@ -38,7 +39,7 @@ function useTabListFocus() {
   return list
 }
 
-export function IconTabs({ active, onTabChange, tabs, aside, children, 'aria-label': label }: IconTabsProps) {
+export function IconTabs({ active, onTabChange, tabs, aside, asidePosition = 'start', children, 'aria-label': label }: IconTabsProps) {
   const list = useTabListFocus()
   // The committed route owns both the highlighted tab and the visible panel.
   const current = active === null ? null : tabs[active]?.tabKey ?? null
@@ -54,7 +55,7 @@ export function IconTabs({ active, onTabChange, tabs, aside, children, 'aria-lab
       }}
     >
       <header className={layout.header}>
-        {aside}
+        {asidePosition === 'start' && aside}
         <Tabs.List
           ref={list}
           aria-label={label}
@@ -65,7 +66,7 @@ export function IconTabs({ active, onTabChange, tabs, aside, children, 'aria-lab
             if (event.altKey || event.ctrlKey || event.metaKey || tabs.length === 1) event.stopPropagation()
           }}
         >
-          {tabs.map(({ tabKey, icon, label }, index) => (
+          {tabs.map(({ tabKey, icon, label, count }, index) => (
             <Tabs.Tab
               key={tabKey}
               value={tabKey}
@@ -76,10 +77,12 @@ export function IconTabs({ active, onTabChange, tabs, aside, children, 'aria-lab
               <span className={classes.inner}>
                 <span className={classes.icon} aria-hidden="true"><Icon path={icon} size="100%" /></span>
                 <span className={classes.label}>{label}</span>
+                {count != null && <span className={classes.count}>{count}</span>}
               </span>
             </Tabs.Tab>
           ))}
         </Tabs.List>
+        {asidePosition === 'end' && aside}
       </header>
       {current === null ? <div className={layout.panel}>{children}</div> : tabs.map(({ tabKey }) => (
         <Tabs.Panel key={tabKey} value={tabKey} className={layout.panel}>

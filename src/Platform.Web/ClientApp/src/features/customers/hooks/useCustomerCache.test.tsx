@@ -21,7 +21,7 @@ function directory() {
   return { cache, id, detail, contacts, removeCustomer, removeContact }
 }
 
-it('从详情删除后同步未挂载的列表与筛选页，清除该客户及其联系人，不影响其他客户', async () => {
+it('从详情删除后同步未挂载的列表与筛选页，清除客户、联系人、跟进记录和候选，不影响其他客户', async () => {
   const { cache, id, detail, contacts, removeCustomer } = directory()
   const list = `${customersUrl}?page=2`
   const filtered = `${customersUrl}?page=1&status=normal`
@@ -32,6 +32,8 @@ it('从详情删除后同步未挂载的列表与筛选页，清除该客户及�
   cache.set(filtered, { data: { page: 1, total: 2, items: [keep, row] } })
   cache.set(detail, { data: { customer: row } })
   cache.set(`${contacts}?page=2`, { data: { items: [row] } })
+  cache.set(`${detail}/follow-ups?page=1`, { data: { items: [row] } })
+  cache.set(`${detail}/follow-up-contacts`, { data: [row] })
   cache.set(other, { data: { items: [keep] } })
   await removeCustomer(id)
   await removeCustomer(id)
@@ -39,6 +41,8 @@ it('从详情删除后同步未挂载的列表与筛选页，清除该客户及�
   expect(cache.get(filtered)?.data).toEqual({ page: 1, total: 1, items: [keep] })
   expect(cache.get(detail)?.data).toBeNull()
   expect(cache.get(`${contacts}?page=2`)?.data).toBeNull()
+  expect(cache.get(`${detail}/follow-ups?page=1`)?.data).toBeNull()
+  expect(cache.get(`${detail}/follow-up-contacts`)?.data).toBeNull()
   expect(cache.get(other)?.data).toEqual({ items: [keep] })
 })
 

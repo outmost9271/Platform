@@ -13,6 +13,8 @@
 
 .statusFilter { inline-size: 10rem; }
 .statusFilter:lang(en) { inline-size: 15rem; }
+.statusMenu { min-inline-size: 12.5rem; }
+.statusMenu:lang(en) { min-inline-size: 18rem; }
 
 /* Both directories share their column definitions with the corresponding header. */
 .columns { composes: columns from '../../shared/styles/RecordList.module.css'; }
@@ -37,43 +39,42 @@
 }
 
 .contacts {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.9fr) repeat(2, minmax(0, 1.4fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.9fr) repeat(2, minmax(0, 1.6fr));
   align-items: start;
 }
 .directory > *, .contacts > * { min-inline-size: 0; }
 .directory [data-record-title], .contacts [data-record-title] { font-weight: 600; }
-.methods, .values { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
-.methods { gap: 4px; }
+.methods, .values, .contactSummary { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.contactSummary { gap: 4px; justify-items: start; }
+.methods { grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; }
+.methods svg { margin-block-start: 2px; color: var(--mantine-color-dimmed); }
 .missing { color: var(--customer-muted); }
 .status {
-  --mantine-color-orange-light-color: light-dark(#9c3b05, var(--mantine-color-orange-3));
-  --mantine-color-red-light-color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
   display: flex;
   align-items: center;
 }
-.status > :global(.mantine-Text-root) {
-  font-size: var(--mantine-font-size-sm);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.status > :global(.mantine-Text-root)::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  background: light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
-  border-radius: 50%;
-}
-.status :global(.mantine-Badge-root) {
+
+.statusBadge {
+  --mantine-color-blue-outline: light-dark(var(--mantine-color-blue-9), var(--mantine-color-blue-3));
+  --mantine-color-teal-outline: light-dark(var(--mantine-color-teal-9), var(--mantine-color-teal-3));
+  --mantine-color-gray-outline: light-dark(var(--mantine-color-gray-5), var(--mantine-color-gray-1));
+  --mantine-color-red-outline: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+  --mantine-color-pink-outline: light-dark(var(--mantine-color-pink-9), var(--mantine-color-pink-3));
+  --mantine-color-orange-outline: light-dark(#9c3b05, var(--mantine-color-orange-3));
+  --mantine-color-violet-outline: light-dark(var(--mantine-color-violet-9), var(--mantine-color-violet-3));
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  background-color: color-mix(in srgb, currentColor 7%, var(--mantine-color-body));
   text-transform: none;
+  font-weight: 600;
+  vertical-align: middle;
   max-inline-size: 100%;
   height: auto;
   min-height: var(--badge-height);
 }
-.status :global(.mantine-Badge-label) { white-space: normal; }
+.statusBadge :global(.mantine-Badge-label) { white-space: normal; }
 
 .empty[data-empty-appearance] { min-block-size: clamp(17rem, 46dvh, 29rem); }
-.emptyContacts[data-empty-appearance] { min-block-size: 13rem; }
+.emptyContacts { min-block-size: 13rem; }
 .empty > span,
 .emptyContacts > span {
   width: auto;
@@ -84,6 +85,10 @@
 .empty > div,
 .emptyContacts > div { --mantine-color-dimmed: var(--customer-muted); }
 
+.profile {
+  padding-block-end: var(--mantine-spacing-md);
+  border-block-end: 1px solid var(--customer-rule);
+}
 .identity {
   display: flex;
   align-items: flex-start;
@@ -96,33 +101,23 @@
 .identity .status { flex: none; min-block-size: var(--app-toolbar-field-size); }
 .identity .actions { flex: none; margin-inline-start: auto; }
 
-.extensions {
-  display: grid;
-  align-items: start;
-  grid-template-columns: clamp(14rem, 22%, 20rem) minmax(0, 1fr);
-  gap: var(--mantine-spacing-xl);
-}
-.extensions > section { min-inline-size: 0; }
-.extensions h2 { font-size: var(--app-section-title-size); }
 .alias {
-  padding-inline-end: var(--mantine-spacing-xl);
-  border-inline-end: 1px solid var(--customer-rule);
-  min-block-size: 13rem;
-  align-items: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  margin-inline-start: calc(var(--app-toolbar-field-size) + var(--mantine-spacing-sm));
+  margin-block-start: 4px;
+  font-size: var(--mantine-font-size-sm);
 }
-.alias button { margin-inline-start: calc(-1 * var(--mantine-spacing-xs)); }
+.alias > :first-child, .alias button, .panelActions { flex: none; }
+.alias > :first-child { color: var(--mantine-color-dimmed); }
+.alias > :nth-child(2) { min-inline-size: 0; font-weight: 500; }
+.panelActions { display: flex; align-items: center; gap: var(--mantine-spacing-xs); }
 .phone { font-variant-numeric: tabular-nums; user-select: all; }
 .notes { white-space: pre-wrap; }
 
 @container directory (max-width: 62rem) {
-  .extensions { grid-template-columns: minmax(0, 1fr); gap: var(--mantine-spacing-lg); }
-  .alias {
-    flex-direction: row;
-    align-items: center;
-    min-block-size: 0;
-    padding-inline-end: 0;
-    border: none;
-  }
-  .alias > :first-child, .alias button { flex: none; }
-  .alias button { margin-inline-start: auto; }
+  .contacts { gap: var(--mantine-spacing-xs); padding-inline: var(--mantine-spacing-xs); }
+  .identity { flex-wrap: wrap; }
+  .identity h1 { max-inline-size: calc(100% - var(--app-toolbar-field-size) - var(--mantine-spacing-sm)); }
 }

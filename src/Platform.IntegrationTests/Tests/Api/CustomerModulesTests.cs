@@ -14,7 +14,7 @@ using Xunit;
 namespace Platform.IntegrationTests.Tests.Api;
 
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class CustomerModulesTests(WebApplicationTestFactory factory)
+public sealed partial class CustomerModulesTests(WebApplicationTestFactory factory)
 {
     private async Task<(HttpClient Client, CustomerModel Customer)> Setup()
     {
@@ -25,6 +25,29 @@ public sealed class CustomerModulesTests(WebApplicationTestFactory factory)
         using var created = await client.PostAsJsonAsync("/api/customers", new CreateCustomerModel($"模块测试{Guid.NewGuid():N}", "原简称"), token);
         created.EnsureSuccessStatusCode();
         return (client, (await created.Content.ReadFromJsonAsync<CustomerModel>(token))!);
+    }
+
+    [Fact]
+    public async Task CustomerCountsOnlyIncludeThisCustomerAndHideProjectsWithoutPermission()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, customer) = await Setup();
+        using (client)
+        {
+            var url = $"/api/customers/{customer.Id}";
+            using var contact = await client.PostAsJsonAsync(url + "/contacts",
+                new CustomerContactInput("本客户联系人", ["13800138000"]), token);
+            contact.EnsureSuccessStatusCode();
+            using var entry = await client.PostAsJsonAsync(url + "/follow-ups",
+                new { date = "2026-05-18", content = "首次沟通" }, token);
+            entry.EnsureSuccessStatusCode();
+            var details = (await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!;
+            Assert.Equal(new CustomerRecordCounts(1, null, 0, 1), details.Counts);
+            var (admin, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.Admin);
+            using (admin)
+                Assert.Equal(new CustomerRecordCounts(1, 0, 0, 1),
+                    (await admin.GetFromJsonAsync<CustomerDetailsModel>(url, token))!.Counts);
+        }
     }
 
     [Fact]

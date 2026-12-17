@@ -8,6 +8,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { IconTabs } from '@App/layout/IconTabs'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
+import { customerReturn } from '@Features/customers/public/customerLinks'
 import { planReturn } from '@Features/marketing/public/planLinks'
 import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
@@ -131,7 +132,10 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
     : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')
-  const returned = <DetailBackLink to={back} state={state} label={backLabel} />
+  const customer = customerReturn(state?.customerOrigin, 'projects')
+  const returned = customer
+    ? <DetailBackLink {...customer} label={text('返回客户详情', 'Back to customer details')} />
+    : <DetailBackLink to={back} state={state} label={backLabel} />
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>

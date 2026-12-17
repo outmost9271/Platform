@@ -10,7 +10,7 @@ import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { CustomerDetails } from './components/CustomerDetails'
 import { CustomerFields, useCustomerForm } from './components/CustomerFields'
 import { CustomerPageResults } from './components/CustomerPageResults'
-import { CustomerStatus } from './components/CustomerStatus'
+import { CustomerStatus, renderCustomerStatusOption } from './components/CustomerStatus'
 import styles from './CustomerWorkspace.module.css'
 import {
   customersUrl,
@@ -104,6 +104,9 @@ function CustomerListPage() {
             <AppSelect
               appearance="toolbar"
               className={styles.statusFilter}
+              classNames={{ dropdown: styles.statusMenu }}
+              renderOption={renderCustomerStatusOption}
+              maxDropdownHeight={320}
               aria-label={t('customers.registration_status')}
               value={status || 'all'}
               allowDeselect={false}
@@ -168,7 +171,7 @@ function CustomerListPage() {
                     >
                       <span data-record-title>{customer.fullName}</span>
                       <span className={styles.status}>
-                        <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
+                        <CustomerStatus status={customer.registrationStatus} size="lg" />
                       </span>
                       <span>{customer.shortName || <span className={styles.missing}>—</span>}</span>
                       <span>{contactsCount(customer.contactCount)}</span>

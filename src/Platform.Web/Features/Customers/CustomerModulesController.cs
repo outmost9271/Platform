@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,12 +18,47 @@ namespace Platform.Web.Features.Customers;
 [ApiAntiforgeryFailure]
 public sealed class CustomerModulesController(AppDbContext context, IAntiforgery antiforgery) : ControllerBase
 {
+    private async Task<bool> CanReadProjects(CancellationToken token)
+    {
+        var actorId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        // Read the current role in the same snapshot, not the user tracked by RequireUser.
+        var role = await context.Users.Where(u => u.Id == actorId && !u.IsDisabled)
+            .Select(u => (Role?)u.Role).SingleOrDefaultAsync(token);
+        return role == Role.Admin || role == Role.User &&
+            await PermissionCatalog.HasGrantAsync(context, actorId, PermissionCatalog.ProjectsAccess, token);
+    }
+
     [HttpGet]
     public async Task<IActionResult> Details(Guid customerId, CancellationToken token)
     {
-        var customer = await context.Customers.AsNoTracking().Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == customerId, token);
-        return customer is null ? Missing() : Ok(new CustomerDetailsModel(CustomerModel.FromCustomer(customer),
-            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!));
+        var canReadProjects = await CanReadProjects(token);
+        var result = await context.Customers.AsNoTracking().Where(c => c.Id == customerId)
+            .Select(c => new
+            {
+                Customer = new CustomerModel(c.Id, c.FullName, c.Alias == null ? null : c.Alias.Name, c.RegistrationStatus),
+                Counts = new CustomerRecordCounts(
+                    context.CustomerContacts.Count(contact => contact.CustomerId == c.Id),
+                    canReadProjects ? context.SalesProjects.Count(project => project.CustomerId == c.Id) : null,
+                    context.ServiceTickets.Count(ticket => ticket.CustomerId == c.Id),
+                    context.CustomerFollowUps.Count(entry => entry.CustomerId == c.Id))
+            }).SingleOrDefaultAsync(token);
+        return result is null ? Missing() : Ok(new CustomerDetailsModel(result.Customer,
+            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!, result.Counts));
+    }
+
+    [HttpGet("overview")]
+    [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CustomerOverviewModel>> Overview(Guid customerId, CancellationToken token,
+        [FromQuery] string? from = null, [FromQuery] string? to = null)
+    {
+        if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest();
+        await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return Missing();
+        var canReadProjects = await CanReadProjects(token);
+        var overview = new CustomerOverviewQuery(context, customerId, range, BusinessDate.Today);
+        var result = await overview.Read(canReadProjects, token);
+        await snapshot.CommitAsync(token);
+        return result;
     }
 
     [HttpPut("base")]
@@ -59,10 +96,22 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
     }
 
     [HttpGet("contacts")]
-    public async Task<IActionResult> Contacts(Guid customerId, CancellationToken token, [FromQuery, Range(1, 1000000)] int page = 1)
+    public async Task<IActionResult> Contacts(Guid customerId, CancellationToken token,
+        [FromQuery, Range(1, 1000000)] int page = 1, [FromQuery] string? from = null, [FromQuery] string? to = null,
+        [FromQuery] string? employment = null)
     {
+        if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest();
+        var query = context.CustomerContacts.AsNoTracking().Where(c => c.CustomerId == customerId).InRange(range);
+        switch (employment)
+        {
+            case null: break;
+            case "employed": query = query.Where(c => c.IsEmployed == true); break;
+            case "notEmployed": query = query.Where(c => c.IsEmployed == false); break;
+            case "unknown": query = query.Where(c => c.IsEmployed == null); break;
+            case "complete": query = query.Where(c => c.Phones.Length > 0 && c.Emails.Length > 0); break;
+            default: return BadRequest();
+        }
         if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return Missing();
-        var query = context.CustomerContacts.AsNoTracking().Where(c => c.CustomerId == customerId);
         var total = await query.CountAsync(token);
         var contacts = await query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Skip((page - 1) * 30).Take(30).ToArrayAsync(token);

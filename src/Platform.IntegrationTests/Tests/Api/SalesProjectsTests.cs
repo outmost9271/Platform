@@ -336,10 +336,11 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         content.Stages[1] = new() { CompletedTasks = SalesProjectRules.Stages[0].Tasks.ToList() };
         first.Write(content);
         var excluded = Legacy(1); excluded.Name = "不匹配的项目";
-        var assigned = Legacy(3); assigned.OwnerId = other.UserId;
+        var third = Legacy(3);
+        var assigned = Legacy(3); assigned.OwnerId = other.UserId; assigned.CustomerId = await Customer(sales);
         await using (var scope = factory.Services.CreateAsyncScope()) {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.SalesProjects.AddRange(first, Legacy(2), Legacy(3), Legacy(4), Legacy(5), Legacy(6, "won"),
+            db.SalesProjects.AddRange(first, Legacy(2), third, Legacy(4), Legacy(5), Legacy(6, "won"),
                 Legacy(6, "lost"), Legacy(6, "invalid"), excluded, assigned);
             await db.SaveChangesAsync(Token);
         }
@@ -350,6 +351,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal("lost", Assert.Single(filtered.GetProperty("items").EnumerateArray()).GetProperty("result").GetString());
         var all = await Read(client, path + "&stage=1");
         Assert.Equal(new[] { 1, 1, 2, 1, 1, 3 }, all.GetProperty("stageCounts").Deserialize<int[]>());
+        var related = await Read(client, $"{path}&customerId={customerId}&stage=3");
+        Assert.Equal(new[] { 1, 1, 1, 1, 1, 3 }, related.GetProperty("stageCounts").Deserialize<int[]>());
+        Assert.Equal(1, related.GetProperty("total").GetInt32());
+        Assert.Equal(third.Id, Assert.Single(related.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        using var invalid = await client.GetAsync($"{path}&customerId={Guid.Empty}", Token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         var p = await Detail(sales, first.Id);
         foreach (var item in new[] { p, Assert.Single(all.GetProperty("items").EnumerateArray()) }) {
             Assert.Equal(JsonValueKind.Null, item.GetProperty("contactId").ValueKind);

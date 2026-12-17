@@ -18,18 +18,19 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
     [HttpGet("follow-ups")]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CustomerFollowUpsModel>> FollowUps(Guid customerId, CancellationToken token,
-        [FromQuery] int page = 1)
+        [FromQuery] int page = 1, [FromQuery] string? from = null, [FromQuery] string? to = null)
     {
         const int pageSize = CustomersController.PageSize;
+        if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest();
+        var query = context.CustomerFollowUps.AsNoTracking().InRange(range);
         await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var count = await context.Customers.Where(c => c.Id == customerId)
-            .Select(c => (int?)context.CustomerFollowUps.Count(f => f.CustomerId == c.Id)).SingleOrDefaultAsync(token);
+            .Select(c => (int?)query.Count(f => f.CustomerId == c.Id)).SingleOrDefaultAsync(token);
         if (count is not int total) return CustomerNotFound();
 
         var lastPage = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         page = Math.Clamp(page, 1, lastPage);
-        var items = await context.CustomerFollowUps.AsNoTracking().Where(f => f.CustomerId == customerId)
-            .OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id)
+        var items = await query.Where(f => f.CustomerId == customerId).NewestFirst()
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(f => CustomerFollowUpModel.FromFollowUp(f)).ToArrayAsync(token);
         await snapshot.CommitAsync(token);

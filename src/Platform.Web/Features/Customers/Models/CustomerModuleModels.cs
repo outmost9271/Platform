@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Platform.Web.Features.Customers.Models;
 
-public sealed record CustomerDetailsModel(CustomerModel Customer, string RequestToken);
+public sealed record CustomerDetailsModel(CustomerModel Customer, string RequestToken, CustomerRecordCounts Counts);
+public sealed record CustomerRecordCounts(int Contacts, int? Projects, int Tickets, int FollowUps);
 public sealed record CustomerAliasInput([StringLength(Customer.MaxShortNameLength)] string? Name);
 public sealed record CustomerBaseInput(
     [Required, StringLength(Customer.MaxNameLength)] string FullName,

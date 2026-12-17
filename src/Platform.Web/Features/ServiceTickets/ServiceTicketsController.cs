@@ -48,15 +48,17 @@ public sealed class ServiceTicketsController(AppDbContext db, IAntiforgery antif
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct, [FromQuery, Range(1, int.MaxValue)] int page = 1,
         [FromQuery, StringLength(120)] string? q = null, string status = "all", Guid? productLineId = null,
-        string? priority = null, string? startFrom = null, string? startTo = null)
+        string? priority = null, string? startFrom = null, string? startTo = null, [FromQuery] Guid? customerId = null)
     {
         if (status is not ("all" or "active" or "completed")) return Invalid("status", "工单状态无效。");
         if (priority is not (null or "P1" or "P2" or "P3" or "P4")) return Invalid("priority", "问题等级无效。");
         if (productLineId == Guid.Empty) return Invalid("productLineId", "产品线编号无效。");
+        if (customerId == Guid.Empty) return Invalid("customerId", "客户编号无效。");
         if (!ParseDateFilter(startFrom, out var from)) return Invalid("startFrom", "请输入有效的起始日期，格式为年-月-日。");
         if (!ParseDateFilter(startTo, out var to)) return Invalid("startTo", "请输入有效的结束日期，格式为年-月-日。");
         if (startFrom is not null && startTo is not null && from > to) return Invalid("startTo", "结束日期不得早于起始日期。");
         var query = Tickets;
+        if (customerId is { } customer) query = query.Where(t => t.CustomerId == customer);
         if (status != "all") query = query.Where(t => (t.CompletedAt == null) == (status == "active"));
         if (productLineId is { } product) query = query.Where(t => t.FaultHandling.ProductLineId == product);
         if (priority is not null)

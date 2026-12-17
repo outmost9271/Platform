@@ -1,13 +1,13 @@
-import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Badge, Button, Stack, Text } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useModals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
-import { mdiAccountMultipleOutline, mdiPlus } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiEmailOutline, mdiPhoneOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
+import { CustomerPanelActions } from './CustomerPanelActions'
 import { Empty } from '@Shared/ui/Empty'
 import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
@@ -19,8 +19,8 @@ import { CustomerDeleteAction, CustomerPageResults } from './CustomerPageResults
 import styles from '../CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
-import { useCustomerCache } from '../hooks/useCustomerCache'
-import { customerPageSize, useCustomerPage } from '../hooks/useCustomerPage'
+import { useContactCache, useCustomerCache } from '../hooks/useCustomerCache'
+import { customerPageSize, useCustomerPage, useCustomerPanelPage } from '../hooks/useCustomerPage'
 
 function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
   const { t } = useTranslation()
@@ -39,20 +39,19 @@ function ContactValues({ values, phone = false }: { values: string[]; phone?: bo
 export function PendingContacts() {
   const { t } = useTranslation()
   return (
-    <Stack gap="md" component="section" aria-label={t('customerModules.contacts')} aria-busy="true" mih={212}>
-      <Group mih="var(--app-toolbar-field-size)">
-        <Title order={2}>{t('customerModules.contacts')}</Title>
-      </Group>
-    </Stack>
+    <section aria-label={t('customerModules.contacts')} aria-busy="true" className={styles.emptyContacts} />
   )
 }
 
-export function CustomerContacts({ customerId, requestToken }: { customerId: string; requestToken: string }) {
+export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
+  customerId: string; requestToken: string; onTotalChange: (total: number) => void
+}) {
   const { t } = useTranslation()
-  const [page, setPage] = useState(1)
+  const { filters, page, setPage, refreshCounts } = useCustomerPanelPage(customerId, 'contacts')
   const url = `${customerUrl(customerId)}/contacts`
   const [opened, setOpened] = useState(false)
   const updateCache = useCustomerCache()
+  const updateContact = useContactCache(customerId)
   const {
     result: data,
     notice,
@@ -63,10 +62,15 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     removeFromCache,
   } = useCustomerPage(url, loadContacts, {
     customerId,
+    filters,
     page,
     setPage,
     opened,
-    onPageLoaded: ({ total }) => void updateCache(customerId, { contactCount: total }),
+    onPageLoaded: ({ total }) => {
+      if (filters) return
+      onTotalChange(total)
+      void updateCache(customerId, { contactCount: total })
+    },
   })
   const { selected, select, close } = useRecordSelection(data?.items)
   const { modals } = useModals()
@@ -101,11 +105,13 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     try {
       await axios.delete(`${url}/${contact.id}`, csrfOptions(requestToken))
       await removeFromCache(contact.id)
+      refreshCounts()
       notifications.show({ message: t('customerModules.contact_deleted'), color: 'teal' })
     } catch (error) {
       const status = axios.isAxiosError(error) && error.response?.status
       if (status === 404) {
         await removeFromCache(contact.id)
+        refreshCounts()
         notifications.show({ message: t('customerModules.missing'), color: 'orange' })
       } else {
         notifications.show({
@@ -132,16 +138,9 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       try {
         const { data: saved } = await saveContact(url, contactPayload(values), requestToken, editing?.id)
         if (editing) {
-          await mutate(
-            (current) =>
-              current && {
-                ...current,
-                items: current.items.map((item) =>
-                  item.id === saved.id && saved.customerId === customerId ? saved : item
-                ),
-              }
-          )
+          await updateContact(editing, saved)
         } else {
+          refreshCounts()
           // Contacts are ordered oldest first, so a new contact belongs on the last page.
           const last = Math.ceil(((data?.total ?? 0) + 1) / customerPageSize)
           if (last === page) void mutate().catch(() => {})
@@ -172,9 +171,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   )
   return (
     <Stack gap="md" component="section" aria-label={t('customerModules.contacts')}>
-      <WorkspaceToolbar
-        mih="var(--app-toolbar-field-size)"
-        actions={!unavailable && (
+      <CustomerPanelActions>
+        {!unavailable && (
           <Button
             h="var(--app-toolbar-field-size)"
             leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}
@@ -184,12 +182,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             {t('customerModules.add_contact')}
           </Button>
         )}
-      >
-        <Group gap="xs">
-          <Icon path={mdiAccountMultipleOutline} size={1} aria-hidden />
-          <Title order={2}>{t('customerModules.contacts')}</Title>
-        </Group>
-      </WorkspaceToolbar>
+      </CustomerPanelActions>
       {notice}
       <CustomerPageResults
         contacts
@@ -218,7 +211,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       aria-description={[contact.position, contact.phones[0]].filter(Boolean).join(' · ')}
                       onClick={() => { setEditing(null); select(contact.id) }}
                     >
-                      <span>
+                      <span className={styles.contactSummary}>
                         <span data-record-title>{contact.name}</span>
                         {(contact.salutation || contact.gender) && (
                           <Text component="span" display="block" size="xs" c="dimmed">
@@ -227,17 +220,22 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                           </Text>
                         )}
                       </span>
-                      <span>
+                      <span className={styles.contactSummary}>
                         {contact.position || <span className={styles.missing}>—</span>}
                         {contact.isEmployed != null && (
-                          <Text component="span" display="block" size="xs" c="dimmed">
+                          <Badge component="span" className={styles.statusBadge} radius="sm" variant="outline"
+                            color={contact.isEmployed ? 'teal' : 'gray'}>
                             {t(contact.isEmployed ? 'customerModules.employed' : 'customerModules.not_employed')}
-                          </Text>
+                          </Badge>
                         )}
                       </span>
                       <span className={styles.methods}>
+                        <Icon path={mdiPhoneOutline} size={0.7} aria-hidden />
                         <ContactValues values={contact.phones} phone />
-                        {!!contact.emails?.length && <ContactValues values={contact.emails} />}
+                        {!!contact.emails?.length && <>
+                          <Icon path={mdiEmailOutline} size={0.7} aria-hidden />
+                          <ContactValues values={contact.emails} />
+                        </>}
                       </span>
                       <span className={styles.notes}>{contact.attitude || <span className={styles.missing}>—</span>}</span>
                       <span className={styles.notes}>{contact.notes || <span className={styles.missing}>—</span>}</span>
@@ -289,7 +287,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       )}
       {(!editing || opened) && (
         <RecordEditor
-          recordParam="customer"
+          recordParam={['customer', 'tab', 'drill', 'from', 'to', 'employment']}
           title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
           opened={opened}
           unavailable={unavailable}

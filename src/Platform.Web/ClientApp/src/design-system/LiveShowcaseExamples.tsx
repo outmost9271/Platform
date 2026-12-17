@@ -129,7 +129,7 @@ function PreviewDirectory() {
       <Group gap="sm">
         <DetailBackLink label="返回客户列表" to="?case=lists" />
         <Title order={3}>{selectedCustomer.fullName}</Title>
-        <CustomerStatus status={selectedCustomer.registrationStatus} showNormal />
+        <CustomerStatus status={selectedCustomer.registrationStatus} />
       </Group>
       <Title order={4}>联系人</Title>
       {contactsError && <Alert color="red">联系人读取失败。</Alert>}

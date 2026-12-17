@@ -1,5 +1,5 @@
 import { useSWRConfig } from 'swr'
-import type { ContactsData, CustomerDetailsData } from '../api/customerModulesApi'
+import type { Contact, ContactsData, CustomerDetailsData } from '../api/customerModulesApi'
 import { customersUrl, customerUrl, type Customer, type CustomerList } from '../api/customersApi'
 
 type ListItem = CustomerList['items'][number]
@@ -12,8 +12,8 @@ export function useRemoveCustomerRecord<T extends CustomerList | ContactsData>(u
     const removed = customerUrl(id)
     const updates = []
     for (const key of cache.keys()) {
-      if (url === customersUrl && (key === removed || key.startsWith(`${removed}/contacts?page=`))) {
-        // Cancel in-flight detail and contact reads without refetching a deleted customer.
+      if (url === customersUrl && (key === removed || key.startsWith(`${removed}/`))) {
+        // Invalidate the entire customer, including contact options and independent follow-up pages.
         updates.push(mutate(key, null, { revalidate: false }))
       } else if (key.startsWith(prefix) && cache.get(key)?.data !== null) {
         updates.push(mutate<T | null>(key, (current) => {
@@ -22,6 +22,30 @@ export function useRemoveCustomerRecord<T extends CustomerList | ContactsData>(u
           return items.length === current.items.length ? current : { ...current, items, total: current.total - 1 }
         }))
       }
+    }
+    await Promise.all(updates)
+  }
+}
+
+/** Editing cannot change creation dates. Let the server recompute membership and pagination
+ * for employment scopes that may have changed, including its contact completeness rule. */
+export function useContactCache(customerId: string) {
+  const { cache, mutate } = useSWRConfig()
+  const customer = customerUrl(customerId)
+  const prefix = `${customer}/contacts?page=`
+  return async (before: Contact, saved: Contact) => {
+    if (before.id !== saved.id || customerUrl(before.customerId) !== customer || customerUrl(saved.customerId) !== customer) return
+    const updates = []
+    for (const key of cache.keys()) {
+      if (!key.startsWith(prefix) || cache.get(key)?.data === null) continue
+      const employment = new URLSearchParams(key.slice(key.indexOf('?'))).get('employment')
+      const recheck = employment === 'complete' || (employment && before.isEmployed !== saved.isEmployed)
+      updates.push(mutate<ContactsData | null>(key, (current) => {
+        if (!current) return current
+        if (recheck) return undefined
+        const items = current.items.map((item) => item.id === saved.id ? saved : item)
+        return { ...current, items }
+      }))
     }
     await Promise.all(updates)
   }

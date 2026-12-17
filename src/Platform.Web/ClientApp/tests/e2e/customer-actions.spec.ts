@@ -1,8 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
+import { customerOverview } from './helpers'
+
+async function requestDeletion(page: Page) {
+  await page.getByRole('button', { name: '更多客户操作' }).click()
+  await page.getByRole('menuitem', { name: '删除客户' }).click()
+}
 
 function readCustomer(url: string, items: Customer[], requestToken = 'csrf') {
   const path = new URL(url).pathname
+  if (path.endsWith('/overview')) return customerOverview()
   if (path.endsWith('/contacts')) return { items: [], page: 1, total: 0 }
   if (path === '/api/customers') return { items, total: items.length, page: 1, requestToken }
   const customer = items.find(({ id }) => id === decodeURIComponent(path.split('/').pop()!))
@@ -70,34 +77,33 @@ for (const scheme of ['light', 'dark'] as const) {
     const updated = record.getByRole('heading', { name: '更新后的客户有限公司' })
     await expect(updated).toBeVisible()
     await expect(edit).toBeFocused()
-    await expect(record.locator('.mantine-Badge-root')).toHaveCount(0)
-    await expect(record.getByText('正常', { exact: true })).toBeVisible()
+    await expect(record.locator('.mantine-Badge-root')).toHaveText('正常')
     expect(items[0].shortName).toBe('客户简称')
     await page.getByRole('link', { name: '返回客户列表' }).click()
     const saved = page.getByRole('link', { name: items[0].fullName, exact: true })
     await expect(saved.getByText('客户简称', { exact: true })).toBeVisible()
-    await expect(saved.getByText('正常', { exact: true })).toBeVisible()
+    await expect(saved.locator('.mantine-Badge-root')).toHaveText('正常')
     await saved.click()
-    const remove = record.getByRole('button', { name: '删除客户', exact: true })
     const confirm = page.getByRole('dialog', { name: '删除客户', exact: true })
-    await remove.click()
+    await requestDeletion(page)
+    await expect(confirm).toContainText('客户跟进记录')
     await expect(confirm).toContainText('更新后的客户有限公司')
     await confirm.getByRole('button', { name: '取消', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect(record).toBeVisible()
     expect(deleted).toBe(0)
-    await remove.click()
+    await requestDeletion(page)
     await confirm.getByRole('button', { name: '确认', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect.poll(() => deleted).toBe(1)
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL('/customers?customer=one')
-    await expect(page.locator('button[aria-label="删除客户"]')).toBeDisabled()
+    await expect(page.locator('button[aria-label="更多客户操作"]')).toBeDisabled()
     pendingDelete.resolve()
     await expect(page.getByText('删除失败，请稍后重试。客户信息已保留。')).toBeVisible()
     await expect(updated).toBeVisible()
     rejectDelete = false
-    await remove.click()
+    await requestDeletion(page)
     await confirm.getByRole('button', { name: '确认', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL('/customers')
@@ -125,7 +131,7 @@ test('record-access', { tag: '@客户记录无写令牌时仅可查看，轮询�
   const record = page.getByRole('region', { name: '基础信息' })
   const edit = record.getByRole('button', { name: '编辑基础信息' })
   await expect(edit).toBeDisabled()
-  await expect(record.getByRole('button', { name: '删除客户' })).toBeDisabled()
+  await expect(record.getByRole('button', { name: '更多客户操作' })).toBeDisabled()
   requestToken = 'csrf'
   await page.clock.fastForward(10_100)
   await edit.click()
@@ -151,7 +157,8 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
       return route.fulfill({ json: writes.length === 1 ? confirmed : { ...original, ...writes[1] } })
     }
     const path = new URL(request.url()).pathname
-    if (!writes.length || path.endsWith('/contacts')) return route.fulfill({ json: readCustomer(request.url(), [original, other]) })
+    if (!writes.length || path.endsWith('/contacts') || path.endsWith('/overview'))
+      return route.fulfill({ json: readCustomer(request.url(), [original, other]) })
     if (writes.length === 1) {
       delayed = true
       await held.promise
@@ -272,7 +279,7 @@ test('delete-last-page', { tag: '@冷翻页保留工具行和列表高度，不�
   held.resolve()
   await expect(add).toBeEnabled()
   await list.getByRole('link', { name: '客户30', exact: true }).click()
-  await page.getByRole('button', { name: '删除客户' }).click()
+  await requestDeletion(page)
   await page.getByRole('dialog', { name: '删除客户' }).getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('共 30 位客户')).toBeVisible()
@@ -314,7 +321,7 @@ test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留�
   await page.clock.fastForward(10_100)
   await expect.poll(() => reads).toBe(2)
   await removed.getByRole('link', { name: '待删除' }).click()
-  await page.getByRole('button', { name: '删除客户' }).click()
+  await requestDeletion(page)
   await page.getByRole('dialog', { name: '删除客户' }).getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByText('共 1 位客户')).toBeVisible()
   await expect(removed).toHaveCount(0)
