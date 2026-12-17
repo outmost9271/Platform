@@ -1,4 +1,18 @@
 {
+  "hints": {
+    "方案与产品价值": "What problem does the solution solve, and how does the customer benefit?",
+    "客户反馈": "Note what the customer likes and any remaining concerns",
+    "关键需求匹配": "Which needs are met? Where are the gaps?",
+    "客户决策与审批流程": "List decision makers, approval steps and expected dates",
+    "预算落实情况": "Is the budget approved? When will funds be available?",
+    "立项安排": "Note the start date, owner and next steps",
+    "采购方式": "For example, open tender, request for quotes or sole source",
+    "采购要求": "Describe technical, delivery and acceptance requirements",
+    "关键时间": "Note registration, Q&A and submission deadlines",
+    "投标准备要求": "List required qualifications and bid documents",
+    "投标策略": "Describe the competition, strengths and pricing approach",
+    "材料准备说明": "List documents, owners and due dates"
+  },
   "steps": {
     "需求识别": "Discovery",
     "价值认可": "Value validation",

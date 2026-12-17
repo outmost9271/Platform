@@ -13,7 +13,7 @@ const stages = [
   { number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理'] },
   { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: ['已记录客户反馈'] },
   { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['已确认客户立项安排'] },
-  { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['采购方式已明确'] },
+  { number: 4, name: '引导采购', fields: ['采购方式', '采购要求', '关键时间', '投标准备要求'], tasks: ['采购方式已明确'] },
   { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: ['投标策略已制定'] },
 ]
 
@@ -214,7 +214,9 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   expect(writes[2]).toEqual({ action: `/${projectId}/advance`, input: { version: 6 } })
   const field = page.getByRole('textbox', { name: '客户反馈' })
   await field.fill('认可')
+  await expect(page.getByText('还需确认 1 个事项', { exact: true })).toBeVisible()
   await page.getByRole('checkbox').check()
+  await expect(page.getByText('请先保存阶段信息', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /需求识别/ }).click()
   await expect(page.getByRole('heading', { level: 3 })).toHaveText(['客户需求', '预算或资金情况', '预计推进时间'])
   await expect(page.getByText('升级', { exact: true })).toBeVisible()
@@ -244,6 +246,14 @@ test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退
   const { project, writes } = await setup(page, 4)
   project.content.stages[2] = { fields: { 客户反馈: '已认可' }, completedTasks: ['已记录客户反馈'] }
   await page.goto(`/projects/${projectId}`)
+  const inputs = page.getByRole('main').getByRole('textbox')
+  await expect(inputs).toHaveCount(4)
+  const boxes = await inputs.evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().toJSON()))
+  for (const [index, box] of boxes.entries()) {
+    expect(box.x).toBeCloseTo(boxes[0].x)
+    expect(box.width).toBeCloseTo(boxes[0].width)
+    if (index > 0) expect(box.top).toBeGreaterThan(boxes[index - 1].bottom)
+  }
   const timeline = page.getByRole('navigation', { name: '项目阶段' })
   const previous = timeline.getByRole('button', { name: /^2\s*价值认可\s*已完成$/ })
   await expect(previous.locator('svg')).toHaveCount(1)

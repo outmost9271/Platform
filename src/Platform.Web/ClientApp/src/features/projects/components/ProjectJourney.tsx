@@ -1,9 +1,13 @@
 import { Alert, Badge, Button, Checkbox, Group, Indicator, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { mdiArrowRight, mdiCheckBold, mdiEyeOutline, mdiFlagOutline, mdiLockOutline, mdiUndoVariant } from '@mdi/js'
+import {
+  mdiArrowRight, mdiCheckBold, mdiCheckCircleOutline, mdiClipboardListOutline, mdiContentSaveOutline, mdiEyeOutline,
+  mdiFlagOutline, mdiInformationOutline, mdiLockOutline, mdiPencilOutline, mdiUndoVariant,
+} from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -28,6 +32,7 @@ function StageFields({ step, draft, edit }: {
 }) {
   const text = useBilingualText()
   const stageText = useStageText()
+  const { t } = useTranslation()
   const first = step.number === 1
   const dateField = useRef<HTMLButtonElement>(null)
   useWindowEvent('resize', () => {
@@ -47,12 +52,14 @@ function StageFields({ step, draft, edit }: {
       </section>)}
     </Stack>
   }
-  return <Stack gap="lg">
+  return <Stack className={css.editFields} gap="md">
     {labels.map((label, index) => {
       const value = valueFor(label, index)
-      return <Textarea key={label} label={stageText(label)} value={value} required autosize minRows={first && index === 0 ? 5 : 3} maxRows={10}
+      const rows = first ? (index === 0 ? 4 : 2) : labels.length > 3 ? 2 : 3
+      return <Textarea key={label} label={stageText(label)} value={value} required autosize minRows={rows} maxRows={10}
         placeholder={first ? index === 0 ? text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome')
-          : text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions') : undefined}
+          : text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions')
+          : t(`projects.hints.${label}`, { defaultValue: '' })}
         maxLength={first && index === 1 ? 2000 : 4000} onChange={(event) => {
           const next = event.currentTarget.value
           edit(first ? index === 0 ? { requirement: next } : { budget: next } : { fields: { ...draft.fields, [label]: next } })
@@ -131,10 +138,23 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const fifth = project.stage === 5
   const quote = project.content.quotes.at(-1)
   const ready = (fifth ? project.canComplete : project.stageReady) && !locked
+  const confirmed = step.tasks.length - gaps.tasks
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
     : dirty ? text('请先保存当前阶段的修改', 'Save your current stage changes first')
       : rollback?.pending ? text('报价审批中，审批结束后才能回退', 'Wait for the quote review to finish') : null
+
+  function progressHint() {
+    if (conflict) return text('请先刷新最新数据', 'Load the latest version first')
+    if (gaps.fields && gaps.tasks) return text(`还需填写 ${gaps.fields} 项信息、确认 ${gaps.tasks} 个事项`,
+      `${gaps.fields} fields and ${gaps.tasks} checks remaining`)
+    if (gaps.fields) return text(`还需填写 ${gaps.fields} 项信息`, `Fields remaining: ${gaps.fields}`)
+    if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
+    if (dirty) return text('请先保存阶段信息', 'Save progress first')
+    if (ready) return fifth ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
+    if (fifth && quote?.status !== 'approved') return text('报价审批通过后可登记完结', 'An approved quote is required to close')
+    return null
+  }
 
   function update(advance: boolean) {
     if (!editing || conflict || (advance && !ready)) return
@@ -146,6 +166,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     })
   }
 
+  const hint = editing ? progressHint() : null
   return <div className={css.journey}>
     <nav className={css.timeline} aria-label={text('项目阶段', 'Project stages')}>
       {[...meta.stages, { number: 6, name: text('项目完结', 'Close project') }].map(({ number, name: label }) => {
@@ -175,7 +196,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         <Group gap="sm">
           <Title order={2} fz="var(--app-section-title-size)">{stageText(step.name)}</Title>
           {!editing && <Badge color="gray" leftSection={<Icon path={mdiLockOutline} size={0.58} />}>{text('只读', 'Read only')}</Badge>}
-          {dirty && viewingCurrent && <Text size="xs" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
+          {editing && <Badge variant="light" color={dirty ? 'orange' : undefined} leftSection={<Icon path={mdiPencilOutline} size={0.58} aria-hidden />}>
+            {dirty ? text('未保存', 'Unsaved') : text('可编辑', 'Editable')}
+          </Badge>}
         </Group>
         {(rollback || !viewingCurrent) && <Group className={css.stageActions} gap="xs" justify="flex-end">
           {rollback && <Tooltip label={blocked} disabled={!blocked} events={{ hover: true, focus: true, touch: false }}>
@@ -192,18 +215,28 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       </Group>
       {rollbackOpen && rollback && <RollbackDialog project={project} meta={meta} onChange={onChange} current={current}
         selected={viewingCurrent ? undefined : step} options={rollback} dismiss={() => setRollbackOpen(false)} />}
-      <div className={css.main} inert={busy || undefined} aria-busy={busy}>
+      <div className={css.main} data-editing={editing} inert={busy || undefined} aria-busy={busy}>
         <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />
         <aside>
-          <Stack gap="md" className={css.checklist}>
-            <Group justify="space-between"><Text fw={600}>{text('确认事项', 'Checklist')}</Text>
-              <Text size="sm" c="dimmed">{step.tasks.length - gaps.tasks} / {step.tasks.length}</Text></Group>
-            <Progress size={5} value={step.tasks.length ? (step.tasks.length - gaps.tasks) / step.tasks.length * 100 : 100} aria-label={text('事项完成进度', 'Checklist progress')} />
-            {step.tasks.map((task) => <Checkbox key={task} label={stageText(task)} checked={shown.completedTasks.includes(task)} disabled={!editing}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked
-                patch({ completedTasks: step.tasks.filter((name) => name === task ? checked : shown.completedTasks.includes(name)) })
-              }} />)}
+          <Stack gap={editing ? 'sm' : 'md'} className={css.checklist} data-editing={editing}>
+            <Group justify="space-between" wrap="nowrap">
+              <Group gap={8} wrap="nowrap">
+                {editing && <Icon path={mdiClipboardListOutline} size={0.88} aria-hidden />}
+                <Text fw={600}>{text('确认事项', 'Checklist')}</Text>
+              </Group>
+              {editing ? <Badge variant="light" size="lg">{confirmed} / {step.tasks.length}</Badge>
+                : <Text size="sm" c="dimmed">{confirmed} / {step.tasks.length}</Text>}
+            </Group>
+            <Progress size={editing ? 6 : 5} value={step.tasks.length ? confirmed / step.tasks.length * 100 : 100}
+              aria-label={text('事项完成进度', 'Checklist progress')} />
+            <Stack gap={editing ? 0 : 'md'}>
+              {step.tasks.map((task) => <Checkbox key={task} label={stageText(task)} checked={shown.completedTasks.includes(task)} disabled={!editing}
+                classNames={editing ? { root: css.task, inner: css.taskBox, labelWrapper: css.taskCopy, label: css.taskLabel } : undefined}
+                iconColor="var(--app-filled-foreground)" onChange={(event) => {
+                  const checked = event.currentTarget.checked
+                  patch({ completedTasks: step.tasks.filter((name) => name === task ? checked : shown.completedTasks.includes(name)) })
+                }} />)}
+            </Stack>
           </Stack>
           {view === 5 && <Stack mt="md" gap={6}>
             <Text size="sm">{quote?.status === 'approved' ? text('报价已通过审批', 'Quote approved') : text('完结前须通过报价审批', 'An approved quote is required to close.')}</Text>
@@ -213,13 +246,15 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       </div>
       {feedback}
       {editing && <Group justify="space-between" className={css.commands}>
-        <Text size="sm" c="dimmed" role="status">{gaps.fields || gaps.tasks
-          ? text(`还需填写 ${gaps.fields} 项信息、确认 ${gaps.tasks} 个事项`, `${gaps.fields} fields and ${gaps.tasks} checks remaining`)
-          : dirty ? text('保存后再推进项目', 'Save progress before advancing') : ready ? text('已满足推进条件', 'Ready to proceed') : null}</Text>
-        <Group gap="sm">
-          <Button variant={ready ? 'default' : 'filled'} onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
+        {hint && <Group gap={8} role="status" wrap="nowrap" className={css.hint} data-ready={ready}>
+          <Icon path={ready ? mdiCheckCircleOutline : mdiInformationOutline} size={0.8} aria-hidden />
+          <Text size="sm">{hint}</Text>
+        </Group>}
+        <Group gap="xs" className={css.stageButtons}>
+          <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
+            onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
             {text('保存阶段', 'Save progress')}</Button>
-          <Button rightSection={<Icon path={mdiArrowRight} size={0.78} />} disabled={!ready}
+          <Button rightSection={<Icon path={fifth ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
             loading={busy && !dirty} onClick={() => fifth ? onCloseProject() : update(true)}>
             {fifth ? text('登记完结', 'Close project') : text('进入下一阶段', 'Next stage')}</Button>
         </Group>

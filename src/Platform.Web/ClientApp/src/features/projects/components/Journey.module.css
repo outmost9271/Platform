@@ -130,29 +130,38 @@
   grid-template-columns: minmax(0,1fr) var(--checklist-width);
   align-items: start;
   gap: clamp(24px, 3cqw, 48px);
+  &[data-editing='true'] { column-gap: var(--mantine-spacing-lg); }
   & > * { min-width: 0; }
 }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.readField h3, .editFields label {
+  position: relative;
+  padding-inline-start: 12px;
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.5;
+  font-weight: 650;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0.25em;
+    width: 4px;
+    height: 1em;
+    background: var(--mantine-primary-color-filled);
+    border-radius: var(--mantine-radius-xs);
+  }
+}
+.editFields {
+  & label { margin-block-end: 8px; }
+  & textarea {
+    font-size: var(--mantine-font-size-md);
+    line-height: 1.625;
+    padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  }
+}
 .readField {
   & + & { border-block-start: 1px solid var(--line); padding-block-start: var(--mantine-spacing-lg); }
   &:not(:last-child) { padding-block-end: var(--mantine-spacing-lg); }
-  & h3 {
-    position: relative;
-    padding-inline-start: 12px;
-    font-size: var(--mantine-font-size-md);
-    line-height: 1.5;
-    font-weight: 650;
-    &::before {
-      content: '';
-      position: absolute;
-      inset-inline-start: 0;
-      inset-block-start: 0.25em;
-      width: 4px;
-      height: 1em;
-      background: var(--mantine-primary-color-filled);
-      border-radius: var(--mantine-radius-xs);
-    }
-  }
   & .prose {
     margin-block-start: 8px;
     padding-inline-start: 12px;
@@ -167,8 +176,35 @@
   background: var(--app-page-field);
   padding: var(--mantine-spacing-lg);
   border-radius: var(--mantine-radius-md);
+  &[data-editing='true'] { padding-block-end: var(--mantine-spacing-xs); }
 }
-.commands { border-top: 1px solid var(--line); padding-top: var(--mantine-spacing-lg); }
+.task {
+  & + & { border-block-start: 1px solid var(--line); }
+  &:hover .taskLabel { color: var(--mantine-color-anchor); }
+}
+.taskBox { margin-block-start: 14px; }
+.taskCopy { flex: 1; min-inline-size: 0; }
+.taskLabel {
+  padding-block: var(--mantine-spacing-sm);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.commands {
+  --mantine-color-disabled: color-mix(in srgb, var(--mantine-color-text) 7%, var(--app-page-surface));
+  --mantine-color-disabled-color: var(--project-muted);
+  border-top: 1px solid var(--line);
+  padding-top: var(--mantine-spacing-lg);
+}
+.hint {
+  color: var(--project-muted);
+  &[data-ready='true'] { color: var(--mantine-color-anchor); }
+  & svg { flex: none; }
+}
+.stageButtons {
+  margin-inline-start: auto;
+  min-width: min(100%, var(--checklist-width));
+  & button { flex: 1 0 auto; height: var(--app-toolbar-field-size); }
+}
 .columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
 .events > .columns,
 .events li {
