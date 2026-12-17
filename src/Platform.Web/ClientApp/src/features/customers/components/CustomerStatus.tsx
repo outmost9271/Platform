@@ -1,23 +1,45 @@
-import { Badge, Text } from '@mantine/core'
+import { Badge, type ComboboxItem } from '@mantine/core'
+import {
+  mdiAlertCircleOutline,
+  mdiAlertOutline,
+  mdiCancel,
+  mdiCheckCircleOutline,
+  mdiClockAlertOutline,
+  mdiMinusCircleOutline,
+} from '@mdi/js'
+import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
-import type { RegistrationStatus } from '../api/customersApi'
+import { registrationStatuses, type RegistrationStatus } from '../api/customersApi'
+import styles from '../CustomerWorkspace.module.css'
 
-const dangerStatuses: readonly RegistrationStatus[] = ['cancelled', 'revoked', 'revoked_not_cancelled']
+export const customerStatusAppearance = {
+  normal: { color: 'teal', icon: mdiCheckCircleOutline },
+  cancelled: { color: 'gray', icon: mdiMinusCircleOutline },
+  revoked: { color: 'red', icon: mdiCancel },
+  revoked_not_cancelled: { color: 'pink', icon: mdiClockAlertOutline },
+  abnormal: { color: 'orange', icon: mdiAlertOutline },
+  other_abnormal: { color: 'violet', icon: mdiAlertCircleOutline },
+} satisfies Record<RegistrationStatus, { color: string; icon: string }>
 
-export const customerStatusColor = (status: RegistrationStatus) =>
-  status === 'normal' ? undefined : dangerStatuses.includes(status) ? 'red' : 'orange'
-
-/** Dedicated status fields show all values. Compact summaries can omit the normal state. */
-export function CustomerStatus({ status, showNormal = false, size }: {
-  status: RegistrationStatus
-  showNormal?: boolean
-  size?: 'md' | 'lg'
-}) {
+export function CustomerStatus({ status, size }: { status: RegistrationStatus; size?: 'md' | 'lg' }) {
   const { t } = useTranslation()
-  if (status === 'normal') return showNormal ? <Text component="span" c="dimmed">{t('customers.status.normal')}</Text> : null
+  const { color, icon } = customerStatusAppearance[status]
   return (
-    <Badge component="span" color={customerStatusColor(status)} size={size} variant="light" style={{ flexShrink: 0 }}>
+    <Badge
+      component="span"
+      className={styles.statusBadge}
+      color={color}
+      variant="outline"
+      size={size}
+      radius="sm"
+      leftSection={<Icon path={icon} size="1.15em" aria-hidden />}
+    >
       {t(`customers.status.${status}`)}
     </Badge>
   )
+}
+
+export function renderCustomerStatusOption({ option }: { option: ComboboxItem }) {
+  const status = registrationStatuses.find((value) => value === option.value)
+  return status ? <CustomerStatus status={status} size="lg" /> : option.label
 }

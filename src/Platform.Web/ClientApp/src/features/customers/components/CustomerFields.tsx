@@ -16,6 +16,7 @@ import {
   type CustomerBase,
 } from '../api/customersApi'
 import { useCustomerCache } from '../hooks/useCustomerCache'
+import { renderCustomerStatusOption } from './CustomerStatus'
 
 type Target = { mode: 'create' } | { mode: 'base' | 'alias'; customer: Customer }
 
@@ -149,6 +150,7 @@ export function CustomerFields({
             label={t('customers.registration_status')}
             required
             allowDeselect={false}
+            renderOption={renderCustomerStatusOption}
             data={registrationStatuses.map((value) => ({ value, label: t(`customers.status.${value}`) }))}
             {...form.getInputProps('registrationStatus')}
           />

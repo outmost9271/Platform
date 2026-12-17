@@ -96,7 +96,7 @@ function CustomerProfile({ customer, requestToken, validating, deleting, onDelet
         <CustomerBackLink />
         <Title order={1} size="h2">{customer.fullName}</Title>
         <div className={styles.status} role="group" aria-label={t('customers.registration_status')}>
-          <CustomerStatus status={customer.registrationStatus} size="lg" showNormal />
+          <CustomerStatus status={customer.registrationStatus} size="lg" />
         </div>
         <Group className={styles.actions} wrap="nowrap" gap="sm">
           <Button

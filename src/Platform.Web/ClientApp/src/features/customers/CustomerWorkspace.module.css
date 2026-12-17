@@ -13,6 +13,8 @@
 
 .statusFilter { inline-size: 10rem; }
 .statusFilter:lang(en) { inline-size: 15rem; }
+.statusMenu { min-inline-size: 12.5rem; }
+.statusMenu:lang(en) { min-inline-size: 18rem; }
 
 /* Both directories share their column definitions with the corresponding header. */
 .columns { composes: columns from '../../shared/styles/RecordList.module.css'; }
@@ -46,31 +48,27 @@
 .methods { gap: 4px; }
 .missing { color: var(--customer-muted); }
 .status {
-  --mantine-color-orange-light-color: light-dark(#9c3b05, var(--mantine-color-orange-3));
-  --mantine-color-red-light-color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
   display: flex;
   align-items: center;
 }
-.status > :global(.mantine-Text-root) {
-  font-size: var(--mantine-font-size-sm);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.status > :global(.mantine-Text-root)::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  background: light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
-  border-radius: 50%;
-}
-.status :global(.mantine-Badge-root) {
+
+.statusBadge {
+  --mantine-color-teal-outline: light-dark(var(--mantine-color-teal-9), var(--mantine-color-teal-3));
+  --mantine-color-gray-outline: light-dark(var(--mantine-color-gray-5), var(--mantine-color-gray-1));
+  --mantine-color-red-outline: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+  --mantine-color-pink-outline: light-dark(var(--mantine-color-pink-9), var(--mantine-color-pink-3));
+  --mantine-color-orange-outline: light-dark(#9c3b05, var(--mantine-color-orange-3));
+  --mantine-color-violet-outline: light-dark(var(--mantine-color-violet-9), var(--mantine-color-violet-3));
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  background-color: color-mix(in srgb, currentColor 7%, var(--mantine-color-body));
   text-transform: none;
+  font-weight: 600;
+  vertical-align: middle;
   max-inline-size: 100%;
   height: auto;
   min-height: var(--badge-height);
 }
-.status :global(.mantine-Badge-label) { white-space: normal; }
+.statusBadge :global(.mantine-Badge-label) { white-space: normal; }
 
 .empty[data-empty-appearance] { min-block-size: clamp(17rem, 46dvh, 29rem); }
 .emptyContacts[data-empty-appearance] { min-block-size: 13rem; }
