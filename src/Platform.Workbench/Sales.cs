@@ -1,0 +1,248 @@
+using System.Globalization;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Customers.Models;
+using Platform.Web.Features.MarketingPlans;
+using Platform.Web.Features.SalesProjects;
+using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Infrastructure.Database;
+
+internal static partial class Workbench
+{
+    private sealed record SalesOffer(string Status, string Note, List<ProjectQuoteLine> Lines,
+        string Review = "", string Decision = "");
+
+    internal static SalesProject[] AddSales(AppDbContext db, UserInfo[] people,
+        (Customer Customer, CustomerContact Contact, string Alias)[] clients, DateOnly today, Random random)
+    {
+        if (db.SalesApprovalConfigurations.Find(1) is not { Version: 1, Content: "[]" } config)
+            throw new InvalidOperationException("报价审批设置不是初始状态。");
+        var standard = new ProjectApprovalRoute(Guid.NewGuid(), "销售报价会签",
+            [new("销售主管复核", people[2].Id), new("商务终审", people[0].Id)]);
+        var supervisor = new ProjectApprovalRoute(Guid.NewGuid(), "主管直报",
+            [new("市场总监复核", people[1].Id), new("商务终审", people[0].Id)]);
+        var direct = new ProjectApprovalRoute(Guid.NewGuid(), "直属项目会签",
+            [new("销售主管复核", people[2].Id), new("市场总监终审", people[1].Id)]);
+        var settings = SalesProjectRules.ApprovalSettings([standard, supervisor, direct], standard.Id,
+            [new(people[2].Id, supervisor.Id), new(people[0].Id, direct.Id)]);
+        config.Write(settings);
+        config.Version++;
+
+        var monday = MarketingPeriod.From("week", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))!.Value.Start;
+        var week = today.DayNumber - monday.DayNumber;
+        var projects = new List<SalesProject>();
+        static string Display(UserInfo user) => string.IsNullOrWhiteSpace(user.RealName) ? user.UserName! : user.RealName;
+
+        SalesLead Lead(int client, int owner, string title, string need, string budget, DateOnly expected, DateOnly created)
+        {
+            var lead = new SalesLead {
+                Name = clients[client].Alias + title, CustomerId = clients[client].Customer.Id, OwnerId = people[owner].Id,
+                Requirement = need, Budget = budget, ExpectedDate = expected, CreatedAt = At(created, 10, random.Next(60))
+            };
+            db.Add(lead);
+            return lead;
+        }
+
+        Lead(22, 0, "会议区无线漫游优化", "视频会议转场时掉线，需先复核两层会议区的信道和覆盖。", "预留八万元，优先复用现有设备。", today.AddDays(12), today);
+        Lead(23, 3, "离线档案长期保存", "历史合同按年归档，要求离线保留十年并可按部门查找。", "档案专项约二十五万元。", today.AddDays(35), today.AddDays(-2));
+        Lead(1, 6, "新办公点网络代建", "合作方负责布线，希望一并采购接入交换机和上门调试。", "设备和实施合计不超过十二万元。", today.AddDays(20), today.AddDays(-4));
+        Lead(5, 4, "机房夜间值守", "现有人员仅覆盖白班，夜间需要告警代接和故障升级。", "按月结算，每月一万元左右。", today.AddDays(16), today.AddDays(-7));
+        Lead(6, 5, "邮件安全网关续保", "原厂维保即将到期，需同时更新反钓鱼订阅。", "年度续费上限六万元。", today.AddDays(9), today.AddDays(-9));
+        Lead(7, 2, "办公网准入改造", "盘点未登记终端，按员工和外协人员划分访问范围。", "信息部申请十八万元，待财务批复。", today.AddDays(42), today.AddDays(-12));
+        Lead(9, 0, "共享文件权限梳理", "部门调整后共享目录权限交叉，需按岗位重建授权清单。", "从运维费中列支约五万元。", today.AddDays(24), today.AddDays(-15));
+
+        // 前四列依次为客户、负责人、当前业务阶段、该阶段保存距今天数。
+        Add(0, 0, 1, 0, "访客无线网隔离", 68_000, "访客与员工仍共用无线网，前台希望扫码放行并自动到期。", "办公改造费暂列七万元。",
+            converted: true, visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"));
+        Add(1, 3, 1, week, "文件存储扩容", 148_000, "共享盘剩余容量不足一成，需要为设计文档留出两年增量。", "设备预算十五万元，扩容柜另行核价。");
+        Add(2, 6, 1, 8, "分支桌面远程支持", 96_000, "三处办事点没有常驻网管，需统一接听报障并派员上门。", "拟按每月八千元采购。", converted: true);
+
+        Add(3, 4, 2, 5, "跨楼宇万兆互联", 226_000, "办公楼之间传输大文件时会挤占语音带宽。", "网络改造批复二十四万元。",
+            "两路光纤分担流量，语音单独保障。", "物业同意使用两条不同的弱电井。", "跨楼双路上联，单路检修不中断通话。",
+            visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"));
+        Add(4, 0, 2, 7, "异地备份接入", 186_000, "备份和业务主机同处一个机房，需在异地保留副本。", "容灾专项二十万元。",
+            "首份全量离线迁移，之后夜间传增量。", "客户希望避开每日结算时段。", "次日开工前完成副本校验。", converted: true,
+            visit: (week, "网管提供了夜间带宽曲线，凌晨两点后有空余。", "按最近一周增量核算传输窗口。"));
+        Add(5, 5, 2, 2, "终端文件外发管控", 213_000, "需要限制敏感文档外发，同时允许授权人员临时共享。", "年度安全预算二十二万元。",
+            "按文档密级触发审批并保留外发记录。", "业务部门接受先在财务组试行。", "审批通过后可限时下载，到期失效。",
+            visit: (0, "财务组圈定了首批二十台终端。", "整理例外放行场景交法务确认。"));
+        Add(6, 3, 2, 11, "多系统日志集中审计", 162_000, "不同系统的日志格式不一，定位异常登录耗时过长。", "拟从安全加固费列支十七万元。",
+            "统一采集并关联账号和访问来源。", "运维组希望沿用现有告警渠道。", "按账号检索半年内的登录记录。");
+
+        Add(7, 1, 3, 9, "园区网络年度巡检", 88_000, "接入设备分散，缺少端口和链路健康记录。", "年度维护费已留九万元。",
+            "季度巡检配合月度远程检查。", "认可将端口利用率纳入月报。", "关键设备覆盖率达到百分之百。",
+            visit: (8, "资产台账补入新楼的接入设备。", "约信息部核对巡检边界。"));
+        Add(8, 6, 3, 6, "移动办公安全接入", 132_000, "外勤人员需要从个人设备访问内部审批系统。", "移动办公专项十四万元。",
+            "按身份开放单个应用，不直接接入内网。", "客户要求保留短信验证。", "离职账号当日停用全部接入权限。", converted: true,
+            visit: (week, "人事系统可提供停用通知接口。", "请集成方给出联调排期。"));
+        Add(9, 0, 3, 14, "核心交换设备维保", 116_000, "核心设备已过保，现场没有可用备件。", "维保预算十二万元已落实。",
+            "本地备件前置，原厂工程师联合值守。", "客户最关心节假日到场时间。", "重大故障四小时内完成备件替换。");
+
+        Add(10, 2, 4, 7, "虚拟化存储双活", 486_000, "两间机房的虚拟化集群依赖单套存储。", "基础设施专项五十万元。",
+            "跨机房同步写入，第三节点负责仲裁。", "已同意提供独立仲裁位置。", "任一机房停电后业务可在另一侧接管。", converted: true,
+            visit: (week, "采购部要求把仲裁节点单列。", "核对授权范围后补发配置清单。"));
+        Add(11, 4, 4, 10, "数据库恢复保障", 158_000, "希望缩短订单库故障后的恢复时间。", "备份软件及服务批复十六万元。",
+            "日志连续归档，按季度进行恢复演练。", "财务要求纳入月末结账场景。", "指定时间点恢复不超过一小时。",
+            visit: (8, "双方确定使用脱敏副本做验收。", "提交恢复耗时记录表。"));
+        Add(12, 5, 4, 4, "互联网出口防火墙更新", 268_000, "出口设备性能不足，开启流量检查后延时明显。", "安全设备采购限价二十八万元。",
+            "双机热备，按应用识别并分配带宽。", "希望保留已有地址转换规则。", "开启检测后吞吐量不低于 2 Gbps。",
+            visit: (0, "原厂完成了旧策略兼容性核对。", "把切换回退步骤补入技术响应。"));
+
+        Add(13, 0, 5, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
+            "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
+            offers: [new("draft", "含安装调优，复用现有控制器。", [
+                new("高密无线接入点", "双频，含接入许可", 36, "台", 2680),
+                new("供电交换机", "24 口万兆上联", 3, "台", 6750),
+                new("无线调优", "含现场勘测和复测", 1, "项", 7500)])]);
+        Add(14, 3, 5, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
+            "网关按链路质量自动选路。", "各分支可错峰切换。", "主线路断开后十秒内切至备用线路。", converted: true,
+            visit: (0, "分支负责人确认可在闭店后切换。", "等报价批复后锁定首批两处站点。"),
+            offers: [new("pending", "运营商线路由客户自备，含三年设备保修。", [
+                new("双链路网关", "千兆加密转发", 6, "台", 26500),
+                new("分支割接服务", "策略迁移及回退保障", 6, "站", 5800)], "六处站点的上门费用已核实。")]);
+        Add(15, 2, 5, 2, "业务库全闪存储升级", 568_000, "月末批处理时数据库读写排队严重。", "设备更新预算五十八万元。",
+            "全闪阵列承接热点数据，旧盘保留归档。", "接受分两批迁移业务库。", "高峰读写平均时延低于两毫秒。",
+            offers: [new("pending", "含双路径授权及两次夜间迁移。", [
+                new("全闪存储阵列", "双控制器，可用容量 60 TB", 1, "套", 516000),
+                new("数据迁移服务", "含一致性校验", 2, "批", 21800)], "容量已按去重前口径确认，迁移工时合理。")]);
+        Add(16, 0, 5, 1, "机房驻场保障", 256_000, "机房值班人员不足，需补充日常巡查和现场响应。", "年度运维预算二十六万元。",
+            "工作日驻场，非工作时间专人备勤。", "客户要求每月汇总故障处置时长。", "紧急告警十五分钟内响应。",
+            offers: [new("pending", "按季验收，含节假日应急备勤。", [
+                new("驻场运维", "工作日现场支持", 12, "月", 18600),
+                new("应急备勤", "夜间及节假日", 12, "月", 2400)])]);
+        Add(17, 6, 5, 5, "信息安全风险排查", 98_000, "年度内审前需梳理互联网资产和账号风险。", "风险治理经费十万元。",
+            "按资产归属分组核查并跟踪整改。", "内审部门希望收到闭环记录。", "高风险项逐条提供复核结论。",
+            offers: [new("rejected", "现场核查两轮，提交风险清单。", [new("资产风险评估", "覆盖总部及分支", 2, "轮", 46800)],
+                "现场工作量与渠道方核对一致。", "请单列整改复核服务，明确复核次数及费用。")]);
+        Add(18, 5, 5, 8, "备份存储防篡改加固", 312_000, "备份管理员可直接删除历史副本，需增加不可变存储。", "数据保护专项三十二万元。",
+            "启用保留锁，管理权限相互分离。", "客户接受单独设置审计账号。", "保留期内管理员也不能删除副本。",
+            visit: (0, "客户确认第二版清单已收到。", "跟进评审结果，预留到货窗口。"),
+            offers: [
+                new("rejected", "沿用原备份软件。", [new("备份存储节点", "双电源，含三年维保", 2, "台", 142000)],
+                    "节点配置与现有平台兼容。", "保留锁需要独立授权，请补入报价。"),
+                new("approved", "补齐双节点保留锁永久许可。", [
+                    new("备份存储节点", "双电源，含三年维保", 2, "台", 142000),
+                    new("不可变存储许可", "按节点永久授权", 2, "份", 12600)], "授权清单已由厂家确认。", "费用在预算内，同意报出。")]);
+
+        Add(19, 4, 5, 22, "园区核心网络更新", 368_000, "核心交换机已停产，需替换并保留现网地址规划。", "设备采购预算三十八万元。",
+            "先旁路搭建新核心，再分区迁移。", "各部门同意周末分批割接。", "迁移期间保留原设备回退路径。", converted: true,
+            offers: [new("approved", "含现场割接和三年原厂维保。", [
+                new("核心交换机", "双主控，万兆业务板", 2, "台", 163000),
+                new("网络迁移", "分区割接及值守", 1, "项", 34500)], "原厂折扣已锁定。", "交付排期已确认，同意。")],
+            outcome: ("won", "收到成交通知，按两批到货，已约定首次交底时间。"));
+        Add(20, 3, 5, 31, "办公终端运维外包", 172_000, "多处办公点报障分散，需要统一服务台。", "年度服务费限额十八万元。",
+            "统一工单入口，按区域安排上门。", "倾向选择本地有备件库的服务商。", "常用备件次工作日送达。",
+            offers: [new("approved", "备件按实际领用另计。", [new("终端运维服务", "含远程服务台及现场支持", 420, "台年", 398)],
+                "人员成本已含跨区交通。", "备件边界明确，可以提交。")],
+            outcome: ("lost", "客户选择在三个办公点均有常驻人员的供应商。"));
+        Add(21, 1, 5, 43, "运维操作集中审计", 142_000, "外协运维账号共用，需要记录操作人和会话。", "合规建设资金十五万元。",
+            "统一运维入口并按工单授权。", "安全组认可按月抽查录像。", "外协操作全程留痕，可按账号回放。",
+            offers: [new("approved", "含资产接入和管理员培训。", [
+                new("运维审计系统", "500 项资产许可", 1, "套", 126000),
+                new("接入实施", "账号梳理及策略配置", 1, "项", 12500)], "资产数量已确认。", "符合本期采购范围。")],
+            outcome: ("invalid", "集团改为统一采购审计平台，分公司撤销本次采购。"));
+        return [.. projects];
+
+        void Add(int client, int owner, int stage, int daysAgo, string title, decimal amount, string need, string budget,
+            string solution = "", string feedback = "", string criterion = "", bool converted = false,
+            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null)
+        {
+            var (customer, contact, alias) = clients[client];
+            var seller = people[owner];
+            var saved = today.AddDays(-daysAgo);
+            var interval = random.Next(4, 9);
+            var created = saved.AddDays(-(stage - 1) * interval);
+            var expected = saved.AddDays((5 - stage) * 9 + random.Next(10, 15));
+            var lead = converted ? Lead(client, owner, title, need, budget, expected, created.AddDays(-random.Next(3, 12))) : null;
+            var project = new SalesProject {
+                Name = alias + title, OwnerId = seller.Id, CustomerId = customer.Id, ContactId = contact.Id, ContactName = contact.Name,
+                LeadId = lead?.Id, OpportunityAmount = amount, ExpectedDate = expected, CreatedAt = At(created, 9, random.Next(60)), Stage = stage
+            };
+            var content = new ProjectContent { Requirement = need, Budget = budget };
+            void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null)
+            {
+                actor ??= seller;
+                content.Events.Add(new(time, actor.Id, Display(actor), type, text));
+            }
+            void Follow(DateOnly day, string text, string next)
+            {
+                var time = At(day, 16, random.Next(60));
+                content.FollowUps.Insert(0, new(Guid.CreateVersion7(), day, text, next, seller.Id, Display(seller), time));
+                Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
+            }
+            Log(project.CreatedAt, "create", converted ? "从线索转换为项目" : "销售新建项目");
+            var (flow, plan, method, papers, strategy) = (client % 3) switch {
+                0 => ("信息部提案，财务会签后报总经理。", "技术评审通过后提交采购申请。", "三方询价", "分项报价和服务承诺函", "区分必选和可选费用，说明实施边界。"),
+                1 => ("使用部门初审，采购委员会集体决策。", "纳入本批集中采购。", "邀请招标", "资质文件和技术偏离表", "按评分项逐条响应，附同类项目验收记录。"),
+                _ => ("运维负责人确认范围，采购部核价。", "按年度框架办理专项立项。", "框架内比选", "工作量清单和验收标准", "沿用框架单价，重点说明服务时限。")
+            };
+            foreach (var def in SalesProjectRules.Stages.Take(stage)) {
+                var day = created.AddDays((def.Number - 1) * interval);
+                string[] values = def.Number switch {
+                    2 => [solution, feedback, criterion],
+                    3 => [flow, budget, plan],
+                    4 => [method, criterion, $"{expected:yyyy-MM-dd} 前递交响应文件。", papers],
+                    5 => [strategy, $"已备齐{papers}，附验收条款：{criterion}"],
+                    _ => []
+                };
+                var tasks = def.Tasks.ToList();
+                if (def.Number == stage && stage < 5 && client % 2 == 0) tasks.RemoveAt(tasks.Count - 1);
+                content.Stages[def.Number] = new() { Fields = def.Fields.Zip(values).ToDictionary(x => x.First, x => x.Second), CompletedTasks = tasks };
+                Log(At(day, 11, random.Next(60)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
+                if (def.Number == stage) break;
+                if (!SalesProjectRules.StageReady(def.Number, content, expected)) throw new InvalidOperationException(project.Name);
+                if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}");
+                Log(At(day, 17), "advance", $"{def.Name} → {SalesProjectRules.Stages[def.Number].Name}");
+            }
+            if (visit is { } v) Follow(today.AddDays(-v.Ago), v.Text, v.Next);
+
+            foreach (var offer in offers ?? []) {
+                var day = saved.AddDays(1 + 4 * content.Quotes.Count);
+                var quote = new ProjectQuote {
+                    Revision = content.Quotes.Count + 1, Status = offer.Status, Lines = offer.Lines,
+                    Total = SalesProjectRules.QuoteTotal(offer.Lines), Note = offer.Note
+                };
+                content.Quotes.Add(quote);
+                Log(At(day, 9), "quote", "建立新报价草稿；历史审批不再作为当前报价放行依据");
+                Log(At(day, 10), "quote", $"保存报价 R{quote.Revision}，含税总额 {quote.Total:0.00} 元");
+                if (offer.Status == "draft") continue;
+                var route = settings.RouteFor(seller.Id)!;
+                quote.ApprovalRouteId = route.Id;
+                quote.ApprovalRouteName = route.Name;
+                quote.SubmittedAt = At(day, 14);
+                quote.SubmittedBy = seller.Id;
+                quote.CustomerName = customer.FullName;
+                Log(quote.SubmittedAt.Value, "submit", $"报价 R{quote.Revision} 提交审批，从第一级开始");
+
+                // 这些两级报价只在终审驳回；尚未初审时终审仍在等待。
+                Step(0, offer.Review == "" ? "pending" : "approved", offer.Review);
+                Step(1, offer.Review == "" ? "waiting" : offer.Status, offer.Decision);
+                void Step(int index, string status, string opinion)
+                {
+                    var node = route.Steps[index];
+                    var reviewer = people.Single(u => u.Id == node.UserId);
+                    var step = new ProjectApprovalStep { Label = node.Label, UserId = reviewer.Id, UserName = Display(reviewer), Status = status, Opinion = opinion };
+                    quote.Steps.Add(step);
+                    if (status is "pending" or "waiting") return;
+                    step.DecidedAt = At(day.AddDays(index + 1), 10, random.Next(60));
+                    Log(step.DecidedAt.Value, "approval", $"报价 R{quote.Revision} 第{index + 1}级{(status == "approved" ? "通过" : "驳回")}；{opinion}", reviewer);
+                }
+            }
+            if (outcome is { } result) {
+                if (!SalesProjectRules.CanComplete(stage, content, expected)) throw new InvalidOperationException(project.Name);
+                project.Stage = 6;
+                project.Result = result.Result;
+                project.CompletedDate = expected.AddDays(3);
+                content.CompletedBy = seller.Id;
+                content.CompletionNote = result.Note;
+                var label = result.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" };
+                Log(At(project.CompletedDate.Value, 15), "complete", $"项目完结：{label}；{result.Note}");
+            }
+            content.Events = [.. content.Events.OrderBy(e => e.Time)];
+            project.UpdatedAt = content.Events[^1].Time;
+            project.Version = content.Events.Count;
+            project.Write(content);
+            db.Add(project);
+            projects.Add(project);
+        }
+    }
+}
