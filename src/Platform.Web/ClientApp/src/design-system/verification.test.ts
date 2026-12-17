@@ -1,8 +1,9 @@
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { assertNodeVersion, repositoryRoot, toolchain } from '../../scripts/check-toolchain'
+import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from '../../scripts/check-toolchain'
 import { smokeConfig, smokePages } from '../../scripts/deployment-smoke'
 import { verificationPlan, type VerificationOptions } from '../../scripts/verification-plan'
 import {
@@ -40,6 +41,43 @@ it('工具版本来自仓库声明，错误Node版本明确失败', () => {
   expect(() => assertNodeVersion('0.0.0', declaredNode)).toThrow(`Node.js版本应为${declaredNode}`)
 })
 
+it('路径目标只检查工具链和Git索引，保留路由语法，完整报告含换行的违规路径', () => {
+  const plan = verificationPlan({ ...defaults, target: 'paths' })
+  expect(plan.map((step) => step.id)).toEqual(['toolchain', 'git-paths'])
+  const cwd = directory()
+  const env = { ...process.env, GIT_DIR: join(cwd, '.git'), GIT_WORK_TREE: cwd, GIT_INDEX_FILE: join(cwd, '.git/index') }
+  execFileSync('git', ['init', '-q'], { cwd, env })
+  writeFileSync(join(cwd, '本地上传.png'), '')
+  const hash = execFileSync('git', ['hash-object', '-w', '本地上传.png'], { cwd, env, encoding: 'utf8' }).trim()
+  const stage = (paths: string[]) =>
+    execFileSync('git', ['update-index', '-z', '--index-info'], {
+      cwd,
+      env,
+      input: paths.map((path) => `100644 ${hash}\t${path}\0`).join(''),
+    })
+  const [command, ...args] = plan[1].command
+  const check = () => spawnSync(command, args, { cwd: clientRoot, env, encoding: 'utf8' })
+  const pages = 'src/Platform.Web/ClientApp/src/pages'
+  stage(['.github/A_1-b.yml', `${pages}/projects/[projectId]/Index.tsx`, `${pages}/[id].tsx`, `${pages}/[...all].tsx`])
+  expect(check().status).toBe(0)
+  const invalid = [
+    '目录/file.cs',
+    'docs/说明.md',
+    'a b.png',
+    'a\nb.txt',
+    'name.ts\n',
+    'other/pages/[id].tsx',
+    `${pages}/[中文]/Index.tsx`,
+    `${pages}/[id].txt`,
+    `${pages}/[...].tsx`,
+    `${pages}/bad[id].tsx`,
+  ]
+  stage(invalid)
+  const result = check()
+  expect(result.status).toBe(1)
+  for (const file of invalid) expect(result.stderr).toContain(JSON.stringify(file))
+})
+
 it('前端检查不要求数据库、Docker或后端，也不自动修复源码', () => {
   const plan = verificationPlan(defaults)
   expect(plan.some((step) => step.command.includes('dotnet') || step.command.includes('test:ui:container'))).toBe(false)
@@ -59,6 +97,7 @@ it('轻量计划仅执行必要静态检查及指定测试，不构建应用或�
   const plan = verificationPlan({ ...defaults, target: 'quick', testFiles })
   expect(plan.map((step) => step.id)).toEqual([
     'toolchain',
+    'git-paths',
     'dependencies',
     'frontend-types',
     'tooling-types',
@@ -100,10 +139,10 @@ it('轻量过滤必填且只用于轻量目标，范围记录在解析结果中'
   }
 })
 
-it('既有模块和完整计划保持原有阶段范围', () => {
+it('模块和完整计划均先检查仓库路径，再执行对应回归', () => {
+  const setup = ['toolchain', 'git-paths', 'dependencies']
   const frontend = [
-    'toolchain',
-    'dependencies',
+    ...setup,
     'frontend-types',
     'tooling-types',
     'ui-boundaries',
@@ -126,9 +165,9 @@ it('既有模块和完整计划保持原有阶段范围', () => {
     'browser',
   ])
   expect(verificationPlan({ ...defaults, target: 'all' }).map((step) => step.id)).toEqual([
-    ...frontend.slice(0, 2),
+    ...setup,
     'documents',
-    ...frontend.slice(2),
+    ...frontend.slice(setup.length),
     'frontend-build',
     'production-showcase',
     'backend-build',
@@ -302,6 +341,11 @@ it('持续集成统一读取版本来源，依赖更新以main为目标且不自
     expect(code, file).toContain('package_json_file: src/Platform.Web/ClientApp/package.json')
     expect(code, file).not.toContain('version: latest')
   }
+  const documents = readFileSync(join(repositoryRoot, '.github/workflows/documents.yml'), 'utf8')
+  expect(documents).toContain('bash scripts/verify.sh docs')
+  expect(documents).toMatch(/^  push:$/m)
+  expect(documents).toMatch(/^  pull_request:$/m)
+  expect(documents).not.toMatch(/^\s+paths(?:-ignore)?:/m)
   const renovate = JSON.parse(readFileSync(join(repositoryRoot, 'renovate.json'), 'utf8'))
   expect(renovate.baseBranchPatterns).toEqual(['main'])
   expect(renovate.automerge).toBe(false)

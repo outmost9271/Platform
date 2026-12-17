@@ -72,10 +72,11 @@ fnm exec --using=26.14.0 -- bash scripts/verify.sh customers
 fnm exec --using=26.14.0 -- bash scripts/verify.sh all --plan
 ```
 
-在已启用仓库指定Node版本的普通终端或持续集成中，可以直接 `bash scripts/verify.sh ...`。
+在已启用仓库指定Node版本的普通终端或持续集成中，可以直接 `bash scripts/verify.sh ...`。除 `smoke` 外，所有目标都在工具链校验后、安装项目依赖前检查 Git 路径。
 
 | 目标 | 实际范围 |
 | --- | --- |
+| `paths` | 只校验工具链和整个仓库的 Git 索引路径，不安装项目依赖 |
 | `docs` | 冻结依赖、检查仓库Markdown相对路径与标题锚点；不构建应用，不启动数据库或浏览器 |
 | `quick` | 冻结依赖、应用/工具类型、UI边界、lint及指定前端单元测试；不构建应用，不启动Docker、数据库或截图比较 |
 | `frontend` | 锁定依赖、应用/工具类型、UI边界、只检查的lint、全部前端单元、正常构建及展示页隔离 |
@@ -101,11 +102,17 @@ bash scripts/verify.sh smoke --check-config
 
 默认编译 `Debug`，与当前缺少ImageSharp许可证的独立测试环境一致；`Release` 需提供有效许可证。持续集成有对应密钥时显式使用Release。集成模式默认 `local`，`rustfs` 只改变后端测试存储。模块过滤及具体命令以[计划实现](../src/Platform.Web/ClientApp/scripts/verification-plan.ts)和 `--plan` 输出为准。
 
+## Git 路径门禁
+
+文件名和每级目录名只允许英文字母、数字、下划线、连字符和点（`[A-Za-z0-9._-]+`）。仅在 `src/Platform.Web/ClientApp/src/pages/` 下允许动态路由目录 `[projectId]` 及路由文件 `[id].tsx`、`[...all].tsx` 这类完整段；参数名以英文字母或下划线开头，后续可含数字。文件内容不受此规则限制。
+
+新增或改名后先暂存，再运行 `bash scripts/verify.sh paths`。[检查脚本](../src/Platform.Web/ClientApp/scripts/check-git-paths.ts) 从仓库根目录读取 `git ls-files --cached -z`，按空字节分隔，逐条列出违规路径并返回非零。未纳入索引的本地构建产物、用户上传等不参与检查；一旦暂存，即使被忽略规则匹配也要检查。
+
 ## 文档门禁
 
 `docs`目标通过Markdown解析器检查Git跟踪或待添加的Markdown，支持普通/引用式链接、图片、中文及重复标题、显式HTML锚点；忽略代码块中的示例及外部网址。路径缺失、越出仓库、编码异常或Markdown标题锚点缺失均返回非零。文件存在不代表锚点正确，链接正确也不代表语义与实现一致，后者仍需评审。
 
-独立 `documents.yml` 处理纯文档变更，发布流程也调用同一工作流。纯文档不构建或部署应用。当前状态与待确认项见[维护状态](maintenance.md)，历史记录不改写成当前失败。
+[独立工作流](../.github/workflows/documents.yml) 对所有推送和拉取请求执行 `docs`，不按路径过滤，纯改名和非文档变更也会检查完整索引及文档引用。发布流程复用该工作流，纯文档不构建或部署应用。当前状态与待确认项见[维护状态](maintenance.md)，历史记录不改写成当前失败。
 
 ## 只检查与修复分开
 

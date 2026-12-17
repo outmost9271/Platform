@@ -1,4 +1,5 @@
 export const verificationTargets = [
+  'paths',
   'docs',
   'quick',
   'frontend',
@@ -115,6 +116,8 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
     )
     return steps
   }
+  steps.push(client('git-paths', 'node', 'scripts/check-git-paths.ts'))
+  if (target === 'paths') return steps
   install()
   if (target === 'docs' || target === 'all') steps.push(client('documents', 'pnpm', 'check:docs'))
   if (target === 'docs') return steps
