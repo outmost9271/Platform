@@ -223,6 +223,24 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         p.Stage++; return Task.FromResult<string?>(null);
     });
 
+    [HttpPost("{id:guid}/rollback")]
+    public Task<IActionResult> Rollback(Guid id, SalesRollbackInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (p.Stage is < 2 or > 5 || input.TargetStage < 1 || input.TargetStage >= p.Stage)
+            return Task.FromResult<string?>("只能回退到当前阶段之前的历史阶段");
+        if (content.Quotes.Any(q => q.Status == "pending")) return Task.FromResult<string?>("报价审批中，暂不能回退项目阶段");
+
+        var from = SalesProjectRules.Stages[p.Stage - 1].Name;
+        var to = SalesProjectRules.Stages[input.TargetStage - 1].Name;
+        var description = $"阶段回退：{from} → {to}";
+        if (content.Quotes.LastOrDefault() is { Status: "approved" } approved) {
+            var draft = AppendQuoteDraft(content, approved);
+            description += $"；已从报价 R{approved.Revision} 生成草稿 R{draft.Revision}，需重新提交审批";
+        }
+        p.Stage = input.TargetStage;
+        Audit(content, actor, "rollback", description);
+        return Task.FromResult<string?>(null);
+    });
+
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (!SalesProjectRules.CanComplete(p.Stage, content, p.ExpectedDate)) return Task.FromResult<string?>("投标事项与当前报价全部审批通过后才可完结");
@@ -234,12 +252,21 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Task.FromResult<string?>(null);
     });
 
+    private static ProjectQuote AppendQuoteDraft(ProjectContent content, ProjectQuote? last)
+    {
+        var draft = new ProjectQuote {
+            Revision = content.Quotes.Count + 1, Lines = last?.Lines.ToList() ?? [], Note = last?.Note ?? "", Total = last?.Total ?? 0
+        };
+        content.Quotes.Add(draft);
+        return draft;
+    }
+
     [HttpPost("{id:guid}/quote/revise")]
     public Task<IActionResult> Revise(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (p.Stage != 5) return Task.FromResult<string?>("仅在制定投标策略阶段编制报价");
         var last = content.Quotes.LastOrDefault();
         if (last?.Status is "pending" or "draft") return Task.FromResult<string?>("当前报价审批中或已有草稿");
-        content.Quotes.Add(new() { Revision = content.Quotes.Count + 1, Lines = last?.Lines.ToList() ?? [], Note = last?.Note ?? "", Total = last?.Total ?? 0 });
+        AppendQuoteDraft(content, last);
         Audit(content, actor, "quote", "建立新报价草稿；历史审批不再作为当前报价放行依据");
         return Task.FromResult<string?>(null);
     });

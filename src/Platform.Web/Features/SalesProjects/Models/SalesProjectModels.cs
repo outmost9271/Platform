@@ -26,6 +26,8 @@ public sealed record SalesLeadInput(
     [Required, StringLength(2000, MinimumLength = 1)] string Budget,
     DateOnly ExpectedDate);
 public sealed record SalesVersionInput(long Version);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesRollbackInput(long Version, int TargetStage);
 public sealed record SalesQuoteInput(long Version, List<ProjectQuoteLine> Lines, [StringLength(4000)] string Note);
 public sealed record SalesDecisionInput(long Version, int Revision, int Step, bool Approve, [StringLength(2000)] string Opinion);
 public sealed record SalesCompletionInput(long Version, string Result, DateOnly Date, [Required, StringLength(500)] string Note);
