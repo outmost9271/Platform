@@ -1,3 +1,5 @@
+using Platform.Web.Features.ProductLines.Models;
+using Platform.Web.Features.ServiceTickets.Models;
 using Platform.Web.Infrastructure.Database.Schemas;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;

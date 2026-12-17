@@ -1,14 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using Platform.Web.Features.ProductLines.Models;
 
-namespace Platform.Web.Models.Data;
-
-// Independent catalog, shared by any business module.
-public sealed class ProductLine
-{
-    public Guid Id { get; set; } = Guid.NewGuid();
-    [MaxLength(100)] public string Name { get; set; } = string.Empty;
-    [MaxLength(1000)] public string Description { get; set; } = string.Empty;
-}
+namespace Platform.Web.Features.ServiceTickets.Models;
 
 public sealed class ServiceTicket
 {

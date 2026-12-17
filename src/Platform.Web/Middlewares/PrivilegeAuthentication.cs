@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using Platform.Web.Features.ServiceTickets;
 using Serilog;
 
 namespace Platform.Web.Middlewares;
@@ -77,7 +78,7 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false, 
 
     private static Microsoft.AspNetCore.Mvc.IActionResult AccessError(AuthorizationFilterContext context, int status, string code, string message) =>
         context.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller) && controller == "ServiceTickets"
-            ? Platform.Web.Services.ServiceTicketWrites.Error(context.HttpContext, status, code, message)
+            ? ServiceTicketWrites.Error(context.HttpContext, status, code, message)
             : RequestResponse.Result(message, status);
 }
 

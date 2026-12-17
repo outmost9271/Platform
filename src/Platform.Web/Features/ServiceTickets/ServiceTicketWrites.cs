@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Platform.Web.Models.Request.ServiceTickets;
+using Platform.Web.Features.ServiceTickets.Models;
 
-namespace Platform.Web.Services;
+namespace Platform.Web.Features.ServiceTickets;
 
 internal sealed class ServiceTicketWrites(AppDbContext db, UserManager<UserInfo> users, ControllerBase controller)
 {

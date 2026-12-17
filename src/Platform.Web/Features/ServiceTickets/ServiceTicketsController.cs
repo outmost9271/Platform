@@ -5,12 +5,11 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.ServiceTickets.Models;
 using Platform.Web.Middlewares;
-using Platform.Web.Models.Request.ServiceTickets;
-using Platform.Web.Services;
-using static Platform.Web.Services.ServiceTicketWrites;
+using static Platform.Web.Features.ServiceTickets.ServiceTicketWrites;
 
-namespace Platform.Web.Controllers;
+namespace Platform.Web.Features.ServiceTickets;
 
 [ApiController, Route("api/service-tickets"), RequireUser, AutoValidateAntiforgeryToken, ApiAntiforgeryFailure]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
