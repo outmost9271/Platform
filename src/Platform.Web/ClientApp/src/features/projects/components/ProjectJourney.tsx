@@ -36,13 +36,20 @@ function StageFields({ step, draft, edit }: {
     if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
   })
   const labels = first ? [text('客户需求', 'Customer needs'), text('预算或资金情况', 'Budget or funding')] : step.fields
+  const valueFor = (label: string, index: number) => first ? (index === 0 ? draft.requirement : draft.budget) : draft.fields[label]
+  if (!edit) {
+    const fields = labels.map((label, index) => ({ label: stageText(label), value: valueFor(label, index) }))
+    if (first) fields.push({ label: text('预计推进时间', 'Target date'), value: draft.expectedDate ?? '' })
+    return <Stack gap={0}>
+      {fields.map(({ label, value }) => <section key={label} className={css.readField}>
+        <Title order={3}>{label}</Title>
+        <Text className={css.prose}>{value || '—'}</Text>
+      </section>)}
+    </Stack>
+  }
   return <Stack gap="lg">
     {labels.map((label, index) => {
-      const value = first ? (index === 0 ? draft.requirement : draft.budget) : draft.fields[label]
-      if (!edit) return <div key={label}>
-        <Text size="sm" c="dimmed" mb={6}>{stageText(label)}</Text>
-        <Text className={css.prose}>{value || '—'}</Text>
-      </div>
+      const value = valueFor(label, index)
       return <Textarea key={label} label={stageText(label)} value={value} required autosize minRows={first && index === 0 ? 5 : 3} maxRows={10}
         placeholder={first ? index === 0 ? text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome')
           : text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions') : undefined}
@@ -51,9 +58,8 @@ function StageFields({ step, draft, edit }: {
           edit(first ? index === 0 ? { requirement: next } : { budget: next } : { fields: { ...draft.fields, [label]: next } })
         }} />
     })}
-    {first && (edit ? <WorkDatePickerInput ref={dateField} label={text('预计推进时间', 'Target date')} required clearable
-      value={draft.expectedDate} onChange={(expectedDate) => edit({ expectedDate })} /> :
-      <div><Text c="dimmed" size="sm">{text('预计推进时间', 'Target date')}</Text><Text>{draft.expectedDate || '—'}</Text></div>)}
+    {first && <WorkDatePickerInput ref={dateField} label={text('预计推进时间', 'Target date')} required clearable
+      value={draft.expectedDate} onChange={(expectedDate) => edit({ expectedDate })} />}
   </Stack>
 }
 

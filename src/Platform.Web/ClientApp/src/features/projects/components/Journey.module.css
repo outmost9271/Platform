@@ -1,6 +1,7 @@
 .file {
   container-type: inline-size;
   --line: color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
+  --project-muted: light-dark(var(--mantine-color-dark-3), var(--mantine-color-dark-1));
   overflow-wrap: anywhere;
 }
 .heading {
@@ -15,17 +16,45 @@
     margin-block: max(0px, (var(--app-toolbar-field-size) - 1lh) / 2);
   }
 }
-.summary { padding-block-end: var(--mantine-spacing-md); border-bottom: 1px solid var(--line); }
+.summary {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  background: var(--app-page-field);
+  border-radius: var(--mantine-radius-md);
+}
 .facts { flex: 1 1 36rem; min-inline-size: 0; container: facts / inline-size; }
 .data {
   margin: 0;
   display: grid;
   --codes: 9rem;
-  grid-template-columns: var(--codes) minmax(0, 1.8fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: var(--mantine-spacing-md);
+  grid-template-columns: var(--codes) minmax(0, 2.2fr) repeat(2, minmax(0, 1fr)) minmax(11rem, 1.45fr) minmax(7.5rem, 1.25fr);
+  gap: var(--mantine-spacing-md) clamp(16px, 2cqw, 32px);
   &:has(> :nth-child(7)) { --codes: 9rem 9rem; }
-  & dt { color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
-  & dd { margin: 3px 0 0; font-size: var(--mantine-font-size-sm); font-weight: 500; }
+  & > div {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    align-items: start;
+    row-gap: 6px;
+    min-width: 0;
+  }
+  & dt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--project-muted);
+    font-size: var(--mantine-font-size-sm);
+    line-height: 1.4;
+    & svg { flex: none; }
+  }
+  & dd {
+    margin: 0;
+    font-size: var(--mantine-font-size-md);
+    font-weight: 600;
+    line-height: 1.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+  & .code { font-family: var(--mantine-font-family-monospace); font-size: 0.9375rem; }
+  & .amount { font-size: var(--mantine-font-size-lg); color: var(--app-tinted-text); }
 }
 .journey {
   display: grid;
@@ -104,7 +133,41 @@
   & > * { min-width: 0; }
 }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
-.checklist { background: var(--app-page-field); padding: var(--mantine-spacing-lg); border-radius: var(--mantine-radius-md); }
+.readField {
+  & + & { border-block-start: 1px solid var(--line); padding-block-start: var(--mantine-spacing-lg); }
+  &:not(:last-child) { padding-block-end: var(--mantine-spacing-lg); }
+  & h3 {
+    position: relative;
+    padding-inline-start: 12px;
+    font-size: var(--mantine-font-size-md);
+    line-height: 1.5;
+    font-weight: 650;
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 0.25em;
+      width: 4px;
+      height: 1em;
+      background: var(--mantine-primary-color-filled);
+      border-radius: var(--mantine-radius-xs);
+    }
+  }
+  & .prose {
+    margin-block-start: 8px;
+    padding-inline-start: 12px;
+    font-size: var(--mantine-font-size-md);
+    line-height: 1.8;
+    color: color-mix(in srgb, var(--mantine-color-text) 86%, var(--app-page-surface));
+  }
+}
+.checklist {
+  --mantine-color-disabled-color: var(--project-muted);
+  --mantine-color-dimmed: var(--project-muted);
+  background: var(--app-page-field);
+  padding: var(--mantine-spacing-lg);
+  border-radius: var(--mantine-radius-md);
+}
 .commands { border-top: 1px solid var(--line); padding-top: var(--mantine-spacing-lg); }
 .columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
 .events > .columns,
@@ -114,8 +177,14 @@
   column-gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);
 }
-@container facts (width < 50rem) {
-  .data { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+@container facts (width < 66rem) {
+  .data:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container facts (width < 54rem) {
+  .data { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container facts (width < 48rem) {
+  .data, .data:has(> :nth-child(7)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
 }
 @container (max-width: 950px) {
   .main { grid-template-columns: minmax(0, 1fr); }

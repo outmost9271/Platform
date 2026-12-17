@@ -1,5 +1,9 @@
 import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
-import { mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiPencilOutline, mdiPlus, mdiTransitConnectionVariant } from '@mdi/js'
+import {
+  mdiAccountSearchOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
+  mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
+  mdiTransitConnectionVariant,
+} from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -60,6 +64,29 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
       </Stack>
     </form>
   </DraggableModal>
+}
+
+function ProjectFacts({ project, codesOnly }: { project: ProjectDetail; codesOnly: boolean }) {
+  const text = useBilingualText()
+  function fact(icon: string, label: string, value: string, className?: string) {
+    return <div>
+      <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
+      <dd className={className}>{value}</dd>
+    </div>
+  }
+  return <div className={css.facts}>
+    <dl className={css.data} aria-label={text('项目基本信息', 'Project information')}>
+      {fact(mdiPound, text('项目编号', 'Project code'), project.code, css.code)}
+      {project.leadCode && fact(mdiAccountSearchOutline, text('线索编号', 'Lead code'), project.leadCode, css.code)}
+      {!codesOnly && <>
+        {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
+        {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contact'), project.contactName || '—')}
+        {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
+        {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
+        {fact(mdiCalendarClockOutline, text('预计推进时间', 'Target date'), project.expectedDate || text('待安排', 'Not set'))}
+      </>}
+    </dl>
+  </div>
 }
 
 function EventLog({ project }: { project: ProjectDetail }) {
@@ -160,19 +187,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>}
         </>
       }>
-        <div className={css.facts}>
-          <dl className={css.data}>
-            <div><dt>{text('项目编号', 'Project code')}</dt><dd>{project.code}</dd></div>
-            {project.leadCode && <div><dt>{text('线索编号', 'Lead code')}</dt><dd>{project.leadCode}</dd></div>}
-            {view !== 'quote' && <>
-              <div><dt>{text('客户', 'Customer')}</dt><dd>{project.customerName}</dd></div>
-              <div><dt>{text('联系人', 'Contact')}</dt><dd>{project.contactName || '—'}</dd></div>
-              <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
-              <div><dt>{text('商机金额（元）', 'Opportunity amount (CNY)')}</dt><dd>{formatMoney(project.opportunityAmount)}</dd></div>
-              <div><dt>{text('预计推进时间', 'Target date')}</dt><dd>{project.expectedDate || text('待安排', 'Not set')}</dd></div>
-            </>}
-          </dl>
-        </div>
+        <ProjectFacts project={project} codesOnly={view === 'quote'} />
       </WorkspaceToolbar>
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>

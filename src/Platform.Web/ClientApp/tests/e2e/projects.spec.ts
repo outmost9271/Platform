@@ -216,6 +216,7 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await field.fill('认可')
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: /需求识别/ }).click()
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['客户需求', '预算或资金情况', '预计推进时间'])
   await expect(page.getByText('升级', { exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '操作记录' }).click()
