@@ -1,5 +1,5 @@
 import { Grid, Text, Textarea } from '@mantine/core'
-import { useForm } from '@mantine/form'
+import { useForm, type FormErrors } from '@mantine/form'
 import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -40,7 +40,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSa
     initialValues,
     validate: (values) => followUpErrors(values, contacts.data, t),
   })
-  const submit = form.onSubmit(async (values) => {
+  const submit = async (values: typeof initialValues) => {
     if (writing.current) return
     if (!requestToken || contacts.unavailable) {
       setError(t('customers.save_error'))
@@ -52,23 +52,34 @@ export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSa
     try {
       await axios.post<CustomerFollowUp>(followUpsUrl(customerId), followUpPayload(values), csrfOptions(requestToken))
     } catch (reason) {
-      writing.current = false
+      if (values.contactId && axios.isAxiosError(reason) && reason.response?.status === 400) {
+        // A concurrent deletion can invalidate a contact between the last read and submission.
+        const people = await contacts.mutate().catch(() => undefined)
+        if (people && !people.some((person) => person.id === values.contactId)) {
+          form.setFieldValue('contactId', null)
+          form.setFieldError('contactId', t('customerModules.follow_up.invalid_contact'))
+          return
+        }
+      }
       setError(t(isNotFoundError(reason) ? 'customerModules.missing' : 'customers.save_error'))
       if (isResourceUnavailable(reason)) {
         void contacts.mutate()
         onRecheck()
       }
       return
+    } finally {
+      writing.current = false
     }
     onSaved()
-  }, (errors) => {
+  }
+  const invalid = (errors: FormErrors) => {
     // The selected contact may have been removed while this form was open.
     if (errors.contactId) {
       form.setFieldValue('contactId', null)
       form.setFieldError('contactId', errors.contactId)
     }
     form.getInputNode(Object.keys(errors)[0])?.focus()
-  })
+  }
   const clearButton = (label: string) => ({
     'aria-hidden': false, tabIndex: 0, 'aria-label': `${t('common.button.clear')}：${label}`,
   })
@@ -83,18 +94,18 @@ export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSa
       error={error}
       onSubmit={(event) => {
         if (writing.current) return event.preventDefault()
-        submit(event)
+        form.onSubmit(submit, invalid)(event)
       }}
     >
-      <Grid>
-        <Grid.Col span={4}>
+      <Grid columns={24}>
+        <Grid.Col span={9}>
           <WorkDatePickerInput
-            inDialog required clearable label={t('customerModules.follow_up.date')}
+            inDialog required label={t('customerModules.follow_up.date')}
             valueFormatter={i18n.language.startsWith('zh') ? undefined : ({ date }) => String(date ?? '')}
             {...form.getInputProps('date')}
           />
         </Grid.Col>
-        <Grid.Col span={5}>
+        <Grid.Col span={9}>
           <AppSelect
             label={t('customerModules.follow_up.contact')}
             searchable clearable
@@ -109,7 +120,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSa
             {...form.getInputProps('contactId')}
           />
         </Grid.Col>
-        <Grid.Col span={3}>
+        <Grid.Col span={6}>
           <AppSelect
             label={t('customerModules.follow_up.method')}
             clearable clearButtonProps={clearButton(t('customerModules.follow_up.method'))}

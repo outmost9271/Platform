@@ -8,8 +8,8 @@ import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 
 interface RecordEditorProps {
   title: string
-  /** When a detail view shares the list route, changes to this parameter also leave the record. */
-  recordParam?: string
+  /** A detail and its editing panels can share a path but differ in record or tab. */
+  recordParam?: string | readonly string[]
   opened: boolean
   unavailable?: boolean
   size?: 'md' | 'lg'
@@ -28,9 +28,11 @@ function RecordLeaveGuard({ saving, isDirty, recordParam, onBlock }: Pick<Record
   onBlock: (navigation: BlockedNavigation) => void
 }) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    const record = (search: string) => recordParam && new URLSearchParams(search).get(recordParam)
+    const params = typeof recordParam === 'string' ? [recordParam] : recordParam
+    const current = new URLSearchParams(currentLocation.search)
+    const next = new URLSearchParams(nextLocation.search)
     const leaving = currentLocation.pathname !== nextLocation.pathname ||
-      record(currentLocation.search) !== record(nextLocation.search)
+      params?.some((name) => current.get(name) !== next.get(name)) === true
     return leaving && (saving || isDirty())
   })
   useBeforeUnload((event) => {

@@ -12,8 +12,8 @@ export function useRemoveCustomerRecord<T extends CustomerList | ContactsData>(u
     const removed = customerUrl(id)
     const updates = []
     for (const key of cache.keys()) {
-      if (url === customersUrl && (key === removed || key.startsWith(`${removed}/contacts?page=`))) {
-        // Cancel in-flight detail and contact reads without refetching a deleted customer.
+      if (url === customersUrl && (key === removed || key.startsWith(`${removed}/`))) {
+        // Invalidate the entire customer, including contact options and independent follow-up pages.
         updates.push(mutate(key, null, { revalidate: false }))
       } else if (key.startsWith(prefix) && cache.get(key)?.data !== null) {
         updates.push(mutate<T | null>(key, (current) => {

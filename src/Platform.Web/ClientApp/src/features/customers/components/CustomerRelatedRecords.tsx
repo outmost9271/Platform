@@ -43,7 +43,7 @@ const statusAppearance = {
 function Status({ value, label }: { value: keyof typeof statusAppearance; label: string }) {
   const { color, icon } = statusAppearance[value]
   return (
-    <Badge component="span" variant="outline" radius="sm" color={color} className={customerStyles.statusBadge}
+    <Badge component="span" size="lg" variant="outline" radius="sm" color={color} className={customerStyles.statusBadge}
       leftSection={<Icon path={icon} size="1.15em" aria-hidden />}>
       {label}
     </Badge>
@@ -84,7 +84,7 @@ function useRelatedPage(customerId: string, projects: boolean, page: number) {
   const validPage = result && (projects ? Math.min(page, Math.max(1, Math.ceil(result.total / pageSize))) : result.page)
   const data = validPage === page ? result : undefined
   const actualPage = verified === url && !list.error ? validPage : undefined
-  const total = denied ? 0 : result?.total
+  const total = denied ? null : result?.total
   const phase = readPhase({ hasData: !!data, empty: data?.total === 0, error, validating })
   return { data, labels: labels.data, total, pageSize, actualPage, phase, error, denied, validating, refresh }
 }
@@ -92,7 +92,7 @@ function useRelatedPage(customerId: string, projects: boolean, page: number) {
 export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
   customerId: string
   kind: 'projects' | 'tickets'
-  onTotalChange: (total: number) => void
+  onTotalChange: (total: number | null) => void
 }) {
   const { t } = useTranslation()
   const stageText = useStageText()
@@ -158,7 +158,7 @@ export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
               return (
                 <li key={item.id}>
                   <Link className={styles.row} to={project ? `/projects/${item.id}` : ticketPath(item.id)}
-                    state={{ customerOrigin: { customerId, tab: kind, page, state: location.state } }}>
+                    state={{ customerOrigin: { customerId, tab: kind, page, listKey: location.state?.listKey } }}>
                     {project ? <>
                       <div>
                         <span data-record-title>{item.name}</span>

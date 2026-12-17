@@ -84,7 +84,7 @@ public sealed class CustomersController(AppDbContext context, IAntiforgery antif
     {
         try { return await context.Customers.Where(c => c.Id == id).ExecuteDeleteAsync(token) == 0 ? CustomerNotFound() : NoContent(); }
         catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation)
-        { return Conflict(new RequestResponse("This customer has associated service tickets.", 409)); }
+        { return Conflict(new RequestResponse("This customer is referenced by other records.", 409)); }
     }
 
     private NotFoundObjectResult CustomerNotFound() =>

@@ -1,13 +1,13 @@
-import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Badge, Button, Stack, Text } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useModals } from '@mantine/modals'
 import { notifications } from '@mantine/notifications'
-import { mdiAccountMultipleOutline, mdiPlus } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiEmailOutline, mdiPhoneOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
+import { CustomerPanelActions } from './CustomerPanelActions'
 import { Empty } from '@Shared/ui/Empty'
 import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { RecordButton, RecordList } from '@Shared/ui/RecordList'
@@ -39,15 +39,13 @@ function ContactValues({ values, phone = false }: { values: string[]; phone?: bo
 export function PendingContacts() {
   const { t } = useTranslation()
   return (
-    <Stack gap="md" component="section" aria-label={t('customerModules.contacts')} aria-busy="true" mih={212}>
-      <Group mih="var(--app-toolbar-field-size)">
-        <Title order={2}>{t('customerModules.contacts')}</Title>
-      </Group>
-    </Stack>
+    <section aria-label={t('customerModules.contacts')} aria-busy="true" className={styles.emptyContacts} />
   )
 }
 
-export function CustomerContacts({ customerId, requestToken }: { customerId: string; requestToken: string }) {
+export function CustomerContacts({ customerId, requestToken, onTotalChange }: {
+  customerId: string; requestToken: string; onTotalChange: (total: number) => void
+}) {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const url = `${customerUrl(customerId)}/contacts`
@@ -66,7 +64,10 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     page,
     setPage,
     opened,
-    onPageLoaded: ({ total }) => void updateCache(customerId, { contactCount: total }),
+    onPageLoaded: ({ total }) => {
+      onTotalChange(total)
+      void updateCache(customerId, { contactCount: total })
+    },
   })
   const { selected, select, close } = useRecordSelection(data?.items)
   const { modals } = useModals()
@@ -172,9 +173,8 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
   )
   return (
     <Stack gap="md" component="section" aria-label={t('customerModules.contacts')}>
-      <WorkspaceToolbar
-        mih="var(--app-toolbar-field-size)"
-        actions={!unavailable && (
+      <CustomerPanelActions>
+        {!unavailable && (
           <Button
             h="var(--app-toolbar-field-size)"
             leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}
@@ -184,12 +184,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             {t('customerModules.add_contact')}
           </Button>
         )}
-      >
-        <Group gap="xs">
-          <Icon path={mdiAccountMultipleOutline} size={1} aria-hidden />
-          <Title order={2}>{t('customerModules.contacts')}</Title>
-        </Group>
-      </WorkspaceToolbar>
+      </CustomerPanelActions>
       {notice}
       <CustomerPageResults
         contacts
@@ -218,7 +213,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                       aria-description={[contact.position, contact.phones[0]].filter(Boolean).join(' · ')}
                       onClick={() => { setEditing(null); select(contact.id) }}
                     >
-                      <span>
+                      <span className={styles.contactSummary}>
                         <span data-record-title>{contact.name}</span>
                         {(contact.salutation || contact.gender) && (
                           <Text component="span" display="block" size="xs" c="dimmed">
@@ -227,17 +222,22 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                           </Text>
                         )}
                       </span>
-                      <span>
+                      <span className={styles.contactSummary}>
                         {contact.position || <span className={styles.missing}>—</span>}
                         {contact.isEmployed != null && (
-                          <Text component="span" display="block" size="xs" c="dimmed">
+                          <Badge component="span" className={styles.statusBadge} radius="sm" variant="outline"
+                            color={contact.isEmployed ? 'teal' : 'gray'}>
                             {t(contact.isEmployed ? 'customerModules.employed' : 'customerModules.not_employed')}
-                          </Text>
+                          </Badge>
                         )}
                       </span>
                       <span className={styles.methods}>
+                        <Icon path={mdiPhoneOutline} size={0.7} aria-hidden />
                         <ContactValues values={contact.phones} phone />
-                        {!!contact.emails?.length && <ContactValues values={contact.emails} />}
+                        {!!contact.emails?.length && <>
+                          <Icon path={mdiEmailOutline} size={0.7} aria-hidden />
+                          <ContactValues values={contact.emails} />
+                        </>}
                       </span>
                       <span className={styles.notes}>{contact.attitude || <span className={styles.missing}>—</span>}</span>
                       <span className={styles.notes}>{contact.notes || <span className={styles.missing}>—</span>}</span>
@@ -289,7 +289,7 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
       )}
       {(!editing || opened) && (
         <RecordEditor
-          recordParam="customer"
+          recordParam={['customer', 'tab']}
           title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}
           opened={opened}
           unavailable={unavailable}

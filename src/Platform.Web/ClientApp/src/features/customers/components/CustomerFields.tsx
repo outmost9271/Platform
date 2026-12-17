@@ -116,7 +116,7 @@ export function CustomerFields({
 
   return (
     <RecordEditor
-      recordParam="customer"
+      recordParam={['customer', 'tab']}
       opened={opened}
       unavailable={unavailable}
       title={t(

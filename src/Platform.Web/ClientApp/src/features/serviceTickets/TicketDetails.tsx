@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
+import { customerReturn } from '@Features/customers/public/customerLinks'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { useUser } from '@App/session/useUser'
@@ -82,7 +83,8 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
   const committedNavigation = useRef(false)
   const listState = state as Partial<TicketListOrigin> | null
   const listUrl = typeof listState?.ticketList === 'string' && /^\/reports\?section=service-tickets(?:&|$)/.test(listState.ticketList) ? listState.ticketList : ticketListPath
-  const backState = { ticketScroll: listState?.ticketScroll }
+  const customer = customerReturn(state?.customerOrigin, 'tickets')
+  const backState = customer ? customer.state : { ticketScroll: listState?.ticketScroll }
   useEffect(() => { window.scrollTo(0, 0) }, [id])
   const applied = (receipt: OperationReceipt) => {
     if (!mounted.current) return
@@ -97,7 +99,7 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
       void mutateCache((key) => typeof key === 'string' && key.startsWith(url), undefined, { revalidate: false })
       showTicketSuccess(t('serviceTickets.deleted_ok'))
       committedNavigation.current = true
-      void navigate(listUrl, { replace: true, state: backState })
+      void navigate(customer?.to ?? listUrl, { replace: true, state: backState })
       queueMicrotask(() => { committedNavigation.current = false })
       return
     }
@@ -148,7 +150,8 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
   }
   const waitingOnDates = !dates.data || dates.data.ticketVersion !== data?.ticket.version
   const datesNotice = dates.error && <TicketLoadError retry={() => void dates.mutate().catch(() => {})}>{t('serviceTickets.dates_error')}</TicketLoadError>
-  const back = <DetailBackLink label={t('serviceTickets.back')} to={listUrl} state={backState} />
+  const back = <DetailBackLink label={t(customer ? 'customers.back_to_profile' : 'serviceTickets.back')}
+    to={customer?.to ?? listUrl} state={backState} />
   if (failure) return <Stack gap="sm" className={workspace.workspace}>
     {back}
     <TicketUnavailable status={failure} mutation={mutation} draft={draft ?? undefined} />

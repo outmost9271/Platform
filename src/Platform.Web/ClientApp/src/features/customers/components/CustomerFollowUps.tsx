@@ -62,7 +62,7 @@ function FollowUpPanel({ customerId, requestToken, onTotalChange }: CustomerFoll
     setCorrection(null)
     if (!mounted.current) return
     // Backdated entries may belong to another page. Let the server reconcile order and total together.
-    if (page === 1) void mutate()
+    if (page === 1) void mutate().catch(() => {})
     else setPage(1)
     notifications.show({ color: 'teal', message: t('customerModules.follow_up.saved') })
   }

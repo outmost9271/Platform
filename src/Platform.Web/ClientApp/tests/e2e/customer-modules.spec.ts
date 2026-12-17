@@ -44,7 +44,8 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
       return route.fulfill({ json: { items: [customer], total: 1, page: 1, requestToken: 'csrf' } })
     }
     if (mock.detailFailure) return route.fulfill({ status: mock.detailFailure, json: {} })
-    return route.fulfill({ json: { customer, requestToken: 'csrf' } })
+    const counts = { contacts: mock.contacts.length, projects: null, tickets: 0, followUps: 0 }
+    return route.fulfill({ json: { customer, counts, requestToken: 'csrf' } })
   })
   return mock
 }
@@ -104,6 +105,46 @@ function longContact(customerId: string, id: string, name: string): Contact {
   }
 }
 
+test('customer-history', { tag: '@客户独立跟进保存后更新计数和时间线' }, async ({ page }) => {
+  const { id } = await mockModules(page)
+  const entries: Record<string, unknown>[] = []
+  await page.route(`**/api/customers/${id}/follow-up-contacts`, (route) => route.fulfill({
+    json: [{ id: 'contact', name: '周宁', position: '客户经理' }],
+  }))
+  await page.route(`**/api/customers/${id}/follow-ups**`, async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: { items: entries, page: 1, total: entries.length } })
+    expect(request.method()).toBe('POST')
+    expect(request.headers()['x-csrf-token']).toBe('csrf')
+    const input = request.postDataJSON()
+    expect(input).toEqual({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), contactId: 'contact',
+      method: 'visit', content: '确认需求', nextPlan: '发送报价' })
+    entries.unshift({ ...input, id: 'entry', contactName: '周宁', authorName: '记录人', createdAt: Date.now() })
+    return route.fulfill({ status: 201, json: entries[0] })
+  })
+  await page.goto(`/customers?customer=${id}`)
+  await expect(page.getByRole('tab', { name: /^联系人/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: /^关联项目/ })).toHaveCount(0)
+  const history = page.getByRole('tab', { name: /^跟进记录/ })
+  await history.click()
+  await expect(page.getByRole('heading', { name: '模块演示客户有限公司' })).toBeVisible()
+  await expect(page.getByText('暂无跟进记录', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '新增跟进' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增跟进' })
+  await dialog.getByLabel('联系人', { exact: true }).click()
+  await page.getByRole('option', { name: /周宁/ }).click()
+  await dialog.getByLabel('跟进方式').click()
+  await page.getByRole('option', { name: '拜访' }).click()
+  await dialog.getByLabel('跟进内容').fill(' 确认需求 ')
+  await dialog.getByLabel('下一步计划').fill('发送报价')
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(history).toContainText('1')
+  const panel = page.getByRole('tabpanel')
+  for (const value of ['周宁', '拜访', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
+  expect(entries).toHaveLength(1)
+})
+
 const invalidPhone = '请输入有效的电话号码，最多 40 个字符。'
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -114,9 +155,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await goToCustomer(page, '模块演示客户有限公司')
     await expect(page).toHaveURL(/customer=/)
     const basic = page.getByRole('region', { name: '基础信息', exact: true })
-    const extensions = page.getByRole('region', { name: '扩展信息', exact: true })
-    const alias = extensions.getByRole('region', { name: '客户简称', exact: true })
-    const contacts = extensions.getByRole('region', { name: '联系人', exact: true })
+    const alias = basic.getByRole('region', { name: '客户简称', exact: true })
+    const contacts = page.getByRole('tabpanel').getByRole('region', { name: '联系人', exact: true })
+    const addContact = page.getByRole('button', { name: '新增联系人' })
+    await expect(page.getByRole('tab', { name: /^联系人/ })).toHaveAttribute('aria-selected', 'true')
     await expect(basic.getByRole('heading', { name: '模块演示客户有限公司', exact: true })).toBeVisible()
     await expect(basic.getByText('正常', { exact: true })).toBeVisible()
     await expect(alias.getByText('演示客户', { exact: true })).toBeVisible()
@@ -125,7 +167,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('link', { name: '返回客户列表' })).toHaveAttribute('href', '/customers')
     await expect(page.getByRole('tab', { name: '客户', exact: true })).toHaveCount(0)
     await expect(contacts.locator('[data-empty-appearance="compact"]')).toContainText('暂无联系人')
-    await expect(basic).not.toContainText('演示客户简称')
+    await expect(basic.getByRole('heading')).not.toContainText('演示客户简称')
     await alias.getByRole('button', { name: '设置简称' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('客户简称').fill('客户新简称')
@@ -139,7 +181,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(basic).toContainText('模块演示客户更新有限公司')
     await expect(alias).toContainText('客户新简称')
     await expect(dialog).not.toBeVisible()
-    await contacts.getByRole('button', { name: '新增联系人' }).click()
+    await addContact.click()
     await dialog.getByLabel('联系人姓名').fill('张三')
     await expect(dialog.getByLabel('电话 1', { exact: true })).toHaveAttribute('required', '')
     await expect(dialog.getByRole('button', { name: '移除电话', exact: true })).toBeDisabled()
@@ -174,7 +216,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(first).toContainText('黎工')
     await expect(first).toContainText('+86 13800138000')
     await expect(first).toContainText('020-88888888')
-    await contacts.getByRole('button', { name: '新增联系人' }).click()
+    await addContact.click()
     await dialog.getByLabel('联系人姓名').fill('李四')
     await dialog.getByLabel('电话 1', { exact: true }).fill('13900139000')
     await dialog.getByRole('button', { name: '保存', exact: true }).click()
@@ -710,7 +752,7 @@ test('contact-rows', { tag: '@联系人整行展示完整资料，键盘与鼠�
       await expectRecordRow(row, contact.name, index === 0)
       await expect(row.getByText(/^1390013900\d$/)).toHaveCount(10)
       await expect(row.getByText(/^project-\d@example.com$/)).toHaveCount(10)
-      await expect(row.getByText('不在职', { exact: true })).toBeVisible()
+      await expect(row.locator('.mantine-Badge-root')).toHaveText('不在职')
       await expect(row).toContainText('老师 · 女')
       await expect(row.getByText('认可服务质量', { exact: true })).toBeVisible()
       const notes = row.getByText('备注末行')

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -19,9 +20,21 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
     [HttpGet]
     public async Task<IActionResult> Details(Guid customerId, CancellationToken token)
     {
-        var customer = await context.Customers.AsNoTracking().Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == customerId, token);
-        return customer is null ? Missing() : Ok(new CustomerDetailsModel(CustomerModel.FromCustomer(customer),
-            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!));
+        var actorId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var canReadProjects = (await context.Users.FindAsync([actorId], token))?.Role == Role.Admin ||
+            await PermissionCatalog.HasGrantAsync(context, actorId, PermissionCatalog.ProjectsAccess, token);
+        var result = await context.Customers.AsNoTracking().Where(c => c.Id == customerId)
+            .Select(c => new
+            {
+                Customer = new CustomerModel(c.Id, c.FullName, c.Alias == null ? null : c.Alias.Name, c.RegistrationStatus),
+                Counts = new CustomerRecordCounts(
+                    context.CustomerContacts.Count(contact => contact.CustomerId == c.Id),
+                    canReadProjects ? context.SalesProjects.Count(project => project.CustomerId == c.Id) : null,
+                    context.ServiceTickets.Count(ticket => ticket.CustomerId == c.Id),
+                    context.CustomerFollowUps.Count(entry => entry.CustomerId == c.Id))
+            }).SingleOrDefaultAsync(token);
+        return result is null ? Missing() : Ok(new CustomerDetailsModel(result.Customer,
+            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!, result.Counts));
     }
 
     [HttpPut("base")]

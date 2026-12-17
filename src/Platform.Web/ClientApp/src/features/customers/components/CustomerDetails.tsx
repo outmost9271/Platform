@@ -1,32 +1,37 @@
-import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiPencilOutline, mdiTagOutline } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiFolderOutline, mdiMessageTextOutline, mdiPencilOutline, mdiTicketOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import axios from 'axios'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation } from 'react-router'
-import { DetailBackLink } from '@Shared/ui/DetailBackLink'
+import { Navigate, useLocation, useSearchParams } from 'react-router'
+import { IconTabs } from '@App/layout/IconTabs'
 import { WithNavBar } from '@App/layout/WithNavbar'
-import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { usePageTitle } from '@App/navigation/usePageTitle'
+import { usePermission } from '@App/session/useUser'
+import { DetailBackLink } from '@Shared/ui/DetailBackLink'
+import { PendingRegion } from '@Shared/ui/PendingRegion'
+import { RowAction } from '@Shared/ui/RowAction'
 import { CustomerContacts, PendingContacts } from './CustomerContacts'
 import { CustomerFields, useCustomerForm } from './CustomerFields'
+import { CustomerFollowUps } from './CustomerFollowUps'
 import { CustomerDeleteAction } from './CustomerPageResults'
+import { CustomerActionSlot } from './CustomerPanelActions'
+import { CustomerRelatedRecords } from './CustomerRelatedRecords'
 import { CustomerStatus } from './CustomerStatus'
 import styles from '../CustomerWorkspace.module.css'
-import { loadDetails, type CustomerDetailsData } from '../api/customerModulesApi'
+import { loadDetails, type CustomerDetailsData, type CustomerRecordCounts } from '../api/customerModulesApi'
 import { customersUrl, customerUrl, deleteCustomer, type CustomerList } from '../api/customersApi'
 import { useRemoveCustomerRecord } from '../hooks/useCustomerCache'
 import { useCustomerResource } from '../hooks/useCustomerResource'
 
 export function CustomerDetails({ customerId }: { customerId: string }) {
   const { t } = useTranslation()
-  const { data, notice, phase, isValidating } = useCustomerResource(customerUrl(customerId), loadDetails, {
-    customerId,
-  })
+  const { data, notice, phase, isValidating } = useCustomerResource(customerUrl(customerId), loadDetails, { customerId })
   usePageTitle(data?.customer.fullName || t('customerModules.details'))
   const { state } = useLocation()
+  const [params] = useSearchParams()
   const removeFromCache = useRemoveCustomerRecord<CustomerList>(customersUrl)
   const pending = useRef(false)
   const [deleting, setDeleting] = useState(false)
@@ -43,7 +48,7 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
       if (status !== 404) {
         pending.current = false
         setDeleting(false)
-        notifications.show({ message: t(status === 409 ? 'serviceTickets.referenced' : 'customers.delete_error'), color: 'red' })
+        notifications.show({ message: t(status === 409 ? 'customers.referenced' : 'customers.delete_error'), color: 'red' })
         return
       }
       missing = true
@@ -57,20 +62,15 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
 
   return (
     <WithNavBar>
-      <Stack className={styles.workspace} gap="lg" inert={deleting || undefined} aria-busy={deleting || undefined}>
+      <Stack className={styles.workspace} gap="md" inert={deleting || undefined} aria-busy={deleting || undefined}>
         {!data && <CustomerBackLink />}
         {notice}
         {phase === 'pending' && (
           <>
             <PendingRegion minHeight="var(--app-toolbar-field-size)">
-              <Text c="dimmed" role="status">
-                {t('customers.loading')}
-              </Text>
+              <Text c="dimmed" role="status">{t('customers.loading')}</Text>
             </PendingRegion>
-            <div className={styles.extensions}>
-              <div />
-              <PendingContacts />
-            </div>
+            {!params.has('tab') && <PendingContacts />}
           </>
         )}
         {data && <CustomerProfile key={data.customer.id} {...data} validating={isValidating} deleting={deleting} onDelete={remove} />}
@@ -85,58 +85,92 @@ function CustomerBackLink() {
   return <DetailBackLink to="/customers" state={state} label={t('customerModules.back')} />
 }
 
-function CustomerProfile({ customer, requestToken, validating, deleting, onDelete }: CustomerDetailsData & {
+function CustomerProfile({ customer, counts, requestToken, validating, deleting, onDelete }: CustomerDetailsData & {
   validating: boolean; deleting: boolean; onDelete: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const editor = useCustomerForm()
   return (
     <>
-      <section aria-label={t('customerModules.base')} className={styles.identity} aria-busy={validating}>
-        <CustomerBackLink />
-        <Title order={1} size="h2">{customer.fullName}</Title>
-        <div className={styles.status} role="group" aria-label={t('customers.registration_status')}>
-          <CustomerStatus status={customer.registrationStatus} size="lg" />
-        </div>
-        <Group className={styles.actions} wrap="nowrap" gap="sm">
-          <Button
-            variant="default"
-            h="var(--app-toolbar-field-size)"
-            leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden />}
-            disabled={!requestToken || deleting}
-            onClick={() => editor.open({ mode: 'base', customer })}
-          >
-            {t('customerModules.edit_base')}
-          </Button>
-          <CustomerDeleteAction name={customer.fullName} disabled={!requestToken || deleting || editor.opened} onDelete={onDelete} />
-        </Group>
-      </section>
-      <section className={styles.extensions} aria-label={t('customerModules.extensions')}>
-        <Stack component="section" aria-label={t('customers.short_name')} gap="sm" className={styles.alias}>
-          <Group gap="xs" mih="var(--app-toolbar-field-size)">
-            <Icon path={mdiTagOutline} size={0.9} aria-hidden />
-            <Title order={2}>{t('customers.short_name')}</Title>
+      <section aria-label={t('customerModules.base')} className={styles.profile} aria-busy={validating}>
+        <div className={styles.identity}>
+          <CustomerBackLink />
+          <Title order={1} size="h2">{customer.fullName}</Title>
+          <div className={styles.status} role="group" aria-label={t('customers.registration_status')}>
+            <CustomerStatus status={customer.registrationStatus} size="lg" />
+          </div>
+          <Group className={styles.actions} wrap="nowrap" gap="xs">
+            <Button variant="default" h="var(--app-toolbar-field-size)"
+              leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden />}
+              disabled={!requestToken || deleting} onClick={() => editor.open({ mode: 'base', customer })}>
+              {t('customerModules.edit_base')}
+            </Button>
+            <CustomerDeleteAction name={customer.fullName} disabled={!requestToken || deleting || editor.opened} onDelete={onDelete} />
           </Group>
-          {customer.shortName ? (
-            <Text fw={500}>{customer.shortName}</Text>
-          ) : (
-            <Text size="sm" c="dimmed">
-              {t('customerModules.no_alias')}
-            </Text>
-          )}
-          <Button
-            variant="subtle"
-            size="compact-sm"
-            leftSection={<Icon path={mdiPencilOutline} size={0.7} aria-hidden />}
-            disabled={!requestToken}
-            onClick={() => editor.open({ mode: 'alias', customer })}
-          >
-            {t('customerModules.edit_alias')}
-          </Button>
-        </Stack>
-        <CustomerContacts customerId={customer.id} requestToken={requestToken} />
+        </div>
+        <section className={styles.alias} aria-label={t('customers.short_name')}>
+          <span>{t('customers.short_name')}</span>
+          <span className={customer.shortName ? undefined : styles.missing}>{customer.shortName || t('customerModules.no_alias')}</span>
+          <RowAction action="edit" label={t('customerModules.edit_alias')} disabled={!requestToken || deleting}
+            onClick={() => editor.open({ mode: 'alias', customer })} />
+        </section>
       </section>
+      <CustomerPanels customerId={customer.id} counts={counts} requestToken={requestToken} />
       <CustomerFields editor={editor} current={customer} requestToken={requestToken} />
     </>
+  )
+}
+
+function CustomerPanels({ customerId, counts, requestToken }: {
+  customerId: string; counts: CustomerRecordCounts; requestToken: string
+}) {
+  const { t } = useTranslation()
+  const session = usePermission()
+  const { state } = useLocation()
+  const [params, setParams] = useSearchParams()
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
+  const requested = params.get('tab')
+  const tab = requested === 'projects' || requested === 'tickets' || requested === 'follow-ups' ? requested : 'contacts'
+
+  // A panel's fresh total takes precedence until the next customer snapshot, including after a write.
+  const [live, setLive] = useState<{ base: CustomerRecordCounts; values: Partial<CustomerRecordCounts> }>()
+  const totals = live && live.base === counts ? { ...counts, ...live.values } : counts
+  const projectsAllowed = counts?.projects != null && totals?.projects != null && session.allows('projects.access')
+  const onTotalChange = useCallback((total: number | null) => {
+    const key = tab === 'follow-ups' ? 'followUps' : tab
+    if (total === null && key !== 'projects') return
+    setLive((current) => {
+      const values = current?.base === counts ? current?.values : undefined
+      if ((values?.[key] === undefined ? counts?.[key] : values[key]) === total) return current
+      return { base: counts, values: { ...values, [key]: total } }
+    })
+  }, [counts, tab])
+  const tabs = [
+    { tabKey: 'contacts', icon: mdiAccountMultipleOutline, label: t('customerModules.contacts'), count: totals?.contacts },
+    ...(projectsAllowed ? [{ tabKey: 'projects', icon: mdiFolderOutline, label: t('customers.related.projects'), count: totals?.projects ?? undefined }] : []),
+    { tabKey: 'tickets', icon: mdiTicketOutline, label: t('common.tab.service_tickets'), count: totals?.tickets },
+    { tabKey: 'follow-ups', icon: mdiMessageTextOutline, label: t('customers.history_tab'), count: totals?.followUps },
+  ]
+  const active = tabs.findIndex((item) => item.tabKey === tab)
+  const changeTab = (_: number, key: string) => {
+    if (key === tab) return
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    if (key === 'contacts') next.delete('tab')
+    else next.set('tab', key)
+    setParams(next, { replace: true, state, preventScrollReset: true })
+  }
+  return (
+    <CustomerActionSlot.Provider value={slot}>
+      <IconTabs aria-label={t('customerModules.details')} active={active < 0 ? null : active} tabs={tabs}
+        onTabChange={changeTab} asidePosition="end" aside={<div className={styles.panelActions} ref={setSlot} />}>
+        {tab === 'contacts' ? <CustomerContacts customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
+          : tab === 'follow-ups' ? <CustomerFollowUps customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
+          : tab === 'projects' && !projectsAllowed ? (
+            session.status === 'pending' ? <PendingRegion minHeight={144}>{t('customers.loading')}</PendingRegion>
+              : <Alert color="orange">{t('customers.forbidden')}</Alert>
+          ) : <CustomerRelatedRecords key={tab} customerId={customerId} kind={tab} onTotalChange={onTotalChange} />}
+      </IconTabs>
+    </CustomerActionSlot.Provider>
   )
 }

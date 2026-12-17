@@ -1,8 +1,15 @@
 import axios from 'axios'
 import type { Customer } from './customersApi'
 
+export interface CustomerRecordCounts {
+  contacts: number
+  projects: number | null
+  tickets: number
+  followUps: number
+}
 export interface CustomerDetailsData {
   customer: Customer
+  counts: CustomerRecordCounts
   requestToken: string
 }
 export interface ContactInput {
