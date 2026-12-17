@@ -67,19 +67,26 @@
   & svg { flex: none; }
 }
 
-.plan {
+.fields {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(7.75rem, max-content) minmax(0, 1fr);
   align-items: start;
-  gap: 4px var(--mantine-spacing-md);
-  background: var(--app-page-field);
-  border-radius: var(--mantine-radius-sm);
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-}
-.planLabel {
-  color: var(--app-tinted-text);
-  font-weight: 600;
-  line-height: 1.8rem;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.8;
+  & dt {
+    display: grid;
+    grid-template-columns: 32px auto;
+    gap: var(--mantine-spacing-xs);
+    align-items: center;
+    color: var(--project-muted);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.8rem;
+  }
+  & svg { justify-self: center; }
+  & dd { margin: 0; }
 }
 
 @container (max-width: 48rem) {
@@ -95,5 +102,12 @@
     & time { margin: 0; }
   }
   .details { grid-column: 2; }
-  .plan { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 34rem) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+    & dd + dt { margin-block-start: var(--mantine-spacing-xs); }
+  }
 }

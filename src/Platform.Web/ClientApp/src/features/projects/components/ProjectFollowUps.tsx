@@ -1,6 +1,6 @@
 import { Avatar, Badge, Group, Stack, Text, Textarea, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiClockOutline, mdiFlagOutline, mdiNoteTextOutline } from '@mdi/js'
+import { mdiClockOutline, mdiFlagOutline, mdiMessageTextOutline, mdiNoteTextOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
@@ -51,14 +51,14 @@ export function FollowUpList({ records, addAction }: { records: ProjectFollowUp[
                 <span>{text('录入于', 'Recorded at')} {formatDateTime(item.createdAt)}</span>
               </Group>
             </Group>
-            <Text className={journey.prose} lh={1.8}>{item.content}</Text>
-            {item.nextPlan && <div className={css.plan}>
-              <Group gap={6} wrap="nowrap" className={css.planLabel}>
-                <Icon path={mdiFlagOutline} size={0.78} aria-hidden />
-                {text('下一步计划', 'Next steps')}
-              </Group>
-              <Text className={journey.prose} lh={1.8}>{item.nextPlan}</Text>
-            </div>}
+            <dl className={css.fields}>
+              <dt><Icon path={mdiMessageTextOutline} size={0.78} aria-hidden />{text('跟进内容', 'Follow-up')}</dt>
+              <dd className={journey.prose}>{item.content}</dd>
+              {item.nextPlan && <>
+                <dt><Icon path={mdiFlagOutline} size={0.78} color="var(--mantine-color-anchor)" aria-hidden />{text('下一步计划', 'Next steps')}</dt>
+                <dd className={journey.prose}>{item.nextPlan}</dd>
+              </>}
+            </dl>
           </Stack>
         </RecordListItem>)}
       </RecordList>}
