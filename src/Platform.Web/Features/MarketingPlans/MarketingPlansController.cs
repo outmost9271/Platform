@@ -47,6 +47,22 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         return result == null ? Forbid() : Ok(result);
     }
 
+    [HttpGet("board/overview")]
+    public async Task<IActionResult> BoardOverview([FromQuery] string date, [FromQuery] Guid? groupId, CancellationToken token)
+    {
+        // The whole parent year needs representable UTC boundaries, not just the selected week.
+        if (date is not { Length: 10 } || MarketingPeriod.From("week", date) is not { } week || week.Start.Year is 1 or 9999)
+            return InvalidPeriod();
+        if (groupId == Guid.Empty || Request.Query.Any(p => p.Key is not ("date" or "groupId") ||
+                p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])))
+            return BadRequest(new { message = "请选择有效的看板范围。" });
+
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var result = await new MarketingBoardService(db, ActorId).Overview(week, groupId, token);
+        await snapshot.CommitAsync(token);
+        return result == null ? Forbid() : Ok(result);
+    }
+
     [HttpGet("board")]
     public async Task<IActionResult> Board([FromQuery] string kind, [FromQuery] string date, [FromQuery] string scope,
         [FromQuery] Guid? groupId, [FromQuery] string? ids, CancellationToken token)
