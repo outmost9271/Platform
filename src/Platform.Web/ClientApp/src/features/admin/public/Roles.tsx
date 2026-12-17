@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Group,
   Loader,
   ScrollArea,
   Stack,
@@ -13,11 +12,13 @@ import {
   Title,
   Tooltip,
 } from '@mantine/core'
+import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import { mdiAccountKeyOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useMemo, useState } from 'react'
+import { FC, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusinessTable, RecordDialog, TableTrigger } from '@Shared/ui/BusinessTable'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { withAdminPage } from '../components/AdminPage'
 import { WithAdminTab } from '../components/WithAdminTab'
@@ -144,13 +145,21 @@ const RoleForm: FC<RoleFormProps> = ({ groups, activeGroupId, role, onClose, onS
 const Roles: FC = () => {
   const { t, i18n } = useTranslation()
   const permissionList = new Intl.ListFormat(i18n.resolvedLanguage)
+  const formatPermissions = (role: BusinessRoleModel) => role.permissions.length
+    ? permissionList.format(role.permissions.map((code) =>
+        t(`admin.permissions.names.${code.replaceAll('.', '_')}`, { defaultValue: code })
+      ))
+    : t('admin.roles.none')
   const confirmAction = useActionConfirmation()
+  const { modals } = useModals()
   const [search, setSearch] = useState('')
-  const [editing, setEditing] = useState<BusinessRoleModel | 'new' | null>(null)
+  const [selectedRoleId, setSelectedRoleId] = useState<string>()
+  const [editing, setEditing] = useState<'edit' | 'new' | null>(null)
   const [selected, setSelected] = useState(ALL_DEPARTMENTS)
   const [editingGroup, setEditingGroup] = useState<RoleGroupModel | 'new' | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const catalogOptions = useAdminReadOptions(() => {
+    setSelectedRoleId(undefined)
     setEditing(null)
     setEditingGroup(null)
   })
@@ -180,6 +189,16 @@ const Roles: FC = () => {
       role.name.toLowerCase().includes(search.trim().toLowerCase())
   )
 
+  const selectedRole = rows.find(({ id }) => id === selectedRoleId)
+  if (selectedRoleId && !selectedRole) setSelectedRoleId(undefined)
+  if (editing === 'edit' && (!selectedRole || !root)) setEditing(null)
+  // A provider confirmation can outlive the record or the admin page.
+  const currentRole = useRef<BusinessRoleModel | undefined>(undefined)
+  useLayoutEffect(() => {
+    currentRole.current = selectedRole
+    return () => { currentRole.current = undefined }
+  }, [selectedRole])
+
   const removeGroup = (group: RoleGroupModel) => {
     confirmAction({
       action: 'delete',
@@ -197,9 +216,11 @@ const Roles: FC = () => {
   }
 
   const remove = async (role: BusinessRoleModel) => {
+    if (role !== currentRole.current) return
     setDeleting(role.id)
     try {
       await api.admin.adminDeleteRole(role.id)
+      setSelectedRoleId(undefined)
       await mutate((roles) => roles?.filter(({ id }) => id !== role.id))
       showNotification({ color: 'teal', message: t('admin.roles.deleted') })
     } catch (error) {
@@ -265,82 +286,53 @@ const Roles: FC = () => {
             </Stack>
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
               classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
-              <Table
-                className={adminTable.table}
-                layout="fixed"
-                miw={560}
-                verticalSpacing="sm"
-                horizontalSpacing="md"
-                withTableBorder={false}
-                withColumnBorders={false}
-                withRowBorders={false}
-                stickyHeader
-                striped
-                highlightOnHover
-              >
+              <BusinessTable variant="clickable" layout="fixed" miw={560} stickyHeader>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th scope="col" w="25%">{t('admin.roles.name')}</Table.Th>
                     <Table.Th scope="col" w="25%">{t('admin.roleGroups.role_group')}</Table.Th>
                     <Table.Th scope="col">{t('admin.roles.permissions')}</Table.Th>
-                    <Table.Th scope="col" ta="right" w={100}>
-                      {t('common.label.actions')}
-                    </Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
                   {!ready && !error && !groups.error && (
                     <Table.Tr>
-                      <Table.Td colSpan={4} ta="center" py="lg">
+                      <Table.Td colSpan={3} ta="center" py="lg">
                         <PendingRegion minHeight={72}><Loader size="sm" /></PendingRegion>
                       </Table.Td>
                     </Table.Tr>
                   )}
-                  {rows.map((role) => (
-                    <Table.Tr key={role.id} aria-busy={deleting === role.id || undefined}>
-                      <Table.Td>
-                        <Text size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
-                          {role.name}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        {role.groupId && paths.has(role.groupId) ? (
-                          <Tooltip {...pathTooltip} label={paths.get(role.groupId)}>
-                            <Text size="sm" c="dimmed" truncate tabIndex={0}>{groupNames.get(role.groupId)}</Text>
-                          </Tooltip>
-                        ) : <Text size="sm" c="dimmed" truncate>{role.groupId ? '—' : unassignedLabel}</Text>}
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                          {role.permissions.length > 0
-                            ? permissionList.format(
-                                role.permissions.map((code) =>
-                                  t(`admin.permissions.names.${code.replaceAll('.', '_')}`, { defaultValue: code })
-                                )
-                              )
-                            : t('admin.roles.none')}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Group gap="xs" justify="flex-end" wrap="nowrap">
-                          <RowAction action="edit" label={t('admin.roles.edit')} disabled={!root || deleting === role.id}
-                            onClick={() => setEditing(role)} />
-                          <ConfirmRowAction action="delete" label={t('admin.roles.delete')}
-                            message={t('admin.roles.delete_confirm', { name: role.name })}
-                            loading={deleting === role.id} disabled={deleting !== null} onConfirm={() => remove(role)} />
-                        </Group>
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
+                  {rows.map((item) => {
+                    const path = item.groupId ? paths.get(item.groupId) : undefined
+                    return (
+                      <Tooltip key={item.id} {...pathTooltip} label={path} disabled={!path}>
+                        <Table.Tr aria-busy={deleting === item.id || undefined}>
+                          <Table.Td>
+                            <TableTrigger aria-label={item.name} onClick={() => setSelectedRoleId(item.id)}>
+                              <Text span display="block" inherit truncate>{item.name}</Text>
+                            </TableTrigger>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm" c="dimmed" truncate>
+                              {item.groupId ? groupNames.get(item.groupId) ?? '—' : unassignedLabel}
+                            </Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm" c="dimmed" truncate>{formatPermissions(item)}</Text>
+                          </Table.Td>
+                        </Table.Tr>
+                      </Tooltip>
+                    )
+                  })}
                   {ready && rows.length === 0 && (
                     <Table.Tr>
-                      <Table.Td colSpan={4} ta="center" c="dimmed" py="xl">
+                      <Table.Td colSpan={3} ta="center" c="dimmed" py="xl">
                         {t(data.length ? 'admin.roles.no_results' : 'admin.roles.empty')}
                       </Table.Td>
                     </Table.Tr>
                   )}
                 </Table.Tbody>
-              </Table>
+              </BusinessTable>
             </ScrollArea>
             <Text role="status" size="sm" c="dimmed" px="md" py="sm" aria-hidden={!ready}>
               {ready ? t(active ? 'admin.roles.subtree_count' : 'admin.roles.count', { count: rows.length }) : '\u00a0'}
@@ -348,6 +340,28 @@ const Roles: FC = () => {
           </Box>
         </Box>
       </Box>
+      {selectedRole && (
+        <RecordDialog
+          title={selectedRole.name}
+          onClose={() => setSelectedRoleId(undefined)}
+          paused={editing === 'edit' || modals.length > 0}
+          busy={deleting === selectedRole.id}
+          fields={[
+            {
+              label: t('admin.roleGroups.role_group'),
+              value: selectedRole.groupId ? paths.get(selectedRole.groupId) ?? '—' : unassignedLabel,
+            },
+            { label: t('admin.roles.permissions'), value: formatPermissions(selectedRole) },
+          ]}
+          actions={<>
+            <RowAction action="edit" label={t('admin.roles.edit')} disabled={!root || deleting === selectedRole.id}
+              onClick={() => setEditing('edit')} />
+            <ConfirmRowAction action="delete" label={t('admin.roles.delete')}
+              message={t('admin.roles.delete_confirm', { name: selectedRole.name })}
+              loading={deleting === selectedRole.id} disabled={deleting !== null} onConfirm={() => remove(selectedRole)} />
+          </>}
+        />
+      )}
       {editingGroup && root && groupData && (
         <RoleGroupForm
           groups={groupData}
@@ -364,7 +378,7 @@ const Roles: FC = () => {
         <RoleForm
           groups={groupData}
           activeGroupId={active?.id ?? null}
-          role={editing === 'new' ? undefined : editing}
+          role={editing === 'new' ? undefined : selectedRole}
           onClose={() => setEditing(null)}
           onSaved={updateList}
         />

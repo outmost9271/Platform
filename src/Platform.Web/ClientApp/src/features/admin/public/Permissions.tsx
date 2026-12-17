@@ -5,6 +5,7 @@ import { withAdminPage } from '../components/AdminPage'
 import { WithAdminTab } from '../components/WithAdminTab'
 import { adminAccessDenied, useAdminReadOptions } from '../hooks/useAdminReadOptions'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
+import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -49,18 +50,7 @@ const Permissions: FC = () => {
         <Stack gap={0} mih={0}>
           <ScrollArea.Autosize mih={0} mah="100%" scrollbarSize={5} offsetScrollbars="present"
             classNames={{ viewport: adminTable.tableViewport }}>
-            <Table
-              className={adminTable.table}
-              miw={560}
-              verticalSpacing="sm"
-              horizontalSpacing="md"
-              withTableBorder={false}
-              withColumnBorders={false}
-              withRowBorders={false}
-              stickyHeader
-              striped
-              highlightOnHover
-            >
+            <BusinessTable miw={560} stickyHeader>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th scope="col">{t('admin.permissions.name')}</Table.Th>
@@ -112,7 +102,7 @@ const Permissions: FC = () => {
                   </Table.Tr>
                 )}
               </Table.Tbody>
-            </Table>
+            </BusinessTable>
           </ScrollArea.Autosize>
           <Text role="status" size="sm" c="dimmed" px="md" py="sm" aria-hidden={!data}>
             {data ? t('admin.permissions.count', { count: rows.length }) : '\u00a0'}

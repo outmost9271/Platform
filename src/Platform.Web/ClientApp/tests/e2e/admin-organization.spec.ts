@@ -31,45 +31,60 @@ test('duplicate-names', { tag: '@同名用户按账号区分，缺少姓名或�
   await loginAdmin(page)
   await mockUsers(page)
   await expectMounted(page, '/admin/users')
-  const protectedRow = page.getByRole('row').filter({ hasText: 'protected-account' })
-  await expect(protectedRow.getByRole('switch')).toBeDisabled()
-  await expect(protectedRow.getByRole('button', { name: '删除', exact: true })).toBeDisabled()
+  const table = page.getByRole('table')
+  await expect(table.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  await table.getByRole('button', { name: 'protected-account', exact: true }).click()
+  const protectedUser = page.getByRole('dialog', { name: 'protected-account', exact: true })
+  await expect(protectedUser.getByRole('switch', { name: '激活' })).toBeDisabled()
+  await expect(protectedUser.getByRole('button', { name: '删除', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(protectedUser).toBeHidden()
   for (const { userName, identity } of accounts) {
     const row = page.getByRole('row').filter({ hasText: `${userName}-long-address` })
-    const cell = row.getByRole('cell').first()
-    await expect(cell.getByTitle(identity, { exact: true })).toBeVisible()
-    expect((await cell.locator('p').allTextContents()).join('')).toBe(identity)
+    const trigger = row.getByRole('button', { name: identity, exact: true })
+    await expect(row.getByRole('button')).toHaveCount(1)
+    await expect(trigger).toHaveAttribute('title', identity)
+    await expect(trigger).toHaveText(identity)
+    await trigger.click()
+    const details = page.getByRole('dialog', { name: identity, exact: true })
+    await expect(details).toContainText(`${userName}-long-address`)
     for (const [action, message] of [
       [`为 ${identity} 重置密码`, `你确定重置用户 ${identity} 的密码吗？`],
       ['删除', `你确定要删除用户 ${identity} 吗？`],
     ]) {
-      await row.getByRole('button', { name: action, exact: true }).click()
+      await details.getByRole('button', { name: action, exact: true }).click()
       const dialog = page.getByRole('dialog', { name: action, exact: true })
       await expect(dialog.getByText(message, { exact: true })).toBeVisible()
       await dialog.getByRole('button', { name: '取消', exact: true }).click()
       await expect(dialog).toBeHidden()
+      await expect(details).toBeVisible()
     }
+    await page.keyboard.press('Escape')
+    await expect(details).toBeHidden()
   }
 })
 
-test('user-table-scroll', { tag: '@用户长字段只在表格内横滚，首列、激活及行操作始终可见且键盘可达' }, async ({ page }) => {
+test('user-table-scroll', { tag: '@用户长字段只在表格内横滚，首尾单元格与键盘均可打开同一用户详情' }, async ({ page }) => {
   await loginAdmin(page)
   await mockUsers(page)
   await expectMounted(page, '/admin/users')
   const table = page.getByRole('table')
   const row = table.getByRole('row').filter({ hasText: 'sales-east' })
   const viewport = page.locator('[data-scrollarea-viewport]').filter({ has: table })
-  const edit = row.getByRole('button', { name: '编辑用户' })
-  await expect(edit).toBeVisible()
+  const trigger = row.getByRole('button', { name: accounts[0].identity })
+  const details = page.getByRole('dialog', { name: accounts[0].identity })
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+  await expect(row.getByRole('switch')).toHaveCount(0)
+  await expect(row.getByRole('cell')).toHaveCount(7)
   const badge = row.locator('.mantine-Badge-root')
   await expect(badge).toHaveCSS('height', '20px')
   const fieldY = await centerY(row.getByRole('cell').nth(2).locator('p'))
-  for (const item of [badge, row.locator('.mantine-Switch-track'), edit]) {
+  for (const item of [badge, row.getByRole('cell').last().locator('p')]) {
     expect(await centerY(item)).toBeCloseTo(fieldY, 0)
   }
   for (const [width, narrow] of [[desktopMinWidth, true], [desktopMinWidth, false], [1440, false]] as const) {
     await page.setViewportSize({ width, height: 900 })
-    // Exercise sticky columns in a constrained pane without suspending the desktop.
+    // Constrain just the table, without suspending the desktop.
     await viewport.evaluate((el, limit) => { el.style.maxWidth = limit }, narrow ? '700px' : '')
     const overflow = await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)
     if (narrow) expect(overflow).toBeGreaterThan(0)
@@ -77,23 +92,25 @@ test('user-table-scroll', { tag: '@用户长字段只在表格内横滚，首列
     const cells = row.getByRole('cell')
     await viewport.evaluate((el) => { el.scrollLeft = 0 })
     const initialX = (await cells.nth(2).boundingBox())!.x
-    for (const left of [0, overflow]) {
+    for (const [left, index] of [[0, 0], [overflow, 6]]) {
       await viewport.evaluate((el, offset) => { el.scrollLeft = offset }, left)
       expect((await cells.nth(2).boundingBox())!.x).toBeCloseTo(initialX - left, 0)
-      for (const index of [0, 6, 7]) {
-        const cell = cells.nth(index)
-        await expect(cell).toBeInViewport({ ratio: 1 })
-        expect(await cell.evaluate((el) => {
-          const r = el.getBoundingClientRect()
-          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-        })).toBe(true)
-        expect((await cell.boundingBox())!.x).toBeCloseTo((await table.getByRole('columnheader').nth(index).boundingBox())!.x, 0)
-      }
-      await row.getByRole('switch').press('Tab')
-      await expect(edit).toBeFocused()
-      await expect(edit).toBeInViewport({ ratio: 1 })
+      const cell = cells.nth(index)
+      await expect(cell).toBeInViewport({ ratio: 1 })
+      const rect = (await cell.boundingBox())!
+      expect(rect.x).toBeCloseTo((await table.getByRole('columnheader').nth(index).boundingBox())!.x, 0)
+      await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      await expect(details.getByRole('switch', { name: '激活' })).toBeChecked()
+      await expect(details.getByRole('button', { name: '编辑用户' })).toBeEnabled()
+      await page.keyboard.press('Escape')
+      await expect(details).toBeHidden()
     }
   }
+  await trigger.press('Tab')
+  const next = table.getByRole('button', { name: accounts[1].identity })
+  await expect(next).toBeFocused()
+  await next.press('Enter')
+  await expect(page.getByRole('dialog', { name: accounts[1].identity })).toBeVisible()
 })
 
 const parent = '华东大区跨部门项目联合管理组'.repeat(3)
@@ -134,7 +151,9 @@ test('direct-grant', { tag: '@直接授权期间禁止关闭，取消编辑退�
     await route.fulfill({ status: 200 })
   })
   await page.goto('/admin/users')
-  await page.getByRole('row').filter({ hasText: 'sales-east' }).getByRole('button', { name: '编辑用户' }).click()
+  await page.getByRole('button', { name: accounts[0].identity }).click()
+  const details = page.getByRole('dialog', { name: accounts[0].identity })
+  await details.getByRole('button', { name: '编辑用户' }).click()
   const dialog = page.getByRole('dialog', { name: '编辑用户' })
   const region = dialog.getByRole('region', { name: '业务角色' })
   const role = region.getByRole('switch', { name: '销售主管' })
@@ -158,6 +177,7 @@ test('direct-grant', { tag: '@直接授权期间禁止关闭，取消编辑退�
   })
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   await expect(dialog).toBeHidden()
+  await expect(details).toBeVisible()
   await expect(page.locator('body')).not.toHaveAttribute('data-lost-assignment', 'true')
   expect(granted).toBe(true)
 })
@@ -169,8 +189,8 @@ test('user-layout', { tag: '@编辑用户时头像与两个输入框居中，继
   await page.route('**/api/admin/roles/users/sales-east/assignment', (route) =>
     route.fulfill({ json: { direct: [], inherited: ['a'], groups: [] } }))
   await expectMounted(page, '/admin/users')
-  const row = page.getByRole('row').filter({ hasText: 'sales-east' })
-  await row.getByRole('button', { name: '编辑用户' }).click()
+  await page.getByRole('button', { name: accounts[0].identity }).click()
+  await page.getByRole('dialog', { name: accounts[0].identity }).getByRole('button', { name: '编辑用户' }).click()
   const dialog = page.getByRole('dialog', { name: '编辑用户' })
   const section = dialog.getByRole('region', { name: '业务角色' })
   await expect(section.getByText('已从用户组或角色组继承')).toBeVisible()
@@ -262,8 +282,15 @@ test('role-tree-counts', { tag: '@角色树只计直属，列表按含下级范�
   await expect(sidebar.getByTitle('直属角色：2 个')).toHaveText('2')
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1)
   await expect(page.getByRole('cell', { name: '销售主管' })).toBeVisible()
-  await page.getByRole('table').getByText(child, { exact: true }).hover()
+  const role = page.getByRole('row').filter({ hasText: '销售主管' })
+  await expect(role.getByText(child, { exact: true })).toBeVisible()
+  await role.hover()
   await expect(page.getByRole('tooltip', { name: path })).toHaveCount(1)
+  await role.getByRole('button', { name: '销售主管' }).press('Enter')
+  const details = page.getByRole('dialog', { name: '销售主管', exact: true })
+  await expect(details.getByText(path, { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
   await sidebar.getByRole('button', { name: '未分配' }).click()
   await expect(status).toHaveText('匹配 1 个角色')
   await expect(page.getByRole('cell', { name: '销售助理' })).toBeVisible()
