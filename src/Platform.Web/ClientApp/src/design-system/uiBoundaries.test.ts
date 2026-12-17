@@ -15,6 +15,8 @@ function fixture(files: Record<string, string>) {
       compilerOptions: {
         paths: {
           '@Components/*': ['./src/components/*'],
+          '@Features/*': ['./src/features/*'],
+          '@Shared/*': ['./src/shared/*'],
           '@Utils/*': ['./src/utils/*'],
           '@Styles/*': ['./src/styles/components/*', './src/styles/pages/*'],
         },
@@ -65,6 +67,38 @@ it('相对路径、工具函数和重导出不能藏住业务依赖', () => {
       }),
     ])
   )
+})
+
+it.each(['projects', 'marketing', 'futureModule'])('共享控件不得依赖业务目录 %s', (name) => {
+  const root = fixture({
+    'src/components/ui/Field.tsx': `import '@Components/${name}/data'`,
+    [`src/components/${name}/data.ts`]: 'export const data = 1',
+  })
+  expect(auditUiBoundaries(root)).toEqual([expect.objectContaining({ rule: 'dependency' })])
+})
+
+it('共享工具也不能通过公开入口访问业务，纯控件不能访问请求层', () => {
+  const root = fixture({
+    'src/shared/utils/date.ts': "export { day } from '@Features/next'",
+    'src/features/next/index.ts': 'export const day = 1',
+    'src/shared/ui/Field.tsx': "import '@Shared/api/read'",
+    'src/shared/api/read.ts': 'export const read = () => null',
+  })
+  expect(auditUiBoundaries(root).map((item) => item.file).sort()).toEqual(['shared/ui/Field.tsx', 'shared/utils/date.ts'])
+})
+
+it('跨模块只允许公开入口，业务模块不得反向依赖文件路由', () => {
+  const root = fixture({
+    'src/features/one/index.ts': "export * from './private'; export * from '@Features/two/public/links'",
+    'src/features/one/private.ts': 'export const value = 1',
+    'src/features/two/public/links.ts': 'export const href = "/"',
+    'src/features/two/read.ts': "import '@Features/one'; import '../one/private'; import '../../pages/Home'",
+    'src/pages/Home.tsx': "import '@Features/one'",
+  })
+  expect(auditUiBoundaries(root)).toEqual([
+    expect.objectContaining({ file: 'features/two/read.ts', message: expect.stringContaining('one/private.ts') }),
+    expect.objectContaining({ file: 'features/two/read.ts', message: expect.stringContaining('pages/Home.tsx') }),
+  ])
 })
 
 it('动态导入和CSS组合也检查边界', () => {

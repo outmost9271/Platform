@@ -10,6 +10,16 @@
 - [ClientApp/src](../src/Platform.Web/ClientApp/src)：`pages` 文件路由、`components` 组件与业务模块、`hooks`、`styles`、`locales`。
 - [ClientApp/tests/e2e](../src/Platform.Web/ClientApp/tests/e2e)：Playwright；[独立测试编排](../tests/e2e/compose.yml)。
 
+## 目录与依赖约定
+
+保持一个 Web 工程和一个客户端。按业务组织代码，不按目录数拆工程。以下为迁移目标，实际入口以模块表为准。
+
+- 前端 `pages/` 保留文件路由与页面组合，`app/` 负责应用装配、导航和会话。`features/<业务>/` 收纳该业务的视图、请求和规则；小模块可平铺，较大模块按需要增设 `components/`、`api/`、`hooks/`、`model/`。专属样式及单元测试随实现存放。
+- 外部通过 `@Features/<业务>` 的 `index.ts` 访问模块。会话清理、路由辅助等需要独立加载的能力可用 `public/` 子入口；不把内部文件全部重新导出。模块不得导入 `pages/`。跨模块先核对业务语义，不将专有算法提升为通用方法。
+- `shared/` 仅放不依赖具体业务、应用装配或页面的代码。`shared/ui/` 不调用业务接口。`pnpm check:ui` 按解析后的路径检查依赖方向和模块公开入口；迁移中的 `components/ui/` 和通用日期入口仍受保护。
+- 后端 `Features/<业务>/` 放控制器、请求、实体及专有服务；数据库初始化、存储、缓存等归 `Infrastructure/`，安全策略归 `Security/`。`Shared/` 只放跨业务的公共类型和工具。数据库结构补齐由启动流程集中编排，不因迁移改变执行顺序及数据保留策略。
+- 仓库级验证和部署保留 `scripts/` 下的稳定命令；脚本测试不属于界面展示。迁移时同步检查类型配置、构建、测试发现、共享边界、文档链接和受控路径，不在旧位置保留第二份实现。
+
 ## 业务模块
 
 | 模块 | 前端入口 | 后端入口 | 业务规则 |

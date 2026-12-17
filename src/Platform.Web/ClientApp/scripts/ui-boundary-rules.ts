@@ -158,11 +158,24 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
     }
     return { local: false }
   }
+  const sourceName = (file: string) => normalized(relative(src, file))
   const allFiles = filesUnder(src)
   for (const file of allFiles) {
-    const name = normalized(relative(src, file))
+    const name = sourceName(file)
     try {
-      const { mobileLayout, rawControls } = load(file)
+      const { imports, mobileLayout, rawControls } = load(file)
+      for (const specifier of imports) {
+        const target = localTarget(file, specifier).file
+        if (!target) continue
+        const path = sourceName(target)
+        const [, feature, member] = /^features\/([^/]+)\/(.+)$/.exec(path) ?? []
+        if (feature && !name.startsWith(`features/${feature}/`) && !/^(?:index\.tsx?|public\/)/.test(member)) {
+          diagnostics.push({ rule: 'dependency', file: name, message: `请通过业务模块公开入口访问：${path}` })
+        }
+        if (name.startsWith('features/') && path.startsWith('pages/')) {
+          diagnostics.push({ rule: 'dependency', file: name, message: `业务模块不能反向依赖路由：${path}` })
+        }
+      }
       if (mobileLayout || /(^|\/)(mobile\/|Mobile[A-Z]|AppHeader\.)/.test(name)) {
         diagnostics.push({ rule: 'desktop', file: name, message: '桌面端由 WithWiderScreen 统一限制访问，不新增手机布局分支。' })
       }
@@ -178,14 +191,14 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
       diagnostics.push({ rule: 'syntax', file: name, message: error instanceof Error ? error.message : String(error) })
     }
   }
-  const roots = allFiles.filter((file) => normalized(relative(src, file)).startsWith('components/ui/'))
-  const dateInput = join(src, 'components/WorkDatePickerInput.tsx')
-  if (existsSync(dateInput)) roots.push(dateInput)
-  const forbidden = (file: string) =>
-    /^(?:components\/(?:admin|channels|customers|reports|serviceTickets)\/|pages\/|hooks\/(?:useConfig|useUser|usePageTitle)\.|styles\/pages\/|Api\.ts$)/.test(
-      normalized(relative(src, file))
-    )
+  // During migration the existing UI and the new shared tree have the same dependency direction.
+  const isUi = (name: string) => /^(?:(?:components|shared)\/ui\/|components\/WorkDatePickerInput\.tsx$)/.test(name)
+  const roots = allFiles.filter((file) => isUi(sourceName(file)) || sourceName(file).startsWith('shared/'))
   for (const entry of roots) {
+    const ui = isUi(sourceName(entry))
+    const forbidden = (name: string) =>
+      /^(?:features\/|app\/|pages\/|components\/(?!ui\/|icon\/)[^/]+\/|styles\/pages\/|hooks\/(?:useConfig|useUser|usePageTitle)\.)/.test(name) ||
+      (ui && /^(?:Api\.ts$|shared\/api\/)/.test(name))
     const visited = new Set<string>()
     const visit = (file: string, chain: string[]) => {
       if (visited.has(file)) return
@@ -202,7 +215,7 @@ export function auditUiBoundaries(root: string): UiDiagnostic[] {
           continue
         }
         const next = [...chain, normalized(relative(src, target.file))]
-        if (forbidden(target.file))
+        if (forbidden(sourceName(target.file)))
           diagnostics.push({
             rule: 'dependency',
             file: normalized(relative(src, entry)),
