@@ -8,12 +8,12 @@
 
 - 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/components/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
-- [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/components/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/components/admin/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
+- [AppNavbar](../../src/Platform.Web/ClientApp/src/components/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
 - 公共一级导航依次为汇报、客户管理、渠道管理、市场工作、市场计划。渠道管理与市场工作分别按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)是独立的公共入口，默认打开「计划看板」（`/marketing`），可切换到「周与月计划」（`/marketing?tab=weekly-monthly`）。[计划看板](../../src/Platform.Web/ClientApp/src/components/marketing/PlanBoard.tsx)把周期和人员范围分开选择。周看板、月看板一次只展示一个周期，复用 `DateField` 整周选择、`MonthField` 月份日历和前后翻页。个人视角未创建时「新建」进入列表并预选对应周期；待填写时「填写计划」打开对应表单，已填写时「查看计划」打开明细。看板不叠加编辑窗口。周与月计划与市场工作的同名标签共用[计划工作区](../../src/Platform.Web/ClientApp/src/components/marketing/Plans.tsx)，不重复渲染两层导航。
 - 组长视角通过 `AppSelect` 切换负责的用户组；自定义视角用 `DraggableModal`、`SearchInput`、`RecordList` 和 `FormActions` 多选成员，确认前不改变范围。切换周期保留人员选择与明细显示方式。上方并列展示任务执行率、商机数量与金额达成率及相应完成值和目标值。个人表格列出差额和完成率，团队明细按人列出状态与执行率，其他指标可在「完成 / 目标」和「百分比」间切换。汇总不受分页影响，见[统计与权限口径](../business/marketing-plans.md#计划看板与查看范围)。
 - 个人和组长视角的汇总指标、个人指标行及组长视角的合计数值可打开[看板明细](../../src/Platform.Web/ClientApp/src/components/marketing/BoardDetails.tsx)。商机数量与金额共用商机明细大弹窗，项目推进仅展示数量和跟进明细。点成员整行先打开其只读个人看板，再点指标打开第二层；未创建或待填写时只展示对应状态。上下层使用 `DraggableModal`，打开上层时隔离下层。明细复用 `SearchInput`、`SegmentedControl`、响应式表格和 `ListFooter`，筛选后合计按所有命中记录计算。Escape 先清空非空搜索，再逐层关闭并把焦点还给原入口。关闭不重置周期、视角、页码或百分比模式。
-- 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/components/admin/navigationHistory.ts)。不要在新模块自建另一份导航状态。
+- 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/app/navigation/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - [WithNavBar](../../src/Platform.Web/ClientApp/src/components/WithNavbar.tsx) 内容默认占工作区约80%，[AdminPage](../../src/Platform.Web/ClientApp/src/components/admin/AdminPage.tsx) 约90%。局部容器变窄时调整内容排布，不触发全站宽度提示。
 - 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/components/AccountView.tsx)，表单约300px，正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。
 

@@ -1,7 +1,7 @@
 import { mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
 import { useLocation } from 'react-router'
-import { matchesNavPath } from '@Components/admin/adminNavigation'
-import type { PermissionCode, usePermission } from '@Hooks/useUser'
+import { matchesNavPath } from '@App/navigation/adminNavigation'
+import type { PermissionCode, usePermission } from '@App/session/useUser'
 
 export interface NavbarItem {
   icon: string

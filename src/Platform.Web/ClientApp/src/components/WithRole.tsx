@@ -3,7 +3,7 @@ import React, { FC, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { RetryNotice } from '@Components/ui/RetryNotice'
-import { PermissionCode, usePermission } from '@Hooks/useUser'
+import { type PermissionCode, usePermission } from '@App/session/useUser'
 import { Role } from '@Api'
 
 type WithRoleProps = { children?: React.ReactNode } & (

@@ -32,7 +32,7 @@ import { RetryNotice } from '@Components/ui/RetryNotice'
 import { IMAGE_MIME_TYPES, showErrorMsg, tryGetErrorMsg } from '@Utils/Shared'
 import { useExitSnapshot } from '@Hooks/useExitSnapshot'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { useUser } from '@Hooks/useUser'
+import { useUser } from '@App/session/useUser'
 import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
 import misc from '@Styles/Misc.module.css'
 

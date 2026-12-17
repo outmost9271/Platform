@@ -1,7 +1,7 @@
 import type { Location } from 'react-router'
-import { clearListReturns } from '@Hooks/useListReturn'
-import { defaultDestination, isPublicPage } from '@Components/publicNavigation'
-import { adminGroups, getAdminGroup } from './adminNavigation'
+import { adminGroups, getAdminGroup } from '@App/navigation/adminNavigation'
+import { defaultDestination, isPublicPage } from '@App/navigation/publicNavigation'
+import { clearListReturns } from '@App/navigation/useListReturn'
 
 const storageKey = 'platform-navigation-history'
 

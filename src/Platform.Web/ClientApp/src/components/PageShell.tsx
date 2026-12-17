@@ -6,9 +6,9 @@ import { AppNavbar } from '@Components/AppNavbar'
 import { CustomColorModal } from '@Components/CustomColorModal'
 import { IconTabsFocus } from '@Components/IconTabs'
 import { Watermark } from '@Components/Watermark'
-import { rememberNavigation } from '@Components/admin/navigationHistory'
-import { sessionFor } from '@Utils/sessionCache'
-import { useUser } from '@Hooks/useUser'
+import { rememberNavigation } from '@App/navigation/navigationHistory'
+import { sessionFor } from '@App/session/sessionCache'
+import { useUser } from '@App/session/useUser'
 import { Role } from '@Api'
 
 export interface AppControlProps {

@@ -12,9 +12,9 @@ import { ServiceTicketsWorkspace } from '@Components/serviceTickets/ServiceTicke
 import { TicketDetails } from '@Components/serviceTickets/TicketDetails'
 import { readTicketFilters, writeTicketFilters } from '@Components/serviceTickets/ticketFilters'
 import { PendingRegion } from '@Components/ui/PendingRegion'
-import { clearTicketDrafts, setTicketDraftOwner } from '@Components/serviceTickets/ticketDrafts'
+import { clearTicketDrafts, setTicketDraftOwner } from '@Components/serviceTickets/public/session'
 import { usePageTitle } from '@Hooks/usePageTitle'
-import { useUser } from '@Hooks/useUser'
+import { useUser } from '@App/session/useUser'
 
 export default function Reports() {
   const { t } = useTranslation()

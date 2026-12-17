@@ -11,7 +11,7 @@ import { useWorkspaceGuard, WorkspaceGuardProvider } from '@Shared/layout/Worksp
 import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { RefreshButton } from '@Components/ui/RefreshButton'
-import { usePermission } from '@Hooks/useUser'
+import { usePermission } from '@App/session/useUser'
 import { loadModule } from '@Shared/api/moduleApi'
 import { readPhase } from '@Utils/readPhase'
 import { PlanBoard } from './PlanBoard'
