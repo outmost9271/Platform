@@ -1,9 +1,9 @@
-import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { stripVTControlCharacters } from 'node:util'
-import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from './check-toolchain.ts'
+import { redactOutput, redactSummary, sourceIdentity, writeRecord } from '../lib/artifacts.ts'
+import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from '../lib/check-toolchain.ts'
 import {
   verificationPlan,
   verificationTargets,
@@ -51,39 +51,12 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
   return { options, plan }
 }
 
-export function sourceIdentity(root: string) {
-  const commit = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' })
-  const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-  if (commit.status !== 0 || status.status !== 0) throw new Error('读取代码版本身份失败。')
-  return { commit: commit.stdout.trim(), dirty: status.stdout.length > 0 }
-}
-
-export function redactOutput(text: string, env: NodeJS.ProcessEnv) {
-  let result = stripVTControlCharacters(text)
-  const values = Object.entries(env)
-    .filter(([name, value]) => /password|token|secret|key/i.test(name) && value && value.length >= 4)
-    .map(([, value]) => value!)
-    .sort((a, b) => b.length - a.length)
-  for (const value of values) result = result.split(value).join('[REDACTED]')
-  return result
-}
-
-export function redactSummary(value: unknown, env: NodeJS.ProcessEnv): unknown {
-  if (typeof value === 'string') return redactOutput(value, env)
-  if (Array.isArray(value)) return value.map((item) => redactSummary(item, env))
-  if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSummary(item, env)]))
-  return value
-}
-
 interface StepResult {
   id: string
   status: 'passed' | 'failed' | 'skipped'
   exitCode?: number
   durationMs?: number
+  timeoutMs: number
   log?: string
   command: string[]
 }
@@ -103,7 +76,12 @@ export async function runVerification(
   const redactionEnv = Object.assign({}, env, ...steps.map((step) => step.env ?? {})) as NodeJS.ProcessEnv
   mkdirSync(settings.output, { recursive: true, mode: 0o700 })
   chmodSync(settings.output, 0o700)
-  const results: StepResult[] = steps.map((step) => ({ id: step.id, status: 'skipped', command: step.command }))
+  const results: StepResult[] = steps.map((step) => ({
+    id: step.id,
+    status: 'skipped',
+    command: step.command,
+    timeoutMs: settings.timeoutMs ?? step.timeoutMs ?? 15 * 60_000,
+  }))
   const startedAt = new Date().toISOString()
   let exitCode = 0
   let status: 'running' | 'passed' | 'failed' | 'interrupted' = 'running'
@@ -120,9 +98,7 @@ export async function runVerification(
       skipped: results.filter((r) => r.status === 'skipped').length,
       results,
     }
-    const temporary = resolve(settings.output, 'summary.json.tmp')
-    writeFileSync(temporary, JSON.stringify(redactSummary(summary, redactionEnv), null, 2), { mode: 0o600 })
-    renameSync(temporary, resolve(settings.output, 'summary.json'))
+    writeRecord(resolve(settings.output, 'summary.json'), redactSummary(summary, redactionEnv))
   }
   save()
   for (const [index, step] of steps.entries()) {
@@ -165,7 +141,7 @@ export async function runVerification(
           chunks.push('\n验证阶段超时。\n')
           stop('SIGTERM')
         },
-        settings.timeoutMs ?? 15 * 60_000
+        results[index].timeoutMs
       )
       const finish = (value: number) => {
         clearTimeout(timer)
@@ -217,6 +193,11 @@ async function main() {
   if (plan) {
     console.log(JSON.stringify({ ...options, steps }, null, 2))
     return
+  }
+  // Vitest combines file filters with OR. An old path must not be hidden by another matching test.
+  for (const file of options.testFiles ?? []) {
+    if (!statSync(resolve(clientRoot, file), { throwIfNoEntry: false })?.isFile())
+      throw new Error(`未找到指定测试文件：${file}`)
   }
   const output = resolve(
     repositoryRoot,

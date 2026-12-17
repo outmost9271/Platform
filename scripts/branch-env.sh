@@ -152,10 +152,10 @@ if [[ $kind == preview ]]; then
   curl --noproxy '*' -fsS --max-time 10 "$url/api/config" | jq -e 'type == "object"' >/dev/null
   mkdir -p "$out"
   docker run --rm --name "$name-smoke" --network "container:$name-vite" --user 0:0 --read-only \
-    -v "$repo/src/Platform.Web/ClientApp/scripts:/probe:ro" -v "$dir/smoke.env:/smoke.env:ro" -v "$out:/results" \
+    -v "$repo/scripts/deployment:/probe:ro" -v "$dir/smoke.env:/smoke.env:ro" -v "$out:/results" \
     -e PLATFORM_SMOKE_ENV_FILE=/smoke.env -e SMOKE_BASE_URL=http://127.0.0.1:63000 -e VERIFY_ARTIFACT_DIR=/results \
-    "$project-vite:local" node /probe/deployment-api-smoke.ts
+    "$project-vite:local" node /probe/api-smoke.ts
 else
-  PLATFORM_SMOKE_ENV_FILE=$dir/smoke.env VERIFY_ARTIFACT_DIR=$out node src/Platform.Web/ClientApp/scripts/deployment-api-smoke.ts
+  PLATFORM_SMOKE_ENV_FILE=$dir/smoke.env VERIFY_ARTIFACT_DIR=$out node scripts/deployment/api-smoke.ts
 fi
 echo "就绪：$url"

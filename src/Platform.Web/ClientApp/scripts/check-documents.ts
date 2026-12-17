@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { repositoryRoot } from './check-toolchain.ts'
+import { repositoryRoot } from '../../../../scripts/lib/check-toolchain.ts'
 
 function plain(tokens: Token[]): string {
   return tokens

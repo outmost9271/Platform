@@ -65,7 +65,7 @@
 
 ```bash
 # 轻量定向检查：路径相对于客户端目录，可重复指定--test-file
-fnm exec --using=26.14.0 -- bash scripts/verify.sh quick --test-file src/design-system/verification.test.ts
+fnm exec --using=26.14.0 -- bash scripts/verify.sh quick --test-file tests/tooling/verification.test.ts
 fnm exec --using=26.14.0 -- bash scripts/verify.sh frontend
 fnm exec --using=26.14.0 -- bash scripts/verify.sh customers
 # 先查看计划：不安装包、不运行Docker或.NET、不产生验证目录
@@ -98,15 +98,15 @@ bash scripts/verify.sh smoke --smoke-scope service-tickets
 bash scripts/verify.sh smoke --check-config
 ```
 
-`quick` 必须通过 `--test-file` 选择至少一个客户端 `src/` 下的 `.test.ts` 或 `.test.tsx` 文件，可重复传参，不接受通配符或上级目录。底层采用Vitest文件路径过滤，实际匹配文件以测试输出为准；不存在或未匹配任何测试时失败。过滤参数写入摘要，不调用默认的 `pnpm test`（其自带 `src` 范围会扩大选择）。仅支持前端轻量检查；后端定向检查仍按实际命令及范围记录，不将数据库约束降级成前端测试。纯样式或文档修改无相关单元场景时，不为运行此目标新增空测试。
+`quick` 必须通过 `--test-file` 选择至少一个客户端 `src/` 或 `tests/tooling/` 下的 `.test.ts` 或 `.test.tsx` 文件，可重复传参，不接受通配符或上级目录。执行前逐个检查文件存在性，避免目录迁移后只匹配部分文件却报告成功。底层采用 Vitest 文件路径过滤，实际匹配文件以测试输出为准；未匹配任何测试时失败。过滤参数写入摘要，不调用默认的 `pnpm test`（其默认扫描 `src/` 和 `tests/tooling/` 两个范围，会扩大选择）。仅支持前端轻量检查；后端定向检查仍按实际命令及范围记录，不将数据库约束降级成前端测试。纯样式或文档修改无相关单元场景时，不为运行此目标新增空测试。
 
-默认编译 `Debug`，与当前缺少ImageSharp许可证的独立测试环境一致；`Release` 需提供有效许可证。持续集成有对应密钥时显式使用Release。集成模式默认 `local`，`rustfs` 只改变后端测试存储。模块过滤及具体命令以[计划实现](../src/Platform.Web/ClientApp/scripts/verification-plan.ts)和 `--plan` 输出为准。
+默认编译 `Debug`，与当前缺少ImageSharp许可证的独立测试环境一致；`Release` 需提供有效许可证。持续集成有对应密钥时显式使用Release。集成模式默认 `local`，`rustfs` 只改变后端测试存储。模块过滤及具体命令以[计划实现](../scripts/verification/verification-plan.ts)和 `--plan` 输出为准。
 
 ## Git 路径门禁
 
 文件名和每级目录名只允许英文字母、数字、下划线、连字符和点（`[A-Za-z0-9._-]+`）。仅在 `src/Platform.Web/ClientApp/src/pages/` 下允许动态路由目录 `[projectId]` 及路由文件 `[id].tsx`、`[...all].tsx` 这类完整段；参数名以英文字母或下划线开头，后续可含数字。文件内容不受此规则限制。
 
-新增或改名后先暂存，再运行 `bash scripts/verify.sh paths`。[检查脚本](../src/Platform.Web/ClientApp/scripts/check-git-paths.ts) 从仓库根目录读取 `git ls-files --cached -z`，按空字节分隔，逐条列出违规路径并返回非零。未纳入索引的本地构建产物、用户上传等不参与检查；一旦暂存，即使被忽略规则匹配也要检查。
+新增或改名后先暂存，再运行 `bash scripts/verify.sh paths`。[检查脚本](../scripts/verification/check-git-paths.ts) 从仓库根目录读取 `git ls-files --cached -z`，按空字节分隔，逐条列出违规路径并返回非零。未纳入索引的本地构建产物、用户上传等不参与检查；一旦暂存，即使被忽略规则匹配也要检查。
 
 ### 浏览器测试产物
 
@@ -118,7 +118,7 @@ test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }) => {
 })
 ```
 
-[路径回归](../src/Platform.Web/ClientApp/src/design-system/playwrightPaths.test.ts) 通过 `--list` 检查业务和视觉测试展开后的命名，不启动浏览器。显式指定的截图、附件和归档名也应使用英文标识，不拼接中文标签。历史临时产物不会自动改名；确认不再需要后仅清理对应运行的忽略目录，不删除 `tests/ui/baselines/` 中的受控基线。业务上传和下载的原始文件名不受影响。
+[路径回归](../src/Platform.Web/ClientApp/tests/tooling/playwrightPaths.test.ts) 通过 `--list` 检查业务和视觉测试展开后的命名，不启动浏览器。显式指定的截图、附件和归档名也应使用英文标识，不拼接中文标签。历史临时产物不会自动改名；确认不再需要后仅清理对应运行的忽略目录，不删除 `tests/ui/baselines/` 中的受控基线。业务上传和下载的原始文件名不受影响。
 
 ## 文档门禁
 
@@ -137,7 +137,7 @@ test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }) => {
 - `summary.json` 原子更新，记录目标配置、完整提交和工作区未提交状态、Node/pnpm版本来源及实际Node版本、.NET SDK声明、工作流运行身份、开始结束时间、每步命令、状态、退出码、时长和日志路径。本地脏工作区允许验证但明确标记，不作为已提交版本的发布凭证。
 - 阶段执行期间整体状态为 `running`；结束为 `passed`、`failed` 或 `interrupted`。后续未运行步骤明确为 `skipped`，不要只看摘要中的初始退出码判断通过。
 - 各阶段完整文本保存在编号日志，默认终端只显示阶段结果和测试计数；失败打印末尾诊断并保留日志原文（凭据值脱敏）。
-- 首个失败后停止，保留其非零退出码。中断转发到子进程组；单阶段默认15分钟超时，给予最多15秒退出时间后终止残留进程组，并保留中断结果，不伪装为成功。
+- 首个失败后停止，保留其非零退出码。中断转发到子进程组；单阶段默认 15 分钟超时；`browser`、`all` 中串行执行全部业务浏览器测试的阶段限时 30 分钟，持续集成另留 5 分钟准备环境。模块验证和单个用例的时限不变。摘要记录各阶段实际时限；发出中断后给予最多 15 秒退出时间再终止残留进程组，并保留中断结果，不伪装为成功。
 - 环境中的常见口令/令牌值及终端控制字符会处理；摘要逐字段脱敏，不破坏JSON布尔值或转义。目录权限为0700，主日志与摘要为0600。日志仍可能含业务数据，目录不纳入版本控制。
 
 完整日志不是持续集成成功的替代品；出现失败需查看对应步骤，不通过过滤全部失败、放宽断言或改写基线取得通过。

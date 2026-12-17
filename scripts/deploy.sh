@@ -28,7 +28,7 @@ if [[ -f $root/branch ]]; then
   source "$repo_dir/scripts/test-deploy/ports.sh"
 fi
 source_dir="$repo_dir/src/Platform.Web"
-recorder="$source_dir/ClientApp/scripts/deployment-record.ts"
+recorder="$repo_dir/scripts/deployment/record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
 export CONFIGURATION=Debug
 export PLAYWRIGHT_BROWSERS_PATH=/user/nodejs-usage/tool/cache/ms-playwright
@@ -139,7 +139,7 @@ export VERIFY_ARTIFACT_DIR="$root/deployments/$id-smoke"
 # Retain the exact smoke result beside its deployment record.
 cd "$source_dir/ClientApp"
 if [[ ${DEPLOY_SMOKE_MODE:-browser} == api ]]; then
-  bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-api-smoke.ts
+  bash "$repo_dir/scripts/with-toolchain.sh" node "$repo_dir/scripts/deployment/api-smoke.ts"
 else
   bash "$repo_dir/scripts/with-toolchain.sh" node scripts/deployment-smoke.ts --scope "${DEPLOY_SMOKE_SCOPE:-all}"
 fi

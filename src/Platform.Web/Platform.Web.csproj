@@ -107,7 +107,7 @@
 
   <Target Name="DetectNodeEnv">
     <!-- The same version check is used by local verification, CI and publishing. -->
-    <Exec WorkingDirectory="$(SpaRoot)" Command="node scripts/check-toolchain.ts" />
+    <Exec WorkingDirectory="$(SpaRoot)" Command="node ../../../scripts/lib/check-toolchain.ts" />
   </Target>
 
   <Target Name="DebugEnsureNodeEnv" BeforeTargets="Build" DependsOnTargets="DetectNodeEnv" Condition=" '$(Configuration)' == 'Debug' And '$(PlatformPreview)' != 'true' And !Exists('$(SpaRoot)node_modules') ">

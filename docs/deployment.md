@@ -71,7 +71,7 @@ RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env
 
 当前脚本在容器健康后自动调用统一入口的 `smoke`：实际登录、验证身份接口，读取客户/渠道/产品线/工单/汇报及后台用户接口，并打开有对应前端入口的页面检查标题、脚本和接口错误；产品线验证读取接口和从工单列表打开管理弹窗，不发写入请求。默认检查全部范围，可用 `DEPLOY_SMOKE_SCOPE` 显式缩小到对应模块。
 
-部署脚本的记录保存在环境目录 `deployments/<部署编号>.json`，同编号的 `-smoke/` 保存冒烟结果；单独运行统一 `smoke` 入口仍写入 `.artifacts/verification/`。部署记录包含操作、源提交与未提交状态、前后镜像引用和ID、专项重建标记、开始结束时间及退出码，不保存凭据。回退记录通过 `rollbackOf` 关联原部署，不把当前工作树提交冒充为被恢复镜像的源提交。失败返回非零；不自动清库、修改密码或掩盖失败。冒烟只读取业务数据，不代表写入、并发、权限及全部交互已覆盖，这些仍由独立回归验证。
+[部署记录](../scripts/deployment/record.ts)、[接口冒烟](../scripts/deployment/api-smoke.ts)与[浏览器冒烟](../src/Platform.Web/ClientApp/scripts/deployment-smoke.ts)各有独立入口，后两者共用[配置读取](../scripts/deployment/smoke-config.ts)。部署脚本的记录保存在环境目录 `deployments/<部署编号>.json`，同编号的 `-smoke/` 保存冒烟结果；单独运行统一 `smoke` 入口仍写入 `.artifacts/verification/`。部署记录包含操作、源提交与未提交状态、前后镜像引用和ID、专项重建标记、开始结束时间及退出码，不保存凭据。回退记录通过 `rollbackOf` 关联原部署，不把当前工作树提交冒充为被恢复镜像的源提交。失败返回非零；不自动清库、修改密码或掩盖失败。冒烟只读取业务数据，不代表写入、并发、权限及全部交互已覆盖，这些仍由独立回归验证。
 
 ## 独立测试环境应用回退
 

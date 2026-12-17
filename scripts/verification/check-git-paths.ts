@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { repositoryRoot } from './check-toolchain.ts'
+import { repositoryRoot } from '../lib/check-toolchain.ts'
 
 function validPath(path: string) {
   return path.split('/').every((part, index, parts) => {

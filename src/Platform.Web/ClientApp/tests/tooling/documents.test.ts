@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { auditDocuments, documentAnchors } from '../../scripts/check-documents'
-import { verificationPlan } from '../../scripts/verification-plan'
-import { parseVerificationArguments } from '../../scripts/verify'
+import { verificationPlan } from '../../../../../scripts/verification/verification-plan'
+import { parseVerificationArguments } from '../../../../../scripts/verification/verify'
 
 const temporary: string[] = []
 afterEach(() => temporary.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))

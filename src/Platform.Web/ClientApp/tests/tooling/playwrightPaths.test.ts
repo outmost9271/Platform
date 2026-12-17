@@ -1,7 +1,7 @@
 import type { JSONReport, JSONReportSuite } from '@playwright/test/reporter'
 import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
-import { clientRoot } from '../../scripts/check-toolchain'
+import { clientRoot } from '../../../../../scripts/lib/check-toolchain'
 
 // Playwright builds result paths from the file, describe groups, test title and project (not tags).
 function checkSuite(suite: JSONReportSuite) {

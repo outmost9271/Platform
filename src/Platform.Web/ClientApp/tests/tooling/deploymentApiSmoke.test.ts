@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiSmoke } from '../../scripts/deployment-api-smoke'
+import { apiSmoke } from '../../../../../scripts/deployment/api-smoke'
 
 const directories: string[] = []
 afterEach(() => {

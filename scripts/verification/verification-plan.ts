@@ -27,6 +27,7 @@ export interface VerificationStep {
   cwd: 'repository' | 'client'
   command: string[]
   env?: Record<string, string>
+  timeoutMs?: number
 }
 const client = (id: string, ...command: string[]): VerificationStep => ({ id, cwd: 'client', command })
 const repository = (id: string, ...command: string[]): VerificationStep => ({ id, cwd: 'repository', command })
@@ -37,8 +38,8 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
   const testFiles = options.testFiles ?? []
   if (target === 'quick' && !testFiles.length) throw new Error('quick需要至少一个--test-file。')
   if (target !== 'quick' && testFiles.length) throw new Error('--test-file只用于quick。')
-  if (testFiles.some((file) => !/^src\/(?:[\w-]+\/)*[\w.-]+\.test\.tsx?$/.test(file)))
-    throw new Error('--test-file应为客户端src下的测试文件路径，不使用通配符或上级目录。')
+  if (testFiles.some((file) => !/^(?:src|tests\/tooling)\/(?:[\w-]+\/)*[\w.-]+\.test\.tsx?$/.test(file)))
+    throw new Error('--test-file应为客户端 src 或 tests/tooling 下的测试文件路径，不使用通配符或上级目录。')
   const steps: VerificationStep[] = [client('toolchain', 'pnpm', 'check:toolchain')]
   const install = () => steps.push(client('dependencies', 'pnpm', 'install', '--frozen-lockfile'))
   const checks = () =>
@@ -81,6 +82,8 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
   const browser = (...files: string[]) =>
     steps.push({
       ...repository('browser', 'bash', 'scripts/test-browser.sh', ...files),
+      // The full suite runs serially in one disposable environment. Keep module and per-test limits unchanged.
+      ...(files.length === 0 && { timeoutMs: 30 * 60_000 }),
       env: { CONFIGURATION: configuration },
     })
   const modules = {
@@ -116,7 +119,7 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
     )
     return steps
   }
-  steps.push(client('git-paths', 'node', 'scripts/check-git-paths.ts'))
+  steps.push(repository('git-paths', 'node', 'scripts/verification/check-git-paths.ts'))
   if (target === 'paths') return steps
   install()
   if (target === 'docs' || target === 'all') steps.push(client('documents', 'pnpm', 'check:docs'))

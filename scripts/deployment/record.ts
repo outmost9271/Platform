@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { repositoryRoot } from './check-toolchain.ts'
-import { writeRecord } from './publication.ts'
-import { sourceIdentity } from './verify.ts'
+import { sourceIdentity, writeRecord } from '../lib/artifacts.ts'
+import { repositoryRoot } from '../lib/check-toolchain.ts'
 
 export interface DeploymentImage {
   ref: string

@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { repositoryRoot } from '../../scripts/check-toolchain'
-import { rollbackImage, type DeploymentRecord } from '../../scripts/deployment-record'
-import { promoteImage, type Registry } from '../../scripts/publication'
-import { sourceIdentity } from '../../scripts/verify'
+import { rollbackImage, type DeploymentRecord } from '../../../../../scripts/deployment/record'
+import { sourceIdentity } from '../../../../../scripts/lib/artifacts'
+import { repositoryRoot } from '../../../../../scripts/lib/check-toolchain'
+import { promoteImage, type Registry } from '../../../../../scripts/publication/promote-image'
 
 const temporary: string[] = []
 const directory = () => {

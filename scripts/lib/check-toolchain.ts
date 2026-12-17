@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url))
-export const clientRoot = fileURLToPath(new URL('../', import.meta.url))
+export const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url))
+export const clientRoot = resolve(repositoryRoot, 'src/Platform.Web/ClientApp')
 export function toolchain() {
   const node = readFileSync(resolve(repositoryRoot, '.node-version'), 'utf8').trim()
   const { packageManager } = JSON.parse(readFileSync(resolve(clientRoot, 'package.json'), 'utf8')) as {

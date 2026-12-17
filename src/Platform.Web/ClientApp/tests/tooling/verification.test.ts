@@ -3,16 +3,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from '../../scripts/check-toolchain'
-import { smokeConfig, smokePages } from '../../scripts/deployment-smoke'
-import { verificationPlan, type VerificationOptions } from '../../scripts/verification-plan'
-import {
-  parseVerificationArguments,
-  redactOutput,
-  redactSummary,
-  runVerification,
-  sourceIdentity,
-} from '../../scripts/verify'
+import { smokeConfig } from '../../../../../scripts/deployment/smoke-config'
+import { redactOutput, redactSummary, sourceIdentity } from '../../../../../scripts/lib/artifacts'
+import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from '../../../../../scripts/lib/check-toolchain'
+import { verificationPlan, type VerificationOptions } from '../../../../../scripts/verification/verification-plan'
+import { parseVerificationArguments, runVerification } from '../../../../../scripts/verification/verify'
+import { smokePages } from '../../scripts/deployment-smoke'
 
 const temporary: string[] = []
 afterEach(() => {
@@ -56,7 +52,8 @@ it('路径目标只检查工具链和Git索引，保留路由语法，完整报�
       input: paths.map((path) => `100644 ${hash}\t${path}\0`).join(''),
     })
   const [command, ...args] = plan[1].command
-  const check = () => spawnSync(command, args, { cwd: clientRoot, env, encoding: 'utf8' })
+  expect(plan[1].cwd).toBe('repository')
+  const check = () => spawnSync(command, args, { cwd: repositoryRoot, env, encoding: 'utf8' })
   const pages = 'src/Platform.Web/ClientApp/src/pages'
   stage(['.github/A_1-b.yml', `${pages}/projects/[projectId]/Index.tsx`, `${pages}/[id].tsx`, `${pages}/[...all].tsx`])
   expect(check().status).toBe(0)
@@ -93,7 +90,8 @@ it('前端检查不要求数据库、Docker或后端，也不自动修复源码'
 })
 
 it('轻量计划仅执行必要静态检查及指定测试，不构建应用或启动容器', () => {
-  const testFiles = ['src/design-system/verification.test.ts', 'src/features/reports/model/reportGuidance.test.ts']
+  const testFiles = ['tests/tooling/verification.test.ts', 'src/features/reports/model/reportGuidance.test.ts']
+  for (const file of testFiles) expect(readFileSync(join(clientRoot, file), 'utf8')).toContain('vitest')
   const plan = verificationPlan({ ...defaults, target: 'quick', testFiles })
   expect(plan.map((step) => step.id)).toEqual([
     'toolchain',
@@ -114,12 +112,12 @@ it('轻量计划仅执行必要静态检查及指定测试，不构建应用或�
     '--allowOnly=false',
     '--passWithNoTests=false',
   ])
-  expect(plan.every((step) => step.cwd === 'client')).toBe(true)
+  expect(plan.filter((step) => step.cwd === 'repository').map((step) => step.id)).toEqual(['git-paths'])
   expect(plan.some((step) => step.command.includes('--fix'))).toBe(false)
 })
 
 it('轻量过滤必填且只用于轻量目标，范围记录在解析结果中', () => {
-  const file = 'src/design-system/verification.test.ts'
+  const file = 'tests/tooling/verification.test.ts'
   expect(parseVerificationArguments(['quick', '--test-file', file, '--test-file', file, '--plan'], {})).toMatchObject({
     plan: true,
     options: { target: 'quick', testFiles: [file, file] },
@@ -131,12 +129,26 @@ it('轻量过滤必填且只用于轻量目标，范围记录在解析结果中'
   for (const invalid of [
     '../outside.test.ts',
     'src/../outside.test.ts',
+    'tests/tooling/../outside.test.ts',
+    'tests/tooling/**/*.test.ts',
+    'tests/tooling-other/file.test.ts',
+    'tests/e2e/page.test.ts',
+    'tests/ui/page.test.ts',
     'src/**/*.test.ts',
     'src/example.ts',
     '--help',
   ]) {
     expect(() => parseVerificationArguments(['quick', '--test-file', invalid], {})).toThrow()
   }
+})
+
+it('同时选择有效测试和已迁走的路径时，不以部分命中冒充全选通过', () => {
+  const result = spawnSync(process.execPath, [
+    'scripts/verification/verify.ts', 'quick',
+    '--test-file', 'tests/tooling/verification.test.ts', '--test-file', 'src/missing.test.ts',
+  ], { cwd: repositoryRoot, encoding: 'utf8', timeout: 5_000 })
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain('未找到指定测试文件：src/missing.test.ts')
 })
 
 it('模块和完整计划均先检查仓库路径，再执行对应回归', () => {
@@ -201,6 +213,14 @@ it('完整计划保留全部浏览器回归，固定视觉镜像内不再套Dock
   expect(
     verificationPlan({ ...defaults, target: 'ui', visualMode: 'current' }).find((step) => step.id === 'visual')?.command
   ).toContain('test:ui')
+})
+
+it('仅为串行完整浏览器回归预留更长时间，不修改模块或单用例超时', () => {
+  for (const target of ['all', 'browser', 'service-tickets', 'customers', 'reports'] as const) {
+    const plan = verificationPlan({ ...defaults, target })
+    const budgets = plan.filter((step) => step.timeoutMs).map(({ id, timeoutMs }) => [id, timeoutMs])
+    expect(budgets).toEqual(target === 'browser' || target === 'all' ? [['browser', 30 * 60_000]] : [])
+  }
 })
 
 it('计划和配置参数严格解析，默认Debug，Release显式传递', () => {
@@ -288,11 +308,13 @@ it('阶段超时返回非零并留下中断状态，不把未完成当通过', a
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const root = directory()
   const result = await runVerification(
-    [{ id: 'timeout', cwd: 'client', command: [process.execPath, '-e', 'setInterval(() => {}, 1000)'] }],
-    { root, client: root, output: join(root, 'out'), prefix: [], timeoutMs: 100 }
+    [{ id: 'timeout', cwd: 'client', command: [process.execPath, '-e', 'setInterval(() => {}, 1000)'], timeoutMs: 100 }],
+    { root, client: root, output: join(root, 'out'), prefix: [] }
   )
   expect(result.exitCode).toBe(143)
-  expect(JSON.parse(readFileSync(join(root, 'out/summary.json'), 'utf8')).status).toBe('interrupted')
+  expect(JSON.parse(readFileSync(join(root, 'out/summary.json'), 'utf8'))).toMatchObject({
+    status: 'interrupted', results: [{ timeoutMs: 100, exitCode: 143 }],
+  })
 })
 
 it('冒烟配置要求显式账号和口令，仓库外dotenv只作数据读取，进程环境优先', () => {

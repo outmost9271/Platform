@@ -19,7 +19,8 @@
 - `shared/` 仅放不依赖具体业务、应用装配或页面的代码。`shared/ui/` 不调用业务接口。`pnpm check:ui` 按解析后的路径检查依赖方向和模块公开入口，包括动态导入、重导出及样式组合。共享的工作区组合与纯控件分别放在 `shared/layout/` 和 `shared/ui/`，依赖会话、品牌配置或导航的布局放在 `app/layout/`。
 - 手写代码使用 `@App/*`、`@Features/*`、`@Shared/*`；`@Utils/I18n` 为生成客户端和模板保留精确映射。`hooks/useConfig.ts` 和 `components/Copyright.tsx` 按[受限组件清单](../PROPRIETARY_COMPONENTS.md)原样保留，不作为新代码存放位置。
 - 后端 `Features/<业务>/` 放控制器、请求、实体及专有服务；数据库初始化、存储、缓存等归 `Infrastructure/`，安全策略归 `Security/`。`Shared/` 只放跨业务的公共类型和工具。数据库结构补齐由启动流程集中编排，不因迁移改变执行顺序及数据保留策略。
-- 仓库级验证和部署保留 `scripts/` 下的稳定命令；脚本测试不属于界面展示。迁移时同步检查类型配置、构建、测试发现、共享边界、文档链接和受控路径，不在旧位置保留第二份实现。
+- 仓库级命令保留在 `scripts/`，实现按[验证](../scripts/verification/)、[部署](../scripts/deployment/)、[发布](../scripts/publication/)划分；共用[工具链和记录处理](../scripts/lib/)。这些脚本只依赖 Node 内置能力。需使用客户端依赖或构建产物的文档解析、界面检查、浏览器冒烟留在 [ClientApp/scripts](../src/Platform.Web/ClientApp/scripts/)，共用同一个冻结锁文件。
+- [工具测试](../src/Platform.Web/ClientApp/tests/tooling/)与[业务浏览器测试](../src/Platform.Web/ClientApp/tests/e2e/)、[视觉测试](../src/Platform.Web/ClientApp/tests/ui/)独立发现。迁移时同步检查类型配置、构建、测试发现、共享边界、文档链接和受控路径，不在旧位置保留第二份实现。
 
 ## 业务模块
 

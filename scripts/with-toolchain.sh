@@ -2,7 +2,7 @@
 set -euo pipefail
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 client_dir="$repo_dir/src/Platform.Web/ClientApp"
-node "$client_dir/scripts/check-toolchain.ts" --node-only
+node "$repo_dir/scripts/lib/check-toolchain.ts" --node-only
 manager=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).packageManager' "$client_dir/package.json")
 if [[ -n ${DOTNET_ROOT:-} ]]; then
   export PATH="$DOTNET_ROOT:$PATH"

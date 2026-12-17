@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { smokeConfig } from './deployment-smoke.ts'
+import { smokeConfig } from './smoke-config.ts'
 
 // Explicit HTTP-only mode for hosts whose browser verification runs remotely.
 // This is not a browser test; its report keeps that distinction visible.
