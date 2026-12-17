@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { expectCenteredRow, loginAdmin } from './helpers'
 
 const people = ['陈晓', '周明', '李文', '赵敏'].map((name, index) => ({ id: `user-${index}`, name, groupName: '市场一组' }))
@@ -11,7 +11,7 @@ const items = people.map(({ id: userId, name }, index) => ({
   },
 }))
 
-test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范围独立，成员数据可切换为百分比' }, async ({ page }, testInfo) => {
+test('scopes', { tag: '@年季月只展示商机金额，周保留各项目标，切换周期保留人员范围和百分比模式' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   const queries: URLSearchParams[] = []
   let revoked = false
@@ -27,14 +27,15 @@ test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范�
     if (revoked && view !== 'personal') return route.fulfill({ status: 403, json: {} })
     const selected = query.get('ids')?.split(',') ?? []
     const result = view === 'personal' ? items.slice(0, 1) : view === 'team' ? items : items.filter((p) => selected.includes(p.userId))
-    await route.fulfill({ json: {
-      kind, start: query.get('date'), end: kind === 'month' ? '2030-03-31' : '2030-03-03', canUseChannels: true, items: result,
-    } })
+    const start = query.get('date')
+    const end = kind === 'year' ? '2030-12-31' : kind === 'week' ? '2030-03-03' : start === '2030-04-01' ? '2030-04-30' : '2030-03-31'
+    await route.fulfill({ json: { kind, start, end, canUseChannels: true, items: result } })
   })
   await page.setViewportSize({ width: 1366, height: 720 })
   await page.goto('/marketing?kind=week&date=2030-03-01')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('市场计划')
-  const tools = await expectCenteredRow(page.getByRole('radiogroup', { name: '看板周期' }), page.getByRole('button', { name: '上一周' }),
+  const periods = page.getByRole('radiogroup', { name: '看板周期' })
+  const tools = await expectCenteredRow(periods, page.getByRole('button', { name: '上一周' }),
     page.getByRole('radiogroup', { name: '看板视角' }), page.getByRole('button', { name: '刷新计划看板' }), page.getByRole('link', { name: '查看计划' }))
   for (const tool of tools) expect(tool.height).toBe(40)
   const switchView = (name: string) => page.getByRole('radiogroup', { name: '看板视角' }).getByText(name, { exact: true }).click()
@@ -46,11 +47,26 @@ test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范�
   await expect(page.getByRole('group', { name: '商机数量达成率' })).toContainText('150%')
   await expect(breakdown).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('personal.png'), animations: 'disabled', fullPage: true })
-  await page.getByText('月看板', { exact: true }).click()
-  await expect(page.getByRole('table', { name: '月计划完成情况' })).toBeVisible()
-  await expect(page.getByRole('table', { name: '周计划完成情况' })).toHaveCount(0)
+  await expect(periods.getByRole('radio')).toHaveCount(4)
+  const amountRate = page.getByRole('group', { name: '商机金额达成率' })
+  for (const [label, kind, start] of [['年', 'year', '2030-01-01'], ['季', 'quarter', '2030-01-01'], ['月', 'month', '2030-03-01']]) {
+    await periods.getByText(`${label}看板`, { exact: true }).click()
+    const table = page.getByRole('table', { name: `${label}计划完成情况` })
+    await expect(table.getByRole('button')).toHaveText(['商机金额'])
+    await expect(table.getByRole('cell')).toHaveText(['商机金额', '¥1,000,000.00', '¥750,000.00', '¥250,000.00', '75%'])
+    await expect(amountRate).toContainText('75%')
+    await expect(page.getByRole('region', { name: '我的计划' })).not.toContainText(/商机数量|任务执行率|项目推进|渠道跟进|其他工作/)
+    await expect(personal).toHaveCount(0)
+    expect(queries.at(-1)?.get('kind')).toBe(kind)
+    expect(queries.at(-1)?.get('date')).toBe(start)
+  }
   await expect(page.getByLabel('选择计划月')).toHaveText('2030年3月')
   await switchView('组长视角')
+  const amountColumns = ['成员', '计划状态', '商机金额']
+  await expect(breakdown.getByRole('columnheader')).toHaveText(amountColumns)
+  await expect(breakdown.getByRole('button', { name: '查看全组商机金额明细' })).toHaveText('¥1,500,000.00 / ¥2,000,000.00')
+  await expect(rate).toHaveCount(0)
+  await periods.getByText('周看板', { exact: true }).click()
   const columns = ['成员', '计划状态', '商机数量', '商机金额', '项目推进', '渠道跟进', '其他工作', '任务执行率']
   await expect(breakdown.getByRole('columnheader')).toHaveText(columns)
   await expect(rate).toContainText('71.4%')
@@ -77,6 +93,12 @@ test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范�
   await expect(picker.getByRole('button', { name: '确定' })).toBeDisabled()
   await picker.getByRole('button', { name: '取消' }).click()
   await expect(rate).toContainText('87.5%')
+  await periods.getByText('月看板', { exact: true }).click()
+  await expect(breakdown.getByRole('columnheader')).toHaveText(amountColumns)
+  await expect(breakdown.getByRole('row').filter({ hasText: '周明' })).toContainText('75%')
+  await expect(breakdown.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '商机金额达成率' })).toHaveCount(0)
+  expect(queries.at(-1)?.get('ids')).toBe('user-1,user-3')
   await page.getByRole('button', { name: '下个月' }).click()
   await expect.poll(() => queries.at(-1)?.get('date')).toBe('2030-04-01')
   expect(queries.at(-1)?.get('scope')).toBe('custom')
@@ -89,13 +111,22 @@ test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范�
   await expect(breakdown).toHaveCount(0)
   await expect(page.getByText(/周明/)).toHaveCount(0)
   await switchView('个人视角')
-  await expect(rate).toContainText('50%')
+  await expect(amountRate).toContainText('75%')
+  await expect(rate).toHaveCount(0)
 })
 
-test('opportunities', { tag: '@个人和组长的商机数量金额共用明细，成员看板可再次打开明细并逐层返回' }, async ({ page }, testInfo) => {
+test('new-links', { tag: '@未建的年季月看板按对应周期首日跳转新建，不显示周任务提示' }, async ({ page }) => {
   await loginAdmin(page)
-  await page.setViewportSize({ width: 1366, height: 720 })
-  const period = { kind: 'month', start: '2030-03-01', end: '2030-03-31' }
+  await page.goto('/marketing?kind=year&date=2042-11-15')
+  const periods = page.getByRole('radiogroup', { name: '看板周期' })
+  for (const [label, kind, start] of [['年', 'year', '2042-01-01'], ['季', 'quarter', '2042-10-01'], ['月', 'month', '2042-11-01']]) {
+    if (kind !== 'year') await periods.getByText(`${label}看板`, { exact: true }).click()
+    await expect(page.getByRole('link', { name: `新建${label}计划` })).toHaveAttribute('href', new RegExp(`create=${kind}&date=${start}$`))
+    await expect(page.getByText('填写商机金额目标后，即可查看达成进度。')).toBeVisible()
+  }
+})
+
+async function mockDetails(page: Page, period: { kind: string; start: string; end: string }) {
   const queries: URLSearchParams[] = []
   const projects = items.slice(0, 2).flatMap((person, n) => Array.from({ length: 6 }, (_, index) => ({
     userId: person.userId, userName: person.name, type: 'opportunities', id: `${n}-${index}`, name: `${person.name}的项目 ${index + 1}`,
@@ -120,9 +151,50 @@ test('opportunities', { tag: '@个人和组长的商机数量金额共用明细�
     }
     return route.fulfill({ json: { ...period, canUseChannels: true, items: personal ? items.slice(0, 1) : items } })
   })
-  await page.goto('/marketing?kind=month&date=2030-03-01')
+  return queries
+}
+
+test('amount-details', { tag: '@季度看板按金额查看本人、全组和成员的商机明细，搜索只汇总命中的金额' }, async ({ page }) => {
+  await loginAdmin(page)
+  const period = { kind: 'quarter', start: '2030-01-01', end: '2030-03-31' }
+  const queries = await mockDetails(page, period)
+  await page.goto('/marketing?kind=quarter&date=2030-03-15')
+  const details = page.getByRole('dialog', { name: '商机金额明细' })
+  await page.getByRole('button', { name: '商机金额达成率' }).click()
+  await expect(details.getByText('金额合计 ¥750,000.00', { exact: true })).toBeVisible()
+  expect(queries.at(-1)?.get('kind')).toBe('quarter')
+  expect(queries.at(-1)?.get('date')).toBe(period.start)
+  expect(queries.at(-1)?.get('scope')).toBe('personal')
+  expect(queries.at(-1)?.get('dimension')).toBe('opportunities')
+  await page.keyboard.press('Escape')
+  await page.getByText('组长视角', { exact: true }).click()
+  await page.getByRole('button', { name: '查看全组商机金额明细' }).click()
+  await expect(details.getByText('金额合计 ¥1,500,000.00', { exact: true })).toBeVisible()
+  expect(queries.at(-1)?.get('groupId')).toBe('team')
+  expect(queries.at(-1)?.has('memberId')).toBe(false)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '周明' }).click()
+  const member = page.getByRole('dialog', { name: '周明 · 个人看板' })
+  await expect(member.getByRole('table').getByRole('button')).toHaveText(['商机金额'])
+  await expect(member).not.toContainText(/商机数量|任务执行率|项目推进|渠道跟进|其他工作/)
+  const amount = member.getByRole('button', { name: '商机金额', exact: true })
+  await amount.click()
+  await expect(details.getByText('周明的项目 1')).toBeVisible()
+  expect(queries.at(-1)?.get('memberId')).toBe('user-1')
+  await details.getByRole('textbox').fill('XM13')
+  await expect(details.getByText('金额合计 ¥125,000.00', { exact: true })).toBeVisible()
+  await details.getByRole('button', { name: '关闭窗口' }).click()
+  await expect(amount).toBeFocused()
+})
+
+test('opportunities', { tag: '@周看板个人和组长的商机数量金额共用明细，成员看板可再次打开明细并逐层返回' }, async ({ page }, testInfo) => {
+  await loginAdmin(page)
+  await page.setViewportSize({ width: 1366, height: 720 })
+  const period = { kind: 'week', start: '2030-03-04', end: '2030-03-10' }
+  const queries = await mockDetails(page, period)
+  await page.goto('/marketing?kind=week&date=2030-03-04')
   const details = page.getByRole('dialog', { name: '商机明细' })
-  const table = page.getByRole('table', { name: '月计划完成情况' })
+  const table = page.getByRole('table', { name: '周计划完成情况' })
   await table.getByRole('row').filter({ hasText: '商机数量' }).click()
   await expect(details.getByText('商机 6 个 · 金额合计 ¥750,000.00')).toBeVisible()
   await expect(details.getByText('周明的项目 1')).toHaveCount(0)

@@ -75,7 +75,10 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const opportunities = data.dimension === 'opportunities'
   const project = data.dimension === 'projects' || opportunities
   const amount = opportunities ? formatMoney(sumOpportunityAmounts(items.filter((item) => item.type === 'opportunities'))) : null
-  const completed = items.filter((item) => item.completed).length
+  const completed = opportunities ? 0 : items.filter((item) => item.completed).length
+  const total = !opportunities ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
+    : data.kind === 'week' ? text(`商机 ${items.length} 个 · 金额合计 ${amount}`, `${items.length} opportunities · ${amount}`)
+      : text(`金额合计 ${amount}`, `Total amount: ${amount}`)
   function changeSearch(next: string) { setPage(1); setSearch(next) }
   if (!data.items.length) return <Empty appearance="panel" title={text('本期暂无关联记录', 'No records for this period')} />
   return <Stack gap="sm">
@@ -88,10 +91,7 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
         onChange={(value) => { setPage(1); setFilter(value) }} data={[
           { value: 'all', label: text('全部', 'All') }, { value: 'done', label: text('已完成', 'Done') }, { value: 'open', label: text('未完成', 'Open') },
         ]} />}
-      {items.length > 0 && <Text size="sm" fw={600} ms="auto">
-        {opportunities ? text(`商机 ${items.length} 个 · 金额合计 ${amount}`, `${items.length} opportunities · ${amount}`)
-          : text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)}
-      </Text>}
+      {items.length > 0 && <Text size="sm" fw={600} ms="auto">{total}</Text>}
     </WorkspaceToolbar>
     {items.length ? <>
       <ScrollArea.Autosize key={`${current}/${filter}/${term}`} mah="clamp(11rem, 100dvh - 20rem, 34rem)" scrollbarSize={5} offsetScrollbars="y">
@@ -110,7 +110,8 @@ export function BoardDetails({ period, target, dimension, userId, canUseChannels
 }) {
   const text = useBilingualText()
   const title = {
-    opportunities: text('商机明细', 'Opportunity details'), projects: text('项目推进明细', 'Project progress'),
+    opportunities: period.kind === 'week' ? text('商机明细', 'Opportunity details') : text('商机金额明细', 'Opportunity amount details'),
+    projects: text('项目推进明细', 'Project progress'),
     channels: text('渠道跟进明细', 'Channel follow-ups'), tasks: text('其他工作明细', 'Other work'), execution: text('任务执行明细', 'Task execution'),
   }[dimension]
   const url = detailQuery(period, target, dimension)

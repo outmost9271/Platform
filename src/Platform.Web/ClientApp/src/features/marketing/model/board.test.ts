@@ -40,9 +40,20 @@ describe('市场计划看板', () => {
     expect(summarize([first], false).totals?.channels).toBeNull()
   })
 
-  it('明细查询区分本人、全组和组内指定成员，数量与金额指向同一类记录', () => {
-    const period = periodFor('month', '2030-03-15')
-    const base = '/api/marketing-plans/board/details?kind=month&date=2030-03-01&scope='
+  it.each([
+    { kind: 'year', start: '2030-01-01' }, { kind: 'quarter', start: '2030-10-01' }, { kind: 'month', start: '2030-11-01' },
+  ] as const)('$kind 看板和商机金额明细按同一周期首日查询', ({ kind, start }) => {
+    const period = periodFor(kind, '2030-11-15')
+    const query = `kind=${kind}&date=${start}&scope=team`
+    const scope: BoardScope = { groups: [{ id: 'g', name: '一组' }], people: [] }
+    expect(boardQuery(period, 'team', scope, 'g', [])).toBe(`/api/marketing-plans/board?${query}&groupId=g`)
+    expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'opportunities'))
+      .toBe(`/api/marketing-plans/board/details?${query}&dimension=opportunities&groupId=g&memberId=a`)
+  })
+
+  it('周计划明细查询区分本人、全组和组内指定成员，数量与金额指向同一类记录', () => {
+    const period = periodFor('week', '2030-03-01')
+    const base = '/api/marketing-plans/board/details?kind=week&date=2030-02-25&scope='
     expect(detailQuery(period, { scope: 'personal' }, 'opportunities')).toBe(`${base}personal&dimension=opportunities`)
     expect(detailQuery(period, { scope: 'team', groupId: 'g' }, 'opportunities')).toBe(`${base}team&dimension=opportunities&groupId=g`)
     expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'projects')).toBe(`${base}team&dimension=projects&groupId=g&memberId=a`)

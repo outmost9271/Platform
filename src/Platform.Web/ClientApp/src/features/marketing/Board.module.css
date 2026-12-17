@@ -12,6 +12,14 @@
     padding-inline: var(--mantine-spacing-xl);
   }
 
+  & > div:only-child {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: var(--mantine-spacing-xl);
+
+    & .values { flex: 1 1 auto; }
+  }
+
   & > div + div {
     border-inline-start: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
   }

@@ -20,9 +20,11 @@ import { BoardResults } from './BoardResults'
 import { PeriodTools } from './PeriodTools'
 import { boardQuery, boardUrl } from '../api/marketingPlansApi'
 import { summarize, type BoardPerson, type BoardResponse, type BoardScope, type BoardView } from '../model/board'
-import { periodFor, type PlanKind } from '../model/plans'
+import { isPlanKind, periodFor, planKinds, type PlanKind } from '../model/plans'
 import { entryPath, validDate } from '../public/planLinks'
 import { useBoardRead } from '../hooks/useBoardRead'
+
+const toolbarSegments = { label: { paddingInline: 6 } }
 
 function PeoplePicker({ people, selected, close, confirm }: {
   people: BoardPerson[]; selected: string[]; close: () => void; confirm: (ids: string[]) => void
@@ -67,7 +69,14 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
   const text = useBilingualText()
   const [params, setParams] = useSearchParams()
   const today = getBusinessToday()
-  const kind = params.get('kind') === 'month' ? 'month' : 'week'
+  const requested = params.get('kind')
+  const kind = isPlanKind(requested) ? requested : 'week'
+  const labels = {
+    year: { board: text('年看板', 'Yearly'), create: text('新建年计划', 'New yearly plan') },
+    quarter: { board: text('季看板', 'Quarterly'), create: text('新建季计划', 'New quarterly plan') },
+    month: { board: text('月看板', 'Monthly'), create: text('新建月计划', 'New monthly plan') },
+    week: { board: text('周看板', 'Weekly'), create: text('新建周计划', 'New weekly plan') },
+  }
   const anchor = params.get('date')
   const date = validDate(anchor) ? anchor : today
   const period = periodFor(kind, date)
@@ -105,17 +114,16 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
     <Button component={Link} variant={missing ? 'filled' : 'light'} h="var(--app-toolbar-field-size)" to={entryPath('/marketing', data, missing)}
       leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
       rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
-      {missing ? data.kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')
-        : !summary?.totals ? text('填写计划', 'Fill in plan') : text('查看计划', 'View plan')}
+      {missing ? labels[data.kind].create : !summary?.totals ? text('填写计划', 'Fill in plan') : text('查看计划', 'View plan')}
     </Button>
   )
   return <Stack gap="md" miw={0}>
-    <WorkspaceToolbar actions={action}>
-      <SegmentedControl h="var(--app-toolbar-field-size)" value={kind} aria-label={text('看板周期', 'Period')}
-        data={[{ value: 'week', label: text('周看板', 'Weekly') }, { value: 'month', label: text('月看板', 'Monthly') }]}
-        onChange={(value) => changePeriod(value === 'month' ? 'month' : 'week', today >= period.start && today <= period.end ? today : date)} />
+    <WorkspaceToolbar gap={8} actions={action}>
+      <SegmentedControl<PlanKind> h="var(--app-toolbar-field-size)" styles={toolbarSegments} value={kind} aria-label={text('看板周期', 'Period')}
+        data={planKinds.map((value) => ({ value, label: labels[value].board }))}
+        onChange={(value) => changePeriod(value, today >= period.start && today <= period.end ? today : date)} />
       <PeriodTools kind={kind} date={date} today={today} toolbar change={(next) => changePeriod(kind, next)} />
-      <SegmentedControl h="var(--app-toolbar-field-size)" value={view} aria-label={text('看板视角', 'Perspective')} data={[
+      <SegmentedControl h="var(--app-toolbar-field-size)" styles={toolbarSegments} value={view} aria-label={text('看板视角', 'Perspective')} data={[
         { value: 'personal', label: text('个人视角', 'Personal') },
         { value: 'team', label: text('组长视角', 'Team'), disabled: !scope?.groups.length },
         { value: 'custom', label: text('自定义视角', 'Custom'), disabled: !scope?.people.length },
@@ -142,7 +150,7 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
       </>}
       {data && summary && data.items.length > 0 && <Group gap="lg" fz="sm" ms="auto">
         <span>{text(`已填写 ${summary.statuses.filled} / ${data.items.length} 人`, `Filled in: ${summary.statuses.filled} / ${data.items.length}`)}</span>
-        <span>{text(`待填写 ${summary.statuses.pending} 人`, `Pending: ${summary.statuses.pending}`)}</span>
+        {(kind === 'week' || summary.statuses.pending > 0) && <span>{text(`待填写 ${summary.statuses.pending} 人`, `Pending: ${summary.statuses.pending}`)}</span>}
         <span>{text(`未创建 ${summary.statuses.missing} 人`, `Not created: ${summary.statuses.missing}`)}</span>
       </Group>}
     </WorkspaceToolbar>}
