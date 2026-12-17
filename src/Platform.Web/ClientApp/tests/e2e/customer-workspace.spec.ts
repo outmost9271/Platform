@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
+import { customerOverview } from './helpers'
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`basic-fields-${scheme}`, { tag: `@客户只提交两项基础信息，默认状态与异常提示：${scheme}` }, async ({ page }) => {
@@ -145,6 +146,7 @@ test('combined-search', { tag: '@客户按名称或简称和状态组合检索�
   const urls: URL[] = []
   await page.route('**/api/customers**', (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/overview')) return route.fulfill({ json: customerOverview(customer.contactCount) })
     if (url.pathname.endsWith('/contacts')) return route.fulfill({ json: { items: [], total: 0, page: 1 } })
     if (url.pathname.endsWith('/east')) return route.fulfill({ json: { customer, requestToken: 'csrf' } })
     urls.push(url)

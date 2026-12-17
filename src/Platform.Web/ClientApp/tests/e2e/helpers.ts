@@ -11,6 +11,19 @@ export async function loginAdmin(page: Page) {
   await expect(page).toHaveTitle('日报与周报 - YIIXCRM')
 }
 
+export function customerOverview(contactCount = 0) {
+  return {
+    today: '2026-02-28',
+    contacts: { total: contactCount, employed: 0, notEmployed: contactCount, unknown: 0, complete: contactCount },
+    projects: null,
+    tickets: {
+      total: 0, active: 0, completed: 0, longestOpenDays: null, recent: 0,
+      levels: ['P1', 'P2', 'P3', 'P4'].map((priority) => ({ priority, active: 0, completed: 0 })),
+    },
+    followUps: { total: 0, thisMonth: 0, latest: [] },
+  }
+}
+
 // Measure the controls themselves, not wrappers that can include labels, hints or errors.
 export async function expectCenteredRow(...items: Locator[]) {
   await Promise.all(items.map((item) => expect(item).toBeVisible()))

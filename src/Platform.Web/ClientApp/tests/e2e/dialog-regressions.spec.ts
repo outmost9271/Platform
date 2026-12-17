@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectMounted, loginAdmin } from './helpers'
+import { customerOverview, expectMounted, loginAdmin } from './helpers'
 
 test('admin-resize', { tag: '@后台跨过最低桌面宽度后保留表单、焦点和树形下拉，宽度不足时无可操作入口' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 })
@@ -64,11 +64,13 @@ test('contact-focus', { tag: '@矮屏联系人表单正反向 Tab 时焦点不�
   await page.route('**/api/customers**', (route) => {
     const { pathname } = new URL(route.request().url())
     if (pathname === '/api/customers') return route.fulfill({ json: { items: [customer], total: 1, page: 1, requestToken: 'test' } })
+    if (pathname.endsWith('/overview')) return route.fulfill({ json: customerOverview() })
     if (pathname.endsWith('/contacts')) return route.fulfill({ json: { items: [], total: 0, page: 1 } })
     return route.fulfill({ json: { customer, requestToken: 'test' } })
   })
   await page.goto('/customers')
   await page.getByRole('link', { name: customer.fullName }).click()
+  await page.getByRole('tab', { name: /^联系人/ }).click()
   await page.getByRole('button', { name: '新增联系人' }).click()
   const dialog = page.getByRole('dialog', { name: '新增联系人' })
   const add = dialog.getByRole('button', { name: '添加电话' })

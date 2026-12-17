@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { customerOverview } from './helpers'
 
 for (const theme of ['light', 'dark', 'custom'] as const) {
   test(`shared-controls-${theme}`, { tag: `@共享下拉和客户状态跨页面一致：${theme}` }, async ({ page }) => {
@@ -12,15 +13,13 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
       shortName: null,
       registrationStatus: 'abnormal',
     }
-    await page.route('**/api/customers**', (route) =>
-      route.fulfill({
-        json: new URL(route.request().url()).pathname.endsWith('/contacts')
-          ? { items: [], total: 0, page: 1 }
-          : new URL(route.request().url()).pathname === '/api/customers'
-            ? { items: [customer], total: 31, page: 1, requestToken: 'token' }
-            : { customer, requestToken: 'token' },
-      })
-    )
+    await page.route('**/api/customers**', (route) => {
+      const { pathname } = new URL(route.request().url())
+      if (pathname.endsWith('/overview')) return route.fulfill({ json: customerOverview() })
+      if (pathname.endsWith('/contacts')) return route.fulfill({ json: { items: [], total: 0, page: 1 } })
+      if (pathname === '/api/customers') return route.fulfill({ json: { items: [customer], total: 31, page: 1, requestToken: 'token' } })
+      return route.fulfill({ json: { customer, requestToken: 'token' } })
+    })
     await page.goto('/customers')
     const row = page.getByRole('listitem').filter({ hasText: customer.fullName })
     const listColor = await row.locator('.mantine-Badge-root').evaluate((node) => getComputedStyle(node).color)

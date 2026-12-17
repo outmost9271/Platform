@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
+import { customerOverview } from './helpers'
 
 async function requestDeletion(page: Page) {
   await page.getByRole('button', { name: '更多客户操作' }).click()
@@ -8,6 +9,7 @@ async function requestDeletion(page: Page) {
 
 function readCustomer(url: string, items: Customer[], requestToken = 'csrf') {
   const path = new URL(url).pathname
+  if (path.endsWith('/overview')) return customerOverview()
   if (path.endsWith('/contacts')) return { items: [], page: 1, total: 0 }
   if (path === '/api/customers') return { items, total: items.length, page: 1, requestToken }
   const customer = items.find(({ id }) => id === decodeURIComponent(path.split('/').pop()!))
@@ -155,7 +157,8 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
       return route.fulfill({ json: writes.length === 1 ? confirmed : { ...original, ...writes[1] } })
     }
     const path = new URL(request.url()).pathname
-    if (!writes.length || path.endsWith('/contacts')) return route.fulfill({ json: readCustomer(request.url(), [original, other]) })
+    if (!writes.length || path.endsWith('/contacts') || path.endsWith('/overview'))
+      return route.fulfill({ json: readCustomer(request.url(), [original, other]) })
     if (writes.length === 1) {
       delayed = true
       await held.promise

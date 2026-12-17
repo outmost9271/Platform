@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import type { Contact } from '../../src/features/customers/public/contracts'
+import { customerOverview } from './helpers'
 
 async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890ab') {
   const customer = {
@@ -16,6 +17,11 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
     const url = new URL(request.url())
     const path = url.pathname
     if (request.method() !== 'GET') expect(request.headers()['x-csrf-token']).toBe('csrf')
+    if (path.endsWith('/overview')) {
+      expect(request.method()).toBe('GET')
+      expect(path).toBe(`/api/customers/${id}/overview`)
+      return route.fulfill({ json: customerOverview(mock.contacts.length) })
+    }
     if (path.endsWith('/base')) {
       Object.assign(customer, request.postDataJSON())
       return route.fulfill({ json: customer })
@@ -54,6 +60,10 @@ async function goToCustomer(page: Page, name: string) {
   await page.getByRole('link', { name, exact: true }).click()
   await expect(page).toHaveURL(/\/customers\?customer=/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
+function contactsTab(page: Page) {
+  return page.getByRole('tab', { name: /^联系人/ })
 }
 
 async function editContact(page: Page, name: string) {
@@ -105,6 +115,39 @@ function longContact(customerId: string, id: string, name: string): Contact {
   }
 }
 
+test('customer-overview', { tag: '@客户详情默认展示全部时间概览，切换本月后按同一范围下钻联系人' }, async ({ page }) => {
+  const mock = await mockModules(page)
+  const contact = longContact(mock.id, 'one', '周宁')
+  mock.contacts.push(contact)
+  const overview = `**/api/customers/${mock.id}/overview`
+  await page.goto('/customers')
+  const initial = page.waitForResponse(`${overview}*`)
+  await goToCustomer(page, mock.customer.fullName)
+  await expect(page).toHaveURL(`/customers?customer=${mock.id}`)
+  await expect(page.getByRole('tab', { name: '客户概览', exact: true })).toHaveAttribute('aria-selected', 'true')
+  const params = new URL((await initial).url()).searchParams
+  expect(params.has('from')).toBe(false)
+  expect(params.has('to')).toBe(false)
+  const drill = page.getByRole('button', { name: '查看联系人明细', exact: true })
+  await expect(drill).toBeVisible()
+  const periods = page.getByRole('radiogroup').filter({ hasText: '全部时间' })
+  await expect(periods.getByRole('radio', { name: '全部时间', exact: true })).toBeChecked()
+  for (const label of ['本年度', '本季度', '本月', '自定义'])
+    await expect(periods.getByText(label, { exact: true })).toBeVisible()
+
+  const monthly = page.waitForResponse(`${overview}?*`)
+  await periods.getByText('本月', { exact: true }).click()
+  await expect(periods.getByRole('radio', { name: '本月', exact: true })).toBeChecked()
+  const range = { from: '2026-02-01', to: '2026-02-28' }
+  expect(Object.fromEntries(new URL((await monthly).url()).searchParams)).toMatchObject(range)
+  await drill.click()
+  await expect(contactsTab(page)).toHaveAttribute('aria-selected', 'true')
+  const url = new URL(page.url())
+  expect(url.pathname).toBe('/customers')
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({ customer: mock.id, tab: 'contacts', drill: '1', ...range })
+  await expect(page.getByRole('list', { name: '联系人' }).getByRole('button', { name: contact.name, exact: true })).toBeVisible()
+})
+
 test('customer-history', { tag: '@客户独立跟进保存后更新计数和时间线' }, async ({ page }) => {
   const { id } = await mockModules(page)
   const entries: Record<string, unknown>[] = []
@@ -123,7 +166,8 @@ test('customer-history', { tag: '@客户独立跟进保存后更新计数和时�
     return route.fulfill({ status: 201, json: entries[0] })
   })
   await page.goto(`/customers?customer=${id}`)
-  await expect(page.getByRole('tab', { name: /^联系人/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: '客户概览', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(contactsTab(page)).toHaveAttribute('aria-selected', 'false')
   await expect(page.getByRole('tab', { name: /^关联项目/ })).toHaveCount(0)
   const history = page.getByRole('tab', { name: /^跟进记录/ })
   await history.click()
@@ -158,7 +202,8 @@ for (const scheme of ['light', 'dark'] as const) {
     const alias = basic.getByRole('region', { name: '客户简称', exact: true })
     const contacts = page.getByRole('tabpanel').getByRole('region', { name: '联系人', exact: true })
     const addContact = page.getByRole('button', { name: '新增联系人' })
-    await expect(page.getByRole('tab', { name: /^联系人/ })).toHaveAttribute('aria-selected', 'true')
+    await contactsTab(page).click()
+    await expect(contactsTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(basic.getByRole('heading', { name: '模块演示客户有限公司', exact: true })).toBeVisible()
     await expect(basic.getByText('正常', { exact: true })).toBeVisible()
     await expect(alias.getByText('演示客户', { exact: true })).toBeVisible()
@@ -276,7 +321,9 @@ test('customer-heading', { tag: '@最小桌面宽度下客户名称始终是唯�
     await expect(page.getByText(fullName)).toHaveCount(1)
     await expect(page.getByRole('button', { name: '编辑基础信息' })).toBeInViewport()
     await expect(setAlias).toBeInViewport()
+    await contactsTab(page).click()
     await expect(add).toBeInViewport({ ratio: 1 })
+    await expect(title).toHaveAccessibleName(name)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
   await openCustomer(fullName)
@@ -392,7 +439,11 @@ test('contact-resize', { tag: '@联系人有修改时缩窄恢复后后退可继
   const detail = page.waitForRequest(`**/api/customers/${mock.id}`)
   await goToCustomer(page, mock.customer.fullName)
   await detail
+  await contactsTab(page).click()
   await page.getByRole('button', { name: '新增联系人' }).click()
+  const contactsUrl = new URL(page.url())
+  expect(contactsUrl.pathname).toBe('/customers')
+  expect(Object.fromEntries(contactsUrl.searchParams)).toEqual({ customer: mock.id, tab: 'contacts' })
   const name = page.getByLabel('联系人姓名')
   await name.fill('保留联系人')
   await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
@@ -404,7 +455,7 @@ test('contact-resize', { tag: '@联系人有修改时缩窄恢复后后退可继
   const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await page.evaluate(() => window.history.back())
   await confirm.getByRole('button', { name: '继续编辑' }).click()
-  await expect(page).toHaveURL(`/customers?customer=${mock.id}`)
+  await expect(page).toHaveURL(contactsUrl.href)
   await expect(name).toHaveValue('保留联系人')
   await page.evaluate(() => window.history.back())
   await confirm.getByRole('button', { name: '放弃修改' }).click()
@@ -416,7 +467,7 @@ test('contact-resize', { tag: '@联系人有修改时缩窄恢复后后退可继
 test('contact-retry', { tag: '@详情轮询暂时失败不卸载联系人表单，保留多条电话和备注，恢复后可重试' }, async ({ page }) => {
   await page.clock.install()
   const mock = await mockModules(page)
-  await page.goto(`/customers?customer=${mock.id}`)
+  await page.goto(`/customers?customer=${mock.id}&tab=contacts`)
   await page.getByRole('button', { name: '新增联系人' }).click()
   const editor = page.getByRole('dialog', { name: '新增联系人' })
   await editor.getByLabel('联系人姓名').fill('未提交联系人')
@@ -465,7 +516,7 @@ for (const status of [401, 403, 404]) {
   test(`detail-poll-${status}`, { tag: `@详情轮询返回 ${status} 时停止展示失效资料和编辑入口` }, async ({ page }) => {
     await page.clock.install()
     const mock = await mockModules(page)
-    await page.goto(`/customers?customer=${mock.id}`)
+    await page.goto(`/customers?customer=${mock.id}&tab=contacts`)
     await expect(page.getByRole('button', { name: '新增联系人' })).toBeVisible()
     mock.detailFailure = status
     await page.clock.fastForward(10_100)
@@ -507,7 +558,7 @@ test('contact-paging', { tag: '@详情先预留联系人区域，联系人末页
     }))
     return route.fulfill({ json: { page: current, total, items } })
   })
-  await page.goto(`/customers?customer=${id}`)
+  await page.goto(`/customers?customer=${id}&tab=contacts`)
   const contacts = page.getByRole('region', { name: '联系人', exact: true })
   await expect(contacts).toHaveAttribute('aria-busy', 'true')
   await expect(contacts.getByText('暂无联系人')).toHaveCount(0)
@@ -539,7 +590,7 @@ test('contact-access', { tag: '@联系人失权立即撤下表单和记录，后
   await page.clock.install()
   const mock = await mockModules(page)
   mock.contacts.push(longContact(mock.id, 'one', '待复核联系人'))
-  await page.goto(`/customers?customer=${mock.id}`)
+  await page.goto(`/customers?customer=${mock.id}&tab=contacts`)
   const editor = await editContact(page, '待复核联系人')
   await editor.getByLabel('联系人姓名').fill('未提交姓名')
   let status = 403
@@ -562,7 +613,7 @@ test('contact-access', { tag: '@联系人失权立即撤下表单和记录，后
 
 test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱重复时聚焦并跟随移除操作更新序号' }, async ({ page }) => {
   const mock = await mockModules(page)
-  await page.goto(`/customers?customer=${mock.id}`)
+  await page.goto(`/customers?customer=${mock.id}&tab=contacts`)
   await page.getByRole('button', { name: '新增联系人' }).click()
   const dialog = page.getByRole('dialog', { name: /^(新增|编辑)联系人$/ })
   const email = (n: number) => dialog.getByLabel(`邮箱 ${n}`, { exact: true })
@@ -616,7 +667,7 @@ test('contact-phones', { tag: '@十个电话逐项标错，聚焦首错，增删
   const mock = await mockModules(page)
   const contact = longContact(mock.id, 'one', '张三')
   mock.contacts.push(contact)
-  await page.goto(`/customers?customer=${mock.id}`)
+  await page.goto(`/customers?customer=${mock.id}&tab=contacts`)
   const dialog = await editContact(page, contact.name)
   const phone = (n: number) => dialog.getByLabel(`电话 ${n}`, { exact: true })
   const save = dialog.getByRole('button', { name: '保存', exact: true })
@@ -742,7 +793,7 @@ test('customer-rows', { tag: '@客户整行可点，长全称与简称各自折�
 test('contact-rows', { tag: '@联系人整行展示完整资料，键盘与鼠标各自打开正确记录，编辑和删除只在窗口内' }, async ({ page }) => {
   const mock = await mockModules(page)
   mock.contacts.push(longContact(mock.id, 'one', `张三${'W'.repeat(88)}`), longContact(mock.id, 'two', '李四'))
-  await page.goto(`/customers?customer=${mock.id}`)
+  await page.goto(`/customers?customer=${mock.id}&tab=contacts`)
   const rows = page.getByRole('list', { name: '联系人' }).getByRole('listitem')
   await expect(rows).toHaveCount(2)
   for (const width of [1440, desktopMinWidth]) {
@@ -833,6 +884,7 @@ test('contact-scroll', { tag: '@矮桌面窗口中长联系人弹窗的表单和
   await mockModules(page)
   await page.goto('/customers')
   await goToCustomer(page, '模块演示客户有限公司')
+  await contactsTab(page).click()
   await page.getByRole('button', { name: '新增联系人' }).click()
   const dialog = page.getByRole('dialog')
   const addPhone = dialog.getByRole('button', { name: '添加电话', exact: true })
