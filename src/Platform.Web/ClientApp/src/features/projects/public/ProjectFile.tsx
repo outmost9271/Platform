@@ -88,10 +88,12 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const from = params.get('from')
   const approvals = from === 'approvals' || params.get('mode') === 'review'
   const reviewQuery = new URLSearchParams()
-  if (location.state?.handled || params.get('handled') === 'true') reviewQuery.set('handled', 'true')
-  const reviewPage = location.state?.reviewPage
-  if (Number.isInteger(reviewPage) && reviewPage > 1) reviewQuery.set('page', String(reviewPage))
+  // New tabs use the link itself; older history entries carried the queue in state.
+  if (params.get('handled') === 'true' || location.state?.handled === true) reviewQuery.set('handled', 'true')
+  const reviewPage = params.has('page') ? Number(params.get('page')) : location.state?.reviewPage
+  if (Number.isInteger(reviewPage) && reviewPage > 1 && reviewPage <= 100000) reviewQuery.set('page', String(reviewPage))
   const plan = planReturn(location.state?.marketPlan)
+  const state = approvals && !plan ? { listKey: location.state?.listKey } : location.state
   const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects')
   const requested = params.get('mode') === 'review' ? 'quote' : params.get('view') ?? params.get('tab')
   const [project, setProject] = useState<ProjectDetail>()
@@ -116,17 +118,20 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   }, [id, refreshing])
 
   const refresh = () => { if (!locked && !editor) setRefreshing(true) }
-  function changeView(next: string, revision?: number) {
+  const revision = params.get('revision') ?? params.get('rev')
+  function changeView(next: string, nextRevision?: number) {
     const query = new URLSearchParams()
+    const round = nextRevision ?? (approvals ? revision : null)
     if (next !== 'stage') query.set('view', next)
-    if (revision != null) query.set('revision', String(revision))
+    if (round != null) query.set('revision', String(round))
     if (from || approvals) query.set('from', approvals ? 'approvals' : from!)
-    if (params.get('handled') === 'true') query.set('handled', 'true')
-    setParams(query, { replace: true, state: location.state })
+    if (approvals) reviewQuery.forEach((value, key) => query.set(key, value))
+    else if (params.get('handled') === 'true') query.set('handled', 'true')
+    setParams(query, { replace: true, state })
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
     : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')
-  const returned = <DetailBackLink to={back} state={location.state} label={backLabel} />
+  const returned = <DetailBackLink to={back} state={state} label={backLabel} />
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
@@ -139,7 +144,6 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   ]
   const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
   const view = tabs[active].tabKey
-  const revision = params.get('revision') ?? params.get('rev')
   const props = { project, meta, onChange: setProject, onLock: setLocked }
   function finish(next: ProjectDetail) { setEditor(null); setProject(next) }
   return <Stack gap="md" className={css.file}>
@@ -173,7 +177,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}
-          onHandled={() => approvals ? void navigate(back, { replace: true, state: location.state }) : changeView('history')} /> :
+          onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} /> :
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} /> :
           view === 'history' ? <EventLog project={project} /> :
             <ProjectJourney {...props} key={project.version} onQuote={() => changeView('quote')} onCloseProject={() => setEditor('close')} />}

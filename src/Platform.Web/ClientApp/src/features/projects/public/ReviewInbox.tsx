@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
-import { Alert, Badge, Button, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
+import { Alert, Badge, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
+import { useListReturn } from '@App/navigation/useListReturn'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { BusinessTable, RecordDialog, TableTrigger } from '@Shared/ui/BusinessTable'
+import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import table from '@Shared/styles/ResponsiveTable.module.css'
+import records from '@Shared/styles/Table.module.css'
 import { readPhase } from '@Shared/utils/readPhase'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { type ApprovalRow, type ProjectMetadata, loadProjectsData, projectsBaseUrl, projectsPageSize } from '../api/projectApi'
@@ -19,37 +21,51 @@ import { formatMoney } from '@Shared/utils/currency'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import { resolveUserName } from '../model/projectLabels'
 
+const lastReviewPage = (total: number) => Math.max(1, Math.ceil(total / projectsPageSize))
+
 export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
   const scope = useRef<HTMLDivElement>(null)
-  const [selection, setSelection] = useState<string>()
+  // The URL owns the queue and page. Only the row key and scroll position need tab-local memory.
+  const { initial: returnRow, detailLink, onPageLoaded } = useListReturn<string | null>(null, projectsPageSize)
+  const returnLink = useRef<HTMLAnchorElement>(null)
+  const restoring = useRef(returnRow !== null)
   const [params, setParams] = useSearchParams()
   const handled = params.get('handled') === 'true'
   const requested = Number(params.get('page'))
   const page = Number.isInteger(requested) && requested > 0 && requested <= 100000 ? requested : 1
-  const changeScope = useCallback((nextHandled: boolean, nextPage: number) => {
-    const next = new URLSearchParams(params)
+  const changeScope = useCallback((nextHandled: boolean, nextPage: number, correcting = false) => {
+    if (!correcting) restoring.current = false
+    const next = new URLSearchParams()
     if (nextHandled) next.set('handled', 'true')
-    else next.delete('handled')
     if (nextPage > 1) next.set('page', String(nextPage))
-    else next.delete('page')
     setParams(next, { replace: true })
     scope.current?.scrollIntoView({ block: 'nearest' })
-  }, [params, setParams])
+  }, [setParams])
 
   const allowed = meta.canApprove || meta.isAdmin
   const url = `${projectsBaseUrl}/approvals?handled=${handled}&page=${page}`
   const { data, error, isValidating, mutate } = useSWR(
     allowed ? [url, meta.userId] : null,
     ([path]) => loadProjectsData<PagedResponse<ApprovalRow>>(path),
-    { keepPreviousData: false, revalidateOnMount: true, dedupingInterval: 0, shouldRetryOnError: false }
+    {
+      keepPreviousData: false, revalidateOnMount: true, dedupingInterval: 0, shouldRetryOnError: false,
+      onSuccess: (slice) => {
+        if (!restoring.current || page > lastReviewPage(slice.total) || (slice.total > 0 && !slice.items.length)) return
+        restoring.current = false
+        onPageLoaded(slice)
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body) returnLink.current?.focus({ preventScroll: true })
+        })
+      },
+    }
   )
   const denied = !allowed || isResourceUnavailable(error)
-  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / projectsPageSize))
+  const lastPage = lastReviewPage(data?.total ?? 0)
   const outside = Boolean(data && page > lastPage)
   // Only a confirmed total for this exact query can move us off the requested page.
   useEffect(() => {
-    if (outside && !denied && !isValidating && !error) changeScope(handled, lastPage)
+    if (outside && !denied && !isValidating && !error) changeScope(handled, lastPage, true)
   }, [changeScope, denied, error, handled, isValidating, lastPage, outside])
 
   const missingSlice = data && !outside && data.total > 0 && !data.items.length
@@ -63,7 +79,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const refresh = () => void mutate()
   const pendingLabel = text('待我审批', 'Awaiting my review')
   const handledLabel = text('我已处理', 'Reviewed by me')
-  const detailTitle = text('审批详情', 'Review details')
+  const source = `from=approvals${handled ? '&handled=true' : ''}${page > 1 ? `&page=${page}` : ''}`
   const action = handled ? text('查看', 'View') : text('去审批', 'Review')
   const amount = text('含税金额', 'Total incl. tax')
   const submission = text('提交人 / 提交时间', 'Submitter / time')
@@ -106,10 +122,29 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
         </Text>}
       </div> },
     ]
-    return { key: `${id}:${quote.revision}`, id, name, code, quote, round: `R${quote.revision}`, fields }
+    const key = `${id}:${quote.revision}`
+    const round = `R${quote.revision}`
+    return (
+      <Table.Tr key={key}>
+        <Table.Td className={`${table.primary} ${table.full}`}>
+          <Group gap="xs" wrap="nowrap" align="flex-start">
+            <Badge color="gray" variant="light" flex="none">{round}</Badge>
+            <Link className={records.trigger} aria-label={`${action} ${name} ${round}`}
+              ref={key === returnRow ? returnLink : undefined} {...detailLink(key)}
+              to={`/projects/${encodeURIComponent(id)}?view=quote&revision=${quote.revision}&${source}`}>
+              <Text span inherit lineClamp={2}>{name}</Text>
+            </Link>
+          </Group>
+          <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{code} · {quote.customerName}</Text>
+        </Table.Td>
+        {fields.map(({ label, value }, index) => (
+          <Table.Td key={label} data-label={label} className={index === fields.length - 1 ? table.full : undefined}>
+            {value}
+          </Table.Td>
+        ))}
+      </Table.Tr>
+    )
   })
-  const selected = selection && rows?.find((row) => row.key === selection)
-  if (selection && !selected) setSelection(undefined)
 
   return (
     <Stack gap="md">
@@ -159,42 +194,10 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
                     <Table.Th scope="col">{overall}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
-                <Table.Tbody>
-                  {rows?.map(({ key, name, code, quote, round, fields }) => (
-                    <Table.Tr key={key}>
-                      <Table.Td className={`${table.primary} ${table.full}`}>
-                        <Group gap="xs" wrap="nowrap" align="flex-start">
-                          <Badge color="gray" variant="light" flex="none">{round}</Badge>
-                          <TableTrigger aria-label={`${detailTitle} ${name} ${round}`}
-                            onClick={() => setSelection(key)}>
-                            <Text span inherit lineClamp={2}>{name}</Text>
-                          </TableTrigger>
-                        </Group>
-                        <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{code} · {quote.customerName}</Text>
-                      </Table.Td>
-                      {fields.map(({ label, value }, index) => (
-                        <Table.Td key={label} data-label={label} className={index === fields.length - 1 ? table.full : undefined}>
-                          {value}
-                        </Table.Td>
-                      ))}
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
+                <Table.Tbody>{rows}</Table.Tbody>
               </BusinessTable>
             </div>
           ))}
-          {selected && <RecordDialog title={detailTitle} onClose={() => setSelection(undefined)} fields={[
-            { label: text('项目名称', 'Project name'), value: selected.name },
-            { label: text('项目编号', 'Project code'), value: selected.code },
-            { label: text('客户', 'Customer'), value: selected.quote.customerName },
-            { label: text('报价轮次', 'Revision'), value: selected.round },
-            ...selected.fields,
-          ]} actions={
-            <Button component={Link} aria-label={`${action} ${selected.name} ${selected.round}`}
-              state={{ reviewPage: page, handled }} to={`/projects/${selected.id}?view=quote&revision=${selected.quote.revision}&from=approvals`}>
-              {action}
-            </Button>
-          } />}
           {phase !== 'failed' && (
             <ListFooter pending={!result} total={result?.total ?? 0} page={page} pageSize={projectsPageSize}
               onPageChange={(next) => changeScope(handled, next)}>
