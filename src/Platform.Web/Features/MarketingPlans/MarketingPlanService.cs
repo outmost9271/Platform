@@ -8,30 +8,76 @@ namespace Platform.Web.Features.MarketingPlans;
 
 internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
 {
-    private int Days => Kind == "week" ? 7 : DateTime.DaysInMonth(Start.Year, Start.Month);
-    public DateOnly End => Start.AddDays(Days - 1);
+    private int LastMonth => Kind switch { "year" => 12, "quarter" => Start.Month + 2, _ => Start.Month };
+    public DateOnly End => Kind == "week" ? Start.AddDays(6) : new(Start.Year, LastMonth, DateTime.DaysInMonth(Start.Year, LastMonth));
+
+    private static MarketingPeriod Containing(string kind, DateOnly day) => new(kind, kind switch
+    {
+        "year" => new(day.Year, 1, 1),
+        "quarter" => new(day.Year, day.Month - (day.Month - 1) % 3, 1),
+        "month" => new(day.Year, day.Month, 1),
+        "week" => day.AddDays(-(((int)day.DayOfWeek + 6) % 7)),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    });
 
     public static MarketingPeriod? From(string kind, string date)
     {
-        if (kind is not ("week" or "month") ||
+        if (kind is not ("year" or "quarter" or "month" or "week") ||
             !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             return null;
 
-        var start = kind == "week" ? day.AddDays(-(((int)day.DayOfWeek + 6) % 7)) : day.AddDays(1 - day.Day);
-        var period = new MarketingPeriod(kind, start);
-        // Both midnight boundaries must be representable as UTC instants.
-        if (start == DateOnly.MinValue || start.DayNumber + period.Days > DateOnly.MaxValue.DayNumber) return null;
+        var period = Containing(kind, day);
+        // Both midnight boundaries must be representable as UTC instants, including the day after the period.
+        if (period.Start == DateOnly.MinValue || (kind == "week" && period.Start.DayNumber + 7 > DateOnly.MaxValue.DayNumber) ||
+            period.End == DateOnly.MaxValue) return null;
         return period;
     }
+
+    // Always ascend from the normalized start: even a Sunday in January can belong to December's plan.
+    public MarketingPeriod? Parent => Kind switch
+    {
+        "week" => Containing("month", Start),
+        "month" => Containing("quarter", Start),
+        "quarter" => Containing("year", Start),
+        _ => null
+    };
+
+    public IEnumerable<MarketingPeriod> Hierarchy()
+    {
+        for (MarketingPeriod? current = this; current is { } period; current = period.Parent)
+            yield return period;
+    }
+
+    public string Label => Kind switch
+    {
+        "year" => $"年计划（{Start.Year} 年）",
+        "quarter" => $"季度计划（{Start.Year} 年第 {(Start.Month - 1) / 3 + 1} 季度）",
+        "month" => $"月计划（{Start.Year} 年 {Start.Month} 月）",
+        _ => $"周计划（{Start:yyyy-MM-dd} 起）"
+    };
 }
 
 internal sealed class MarketingPlanService(AppDbContext db)
 {
+    // Do not fetch legacy monthly work or count goals for either personal details or the board.
+    public static IQueryable<MarketingPlan> ForDisplay(IQueryable<MarketingPlan> plans, MarketingPeriod period) =>
+        period.Kind == "week" ? plans : plans.Select(p => new MarketingPlan
+        {
+            Id = p.Id, UserId = p.UserId, Kind = p.Kind, Start = p.Start, Version = p.Version, OpportunityAmount = p.OpportunityAmount
+        });
+
+    public async Task<decimal?> ParentAmount(Guid userId, MarketingPeriod period, CancellationToken token)
+    {
+        if (period.Parent is not { } parent) return null;
+        return await db.MarketingPlans.Where(p => p.UserId == userId && p.Kind == parent.Kind && p.Start == parent.Start && p.Version != 0)
+            .Select(p => (decimal?)p.OpportunityAmount).SingleOrDefaultAsync(token);
+    }
+
     public Task<MarketingPlanEntry[]> Entries(Guid userId, CancellationToken token) =>
         db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.OpportunityCount, p.OpportunityAmount))
+                p.Version, p.Kind == "week" ? p.OpportunityCount : 0, p.OpportunityAmount))
             .ToArrayAsync(token);
 
     public async Task<bool> CanAccessChannels(Guid userId, CancellationToken token) =>
@@ -68,6 +114,15 @@ internal sealed class MarketingPlanService(AppDbContext db)
     public async Task<string?> SetTargets(MarketingPlan plan, MarketingPlanInput input, bool canAccessChannels,
         CancellationToken token)
     {
+        if (plan.Kind != "week")
+        {
+            // Historical monthly plans may still contain work and a count. Leave both columns untouched.
+            plan.OpportunityAmount = input.OpportunityAmount;
+            return null;
+        }
+
+        if (input.OpportunityCount is not int count || input.ProjectIds == null || input.ChannelIds == null || input.Tasks == null)
+            return "请完整提交周计划的商机数量、项目、渠道和其他工作。";
         var previous = plan.Version == 0 ? new MarketingTargets([], [], []) : plan.Read();
         var projectIds = input.ProjectIds.Distinct().ToArray();
         var addedProjects = projectIds.Except(previous.Projects.Select(p => p.Id)).ToArray();
@@ -96,7 +151,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             channelTargets = channelIds.Select(id => channels[id]).ToArray();
         }
 
-        plan.OpportunityCount = input.OpportunityCount;
+        plan.OpportunityCount = count;
         plan.OpportunityAmount = input.OpportunityAmount;
         plan.Write(new(projectIds.Select(id => new ProjectTarget(id)).ToArray(), channelTargets,
             input.Tasks.Select(t => t with { Title = t.Title.Trim() }).ToArray()));
@@ -105,7 +160,6 @@ internal sealed class MarketingPlanService(AppDbContext db)
 
     public async Task<MarketingPlanModel> Details(MarketingPlan plan, DateOnly end, bool canAccessChannels, CancellationToken token)
     {
-        var targets = plan.Read();
         var from = BusinessDate.StartUtc(plan.Start);
         var until = BusinessDate.StartUtc(end.AddDays(1));
         var opportunities = await db.SalesProjects.AsNoTracking()
@@ -114,6 +168,10 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .Select(p => new MarketingOpportunity(p.Id, p.Name, p.OpportunityAmount, BusinessDate.FromInstant(p.CreatedAt)))
             .ToArrayAsync(token);
 
+        if (plan.Kind != "week")
+            return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, 0, plan.OpportunityAmount, opportunities, [], [], []);
+
+        var targets = plan.Read();
         var projects = await Projects(targets.Projects, plan.Start, end, token);
         var channels = canAccessChannels ? await Channels(targets.Channels, plan.Start, end, token) : [];
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,

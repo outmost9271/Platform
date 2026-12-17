@@ -66,7 +66,7 @@ public sealed partial class MarketingPlansTests
             $"custom&ids={user.Id},", $"custom&ids={user.Id},invalid", $"custom&ids={repeated},{user.Id}",
             $"custom&ids={user.Id}&ids={admin.Id}", $"custom&ids={user.Id}&groupId={user.Id}", "personal&scope=team" })
             await Expect(HttpStatusCode.BadRequest, client.GetAsync(BoardWeek + selection, Token));
-        foreach (var query in new[] { "kind=week&date=2025-01-01", "kind=year&date=2025-01-01&scope=personal",
+        foreach (var query in new[] { "kind=week&date=2025-01-01", "kind=day&date=2025-01-01&scope=personal",
             "kind=week&date=2025-02-29&scope=personal", "kind=month&scope=personal" })
             await Expect(HttpStatusCode.BadRequest, client.GetAsync($"{BoardUrl}?{query}", Token));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"custom&ids={user.Id},{admin.Id}", Token));
@@ -121,6 +121,7 @@ public sealed partial class MarketingPlansTests
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"team&groupId={child.Id}", Token));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"custom&ids={nested.Id},{member.Id}", Token));
 
+        await SeedWeekParents(member, admin);
         member.Client.DefaultRequestHeaders.Add(Csrf, (await Get(member.Client)).RequestToken);
         await Expect(HttpStatusCode.Created, member.Client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, Week.Date }, Token));
         var filled = await Save(admin.Client, Week);
@@ -163,6 +164,36 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
+    public async Task AmountOnlyBoardsAndDrillDownsUseEachCalendarBoundaryAtChinaMidnight()
+    {
+        using var sales = await Login();
+        using var other = await Login();
+        var client = sales.Client;
+        var customer = Customer();
+        var start = new DateTimeOffset(2024, 12, 31, 16, 0, 0, TimeSpan.Zero);
+        var january = Project(customer, sales.Id, "元旦", 1.01m, start);
+        var march = Project(customer, sales.Id, "季末", 2.02m, start.AddMonths(3).AddTicks(-10));
+        var april = Project(customer, sales.Id, "下季度", 3.03m, start.AddMonths(3));
+        await using var services = factory.Services.CreateAsyncScope();
+        var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.AddRange(customer, january, march, april, Project(customer, other.Id, "他人项目", 100, start),
+            Project(customer, sales.Id, "上年", 200, start.AddTicks(-10)), Project(customer, sales.Id, "明年", 300, start.AddYears(1)));
+        await db.SaveChangesAsync(Token);
+        await CreateJanuary(client, 123.45m);
+
+        foreach (var (kind, amount, count) in new[] { ("month", 1.01m, 1), ("quarter", 3.03m, 2), ("year", 6.06m, 3) })
+        {
+            var board = await Board(client, "personal", kind);
+            var metrics = Assert.Single(board.Items).Metrics!;
+            Assert.Equal(new MarketingBoardAmounts(0, 0, amount, 123.45m), metrics.Opportunities);
+            var details = await Details(client, "personal", "opportunities", kind);
+            Assert.Equal(count, details.Length);
+            Assert.Equal(amount, details.Sum(item => item.Amount));
+            Assert.All(details, item => Assert.Equal(sales.Id, item.UserId));
+        }
+    }
+
+    [Fact]
     public async Task BoardAggregatesByOwnerAndBusinessPeriodWithSharedProjectsAndViewerChannelAccess()
     {
         using var sales = await Login();
@@ -195,11 +226,12 @@ public sealed partial class MarketingPlansTests
 
         var input = Week with { OpportunityCount = 3, OpportunityAmount = 90.99m, ProjectIds = [shared.Id, next.Id],
             ChannelIds = [channel.Id, later.Id], Tasks = [new("仅个人可读", true), new("未完成", false)] };
+        await SeedWeekParents(sales, colleague);
         await Save(sales.Client, input);
         shared.OpportunityAmount = 40.15m;
         await db.SaveChangesAsync(Token);
         await Save(colleague.Client, Week with { ProjectIds = [shared.Id] });
-        await Save(sales.Client, input with { Kind = "month", OpportunityCount = 8, ChannelIds = [channel.Id], Tasks = [] });
+        await CreateJanuary(sales.Client, 90.99m);
 
         async Task Follow(Guid projectId, long version, Guid channelId, string date)
         {
@@ -228,7 +260,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal("month", month.Kind);
         Assert.Equal(new DateOnly(2025, 1, 1), month.Start);
         Assert.Equal(new DateOnly(2025, 1, 31), month.End);
-        Assert.Equal(new MarketingBoardMetrics(new(2, 8, 50.05m, 90.99m), new(1, 2), new(0, 1), new(0, 0)),
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50.05m, 90.99m), new(0, 0), new(0, 0), new(0, 0)),
             Assert.Single(month.Items, item => item.UserId == sales.Id).Metrics);
         Assert.Equal("missing", Assert.Single(month.Items, item => item.UserId == colleague.Id).Status);
 
