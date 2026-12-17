@@ -4,8 +4,8 @@
   overflow-wrap: anywhere;
 }
 .back { display: inline-flex; align-items: center; gap: 6px; }
-.heading { min-width: 0; }
-.summary { padding-block: 4px var(--mantine-spacing-lg); border-bottom: 1px solid var(--line); }
+.heading { flex: 1 1 20rem; min-width: 0; }
+.summary { padding-block-end: var(--mantine-spacing-md); border-bottom: 1px solid var(--line); }
 .data {
   margin: 0;
   display: grid;

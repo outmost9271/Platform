@@ -1,9 +1,10 @@
-import { Badge, Group, ScrollArea, SegmentedControl, Stack, Table, Text, getDefaultZIndex } from '@mantine/core'
+import { Badge, ScrollArea, SegmentedControl, Stack, Table, Text, getDefaultZIndex } from '@mantine/core'
 import { useState } from 'react'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatMoney } from '@Shared/utils/currency'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -13,7 +14,7 @@ import { detailQuery } from '../api/marketingPlansApi'
 import type { BoardDetail, DetailKind, DetailResponse, DetailScope } from '../model/board'
 import { sumOpportunityAmounts, type Period } from '../model/plans'
 import { useBoardRead } from '../hooks/useBoardRead'
-import classes from '../Board.module.css'
+import classes from '../Plans.module.css'
 
 const pageSize = 20
 
@@ -34,7 +35,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
     channels: text('渠道跟进', 'Channels'), tasks: text('其他工作', 'Other tasks'),
   }
   return <div className={table.wide}>
-    <Table className={`${classes.table} ${classes.details}`} stickyHeader layout="fixed" withRowBorders={false}
+    <Table className={classes.records} stickyHeader layout="fixed" withRowBorders={false}
       horizontalSpacing="sm" verticalSpacing="sm" aria-label={title}>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{subject}</Table.Th>
@@ -79,20 +80,20 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   function changeSearch(next: string) { setPage(1); setSearch(next) }
   if (!data.items.length) return <Empty appearance="panel" title={text('本期暂无关联记录', 'No records for this period')} />
   return <Stack gap="sm">
-    <Group justify="space-between" gap="sm">
-      <SearchInput appearance="form" w={330} value={search} onChange={(event) => changeSearch(event.currentTarget.value)}
+    <WorkspaceToolbar>
+      <SearchInput w={330} maw="100%" value={search} onChange={(event) => changeSearch(event.currentTarget.value)}
         placeholder={project ? text('搜索项目、编号、客户或成员', 'Search project, code, customer or member') : text('搜索名称或成员', 'Search item or member')}
         data-mantine-stop-propagation={search ? 'true' : undefined}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) changeSearch('') }} />
-      {!opportunities && <SegmentedControl aria-label={text('执行状态', 'Status')} value={filter}
+      {!opportunities && <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('执行状态', 'Status')} value={filter}
         onChange={(value) => { setPage(1); setFilter(value) }} data={[
           { value: 'all', label: text('全部', 'All') }, { value: 'done', label: text('已完成', 'Done') }, { value: 'open', label: text('未完成', 'Open') },
         ]} />}
-      {items.length > 0 && <Text size="sm" fw={600}>
+      {items.length > 0 && <Text size="sm" fw={600} ms="auto">
         {opportunities ? text(`商机 ${items.length} 个 · 金额合计 ${amount}`, `${items.length} opportunities · ${amount}`)
           : text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)}
       </Text>}
-    </Group>
+    </WorkspaceToolbar>
     {items.length ? <>
       <ScrollArea.Autosize key={`${current}/${filter}/${term}`} mah="clamp(11rem, 100dvh - 20rem, 34rem)" scrollbarSize={5} offsetScrollbars="y">
         <DetailTable items={items.slice((current - 1) * pageSize, current * pageSize)} dimension={data.dimension} title={title} />

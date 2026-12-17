@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
-import { Alert, Anchor, Badge, Center, Group, Loader, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Badge, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
@@ -16,10 +17,11 @@ import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import { resolveUserName } from '../model/projectLabels'
+import styles from '../components/BidDesk.module.css'
 
 export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
-  const heading = useRef<HTMLHeadingElement>(null)
+  const scope = useRef<HTMLDivElement>(null)
   const [params, setParams] = useSearchParams()
   const handled = params.get('handled') === 'true'
   const requested = Number(params.get('page'))
@@ -31,7 +33,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     if (nextPage > 1) next.set('page', String(nextPage))
     else next.delete('page')
     setParams(next, { replace: true })
-    heading.current?.scrollIntoView({ block: 'nearest' })
+    scope.current?.scrollIntoView({ block: 'nearest' })
   }, [params, setParams])
 
   const allowed = meta.canApprove || meta.isAdmin
@@ -73,21 +75,18 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   }
 
   return (
-    <Stack gap="lg">
-      <Group justify="space-between">
-        <Title order={2} ref={heading}>{text('报价审批', 'Quote approvals')}</Title>
-        <Group gap="sm">
-          <SegmentedControl
-            aria-label={text('审批范围', 'Review queue')}
-            size="md"
-            h="var(--app-toolbar-field-size)"
-            value={handled ? 'handled' : 'pending'}
-            data={[{ value: 'pending', label: pendingLabel }, { value: 'handled', label: handledLabel }]}
-            onChange={(value) => changeScope(value === 'handled', 1)}
-          />
-          <RefreshButton label={text('刷新报价审批', 'Refresh quote approvals')} loading={isValidating} onClick={refresh} />
-        </Group>
-      </Group>
+    <Stack gap="md">
+      <WorkspaceToolbar>
+        <SegmentedControl
+          ref={scope}
+          aria-label={text('审批范围', 'Review queue')}
+          h="var(--app-toolbar-field-size)"
+          value={handled ? 'handled' : 'pending'}
+          data={[{ value: 'pending', label: pendingLabel }, { value: 'handled', label: handledLabel }]}
+          onChange={(value) => changeScope(value === 'handled', 1)}
+        />
+        <RefreshButton label={text('刷新报价审批', 'Refresh quote approvals')} loading={isValidating} onClick={refresh} />
+      </WorkspaceToolbar>
       {denied ? (
         <Alert color="red">{text('当前账号无法查看报价审批。', 'This account cannot access quote approvals.')}</Alert>
       ) : (
@@ -112,7 +111,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
             />
           ) : (
             <div className={table.wide}>
-              <Table layout="fixed" striped highlightOnHover withRowBorders={false} horizontalSpacing="xs" verticalSpacing="sm"
+              <Table className={styles.inbox} layout="fixed" striped highlightOnHover withRowBorders={false} horizontalSpacing="xs" verticalSpacing="sm"
                 aria-label={handled ? handledLabel : pendingLabel}>
                 <Table.Thead>
                   <Table.Tr>

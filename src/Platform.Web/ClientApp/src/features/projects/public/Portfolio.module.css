@@ -61,17 +61,19 @@
 .columns {
   color: var(--mantine-color-dimmed);
   font-size: var(--mantine-font-size-sm);
-  border-bottom: 1px solid var(--hairline);
+  background: var(--app-list-header-bg);
+  border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
   padding-block: var(--mantine-spacing-xs);
 }
+
+:where(li:nth-child(odd)) > .record { background: var(--app-list-stripe); }
 
 .record {
   color: inherit;
   text-decoration: none;
-  border-bottom: 1px solid var(--hairline);
   & > svg { color: var(--mantine-color-dimmed); }
   &:is(:hover, :focus-visible) {
-    background: var(--app-page-field);
+    background: var(--app-list-hover);
     & > svg, & > div:first-child > p:first-child { color: var(--mantine-color-anchor); }
   }
 }

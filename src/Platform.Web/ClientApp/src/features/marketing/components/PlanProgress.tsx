@@ -6,7 +6,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { formatMoney } from '@Shared/utils/currency'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import table from '@Shared/styles/ResponsiveTable.module.css'
-import { PlanGroup, PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
+import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
 import { planTotals, type Plan } from '../model/plans'
 import classes from '../Plans.module.css'
 
@@ -108,17 +108,16 @@ export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle,
     <PlanTabs active={active} onSelect={onSelect} caption={text('完成 / 目标', 'Done / Goal')} summaries={{
       opportunities: summary('opportunities'), projects: summary('projects'), channels: summary('channels'), tasks: summary('tasks'),
     }}>
-      <PlanGroup dimension={active} aside={!message && <Text size="sm" c="dimmed">{descriptions[active]}</Text>}>
-        {message ? <Empty appearance="panel" mdiPath={groups[active].icon} title={message} /> : <>
-          <div className={money ? classes.metrics : undefined}>
-            <Stack gap={4}><Text size="sm" c="dimmed">{count}</Text>{quantity}</Stack>
-            {money && <Stack gap={4}><Text size="sm" c="dimmed">{amount}</Text>{money}</Stack>}
-          </div>
-          {plan[active].length ? <ScrollArea.Autosize mah="max(12rem, 100dvh - 24rem)" scrollbarSize={5} offsetScrollbars="y">
-            <Evidence dimension={active} plan={plan} busy={busy} onToggle={onToggle} />
-          </ScrollArea.Autosize> : <Empty appearance="compact" mdiPath={groups[active].icon} title={text('本期暂无新增商机', 'No new opportunities this period')} />}
-        </>}
-      </PlanGroup>
+      {message ? <Empty appearance="panel" mdiPath={groups[active].icon} title={message} /> : <>
+        <Text size="sm" c="dimmed">{descriptions[active]}</Text>
+        <div className={money ? classes.metrics : undefined}>
+          <Stack gap={4}><Text size="sm" c="dimmed">{count}</Text>{quantity}</Stack>
+          {money && <Stack gap={4}><Text size="sm" c="dimmed">{amount}</Text>{money}</Stack>}
+        </div>
+        {plan[active].length ? <ScrollArea.Autosize mah="max(12rem, 100dvh - 24rem)" scrollbarSize={5} offsetScrollbars="y">
+          <Evidence dimension={active} plan={plan} busy={busy} onToggle={onToggle} />
+        </ScrollArea.Autosize> : <Empty appearance="compact" mdiPath={groups[active].icon} title={text('本期暂无新增商机', 'No new opportunities this period')} />}
+      </>}
     </PlanTabs>
   </div>
 }

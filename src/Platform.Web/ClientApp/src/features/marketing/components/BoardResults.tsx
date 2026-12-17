@@ -1,8 +1,8 @@
-import { Badge, Button, Group, Progress, SegmentedControl, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
-import { mdiArrowRight, mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiChevronRight, mdiPlus } from '@mdi/js'
+import { Badge, Group, Progress, SegmentedControl, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -11,7 +11,7 @@ import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { amountOf, execution, percent, type BoardResponse, type BoardView, type Counts, type DetailKind, type Member, type Metrics } from '../model/board'
 import { BoardDetails } from './BoardDetails'
-import { entryPath } from '../public/planLinks'
+import plans from '../Plans.module.css'
 import classes from '../Board.module.css'
 
 const rateText = (value: number | null) => value === null ? '—' : `${value}%`
@@ -86,7 +86,7 @@ function PersonalTable({ totals, weekly, open, returnTo }: { totals: Metrics; we
   const remaining = text('距目标还差', 'Remaining')
   const rate = text('完成率', 'Attainment')
   return <div className={table.regular}>
-    <Table className={classes.table} withRowBorders={false} layout="fixed" horizontalSpacing="md" verticalSpacing="sm"
+    <Table className={plans.records} withRowBorders={false} layout="fixed" horizontalSpacing="md" verticalSpacing="sm"
       aria-label={weekly ? text('周计划完成情况', 'Weekly progress') : text('月计划完成情况', 'Monthly progress')}>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{text('工作指标', 'Indicator')}</Table.Th>
@@ -146,15 +146,15 @@ function MemberTable({ items, totals, channels, mode, setMode, open, openMember 
       {cell(executionLabel, 'execution', <Text span size="sm" fw={600}>{metrics ? rateText(percent(execution(metrics))) : '—'}</Text>)}
     </>
   }
-  return <Stack gap="sm">
-    <Group justify="space-between">
-      <Title order={3} size="md">{title}</Title>
-      <SegmentedControl aria-label={text('明细显示方式', 'Display mode')} value={mode} onChange={setMode} data={[
+  return <Stack gap="md">
+    <WorkspaceToolbar>
+      <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
+      <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('明细显示方式', 'Display mode')} value={mode} onChange={setMode} data={[
         { value: 'values', label: text('完成 / 目标', 'Actual / target') }, { value: 'rates', label: text('百分比', 'Percentage') },
       ]} />
-    </Group>
+    </WorkspaceToolbar>
     <div className={table.wide}>
-      <Table className={classes.table} layout="fixed" horizontalSpacing="sm" verticalSpacing="sm" withRowBorders={false} aria-label={title}>
+      <Table className={plans.records} layout="fixed" horizontalSpacing="sm" verticalSpacing="sm" withRowBorders={false} aria-label={title}>
         <Table.Thead><Table.Tr>
           <Table.Th scope="col" w="15%">{text('成员', 'Member')}</Table.Th>
           <Table.Th scope="col" w="9%">{text('计划状态', 'Status')}</Table.Th>
@@ -206,21 +206,11 @@ export function BoardResults({ data, view, group, userId, onDenied, totals, mode
   }
   if (!data.items.length) return <Empty appearance="panel" title={text('当前范围没有成员', 'No members in this scope')} />
   const missing = data.items[0].status === 'missing'
-  const action = <Button component={Link} variant={missing ? 'filled' : 'light'} h={40} to={entryPath('/marketing', data, missing)}
-    leftSection={missing && <Icon path={mdiPlus} size={0.8} aria-hidden="true" />}
-    rightSection={!missing && <Icon path={mdiArrowRight} size={0.8} aria-hidden="true" />}>
-    {missing ? weekly ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')
-      : !totals ? text('填写计划', 'Fill in plan') : text('查看计划', 'View plan')}
-  </Button>
   if (personal && !totals) return <Empty appearance="panel" iconSize={2} mdiPath={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
     title={missing ? weekly ? text('这一周还没有计划', 'No plan for this week') : text('这个月还没有计划', 'No plan for this month')
       : text('计划待填写', 'Plan not filled in')}
-    description={text('填写目标和工作安排后，即可查看执行进度。', 'Fill in your goals and tasks to see progress.')} action={action} />
-  return <Stack gap="lg">
-    {personal && <Group justify="space-between">
-      <Title order={2} size="lg">{text('我的计划', 'My plan')}</Title>
-      {action}
-    </Group>}
+    description={text('填写目标和工作安排后，即可查看执行进度。', 'Fill in your goals and tasks to see progress.')} />
+  return <Stack gap="md" role={personal ? 'region' : undefined} aria-label={personal ? text('我的计划', 'My plan') : undefined}>
     {totals && <Summary totals={totals} group={!personal} open={drill} />}
     {personal && totals ? <PersonalTable totals={totals} weekly={weekly} open={open} />
       : <MemberTable items={data.items} totals={totals} channels={data.canUseChannels} mode={mode} setMode={setMode}

@@ -178,7 +178,7 @@ export function BidReview({ meta, quote, preview, author, decision, submission }
   const title = draft ? text('审批预览', 'Reviewers') : text('审批轨迹', 'Approval history')
   return (
     <section className={styles.review} aria-label={title}>
-      <Title order={3}>{title}</Title>
+      <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
       <div className={styles.reviewBody}>
         {!draft && quote.approvalRouteName && <Text size="sm" fw={600}>{quote.approvalRouteName}</Text>}
         {draft ? <ApprovalPreview preview={preview} meta={meta} author={author} />

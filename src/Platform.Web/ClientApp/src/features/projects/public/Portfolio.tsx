@@ -15,6 +15,7 @@ import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
 import { readPhase } from '@Shared/utils/readPhase'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getStageName, useStageText } from '../model/projectLabels'
 import ProjectEntry, { LinkedEntry } from '../components/ProjectEntry'
 import { projectQuery } from '../model/workflow'
@@ -49,8 +50,8 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
     setMine(false); setStage(0); setResult(''); setPage(1); search.setInput('')
   }
   const filtered = Boolean(search.input || mine || result || stage)
-  const tools = <>
-    <SearchInput w="clamp(225px,20vw,360px)" value={search.input} maxLength={200} loading={search.pending || request.isLoading}
+  const tools = <Group gap="xs" wrap="nowrap" maw="100%">
+    <SearchInput w="clamp(225px,20vw,360px)" miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
       placeholder={leads ? text('搜索线索名称、编号', 'Search by lead or code') : text('搜索项目、客户或编号', 'Search name, customer or code')}
       onChange={(event) => search.setInput(event.currentTarget.value)}
       onKeyDown={(event) => {
@@ -59,7 +60,7 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
         if (event.key === 'Escape') search.setInput('')
       }} />
     <RefreshButton label={text('刷新', 'Refresh')} loading={request.isValidating} disabled={search.pending} onClick={refresh} />
-  </>
+  </Group>
   const feedback = <>
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
     {phase === 'pending' && <WorkspacePending />}
@@ -97,19 +98,21 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const steps = [text('项目总数', 'All stages'), ...meta.stages.map((stage) => stageText(stage.name)), text('已完结', 'Closed')]
   const counts = list.data?.stageCounts
   const total = counts?.reduce((sum, count) => sum + count, 0)
-  return <Stack gap="lg" className={css.workspace}>
-    <Group justify="space-between" align="center">
-      <Title order={2}>{list.mine ? text('我负责的项目', 'My projects') : text('全部项目', 'All projects')}</Title>
-      <Group gap="xs">
-        <SegmentedControl size="sm" h={40} value={list.mine ? 'mine' : 'all'} onChange={(v) => list.toggleMine(v === 'mine')}
-          data={[{ value: 'all', label: text('全团队', 'Team') }, { value: 'mine', label: text('我负责的', 'Mine') }]} />
-        <AppSelect w={138} aria-label={text('项目结果', 'Outcome')} appearance="toolbar" placeholder={text('全部结果', 'All outcomes')}
-          value={list.result || null} clearable onChange={(value) => list.selectResult(value ?? '')}
-          data={Object.entries(results).map(([value, label]) => ({ value, label }))} />
-        {list.tools}
-        <Button h={40} leftSection={<Icon path={mdiPlus} size={0.85} />} onClick={() => setAdding(true)}>{text('新建项目', 'New project')}</Button>
-      </Group>
-    </Group>
+  return <Stack gap="md" className={css.workspace}>
+    <WorkspaceToolbar actions={
+      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={() => setAdding(true)}>
+        {text('新建项目', 'New project')}
+      </Button>
+    }>
+      <Title order={2} fz="var(--app-section-title-size)">{list.mine ? text('我负责的项目', 'My projects') : text('全部项目', 'All projects')}</Title>
+      <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('项目范围', 'Project scope')}
+        value={list.mine ? 'mine' : 'all'} onChange={(v) => list.toggleMine(v === 'mine')}
+        data={[{ value: 'all', label: text('全团队', 'Team') }, { value: 'mine', label: text('我负责的', 'Mine') }]} />
+      <AppSelect w={138} aria-label={text('项目结果', 'Outcome')} appearance="toolbar" placeholder={text('全部结果', 'All outcomes')}
+        value={list.result || null} clearable onChange={(value) => list.selectResult(value ?? '')}
+        data={Object.entries(results).map(([value, label]) => ({ value, label }))} />
+      {list.tools}
+    </WorkspaceToolbar>
     <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
       {steps.map((label, index) => <UnstyledButton key={index} className={css.phase} aria-pressed={list.stage === index}
         onClick={() => list.selectStage(index === list.stage ? 0 : index)}>
@@ -154,13 +157,14 @@ export function LeadPool({ meta }: { meta: ProjectMetadata }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [entry, setEntry] = useState<SalesLead | 'register' | null>(null)
   const close = () => setEntry(null)
-  return <Stack gap="lg" className={css.workspace}>
-    <Group justify="space-between">
-      <Title order={2}>{text('线索池', 'Leads')}</Title>
-      <Group gap="xs">{list.tools}
-        <Button h={40} leftSection={<Icon path={mdiPlus} size={0.85} />} onClick={() => setEntry('register')}>{text('登记线索', 'Register lead')}</Button>
-      </Group>
-    </Group>
+  return <Stack gap="md" className={css.workspace}>
+    <WorkspaceToolbar actions={
+      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={() => setEntry('register')}>
+        {text('登记线索', 'Register lead')}
+      </Button>
+    }>
+      {list.tools}
+    </WorkspaceToolbar>
     {list.feedback}
     <RecordList aria-label={text('客户线索', 'Sales leads')}>
       {list.data?.items.map((lead) => {

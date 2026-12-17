@@ -413,6 +413,7 @@ test('last-page-review', { tag: '@审批第 21 项后重读第一页，仍显示
   await page.getByRole('button', { name: '2', exact: true }).click()
   const review = page.getByRole('link', { name: `去审批 ${project.name} R1` })
   await expect(review).toHaveAttribute('href', `/projects/${project.id}?view=quote&revision=1&from=approvals`)
+  await expect(page.getByRole('radiogroup', { name: '审批范围' })).toBeInViewport({ ratio: 1 })
   await review.click()
   await page.getByRole('button', { name: '驳回', exact: true }).click()
   await expect(page.getByLabel('审批意见')).toBeFocused()

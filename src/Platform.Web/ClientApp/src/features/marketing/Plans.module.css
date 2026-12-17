@@ -1,6 +1,5 @@
 .list {
   container-type: inline-size;
-  --line: color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
 }
 
 .entry {
@@ -9,16 +8,19 @@
   align-items: center;
   gap: var(--mantine-spacing-md);
   padding: var(--mantine-spacing-md);
-  border-block-end: 1px solid var(--line);
   font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .columns {
+  background: var(--app-list-header-bg);
+  border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
   padding-block: var(--mantine-spacing-xs);
   color: var(--mantine-color-dimmed);
 }
+
+:where(li:nth-child(odd)) > .row { background: var(--app-list-stripe); }
 
 .row {
   color: inherit;
@@ -28,7 +30,7 @@
   & > :first-child svg { color: var(--mantine-color-anchor); }
   &[data-highlight] { box-shadow: inset 3px 0 var(--mantine-primary-color-filled); }
   &:is(:hover, :focus-visible, [data-highlight]) {
-    background: var(--app-page-field);
+    background: var(--app-list-hover);
     & > :first-child, & > svg { color: var(--mantine-color-anchor); }
   }
 }
@@ -115,7 +117,7 @@
 }
 
 .actions button {
-  height: 40px;
+  height: var(--app-toolbar-field-size);
 }
 
 .metrics {
@@ -126,14 +128,16 @@
 
 .records {
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 
-  & > thead {
-    background: color-mix(in srgb, var(--mantine-color-text) 5%, var(--app-page-surface));
+  & th {
+    background: var(--app-list-header-bg);
+    color: var(--mantine-color-dimmed);
+    &:first-child { border-start-start-radius: var(--app-list-header-radius); }
+    &:last-child { border-start-end-radius: var(--app-list-header-radius); }
   }
 
-  & > tbody > tr:nth-child(even) {
-    background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
-  }
+  & > tbody > tr:nth-child(even) { background: var(--app-list-stripe); }
 
   & a { scroll-margin-block-start: 3.5rem; }
 }

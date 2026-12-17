@@ -104,7 +104,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       })}
     </nav>
     {view === 6 ? <Stack gap="lg" className={css.outcome}>
-      <Group><Title order={3}>{text('项目已完结', 'Project closed')}</Title>
+      <Group><Title order={2} fz="var(--app-section-title-size)">{text('项目已完结', 'Project closed')}</Title>
         <Badge color={project.result === 'won' ? 'teal' : 'gray'}>{project.result === 'won' ? text('赢单', 'Won') : project.result === 'lost' ? text('输单', 'Lost') : text('无效', 'Invalid')}</Badge>
       </Group>
       <Text size="sm" c="dimmed">{project.completedDate}</Text>
@@ -112,7 +112,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       <Button variant="default" w="fit-content" onClick={onQuote}>{text('查看最终报价', 'View final quote')}</Button>
     </Stack> : <Stack gap="lg" className={css.work}>
       <Group justify="space-between">
-        <Group gap="sm"><Title order={3}>{stageText(step.name)}</Title>
+        <Group gap="sm"><Title order={2} fz="var(--app-section-title-size)">{stageText(step.name)}</Title>
           {!editing && <Badge color="gray" leftSection={<Icon path={mdiLockOutline} size={0.58} />}>{text('只读', 'Read only')}</Badge>}
           {dirty && viewingCurrent && <Text size="xs" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
         </Group>

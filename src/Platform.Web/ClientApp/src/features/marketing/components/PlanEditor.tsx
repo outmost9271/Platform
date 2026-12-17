@@ -1,9 +1,10 @@
-import { Alert, Button, Group, ScrollArea, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, ScrollArea, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
 import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
@@ -13,7 +14,7 @@ import { savePlan } from '../api/marketingPlansApi'
 import {
   initialDraft, needsInput, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType,
 } from '../model/plans'
-import { PlanGroup, PlanTabs, usePlanGroups, type PlanSelection } from './PlanGroup'
+import { PlanTabs, usePlanGroups, type PlanSelection } from './PlanGroup'
 import { TargetPicker } from './TargetPicker'
 import classes from '../Plans.module.css'
 
@@ -25,14 +26,16 @@ function SelectedTargets({ type, targets, onChoose, onRemove }: {
   const dimension = project ? 'projects' : 'channels'
   const { label, icon } = usePlanGroups()[dimension]
   const count = targets.length
-  return <PlanGroup dimension={dimension} aside={
-    <Button type="button" variant="light" aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
-      {project ? text('选择项目', 'Select projects') : text('选择渠道', 'Select channels')}
-    </Button>
-  }>
+  return <>
+    <WorkspaceToolbar actions={
+      <Button type="button" h="var(--app-toolbar-field-size)" variant="light" aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
+        {project ? text('选择项目', 'Select projects') : text('选择渠道', 'Select channels')}
+      </Button>
+    }>
+      {count > 0 && <Text size="sm" c="dimmed" role="status">{text(`已选 ${count} 项`, `${count} selected`)}</Text>}
+    </WorkspaceToolbar>
     {count === 0 ? <Empty appearance="panel" mdiPath={icon}
-      title={project ? text('尚未选择项目', 'No projects selected') : text('尚未选择渠道', 'No channels selected')} /> : <>
-      <Text size="sm" c="dimmed" role="status">{text(`已选 ${count} 项`, `${count} selected`)}</Text>
+      title={project ? text('尚未选择项目', 'No projects selected') : text('尚未选择渠道', 'No channels selected')} /> : (
       <ScrollArea.Autosize mah="max(13rem, 100dvh - 21rem)" offsetScrollbars="y" scrollbarSize={5}>
         <RecordList aria-label={label}>
           {targets.map((item) => <RecordListItem key={item.id} style={{ paddingBlock: 'var(--mantine-spacing-xs)' }}
@@ -41,8 +44,8 @@ function SelectedTargets({ type, targets, onChoose, onRemove }: {
           </RecordListItem>)}
         </RecordList>
       </ScrollArea.Autosize>
-    </>}
-  </PlanGroup>
+    )}
+  </>
 }
 
 export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, active, onSelect, setEditor, onSaved, reload }: PlanSelection & {
@@ -139,14 +142,15 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
 
   return <>
     <form noValidate onSubmit={submit} aria-label={title} aria-busy={busy} inert={busy || !!picker || undefined}>
-      <Stack gap="lg">
-        <Group justify="space-between" gap="sm">
-          {toolbar}
+      <Stack gap="md">
+        <WorkspaceToolbar actions={
           <FormActions className={classes.actions} gap="sm" cancelLabel={pending ? text('清空', 'Clear') : text('取消', 'Cancel')}
             cancelDisabled={Boolean(pending && !dirty && !submitted)} onCancel={cancel}
             submitLabel={weekly ? text('保存周计划', 'Save weekly plan') : text('保存月计划', 'Save monthly plan')}
             saving={busy} submitDisabled={conflict} />
-        </Group>
+        }>
+          {toolbar}
+        </WorkspaceToolbar>
         <div onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.repeat && !event.defaultPrevented) cancel()
         }}>
@@ -156,7 +160,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
             channels: canUseChannels ? String(draft.channels.length) : text('无权限', 'Restricted'),
             tasks: errors.tasks.some(Boolean) ? text('待填写', 'Incomplete') : String(draft.tasks.length),
           }}>
-            {active === 'opportunities' && <PlanGroup dimension="opportunities">
+            {active === 'opportunities' && <>
               <SimpleGrid cols={2} maw={720}>
                 <TextInput ref={countField} required inputMode="numeric" label={text('商机数量', 'Opportunity count')}
                   value={draft.count} onChange={(event) => setDraft({ ...draft, count: event.currentTarget.value })}
@@ -166,15 +170,13 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
                   error={submitted && errors.amount && text('请输入 0 至 9999999999.99 的金额，最多两位小数', 'Enter 0–9999999999.99 with up to two decimal places')} />
               </SimpleGrid>
               <Text size="sm" c="dimmed">{text('按周期内新建且由我负责的项目统计数量和商机金额。', 'Counts projects created in this period that you own, and their opportunity amounts.')}</Text>
-            </PlanGroup>}
+            </>}
             {active === 'projects' && <SelectedTargets type="project" targets={draft.projects} onChoose={(button) => choose('project', button)}
               onRemove={(id) => setDraft({ ...draft, projects: draft.projects.filter((item) => item.id !== id) })} />}
             {active === 'channels' && (canUseChannels ? <SelectedTargets type="channel" targets={draft.channels} onChoose={(button) => choose('channel', button)}
               onRemove={(id) => setDraft({ ...draft, channels: draft.channels.filter((item) => item.id !== id) })} />
-              : <PlanGroup dimension="channels">
-                <Text size="sm" c="dimmed">{text('当前账号没有渠道管理权限，不能调整渠道工作。', 'Channel access is required to change channel targets.')}</Text>
-              </PlanGroup>)}
-            {active === 'tasks' && <PlanGroup dimension="tasks">
+              : <Text size="sm" c="dimmed">{text('当前账号没有渠道管理权限，不能调整渠道工作。', 'Channel access is required to change channel targets.')}</Text>)}
+            {active === 'tasks' && (
               <ScrollArea.Autosize mah="max(13rem, 100dvh - 18rem)" offsetScrollbars="y" scrollbarSize={5}>
                 <RepeatedTextInputs label={text('其他工作', 'Other work')} count={draft.tasks.length} maxItems={50} canRemove
                   addLabel={text('添加任务', 'Add task')} removeLabel={text('移除任务', 'Remove task')}
@@ -190,7 +192,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
                     },
                   })} />
               </ScrollArea.Autosize>
-            </PlanGroup>}
+            )}
           </PlanTabs>
         </div>
         {(error || conflict) && <Stack gap="xs" ref={feedback} tabIndex={-1}>

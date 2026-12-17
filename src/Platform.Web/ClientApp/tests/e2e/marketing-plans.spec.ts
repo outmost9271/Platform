@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { loginAdmin } from './helpers'
+import { expectCenteredRow, loginAdmin } from './helpers'
 
 test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和保存不丢草稿，跟进与任务按各自周期更新' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
@@ -245,6 +245,9 @@ test('period-list', { tag: '@周与月计划列表先建周期再点行填写，
   await loginAdmin(page)
   await page.goto('/projects/plans')
   const weekly = page.getByRole('button', { name: '新建周计划' })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('市场工作')
+  await expectCenteredRow(page.getByRole('radiogroup', { name: '计划类型' }), page.getByRole('button', { name: '刷新计划列表' }), weekly,
+    page.getByRole('button', { name: '新建月计划' }))
   const create = page.getByRole('dialog', { name: '新建周计划' })
   await weekly.click()
   await create.getByRole('button', { name: '下一周' }).click()

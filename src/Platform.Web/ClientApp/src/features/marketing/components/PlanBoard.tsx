@@ -1,12 +1,13 @@
 import { Alert, Button, Checkbox, Group, ScrollArea, SegmentedControl, Stack, Text } from '@mantine/core'
-import { mdiAccountGroupOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiArrowRight, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import { AppSelect } from '@Shared/ui/AppSelect'
@@ -20,7 +21,7 @@ import { PeriodTools } from './PeriodTools'
 import { boardQuery, boardUrl } from '../api/marketingPlansApi'
 import { summarize, type BoardPerson, type BoardResponse, type BoardScope, type BoardView } from '../model/board'
 import { periodFor, type PlanKind } from '../model/plans'
-import { validDate } from '../public/planLinks'
+import { entryPath, validDate } from '../public/planLinks'
 import { useBoardRead } from '../hooks/useBoardRead'
 
 function PeoplePicker({ people, selected, close, confirm }: {
@@ -99,16 +100,22 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
   }
   const selected = scope?.people.filter((person) => ids.includes(person.id)) ?? []
   const summary = data && summarize(data.items, data.canUseChannels)
-  return <Stack gap="lg" miw={0}>
-    <Group justify="space-between" gap="sm">
-      <Group gap="sm">
-        <SegmentedControl h={40} value={kind} aria-label={text('看板周期', 'Period')}
-          data={[{ value: 'week', label: text('周看板', 'Weekly') }, { value: 'month', label: text('月看板', 'Monthly') }]}
-          onChange={(value) => changePeriod(value === 'month' ? 'month' : 'week', today >= period.start && today <= period.end ? today : date)} />
-        <PeriodTools kind={kind} date={date} today={today} toolbar change={(next) => changePeriod(kind, next)} />
-        <RefreshButton label={text('刷新计划看板', 'Refresh board')} onClick={refresh} loading={scopeRequest.isValidating || request.isValidating} />
-      </Group>
-      <SegmentedControl h={40} value={view} aria-label={text('看板视角', 'Perspective')} data={[
+  const missing = data?.items[0]?.status === 'missing'
+  const action = view === 'personal' && data && data.items.length > 0 && (
+    <Button component={Link} variant={missing ? 'filled' : 'light'} h="var(--app-toolbar-field-size)" to={entryPath('/marketing', data, missing)}
+      leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
+      rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
+      {missing ? data.kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')
+        : !summary?.totals ? text('填写计划', 'Fill in plan') : text('查看计划', 'View plan')}
+    </Button>
+  )
+  return <Stack gap="md" miw={0}>
+    <WorkspaceToolbar actions={action}>
+      <SegmentedControl h="var(--app-toolbar-field-size)" value={kind} aria-label={text('看板周期', 'Period')}
+        data={[{ value: 'week', label: text('周看板', 'Weekly') }, { value: 'month', label: text('月看板', 'Monthly') }]}
+        onChange={(value) => changePeriod(value === 'month' ? 'month' : 'week', today >= period.start && today <= period.end ? today : date)} />
+      <PeriodTools kind={kind} date={date} today={today} toolbar change={(next) => changePeriod(kind, next)} />
+      <SegmentedControl h="var(--app-toolbar-field-size)" value={view} aria-label={text('看板视角', 'Perspective')} data={[
         { value: 'personal', label: text('个人视角', 'Personal') },
         { value: 'team', label: text('组长视角', 'Team'), disabled: !scope?.groups.length },
         { value: 'custom', label: text('自定义视角', 'Custom'), disabled: !scope?.people.length },
@@ -117,26 +124,28 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
         else if (value === 'team') { setGroup(groupId); setView('team') }
         else setView('personal')
       }} />
-    </Group>
-    {view !== 'personal' && scope && <Group justify="space-between" gap="sm">
-      {view === 'team' ? <Group gap="sm">
+      <RefreshButton label={text('刷新计划看板', 'Refresh board')} onClick={refresh} loading={scopeRequest.isValidating || request.isValidating} />
+    </WorkspaceToolbar>
+    {view !== 'personal' && scope && <WorkspaceToolbar>
+      {view === 'team' ? <>
         <Text size="sm" fw={500}>{text('用户组', 'Group')}</Text>
         <AppSelect appearance="toolbar" w={280} aria-label={text('查看用户组', 'Select group')}
           data={scope.groups.map((g) => ({ value: g.id, label: g.name }))} value={url ? groupId : null}
           allowDeselect={false} placeholder={text('请选择用户组', 'Choose a group')} onChange={(id) => { if (id) setGroup(id) }} />
-      </Group> : <Group gap="sm">
-        <Button ref={choose} h={40} variant="light" aria-haspopup="dialog" leftSection={<Icon path={mdiAccountGroupOutline} size={0.85} aria-hidden="true" />} onClick={openPicker}>
+      </> : <>
+        <Button ref={choose} h="var(--app-toolbar-field-size)" variant="light" aria-haspopup="dialog"
+          leftSection={<Icon path={mdiAccountGroupOutline} size={0.85} aria-hidden="true" />} onClick={openPicker}>
           {text('选择成员', 'Select members')}
         </Button>
         <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{selected.slice(0, 3).map((person) => person.name).join(text('、', ', '))}
           {selected.length > 3 && text(` 等 ${selected.length} 人`, ` and ${selected.length - 3} others`)}</Text>
-      </Group>}
-      {data && summary && data.items.length > 0 && <Group gap="lg" fz="sm">
+      </>}
+      {data && summary && data.items.length > 0 && <Group gap="lg" fz="sm" ms="auto">
         <span>{text(`已填写 ${summary.statuses.filled} / ${data.items.length} 人`, `Filled in: ${summary.statuses.filled} / ${data.items.length}`)}</span>
         <span>{text(`待填写 ${summary.statuses.pending} 人`, `Pending: ${summary.statuses.pending}`)}</span>
         <span>{text(`未创建 ${summary.statuses.missing} 人`, `Not created: ${summary.statuses.missing}`)}</span>
       </Group>}
-    </Group>}
+    </WorkspaceToolbar>}
     {picking && scope && <PeoplePicker people={scope.people} selected={ids} close={closePicker}
       confirm={(next) => { setIds(next); setView('custom'); closePicker() }} />}
     {(request.error || scopeRequest.error) && <ReadError error={request.error || scopeRequest.error} retry={refresh} loading={request.isValidating} />}

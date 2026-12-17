@@ -24,6 +24,7 @@ import {
 } from '../model/approvalRoutes'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import {
   type ApprovalConfiguration, type ApprovalStepConfig, type ProjectMetadata,
   approvalSettingsKey, approvalSettingsPath, createConflictReload,
@@ -178,27 +179,21 @@ function Settings({ meta }: { meta: ProjectMetadata }) {
   const refresh = () => void mutate()
   const nodes = routes.map(({ id, name }, index) => ({ value: id, label: name.trim() || text(`未命名路线 ${index + 1}`, `Untitled route ${index + 1}`) }))
   const invalidIds = new Set(attempted ? routes.filter((_, index) => issues[index].field).map(({ id }) => id) : [])
-  const createButton = <Button type="button" h={40} variant={route ? 'light' : 'filled'} disabled={locked}
-    leftSection={<Icon path={mdiPlus} size={0.8} />} onClick={create}>{text('创建审批路线', 'Create approval route')}</Button>
+  const createButton = <Button type="button" h="var(--app-toolbar-field-size)" variant={route ? 'light' : 'filled'} disabled={locked}
+    leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={create}>{text('创建审批路线', 'Create approval route')}</Button>
   return (
-    <Stack gap="lg" className={classes.workspace}>
-      <Group justify="space-between">
-        <Group gap="sm">
-          <Title order={2}>{text('审批设置', 'Approval settings')}</Title>
-          {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
-          {dirty && <Badge color="orange" variant="light">{text('未保存', 'Unsaved')}</Badge>}
-        </Group>
-        <Group gap="sm">
-          <RefreshButton label={text('刷新审批设置', 'Refresh approval settings')} loading={isValidating}
-            disabled={dirty || busy || !!conflict} onClick={refresh} />
-          {editable && !denied && route && <>
-            {createButton}
-            <FormActions gap="sm" className={classes.toolbar} cancelLabel={text('放弃修改', 'Discard changes')}
-              cancelDisabled={!dirty || busy || !!conflict} onCancel={() => confirmLeave(reset)}
-              submitLabel={text('保存设置', 'Save settings')} submitDisabled={!dirty || locked} saving={saving} onSubmitClick={save} />
-          </>}
-        </Group>
-      </Group>
+    <Stack gap="md" className={classes.workspace}>
+      <WorkspaceToolbar actions={editable && !denied && route && <>
+        {createButton}
+        <FormActions gap="sm" className={classes.toolbar} cancelLabel={text('放弃修改', 'Discard changes')}
+          cancelDisabled={!dirty || busy || !!conflict} onCancel={() => confirmLeave(reset)}
+          submitLabel={text('保存设置', 'Save settings')} submitDisabled={!dirty || locked} saving={saving} onSubmitClick={save} />
+      </>}>
+        <RefreshButton label={text('刷新审批设置', 'Refresh approval settings')} loading={isValidating}
+          disabled={dirty || busy || !!conflict} onClick={refresh} />
+        {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
+        {dirty && <Badge color="orange" variant="light">{text('未保存', 'Unsaved')}</Badge>}
+      </WorkspaceToolbar>
       {denied ? <Alert color="red">{text('当前账号无法查看审批设置。', 'This account cannot access approval settings.')}</Alert>
         : pending ? <PendingRegion minHeight={220}>
           <Center h={220}><Loader size="sm" role="status" aria-label={text('正在读取审批设置', 'Loading approval settings')} /></Center>
@@ -288,7 +283,7 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
       {editable ? <TextInput flex={1} miw={190} id={`${prefix}-name`} required label={name} aria-label={name}
         placeholder={text('输入路线名称', 'Enter a route name')} value={route.name}
         error={attempted || route.name.trim().length > 100 ? errors.name : undefined}
-        onChange={(event) => onChange({ ...route, name: event.currentTarget.value })} /> : <Title order={3}>{route.name}</Title>}
+        onChange={(event) => onChange({ ...route, name: event.currentTarget.value })} /> : <Title order={2} fz="var(--app-section-title-size)">{route.name}</Title>}
       {editable ? <Group gap="xs" pt={22}>
         {isDefault ? <Badge variant="light">{text('全局默认', 'Global default')}</Badge>
           : <Button type="button" variant="default" onClick={() => change({ ...settings, defaultRouteId: route.id })}>{text('设为全局默认', 'Set as global default')}</Button>}

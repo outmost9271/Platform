@@ -1,4 +1,4 @@
-import { Group, Stack, Tabs, Text, Title } from '@mantine/core'
+import { Group, Stack, Tabs, Text } from '@mantine/core'
 import { mdiAccountGroupOutline, mdiBullseyeArrow, mdiCheckboxMarkedOutline, mdiFolderMultipleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
@@ -45,18 +45,7 @@ export function PlanTabs({ active, onSelect, caption, summaries, children }: Pla
       </Tabs.List>
     </div>
     {dimensions.map((key) => <Tabs.Panel key={key} value={key} className={classes.panel}>
-      {children}
+      <Stack gap="md" miw={0}>{children}</Stack>
     </Tabs.Panel>)}
   </Tabs>
-}
-
-export function PlanGroup({ dimension, aside, children }: { dimension: Dimension; aside?: ReactNode; children: ReactNode }) {
-  const { label } = usePlanGroups()[dimension]
-  return <Stack gap="md" miw={0}>
-    <Group justify="space-between" gap="xs" mih={36}>
-      <Title order={3} size="lg">{label}</Title>
-      {aside}
-    </Group>
-    {children}
-  </Stack>
 }
