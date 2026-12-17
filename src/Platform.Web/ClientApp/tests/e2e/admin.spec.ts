@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
-test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
+test('login-cookie', { tag: '@内置管理员登录并生成正确的 Cookie' }, async ({ page }) => {
   await loginAdmin(page)
   const cookies = await page.context().cookies()
   expect(cookies.some((cookie) => cookie.name === 'Platform_Token')).toBeTruthy()
@@ -11,7 +11,7 @@ test('内置管理员登录并生成正确的 Cookie', async ({ page }) => {
   await expect(page.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()
 })
 
-test('侧栏在公共导航与后台分组之间切换，并显示语言提示', async ({ page }) => {
+test('sidebar-groups', { tag: '@侧栏在公共导航与后台分组之间切换，并显示语言提示' }, async ({ page }) => {
   await loginAdmin(page)
   const sidebar = page.locator('[data-modal-workspace-sidebar]')
   const manage = sidebar.getByRole('button', { name: '管理', exact: true })
@@ -44,7 +44,7 @@ test('侧栏在公共导航与后台分组之间切换，并显示语言提示',
   await expect(system).toHaveCount(0)
 })
 
-test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page }) => {
+test('sidebar-history', { tag: '@管理切换保留两侧的最近页面，并复用侧栏' }, async ({ page }) => {
   await loginAdmin(page)
   const publicPage = '/reports?tab=weekly#summary'
   await page.goto(publicPage)
@@ -79,7 +79,7 @@ test('管理切换保留两侧的最近页面，并复用侧栏', async ({ page 
   await expect(page).toHaveURL(/\/admin\/users$/)
 })
 
-test('用户管理同排搜索、状态和刷新在桌面及宽屏临界范围内对齐', async ({ page }) => {
+test('user-toolbar', { tag: '@用户管理同排搜索、状态和刷新在桌面及宽屏临界范围内对齐' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   const search = page.getByRole('textbox', { name: '搜索姓名、用户名、邮箱、手机号或职位' })
@@ -97,7 +97,7 @@ test('用户管理同排搜索、状态和刷新在桌面及宽屏临界范围�
   }
 })
 
-test('系统设置文本与文件字段对齐，不随帮助文字和长文件名改变', async ({ page }) => {
+test('settings-fields', { tag: '@系统设置文本与文件字段对齐，不随帮助文字和长文件名改变' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/settings')
   const name = page.getByRole('textbox', { name: '平台名称', exact: true })
@@ -133,7 +133,7 @@ test('系统设置文本与文件字段对齐，不随帮助文字和长文件�
   await expect(page.locator('main .mantine-ColorSwatch-root').last()).toBeInViewport({ ratio: 1 })
 })
 
-test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
+test('expired-session', { tag: '@登录失效后清除本标签页的导航记忆' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/admin/settings')
   const readHistory = () => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))
@@ -146,7 +146,7 @@ test('登录失效后清除本标签页的导航记忆', async ({ page }) => {
   await expect.poll(readHistory).toBeNull()
 })
 
-test('普通用户直达后台不订阅管理接口和实时日志', async ({ page }) => {
+test('non-admin-access', { tag: '@普通用户直达后台不订阅管理接口和实时日志' }, async ({ page }) => {
   const reads: string[] = []
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: {
     role: 'User', userId: 'ordinary', userName: 'ordinary', permissions: [],
@@ -162,7 +162,7 @@ test('普通用户直达后台不订阅管理接口和实时日志', async ({ pa
   }
 })
 
-test('用户管理在慢请求和重复切换时不覆盖页面或移除已加载列表', async ({ page }) => {
+test('slow-user-list', { tag: '@用户管理在慢请求和重复切换时不覆盖页面或移除已加载列表' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/roles')
   const sidebar = await page.locator('[data-modal-workspace-sidebar]').elementHandle()
@@ -223,7 +223,7 @@ test('用户管理在慢请求和重复切换时不覆盖页面或移除已加�
   }
 })
 
-test('用户范围标题只在用户组有负责人时显示姓名', async ({ page }) => {
+test('group-owner-heading', { tag: '@用户范围标题只在用户组有负责人时显示姓名' }, async ({ page }) => {
   await loginAdmin(page)
   const request = page.context().request
   const profile = await request.get('/api/account/profile')
@@ -251,7 +251,7 @@ test('用户范围标题只在用户组有负责人时显示姓名', async ({ pa
   }
 })
 
-test('角色根组未就绪时只在表内反馈，不能提前新建角色或角色组', async ({ page }) => {
+test('role-root-pending', { tag: '@角色根组未就绪时只在表内反馈，不能提前新建角色或角色组' }, async ({ page }) => {
   await loginAdmin(page)
   const gate = Promise.withResolvers<void>()
   await page.route('**/api/admin/role-groups', async (route) => {
@@ -276,7 +276,7 @@ test('角色根组未就绪时只在表内反馈，不能提前新建角色或�
   await expect(page.getByText('暂无业务角色')).toBeVisible()
 })
 
-test('权限目录失败后保留表头和筛选，重试成功后按原词筛选', async ({ page }) => {
+test('permission-retry', { tag: '@权限目录失败后保留表头和筛选，重试成功后按原词筛选' }, async ({ page }) => {
   await loginAdmin(page)
   await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ json: ['projects.access', 'projects.approve'] }))
   await page.route('**/api/admin/roles/permissions', (route) => route.fulfill({ status: 503 }), { times: 1 })
@@ -294,7 +294,7 @@ test('权限目录失败后保留表头和筛选，重试成功后按原词筛�
   await expect(table.getByRole('alert')).toHaveCount(0)
 })
 
-test('权限目录回访失败保留同键记录，权限撤销后不得再显示缓存', async ({ page }) => {
+test('permission-cache', { tag: '@权限目录回访失败保留同键记录，权限撤销后不得再显示缓存' }, async ({ page }) => {
   await loginAdmin(page)
   await page.clock.install()
   let status = 200
@@ -322,7 +322,7 @@ test('权限目录回访失败保留同键记录，权限撤销后不得再显�
   }
 })
 
-test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
+test('permission-search', { tag: '@管理员可以查看和搜索内置权限目录' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   await page.getByRole('tab', { name: '权限目录' }).click()
@@ -347,7 +347,7 @@ test('管理员可以查看和搜索内置权限目录', async ({ page }) => {
   await expect(table.getByRole('button')).toHaveCount(0)
 })
 
-test('管理员可以新建角色、修改角色权限并删除角色', async ({ page }) => {
+test('role-lifecycle', { tag: '@管理员可以新建角色、修改角色权限并删除角色' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   await page.getByRole('tab', { name: '角色管理' }).click()
@@ -381,7 +381,7 @@ test('管理员可以新建角色、修改角色权限并删除角色', async ({
   await expect(row).toHaveCount(0)
 })
 
-test('管理员可以给同一个用户分配和撤销业务角色', async ({ page }) => {
+test('role-assignment', { tag: '@管理员可以给同一个用户分配和撤销业务角色' }, async ({ page }) => {
   await loginAdmin(page)
   const request = page.context().request
   const userName = `grant${Date.now().toString(36)}`.slice(0, 15)
@@ -423,7 +423,7 @@ test('管理员可以给同一个用户分配和撤销业务角色', async ({ pa
   }
 })
 
-test('管理员可以搜索并编辑用户', async ({ page }) => {
+test('user-edit', { tag: '@管理员可以搜索并编辑用户' }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await loginAdmin(page)
@@ -461,7 +461,7 @@ test('管理员可以搜索并编辑用户', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('切换用户激活状态时不改变操作按钮样式，也不阻塞其他用户', async ({ page }) => {
+test('user-activation', { tag: '@切换用户激活状态时不改变操作按钮样式，也不阻塞其他用户' }, async ({ page }) => {
   await loginAdmin(page)
   const prefix = `act${Date.now().toString(36)}`
   const names = [`${prefix}a`, `${prefix}b`]
@@ -514,7 +514,7 @@ test('切换用户激活状态时不改变操作按钮样式，也不阻塞其�
   await expect(secondSwitch).not.toBeChecked()
 })
 
-test('按激活状态筛选时切换开关会更新列表', async ({ page }) => {
+test('activation-filter', { tag: '@按激活状态筛选时切换开关会更新列表' }, async ({ page }) => {
   await loginAdmin(page)
   const userName = `filter${Date.now().toString(36)}`.slice(0, 15)
   const response = await page.context().request.post('/api/admin/users', {
@@ -535,7 +535,7 @@ test('按激活状态筛选时切换开关会更新列表', async ({ page }) => 
   await expect(row.getByRole('switch')).not.toBeChecked()
 })
 
-test('新增用户时可留空选填项并选择不激活，编辑时可以清空手机号', async ({ page }) => {
+test('user-optional-fields', { tag: '@新增用户时可留空选填项并选择不激活，编辑时可以清空手机号' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   const userName = `opt${Date.now().toString(36)}`.slice(0, 15)
@@ -596,7 +596,7 @@ test('新增用户时可留空选填项并选择不激活，编辑时可以清�
   await expect(row.getByRole('switch')).not.toBeChecked()
 })
 
-test('用户组根节点迟到只补默认上级，不重置已输入字段', async ({ page }) => {
+test('late-group-root', { tag: '@用户组根节点迟到只补默认上级，不重置已输入字段' }, async ({ page }) => {
   await loginAdmin(page)
   const gate = Promise.withResolvers<void>()
   await page.route('**/api/admin/departments/tree', async (route) => {
@@ -618,7 +618,7 @@ test('用户组根节点迟到只补默认上级，不重置已输入字段', as
   await expect(dialog.getByLabel('排序', { exact: true })).toHaveValue('12')
 })
 
-test('提交用户组时锁定表单但不改变字段样式，失败后可继续编辑', async ({ page }) => {
+test('group-submit', { tag: '@提交用户组时锁定表单但不改变字段样式，失败后可继续编辑' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   const { promise, resolve } = Promise.withResolvers<void>()
@@ -677,7 +677,7 @@ test('提交用户组时锁定表单但不改变字段样式，失败后可继�
   await expect(dialog).toBeHidden()
 })
 
-test('用户组下拉先选中再展开，确认才应用，并可取消或选未分配', async ({ page }) => {
+test('group-picker', { tag: '@用户组下拉先选中再展开，确认才应用，并可取消或选未分配' }, async ({ page }) => {
   await loginAdmin(page)
   const departments = [
     { id: 'root', name: '测试总部', parentId: null },
@@ -739,7 +739,7 @@ test('用户组下拉先选中再展开，确认才应用，并可取消或选�
   await expect(form).toBeHidden()
 })
 
-test('侧栏再次点击当前用户组时只展开或收起，不切换用户范围', async ({ page }) => {
+test('group-toggle', { tag: '@侧栏再次点击当前用户组时只展开或收起，不切换用户范围' }, async ({ page }) => {
   await loginAdmin(page)
   await page.route('**/api/admin/departments/tree', (route) =>
     route.fulfill({
@@ -767,7 +767,7 @@ test('侧栏再次点击当前用户组时只展开或收起，不切换用户�
   await expect(employeeScope).toBeVisible()
 })
 
-test('用户组下拉不改变对话框尺寸，较矮窗口也能滚到最后一项', async ({ page }) => {
+test('group-picker-scroll', { tag: '@用户组下拉不改变对话框尺寸，较矮窗口也能滚到最后一项' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 })
   await loginAdmin(page)
   const departments = [
@@ -837,7 +837,7 @@ test('用户组下拉不改变对话框尺寸，较矮窗口也能滚到最后�
   expect(await scrollLayout()).toEqual(closed)
 })
 
-test('用户组负责人选中后可直接再次展开并替换', async ({ page }) => {
+test('group-owner-change', { tag: '@用户组负责人选中后可直接再次展开并替换' }, async ({ page }) => {
   await loginAdmin(page)
   const userName = `lead${Date.now().toString(36)}`.slice(0, 15)
   const response = await page.context().request.post('/api/Admin/Users', {
@@ -860,7 +860,7 @@ test('用户组负责人选中后可直接再次展开并替换', async ({ page 
   await expect(leader).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('用户对话框可以拖动标题栏并在重新打开时居中', async ({ page }) => {
+test('user-dialog-drag', { tag: '@用户对话框可以拖动标题栏并在重新打开时居中' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   const open = page.getByRole('button', { name: '新增用户' })
@@ -902,7 +902,7 @@ test('用户对话框可以拖动标题栏并在重新打开时居中', async ({
   await expect(dialog).toBeHidden()
 })
 
-test('对话框可以部分拖出工作区但不会覆盖左侧导航', async ({ page }) => {
+test('dialog-bounds', { tag: '@对话框可以部分拖出工作区但不会覆盖左侧导航' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   await page.getByRole('button', { name: '新增用户' }).click()
@@ -932,7 +932,7 @@ test('对话框可以部分拖出工作区但不会覆盖左侧导航', async ({
   ).toBe(true)
 })
 
-test('重置密码确认及结果对话框共用拖动和透明效果', async ({ page }) => {
+test('reset-dialogs', { tag: '@重置密码确认及结果对话框共用拖动和透明效果' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   await page.route('**/api/admin/users/*/password', async (route) => {
@@ -968,7 +968,7 @@ test('重置密码确认及结果对话框共用拖动和透明效果', async ({
   await expect(dialog).toBeHidden()
 })
 
-test('账号密码弹窗复用统一表单样式，关闭不提交', async ({ page }) => {
+test('password-dialog', { tag: '@账号密码弹窗复用统一表单样式，关闭不提交' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/account/profile')
   const open = page.getByRole('button', { name: '更改密码', exact: true })
@@ -981,7 +981,7 @@ test('账号密码弹窗复用统一表单样式，关闭不提交', async ({ pa
   await expect(open).toBeVisible()
 })
 
-test('管理员可以打开系统日志页面且无脚本错误', async ({ page }) => {
+test('system-logs', { tag: '@管理员可以打开系统日志页面且无脚本错误' }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await loginAdmin(page)

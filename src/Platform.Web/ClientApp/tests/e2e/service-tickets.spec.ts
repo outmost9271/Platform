@@ -52,7 +52,7 @@ async function fixture(page: Page) {
   return { headers, businessToday, customer, other, product, input, create, suffix }
 }
 
-test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工单筛选', async ({ page }) => {
+test('line-dialog', { tag: '@最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工单筛选' }, async ({ page }) => {
   await loginAdmin(page)
   const filteredPath = `${listPath}&q=product-management-test`
   const managementRequests: string[] = []
@@ -105,7 +105,7 @@ test('最小桌面宽度下产品线管理弹窗不溢出，关闭后保留工�
   await expect(page.getByRole('heading', { name: '页面不存在', exact: true })).toBeVisible()
 })
 
-test('空目录仅手动新增，取消返回目录，保存失败保留输入，删除末条不自动新增', async ({ page }) => {
+test('empty-lines', { tag: '@空目录仅手动新增，取消返回目录，保存失败保留输入，删除末条不自动新增' }, async ({ page }) => {
   await loginAdmin(page)
   const items: { id: string; name: string; description: string }[] = []
   let attempts = 0
@@ -154,7 +154,7 @@ test('空目录仅手动新增，取消返回目录，保存失败保留输入�
   await expect(add).toBeEnabled()
 })
 
-test('产品线新增和编辑使用独立对话框，逐层退出保留目录、搜索和焦点', async ({ page }) => {
+test('line-editor', { tag: '@产品线新增和编辑使用独立对话框，逐层退出保留目录、搜索和焦点' }, async ({ page }) => {
   await loginAdmin(page)
   const items = [
     { id: randomUUID(), name: '终端管理', description: '设备策略' },
@@ -231,7 +231,7 @@ test('产品线新增和编辑使用独立对话框，逐层退出保留目录�
   await expect(create).toHaveCount(0)
 })
 
-test('产品线可新增、处理重名、编辑和删除，工单筛选同步更新', async ({ page }) => {
+test('line-lifecycle', { tag: '@产品线可新增、处理重名、编辑和删除，工单筛选同步更新' }, async ({ page }) => {
   await loginAdmin(page)
   const name = `000-目录-${randomUUID().slice(0, 8)}`
   const renamed = `${name}-新名称`
@@ -283,7 +283,7 @@ test('产品线可新增、处理重名、编辑和删除，工单筛选同步�
   await expect(catalog).toBeVisible()
 })
 
-test('产品线被工单引用时保留记录并提示删除冲突', async ({ page }) => {
+test('line-delete-conflict', { tag: '@产品线被工单引用时保留记录并提示删除冲突' }, async ({ page }) => {
   const f = await fixture(page)
   await f.create()
   await page.goto(listPath)
@@ -296,7 +296,7 @@ test('产品线被工单引用时保留记录并提示删除冲突', async ({ pa
   await expect(row.getByRole('button', { name: '删除产品线' })).toBeEnabled()
 })
 
-test('产品线管理加载失败可重试，删除最后一页末条后返回前一页', async ({ page }) => {
+test('line-pagination', { tag: '@产品线管理加载失败可重试，删除最后一页末条后返回前一页' }, async ({ page }) => {
   await loginAdmin(page)
   let readFails = true
   let deleted = false
@@ -328,7 +328,7 @@ test('产品线管理加载失败可重试，删除最后一页末条后返回�
   await expect(catalog.getByText('共 30 条产品线', { exact: true })).toBeVisible()
 })
 
-test('工单已确认空列表在同条件复核期间保持原节点和高度', async ({ page }) => {
+test('empty-refresh', { tag: '@工单已确认空列表在同条件复核期间保持原节点和高度' }, async ({ page }) => {
   await loginAdmin(page)
   let hold = false
   let release!: () => void
@@ -357,7 +357,7 @@ test('工单已确认空列表在同条件复核期间保持原节点和高度',
   expect(await original.evaluate((el) => el.isConnected)).toBe(true)
 })
 
-test('工单列表刷新失败保留旧记录，共享重试恢复读取', async ({ page }) => {
+test('list-retry', { tag: '@工单列表刷新失败保留旧记录，共享重试恢复读取' }, async ({ page }) => {
   const f = await fixture(page)
   const { api } = await f.create()
   const { ticket } = await (await page.request.get(api)).json() as TicketDetailsData
@@ -380,7 +380,7 @@ test('工单列表刷新失败保留旧记录，共享重试恢复读取', async
   await expect(row).toBeVisible()
 })
 
-test('产品线加载失败、重试和候选满 30 项时，筛选及故障处理按输入框对齐', async ({ page }) => {
+test('line-options', { tag: '@产品线加载失败、重试和候选满 30 项时，筛选及故障处理按输入框对齐' }, async ({ page }) => {
   await loginAdmin(page)
   const options = Array.from({ length: 30 }, (_, i) => ({ id: randomUUID(), name: `候选产品线${i}` }))
   let failed = true
@@ -410,7 +410,7 @@ test('产品线加载失败、重试和候选满 30 项时，筛选及故障处�
   await expectCenteredRow(field, dialog(page).getByLabel('问题类型', { exact: true }))
 })
 
-test('工单必填组合框支持键盘选择、失焦校验，空提交和关联失效定位到当前表单首错', async ({ page }) => {
+test('combobox-validation', { tag: '@工单必填组合框支持键盘选择、失焦校验，空提交和关联失效定位到当前表单首错' }, async ({ page }) => {
   const f = await fixture(page)
   const writes: unknown[] = []
   await page.route((url) => url.pathname === root, (route) => {
@@ -489,7 +489,7 @@ test('工单必填组合框支持键盘选择、失焦校验，空提交和关�
 })
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`工单创建、当天跟进、完结历史及编号删除：${scheme}`, async ({ page }, testInfo) => {
+  test(`lifecycle-${scheme}`, { tag: `@工单创建、当天跟进、完结历史及编号删除：${scheme}` }, async ({ page }, testInfo) => {
     const f = await fixture(page)
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     const existing = await f.create()
@@ -643,7 +643,7 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('筛选地址、分页、返回和详情深链接可恢复', async ({ page }) => {
+test('deep-links', { tag: '@筛选地址、分页、返回和详情深链接可恢复' }, async ({ page }) => {
   const f = await fixture(page)
   const rows: Awaited<ReturnType<typeof f.create>>[] = []
   for (let i = 0; i < 31; i++) rows.push(await f.create())
@@ -675,7 +675,7 @@ test('筛选地址、分页、返回和详情深链接可恢复', async ({ page 
   await expectFieldError(button(page, '截止日期'), /截止日期不能早于起始日期/)
 })
 
-test('补录历史跟进后可继续登记今天，不沿用提交前的工单版本', async ({ page }) => {
+test('followup-version', { tag: '@补录历史跟进后可继续登记今天，不沿用提交前的工单版本' }, async ({ page }) => {
   const f = await fixture(page)
   const ticket = await f.create()
   await page.goto(ticket.path)
@@ -720,7 +720,7 @@ test('补录历史跟进后可继续登记今天，不沿用提交前的工单�
   await expect(label(page, '跟进内容')).toHaveValue('补录草稿')
 })
 
-test('新增弹窗后退时可保留输入，保存后编辑工单仍需核对陈旧版本', async ({ page }) => {
+test('create-history', { tag: '@新增弹窗后退时可保留输入，保存后编辑工单仍需核对陈旧版本' }, async ({ page }) => {
   const f = await fixture(page)
   const ticket = await f.create()
   await page.goto(listPath)
@@ -827,7 +827,7 @@ async function mockTicketWithFollowUp(page: Page) {
   return { path: `/reports/service-tickets/${id}`, followUpApi: `${api}/follow-ups/${followUpId}`, detail, item }
 }
 
-test('高级筛选收起后保留条件摘要，可单独移除和清空并恢复焦点', async ({ page }) => {
+test('advanced-filters', { tag: '@高级筛选收起后保留条件摘要，可单独移除和清空并恢复焦点' }, async ({ page }) => {
   await mockTicketWithFollowUp(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await page.goto(`${listPath}&status=active&priority=P1&startFrom=2026-04-01&startTo=2026-04-10`)
@@ -851,7 +851,7 @@ test('高级筛选收起后保留条件摘要，可单独移除和清空并恢�
   await expect(button(page, '清空筛选')).toBeHidden()
 })
 
-test('工单列表的产品线、日期与状态同排，窄容器等级通栏，详情等级跨列且时间完整', async ({ page }) => {
+test('list-layout', { tag: '@工单列表的产品线、日期与状态同排，窄容器等级通栏，详情等级跨列且时间完整' }, async ({ page }) => {
   const { detail } = await mockTicketWithFollowUp(page)
   await page.goto(listPath)
   const row = page.getByRole('listitem').filter({ hasText: detail.ticket.displayNumber })
@@ -898,7 +898,7 @@ test('工单列表的产品线、日期与状态同排，窄容器等级通栏�
   }
 })
 
-test('跟进冲突按列核对本地化差异，载入最新记录不重提', async ({ page }) => {
+test('followup-conflict', { tag: '@跟进冲突按列核对本地化差异，载入最新记录不重提' }, async ({ page }) => {
   const { detail, path, followUpApi, item } = await mockTicketWithFollowUp(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   let writes = 0
@@ -945,7 +945,7 @@ test('跟进冲突按列核对本地化差异，载入最新记录不重提', as
   expect(writes).toBe(1)
 })
 
-test('跟进深链接定位末页，编辑后移动到新页，删除释放日期', async ({ page }) => {
+test('followup-paging', { tag: '@跟进深链接定位末页，编辑后移动到新页，删除释放日期' }, async ({ page }) => {
   const f = await fixture(page)
   const ticket = await f.create()
   let oldest: string | null = null
@@ -1004,7 +1004,7 @@ test('跟进深链接定位末页，编辑后移动到新页，删除释放日�
   await expect(page.getByRole('heading', { name: '跟进记录 (30)' })).toBeVisible()
 })
 
-test('响应丢失后重载只查询原操作，重复提交不产生第二条跟进', async ({ page }) => {
+test('lost-response', { tag: '@响应丢失后重载只查询原操作，重复提交不产生第二条跟进' }, async ({ page }) => {
   const f = await fixture(page)
   const ticket = await f.create()
   await page.goto(ticket.path)
@@ -1045,7 +1045,7 @@ test('响应丢失后重载只查询原操作，重复提交不产生第二条�
   expect(writes).toBe(1)
 })
 
-test('刷新后只有操作引用，明确终结未应用操作才重新解锁', async ({ page }) => {
+test('operation-recovery', { tag: '@刷新后只有操作引用，明确终结未应用操作才重新解锁' }, async ({ page }) => {
   const f = await fixture(page)
   const ticket = await f.create()
   let operation: string | undefined

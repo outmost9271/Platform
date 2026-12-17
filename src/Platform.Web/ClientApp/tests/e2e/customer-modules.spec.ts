@@ -49,7 +49,7 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
   return mock
 }
 
-test('客户详情返回与后退恢复列表页，原页消失时回退到有效页', async ({ page }) => {
+test('restore-list', { tag: '@客户详情返回与后退恢复列表页，原页消失时回退到有效页' }, async ({ page }) => {
   const { id } = await mockModules(page)
   let total = 90
   await page.route((url) => url.pathname === '/api/customers', (route) => {
@@ -92,7 +92,7 @@ function longContact(customerId: string, id: string, name: string): Contact {
 const invalidPhone = '请输入有效的电话号码，最多 40 个字符。'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`客户基础、简称和联系人模块独立维护：${scheme}`, async ({ page }) => {
+  test(`independent-edits-${scheme}`, { tag: `@客户基础、简称和联系人模块独立维护：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await mockModules(page)
     await page.goto('/customers')
@@ -192,7 +192,7 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('最小桌面宽度下客户名称始终是唯一主标题，清空简称不改变入口和联系人位置', async ({ page }) => {
+test('customer-heading', { tag: '@最小桌面宽度下客户名称始终是唯一主标题，清空简称不改变入口和联系人位置' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await mockModules(page)
   const fullName = '模块演示客户有限公司'
@@ -236,7 +236,7 @@ async function watchAliasExit(editor: Locator) {
   })
 }
 
-test('简称保存和取消退场不切换为基础资料，放弃其他编辑及返回列表刷新失败不回滚已保存简称', async ({ page }) => {
+test('alias-save', { tag: '@简称保存和取消退场不切换为基础资料，放弃其他编辑及返回列表刷新失败不回滚已保存简称' }, async ({ page }) => {
   const mock = await mockModules(page)
   await page.goto('/customers')
   await page.getByRole('link', { name: mock.customer.fullName, exact: true }).click()
@@ -276,7 +276,7 @@ test('简称保存和取消退场不切换为基础资料，放弃其他编辑�
   await expect(editor.getByLabel('客户名称')).toHaveValue('模块演示客户有限公司')
 })
 
-test('大写 GUID 进入详情，简称保存后即使刷新失败也使用同一缓存', async ({ page }) => {
+test('alias-cache', { tag: '@大写 GUID 进入详情，简称保存后即使刷新失败也使用同一缓存' }, async ({ page }) => {
   const mock = await mockModules(page)
   await page.goto(`/customers?customer=${mock.id.toUpperCase()}`)
   await page.getByRole('button', { name: '设置简称' }).click()
@@ -288,7 +288,7 @@ test('大写 GUID 进入详情，简称保存后即使刷新失败也使用同�
   await expect(page.getByText('大写路由新简称', { exact: true })).toBeVisible()
 })
 
-test('简称保存期间缩窄，隐藏时收到成功响应，恢复后只完成一次保存', async ({ page }) => {
+test('alias-resize', { tag: '@简称保存期间缩窄，隐藏时收到成功响应，恢复后只完成一次保存' }, async ({ page }) => {
   const mock = await mockModules(page)
   const held = Promise.withResolvers<void>()
   let writes = 0
@@ -314,7 +314,7 @@ test('简称保存期间缩窄，隐藏时收到成功响应，恢复后只完�
   expect(writes).toBe(1)
 })
 
-test('联系人有修改时缩窄恢复后后退可继续编辑，确认放弃才返回列表', async ({ page }) => {
+test('contact-resize', { tag: '@联系人有修改时缩窄恢复后后退可继续编辑，确认放弃才返回列表' }, async ({ page }) => {
   const mock = await mockModules(page, 'Customer-A')
   await page.goto('/customers')
   const detail = page.waitForRequest(`**/api/customers/${mock.id}`)
@@ -341,7 +341,7 @@ test('联系人有修改时缩窄恢复后后退可继续编辑，确认放弃�
   expect(mock.contactWrites).toBe(0)
 })
 
-test('详情轮询暂时失败不卸载联系人表单，保留多条电话和备注，恢复后可重试', async ({ page }) => {
+test('contact-retry', { tag: '@详情轮询暂时失败不卸载联系人表单，保留多条电话和备注，恢复后可重试' }, async ({ page }) => {
   await page.clock.install()
   const mock = await mockModules(page)
   await page.goto(`/customers?customer=${mock.id}`)
@@ -385,7 +385,7 @@ test('详情轮询暂时失败不卸载联系人表单，保留多条电话和�
 })
 
 for (const status of [401, 403, 404]) {
-  test(`详情轮询返回 ${status} 时停止展示失效资料和编辑入口`, async ({ page }) => {
+  test(`detail-poll-${status}`, { tag: `@详情轮询返回 ${status} 时停止展示失效资料和编辑入口` }, async ({ page }) => {
     await page.clock.install()
     const mock = await mockModules(page)
     await page.goto(`/customers?customer=${mock.id}`)
@@ -410,7 +410,7 @@ for (const status of [401, 403, 404]) {
   })
 }
 
-test('详情先预留联系人区域，联系人末页轮询越界时保留编辑冲突，关闭后连续纠页不显示假空态', async ({ page }) => {
+test('contact-paging', { tag: '@详情先预留联系人区域，联系人末页轮询越界时保留编辑冲突，关闭后连续纠页不显示假空态' }, async ({ page }) => {
   await page.clock.install()
   const { id } = await mockModules(page)
   const details = Promise.withResolvers<void>()
@@ -459,7 +459,7 @@ test('详情先预留联系人区域，联系人末页轮询越界时保留编�
   expect(await contacts.getAttribute('data-false-empty')).toBeNull()
 })
 
-test('联系人失权立即撤下表单和记录，后续暂时错误不恢复旧数据', async ({ page }) => {
+test('contact-access', { tag: '@联系人失权立即撤下表单和记录，后续暂时错误不恢复旧数据' }, async ({ page }) => {
   await page.clock.install()
   const mock = await mockModules(page)
   mock.contacts.push(longContact(mock.id, 'one', '待复核联系人'))
@@ -483,7 +483,7 @@ test('联系人失权立即撤下表单和记录，后续暂时错误不恢复�
   await expect(page.getByText('待复核联系人', { exact: true })).toBeVisible()
 })
 
-test('联系人选填资料可新增和清空，邮箱重复时聚焦并跟随移除操作更新序号', async ({ page }) => {
+test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱重复时聚焦并跟随移除操作更新序号' }, async ({ page }) => {
   const mock = await mockModules(page)
   await page.goto(`/customers?customer=${mock.id}`)
   await page.getByRole('button', { name: '新增联系人' }).click()
@@ -534,7 +534,7 @@ test('联系人选填资料可新增和清空，邮箱重复时聚焦并跟随�
   expect(mock.contacts[0]).toMatchObject({ gender: null, isEmployed: null, emails: [], attitude: '' })
 })
 
-test('十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示', async ({ page }) => {
+test('contact-phones', { tag: '@十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const mock = await mockModules(page)
   const contact = longContact(mock.id, 'one', '张三')
@@ -606,7 +606,7 @@ async function expectFirstLine(name: Locator, peers: Locator[], wrapped = false)
   }
 }
 
-test('客户列表状态和操作对齐名称首行，长简称独立成列且不挤压详情', async ({ page }) => {
+test('customer-rows', { tag: '@客户列表状态和操作对齐名称首行，长简称独立成列且不挤压详情' }, async ({ page }) => {
   const { customer } = await mockModules(page)
   customer.shortName = `客户简称${'W'.repeat(88)}`
   customer.fullName = `客户全称${'A'.repeat(100)}有限公司`
@@ -644,7 +644,7 @@ test('客户列表状态和操作对齐名称首行，长简称独立成列且�
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test('相邻联系人将编辑、删除对齐各自姓名首行，完整展示电话和备注', async ({ page }) => {
+test('contact-rows', { tag: '@相邻联系人将编辑、删除对齐各自姓名首行，完整展示电话和备注' }, async ({ page }) => {
   const mock = await mockModules(page)
   mock.contacts.push(longContact(mock.id, 'one', `张三${'W'.repeat(88)}`), longContact(mock.id, 'two', '李四'))
   await page.goto(`/customers?customer=${mock.id}`)
@@ -681,7 +681,7 @@ test('相邻联系人将编辑、删除对齐各自姓名首行，完整展示�
   await expect(rows).toHaveCount(2)
 })
 
-test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作与首行对齐', async ({ page }) => {
+test('product-line-actions', { tag: '@产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作与首行对齐' }, async ({ page }) => {
   const item = { id: 'line', name: `产品线${'W'.repeat(64)}`, description: '长描述'.repeat(100) }
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'catalog-test' } }))
   await page.route('**/api/service-tickets**', (route) => route.fulfill({
@@ -717,7 +717,7 @@ test('产品线弹窗刷新与新增同为 40 高，折行名称右侧的操作�
   }
 })
 
-test('矮桌面窗口中长联系人弹窗的表单和按钮均可达', async ({ page }) => {
+test('contact-scroll', { tag: '@矮桌面窗口中长联系人弹窗的表单和按钮均可达' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await mockModules(page)
   await page.goto('/customers')

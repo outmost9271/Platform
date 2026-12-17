@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { loginAdmin } from './helpers'
 
-test('渠道管理：必填校验、新增、展开合作信息、筛选、修改和确认删除', async ({ page }) => {
+test('lifecycle', { tag: '@渠道管理：必填校验、新增、展开合作信息、筛选、修改和确认删除' }, async ({ page }) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   await page.getByRole('link', { name: '渠道管理', exact: true }).click()
@@ -70,7 +70,7 @@ test('渠道管理：必填校验、新增、展开合作信息、筛选、修�
   await expect(page.getByText('已删除渠道')).toBeVisible()
 })
 
-test('渠道直达不依赖列表：跟进读取重试、日期校验、放弃确认、失败保留与保存后回访', async ({ page }) => {
+test('followup-deep-link', { tag: '@渠道直达不依赖列表：跟进读取重试、日期校验、放弃确认、失败保留与保存后回访' }, async ({ page }) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   const root = '/api/channels'
@@ -138,7 +138,7 @@ test('渠道直达不依赖列表：跟进读取重试、日期校验、放弃�
   expect(directoryReads).toBe(0)
 })
 
-test('未获渠道权限时不可见侧栏入口，直接打开也不请求渠道数据', async ({ page }) => {
+test('access-denied', { tag: '@未获渠道权限时不可见侧栏入口，直接打开也不请求渠道数据' }, async ({ page }) => {
   let reads = 0
   await page.route('**/api/account/profile', (route) => route.fulfill({
     json: { userId: 'other', role: 'User', permissions: ['projects.access'] },

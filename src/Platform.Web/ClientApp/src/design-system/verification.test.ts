@@ -47,8 +47,8 @@ it('路径目标只检查工具链和Git索引，保留路由语法，完整报�
   const cwd = directory()
   const env = { ...process.env, GIT_DIR: join(cwd, '.git'), GIT_WORK_TREE: cwd, GIT_INDEX_FILE: join(cwd, '.git/index') }
   execFileSync('git', ['init', '-q'], { cwd, env })
-  writeFileSync(join(cwd, '本地上传.png'), '')
-  const hash = execFileSync('git', ['hash-object', '-w', '本地上传.png'], { cwd, env, encoding: 'utf8' }).trim()
+  // Create invalid paths only in the temporary index, never on disk.
+  const hash = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd, env, input: '', encoding: 'utf8' }).trim()
   const stage = (paths: string[]) =>
     execFileSync('git', ['update-index', '-z', '--index-info'], {
       cwd,

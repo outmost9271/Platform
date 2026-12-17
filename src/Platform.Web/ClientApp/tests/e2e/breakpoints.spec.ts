@@ -11,7 +11,7 @@ async function expectWidthNotice(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
-test('首次在宽度不足的窗口访问任何入口都只显示原提示，业务不挂载、不发请求', async ({ page }) => {
+test('narrow-entry', { tag: '@首次在宽度不足的窗口访问任何入口都只显示原提示，业务不挂载、不发请求' }, async ({ page }) => {
   const requests: string[] = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
@@ -39,7 +39,7 @@ test('首次在宽度不足的窗口访问任何入口都只显示原提示，�
   await expect(page.getByTestId('showcase-ready')).toBeVisible()
 })
 
-test('直接打开深链接后增宽进入原页面，反复缩放不重建编辑器、不清空输入', async ({ page }) => {
+test('restore-deep-link', { tag: '@直接打开深链接后增宽进入原页面，反复缩放不重建编辑器、不清空输入' }, async ({ page }) => {
   const url = '/reports?compose=weekly'
   await page.setViewportSize({ width: 1365, height: 720 })
   await page.goto(url)
@@ -64,7 +64,7 @@ test('直接打开深链接后增宽进入原页面，反复缩放不重建编�
 })
 
 for (const role of ['User', 'Admin']) {
-  test(`矮窗口可逐项聚焦侧栏并打开账号菜单：${role}`, async ({ page }) => {
+  test(`short-sidebar-${role}`, { tag: `@矮窗口可逐项聚焦侧栏并打开账号菜单：${role}` }, async ({ page }) => {
     await page.route('**/api/account/profile', (route) =>
       route.fulfill({ json: { userId: 'navigation-user', userName: '导航测试', role, permissions: [] } })
     )
@@ -101,7 +101,7 @@ for (const role of ['User', 'Admin']) {
 }
 
 for (const path of ['/customers', '/channels', '/reports', '/admin/users', '/projects', '/reports?section=service-tickets']) {
-  test(`桌面临界宽度和常用分辨率：${path}`, async ({ page }) => {
+  test(`desktop-${path.slice(1).replace(/\W+/g, '-')}`, { tag: `@桌面临界宽度和常用分辨率：${path}` }, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await loginAdmin(page)

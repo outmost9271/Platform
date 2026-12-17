@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
-test('后台跨过最低桌面宽度后保留表单、焦点和树形下拉，宽度不足时无可操作入口', async ({ page }) => {
+test('admin-resize', { tag: '@后台跨过最低桌面宽度后保留表单、焦点和树形下拉，宽度不足时无可操作入口' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 })
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
@@ -58,7 +58,7 @@ async function expectFocusHit(field: Locator) {
   })).toBe(true)
 }
 
-test('矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操作遮挡', async ({ page }) => {
+test('contact-focus', { tag: '@矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操作遮挡' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const customer = { id: '11111111-1111-1111-1111-111111111111', fullName: '滚动验证客户', registrationStatus: 'normal' }
   await page.route('**/api/customers**', (route) => {
@@ -114,7 +114,7 @@ async function mockReports(page: Page) {
   }))
 }
 
-test('日报一次 Escape 只打开放弃确认，继续编辑或再次 Escape 恢复原输入焦点', async ({ page }) => {
+test('daily-escape', { tag: '@日报一次 Escape 只打开放弃确认，继续编辑或再次 Escape 恢复原输入焦点' }, async ({ page }) => {
   await mockReports(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: '新增日报' })
@@ -138,7 +138,7 @@ test('日报一次 Escape 只打开放弃确认，继续编辑或再次 Escape �
   }
 })
 
-test('新增工单按 Escape 依次关闭下拉、请求放弃、返回编辑，保留所选类型', async ({ page }) => {
+test('ticket-escape', { tag: '@新增工单按 Escape 依次关闭下拉、请求放弃、返回编辑，保留所选类型' }, async ({ page }) => {
   await mockReports(page)
   await page.goto('/reports?section=service-tickets')
   await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
@@ -166,7 +166,7 @@ test('新增工单按 Escape 依次关闭下拉、请求放弃、返回编辑，
   await expect(type).toHaveValue('故障处理')
 })
 
-test('产品线保留专用关闭名称，Escape 只关闭上层通用删除确认', async ({ page }) => {
+test('product-line-escape', { tag: '@产品线保留专用关闭名称，Escape 只关闭上层通用删除确认' }, async ({ page }) => {
   await mockReports(page)
   await page.route('**/api/product-lines?*', (route) => route.fulfill({
     json: { items: [{ id: 'line', name: '测试产品线', description: '' }], total: 1, page: 1, requestToken: 'test' },

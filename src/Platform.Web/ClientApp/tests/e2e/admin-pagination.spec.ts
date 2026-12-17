@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { loginAdmin } from './helpers'
 
-test('从第二页检索只提交新词首页，切换范围不沿用旧操作和总数', async ({ page }) => {
+test('search-reset', { tag: '@从第二页检索只提交新词首页，切换范围不沿用旧操作和总数' }, async ({ page }) => {
   await loginAdmin(page)
   const searchGate = Promise.withResolvers<void>()
   const scopeGate = Promise.withResolvers<void>()
@@ -58,7 +58,7 @@ test('从第二页检索只提交新词首页，切换范围不沿用旧操作�
   await expect(page.getByText('当前范围内暂无用户')).toBeVisible()
 })
 
-test('删除末页最后一名用户后回到有效页并重新读取', async ({ page }) => {
+test('delete-last-user', { tag: '@删除末页最后一名用户后回到有效页并重新读取' }, async ({ page }) => {
   await loginAdmin(page)
   let users = Array.from({ length: 31 }, (_, i) => ({
     id: `pagination-${i + 1}`,
@@ -91,7 +91,7 @@ test('删除末页最后一名用户后回到有效页并重新读取', async ({
   expect(skips).toContain(30)
 })
 
-test('用户数回升后进入曾经越界的页，先核实新响应再决定是否纠页', async ({ page }) => {
+test('user-count-recovery', { tag: '@用户数回升后进入曾经越界的页，先核实新响应再决定是否纠页' }, async ({ page }) => {
   await loginAdmin(page)
   let total = 31
   const reads: number[] = []
@@ -129,7 +129,7 @@ test('用户数回升后进入曾经越界的页，先核实新响应再决定�
   await expect(second).toHaveAttribute('aria-current', 'page')
 })
 
-test('日志失败可在表内重试，空结果与恰好满页的末页均不能再翻页', async ({ page }) => {
+test('log-retry', { tag: '@日志失败可在表内重试，空结果与恰好满页的末页均不能再翻页' }, async ({ page }) => {
   await loginAdmin(page)
   await page.route('**/hub/admin/**', (route) => route.abort())
   await page.route('**/api/admin/logs?*', (route) => {
@@ -152,7 +152,7 @@ test('日志失败可在表内重试，空结果与恰好满页的末页均不�
 })
 
 for (const scheme of ['light', 'dark']) {
-  test(`系统日志区分级别与任务状态，长消息可展开，翻页与筛选独立（${scheme}）`, async ({ page }) => {
+  test(`log-filters-${scheme}`, { tag: `@系统日志区分级别与任务状态，长消息可展开，翻页与筛选独立（${scheme}）` }, async ({ page }) => {
     await page.addInitScript((theme) => {
       localStorage.setItem('mantine-color-scheme-value', theme)
       localStorage.setItem('custom-theme', theme === 'dark' ? '#6655CC' : 'brand')

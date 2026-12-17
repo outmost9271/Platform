@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: user }))
 })
 
-test('已有旧资料也须等登录后复核，失败只重试读取，不重发登录', async ({ page }) => {
+test('login-recheck', { tag: '@已有旧资料也须等登录后复核，失败只重试读取，不重发登录' }, async ({ page }) => {
   const check = Promise.withResolvers<void>()
   let logins = 0
   let checks = 0
@@ -55,7 +55,7 @@ test('已有旧资料也须等登录后复核，失败只重试读取，不重�
   expect(logins).toBe(1)
 })
 
-test('改密各关闭入口均清空，在途防重，失败可重试，成功等待退出再去登录', async ({ page }) => {
+test('change-password', { tag: '@改密各关闭入口均清空，在途防重，失败可重试，成功等待退出再去登录' }, async ({ page }) => {
   const change = Promise.withResolvers<void>()
   const logout = Promise.withResolvers<void>()
   let changes = 0
@@ -110,7 +110,7 @@ test('改密各关闭入口均清空，在途防重，失败可重试，成功�
   await expect(page).toHaveURL('/account/login')
 })
 
-test('登录配置未确认时不能提交；读取失败可重试且保留输入', async ({ page }) => {
+test('login-config', { tag: '@登录配置未确认时不能提交；读取失败可重试且保留输入' }, async ({ page }) => {
   const first = Promise.withResolvers<void>()
   let reads = 0
   let writes = 0
@@ -144,7 +144,7 @@ test('登录配置未确认时不能提交；读取失败可重试且保留输�
   expect(writes).toBe(0)
 })
 
-test('验证码配置未知、错误或挑战未就绪均不可提交，重试成功后消费一次即更新', async ({ page }) => {
+test('captcha-retry', { tag: '@验证码配置未知、错误或挑战未就绪均不可提交，重试成功后消费一次即更新' }, async ({ page }) => {
   const config = Promise.withResolvers<void>()
   const challenge = Promise.withResolvers<void>()
   let configs = 0
@@ -195,7 +195,7 @@ test('验证码配置未知、错误或挑战未就绪均不可提交，重试�
   expect(sends).toBe(1)
 })
 
-test('头像上传期间不能换图或退出，失败保留同一预览，成功退场释放地址', async ({ page }) => {
+test('avatar-upload', { tag: '@头像上传期间不能换图或退出，失败保留同一预览，成功退场释放地址' }, async ({ page }) => {
   const first = Promise.withResolvers<void>()
   let uploads = 0
   await page.route('**/api/account/avatar', async (route) => {
@@ -238,8 +238,8 @@ test('头像上传期间不能换图或退出，失败保留同一预览，成�
   expect(uploads).toBe(2)
 })
 
-for (const action of ['重命名', '移除']) {
-  test(`通行密钥${action}成功后复核失败不复活旧项，重试只读列表`, async ({ page }) => {
+for (const [id, action] of [['rename', '重命名'], ['remove', '移除']]) {
+  test(`passkey-${id}`, { tag: `@通行密钥${action}成功后复核失败不复活旧项，重试只读列表` }, async ({ page }) => {
     let reads = 0
     let writes = 0
     const key = { credentialId: 'device', name: '旧设备', createdAt: 1700000000000 }
@@ -271,7 +271,7 @@ for (const action of ['重命名', '移除']) {
   })
 }
 
-test('资料连续保存、失败重试和缓存回显，邮箱验证不提交或覆盖草稿', async ({ page }) => {
+test('profile-save', { tag: '@资料连续保存、失败重试和缓存回显，邮箱验证不提交或覆盖草稿' }, async ({ page }) => {
   const first = Promise.withResolvers<void>()
   const updates: unknown[] = []
   const saved = { ...user }
@@ -346,7 +346,7 @@ test('资料连续保存、失败重试和缓存回显，邮箱验证不提交�
   await expect(name).toHaveValue(retry.userName)
 })
 
-test('头像与用户名框居中，通行密钥操作与名称首行对齐而不随日期或折行下沉', async ({ page }) => {
+test('profile-alignment', { tag: '@头像与用户名框居中，通行密钥操作与名称首行对齐而不随日期或折行下沉' }, async ({ page }) => {
   const names = ['工作设备', 'LongDeviceName'.repeat(6)]
   const keys = names.map((name, index) => ({ credentialId: `device${index}`, name, createdAt: 1700000000000 }))
   await page.route('**/api/passkey', (route) => route.fulfill({ json: keys }))
@@ -383,7 +383,7 @@ test('头像与用户名框居中，通行密钥操作与名称首行对齐而�
   }
 })
 
-test('内置账号保存后只解除临时锁，身份和头像仍受保护', async ({ page }) => {
+test('builtin-locks', { tag: '@内置账号保存后只解除临时锁，身份和头像仍受保护' }, async ({ page }) => {
   const updates: unknown[] = []
   await page.route('**/api/account/profile', (route) =>
     route.fulfill({ json: { ...user, role: 'Admin', isBuiltInAdministrator: true } })
@@ -407,9 +407,9 @@ test('内置账号保存后只解除临时锁，身份和头像仍受保护', as
   await expect(main.getByRole('button', { name: '更改密码' })).toBeEnabled()
 })
 
-test.describe('英文资料页', () => {
+test.describe('english-profile', { tag: '@英文资料页' }, () => {
   test.use({ locale: 'en-US' })
-  test('桌面资料页长邮箱完整换行，账号操作与保存分区且文字不截断', async ({ page }) => {
+  test('long-email', { tag: '@桌面资料页长邮箱完整换行，账号操作与保存分区且文字不截断' }, async ({ page }) => {
     const address = `${'a'.repeat(60)}@mail.example.invalid`
     await page.route('**/api/account/profile', (route) => route.fulfill({ json: { ...user, email: address } }))
     await page.setViewportSize({ width: desktopMinWidth, height: 640 })
@@ -433,7 +433,7 @@ test.describe('英文资料页', () => {
   })
 })
 
-test('矮窗口注册开启验证码并放大文字后，标志、首字段和提交均能滚动触达', async ({ page }) => {
+test('registration-scroll', { tag: '@矮窗口注册开启验证码并放大文字后，标志、首字段和提交均能滚动触达' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 390 })
   await page.route('**/api/captcha', (route) => route.fulfill({ json: { type: 'HashPow' } }))
   await page.route('**/api/captcha/powchallenge', (route) => route.fulfill({ status: 204 }))
@@ -453,7 +453,7 @@ for (const [path, action, target] of [
   ['verify', '返回登录', '/account/login'],
   ['confirm', '返回登录', '/account/login'],
 ]) {
-  test(`${path} 缺少任一参数时只显示原因和恢复入口`, async ({ page }) => {
+  test(`${path}-missing-params`, { tag: `@${path} 缺少任一参数时只显示原因和恢复入口` }, async ({ page }) => {
     for (const partial of [`token=${token}`, `email=${email}`, `email=${email}&token=%20`, `email=invalid!&token=${token}`, `email=${email}&token=invalid!`]) {
       await page.goto(`/account/${path}?${partial}`)
       await expect(page.getByText('链接不完整或无效')).toBeVisible()
@@ -465,7 +465,7 @@ for (const [path, action, target] of [
   })
 }
 
-test('等待邮件不虚构地址，临时故障不提示链接无效，确认需登录时保留原始参数', async ({ page }) => {
+test('mail-confirmation', { tag: '@等待邮件不虚构地址，临时故障不提示链接无效，确认需登录时保留原始参数' }, async ({ page }) => {
   let attempts = 0
   await page.route('**/api/account/mailchangeconfirm', (route) =>
     route.fulfill({ status: ++attempts === 1 ? 503 : 401, json: {} }))
@@ -488,7 +488,7 @@ test('等待邮件不虚构地址，临时故障不提示链接无效，确认�
   expect(attempts).toBe(2)
 })
 
-test('个人主题跟随外部选择，但不覆盖尚未输入完整的颜色', async ({ page }) => {
+test('theme-draft', { tag: '@个人主题跟随外部选择，但不覆盖尚未输入完整的颜色' }, async ({ page }) => {
   await page.goto('/account/profile')
   await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
@@ -509,7 +509,7 @@ test('个人主题跟随外部选择，但不覆盖尚未输入完整的颜色',
   await expect(input).toHaveValue('#778899')
 })
 
-test('邮件确认地址中的原始加号保留为编码字符', async ({ page }) => {
+test('mail-plus-sign', { tag: '@邮件确认地址中的原始加号保留为编码字符' }, async ({ page }) => {
   const address = 'aa~@example.com'
   const encoded = btoa(address)
   expect(encoded).toContain('+')
@@ -521,7 +521,7 @@ for (const [path, endpoint, button, target] of [
   ['verify', 'verify', '验证账户', '/account/login'],
   ['confirm', 'mailchangeconfirm', '确认邮箱', '/reports'],
 ]) {
-  test(`${path} 损坏的邮箱编码不崩溃，正常链接保留原始参数、失败恢复和成功跳转`, async ({ page }) => {
+  test(`${path}-mail-encoding`, { tag: `@${path} 损坏的邮箱编码不崩溃，正常链接保留原始参数、失败恢复和成功跳转` }, async ({ page }) => {
     const requests: unknown[] = []
     await page.route(`**/api/account/${endpoint}`, (route) => {
       requests.push(route.request().postDataJSON())
@@ -541,7 +541,7 @@ for (const [path, endpoint, button, target] of [
 }
 
 for (const path of ['register', 'reset']) {
-  test(`${path} 确认密码失焦或提交才报错，纠正即时解除，且只提交一致的密码`, async ({ page }) => {
+  test(`${path}-confirm-password`, { tag: `@${path} 确认密码失焦或提交才报错，纠正即时解除，且只提交一致的密码` }, async ({ page }) => {
     const requests: unknown[] = []
     const reset = path === 'reset'
     await page.route(`**/api/account/${reset ? 'passwordreset' : 'register'}`, (route) => {

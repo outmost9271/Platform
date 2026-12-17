@@ -41,7 +41,7 @@ async function openSettings(page: Page) {
   return { name, domains, logo, save, saved, writes }
 }
 
-test('设置读取前保留分组，不显示猜测的策略或开放保存', async ({ page }) => {
+test('pending-settings', { tag: '@设置读取前保留分组，不显示猜测的策略或开放保存' }, async ({ page }) => {
   await loginAdmin(page)
   const gate = Promise.withResolvers<void>()
   await page.route(configPath, async (route) => {
@@ -62,7 +62,7 @@ test('设置读取前保留分组，不显示猜测的策略或开放保存', as
   await expect(page.getByRole('button', { name: '保存更改' })).toBeEnabled()
 })
 
-test('设置说明换行时加密与策略滑轨仍对齐各自标题', async ({ page }) => {
+test('switch-alignment', { tag: '@设置说明换行时加密与策略滑轨仍对齐各自标题' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/admin/settings')
   const encryption = page.getByRole('switch', { name: '启用 API 数据加密' })
@@ -87,7 +87,7 @@ test('设置说明换行时加密与策略滑轨仍对齐各自标题', async ({
   await checkAlignment()
 })
 
-test('保存设置和上传标志期间始终锁定全部字段，全部成功后才显示已保存', async ({ page }) => {
+test('save-locks', { tag: '@保存设置和上传标志期间始终锁定全部字段，全部成功后才显示已保存' }, async ({ page }) => {
   const { domains, logo, save, saved, writes } = await openSettings(page)
   const configGate = Promise.withResolvers<void>()
   const logoGate = Promise.withResolvers<void>()
@@ -136,7 +136,7 @@ test('保存设置和上传标志期间始终锁定全部字段，全部成功�
   expect(writes).toEqual(['PUT', 'POST', 'PUT'])
 })
 
-test('配置失败不上传标志，输入和文件可继续修改并重试', async ({ page }) => {
+test('config-retry', { tag: '@配置失败不上传标志，输入和文件可继续修改并重试' }, async ({ page }) => {
   const { name, domains, logo, save, saved, writes } = await openSettings(page)
   await page.route(configPath, (route) => route.fulfill({ status: 400, json: { title: '模拟配置错误' } }), { times: 1 })
   await save.click()
@@ -154,7 +154,7 @@ test('配置失败不上传标志，输入和文件可继续修改并重试', as
   expect(writes).toEqual(['PUT', 'POST'])
 })
 
-test('配置成功但标志失败时刷新已生效的设置，保留文件并只重试上传', async ({ page }) => {
+test('logo-retry', { tag: '@配置成功但标志失败时刷新已生效的设置，保留文件并只重试上传' }, async ({ page }) => {
   const { logo, save, saved, writes } = await openSettings(page)
   await page.route(logoPath, (route) => route.fulfill({ status: 400, json: { title: '模拟上传错误' } }), { times: 1 })
   await save.click()
@@ -172,7 +172,7 @@ test('配置成功但标志失败时刷新已生效的设置，保留文件并�
   expect(writes).toEqual(['PUT', 'POST'])
 })
 
-test('重置标志失败保留文件，重置成功也不丢弃或提交其他草稿', async ({ page }) => {
+test('reset-logo', { tag: '@重置标志失败保留文件，重置成功也不丢弃或提交其他草稿' }, async ({ page }) => {
   const { name, domains, logo, save, saved, writes } = await openSettings(page)
   await page.route(logoPath, (route) => route.fulfill({ status: 400, json: { title: '模拟重置错误' } }), { times: 1 })
   const reset = page.getByRole('button', { name: '重置', exact: true })

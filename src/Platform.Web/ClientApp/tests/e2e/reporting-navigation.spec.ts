@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`汇报导航和服务工单空白页：${scheme}`, async ({ page }) => {
+  test(`ticket-entry-${scheme}`, { tag: `@汇报导航和服务工单空白页：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await page.goto('/customers')
     await page.getByRole('link', { name: '汇报', exact: true }).click()
@@ -54,7 +54,7 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('最小桌面宽度保留工单入口，阅读范围和编辑类型可独立切换且不横向溢出', async ({ page }) => {
+test('desktop-layout', { tag: '@最小桌面宽度保留工单入口，阅读范围和编辑类型可独立切换且不横向溢出' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto('/reports?section=service-tickets')
   await expect(page.getByRole('tab', { name: '服务工单', exact: true })).toBeVisible()

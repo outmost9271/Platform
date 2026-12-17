@@ -11,7 +11,7 @@ const items = people.map(({ id: userId, name }, index) => ({
   },
 }))
 
-test('计划看板分周月，个人、组长和自定义范围独立，成员数据可切换为百分比', async ({ page }, testInfo) => {
+test('scopes', { tag: '@计划看板分周月，个人、组长和自定义范围独立，成员数据可切换为百分比' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   const queries: URLSearchParams[] = []
   let revoked = false
@@ -88,7 +88,7 @@ test('计划看板分周月，个人、组长和自定义范围独立，成员�
   await expect(rate).toContainText('50%')
 })
 
-test('个人和组长的商机数量金额共用明细，成员看板可再次打开明细并逐层返回', async ({ page }, testInfo) => {
+test('opportunities', { tag: '@个人和组长的商机数量金额共用明细，成员看板可再次打开明细并逐层返回' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 720 })
   const period = { kind: 'month', start: '2030-03-01', end: '2030-03-31' }
@@ -182,7 +182,7 @@ test('个人和组长的商机数量金额共用明细，成员看板可再次�
   await expect(page.getByRole('dialog', { name: '赵敏 · 个人看板' }).getByText('计划待填写')).toBeVisible()
 })
 
-test('普通用户看板不开放组长范围，未授权的渠道不参与执行率', async ({ page }, testInfo) => {
+test('permissions', { tag: '@普通用户看板不开放组长范围，未授权的渠道不参与执行率' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   await page.evaluate(() => {

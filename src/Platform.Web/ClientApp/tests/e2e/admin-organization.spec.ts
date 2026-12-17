@@ -27,7 +27,7 @@ async function mockUsers(page: Page) {
   await page.route('**/api/admin/departments/tree', (route) => route.fulfill({ json: [] }))
 }
 
-test('同名用户按账号区分，缺少姓名或姓名相同时不重复，确认操作只查看后取消', async ({ page }) => {
+test('duplicate-names', { tag: '@同名用户按账号区分，缺少姓名或姓名相同时不重复，确认操作只查看后取消' }, async ({ page }) => {
   await loginAdmin(page)
   await mockUsers(page)
   await expectMounted(page, '/admin/users')
@@ -52,7 +52,7 @@ test('同名用户按账号区分，缺少姓名或姓名相同时不重复，�
   }
 })
 
-test('用户长字段只在表格内横滚，首列、激活及行操作始终可见且键盘可达', async ({ page }) => {
+test('user-table-scroll', { tag: '@用户长字段只在表格内横滚，首列、激活及行操作始终可见且键盘可达' }, async ({ page }) => {
   await loginAdmin(page)
   await mockUsers(page)
   await expectMounted(page, '/admin/users')
@@ -120,7 +120,7 @@ async function mockRoles(page: Page) {
   ] }))
 }
 
-test('直接授权期间禁止关闭，取消编辑退场时授权区不先消失', async ({ page }) => {
+test('direct-grant', { tag: '@直接授权期间禁止关闭，取消编辑退场时授权区不先消失' }, async ({ page }) => {
   await loginAdmin(page)
   await mockUsers(page)
   await mockRoles(page)
@@ -162,7 +162,7 @@ test('直接授权期间禁止关闭，取消编辑退场时授权区不先消�
   expect(granted).toBe(true)
 })
 
-test('编辑用户时头像与两个输入框居中，继承说明和多行角色路径不推低开关', async ({ page }) => {
+test('user-layout', { tag: '@编辑用户时头像与两个输入框居中，继承说明和多行角色路径不推低开关' }, async ({ page }) => {
   await loginAdmin(page)
   await mockUsers(page)
   await mockRoles(page)
@@ -196,7 +196,7 @@ test('编辑用户时头像与两个输入框居中，继承说明和多行角�
 })
 
 for (const [path, group, all] of [['users', '用户组', '全部用户'], ['roles', '角色组', '全部角色']]) {
-  test(`${group}切换长短范围时双栏标题与搜索各自同排且不跳动`, async ({ page }) => {
+  test(`${path}-scope-layout`, { tag: `@${group}切换长短范围时双栏标题与搜索各自同排且不跳动` }, async ({ page }) => {
     await loginAdmin(page)
     await mockOrganization(page)
     await expectMounted(page, `/admin/${path}`)
@@ -219,7 +219,7 @@ for (const [path, group, all] of [['users', '用户组', '全部用户'], ['role
     }
   })
 
-  test(`新建${group}使用选中实体作上级，全部和未分配回到根组`, async ({ page }) => {
+  test(`${path}-parent`, { tag: `@新建${group}使用选中实体作上级，全部和未分配回到根组` }, async ({ page }) => {
     await loginAdmin(page)
     await mockOrganization(page)
     await expectMounted(page, `/admin/${path}`)
@@ -236,7 +236,7 @@ for (const [path, group, all] of [['users', '用户组', '全部用户'], ['role
   })
 }
 
-test('角色树只计直属，列表按含下级范围和搜索计数，键盘与悬停可查完整路径', async ({ page }) => {
+test('role-tree-counts', { tag: '@角色树只计直属，列表按含下级范围和搜索计数，键盘与悬停可查完整路径' }, async ({ page }) => {
   await loginAdmin(page)
   await mockOrganization(page)
   await expectMounted(page, '/admin/roles')

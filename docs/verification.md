@@ -108,6 +108,18 @@ bash scripts/verify.sh smoke --check-config
 
 新增或改名后先暂存，再运行 `bash scripts/verify.sh paths`。[检查脚本](../src/Platform.Web/ClientApp/scripts/check-git-paths.ts) 从仓库根目录读取 `git ls-files --cached -z`，按空字节分隔，逐条列出违规路径并返回非零。未纳入索引的本地构建产物、用户上传等不参与检查；一旦暂存，即使被忽略规则匹配也要检查。
 
+### 浏览器测试产物
+
+Playwright 会把用例、分组和项目名拼入结果目录。`test` 和 `test.describe` 使用简短、稳定的英文标识，参数化场景在标识中区分各变体。中文说明放在 `tag`，仍可在报告中查看或用 `-g 长选项` 筛选。例如：
+
+```ts
+test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }) => {
+  // …
+})
+```
+
+[路径回归](../src/Platform.Web/ClientApp/src/design-system/playwrightPaths.test.ts) 通过 `--list` 检查业务和视觉测试展开后的命名，不启动浏览器。显式指定的截图、附件和归档名也应使用英文标识，不拼接中文标签。历史临时产物不会自动改名；确认不再需要后仅清理对应运行的忽略目录，不删除 `tests/ui/baselines/` 中的受控基线。业务上传和下载的原始文件名不受影响。
+
 ## 文档门禁
 
 `docs`目标通过Markdown解析器检查Git跟踪或待添加的Markdown，支持普通/引用式链接、图片、中文及重复标题、显式HTML锚点；忽略代码块中的示例及外部网址。路径缺失、越出仓库、编码异常或Markdown标题锚点缺失均返回非零。文件存在不代表锚点正确，链接正确也不代表语义与实现一致，后者仍需评审。

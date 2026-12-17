@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**${api}/customers**`, (route) => route.fulfill({ json: [customer] }))
 })
 
-test('审批设置只在读取成功后显示未配置，失败重试不开放只读账号的编辑入口', async ({ page }) => {
+test('approval-settings', { tag: '@审批设置只在读取成功后显示未配置，失败重试不开放只读账号的编辑入口' }, async ({ page }) => {
   const held = Promise.withResolvers<void>()
   let reads = 0
   await page.route(`**${api}/approval-settings`, async (route) => {
@@ -58,7 +58,7 @@ test('审批设置只在读取成功后显示未配置，失败重试不开放�
   expect(reads).toBe(2)
 })
 
-test('从待我审批切到我已处理时不沿用待办的空态和总数', async ({ page }) => {
+test('approval-tabs', { tag: '@从待我审批切到我已处理时不沿用待办的空态和总数' }, async ({ page }) => {
   await page.route(`**${api}/metadata`, (route) => route.fulfill({ json: { ...metadata, canApprove: true } }))
   const held = Promise.withResolvers<void>()
   const reads: string[] = []
@@ -91,7 +91,7 @@ for (const [title, path, placeholder, row] of [
   ['项目', '', '搜索项目、客户或编号', project],
   ['线索', '/leads', '搜索线索名称、编号', lead],
 ] as const) {
-  test(`${title}非首页搜索仅提交新词第一页，等待期间不能操作旧行`, async ({ page }) => {
+  test(`search-${path ? 'leads' : 'projects'}`, { tag: `@${title}非首页搜索仅提交新词第一页，等待期间不能操作旧行` }, async ({ page }) => {
     const reads: [string, number][] = []
     const held = Promise.withResolvers<void>()
     await page.route((url) => url.pathname === api + path, async (route) => {
@@ -123,7 +123,7 @@ for (const [title, path, placeholder, row] of [
   })
 }
 
-test('直达非首页线索转换只查目标编号，失败可重试，不误报不存在或扫描列表', async ({ page }) => {
+test('lead-lookup', { tag: '@直达非首页线索转换只查目标编号，失败可重试，不误报不存在或扫描列表' }, async ({ page }) => {
   const target = '65d348de-5a78-4bde-9d50-9d397f249faa'
   const reads: string[] = []
   await page.route(`**${api}/leads?*`, (route) => {
@@ -142,7 +142,7 @@ test('直达非首页线索转换只查目标编号，失败可重试，不误�
   expect(reads).toEqual([`?leadId=${target}`, `?leadId=${target}`])
 })
 
-test('客户候选仅展开后读取，换词拒绝迟到结果，重开清词并保留已选名称', async ({ page }) => {
+test('customer-options', { tag: '@客户候选仅展开后读取，换词拒绝迟到结果，重开清词并保留已选名称' }, async ({ page }) => {
   const reads: string[] = []
   const old = Promise.withResolvers<void>()
   const selected = Promise.withResolvers<void>()
@@ -190,7 +190,7 @@ test('客户候选仅展开后读取，换词拒绝迟到结果，重开清词�
   }
 })
 
-test('登记成功退场时不清空表单，下次打开从空白开始', async ({ page }) => {
+test('registration-exit', { tag: '@登记成功退场时不清空表单，下次打开从空白开始' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   const saved = lead('新增')
   let created = false

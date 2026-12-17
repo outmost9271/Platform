@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/components/customers/customersApi'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`客户只提交两项基础信息，默认状态与异常提示：${scheme}`, async ({ page }) => {
+  test(`basic-fields-${scheme}`, { tag: `@客户只提交两项基础信息，默认状态与异常提示：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     const items: Customer[] = [
       { id: 'normal', fullName: '正常客户有限公司', shortName: null, registrationStatus: 'normal' },
@@ -59,7 +59,7 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('新增客户只拦截实际修改，Escape 和取消都可以继续编辑或放弃', async ({ page }) => {
+test('discard-draft', { tag: '@新增客户只拦截实际修改，Escape 和取消都可以继续编辑或放弃' }, async ({ page }) => {
   let writes = 0
   await page.route('**/api/customers**', (route) => {
     if (route.request().method() !== 'GET') writes++
@@ -100,7 +100,7 @@ test('新增客户只拦截实际修改，Escape 和取消都可以继续编辑�
   expect(writes).toBe(0)
 })
 
-test('客户加载失败可以重试，不误显示空数据；确认零条后复核不撤下空态', async ({ page }) => {
+test('empty-retry', { tag: '@客户加载失败可以重试，不误显示空数据；确认零条后复核不撤下空态' }, async ({ page }) => {
   await page.clock.install()
   let failed = true
   await page.route('**/api/customers**', (route) =>
@@ -133,7 +133,7 @@ test('客户加载失败可以重试，不误显示空数据；确认零条后�
   await expect(page.getByText('共 0 位客户')).toHaveCount(0)
 })
 
-test('客户按名称或简称和状态组合检索，防抖期间撤下旧行，返回恢复条件', async ({ page }) => {
+test('combined-search', { tag: '@客户按名称或简称和状态组合检索，防抖期间撤下旧行，返回恢复条件' }, async ({ page }) => {
   const customer = { id: 'east', fullName: '远山科技有限公司', shortName: '远山', registrationStatus: 'normal', contactCount: 2 }
   const urls: URL[] = []
   await page.route('**/api/customers**', (route) => {

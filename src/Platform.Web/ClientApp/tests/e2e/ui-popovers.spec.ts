@@ -29,7 +29,7 @@ const cases = [
 ] as const
 
 for (const { scheme, width, height } of cases) {
-  test(`日期浮层实际可点击且无裁切：${scheme}-${width}`, async ({ page }, testInfo) => {
+  test(`date-${scheme}-${width}`, { tag: `@日期浮层实际可点击且无裁切：${scheme}-${width}` }, async ({ page }, testInfo) => {
     await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
     await page.setViewportSize({ width, height })
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
@@ -104,7 +104,7 @@ for (const { scheme, width, height } of cases) {
 }
 
 for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [desktopMinWidth, 480], [1440, 844]]) {
-  test(`放大汇报日历七列均可命中，周日支持鼠标与键盘：${width}×${height}`, async ({ page }) => {
+  test(`calendar-${width}x${height}`, { tag: `@放大汇报日历七列均可命中，周日支持鼠标与键盘：${width}×${height}` }, async ({ page }) => {
     await page.setViewportSize({ width, height })
     // August 2026 spans six rows. Today is Wednesday: this Sunday belongs to the current week.
     const today = '2026-08-26'
@@ -159,7 +159,7 @@ for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [
   })
 }
 
-test('需求识别阶段的日期在矮屏初开和高度变化后可直接选择末行', async ({ page }) => {
+test('project-date', { tag: '@需求识别阶段的日期在矮屏初开和高度变化后可直接选择末行' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const userId = 'project-user'
@@ -205,7 +205,7 @@ test('需求识别阶段的日期在矮屏初开和高度变化后可直接选�
   await expect(calendar).toBeHidden()
 })
 
-test('独立日期可按名称清除，短弹窗中的日历不被正文裁切', async ({ page }) => {
+test('clear-date', { tag: '@独立日期可按名称清除，短弹窗中的日历不被正文裁切' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 480 })
   await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
   const clear = page.getByRole('button', { name: '清除选择', exact: true })

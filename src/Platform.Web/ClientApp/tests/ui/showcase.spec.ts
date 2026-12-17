@@ -39,7 +39,7 @@ async function open(page: Page, info: TestInfo, sample: string, state = 'normal'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
-test('首载不显示假零，复核空结果不移除已确认区域', async ({ page }, info) => {
+test('read-phases', { tag: '@首载不显示假零，复核空结果不移除已确认区域' }, async ({ page }, info) => {
   await open(page, info, 'feedback', 'read')
   const total = page.getByText('共 0 项', { exact: true })
   await expect(total).toHaveCount(0)
@@ -69,7 +69,7 @@ function foregroundContrast(node: Element, inset = false) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
-test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ page }, info) => {
+test('button-contrast', { tag: '@主按钮普通、悬停、焦点和按下的文字对比度' }, async ({ page }, info) => {
   const colors =
     info.project.metadata.brand === 'custom' ? ['#6655CC', '#FFFFFF', '#000000', '#FFEE00', '#888888'] : ['']
   for (const color of colors) {
@@ -92,7 +92,7 @@ test('主按钮普通、悬停、焦点和按下的文字对比度', async ({ pa
   }
 })
 
-test('页面和弹窗字段使用共享底色与焦点', async ({ page }, info) => {
+test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }, async ({ page }, info) => {
   await open(page, info, 'forms')
   const dark = info.project.metadata.scheme === 'dark'
   const defaultFocus = dark ? 'rgb(0, 127, 110)' : 'rgb(24, 203, 158)'
@@ -143,7 +143,7 @@ test('页面和弹窗字段使用共享底色与焦点', async ({ page }, info) 
   await verifyEdge(input, surface)
 })
 
-test('同组字段尺寸对齐，日期只调整触发框', async ({ page }, info) => {
+test('field-geometry', { tag: '@同组字段尺寸对齐，日期只调整触发框' }, async ({ page }, info) => {
   await open(page, info, 'selects', 'field-geometry')
   const date = page.getByRole('button', { name: '工具栏日期' })
   const toolbar = [page.getByLabel('工具栏文本'), page.getByLabel('工具栏搜索'), page.getByRole('combobox', { name: '工具栏选项' }), date]
@@ -169,7 +169,7 @@ test('同组字段尺寸对齐，日期只调整触发框', async ({ page }, inf
   await expect(dropdown).toBeHidden()
 })
 
-test('共享工具栏尺寸及通用树选择的暂选、确认和焦点', async ({ page }, info) => {
+test('toolbar-tree', { tag: '@共享工具栏尺寸及通用树选择的暂选、确认和焦点' }, async ({ page }, info) => {
   await open(page, info, 'selects', 'tree')
   const refresh = page.getByRole('button', { name: '刷新示例' })
   for (const control of [page.getByLabel('搜索示例'), page.getByRole('combobox', { name: '筛选示例' }), refresh]) {
@@ -199,7 +199,7 @@ test('共享工具栏尺寸及通用树选择的暂选、确认和焦点', async
   await expect(picker).toHaveText('门户')
 })
 
-test('行操作尺寸、确认取消及表单原生提交', async ({ page }, info) => {
+test('row-actions', { tag: '@行操作尺寸、确认取消及表单原生提交' }, async ({ page }, info) => {
   await open(page, info, 'lists', 'actions')
   const edit = page.getByRole('button', { name: '编辑示例' })
   const remove = page.getByRole('button', { name: '删除示例' })
@@ -237,7 +237,7 @@ test('行操作尺寸、确认取消及表单原生提交', async ({ page }, inf
   await expect(page.getByRole('status')).toHaveText('已保存（确认删除 1 次）')
 })
 
-test('共享侧栏立即导航，行操作不选中节点；反馈保留记录，分页独立', async ({ page }, info) => {
+test('workspace', { tag: '@共享侧栏立即导航，行操作不选中节点；反馈保留记录，分页独立' }, async ({ page }, info) => {
   await open(page, info, 'lists', 'workspace')
   const sidebar = page.getByRole('complementary', { name: '目录侧栏' })
   await sidebar.getByText('硬件', { exact: true }).click()
@@ -267,13 +267,13 @@ test('共享侧栏立即导航，行操作不选中节点；反馈保留记录�
 })
 
 for (const sample of ['selects', 'calendars', 'lists', 'forms', 'feedback']) {
-  test(`${sample}基础呈现`, async ({ page }, info) => {
+  test(`${sample}-base`, { tag: `@${sample}基础呈现` }, async ({ page }, info) => {
     await open(page, info, sample)
     await expect(page.getByTestId('specimen')).toHaveScreenshot(`${sample}.png`)
   })
 }
 
-test('工单标题的编号、状态同规格，图标与标签中心重合', async ({ page }, info) => {
+test('ticket-title', { tag: '@工单标题的编号、状态同规格，图标与标签中心重合' }, async ({ page }, info) => {
   await open(page, info, 'tickets', 'detail')
   const copy = page.getByRole('button', { name: /^复制工单编号/ })
   const status = page.locator('.mantine-Badge-root').filter({ hasText: '已完结' })
@@ -300,7 +300,7 @@ test('工单标题的编号、状态同规格，图标与标签中心重合', as
 })
 
 for (const state of ['list', 'detail', 'recovery']) {
-  test(`工单重设计 ${state}`, async ({ page }, info) => {
+  test(`tickets-${state}`, { tag: `@工单重设计 ${state}` }, async ({ page }, info) => {
     test.skip(!['light-desktop', 'dark-desktop', 'custom-light'].includes(info.project.name), '工单场景覆盖桌面日间、夜间和自定义品牌')
     await open(page, info, 'tickets', state)
     if (state === 'list') {
@@ -333,7 +333,7 @@ for (const state of ['list', 'detail', 'recovery']) {
 }
 
 for (const state of ['error', 'saving']) {
-  test(`表单${state}状态`, async ({ page }, info) => {
+  test(`form-${state}`, { tag: `@表单${state}状态` }, async ({ page }, info) => {
     await open(page, info, 'forms', state)
     const form = page.getByRole('form', { name: '示例表单' })
     if (state === 'error') await expect(form.getByRole('alert')).toContainText('保留已填写内容')
@@ -345,7 +345,7 @@ for (const state of ['error', 'saving']) {
   })
 }
 
-test('长选项与键盘选择', async ({ page }, info) => {
+test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }, info) => {
   await open(page, info, 'selects')
   await page.getByRole('combobox', { name: '长选项', exact: true }).click()
   const long = page.getByRole('option', { name: /名称较长的示例产品线/ })
@@ -363,7 +363,7 @@ test('长选项与键盘选择', async ({ page }, info) => {
   await expect(page.getByRole('combobox', { name: '长选项', exact: true })).toHaveValue('示例产品线 Beta')
 })
 
-test('共享日期字段可独立选择，并按调用方指定位置挂载浮层', async ({ page }, info) => {
+test('date-field', { tag: '@共享日期字段可独立选择，并按调用方指定位置挂载浮层' }, async ({ page }, info) => {
   await open(page, info, 'calendars', 'field')
   await page.getByLabel('示例日期', { exact: true }).click()
   const selectable = page.getByRole('button', { name: '2026-12-07', exact: true })
@@ -383,7 +383,7 @@ test('共享日期字段可独立选择，并按调用方指定位置挂载浮�
   await expect(modal).toBeVisible()
 })
 
-test('共享月份日历一次显示全年，跨年选择、键盘操作与上下界', async ({ page }, info) => {
+test('month-calendar', { tag: '@共享月份日历一次显示全年，跨年选择、键盘操作与上下界' }, async ({ page }, info) => {
   await open(page, info, 'calendars', 'field')
   const field = page.getByLabel('示例月份', { exact: true })
   const popup = page.locator('[data-dates-dropdown]')
@@ -405,7 +405,7 @@ test('共享月份日历一次显示全年，跨年选择、键盘操作与上�
   await expect(field).toBeFocused()
 })
 
-test('工单开始日期和跟进日期的浮层及禁用语义', async ({ page }, info) => {
+test('ticket-date-popover', { tag: '@工单开始日期和跟进日期的浮层及禁用语义' }, async ({ page }, info) => {
   await open(page, info, 'calendars')
   const today = page.getByRole('button', { name: '日期示例 2026-12-10' }).locator('[data-calendar-number]')
   expect(await today.evaluate(foregroundContrast, false)).toBeGreaterThanOrEqual(4.5)
@@ -439,7 +439,7 @@ test('工单开始日期和跟进日期的浮层及禁用语义', async ({ page 
   await expect(page.locator('[data-dates-dropdown]')).toBeHidden()
 })
 
-test('日报日期可选择并区分已提交、缺报与未来日期', async ({ page }, info) => {
+test('daily-calendar', { tag: '@日报日期可选择并区分已提交、缺报与未来日期' }, async ({ page }, info) => {
   await open(page, info, 'calendars')
   const field = page.getByLabel('选择日报日期', { exact: true })
   await field.click()
@@ -452,7 +452,7 @@ test('日报日期可选择并区分已提交、缺报与未来日期', async ({
   await expect(field).toHaveText('2026年12月04日')
 })
 
-test('弹窗与日期叠层', async ({ page }, info) => {
+test('dialog-calendar', { tag: '@弹窗与日期叠层' }, async ({ page }, info) => {
   await open(page, info, 'forms')
   const before = await page.getByTestId('specimen').boundingBox()
   await page.getByRole('button', { name: '打开表单弹窗' }).click()
