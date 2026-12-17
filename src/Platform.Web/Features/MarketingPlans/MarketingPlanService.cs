@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
@@ -103,15 +104,17 @@ internal sealed class MarketingPlanService(AppDbContext db)
         (await db.Users.FindAsync([userId], token))?.Role == Role.Admin ||
         await PermissionCatalog.HasGrantAsync(db, userId, PermissionCatalog.ChannelsAccess, token);
 
+    internal static string? SearchPattern(string? search) => search?.Trim() is { Length: > 0 } term
+        ? $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%" : null;
+
     public async Task<MarketingOptions> Options(string type, string? search, int offset, CancellationToken token)
     {
-        var term = search?.Trim() ?? "";
-        var pattern = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+        var pattern = SearchPattern(search);
         IQueryable<MarketingOption> query;
         if (type == "channel")
         {
             var channels = db.Channels.AsNoTracking();
-            if (term.Length > 0) channels = channels.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\"));
+            if (pattern != null) channels = channels.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\"));
             query = channels.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
                 .Select(c => new MarketingOption(c.Id, c.FullName, ""));
         }
@@ -119,7 +122,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         {
             // As in the project list, projects.access grants team-wide read access.
             var projects = db.SalesProjects.AsNoTracking().Where(p => p.Stage != 6);
-            if (term.Length > 0) projects = projects.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
+            if (pattern != null) projects = projects.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
                 EF.Functions.ILike(p.Code, pattern, "\\"));
             query = projects.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id)
                 .Select(p => new MarketingOption(p.Id, p.Name, p.Code));
@@ -223,9 +226,11 @@ internal sealed class MarketingPlanService(AppDbContext db)
         CancellationToken token)
     {
         if (ids.Length == 0) return [];
-        return await db.Channels.Where(c => ids.Contains(c.Id))
-            .Select(c => new MarketingChannel(c.Id, c.FullName, db.ChannelFollowUps
-                .Where(f => f.ChannelId == c.Id && f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date), false))
+        return await WithChannelProgress(db.Channels.Where(c => ids.Contains(c.Id)), start, end)
             .ToDictionaryAsync(c => c.Id, token);
     }
+
+    internal IQueryable<MarketingChannel> WithChannelProgress(IQueryable<Channel> channels, DateOnly start, DateOnly end) =>
+        channels.Select(c => new MarketingChannel(c.Id, c.FullName, db.ChannelFollowUps
+            .Where(f => f.ChannelId == c.Id && f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date), false));
 }

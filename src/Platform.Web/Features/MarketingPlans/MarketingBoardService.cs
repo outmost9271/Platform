@@ -3,7 +3,6 @@ using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Features.SalesProjects.Models;
-using Platform.Web.Security;
 
 namespace Platform.Web.Features.MarketingPlans;
 
@@ -36,30 +35,15 @@ internal sealed record MarketingBoardSelection(Guid? GroupId, Guid[] UserIds)
 
 internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 {
-    private sealed record Access(Guid? PrimaryGroupId, bool IsAdmin, bool CanUseChannels);
-    private IQueryable<UserInfo> ActiveUsers => db.Users.AsNoTracking().Where(u => u.EmailConfirmed && !u.IsDisabled);
+    private IQueryable<UserInfo> ActiveUsers => MarketingAccess.ActiveUsers(db);
 
-    private IQueryable<Department> Groups(Access access) => db.Departments.AsNoTracking()
+    private IQueryable<Department> Groups(MarketingAccess access) => db.Departments.AsNoTracking()
         .Where(d => access.IsAdmin || d.Id == access.PrimaryGroupId || d.LeaderId == actorId)
         .OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ThenBy(d => d.Id);
 
     // Peer visibility only applies to a specific team, never to arbitrary custom selections.
-    private IQueryable<UserInfo> CustomPeople(Access access) => access.IsAdmin ? ActiveUsers :
+    private IQueryable<UserInfo> CustomPeople(MarketingAccess access) => access.IsAdmin ? ActiveUsers :
         ActiveUsers.Where(u => u.Id == actorId || (u.PrimaryDepartment != null && u.PrimaryDepartment.LeaderId == actorId));
-
-    // Resolve authorization inside the same snapshot as membership and performance, not from a previous scope response.
-    private async Task<Access?> CurrentAccess(CancellationToken token)
-    {
-        var actor = await ActiveUsers.Where(u => u.Id == actorId)
-            .Select(u => new { u.Role, u.PrimaryDepartmentId }).SingleOrDefaultAsync(token);
-        if (actor == null) return null;
-        if (actor.Role == Role.Admin) return new(actor.PrimaryDepartmentId, true, true);
-        if (actor.Role != Role.User) return null;
-
-        var grants = await PermissionCatalog.GrantedCodes(db, actorId).Distinct().ToArrayAsync(token);
-        if (!grants.Contains(PermissionCatalog.ProjectsAccess)) return null;
-        return new(actor.PrimaryDepartmentId, false, grants.Contains(PermissionCatalog.ChannelsAccess));
-    }
 
     private static string DisplayName(string realName, string? userName)
     {
@@ -76,7 +60,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
     public async Task<MarketingBoardScope?> Scope(CancellationToken token)
     {
-        var access = await CurrentAccess(token);
+        var access = await MarketingAccess.ForActor(db, actorId, token);
         if (access == null) return null;
         var groups = await Groups(access).Select(d => new MarketingBoardGroup(d.Id, d.Name)).ToArrayAsync(token);
         return new(groups, await People(CustomPeople(access), token));
@@ -88,7 +72,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         public IQueryable<MarketingPlan> FilledPlans(MarketingPeriod period) => At(period).Where(p => p.Version != 0);
     }
 
-    private async Task<BoardRange> LoadRange(IQueryable<UserInfo> users, Access access, CancellationToken token)
+    private async Task<BoardRange> LoadRange(IQueryable<UserInfo> users, MarketingAccess access, CancellationToken token)
     {
         var people = await People(users, token);
         var userIds = people.Select(u => u.Id).ToArray();
@@ -97,7 +81,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
     private async Task<BoardRange?> Resolve(MarketingBoardSelection selection, CancellationToken token)
     {
-        var access = await CurrentAccess(token);
+        var access = await MarketingAccess.ForActor(db, actorId, token);
         if (access == null) return null;
         IQueryable<UserInfo> users;
         if (selection.GroupId is Guid groupId)
@@ -116,7 +100,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
     public async Task<MarketingBoardOverview?> Overview(MarketingPeriod week, Guid? groupId, CancellationToken token)
     {
-        var access = await CurrentAccess(token);
+        var access = await MarketingAccess.ForActor(db, actorId, token);
         if (access == null) return null;
         var users = ActiveUsers;
         var groups = await Groups(access).Select(d => new

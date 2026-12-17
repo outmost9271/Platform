@@ -124,6 +124,23 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         return Ok(result);
     }
 
+    [HttpGet("follow-up-targets")]
+    public async Task<IActionResult> FollowUpTargets([FromQuery] string type, [FromQuery] string date, CancellationToken token,
+        [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(1, 1000000)] int page = 1)
+    {
+        if (date is not { Length: 10 } || MarketingPeriod.From("week", date) is not { } week) return InvalidPeriod();
+        if (type is not ("project" or "customer" or "channel") || search?.Contains('\0') == true ||
+            Request.Query.Any(p => p.Key is not ("type" or "date" or "search" or "page") || p.Value.Count != 1))
+            return BadRequest(new { message = "请检查跟进类型、搜索词和页码。" });
+
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var result = await new MarketingFollowUpService(db, ActorId, week).List(type, search, page, token);
+        await snapshot.CommitAsync(token);
+        if (result == null) return Forbid();
+        var requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken!;
+        return Ok(new { requestToken, result.Planned, result.Items, result.Total, page });
+    }
+
     [HttpPost]
     public Task<IActionResult> Create(MarketingPlanInput input, CancellationToken token) =>
         Save(input.Kind, input.Date, input, null, token);
