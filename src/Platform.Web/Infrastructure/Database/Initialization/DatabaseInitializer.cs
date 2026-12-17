@@ -17,6 +17,7 @@ internal static class DatabaseInitializer
         await ReportSchema.EnsureAsync(context);
         await CustomerSchema.EnsureAsync(context);
         await CustomerContactSchema.EnsureAsync(context);
+        await CustomerFollowUpSchema.EnsureAsync(context);
         await ChannelSchema.EnsureAsync(context);
         await ServiceTicketSchema.EnsureAsync(context);
         await SalesProjectSchema.EnsureAsync(context);
