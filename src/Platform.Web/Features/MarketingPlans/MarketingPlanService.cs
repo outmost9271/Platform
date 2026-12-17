@@ -73,12 +73,31 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .Select(p => (decimal?)p.OpportunityAmount).SingleOrDefaultAsync(token);
     }
 
-    public Task<MarketingPlanEntry[]> Entries(Guid userId, CancellationToken token) =>
-        db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
+    private sealed record EntryAmount(Guid Id, decimal Amount);
+
+    public async Task<MarketingPlanEntry[]> Entries(Guid userId, CancellationToken token)
+    {
+        var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.Kind == "week" ? p.OpportunityCount : 0, p.OpportunityAmount))
+                p.Version, p.Kind == "week" ? p.OpportunityCount : 0, p.OpportunityAmount, null))
             .ToArrayAsync(token);
+        var filled = entries.Where(e => e.Version != 0).ToArray();
+        if (filled.Length == 0) return entries;
+
+        // Join each full period independently: a week can extend beyond its parent month or year.
+        var ids = filled.Select(e => e.Id).ToArray();
+        var starts = filled.Select(e => BusinessDate.StartUtc(e.Start)).ToArray();
+        var exclusiveEnds = filled.Select(e => BusinessDate.StartUtc(e.End.AddDays(1))).ToArray();
+        var amounts = await db.Database.SqlQuery<EntryAmount>($"""
+            SELECT ranges.id AS "Id", SUM(p."OpportunityAmount") AS "Amount"
+            FROM unnest({ids}, {starts}, {exclusiveEnds}) AS ranges(id, start_utc, until_utc)
+            JOIN "SalesProjects" p ON p."OwnerId" = {userId}
+                AND p."CreatedAt" >= ranges.start_utc AND p."CreatedAt" < ranges.until_utc
+            GROUP BY ranges.id
+            """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
+        return entries.Select(e => e.Version == 0 ? e : e with { CompletedAmount = amounts.GetValueOrDefault(e.Id) }).ToArray();
+    }
 
     public async Task<bool> CanAccessChannels(Guid userId, CancellationToken token) =>
         (await db.Users.FindAsync([userId], token))?.Role == Role.Admin ||

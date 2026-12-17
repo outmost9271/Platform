@@ -30,7 +30,7 @@ public sealed record MarketingPlanInput(
 }
 
 public sealed record MarketingPlanEntry(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
-    int OpportunityCount, decimal OpportunityAmount);
+    int OpportunityCount, decimal OpportunityAmount, decimal? CompletedAmount);
 public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
     int OpportunityCount, decimal OpportunityAmount, MarketingOpportunity[] Opportunities,
     MarketingProject[] Projects, MarketingChannel[] Channels, MarketingTask[] Tasks);

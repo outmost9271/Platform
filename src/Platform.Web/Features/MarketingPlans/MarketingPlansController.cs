@@ -85,7 +85,9 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
     [HttpGet("entries")]
     public async Task<IActionResult> Entries(CancellationToken token)
     {
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var items = await plans.Entries(ActorId, token);
+        await snapshot.CommitAsync(token);
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, items });
     }
 
@@ -162,7 +164,8 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         }
         if (await SaveChanges(token) is { } conflict) return conflict;
         object result = input == null
-            ? new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start, period.End, plan.Version, plan.OpportunityCount, plan.OpportunityAmount)
+            ? new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
+                plan.OpportunityCount, plan.OpportunityAmount, null)
             : await plans.Details(plan, period.End, canAccessChannels, token);
         await transaction.CommitAsync(token);
         return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);
