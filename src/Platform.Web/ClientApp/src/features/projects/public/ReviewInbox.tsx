@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
-import { Alert, Anchor, Badge, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
+import { Alert, Badge, Button, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
+import { BusinessTable, RecordDialog, TableTrigger } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
@@ -17,11 +18,11 @@ import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import { resolveUserName } from '../model/projectLabels'
-import styles from '../components/BidDesk.module.css'
 
 export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
   const scope = useRef<HTMLDivElement>(null)
+  const [selection, setSelection] = useState<{ key: string; trigger: HTMLButtonElement }>()
   const [params, setParams] = useSearchParams()
   const handled = params.get('handled') === 'true'
   const requested = Number(params.get('page'))
@@ -62,6 +63,8 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const refresh = () => void mutate()
   const pendingLabel = text('待我审批', 'Awaiting my review')
   const handledLabel = text('我已处理', 'Reviewed by me')
+  const detailTitle = text('审批详情', 'Review details')
+  const action = handled ? text('查看', 'View') : text('去审批', 'Review')
   const amount = text('含税金额', 'Total incl. tax')
   const submission = text('提交人 / 提交时间', 'Submitter / time')
   const level = text('我的环节', 'My step')
@@ -72,6 +75,44 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     approved: [text('已通过', 'Approved'), 'teal'],
     rejected: [text('已驳回', 'Rejected'), 'red'],
     draft: [text('草稿', 'Draft'), 'gray'],
+  }
+  const rows = result?.items.map(({ id, name, code, quote }) => {
+    const mine = quote.steps.findIndex((step) => step.userId === meta.userId)
+    const step = quote.steps[mine]
+    const current = quote.steps.findIndex((item) => item.status === 'pending' || item.status === 'rejected')
+    const [status, color] = statuses[quote.status]
+    const fields = [
+      { label: amount, value: <Text size="sm" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(quote.total)}</Text> },
+      { label: submission, value: <div>
+        {resolveUserName(meta.users, quote.submittedBy)}
+        <Text size="xs" c="dimmed" mt={4}>{formatDateTime(quote.submittedAt)}</Text>
+      </div> },
+      { label: level, value: step ? <div>
+        {step.label}
+        <Text size="xs" c="dimmed" mt={4}>{text(`第 ${mine + 1} 级`, `Step ${mine + 1}`)}</Text>
+      </div> : '—' },
+      { label: decision, value: <div>
+        {step?.status === 'approved' ? (
+          <Badge variant="light" color="teal">{text('我已通过', 'I approved')}</Badge>
+        ) : step?.status === 'rejected' ? (
+          <Badge variant="light" color="red">{text('我已驳回', 'I rejected')}</Badge>
+        ) : step?.status === 'pending' ? <Badge variant="light" color="orange">{pendingLabel}</Badge> : '—'}
+        {handled && <Text size="xs" c="dimmed" mt={4}>{formatDateTime(step?.decidedAt)}</Text>}
+      </div> },
+      { label: overall, value: <div>
+        <Badge color={color}>{status}</Badge>
+        {current >= 0 && <Text size="xs" c="dimmed" mt={4}>
+          {text(`第 ${current + 1} / ${quote.steps.length} 级`, `Step ${current + 1} of ${quote.steps.length}`)}
+        </Text>}
+      </div> },
+    ]
+    return { key: `${id}:${quote.revision}`, id, name, code, quote, round: `R${quote.revision}`, fields }
+  })
+  const selected = selection && rows?.find((row) => row.key === selection.key)
+  if (selection && !selected) setSelection(undefined)
+  const close = () => {
+    setSelection(undefined)
+    requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }))
   }
 
   return (
@@ -111,86 +152,53 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
             />
           ) : (
             <div className={table.wide}>
-              <Table className={styles.inbox} layout="fixed" striped highlightOnHover withRowBorders={false} horizontalSpacing="xs" verticalSpacing="sm"
-                aria-label={handled ? handledLabel : pendingLabel}>
+              <BusinessTable variant="clickable" layout="fixed" aria-label={handled ? handledLabel : pendingLabel}>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th scope="col" w="25%">{text('项目 / 客户', 'Project / customer')}</Table.Th>
+                    <Table.Th scope="col" w="28%">{text('项目 / 客户', 'Project / customer')}</Table.Th>
                     <Table.Th scope="col" w="14%">{amount}</Table.Th>
                     <Table.Th scope="col" w="16%">{submission}</Table.Th>
                     <Table.Th scope="col" w="12%">{level}</Table.Th>
                     <Table.Th scope="col" w="14%">{decision}</Table.Th>
-                    <Table.Th scope="col" w="11%">{overall}</Table.Th>
-                    <Table.Th scope="col" ta="end">{text('操作', 'Action')}</Table.Th>
+                    <Table.Th scope="col">{overall}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {result.items.map(({ id, name, code, quote }) => {
-                    const mine = quote.steps.findIndex((step) => step.userId === meta.userId)
-                    const step = quote.steps[mine]
-                    const current = quote.steps.findIndex((item) => item.status === 'pending' || item.status === 'rejected')
-                    const [status, color] = statuses[quote.status]
-                    const round = `R${quote.revision}`
-                    const action = handled ? text('查看', 'View') : text('去审批', 'Review')
-                    return (
-                      <Table.Tr key={`${id}:${quote.revision}`}>
-                        <Table.Td className={table.primary}>
-                          <Group gap="xs" wrap="nowrap" align="flex-start">
-                            <Badge color="gray" variant="light" flex="none">{round}</Badge>
-                            <Text size="sm" fw={600}>{name}</Text>
-                          </Group>
-                          <Text size="xs" c="dimmed" mt={4}>{code} · {quote.customerName}</Text>
+                  {rows?.map(({ key, name, code, quote, round, fields }) => (
+                    <Table.Tr key={key}>
+                      <Table.Td className={`${table.primary} ${table.full}`}>
+                        <Group gap="xs" wrap="nowrap" align="flex-start">
+                          <Badge color="gray" variant="light" flex="none">{round}</Badge>
+                          <TableTrigger aria-label={`${detailTitle} ${name} ${round}`}
+                            onClick={(event) => setSelection({ key, trigger: event.currentTarget })}>
+                            <Text span inherit lineClamp={2}>{name}</Text>
+                          </TableTrigger>
+                        </Group>
+                        <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{code} · {quote.customerName}</Text>
+                      </Table.Td>
+                      {fields.map(({ label, value }, index) => (
+                        <Table.Td key={label} data-label={label} className={index === fields.length - 1 ? table.full : undefined}>
+                          {value}
                         </Table.Td>
-                        <Table.Td data-label={amount}>
-                          <Text size="sm" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(quote.total)}</Text>
-                        </Table.Td>
-                        <Table.Td data-label={submission}>
-                          <div>
-                            {resolveUserName(meta.users, quote.submittedBy)}
-                            <Text size="xs" c="dimmed" mt={4}>{formatDateTime(quote.submittedAt)}</Text>
-                          </div>
-                        </Table.Td>
-                        <Table.Td data-label={level}>
-                          {step ? (
-                            <div>
-                              {step.label}
-                              <Text size="xs" c="dimmed" mt={4}>{text(`第 ${mine + 1} 级`, `Step ${mine + 1}`)}</Text>
-                            </div>
-                          ) : '—'}
-                        </Table.Td>
-                        <Table.Td data-label={decision}>
-                          <div>
-                            {step?.status === 'approved' ? (
-                              <Badge variant="light" color="teal">{text('我已通过', 'I approved')}</Badge>
-                            ) : step?.status === 'rejected' ? (
-                              <Badge variant="light" color="red">{text('我已驳回', 'I rejected')}</Badge>
-                            ) : step?.status === 'pending' ? <Badge variant="light" color="orange">{pendingLabel}</Badge> : '—'}
-                            {handled && <Text size="xs" c="dimmed" mt={4}>{formatDateTime(step?.decidedAt)}</Text>}
-                          </div>
-                        </Table.Td>
-                        <Table.Td data-label={overall}>
-                          <div>
-                            <Badge color={color}>{status}</Badge>
-                            {current >= 0 && (
-                              <Text size="xs" c="dimmed" mt={4}>
-                                {text(`第 ${current + 1} / ${quote.steps.length} 级`, `Step ${current + 1} of ${quote.steps.length}`)}
-                              </Text>
-                            )}
-                          </div>
-                        </Table.Td>
-                        <Table.Td className={table.action} ta="end">
-                          <Anchor component={Link} fw={600} size="sm" aria-label={`${action} ${name} ${round}`}
-                            state={{ reviewPage: page, handled }} to={`/projects/${id}?view=quote&revision=${quote.revision}&from=approvals`}>
-                            {action}
-                          </Anchor>
-                        </Table.Td>
-                      </Table.Tr>
-                    )
-                  })}
+                      ))}
+                    </Table.Tr>
+                  ))}
                 </Table.Tbody>
-              </Table>
+              </BusinessTable>
             </div>
           ))}
+          {selected && <RecordDialog title={detailTitle} onClose={close} fields={[
+            { label: text('项目名称', 'Project name'), value: selected.name },
+            { label: text('项目编号', 'Project code'), value: selected.code },
+            { label: text('客户', 'Customer'), value: selected.quote.customerName },
+            { label: text('报价轮次', 'Revision'), value: selected.round },
+            ...selected.fields,
+          ]} actions={
+            <Button component={Link} aria-label={`${action} ${selected.name} ${selected.round}`}
+              state={{ reviewPage: page, handled }} to={`/projects/${selected.id}?view=quote&revision=${selected.quote.revision}&from=approvals`}>
+              {action}
+            </Button>
+          } />}
           {phase !== 'failed' && (
             <ListFooter pending={!result} total={result?.total ?? 0} page={page} pageSize={projectsPageSize}
               onPageChange={(next) => changeScope(handled, next)}>

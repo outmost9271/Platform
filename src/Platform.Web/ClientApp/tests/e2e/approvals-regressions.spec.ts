@@ -261,17 +261,18 @@ test('historical-round', { tag: '@带历史轮次的地址只读，编辑入口�
   await expect(page.getByText(/120\.50/)).toHaveCount(0)
 })
 
-test('decision-status', { tag: '@我已处理分别说明我的决定和整单状态，包括后续驳回、流转和终审通过' }, async ({ page }) => {
+test('decision-status', { tag: '@已处理行与弹窗区分本人决定和整单状态，查看链接对应同一项目的指定轮次' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   submitQuote(project)
   const cases = [
     ['approved', 'rejected', '通过', '已驳回'],
-    ['approved', 'pending', '通过', '审批中'],
     ['approved', 'approved', '通过', '已通过'],
     ['rejected', 'rejected', '驳回', '已驳回'],
+    ['approved', 'pending', '通过', '审批中'],
   ] as const
   const items = cases.map(([decision, status], index) => {
     const quote = structuredClone(project.content.quotes[0])
+    quote.revision = index + 1
     quote.status = status
     quote.steps[0].status = decision
     quote.steps[0].decidedAt = date
@@ -279,7 +280,7 @@ test('decision-status', { tag: '@我已处理分别说明我的决定和整单�
       quote.steps[1].status = status
       quote.steps[1].decidedAt = status === 'pending' ? null : date
     }
-    return { id: `project-${index}`, name: `已处理项目 ${index}`, code: `XM${index}`, version: 2, quote }
+    return { id: project.id, name: project.name, code: project.code, version: 2, quote }
   })
   await page.route(`**${api}/approvals?*`, (route) => {
     expect(new URL(route.request().url()).searchParams.get('handled')).toBe('true')
@@ -290,13 +291,22 @@ test('decision-status', { tag: '@我已处理分别说明我的决定和整单�
   const inbox = page.getByRole('table', { name: '我已处理' })
   await expect(inbox.getByRole('columnheader', { name: '我的决定' })).toBeVisible()
   await expect(inbox.getByRole('columnheader', { name: '整单状态' })).toBeVisible()
+  await expect(inbox.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  await expect(inbox.getByRole('link')).toHaveCount(0)
+  const details = page.getByRole('dialog', { name: '审批详情' })
   for (const [index, [, , mine, overall]] of cases.entries()) {
     const { id, name, quote } = items[index]
-    const row = inbox.getByRole('row').filter({ hasText: name })
+    const trigger = page.getByRole('button', { name: `审批详情 ${name} R${quote.revision}`, exact: true })
+    const row = inbox.getByRole('row').filter({ has: trigger })
     await expect(row.getByText(`我已${mine}`, { exact: true })).toBeVisible()
     await expect(row.getByText(overall, { exact: true })).toBeVisible()
-    await expect(row.getByRole('link', { name: `查看 ${name} R${quote.revision}` })).toHaveAttribute(
+    await row.click()
+    await expect(details.getByText(`我已${mine}`, { exact: true })).toBeVisible()
+    await expect(details.getByText(overall, { exact: true })).toBeVisible()
+    await expect(details.getByRole('link', { name: `查看 ${name} R${quote.revision}` })).toHaveAttribute(
       'href', `/projects/${id}?view=quote&revision=${quote.revision}&from=approvals`)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
   }
 })
 
@@ -411,15 +421,22 @@ test('last-page-review', { tag: '@审批第 21 项后重读第一页，仍显示
     return route.fulfill({ json: project })
   })
   await page.getByRole('button', { name: '2', exact: true }).click()
-  const review = page.getByRole('link', { name: `去审批 ${project.name} R1` })
-  await expect(review).toHaveAttribute('href', `/projects/${project.id}?view=quote&revision=1&from=approvals`)
+  const trigger = page.getByRole('button', { name: `审批详情 ${project.name} R1` })
+  await expect(trigger).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: '审批范围' })).toBeInViewport({ ratio: 1 })
+  await trigger.click()
+  const details = page.getByRole('dialog', { name: '审批详情' })
+  await expect(details).toContainText(project.customerName)
+  await expect(details).toContainText('初审')
+  await expect(details).toContainText('待我审批')
+  const review = details.getByRole('link', { name: `去审批 ${project.name} R1` })
+  await expect(review).toHaveAttribute('href', `/projects/${project.id}?view=quote&revision=1&from=approvals`)
   await review.click()
   await page.getByRole('button', { name: '驳回', exact: true }).click()
   await expect(page.getByLabel('审批意见')).toBeFocused()
   await page.getByRole('button', { name: '通过', exact: true }).click()
   await expect(page.getByText('共 20 条待审批记录')).toBeVisible()
-  await expect(page.getByRole('link', { name: /^去审批 / })).toHaveCount(20)
+  await expect(page.getByRole('button', { name: /^审批详情 / })).toHaveCount(20)
   await expect(page.getByText('暂无待我审批的报价')).toHaveCount(0)
   expect(requests.slice(-2)).toEqual([2, 1])
 })
@@ -429,13 +446,15 @@ test('return-page', { tag: '@审批详情停留期间末页被其他会话处理
   let total = 21
   const requests = await mockPending(page, project, () => total)
   await page.getByRole('button', { name: '2', exact: true }).click()
-  await page.getByRole('link', { name: `去审批 ${project.name} R1` }).click()
+  const trigger = page.getByRole('button', { name: `审批详情 ${project.name} R1` })
+  await trigger.press('Enter')
+  await page.getByRole('dialog', { name: '审批详情' }).getByRole('link', { name: `去审批 ${project.name} R1` }).click()
   const back = page.getByRole('link', { name: '返回报价审批' })
   await expect(back).toBeVisible()
   total = 20
   await back.click()
   await expect(page.getByText('共 20 条待审批记录')).toBeVisible()
-  await expect(page.getByRole('link', { name: `去审批 ${project.name} R1` })).toHaveCount(0)
+  await expect(trigger).toHaveCount(0)
   expect(requests.slice(-2)).toEqual([2, 1])
 })
 
@@ -447,12 +466,12 @@ test('concurrent-pagination', { tag: '@并发处理使 41 条待办连续缩页�
     return total
   })
   await page.getByRole('button', { name: '3', exact: true }).click()
-  await expect(page.getByRole('link', { name: '去审批 待审批项目 41 R1' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '审批详情 待审批项目 41 R1' })).toBeVisible()
   const refresh = page.getByRole('button', { name: '刷新报价审批', exact: true })
   total = 40
   await refresh.click()
   await expect(page.getByText('共 1 条待审批记录')).toBeVisible()
-  await expect(page.getByRole('link', { name: '去审批 待审批项目 1 R1', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '审批详情 待审批项目 1 R1', exact: true })).toBeVisible()
   expect(requests.slice(-3)).toEqual([3, 2, 1])
 
   // A missing slice on a valid page is not proof that the queue is empty.

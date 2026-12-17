@@ -1,5 +1,5 @@
-import { Anchor, Badge, Button, Group, SegmentedControl, Stack, Text, Title, UnstyledButton } from '@mantine/core'
-import { mdiArrowRight, mdiBriefcaseOutline, mdiChevronDown, mdiChevronRight, mdiFilterOffOutline, mdiPlus, mdiTextSearch } from '@mdi/js'
+import { Badge, Button, Group, SegmentedControl, Stack, Text, Title, UnstyledButton } from '@mantine/core'
+import { mdiArrowRight, mdiBriefcaseOutline, mdiChevronRight, mdiFilterOffOutline, mdiPlus, mdiTextSearch } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -7,7 +7,8 @@ import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { ListFooter } from '@Shared/ui/ListFooter'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { useListReturn } from '@App/navigation/useListReturn'
@@ -128,10 +129,10 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
         <span>{text('当前阶段', 'Stage')}</span><span>{text('负责销售', 'Sales owner')}</span>
         <span>{text('预计推进时间', 'Target date')}</span><span>{text('最近更新', 'Updated')}</span>
       </div>
-      <RecordList aria-label={text('项目列表', 'Projects')}>
+      <RecordList variant="clickable" aria-label={text('项目列表', 'Projects')}>
         {list.data?.items.map((item) => <li key={item.id}>
           <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link()}>
-            <div><Text fw={600} lineClamp={2} title={item.name}>{item.name}</Text><Text size="xs" c="dimmed">{item.code}{item.source === '线索转换' && text(' · 线索转入', ' · From lead')}</Text></div>
+            <div><Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text><Text size="xs" c="dimmed">{item.code}{item.source === '线索转换' && text(' · 线索转入', ' · From lead')}</Text></div>
             <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName || '—'}</Text></div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
@@ -154,43 +155,67 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
 export function LeadPool({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
   const list = usePortfolio<PagedResponse<SalesLead>>(true)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [entry, setEntry] = useState<SalesLead | 'register' | null>(null)
-  const close = () => setEntry(null)
+  const [registering, setRegistering] = useState(false)
+  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; converting?: boolean }>()
+  const lead = selection && list.data?.items.find((item) => item.id === selection.id)
+  if (selection && !lead) setSelection(undefined)
+  const converting = selection?.converting && !lead?.projectId
+  const detailTitle = text('线索详情', 'Lead details')
+  const customer = text('客户', 'Customer')
+  const owner = text('负责销售', 'Sales owner')
+  const target = text('预计推进时间', 'Target date')
+  const close = () => {
+    setSelection(undefined)
+    requestAnimationFrame(() => selection?.trigger.focus({ preventScroll: true }))
+  }
   return <Stack gap="md" className={css.workspace}>
     <WorkspaceToolbar actions={
-      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={() => setEntry('register')}>
+      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} onClick={() => setRegistering(true)}>
         {text('登记线索', 'Register lead')}
       </Button>
     }>
       {list.tools}
     </WorkspaceToolbar>
     {list.feedback}
-    <RecordList aria-label={text('客户线索', 'Sales leads')}>
-      {list.data?.items.map((lead) => {
-        const expanded = selected === lead.id
-        return <RecordListItem key={lead.id} className={css.lead}>
-          <Group wrap="nowrap" justify="space-between" align="center">
-            <UnstyledButton className={css.leadHeading} aria-expanded={expanded} onClick={() => setSelected(expanded ? null : lead.id)}>
-              <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.85} aria-hidden="true" />
-              <div><Text fw={600}>{lead.name}</Text><Text size="xs" c="dimmed">{lead.code}{lead.projectId && text(' · 已转换', ' · Converted')}</Text></div>
-              <Text size="sm">{lead.customerName}</Text>
-              <div><Text c="dimmed" size="xs">{text('负责销售', 'Sales owner')}</Text><Text size="sm">{lead.ownerName}</Text></div>
-              <div><Text c="dimmed" size="xs">{text('预计推进时间', 'Target date')}</Text><Text size="sm">{lead.expectedDate}</Text></div>
-            </UnstyledButton>
-            {lead.projectId ? <Anchor component={Link} to={`/projects/${lead.projectId}?from=leads`} {...list.link()} size="sm" miw={96} ta="center">{text('查看项目', 'View project')}</Anchor> :
-              <Button variant="light" miw={96} onClick={() => setEntry(lead)}>{text('转为项目', 'Convert')}</Button>}
-          </Group>
-          {expanded && <div className={css.leadDetails}>
-            <div><Text size="xs" c="dimmed">{text('客户需求', 'Customer needs')}</Text><Text size="sm">{lead.requirement}</Text></div>
-            <div><Text size="xs" c="dimmed">{text('预算或资金情况', 'Budget or funding')}</Text><Text size="sm">{lead.budget}</Text></div>
-          </div>}
-        </RecordListItem>
-      })}
-    </RecordList>
+    {Boolean(list.data?.items.length) && <div>
+      <div className={`${css.leadLine} ${css.columns}`} aria-hidden="true">
+        <span>{text('线索 / 编号', 'Lead / Code')}</span><span>{customer}</span><span>{owner}</span><span>{target}</span>
+      </div>
+      <RecordList variant="clickable" aria-label={text('客户线索', 'Sales leads')}>
+        {list.data?.items.map((item) => <li key={item.id}>
+          <RecordButton className={css.leadLine} aria-label={`${detailTitle} ${item.name} ${item.code}`} aria-haspopup="dialog"
+            onClick={(event) => setSelection({ id: item.id, trigger: event.currentTarget })}>
+            <span>
+              <Text span data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text>
+              <Text span display="block" size="xs" c="dimmed">{item.code}{item.projectId && text(' · 已转换', ' · Converted')}</Text>
+            </span>
+            <Text span size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
+            <Text span size="sm" data-label={owner}>{item.ownerName}</Text>
+            <Text span size="sm" data-label={target}>{item.expectedDate || '—'}</Text>
+          </RecordButton>
+        </li>)}
+      </RecordList>
+    </div>}
     {list.footer}
-    {entry === 'register' ? <ProjectEntry mode="lead" meta={meta} onClose={close} onAdded={() => {
-      close(); list.reset(); list.refresh()
-    }} /> : entry && <ProjectEntry mode="convert" lead={entry} meta={meta} onClose={close} />}
+    {selection && lead && <>
+      <RecordDialog title={detailTitle} onClose={close} paused={converting} fields={[
+        { label: text('线索名称', 'Lead name'), value: lead.name },
+        { label: text('线索编号', 'Lead code'), value: lead.code },
+        { label: customer, value: lead.customerName },
+        { label: owner, value: lead.ownerName },
+        { label: target, value: lead.expectedDate || '—' },
+        { label: text('转换状态', 'Conversion status'), value: lead.projectId ? text('已转换', 'Converted') : text('未转换', 'Not converted') },
+        { label: text('客户需求', 'Customer needs'), value: <span className={css.prose}>{lead.requirement}</span> },
+        { label: text('预算或资金情况', 'Budget or funding'), value: <span className={css.prose}>{lead.budget}</span> },
+      ]} actions={lead.projectId ? (
+        <Button component={Link} to={`/projects/${lead.projectId}?from=leads`} {...list.link()}>{text('查看项目', 'View project')}</Button>
+      ) : (
+        <Button aria-haspopup="dialog" onClick={() => setSelection({ ...selection, converting: true })}>{text('转为项目', 'Convert')}</Button>
+      )} />
+      {converting && <ProjectEntry mode="convert" lead={lead} meta={meta} onClose={() => setSelection({ ...selection, converting: false })} />}
+    </>}
+    {registering && <ProjectEntry mode="lead" meta={meta} onClose={() => setRegistering(false)} onAdded={() => {
+      setRegistering(false); list.reset(); list.refresh()
+    }} />}
   </Stack>
 }

@@ -9,6 +9,7 @@ import { IconTabs } from '@App/layout/IconTabs'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { planReturn } from '@Features/marketing/public/planLinks'
 import { FormActions } from '@Shared/ui/FormActions'
+import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import BidDesk from '../components/BidDesk'
 import ProjectEntry from '../components/ProjectEntry'
@@ -64,13 +65,18 @@ function EventLog({ project }: { project: ProjectDetail }) {
   const text = useBilingualText()
   const events = project.content.events.slice().reverse()
   if (!events.length) return <Empty appearance="panel" title={text('暂无操作记录', 'No activity yet')} />
-  return <ol className={css.events} aria-label={text('操作记录', 'Activity log')}>
-    {events.map((item, index) => <li key={events.length - index}>
-      <Text c="dimmed" size="sm">{formatDateTime(item.time)}</Text>
-      <Text fw={600} size="sm">{item.userName}</Text>
-      <Text size="sm" className={css.prose}>{item.description}</Text>
-    </li>)}
-  </ol>
+  return <div className={css.events}>
+    <div className={css.columns} aria-hidden="true">
+      <span>{text('操作时间', 'Time')}</span><span>{text('操作人', 'User')}</span><span>{text('操作内容', 'Activity')}</span>
+    </div>
+    <RecordList aria-label={text('操作记录', 'Activity log')}>
+      {events.map((item, index) => <RecordListItem key={events.length - index}>
+        <Text c="dimmed" size="sm">{formatDateTime(item.time)}</Text>
+        <Text fw={600} size="sm">{item.userName}</Text>
+        <Text size="sm" className={css.prose}>{item.description}</Text>
+      </RecordListItem>)}
+    </RecordList>
+  </div>
 }
 
 export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMetadata }) {

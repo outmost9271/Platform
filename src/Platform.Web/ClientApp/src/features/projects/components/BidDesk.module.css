@@ -46,9 +46,6 @@
   border-block-end: 1px solid var(--bid-rule);
 }
 
-.inbox { composes: records from '../../../shared/styles/Table.module.css'; }
-.ledger { composes: records from '../../../shared/styles/Table.module.css'; }
-
 .ledger th[data-field='quantity'] {
   inline-size: 7.5rem;
 }

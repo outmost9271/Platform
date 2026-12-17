@@ -69,16 +69,13 @@
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .checklist { background: var(--app-page-field); padding: var(--mantine-spacing-lg); border-radius: var(--mantine-radius-md); }
 .commands { border-top: 1px solid var(--line); padding-top: var(--mantine-spacing-lg); }
-.events {
-  padding: 0;
-  margin: 0;
-  & li {
-    display: grid;
-    grid-template-columns: 162px minmax(96px, .25fr) minmax(0, 1fr);
-    gap: var(--mantine-spacing-lg);
-    padding-block: var(--mantine-spacing-md);
-    border-bottom: 1px solid var(--line);
-  }
+.columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
+.events > .columns,
+.events li {
+  display: grid;
+  grid-template-columns: 162px minmax(96px, .25fr) minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
 }
 @container (max-width: 950px) {
   .main { grid-template-columns: minmax(0, 1fr); }
@@ -89,6 +86,7 @@
   .timeline { grid-template-columns: 1fr 1fr; }
   .step:not(:last-child)::after { display: none; }
   .work, .outcome { border: none; padding: 0; }
+  .events > .columns { display: none; }
   .events li { grid-template-columns: auto 1fr; }
   .events li > :last-child { grid-column: 1 / -1; }
 }

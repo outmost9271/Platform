@@ -108,17 +108,29 @@ for (const [title, path, placeholder, row] of [
     await page.getByRole('button', { name: '2', exact: true }).click()
     const old = page.getByRole('listitem').filter({ hasText: row('旧').name })
     await expect(old).toBeVisible()
-    if (path) await old.getByRole('button', { expanded: false }).click()
+    const details = page.getByRole('dialog', { name: '线索详情' })
+    if (path) {
+      await old.getByRole('button').click()
+      await expect(details).toContainText(lead('旧').requirement)
+      await expect(details.getByRole('button', { name: '转为项目' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(details).toHaveCount(0)
+    }
     try {
       await page.getByPlaceholder(placeholder).fill(' 目标 ')
       await expect.poll(() => reads.at(-1)).toEqual(['目标', 1])
       await expect(old).toHaveCount(0)
-      if (path) await expect(page.getByRole('button', { name: '转为项目' })).toHaveCount(0)
+      if (path) await expect(page.getByRole('button', { name: /^线索详情 / })).toHaveCount(0)
     } finally {
       held.resolve()
     }
-    await expect(page.getByRole('listitem').filter({ hasText: row('目标').name })).toBeVisible()
-    if (path) await expect(page.getByText(lead('旧').requirement)).toHaveCount(0)
+    const target = page.getByRole('listitem').filter({ hasText: row('目标').name })
+    await expect(target).toBeVisible()
+    if (path) {
+      await target.getByRole('button').click()
+      await expect(details).toContainText(lead('目标').requirement)
+      await expect(page.getByText(lead('旧').requirement)).toHaveCount(0)
+    }
     expect(reads).toEqual([['', 1], ['', 2], ['目标', 1]])
   })
 }

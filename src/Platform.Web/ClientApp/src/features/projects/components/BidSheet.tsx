@@ -2,6 +2,7 @@ import { Button, Group, Stack, Table, Text, Textarea, TextInput } from '@mantine
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef } from 'react'
+import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { RowAction } from '@Shared/ui/RowAction'
 import table from '@Shared/styles/ResponsiveTable.module.css'
@@ -119,8 +120,8 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
   return (
     <Stack gap="xs">
       <div className={`${table.wide} ${styles.items}`}>
-        <Table aria-label={text('报价明细', 'Quote items')} layout="fixed" tabularNums
-          horizontalSpacing={6} verticalSpacing="xs" className={styles.ledger}>
+        <BusinessTable aria-label={text('报价明细', 'Quote items')} layout="fixed" tabularNums className={styles.ledger}
+          {...(editor && { horizontalSpacing: 6, verticalSpacing: 'xs' })}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th scope="col" w="2.5rem" aria-label={text('序号', 'Line')}>#</Table.Th>
@@ -160,7 +161,7 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
               )
             })}
           </Table.Tbody>
-        </Table>
+        </BusinessTable>
       </div>
       {editor ? (
         <Group gap="sm">

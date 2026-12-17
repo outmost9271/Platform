@@ -49,21 +49,26 @@
 .empty { min-height: clamp(230px, 38vh, 430px); justify-content: center; }
 .overdue { color: light-dark(var(--mantine-color-orange-9), var(--mantine-color-orange-4)); }
 
-.line {
+.line,
+.leadLine {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(108px, 0.7fr) minmax(86px, 0.6fr) minmax(112px, 0.67fr) 145px 20px;
-  gap: var(--mantine-spacing-md);
+  column-gap: var(--mantine-spacing-md);
   align-items: center;
   padding-inline: var(--mantine-spacing-md);
   & > * { min-width: 0; }
 }
 
-.columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
-
-.record {
-  composes: link from '../../../shared/styles/RecordList.module.css';
-  &:is(:hover, :focus-visible) > div:first-child > p:first-child { color: var(--mantine-color-anchor); }
+.line {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(108px, 0.7fr) minmax(86px, 0.6fr) minmax(112px, 0.67fr) 145px 20px;
 }
+
+.leadLine {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(96px, .6fr) minmax(115px, .5fr) 20px;
+}
+
+.columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
+.record { composes: link from '../../../shared/styles/RecordList.module.css'; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .meter {
   display: flex;
@@ -73,32 +78,11 @@
   & i[data-filled='true'] { background: var(--mantine-primary-color-filled); }
 }
 
-.workspace .lead { display: block; }
-.leadHeading {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(96px, .6fr) minmax(115px, .5fr);
-  gap: var(--mantine-spacing-md);
-  align-items: center;
-  flex: 1;
-  &:hover > svg { color: var(--mantine-color-anchor); }
-}
-
-.leadDetails {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: var(--mantine-spacing-xl);
-  margin: var(--mantine-spacing-md) 0 0 38px;
-  padding-block: var(--mantine-spacing-sm);
-  border-top: 1px solid var(--hairline);
-  white-space: pre-wrap;
-}
-
 @container (width < 58rem) {
   .pipeline { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   .columns { display: none; }
   .record { grid-template-columns: repeat(3, minmax(0, 1fr)) 20px; }
   .record > svg { grid-row: 1 / 3; grid-column: 4; }
-  .leadHeading { grid-template-columns: 22px 1fr 1fr; }
-  .leadHeading > svg { grid-row: 1 / 3; }
-  .leadDetails { grid-template-columns: 1fr; }
+  .leadLine { grid-template-columns: repeat(2, minmax(0, 1fr)) 20px; }
+  .leadLine > svg { grid-row: 1 / 3; grid-column: 3; }
 }
