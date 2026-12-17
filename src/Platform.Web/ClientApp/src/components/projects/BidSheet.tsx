@@ -6,8 +6,11 @@ import { Empty } from '@Components/Empty'
 import { RowAction } from '@Components/ui/RowAction'
 import table from '@Styles/ResponsiveTable.module.css'
 import { newBidLine, type BidDraft, type BidReport } from './bidDraft'
-import { useMarketText } from './market'
-import { computeQuoteLineAmount, formatDateTime, formatMoney, resolveUserName } from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { computeQuoteLineAmount } from './quoteMath'
+import { formatDateTime } from '@Shared/utils/businessDate'
+import { formatMoney } from '@Shared/utils/currency'
+import { resolveUserName } from './projectLabels'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from './projectApi'
 import styles from './BidDesk.module.css'
 
@@ -26,7 +29,7 @@ interface SheetProps {
 }
 
 function SheetHeader({ meta, project, quote }: SheetProps) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const submitted = quote.status !== 'draft'
   const submitter = submitted && project.content.events.find((event) =>
     event.type === 'submit' && event.userId === quote.submittedBy)
@@ -62,7 +65,7 @@ function SheetHeader({ meta, project, quote }: SheetProps) {
 }
 
 function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const body = useRef<HTMLTableSectionElement>(null)
   const lines = editor?.draft.lines ?? quote.lines
   const columns = [
@@ -174,7 +177,7 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
 }
 
 export function BidSheet({ meta, project, quote, editor }: SheetProps) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const total = editor ? editor.report.total : quote.total
   const totalError = editor?.attempted && editor.report.totalError
   const noteError = editor?.attempted ? editor.report.noteError : undefined

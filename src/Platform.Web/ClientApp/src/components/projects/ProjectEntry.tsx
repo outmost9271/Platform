@@ -7,14 +7,16 @@ import { DraggableModal } from '@Components/DraggableModal'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
-import { MarketPending, ReadError, useMarketGuard, useMarketText } from './market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from './ProjectMutation'
 import { chooseCustomer, initialIdentity, projectInput } from './workflow'
+import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
-  isProjectUnavailable, loadProjectsData, projectsBaseUrl, writeProjects,
-  type Choice, type ContactChoice, type Discovery, type PagedResponse, type ProjectDetail,
-  type ProjectMetadata, type SalesLead,
+  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ContactChoice, type Discovery, type ProjectDetail, type ProjectMetadata, type SalesLead,
 } from './projectApi'
+import { type PagedResponse } from '@Shared/api/moduleApi'
 
 type Entry = { mode: 'create' } | { mode: 'lead'; onAdded: () => void }
   | { mode: 'convert'; lead: SalesLead } | { mode: 'edit'; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
@@ -26,7 +28,7 @@ const candidates = { keepPreviousData: false, refreshInterval: 0, shouldRetryOnE
 function CustomerField({ value, onChange, fixed, error }: {
   value: string; onChange: (id: string) => void; fixed: boolean; error?: string
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<Choice>()
@@ -38,7 +40,7 @@ function CustomerField({ value, onChange, fixed, error }: {
   const selected = useSWR<Choice[]>(value ? `${path}?selectedId=${encodeURIComponent(value)}` : null, loadProjectsData, candidates)
   const failure = results.error || selected.error
   const pending = waiting || results.isLoading
-  const items = !open || waiting || isProjectUnavailable(failure) ? [] : results.data ?? []
+  const items = !open || waiting || isResourceUnavailable(failure) ? [] : results.data ?? []
   const echo = selected.data?.find((item) => item.id === value) ?? (picked?.id === value ? picked : undefined)
   const options = echo && !items.some((item) => item.id === value) ? [...items, echo] : items
   const label = text('客户', 'Customer')
@@ -61,7 +63,7 @@ function CustomerField({ value, onChange, fixed, error }: {
 
 export default function ProjectEntry(props: EntryProps) {
   const { meta, mode, onClose } = props
-  const text = useMarketText()
+  const text = useBilingualText()
   const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
   const project = props.mode === 'edit' ? props.project : undefined
@@ -72,12 +74,12 @@ export default function ProjectEntry(props: EntryProps) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, conflict, feedback, run } = useProjectMutation(project, props.mode === 'edit' ? props.onChange : undefined)
   const dirty = JSON.stringify(input) !== JSON.stringify(initial) || Boolean(info.requirement || info.budget) || info.expectedDate !== (project?.expectedDate ?? null)
-  const { commit, confirmLeave } = useMarketGuard(dirty || conflict, busy)
+  const { commit, confirmLeave } = useWorkspaceGuard(dirty || conflict, busy)
   const close = () => confirmLeave(onClose)
   const registering = mode === 'lead'
   const contacts = useSWR<ContactChoice[]>(!registering && input.customerId ?
     `${projectsBaseUrl}/contacts?customerId=${encodeURIComponent(input.customerId)}` : null, loadProjectsData, candidates)
-  const people = isProjectUnavailable(contacts.error) ? undefined : contacts.data
+  const people = isResourceUnavailable(contacts.error) ? undefined : contacts.data
   const contactMissing = !registering && Boolean(input.customerId) && people?.length === 0
   const dateShown = registering || Boolean(project && project.stage > 1)
   const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
@@ -168,13 +170,13 @@ export default function ProjectEntry(props: EntryProps) {
 
 /** Keep bookmarked conversion links independent of the current page of the lead pool. */
 export function LinkedEntry({ leadId, meta, onClose }: { leadId: string; meta: ProjectMetadata; onClose: () => void }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const request = useSWR<PagedResponse<SalesLead>>(`${projectsBaseUrl}/leads?leadId=${encodeURIComponent(leadId)}`, loadProjectsData, candidates)
   const lead = request.data?.items.find((row) => row.id === leadId)
   if (!request.error && lead && !lead.projectId) return <ProjectEntry mode="convert" meta={meta} lead={lead} replaceRoute onClose={onClose} />
   return <DraggableModal opened onClose={onClose} title={text('转为项目', 'Convert to project')}>
     {request.error ? <ReadError error={request.error} retry={() => void request.mutate()} loading={request.isValidating} /> :
-      !request.data ? <MarketPending /> : lead?.projectId ? <Group>
+      !request.data ? <WorkspacePending /> : lead?.projectId ? <Group>
         <Text>{text('这条线索已转为项目。', 'Already converted.')}</Text>
         <Button component={Link} replace to={`/projects/${lead.projectId}?from=leads`}>{text('查看项目', 'View project')}</Button>
       </Group> : <Text>{text('找不到该线索或没有查看权限。', 'Lead not found or access denied.')}</Text>}

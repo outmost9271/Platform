@@ -8,14 +8,17 @@ import { IconTabs } from '@Components/IconTabs'
 import { WithNavBar } from '@Components/WithNavbar'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { usePermission } from '@Hooks/useUser'
-import { MarketGuardProvider, MarketPending, ReadError, useMarketText } from './market'
-import { isProjectUnavailable, loadProjectsData, projectsBaseUrl, type ProjectMetadata } from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
+import { isResourceUnavailable } from '@Shared/api/httpError'
+import { loadProjectsData, projectsBaseUrl, type ProjectMetadata } from './projectApi'
 
 export default function MarketWorkspace({ section, children }: {
   section: 'projects' | 'leads' | 'plans' | 'approvals' | 'settings' | 'detail'
   children: (meta: ProjectMetadata) => ReactNode
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const session = usePermission()
   const location = useLocation()
   const navigate = useNavigate()
@@ -23,7 +26,7 @@ export default function MarketWorkspace({ section, children }: {
   const metadata = useSWR<ProjectMetadata>(allowed ? [`${projectsBaseUrl}/metadata`, session.user?.userId] : null, ([url]: [string, string]) => loadProjectsData<ProjectMetadata>(url), {
     keepPreviousData: false, shouldRetryOnError: false, refreshInterval: 0, revalidateOnFocus: true,
   })
-  const meta = allowed && !isProjectUnavailable(metadata.error) ? metadata.data : undefined
+  const meta = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
   const approval = meta?.canApprove
   const tabs = [
     { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: <Icon path={mdiFolderMultipleOutline} size={0.85} /> },
@@ -41,7 +44,7 @@ export default function MarketWorkspace({ section, children }: {
       {text('请先登录，再进入市场工作。', 'Sign in to access the sales workspace.')} {' '}
       <Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>{text('登录', 'Sign in')}</Anchor>
     </Alert>
-    if (session.status === 'pending') return <MarketPending />
+    if (session.status === 'pending') return <WorkspacePending />
     if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
     if (!allowed) return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
     if (section === 'approvals' && meta && !meta.canApprove) return <Alert color="orange">
@@ -50,7 +53,7 @@ export default function MarketWorkspace({ section, children }: {
     </Alert>
     return <Stack gap="md">
       {metadata.error && <ReadError error={metadata.error} loading={metadata.isValidating} retry={() => void metadata.mutate()} />}
-      {meta ? <MarketGuardProvider key={meta.userId}>{children(meta)}</MarketGuardProvider> : !metadata.error && <MarketPending />}
+      {meta ? <WorkspaceGuardProvider key={meta.userId}>{children(meta)}</WorkspaceGuardProvider> : !metadata.error && <WorkspacePending />}
     </Stack>
   }
   return <WithNavBar width="min(90%, 1520px)">

@@ -10,11 +10,10 @@ import { FormActions } from '@Components/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
 import { BidSheet } from './BidSheet'
 import { draftFromQuote, sameDraft, selectBid, validateBid, type BidDraft } from './bidDraft'
-import { useMarketGuard, useMarketText } from './market'
-import {
-  createConflictReload, getApiErrorMessage, isApprovalSettingsChanged, isConflictError, isForbiddenError, isNotFoundError, isUnauthorizedError,
-  projectsBaseUrl, writeProjects,
-} from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { createConflictReload, isApprovalSettingsChanged, projectsBaseUrl, writeProjects } from './projectApi'
+import { getApiErrorMessage, isConflictError, isForbiddenError, isNotFoundError, isUnauthorizedError } from '@Shared/api/httpError'
 import type { ProjectDetail, ProjectMetadata, QuoteStatus } from './projectApi'
 import styles from './BidDesk.module.css'
 
@@ -58,7 +57,7 @@ interface RoundProps extends BidDeskProps {
 function BidRound({
   meta, project, onChange, onRevision, onHandled, onLock, view, editing, setEditing, conflict, setConflict,
 }: RoundProps) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const modals = useModals()
   const { quote, canEdit, canRevise, decisionStep, historical, missing } = view
   const preview = useBidChain(quote?.status === 'draft', meta)
@@ -77,7 +76,7 @@ function BidRound({
   const report = draft ? validateBid(draft, text) : null
   const dirty = (editing && changes !== null) || opinion !== ''
   const locked = dirty || Boolean(busy || conflict)
-  const { confirmLeave, commit } = useMarketGuard(dirty, Boolean(busy))
+  const { confirmLeave, commit } = useWorkspaceGuard(dirty, Boolean(busy))
   const notifyLock = useEffectEvent((value: boolean) => onLock(value))
   useLayoutEffect(() => { approvalVersion.current = preview.version }, [preview.version])
   useLayoutEffect(() => { notifyLock(locked) }, [locked])

@@ -3,14 +3,15 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { MarketPending, ReadError, useMarketText } from '@Components/projects/market'
-import { isProjectUnavailable, type PagedResponse } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { isResourceUnavailable } from '@Shared/api/httpError'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
-import { loadModule } from '@Utils/ModuleApi'
+import { loadModule, type PagedResponse } from '@Shared/api/moduleApi'
 import { readPhase } from '@Utils/readPhase'
 import { plansUrl, type Option, type Target, type TargetType } from './plans'
 
@@ -23,7 +24,7 @@ export function TargetPicker({ type, userId, value, onCancel, onConfirm }: {
   onCancel: () => void
   onConfirm: (targets: Target[]) => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const project = type === 'project'
   const title = project ? text('选择项目', 'Select projects') : text('选择渠道', 'Select channels')
   const [selection, setSelection] = useState(value)
@@ -32,7 +33,7 @@ export function TargetPicker({ type, userId, value, onCancel, onConfirm }: {
   const url = `${plansUrl}/options?` + new URLSearchParams({ type, search: search.query, offset: String((page - 1) * pageSize) })
   const request = useSWR<PagedResponse<Option>>(search.pending ? null : [url, userId],
     () => loadModule(url), { keepPreviousData: false, dedupingInterval: 0, shouldRetryOnError: false })
-  const denied = isProjectUnavailable(request.error)
+  const denied = isResourceUnavailable(request.error)
   const data = search.pending || denied ? undefined : request.data
   const lastPage = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 0
   if (lastPage && page > lastPage) setPage(lastPage)
@@ -52,7 +53,7 @@ export function TargetPicker({ type, userId, value, onCancel, onConfirm }: {
           if (event.key === 'Escape') search.setInput('')
         }} />
       {request.error && <ReadError error={request.error} retry={() => void request.mutate()} loading={request.isValidating} />}
-      {phase === 'pending' && <MarketPending />}
+      {phase === 'pending' && <WorkspacePending />}
       {data?.total === 0 && <Empty appearance="compact" title={search.query ? text('没有符合条件的记录', 'No matching records')
         : project ? text('暂无可推进的项目', 'No open projects') : text('暂无渠道', 'No channels yet')} />}
       {data && data.total > 0 && page <= lastPage && <>

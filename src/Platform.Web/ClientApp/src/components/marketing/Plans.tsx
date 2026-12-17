@@ -5,23 +5,29 @@ import { useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Components/Empty'
-import { MarketGuardProvider, MarketPending, ReadError, useMarketGuard, useMarketText } from '@Components/projects/market'
-import { getApiErrorMessage, getBusinessToday, isConflictError, isProjectUnavailable } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { useWorkspaceGuard, WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
+import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
+import { getBusinessToday } from '@Shared/utils/businessDate'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { usePermission } from '@Hooks/useUser'
-import { loadModule } from '@Utils/ModuleApi'
+import { loadModule } from '@Shared/api/moduleApi'
 import { readPhase } from '@Utils/readPhase'
 import { PlanBoard } from './PlanBoard'
 import { PlanList } from './PlanList'
 import { PlanEditor } from './PlanEditor'
 import { dimensions, type Dimension } from './PlanGroup'
 import { PlanProgress } from './PlanProgress'
-import { entriesUrl, entryPath, initialDraft, needsInput, periodFor, planListPath, planUrl, savePlan, validDate, type Period, type Plan, type PlanListResponse, type PlanResponse } from './plans'
+import {
+  entriesUrl, initialDraft, needsInput, periodFor, planUrl, savePlan, type Period, type Plan, type PlanListResponse, type PlanResponse,
+} from './plans'
+import { entryPath, planListPath, validDate } from './public/planLinks'
 
 type Owner = { userId: string; canUseChannels: boolean }
 
 function PlanSection({ userId, canUseChannels, period }: Owner & { period: Period }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { pathname, state } = useLocation()
   const { mutate } = useSWRConfig()
   const weekly = period.kind === 'week'
@@ -36,12 +42,12 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   const [taskError, setTaskError] = useState('')
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
-  useMarketGuard(false, busy)
+  useWorkspaceGuard(false, busy)
   const url = planUrl(period)
   const request = useSWR<PlanResponse>([url, userId, canUseChannels], () => loadModule(url), {
     keepPreviousData: false, revalidateOnFocus: true, dedupingInterval: 0, shouldRetryOnError: false,
   })
-  const data = isProjectUnavailable(request.error) ? undefined : request.data
+  const data = isResourceUnavailable(request.error) ? undefined : request.data
   const plan = data?.plan
   const phase = readPhase({ hasData: Boolean(data), empty: !plan, error: request.error, validating: request.isValidating })
   const pending = plan && needsInput(plan)
@@ -80,7 +86,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
     } catch (reason) {
       setTaskError(isConflictError(reason) ? text('计划已被修改，请刷新后重新勾选。', 'This plan changed. Refresh before checking tasks.')
         : getApiErrorMessage(reason, text('未能确认任务状态，请刷新核对。', 'Could not confirm the update. Refresh to check.')))
-      if (isProjectUnavailable(reason)) void request.mutate()
+      if (isResourceUnavailable(reason)) void request.mutate()
     } finally {
       locked.current = false
       setBusy(false)
@@ -110,7 +116,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
       </Group>}
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
     {taskError && <Alert color="orange" role="alert">{taskError}</Alert>}
-    {phase === 'pending' && <MarketPending />}
+    {phase === 'pending' && <WorkspacePending />}
     {!editing && plan && <PlanProgress plan={plan} canUseChannels={canUseChannels} active={active} onSelect={setActive} busy={busy} onToggle={toggleTask} />}
     {!editing && data && !plan && <Empty appearance="panel" iconSize={2.2} mdiPath={weekly ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
       title={weekly ? text('这一周还没有计划', 'No plan for this week') : text('这个月还没有计划', 'No plan for this month')}
@@ -133,10 +139,10 @@ function PlanWorkspace({ board, ...owner }: Owner & { board: boolean }) {
 
 /** Both entry points use the same personal plan, cache key and leave guard. */
 export function Plans({ board = false, inProjects = false }: { board?: boolean; inProjects?: boolean }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const location = useLocation()
   const session = usePermission()
-  if (session.status === 'pending') return <MarketPending />
+  if (session.status === 'pending') return <WorkspacePending />
   if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
   if (session.status === 'anonymous') return <Alert>
     {text('请先登录，再查看市场计划。', 'Sign in to view your plans.')} {' '}
@@ -148,5 +154,5 @@ export function Plans({ board = false, inProjects = false }: { board?: boolean; 
   const canUseChannels = session.allows('channels.access')
   const workspace = <PlanWorkspace key={`${session.user.userId}/${canUseChannels}`} board={board}
     userId={session.user.userId} canUseChannels={canUseChannels} />
-  return inProjects ? workspace : <MarketGuardProvider>{workspace}</MarketGuardProvider>
+  return inProjects ? workspace : <WorkspaceGuardProvider>{workspace}</WorkspaceGuardProvider>
 }

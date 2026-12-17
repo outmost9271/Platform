@@ -7,17 +7,24 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { MarketPending, ReadError, useMarketGuard, useMarketText } from '@Components/projects/market'
-import { formatMoney, getApiErrorMessage, getBusinessToday, isConflictError, isProjectUnavailable } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { formatMoney } from '@Shared/utils/currency'
+import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
+import { getBusinessToday } from '@Shared/utils/businessDate'
 import { FormActions } from '@Components/ui/FormActions'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList } from '@Components/ui/RecordList'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import { useListReturn } from '@Hooks/useListReturn'
-import { loadModule } from '@Utils/ModuleApi'
+import { loadModule } from '@Shared/api/moduleApi'
 import { readPhase } from '@Utils/readPhase'
 import { PeriodTools } from './PeriodTools'
-import { createEntry, entriesUrl, entryPath, needsInput, periodFor, planListPath, planUrl, type Period, type PlanEntry, type PlanKind, type PlanListResponse } from './plans'
+import {
+  createEntry, entriesUrl, needsInput, periodFor, planUrl, type Period, type PlanEntry, type PlanKind, type PlanListResponse,
+} from './plans'
+import { entryPath, planListPath } from './public/planLinks'
 import classes from './Plans.module.css'
 
 const pageSize = 20
@@ -27,13 +34,13 @@ const filtered = (items: PlanEntry[], filter: Filter) => filter === 'all' ? item
 function NewEntry({ initial, data, close, show, refresh }: {
   initial: Period; data: PlanListResponse; close: () => void; show: (entry: PlanEntry, created: boolean) => void; refresh: () => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [date, setDate] = useState(initial.start)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locked = useRef(false)
-  const { commit } = useMarketGuard(false, busy)
+  const { commit } = useWorkspaceGuard(false, busy)
   const period = periodFor(initial.kind, date)
   const existing = data.items.find((entry) => entry.kind === period.kind && entry.start === period.start)
   const title = period.kind === 'week' ? text('新建周计划', 'New weekly plan') : text('新建月计划', 'New monthly plan')
@@ -48,7 +55,7 @@ function NewEntry({ initial, data, close, show, refresh }: {
       const entry = await createEntry(period, data.requestToken)
       commit(() => show(entry, true))
     } catch (reason) {
-      if (isConflictError(reason) || isProjectUnavailable(reason)) refresh()
+      if (isConflictError(reason) || isResourceUnavailable(reason)) refresh()
       setError(getApiErrorMessage(reason, text('未能确认创建结果，请刷新列表核对。', 'Could not confirm creation. Refresh the list to check.')))
     } finally {
       locked.current = false
@@ -72,7 +79,7 @@ function NewEntry({ initial, data, close, show, refresh }: {
 export function PlanList({ userId, canUseChannels, prefill }: {
   userId: string; canUseChannels: boolean; prefill?: Period
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { mutate } = useSWRConfig()
@@ -86,7 +93,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     keepPreviousData: false, dedupingInterval: 0, shouldRetryOnError: false,
     onSuccess: (data) => onPageLoaded({ total: filtered(data.items, filter).length }),
   })
-  const data = isProjectUnavailable(request.error) ? undefined : request.data
+  const data = isResourceUnavailable(request.error) ? undefined : request.data
   const items = data && filtered(data.items, filter)
   const phase = readPhase({ hasData: Boolean(data), empty: items?.length === 0, error: request.error, validating: request.isValidating })
   const refresh = () => void request.mutate()
@@ -140,7 +147,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     </Group>
     {creating && data && <NewEntry initial={creating} data={data} close={cancel} show={show} refresh={refresh} />}
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
-    {phase === 'pending' && <MarketPending />}
+    {phase === 'pending' && <WorkspacePending />}
     {items?.length === 0 && <Empty appearance="panel" mdiPath={mdiCalendarMonthOutline} iconSize={2}
       title={filter === 'all' ? text('还没有计划', 'No plans yet') : filter === 'week' ? text('暂无周计划', 'No weekly plans') : text('暂无月计划', 'No monthly plans')}
       description={text('先新建周计划或月计划，再点击计划填写内容。', 'Create a weekly or monthly plan, then select it to fill in the details.')} />}

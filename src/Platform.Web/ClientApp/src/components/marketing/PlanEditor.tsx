@@ -2,8 +2,9 @@ import { Alert, Button, Group, ScrollArea, SimpleGrid, Stack, Text, TextInput } 
 import { notifications } from '@mantine/notifications'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Empty } from '@Components/Empty'
-import { useMarketGuard, useMarketText } from '@Components/projects/market'
-import { getApiErrorMessage, isConflictError } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
 import { FormActions } from '@Components/ui/FormActions'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { RepeatedTextInputs } from '@Components/ui/RepeatedTextInputs'
@@ -16,7 +17,7 @@ import classes from './Plans.module.css'
 function SelectedTargets({ type, targets, onChoose, onRemove }: {
   type: TargetType; targets: Target[]; onChoose: (button: HTMLButtonElement) => void; onRemove: (id: string) => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const project = type === 'project'
   const dimension = project ? 'projects' : 'channels'
   const { label, icon } = usePlanGroups()[dimension]
@@ -46,7 +47,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
   toolbar: ReactNode; setEditor: (snapshot: PlanResponse | undefined) => void
   onSaved: (plan: Plan) => void; reload: () => Promise<void>
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [original] = useState(() => initialDraft(initial.plan))
   const [draft, setDraft] = useState(original)
   const [picker, setPicker] = useState<TargetType>()
@@ -64,7 +65,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
     : weekly ? text('编辑周计划', 'Edit weekly plan') : text('编辑月计划', 'Edit monthly plan')
   const errors = validateDraft(draft)
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
-  const { confirmLeave } = useMarketGuard(dirty, busy)
+  const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   // Only focus on entry. Keyboard navigation between tabs must keep focus on the tab.
   useLayoutEffect(() => { countField.current?.focus() }, [])
   // Keep a draft tied to the version the user started filling, even after a background refresh.

@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { loadModule } from '@Utils/ModuleApi'
+import { loadModule } from '@Shared/api/moduleApi'
 
 export interface ProblemLevel {
   value: string

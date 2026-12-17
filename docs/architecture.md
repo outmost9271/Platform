@@ -46,4 +46,4 @@
 - 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、渠道、工单、汇报还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
 - 数据层包括 [Repositories](../src/Platform.Web/Repositories) 和直接使用 `AppDbContext` 的控制器，不强称全项目统一仓储模式。
 - 结构入口为 [AppDbContext](../src/Platform.Web/Models/AppDbContext.cs)、[PrelaunchHelper](../src/Platform.Web/Utils/PrelaunchHelper.cs)、[ServiceTicketSchema](../src/Platform.Web/Utils/ServiceTicketSchema.cs)。新库初始化与既有库补齐逻辑并存；数据保留边界见[部署指南](deployment.md)。
-- 前端共享代码仍与业务目录存在部分耦合，见[组件索引](design/components.md)；本轮不声明已经完成分层重构。
+- 客户端共享[请求与分页](../src/Platform.Web/ClientApp/src/shared/api/moduleApi.ts)、[接口错误分类](../src/Platform.Web/ClientApp/src/shared/api/httpError.ts)、[东八区业务日期](../src/Platform.Web/ClientApp/src/shared/utils/businessDate.ts)、[自然周](../src/Platform.Web/ClientApp/src/shared/utils/calendarWeek.ts)和[人民币展示](../src/Platform.Web/ClientApp/src/shared/utils/currency.ts)。报价舍入留在项目模块；市场计划和项目只通过各自公开的跳转、金额校验入口协作。共享交互见[组件索引](design/components.md)。

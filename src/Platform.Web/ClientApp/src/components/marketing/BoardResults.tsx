@@ -5,13 +5,13 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { useMarketText } from '@Components/projects/market'
-import { formatMoney } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { formatMoney } from '@Shared/utils/currency'
 import { ListFooter } from '@Components/ui/ListFooter'
 import table from '@Styles/ResponsiveTable.module.css'
 import { amountOf, execution, percent, type BoardResponse, type BoardView, type Counts, type DetailKind, type Member, type Metrics } from './board'
 import { BoardDetails } from './BoardDetails'
-import { entryPath } from './plans'
+import { entryPath } from './public/planLinks'
 import classes from './Board.module.css'
 
 const rateText = (value: number | null) => value === null ? '—' : `${value}%`
@@ -36,7 +36,7 @@ function Rate({ label, metric }: { label: string; metric: Counts }) {
 }
 
 function Summary({ totals, group, open, returnTo }: { totals: Metrics; group: boolean; open?: OpenMetric; returnTo?: string }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const stats = [
     { label: text('任务执行率', 'Task execution'), dimension: 'execution', metric: execution(totals), format: String },
     { label: text('商机数量达成率', 'Opportunity count attainment'), dimension: 'opportunities', metric: totals.opportunities, format: String },
@@ -67,7 +67,7 @@ function Summary({ totals, group, open, returnTo }: { totals: Metrics; group: bo
 }
 
 function useIndicators(channels: boolean) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const columns: { title: string; dimension: keyof Metrics; value: (m: Metrics) => Counts; money?: boolean }[] = [
     { title: text('商机数量', 'New opportunities'), dimension: 'opportunities', value: (m) => m.opportunities },
     { title: text('商机金额', 'Opportunity amount'), dimension: 'opportunities', value: (m) => amountOf(m.opportunities), money: true },
@@ -79,7 +79,7 @@ function useIndicators(channels: boolean) {
 }
 
 function PersonalTable({ totals, weekly, open, returnTo }: { totals: Metrics; weekly: boolean; open: OpenMetric; returnTo?: string }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const columns = useIndicators(Boolean(totals.channels))
   const goal = text('目标', 'Target')
   const actual = text('已完成', 'Actual')
@@ -118,7 +118,7 @@ type Display = { mode: string; setMode: (mode: string) => void; totals: Metrics 
 function MemberTable({ items, totals, channels, mode, setMode, open, openMember }: Display & {
   items: Member[]; channels: boolean; open?: OpenMetric; openMember?: OpenMember
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [page, setPage] = useState(1)
   const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
   const columns = useIndicators(channels)
@@ -180,7 +180,7 @@ function MemberTable({ items, totals, channels, mode, setMode, open, openMember 
 export function BoardResults({ data, view, group, userId, onDenied, totals, mode, setMode }: Display & {
   data: BoardResponse; view: BoardView; group?: { id: string; name: string }; userId: string; onDenied: () => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const weekly = data.kind === 'week'
   const personal = view === 'personal'
   const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; returnTo?: string }>()

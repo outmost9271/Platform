@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { entryPath, initialDraft, needsInput, periodFor, planCommand, planReturn, planTotals, shiftDate, validDate, validateDraft, type Plan } from './plans'
+import { entryPath, planReturn, validDate } from './public/planLinks'
+import { initialDraft, needsInput, periodFor, planCommand, planTotals, shiftDate, validateDraft, type Plan } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {

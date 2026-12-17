@@ -9,22 +9,16 @@ import { RefreshButton } from '@Components/ui/RefreshButton'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import table from '@Styles/ResponsiveTable.module.css'
 import { readPhase } from '@Utils/readPhase'
-import { useMarketText } from './market'
-import {
-  type ApprovalRow,
-  type PagedResponse,
-  type ProjectMetadata,
-  formatDateTime,
-  formatMoney,
-  isProjectUnavailable,
-  loadProjectsData,
-  projectsBaseUrl,
-  projectsPageSize,
-  resolveUserName,
-} from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { type ApprovalRow, type ProjectMetadata, loadProjectsData, projectsBaseUrl, projectsPageSize } from './projectApi'
+import { type PagedResponse } from '@Shared/api/moduleApi'
+import { formatDateTime } from '@Shared/utils/businessDate'
+import { formatMoney } from '@Shared/utils/currency'
+import { isResourceUnavailable } from '@Shared/api/httpError'
+import { resolveUserName } from './projectLabels'
 
 export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const heading = useRef<HTMLHeadingElement>(null)
   const [params, setParams] = useSearchParams()
   const handled = params.get('handled') === 'true'
@@ -47,7 +41,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     ([path]) => loadProjectsData<PagedResponse<ApprovalRow>>(path),
     { keepPreviousData: false, revalidateOnMount: true, dedupingInterval: 0, shouldRetryOnError: false }
   )
-  const denied = !allowed || isProjectUnavailable(error)
+  const denied = !allowed || isResourceUnavailable(error)
   const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / projectsPageSize))
   const outside = Boolean(data && page > lastPage)
   // Only a confirmed total for this exact query can move us off the requested page.

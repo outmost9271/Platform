@@ -5,8 +5,10 @@ import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { MarketPending, ReadError, useMarketText } from '@Components/projects/market'
-import { getBusinessToday, isProjectUnavailable } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { getBusinessToday } from '@Shared/utils/businessDate'
+import { isResourceUnavailable } from '@Shared/api/httpError'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { FormActions } from '@Components/ui/FormActions'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
@@ -16,13 +18,14 @@ import { readPhase } from '@Utils/readPhase'
 import { BoardResults } from './BoardResults'
 import { PeriodTools } from './PeriodTools'
 import { boardQuery, boardUrl, summarize, type BoardPerson, type BoardResponse, type BoardScope, type BoardView } from './board'
-import { periodFor, validDate, type PlanKind } from './plans'
+import { periodFor, type PlanKind } from './plans'
+import { validDate } from './public/planLinks'
 import { useBoardRead } from './useBoardRead'
 
 function PeoplePicker({ people, selected, close, confirm }: {
   people: BoardPerson[]; selected: string[]; close: () => void; confirm: (ids: string[]) => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [draft, setDraft] = useState(selected)
   const [query, setQuery] = useState('')
   const match = query.trim().toLowerCase()
@@ -59,7 +62,7 @@ function PeoplePicker({ people, selected, close, confirm }: {
 }
 
 export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseChannels: boolean }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [params, setParams] = useSearchParams()
   const today = getBusinessToday()
   const kind = params.get('kind') === 'month' ? 'month' : 'week'
@@ -78,7 +81,7 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
   const groupId = group ?? scope?.groups[0]?.id ?? ''
   const url = boardQuery(period, view, scope, groupId, ids)
   const request = useBoardRead<BoardResponse>(url, userId, canUseChannels, () => void scopeRequest.mutate())
-  const data = isProjectUnavailable(scopeRequest.error) ? undefined : request.data
+  const data = isResourceUnavailable(scopeRequest.error) ? undefined : request.data
   const phase = readPhase({ enabled: !!url, hasData: Boolean(data), empty: !data?.items.length,
     error: request.error || scopeRequest.error, validating: request.isValidating })
   const refresh = () => { void scopeRequest.mutate(); void request.mutate() }
@@ -137,7 +140,7 @@ export function PlanBoard({ userId, canUseChannels }: { userId: string; canUseCh
       confirm={(next) => { setIds(next); setView('custom'); closePicker() }} />}
     {(request.error || scopeRequest.error) && <ReadError error={request.error || scopeRequest.error} retry={refresh} loading={request.isValidating} />}
     {!url && scope && <Alert color="orange">{text('可查看的人员范围已变化，请重新选择。', 'Access changed. Please select a scope again.')}</Alert>}
-    {phase === 'pending' && <MarketPending />}
+    {phase === 'pending' && <WorkspacePending />}
     {data && summary && <BoardResults key={url} data={data} view={view} userId={userId} onDenied={refresh}
       group={view === 'team' ? scope?.groups.find((item) => item.id === groupId) : undefined}
       totals={summary.totals} mode={mode} setMode={setMode} />}

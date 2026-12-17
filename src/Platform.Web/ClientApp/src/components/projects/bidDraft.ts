@@ -1,4 +1,4 @@
-import { computeQuoteLineCents } from './projectApi'
+import { computeQuoteLineCents } from './quoteMath'
 import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from './projectApi'
 
 type BidText = (zh: string, en: string) => string

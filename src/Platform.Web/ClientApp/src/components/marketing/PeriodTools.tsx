@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Group, Stack, Text, Tooltip } from '@mantine/core'
 import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useMarketText } from '@Components/projects/market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { DateField, MonthField, type DateFieldProps } from '@Components/ui/DateField'
 import calendar from '@Styles/DailyReports.module.css'
 import { periodFor, shiftDate, type PlanKind } from './plans'
@@ -10,7 +10,7 @@ export function PeriodTools({ kind, date, today, change, onPickerChange, toolbar
   kind: PlanKind; date: string; today: string; change: (date: string) => void
   onPickerChange?: (opened: boolean) => void; toolbar?: boolean
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const weekly = kind === 'week'
   const { start, end } = periodFor(kind, date)
   const current = today >= start && today <= end

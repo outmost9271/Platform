@@ -6,7 +6,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { RecordEditor } from '@Components/ui/RecordEditor'
-import { moduleMutationOptions } from '@Utils/ModuleApi'
+import { moduleMutationOptions } from '@Shared/api/moduleApi'
 import { channelDraft, channelsUrl, channelTypes, channelUrl, cooperationFields, responseStatus, type Channel } from './channels'
 
 export function useChannelEditor({ items, token, showingFollowUps, onSaved, onMissing, onDenied }: {

@@ -22,12 +22,15 @@ import {
   addRoute, editRoutes, maxLevels, minLevels, routeErrors, routePayload, sameSettings,
   type EditableRoute, type RouteDraft,
 } from './approvalRoutes'
-import { useMarketGuard, useMarketText } from './market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import {
   type ApprovalConfiguration, type ApprovalStepConfig, type ProjectMetadata,
-  approvalSettingsKey, approvalSettingsPath, createConflictReload, getApiErrorMessage,
-  isConflictError, isProjectUnavailable, loadProjectsData, resolveUserName, validApprovalSettings, writeProjects,
+  approvalSettingsKey, approvalSettingsPath, createConflictReload,
+  loadProjectsData, validApprovalSettings, writeProjects,
 } from './projectApi'
+import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
+import { resolveUserName } from './projectLabels'
 import classes from './ApprovalFlow.module.css'
 
 type Draft = { base: RouteDraft; value: RouteDraft }
@@ -64,7 +67,7 @@ function useRouteFields() {
 }
 
 function Settings({ meta }: { meta: ProjectMetadata }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const key = approvalSettingsKey(meta)
   const { data, error, isValidating, mutate } = useSWR(key, ([url]) => loadProjectsData<ApprovalConfiguration>(url), {
     revalidateOnMount: true, revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false,
@@ -81,9 +84,9 @@ function Settings({ meta }: { meta: ProjectMetadata }) {
   const fields = useRouteFields()
   const busy = saving || conflict === 'refreshing'
   const dirty = draft !== null
-  const { confirmLeave } = useMarketGuard(dirty, busy)
+  const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   const editable = meta.isAdmin && !revoked
-  const denied = isProjectUnavailable(error)
+  const denied = isResourceUnavailable(error)
   const base = draft?.base ?? stored
   const settings = draft?.value ?? stored
   const pending = !dirty && chain.status === 'pending'
@@ -154,7 +157,7 @@ function Settings({ meta }: { meta: ProjectMetadata }) {
         message: text('审批设置已保存', 'Approval settings saved') })
     } catch (reason) {
       if (isConflictError(reason)) setConflict('blocked')
-      else if (isProjectUnavailable(reason)) setRevoked(true)
+      else if (isResourceUnavailable(reason)) setRevoked(true)
       else setFailure(getApiErrorMessage(reason, text('保存失败，请重试。', 'Could not save. Please try again.')))
     } finally {
       setSaving(false)
@@ -252,7 +255,7 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
   change: (next: RouteDraft) => void; onDelete: () => void; fields: ReturnType<typeof useRouteFields>
   errors: ReturnType<typeof routeErrors>[number]; attempted: boolean
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { prefix, focus } = fields
   const isDefault = settings.defaultRouteId === route.id
   const assignedCount = settings.assignments.filter(({ routeId }) => routeId === route.id).length

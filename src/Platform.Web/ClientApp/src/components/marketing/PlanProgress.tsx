@@ -2,8 +2,8 @@ import { Anchor, Badge, Checkbox, Progress, ScrollArea, Stack, Table, Text } fro
 import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Empty } from '@Components/Empty'
-import { useMarketText } from '@Components/projects/market'
-import { formatMoney } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { formatMoney } from '@Shared/utils/currency'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import table from '@Styles/ResponsiveTable.module.css'
 import { PlanGroup, PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
@@ -24,7 +24,7 @@ function Metric({ actual, goal, money, label }: { actual: number; goal: number; 
 }
 
 function useProgress({ plan, canUseChannels }: ProgressProps) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const totals = planTotals(plan)
   const groups = usePlanGroups()
   const count = text('数量（已完成 / 目标）', 'Count (actual / goal)')
@@ -46,7 +46,7 @@ function useProgress({ plan, canUseChannels }: ProgressProps) {
 }
 
 function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dimension; plan: Plan }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { pathname, state } = useLocation()
   const source = { workspace: pathname, kind: plan.kind, start: plan.start, dimension }
   const restored = state?.marketPlan
@@ -93,7 +93,7 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
 }
 
 export function PlanProgress({ active, onSelect, plan, canUseChannels, onToggle, busy }: ProgressProps & PlanSelection & Tasks) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { totals, groups, title, count, amount, status, metrics } = useProgress({ plan, canUseChannels })
   const descriptions = {
     opportunities: text('统计周期内新建且由我负责的项目', 'Projects created this period and owned by me'),

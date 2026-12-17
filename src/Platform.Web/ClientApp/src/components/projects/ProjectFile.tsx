@@ -7,7 +7,7 @@ import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
 import { IconTabs } from '@Components/IconTabs'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
-import { planReturn } from '@Components/marketing/plans'
+import { planReturn } from '@Components/marketing/public/planLinks'
 import { FormActions } from '@Components/ui/FormActions'
 import { RefreshButton } from '@Components/ui/RefreshButton'
 import BidDesk from './BidDesk'
@@ -15,23 +15,25 @@ import ProjectEntry from './ProjectEntry'
 import { AddFollowUp, FollowUpList } from './ProjectFollowUps'
 import ProjectJourney from './ProjectJourney'
 import { useProjectMutation } from './ProjectMutation'
-import { MarketPending, ReadError, useMarketGuard, useMarketText } from './market'
-import {
-  formatDateTime, formatMoney, getBusinessToday, isNotFoundError, isProjectUnavailable, loadProjectsData, projectsBaseUrl,
-  toBusinessDate, writeProjects, type ProjectDetail, type ProjectMetadata,
-} from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { formatDateTime, getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
+import { formatMoney } from '@Shared/utils/currency'
+import { isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
+import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectMetadata } from './projectApi'
 import css from './Journey.module.css'
 
 type Props = { meta: ProjectMetadata; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
 
 function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: () => void }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const today = getBusinessToday()
   const [result, setResult] = useState('')
   const [date, setDate] = useState<string | null>(today)
   const [note, setNote] = useState('')
   const { run, busy, feedback, conflict } = useProjectMutation(project, onChange)
-  const { confirmLeave } = useMarketGuard(Boolean(result || note || date !== today || conflict), busy)
+  const { confirmLeave } = useWorkspaceGuard(Boolean(result || note || date !== today || conflict), busy)
   const cancel = () => confirmLeave(dismiss)
   return <DraggableModal opened onClose={cancel} title={text('登记完结', 'Close project')} busy={busy} size="lg">
     <form onSubmit={(event) => {
@@ -58,7 +60,7 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
 }
 
 function EventLog({ project }: { project: ProjectDetail }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const events = project.content.events.slice().reverse()
   if (!events.length) return <Empty appearance="panel" title={text('暂无操作记录', 'No activity yet')} />
   return <ol className={css.events} aria-label={text('操作记录', 'Activity log')}>
@@ -71,7 +73,7 @@ function EventLog({ project }: { project: ProjectDetail }) {
 }
 
 export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMetadata }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -100,7 +102,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     }).catch((reason) => {
       if (!active) return
       setError(reason)
-      if (isProjectUnavailable(reason)) setProject(undefined)
+      if (isResourceUnavailable(reason)) setProject(undefined)
     }).finally(() => { if (active) setRefreshing(false) })
     return () => { active = false }
   }, [id, refreshing])
@@ -120,7 +122,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   </Anchor>
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
-  if (!project) return <Stack>{returned}{feedback || <MarketPending />}</Stack>
+  if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
   const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
   const tabs = [
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: <Icon path={mdiTransitConnectionVariant} size={0.85} /> },

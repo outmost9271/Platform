@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import { loadModule } from '@Utils/ModuleApi'
+import { loadModule } from '@Shared/api/moduleApi'
 import { type FollowUpDates, loadFollowUps, loadProblemLevels, loadTicketDetails, ticketsUrl } from './serviceTicketsApi'
 import { useTicketBusinessDay } from './useTicketBusinessDay'
 

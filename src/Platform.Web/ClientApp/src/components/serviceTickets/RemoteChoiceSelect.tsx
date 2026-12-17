@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { AppSelect, type AppSelectProps } from '@Components/ui/AppSelect'
-import { loadModule } from '@Utils/ModuleApi'
+import { loadModule } from '@Shared/api/moduleApi'
 import { TicketIcon } from './TicketVisuals'
 import { ticketChoiceKeys } from './ticketReads'
 

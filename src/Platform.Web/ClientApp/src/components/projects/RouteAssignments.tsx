@@ -6,7 +6,7 @@ import { ListFooter } from '@Components/ui/ListFooter'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { SearchInput } from '@Components/ui/SearchInput'
 import { assignRoute, type RouteDraft } from './approvalRoutes'
-import { useMarketText } from './market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { projectsPageSize, type Choice } from './projectApi'
 
 export function RouteAssignments({ settings, users, onChange }: {
@@ -14,7 +14,7 @@ export function RouteAssignments({ settings, users, onChange }: {
   users: Choice[]
   onChange: (next: RouteDraft) => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState('all')
   const [page, setPage] = useState(1)

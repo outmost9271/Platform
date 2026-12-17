@@ -1,3 +1,4 @@
+import { validOpportunityAmount } from './public/opportunity'
 import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition } from './projectApi'
 
 type IdentityDraft = Omit<ProjectIdentity, 'opportunityAmount'> & { opportunityAmount: string }
@@ -10,11 +11,6 @@ export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | 
     ownerId: meta.isAdmin && source ? source.ownerId : meta.userId,
     opportunityAmount: source && 'opportunityAmount' in source ? source.opportunityAmount.toFixed(2) : '',
   }
-}
-
-// Check the original digits before numeric conversion can hide extra decimal places.
-export function validOpportunityAmount(raw: string) {
-  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
 }
 
 export function projectInput(draft: IdentityDraft): ProjectIdentity | null {

@@ -5,7 +5,9 @@ import { mdiArrowRight, mdiCheck, mdiFlagOutline, mdiLockOutline } from '@mdi/js
 import { Icon } from '@mdi/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
-import { useMarketGuard, useMarketText, useStageText } from './market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { useStageText } from './projectLabels'
 import { useProjectMutation } from './ProjectMutation'
 import { stageCommand, stageDraft, stageGaps, type StageDraft } from './workflow'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from './projectApi'
@@ -21,7 +23,7 @@ export type DetailActions = {
 function StageFields({ step, draft, edit }: {
   step: StageDefinition; draft: StageDraft; edit?: (patch: Partial<StageDraft>) => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const stageText = useStageText()
   const first = step.number === 1
   const dateField = useRef<HTMLButtonElement>(null)
@@ -55,7 +57,7 @@ function StageFields({ step, draft, edit }: {
 export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCloseProject }: DetailActions & {
   onQuote: () => void; onCloseProject: () => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const stageText = useStageText()
   const closed = project.stage === 6
   const current = meta.stages.find((stage) => stage.number === Math.min(project.stage, 5))!
@@ -64,7 +66,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const [draft, setDraft] = useState(initial)
   const dirty = JSON.stringify(initial) !== JSON.stringify(draft)
   const { busy, conflict, feedback, run } = useProjectMutation(project, onChange)
-  useMarketGuard(dirty || conflict, busy)
+  useWorkspaceGuard(dirty || conflict, busy)
   const locked = dirty || busy || conflict
   useLayoutEffect(() => { onLock(locked); return () => onLock(false) }, [locked, onLock])
   const viewingCurrent = view === project.stage

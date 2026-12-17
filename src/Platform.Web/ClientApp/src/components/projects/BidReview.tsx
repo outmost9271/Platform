@@ -7,13 +7,15 @@ import { PendingRegion } from '@Components/ui/PendingRegion'
 import { RetryNotice } from '@Components/ui/RetryNotice'
 import { approvalChainState, type ApprovalChain } from './approvalChain'
 import { opinionError, submissionIssue } from './bidDraft'
-import { useMarketText } from './market'
-import { approvalSettingsKey, formatDateTime, loadProjectsData, resolveUserName } from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { approvalSettingsKey, loadProjectsData } from './projectApi'
+import { formatDateTime } from '@Shared/utils/businessDate'
+import { resolveUserName } from './projectLabels'
 import type { ApprovalConfiguration, ApprovalStepStatus, ProjectMetadata, ProjectQuote } from './projectApi'
 import styles from './BidDesk.module.css'
 
 export function useBidChain(enabled: boolean, meta: ProjectMetadata) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { data, error, isValidating, mutate } = useSWR<ApprovalConfiguration>(
     enabled ? approvalSettingsKey(meta) : null, ([url]: readonly [string, string, boolean]) => loadProjectsData<ApprovalConfiguration>(url),
     { revalidateOnMount: true, shouldRetryOnError: false, keepPreviousData: false }
@@ -28,7 +30,7 @@ export function useBidChain(enabled: boolean, meta: ProjectMetadata) {
 type Preview = ReturnType<typeof useBidChain>
 
 function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: ProjectMetadata; author: boolean }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const { chain, issue } = preview
   const retryLabel = text('重新读取审批链', 'Reload reviewers')
   if (chain.status === 'pending') {
@@ -85,7 +87,7 @@ function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: Pr
 }
 
 function ApprovalHistory({ quote, userId }: { quote: ProjectQuote; userId: string }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const labels: Record<ApprovalStepStatus, string> = {
     approved: text('已通过', 'Approved'),
     rejected: text('已驳回', 'Rejected'),
@@ -128,7 +130,7 @@ interface DecisionProps {
 }
 
 function Decision({ step, opinion, change, decide, pending, locked }: DecisionProps) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const input = useRef<HTMLTextAreaElement>(null)
   const [rejecting, setRejecting] = useState(false)
   function submit(approve: boolean) {
@@ -171,7 +173,7 @@ interface ReviewProps {
 }
 
 export function BidReview({ meta, quote, preview, author, decision, submission }: ReviewProps) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const draft = quote.status === 'draft'
   const title = draft ? text('审批预览', 'Reviewers') : text('审批轨迹', 'Approval history')
   return (

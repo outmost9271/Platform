@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { moduleMutationOptions } from '@Utils/ModuleApi'
+import { moduleMutationOptions } from '@Shared/api/moduleApi'
 import { newUuid } from '@Utils/uuid'
 import { type OperationReceipt, type TicketDetailsData, type TicketError, type TicketList, ticketsUrl } from './serviceTicketsApi'
 

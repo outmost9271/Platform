@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
-import { isProjectUnavailable } from '@Components/projects/projectApi'
-import { loadModule } from '@Utils/ModuleApi'
+import { isResourceUnavailable } from '@Shared/api/httpError'
+import { loadModule } from '@Shared/api/moduleApi'
 
 // On a fresh visit or scope change, wait for the server to confirm access before showing any cached names or totals.
 export function useBoardRead<T>(url: string | null, userId: string, canUseChannels: boolean, denied?: () => void) {
@@ -10,12 +10,12 @@ export function useBoardRead<T>(url: string | null, userId: string, canUseChanne
     dedupingInterval: 0, keepPreviousData: false, shouldRetryOnError: false, revalidateOnMount: true,
     onSuccess: () => setConfirmed(url),
     onError: (error) => {
-      if (isProjectUnavailable(error)) {
+      if (isResourceUnavailable(error)) {
         setConfirmed(null)
         denied?.()
       }
     },
   })
-  const data = url && confirmed === url && !isProjectUnavailable(request.error) ? request.data : undefined
+  const data = url && confirmed === url && !isResourceUnavailable(request.error) ? request.data : undefined
   return { data, error: request.error, isValidating: request.isValidating, mutate: request.mutate }
 }

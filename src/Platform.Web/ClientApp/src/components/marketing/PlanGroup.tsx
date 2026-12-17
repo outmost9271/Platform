@@ -2,7 +2,7 @@ import { Group, Stack, Tabs, Text, Title } from '@mantine/core'
 import { mdiAccountGroupOutline, mdiBullseyeArrow, mdiCheckboxMarkedOutline, mdiFolderMultipleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
-import { useMarketText } from '@Components/projects/market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import type { planTotals } from './plans'
 import classes from './Plans.module.css'
 
@@ -11,7 +11,7 @@ export type PlanSelection = { active: Dimension; onSelect: (dimension: Dimension
 export const dimensions = ['opportunities', 'projects', 'channels', 'tasks'] as const
 
 export function usePlanGroups() {
-  const text = useMarketText()
+  const text = useBilingualText()
   return {
     opportunities: { label: text('商机工作', 'New opportunities'), icon: mdiBullseyeArrow },
     projects: { label: text('项目推进', 'Project progress'), icon: mdiFolderMultipleOutline },
@@ -24,7 +24,7 @@ export function usePlanGroups() {
 export function PlanTabs({ active, onSelect, caption, summaries, children }: PlanSelection & {
   caption: string; summaries: Record<Dimension, string>; children: ReactNode
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const groups = usePlanGroups()
   const title = text('工作类别', 'Work category')
   return <Tabs orientation="vertical" unstyled keepMounted={false} className={classes.sheet} value={active}

@@ -13,13 +13,17 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import { useListReturn } from '@Hooks/useListReturn'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
 import { readPhase } from '@Utils/readPhase'
-import { MarketPending, ReadError, useMarketText, useStageText } from './market'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { getStageName, useStageText } from './projectLabels'
 import ProjectEntry, { LinkedEntry } from './ProjectEntry'
 import { projectQuery } from './workflow'
+import { formatDateTime, getBusinessToday } from '@Shared/utils/businessDate'
+import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
-  formatDateTime, getBusinessToday, getStageName, isProjectUnavailable, loadProjectsData, projectsBaseUrl, projectsPageSize,
-  type PagedResponse, type ProjectListResponse, type ProjectMetadata, type SalesLead,
+  loadProjectsData, projectsBaseUrl, projectsPageSize, type ProjectListResponse, type ProjectMetadata, type SalesLead,
 } from './projectApi'
+import { type PagedResponse } from '@Shared/api/moduleApi'
 import css from './Portfolio.module.css'
 
 const defaults = { search: '', mine: false, result: '', stage: 0 }
@@ -35,9 +39,9 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
   const request = useSWR<T>(search.pending ? null : key, loadProjectsData, {
     keepPreviousData: false, shouldRetryOnError: false, onSuccess: onPageLoaded, dedupingInterval: 0,
   })
-  const data = !search.pending && !isProjectUnavailable(request.error) ? request.data : undefined
+  const data = !search.pending && !isResourceUnavailable(request.error) ? request.data : undefined
   const phase = readPhase({ hasData: Boolean(data), empty: data?.total === 0, error: request.error, validating: request.isValidating })
-  const text = useMarketText()
+  const text = useBilingualText()
   const refresh = () => void request.mutate()
   const reset = () => {
     setMine(false); setStage(0); setResult(''); setPage(1); search.setInput('')
@@ -56,7 +60,7 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
   </>
   const feedback = <>
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
-    {phase === 'pending' && <MarketPending />}
+    {phase === 'pending' && <WorkspacePending />}
     {data?.total === 0 && <Empty appearance="panel" className={css.empty} iconSize={2.2}
       mdiPath={filtered ? mdiTextSearch : mdiBriefcaseOutline}
       title={filtered ? text('没有符合条件的记录', 'No matching records') : leads ? text('线索池为空', 'No leads yet') : text('还没有项目', 'No projects yet')}
@@ -79,7 +83,7 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
 }
 
 export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; direct?: boolean }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const leadId = params.get('leadId') || params.get('lead')
@@ -143,7 +147,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
 }
 
 export function LeadPool({ meta }: { meta: ProjectMetadata }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const list = usePortfolio<PagedResponse<SalesLead>>(true)
   const [selected, setSelected] = useState<string | null>(null)
   const [entry, setEntry] = useState<SalesLead | 'register' | null>(null)

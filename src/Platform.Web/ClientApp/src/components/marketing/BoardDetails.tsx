@@ -2,8 +2,9 @@ import { Badge, Group, ScrollArea, SegmentedControl, Stack, Table, Text, getDefa
 import { useState } from 'react'
 import { DraggableModal } from '@Components/DraggableModal'
 import { Empty } from '@Components/Empty'
-import { MarketPending, ReadError, useMarketText } from '@Components/projects/market'
-import { formatMoney } from '@Components/projects/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
+import { formatMoney } from '@Shared/utils/currency'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { SearchInput } from '@Components/ui/SearchInput'
 import table from '@Styles/ResponsiveTable.module.css'
@@ -16,7 +17,7 @@ import classes from './Board.module.css'
 const pageSize = 20
 
 function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimension: DetailKind; title: string }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const opportunities = dimension === 'opportunities'
   const project = opportunities || dimension === 'projects'
   const execution = dimension === 'execution'
@@ -62,7 +63,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
 }
 
 function Records({ data, title }: { data: DetailResponse; title: string }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [page, setPage] = useState(1)
@@ -106,7 +107,7 @@ export function BoardDetails({ period, target, dimension, userId, canUseChannels
   period: Period; target: DetailScope; dimension: DetailKind; userId: string; canUseChannels: boolean
   name: string; close: () => void; onDenied: () => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const title = {
     opportunities: text('商机明细', 'Opportunity details'), projects: text('项目推进明细', 'Project progress'),
     channels: text('渠道跟进明细', 'Channel follow-ups'), tasks: text('其他工作明细', 'Other work'), execution: text('任务执行明细', 'Task execution'),
@@ -119,7 +120,7 @@ export function BoardDetails({ period, target, dimension, userId, canUseChannels
     <Stack gap="sm">
       <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{name} · {period.start} – {period.end}</Text>
       {error && <ReadError error={error} retry={() => void mutate()} loading={isValidating} />}
-      {phase === 'pending' && <MarketPending />}
+      {phase === 'pending' && <WorkspacePending />}
       {data && <Records data={data} title={title} />}
     </Stack>
   </DraggableModal>

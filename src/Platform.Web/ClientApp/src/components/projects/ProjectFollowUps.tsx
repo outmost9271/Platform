@@ -7,12 +7,14 @@ import { WorkDatePickerInput } from '@Components/WorkDatePickerInput'
 import { FormActions } from '@Components/ui/FormActions'
 import { RecordList, RecordListItem } from '@Components/ui/RecordList'
 import { useProjectMutation } from './ProjectMutation'
-import { useMarketGuard, useMarketText } from './market'
-import { formatDateTime, getBusinessToday, writeProjects, type ProjectDetail, type ProjectFollowUp } from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
+import { formatDateTime, getBusinessToday } from '@Shared/utils/businessDate'
+import { writeProjects, type ProjectDetail, type ProjectFollowUp } from './projectApi'
 import css from './Journey.module.css'
 
 export function FollowUpList({ records }: { records: ProjectFollowUp[] }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   if (!records.length) return <Empty appearance="panel" title={text('暂无跟进记录', 'No follow-ups yet')} />
   return <RecordList aria-label={text('跟进记录', 'Follow-ups')}>
     {records.map((item) => <RecordListItem key={item.id}>
@@ -36,14 +38,14 @@ export function AddFollowUp({ project, token, onChange, onClose }: {
   onChange: (next: ProjectDetail) => void
   onClose: () => void
 }) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const [initialDate] = useState(getBusinessToday)
   const [date, setDate] = useState<string | null>(initialDate)
   const [content, setContent] = useState('')
   const [nextPlan, setNextPlan] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const { run, busy, feedback, conflict } = useProjectMutation(project, onChange)
-  const { confirmLeave } = useMarketGuard(Boolean(date !== initialDate || content || nextPlan || conflict), busy)
+  const { confirmLeave } = useWorkspaceGuard(Boolean(date !== initialDate || content || nextPlan || conflict), busy)
   const cancel = () => confirmLeave(onClose)
 
   function submit(event: FormEvent<HTMLFormElement>) {

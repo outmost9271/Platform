@@ -16,7 +16,7 @@ import {
   channelFollowUpsUrl, channelPageUrl, channelsUrl, channelTypes, channelUrl, lastPage, pageSize, responseStatus, updateChannelPage,
   type Channel, type ChannelPage,
 } from '@Components/channels/channels'
-import { planReturn } from '@Components/marketing/plans'
+import { planReturn } from '@Components/marketing/public/planLinks'
 import { AppSelect } from '@Components/ui/AppSelect'
 import { ListFooter } from '@Components/ui/ListFooter'
 import { PendingRegion } from '@Components/ui/PendingRegion'
@@ -26,7 +26,7 @@ import { SearchInput } from '@Components/ui/SearchInput'
 import { usePageTitle } from '@Hooks/usePageTitle'
 import { usePagedSearch } from '@Hooks/usePagedSearch'
 import { usePermission } from '@Hooks/useUser'
-import { loadModule, moduleMutationOptions } from '@Utils/ModuleApi'
+import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
 import { readPhase } from '@Utils/readPhase'
 
 const isChannelPage = (key: unknown) => typeof key === 'string' && key.startsWith(`${channelsUrl}?`)

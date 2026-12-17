@@ -1,8 +1,8 @@
 import axios from 'axios'
 import dayjs from 'dayjs'
-import { validOpportunityAmount } from '@Components/projects/workflow'
-import { getReportWeek } from '@Components/reports/reportDates'
-import { moduleMutationOptions } from '@Utils/ModuleApi'
+import { validOpportunityAmount } from '@Components/projects/public/opportunity'
+import { getCalendarWeek } from '@Shared/utils/calendarWeek'
+import { moduleMutationOptions } from '@Shared/api/moduleApi'
 
 export const plansUrl = '/api/marketing-plans'
 export const entriesUrl = `${plansUrl}/entries`
@@ -35,28 +35,10 @@ export type Draft = {
 }
 
 const iso = 'YYYY-MM-DD'
-export function validDate(date: string | null): date is string {
-  return Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && dayjs(date).format(iso) === date)
-}
-
-export const planListPath = (workspace: string) => workspace === '/marketing' ? '/marketing?tab=weekly-monthly' : '/projects/plans'
-
-export function entryPath(workspace: string, { kind, start }: Pick<Period, 'kind' | 'start'>, create = false) {
-  const list = planListPath(workspace)
-  return `${list}${list.includes('?') ? '&' : '?'}${create ? 'create' : 'kind'}=${kind}&date=${start}`
-}
-
 export const planUrl = (period: Period) => `${plansUrl}?kind=${period.kind}&date=${period.start}`
 
-// Only restore known workspaces and period values, never an arbitrary return URL.
-export function planReturn(source?: { workspace: string; kind: string; start: string }) {
-  if (!source || !validDate(source.start) || (source.kind !== 'week' && source.kind !== 'month')) return
-  if (source.workspace !== '/marketing' && source.workspace !== '/projects/plans') return
-  return entryPath(source.workspace, { kind: source.kind, start: source.start })
-}
-
 export function periodFor(kind: PlanKind, date: string): Period {
-  if (kind === 'week') return { kind, ...getReportWeek(date) }
+  if (kind === 'week') return { kind, ...getCalendarWeek(date) }
   const month = dayjs(date)
   return { kind, start: month.startOf('month').format(iso), end: month.endOf('month').format(iso) }
 }

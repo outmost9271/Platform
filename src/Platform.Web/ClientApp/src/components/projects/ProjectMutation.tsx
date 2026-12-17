@@ -1,12 +1,13 @@
 import { Alert } from '@mantine/core'
 import { useRef, useState } from 'react'
 import { RetryNotice } from '@Components/ui/RetryNotice'
-import { useMarketText } from './market'
-import { getApiErrorMessage, isConflictError, loadProjectsData, projectsBaseUrl, type ProjectDetail } from './projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
+import { loadProjectsData, projectsBaseUrl, type ProjectDetail } from './projectApi'
 
 /** A failed write must never silently retry against a newer revision. */
 export function useProjectMutation(project?: ProjectDetail, replace?: (latest: ProjectDetail) => void) {
-  const text = useMarketText()
+  const text = useBilingualText()
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
