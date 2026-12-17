@@ -1,26 +1,24 @@
-import { Alert, Button, Group, ScrollArea, Skeleton, Spoiler, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
+import { Alert, Button, ScrollArea, Skeleton, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useDebouncedCallback, useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiDeleteOutline, mdiMagnify, mdiPackageVariantClosed, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import axios from 'axios'
-import { useEffect, useRef, useState, type MouseEventHandler } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBeforeUnload } from 'react-router'
 import useSWR from 'swr'
+import { RecordDialog } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
-import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
 import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { useDelayedFlag } from '@Shared/ui/PendingRegion'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
-import { RowAction } from '@Shared/ui/RowAction'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 import geometry from '@Shared/styles/FieldGeometry.module.css'
-import classes from '@Shared/styles/RecordList.module.css'
 import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
 import styles from './ProductLinesModal.module.css'
 import { productLinesUrl } from '../api/serviceTicketsApi'
@@ -50,11 +48,12 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   }, 250)
   const searching = term !== search.trim()
   const url = `${productLinesUrl}?page=${page}${term ? `&search=${encodeURIComponent(term)}` : ''}`
+  const [selectedId, setSelectedId] = useState<string>()
   const [editor, setEditor] = useState<Editor | null>(null)
-  const pending = useRef(new Set<string>())
-  const [deleting, setDeleting] = useState(new Set<string>())
+  const pending = useRef(false)
+  const [deleting, setDeleting] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
-  const editorTrigger = useRef<HTMLButtonElement>(null)
+  const catalogTrigger = useRef<HTMLButtonElement>(null)
   const { data: response, error, isValidating, mutate } = useSWR(opened ? url : null, loadModule<CatalogPage>, {
     keepPreviousData: false,
     shouldRetryOnError: false,
@@ -66,11 +65,14 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   })
   const current = opened && response?.page === page && page <= finalPage(response.total) ? response : undefined
   const { data, phase } = ticketListResult(current, { enabled: opened, error, validating: isValidating })
+  const selected = selectedId ? data?.items.find((item) => item.id === selectedId) : undefined
+  if (selectedId && !selected) setSelectedId(undefined)
+  const paused = !!selected || !!editor || deleting
   const list = data && { items: data.items, total: data.total }
   const skeleton = useDelayedFlag(phase === 'pending')
   // Only presentation survives the exit, never the request token or the error response.
   const { display, onExitTransitionEnd } = useExitSnapshot(opened, {
-    search, searching, term, page, url, list, deleting, skeleton, isValidating, failed: phase === 'failed' || phase === 'stale',
+    search, searching, term, page, url, list, skeleton, isValidating, failed: phase === 'failed' || phase === 'stale',
   })
   const refresh = () => { void mutate().catch(() => {}) }
   const filter = (value: string) => {
@@ -84,65 +86,73 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     }
   }
   const close = () => {
-    if (!opened || editor) return
+    if (!opened || paused) return
     // Reset together with closing; the exit snapshot keeps the last visible directory.
     filter('')
-    editorTrigger.current = null
+    catalogTrigger.current = null
     onClose()
   }
-  const edit = (trigger: HTMLButtonElement, item?: ProductLine) => {
-    if (!opened || !data || searching || editor) return
-    editorTrigger.current = trigger
+  const edit = (item?: ProductLine) => {
+    if (!opened || !data || searching || editor || deleting) return
+    if (!item) catalogTrigger.current = addButton.current
     setEditor({ item, token: data.requestToken })
   }
   useEffect(() => {
-    if (editor || !opened || !editorTrigger.current) return
+    if (paused || !opened || !catalogTrigger.current) return
     // Mantine queues initial focus when the catalog's focus trap resumes.
     const timer = window.setTimeout(() => {
-      const trigger = editorTrigger.current
-      editorTrigger.current = null
+      const trigger = catalogTrigger.current
+      catalogTrigger.current = null
       const target = trigger?.isConnected ? trigger : addButton.current
       target?.focus({ preventScroll: true })
     })
     return () => window.clearTimeout(timer)
-  }, [editor, opened])
+  }, [paused, opened])
   const saved = (line: ProductLine) => {
     onChanged()
     notifications.show({ message: t('serviceTickets.catalog_saved'), color: 'teal' })
-    if (!editor?.item && !term && page === 1 && data?.total === 0) {
+    if (editor?.item) {
+      // Show the confirmed edit while revalidating the sort order and search membership.
+      void mutate((current) => current && { ...current, items: current.items.map((item) => item.id === line.id ? line : item) }).catch(() => {})
+    } else if (!term && page === 1 && data?.total === 0) {
       // Keep the confirmed first record visible even if revalidation fails.
       void mutate({ ...data, items: [line], total: 1 }).catch(() => {})
-    } else if (!editor?.item && page !== 1) setPage(1)
+    } else if (page !== 1) setPage(1)
     else refresh()
   }
+  const removed = (id: string) => {
+    setSelectedId(undefined)
+    onChanged(id)
+    // A failed refresh must not reopen a record the server confirmed is gone.
+    void mutate((current) => {
+      if (!current || !current.items.some((item) => item.id === id)) return current
+      return { ...current, items: current.items.filter((item) => item.id !== id), total: current.total - 1 }
+    }).catch(() => {})
+  }
   const remove = async (item: ProductLine) => {
-    if (!opened || !data || searching || pending.current.has(item.id)) return
-    pending.current.add(item.id)
-    setDeleting(new Set(pending.current))
+    if (!opened || !data || searching || editor || pending.current) return
+    pending.current = true
+    setDeleting(true)
     try {
       await axios.delete(`${productLinesUrl}/${item.id}`, moduleMutationOptions(data.requestToken))
-      onChanged(item.id)
+      removed(item.id)
       notifications.show({ message: t('serviceTickets.catalog_deleted'), color: 'teal' })
-      await mutate().catch(() => {})
     } catch (exception) {
       const status = axios.isAxiosError(exception) ? exception.response?.status : undefined
       notifications.show({ message: t(status === 409 ? 'serviceTickets.catalog_referenced'
         : status === 404 ? 'serviceTickets.catalog_missing' : 'serviceTickets.catalog_delete_error'), color: 'red' })
-      if (status === 404) {
-        onChanged(item.id)
-        refresh()
-      }
+      if (status === 404) removed(item.id)
     } finally {
-      pending.current.delete(item.id)
-      setDeleting(new Set(pending.current))
+      pending.current = false
+      setDeleting(false)
     }
   }
 
   return <>
     <TicketDialog opened={opened} onClose={close} onExitTransitionEnd={onExitTransitionEnd} returnFocus={false} appearance="form" size="xl"
       title={t('serviceTickets.product_line_management')} icon={mdiPackageVariantClosed}
-      trapFocus={!editor} closeOnClickOutside={!editor} closeOnEscape={!editor}
-      attributes={{ content: { inert: !opened || !!editor || undefined } }}
+      trapFocus={!paused} closeOnClickOutside={!paused} closeOnEscape={!paused}
+      attributes={{ content: { inert: !opened || paused || undefined } }}
       closeButtonProps={{ 'aria-label': t('serviceTickets.catalog_close') }}>
         <div className={styles.directory}>
           <div className={styles.toolbar}>
@@ -156,7 +166,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
               }} />
             <RefreshButton label={t('serviceTickets.refresh')} loading={display.isValidating} onClick={refresh} />
             <Button ref={addButton} className={geometry.toolbar} disabled={!display.list || display.searching} aria-haspopup="dialog"
-              leftSection={<TicketIcon path={mdiPlus} />} onClick={(event) => edit(event.currentTarget)}>
+              leftSection={<TicketIcon path={mdiPlus} />} onClick={() => edit()}>
               {t('serviceTickets.catalog_add')}
             </Button>
           </div>
@@ -168,9 +178,19 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
           </Stack>}
           {display.list && (display.list.items.length ? <>
             <ScrollArea.Autosize key={display.url} className={styles.list} offsetScrollbars="present" scrollbars="y">
-              <RecordList aria-label={t('serviceTickets.product_line_management')} inert={display.searching || undefined}>
-                {display.list.items.map((item) => <ProductLineRow key={item.id} item={item} deleting={display.deleting.has(item.id)}
-                  onEdit={(event) => edit(event.currentTarget, item)} onDelete={() => remove(item)} />)}
+              <div className={styles.header} aria-hidden="true">
+                <span>{t('serviceTickets.catalog_name')}</span><span>{t('serviceTickets.catalog_description')}</span>
+              </div>
+              <RecordList variant="clickable" aria-label={t('serviceTickets.product_line_management')} inert={display.searching || undefined}>
+                {display.list.items.map((item) => <li key={item.id}>
+                  <RecordButton className={styles.row} aria-label={item.name} onClick={(event) => {
+                    catalogTrigger.current = event.currentTarget
+                    setSelectedId(item.id)
+                  }}>
+                    <Text span data-record-title size="sm" fw={600} lineClamp={2}>{item.name}</Text>
+                    <Text span size="sm" lineClamp={2}>{item.description || '—'}</Text>
+                  </RecordButton>
+                </li>)}
               </RecordList>
             </ScrollArea.Autosize>
             <ListFooter appearance="compact" className={styles.footer} total={display.list.total} page={display.page} pageSize={pageSize}
@@ -182,8 +202,10 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
             action={display.term ? <Button variant="subtle" onClick={() => filter('')}>{t('serviceTickets.catalog_clear')}</Button> : undefined} />)}
         </div>
     </TicketDialog>
+    {selected && <ProductLineDetails key={selected.id} item={selected} editing={!!editor} deleting={deleting}
+      onClose={() => setSelectedId(undefined)} onEdit={() => edit(selected)} onDelete={() => remove(selected)} />}
     {editor && <ProductLineEditor editor={editor} onClosed={() => setEditor((current) => current === editor ? null : current)}
-      onSaved={saved} onMissing={refresh} />}
+      onSaved={saved} onMissing={removed} />}
   </>
 }
 
@@ -191,7 +213,7 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
   editor: Editor
   onClosed: () => void
   onSaved: (line: ProductLine) => void
-  onMissing: () => void
+  onMissing: (id: string) => void
 }) {
   const { t } = useTranslation()
   const [opened, { close }] = useDisclosure(true)
@@ -237,7 +259,7 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
       if (status === 409) {
         form.setFieldError('name', t('serviceTickets.catalog_duplicate'))
       } else setSaveError(t(status === 404 ? 'serviceTickets.catalog_missing' : 'serviceTickets.catalog_save_error'))
-      if (status === 404) onMissing()
+      if (status === 404 && item) onMissing(item.id)
       writes.current = false
       setSaving(false)
     }
@@ -271,26 +293,38 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
   </>
 }
 
-function ProductLineRow({ item, deleting, onEdit, onDelete }: {
+function ProductLineDetails({ item, editing, deleting, onClose, onEdit, onDelete }: {
   item: ProductLine
+  editing: boolean
   deleting: boolean
-  onEdit: MouseEventHandler<HTMLButtonElement>
+  onClose: () => void
+  onEdit: () => void
   onDelete: () => Promise<void>
 }) {
   const { t } = useTranslation()
-  const actions = <Group gap={4} wrap="nowrap" aria-busy={deleting}>
-    <RowAction action="edit" label={t('serviceTickets.catalog_edit')} disabled={deleting} onClick={onEdit} />
-    <ConfirmRowAction action="delete" label={t('serviceTickets.catalog_delete')} disabled={deleting}
-      message={t('serviceTickets.catalog_delete_confirm', { name: item.name })} onConfirm={onDelete} />
-  </Group>
-
-  return <RecordListItem className={styles.row} actions={actions}>
-    <Stack gap={2} className={classes.name} align="flex-start">
-      <UnstyledButton className={`${classes.primaryName} ${styles.name}`} disabled={deleting} aria-haspopup="dialog"
-        onClick={onEdit}>{item.name}</UnstyledButton>
-      {item.description && <Spoiler maxHeight={42} showLabel={t('serviceTickets.catalog_expand')} hideLabel={t('serviceTickets.collapse')}>
-        <Text c="dimmed" size="sm" lh="21px" className={styles.description}>{item.description}</Text>
-      </Spoiler>}
-    </Stack>
-  </RecordListItem>
+  const [confirming, setConfirming] = useState(false)
+  const [returnTo, setReturnTo] = useState<'edit' | 'delete'>()
+  const closeConfirmation = () => setConfirming(false)
+  return <>
+    <RecordDialog title={t('serviceTickets.product_line')} onClose={onClose} paused={editing || confirming} busy={deleting}
+      fields={[
+        { label: t('serviceTickets.catalog_name'), value: item.name },
+        { label: t('serviceTickets.catalog_description'), value: <span className={styles.description}>{item.description || '—'}</span> },
+      ]}
+      actions={<>
+        <Button color="red" variant="light" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiDeleteOutline} />}
+          loading={deleting} data-autofocus={returnTo === 'delete' || undefined}
+          onClick={() => { setReturnTo('delete'); setConfirming(true) }}>{t('serviceTickets.catalog_delete')}</Button>
+        <Button aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPencilOutline} />} data-autofocus={returnTo === 'edit' || undefined}
+          onClick={() => { setReturnTo('edit'); onEdit() }}>{t('serviceTickets.catalog_edit')}</Button>
+      </>} />
+    {confirming && <TicketDialog opened onClose={closeConfirmation} returnFocus={false} title={t('serviceTickets.catalog_delete')}
+      icon={mdiDeleteOutline} tone="danger">
+      <Stack>
+        <Text size="sm" className={styles.description}>{t('serviceTickets.catalog_delete_confirm', { name: item.name })}</Text>
+        <FormActions onCancel={closeConfirmation} cancelLabel={t('common.modal.cancel')} submitColor="red" submitLabel={t('common.modal.confirm')}
+          onSubmitClick={() => { closeConfirmation(); void onDelete() }} />
+      </Stack>
+    </TicketDialog>}
+  </>
 }

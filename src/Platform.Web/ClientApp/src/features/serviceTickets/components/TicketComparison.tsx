@@ -2,6 +2,7 @@ import { Badge, Group, Stack, Table } from '@mantine/core'
 import { mdiCompare } from '@mdi/js'
 import { type ReactNode, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { FormActions } from '@Shared/ui/FormActions'
 import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 import { TicketDialog } from './TicketVisuals'
@@ -54,20 +55,20 @@ export function TicketComparison({ rows, onClose, changeBaseline }: {
   return <TicketComparisonDialog wide opened={Boolean(rows)} onClose={onClose} changeBaseline={changeBaseline}>
     {rows && (
       <div className={styles.comparison}>
-        <Table layout="fixed" verticalSpacing="sm">
+        <BusinessTable layout="fixed">
           <Table.Thead><Table.Tr>
             <Table.Th scope="col" w="22%">{t('serviceTickets.field')}</Table.Th>
             <Table.Th scope="col">{mine}</Table.Th>
             <Table.Th scope="col">{latest}</Table.Th>
           </Table.Tr></Table.Thead>
-          <Table.Tbody>{rows.map((row) => <Table.Tr key={row.field} data-changed={row.changed || undefined}>
+          <Table.Tbody>{rows.map((row) => <Table.Tr key={row.field}>
             <Table.Th scope="row">
               <Group gap={6}>{row.field}{row.changed && <Badge variant="light">{t('serviceTickets.different')}</Badge>}</Group>
             </Table.Th>
             <Table.Td>{row.mine}</Table.Td>
             <Table.Td>{row.latest}</Table.Td>
           </Table.Tr>)}</Table.Tbody>
-        </Table>
+        </BusinessTable>
       </div>
     )}
   </TicketComparisonDialog>

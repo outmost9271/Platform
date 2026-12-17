@@ -1,5 +1,5 @@
-import { Button, Text } from '@mantine/core'
-import { mdiChevronRight } from '@mdi/js'
+import { Text } from '@mantine/core'
+import { mdiArrowRight } from '@mdi/js'
 import type { MouseEventHandler, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -13,24 +13,24 @@ export function TicketListHeader() {
   const { t } = useTranslation()
   return <div aria-hidden="true" className={styles.listHeader}>
     {fields.map((key) => <span key={key}>{t(`serviceTickets.${key}`)}</span>)}
-    <span>{t('serviceTickets.actions')}</span>
   </div>
 }
 export function TicketListRow({ item, levels, onOpen }: { item: Ticket; levels?: ProblemLevel[]; onOpen?: MouseEventHandler<HTMLAnchorElement> }) {
   const { t } = useTranslation()
-  const linkProps = { to: ticketPath(item.id), onClick: onOpen }
   const cell = (key: string, children: ReactNode, className?: string) => <div className={className} role="group" aria-label={t(`serviceTickets.${key}`)}>
     <Text className={styles.fieldLabel} size="xs" c="dimmed" aria-hidden="true">{t(`serviceTickets.${key}`)}</Text>{children}</div>
-  return <li className={styles.ticketRow}>
-    {cell('customer_column', <>
-      <Text component={Link} fw={650} size="sm" lineClamp={2} className={styles.link} title={item.customerFullName} {...linkProps}>{item.customerName}</Text>
-      <Text className={styles.ticketNumber} size="xs" c="dimmed">{item.displayNumber}</Text>
-    </>, styles.rowIdentity)}
-    {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>)}
-    {cell('problem_level', <TicketLevel value={item.faultHandling.problemLevel} levels={levels} />, styles.rowLevel)}
-    {cell('date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
-    {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />, styles.rowStatus)}
-    <Button className={styles.rowAction} component={Link} rightSection={<TicketIcon path={mdiChevronRight} size={.72} />} variant="subtle" size="compact-sm"
-      {...linkProps} aria-label={`${t('serviceTickets.view')} ${item.displayNumber}`}>{t('serviceTickets.view')}</Button>
+  return <li>
+    <Link className={styles.ticketRow} to={ticketPath(item.id)} onClick={onOpen}
+      aria-label={`${t('serviceTickets.view')} ${item.displayNumber} · ${item.customerName}`}>
+      {cell('customer_column', <>
+        <Text data-record-title fw={600} size="sm" lineClamp={2} className={styles.wrap} title={item.customerFullName}>{item.customerName}</Text>
+        <Text className={styles.ticketNumber} size="xs" c="dimmed">{item.displayNumber}</Text>
+      </>, styles.rowIdentity)}
+      {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>)}
+      {cell('problem_level', <TicketLevel value={item.faultHandling.problemLevel} levels={levels} />, styles.rowLevel)}
+      {cell('date', <Text size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
+      {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />, styles.rowStatus)}
+      <TicketIcon path={mdiArrowRight} size={.8} />
+    </Link>
   </li>
 }

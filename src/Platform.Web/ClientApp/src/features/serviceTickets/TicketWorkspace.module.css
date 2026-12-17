@@ -53,18 +53,13 @@ button.secondaryAction[data-variant='default'] {
 .resultsPanel { container-type: inline-size; }
 .listHeader, .ticketRow {
   display: grid;
-  grid-template-columns: minmax(9rem, 1.6fr) minmax(6rem, 1fr) minmax(23rem, 3.6fr) minmax(7.5rem, 1fr) minmax(6rem, .8fr) 4.5rem;
+  grid-template-columns: minmax(9rem, 1.6fr) minmax(6rem, 1fr) minmax(23rem, 3.6fr) minmax(7.5rem, 1fr) minmax(6rem, .8fr) 20px;
   align-items: center;
   gap: var(--mantine-spacing-md);
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
 }
-.listHeader { composes: actionColumns from '../../shared/styles/RecordList.module.css'; }
-.ticketRow {
-  composes: interactive from '../../shared/styles/RecordList.module.css';
-  min-block-size: 60px;
-}
-.ticketRow:nth-child(odd) { background: var(--app-list-stripe); }
-.rowAction { justify-self: center; }
+.listHeader { composes: columns from '../../shared/styles/RecordList.module.css'; }
+.ticketRow { composes: link from '../../shared/styles/RecordList.module.css'; }
 .ticketRow > * { min-inline-size: 0; }
 .ticketNumber { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .fieldLabel { display: none; }
@@ -92,20 +87,19 @@ button.secondaryAction[data-variant='default'] {
 .comparison { min-inline-size: 0; overflow-wrap: anywhere; }
 .comparison td { white-space: pre-wrap; vertical-align: top; }
 .comparison th { vertical-align: top; }
-.comparison tr[data-changed] { background: var(--mantine-primary-color-light); }
 .comparisonActions button { height: auto; min-block-size: var(--button-height); padding-block: 6px; }
 .comparisonActions button span { white-space: normal; line-height: 1.35; }
 @container (max-width: 64rem) {
   .listHeader { display: none; }
   .ticketRow {
-    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) 20px;
     align-items: start;
     reading-flow: grid-rows;
     row-gap: var(--mantine-spacing-xs);
   }
-  .rowIdentity { grid-column: 1 / -1; grid-row: 1; padding-inline-end: 5.5rem; }
-  .rowLevel { grid-column: 1 / -1; grid-row: 3; }
-  .rowAction { grid-column: -2; grid-row: 1; place-self: center end; }
+  .rowIdentity { grid-column: 1 / -2; grid-row: 1; }
+  .rowLevel { grid-column: 1 / -2; grid-row: 3; }
+  .ticketRow > svg { grid-column: -2; grid-row: 1 / 4; align-self: center; }
   .ticketRow > [role='group']:not(.rowIdentity) { display: flex; flex-direction: row; gap: 8px; }
   .ticketRow .fieldLabel { display: block; flex: none; line-height: 1.25rem; }
   .rowIdentity .fieldLabel { display: none; }
