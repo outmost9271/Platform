@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBeforeUnload } from 'react-router'
 import useSWR from 'swr'
-import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
@@ -48,7 +48,6 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   }, 250)
   const searching = term !== search.trim()
   const url = `${productLinesUrl}?page=${page}${term ? `&search=${encodeURIComponent(term)}` : ''}`
-  const [selectedId, setSelectedId] = useState<string>()
   const [editor, setEditor] = useState<Editor | null>(null)
   const pending = useRef(false)
   const [deleting, setDeleting] = useState(false)
@@ -65,8 +64,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
   })
   const current = opened && response?.page === page && page <= finalPage(response.total) ? response : undefined
   const { data, phase } = ticketListResult(current, { enabled: opened, error, validating: isValidating })
-  const selected = selectedId ? data?.items.find((item) => item.id === selectedId) : undefined
-  if (selectedId && !selected) setSelectedId(undefined)
+  const { selected, select, close: closeDetails } = useRecordSelection(data?.items)
   const paused = !!selected || !!editor || deleting
   const list = data && { items: data.items, total: data.total }
   const skeleton = useDelayedFlag(phase === 'pending')
@@ -121,7 +119,8 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
     else refresh()
   }
   const removed = (id: string) => {
-    setSelectedId(undefined)
+    closeDetails()
+    catalogTrigger.current = addButton.current
     onChanged(id)
     // A failed refresh must not reopen a record the server confirmed is gone.
     void mutate((current) => {
@@ -185,7 +184,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
                 {display.list.items.map((item) => <li key={item.id}>
                   <RecordButton className={styles.row} aria-label={item.name} onClick={(event) => {
                     catalogTrigger.current = event.currentTarget
-                    setSelectedId(item.id)
+                    select(item.id)
                   }}>
                     <Text span data-record-title size="sm" fw={600} lineClamp={2}>{item.name}</Text>
                     <Text span size="sm" lineClamp={2}>{item.description || '—'}</Text>
@@ -203,7 +202,7 @@ export function ProductLinesModal({ opened, onClose, onChanged }: {
         </div>
     </TicketDialog>
     {selected && <ProductLineDetails key={selected.id} item={selected} editing={!!editor} deleting={deleting}
-      onClose={() => setSelectedId(undefined)} onEdit={() => edit(selected)} onDelete={() => remove(selected)} />}
+      onClose={closeDetails} onEdit={() => edit(selected)} onDelete={() => remove(selected)} />}
     {editor && <ProductLineEditor editor={editor} onClosed={() => setEditor((current) => current === editor ? null : current)}
       onSaved={saved} onMissing={removed} />}
   </>
@@ -218,6 +217,7 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
   const { t } = useTranslation()
   const [opened, { close }] = useDisclosure(true)
   const [confirming, setConfirming] = useState(false)
+  const [focusedField, setFocusedField] = useState<'name' | 'description'>('name')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const writes = useRef(false)
@@ -265,32 +265,30 @@ function ProductLineEditor({ editor: { item, token }, onClosed, onSaved, onMissi
     }
   }
 
-  return <>
-    <TicketDialog opened={opened} onClose={requestClose} onExitTransitionEnd={onClosed} appearance="form" size="md"
-      title={t(item ? 'serviceTickets.catalog_edit' : 'serviceTickets.catalog_add')} icon={item ? mdiPencilOutline : mdiPlus}
-      overlayProps={{ backgroundOpacity: 0.25 }} busy={saving} returnFocus={false} trapFocus={!confirming}
-      closeOnClickOutside={!saving && !confirming} closeOnEscape={!saving && !confirming} withCloseButton={!saving}
-      attributes={{ content: { inert: !opened || confirming || undefined } }}>
-      <form ref={formRef} noValidate onSubmit={(event) => form.onSubmit(submit, focusInvalid)(event)} aria-busy={saving}>
-        <Stack>
-          <TextInput data-autofocus label={t('serviceTickets.catalog_name')} placeholder={t('serviceTickets.catalog_name_example')}
-            required maxLength={100} {...form.getInputProps('name')} />
-          <div>
-            <Textarea label={t('serviceTickets.catalog_description')} placeholder={t('serviceTickets.catalog_description_hint')}
-              maxLength={1000} rows={4} {...form.getInputProps('description')} />
-            <Text className={styles.counter} size="xs" c="dimmed">{form.values.description.length} / 1000</Text>
-          </div>
-          {saveError && <Alert color="red" role="alert">{saveError}</Alert>}
-          <FormActions onCancel={requestClose} cancelLabel={t('common.modal.cancel')} saving={saving}
-            submitDisabled={!!item && !form.isDirty()} submitLabel={t('customers.save')} />
-        </Stack>
-      </form>
-    </TicketDialog>
-    <TicketDiscardDialog opened={confirming} close={() => setConfirming(false)} discard={() => {
-      setConfirming(false)
-      close()
-    }} />
-  </>
+  // Replace the dialog, not the draft: continuing restores values, errors and field focus.
+  if (confirming) return <TicketDiscardDialog opened close={() => setConfirming(false)} discard={onClosed} />
+  return <TicketDialog opened={opened} onClose={requestClose} onExitTransitionEnd={onClosed} appearance="form" size="md"
+    title={t(item ? 'serviceTickets.catalog_edit' : 'serviceTickets.catalog_add')} icon={item ? mdiPencilOutline : mdiPlus}
+    overlayProps={{ backgroundOpacity: 0.25 }} busy={saving} returnFocus={false}
+    closeOnClickOutside={!saving} closeOnEscape={!saving} withCloseButton={!saving}
+    attributes={{ content: { inert: !opened || undefined } }}>
+    <form ref={formRef} noValidate onSubmit={(event) => form.onSubmit(submit, focusInvalid)(event)} aria-busy={saving}>
+      <Stack>
+        <TextInput data-autofocus={focusedField === 'name' || undefined} onFocusCapture={() => setFocusedField('name')}
+          label={t('serviceTickets.catalog_name')} placeholder={t('serviceTickets.catalog_name_example')}
+          required maxLength={100} {...form.getInputProps('name')} />
+        <div>
+          <Textarea data-autofocus={focusedField === 'description' || undefined} onFocusCapture={() => setFocusedField('description')}
+            label={t('serviceTickets.catalog_description')} placeholder={t('serviceTickets.catalog_description_hint')}
+            maxLength={1000} rows={4} {...form.getInputProps('description')} />
+          <Text className={styles.counter} size="xs" c="dimmed">{form.values.description.length} / 1000</Text>
+        </div>
+        {saveError && <Alert color="red" role="alert">{saveError}</Alert>}
+        <FormActions onCancel={requestClose} cancelLabel={t('common.modal.cancel')} saving={saving}
+          submitDisabled={!!item && !form.isDirty()} submitLabel={t('customers.save')} />
+      </Stack>
+    </form>
+  </TicketDialog>
 }
 
 function ProductLineDetails({ item, editing, deleting, onClose, onEdit, onDelete }: {
@@ -305,26 +303,27 @@ function ProductLineDetails({ item, editing, deleting, onClose, onEdit, onDelete
   const [confirming, setConfirming] = useState(false)
   const [returnTo, setReturnTo] = useState<'edit' | 'delete'>()
   const closeConfirmation = () => setConfirming(false)
-  return <>
-    <RecordDialog title={t('serviceTickets.product_line')} onClose={onClose} paused={editing || confirming} busy={deleting}
-      fields={[
-        { label: t('serviceTickets.catalog_name'), value: item.name },
-        { label: t('serviceTickets.catalog_description'), value: <span className={styles.description}>{item.description || '—'}</span> },
-      ]}
-      actions={<>
-        <Button color="red" variant="light" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiDeleteOutline} />}
-          loading={deleting} data-autofocus={returnTo === 'delete' || undefined}
-          onClick={() => { setReturnTo('delete'); setConfirming(true) }}>{t('serviceTickets.catalog_delete')}</Button>
-        <Button aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPencilOutline} />} data-autofocus={returnTo === 'edit' || undefined}
-          onClick={() => { setReturnTo('edit'); onEdit() }}>{t('serviceTickets.catalog_edit')}</Button>
-      </>} />
-    {confirming && <TicketDialog opened onClose={closeConfirmation} returnFocus={false} title={t('serviceTickets.catalog_delete')}
-      icon={mdiDeleteOutline} tone="danger">
-      <Stack>
-        <Text size="sm" className={styles.description}>{t('serviceTickets.catalog_delete_confirm', { name: item.name })}</Text>
-        <FormActions onCancel={closeConfirmation} cancelLabel={t('common.modal.cancel')} submitColor="red" submitLabel={t('common.modal.confirm')}
-          onSubmitClick={() => { closeConfirmation(); void onDelete() }} />
-      </Stack>
-    </TicketDialog>}
-  </>
+  // Keep the return target while the editor or delete confirmation occupies the second layer.
+  if (editing) return null
+  if (confirming || deleting) return <TicketDialog opened onClose={closeConfirmation} returnFocus={false}
+    title={t('serviceTickets.catalog_delete')} icon={mdiDeleteOutline} tone="danger" busy={deleting}
+    closeOnClickOutside={!deleting} closeOnEscape={!deleting} withCloseButton={!deleting}>
+    <Stack>
+      <Text size="sm" className={styles.description}>{t('serviceTickets.catalog_delete_confirm', { name: item.name })}</Text>
+      <FormActions onCancel={closeConfirmation} cancelLabel={t('common.modal.cancel')} submitColor="red" submitLabel={t('common.modal.confirm')}
+        saving={deleting} onSubmitClick={() => { closeConfirmation(); void onDelete() }} />
+    </Stack>
+  </TicketDialog>
+  return <RecordDialog title={t('serviceTickets.product_line')} onClose={onClose}
+    fields={[
+      { label: t('serviceTickets.catalog_name'), value: item.name },
+      { label: t('serviceTickets.catalog_description'), value: <span className={styles.description}>{item.description || '—'}</span> },
+    ]}
+    actions={<>
+      <Button color="red" variant="light" aria-haspopup="dialog" leftSection={<TicketIcon path={mdiDeleteOutline} />}
+        data-autofocus={returnTo === 'delete' || undefined}
+        onClick={() => { setReturnTo('delete'); setConfirming(true) }}>{t('serviceTickets.catalog_delete')}</Button>
+      <Button aria-haspopup="dialog" leftSection={<TicketIcon path={mdiPencilOutline} />} data-autofocus={returnTo === 'edit' || undefined}
+        onClick={() => { setReturnTo('edit'); onEdit() }}>{t('serviceTickets.catalog_edit')}</Button>
+    </>} />
 }

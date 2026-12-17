@@ -18,6 +18,12 @@ async function openRecord(page: Page) {
 const productLineDetails = (page: Page) => page.getByRole('dialog', { name: '产品线', exact: true })
 const deleteProductLine = (page: Page) => productLineDetails(page).getByRole('button', { name: '删除产品线', exact: true })
 const productLineDeletion = (page: Page) => page.getByRole('dialog', { name: '删除产品线', exact: true })
+async function expectCatalogLayer(page: Page, active: Locator) {
+  await expect(active).toBeVisible()
+  // Role queries can skip inert dialogs; count all visible windows, including the catalog.
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(2)
+  await expect(page.locator('[role="dialog"][inert]:visible')).toContainText('产品线管理')
+}
 async function expectFieldError(input: Locator, message: string | RegExp = /此项为必填项。/) {
   await expect(input).toHaveAttribute('aria-invalid', 'true')
   await expect(input).toHaveAccessibleDescription(message)
@@ -145,8 +151,10 @@ test('empty-lines', { tag: '@空目录仅手动新增，取消返回目录，保
   await expect(name).toHaveCount(0)
   expect(attempts).toBe(2)
   const held = Promise.withResolvers<void>()
+  let deletes = 0
   await page.route(`**/api/product-lines/${items[0].id}`, async (route) => {
     expect(route.request().method()).toBe('DELETE')
+    deletes++
     await held.promise
     items.length = 0
     return route.fulfill({ status: 204 })
@@ -156,7 +164,8 @@ test('empty-lines', { tag: '@空目录仅手动新增，取消返回目录，保
   await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
   try {
     const busy = page.locator('[role="dialog"][aria-busy="true"]').filter({ hasText: '终端管理' })
-    await expect(busy).toBeVisible()
+    await expectCatalogLayer(page, busy)
+    await page.keyboard.press('Enter')
     await page.keyboard.press('Escape')
     await expect(busy).toBeVisible()
   } finally { held.resolve() }
@@ -164,11 +173,14 @@ test('empty-lines', { tag: '@空目录仅手动新增，取消返回目录，保
   await expect(productLineDetails(page)).toHaveCount(0)
   await expect(name).toHaveCount(0)
   await expect(add).toBeEnabled()
+  await expect(add).toBeFocused()
+  expect(deletes).toBe(1)
 })
 
-test('line-editor', { tag: '@产品线整行打开详情，编辑逐层退出保留目录、搜索和焦点' }, async ({ page }) => {
+test('line-editor', { tag: '@产品线整行打开详情，编辑与放弃确认共用第二层，保留目录滚动、搜索和焦点' }, async ({ page }) => {
   await loginAdmin(page)
   const items = [
+    ...Array.from({ length: 12 }, (_, i) => ({ id: randomUUID(), name: `设备系列${i}`, description: '' })),
     { id: randomUUID(), name: '终端管理', description: '设备策略' },
     { id: randomUUID(), name: '数据备份', description: '异地恢复' },
   ]
@@ -197,23 +209,33 @@ test('line-editor', { tag: '@产品线整行打开详情，编辑逐层退出保
   await expect(catalog.getByRole('button', { name: /编辑产品线|删除产品线/ })).toHaveCount(0)
   await expect(first).toHaveAttribute('aria-haspopup', 'dialog')
   await expect(first.locator('[data-record-title]')).toHaveText('终端管理')
+  await first.scrollIntoViewIfNeeded()
+  const viewport = catalog.locator('[data-scrollarea-viewport]')
+  const scrollTop = await viewport.evaluate((node) => node.scrollTop)
+  expect(scrollTop).toBeGreaterThan(0)
   await first.getByText('设备策略').click()
   const details = productLineDetails(page)
   const edit = details.getByRole('button', { name: '编辑产品线' })
   await expect(details.getByText('终端管理', { exact: true })).toBeVisible()
   await expect(details.getByText('设备策略', { exact: true })).toBeVisible()
+  await expectCatalogLayer(page, details)
   await expect(editor).toHaveCount(0)
   await edit.click()
+  await expectCatalogLayer(page, editor)
   await expect(name).toBeFocused()
   await expect(name).toHaveValue('终端管理')
   const background = page.locator('[role="dialog"][inert]').filter({ hasText: '产品线管理' })
-  await expect(background).toBeVisible()
   expect((await background.boundingBox())!.width).toBeCloseTo(width, 1)
   await name.fill('未保存的名称')
+  const description = editor.getByRole('textbox', { name: '描述', exact: true })
+  await description.fill('未保存的描述')
   await page.keyboard.press('Escape')
   const discard = page.getByRole('dialog', { name: '有未保存内容' })
-  await expect(discard).toBeVisible()
+  await expectCatalogLayer(page, discard)
   await page.keyboard.press('Escape')
+  await expectCatalogLayer(page, editor)
+  await expect(description).toBeFocused()
+  await expect(description).toHaveValue('未保存的描述')
   await expect(name).toHaveValue('未保存的名称')
   await editor.getByRole('button', { name: '取消' }).click()
   await discard.getByRole('button', { name: '放弃修改' }).click()
@@ -221,6 +243,8 @@ test('line-editor', { tag: '@产品线整行打开详情，编辑逐层退出保
   await expect(details.getByText('终端管理', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(first).toBeFocused()
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1)
+  await expect(viewport).toHaveJSProperty('scrollTop', scrollTop)
   await search.fill('恢复')
   await expect(catalog.getByText('找到 1 条产品线')).toBeVisible()
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
@@ -239,7 +263,7 @@ test('line-editor', { tag: '@产品线整行打开详情，编辑逐层退出保
   await page.keyboard.press('Escape')
   await expect(button(page, '产品线管理')).toBeFocused()
 
-  // Another session removed both records. A fresh empty catalog must not restore the last edit.
+  // Another session cleared the catalog. A fresh read must not restore the last edit.
   items.length = 0
   await button(page, '产品线管理').click()
   await expect(catalog.getByText('暂无产品线', { exact: true })).toBeVisible()
@@ -254,8 +278,27 @@ test('line-editor', { tag: '@产品线整行打开详情，编辑逐层退出保
   items.push({ id: randomUUID(), name: '恢复后的目录', description: '' })
   await page.keyboard.press('Escape')
   await button(page, '产品线管理').click()
-  await expect(catalog.getByRole('button', { name: '恢复后的目录' })).toBeVisible()
+  const restored = catalog.getByRole('button', { name: '恢复后的目录' })
+  await expect(restored).toBeVisible()
   await expect(create).toHaveCount(0)
+
+  // A missing edit target keeps its draft, but discarding must not resurrect its details.
+  await page.route(`**/api/product-lines/${items[0].id}`, (route) => {
+    expect(route.request().method()).toBe('PUT')
+    items.length = 0
+    return route.fulfill({ status: 404, json: {} })
+  })
+  await restored.click()
+  await edit.click()
+  await name.fill('失效记录的草稿')
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(editor.getByRole('alert')).toContainText('该产品线已不存在。')
+  await expect(name).toHaveValue('失效记录的草稿')
+  await page.keyboard.press('Escape')
+  await discard.getByRole('button', { name: '放弃修改' }).click()
+  await expect(catalog.getByRole('button', { name: '新增产品线' })).toBeFocused()
+  await expect(catalog.getByText('暂无产品线', { exact: true })).toBeVisible()
+  await expect(details).toHaveCount(0)
 })
 
 test('line-lifecycle', { tag: '@产品线可新增、处理重名、编辑和删除，工单筛选同步更新' }, async ({ page }) => {
@@ -288,8 +331,17 @@ test('line-lifecycle', { tag: '@产品线可新增、处理重名、编辑和删
   await expect(productName()).toBeFocused()
   await expectFieldError(productName(), '已存在同名产品线。')
   await expect(productName()).toHaveValue(name)
-  await dialog(page).getByRole('button', { name: '取消', exact: true }).click()
-  await page.getByRole('dialog', { name: '有未保存内容' }).getByRole('button', { name: '放弃修改' }).click()
+  const create = page.getByRole('dialog', { name: '新增产品线', exact: true })
+  const discard = page.getByRole('dialog', { name: '有未保存内容' })
+  await create.getByRole('button', { name: '取消', exact: true }).click()
+  await expectCatalogLayer(page, discard)
+  await discard.getByRole('button', { name: '继续编辑' }).click()
+  await expectCatalogLayer(page, create)
+  await expect(productName()).toBeFocused()
+  await expectFieldError(productName(), '已存在同名产品线。')
+  await create.getByRole('button', { name: '取消', exact: true }).click()
+  await discard.getByRole('button', { name: '放弃修改' }).click()
+  await expect(catalog.getByRole('button', { name: '新增产品线' })).toBeFocused()
   await row(name).click()
   await expect(details.getByText('说明第二行')).toHaveText('说明第一行\n说明第二行')
   await edit.click()
@@ -309,6 +361,8 @@ test('line-lifecycle', { tag: '@产品线可新增、处理重名、编辑和删
   await button(page, '产品线管理').click()
   await row(renamed).click()
   await deleteProductLine(page).click()
+  await expectCatalogLayer(page, productLineDeletion(page))
+  await expect(productLineDeletion(page)).toContainText(`确定删除「${renamed}」`)
   await productLineDeletion(page).getByRole('button', { name: '取消', exact: true }).click()
   await expect(deleteProductLine(page)).toBeFocused()
   await expect(details.getByText(renamed, { exact: true })).toBeVisible()
@@ -333,6 +387,7 @@ test('line-delete-conflict', { tag: '@产品线被工单引用时保留记录并
   await productLineDeletion(page).getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByText('该产品线已被服务工单引用，无法删除。')).toBeVisible()
   await expect(deleteProductLine(page)).toBeEnabled()
+  await expect(deleteProductLine(page)).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(row).toBeFocused()
 })
