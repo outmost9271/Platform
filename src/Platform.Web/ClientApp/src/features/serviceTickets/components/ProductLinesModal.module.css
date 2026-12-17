@@ -19,25 +19,16 @@
   max-block-size: clamp(9rem, 50dvh, 28rem);
 }
 
+.header { composes: columns from '../../../shared/styles/RecordList.module.css'; }
+
+.header,
 .row {
-  padding: var(--mantine-spacing-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 20px;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding-inline: var(--mantine-spacing-md);
   overflow-wrap: anywhere;
-}
-
-.row:is(:hover, :focus-within) {
-  background: color-mix(in srgb, var(--mantine-color-text) 6%, transparent);
-}
-
-.name {
-  font-weight: 600;
-  text-align: start;
-  overflow-wrap: anywhere;
-  max-inline-size: 100%;
-}
-
-.name:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .description {

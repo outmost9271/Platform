@@ -242,7 +242,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         </PendingRegion>}
         {data?.items.length ? <section className={styles.resultsPanel} aria-label={t('serviceTickets.results')}>
           <TicketListHeader />
-          <RecordList aria-label={t('common.tab.service_tickets')}>
+          <RecordList variant="clickable" aria-label={t('common.tab.service_tickets')}>
             {data.items.map((item) => <TicketListRow key={item.id} item={item} levels={levels} onOpen={(event) => {
               if (searching) { event.preventDefault(); return }
               if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return
