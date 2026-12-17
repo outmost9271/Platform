@@ -12,7 +12,7 @@
     "custom-dark",
     "dark-short"
   ],
-  "reviewNote": "桌面最低视口调整为1366px，保留900px与560px两档高度。更新15张整页浮层图和3张受视口内边距影响的工单详情图；候选图仍待负责人审核。",
+  "reviewNote": "保留1366px桌面宽度与900px、560px两档高度。按三种表格、工单整行导航和40px标题行定向更新5张列表示例、3张工单列表和3张工单详情；候选图仍待负责人审核。",
   "snapshotCount": 59,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {
