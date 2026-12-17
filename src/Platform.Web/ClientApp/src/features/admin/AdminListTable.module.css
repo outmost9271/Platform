@@ -13,24 +13,3 @@
   /* Constrain fixed-layout tables even when a cell contains a long unbroken value. */
   display: block;
 }
-
-.logValue {
-  composes: overflow from '../../shared/styles/Table.module.css';
-  white-space: nowrap;
-}
-
-.table { composes: records from '../../shared/styles/Table.module.css'; }
-
-table.table {
-  & thead {
-    background-color: var(--app-page-surface);
-  }
-
-  & :is(th, td):first-child {
-    padding-inline-start: var(--mantine-spacing-md);
-  }
-
-  & :is(th, td):last-child {
-    padding-inline-end: var(--mantine-spacing-md);
-  }
-}

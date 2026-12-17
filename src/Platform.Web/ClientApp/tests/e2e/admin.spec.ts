@@ -2,13 +2,17 @@ import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectMounted, loginAdmin } from './helpers'
 
-test('login-cookie', { tag: '@内置管理员登录并生成正确的 Cookie' }, async ({ page }) => {
+test('login-cookie', { tag: '@内置管理员登录生成正确的 Cookie，用户详情不可停用或删除自己' }, async ({ page }) => {
   await loginAdmin(page)
   const cookies = await page.context().cookies()
   expect(cookies.some((cookie) => cookie.name === 'Platform_Token')).toBeTruthy()
 
   await expectMounted(page, '/admin/users')
-  await expect(page.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()
+  const identity = /^小沙鳄Crocodile\s*（xiaoshae）$/
+  await page.getByRole('cell', { name: identity }).getByRole('button', { name: identity }).click()
+  const details = page.getByRole('dialog', { name: identity })
+  await expect(details.getByRole('switch', { name: '激活' })).toBeDisabled()
+  await expect(details.getByRole('button', { name: '删除', exact: true })).toBeDisabled()
 })
 
 test('sidebar-groups', { tag: '@侧栏在公共导航与后台分组之间切换，并显示语言提示' }, async ({ page }) => {
@@ -340,6 +344,8 @@ test('permission-search', { tag: '@管理员可以查看和搜索内置权限目
   await expect(page.getByRole('heading', { name: '权限目录', exact: true })).toBeHidden()
   await expect(table.getByRole('cell', { name: '渠道管理访问与维护' })).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(codes.length)
+  await expect(table.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  await expect(table.getByRole('button')).toHaveCount(0)
   for (const code of codes) await expect(table.getByRole('cell', { name: code, exact: true })).toBeVisible()
 
   const search = page.getByRole('textbox', { name: '搜索权限名称、权限码或模块' })
@@ -370,21 +376,34 @@ test('role-lifecycle', { tag: '@管理员可以新建角色、修改角色权限
   const row = page.getByRole('row').filter({ hasText: name })
   await expect(row).toContainText('项目管理访问与维护')
 
-  await row.getByRole('button', { name: '编辑角色' }).click()
+  await expect(page.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  await expect(row.getByRole('button')).toHaveCount(1)
+  await row.click()
+  const details = page.getByRole('dialog', { name, exact: true })
+  await expect(details).toContainText('项目管理访问与维护')
+  await details.getByRole('button', { name: '编辑角色' }).click()
   const edit = page.getByRole('dialog', { name: '编辑角色' })
   const access = edit.getByRole('checkbox', { name: '项目管理访问与维护' })
   await expect(access).toBeChecked()
   await access.uncheck()
   await edit.getByRole('checkbox', { name: '报价审批' }).check()
   await edit.getByRole('button', { name: '保存更改' }).click()
+  await expect(edit).toBeHidden()
+  await expect(details).toContainText('报价审批')
+  await expect(details).not.toContainText('项目管理访问与维护')
+  await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
   await expect(row).toContainText('报价审批')
   await expect(row).not.toContainText('项目管理访问与维护')
 
-  await row.getByRole('button', { name: '删除角色' }).click()
+  await row.getByRole('button', { name, exact: true }).press('Enter')
+  await details.getByRole('button', { name: '删除角色' }).click()
   const remove = page.getByRole('dialog', { name: '删除角色' })
   await expect(remove.locator('[data-form-actions]')).toHaveCount(0)
   await expect(remove).toContainText('已分配该角色的用户将失去此角色授予的权限')
   await remove.getByRole('button', { name: '确认' }).click()
+  await expect(remove).toBeHidden()
+  await expect(details).toBeHidden()
   await expect(row).toHaveCount(0)
 })
 
@@ -410,8 +429,10 @@ test('role-assignment', { tag: '@管理员可以给同一个用户分配和撤�
     await expectMounted(page, '/admin/users')
     await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(userName)
     const row = page.getByRole('row').filter({ hasText: `${userName}@example.local` })
-    await expect(row.getByRole('button', { name: '分配角色' })).toHaveCount(0)
-    await row.getByRole('button', { name: '编辑用户' }).click()
+    await row.getByRole('button', { name: userName }).click()
+    const details = page.getByRole('dialog', { name: userName })
+    await expect(details.getByRole('button', { name: '分配角色' })).toHaveCount(0)
+    await details.getByRole('button', { name: '编辑用户' }).click()
     const rolesSection = page.getByRole('dialog', { name: '编辑用户' }).getByRole('region', { name: '业务角色' })
     const [first, second] = roles.map((role) => rolesSection.getByRole('switch', { name: role.name }))
     await first.click()
@@ -449,7 +470,10 @@ test('user-edit', { tag: '@管理员可以搜索并编辑用户' }, async ({ pag
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await expect(row).toBeVisible()
 
-  await row.getByRole('button', { name: '编辑用户' }).click()
+  const details = page.getByRole('dialog', { name: userName })
+  const edit = details.getByRole('button', { name: '编辑用户' })
+  await row.getByRole('button', { name: userName }).click()
+  await edit.click()
   const dialog = page.getByRole('dialog', { name: '编辑用户' })
   await dialog.getByLabel('姓名', { exact: true }).fill('浏览器测试用户')
   const activeSwitch = dialog.getByRole('switch', { name: '激活' })
@@ -457,18 +481,23 @@ test('user-edit', { tag: '@管理员可以搜索并编辑用户' }, async ({ pag
   await activeSwitch.uncheck()
   await dialog.getByRole('button', { name: '保存更改' }).click()
   await expect(dialog).toBeHidden()
-  await expect(row.getByRole('switch')).not.toBeChecked()
+  await expect(details).toHaveAccessibleName(`浏览器测试用户（${userName}）`)
+  await expect(details.getByRole('switch', { name: '激活' })).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
+  await expect(row).toContainText('未激活')
 
   await page.reload()
   await search.fill(userName)
   await search.press('Enter')
   await expect(row).toContainText('浏览器测试用户')
-  await row.getByRole('button', { name: '编辑用户' }).click()
+  await row.getByRole('button', { name: `浏览器测试用户（${userName}）` }).click()
+  await edit.click()
   await expect(activeSwitch).not.toBeChecked()
   expect(errors).toEqual([])
 })
 
-test('user-activation', { tag: '@切换用户激活状态时不改变操作按钮样式，也不阻塞其他用户' }, async ({ page }) => {
+test('user-activation', { tag: '@激活请求锁定当前详情且不改变操作按钮样式，失败后恢复原状态，不影响其他用户' }, async ({ page }) => {
   await loginAdmin(page)
   const prefix = `act${Date.now().toString(36)}`
   const names = [`${prefix}a`, `${prefix}b`]
@@ -489,11 +518,14 @@ test('user-activation', { tag: '@切换用户激活状态时不改变操作按�
 
   await expectMounted(page, '/admin/users')
   await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(prefix)
-  const [first, second] = names.map((name) => page.getByRole('row').filter({ hasText: `${name}@example.local` }))
-  const firstSwitch = first.locator('input[role="switch"]')
-  const secondSwitch = second.getByRole('switch')
+  // Inspect the per-row busy state even while the dialog owns the focus trap.
+  const [first, second] = names.map((name) => page.locator('tbody tr').filter({ hasText: `${name}@example.local` }))
+  const [firstDetails, secondDetails] = names.map((name) => page.getByRole('dialog', { name }))
+  const firstSwitch = firstDetails.getByRole('switch', { name: '激活' })
+  const secondSwitch = secondDetails.getByRole('switch', { name: '激活' })
+  const actions = firstDetails.locator('button[aria-label="编辑用户"], button[aria-label$="重置密码"], button[aria-label="删除"]')
   const readButtonStyles = () =>
-    page.locator('tbody button').evaluateAll((buttons) =>
+    actions.evaluateAll((buttons) =>
       buttons.map((button) => {
         const { backgroundColor, color, opacity } = getComputedStyle(button)
         return [button.hasAttribute('disabled'), backgroundColor, color, opacity]
@@ -501,24 +533,35 @@ test('user-activation', { tag: '@切换用户激活状态时不改变操作按�
     )
   // Both users may already be on page one. Wait for the debounced search before measuring.
   await expect(page.locator('tbody tr')).toHaveCount(2)
+  await first.getByRole('button').click()
   await expect(firstSwitch).toBeChecked()
-  await expect(secondSwitch).toBeChecked()
   const before = await readButtonStyles()
+  expect(before).toHaveLength(3)
   try {
-    await first.getByRole('switch').press('Space')
+    await firstSwitch.press('Space')
+    await expect(firstDetails).toHaveAttribute('aria-busy', 'true')
     await expect(first).toHaveAttribute('aria-busy', 'true')
-    await expect(first.locator('td[inert]')).toHaveCount(2)
+    await expect(second).not.toHaveAttribute('aria-busy')
     expect(await readButtonStyles()).toEqual(before)
-    await expect(secondSwitch).toBeEnabled()
-    await secondSwitch.press('Space')
-    await expect(secondSwitch).not.toBeChecked()
-    await expect(first).toHaveAttribute('aria-busy', 'true')
+    await page.keyboard.press('Escape')
+    await expect(firstDetails).toBeVisible()
   } finally {
     firstRequest.resolve()
   }
-  await expect(first).not.toHaveAttribute('aria-busy')
+  await expect(firstDetails).not.toHaveAttribute('aria-busy')
   await expect(firstSwitch).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(firstDetails).toBeHidden()
+  await expect(first).not.toHaveAttribute('aria-busy')
+  await expect(first).toContainText('已激活')
+  await second.getByRole('button').click()
+  await expect(secondSwitch).toBeChecked()
+  await secondSwitch.press('Space')
   await expect(secondSwitch).not.toBeChecked()
+  await expect(secondDetails).not.toHaveAttribute('aria-busy')
+  await page.keyboard.press('Escape')
+  await expect(second).toContainText('未激活')
+  await expect(first).toContainText('已激活')
 })
 
 test('activation-filter', { tag: '@按激活状态筛选时切换开关会更新列表' }, async ({ page }) => {
@@ -534,12 +577,16 @@ test('activation-filter', { tag: '@按激活状态筛选时切换开关会更新
   const row = page.getByRole('row').filter({ hasText: `${userName}@example.local` })
   await status.click()
   await page.getByRole('option', { name: '已激活', exact: true }).click()
-  await expect(row.getByRole('switch')).toBeChecked()
-  await row.getByRole('switch').press('Space')
+  await expect(row).toContainText('已激活')
+  await row.getByRole('button', { name: userName }).click()
+  const details = page.getByRole('dialog', { name: userName })
+  await details.getByRole('switch', { name: '激活' }).press('Space')
+  await expect(details).toBeHidden()
   await expect(row).toHaveCount(0)
   await status.click()
   await page.getByRole('option', { name: '未激活', exact: true }).click()
-  await expect(row.getByRole('switch')).not.toBeChecked()
+  await expect(row).toContainText('未激活')
+  await expect(details).toHaveCount(0)
 })
 
 test('user-optional-fields', { tag: '@新增用户时可留空选填项并选择不激活，编辑时可以清空手机号' }, async ({ page }) => {
@@ -586,21 +633,30 @@ test('user-optional-fields', { tag: '@新增用户时可留空选填项并选择
   await page.getByPlaceholder('搜索姓名、用户名、邮箱、手机号或职位').fill(userName)
   const row = page.getByRole('row').filter({ hasText: `${userName}@example.local` })
   await expect(row).toContainText('未分配')
-  await expect(row.getByRole('switch')).not.toBeChecked()
+  await expect(row).toContainText('未激活')
+  await row.getByRole('button', { name: userName }).click()
+  const details = page.getByRole('dialog', { name: userName })
   const edit = page.getByRole('dialog', { name: '编辑用户' })
   const save = edit.getByRole('button', { name: '保存更改' })
-  await row.getByRole('button', { name: '编辑用户' }).click()
+  await details.getByRole('button', { name: '编辑用户' }).click()
   await edit.getByLabel('手机号').fill('13800138000')
   await save.click()
   await expect(edit).toBeHidden()
+  await expect(details).toContainText('13800138000')
+  await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
   await expect(row).toContainText('13800138000')
 
-  await row.getByRole('button', { name: '编辑用户' }).click()
+  await row.getByRole('button', { name: userName }).click()
+  await details.getByRole('button', { name: '编辑用户' }).click()
   await edit.getByLabel('手机号').fill('')
   await save.click()
   await expect(edit).toBeHidden()
+  await expect(details).not.toContainText('13800138000')
+  await page.keyboard.press('Escape')
+  await expect(details).toBeHidden()
   await expect(row).not.toContainText('13800138000')
-  await expect(row.getByRole('switch')).not.toBeChecked()
+  await expect(row).toContainText('未激活')
 })
 
 test('late-group-root', { tag: '@用户组根节点迟到只补默认上级，不重置已输入字段' }, async ({ page }) => {
@@ -945,10 +1001,9 @@ test('reset-dialogs', { tag: '@重置密码确认及结果对话框共用拖动�
   await page.route('**/api/admin/users/*/password', async (route) => {
     await route.fulfill({ json: 'mock-reset-password' })
   })
-  await page
-    .getByRole('button', { name: /重置密码/ })
-    .first()
-    .click()
+  await page.getByRole('table').getByRole('button').first().click()
+  const details = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '编辑用户' }) })
+  await details.getByRole('button', { name: /重置密码/ }).click()
   const dialog = page.getByRole('dialog', { name: /重置密码/ })
   const drag = async (target: typeof dialog) => {
     const handle = target.locator('header[data-drag-handle]')
@@ -973,6 +1028,8 @@ test('reset-dialogs', { tag: '@重置密码确认及结果对话框共用拖动�
   await page.keyboard.press('Escape')
   expect(await content!.evaluate((el) => !el.isConnected || !el.textContent?.includes('mock-reset-password'))).toBe(true)
   await expect(dialog).toBeHidden()
+  await expect(details).toBeVisible()
+  await expect(details).not.toContainText('mock-reset-password')
 })
 
 test('password-dialog', { tag: '@账号密码弹窗复用统一表单样式，关闭不提交' }, async ({ page }) => {

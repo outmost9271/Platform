@@ -13,8 +13,10 @@ import {
   Text,
   ThemeIcon,
   Title,
+  getDefaultZIndex,
 } from '@mantine/core'
 import { useClipboard } from '@mantine/hooks'
+import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import {
   mdiAccountGroupOutline,
@@ -24,6 +26,7 @@ import {
 import { Icon } from '@mdi/react'
 import { FC, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { BusinessTable, RecordDialog, TableTrigger } from '@Shared/ui/BusinessTable'
 import { ConfirmRowAction, useActionConfirmation } from '@Shared/ui/ConfirmRowAction'
 import { RowAction } from '@Shared/ui/RowAction'
 import { ListFooter } from '@Shared/ui/ListFooter'
@@ -59,6 +62,8 @@ const Users: FC = () => {
   const departmentEditor = useAdminEditor<DepartmentModel | undefined>()
   const creator = useAdminEditor<void>()
   const userEditor = useAdminEditor<UserInfoModel>()
+  const [selectedUserId, setSelectedUserId] = useState<string>()
+  const { modals } = useModals()
   const [resetResult, setResetResult] = useState<{ name: string; password: string }>()
   const resetName = useExitSnapshot(!!resetResult, resetResult?.name)
   const search = usePagedSearch('', setPage)
@@ -76,6 +81,7 @@ const Users: FC = () => {
   const { t } = useTranslation()
   const canFetch = !authError && currentUser?.role === Role.Admin
   const listOptions = useAdminReadOptions(() => {
+    setSelectedUserId(undefined)
     setResetResult(undefined)
     creator.discard()
     userEditor.discard()
@@ -160,6 +166,9 @@ const Users: FC = () => {
       : t('admin.content.departments.unassigned')
     return { user, name, suffix, identity: name + suffix, department }
   })
+  const selected = selectedUserId && !search.pending ? users?.find(({ user }) => user.id === selectedUserId) : undefined
+  if (selectedUserId && !selected) setSelectedUserId(undefined)
+  const protectedUser = selected?.user.id === currentUser?.userId || selected?.user.isBuiltInAdministrator
 
   const refreshAll = () => Promise.allSettled([reloadUsers(), reloadDepartments()])
   const refreshManually = async () => {
@@ -213,6 +222,7 @@ const Users: FC = () => {
   const onDelete = (user: UserInfoModel, name: string) =>
     runUserAction(user, async (id) => {
       await api.admin.adminDeleteUser(id)
+      setSelectedUserId(undefined)
       showNotification({
         message: t('admin.notification.users.deleted', { name }),
         color: 'teal',
@@ -313,32 +323,22 @@ const Users: FC = () => {
 
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
               classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
-              <Table
-                className={`${adminTable.table} ${classes.employeeTable}`}
-                layout="fixed"
-                horizontalSpacing={6}
-                verticalSpacing="sm"
-                stickyHeader
-                withRowBorders={false}
-                striped
-                highlightOnHover
-              >
+              <BusinessTable variant="clickable" layout="fixed" miw={860} stickyHeader>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th scope="col" className={classes.identityColumn}>{t('admin.label.users.employee')}</Table.Th>
-                    <Table.Th scope="col" w={116}>{t('account.label.phone')}</Table.Th>
+                    <Table.Th scope="col" w={196}>{t('admin.label.users.employee')}</Table.Th>
+                    <Table.Th scope="col" w={128}>{t('account.label.phone')}</Table.Th>
                     <Table.Th scope="col">{t('account.label.email')}</Table.Th>
                     <Table.Th scope="col" w="13%">{t('admin.label.users.primary_department')}</Table.Th>
                     <Table.Th scope="col" w="11%">{t('admin.label.users.position')}</Table.Th>
-                    <Table.Th scope="col" w={84}>{t('admin.label.users.role')}</Table.Th>
-                    <Table.Th scope="col" className={classes.activationColumn}>{t('admin.label.users.active')}</Table.Th>
-                    <Table.Th scope="col" className={classes.actionsColumn} ta="right">{t('common.label.actions')}</Table.Th>
+                    <Table.Th scope="col" w={104}>{t('admin.label.users.role')}</Table.Th>
+                    <Table.Th scope="col" w={112}>{t('admin.label.users.active')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody inert={search.pending || undefined} aria-busy={search.pending || undefined}>
                   {(usersError || treeError) && (
                     <Table.Tr>
-                      <Table.Td colSpan={8}>
+                      <Table.Td colSpan={7}>
                         <RetryNotice appearance="quiet" loading={usersValidating || treeValidating}
                           onRetry={refreshAll} retryLabel={t('common.button.retry')}>
                           {tryGetErrorMsg(usersError ?? treeError, t)}
@@ -348,15 +348,16 @@ const Users: FC = () => {
                   )}
                   {users?.map(({ user, name, suffix, identity, department }) => (
                     <Table.Tr key={user.id} aria-busy={pendingUsers.has(user.id ?? '') || undefined}>
-                      <Table.Td className={classes.identityColumn}>
-                        <Group wrap="nowrap" gap="xs" title={identity}>
-                          <Avatar aria-hidden="true" src={user.avatar} radius="md">
+                      <Table.Td>
+                        <Group wrap="nowrap" gap="xs">
+                          <Avatar aria-hidden="true" src={user.avatar} radius="md" size="sm">
                             {name.slice(0, 1)}
                           </Avatar>
-                          <Box miw={0}>
-                            <Text size="sm" fw={600} truncate>{name}</Text>
-                            {suffix && <Text size="xs" c="dimmed" ff="monospace" truncate>{suffix}</Text>}
-                          </Box>
+                          <TableTrigger aria-label={identity} title={identity} style={{ minWidth: 0 }}
+                            disabled={!user.id} onClick={() => setSelectedUserId(user.id ?? undefined)}>
+                            <Text span display="block" inherit truncate>{name}</Text>
+                            {suffix && <Text span display="block" size="xs" c="dimmed" ff="monospace" truncate>{suffix}</Text>}
+                          </TableTrigger>
                         </Group>
                       </Table.Td>
                       <Table.Td>
@@ -376,45 +377,23 @@ const Users: FC = () => {
                           {user.role}
                         </Badge>
                       </Table.Td>
-                      <Table.Td className={classes.activationColumn} inert={pendingUsers.has(user.id ?? '')}>
-                        <Switch
-                          aria-label={t('admin.label.users.active')}
-                          disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
-                          checked={user.active ?? false}
-                          onChange={() => void onToggleActivation(user)}
-                        />
-                      </Table.Td>
-                      <Table.Td className={classes.actionsColumn} inert={pendingUsers.has(user.id ?? '')}>
-                        <Group wrap="nowrap" gap="xs" justify="flex-end">
-                          <RowAction action="edit" label={t('admin.button.users.edit')}
-                            onClick={() => { if (!search.pending) userEditor.open(user) }} />
-                          <ConfirmRowAction
-                            action="reset"
-                            label={t('admin.content.users.reset.title', { name: identity })}
-                            message={t('admin.content.users.reset.message', { name: identity })}
-                            onConfirm={() => onResetPassword(user, identity)}
-                          />
-                          <ConfirmRowAction
-                            action="delete"
-                            label={t('common.modal.delete')}
-                            message={t('admin.content.users.delete', { name: identity })}
-                            disabled={user.id === currentUser?.userId || user.isBuiltInAdministrator}
-                            onConfirm={() => onDelete(user, identity)}
-                          />
-                        </Group>
+                      <Table.Td>
+                        <Text size="sm" c={user.active ? undefined : 'dimmed'}>
+                          {t(user.active ? 'admin.content.users.status_active' : 'admin.content.users.status_inactive')}
+                        </Text>
                       </Table.Td>
                     </Table.Tr>
                   ))}
                   {usersPending && (
                     <Table.Tr>
-                      <Table.Td colSpan={8} ta="center" py="lg">
+                      <Table.Td colSpan={7} ta="center" py="lg">
                         <PendingRegion key={search.query} minHeight={24}>{!search.pending && <Loader size="sm" />}</PendingRegion>
                       </Table.Td>
                     </Table.Tr>
                   )}
                   {users?.length === 0 && total === 0 && (
                     <Table.Tr>
-                      <Table.Td colSpan={8} className={classes.emptyCell}>
+                      <Table.Td colSpan={7} className={classes.emptyCell}>
                         <Center h="100%">
                           <Empty gap="xs" fontSize="sm" description={t('admin.content.users.empty')}
                             illustration={<ThemeIcon size={46} radius="xl" variant="light" color="gray" aria-hidden="true">
@@ -425,7 +404,7 @@ const Users: FC = () => {
                     </Table.Tr>
                   )}
                 </Table.Tbody>
-              </Table>
+              </BusinessTable>
             </ScrollArea>
 
             <div inert={search.pending || undefined}>
@@ -444,8 +423,38 @@ const Users: FC = () => {
         </Box>
       </Box>
 
+      {selected && (
+        <RecordDialog
+          title={selected.identity}
+          onClose={() => setSelectedUserId(undefined)}
+          paused={!!userEditor.modal?.props.opened || !!resetResult || modals.length > 0}
+          busy={pendingUsers.has(selected.user.id ?? '')}
+          fields={[
+            { label: t('account.label.phone'), value: selected.user.phone || '—' },
+            { label: t('account.label.email'), value: selected.user.email || '—' },
+            { label: t('admin.label.users.primary_department'), value: selected.department },
+            { label: t('admin.label.users.position'), value: selected.user.position || '—' },
+            { label: t('admin.label.users.role'), value: selected.user.role || '—' },
+            { label: t('admin.label.users.active'), value: (
+              <Switch aria-label={t('admin.label.users.active')} disabled={protectedUser}
+                checked={selected.user.active ?? false} onChange={() => void onToggleActivation(selected.user)} />
+            ) },
+          ]}
+          actions={<>
+            <RowAction action="edit" label={t('admin.button.users.edit')} onClick={() => userEditor.open(selected.user)} />
+            <ConfirmRowAction action="reset"
+              label={t('admin.content.users.reset.title', { name: selected.identity })}
+              message={t('admin.content.users.reset.message', { name: selected.identity })}
+              onConfirm={() => onResetPassword(selected.user, selected.identity)} />
+            <ConfirmRowAction action="delete" label={t('common.modal.delete')} disabled={protectedUser}
+              message={t('admin.content.users.delete', { name: selected.identity })}
+              onConfirm={() => onDelete(selected.user, selected.identity)} />
+          </>}
+        />
+      )}
       <DraggableModal
         appearance="compact"
+        zIndex={getDefaultZIndex('modal') + 1}
         opened={!!resetResult}
         onClose={() => setResetResult(undefined)}
         onExitTransitionEnd={resetName.onExitTransitionEnd}

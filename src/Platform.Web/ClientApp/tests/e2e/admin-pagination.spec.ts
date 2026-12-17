@@ -44,12 +44,12 @@ test('search-reset', { tag: '@从第二页检索只提交新词首页，切换�
     searchGate.resolve()
     await expect(page.getByText('新词', { exact: true })).toBeVisible()
     const table = page.getByRole('table')
-    const editUser = table.getByRole('button', { name: '编辑用户', exact: true })
-    await expect(editUser).toBeVisible()
+    const openUser = table.getByRole('button', { name: '新词', exact: true })
+    await expect(openUser).toBeVisible()
     await page.getByRole('button', { name: '未分配', exact: true }).click()
     await expect(table.locator('[aria-busy="true"]')).toBeVisible()
     await expect(table.getByRole('switch')).toHaveCount(0)
-    await expect(editUser).toHaveCount(0)
+    await expect(openUser).toHaveCount(0)
     await expect(stats).toHaveCount(0)
   } finally {
     searchGate.resolve()
@@ -84,8 +84,11 @@ test('delete-last-user', { tag: '@删除末页最后一名用户后回到有效�
   await page.getByRole('button', { name: '2', exact: true }).click()
   const last = page.getByRole('row').filter({ hasText: '分页员工31' })
   await expect(last).toBeVisible()
-  await last.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click()
+  await last.getByRole('button', { name: '分页员工31' }).click()
+  const details = page.getByRole('dialog', { name: '分页员工31' })
+  await details.getByRole('button', { name: '删除', exact: true }).click()
+  await page.getByRole('dialog', { name: '删除', exact: true }).getByRole('button', { name: '确认', exact: true }).click()
+  await expect(details).toBeHidden()
   await expect(page.getByRole('row').filter({ hasText: '分页员工1' }).first()).toBeVisible()
   await expect(last).toHaveCount(0)
   await expect.poll(() => skips.at(-1)).toBe(0)
@@ -163,7 +166,7 @@ test('log-retry', { tag: '@日志失败可在表内重试，空结果与恰好�
 })
 
 for (const scheme of ['light', 'dark']) {
-  test(`log-filters-${scheme}`, { tag: `@系统日志区分级别与任务状态，长消息可展开，翻页与筛选独立（${scheme}）` }, async ({ page }) => {
+  test(`log-filters-${scheme}`, { tag: `@系统日志区分级别与任务状态，整行打开全文，翻页与筛选独立（${scheme}）` }, async ({ page }) => {
     await page.addInitScript((theme) => {
       localStorage.setItem('mantine-color-scheme-value', theme)
       localStorage.setItem('custom-theme', theme === 'dark' ? '#6655CC' : 'brand')
@@ -202,12 +205,15 @@ for (const scheme of ['light', 'dark']) {
     await expect(table.locator('thead')).toContainText('任务状态')
     const error = table.getByRole('row').filter({ hasText: '同步异常' })
     const warning = table.getByRole('row').filter({ has: page.getByText('同步记录 1', { exact: true }) })
-    await expect(error.locator('td').first().locator('p')).toHaveCSS('font-family', /monospace/)
+    const trigger = error.getByRole('button', { name: /展开全文.*同步异常/ })
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+    await expect(trigger.getByText(/\d{2}:\d{2}:\d{2}/)).toHaveCSS('font-family', /monospace/)
     await expect(error.locator('td').nth(1)).toHaveText('错误')
     await expect(error.locator('td').last()).toHaveText('—')
     await expect(warning.locator('td').nth(1)).toHaveText('警告')
     await expect(warning.locator('td').last()).toHaveText('Success')
-    await expect(warning.getByRole('button', { name: '展开全文' })).toHaveCount(0)
+    await expect(warning.getByRole('button')).toHaveCount(1)
+    await expect(error.getByRole('button')).toHaveCount(1)
     const badges = warning.locator('.mantine-Badge-root')
     await expect(badges).toHaveCount(2)
     for (const badge of await badges.all()) {
@@ -215,19 +221,33 @@ for (const scheme of ['light', 'dark']) {
       await expect(badge).toHaveCSS('font-size', '11px')
       await expect(badge).toHaveCSS('padding-inline-start', '10px')
     }
-    const message = error.getByRole('region')
-    const clipped = () => message.evaluate((element) => element.scrollHeight > element.clientHeight + 1)
+    const preview = error.getByText('末尾原因：上游超时')
+    const clipped = () => preview.evaluate((element) => element.scrollHeight > element.clientHeight + 1)
     await expect.poll(clipped).toBe(true)
-    await error.getByRole('button', { name: '展开全文' }).press('Enter')
-    await expect.poll(clipped).toBe(false)
-    await expect(message).toContainText('末尾原因：上游超时')
-    expect(await message.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    await trigger.press('Enter')
+    const details = page.getByRole('dialog', { name: '系统日志' })
+    const message = details.getByText('末尾原因：上游超时')
+    await expect(message).toHaveText(logs[0].msg)
+    await expect(message).toHaveCSS('white-space', 'pre-wrap')
+    await expect(details).toContainText('错误')
+    await expect(details).toContainText('同步用户')
+    expect(await message.evaluate((element) =>
+      element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1
+    )).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(details).toBeHidden()
+    await expect.poll(clipped).toBe(true)
+    await warning.click()
+    await expect(details).toContainText('同步记录 1')
+    await expect(details).toContainText('Success')
+    await details.getByRole('button', { name: '关闭窗口' }).click()
+    await expect(details).toBeHidden()
     for (const row of [warning, error]) {
       const positions = await row.evaluate((tr) => {
         const headers = tr.closest('table')!.querySelectorAll('th')
         return Array.from(tr.querySelectorAll('td'), (cell, index) => {
           const header = headers[index]
-          const content = index === 4 ? cell.querySelector('[role="region"] .mantine-Text-root') : cell.firstElementChild
+          const content = cell.firstElementChild
           if (!content) return null // No task status.
           const { left, top, height } = content.getBoundingClientRect()
           const start = header.getBoundingClientRect().left + parseFloat(getComputedStyle(header).paddingInlineStart)
@@ -242,8 +262,6 @@ for (const scheme of ['light', 'dark']) {
         expect(position.center).toBeCloseTo(positions[0]!.center, 0)
       }
     }
-    await error.getByRole('button', { name: '收起全文' }).click()
-    await expect.poll(clipped).toBe(true)
 
     await expect(previous).toBeDisabled()
     await next.click()
