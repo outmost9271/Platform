@@ -12,8 +12,7 @@
   align-items: start;
   column-gap: var(--mantine-spacing-xl);
   row-gap: var(--mantine-spacing-md);
-  max-inline-size: 112rem;
-  padding-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
+  min-inline-size: 0;
 
   &[data-filters-open] {
     grid-template-areas: 'header header' 'filters filters' 'list compose';
@@ -30,11 +29,6 @@
 
 .feedHeader {
   grid-area: header;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--mantine-spacing-xs);
-  padding-inline: var(--mantine-spacing-md);
 }
 
 .feedHeading {
@@ -43,9 +37,9 @@
   gap: 4px;
   min-inline-size: 0;
 
-  & h1 {
+  & h2 {
     margin: 0;
-    font-size: var(--mantine-h2-font-size);
+    font-size: var(--app-section-title-size);
   }
 }
 
@@ -164,8 +158,10 @@
 }
 
 .composer .composerInput {
+  --app-field-background: var(--report-surface);
+  --app-field-hover-background: var(--report-surface);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--app-field-radius);
   background-color: var(--report-surface);
 }
 

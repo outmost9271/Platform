@@ -149,7 +149,7 @@ for (const signedIn of [false, true]) {
   test(`root-${signedIn ? 'signed-in' : 'guest'}`, { tag: `@${signedIn ? '登录' : '匿名'}访问根路径时直接替换为汇报，后退不再经过根路径` }, async ({ page }) => {
     if (signedIn) await loginAdmin(page)
     await page.goto('/customers')
-    await expect(page.getByRole('heading', { name: '客户', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '客户管理', level: 1, exact: true })).toBeVisible()
     const before = await page.evaluate(() => history.length)
     await page.goto('/')
     await expect(page).toHaveURL('/reports')
@@ -227,6 +227,57 @@ for (const scheme of schemeCases) {
       await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     })
 
+    test('workspace-frame', { tag: '@侧栏保留唯一品牌，单页和多标签工作台共用标题、正文与工具栏起点' }, async ({ page }) => {
+      await loginAdmin(page)
+      const main = page.getByRole('main')
+      const routes = [
+        ['/reports', '汇报', '日报与周报'],
+        ['/reports?section=service-tickets', '汇报', '服务工单'],
+        ['/customers', '客户管理', ''],
+        ['/channels', '渠道管理', ''],
+        ['/projects', '市场工作', '项目管理'],
+        ['/marketing', '市场计划', '计划看板'],
+        ['/admin/users', '用户与组织', '用户管理'],
+        ['/admin/settings', '系统管理', '系统设置'],
+        ['/account/profile', '个人资料', ''],
+      ]
+      for (const width of [desktopMinWidth, 1920]) {
+        await page.setViewportSize({ width, height: width === desktopMinWidth ? 560 : 900 })
+        for (const [path, title, tab] of routes) await test.step(`${width} ${path}`, async () => {
+          await switchRoute(page, path)
+          const heading = main.getByRole('heading', { level: 1 })
+          await expect(heading).toHaveText(title)
+          await expect(page.locator(sidebarSelector).getByRole('link', { name: 'YIIXCRM · 汇报' })).toBeVisible()
+          const header = main.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) })
+          // Settings may legitimately show platform logo previews in the form, never in this header.
+          await expect(header.getByText('YIIXCRM', { exact: true })).toHaveCount(0)
+          await expect(header.locator('img, svg:not([role="tab"] *)')).toHaveCount(0)
+          if (tab) {
+            const list = header.getByRole('tablist', { name: title, exact: true })
+            await expect(list.getByRole('tab', { selected: true })).toHaveText(tab)
+            await expect(main.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible()
+          } else await expect(header.getByRole('tablist')).toHaveCount(0)
+          const bounds = (await header.boundingBox())!
+          const shell = (await main.locator('[data-field-surface="page"]').boundingBox())!
+          const expected = Math.min(shell.width * 0.9, 1520)
+          expect(bounds.width).toBeCloseTo(expected, 0)
+          expect(bounds.x).toBeCloseTo(shell.x + (shell.width - expected) / 2, 0)
+          expect(bounds.y).toBeCloseTo(24, 0)
+          expect(bounds.height).toBeCloseTo(40, 0)
+          expect((await heading.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
+          if (['汇报', '客户管理', '渠道管理', '市场工作', '市场计划'].includes(title)) {
+            const toolbar = main.locator('[data-workspace-toolbar]').first()
+            await expect(toolbar).toBeVisible()
+            const box = (await toolbar.boundingBox())!
+            expect(box.y).toBeCloseTo(bounds.y + bounds.height + 20, 0)
+            expect(box.x).toBeCloseTo(bounds.x, 0)
+            expect(box.width).toBeCloseTo(bounds.width, 0)
+          }
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+        })
+      }
+    })
+
     test('sidebar-width', { tag: '@后台和公共页面共用稳定的侧栏与内容宽度' }, async ({ page }) => {
       await loginAdmin(page)
       const main = page.getByRole('main')
@@ -255,7 +306,7 @@ for (const scheme of schemeCases) {
         ['/admin/users', () => expect(main.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()],
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
-        ['/customers', () => expect(main.getByRole('heading', { name: '客户', exact: true })).toBeVisible()],
+        ['/customers', () => expect(main.getByRole('heading', { name: '客户管理', level: 1, exact: true })).toBeVisible()],
         [
           '/reports',
           async () => {

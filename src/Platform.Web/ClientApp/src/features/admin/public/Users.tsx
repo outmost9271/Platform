@@ -18,7 +18,7 @@ import { useClipboard } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
   mdiAccountGroupOutline,
-  mdiAccountPlusOutline,
+  mdiPlus,
   mdiCheck,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -269,7 +269,7 @@ const Users: FC = () => {
             )}
             <Button
               h="var(--app-toolbar-field-size)"
-              leftSection={<Icon path={mdiAccountPlusOutline} size={0.85} />}
+              leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
               disabled={denied}
               onClick={() => creator.open()}
             >

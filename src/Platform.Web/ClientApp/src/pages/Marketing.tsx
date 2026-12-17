@@ -1,5 +1,4 @@
 import { mdiCalendarMonthOutline, mdiViewDashboardOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { WorkspacePage } from '@App/layout/WorkspacePage'
@@ -14,12 +13,12 @@ export default function Marketing() {
     {
       tabKey: 'board',
       label: t('common.tab.planning_board'),
-      icon: <Icon path={mdiViewDashboardOutline} size={0.85} aria-hidden="true" />,
+      icon: mdiViewDashboardOutline,
     },
     {
       tabKey: 'weekly-monthly',
       label: t('common.tab.weekly_monthly_plans'),
-      icon: <Icon path={mdiCalendarMonthOutline} size={0.85} aria-hidden="true" />,
+      icon: mdiCalendarMonthOutline,
     },
   ]
   const selected = searchParams.get('tab')

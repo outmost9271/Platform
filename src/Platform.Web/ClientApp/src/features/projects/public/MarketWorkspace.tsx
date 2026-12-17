@@ -1,6 +1,6 @@
 import { Alert, Anchor, Stack } from '@mantine/core'
 import { mdiAccountSearchOutline, mdiCalendarMonthOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import useSWR from 'swr'
@@ -18,6 +18,7 @@ export default function MarketWorkspace({ section, children }: {
   section: 'projects' | 'leads' | 'plans' | 'approvals' | 'settings' | 'detail'
   children: (meta: ProjectMetadata) => ReactNode
 }) {
+  const { t } = useTranslation()
   const text = useBilingualText()
   const session = usePermission()
   const location = useLocation()
@@ -29,14 +30,14 @@ export default function MarketWorkspace({ section, children }: {
   const meta = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
   const approval = meta?.canApprove
   const tabs = [
-    { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: <Icon path={mdiFolderMultipleOutline} size={0.85} aria-hidden="true" /> },
-    { tabKey: 'leads', label: text('线索池', 'Leads'), icon: <Icon path={mdiAccountSearchOutline} size={0.85} aria-hidden="true" /> },
-    { tabKey: 'plans', label: text('周与月计划', 'Weekly and monthly plans'), icon: <Icon path={mdiCalendarMonthOutline} size={0.85} aria-hidden="true" /> },
-    ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: <Icon path={mdiClipboardCheckOutline} size={0.85} aria-hidden="true" /> }] : []),
-    { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: <Icon path={mdiTuneVariant} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: mdiFolderMultipleOutline },
+    { tabKey: 'leads', label: text('线索池', 'Leads'), icon: mdiAccountSearchOutline },
+    { tabKey: 'plans', label: t('common.tab.weekly_monthly_plans'), icon: mdiCalendarMonthOutline },
+    ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: mdiClipboardCheckOutline }] : []),
+    { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: mdiTuneVariant },
   ]
   const current = tabs.findIndex((item) => item.tabKey === section)
-  const title = text('市场工作', 'Sales workspace')
+  const title = t('common.tab.projects')
   usePageTitle(section === 'detail' ? text('项目详情', 'Project details') : tabs[current]?.label ?? title)
 
   function content() {

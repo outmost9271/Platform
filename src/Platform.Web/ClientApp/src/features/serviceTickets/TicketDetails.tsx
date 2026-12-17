@@ -155,7 +155,7 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
     {back}
     <TicketUnavailable status={failure} mutation={mutation} draft={draft ?? undefined} />
   </Stack>
-  return <Stack gap="md" pb="xl" className={`${workspace.workspace} ${styles.detail}`} onPointerDownCapture={interrupt} onKeyDownCapture={interrupt}>
+  return <Stack gap="md" className={`${workspace.workspace} ${styles.detail}`} onPointerDownCapture={interrupt} onKeyDownCapture={interrupt}>
     {!data && back}
     {!action && <MutationFeedback mutation={mutation} />}
     {!data && !detail.error && <TicketPending />}

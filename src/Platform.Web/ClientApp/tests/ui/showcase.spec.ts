@@ -255,7 +255,14 @@ test('workspace', { tag: '@共享侧栏立即导航，行操作不选中节点�
   await sidebar.locator('[role=treeitem][data-value="portal"]').press('Enter')
   await expect(page.getByText('当前范围：portal')).toBeVisible()
 
-  await page.getByRole('button', { name: '模拟刷新失败' }).click()
+  const toolbar = page.locator('[data-workspace-toolbar]')
+  const action = toolbar.getByRole('button', { name: '模拟刷新失败' })
+  const bounds = (await toolbar.boundingBox())!
+  const button = (await action.boundingBox())!
+  expect(button.height).toBe(40)
+  expect(button.x + button.width).toBeCloseTo(bounds.x + bounds.width, 0)
+  expect((await toolbar.getByText('当前范围：portal').boundingBox())!.x).toBeCloseTo(bounds.x, 0)
+  await action.click()
   await expect(page.getByRole('alert')).toContainText('刷新失败')
   await expect(page.getByText('第 1 页的记录')).toBeVisible()
   await page.getByRole('button', { name: '重试示例' }).click()

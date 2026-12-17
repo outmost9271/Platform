@@ -1,6 +1,5 @@
 .viewport {
-  /* WorkspacePage: 24px top, 40px heading, 20px gap and 32px bottom. */
-  height: calc(100dvh - 116px);
+  height: var(--app-workspace-body-height);
   width: 100%;
   min-width: 0;
 }
@@ -20,24 +19,11 @@
   white-space: nowrap;
 }
 
-table.table {
-  --table-striped-color: var(--app-list-stripe);
-  --table-hover-color: var(--app-list-hover);
+.table { composes: records from '../../shared/styles/Table.module.css'; }
 
+table.table {
   & thead {
     background-color: var(--app-page-surface);
-  }
-
-  & thead th {
-    background-color: var(--app-list-header-bg);
-
-    &:first-child {
-      border-start-start-radius: var(--app-list-header-radius);
-    }
-
-    &:last-child {
-      border-start-end-radius: var(--app-list-header-radius);
-    }
   }
 
   & :is(th, td):first-child {

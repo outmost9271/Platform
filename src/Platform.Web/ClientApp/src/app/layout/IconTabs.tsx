@@ -1,28 +1,23 @@
-import { Group, GroupProps, MantineColor, Tabs, useMantineColorScheme, useMantineTheme } from '@mantine/core'
-import React, { createContext, FC, useContext, useLayoutEffect, useRef } from 'react'
-import { LogoHeader } from './LogoHeader'
+import { Tabs } from '@mantine/core'
+import { Icon } from '@mdi/react'
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import classes from './IconTabs.module.css'
+import layout from './WorkspacePage.module.css'
 
-interface TabProps {
-  tabKey: string
-  color?: MantineColor
-  icon?: React.ReactNode
-  label?: React.ReactNode
-}
-
-interface IconTabsProps extends GroupProps {
-  position?: React.CSSProperties['justifyContent']
-  tabs: TabProps[]
-  grow?: boolean
+export interface WorkspaceNavigation {
+  tabs: { tabKey: string; icon: string; label: string }[]
   /** null when the requested page is not yet in the authorized tab list. */
   active: number | null
-  withIcon?: boolean
-  disabled?: boolean
-  aside?: React.ReactNode
-  onTabChange?: (tabIndex: number, tabKey: string) => void
+  onTabChange: (tabIndex: number, tabKey: string) => void
 }
 
-export const IconTabsFocus = createContext<React.RefObject<string | undefined> | null>(null)
+interface IconTabsProps extends WorkspaceNavigation {
+  'aria-label': string
+  aside: ReactNode
+  children: ReactNode
+}
+
+export const IconTabsFocus = createContext<RefObject<string | undefined> | null>(null)
 
 // Project and admin routes replace their tablist. Transfer focus only when the
 // focused tab survives as the selected tab in the new route.
@@ -43,16 +38,10 @@ function useTabListFocus() {
   return list
 }
 
-export const IconTabs: FC<IconTabsProps> = (props) => {
-  const { active, onTabChange, tabs, withIcon, aside, disabled, children, ...others } = props
+export function IconTabs({ active, onTabChange, tabs, aside, children, 'aria-label': label }: IconTabsProps) {
   const list = useTabListFocus()
-  const theme = useMantineTheme()
-  const { colorScheme } = useMantineColorScheme()
-  const resolveColor = (color?: MantineColor) =>
-    color ? theme.colors[theme.primaryColor][colorScheme === 'dark' ? 4 : 6] : undefined
   // The committed route owns both the highlighted tab and the visible panel.
   const current = active === null ? null : tabs[active]?.tabKey ?? null
-
   return (
     <Tabs
       unstyled
@@ -61,51 +50,42 @@ export const IconTabs: FC<IconTabsProps> = (props) => {
       keepMounted={false}
       onChange={(key) => {
         const index = tabs.findIndex((tab) => tab.tabKey === key)
-        if (index < 0) return
-        onTabChange?.(index, tabs[index].tabKey)
+        if (index >= 0) onTabChange(index, tabs[index].tabKey)
       }}
     >
-      <Group gap={0} justify="space-between" w="100%" wrap="nowrap">
+      <header className={layout.header}>
         {aside}
-        {withIcon && <LogoHeader className={classes.brand} />}
-        <Group
-          renderRoot={({ children: items, ...props }) => (
-            <Tabs.List {...props} ref={list}>
-              {items}
-            </Tabs.List>
-          )}
+        <Tabs.List
+          ref={list}
+          aria-label={label}
           className={classes.panes}
           onKeyDownCapture={(event) => {
             // Leave browser history shortcuts and single-entry route actions alone.
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
             if (event.altKey || event.ctrlKey || event.metaKey || tabs.length === 1) event.stopPropagation()
           }}
-          {...others}
         >
-          {tabs.map(({ tabKey, icon, label, color }, index) => (
+          {tabs.map(({ tabKey, icon, label }, index) => (
             <Tabs.Tab
               key={tabKey}
               value={tabKey}
               data-tab-key={tabKey}
               tabIndex={current === null ? (index === 0 ? 0 : -1) : undefined}
               className={classes.default}
-              disabled={disabled}
-              __vars={{ '--tab-active-color': resolveColor(color) }}
             >
               <span className={classes.inner}>
-                {icon && <span className={classes.icon}>{icon}</span>}
-                {label && <span className={classes.label}>{label}</span>}
+                <span className={classes.icon} aria-hidden="true"><Icon path={icon} size="100%" /></span>
+                <span className={classes.label}>{label}</span>
               </span>
             </Tabs.Tab>
           ))}
-        </Group>
-      </Group>
-      {children !== undefined && (current === null ? <div className={classes.panel}>{children}</div> :
-        tabs.map(({ tabKey }) => (
-          <Tabs.Panel key={tabKey} value={tabKey} className={classes.panel}>
-            {children}
-          </Tabs.Panel>
-        )))}
+        </Tabs.List>
+      </header>
+      {current === null ? <div className={layout.panel}>{children}</div> : tabs.map(({ tabKey }) => (
+        <Tabs.Panel key={tabKey} value={tabKey} className={layout.panel}>
+          {children}
+        </Tabs.Panel>
+      ))}
     </Tabs>
   )
 }

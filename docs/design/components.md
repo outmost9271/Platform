@@ -10,8 +10,10 @@
 | --- | --- | --- |
 | 全站宽度提示 | [WithWiderScreen](../../src/Platform.Web/ClientApp/src/app/layout/WithWiderScreen.tsx) | 应用与组件展示在入口统一执行[视口规则](foundations.md#全站视口规则)，不由页面或弹窗各自判断 |
 | 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx)、[WithNavBar](../../src/Platform.Web/ClientApp/src/app/layout/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
+| 模块页头 | [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) | `title` 传本地化模块名，`navigation` 可选，含 `tabs`、`active`、`onTabChange`。每个标签仅传 `tabKey`、本地化文字 `label` 和图标路径 `icon`，不在页面自定图标大小。统一标题、二级导航和正文位置，不接受品牌开关。参照[汇报](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)和[客户](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx) |
+| 工作区工具栏 | [WorkspaceToolbar](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceToolbar.tsx) | 子项为左侧筛选和反馈，右侧使用 `actions` 插槽，透传 Mantine `Group` 布局参数。示例：[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[工单](../../src/Platform.Web/ClientApp/src/features/serviceTickets/ServiceTicketsWorkspace.tsx)与[固定展示](visual-regression.md#展示页) |
 | 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/features/admin/components/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/features/admin/components/WithAdminTab.tsx) | 后台内容布局和角色边界，不直接套给普通业务页 |
-| 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/app/layout/IconTabs.tsx) | 主工作区切换，不用于分页；用例见 [Reports](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx) |
+| 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/app/layout/IconTabs.tsx) | 由 `WorkspacePage` 放入模块标题；项目详情可以直接传返回入口作为 `aside`。不渲染品牌、不用于分页 |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/shared/ui/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/shared/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/shared/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/shared/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/shared/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
@@ -31,7 +33,8 @@
 | 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/shared/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。不接管校验、关闭、请求和独立自动保存 |
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerStatus.tsx) | 注销/吊销红色、异常橙色；紧凑摘要可省略正常，客户列表与详情用 `showNormal` 明示正常、`size="lg"` 突出异常；不与工单优先级合并 |
-| 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/features/admin/AdminListTable.module.css) | 用户表和权限目录的既有模式，不代表所有业务列表已共用 |
+| 网格行与表格 | [RecordList.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/RecordList.module.css)、[Table.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/Table.module.css) | 网格表头用 `columns`，末列为操作时用 `actionColumns`；可交互行用 `interactive`，整行链接用 `link`。原生表格组合 `records` 取得统一表头和隔行、悬停色。内容、列宽、吸顶与业务状态由调用方控制 |
+| 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/features/admin/AdminListTable.module.css) | 后台表格保留独立语义、列宽与滚动，常规表头和隔行、悬停颜色取自 [App.css](../../src/Platform.Web/ClientApp/src/shared/styles/App.css) 的 `--app-list-*` 变量 |
 
 ## 共享层边界
 

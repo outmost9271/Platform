@@ -13,7 +13,7 @@ const Error404: FC = () => {
   usePageTitle(t('common.title.404'))
 
   return (
-    <WithNavBar>
+    <WithNavBar fullHeight>
       <Stack gap={0} className={`${classes.board} ${classes.wider}`}>
         <Icon404 />
         <Title order={1}>{t('common.content.404.title')}</Title>

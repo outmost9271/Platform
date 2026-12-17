@@ -20,19 +20,11 @@
 .dialogMark[data-tone='success'] { color: var(--mantine-color-green-light-color); background: var(--mantine-color-green-light); }
 .dialogMark[data-tone='warning'] { color: var(--mantine-color-orange-light-color); background: var(--mantine-color-orange-light); }
 
-.toolbar {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--mantine-spacing-sm);
-  padding-block-start: var(--mantine-spacing-xs);
-}
 .filterBar { flex: 1 1 39rem; min-inline-size: min-content; }
-.listActions { margin-inline-start: auto; }
 .filters, .advanced {
   display: grid;
   align-items: start;
-  gap: 8px;
+  gap: var(--mantine-spacing-xs);
 }
 .filters {
   grid-template-columns: minmax(9.5rem, 19rem) minmax(6.5rem, 8rem) minmax(7.5rem, 11rem) max-content var(--app-toolbar-field-size) max-content;
@@ -66,19 +58,12 @@ button.secondaryAction[data-variant='default'] {
   gap: var(--mantine-spacing-md);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
 }
-.listHeader {
-  background: var(--app-page-field);
-  font-size: var(--mantine-font-size-sm);
-  font-weight: 600;
-  border-start-start-radius: 6px;
-  border-start-end-radius: 6px;
+.listHeader { composes: actionColumns from '../../shared/styles/RecordList.module.css'; }
+.ticketRow {
+  composes: interactive from '../../shared/styles/RecordList.module.css';
+  min-block-size: 60px;
 }
-.listHeader > :last-child { text-align: center; }
-.ticketRow { min-block-size: 60px; }
-.ticketRow:nth-child(odd) { background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent); }
-.ticketRow:focus-within, .ticketRow:hover {
-  background: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
-}
+.ticketRow:nth-child(odd) { background: var(--app-list-stripe); }
 .rowAction { justify-self: center; }
 .ticketRow > * { min-inline-size: 0; }
 .ticketNumber { font-variant-numeric: tabular-nums; letter-spacing: .02em; }

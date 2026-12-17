@@ -14,6 +14,12 @@ html {
 }
 
 body {
+  --app-list-header-bg: var(--app-page-field);
+  --app-list-header-radius: 6px;
+  --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
+  --app-list-hover: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  --app-section-title-size: 1.25rem;
+
   padding: 0;
   margin: 0;
 

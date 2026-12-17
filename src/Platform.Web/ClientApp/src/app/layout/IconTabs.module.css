@@ -1,16 +1,5 @@
 .workspace {
   display: contents;
-  gap: inherit;
-  align-items: inherit;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-width: 0;
-  gap: inherit;
-  align-items: inherit;
 }
 
 .default {
@@ -18,7 +7,7 @@
   transition: border-color 100ms ease;
   border-radius: var(--mantine-radius-sm);
   font-size: var(--mantine-font-size-sm);
-  height: auto;
+  min-block-size: var(--app-toolbar-field-size);
   min-width: 0;
   overflow-wrap: anywhere;
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
@@ -31,12 +20,7 @@
 
   color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
 
-  &:disabled {
-    cursor: not-allowed;
-    color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3));
-  }
-
-  &:not(:disabled):not([data-active]):hover {
+  &:not([data-active]):hover {
     transition: background-color 100ms ease;
     background-color: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-6));
   }
@@ -63,23 +47,15 @@
 
 .icon {
   flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
 
-  & * {
-    display: block;
-  }
-}
-
-.brand {
-  min-width: 0;
-
-  & h1 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  & svg { display: block; }
 }
 
 .workspace .panes {
   display: flex;
+  align-items: stretch;
   min-width: 0;
   gap: calc(var(--mantine-spacing-xs) / 2);
   justify-content: flex-end;

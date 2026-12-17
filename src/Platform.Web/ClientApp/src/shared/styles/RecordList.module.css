@@ -4,6 +4,43 @@
   margin: 0;
 }
 
+/* Column tracks belong to each directory; the label strip and trailing action column are common. */
+.columns {
+  padding-block: var(--mantine-spacing-xs);
+  border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
+  background: var(--app-list-header-bg);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.actionColumns { composes: columns; }
+.actionColumns > :last-child { text-align: center; }
+
+/* An entire record can be a link instead of having a trailing column of actions. */
+.link {
+  padding-block: var(--mantine-spacing-md);
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(li:nth-child(odd)) > .link { background: var(--app-list-stripe); }
+.link > svg { color: var(--mantine-color-dimmed); }
+.link:is(:hover, :focus-visible) > svg { color: var(--mantine-color-anchor); }
+
+@container (width < 58rem) {
+  .link > [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--mantine-color-dimmed);
+    font-size: var(--mantine-font-size-xs);
+  }
+}
+
+.link:is(:hover, :focus-visible),
+li.interactive:is(:focus-within, :hover) {
+  background: var(--app-list-hover);
+}
+
 .row {
   padding: var(--mantine-spacing-md);
   display: flex;
@@ -12,7 +49,7 @@
   gap: var(--mantine-spacing-md);
 
   &:nth-child(odd) {
-    background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
+    background: var(--app-list-stripe);
   }
 }
 

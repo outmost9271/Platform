@@ -27,7 +27,7 @@ export function TicketHeading({ ticket, back, actions }: { ticket: Ticket; back?
     {back}
     <div className={detail.identity}>
       <div className={detail.nameRow}>
-        <Title order={1} size="h2" id="ticket-title">
+        <Title order={2} id="ticket-title">
           <Link className={styles.link} to={customerPath(ticket.customerId)}>
             {ticket.customerName}<TicketIcon path={mdiArrowTopRight} size={.76} />
           </Link>

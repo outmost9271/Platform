@@ -20,7 +20,6 @@ export function ReportModeSwitch({
       color="gray"
       className={classes.modeSwitch}
       px={8}
-      radius={0}
       onClick={onToggle}
       disabled={disabled}
     >

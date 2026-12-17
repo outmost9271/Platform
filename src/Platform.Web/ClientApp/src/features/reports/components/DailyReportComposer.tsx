@@ -370,7 +370,7 @@ export function DailyReportComposer({
     const prefix = inDialog ? 'daily-report-dialog' : 'daily-report-compose'
     const followUpsId = `${prefix}-follow-ups`
     const weeklyHintId = `${prefix}-weekly-hint`
-    const inlineInput = inDialog ? undefined : { radius: 0, classNames: { input: classes.composerInput } }
+    const inlineInput = inDialog ? undefined : { classNames: { input: classes.composerInput } }
 
     return (
       <Stack ref={inDialog ? undefined : bodyRef} gap="md" className={inDialog ? undefined : classes.composerBody}>
@@ -535,7 +535,6 @@ export function DailyReportComposer({
                   color="gray"
                   className={classes.modeSwitch}
                   size="input-sm"
-                  radius={0}
                   aria-label={expandLabel}
                   aria-haspopup="dialog"
                   disabled={submitting}
@@ -561,7 +560,7 @@ export function DailyReportComposer({
                 onToggle={() => requestTransition({ type: 'mode' })}
                 disabled={submitting}
               />
-              <Button px="xs" radius={0} type="submit" disabled={!canSave} loading={submitting}>
+              <Button px="xs" type="submit" disabled={!canSave} loading={submitting}>
                 {saveLabel}
               </Button>
             </Group>

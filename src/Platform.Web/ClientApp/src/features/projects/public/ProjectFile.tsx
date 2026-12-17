@@ -126,10 +126,10 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
   const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
   const tabs = [
-    { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: <Icon path={mdiTransitConnectionVariant} size={0.85} aria-hidden="true" /> },
-    { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: <Icon path={mdiNoteTextOutline} size={0.85} aria-hidden="true" /> },
-    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: <Icon path={mdiFileDocumentOutline} size={0.85} aria-hidden="true" /> },
-    { tabKey: 'history', label: text('操作记录', 'Activity'), icon: <Icon path={mdiHistory} size={0.85} aria-hidden="true" /> },
+    { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: mdiTransitConnectionVariant },
+    { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: mdiNoteTextOutline },
+    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: mdiFileDocumentOutline },
+    { tabKey: 'history', label: text('操作记录', 'Activity'), icon: mdiHistory },
   ]
   const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
   const view = tabs[active].tabKey

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { AppSelect } from '@Shared/ui/AppSelect'
@@ -173,8 +174,16 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
     if (deletedId && filters.productLineId === deletedId) changeFilters({ productLineId: '' }, true)
     else void mutateCache((key) => typeof key === 'string' && key.startsWith(`${ticketsUrl}?`)).catch(() => {})
   }
-  return <Stack gap="md" pb="xl" className={styles.workspace}>
-    <div className={styles.toolbar}>
+  return <Stack gap="md" className={styles.workspace}>
+    <WorkspaceToolbar align="flex-start" actions={<>
+      <Button ref={catalogTrigger} type="button" h="var(--app-toolbar-field-size)" px="sm" variant="default" className={styles.secondaryAction}
+        leftSection={<TicketIcon path={mdiPackageVariantClosed} />} aria-haspopup="dialog" onClick={() => showCatalog(true)}>
+        {t('serviceTickets.product_line_management')}
+      </Button>
+      <Button h="var(--app-toolbar-field-size)" leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>
+        {t('serviceTickets.add')}
+      </Button>
+    </>}>
       <section aria-label={t('serviceTickets.filters')} className={styles.filterBar}>
         <div className={styles.filters}>
           <SearchInput ref={searchField} aria-label={t('serviceTickets.search')} placeholder={t('serviceTickets.search')}
@@ -223,16 +232,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
           ))}
         </Group>}
       </section>
-      <Group className={styles.listActions} wrap="nowrap" gap={8}>
-        <Button ref={catalogTrigger} type="button" h="var(--app-toolbar-field-size)" px="sm" variant="default" className={styles.secondaryAction}
-          leftSection={<TicketIcon path={mdiPackageVariantClosed} />} aria-haspopup="dialog" onClick={() => showCatalog(true)}>
-          {t('serviceTickets.product_line_management')}
-        </Button>
-        <Button h="var(--app-toolbar-field-size)" leftSection={<TicketIcon path={mdiPlus} />} disabled={!data || locked || unauthorized} onClick={openEditor}>
-          {t('serviceTickets.add')}
-        </Button>
-      </Group>
-    </div>
+    </WorkspaceToolbar>
     {!editorDay && <MutationFeedback mutation={mutation} />}
     {badRange ? (!more && <Alert color="yellow">{t('serviceTickets.bad_range')}</Alert>) : unauthorized ? <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>
       : <Stack aria-busy={isValidating || searching || phase === 'pending'} inert={searching || undefined}>

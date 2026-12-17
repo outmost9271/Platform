@@ -29,7 +29,7 @@ function useFieldSurface({ surface = 'default', appearance, clearButtonProps, po
     : appearance === 'toolbar' ? geometry.toolbar
       : surface === 'square' ? inputClasses.square : undefined
   const popup: DatePickerInputProps['popoverProps'] = {
-    ...(surface !== 'default' ? { radius: 0, styles: { dropdown: { border: 0 } } } : {}),
+    ...(surface === 'square' ? { radius: 0, styles: { dropdown: { border: 0 } } } : {}),
     // A non-portalled calendar shares the modal's stacking context with its sticky header.
     ...(popoverProps?.withinPortal === false ? { zIndex: 1001 } : {}),
     ...popoverProps,
@@ -62,7 +62,7 @@ function useFieldSurface({ surface = 'default', appearance, clearButtonProps, po
         'aria-description': fieldName,
         ...clearButtonProps,
       },
-      radius: surface === 'flush' ? 0 : props.radius,
+      radius: props.radius,
       popoverProps: popup,
     },
   }

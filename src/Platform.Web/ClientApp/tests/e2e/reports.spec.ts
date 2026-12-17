@@ -197,7 +197,8 @@ test('empty-state', { tag: '@日报、周报及混合列表共用居中的暂无
     const panel = (await empty.boundingBox())!
     const filter = page.getByRole('button', { name: '筛选', exact: true })
     const [titleBox, filterBox, modesBox] = await expectCenteredRow(heading, filter, modes, filter.locator('svg'))
-    expect(titleBox.x - panel.x).toBeCloseTo(16, 0)
+    expect(titleBox.x).toBeCloseTo(panel.x, 0)
+    expect(titleBox.x).toBeCloseTo((await page.getByRole('heading', { level: 1, name: '汇报' }).boundingBox())!.x, 0)
     expect(modesBox.x).toBeGreaterThanOrEqual(filterBox.x + filterBox.width)
     expect(filterBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
     await expect(filter).toHaveCSS('font-size', '14px')

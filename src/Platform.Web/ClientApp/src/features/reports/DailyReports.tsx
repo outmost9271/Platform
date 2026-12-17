@@ -1,5 +1,6 @@
 import { Avatar, Button, Group, SegmentedControl, Text } from '@mantine/core'
 import { mdiCalendarBlankOutline, mdiCalendarWeekOutline, mdiChevronDown, mdiChevronUp, mdiInboxOutline } from '@mdi/js'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -211,15 +212,16 @@ function ReportFeed({
       data-filters-open={filtersOpen || undefined}
       onCopy={(event) => copyReportSelection(event.nativeEvent, event.currentTarget)}
     >
-      <header className={classes.feedHeader}>
+      <WorkspaceToolbar className={classes.feedHeader} gap="xs">
         <div className={classes.feedHeading}>
-          <h1 id="reports-feed-title">{t(listTitles[listMode])}</h1>
+          <h2 id="reports-feed-title">{t(listTitles[listMode])}</h2>
           <Button
             type="button"
             variant="subtle"
             color="gray"
             px={6}
             className={classes.feedFilter}
+            h="var(--app-toolbar-field-size)"
             rightSection={<Icon path={filtersOpen ? mdiChevronUp : mdiChevronDown} size="1em" aria-hidden="true" />}
             aria-expanded={filtersOpen}
             aria-controls="reports-filter-panel"
@@ -229,6 +231,7 @@ function ReportFeed({
           </Button>
         </div>
         <SegmentedControl<ReportListMode>
+          h="var(--app-toolbar-field-size)"
           aria-label={t('reports.view.scope')}
           value={listMode}
           onChange={onSelectListMode}
@@ -241,7 +244,7 @@ function ReportFeed({
         {workspace?.followUpPending && (
           <Text role="note" size="sm" c="dimmed">{t('reports.follow_up_notice')}</Text>
         )}
-      </header>
+      </WorkspaceToolbar>
       <div id="reports-filter-panel" className={classes.filterPanel} hidden={!filtersOpen}>
         <Group gap="xs" wrap="nowrap">
           <SearchInput
@@ -251,7 +254,7 @@ function ReportFeed({
             miw={0}
             w="20rem"
           />
-          <Button type="button" variant="default" h={40} disabled={!authorQuery} onClick={() => setAuthorQuery('')}>
+          <Button type="button" variant="default" h="var(--app-toolbar-field-size)" disabled={!authorQuery} onClick={() => setAuthorQuery('')}>
             {t('reports.view.clear')}
           </Button>
         </Group>

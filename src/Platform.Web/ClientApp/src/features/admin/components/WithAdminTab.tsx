@@ -1,4 +1,3 @@
-import { Icon } from '@mdi/react'
 import type { FC, PropsWithChildren } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
@@ -16,7 +15,7 @@ export const WithAdminTab: FC<PropsWithChildren> = ({ children }) => {
   const tabs = pages.map((page) => ({
     tabKey: page.link,
     label: t(page.label),
-    icon: <Icon path={page.icon} size={0.85} />,
+    icon: page.icon,
   }))
   usePageTitle(tabs[activeTab].label)
 

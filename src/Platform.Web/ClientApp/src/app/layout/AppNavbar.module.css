@@ -108,5 +108,20 @@
   z-index: 10;
   box-shadow: var(--mantine-shadow-sm);
   background-color: var(--app-page-surface);
-  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.content {
+  --workspace-top: 24px;
+  --workspace-bottom: var(--mantine-spacing-xl);
+  --workspace-heading: var(--app-toolbar-field-size);
+  --workspace-gap: var(--mantine-spacing-lg);
+  --app-workspace-body-height: calc(100dvh - var(--workspace-top) - var(--workspace-heading) - var(--workspace-gap) - var(--workspace-bottom));
+  z-index: 20;
+  inline-size: min(90%, 1520px);
+  min-inline-size: 0;
+
+  &:not([data-full-height]) {
+    padding-block: var(--workspace-top) var(--workspace-bottom);
+  }
 }

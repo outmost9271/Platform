@@ -31,6 +31,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RepeatedTextInputs } from '@Shared/ui/RepeatedTextInputs'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -348,10 +349,11 @@ function WorkspaceSample() {
         renderNodeActions={(value) => <RowAction action="edit" appearance="compact" label={`编辑 ${value}`}
           onClick={() => setMessage(`已编辑 ${value}`)} />} />
       <Stack>
-        <Text role="status">当前范围：{selected}</Text>
         <Text role="status">{message}</Text>
         <form onSubmit={(event) => { event.preventDefault(); setMessage('意外提交') }}>
-          <Button type="button" onClick={() => setError(true)}>模拟刷新失败</Button>
+          <WorkspaceToolbar actions={<Button type="button" className={geometry.toolbar} onClick={() => setError(true)}>模拟刷新失败</Button>}>
+            <Text role="status">当前范围：{selected}</Text>
+          </WorkspaceToolbar>
           {error && <RetryNotice retryLabel="重试示例" onRetry={() => { setMessage('已重试'); setError(false) }}>
             刷新失败，已保留原记录
           </RetryNotice>}
