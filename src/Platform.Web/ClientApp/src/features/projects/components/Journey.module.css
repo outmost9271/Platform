@@ -50,7 +50,7 @@
     left: 26px;
     top: calc(50% + 15px);
     height: calc(100% - 30px);
-    border-left: 1px solid var(--line);
+    border-left: 2px solid var(--line);
     z-index: 1;
   }
   &[data-done='true']::after { border-color: var(--mantine-color-teal-6); }
