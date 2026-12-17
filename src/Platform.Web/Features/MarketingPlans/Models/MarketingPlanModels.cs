@@ -39,3 +39,5 @@ public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDa
 public sealed record MarketingChannel(Guid Id, string Name, DateOnly? FollowUpDate, bool Deleted);
 public sealed record MarketingOption(Guid Id, string Name, string Code);
 public sealed record MarketingOptions(MarketingOption[] Items, int Total);
+public sealed record MarketingFollowUpTarget(Guid Id, string Name, string? Code, string? CustomerName,
+    bool Completed, DateOnly? LastDate);
