@@ -56,7 +56,7 @@ async function ticketFixture(page: Page) {
 }
 
 for (const [status, message] of [[401, '会话已失效。可先复制输入，再重新登录。'], [403, '当前账号访问受限。'], [404, '该工单不存在或已被删除。']] as const) {
-  test(`同键临时失败保留工单，${status} 撤下缓存、跟进及写入口`, async ({ page }) => {
+  test(`refresh-${status}`, { tag: `@同键临时失败保留工单，${status} 撤下缓存、跟进及写入口` }, async ({ page }) => {
     const { api, path } = await ticketFixture(page)
     await page.goto(path)
     const content = page.getByLabel('跟进内容', { exact: true })
@@ -96,7 +96,7 @@ for (const [status, message] of [[401, '会话已失效。可先复制输入，�
   })
 }
 
-test('矮窗口定位长跟进从日期开始，吸顶入口打开新增弹窗，校验失败保留输入', async ({ page }) => {
+test('short-window', { tag: '@矮窗口定位长跟进从日期开始，吸顶入口打开新增弹窗，校验失败保留输入' }, async ({ page }) => {
   const { path, item, detail } = await ticketFixture(page)
   item.content = '现场检查记录\n' + '排查'.repeat(1900)
   detail.ticket.contact = { id: randomUUID(), name: '示例联系人', salutation: '顾工', phones: ['000-00000001', '000-00000002'] }
@@ -121,7 +121,7 @@ test('矮窗口定位长跟进从日期开始，吸顶入口打开新增弹窗�
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test('分批到达的同版刷新不补查、不抢回焦点；确有差异时补查一次', async ({ page }) => {
+test('batched-refresh', { tag: '@分批到达的同版刷新不补查、不抢回焦点；确有差异时补查一次' }, async ({ page }) => {
   const { api, path, detail, item, reads } = await ticketFixture(page)
   await page.goto(`${path}?followUpId=${item.id}`)
   const row = page.locator(`#follow-up-${item.id}`)
@@ -162,7 +162,7 @@ test('分批到达的同版刷新不补查、不抢回焦点；确有差异时�
   await expect(button(page, '保存跟进')).toBeEnabled()
 })
 
-test('再次定位今天记录时翻页，迟到结果不能切回首页', async ({ page }) => {
+test('late-today-lookup', { tag: '@再次定位今天记录时翻页，迟到结果不能切回首页' }, async ({ page }) => {
   const { path, item, location, detail } = await ticketFixture(page)
   detail.todayFollowUpId = item.id
   await page.goto(`${path}?followUpId=${item.id}`)
@@ -189,7 +189,7 @@ test('再次定位今天记录时翻页，迟到结果不能切回首页', async
   await expect(page.getByText('末页跟进')).toBeVisible()
 })
 
-test('末页收回后按实际页刷新，旧版分页缓存不阻止再次进入末页', async ({ page }) => {
+test('page-cache', { tag: '@末页收回后按实际页刷新，旧版分页缓存不阻止再次进入末页' }, async ({ page }) => {
   const { api, path, detail, item } = await ticketFixture(page)
   await page.goto(path)
   await button(page, '2').click()
@@ -209,7 +209,7 @@ test('末页收回后按实际页刷新，旧版分页缓存不阻止再次进�
   await expect(page.getByText('末页跟进')).toBeVisible()
 })
 
-test('删除后慢刷新不重建新增表单、不抢走已转移的焦点', async ({ page }) => {
+test('delete-focus', { tag: '@删除后慢刷新不重建新增表单、不抢走已转移的焦点' }, async ({ page }) => {
   const { api, path, item, location, detail } = await ticketFixture(page)
   await page.goto(`${path}?followUpId=${item.id}`)
   await expect(page.locator(`#follow-up-${item.id}`)).toBeFocused()
@@ -244,7 +244,7 @@ test('删除后慢刷新不重建新增表单、不抢走已转移的焦点', as
   await expect(page).toHaveURL(path)
 })
 
-test('完结冲突不展开或冒充跟进保存，比较退场保留两侧文字且不重提', async ({ page }) => {
+test('completion-conflict', { tag: '@完结冲突不展开或冒充跟进保存，比较退场保留两侧文字且不重提' }, async ({ page }) => {
   const { api, path } = await ticketFixture(page)
   const held = Promise.withResolvers<void>()
   let writes = 0

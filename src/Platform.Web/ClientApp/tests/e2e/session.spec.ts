@@ -8,7 +8,7 @@ async function recheck(page: Page) {
 }
 const admin = { userId: 'admin-a', userName: '最初的管理员', role: 'Admin', avatar: '/old-avatar.png' }
 
-test('身份未定或复核失败时不切到公共侧栏、不沿用后台权限，重试后可恢复', async ({ page }) => {
+test('identity-retry', { tag: '@身份未定或复核失败时不切到公共侧栏、不沿用后台权限，重试后可恢复' }, async ({ page }) => {
   await page.clock.install()
   const initial = Promise.withResolvers<void>()
   let status = 200
@@ -44,7 +44,7 @@ test('身份未定或复核失败时不切到公共侧栏、不沿用后台权�
 })
 
 for (const status of [401, 403]) {
-  test(`资料接口 ${status} 撤下旧身份和授权，但保留同账号工单回执引用`, async ({ page }) => {
+  test(`profile-${status}`, { tag: `@资料接口 ${status} 撤下旧身份和授权，但保留同账号工单回执引用` }, async ({ page }) => {
     await page.clock.install()
     let expired = false
     await page.route('**/api/account/profile', (route) =>
@@ -70,7 +70,7 @@ for (const status of [401, 403]) {
   })
 }
 
-test('账号菜单只登出一次并返回登录页，清理回执而不删除品牌和主题偏好', async ({ page }) => {
+test('logout', { tag: '@账号菜单只登出一次并返回登录页，清理回执而不删除品牌和主题偏好' }, async ({ page }) => {
   let exits = 0
   await page.route('**/api/account/profile', (route) =>
     route.fulfill(exits ? { status: 401, json: {} } : { json: admin })
@@ -98,7 +98,7 @@ test('账号菜单只登出一次并返回登录页，清理回执而不删除�
     sessionStorage.getItem('platform-navigation-history'), localStorage.getItem('custom-theme')])).toEqual([null, null, 'brand'])
 })
 
-test('已确认的本地品牌在配置暂时不可用时仍用于页面标题和侧栏', async ({ page }) => {
+test('brand-cache', { tag: '@已确认的本地品牌在配置暂时不可用时仍用于页面标题和侧栏' }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('client-config', JSON.stringify({ title: '上次的品牌' })))
   await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
   await page.goto('/reports')

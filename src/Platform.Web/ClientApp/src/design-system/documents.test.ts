@@ -41,7 +41,7 @@ it('标题去除内联格式、生成重复后缀并识别显式HTML锚点', () 
     'custom',
   ])
 })
-it('纯文档目标仅安装锁定依赖并检查文档，不构建应用或启动容器', () => {
+it('文档目标先检查仓库路径，再安装锁定依赖并检查文档，不构建应用或启动容器', () => {
   const { options } = parseVerificationArguments(['docs'], {})
-  expect(verificationPlan(options).map((step) => step.id)).toEqual(['toolchain', 'dependencies', 'documents'])
+  expect(verificationPlan(options).map((step) => step.id)).toEqual(['toolchain', 'git-paths', 'dependencies', 'documents'])
 })

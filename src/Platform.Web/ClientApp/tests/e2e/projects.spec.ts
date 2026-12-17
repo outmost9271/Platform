@@ -90,7 +90,7 @@ async function setup(page: Page, stage = 1) {
   return { project, writes, conflictNextWrite: () => { conflict = true } }
 }
 
-test('项目阶段按团队统计，筛选和分页在显式返回和浏览器后退时保留，刷新失败可恢复', async ({ page }) => {
+test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在显式返回和浏览器后退时保留，刷新失败可恢复' }, async ({ page }) => {
   const { project } = await setup(page)
   await page.route((url) => url.pathname === api, (route) => {
     const query = new URL(route.request().url()).searchParams
@@ -125,7 +125,7 @@ test('项目阶段按团队统计，筛选和分页在显式返回和浏览器�
   await expect(row).toBeVisible()
 })
 
-test('弹窗建档可选填商机金额，切换客户清空联系人，创建后直接进入需求识别', async ({ page }) => {
+test('create-project', { tag: '@弹窗建档可选填商机金额，切换客户清空联系人，创建后直接进入需求识别' }, async ({ page }) => {
   const { project, writes } = await setup(page)
   await page.goto('/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
@@ -167,7 +167,7 @@ test('弹窗建档可选填商机金额，切换客户清空联系人，创建�
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('空白可直接关闭；取消、Escape 和后退只有明确放弃后才清除填写', async ({ page }) => {
+test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退只有明确放弃后才清除填写' }, async ({ page }) => {
   await setup(page)
   await page.goto('/projects/leads')
   await page.getByRole('tab', { name: '项目管理' }).click()
@@ -189,7 +189,7 @@ test('空白可直接关闭；取消、Escape 和后退只有明确放弃后才�
   await expect(field).toHaveValue('')
 })
 
-test('第一阶段可暂存，推进是独立命令；查看历史不丢失下一阶段的修改', async ({ page }) => {
+test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令；查看历史不丢失下一阶段的修改' }, async ({ page }) => {
   const { writes } = await setup(page)
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto(`/projects/${projectId}`)
@@ -225,7 +225,7 @@ test('第一阶段可暂存，推进是独立命令；查看历史不丢失下�
   await expect(field).toHaveValue('')
 })
 
-test('跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段', async ({ page }) => {
+test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段' }, async ({ page }) => {
   const { writes } = await setup(page)
   await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
   await page.goto(`/projects/${projectId}`)
@@ -264,8 +264,8 @@ test('跟进只需日期与内容，下一步计划可留空，保存后仍在�
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
 })
 
-for (const mode of ['阶段', '资料', '完结']) {
-  test(`${mode}版本冲突后同版本和读取失败保留本地输入，只有最新版本解除写锁`, async ({ page }) => {
+for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completion', '完结']]) {
+  test(`conflict-${id}`, { tag: `@${mode}版本冲突后同版本和读取失败保留本地输入，只有最新版本解除写锁` }, async ({ page }) => {
     const { project, writes, conflictNextWrite } = await setup(page, mode === '完结' ? 5 : 1)
     project.canComplete = mode === '完结'
     const stale = structuredClone(project)
@@ -299,7 +299,7 @@ for (const mode of ['阶段', '资料', '完结']) {
   })
 }
 
-test('最小桌面宽度夜间登记完结，未填说明不可提交，完结后历史只读', async ({ page }) => {
+test('completion-dark', { tag: '@最小桌面宽度夜间登记完结，未填说明不可提交，完结后历史只读' }, async ({ page }) => {
   const { project, writes } = await setup(page, 5)
   project.canComplete = true
   project.opportunityAmount = 900.5
@@ -324,7 +324,7 @@ test('最小桌面宽度夜间登记完结，未填说明不可提交，完结�
   await expect(page.getByRole('button', { name: '新增跟进' })).toHaveCount(0)
 })
 
-test('真实客户和联系人转换线索，需求与预算作为第一阶段初值，线索池可回访项目', async ({ page }) => {
+test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求与预算作为第一阶段初值，线索池可回访项目' }, async ({ page }) => {
   await loginAdmin(page)
   const suffix = crypto.randomUUID().slice(0, 8)
   const customers = await page.request.get('/api/customers')

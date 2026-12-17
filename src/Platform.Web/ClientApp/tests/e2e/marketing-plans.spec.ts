@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { loginAdmin } from './helpers'
 
-test('周月计划按类别切换，跨区校验和保存不丢草稿，跟进与任务按各自周期更新', async ({ page }, testInfo) => {
+test('category-drafts', { tag: '@周月计划按类别切换，跨区校验和保存不丢草稿，跟进与任务按各自周期更新' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   const channels = '/api/channels'
@@ -140,7 +140,7 @@ test('周月计划按类别切换，跨区校验和保存不丢草稿，跟进�
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
 
-test('计划详情左侧类别保持可见，右侧项目长表可滚动并在编辑时保留当前类别', async ({ page }, testInfo) => {
+test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项目长表可滚动并在编辑时保留当前类别' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   const projects = Array.from({ length: 24 }, (_, i) => ({
     id: String(i + 1), name: `项目 ${i + 1} · ${i === 2 ? '长名称'.repeat(30) : '园区信息化改造'}`,
@@ -190,7 +190,7 @@ test('计划详情左侧类别保持可见，右侧项目长表可滚动并在�
   }
 })
 
-test('看板新建后留在列表，待填写不计为零目标，清空或离开保留条目', async ({ page }) => {
+test('board-creation', { tag: '@看板新建后留在列表，待填写不计为零目标，清空或离开保留条目' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/marketing')
   const periods = page.getByRole('radiogroup', { name: '看板周期' })
@@ -241,7 +241,7 @@ test('看板新建后留在列表，待填写不计为零目标，清空或离�
   await expect(page.getByRole('link', { name: '查看计划' })).toBeVisible()
 })
 
-test('周与月计划列表先建周期再点行填写，重复定位、筛选和返回不丢失', async ({ page }, testInfo) => {
+test('period-list', { tag: '@周与月计划列表先建周期再点行填写，重复定位、筛选和返回不丢失' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.goto('/projects/plans')
   const weekly = page.getByRole('button', { name: '新建周计划' })
@@ -275,7 +275,7 @@ test('周与月计划列表先建周期再点行填写，重复定位、筛选�
   await expect(row).toBeVisible()
 })
 
-test('周月计划新建弹窗在矮窗口内逐层收起周期选择，关闭不创建条目', async ({ page }, testInfo) => {
+test('period-dialog', { tag: '@周月计划新建弹窗在矮窗口内逐层收起周期选择，关闭不创建条目' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   await page.goto('/projects/plans')

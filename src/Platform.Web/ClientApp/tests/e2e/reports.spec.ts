@@ -83,7 +83,7 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
 }
 
 for (const currentDay of ['2027-01-13', '2027-02-10']) {
-  test(`实时展示按业务日期选择周报和日报：${currentDay}`, async ({ page }) => {
+  test(`showcase-${currentDay}`, { tag: `@实时展示按业务日期选择周报和日报：${currentDay}` }, async ({ page }) => {
     await mockWorkspace(page, { currentDay })
     await page.goto('/ui-showcase.html?case=calendars')
     await expect(page.locator('iframe')).toHaveCount(0)
@@ -108,7 +108,7 @@ for (const currentDay of ['2027-01-13', '2027-02-10']) {
   })
 }
 
-test('展示页只渲染组件，读取业务选项和列表，表单不会写入', async ({ page }) => {
+test('showcase-readonly', { tag: '@展示页只渲染组件，读取业务选项和列表，表单不会写入' }, async ({ page }) => {
   const writes: string[] = []
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
@@ -178,7 +178,7 @@ test('展示页只渲染组件，读取业务选项和列表，表单不会写�
   await expect(page.locator('iframe')).toHaveCount(0)
 })
 
-test('日报、周报及混合列表共用居中的暂无数据空态', async ({ page }) => {
+test('empty-state', { tag: '@日报、周报及混合列表共用居中的暂无数据空态' }, async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   const empty = emptyPanel(page)
@@ -215,7 +215,7 @@ test('日报、周报及混合列表共用居中的暂无数据空态', async ({
   await expect(page).toHaveURL(/\/reports$/)
 })
 
-test('最小桌面宽度下混合列表的作者与首条日期同行，各条日期、图标和类型垂直居中', async ({ page }) => {
+test('mixed-row-layout', { tag: '@最小桌面宽度下混合列表的作者与首条日期同行，各条日期、图标和类型垂直居中' }, async ({ page }) => {
   const { reports, weeklyReports } = await mockWorkspace(page)
   reports.push({ date: today, author, todayGoal: '今日工作', tomorrowGoal: '明日计划' })
   weeklyReports.push({
@@ -243,7 +243,7 @@ test('最小桌面宽度下混合列表的作者与首条日期同行，各条�
   }
 })
 
-test('汇报在最低桌面宽度及以上保持双栏，内嵌编辑操作始终等高且可见', async ({ page }) => {
+test('desktop-columns', { tag: '@汇报在最低桌面宽度及以上保持双栏，内嵌编辑操作始终等高且可见' }, async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: '新增日报' })
@@ -266,7 +266,7 @@ test('汇报在最低桌面宽度及以上保持双栏，内嵌编辑操作始�
   }
 })
 
-test('筛选按钮展开通栏区块并将列表、右侧编辑区一同下移', async ({ page }) => {
+test('filter-layout', { tag: '@筛选按钮展开通栏区块并将列表、右侧编辑区一同下移' }, async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   const empty = emptyPanel(page)
@@ -299,7 +299,7 @@ test('筛选按钮展开通栏区块并将列表、右侧编辑区一同下移',
   expect((await empty.boundingBox())!.y).toBeCloseTo(rowBefore.y, 0)
 })
 
-test('作者筛选和清除作用于三种阅读范围，切换、收起和无结果均保留编辑输入', async ({ page }) => {
+test('author-filter', { tag: '@作者筛选和清除作用于三种阅读范围，切换、收起和无结果均保留编辑输入' }, async ({ page }) => {
   const { reports, weeklyReports, submissions } = await mockWorkspace(page)
   const other = { ...author, id: '2', name: 'Alice 陈' }
   for (const writer of [author, other]) {
@@ -353,7 +353,7 @@ test('作者筛选和清除作用于三种阅读范围，切换、收起和无�
   expect(submissions).toHaveLength(0)
 })
 
-test('连续十条汇报只展示一次公共说明，逐条跟进和复制保留原文段落', async ({ page }) => {
+test('shared-instructions', { tag: '@连续十条汇报只展示一次公共说明，逐条跟进和复制保留原文段落' }, async ({ page }) => {
   const { reports, weeklyReports } = await mockWorkspace(page)
   const body = '第一段。\n\n第二段。'
   const detail = '已电话回访。\n\n等待签收。'
@@ -411,7 +411,7 @@ test('连续十条汇报只展示一次公共说明，逐条跟进和复制保�
   await expect(articles.filter({ hasText: '更新正文' }).getByText('已电话回访。')).toBeVisible()
 })
 
-test('工作区未返回前不显示新增或空结果，首次失败后可重试到编辑', async ({ page }) => {
+test('workspace-retry', { tag: '@工作区未返回前不显示新增或空结果，首次失败后可重试到编辑' }, async ({ page }) => {
   const { reports } = await mockWorkspace(page)
   reports.push({ author, date: today, todayGoal: '已提交', tomorrowGoal: '原计划' })
   let release!: () => void
@@ -437,7 +437,7 @@ async function refreshReports(page: Page) {
   await response
 }
 
-test('临时会话错误保留确认及输入并禁止写入，恢复后可继续，失权时撤下原会话', async ({ page }) => {
+test('session-recovery', { tag: '@临时会话错误保留确认及输入并禁止写入，恢复后可继续，失权时撤下原会话' }, async ({ page }) => {
   await page.clock.install()
   const { reports, submissions } = await mockWorkspace(page)
   reports.push({ author, date: '2026-12-02', todayGoal: '之前的目标', tomorrowGoal: '承接' })
@@ -469,7 +469,7 @@ test('临时会话错误保留确认及输入并禁止写入，恢复后可继�
   expect(submissions).toHaveLength(0)
 })
 
-test('同账号从工单返回复用已确认列表，复核未完成时也按默认周期重新初始化', async ({ page }) => {
+test('return-from-tickets', { tag: '@同账号从工单返回复用已确认列表，复核未完成时也按默认周期重新初始化' }, async ({ page }) => {
   await page.clock.install()
   const { reports } = await mockWorkspace(page)
   reports.push({ author, date: '2026-12-02', todayGoal: '上份汇报', tomorrowGoal: '引用目标' })
@@ -498,7 +498,7 @@ test('同账号从工单返回复用已确认列表，复核未完成时也按�
   release()
 })
 
-test('还原原文后随后台更新，脏输入遇到变更不覆盖也不切换写入类型', async ({ page }) => {
+test('background-refresh', { tag: '@还原原文后随后台更新，脏输入遇到变更不覆盖也不切换写入类型' }, async ({ page }) => {
   await page.clock.install()
   const { reports } = await mockWorkspace(page)
   const row = { author, date: today, todayGoal: '原文', tomorrowGoal: '计划' }
@@ -528,7 +528,7 @@ test('还原原文后随后台更新，脏输入遇到变更不覆盖也不切�
   await expect(page.getByRole('region', { name: '新增日报' }).getByLabel('今日目标')).toBeEmpty()
 })
 
-test('新增冲突且刷新失败时保留无匹配及输入，重试后不可静默改为更新', async ({ page }) => {
+test('create-conflict', { tag: '@新增冲突且刷新失败时保留无匹配及输入，重试后不可静默改为更新' }, async ({ page }) => {
   const { reports, statuses, submissions } = await mockWorkspace(page)
   statuses.push(409)
   await page.goto('/reports')
@@ -550,7 +550,7 @@ test('新增冲突且刷新失败时保留无匹配及输入，重试后不可�
   expect(submissions).toHaveLength(1)
 })
 
-test('更新返回 404 时复核列表，输入仍按原更新处理', async ({ page }) => {
+test('update-not-found', { tag: '@更新返回 404 时复核列表，输入仍按原更新处理' }, async ({ page }) => {
   const { reports, submissions } = await mockWorkspace(page)
   reports.push({ author, date: today, todayGoal: '原文', tomorrowGoal: '计划' })
   await page.route(`**/api/reports/daily/${author.id}/${today}`, (route) => {
@@ -569,7 +569,7 @@ test('更新返回 404 时复核列表，输入仍按原更新处理', async ({ 
   expect(submissions).toHaveLength(0)
 })
 
-test('周报更新确认退场不改变标题、日期或动作，保存中后退只在成功后离开', async ({ page }) => {
+test('weekly-save-exit', { tag: '@周报更新确认退场不改变标题、日期或动作，保存中后退只在成功后离开' }, async ({ page }) => {
   const { weeklyReports } = await mockWorkspace(page)
   const row = { author, weekStart: '2026-11-30', weekEnd: '2026-12-06', thisWeekGoal: '本周', nextWeekGoal: '' }
   weeklyReports.push(row)
@@ -610,7 +610,7 @@ test('周报更新确认退场不改变标题、日期或动作，保存中后�
   expect(writes).toBe(1)
 })
 
-test('新增日报提交失败时保留输入，成功后加入列表并禁止重复提交', async ({ page }) => {
+test('daily-create', { tag: '@新增日报提交失败时保留输入，成功后加入列表并禁止重复提交' }, async ({ page }) => {
   const { statuses, submissions } = await mockWorkspace(page)
   statuses.push(500)
   await page.goto('/reports')
@@ -649,7 +649,7 @@ test('新增日报提交失败时保留输入，成功后加入列表并禁止�
   await expect(goal).toHaveValue('核对进度')
 })
 
-test('放大新增日报共享输入，关闭前确认放弃，提交成功后关闭弹窗', async ({ page }) => {
+test('expanded-create', { tag: '@放大新增日报共享输入，关闭前确认放弃，提交成功后关闭弹窗' }, async ({ page }) => {
   const { submissions } = await mockWorkspace(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
@@ -683,7 +683,7 @@ test('放大新增日报共享输入，关闭前确认放弃，提交成功后�
   await expect(page.getByRole('button', { name: '放大新增周报' })).toBeVisible()
 })
 
-test('弹窗和叠加确认框锁定背景滚动时，主页面和编辑区宽度保持稳定', async ({ page }) => {
+test('scroll-lock', { tag: '@弹窗和叠加确认框锁定背景滚动时，主页面和编辑区宽度保持稳定' }, async ({ page }) => {
   const { reports } = await mockWorkspace(page)
   reports.push({ date: today, author, todayGoal: '需要换行的日报。\n'.repeat(65), tomorrowGoal: '' })
   await page.goto('/reports')
@@ -719,7 +719,7 @@ test('弹窗和叠加确认框锁定背景滚动时，主页面和编辑区宽�
   await expectStableLayout()
 })
 
-test('放大窗口根据日期切换新增和编辑，手动换日期前确认是否放弃修改', async ({ page }) => {
+test('expanded-date', { tag: '@放大窗口根据日期切换新增和编辑，手动换日期前确认是否放弃修改' }, async ({ page }) => {
   const { reports, submissions } = await mockWorkspace(page)
   reports.push({ date: '2026-12-02', author, todayGoal: '已保存的日报', tomorrowGoal: '' })
   await page.goto('/reports')
@@ -755,7 +755,7 @@ test('放大窗口根据日期切换新增和编辑，手动换日期前确认�
   expect(submissions).toHaveLength(0)
 })
 
-test('选择已提交的日期后在编辑区编辑，只有实际改动才可提交', async ({ page }) => {
+test('dirty-edit', { tag: '@选择已提交的日期后在编辑区编辑，只有实际改动才可提交' }, async ({ page }) => {
   const { reports, submissions } = await mockWorkspace(page)
   const report = { date: '2026-12-02', author, todayGoal: '历史目标', tomorrowGoal: '原计划' }
   reports.push(report, { ...report, date: '2026-12-01', todayGoal: '另一条日报' })
@@ -852,7 +852,7 @@ test('选择已提交的日期后在编辑区编辑，只有实际改动才可�
   expect(submissions).toHaveLength(0)
 })
 
-test('同一作者新增首条记录不改变正在确认删除的对象', async ({ page }) => {
+test('delete-target', { tag: '@同一作者新增首条记录不改变正在确认删除的对象' }, async ({ page }) => {
   await page.clock.install()
   const { reports } = await mockWorkspace(page)
   const previous = '2026-12-02'
@@ -868,7 +868,7 @@ test('同一作者新增首条记录不改变正在确认删除的对象', async
   await dialog.getByRole('button', { name: '取消' }).click()
 })
 
-test('只有作者看到编辑和删除按钮，删除需要确认', async ({ page }) => {
+test('author-actions', { tag: '@只有作者看到编辑和删除按钮，删除需要确认' }, async ({ page }) => {
   const { reports } = await mockWorkspace(page)
   reports.push(
     { date: today, author, todayGoal: '我的目标', tomorrowGoal: '' },
@@ -939,7 +939,7 @@ test('只有作者看到编辑和删除按钮，删除需要确认', async ({ pa
   expect(deleteAttempts).toBe(2)
 })
 
-test('未登录时仍显示一次公共跟进说明，但发布按钮停用', async ({ page }) => {
+test('guest-instructions', { tag: '@未登录时仍显示一次公共跟进说明，但发布按钮停用' }, async ({ page }) => {
   await mockWorkspace(page, { anonymous: true })
   await page.goto('/reports')
   await expect(page.getByText('请登录后查看和提交日报与周报。')).toBeVisible()
@@ -950,7 +950,7 @@ test('未登录时仍显示一次公共跟进说明，但发布按钮停用', as
   await expect(composer.getByRole('button', { name: '提交' })).toBeDisabled()
 })
 
-test('跨年本周使用北京时间，选同周保留输入并补取周一所在年份', async ({ page }) => {
+test('year-boundary', { tag: '@跨年本周使用北京时间，选同周保留输入并补取周一所在年份' }, async ({ page }) => {
   await mockWorkspace(page, { currentDay: '2027-01-01' })
   await page.clock.setFixedTime(new Date('2024-01-01T06:00:00Z'))
   const requests: string[] = []
@@ -974,7 +974,7 @@ test('跨年本周使用北京时间，选同周保留输入并补取周一所�
   await expect(input).toHaveValue('跨年周输入')
 })
 
-test('周报日历整周选择，今天沿用日报选中色，禁用日期悬停仍有底色', async ({ page }) => {
+test('week-selection', { tag: '@周报日历整周选择，今天沿用日报选中色，禁用日期悬停仍有底色' }, async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   await page.locator('[data-dates-input]').click()
@@ -1036,7 +1036,7 @@ test('周报日历整周选择，今天沿用日报选中色，禁用日期悬�
   await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
 })
 
-test('周报与日报独立，可提交、放大编辑、在混合列表查看并删除周报', async ({ page }) => {
+test('weekly-lifecycle', { tag: '@周报与日报独立，可提交、放大编辑、在混合列表查看并删除周报' }, async ({ page }) => {
   const { reports, weeklyReports, submissions, weeklySubmissions } = await mockWorkspace(page)
   const weekStart = '2026-11-30'
   reports.push({ date: weekStart, author, todayGoal: '同日的日报', tomorrowGoal: '' })
@@ -1115,7 +1115,7 @@ test('周报与日报独立，可提交、放大编辑、在混合列表查看�
   expect(weeklyDeletes).toBe(1)
 })
 
-test('日报禁止选择未来日期，切换前确认放弃，返回不恢复旧输入', async ({ page }) => {
+test('future-date', { tag: '@日报禁止选择未来日期，切换前确认放弃，返回不恢复旧输入' }, async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/reports')
   const composer = page.getByRole('region', { name: /^(新增|编辑)日报$/ })
@@ -1138,7 +1138,7 @@ test('日报禁止选择未来日期，切换前确认放弃，返回不恢复�
   await expect(goal).toHaveValue('明日计划')
 })
 
-test('桌面右侧编辑区内容较少时仍填满视口剩余高度，并随窗口缩放', async ({ page }) => {
+test('editor-resize', { tag: '@桌面右侧编辑区内容较少时仍填满视口剩余高度，并随窗口缩放' }, async ({ page }) => {
   await mockWorkspace(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/reports')
@@ -1154,7 +1154,7 @@ test('桌面右侧编辑区内容较少时仍填满视口剩余高度，并随�
   }
 })
 
-test('桌面编辑区固定在列表右侧，窗口变矮时保持跟进内容末尾可见', async ({ page }) => {
+test('editor-short', { tag: '@桌面编辑区固定在列表右侧，窗口变矮时保持跟进内容末尾可见' }, async ({ page }) => {
   const { reports } = await mockWorkspace(page, { longFollowUp: true })
   reports.push({ date: today, author, todayGoal: '布局测试', tomorrowGoal: '' })
   await page.setViewportSize({ width: 1440, height: 900 })

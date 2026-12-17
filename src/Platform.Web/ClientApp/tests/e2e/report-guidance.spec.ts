@@ -69,7 +69,7 @@ async function workspace(
   return { daily, weekly, submissions }
 }
 
-test('切换服务工单先确认放弃修改，取消时保持日报标签选中', async ({ page }) => {
+test('ticket-switch', { tag: '@切换服务工单先确认放弃修改，取消时保持日报标签选中' }, async ({ page }) => {
   await workspace(page)
   await page.goto('/reports')
   await editor(page).getByLabel('明日目标').fill('未提交的测试目标')
@@ -113,7 +113,7 @@ for (const [mode, name] of [
   ['daily', '日报'],
   ['weekly', '周报'],
 ]) {
-  test(`${name}新增与更新均二次确认，取消不请求，新增确认显示相同日期提醒`, async ({ page }) => {
+  test(`confirm-${mode}`, { tag: `@${name}新增与更新均二次确认，取消不请求，新增确认显示相同日期提醒` }, async ({ page }) => {
     const state = await workspace(page)
     await page.goto(`/reports?tab=all&compose=${mode}`)
     if (mode === 'daily') await chooseDay(page, '2026-12-05')
@@ -151,7 +151,7 @@ for (const [mode, name] of [
   })
 }
 
-test('放大表单上的保存确认锁定背景，取消返回原输入', async ({ page }) => {
+test('expanded-confirm', { tag: '@放大表单上的保存确认锁定背景，取消返回原输入' }, async ({ page }) => {
   const state = await workspace(page)
   await page.goto('/reports')
   await editor(page).getByLabel('明日目标').fill('计划')
@@ -174,7 +174,7 @@ for (const [mode, name, content] of [
   ['daily', '日报', '4日已保存'],
   ['weekly', '周报', '历史周目标'],
 ]) {
-  test(`${name}新增使用提交，编辑使用更新，内嵌和放大表单一致`, async ({ page }) => {
+  test(`actions-${mode}`, { tag: `@${name}新增使用提交，编辑使用更新，内嵌和放大表单一致` }, async ({ page }) => {
     await workspace(page)
     await page.goto(`/reports?tab=all&compose=${mode}`)
     await expect(editor(page).getByRole('button', { name: '提交', exact: true })).toBeVisible()
@@ -199,7 +199,7 @@ for (const [mode, name, content] of [
   })
 }
 
-test('新建切换日期先确认，放弃后不保存草稿，回来重新自动承接', async ({ page }) => {
+test('change-date', { tag: '@新建切换日期先确认，放弃后不保存草稿，回来重新自动承接' }, async ({ page }) => {
   await workspace(page)
   await page.goto('/reports')
   await expect(editor(page).getByLabel('今日目标〔引用 12月4日 星期五〕', { exact: true })).toHaveValue('来自4日')
@@ -221,7 +221,7 @@ test('新建切换日期先确认，放弃后不保存草稿，回来重新自�
   )
 })
 
-test('切换到客户管理和浏览器后退都受离开确认保护，返回不恢复未保存内容', async ({ page }) => {
+test('leave-guard', { tag: '@切换到客户管理和浏览器后退都受离开确认保护，返回不恢复未保存内容' }, async ({ page }) => {
   await workspace(page)
   await page.goto('/customers')
   await page.getByRole('link', { name: '汇报', exact: true }).click()
@@ -239,7 +239,7 @@ test('切换到客户管理和浏览器后退都受离开确认保护，返回�
   await expect(editor(page).getByLabel('明日目标')).toBeEmpty()
 })
 
-test('引用标记仅新增时显示，手动修改后仍显示，保存后列表与编辑隐藏', async ({ page }) => {
+test('reference-label', { tag: '@引用标记仅新增时显示，手动修改后仍显示，保存后列表与编辑隐藏' }, async ({ page }) => {
   const state = await workspace(page)
   await page.goto('/reports')
   await editor(page).getByLabel('今日目标').fill('')
@@ -256,7 +256,7 @@ test('引用标记仅新增时显示，手动修改后仍显示，保存后列�
   await expect(editor(page).getByLabel('今日目标', { exact: true })).toHaveValue('改过的目标')
 })
 
-test('日报明日目标必填，上份明日内容为空仍显示引用日期且不向前跳过', async ({ page }) => {
+test('daily-goal', { tag: '@日报明日目标必填，上份明日内容为空仍显示引用日期且不向前跳过' }, async ({ page }) => {
   const state = await workspace(page)
   state.daily.find((report) => report.date === '2026-12-04')!.tomorrowGoal = ''
   await page.goto('/reports')
@@ -287,7 +287,7 @@ test('日报明日目标必填，上份明日内容为空仍显示引用日期�
   await expect(editor(page).getByRole('button', { name: '更新', exact: true })).toBeDisabled()
 })
 
-test('编辑旧日报两种表单都提示补填明日目标，仅修改今日目标仍不可更新', async ({ page }) => {
+test('legacy-goal', { tag: '@编辑旧日报两种表单都提示补填明日目标，仅修改今日目标仍不可更新' }, async ({ page }) => {
   const state = await workspace(page)
   state.daily[1].tomorrowGoal = ''
   await page.goto('/reports')
@@ -312,7 +312,7 @@ test('编辑旧日报两种表单都提示补填明日目标，仅修改今日�
   expect(state.submissions).toEqual([{ todayGoal: '调整旧目标', tomorrowGoal: '补填的明日目标' }])
 })
 
-test('内嵌与放大周报提示至少填写一项，任选一项目标即可提交', async ({ page }) => {
+test('weekly-goal', { tag: '@内嵌与放大周报提示至少填写一项，任选一项目标即可提交' }, async ({ page }) => {
   const state = await workspace(page)
   state.weekly.length = 0
   await page.goto('/reports?compose=weekly')
@@ -344,7 +344,7 @@ test('内嵌与放大周报提示至少填写一项，任选一项目标即可�
   expect(state.submissions).toEqual([{ weekStart: '2026-12-07', thisWeekGoal: '', nextWeekGoal: '下周安排' }])
 })
 
-test('历史非工作日提示所选日期，编辑已有报告不显示日期提醒', async ({ page }) => {
+test('holiday-hint', { tag: '@历史非工作日提示所选日期，编辑已有报告不显示日期提醒' }, async ({ page }) => {
   await workspace(page)
   await page.goto('/reports')
   await chooseDay(page, '2026-12-05')
@@ -354,7 +354,7 @@ test('历史非工作日提示所选日期，编辑已有报告不显示日期�
   await expect(editor(page).getByRole('button', { name: '日期提醒', exact: true })).toHaveCount(0)
 })
 
-test('日报日历注册前无标记，已提交绿色对勾，工作日未提交蓝色提示，休息日空白', async ({ page }) => {
+test('daily-markers', { tag: '@日报日历注册前无标记，已提交绿色对勾，工作日未提交蓝色提示，休息日空白' }, async ({ page }) => {
   await workspace(page, { registered: '2026-12-03' })
   await page.goto('/reports')
   await editor(page).locator('[data-dates-input]').click()
@@ -370,7 +370,7 @@ test('日报日历注册前无标记，已提交绿色对勾，工作日未提�
   await expect(day('2026-12-04').locator('[data-status="submitted"]')).toBeVisible()
 })
 
-test('周报日历保持七列，每周仅周一标记，跨月周一也显示，点击仍整周选择', async ({ page }) => {
+test('weekly-markers', { tag: '@周报日历保持七列，每周仅周一标记，跨月周一也显示，点击仍整周选择' }, async ({ page }) => {
   const state = await workspace(page, { registered: '2026-12-03' })
   state.weekly.push({
     weekStart: '2026-11-30',
@@ -397,7 +397,7 @@ test('周报日历保持七列，每周仅周一标记，跨月周一也显示�
   await expect(editor(page).locator('[data-dates-input]')).toContainText('2026年11月30日')
 })
 
-test('日报周报图标统一大小、颜色和内边距，无底色且跨月不淡化图标', async ({ page }) => {
+test('calendar-icons', { tag: '@日报周报图标统一大小、颜色和内边距，无底色且跨月不淡化图标' }, async ({ page }) => {
   const state = await workspace(page, { serverTime: Date.parse('2026-12-11T18:00:00+08:00') })
   state.weekly.push({
     weekStart: '2026-11-30',
@@ -455,7 +455,7 @@ test('日报周报图标统一大小、颜色和内边距，无底色且跨月�
   expect(weeklyGreen.cellOpacity).toBe('1')
 })
 
-test('周报引用标记只在新增显示，保存及再次编辑时隐藏', async ({ page }) => {
+test('weekly-reference', { tag: '@周报引用标记只在新增显示，保存及再次编辑时隐藏' }, async ({ page }) => {
   const state = await workspace(page)
   await page.goto('/reports?compose=weekly')
   await expect(editor(page).getByLabel('本周目标〔引用 11月23日 星期一〕', { exact: true })).toBeVisible()
@@ -474,7 +474,7 @@ for (const [mode, date] of [
   ['daily', '2026-12-07'],
   ['weekly', '2026-12-11'],
 ]) {
-  test(`${mode}到截止日18:00时日历未提交标记自动出现`, async ({ page }) => {
+  test(`deadline-${mode}`, { tag: `@${mode}到截止日18:00时日历未提交标记自动出现` }, async ({ page }) => {
     const time = `${date}T17:59:59+08:00`
     await page.clock.install({ time: new Date(time) })
     await workspace(page, { serverTime: Date.parse(time) })
@@ -487,7 +487,7 @@ for (const [mode, date] of [
   })
 }
 
-test('跨午夜不改变选中日期和输入，仅按所选历史日期重新计算提醒', async ({ page }) => {
+test('midnight', { tag: '@跨午夜不改变选中日期和输入，仅按所选历史日期重新计算提醒' }, async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-07T23:59:59+08:00') })
   await workspace(page, { serverTime: Date.parse('2026-12-07T23:59:59+08:00') })
   await page.goto('/reports')

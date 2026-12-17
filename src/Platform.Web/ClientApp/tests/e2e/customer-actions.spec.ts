@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/components/customers/customersApi'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`编辑基础资料不覆盖简称，删除前确认：${scheme}`, async ({ page }) => {
+  test(`edit-delete-${scheme}`, { tag: `@编辑基础资料不覆盖简称，删除前确认：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     let items: Customer[] = [
       { id: 'one', fullName: '客户全称有限公司', shortName: '客户简称', registrationStatus: 'revoked' },
@@ -70,7 +70,7 @@ for (const scheme of ['light', 'dark'] as const) {
   })
 }
 
-test('连续编辑以保存响应为准，刷新失败和迟到的旧列表都不回滚新值', async ({ page }) => {
+test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和迟到的旧列表都不回滚新值' }, async ({ page }) => {
   const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal' }
   const confirmed = { ...original, fullName: '服务端确认名称' }
   const other = { ...original, id: 'two', fullName: '另一个客户', shortName: '独立简称' }
@@ -125,7 +125,7 @@ test('连续编辑以保存响应为准，刷新失败和迟到的旧列表都�
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('编辑时轮询发现同一客户变化，保留输入并阻止旧表单整行覆盖', async ({ page }) => {
+test('poll-conflict', { tag: '@编辑时轮询发现同一客户变化，保留输入并阻止旧表单整行覆盖' }, async ({ page }) => {
   await page.clock.install()
   const customer = { id: 'one', fullName: '编辑中有限公司', shortName: '旧简称', registrationStatus: 'normal' }
   let writes = 0
@@ -149,7 +149,7 @@ test('编辑时轮询发现同一客户变化，保留输入并阻止旧表单�
   expect(writes).toBe(0)
 })
 
-test('冷翻页保留工具行和列表高度，不沿用旧行或总数；删除末页最后一位客户后回到上一页', async ({ page }) => {
+test('delete-last-page', { tag: '@冷翻页保留工具行和列表高度，不沿用旧行或总数；删除末页最后一位客户后回到上一页' }, async ({ page }) => {
   const held = Promise.withResolvers<void>()
   let items: Customer[] = Array.from({ length: 31 }, (_, i) => ({
     id: String(i),
@@ -202,7 +202,7 @@ test('冷翻页保留工具行和列表高度，不沿用旧行或总数；删�
   await expect(page.getByText('客户0', { exact: true })).toBeVisible()
 })
 
-test('删除按编号立即回写，复核失败保留其他客户，迟到的轮询不能恢复已删除行', async ({ page }) => {
+test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留其他客户，迟到的轮询不能恢复已删除行' }, async ({ page }) => {
   await page.clock.install()
   const old = Promise.withResolvers<void>()
   const refresh = Promise.withResolvers<void>()

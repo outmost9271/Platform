@@ -7,7 +7,7 @@ const overlaySelector = '.mantine-LoadingOverlay-root'
 
 const schemeCases = ['light', 'dark'] as const
 
-test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', async ({ page }) => {
+test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并关联当前面板' }, async ({ page }) => {
   await loginAdmin(page)
   const sidebar = page.locator(sidebarSelector)
   await expect(sidebar.getByRole('button', { name: '切换页面语言' })).toBeVisible()
@@ -62,7 +62,7 @@ test('从桌面侧栏进入汇报，标签键盘切换并关联当前面板', as
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
 })
 
-test('从侧栏进入市场计划，切换计划标签后刷新和后退保持正确选中项', async ({ page }) => {
+test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签后刷新和后退保持正确选中项' }, async ({ page }) => {
   await page.goto('/reports')
   const marketing = page.locator(sidebarSelector).getByRole('link', { name: '市场计划' })
   await marketing.click()
@@ -83,7 +83,7 @@ test('从侧栏进入市场计划，切换计划标签后刷新和后退保持�
   await expect(page.getByRole('tabpanel', { name: '计划看板' })).toBeAttached()
 })
 
-test('桌面二级导航只有一项文字折行时，图标仍在同一排', async ({ page }) => {
+test('icon-alignment', { tag: '@桌面二级导航只有一项文字折行时，图标仍在同一排' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/reports')
   const reports = page.getByRole('tab', { name: '日报与周报' })
@@ -97,7 +97,7 @@ test('桌面二级导航只有一项文字折行时，图标仍在同一排', as
   expect(Math.abs(first.y + first.height / 2 - (second.y + second.height / 2))).toBeLessThan(1)
 })
 
-test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ page }) => {
+test('brand-palette', { tag: '@个人主题的色盘始终匹配当前实际生效的品牌' }, async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/reports')
@@ -112,7 +112,7 @@ test('个人主题的色盘始终匹配当前实际生效的品牌', async ({ pa
   await expect(sample).toHaveCSS('background-color', 'rgb(84, 66, 199)')
 })
 
-test('方向键切换受离开确认保护，继续编辑保留日报和原面板', async ({ page }) => {
+test('arrow-key-guard', { tag: '@方向键切换受离开确认保护，继续编辑保留日报和原面板' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/reports')
   const panel = page.getByRole('tabpanel', { name: '日报与周报' })
@@ -129,7 +129,7 @@ test('方向键切换受离开确认保护，继续编辑保留日报和原面�
   await expect(page).toHaveURL(/\/reports$/)
 })
 
-test('后台和项目跨路由切换后焦点仍在激活的二级标签', async ({ page }) => {
+test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活的二级标签' }, async ({ page }) => {
   await loginAdmin(page)
   for (const [start, from, key, to, destination] of [
     ['/admin/users', '用户管理', 'End', '权限目录', '/admin/permissions'],
@@ -146,7 +146,7 @@ test('后台和项目跨路由切换后焦点仍在激活的二级标签', async
 })
 
 for (const signedIn of [false, true]) {
-  test(`${signedIn ? '登录' : '匿名'}访问根路径时直接替换为汇报，后退不再经过根路径`, async ({ page }) => {
+  test(`root-${signedIn ? 'signed-in' : 'guest'}`, { tag: `@${signedIn ? '登录' : '匿名'}访问根路径时直接替换为汇报，后退不再经过根路径` }, async ({ page }) => {
     if (signedIn) await loginAdmin(page)
     await page.goto('/customers')
     await expect(page.getByRole('heading', { name: '客户', exact: true })).toBeVisible()
@@ -162,7 +162,7 @@ for (const signedIn of [false, true]) {
   })
 }
 
-test('认证页和侧栏品牌均可用键盘通过原生链接进入汇报', async ({ page }) => {
+test('brand-links', { tag: '@认证页和侧栏品牌均可用键盘通过原生链接进入汇报' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/account/login')
   const brand = { name: 'YIIXCRM · 汇报', exact: true }
@@ -179,7 +179,7 @@ test('认证页和侧栏品牌均可用键盘通过原生链接进入汇报', as
   await expect(page).toHaveURL('/reports')
 })
 
-test('已移除的入口对管理员也只显示 404', async ({ page }) => {
+test('removed-routes', { tag: '@已移除的入口对管理员也只显示 404' }, async ({ page }) => {
   await loginAdmin(page)
   for (const path of ['/posts', '/posts/ab12cd34', '/posts/ab12cd34/edit', '/posts/new/edit', '/about']) {
     await page.goto(path)
@@ -187,7 +187,7 @@ test('已移除的入口对管理员也只显示 404', async ({ page }) => {
   }
 })
 
-test('未知路径不追加历史项，直接打开 404 可替换为汇报', async ({ page }) => {
+test('unknown-route', { tag: '@未知路径不追加历史项，直接打开 404 可替换为汇报' }, async ({ page }) => {
   await page.goto('/customers')
   await page.goto('/missing-page')
   await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
@@ -222,12 +222,12 @@ async function switchRoute(page: Page, path: string) {
 }
 
 for (const scheme of schemeCases) {
-  test.describe(`导航布局：${scheme}`, () => {
+  test.describe(`layout-${scheme}`, { tag: `@导航布局：${scheme}` }, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     })
 
-    test('后台和公共页面共用稳定的侧栏与内容宽度', async ({ page }) => {
+    test('sidebar-width', { tag: '@后台和公共页面共用稳定的侧栏与内容宽度' }, async ({ page }) => {
       await loginAdmin(page)
       const main = page.getByRole('main')
       await expect(main).toBeVisible()
@@ -301,7 +301,7 @@ for (const scheme of schemeCases) {
       await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', 'stable')
     })
 
-    test('独立账号页面没有侧栏或整页数据遮罩', async ({ page }) => {
+    test('standalone-account', { tag: '@独立账号页面没有侧栏或整页数据遮罩' }, async ({ page }) => {
       for (const [path, title] of authRoutes) {
         await test.step(path, async () => {
           await page.goto(`/account/${path}`)

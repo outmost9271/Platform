@@ -1,10 +1,9 @@
-name: Documentation Checks
+name: Git Paths and Documentation Checks
 
+# Check the entire index even for renames and non-document changes.
 on:
   push:
-    paths: ['**/*.md', 'scripts/**', 'src/Platform.Web/ClientApp/scripts/**', 'src/Platform.Web/ClientApp/package.json', 'src/Platform.Web/ClientApp/pnpm-lock.yaml', '.node-version', '.github/workflows/documents.yml']
   pull_request:
-    paths: ['**/*.md', 'scripts/**', 'src/Platform.Web/ClientApp/scripts/**', 'src/Platform.Web/ClientApp/package.json', 'src/Platform.Web/ClientApp/pnpm-lock.yaml', '.node-version', '.github/workflows/documents.yml']
   workflow_call:
   workflow_dispatch:
 

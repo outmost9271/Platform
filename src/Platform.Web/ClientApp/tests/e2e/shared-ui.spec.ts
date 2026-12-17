@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const theme of ['light', 'dark', 'custom'] as const) {
-  test(`共享下拉和客户状态跨页面一致：${theme}`, async ({ page }) => {
+  test(`shared-controls-${theme}`, { tag: `@共享下拉和客户状态跨页面一致：${theme}` }, async ({ page }) => {
     await page.addInitScript((theme) => {
       localStorage.setItem('mantine-color-scheme-value', theme === 'dark' ? 'dark' : 'light')
       localStorage.setItem('custom-theme', theme === 'custom' ? '#6655CC' : 'brand')
@@ -56,7 +56,7 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
   })
 }
 
-test('长问题等级选项单行展示，保留等级徽标和右侧对勾', async ({ page }) => {
+test('long-priority', { tag: '@长问题等级选项单行展示，保留等级徽标和右侧对勾' }, async ({ page }) => {
   const label = 'P1-产品关键功能不可用，但无业务影响，长选项仍需完整单行展示'
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'showcase-test-user' } }))
   await page.route('**/api/service-tickets**', (route) => {

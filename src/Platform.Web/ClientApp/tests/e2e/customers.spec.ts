@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/utils/breakpoints'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`客户导航和页面：${scheme}`, async ({ page }) => {
+  test(`navigation-${scheme}`, { tag: `@客户导航和页面：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await page.setViewportSize({ width: desktopMinWidth, height: 844 })
     await page.goto('/reports')

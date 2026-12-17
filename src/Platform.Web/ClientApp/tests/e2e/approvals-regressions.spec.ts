@@ -72,7 +72,7 @@ async function setup(page: Page, userId: string, isAdmin = false) {
   return project
 }
 
-test('管理员不是指定审批人时不能审批，待审批报价不能用于完结', async ({ page }) => {
+test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批，待审批报价不能用于完结' }, async ({ page }) => {
   const project = await setup(page, 'owner', true)
   submitQuote(project)
   project.leadCode = 'XS21'
@@ -85,7 +85,7 @@ test('管理员不是指定审批人时不能审批，待审批报价不能用�
   await expect(page.getByRole('button', { name: /^(驳回|通过)$/ })).toHaveCount(0)
 })
 
-test('评审页长客户名和环节名可折行；驳回时定位意见，历史轮次保留意见并只读', async ({ page }) => {
+test('review-comments', { tag: '@评审页长客户名和环节名可折行；驳回时定位意见，历史轮次保留意见并只读' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   project.customerName = 'Customer'.repeat(20)
   submitQuote(project)
@@ -122,7 +122,7 @@ test('评审页长客户名和环节名可折行；驳回时定位意见，历�
   await expect(reject).toHaveCount(0)
 })
 
-test('报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交', async ({ page }) => {
+test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   const quote = project.content.quotes[0]
   quote.lines = [{ ...line, unitPrice: 100 }]
@@ -198,7 +198,7 @@ test('报价漏填时保存和提交均定位到单价，明确的零元行可�
   expect(writes).toEqual(['PUT', 'PUT', 'POST'])
 })
 
-test('审批设置在保存草稿后变化时重新核对路线，不自动重新提交', async ({ page }) => {
+test('route-recheck', { tag: '@审批设置在保存草稿后变化时重新核对路线，不自动重新提交' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   const settings = standardSettings()
   const submissions: number[] = []
@@ -223,7 +223,7 @@ test('审批设置在保存草稿后变化时重新核对路线，不自动重�
   expect(submissions).toEqual([1])
 })
 
-test('不存在的报价轮次不回退到当前可编辑或可审批版本，超过三轮使用选择器', async ({ page }) => {
+test('missing-round', { tag: '@不存在的报价轮次不回退到当前可编辑或可审批版本，超过三轮使用选择器' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   const draft = project.content.quotes[0]
   project.content.quotes = Array.from({ length: 6 }, (_, i) => ({ ...draft, revision: i + 1, status: i === 5 ? 'draft' : 'rejected' }))
@@ -239,7 +239,7 @@ test('不存在的报价轮次不回退到当前可编辑或可审批版本，�
   }
 })
 
-test('带历史轮次的地址只读，编辑入口只对应最新草稿', async ({ page }) => {
+test('historical-round', { tag: '@带历史轮次的地址只读，编辑入口只对应最新草稿' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   const draft = project.content.quotes[0]
   project.content.quotes = [
@@ -261,7 +261,7 @@ test('带历史轮次的地址只读，编辑入口只对应最新草稿', async
   await expect(page.getByText(/120\.50/)).toHaveCount(0)
 })
 
-test('我已处理分别说明我的决定和整单状态，包括后续驳回、流转和终审通过', async ({ page }) => {
+test('decision-status', { tag: '@我已处理分别说明我的决定和整单状态，包括后续驳回、流转和终审通过' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   submitQuote(project)
   const cases = [
@@ -324,7 +324,7 @@ async function mockPending(page: Page, project: ProjectDetail, getTotal: (pageNu
   return requests
 }
 
-test('直达审批等待权限时不假选项目，未获审批权限仍能只读查看设置', async ({ page }) => {
+test('direct-access', { tag: '@直达审批等待权限时不假选项目，未获审批权限仍能只读查看设置' }, async ({ page }) => {
   await setup(page, 'owner')
   const metadata = Promise.withResolvers<void>()
   await page.route(`**${api}/metadata`, async (route) => {
@@ -351,7 +351,7 @@ test('直达审批等待权限时不假选项目，未获审批权限仍能只�
   await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0)
 })
 
-test('同键复核已确认的空待办时全程保留空态，不插入列表骨架', async ({ page }) => {
+test('empty-refresh', { tag: '@同键复核已确认的空待办时全程保留空态，不插入列表骨架' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   const requests = await mockPending(page, project, () => 0)
   const empty = page.getByText('暂无待我审批的报价', { exact: true })
@@ -396,7 +396,7 @@ test('同键复核已确认的空待办时全程保留空态，不插入列表�
   expect(await probe.evaluate((stop) => stop())).toEqual({ detached: false, skeleton: false })
 })
 
-test('审批第 21 项后重读第一页，仍显示其余 20 条待办', async ({ page }) => {
+test('last-page-review', { tag: '@审批第 21 项后重读第一页，仍显示其余 20 条待办' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   let total = 21
   const requests = await mockPending(page, project, () => total)
@@ -423,7 +423,7 @@ test('审批第 21 项后重读第一页，仍显示其余 20 条待办', async 
   expect(requests.slice(-2)).toEqual([2, 1])
 })
 
-test('审批详情停留期间末页被其他会话处理，返回时重新计算页码', async ({ page }) => {
+test('return-page', { tag: '@审批详情停留期间末页被其他会话处理，返回时重新计算页码' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   let total = 21
   const requests = await mockPending(page, project, () => total)
@@ -438,7 +438,7 @@ test('审批详情停留期间末页被其他会话处理，返回时重新计�
   expect(requests.slice(-2)).toEqual([2, 1])
 })
 
-test('并发处理使 41 条待办连续缩页，最后一条消失后才显示空态', async ({ page }) => {
+test('concurrent-pagination', { tag: '@并发处理使 41 条待办连续缩页，最后一条消失后才显示空态' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   let total = 41
   const requests = await mockPending(page, project, (pageNumber) => {
@@ -466,7 +466,7 @@ test('并发处理使 41 条待办连续缩页，最后一条消失后才显示�
   await expect(empty).toBeVisible()
 })
 
-test('最小桌面宽度下同屏核对层级和审批人，调整后保存并按新顺序回显', async ({ page }) => {
+test('reorder-reviewers', { tag: '@最小桌面宽度下同屏核对层级和审批人，调整后保存并按新顺序回显' }, async ({ page }) => {
   await setup(page, 'owner', true)
   const writes: ApprovalConfiguration[] = []
   await page.route(`**${api}/approval-settings`, (route) => {
@@ -502,7 +502,7 @@ test('最小桌面宽度下同屏核对层级和审批人，调整后保存并�
   await expect(page.getByRole('combobox', { name: '第 2 级审批人', exact: true })).toHaveValue('复核人员')
 })
 
-test('审批设置定位首错，末级重复显示冲突层级，调序和改选后重新核对', async ({ page }) => {
+test('duplicate-reviewers', { tag: '@审批设置定位首错，末级重复显示冲突层级，调序和改选后重新核对' }, async ({ page }) => {
   await setup(page, 'owner', true)
   const writes: ApprovalConfiguration[] = []
   await page.route(`**${api}/approval-settings`, (route) => {
@@ -549,7 +549,7 @@ test('审批设置定位首错，末级重复显示冲突层级，调序和改�
   expect(writes).toEqual([standardSettings([steps[1], steps[0], { label: '复核', userId: 'alternate' }])])
 })
 
-test('未配置时从两级开始编排，插入和删除不丢失后续输入，达到十级停止添加', async ({ page }) => {
+test('level-limits', { tag: '@未配置时从两级开始编排，插入和删除不丢失后续输入，达到十级停止添加' }, async ({ page }) => {
   await setup(page, 'owner', true)
   await page.route(`**${api}/approval-settings`, (route) => {
     expect(route.request().method()).toBe('GET')
@@ -572,7 +572,7 @@ test('未配置时从两级开始编排，插入和删除不丢失后续输入�
   await expect(page.getByRole('button', { name: '在第 1 级后插入一级' })).toBeDisabled()
 })
 
-test('审批设置冲突后保留本地值和提交锁，只接受更新版本，不自动重放保存', async ({ page }) => {
+test('settings-conflict', { tag: '@审批设置冲突后保留本地值和提交锁，只接受更新版本，不自动重放保存' }, async ({ page }) => {
   await setup(page, 'owner', true)
   let reads = 0
   const writes: ApprovalConfiguration[] = []
@@ -614,7 +614,7 @@ test('审批设置冲突后保留本地值和提交锁，只接受更新版本�
   expect(writes).toEqual([standardSettings([{ label: '本地初审', userId: 'reviewer' }, steps[1]])])
 })
 
-test('多条路线一起保存，指派为单选，撤销后报价预览使用新默认', async ({ page }) => {
+test('route-assignment', { tag: '@多条路线一起保存，指派为单选，撤销后报价预览使用新默认' }, async ({ page }) => {
   const project = await setup(page, 'owner', true)
   let settings = standardSettings()
   await page.route(`**${api}/approval-settings`, async (route) => {
@@ -673,7 +673,7 @@ test('多条路线一起保存，指派为单选，撤销后报价预览使用�
   await expect(preview).toContainText('全局默认')
 })
 
-test('普通审批人可查看层级和审批人但无修改入口', async ({ page }) => {
+test('readonly-settings', { tag: '@普通审批人可查看层级和审批人但无修改入口' }, async ({ page }) => {
   await setup(page, 'reviewer')
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto('/projects/settings')

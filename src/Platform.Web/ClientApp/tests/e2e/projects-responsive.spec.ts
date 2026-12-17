@@ -59,7 +59,7 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
-test('最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示', async ({ page }) => {
+test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示' }, async ({ page }) => {
   const project = await setup(page, true)
   await page.goto('/projects')
   await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或编号'), page.getByRole('button', { name: '刷新', exact: true }),
@@ -85,7 +85,7 @@ test('最小桌面宽度的长项目、客户及审批记录不挤走操作；�
   await fits(page)
 })
 
-test('线索就地展开和收起，保留焦点，转换只带入项目资料而非需求字段', async ({ page }) => {
+test('lead-expansion', { tag: '@线索就地展开和收起，保留焦点，转换只带入项目资料而非需求字段' }, async ({ page }) => {
   await setup(page)
   await page.goto('/projects/leads')
   for (const index of [0, 10, 19]) {
@@ -107,7 +107,7 @@ test('线索就地展开和收起，保留焦点，转换只带入项目资料�
   await expect(dialog.getByRole('button', { name: '创建项目' })).toBeInViewport()
 })
 
-test('报价明细窄容器重排不丢失原始输入；离开编辑可继续或明确放弃', async ({ page }) => {
+test('quote-reflow', { tag: '@报价明细窄容器重排不丢失原始输入；离开编辑可继续或明确放弃' }, async ({ page }) => {
   await setup(page)
   await page.goto(`/projects/${id}?view=quote`)
   await page.getByRole('button', { name: '编辑报价' }).click()
@@ -131,7 +131,7 @@ test('报价明细窄容器重排不丢失原始输入；离开编辑可继续�
 })
 
 for (const reviewer of [true, false]) {
-  test(`${reviewer ? '审批意见' : '报价草稿'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定`, async ({ page }) => {
+  test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '报价草稿'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
     const project = await setup(page, reviewer)
     await page.goto(`/projects/${id}?view=quote`)
     if (!reviewer) await page.getByRole('button', { name: '编辑报价' }).click()
