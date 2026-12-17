@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core'
-import { mdiAccountMultipleOutline, mdiTicketOutline } from '@mdi/js'
+import { mdiAccountMultipleOutline, mdiTicketOutline, mdiViewDashboardOutline } from '@mdi/js'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { IconTabs } from '@App/layout/IconTabs'
@@ -7,15 +7,18 @@ import { customerReturn } from '../public/customerLinks'
 
 it('客户标签先于操作，显示明确的零条计数且只挂载当前面板', () => {
   const tabs = [
+    { tabKey: 'overview', icon: mdiViewDashboardOutline, label: '客户概览' },
     { tabKey: 'contacts', icon: mdiAccountMultipleOutline, label: '联系人', count: 0 },
     { tabKey: 'tickets', icon: mdiTicketOutline, label: '服务工单', count: 2 },
   ]
   const html = renderToStaticMarkup(<MantineProvider>
-    <IconTabs aria-label="客户详情" active={1} tabs={tabs} onTabChange={() => {}}
+    <IconTabs aria-label="客户详情" active={0} tabs={tabs} onTabChange={() => {}}
       asidePosition="end" aside={<button type="button">操作入口</button>}>
       当前面板
     </IconTabs>
   </MantineProvider>)
+  expect(html.indexOf('客户概览')).toBeGreaterThan(0)
+  expect(html.indexOf('客户概览')).toBeLessThan(html.indexOf('联系人'))
   expect(html).toContain('>0</span>')
   expect(html).toContain('>2</span>')
   expect(html.indexOf('服务工单')).toBeLessThan(html.indexOf('操作入口'))

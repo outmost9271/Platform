@@ -116,6 +116,7 @@ function longContact(customerId: string, id: string, name: string): Contact {
 }
 
 test('customer-overview', { tag: '@客户详情默认展示全部时间概览，切换本月后按同一范围下钻联系人' }, async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-02-28T04:00:00Z'))
   const mock = await mockModules(page)
   const contact = longContact(mock.id, 'one', '周宁')
   mock.contacts.push(contact)
@@ -140,7 +141,9 @@ test('customer-overview', { tag: '@客户详情默认展示全部时间概览，
   await expect(periods.getByRole('radio', { name: '本月', exact: true })).toBeChecked()
   const range = { from: '2026-02-01', to: '2026-02-28' }
   expect(Object.fromEntries(new URL((await monthly).url()).searchParams)).toMatchObject(range)
+  const contacts = page.waitForRequest(`**/api/customers/${mock.id}/contacts?*`)
   await drill.click()
+  expect(Object.fromEntries(new URL((await contacts).url()).searchParams)).toMatchObject(range)
   await expect(contactsTab(page)).toHaveAttribute('aria-selected', 'true')
   const url = new URL(page.url())
   expect(url.pathname).toBe('/customers')

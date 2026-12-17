@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.SalesProjects.Models;
 
@@ -24,8 +25,16 @@ internal sealed record CustomerRecordRange(DateOnly From, DateOnly To)
 
 internal static class CustomerRecordQueries
 {
-    public static IQueryable<CustomerContact> InRange(this IQueryable<CustomerContact> query, CustomerRecordRange? range) =>
-        range is null ? query : query.Where(c => c.CreatedAt >= range.StartUtc && c.CreatedAt < range.UntilUtc);
+    public static IQueryable<CustomerContact> ForCustomer(this DbSet<CustomerContact> contacts, Guid customerId,
+        CustomerRecordRange? range, bool complete = false)
+    {
+        // The two arrays use different EF mappings. Keep both cardinality checks in PostgreSQL.
+        var source = complete ? contacts.FromSqlRaw("""
+            SELECT * FROM "CustomerContacts" WHERE cardinality("Phones") > 0 AND cardinality("Emails") > 0
+            """) : contacts.AsQueryable();
+        var query = source.AsNoTracking().Where(c => c.CustomerId == customerId);
+        return range is null ? query : query.Where(c => c.CreatedAt >= range.StartUtc && c.CreatedAt < range.UntilUtc);
+    }
 
     public static IQueryable<SalesProject> InRange(this IQueryable<SalesProject> query, CustomerRecordRange? range) =>
         range is null ? query : query.Where(p => p.CreatedAt >= range.StartUtc && p.CreatedAt < range.UntilUtc);

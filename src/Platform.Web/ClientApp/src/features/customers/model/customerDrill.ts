@@ -1,18 +1,21 @@
 export type RelatedTab = 'projects' | 'tickets'
-type DrillTab = RelatedTab | 'contacts' | 'follow-ups'
+export type DetailTab = RelatedTab | 'contacts' | 'follow-ups'
 
 function validDate(value: string | null): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value <= '0001-01-01') return false
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-02' || value > '9999-12-30') return false
   const date = new Date(value)
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+export function customRange(from: string | null, to: string | null) {
+  return validDate(from) && validDate(to) && from <= to ? { from, to } : undefined
+}
+
 function copyRange(source: URLSearchParams, target: URLSearchParams, start: string, end: string) {
-  const from = source.get(start)
-  const to = source.get(end)
-  if (validDate(from) && validDate(to) && from <= to) {
-    target.set(start, from)
-    target.set(end, to)
+  const range = customRange(source.get(start), source.get(end))
+  if (range) {
+    target.set(start, range.from)
+    target.set(end, range.to)
   }
 }
 
@@ -40,7 +43,7 @@ export function customerDrillFilters(params: URLSearchParams, tab: string): URLS
 }
 
 /** Only a manual visit (undefined) can report a global count. An all-time drill still returns {}. */
-export function customerDrillRequest(params: URLSearchParams, tab: DrillTab): Record<string, string> | undefined {
+export function customerDrillRequest(params: URLSearchParams, tab: DetailTab): Record<string, string> | undefined {
   if (params.get('drill') !== '1') return
   const filters = Object.fromEntries(customerDrillFilters(params, tab))
   if (tab !== 'tickets' || !filters.from) return filters
@@ -56,6 +59,6 @@ export function customerOriginQuery(params: URLSearchParams, tab: RelatedTab): U
     for (const [key, value] of customerDrillFilters(params, tab)) query.set(key, value)
   }
   copyChoice(params, query, 'period', ['year', 'quarter', 'month', 'custom'])
-  copyRange(params, query, 'rangeStart', 'rangeEnd')
+  if (query.get('period') === 'custom') copyRange(params, query, 'rangeStart', 'rangeEnd')
   return query
 }

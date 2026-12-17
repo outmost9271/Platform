@@ -101,14 +101,13 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         [FromQuery] string? employment = null)
     {
         if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest();
-        var query = context.CustomerContacts.AsNoTracking().Where(c => c.CustomerId == customerId).InRange(range);
+        var query = context.CustomerContacts.ForCustomer(customerId, range, complete: employment == "complete");
         switch (employment)
         {
-            case null: break;
+            case null or "complete": break;
             case "employed": query = query.Where(c => c.IsEmployed == true); break;
             case "notEmployed": query = query.Where(c => c.IsEmployed == false); break;
             case "unknown": query = query.Where(c => c.IsEmployed == null); break;
-            case "complete": query = query.Where(c => c.Phones.Length > 0 && c.Emails.Length > 0); break;
             default: return BadRequest();
         }
         if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return Missing();

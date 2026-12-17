@@ -10,13 +10,16 @@ internal sealed class CustomerOverviewQuery(AppDbContext db, Guid customerId, Cu
     public async Task<CustomerOverviewModel> Read(bool canReadProjects, CancellationToken token) => new(today,
         await Contacts(token), canReadProjects ? await Projects(token) : null, await Tickets(token), await FollowUps(token));
 
-    private async Task<CustomerContactsOverview> Contacts(CancellationToken token) =>
-        await db.CustomerContacts.Where(c => c.CustomerId == customerId).InRange(range)
-            .GroupBy(c => c.CustomerId)
-            .Select(g => new CustomerContactsOverview(g.Count(), g.Count(c => c.IsEmployed == true),
-                g.Count(c => c.IsEmployed == false), g.Count(c => c.IsEmployed == null),
-                g.Count(c => c.Phones.Length > 0 && c.Emails.Length > 0)))
-            .SingleOrDefaultAsync(token) ?? new(0, 0, 0, 0, 0);
+    private async Task<CustomerContactsOverview> Contacts(CancellationToken token)
+    {
+        var contacts = db.CustomerContacts.ForCustomer(customerId, range);
+        var groups = await contacts.GroupBy(c => c.IsEmployed)
+            .Select(g => new { Employed = g.Key, Count = g.Count() }).ToArrayAsync(token);
+        if (groups.Length == 0) return new(0, 0, 0, 0, 0);
+        var complete = await db.CustomerContacts.ForCustomer(customerId, range, complete: true).CountAsync(token);
+        int Count(bool? value) => groups.FirstOrDefault(g => g.Employed == value)?.Count ?? 0;
+        return new(groups.Sum(g => g.Count), Count(true), Count(false), Count(null), complete);
+    }
 
     private async Task<CustomerProjectsOverview> Projects(CancellationToken token)
     {
