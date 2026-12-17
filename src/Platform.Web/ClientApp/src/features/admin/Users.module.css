@@ -1,17 +1,15 @@
-.pageHeading {
-  padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
-  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
-}
-
 .workspace {
+  composes: viewport from './AdminListTable.module.css';
   --navigation-tree-header-align: start;
   display: grid;
   grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   column-gap: var(--mantine-spacing-lg);
-  width: 100%;
-  height: max(520px, calc(100dvh - 245px));
-  margin-block-start: var(--mantine-spacing-xs);
+  min-height: 520px;
+}
+
+.workspace h3 {
+  font-size: var(--app-section-title-size);
 }
 
 /* The tree and list share the header boundary. Search hints only consume space in their own pane. */
@@ -71,15 +69,6 @@
 .employeeSearch {
   flex: 1;
   min-width: 0;
-}
-
-.tableContent {
-  /* Constrain fixed-layout tables even when a cell contains a long unbroken value. */
-  display: block;
-}
-
-.employeeViewport {
-  scroll-padding-block: 72px 8px;
 }
 
 table.employeeTable {

@@ -1,9 +1,10 @@
-import { Loader, ScrollArea, Stack, Table, Text, Title } from '@mantine/core'
+import { Loader, ScrollArea, Stack, Table, Text } from '@mantine/core'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { withAdminPage } from '../components/AdminPage'
 import { WithAdminTab } from '../components/WithAdminTab'
 import { adminAccessDenied, useAdminReadOptions } from '../hooks/useAdminReadOptions'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -33,17 +34,21 @@ const Permissions: FC = () => {
   const phase = readPhase({ hasData: !!data, empty: rows.length === 0, error, validating: isValidating })
 
   return (
-    <WithAdminTab head={<Title order={2}>{t('admin.tab.permissions')}</Title>}>
-      <Stack gap="md" w="100%" miw={0} mt="xs">
-        <SearchInput
-          maw={440}
-          aria-label={t('admin.permissions.search')}
-          placeholder={t('admin.permissions.search')}
-          value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)}
-        />
-        <Stack gap={0}>
-          <ScrollArea.Autosize mah="max(240px, calc(100dvh - 300px))" scrollbarSize={5} offsetScrollbars="present">
+    <WithAdminTab>
+      <Stack className={adminTable.viewport} gap="md" mih={320}>
+        <WorkspaceToolbar>
+          <SearchInput
+            w="100%"
+            maw={440}
+            aria-label={t('admin.permissions.search')}
+            placeholder={t('admin.permissions.search')}
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
+        </WorkspaceToolbar>
+        <Stack gap={0} mih={0}>
+          <ScrollArea.Autosize mih={0} mah="100%" scrollbarSize={5} offsetScrollbars="present"
+            classNames={{ viewport: adminTable.tableViewport }}>
             <Table
               className={adminTable.table}
               miw={560}
@@ -58,9 +63,9 @@ const Permissions: FC = () => {
             >
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>{t('admin.permissions.name')}</Table.Th>
-                  <Table.Th>{t('admin.permissions.code')}</Table.Th>
-                  <Table.Th>{t('admin.permissions.module')}</Table.Th>
+                  <Table.Th scope="col">{t('admin.permissions.name')}</Table.Th>
+                  <Table.Th scope="col">{t('admin.permissions.code')}</Table.Th>
+                  <Table.Th scope="col">{t('admin.permissions.module')}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>

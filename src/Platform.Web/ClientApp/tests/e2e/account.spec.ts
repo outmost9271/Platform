@@ -271,6 +271,32 @@ for (const [id, action] of [['rename', '重命名'], ['remove', '移除']]) {
   })
 }
 
+test('profile-workspace', { tag: '@个人资料读取前后共用一个工作区标题，表单限宽并与标题左对齐' }, async ({ page }) => {
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/api/account/profile', async (route) => {
+    await gate.promise
+    await route.fulfill({ json: user })
+  })
+  await page.goto('/account/profile')
+  const main = page.getByRole('main')
+  const title = main.getByRole('heading', { level: 1 })
+  const form = main.locator('form')
+  try {
+    await expect(title).toHaveText('个人资料')
+    await expect(main.locator('[aria-busy="true"]')).toBeVisible()
+    await expect(form).toHaveCount(0)
+  } finally {
+    gate.resolve()
+  }
+  await expect(form).toBeVisible()
+  await expect(title).toHaveText('个人资料')
+  await expect(main.getByRole('tablist')).toHaveCount(0)
+  await expect(main.getByRole('heading', { name: '账号安全', level: 2 })).toBeVisible()
+  const bounds = (await form.boundingBox())!
+  expect(bounds.x).toBeCloseTo((await title.boundingBox())!.x, 0)
+  expect(bounds.width).toBeLessThanOrEqual(600)
+})
+
 test('profile-save', { tag: '@资料连续保存、失败重试和缓存回显，邮箱验证不提交或覆盖草稿' }, async ({ page }) => {
   const first = Promise.withResolvers<void>()
   const updates: unknown[] = []

@@ -1,5 +1,4 @@
 import type { FC } from 'react'
-import { WithNavBar } from '@App/layout/WithNavbar'
 import { WithRole } from '@App/session/WithRole'
 import { Role } from '@Api'
 
@@ -7,11 +6,9 @@ import { Role } from '@Api'
 export function withAdminPage(Content: FC) {
   return function AdminPage() {
     return (
-      <WithNavBar width="90%">
-        <WithRole requiredRole={Role.Admin}>
-          <Content />
-        </WithRole>
-      </WithNavBar>
+      <WithRole requiredRole={Role.Admin}>
+        <Content />
+      </WithRole>
     )
   }
 }

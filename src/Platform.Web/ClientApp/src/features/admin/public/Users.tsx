@@ -240,10 +240,7 @@ const Users: FC = () => {
   }
 
   return (
-    <WithAdminTab
-      head={<Title order={2}>{t('admin.tab.users')}</Title>}
-      headProps={{ h: 'auto', className: classes.pageHeading }}
-    >
+    <WithAdminTab>
       <Box className={classes.workspace}>
         <DepartmentTree
           departments={departments}
@@ -271,6 +268,7 @@ const Users: FC = () => {
               </Text>
             )}
             <Button
+              h="var(--app-toolbar-field-size)"
               leftSection={<Icon path={mdiAccountPlusOutline} size={0.85} />}
               disabled={denied}
               onClick={() => creator.open()}
@@ -314,7 +312,7 @@ const Users: FC = () => {
             </Group>
 
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
-              classNames={{ content: classes.tableContent, viewport: classes.employeeViewport }}>
+              classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
               <Table
                 className={`${adminTable.table} ${classes.employeeTable}`}
                 layout="fixed"
