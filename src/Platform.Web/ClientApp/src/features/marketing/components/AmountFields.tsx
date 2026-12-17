@@ -6,12 +6,22 @@ import { formatMoney } from '@Shared/utils/currency'
 import { amountFromPercentage, percentageOf, periodFor, type AmountDraft, type Period } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 
+export function PeriodGoal({ period, amount, forConversion = false }: {
+  period: Period; amount: number | null; forConversion?: boolean
+}) {
+  const text = useBilingualText()
+  const { periodLabel } = usePlanLabels()
+  return <Text size="sm" c="dimmed">
+    {periodLabel(period)} {text('商机金额目标：', 'opportunity goal: ')}{amount == null ? '—' : formatMoney(amount)}
+    {forConversion && !amount && text('，无法换算百分比，请直接填写金额。', '. Enter an amount directly; a percentage is unavailable.')}
+  </Text>
+}
+
 export function AmountFields({ period, parentAmount, value, change, submitted, amountRef, children }: {
   period: Period; parentAmount: number | null; value: AmountDraft; change: (next: AmountDraft) => void
   submitted: boolean; amountRef?: Ref<HTMLInputElement>; children?: ReactNode
 }) {
   const text = useBilingualText()
-  const { periodLabel } = usePlanLabels()
   const parent = period.kind === 'year' ? null : periodFor(
     period.kind === 'quarter' ? 'year' : period.kind === 'month' ? 'quarter' : 'month', period.start)
   const label = {
@@ -20,10 +30,7 @@ export function AmountFields({ period, parentAmount, value, change, submitted, a
   }[period.kind]
   const invalidRate = value.percentage !== undefined && !value.amount
   return <Stack gap="xs" maw={children ? 840 : 600}>
-    {parent && <Text size="sm" c="dimmed">
-      {periodLabel(parent)} {text('商机金额目标：', 'opportunity goal: ')}{parentAmount == null ? '—' : formatMoney(parentAmount)}
-      {!parentAmount && text('，无法换算百分比，请直接填写金额。', '. Enter an amount directly; a percentage is unavailable.')}
-    </Text>}
+    {parent && <PeriodGoal period={parent} amount={parentAmount} forConversion />}
     <SimpleGrid cols={children ? 3 : parent ? 2 : 1} spacing="sm">
       {children}
       <TextInput ref={amountRef} required inputMode="decimal" label={text('商机金额（元）', 'Opportunity amount (CNY)')}
