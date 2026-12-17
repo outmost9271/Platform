@@ -8,18 +8,31 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
-import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
-import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
-import { RowAction } from '@Shared/ui/RowAction'
+import { RecordDialog } from '@Shared/ui/BusinessTable'
+import { RecordButton, RecordList } from '@Shared/ui/RecordList'
 import { RecordEditor } from '@Shared/ui/RecordEditor'
 import { ContactFields } from './ContactFields'
 import { contactErrors, contactPayload, contactValues } from '../model/contactForm'
-import { CustomerPageResults } from './CustomerPageResults'
+import { CustomerPageResults, CustomerRecordActions } from './CustomerPageResults'
 import styles from '../CustomerWorkspace.module.css'
 import { csrfOptions, loadContacts, saveContact, type Contact } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
 import { useCustomerCache } from '../hooks/useCustomerCache'
-import { customerPageSize, useCustomerPage } from '../hooks/useCustomerPage'
+import { customerPageSize, useCustomerPage, useCustomerSelection } from '../hooks/useCustomerPage'
+
+function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
+  const { t } = useTranslation()
+  if (!values?.length) {
+    return phone ? <Text component="span" size="sm" c="orange">{t('customerModules.missing_phone')}</Text> : '—'
+  }
+  return (
+    <span className={styles.values}>
+      {values.map((value) => (
+        <span key={value} dir="ltr" className={phone ? styles.phone : undefined}>{value}</span>
+      ))}
+    </span>
+  )
+}
 
 export function PendingContacts() {
   const { t } = useTranslation()
@@ -53,11 +66,13 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
     opened,
     onPageLoaded: ({ total }) => void updateCache(customerId, { contactCount: total }),
   })
+  const { selected, select, close } = useCustomerSelection(data?.items)
   const [editing, setEditing] = useState<Contact | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const pending = useRef(new Set<string>())
   const [deleting, setDeleting] = useState(new Set<string>())
+  const busy = !!selected && deleting.has(selected.id)
   const revalidate = useRef(false)
   const form = useForm({
     initialValues: contactValues(),
@@ -190,77 +205,41 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
                 <span>{t('customerModules.contact_methods')}</span>
                 <span>{t('customerModules.attitude')}</span>
                 <span>{t('customerModules.notes')}</span>
-                <span>{t('common.label.actions')}</span>
               </div>
-              <RecordList aria-label={t('customerModules.contacts')}>
+              <RecordList variant="clickable" aria-label={t('customerModules.contacts')}>
                 {data.items.map((contact) => (
-                  <RecordListItem
-                    key={contact.id}
-                    className={`${styles.row} ${styles.contacts}`}
-                    actions={
-                      <Group gap={4} wrap="nowrap" aria-busy={deleting.has(contact.id)}>
-                        <RowAction
-                          action="edit"
-                          label={t('customerModules.edit_contact')}
-                          disabled={deleting.has(contact.id)}
-                          onClick={() => open(contact)}
-                        />
-                        <ConfirmRowAction
-                          action="delete"
-                          label={t('customerModules.delete_contact')}
-                          message={t('customerModules.delete_confirm', { name: contact.name })}
-                          disabled={deleting.has(contact.id)}
-                          onConfirm={() => remove(contact)}
-                        />
-                      </Group>
-                    }
-                  >
-                    <div>
-                      <Text fw={600} size="sm">
-                        {contact.name}
-                      </Text>
-                      <Group gap="xs">
-                        {contact.salutation && (
-                          <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.salutation')}>
-                            {contact.salutation}
+                  <li key={contact.id}>
+                    <RecordButton
+                      className={styles.contacts}
+                      aria-label={contact.name}
+                      aria-description={[contact.position, contact.phones[0]].filter(Boolean).join(' · ')}
+                      onClick={(event) => select({ id: contact.id, trigger: event.currentTarget })}
+                    >
+                      <span>
+                        <span data-record-title>{contact.name}</span>
+                        {(contact.salutation || contact.gender) && (
+                          <Text component="span" display="block" size="xs" c="dimmed">
+                            {[contact.salutation, contact.gender && t(`customerModules.${contact.gender}`)]
+                              .filter(Boolean).join(' · ')}
                           </Text>
                         )}
-                        {contact.gender && (
-                          <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.gender')}>
-                            {t(`customerModules.${contact.gender}`)}
-                          </Text>
-                        )}
-                      </Group>
-                    </div>
-                    <div>
-                      <Text size="sm" role="group" aria-label={t('customerModules.position')}>
+                      </span>
+                      <span>
                         {contact.position || <span className={styles.missing}>—</span>}
-                      </Text>
-                      {contact.isEmployed != null && (
-                        <Text size="xs" c="dimmed" role="group" aria-label={t('customerModules.is_employed')}>
-                          {t(contact.isEmployed ? 'customerModules.employed' : 'customerModules.not_employed')}
-                        </Text>
-                      )}
-                    </div>
-                    <Stack gap={4}>
-                      <div role="group" aria-label={t('customerModules.phone')}>
-                        {contact.phones.length ? contact.phones.map((phone) => (
-                          <Text key={phone} size="sm" dir="ltr" className={styles.phone}>{phone}</Text>
-                        )) : <Text size="sm" c="orange">{t('customerModules.missing_phone')}</Text>}
-                      </div>
-                      {!!contact.emails?.length && (
-                        <div role="group" aria-label={t('customerModules.email')}>
-                          {contact.emails.map((email) => <Text key={email} size="sm" dir="ltr">{email}</Text>)}
-                        </div>
-                      )}
-                    </Stack>
-                    <Text size="sm" role="group" aria-label={t('customerModules.attitude')} className={styles.notes}>
-                      {contact.attitude || <span className={styles.missing}>—</span>}
-                    </Text>
-                    <Text size="sm" role="group" aria-label={t('customerModules.notes')} className={styles.notes}>
-                      {contact.notes || <span className={styles.missing}>—</span>}
-                    </Text>
-                  </RecordListItem>
+                        {contact.isEmployed != null && (
+                          <Text component="span" display="block" size="xs" c="dimmed">
+                            {t(contact.isEmployed ? 'customerModules.employed' : 'customerModules.not_employed')}
+                          </Text>
+                        )}
+                      </span>
+                      <span className={styles.methods}>
+                        <ContactValues values={contact.phones} phone />
+                        {!!contact.emails?.length && <ContactValues values={contact.emails} />}
+                      </span>
+                      <span className={styles.notes}>{contact.attitude || <span className={styles.missing}>—</span>}</span>
+                      <span className={styles.notes}>{contact.notes || <span className={styles.missing}>—</span>}</span>
+                    </RecordButton>
+                  </li>
                 ))}
               </RecordList>
             </>
@@ -275,6 +254,40 @@ export function CustomerContacts({ customerId, requestToken }: { customerId: str
             />
           ))}
       </CustomerPageResults>
+      {selected && (
+        <RecordDialog
+          key={selected.id}
+          title={selected.name}
+          onClose={close}
+          paused={opened}
+          busy={busy}
+          fields={[
+            { label: t('customerModules.salutation'), value: selected.salutation || '—' },
+            { label: t('customerModules.gender'), value: selected.gender ? t(`customerModules.${selected.gender}`) : '—' },
+            { label: t('customerModules.position'), value: selected.position || '—' },
+            {
+              label: t('customerModules.is_employed'),
+              value: selected.isEmployed == null
+                ? '—'
+                : t(selected.isEmployed ? 'customerModules.yes' : 'customerModules.no'),
+            },
+            { label: t('customerModules.phone'), value: <ContactValues values={selected.phones} phone /> },
+            { label: t('customerModules.email'), value: <ContactValues values={selected.emails} /> },
+            { label: t('customerModules.attitude'), value: <span className={styles.notes}>{selected.attitude || '—'}</span> },
+            { label: t('customerModules.notes'), value: <span className={styles.notes}>{selected.notes || '—'}</span> },
+          ]}
+          actions={
+            <CustomerRecordActions
+              contact
+              name={selected.name}
+              editing={opened}
+              disabled={busy || !requestToken}
+              onEdit={() => open(selected)}
+              onDelete={() => remove(selected)}
+            />
+          }
+        />
+      )}
       <RecordEditor
         recordParam="customer"
         title={t(editing ? 'customerModules.edit_contact' : 'customerModules.add_contact')}

@@ -14,9 +14,9 @@ export function CustomerStatus({ status, showNormal = false, size }: {
   size?: 'md' | 'lg'
 }) {
   const { t } = useTranslation()
-  if (status === 'normal') return showNormal ? <Text c="dimmed">{t('customers.status.normal')}</Text> : null
+  if (status === 'normal') return showNormal ? <Text component="span" c="dimmed">{t('customers.status.normal')}</Text> : null
   return (
-    <Badge color={customerStatusColor(status)} size={size} variant="light" style={{ flexShrink: 0 }}>
+    <Badge component="span" color={customerStatusColor(status)} size={size} variant="light" style={{ flexShrink: 0 }}>
       {t(`customers.status.${status}`)}
     </Badge>
   )

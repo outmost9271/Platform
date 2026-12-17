@@ -11,6 +11,21 @@ describe('客户状态的跨页面语义', () => {
     expect(customerStatusColor('normal')).toBeUndefined()
   })
 
+  it('整行按钮内的正常文本和异常徽标都使用行内容器', () => {
+    const html = renderToStaticMarkup(
+      <MantineProvider>
+        <button type="button">
+          <CustomerStatus status="normal" showNormal />
+          <CustomerStatus status="revoked" showNormal size="lg" />
+        </button>
+      </MantineProvider>
+    )
+    const button = html.slice(html.indexOf('<button'), html.indexOf('</button>'))
+    expect(button).toContain('customers.status.normal')
+    expect(button).toContain('customers.status.revoked')
+    expect(button).not.toMatch(/<(?:div|p)\b/)
+  })
+
   it('紧凑摘要可省略正常状态，客户管理的状态列和详情保留正常文本而不是增加徽标', () => {
     const render = (showNormal: boolean) =>
       renderToStaticMarkup(
