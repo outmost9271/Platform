@@ -1,0 +1,47 @@
+import { addChannelFollowUp, readChannelFollowUps } from '@Features/channels/public/followUps'
+import { addCustomerFollowUp, readCustomerFollowUps } from '@Features/customers/public/followUps'
+import { addProjectFollowUp, readProjectFollowUps } from '@Features/projects/public/followUps'
+import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
+
+export { ProjectFollowUpUnavailableError } from '@Features/projects/public/followUps'
+
+function recent<T extends { date: string; createdAt: number | string }>(items: readonly T[]) {
+  return [...items].sort((a, b) => b.date.localeCompare(a.date) ||
+    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 3)
+}
+
+export async function readFollowUp(
+  kind: FollowUpKind, id: string, userId: string, isAdmin: boolean
+): Promise<FollowUpContext> {
+  switch (kind) {
+    case 'project': {
+      const { version, items } = await readProjectFollowUps(id, userId, isAdmin)
+      const history = recent(items).map(({ id, date, userName, content, nextPlan }) =>
+        ({ id, date, authorName: userName, content, nextPlan }))
+      return { version, contacts: [], history }
+    }
+    case 'customer': {
+      const { contacts, items } = await readCustomerFollowUps(id)
+      const history = recent(items).map(({ id, date, authorName, content, nextPlan, contactName, method }) =>
+        ({ id, date, authorName, content, nextPlan, contactName, method }))
+      return { contacts, history }
+    }
+    case 'channel': {
+      const items = await readChannelFollowUps(id)
+      const history = recent(items).map(({ id, date, userName, content }) => ({ id, date, authorName: userName, content }))
+      return { contacts: [], history }
+    }
+  }
+}
+
+export async function saveFollowUp(
+  kind: FollowUpKind, id: string, draft: FollowUpDraft, context: FollowUpContext, requestToken: string
+): Promise<void> {
+  const { date, content, nextPlan } = draft
+  if (!requestToken.trim() || !date || !content.trim()) throw new Error('Missing follow-up data or request token')
+  switch (kind) {
+    case 'project': return addProjectFollowUp(id, context.version, { date, content, nextPlan }, requestToken)
+    case 'customer': return addCustomerFollowUp(id, draft, context.contacts, requestToken)
+    case 'channel': return addChannelFollowUp(id, date, content, requestToken)
+  }
+}
