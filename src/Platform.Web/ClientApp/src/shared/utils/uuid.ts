@@ -1,3 +1,5 @@
+export const isUuid = (value: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)
+
 // crypto.randomUUID requires a secure context; internal workbenches also run over HTTP.
 export function newUuid() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))

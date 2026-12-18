@@ -1,6 +1,6 @@
 import { mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
 import { useLocation } from 'react-router'
-import { matchesNavPath } from '@App/navigation/adminNavigation'
+import { isUuid } from '@Shared/utils/uuid'
 import type { PermissionCode, usePermission } from '@App/session/useUser'
 
 export interface NavbarItem {
@@ -21,11 +21,19 @@ const publicItems: NavbarItem[] = [
   { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
 ]
 
-// The removed plans page would otherwise match the dynamic project detail route.
-export const isRetiredProjectPath = (pathname: string) => /^\/projects\/plans\/*$/i.test(pathname)
+// Only real workspace routes may be restored from this tab's navigation history.
+function matchesPublicPage(pathname: string, link: string) {
+  const path = pathname.replace(/\/+$/, '')
+  if (path === link) return true
+  if (link === '/projects' && path.startsWith('/projects/')) {
+    const page = path.slice('/projects/'.length)
+    return ['new', 'leads', 'approvals', 'settings'].includes(page) || isUuid(page)
+  }
+  return link === '/reports' && path.startsWith('/reports/service-tickets/') && isUuid(path.slice('/reports/service-tickets/'.length))
+}
 
 export const isPublicPage = (pathname: string) =>
-  pathname === '/account/profile' || (!isRetiredProjectPath(pathname) && publicItems.some(({ link }) => matchesNavPath(pathname, link)))
+  pathname === '/account/profile' || publicItems.some(({ link }) => matchesPublicPage(pathname, link))
 
 export function usePublicNavigation({ allows, status }: ReturnType<typeof usePermission>) {
   const { pathname } = useLocation()
@@ -35,6 +43,6 @@ export function usePublicNavigation({ allows, status }: ReturnType<typeof usePer
     .map((item) => ({
       ...item,
       placeholder: unresolved && Boolean(item.permission),
-      isActive: !isRetiredProjectPath(pathname) && matchesNavPath(pathname, item.link),
+      isActive: matchesPublicPage(pathname, item.link),
     }))
 }

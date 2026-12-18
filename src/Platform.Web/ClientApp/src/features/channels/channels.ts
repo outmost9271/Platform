@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import { isUuid } from '@Shared/utils/uuid'
 import type { ContactRecord } from '@Features/customers/public/contracts'
 
 export const channelTypes = ['Core', 'HighValue', 'Standard'] as const
@@ -49,7 +50,7 @@ export const channelsUrl = '/api/channels'
 export const channelUrl = (id: string) => `${channelsUrl}/${encodeURIComponent(id)}`
 export const channelContactsUrl = (id: string) => `${channelUrl(id)}/contacts`
 export const channelFollowUpsUrl = (id: string) => `${channelUrl(id)}/follow-ups`
-export const isChannelId = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
+export const isChannelId = isUuid
 export const pageSize = 30
 export const lastPage = (total: number) => Math.max(1, Math.ceil(total / pageSize))
 export const responseStatus = (error: unknown) => isAxiosError(error) ? error.response?.status : undefined

@@ -1,6 +1,5 @@
 import { Alert, Stack, Text } from '@mantine/core'
 import { useRef, useState, type FormEvent } from 'react'
-import { validOpportunityAmount } from '@Features/projects/public/opportunity'
 import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
@@ -10,7 +9,7 @@ import { getBusinessToday } from '@Shared/utils/businessDate'
 import { createEntry } from '../api/marketingPlansApi'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
-  amountFromPercentage, periodFor, planHierarchy, withinParent, type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
+  amountFromPercentage, periodFor, planHierarchy, validPlanAmount, withinParent, type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
 } from '../model/plans'
 import { AmountFields, PeriodGoal } from './AmountFields'
 import { PeriodTools } from './PeriodTools'
@@ -31,7 +30,7 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
   const { commit, confirmLeave } = useWorkspaceGuard(Boolean(draft.amount || draft.percentage), busy)
   const { existing, missing, parentAmount } = planHierarchy(period, data.items)
   // A missing ancestor can be created in place only when the dialog is not tied to a row.
-  const submitBlocked = !withinParent(period, parent) || Boolean(parent && missing && !existing)
+  const submitBlocked = !withinParent(period, parent) || Boolean(parent && missing)
   const weekly = period.kind === 'week'
   const title = action(period.kind, '新建', 'New')
   const cancel = () => confirmLeave(close)
@@ -52,7 +51,7 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
     if (locked.current || pickerOpen || submitBlocked) return
     if (existing) return confirmLeave(() => show(existing, false))
     if (missing) return confirmLeave(() => { setDraft({ amount: '' }); select(missing) })
-    if (!weekly && !validOpportunityAmount(goal.amount)) {
+    if (!weekly && !validPlanAmount(goal.amount)) {
       setSubmitted(true)
       const form = event.currentTarget
       requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
@@ -79,7 +78,7 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
       <Stack gap="sm">
         <PeriodTools kind={period.kind} date={period.start} parent={parent} today={getBusinessToday()} onPickerChange={setPickerOpen}
           change={(next) => select(periodFor(period.kind, next))} />
-        {parent && (weekly || existing || missing) && <PeriodGoal period={parent} amount={parentAmount} />}
+        {parent && parentAmount !== null && (weekly || existing) && <PeriodGoal period={parent} amount={parentAmount} />}
         {existing ? <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>
           : missing ? <Alert color="orange" role="status">
             {text(`请先为 ${periodLabel(missing)} 创建${names[missing.kind]}，再逐级创建${names[period.kind]}。`,

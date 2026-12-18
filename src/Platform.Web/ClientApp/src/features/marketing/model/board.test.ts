@@ -7,7 +7,7 @@ import {
 import { periodFor } from './plans'
 
 const metrics: Metrics = {
-  opportunities: { count: 6, goal: 4, amount: 0.1, amountGoal: 1 },
+  opportunities: { count: 6, goal: 4, amount: 60, amountGoal: 0.1 },
   projects: { count: 1, goal: 2 },
   channels: { count: 1, goal: 3 }, tasks: { count: 1, goal: 1 },
 }
@@ -39,16 +39,16 @@ describe('统一市场计划看板', () => {
     expect(percent({ count: 99999, goal: 100000 })).toBeLessThan(100)
   })
 
-  it('成员汇总先求和再算比例，金额按分相加，未建和待填写不冒充零目标', () => {
+  it('成员汇总先求和再算比例，目标按分相加，未建和待填写不冒充零目标', () => {
     const second: PlanState = { status: 'filled', metrics: {
-      opportunities: { count: 0, goal: 1, amount: 0.2, amountGoal: 0.3 },
+      opportunities: { count: 0, goal: 1, amount: 0, amountGoal: 0.2 },
       projects: { count: 0, goal: 0 },
       channels: { count: 0, goal: 0 }, tasks: { count: 2, goal: 2 },
     } }
     const totals = summarize([first, second, missing, pending], true)!
     expect(percent(execution(totals))).toBe(62.5)
     expect(totals.projects).toEqual({ count: 1, goal: 2 })
-    expect(amountOf(totals.opportunities)).toEqual({ count: 0.3, goal: 1.3 })
+    expect(amountOf(totals.opportunities)).toEqual({ count: 60, goal: 0.3 })
     expect(summarize([missing, pending], true)).toBeNull()
     expect(summarize([first], false)?.channels).toBeNull()
   })
@@ -60,19 +60,19 @@ describe('统一市场计划看板', () => {
     expect(others.map((p) => p.userId)).toEqual(['b', 'a'])
     expect(members.map((p) => p.userId)).toEqual(['a', 'me', 'b'])
     expect(totals.year).toBeNull()
-    expect(amountOf(totals.quarter!.opportunities)).toEqual({ count: 0.3, goal: 3 })
+    expect(amountOf(totals.quarter!.opportunities)).toEqual({ count: 180, goal: 0.3 })
     expect(percent(amountOf(totals.month!.opportunities))).toBe(76)
     expect(execution(totals.week!)).toEqual({ count: 3, goal: 6 })
   })
 
   it('切换到本人不隶属的组不额外加本人；月度原始比例降序，零达成率排在无目标之前', () => {
     const members = [person('无目标', 1, 0), person('零', 0, 1), person('甲', 5000, 10000),
-      person('乙', 5000.01, 10000), { ...person('未创建', 0, 1), month: missing }]
+      person('乙', 5000, 9999.99), { ...person('未创建', 0, 1), month: missing }]
     const { others, totals, includesSelf } = groupSummary({ ...overview, members })
     expect(includesSelf).toBe(false)
     expect(others.map((p) => p.userId)).toEqual(['乙', '甲', '零', '无目标', '未创建'])
     expect(totals.week).toBeNull()
-    expect(amountOf(totals.month!.opportunities)).toEqual({ count: 10001.01, goal: 20001 })
+    expect(amountOf(totals.month!.opportunities)).toEqual({ count: 10001, goal: 20000.99 })
     expect(groupSummary(overview).others).toEqual([])
   })
 

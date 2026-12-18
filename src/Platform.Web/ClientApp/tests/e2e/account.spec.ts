@@ -536,11 +536,12 @@ test('theme-draft', { tag: '@个人主题跟随外部选择，但不覆盖尚未
   await expect(input).toHaveValue('#778899')
 })
 
-test('mail-plus-sign', { tag: '@邮件确认地址中的原始加号保留为编码字符' }, async ({ page }) => {
-  const address = 'aa~@example.com'
+test('mail-plus-sign', { tag: '@邮件确认链接按标准查询参数编码，正确还原含加号的邮箱' }, async ({ page }) => {
+  const address = 'aa~+verify@example.com'
   const encoded = btoa(address)
-  expect(encoded).toContain('+')
-  await page.goto(`/account/verify?token=${token}&email=${encoded}`)
+  const params = new URLSearchParams({ token, email: encoded })
+  expect(params.toString()).toContain('%2B')
+  await page.goto(`/account/verify?${params}`)
   await expect(page.getByText(address, { exact: false })).toBeVisible()
 })
 

@@ -14,7 +14,7 @@ import { showNotification } from '@mantine/notifications'
 import { mdiAlertCircleOutline, mdiArrowExpand } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
-import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -27,7 +27,6 @@ import { ReportFollowUps } from './ReportFollowUps'
 import { ReportModeSwitch } from './ReportModeSwitch'
 import { WeeklyReportPicker } from './WeeklyReportPicker'
 import { formatReportDate, formatReportRange, getReportWeek, reportPeriodStart } from '../model/reportDates'
-import { clearLegacyReportDrafts } from '../model/reportDrafts'
 import {
   previousReport,
   reportReferenceDate,
@@ -205,9 +204,6 @@ export function DailyReportComposer({
     : conflict && t(`reports.${conflict}`)
   const dirty = Boolean(activeSession)
   const { blocker, bypass, settleSave } = useReportLeaveGuard(dirty, submitting)
-  useEffect(() => {
-    if (userId) clearLegacyReportDrafts(userId)
-  }, [userId])
   const goalLabel = t(weekly ? 'reports.this_week_goal' : 'reports.today_goal')
   const currentGoalLabel =
     !editing && sourceDate

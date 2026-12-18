@@ -57,7 +57,7 @@ function add(target: Counts, source: Counts) {
   target.goal += source.goal
 }
 
-// Sum member targets and actuals first, not their percentages. Amounts are accumulated in cents.
+// Sum member targets and actuals first, not their percentages. Only plan targets include cents.
 export function summarize(items: readonly PlanState[], canUseChannels: boolean): Metrics | null {
   const totals: Metrics = {
     opportunities: { count: 0, goal: 0, amount: 0, amountGoal: 0 },
@@ -70,13 +70,12 @@ export function summarize(items: readonly PlanState[], canUseChannels: boolean):
     if (!metrics) continue
     filled = true
     add(totals.opportunities, metrics.opportunities)
-    totals.opportunities.amount += Math.round(metrics.opportunities.amount * 100)
+    totals.opportunities.amount += metrics.opportunities.amount
     totals.opportunities.amountGoal += Math.round(metrics.opportunities.amountGoal * 100)
     add(totals.projects, metrics.projects)
     if (totals.channels && metrics.channels) add(totals.channels, metrics.channels)
     add(totals.tasks, metrics.tasks)
   }
-  totals.opportunities.amount /= 100
   totals.opportunities.amountGoal /= 100
   return filled ? totals : null
 }

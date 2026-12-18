@@ -4,7 +4,7 @@ import { useReportCalendar } from './useReportCalendar'
 
 export function useReportWorkspace(userId: string | null, enabled: boolean, visibleYear?: number) {
   const { data, error, mutate, isValidating } = useSWR(
-    enabled ? ([reportsUrl, userId, 'separate-follow-up-notice'] as const) : null,
+    enabled ? ([reportsUrl, userId] as const) : null,
     async ([url, owner]) => {
       try {
         const result = await loadReports(url)

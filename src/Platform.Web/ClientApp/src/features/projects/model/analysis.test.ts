@@ -22,7 +22,7 @@ describe('C631S 项目分析', () => {
   })
 
   it('草稿和保存只提交内容与达成，跨维度修改后还原不拦截离开', () => {
-    const saved = { coach: { ...achieved, updatedAt: 123, updatedByName: '销售' } }
+    const saved = { coach: { ...achieved, updatedAt: '2026-12-10T02:00:00Z', updatedByName: '销售' } }
     const draft = analysisDraft(saved)
     expect(draft.coach).toEqual(achieved)
     draft.coach.achieved = false

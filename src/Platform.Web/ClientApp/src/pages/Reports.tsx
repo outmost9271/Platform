@@ -42,9 +42,7 @@ export default function Reports() {
           }
           setSearchParams((current) => {
             if (key === 'service-tickets') return writeTicketFilters(readTicketFilters(current), true)
-            const next = new URLSearchParams(current)
-            next.delete('ticket')
-            next.delete('section')
+            const next = writeTicketFilters(readTicketFilters(current))
             next.set('tab', 'all')
             return next
           })

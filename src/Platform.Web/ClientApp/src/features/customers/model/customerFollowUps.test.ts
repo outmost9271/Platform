@@ -39,7 +39,7 @@ it('客户必须选类型，非客户的快捷跟进不要求类型', () => {
   expect(followUpErrors(values, null, i18n.t)).toEqual({})
 })
 
-it('商机来源仅提交当前客户已关联的渠道，不发送联系人或旧方式', () => {
+it('商机来源仅按选择顺序提交当前客户已关联的渠道', () => {
   const channels = [{ id: 'a', fullName: '渠道甲' }, { id: 'b', fullName: '渠道乙' }]
   const draft = { ...followUpDraft(), followUpType: 'opportunitySource' as const, content: '跟进', channelIds: ['b', 'a'], contactIds: ['old'] }
   expect(followUpPayload(draft, { channels })).toEqual({ date: draft.date, content: '跟进', nextPlan: null,
@@ -63,13 +63,15 @@ it('关键联系人突破至少选一位，支持跨页多选，候选变化后�
   expect(() => followUpPayload({ ...values, contactIds: ['0', '0'] }, { contacts })).toThrow()
 })
 
-it('历史按当时的多个名称回显，未授权不显示渠道，旧记录不推断新类型', () => {
-  const source = { followUpType: 'opportunitySource' as const, channels: [{ id: 'a', fullName: '甲' }, { id: 'b', fullName: '乙' }] }
-  expect(followUpSummary(source, i18n.t)).toEqual({ type: '商机来源', related: '渠道：甲、乙' })
-  expect(followUpSummary({ ...source, channels: null }, i18n.t).related).toBeNull()
-  expect(followUpSummary({ followUpType: 'keyContactBreakthrough', contacts: [{ id: '1', name: '张三' }, { id: '2', name: '李四' }] }, i18n.t))
-    .toEqual({ type: '关键联系人突破', related: '联系人：张三、李四' })
-  expect(followUpSummary({ method: 'visit', contactName: '周宁' }, i18n.t)).toEqual({ type: '拜访', related: '联系人：周宁' })
+it('历史按保存顺序回显名称，未关联渠道或无渠道权限时只显示跟进类型', () => {
+  const source = { followUpType: 'opportunitySource' as const, contacts: [], channels: [{ id: 'b', fullName: '乙' }, { id: 'a', fullName: '甲' }] }
+  expect(followUpSummary(source, i18n.t)).toEqual({ type: '商机来源', related: '渠道：乙、甲' })
+  for (const channels of [null, []]) {
+    expect(followUpSummary({ ...source, channels }, i18n.t)).toEqual({ type: '商机来源', related: null })
+  }
+  const contacts = [{ id: '2', name: '李四' }, { id: '1', name: '张三' }]
+  expect(followUpSummary({ followUpType: 'keyContactBreakthrough', contacts, channels: null }, i18n.t))
+    .toEqual({ type: '关键联系人突破', related: '联系人：李四、张三' })
 })
 
 it('日期和非空白正文必填，正文与下一步各自限制 4000 字符', () => {

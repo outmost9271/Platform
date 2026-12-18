@@ -112,7 +112,7 @@ function FollowUpLabels({ item }: { item: CustomerFollowUp }) {
   const { t } = useTranslation()
   const { type, related } = followUpSummary(item, t)
   return <>
-    {type && <Badge variant="light" tt="none">{type}</Badge>}
+    <Badge variant="light" tt="none">{type}</Badge>
     {related && <Text size="sm">{related}</Text>}
   </>
 }

@@ -1,5 +1,4 @@
 import dayjs from 'dayjs'
-import { validOpportunityAmount } from '@Features/projects/public/opportunity'
 import { getCalendarWeek } from '@Shared/utils/calendarWeek'
 
 export const planKinds = ['year', 'quarter', 'month', 'week'] as const
@@ -10,16 +9,15 @@ export type Period = { kind: PlanKind; start: string; end: string }
 export type Target = { id: string; name: string; deleted?: boolean }
 export type Option = Target & { code: string }
 export type Task = { title: string; completed: boolean }
-export type PlanEntry = Period & {
+type PlanBase = Period & {
   id: string
   version: number
   opportunityCount: number
   opportunityAmount: number
-  // List summaries only. Detail responses carry the underlying opportunities instead.
-  completedAmount?: number | null
 }
+export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
-export type Plan = PlanEntry & {
+export type Plan = PlanBase & {
   opportunities: { id: string; name: string; amount: number; date: string }[]
   projects: (Target & { followUpDate: string | null })[]
   channels: (Target & { deleted: boolean; followUpDate: string | null })[]
@@ -63,7 +61,12 @@ export function planHierarchy(period: Period, items: PlanEntry[]) {
   const ancestors = ancestorsOf(period)
   const missing = ancestors.find((p) => !find(p))
   const parent = ancestors.length ? find(ancestors[ancestors.length - 1]) : undefined
-  return { existing: find(period), missing, parentAmount: parent && !needsInput(parent) ? parent.opportunityAmount : null }
+  return { existing: find(period), missing, parentAmount: parent?.opportunityAmount ?? null }
+}
+
+// Plan targets allow zero and cents, independently of the whole-yuan amount on a project.
+export function validPlanAmount(raw: string) {
+  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
 }
 
 // Percentages are an input aid, not a second stored target. Round once, in integer cents.
@@ -72,7 +75,7 @@ const rounded = (numerator: bigint, denominator: bigint) => (numerator + denomin
 const hundredPercent = 1_000_000n // four decimal places in percentage points
 
 export function percentageOf(amount: string, parentAmount: number | null) {
-  if (!parentAmount || !validOpportunityAmount(amount)) return ''
+  if (!parentAmount || !validPlanAmount(amount)) return ''
   const value = rounded(cents(Number(amount)) * hundredPercent, cents(parentAmount))
   const fraction = String(value % 10000n).padStart(4, '0').replace(/0+$/, '')
   return `${value / 10000n}${fraction ? `.${fraction}` : ''}`
@@ -88,7 +91,7 @@ export function amountFromPercentage(raw: string, parentAmount: number | null) {
 }
 
 // Version zero reserves the period only. An explicitly saved zero goal is different.
-export const needsInput = (entry: PlanEntry) => entry.version === 0
+export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.version === 0
 
 export function initialDraft(plan: Plan | null): Draft {
   const filled = plan && !needsInput(plan)
@@ -102,7 +105,7 @@ export function initialDraft(plan: Plan | null): Draft {
 export function validateDraft(draft: Draft, kind: PlanKind = 'week') {
   return {
     count: kind === 'week' && (!/^\d+$/.test(draft.count) || Number(draft.count) > 999999),
-    amount: !validOpportunityAmount(draft.amount),
+    amount: !validPlanAmount(draft.amount),
     tasks: kind === 'week' ? draft.tasks.map(({ title }) => !title.trim() || title.trim().length > 200) : [],
   }
 }
@@ -123,7 +126,7 @@ export function planCommand(period: Period, draft: Draft, version?: number) {
 }
 
 export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
-  items.reduce((cents, item) => cents + Math.round(item.amount * 100), 0) / 100
+  items.reduce((total, item) => total + item.amount, 0)
 
 export function entryFromPlan(plan: Plan): PlanEntry {
   const { id, kind, start, end, version, opportunityCount, opportunityAmount } = plan

@@ -21,7 +21,7 @@ export type FollowUpTargets = {
 }
 export type FollowUpContext = FollowUpOptions & {
   version?: number
-  history: (FollowUpDetails & {
+  history: ((FollowUpDetails | { followUpType?: never }) & {
     id: string
     date: string
     authorName: string

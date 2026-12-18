@@ -5,7 +5,7 @@ import type { ReportEntry } from '../api/reportsApi'
 
 export interface ReportCalendar {
   serverTime: number
-  trackingStart: string
+  registrationDate: string
   workdays: Record<string, boolean>
 }
 
@@ -53,8 +53,7 @@ export function reportReferenceSource(
   reports: readonly ReportEntry[],
   mode: ReportMode,
   period: string,
-  sourceDate: string | undefined | null,
-  _currentGoal?: string
+  sourceDate: string | undefined | null
 ) {
   if (!sourceDate || sourceDate >= period) return undefined
   return reports.find(
@@ -93,7 +92,7 @@ export function reportReminders({
   const unknown: Reminder = { key: 'calendar_unavailable', values: { today: label(today) } }
   if (!calendar) return [unknown]
   const hasReport = (type: ReportMode, date: string) => reports.some((r) => r.mode === type && r.date === date)
-  const eligible = (date: string) => date >= calendar.trackingStart
+  const eligible = (date: string) => date >= calendar.registrationDate
   if (mode === 'daily') {
     const working = calendar.workdays[today]
     if (working === undefined) return [unknown]

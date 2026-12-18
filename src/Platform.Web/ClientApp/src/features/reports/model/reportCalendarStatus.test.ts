@@ -5,7 +5,7 @@ import type { ReportEntry } from '../api/reportsApi'
 
 const calendar = (): ReportCalendar => ({
   serverTime: 0,
-  trackingStart: '2026-12-03',
+  registrationDate: '2026-12-03',
   workdays: Object.fromEntries(
     Array.from({ length: 21 }, (_, i) => {
       const day = shiftDate('2026-11-30', i)
@@ -65,7 +65,7 @@ describe('日报日历状态', () => {
 describe('周报日历状态', () => {
   it('本周以最后工作日18:00为界，之后的非工作日仍显示，已提交对勾不等截止时间', () => {
     const data = calendar()
-    data.trackingStart = '2026-11-01'
+    data.registrationDate = '2026-11-01'
     expect(reportCalendarStatus('weekly', '2026-11-30', '2026-12-03', data, [], 23)).toBeUndefined()
     expect(reportCalendarStatus('weekly', '2026-11-30', '2026-12-04', data, [], 17)).toBeUndefined()
     expect(reportCalendarStatus('weekly', '2026-11-30', '2026-12-04', data, [], 18)).toBe('missing')
@@ -98,7 +98,7 @@ describe('周报日历状态', () => {
   })
   it('整周无工作日、注册前以及跨年日历缺失不误标', () => {
     const data = calendar()
-    data.trackingStart = '2026-11-30'
+    data.registrationDate = '2026-11-30'
     for (let i = 0; i < 7; i++) data.workdays[shiftDate('2026-11-30', i)] = false
     expect(reportCalendarStatus('weekly', '2026-11-30', '2026-12-06', data, [])).toBeUndefined()
     expect(reportCalendarStatus('weekly', '2026-11-23', '2026-12-06', data, [])).toBeUndefined()
