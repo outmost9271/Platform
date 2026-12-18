@@ -98,7 +98,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SalesLead>().WithMany().HasForeignKey(p => p.LeadId).OnDelete(DeleteBehavior.Restrict);
-            entity.ToTable(t => t.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)"));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_SalesProjects_ProjectStatus", SalesProjectSchema.ProjectStatusCheck);
+                table.HasCheckConstraint("CK_SalesProjects_ProjectType", SalesProjectSchema.ProjectTypeCheck);
+                table.HasCheckConstraint("CK_SalesProjects_ExpectedSigningDate", SalesProjectSchema.ExpectedSigningDateCheck);
+            });
         });
         builder.Entity<SalesLead>(entity =>
         {

@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
-using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests;
@@ -57,22 +56,19 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
-    public void FirstStageRequiresBothDescriptionsDateAndEveryTask()
+    public void FirstStageRequiresBothDescriptionsAndEveryTaskIncludingTimePlanning()
     {
-        var date = new DateOnly(2026, 6, 15);
         var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
         content.Stages[1] = new() { CompletedTasks = SalesProjectRules.Stages[0].Tasks.ToList() };
-        Assert.True(SalesProjectRules.StageReady(1, content, date));
-        Assert.False(SalesProjectRules.StageReady(1, content, null));
-        Assert.False(SalesProjectRules.StageReady(1, content, DateOnly.MinValue));
+        Assert.True(SalesProjectRules.StageReady(1, content));
         content.Budget = " ";
-        Assert.False(SalesProjectRules.StageReady(1, content, date));
+        Assert.False(SalesProjectRules.StageReady(1, content));
         content.Budget = "预算";
         content.Requirement = "";
-        Assert.False(SalesProjectRules.StageReady(1, content, date));
+        Assert.False(SalesProjectRules.StageReady(1, content));
         content.Requirement = "需求";
-        content.Stages[1].CompletedTasks.RemoveAt(0);
-        Assert.False(SalesProjectRules.StageReady(1, content, date));
+        Assert.True(content.Stages[1].CompletedTasks.Remove("时间规划已明确"));
+        Assert.False(SalesProjectRules.StageReady(1, content));
     }
 
     [Fact]
@@ -82,14 +78,12 @@ public sealed class SalesProjectRulesTests
         foreach (var stage in SalesProjectRules.Stages)
             content.Stages[stage.Number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
         content.Quotes.Add(new() { Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }] });
-        var date = new DateOnly(2026, 6, 15);
-        Assert.True(SalesProjectRules.CanComplete(5, content, date));
-        Assert.False(SalesProjectRules.CanComplete(5, content, null));
-        Assert.False(SalesProjectRules.CanComplete(4, content, date));
+        Assert.True(SalesProjectRules.CanComplete(5, content));
+        Assert.False(SalesProjectRules.CanComplete(4, content));
         content.Stages[2].CompletedTasks.Clear();
-        Assert.False(SalesProjectRules.CanComplete(5, content, date));
+        Assert.False(SalesProjectRules.CanComplete(5, content));
         content.Stages[2].CompletedTasks = SalesProjectRules.Stages[1].Tasks.ToList();
         content.Quotes.Add(new() { Status = "draft" });
-        Assert.False(SalesProjectRules.CanComplete(5, content, date));
+        Assert.False(SalesProjectRules.CanComplete(5, content));
     }
 }
