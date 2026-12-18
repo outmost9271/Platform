@@ -1,5 +1,6 @@
 import axios from 'axios'
-import type { Customer } from './customersApi'
+import type { ChannelOption } from '@Features/channels/public/options'
+import { customerUrl, type Customer } from './customersApi'
 
 export interface CustomerRecordCounts {
   contacts: number
@@ -10,6 +11,7 @@ export interface CustomerRecordCounts {
 export interface CustomerDetailsData {
   customer: Customer
   counts: CustomerRecordCounts
+  channels?: ChannelOption[] | null
   requestToken: string
 }
 export interface ContactInput {
@@ -39,5 +41,7 @@ export interface ContactsData {
 export const loadDetails = async (url: string) => (await axios.get<CustomerDetailsData>(url)).data
 export const loadContacts = async (url: string) => (await axios.get<ContactsData>(url)).data
 export const csrfOptions = (token: string) => ({ headers: { 'X-CSRF-TOKEN': token } })
+export const saveCustomerChannels = async (customerId: string, channelIds: string[], token: string) =>
+  (await axios.put<ChannelOption[]>(`${customerUrl(customerId)}/channels`, { channelIds }, csrfOptions(token))).data
 export const saveContact = (url: string, input: ContactInput, token: string, id?: string) =>
   id ? axios.put<Contact>(`${url}/${id}`, input, csrfOptions(token)) : axios.post<Contact>(url, input, csrfOptions(token))

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
+import type { ChannelOption } from '../../src/features/channels/public/options'
 import type { Contact } from '../../src/features/customers/public/contracts'
 import { customerOverview } from './helpers'
 
@@ -10,7 +11,10 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
     shortName: '演示客户' as string | null,
     registrationStatus: 'normal',
   }
-  const mock = { id, customer, detailFailure: 0, listFailure: false, contactWrites: 0, contacts: [] as Contact[] }
+  const mock = {
+    id, customer, detailFailure: 0, listFailure: false, contactWrites: 0,
+    contacts: [] as Contact[], channels: [] as ChannelOption[],
+  }
   let sequence = 0
   await page.route('**/api/customers**', (route) => {
     const request = route.request()
@@ -51,7 +55,7 @@ async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890a
     }
     if (mock.detailFailure) return route.fulfill({ status: mock.detailFailure, json: {} })
     const counts = { contacts: mock.contacts.length, projects: null, tickets: 0, followUps: 0 }
-    return route.fulfill({ json: { customer, counts, requestToken: 'csrf' } })
+    return route.fulfill({ json: { customer, counts, channels: mock.channels, requestToken: 'csrf' } })
   })
   return mock
 }
@@ -304,6 +308,50 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 }
+
+test('linked-channels', { tag: '@客户扩展信息：搜索多选渠道、保存失败保留、重新打开后清空' }, async ({ page }) => {
+  const mock = await mockModules(page)
+  const options = [{ id: 'east', fullName: '东海信息' }, { id: 'west', fullName: '西岭科技' }]
+  await page.route('**/api/account/profile', (route) => route.fulfill({
+    json: { userId: 'owner', role: 'User', permissions: ['channels.access'] },
+  }))
+  await page.route('**/api/channels/options', (route) => route.fulfill({ json: options }))
+  const writes: string[][] = []
+  await page.route(`**/api/customers/${mock.id}/channels`, (route) => {
+    const request = route.request()
+    expect(request.method()).toBe('PUT')
+    expect(request.headers()['x-csrf-token']).toBe('csrf')
+    const { channelIds } = request.postDataJSON()
+    expect(request.postDataJSON()).toEqual({ channelIds })
+    writes.push(channelIds)
+    if (writes.length === 1) return route.fulfill({ status: 503, json: {} })
+    mock.channels = options.filter((item) => channelIds.includes(item.id))
+    return route.fulfill({ json: mock.channels })
+  })
+  await page.goto(`/customers?customer=${mock.id}`)
+  const links = page.getByRole('region', { name: '关联渠道', exact: true })
+  const edit = links.getByRole('button', { name: '设置关联渠道' })
+  await expect(links).toContainText('暂未关联渠道')
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: '设置关联渠道' })
+  const field = dialog.getByRole('combobox', { name: '关联渠道', exact: true })
+  await field.fill('东海')
+  await expect(page.getByRole('option', { name: '西岭科技' })).toHaveCount(0)
+  await page.getByRole('option', { name: '东海信息' }).click()
+  await page.getByRole('option', { name: '西岭科技' }).click()
+  await field.press('Escape')
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('保存失败')
+  await expect(dialog.getByText('东海信息', { exact: true })).toBeVisible()
+  await save.click()
+  await expect(links).toContainText('东海信息、西岭科技')
+  await edit.click()
+  await dialog.getByRole('button', { name: '清除选择' }).click()
+  await save.click()
+  await expect(links).toContainText('暂未关联渠道')
+  expect(writes).toEqual([['east', 'west'], ['east', 'west'], []])
+})
 
 test('customer-heading', { tag: '@最小桌面宽度下客户名称始终是唯一主标题，清空简称不改变入口和联系人位置' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })

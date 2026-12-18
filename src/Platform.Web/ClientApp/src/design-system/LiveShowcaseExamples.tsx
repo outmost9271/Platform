@@ -6,7 +6,7 @@ import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { CustomerStatus, loadContacts, customersUrl, loadCustomers } from '@Features/customers/public/showcase'
 import { shiftDate } from '@Features/reports/public/calendar'
-import { AppSelect } from '@Shared/ui/AppSelect'
+import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { CalendarDay, type CalendarDayStatus } from '@Shared/ui/CalendarDay'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
@@ -49,6 +49,8 @@ export function SelectStatesPreview() {
       <div className="specimen-grid">
         <AppSelect {...fields} label="表单选项" searchable clearable />
         <AppSelect {...fields} label="工具栏筛选" appearance="toolbar" searchable clearable />
+        <AppMultiSelect label="表单多选" searchable clearable data={fields.data} disabled={fields.disabled}
+          error={fields.error} rightSection={fields.rightSection} nothingFoundMessage={fields.nothingFoundMessage} />
         <Stack gap="xs">
           <TextInput
             label="自填长选项（仅演示）"

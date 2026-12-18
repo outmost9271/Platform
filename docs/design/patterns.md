@@ -47,7 +47,7 @@
 
 客户工作区只有单一列表，不为单个入口另设重复的同名标签。「客户管理」标题下，名称或简称搜索、状态筛选、刷新、清空筛选与新增同排。输入防抖时撤下旧行及其操作，Enter 立即查询，Escape 清空搜索，清空筛选后焦点返回搜索框。无客户与无匹配分别提示，空结果不再附零条计数。客户列表按全称、状态、客户简称和联系人数量分列。点击任意列直达客户详情，不经过中转弹窗。
 
-[客户详情](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerDetails.tsx)将全称、登记状态和简称放在同一个档案页头。返回入口在全称左侧，基础编辑和更多操作在右侧；删除客户从更多菜单进入确认。简称在全称下单独编辑，不再占用联系人列表的一列。
+[客户详情](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerDetails.tsx)将全称、登记状态和扩展信息放在同一个档案页头。返回入口在全称左侧，基础编辑和更多操作在右侧；删除客户从更多菜单进入确认。全称下方并排显示简称与有权限查看的关联渠道，空间不足时换行。两项分别用 `RowAction` 打开独立的 `RecordEditor`；[关联渠道](../business/customers.md#关联渠道)用可搜索、可清空的 `AppMultiSelect`，不改动新增客户表单。
 
 - 档案下方复用 `IconTabs`，默认第一项为带四格图标的「客户概览」，后面依次为联系人、关联项目、服务工单和跟进记录。明细标签保留全量计数。面板的新增等操作与标签同排靠右，切换时不改变客户或丢失客户列表来源。
 - [概览](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerOverview.tsx)默认全部时间，`WorkspaceToolbar` 内用 `SegmentedControl` 切换本年度、本季度、本月或自定义。自定义弹窗用两个 `DateField` 和 `FormActions`，确认才应用。上方并排展示可进入明细的核心指标；下方用 `RingProgress`、`Progress` 和 `BusinessTable` 统计型表格展示项目分布、工单等级与状态，再展示联系人及近期跟进。不向未授权用户展示项目或金额占位。图表必须有对应文字和数字，不以颜色单独编码。统计口径见[客户业务](../business/customers.md#客户概览统计口径)。

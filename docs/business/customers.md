@@ -4,11 +4,11 @@
 
 ## 当前规则
 
-- 入口 `/customers`。**基础信息只有客户名称（全称）和状态（登记状态）**。新增客户只提交这两项，状态默认为正常；整行直达 `/customers?customer={id}`，在客户详情发起基础信息编辑，仍走 `/base`，不通过整条覆盖修改简称。客户简称、联系人属于扩展信息，分别从详情维护，独立保存。
+- 入口 `/customers`。**基础信息只有客户名称（全称）和状态（登记状态）**。新增客户只提交这两项，状态默认为正常；整行直达 `/customers?customer={id}`，在客户详情发起基础信息编辑，仍走 `/base`，不通过整条覆盖修改简称。客户简称、关联渠道、联系人属于扩展信息，分别从详情维护，独立保存。
 - 客户、详情和联系人表单以本次打开时的值为准；未改动或改回原值直接关闭，有修改时按 Escape、点取消、关闭弹窗或通过站内导航（含浏览器后退）离开当前客户页面须确认；刷新或关闭标签页使用浏览器离开提示。继续编辑保留输入，放弃只清除当前表单的修改，不撤销其他模块已保存的数据。
 - 详情或联系人刷新暂时失败时，保留当前客户已有数据和编辑内容，允许局部重试；首次加载失败不展示空结果。读取返回 401、403 或 404 时清除该资源的旧数据并关闭对应编辑器；后续临时错误不恢复旧数据或编辑入口，直到重新读取成功。切换客户不沿用上一位客户的资料、联系人或表单。
 - 标准连字符格式的客户 GUID 统一用小写作为详情及联系人读写缓存键，其他编号保持原样。编辑成功后先按编号回写已确认的字段，再后台刷新；详情的基础信息和简称只回写各自字段。刷新失败或旧请求迟到不回滚已确认值。若保存前轮询已发现当前编辑范围的数据变化，保留输入并提示重新核对，不用旧表单覆盖。此检查只针对前端已知变化，不是服务端版本锁。
-- 接口要求有效登录，写请求要求防伪令牌；目前不是按角色或记录所有者细分授权。
+- 接口要求有效登录，写请求要求防伪令牌。客户资料不按记录所有者区分；关联渠道和项目分别遵守对应的模块权限。
 - 客户名称必填、去首尾空格，数据库唯一。简称可空，清空并保存等于移除独立简称记录。列表首列与详情主标题始终使用客户名称，不由简称替代。列表和详情均显示状态，包括正常；状态取值由请求模型校验，不用占位文案提交。工单和项目的客户候选显示规则不变。
 - `GET /api/customers` 的 `search` 按客户名称或简称做不区分大小写的字面子串匹配，`status` 只接受有效登记状态，省略表示全部。两项取交集，先筛选再计数和分页；`contactCount` 只统计该客户的联系人数量，不按电话计数。列表按创建时间倒序，新增成功回到未筛选首页；联系人按创建时间正序，新增后转到末页。
 - 联系人归属单个客户，可有多个平级联系人。姓名必填；称呼、职务、性别（男／女）、是否在职（是／否）、邮箱、对我司态度及备注选填。性别和是否在职不预选，可清空；未填写不等于不在职。对我司态度和备注各为不超过 1000 个字符的独立文本。列表完整展示已填写的内容。
@@ -20,6 +20,12 @@
 - 客户和联系人列表当前每页30条。全称重复由数据库约束兜底，并发重复返回冲突；记录已删除返回未找到。
 
 - 换页只保留展示区域及工具位置，不沿用上一页客户、联系人、总数或操作。删除确认后按编号移除旧记录，依据最新总数校正越界页；编辑未结束时不强行跳页。简称与基础资料的窗口退场保持本次编辑模式，下一次打开再绑定新表单。
+
+## 关联渠道
+
+- 客户可不关联渠道，也可关联一个或多个已有[渠道](channels.md)，同一渠道可关联多个客户。新客户默认无关联。只有管理员或具有 `channels.access` 的用户能查看和设置关联；客户详情顶层 `channels` 对有权限的用户返回渠道编号和当前全称的数组（未关联为 `[]`），无权限不提供渠道信息或数量。
+- 打开[设置关联渠道](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerChannels.tsx)时从 `GET /api/channels/options` 读取全部候选，不受渠道列表分页或筛选限制。按全称搜索，可逐个取消或清空。保存通过 `PUT /api/customers/{customerId}/channels` 单独提交 `channelIds` 数组，空数组解除全部关联，不删除渠道。省略、重复或不存在的编号不写入，失败不部分替换。
+- 按编号集合判断是否修改，选择顺序和渠道更名不影响关联。编辑中已知的关联变化阻止旧表单覆盖，候选失效时不静默移除。保存成功仅回写当前客户的渠道。删除客户或渠道时级联清理对应关联，不删除另一侧的业务记录，也不混合两侧的跟进历史。
 
 ## 客户档案与关联数据
 
@@ -47,6 +53,7 @@
 
 ## 实现与验证入口
 
+- [渠道关联结构](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerChannelSchema.cs)、[关联与权限测试](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.Channels.cs)、[多选与失效候选测试](../../src/Platform.Web/ClientApp/src/features/customers/model/customerChannels.test.ts)。
 - [客户概览聚合查询](../../src/Platform.Web/Features/Customers/CustomerOverviewQuery.cs)、[范围与明细查询](../../src/Platform.Web/Features/Customers/CustomerRecordQueries.cs)、[统计与授权测试](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.Overview.cs)。
 - [客户跟进接口](../../src/Platform.Web/Features/Customers/CustomerFollowUpsController.cs)、[跟进结构补齐](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerFollowUpSchema.cs)、[独立跟进验收](../../src/Platform.IntegrationTests/Tests/Api/CustomerFollowUpsTests.cs)。
 - [CustomersController](../../src/Platform.Web/Features/Customers/CustomersController.cs)、[CustomerModulesController](../../src/Platform.Web/Features/Customers/CustomerModulesController.cs)。

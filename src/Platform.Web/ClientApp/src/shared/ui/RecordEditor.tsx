@@ -14,6 +14,7 @@ interface RecordEditorProps {
   unavailable?: boolean
   size?: 'md' | 'lg'
   saving: boolean
+  submitDisabled?: boolean
   error: string
   isDirty: () => boolean
   onClose: () => void
@@ -51,7 +52,7 @@ function RecordLeaveGuard({ saving, isDirty, recordParam, onBlock }: Pick<Record
 
 /** The caller owns the draft, validation, and persistence. */
 export function RecordEditor({
-  title, opened, unavailable, recordParam, size = 'lg', saving, error, isDirty, onClose, onSubmit, children,
+  title, opened, unavailable, recordParam, size = 'lg', saving, submitDisabled, error, isDirty, onClose, onSubmit, children,
 }: RecordEditorProps) {
   const { t } = useTranslation()
   const exit = useExitSnapshot(opened, saving)
@@ -95,6 +96,7 @@ export function RecordEditor({
               cancelLabel={t('common.modal.cancel')}
               submitLabel={t('common.modal.save')}
               saving={exit.display}
+              submitDisabled={submitDisabled}
             />
           </Stack>
         </form>

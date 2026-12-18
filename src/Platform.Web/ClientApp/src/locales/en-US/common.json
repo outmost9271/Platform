@@ -7,6 +7,7 @@
   },
   "button": {
     "clear": "Clear selection",
+    "remove_selection": "Remove {{label}}",
     "toggle_password": "Show or hide password",
     "copy": "Copy to Clipboard",
     "reset": "Reset",

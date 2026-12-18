@@ -7,6 +7,7 @@
   },
   "button": {
     "clear": "清除选择",
+    "remove_selection": "移除「{{label}}」",
     "toggle_password": "显示或隐藏密码",
     "copy": "复制到剪贴板",
     "reset": "重置",

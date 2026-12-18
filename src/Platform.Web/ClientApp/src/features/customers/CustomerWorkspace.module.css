@@ -101,17 +101,23 @@
 .identity .status { flex: none; min-block-size: var(--app-toolbar-field-size); }
 .identity .actions { flex: none; margin-inline-start: auto; }
 
-.alias {
+.extensions {
   display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
+  flex-wrap: wrap;
+  gap: 4px var(--mantine-spacing-xl);
   margin-inline-start: calc(var(--app-toolbar-field-size) + var(--mantine-spacing-sm));
   margin-block-start: 4px;
   font-size: var(--mantine-font-size-sm);
 }
-.alias > :first-child, .alias button, .panelActions { flex: none; }
-.alias > :first-child { color: var(--mantine-color-dimmed); }
-.alias > :nth-child(2) { min-inline-size: 0; font-weight: 500; }
+.extension {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: var(--mantine-spacing-xs);
+}
+.extension > :first-child, .extension button, .panelActions { flex: none; }
+.extension > :first-child { color: var(--mantine-color-dimmed); }
+.extension > :nth-child(2) { min-inline-size: 0; font-weight: 500; }
 .panelActions { display: flex; align-items: center; gap: var(--mantine-spacing-xs); }
 .phone { font-variant-numeric: tabular-nums; user-select: all; }
 .notes { white-space: pre-wrap; }
