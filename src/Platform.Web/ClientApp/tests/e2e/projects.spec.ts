@@ -25,7 +25,7 @@ async function setup(page: Page, stage = 1) {
   }
   const project: ProjectDetail = {
     id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
-    projectStatus: null, projectType: null, expectedSigningDate: null,
+    projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
     createdAt: `${date}T02:00:00Z`, updatedAt: `${date}T02:00:00Z`, ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
@@ -157,13 +157,18 @@ test('create-project', { tag: '@建档保存状态、类型、预签时间与金
   await select('客户', project.customerName)
   await select('联系人', project.contactName!)
   await select('负责销售', '李明')
+  const submit = form.getByRole('button', { name: '创建项目' })
+  await submit.click()
+  await expect(form.getByRole('combobox', { name: /项目状态/ })).toBeFocused()
+  for (const message of ['请选择项目状态', '请选择项目类型', '请选择预签时间', '请输入商机金额']) {
+    await expect(form.getByText(message)).toBeVisible()
+  }
+  expect(writes).toHaveLength(0)
   await select('项目状态', '必签')
   await select('项目类型', '10W以下')
   await form.getByRole('button', { name: /预签时间/ }).click()
   await page.getByRole('button', { name: date, exact: true }).click()
-  const submit = form.getByRole('button', { name: '创建项目' })
-  await submit.click()
-  await expect(form.getByText('请输入商机金额')).toBeVisible()
+  await expect(form.getByText(/请选择项目状态|请选择项目类型|请选择预签时间/)).toHaveCount(0)
   for (const invalid of ['0', '-1', '128.09']) {
     await amount.fill(invalid)
     await submit.click()
@@ -184,6 +189,20 @@ test('create-project', { tag: '@建档保存状态、类型、预签时间与金
   await expect(page.getByText('预计推进时间')).toHaveCount(0)
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('legacy-fields', { tag: '@历史项目编辑时提示补齐状态、类型及预签时间，不误报已有金额' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  Object.assign(project, { projectStatus: null, projectType: null, expectedSigningDate: null })
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const form = page.getByRole('dialog', { name: '编辑项目资料' })
+  await form.getByRole('button', { name: '保存修改' }).click()
+  await expect(form.getByText('请选择项目状态')).toBeVisible()
+  await expect(form.getByText('请选择项目类型')).toBeVisible()
+  await expect(form.getByText('请选择预签时间')).toBeVisible()
+  await expect(form.getByLabel('商机金额（元）')).not.toHaveAttribute('aria-invalid', 'true')
+  expect(writes).toHaveLength(0)
 })
 
 test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退只有明确放弃后才清除填写' }, async ({ page }) => {
@@ -421,6 +440,7 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
     data: { name, customerId: id, ownerId: metadata.userId, expectedDate: date, requirement: '线索带入需求', budget: '线索带入预算' },
   })
   expect(lead.status()).toBe(201)
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto('/projects/leads')
   const search = page.getByPlaceholder('搜索线索名称、编号')
   await search.fill(name)
@@ -446,6 +466,9 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   const create = page.getByRole('button', { name: '创建项目' })
   await create.click()
   await expect(form.getByText('请输入商机金额')).toBeVisible()
+  await expect(form.getByText('请选择预签时间')).toBeVisible()
+  await form.getByRole('button', { name: /预签时间/ }).click()
+  await page.getByRole('button', { name: '2026-12-18', exact: true }).click()
   await amount.fill('1234')
   await create.click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
@@ -454,6 +477,7 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   await expect(page.locator('dd').filter({ hasText: /1,234\.00/ })).toBeVisible()
   await page.getByRole('button', { name: '编辑项目资料' }).click()
   await expect(amount).toHaveValue('1234')
+  await expect(page.getByRole('button', { name: /预签时间/ })).toHaveText('2026年12月18日')
   await expect(page.getByRole('combobox', { name: '项目状态' })).toHaveValue('冲刺')
   await expect(page.getByRole('combobox', { name: '项目类型' })).toHaveValue('续费')
   await amount.clear()

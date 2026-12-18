@@ -25,16 +25,29 @@ describe('项目建档与阶段边界', () => {
     expect(conversion.opportunityAmount).toBe('')
     expect(projectInput(blank)).toBeNull()
     expect(projectInput(conversion)).toBeNull()
-    expect(projectInput({ ...conversion, opportunityAmount: '1' }))
-      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactId: '', opportunityAmount: 1, ...unset })
+    expect(blank).toMatchObject(unset)
+    expect(conversion).toMatchObject(unset)
+    expect(projectInput({ ...conversion, opportunityAmount: '1' })).toBeNull()
+    const selection = { projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: '2027-02-01' } as const
+    expect(projectInput({ ...conversion, ...selection, opportunityAmount: '1' }))
+      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactId: '', opportunityAmount: 1, ...selection })
     expect(initialIdentity({ ...meta, isAdmin: true }, lead).ownerId).toBe('other')
   })
-  it('项目资料可回显、修改或清空；不根据金额推断项目类型', () => {
+  it('项目资料可回显和修改，不根据金额推断项目类型', () => {
     const draft = initialIdentity(meta, project)
     expect(draft).toMatchObject({ projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01' })
     const changed = { projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: '2027-05-01' } as const
     expect(projectInput({ ...draft, ...changed })).toMatchObject(changed)
-    expect(projectInput({ ...draft, ...unset })).toMatchObject(unset)
+  })
+  it('项目状态、类型和预签时间缺任一项均不可提交，历史资料也需补齐', () => {
+    const draft = initialIdentity(meta, project)
+    expect(projectInput({ ...draft, projectStatus: null })).toBeNull()
+    expect(projectInput({ ...draft, projectType: null })).toBeNull()
+    expect(projectInput({ ...draft, expectedSigningDate: null })).toBeNull()
+    expect(projectInput({ ...draft, expectedSigningDate: '' })).toBeNull()
+    const legacy = initialIdentity(meta, { ...project, ...unset })
+    expect(legacy).toMatchObject(unset)
+    expect(projectInput(legacy)).toBeNull()
   })
   it('编辑时回显整元，最大值原样提交；历史零值或小数不舍入，修改资料前需更正', () => {
     const draft = initialIdentity(meta, project)

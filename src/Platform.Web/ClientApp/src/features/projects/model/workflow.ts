@@ -1,6 +1,6 @@
-import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition } from '../api/projectApi'
+import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectSelections, SalesLead, StageData, StageDefinition } from '../api/projectApi'
 
-type IdentityDraft = Omit<ProjectIdentity, 'opportunityAmount'> & { opportunityAmount: string }
+type IdentityDraft = Omit<ProjectIdentity, keyof ProjectSelections | 'opportunityAmount'> & ProjectSelections & { opportunityAmount: string }
 
 export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): IdentityDraft {
   const project = source && 'contactId' in source ? source : undefined
@@ -16,12 +16,18 @@ export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | 
   }
 }
 
-export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
-  const raw = draft.opportunityAmount.trim()
+export function projectAmount(value: string) {
+  const raw = value.trim()
   if (!/^\d+$/.test(raw)) return null
-  const opportunityAmount = Number(raw)
-  if (opportunityAmount < 1 || opportunityAmount > 9_999_999_999) return null
-  return { ...draft, name: draft.name.trim(), opportunityAmount }
+  const amount = Number(raw)
+  return amount >= 1 && amount <= 9_999_999_999 ? amount : null
+}
+
+export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
+  const { projectStatus, projectType, expectedSigningDate } = draft
+  const opportunityAmount = projectAmount(draft.opportunityAmount)
+  if (!projectStatus || !projectType || !expectedSigningDate || opportunityAmount === null) return null
+  return { ...draft, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount }
 }
 
 export function chooseCustomer(input: IdentityDraft, customerId: string) {

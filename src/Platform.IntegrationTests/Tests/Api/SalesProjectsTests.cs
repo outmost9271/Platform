@@ -60,7 +60,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var customerId = customer ?? await Customer(s);
         var contact = await Send(s.Client, $"/api/customers/{customerId}/contacts", new {
             name = "张工", phones = new[] { "13800138000" }, position = "采购", notes = "内部备注", salutation = "张老师" });
-        return new("核心流程测试", customerId, contact.GetProperty("id").GetGuid(), s.UserId, 50000);
+        return new("核心流程测试", customerId, contact.GetProperty("id").GetGuid(), s.UserId, 50000,
+            "sprint", "under100k", Expected.AddDays(7));
     }
     private static SalesLeadInput Lead(Guid customerId, Guid ownerId) =>
         new("线索登记", customerId, ownerId, "客户需要升级存储", "预算已明确", Expected);
@@ -167,12 +168,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var replacement = contacts.EnumerateArray().First(c => c.GetProperty("position").ValueKind == JsonValueKind.Null);
 
         const string root = "/api/sales-projects";
-        await BadRequest(client, root, new { input.Name, input.CustomerId, input.OwnerId, input.OpportunityAmount });
+        await BadRequest(client, root, new { input.Name, input.CustomerId, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
         await BadRequest(client, root, input with { Name = " " });
         await BadRequest(client, root, input with { CustomerId = Guid.Empty });
         await BadRequest(client, root, input with { ContactId = other.ContactId });
         await BadRequest(client, root, input with { OwnerId = disabled.UserId });
-        await BadRequest(client, root, new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount, requirement = "不允许预填" });
+        await BadRequest(client, root, new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, requirement = "不允许预填" });
         var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
         using var deleted = await client.DeleteAsync($"/api/customers/{input.CustomerId}/contacts/{input.ContactId}", Token);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
@@ -183,7 +186,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         foreach (var item in new[] { p, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
             Assert.Equal(input.ContactId, item.GetProperty("contactId").GetGuid());
             Assert.Equal("张工", item.GetProperty("contactName").GetString());
-            AssertProjectFields(item);
+            AssertProjectFields(item, input);
         }
         var basic = $"{root}/{id}/basic";
         await BadRequest(client, basic, new { version = Version(p), input = input with { ContactId = other.ContactId } }, true);
@@ -194,7 +197,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task OptionalProjectFieldsValidateOnCreateAndEditAndOnlyExplicitNullClearsThem()
+    public async Task ProjectStatusTypeAndSigningDateAreRequiredOnCreateConversionAndEdit()
     {
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
@@ -207,14 +210,28 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertProjectFields(Assert.Single(list.GetProperty("items").EnumerateArray()), input);
 
         var path = $"{root}/{id}/basic";
-        foreach (var invalid in new[] { input with { ProjectStatus = "won" }, input with { ProjectType = "Renewal" },
-            input with { ExpectedSigningDate = DateOnly.MinValue }, input with { ExpectedSigningDate = DateOnly.MaxValue } }) {
+        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
+        var convert = $"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert";
+        async Task Reject(object invalid)
+        {
             await BadRequest(client, root, invalid);
-            await BadRequest(client, path, new SalesProjectEdit(Version(p), invalid), true);
+            await BadRequest(client, convert, invalid);
+            await BadRequest(client, path, new { version = Version(p), input = invalid }, true);
         }
-        var obsolete = new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount, expectedDate = Expected };
-        await BadRequest(client, root, obsolete);
-        await BadRequest(client, path, new { version = Version(p), input = obsolete }, true);
+        foreach (var field in new[] { "projectStatus", "projectType", "expectedSigningDate" }) {
+            var invalid = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
+            Assert.True(invalid.Remove(field));
+            await Reject(invalid);
+            invalid[field] = null;
+            await Reject(invalid);
+        }
+        foreach (var invalid in new[] { input with { ProjectStatus = "won" }, input with { ProjectType = "Renewal" },
+            input with { ProjectStatus = " " }, input with { ProjectType = "" },
+            input with { ExpectedSigningDate = DateOnly.MinValue }, input with { ExpectedSigningDate = DateOnly.MaxValue } })
+            await Reject(invalid);
+        await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, expectedDate = Expected });
+        AssertProjectFields(await Detail(sales, id), input);
         var changed = input with { ProjectStatus = "sprint", ProjectType = "under100k", ExpectedSigningDate = Expected.AddDays(7) };
         var edit = new SalesProjectEdit(Version(p), changed);
         p = await Send(client, path, edit, true);
@@ -223,12 +240,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal("open", p.GetProperty("result").GetString());
         using var stale = await client.PutAsJsonAsync(path, edit with { Input = input }, Token);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        var legacy = new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount };
-        p = await Send(client, path, new { version = Version(p), input = legacy }, true);
-        AssertProjectFields(p, changed);
-        var cleared = changed with { ProjectStatus = null, ProjectType = null, ExpectedSigningDate = null };
-        await Send(client, path, new SalesProjectEdit(Version(p), cleared), true);
-        AssertProjectFields(await Detail(sales, id));
+        AssertProjectFields(await Detail(sales, id), changed);
     }
 
     [Fact]
@@ -253,9 +265,11 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             await BadRequest(client, convert, invalid);
             await BadRequest(client, path, new { version = Version(project), input = invalid }, true);
         }
-        await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId });
+        await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
         foreach (var opportunityAmount in new object?[] { null, "", "1", 0, -1, 0.01m, 1.5m, maximum + 1 })
-            await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, opportunityAmount });
+            await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId,
+                input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, opportunityAmount });
         Assert.Equal(maximum, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
         var minimum = input with { OpportunityAmount = 1 };
         await Send(client, path, new SalesProjectEdit(Version(project), minimum), true);
@@ -336,7 +350,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task FirstStageSavesDescriptionsAndTasksAtomicallyAndAdvancesWithoutDates()
+    public async Task FirstStageSavesDescriptionsAndTasksAtomicallyWithoutAStageDate()
     {
         var sales = await Login(); using var client = sales.Client;
         var input = await Input(sales);
@@ -370,7 +384,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
         await BadRequest(client, path + "/stage", new SalesStageInput(Version(p), 2, [], [], "篡改", "预算"), true);
         await BadRequest(client, path + "/basic", new { version = Version(p), input = new {
-            input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount, requirement = "篡改", budget = "预算" } }, true);
+            input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, requirement = "篡改", budget = "预算" } }, true);
         var basic = input with { ExpectedSigningDate = Expected.AddDays(5) };
         await Send(client, path + "/basic", new SalesProjectEdit(Version(p), basic), true);
         p = await Detail(sales, id);
@@ -873,7 +888,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(c1, path + "/complete", completion with { Version = Version(p) });
         Assert.True(JsonElement.DeepEquals(quotes, Quotes(p)));
         Assert.Equal(6, p.GetProperty("stage").GetInt32()); Assert.Equal(finalResult, p.GetProperty("result").GetString());
-        AssertProjectFields(p);
+        AssertProjectFields(p, input);
         using var after = await c1.PostAsJsonAsync(path + "/quote/revise", new SalesVersionInput(Version(p)), Token);
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
         using var followUp = await c1.PostAsJsonAsync(path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
@@ -998,7 +1013,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             OpportunityAmount = 876, ProjectStatus = "highRisk", ProjectType = "renewal", ExpectedSigningDate = Expected.AddDays(14) };
         var convert = $"{leads}/{lid}/convert";
         await BadRequest(client, convert, input with { ProjectStatus = "lost" });
-        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.OwnerId, input.OpportunityAmount });
+        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
         var conversions = await Task.WhenAll(Send(client, convert, input), Send(client, convert, input));
         var id = conversions[0].GetProperty("id").GetGuid(); Assert.Equal(id, conversions[1].GetProperty("id").GetGuid());
         var p = await Detail(sales, id);
@@ -1035,11 +1051,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var source = Lead(input.CustomerId, input.OwnerId);
         const string leads = "/api/sales-projects/leads";
         var lead = await Send(client, leads, source);
-        var created = await Send(client, $"{leads}/{lead.GetProperty("id").GetGuid()}/convert", new {
-            input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount });
+        var convert = $"{leads}/{lead.GetProperty("id").GetGuid()}/convert";
+        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.ContactId, input.OwnerId,
+            input.OpportunityAmount, input.ProjectStatus, input.ProjectType });
+        Assert.NotEqual(source.ExpectedDate, input.ExpectedSigningDate);
+        var created = await Send(client, convert, input);
         var project = await Detail(sales, created.GetProperty("id").GetGuid());
         AssertRequirements(project, source.Requirement, source.Budget);
-        AssertProjectFields(project);
+        AssertProjectFields(project, input);
     }
 
     [Fact]

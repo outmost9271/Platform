@@ -118,8 +118,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         if (input.OpportunityAmount is < 1 or > 9_999_999_999L)
             return "商机金额必须是大于 0 的整数，最高 9,999,999,999 元";
-        if (input.ProjectStatus is not (null or "committed" or "sprint" or "highRisk")) return "请选择有效的项目状态";
-        if (input.ProjectType is not (null or "initialContact" or "under100k" or "renewal")) return "请选择有效的项目类型";
+        if (input.ProjectStatus is not ("committed" or "sprint" or "highRisk")) return "请选择有效的项目状态";
+        if (input.ProjectType is not ("initialContact" or "under100k" or "renewal")) return "请选择有效的项目类型";
         if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return "请填写有效的预签时间";
         if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return error;
         var name = await db.CustomerContacts.Where(c => c.CustomerId == input.CustomerId && c.Id == input.ContactId)

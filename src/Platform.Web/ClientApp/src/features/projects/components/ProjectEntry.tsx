@@ -12,7 +12,7 @@ import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
-import { chooseCustomer, initialIdentity, projectInput } from '../model/workflow'
+import { chooseCustomer, initialIdentity, projectAmount, projectInput } from '../model/workflow'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
   loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ContactChoice, type ProjectDetail, type ProjectMetadata, type SalesLead,
@@ -103,9 +103,14 @@ export default function ProjectEntry(props: EntryProps) {
     const payload = registering
       ? { name: input.name.trim(), customerId: input.customerId, ownerId: input.ownerId, ...info }
       : projectInput(input)
-    if (!payload) failed.opportunityAmount = input.opportunityAmount.trim()
-      ? text('请输入大于 0 的整数，最高 9,999,999,999 元', 'Enter a whole number from 1 to 9,999,999,999.')
-      : text('请输入商机金额', 'Enter the opportunity amount')
+    if (!payload) {
+      if (!input.projectStatus) failed.projectStatus = text('请选择项目状态', 'Choose a project status')
+      if (!input.projectType) failed.projectType = text('请选择项目类型', 'Choose a project type')
+      if (!input.expectedSigningDate) failed.expectedSigningDate = text('请选择预签时间', 'Choose an expected signing date')
+      if (projectAmount(input.opportunityAmount) === null) failed.opportunityAmount = input.opportunityAmount.trim()
+        ? text('请输入大于 0 的整数，最高 9,999,999,999 元', 'Enter a whole number from 1 to 9,999,999,999.')
+        : text('请输入商机金额', 'Enter the opportunity amount')
+    }
     if (registering && !info.requirement.trim()) failed.requirement = text('请填写客户需求', 'Describe the need')
     if (registering && !info.budget.trim()) failed.budget = text('请填写预算或资金情况', 'Describe the budget')
     if (registering && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
@@ -167,17 +172,18 @@ export default function ProjectEntry(props: EntryProps) {
           <WorkDatePickerInput inDialog label={text('预计推进时间', 'Target date')} required value={info.expectedDate} error={errors.date}
             onChange={(expectedDate) => { setInfo({ ...info, expectedDate }); clear('date') }} />
         </> : <SimpleGrid cols={2} spacing="md">
-          <AppSelect label={text('项目状态', 'Project status')} placeholder={text('选择项目状态', 'Choose status')} clearable
-            data={optionsFor(statuses)} value={input.projectStatus}
-            onChange={(value) => setInput({ ...input, projectStatus: value as typeof input.projectStatus })} />
-          <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} clearable
-            data={optionsFor(types)} value={input.projectType}
-            onChange={(value) => setInput({ ...input, projectType: value as typeof input.projectType })} />
+          <AppSelect label={text('项目状态', 'Project status')} placeholder={text('选择项目状态', 'Choose status')} required allowDeselect={false}
+            data={optionsFor(statuses)} value={input.projectStatus} error={errors.projectStatus}
+            onChange={(value) => { setInput({ ...input, projectStatus: value as typeof input.projectStatus }); clear('projectStatus') }} />
+          <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} required allowDeselect={false}
+            data={optionsFor(types)} value={input.projectType} error={errors.projectType}
+            onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />
           <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="numeric"
             placeholder={text('请输入大于 0 的整数', 'Enter a positive whole number')} value={input.opportunityAmount} error={errors.opportunityAmount}
             onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />
-          <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} clearable
-            value={input.expectedSigningDate} onChange={(expectedSigningDate) => setInput({ ...input, expectedSigningDate })} />
+          <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} required
+            value={input.expectedSigningDate} error={errors.expectedSigningDate}
+            onChange={(expectedSigningDate) => { setInput({ ...input, expectedSigningDate }); clear('expectedSigningDate') }} />
         </SimpleGrid>}
         {feedback}
         <FormActions onCancel={close} saving={busy} submitDisabled={conflict || contactMissing || contacts.isLoading}

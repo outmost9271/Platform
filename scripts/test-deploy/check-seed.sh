@@ -65,6 +65,7 @@ seed
     AND (SELECT count(*) >= 8 FROM "DailyReports" WHERE "Date" = today)
     AND (SELECT count(*) >= 8 FROM "WeeklyReports")
     AND (SELECT count(*) >= 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
+        AND bool_and("ProjectStatus" IS NOT NULL AND "ProjectType" IS NOT NULL AND "ExpectedSigningDate" IS NOT NULL)
         AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
         AND min(jsonb_array_length("Content"::jsonb->$$followUps$$)) > 0 FROM "SalesProjects")
     AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")

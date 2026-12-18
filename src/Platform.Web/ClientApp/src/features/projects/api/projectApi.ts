@@ -34,10 +34,13 @@ export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
 export type ProjectType = 'initialContact' | 'under100k' | 'renewal'
 
 interface ProjectAttributes {
-  projectStatus: ProjectStatus | null
-  projectType: ProjectType | null
-  expectedSigningDate: string | null
+  projectStatus: ProjectStatus
+  projectType: ProjectType
+  expectedSigningDate: string
 }
+
+// Drafts and projects created before these fields were added may have empty selections.
+export type ProjectSelections = { [K in keyof ProjectAttributes]: ProjectAttributes[K] | null }
 
 export interface ProjectIdentity extends ProjectAttributes {
   name: string
@@ -110,7 +113,7 @@ export interface ProjectEvent {
   description: string
 }
 
-export interface ProjectSummary extends ProjectAttributes {
+export interface ProjectSummary extends ProjectSelections {
   id: string
   code: string
   name: string

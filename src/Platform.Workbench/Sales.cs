@@ -194,7 +194,9 @@ internal static partial class Workbench
             var project = new SalesProject {
                 Name = alias + title, OwnerId = seller.Id, CustomerId = customer.Id, ContactId = contact.Id, ContactName = contact.Name,
                 LeadId = lead?.Id, OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)), Stage = stage,
-                ProjectStatus = projectStatus, ProjectType = projectType, ExpectedSigningDate = expectedSigningDate
+                ProjectStatus = projectStatus ?? (((client + owner) % 3) switch { 0 => "committed", 1 => "sprint", _ => "highRisk" }),
+                ProjectType = projectType ?? (amount < 100_000 ? "under100k" : "initialContact"),
+                ExpectedSigningDate = expectedSigningDate ?? saved.AddDays(7 + (5 - stage) * 14)
             };
             var content = new ProjectContent { Requirement = need, Budget = budget };
             void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null)
