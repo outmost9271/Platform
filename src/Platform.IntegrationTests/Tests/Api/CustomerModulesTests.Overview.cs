@@ -46,7 +46,7 @@ public sealed partial class CustomerModulesTests
         });
         await db.SaveChangesAsync(Token);
         var url = $"/api/customers/{customer.Id}";
-        var projects = $"/api/sales-projects?customerId={customer.Id}&overdue=true";
+        var projects = $"/api/sales-projects?customerId={customer.Id}";
         using var anonymous = factory.CreateClient();
         await Expect(anonymous, url + "/overview", HttpStatusCode.Unauthorized);
         await Expect(client, $"/api/customers/{Guid.NewGuid()}/overview", HttpStatusCode.NotFound);
@@ -115,18 +115,17 @@ public sealed partial class CustomerModulesTests
         db.CustomerContacts.AddRange(Enumerable.Range(1, 30).Select(i => Contact(customer, start.AddMinutes(i), null)));
 
         var today = BeijingToday;
-        var past = today.AddDays(-1);
-        SalesProject Project(Customer parent, DateTimeOffset at, int stage, decimal amount, DateOnly? due, string result = "open") => new()
+        SalesProject Project(Customer parent, DateTimeOffset at, int stage, decimal amount, string result = "open") => new()
         {
             CustomerId = parent.Id, Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage,
-            OpportunityAmount = amount, ExpectedDate = due, Result = result, CompletedDate = stage == 6 ? today : null
+            OpportunityAmount = amount, Result = result, CompletedDate = stage == 6 ? today : null
         };
-        var overdue = Project(customer, start, 2, 9999999999.99m, past);
-        db.SalesProjects.AddRange(overdue, Project(customer, last, 2, 0.01m, today), Project(customer, start, 3, 4.56m, past),
-            Project(customer, start, 6, 12.34m, past, "won"), Project(customer, start, 6, 0.01m, past, "lost"),
-            Project(customer, last, 6, 2.01m, past, "invalid"), Project(customer, start.AddMicroseconds(-1), 2, 42, past),
-            Project(customer, until, 2, 42, past), Project(other, start, 2, 42, past));
-        db.SalesProjects.AddRange(Enumerable.Range(1, 17).Select(i => Project(customer, start.AddMinutes(i), 1, 0, null)));
+        var won = Project(customer, start, 6, 12.34m, "won");
+        db.SalesProjects.AddRange(Project(customer, start, 2, 9999999999.99m), Project(customer, last, 2, 0.01m),
+            Project(customer, start, 3, 4.56m), won, Project(customer, start, 6, 0.01m, "lost"),
+            Project(customer, last, 6, 2.01m, "invalid"), Project(customer, start.AddMicroseconds(-1), 2, 42),
+            Project(customer, until, 2, 42), Project(other, start, 2, 42));
+        db.SalesProjects.AddRange(Enumerable.Range(1, 17).Select(i => Project(customer, start.AddMinutes(i), 1, 0)));
         await db.SaveChangesAsync(Token);
 
         var url = $"/api/customers/{customer.Id}";
@@ -151,7 +150,6 @@ public sealed partial class CustomerModulesTests
         Assert.NotNull(projects);
         Assert.Equal(23, projects.Total);
         Assert.Equal(10000000018.92m, projects.Amount);
-        Assert.Equal(2, projects.Overdue);
         Assert.Equal([new CustomerProjectResult("open", 20, 10000000004.56m), new("won", 1, 12.34m),
             new("lost", 1, 0.01m), new("invalid", 1, 2.01m)], projects.Results);
         Assert.Equal([17, 2, 1, 0, 0, 3], projects.Stages.Select(s => s.Count));
@@ -161,11 +159,11 @@ public sealed partial class CustomerModulesTests
         var filtered = await Read<JsonElement>(client, $"{list}&{range}");
         Assert.Equal(projects.Total, filtered.GetProperty("total").GetInt32());
         Assert.Equal(projects.Stages.Select(s => s.Count), filtered.GetProperty("stageCounts").Deserialize<int[]>());
-        var drill = $"{list}&{range}&overdue=true";
-        var match = await Read<JsonElement>(client, drill + "&result=open&stage=2");
-        Assert.Equal(overdue.Id, Assert.Single(match.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
-        Assert.Equal([0, 1, 1, 0, 0, 0], match.GetProperty("stageCounts").Deserialize<int[]>());
-        Assert.Equal(0, (await Read<JsonElement>(client, drill + "&result=won")).GetProperty("total").GetInt32());
+        var drill = $"{list}&{range}&result=won";
+        var match = await Read<JsonElement>(client, drill + "&stage=6");
+        Assert.Equal(won.Id, Assert.Single(match.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(projects.Stages.Select(s => s.Count), match.GetProperty("stageCounts").Deserialize<int[]>());
+        Assert.Equal(0, (await Read<JsonElement>(client, drill + "&stage=2")).GetProperty("total").GetInt32());
     }
 
     [Fact]
@@ -254,7 +252,6 @@ public sealed partial class CustomerModulesTests
         Assert.NotNull(empty.Projects);
         Assert.Equal(0, empty.Projects.Total);
         Assert.Equal(0m, empty.Projects.Amount);
-        Assert.Equal(0, empty.Projects.Overdue);
         Assert.Equal(["open", "won", "lost", "invalid"], empty.Projects.Results.Select(r => r.Result));
         Assert.All(empty.Projects.Results, r => Assert.Equal((0, 0m), (r.Count, r.Amount)));
         Assert.Equal(Enumerable.Range(1, 6), empty.Projects.Stages.Select(s => s.Stage));
@@ -273,6 +270,5 @@ public sealed partial class CustomerModulesTests
         foreach (var path in new[] { url + "/contacts", url + "/follow-ups", "/api/sales-projects" })
             await Expect(admin, path + "?from=2024-01-01", HttpStatusCode.BadRequest);
         await Expect(client, url + "/contacts?employment=inactive", HttpStatusCode.BadRequest);
-        await Expect(admin, "/api/sales-projects?overdue=invalid", HttpStatusCode.BadRequest);
     }
 }

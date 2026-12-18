@@ -9,7 +9,7 @@ import { customerDrillFilters, customerDrillRequest, customerOriginQuery } from 
 
 const dates = { from: '2028-02-29', to: '2028-03-01' }
 const board = { period: 'custom', rangeStart: '2028-01-01', rangeEnd: '2028-03-31' }
-const project = { result: 'open', stage: '6', overdue: 'true' }
+const project = { result: 'won', stage: '6' }
 const ticket = { priority: 'P2', status: 'active' }
 const conditions = { ...dates, ...board, ...project, ...ticket, employment: 'notEmployed' }
 
@@ -36,7 +36,7 @@ it('同日有效，不完整、倒序或不存在的日期整对舍弃，不放�
   const params = new URLSearchParams({ drill: '1', from: day, to: day, employment: 'complete' })
   expect(customerDrillRequest(params, 'contacts')).toEqual({ from: day, to: day, employment: 'complete' })
   for (const range of ['from=2028-01-01', 'from=2028-03-01&to=2028-02-29', 'from=2027-02-29&to=2027-03-01']) {
-    const invalid = new URLSearchParams(`drill=1&${range}&result=all&stage=07&overdue=1&priority=p1&status=all&employment=false`)
+    const invalid = new URLSearchParams(`drill=1&${range}&result=all&stage=07&priority=p1&status=all&employment=false`)
     expect(customerDrillRequest(invalid, 'contacts')).toEqual({})
     expect(customerDrillRequest(invalid, 'projects')).toEqual({})
     expect(customerDrillRequest(invalid, 'tickets')).toEqual({})

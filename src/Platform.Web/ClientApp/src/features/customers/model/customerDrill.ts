@@ -34,7 +34,6 @@ export function customerDrillFilters(params: URLSearchParams, tab: string): URLS
   } else if (tab === 'projects') {
     copyChoice(params, filters, 'result', ['open', 'won', 'lost', 'invalid'])
     copyChoice(params, filters, 'stage', ['1', '2', '3', '4', '5', '6'])
-    copyChoice(params, filters, 'overdue', ['true'])
   } else if (tab === 'tickets') {
     copyChoice(params, filters, 'priority', ['P1', 'P2', 'P3', 'P4'])
     copyChoice(params, filters, 'status', ['active', 'completed'])

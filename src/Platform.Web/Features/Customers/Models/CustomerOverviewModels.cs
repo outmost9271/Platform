@@ -5,7 +5,7 @@ public sealed record CustomerOverviewModel(DateOnly Today, CustomerContactsOverv
 
 public sealed record CustomerContactsOverview(int Total, int Employed, int NotEmployed, int Unknown, int Complete);
 
-public sealed record CustomerProjectsOverview(int Total, decimal Amount, int Overdue,
+public sealed record CustomerProjectsOverview(int Total, decimal Amount,
     CustomerProjectResult[] Results, CustomerProjectStage[] Stages);
 public sealed record CustomerProjectResult(string Result, int Count, decimal Amount);
 public sealed record CustomerProjectStage(int Stage, string Name, int Count);

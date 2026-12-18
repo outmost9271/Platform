@@ -54,7 +54,7 @@ describe('客户概览时间口径', () => {
 })
 
 it('赢单率只比较赢单与输单，零分母不伪造百分比', () => {
-  const project: OverviewProjects = { total: 10, amount: 0, overdue: 0, stages: [], results: [
+  const project: OverviewProjects = { total: 10, amount: 0, stages: [], results: [
     { result: 'open', count: 6, amount: 0 }, { result: 'invalid', count: 1, amount: 0 },
     { result: 'lost', count: 2, amount: 0 }, { result: 'won', count: 1, amount: 0 },
   ] }
