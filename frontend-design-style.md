@@ -13,7 +13,7 @@
 | 任务 | 权威文档 |
 | --- | --- |
 | 配色、主题、字体、间距、断点 | [设计基础](docs/design/foundations.md) |
-| 找已有控件、确认适用边界 | [组件索引与交互契约](docs/design/components.md)、[基础控件清单](docs/design/control-inventory.md) |
+| 按场景选控件、确认复用边界与交互 | [组件索引与交互契约](docs/design/components.md) |
 | 列表、双栏、表单、导航的组合方式 | [页面模式](docs/design/patterns.md) |
 | 日夜、视口边界、键盘、浮层和滚动验收 | [设计验收](docs/design/verification.md) |
 | 查真实组件示例、比较截图、检查复用边界 | [组件展示与视觉回归](docs/design/visual-regression.md) |
@@ -26,7 +26,7 @@
 
 ## 全局组件优先
 
-**任何新增或修改的界面都适用**：新模块、新页面、已有页面新增控件，以及弹窗、浮层、工具栏、局部业务区。设计和写代码之前，先从[组件索引](docs/design/components.md)、[控件清单](docs/design/control-inventory.md)和[组件展示](docs/design/visual-regression.md)查找全局通用实现，核对接口、变体和实际用例。先查全局，再决定怎么做，不从旧页面复制一套。
+**任何新增或修改的界面都适用**，包括模块、页面、弹窗、浮层、工具栏和局部业务区。设计和写代码之前，先[按用途查找共享入口](docs/design/components.md#按用途选型)，对照[组件展示](docs/design/visual-regression.md#展示页)核对接口、变体和实际用例，不从旧页面复制一套。
 
 | 查找结果 | 必须怎么做 |
 | --- | --- |

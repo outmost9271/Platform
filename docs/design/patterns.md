@@ -10,15 +10,11 @@
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/app/layout/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
 - 公共一级导航依次为汇报、客户管理、渠道管理、市场工作、市场计划。渠道管理与市场工作分别按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
-- [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)是独立的公共入口，默认打开「计划看板」（`/marketing`），可切换到「计划管理」（`/marketing?tab=weekly-monthly`）。[计划看板](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanBoard.tsx)工具栏只选整周，共用 `PeriodTools` 的整周日历、前后翻页和回到本周；切周联动年、季、月、周，保留用户组选择。不再设置视角和周期类型标签。右侧根据本人周计划状态提供新建、填写或查看次操作，最右侧主操作为「新增跟进」。[计划管理](#市场计划)只在「市场计划」中提供。
-- [新增跟进](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)使用 `DraggableModal`，顶部 `SegmentedControl` 在项目、客户、渠道间切换，标明选中周。左右栏独立滚动，左侧约 32%，`SearchInput` 搜索、`RecordList` 按计划内外分组，计划外用 `ListFooter` 分页；选中态高亮，右侧聚焦跟进内容。客户复用[档案跟进字段](../../src/Platform.Web/ClientApp/src/features/customers/public/CustomerFollowUpFields.tsx)。最近记录默认一条摘要，原位展开最近三条；底部 `FormActions` 固定展示取消、保存并继续、保存。切换类别、对象和离开通过 `WorkspaceGuard` 保护未保存内容。见[保存与权限](../business/marketing-plans.md#看板快捷跟进)。
-- 上方[本人指标](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.tsx)先并排展示年、季、月、周商机目标，突出实际金额，辅以目标、达成率、时间进度标记和差额。下方并排展示本周商机数量、项目推进、渠道跟进和其他工作，任务执行率在标题旁。本人明细按需打开，不常驻列表。缺少计划时从本人区域跳到计划管理，不叠加编辑窗口。
-- 下方[组内成员](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTeam.tsx)使用 `BusinessTable` 指标表，按月度达成率降序，年、季、月、周目标及任务执行率各列上方百分比、下方完成值 / 目标值。整行可打开成员看板；不重复展示本人行，表尾保留全组合计，不受分页影响。仅有多个可查看组时通过 `AppSelect` 切组，不改变本人的展示对象。见[统计与权限口径](../business/marketing-plans.md#计划看板与查看范围)。
-- 本人、成员和全组合计的指标可打开[看板明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardDetails.tsx)。商机数量与金额共用商机明细，项目推进只展示数量和跟进明细。成员弹窗复用四周期指标与本周工作，附本周工作明细；只读，无新建、填写和编辑入口。点指标打开第二层 `DraggableModal` 时隔离下层。明细复用 `SearchInput`、`SegmentedControl`、响应式表格和 `ListFooter`，筛选后按所有命中记录合计。Escape 先清空非空搜索，再逐层关闭并把焦点还给原入口。关闭不重置选周、组与页码。
+- [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)是独立公共入口，默认打开「计划看板」（`/marketing`）。「计划管理」（`/marketing?tab=weekly-monthly`）只在此模块提供，见[市场计划](#市场计划)。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/app/navigation/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - 带侧栏的工作台只在侧栏顶部展示平台标志；浏览器标题、品牌链接的可访问名称仍使用平台名称。认证页保留完整图标和名称。业务主区不再重复品牌，不把模块图标放大作为第二个标志。后台平台配置中的名称输入和标志预览不属于页头。
 - [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) 统一公共、后台及个人资料页面：标题行左侧显示当前一级栏目，右侧按需显示二级标签；无二级页面时仅保留同位置、同高度的标题，不造单项标签。标题为唯一一级标题，默认 24px；标签图标 20px。正文不再重复已选标签作为独立大标题，保留有业务含义的范围、分组和记录标题。
-- [WithNavBar](../../src/Platform.Web/ClientApp/src/app/layout/WithNavbar.tsx) 统一主区可用宽度的 90%，上限 1520px。顶部留白 24px，标题行至少 40px，至正文 20px，正文区域间距默认 16px，底部留白 32px。局部容器变窄时调整内容排布，不触发全站宽度提示。长译文可增高标题行。详情页在记录标题左侧放置 [DetailBackLink](../../src/Platform.Web/ClientApp/src/shared/ui/DetailBackLink.tsx)，与首行中心对齐，间隔 12px。不让返回链接独占一行或混入右侧操作。悬停或键盘聚焦时提示实际目的地；工单和市场计划保留所属模块标签，记录名作为下一级标题。全高错误提示自行控制垂直居中。
+- [WithNavBar](../../src/Platform.Web/ClientApp/src/app/layout/WithNavbar.tsx) 统一主区可用宽度的 90%，上限 1520px。顶部留白 24px，标题行至少 40px，至正文 20px，正文区域间距默认 16px，底部留白 32px。局部容器变窄时调整内容排布，不触发全站宽度提示。长译文可增高标题行。详情页的 [DetailBackLink](components.md#按用途选型) 与记录标题间隔 12px，不独占一行或混入右侧操作。工单和市场计划保留所属模块标签，记录名作为下一级标题。全高错误提示自行控制垂直居中。
 - 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/features/account/components/AccountView.tsx)，表单约300px，正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。
 
 ## 主页面、嵌入式详情与弹窗
@@ -30,7 +26,7 @@
 | 客户、项目、服务工单、市场计划 | 整行链接直接打开嵌入式详情，保留侧栏和当前工作区，标题前提供返回入口 |
 | 报价审批 | 整行链接直达对应项目、对应轮次的报价单，不经摘要弹窗 |
 | 联系人、渠道、线索、产品线、用户、角色、系统日志 | 整行打开记录弹窗，信息和可用操作在窗内展示 |
-| 市场计划指标 | 有查看权限时打开明细弹窗，不改变当前周期和视角 |
+| 市场计划指标 | 有查看权限时打开明细弹窗，保留看板选周、用户组和成员列表页码 |
 
 - 可点击记录只有一个详情入口，不加行内详情和操作列。树形表格首列可单独展开下级记录或新建下级，不触发详情链接。需要进入详情页的记录不先弹窗询问；编辑和删除从详情内发起。纯展示行和无权限的指标不提供虚假入口。
 - 新增、编辑、确认和选择等短任务优先使用弹窗。需要切换类别、对照上下文或连续录入的计划、项目阶段、报价草稿保留工作区编辑。
@@ -41,9 +37,9 @@
 
 优先使用现有页面壳及 Mantine `Stack/Group/Grid/ScrollArea`。标题、正文和列表贴主表面，用对齐、留白、轻微中性色差分层；不反复加圆角方框。[WorkspaceToolbar](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceToolbar.tsx) 在标题行下单独排列查询、筛选和刷新，任务区主操作靠右。工具栏标准高度为 40px，需要时允许换行。记录操作放在对应的详情页或弹窗内，分页和计数在表尾。
 
-全站按[业务数据表格](components.md#业务数据表格)选择普通展示、整行点击、指标统计或树形表格。树形表格只展开同表结构的下级记录，不展开行内详情或编辑表单。长账号、邮箱等可截断；业务正文保留自己的排版。缺失、空结果、加载、失败分开表达。空态中性图形与文字居中，不用品牌色大卡片。
+按[业务数据表格](components.md#业务数据表格)选型。长账号、邮箱等可截断；业务正文保留自己的排版。缺失、空结果、加载、失败分开表达。空态中性图形与文字居中，不用品牌色大卡片。计数写实际含义，如“共1项权限”，不要混淆树直属人数和右侧筛选总数。
 
-修改单行时只锁该行操作，不阻塞其他行；后台刷新保留现有数据，失败恢复原状态。计数写实际含义，如“共1项权限”，不要混淆树直属人数和右侧筛选总数。
+修改单行只锁该行操作；失败后仅在可恢复时解锁重试。后台复核同一查询暂时失败，保留仍有权查看的结果，不回滚已确认的写入。冲突、失权和结果未知按[各业务的恢复规则](components.md#弹窗与提交状态)处理。
 
 客户工作区只有单一列表，不为单个入口另设重复的同名标签。「客户管理」标题下，名称或简称搜索、状态筛选、刷新、清空筛选与新增同排。输入防抖时撤下旧行及其操作，Enter 立即查询，Escape 清空搜索，清空筛选后焦点返回搜索框。无客户与无匹配分别提示，空结果不再附零条计数。客户列表按全称、状态、客户简称和联系人数量分列。点击任意列直达客户详情，不经过中转弹窗。
 
@@ -52,7 +48,7 @@
 - 档案下方复用 `IconTabs`，默认第一项为带四格图标的「客户概览」，后面依次为联系人、关联项目、服务工单和跟进记录。明细标签保留全量计数。面板的新增等操作与标签同排靠右，切换时不改变客户或丢失客户列表来源。
 - [概览](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerOverview.tsx)默认全部时间，`WorkspaceToolbar` 内用 `SegmentedControl` 切换本年度、本季度、本月或自定义。自定义弹窗用两个 `DateField` 和 `FormActions`，确认才应用。上方并排展示可进入明细的核心指标；下方用 `RingProgress`、`Progress` 和 `BusinessTable` 统计型表格展示项目分布、工单等级与状态，再展示联系人及近期跟进。不向未授权用户展示项目或金额占位。图表必须有对应文字和数字，不以颜色单独编码。统计口径见[客户业务](../business/customers.md#客户概览统计口径)。
 - 进入指标明细时显示筛选范围，可返回原概览或查看该标签全部记录。直接切换明细标签不沿用其他标签的筛选。项目、工单详情返回原筛选和页码，不按已筛选的页数改写档案标签总数。
-- 联系人表格通栏，姓名下显示称呼和性别，职务下用描边徽标区分在职和不在职，未填写不显示徽标。电话和邮箱用不同图标分组，逐项换行。对我司态度和备注各占一列。整行打开联系人信息和操作，编辑时同层切换表单。表单使用可清空的性别和在职下拉；电话、邮箱各自按两列排列多项，添加后聚焦新项。
+- 联系人列表通栏，姓名下显示称呼和性别，职务下用描边徽标区分在职和不在职，未填写不显示徽标。电话和邮箱用不同图标分组，逐项换行。对我司态度和备注各占一列。整行打开联系人信息和操作，编辑时同层切换表单。性别和在职下拉可清空；电话、邮箱各用一组 `RepeatedTextInputs`，校验见[客户业务](../business/customers.md#当前规则)。
 - 项目和工单整行进入原业务详情，原窗口内可从详情页头返回该客户的来源标签及页码。跟进记录按日期倒序展示，新增使用 `RecordEditor`，不将其他业务记录混入。客户档案和计划看板复用同一份[客户跟进字段](../../src/Platform.Web/ClientApp/src/features/customers/public/CustomerFollowUpFields.tsx)：日期与跟进类型 `AppSelect` 同排，未选类型时隐藏关联字段；选择后在下方用通栏 `AppMultiSelect` 搜索、选择渠道或联系人。历史与概览摘要显示跟进类型及对应名称。字段和保存边界见[独立客户跟进](../business/customers.md#独立客户跟进)。
 
 [渠道管理](../business/channels.md)沿用单一列表工作区。工具栏提供全称或合作厂商搜索、渠道类型筛选、刷新、清空筛选和新增。列表显示全称、类型、规模和主要合作厂商，整行打开详情弹窗，展示三项合作信息和编辑、删除、联系人、跟进入口。渠道详情、编辑、联系人、跟进历史和新增跟进同层切换，删除或放弃确认使用第二层。跟进历史按日期展示，保存后回到该渠道历史，关闭历史返回原记录。新增与编辑共用 `RecordEditor`，首行并排全称与类型，长文本按字段分行。
@@ -65,20 +61,21 @@
 
 项目与线索使用语义列表，审批与报价明细使用表格。窄容器内允许信息折行。审批提交人和时间成组显示。报价草稿保留直接录入，表尾并列添加和删除入口，删除时在弹窗中按序号、产品名称选择并核对明细，不在表中另放操作列。校验错误不挤动同排其他输入框。
 
-客户和联系人复用 [RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx) 及共享行样式。工单复用 `RecordList` 容器和列表语义，但保留专用的对齐网格行与跟进时间轴，见[服务工单](#服务工单)。普通计数与分页使用 [ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx)，用户管理保留后台表格，页脚使用 `appearance="compact"`。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
+客户、联系人与工单共用 `RecordList`，前两者沿用共享行样式，[工单](#服务工单)保留专用网格行与跟进时间轴。普通计数与分页用 `ListFooter`，用户管理保留后台表格和 `appearance="compact"` 页脚。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
 
 ## 市场工作
 
 [市场工作区](../../src/Platform.Web/ClientApp/src/features/projects/public/MarketWorkspace.tsx) 使用 `WorkspacePage` 和 `IconTabs`，项目管理、线索池、报价审批和审批设置共享同一内容宽度；审批资格未确认时不假选其他工作区。进入项目详情后，左侧依次为返回图标和项目名，右侧为项目内标签，不重复排列两层导航。项目编号及可选的线索编号移入下一行摘要，刷新与编辑等操作靠右。返回目的地随项目列表、线索池、报价审批、客户档案或计划来源变化。
 
 - [项目与线索](../../src/Platform.Web/ClientApp/src/features/projects/public/Portfolio.tsx)：团队范围、结果、搜索、刷新与主操作位于列表上方。阶段条从总数到完结横向排列，按钮同时呈现阶段、计数和按下状态。项目整行是可键盘操作的详情链接。当前阶段、项目状态、项目类型分列显示，预签时间放在负责销售与最近更新之间。列表的阶段筛选按业务阶段汇总，行内进度只显示该项目实际路径的阶段数。线索整行打开详情弹窗，在窗内查看需求和预算、转换或查看项目。转换表单替换线索详情，取消后回到该条线索。
-- [建档弹窗](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectEntry.tsx)：从列表打开 `DraggableModal`，名称和客户各占一行，其下两列依次为联系人与负责销售、项目状态与项目类型、商机金额与预签时间。客户和联系人由 `AppSelect` 联动，缺少资料时可另开客户页面补充。状态和类型使用必填单选 `AppSelect`，预签时间使用弹窗内的必填 `WorkDatePickerInput`。三项均不预选，漏填时在字段旁提示。编辑资料时只显示允许选择的类型，只有一种可用类型时保持原值且不可更改。窗口变矮时日历末行仍可选。底部使用 `FormActions`。地址 `/projects/new` 仍打开同一弹窗，不显示独立表单页。线索转换和编辑项目资料复用此表单。
+- [建档弹窗](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectEntry.tsx)：列表新建、`/projects/new`、线索转换和编辑资料共用 `DraggableModal`。名称和客户各占一行，其下两列依次为联系人与负责销售、项目状态与项目类型、商机金额与预签时间，底部用 `FormActions`。客户和联系人由 `AppSelect` 联动，缺少资料时可另开客户页面补充。状态和类型用单选 `AppSelect`，预签时间用 `WorkDatePickerInput`，矮窗口内日历末行仍可选。
+  - 状态、类型、商机金额和预签时间均必填。新建与线索转换时四项留空，编辑时[回显已保存值](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)，无需重选。类型按[允许范围](../business/projects.md#项目类型与阶段路径)列出，只有一种时保留原值并禁用。漏填时就近提示并聚焦首错，字段及联动规则见[项目建档](../business/projects.md#建档联系人和阶段数据)。
 - [项目基本信息](../../src/Platform.Web/ClientApp/src/features/projects/public/ProjectFile.tsx)在 `WorkspaceToolbar` 内使用一条浅色差摘要栏。标签配轮廓图标，字号 `14px`；值用 `16px` 半粗体，编号用 `15px` 等宽字，金额用 `18px` 主题色数字。按可用宽度整组换行，保持标签和值对应。报价单仍只在摘要中展示编号。
-- [项目进展](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectJourney.tsx)：项目头摘要下方，左侧阶段节点以 `2px` 竖线沿圆心对齐连接。已完成阶段保留浅绿色圆底编号，右下角叠加绿色勾选角标；完结节点保留旗帜。当前阶段使用主题色实心数字圆和「当前」标记；切换查看只改变整行高亮，不改变节点状态。按[项目阶段路径](../business/projects.md#项目类型与阶段路径)从 1 连续编号，简化流程仅显示「1 需求识别」「2 引导采购」和旗帜「项目完结」。未到达的节点不可选。项目资料单独编辑，阶段输入不与资料表单混放。
-  - 可编辑阶段的每个字段独占中间编辑区一整行，不并排压缩。标签与只读标题共用 `16px` 字号和主题色短竖条，保留必填标记。正文用 `16px`，多行输入随内容增高。需求识别先显示「客户需求」「预算或资金情况」，随后按[阶段字段顺序](../business/projects.md#建档联系人和阶段数据)显示问题、动因、方法、价值、阻碍。编辑标签和只读标题均保留完整的括号说明，窄容器内自然换行。
-  - 右侧确认清单展示已确认数、总数和进度条，编辑时分行勾选。「引导采购」在清单下方显示报价状态和编制或查看入口。标准流程提示审批后可进入制定投标策略；简化流程提示审批后可登记完结，主按钮为「登记完结」。修改后标题旁标记「未保存」。底部只列数量大于零的待办，信息齐全后提示保存、推进或报价审批状态。保存与推进始终分开，完结登记使用弹窗。
+- [项目进展](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectJourney.tsx)：项目头摘要下方，左侧阶段节点以 `2px` 竖线沿圆心对齐连接。已完成阶段保留浅绿色圆底编号，右下角叠加绿色勾选角标；完结节点保留旗帜。当前阶段使用主题色实心数字圆和「当前」标记；切换查看只改变整行高亮，不改变节点状态。按[项目阶段路径](../business/projects.md#项目类型与阶段路径)从 1 连续编号，简化流程也不跳号。未到达的节点不可选。项目资料单独编辑，阶段输入不与资料表单混放。
+  - 可编辑阶段的每个字段独占中间编辑区一整行，不并排压缩。标签与只读标题共用 `16px` 字号和主题色短竖条，保留必填标记。正文用 `16px`，多行输入随内容增高。需求识别按[阶段字段顺序](../business/projects.md#建档联系人和阶段数据)展示七项资料。编辑标签和只读标题均保留完整的括号说明，窄容器内自然换行。
+  - 右侧确认清单展示已确认数、总数和进度条，编辑时分行勾选。「引导采购」在清单下方显示报价状态和编制或查看入口。按[推进与审批条件](../business/projects.md#使用流程)提示下一步：标准流程为制定投标策略，简化流程的主按钮为「登记完结」。修改后标题旁标记「未保存」。底部只列数量大于零的待办，信息齐全后提示保存、推进或报价审批状态。保存与推进始终分开，完结登记使用弹窗。
   - 历史阶段只读。只读字段用三级标题，正文与标题文字左对齐，保留换行、行高 `1.8`，字段间只用留白，不画横向分隔线。右侧确认清单只读时保留可读对比度。查看和回退操作放在阶段标题行右端、确认事项上方。查看历史时，眼睛图标的「查看当前阶段」或「查看完结结果」只切换视图；弯箭头图标的「将项目退回此阶段」另开确认窗，列明起止阶段。在当前阶段点「回退项目阶段」可用 `AppSelect` 选择以前的阶段，默认上一阶段。回退复用 `DraggableModal` 和 `FormActions`，明确说明资料保留及重新审批的影响，确认后才更改进度。权限和限制见[阶段回退](../business/projects.md#阶段回退)。
-- [项目分析(C631S)](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectAnalysis.tsx)：位于「项目进展」右侧，`?view=analysis` 可直达。摘要下的 `WorkspaceToolbar` 展示得分和录入、达成计数，得分旁提供键盘可访问的说明；右侧开始或编辑分析，编辑时用 `FormActions` 统一取消或保存。左侧为五个平级的 Mantine 纵向 `Tabs`，各带达成数，默认显示「理清要素」，不复用阶段时间线。右侧逐项展示标题、文字状态、正文及最后修改信息；未填写时显示引导。编辑时保留引导并显示多行输入框和达成复选框。切换维度保留同一份草稿，不提交；切换详情标签、离开项目或取消编辑通过 `WorkspaceGuard` 保护修改。完结后保留可阅读的内容和维度切换，不显示编辑控件。见[项目分析业务规则](../business/projects.md#项目分析c631s)。
+- [项目分析(C631S)](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectAnalysis.tsx)：位于「项目进展」右侧，`?view=analysis` 可直达。摘要下的 `WorkspaceToolbar` 展示得分和录入、达成计数，得分旁提供键盘可访问的说明；右侧开始或编辑分析，编辑时用 `FormActions` 统一取消或保存。左侧为五个平级的 Mantine 纵向 `Tabs`，各带达成数，默认显示「理清要素」，不复用阶段时间线。右侧逐项展示标题、文字状态、正文及最后修改信息；未填写时显示引导。编辑时保留引导并显示多行输入框和达成复选框。切换维度保留同一份草稿，不提交；切换详情标签、离开项目或取消编辑通过 `useWorkspaceGuard` 保护修改。完结后保留可阅读的内容和维度切换，不显示编辑控件。见[项目分析业务规则](../business/projects.md#项目分析c631s)。
 - [跟进记录](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectFollowUps.tsx)：项目内标签位于「项目分析(C631S)」之后。项目摘要下的 `WorkspaceToolbar` 左侧显示标题和总条数，右侧按权限提供唯一的「新增跟进」入口。`RecordList` 按[跟进顺序](../business/projects.md#跟进记录)排列为时间线，记录间保留竖向连线和留白，不画横向分隔线。左侧显示跟进日期和星期，首条标注「最新」。右侧先列录入人和录入时间，再按相同版式展示「跟进内容」和「下一步计划」。标题分别配对话框和小旗帜图标，正文各自在对应标题下方另起一行，与标题文字左对齐。两段正文字号和行距一致，不给计划单独铺底色；未填写计划时不占位。两段长文都保留换行，窄容器将日期移至正文上方。跟进不与系统操作记录混排。
   - 新增使用 `DraggableModal`，依次放置跟进日期、跟进内容和下一步计划。沿用阶段编辑区的通栏输入和标题样式，打开时聚焦跟进内容，保存成功回到当前标签。
 - [报价单](../../src/Platform.Web/ClientApp/src/features/projects/components/BidDesk.tsx)：按轮次切换单据，客户和提交信息靠近明细，合计独立对齐；审批轨迹或预览与单据并列，空间不足时置于下方。只有处于引导采购阶段的项目才提供当前轮编制、提交和审批操作。历史轮次和不存在的轮次均不提供当前轮操作。
@@ -87,17 +84,27 @@
 
 ## 市场计划
 
-- [计划管理](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanList.tsx)使用[计划树表](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanTreeTable.tsx)，复用 `BusinessTable` 的 `tree` 变种与 `TreeTableNode`，按计划周期、商机目标金额、目标分解、已完成金额、达成率五列对照。年份倒序，年内季度、月和周按时间正序。不跨页拆分父子，`ListFooter` 只统计已创建的计划。初始展开当前年、季度、月，其余收起；工具栏提供「全部展开」「全部收起」「回到本期」与 `RefreshButton`。手动展开、收起和新增下级独立于整行详情链接。树表只显示实际创建的计划，层级不完整时提示重试，不生成占位行。
-- [新建计划](../../src/Platform.Web/ClientApp/src/features/marketing/components/NewEntry.tsx)：列表工具栏只提供「新建年计划」，下级从父行旁新建，父级范围固定，优先预选可建的本期，否则选首个未建周期。列表、看板或未建周期统一进入 `DraggableModal`。`AppSelect` 选择年份、季度，`MonthField` 展示全年十二个月，`DateField` 沿用周报整周高亮但允许未来周。前后翻页和回本期也受父级范围限制。缺少上级时提示具体周期，并可切换到所缺层级；已有计划可直接定位。年、季、月创建时填写商机金额，周计划先建周期再点条目填写。底部用 `FormActions` 取消或创建。Escape 先收起选择器，取消后焦点回到新建按钮。创建后关闭弹窗，展开所属路径并定位新条目。
-- [计划详情](../../src/Platform.Web/ClientApp/src/features/marketing/Plans.tsx)：计划类型前提供「返回计划列表」图标，旁边显示日期范围，`useListReturn` 恢复原来的展开状态和滚动位置。工具栏右侧显示当前可用的编辑或保存操作。年、季、月仅展示金额进度和商机明细，不显示工作分类。周计划查看和填写共用[工作类别分栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanGroup.tsx)：左侧用 Mantine 纵向 `Tabs` 切换商机工作、项目推进、渠道工作和其他工作。类别平级，不使用带层级搜索的树，也不切换页面路由。支持点击与上下方向键，右侧只挂载当前类别。查看时左侧显示完成数量 / 目标数量，右侧对照数量与目标，只有商机工作另列金额。项目和渠道用带列头的整行链接明细表，其他工作整行打开任务弹窗，在窗内勾选或取消完成。长列表在右侧滚动，窄容器沿用响应式表格。编辑、取消和保存均保留当前类别。从计划打开项目后使用「返回计划」、或关闭从计划打开的渠道跟进弹窗时，回到「市场计划」中对应的周期、类别和记录。见[业务口径](../business/marketing-plans.md)。
-- [计划表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanEditor.tsx)直接在页面内填写。待填写条目打开空表，清空只重置草稿；已填写条目点击编辑后原位切换，取消回到查看。`FormActions` 和 `WorkspaceGuard` 的离开确认保护未保存修改，包括返回列表。[商机金额](../../src/Platform.Web/ClientApp/src/features/marketing/components/AmountFields.tsx)复用主题 `TextInput`，年计划只显示金额，其他周期并排显示金额与占比，上方注明上级周期和金额。周计划左栏随草稿显示计划数量和待填写状态。各类别共用一份草稿，切换不触发保存或离开确认。保存时一次校验全部类别，有错误时切换到第一个出错类别并聚焦字段。两个商机目标并排，项目和渠道分别列出已选项，点击已选项可在弹窗中移除。选择项目或渠道时打开 `DraggableModal`，暂时隔离原表单，`SearchInput`、`RecordList` 和 `ListFooter` 组合搜索分页，勾选跨页保留，只在确认时回填，关闭回到触发按钮。其他工作用 `RepeatedTextInputs` 逐项添加。
+### 计划看板
+
+- [看板工具栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanBoard.tsx)用 `PeriodTools` 的整周日历选周、前后翻页和回到本周，另提供刷新。切周联动年、季、月、周，保留用户组；不另设范围或周期类型标签。右侧按本人周计划状态显示新建、填写或查看，最右侧主操作为「新增跟进」。
+- 上方[本人指标](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.tsx)并排展示四周期商机金额，突出实际值，辅以目标、达成率、时间进度标记和差额。下一排展示本周商机数量、项目推进、渠道跟进和其他工作，任务执行率在标题旁。明细按需打开；缺少计划时跳到计划管理，不叠加编辑窗口。
+- 下方[组内成员](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTeam.tsx)用 `BusinessTable` 指标表，按月度达成率降序。四周期目标和任务执行率各列上方显示百分比，下方显示完成值 / 目标值。不重复展示本人行，表尾保留跨页全组合计。仅在有多个可查看组时用 `AppSelect` 切组，不改变上方本人指标。见[统计与查看范围](../business/marketing-plans.md#计划看板与查看范围)。
+- 整行打开成员只读看板，复用四周期指标与本周工作，附本周工作明细，不提供新建、填写或编辑。本人、成员及全组合计的指标可打开[看板明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardDetails.tsx)，从成员弹窗打开第二层 `DraggableModal` 时隔离下层。商机数量与金额共用明细，项目推进只看数量与跟进状态。用 `SearchInput`、响应式表格和 `ListFooter`，非商机明细另用 `SegmentedControl` 筛选执行状态，合计覆盖全部命中记录。搜索框内 Escape 先清空非空搜索，再逐层关闭并恢复原入口焦点。
+- [新增跟进](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)用 `DraggableModal`，顶部标明选中周，用 `SegmentedControl` 切换项目、客户、渠道。左右栏独立滚动；左栏约 32%，用 `SearchInput` 搜索、`RecordList` 按计划内外分组，计划外用 `ListFooter` 分页。选中项高亮，右栏聚焦跟进内容；客户复用档案跟进字段。最近记录默认一条摘要，原位展开最近三条。底部 `FormActions` 固定展示取消、保存并继续、保存。切换类别、对象或离开时用 `useWorkspaceGuard` 保护修改。见[连续录入、保存与权限](../business/marketing-plans.md#看板快捷跟进)。
+
+### 计划管理
+
+- [计划列表](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanList.tsx)的[树形表](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanTreeTable.tsx)按计划周期、商机目标金额、目标分解、已完成金额、达成率五列对照。年份倒序，年内季度、月和周正序。父子不跨页，树表与 `ListFooter` 只展示和统计已建计划；层级不完整时提示重试，不生成占位行。初始只展开当前年、季度和月。工具栏提供「全部展开」「全部收起」「回到本期」与 `RefreshButton`；开合、新增下级与整行详情按[树形表首列](components.md#树形表首列)隔离。
+- [新建计划](../../src/Platform.Web/ClientApp/src/features/marketing/components/NewEntry.tsx)：列表工具栏只提供「新建年计划」，下级从父行旁新建。按[周期与上级范围](../business/marketing-plans.md#创建和查看)优先预选可建的本期，否则选首个未建周期。列表、看板或未建周期统一进入 `DraggableModal`。`AppSelect` 选择年份、季度，`MonthField` 展示全年十二个月，`DateField` 沿用周报整周高亮但允许未来周。前后翻页和回本期也受父级范围限制。缺少上级时提示具体周期，并可切换到所缺层级；已有计划可直接定位。年、季、月创建时填写商机金额，周计划先建周期再点条目填写。底部用 `FormActions` 取消或创建。Escape 先收起选择器，取消后焦点回到新建按钮。创建后关闭弹窗，展开所属路径并定位新条目。
+- [计划详情](../../src/Platform.Web/ClientApp/src/features/marketing/Plans.tsx)：计划类型前提供「返回计划列表」图标，旁边显示日期范围，`useListReturn` 恢复原来的展开状态和滚动位置。工具栏右侧显示当前可用的编辑或保存操作。年、季、月仅展示金额进度和商机明细，不显示工作分类。周计划查看和填写共用[工作类别分栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanGroup.tsx)：左侧用 Mantine 纵向 `Tabs` 切换商机工作、项目推进、渠道工作和其他工作。类别平级，不使用带层级搜索的树，也不切换页面路由。支持点击与上下方向键，右侧只挂载当前类别。查看时左侧显示完成数量 / 目标数量，右侧对照数量与目标，只有商机工作另列金额。项目和渠道用带列头的整行链接明细表，其他工作整行打开任务弹窗，在窗内勾选或取消完成。长列表在右侧滚动，窄容器沿用响应式表格。编辑、取消和保存均保留当前类别。从项目点「返回计划」或关闭渠道跟进弹窗，回到原周期、类别和记录。见[任务与统计口径](../business/marketing-plans.md#周计划的四个任务维度)。
+- [计划表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanEditor.tsx)直接在页面内填写。待填写条目打开空表，清空只重置草稿；已填写条目点击编辑后原位切换，取消回到查看。`FormActions` 提供操作，`useWorkspaceGuard` 在返回列表等离开操作前保护未保存修改。[商机金额](../../src/Platform.Web/ClientApp/src/features/marketing/components/AmountFields.tsx)复用主题 `TextInput`，年计划只显示金额，其他周期并排显示金额与占比，上方注明上级周期和金额。周计划左栏随草稿显示计划数量和待填写状态。各类别共用一份草稿，切换不触发保存或离开确认。保存时一次校验全部类别，有错误时切换到第一个出错类别并聚焦字段。两个商机目标并排，项目和渠道分别列出已选项，点击已选项可在弹窗中移除。选择项目或渠道时打开 `DraggableModal`，暂时隔离原表单，`SearchInput`、`RecordList` 和 `ListFooter` 组合搜索分页，勾选跨页保留，只在确认时回填，关闭回到触发按钮。其他工作用 `RepeatedTextInputs` 逐项添加。见[保存与边界](../business/marketing-plans.md#保存与边界)。
 
 ## 组织树加列表
 
-新模块的侧栏树直接用共享 [NavigationTree](../../src/Platform.Web/ClientApp/src/shared/ui/NavigationTree.tsx)。[DepartmentTree](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentTree.tsx) 是用户组和角色组的业务适配，负责提供组织数据、文案、计数与操作。组织工作台尺寸参考 [Users.module.css](../../src/Platform.Web/ClientApp/src/features/admin/Users.module.css)。
+用户组与角色组用 [DepartmentTree](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentTree.tsx) 适配共享侧栏树 `NavigationTree`。侧栏即时切换与表单暂选确认的区别见[组件选型](components.md#按用途选型)，工作台尺寸参考 [Users.module.css](../../src/Platform.Web/ClientApp/src/features/admin/Users.module.css)。
 
 - 左栏250–290px；右栏 `minmax(0,1fr)`，高度基线 `max(520px, var(--app-workspace-body-height))`，可用高度由公共容器扣除顶部、标题行、正文间隔和底部留白。两栏按现有细线和留白分开，不套两张阴影卡片。
-- 树行至少36px，缩进12px；特殊筛选在树顶，选中用浅主题底和主题字。点击未选节点立即切换范围；重复点击已选节点只展开或收起；独立箭头不切换范围。需要暂选并在确认后应用时用 [TreeSelect](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.tsx)，不使用侧栏树。
+- 树行至少36px，缩进12px；特殊筛选在树顶，选中用浅主题底和主题字。
 - 仅树节点操作在悬停、焦点或选中时显示，无悬停设备始终可见。用户与角色表格的操作在记录弹窗内。
 - 左右栏的主标题与搜索框分别对齐；右侧预留两行标题高度，避免切换时列表上下跳。搜索可伸缩，状态宽140px，刷新40×40px。当前用户检索防抖300ms、每页30条是模块现状，不强加给所有列表。
 - 较窄桌面保留用户身份，其他字段可横滚；重置和删除确认使用能区分同名用户的账号信息。组织树长名称可查看完整路径，角色组区分直属与含下级的结果数。
@@ -127,10 +134,10 @@
 - 桌面列表容器较窄时，客户通栏，产品线、日期、状态同排，等级通栏。列表保留次级编号，单行等级说明与等级徽标居中，详情的多行说明按首行对齐。
 - [工单详情](../../src/Platform.Web/ClientApp/src/features/serviceTickets/TicketDetails.tsx)页首提供返回列表、客户名称链接、可复制编号、状态与工单操作。有简称时另列全称，不在摘要中重复客户名。编号和状态共用 `lg` 徽标与 `md` 圆角，空间不足时一起折到标题下方。下方横排工单类型、产品线、问题等级、开始日期与联系人。摘要字段名与值均用 `md` 正文色，字重分别为 600 和 400；问题等级使用 `lg` 徽标，与说明首行居中对齐。等级说明占较宽一列，多电话纵向对齐。
 - 详情按日期倒序通栏展示跟进记录：先看日期、时段、处理方式和正文，再看该条记录的录入与修改信息。多条记录时，吸顶标题行提供可搜索的日期定位，按日期跨页跳转并聚焦目标，不筛掉其他记录。长记录从日期开始读，单页不重复显示计数。页面不再展示今日状态、工单级录入和修改信息或处理历史侧栏。
-- 处理中工单在跟进记录标题行右端提供「新增工作记录」，新增与编辑复用同一表单弹窗。仅「创建并开始跟进」成功时直接打开一次新增弹窗。保存成功关闭并定位到记录，失败保留输入。已完结时隐藏新增和行操作，在摘要下通栏展示当前只读结论、操作人和时间。
+- 处理中工单在跟进记录标题行右端提供「新增工作记录」，新增与编辑复用同一表单弹窗。仅「创建并开始跟进」成功时直接打开一次新增弹窗。保存成功关闭并定位到记录。已完结时隐藏新增和行操作，在摘要下通栏展示当前只读结论、操作人和时间。
 - 冲突按字段对比本人输入和最新记录，使用名称、单位和本地化枚举，不直接堆叠内部编号。
 - 新建和编辑复用[共享表单弹窗](components.md#弹窗与提交状态)。依次显示客户、联系人、工单类型和开始时间；选定故障处理后才显示产品线和问题类型，字段按两列排布，组间以留白区分。编辑跟进、完结和重新打开沿用表单外观；比较、删除和放弃修改使用紧凑外观。
-- 提交失败保留输入；版本冲突和提交结果未知使用独立提示和恢复动作，不当成普通失败处理。字段、权限、日期及保存规则见[工单业务文档](../business/service-tickets.md)。
+- 版本冲突和提交结果未知分别提供提示与[恢复动作](../business/service-tickets.md#并发恢复和草稿)，不当成普通失败处理。字段、权限与日期见[工单业务文档](../business/service-tickets.md)。
 
 ## 其他页面
 

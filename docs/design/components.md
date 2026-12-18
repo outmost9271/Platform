@@ -2,7 +2,7 @@
 
 [返回设计入口](../../frontend-design-style.md) · [页面模式](patterns.md) · [验收](verification.md)
 
-本索引记录当前实现和复用边界，不表示已建立独立组件库。先查看链接中的属性与[可运行展示](visual-regression.md)，不复制出一份相近实现。普通 Mantine 基础控件直接沿用主题即可，无需全部包装。
+按[全局组件优先](../../frontend-design-style.md#全局组件优先)选型。这里索引现有实现，不是独立组件库；普通 Mantine 控件直接沿用主题。演示地址与状态见[展示页](visual-regression.md#展示页)，按改动选择[验收场景](verification.md#界面验收维度与按需选择)。
 
 ## 按用途选型
 
@@ -10,36 +10,36 @@
 | --- | --- | --- |
 | 全站宽度提示 | [WithWiderScreen](../../src/Platform.Web/ClientApp/src/app/layout/WithWiderScreen.tsx) | 应用与组件展示在入口统一执行[视口规则](foundations.md#全站视口规则)，不由页面或弹窗各自判断 |
 | 导航外壳 | [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx)、[WithNavBar](../../src/Platform.Web/ClientApp/src/app/layout/WithNavbar.tsx) | 导航和内容容器分工；不要在业务页面再造侧栏 |
-| 模块页头 | [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) | `title` 传本地化模块名，`navigation` 可选，含 `tabs`、`active`、`onTabChange`。每个标签仅传 `tabKey`、本地化文字 `label` 和图标路径 `icon`，不在页面自定图标大小。统一标题、二级导航和正文位置，不接受品牌开关。参照[汇报](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)和[客户](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx) |
-| 工作区工具栏 | [WorkspaceToolbar](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceToolbar.tsx) | 子项为左侧筛选和反馈，右侧使用 `actions` 插槽，透传 Mantine `Group` 布局参数。示例：[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[工单](../../src/Platform.Web/ClientApp/src/features/serviceTickets/ServiceTicketsWorkspace.tsx)与[固定展示](visual-regression.md#展示页) |
-| 后台内容与标签 | [AdminPage](../../src/Platform.Web/ClientApp/src/features/admin/components/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/features/admin/components/WithAdminTab.tsx) | 后台内容布局和角色边界，不直接套给普通业务页 |
+| 模块页头 | [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) | 左侧 `title` 传本地化模块名，右侧可选 `navigation`（`tabs`、`active`、`onTabChange`）。标签只传 `tabKey`、本地化 `label` 和图标路径 `icon`，不自定图标大小或品牌。对照[汇报](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)和[客户](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)，有无标签都保持标题与工具栏起点一致；[日夜、最小和宽桌面](verification.md#全站视口验收)核对布局与键盘切换 |
+| 工作区工具栏 | [WorkspaceToolbar](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceToolbar.tsx) | 左侧放查询、筛选和反馈，右侧 `actions` 放主操作，透传 Mantine `Group` 布局参数。见[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[工单](../../src/Platform.Web/ClientApp/src/features/serviceTickets/ServiceTicketsWorkspace.tsx)。组织树、阅读双栏及详情页保留各自分区 |
+| 后台内容与标签 | [withAdminPage](../../src/Platform.Web/ClientApp/src/features/admin/components/AdminPage.tsx)、[WithAdminTab](../../src/Platform.Web/ClientApp/src/features/admin/components/WithAdminTab.tsx) | 前者在管理员权限边界内挂载内容，后者按路由生成分组标题与标签；不套给普通业务页 |
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/app/layout/IconTabs.tsx) | 由 `WorkspacePage` 放入模块标题；项目详情将返回入口和项目名一起传给 `aside`。已有档案标题时可用 `asidePosition="end"` 将操作放在标签右侧；标签的 `count` 有值时显示计数，保留零、略去未确认或无权限的值。示例：[客户详情](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerDetails.tsx)。不渲染品牌、不用于分页 |
-| 详情返回 | [DetailBackLink](../../src/Platform.Web/ClientApp/src/shared/ui/DetailBackLink.tsx) | 在记录标题前使用，例如 `<DetailBackLink label={backLabel} to={back} state={location.state} />`。与刷新共用 `40×40px` 工具栏外观，左箭头图标、悬停及键盘聚焦提示共用明确去向；调用方保留地址、来源及列表状态。参见[项目详情](../../src/Platform.Web/ClientApp/src/features/projects/public/ProjectFile.tsx) |
+| 详情返回 | [DetailBackLink](../../src/Platform.Web/ClientApp/src/shared/ui/DetailBackLink.tsx) | [项目](../../src/Platform.Web/ClientApp/src/features/projects/public/ProjectFile.tsx)、客户、工单、市场计划详情：左箭头放在标题左侧，与首行居中对齐。悬停和聚焦时用 `label` 提示去向，调用方传 `to`、`state` 保留来源。与刷新共用 `40×40px` 外观；不用作阶段切换、弹窗取消、日历翻页或登录导航 |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/shared/ui/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketEditorModal.tsx)；共享拖动及叠层行为 |
-| 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/shared/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/shared/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
-| 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/shared/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/shared/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
-| 平级下拉 | [AppSelect、AppMultiSelect](../../src/Platform.Web/ClientApp/src/shared/ui/AppSelect.tsx) | 单选 `appearance="form"/"toolbar"` 保留表单/工具栏差异；表单多选使用 `AppMultiSelect`。共享面板、对勾列和 `renderOption`，合并调用方类名。见[下拉示例](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcaseExamples.tsx) |
-| 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
-| 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/shared/ui/NavigationTree.tsx) | 点击立即切换范围，重复点击已选分组只展开或收起；节点图标、计数与行操作由调用方提供 |
+| 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/shared/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/shared/ui/ConfirmRowAction.tsx) | 后台、客户、联系人及汇报共用图标、名称和状态：编辑蓝、删除红、重置橙。普通 `28×28px`，分组树 `22×22px`。立即操作用前者，确认即关闭用后者；汇报删除另用业务弹窗，可恢复失败时留窗重试。保留工单菜单和通行密钥文字操作 |
+| 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/shared/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/shared/ui/RefreshButton.tsx) | 用户、角色、权限目录、组织树和工单按[区域尺寸](#字段尺寸与对齐)搜索；用户管理和工单等用工具栏刷新。检查可访问名称、键盘焦点、搜索框右侧加载和刷新忙碌状态。宽度、防抖、筛选词、请求与重试归调用方 |
+| 平级下拉 | [AppSelect、AppMultiSelect](../../src/Platform.Web/ClientApp/src/shared/ui/AppSelect.tsx) | 用户状态、组负责人、工单和客户筛选用单选；客户关联渠道等表单多选用后者。两者共用[面板与选项](#平级下拉与组织工具栏)，不混用工具栏和表单外观 |
+| 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.tsx) | 用户、用户组、角色、角色组表单通过 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentSelect.tsx) 传节点、文案和可选的清空项及图标；[暂选后确认](#树形选择交互) |
+| 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/shared/ui/NavigationTree.tsx) | 支持搜索，点节点立即切换范围；再点已选分组只开合，独立箭头不切换范围。与 `TreeSelect` 共用 `treeModel`，在用户组和角色组中共用 `organizationTreeNodes` 适配器。图标、计数、特殊筛选、根节点保护及操作权限归组织层 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
-| 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/shared/ui/CalendarDay.tsx) | 共用触发图标、浮层外观、日期格和状态角标；调用方传日期限制、选中逻辑、状态与浮层挂载。`DateField` 是按日选择的共享入口 |
-| 月份日历 | [MonthField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx) | 与 `DateField` 共用触发框和浮层，按年浏览、一次展示十二个月；选中返回该月首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
+| 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/shared/ui/CalendarDay.tsx) | 按日选择封装 `DatePickerInput`，共用触发图标、浮层、日期格和角标；范围、选择逻辑、状态和挂载位置归调用方，见[日历外观](#日历外观) |
+| 月份日历 | [MonthField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx) | 按月选择封装 `MonthPickerInput`，返回该月首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/shared/ui/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketDateField.tsx) 附加手动录入 |
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/WeeklyReportPicker.tsx) | 组合 `DateField`，周报与市场计划共用[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css)；日报缺报和周报整周规则仍归汇报业务 |
-| 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
-| 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
-| [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 普通展示与整行点击可用原生表或语义列表；指标统计与树形数据仅用原生表。分页、查询、权限与数据由业务提供 |
-| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam={['customer', 'tab']}`，同一路径中切换客户或离开当前标签也触发离开检查。单个参数名仍可直接传字符串。只为打开的表单注册拦截，不代管数据。候选未就绪或内容不可提交时，用 `submitDisabled` 单独禁用保存，不锁定取消。 |
-| 多编辑区与加载反馈 | [WorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[ReadFeedback](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划共用一个工作区导航拦截器；保存期间阻止离开，离开脏表单需确认。读取反馈组合 `PendingRegion` 与 `RetryNotice`，权限错误不误报为空结果。 |
-| 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
-| 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/shared/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。可通过 `secondaryAction` 在取消与提交之间放置独立的次操作，调用方提供 `type="button"` 和锁定状态，例如[跟进的保存并继续](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)。不接管校验、关闭、请求和独立自动保存 |
+| 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | 列表、用户表格、汇报和工单按需用标准、区域或紧凑空态。后台、客户、联系人和工单的局部重试不遮住有效数据、不提交表单。加载、错误、未登录不作空结果；权限、冲突、结果未知和成功不作普通失败重试 |
+| 认证、账号与系统设置 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)、[ColorPreview](../../src/Platform.Web/ClientApp/src/shared/ui/ColorPreview.tsx) | 复用密码强度与色板，保留认证页壳。头像按钮可用键盘打开 `Dropzone`，平台标志用 `FileInput`，重置图标须有可访问名称；保留权限检查、大小格式说明及预览 |
+| [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 分页、查询、权限与数据归业务。工单在地址中保留筛选和页码，系统日志保留游标导航 |
+| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动表单、保存锁和放弃确认，仅打开时拦截离开。[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam={['customer', 'tab']}`，同路径切记录或标签也检查，单参数可传字符串。`submitDisabled` 只禁用保存，不锁取消 |
+| 多编辑区与加载反馈 | [WorkspaceGuardProvider、useWorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[WorkspacePending、ReadError](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划各自在工作区共用一个导航拦截器：保存时阻止离开，有修改时确认放弃。读取等待用 `PendingRegion`；登录失效或失权单独提示，其他读取错误用 `RetryNotice` |
+| 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | [联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)单项通栏、多项两列；逐项移除，添加后聚焦新项。调用方传 `inputProps`、数量上限、移除条件和增删回调，处理必填、空值与重复校验 |
+| 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/shared/ui/FormActions.tsx) | 用户与角色及其分组、客户、联系人、工单、汇报放大编辑与删除共用布局。取消不提交，默认原生提交；改密、改邮箱和移除通行密钥传 `onSubmitClick`。中间的 `secondaryAction`（如[保存并继续](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)）由调用方设 `type="button"` 和锁定状态。校验、关闭、输入清理、二次确认与重试归业务，直接授权独立自动保存 |
 | 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerStatus.tsx) | 六种状态均用带图标、同色细边框和浅底的 `Badge`，不省略正常。正常为青绿对勾、注销为灰色减号、吊销为红色禁止符、吊销未注销为玫红时钟、经营异常为橙色警告三角、其他异常为紫色圆形感叹号。列表、详情及 `AppSelect` 的 `renderCustomerStatusOption` 选项使用 `lg`，紧凑摘要用 `md`；「全部状态」只作筛选文字。 |
 | 网格行与表格样式 | [RecordList.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/RecordList.module.css)、[Table.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/Table.module.css) | 网格表头用 `columns`，整行链接用 `link`；原生表格由 `BusinessTable` 应用 `records`。列宽、吸顶与业务状态由调用方控制 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/features/admin/AdminListTable.module.css) | 后台表格保留独立语义、列宽与滚动，常规表头和隔行、悬停颜色取自 [App.css](../../src/Platform.Web/ClientApp/src/shared/styles/App.css) 的 `--app-list-*` 变量 |
 
 ## 业务数据表格
 
-字段能按列比较时用 `BusinessTable`，支持以下四种变体。以名称为主的多行记录可以用 `RecordList` 渲染语义列表，仅支持 `plain` 和 `clickable`。示例：`/ui-showcase.html?view=fixture&case=lists`，树形表另加 `&state=tree`。
+字段能按列比较时用 `BusinessTable`，支持以下四种变体。以名称为主的多行记录可以用 `RecordList` 渲染语义列表，仅支持 `plain` 和 `clickable`。见[列表与树形表示例](visual-regression.md#展示页)。
 
 | 变体 | 入口与用途 |
 | --- | --- |
@@ -55,7 +55,7 @@
 
 ### 树形表首列
 
-- `BusinessTable variant="tree"` 保留原生表格语义。调用方决定可见行、顺序、`Table.Tr` 属性和展开状态，每条记录各占一个 `Table.Tr`，在首个 `Table.Td` 中放 `TreeTableNode`。参见[分类目录示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。
+- `BusinessTable variant="tree"` 保留原生表格语义。调用方决定可见行、顺序、`Table.Tr` 属性和展开状态，每条记录各占一个 `Table.Tr`，在首个 `Table.Td` 中放 `TreeTableNode`。
 - `depth` 从 0 开始，每级缩进 `18px`。`expanded` 为布尔值时显示带 `aria-expanded` 的原生按钮，`toggleLabel` 由调用方标明动作和对象。点击、Enter 或空格切换；右方向键展开、左方向键收起，仅状态需要改变时调用 `onToggle`。叶子省略 `expanded`，保留对齐空位，不增加焦点。
 - `action` 只放独立的新增下级入口，例如带 `type="button"` 和 `aria-label` 的 `ActionIcon`。权限和动作由调用方提供。入口不依赖悬停；标准图标按钮至少 `28×28px`，粗指针设备至少 `40×40px`。
 - `children` 放 `<Link className={tableStyles.trigger}>名称</Link>` 或无链接文字，可并列徽标。链接延展到除折叠与新增按钮外的整行，保留原生链接行为；不在行上代理点击，不给链接与行之间的容器另设定位。无链接时只响应实际提供的按钮。
@@ -65,25 +65,24 @@
 - 窄容器使用[响应式表格样式](../../src/Platform.Web/ClientApp/src/shared/styles/ResponsiveTable.module.css)，按内容选择普通或宽表档。保留一套字段和表头关联，列头使用 `Table.Th scope="col"`，折行后给数据标明列名；不把所有只读表格改成卡片。
 - 业务组件组合共享组件；共享组件不反向依赖业务模块，也不持有接口地址、用户身份、权限判断、工作日历或业务保存流程。
 - 同一语义的选项对齐、日期格、列表容器、分页和表单操作区统一复用。数据、文案、校验和动作由调用方传入。
-- 保留影响操作含义的差异：侧栏树即时切换与表单树暂选确认、普通确认与失败留窗重试、单日与整周选择不能只因外观相似就合并。
+- 保留影响操作含义的差异，不因外观相似而合并。迁移不改变权限、请求或数据规则；`check:ui` 对原生控件入口及依赖的限制见[复用门禁](visual-regression.md#复用门禁)。
 
 ## 基础控件
 
-- 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。提交状态防止重复请求。
+- 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。页面与弹窗按[提交状态](#弹窗与提交状态)防止重复请求。
 - `ActionIcon` 全局默认透明；独立上下文动作可浅底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
 - 带说明的后台开关复用 [firstLineSwitchStyles](../../src/Platform.Web/ClientApp/src/features/admin/components/SwitchLabel.tsx)，标题按块排版并继承行高，让滑轨对齐标题首行，不随说明换行移动。
 - `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
 - `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
-- `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，日志保留独立游标。页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
+- `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
 - 密码显示切换可用键盘聚焦并保留按下状态。下拉清除、日期清除、弹窗关闭和纯图标导航必须有本地化名称；业务可提供更具体的动作名称。
-- 全局 Loader 为条形。页面切换和后台刷新不遮住导航及标题；有数据时保留内容，首载在受影响区域占位。旧页面可能仍使用遮罩；本条是维护约定，不表示全部统一。既有遮罩默认值不作为推荐新方案。
-- 有异步提交的页面，点击只表示开始请求，不得提前显示成功。成功后才离开或反馈完成，失败保留输入并允许重试；多步保存应说明哪一步已完成、哪一步仍待重试。临时锁定与权限禁用分开。
+- 全局 Loader 为条形。页面切换和后台刷新不遮住导航及标题；保留有效内容，首载在受影响区域占位。旧页面的遮罩不是新方案的默认做法。
 - 通知提供短结果反馈，成功常用青绿勾选、失败红色叉号；持续问题用区域 `Alert` 或字段错误。既有通知层级 `5000`。
 
 ## 异步呈现与退场
 
-- 首次读取、已确认的空结果、复核、暂时失败和访问失效是不同状态。先判断会话、资源和生效查询是否一致，再用 [readPhase](../../src/Platform.Web/ClientApp/src/shared/utils/readPhase.ts) 区分未启用、未就绪、失败、有结果和后台校验。空列表也是有效结果；同键复核不卸载它，不将刷新失败改写成无记录。预览地址：`/ui-showcase.html?view=fixture&case=feedback&state=read`。
+- 首次读取、已确认的空结果、复核、暂时失败和访问失效是不同状态。先判断会话、资源和生效查询是否一致，再用 [readPhase](../../src/Platform.Web/ClientApp/src/shared/utils/readPhase.ts) 区分未启用、未就绪、失败、有结果和后台校验。空列表也是有效结果；同键复核不卸载它，不将刷新失败改写成无记录。见[读取状态演示](visual-regression.md#展示页)。
 - 首载等候时按原布局预留本区域；[PendingRegion](../../src/Platform.Web/ClientApp/src/shared/ui/PendingRegion.tsx) 立即提供忙碌语义，约 140 毫秒后仍在等才绘制子提示。没有可用容器时用同文件的 `useDelayedFlag`。延迟只用于提示，不推迟取数、展示新结果、锁定写入或报错。工具栏刷新区分点击与短暂后台复核。`ListFooter pending` 保留统计行，不朗读假零或显示过期页码。
 - 输入框即时响应。需要防抖且重置页码的搜索用 [usePagedSearch](../../src/Platform.Web/ClientApp/src/shared/hooks/usePagedSearch.ts)，把生效词和首页一次提交。换条件后，旧行、旧总数不能冒充新范围，尚未确认的记录不用于操作。不要关掉权限校验、产品线重开读取、缩页纠正、保存后核对或冲突恢复来消闪。
 - 弹窗关闭后立即隔离交互，退出动画完成后重置展示。按需用 [useExitSnapshot](../../src/Platform.Web/ClientApp/src/shared/hooks/useExitSnapshot.ts) 保留非敏感标题、列表和比较内容，把回调接到 `onExitTransitionEnd`。请求、授权、提交仍以实时状态为准，不缓存密码、令牌或失效资料来完成动画。已直接卸载且无退场问题的窗口不必强制改造。
@@ -94,7 +93,7 @@
 - 同一排的编号、状态、顺序或进度优先用 Mantine `Badge` 同一尺寸，不分别覆盖字号、圆角或内边距。常规列表与表单用默认 `md`，整组需要突出时一起升级。颜色、描边与等宽字体可以表达不同语义。紧凑树计数、日历角标等有独立用途，不要求与普通列表同高。
 - 徽标内的图标使用 `leftSection` / `rightSection`，避免在标签行盒内再嵌行内弹性盒而产生基线空隙。单元格里独立显示的徽标不参与文本基线。分别检查外框、图标、文字行的垂直中心，不能只看父级是否写了居中。
 - 标题和旁边的操作共用首行，副标题、说明与错误信息放在该行外。长名称换行时按首行对齐行操作；整组换行时不要把编号与状态拆散。提示图标按首行对齐，多行内容保留自然行高。紧邻刷新按钮的工具栏操作按工具栏档等高。
-- 示例：工单 [TicketHeading](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketPresentation.tsx) 使用同一规格的状态与可复制编号；编号仍是原生按钮，有键盘焦点与可访问名称。`/ui-showcase.html?view=fixture&case=tickets&state=detail` 直接展示业务标题组件。
+- 示例：工单 [TicketHeading](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketPresentation.tsx) 使用同一规格的状态与可复制编号；编号仍是原生按钮，有键盘焦点与可访问名称。见[工单详情演示](visual-regression.md#展示页)。
 
 ## 字段尺寸与对齐
 
@@ -110,11 +109,11 @@
 
 ## 平级下拉与组织工具栏
 
-`AppSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。自定义选项内容由共享层补齐右侧对勾列，不在调用方重复实现图标。类名支持对象与函数，均与共享类名组合。
+`AppSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。单选和多选的 `renderOption` 由共享层补齐右侧对勾列，调用方不用重复绘制。类名支持对象与函数，均与共享类名组合。
 
 `AppMultiSelect` 用数组表示多选，点选后保留下拉面板，已选项带对勾，重新点选取消；输入框内按名称显示可移除的标签。`searchable` 支持搜索，`clearable` 同时提供全部清空。选择值和候选均由业务提供，已选项的移除和清空按钮有本地化名称。
 
-[SelectionControls.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/SelectionControls.module.css) 承载共享下拉面板和工具栏表面；[TreeSelect.module.css](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.module.css) 在共享下拉表面上保留树选择的布局。工具栏高 `40px`、圆角 `8px`、静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。表单采用默认 `appearance="form"`，不把工具栏底色移入弹窗。
+[SelectionControls.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/SelectionControls.module.css) 承载共享下拉面板和工具栏表面；[TreeSelect.module.css](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.module.css) 在共享下拉表面上保留树选择的布局。工具栏沿用[字段尺寸](#字段尺寸与对齐)，静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。表单采用默认 `appearance="form"`，不把工具栏底色移入弹窗。
 
 | 局部用途 | 日间 | 夜间 |
 | --- | --- | --- |
@@ -127,12 +126,12 @@
 | 默认品牌选中底色 | `#E0F7F2` | `#16453E` |
 | 阴影 | `0 4px 16px #203B4424` | `0 4px 16px #0006` |
 
-自定义品牌时，平级下拉和树形下拉共用淡化后的品牌选中底色；对勾按实际底色选择至少 `3:1` 的颜色。字段聚焦轮廓与选中态仍分开。
+默认品牌保留上表青绿，自定义品牌时平级和树形下拉共用主题变量生成选中底色与对勾。对勾与实际底色对比至少 `3:1`；区分悬停、焦点和选中，保留对勾与辅助技术可读的选中状态。
 
 ## 树形选择交互
 
 - 浮层与字段等宽：搜索、可滚动树、可选空项、右对齐取消/确认。先取消后确认，确认主按钮。
-- 首次点击暂选；再次点击已暂选且有下级的节点才展开/收起；再次点击叶子不清空。只有确认应用值；取消、Escape 和外部点击舍弃暂选。浮层打开时，搜索框、树节点及按钮上的Escape只关闭浮层，保留外层表单；关闭后再次Escape才由外层弹窗处理。是否允许空项、选择自身或下级由业务决定。
+- 首次点击暂选；再次点击已暂选且有下级的节点才展开/收起；再次点击叶子不清空。只有确认应用值；取消、Escape 和外部点击舍弃暂选。取消、确认或按 Escape 后焦点回到触发框。搜索框、树节点和按钮上的 Escape 只关闭浮层，再按才由外层弹窗处理。是否允许空项、选择自身或下级由业务决定。
 - 打开时回显已确认路径，展开选中分支；搜索保留匹配项的上级路径。行缩进 `14px`、至少高 `32px`，行间 `4px`，选中另有右侧对勾。
 - 浮层不推动外层弹窗；搜索和按钮固定，树区上限 `250px`，矮屏缩短。滚动条预留 `8px`、内容侧留白 `14px`。既有默认日间测量：绿色行到滑块约 `15.6px`，对勾距行右边 `10px`；这不是所有缩放下的固定测量承诺。有无滚动条均不横移。
 
@@ -146,11 +145,12 @@
 - 拖动既有基线：窗口透明度 `0.64`，约 `78%` 描边色，弱化阴影；遮罩 `rgba(0,0,0,0.10)`、背景模糊 `2px`，侧栏侧柔和渐入。
 - 根元素 `scrollbar-gutter: stable` 负责槽位，锁滚动时不重复补宽；不支持时保留原补偿。打开、叠加、逐层关闭均不改变背景内容横坐标和宽度，最后一层关闭恢复背景滚动。
 - 长表单滚动时，聚焦字段须位于标题和底部操作之间，键盘正向及反向切换都检查字段实际可见性。一次 Escape 只处理已有的最上层；若关闭请求打开了放弃确认，新确认框必须等待下一次操作。确认框开始退场即退出交互层级，不能拦截返回原记录后的下一次 Escape。真正的提交、放弃、返回编辑由业务决定。
-- 提交时临时锁定主体，使用 `inert/aria-busy` 等已有策略，不让整个表单因临时 `disabled` 闪灰。真正的权限限制仍禁用。失败保留输入并解锁，成功行为由业务定义。叠层只允许最上层交互，不争抢焦点。
+- 提交时用 `inert/aria-busy` 等策略临时锁定主体，不用整表 `disabled` 造成闪灰。叠层只允许最上层交互，不争抢焦点。确认成功后才离开或提示完成；多步保存分别说明已完成和待重试的步骤。
+- **只有明确可恢复的失败才解除临时提交锁，保留输入供重试。** [项目版本冲突](../business/projects.md#未保存的修改与冲突恢复)保留输入和写锁，显式刷新取得新版本后再核对；[客户或联系人读取失权](../business/customers.md#当前规则)撤下失效资料和编辑器；[工单冲突或结果未知](../business/service-tickets.md#并发恢复和草稿)分别核对最新记录或查询回执。不自动重发写入，不因请求结束解除权限限制。
 
 ### 共享字段外观
 
-带业务导航的页面、组件展示页和表单弹窗从[设计基础](foundations.md#表面颜色与主题)读取同一套字段变量。页面搜索、文本、日期、选择框及树浮层搜索共用焦点规则。认证页壳、紧凑确认弹窗和显式无边框控件保持自己的外观；日报、周报的内嵌日期仍铺在阅读主表面。展开后的日期面板、下拉选项、树节点选中态不随字段底色变化。
+带业务导航的页面、组件展示页和表单弹窗共用[字段变量与焦点规则](foundations.md#表面颜色与主题)。在日夜、默认及自定义品牌下，用鼠标和键盘检查搜索、文本、日期、选择框及树浮层搜索的主色轮廓和相邻表面对比。认证页壳、紧凑确认弹窗和显式无边框控件保持自己的外观；日报、周报的内嵌日期仍铺在阅读主表面。展开后的日期面板、下拉选项、树节点选中态不随字段底色变化。
 
 ## 日历外观
 
