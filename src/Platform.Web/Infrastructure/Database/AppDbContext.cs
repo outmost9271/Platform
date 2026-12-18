@@ -248,11 +248,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.HasOne<Customer>().WithMany().HasForeignKey(f => f.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(f => new { f.CustomerId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
+            entity.Property(f => f.TargetIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.TargetNames).HasDefaultValueSql("ARRAY[]::text[]");
             // CustomerFollowUpSchema installs the composite FK: only ContactId may be set null on delete.
             entity.HasIndex(f => new { f.ContactId, f.CustomerId });
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerFollowUps_Date", CustomerFollowUpSchema.DateCheck);
+                table.HasCheckConstraint("CK_CustomerFollowUps_Targets", CustomerFollowUpSchema.TargetsCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Contact", CustomerFollowUpSchema.ContactCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Method", CustomerFollowUpSchema.MethodCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Content", CustomerFollowUpSchema.ContentCheck);

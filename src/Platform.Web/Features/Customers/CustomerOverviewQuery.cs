@@ -7,8 +7,8 @@ namespace Platform.Web.Features.Customers;
 
 internal sealed class CustomerOverviewQuery(AppDbContext db, Guid customerId, CustomerRecordRange? range, DateOnly today)
 {
-    public async Task<CustomerOverviewModel> Read(bool canReadProjects, CancellationToken token) => new(today,
-        await Contacts(token), canReadProjects ? await Projects(token) : null, await Tickets(token), await FollowUps(token));
+    public async Task<CustomerOverviewModel> Read(bool canReadProjects, bool canReadChannels, CancellationToken token) => new(today,
+        await Contacts(token), canReadProjects ? await Projects(token) : null, await Tickets(token), await FollowUps(canReadChannels, token));
 
     private async Task<CustomerContactsOverview> Contacts(CancellationToken token)
     {
@@ -68,7 +68,7 @@ internal sealed class CustomerOverviewQuery(AppDbContext db, Guid customerId, Cu
             groups.Sum(g => g.Recent), levels);
     }
 
-    private async Task<CustomerFollowUpsOverview> FollowUps(CancellationToken token)
+    private async Task<CustomerFollowUpsOverview> FollowUps(bool canReadChannels, CancellationToken token)
     {
         var query = db.CustomerFollowUps.AsNoTracking().Where(f => f.CustomerId == customerId).InRange(range);
         var firstDay = today.AddDays(1 - today.Day);
@@ -77,7 +77,8 @@ internal sealed class CustomerOverviewQuery(AppDbContext db, Guid customerId, Cu
             Total = g.Count(), ThisMonth = g.Count(f => f.Date >= firstDay && f.Date <= today)
         }).SingleOrDefaultAsync(token);
         if (counts is null) return new(0, 0, []);
-        var latest = await query.NewestFirst().Take(3).Select(f => CustomerFollowUpModel.FromFollowUp(f)).ToArrayAsync(token);
+        var latest = await query.NewestFirst().Take(3)
+            .Select(f => CustomerFollowUpModel.FromFollowUp(f, canReadChannels)).ToArrayAsync(token);
         return new(counts.Total, counts.ThisMonth, latest);
     }
 }

@@ -19,23 +19,13 @@ namespace Platform.Web.Features.Customers;
 [ApiAntiforgeryFailure]
 public sealed class CustomerModulesController(AppDbContext context, IAntiforgery antiforgery) : ControllerBase
 {
-    private async Task<(bool Projects, bool Channels)> GetReadAccess(CancellationToken token)
-    {
-        var actorId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        // Read the current role in the same snapshot, not the user tracked by RequireUser.
-        var role = await context.Users.Where(u => u.Id == actorId && !u.IsDisabled)
-            .Select(u => (Role?)u.Role).SingleOrDefaultAsync(token);
-        if (role == Role.Admin) return (true, true);
-        if (role != Role.User) return (false, false);
-        var grants = await PermissionCatalog.GrantedCodes(context, actorId).Distinct().ToArrayAsync(token);
-        return (grants.Contains(PermissionCatalog.ProjectsAccess), grants.Contains(PermissionCatalog.ChannelsAccess));
-    }
+    private Guid ActorId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet]
     public async Task<IActionResult> Details(Guid customerId, CancellationToken token)
     {
         await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var (canReadProjects, canReadChannels) = await GetReadAccess(token);
+        var (canReadProjects, canReadChannels) = await context.GetCustomerReadAccess(ActorId, token);
         var result = await context.Customers.AsNoTracking().AsSingleQuery().Where(c => c.Id == customerId)
             .Select(c => new
             {
@@ -62,9 +52,9 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest();
         await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return Missing();
-        var (canReadProjects, _) = await GetReadAccess(token);
+        var (canReadProjects, canReadChannels) = await context.GetCustomerReadAccess(ActorId, token);
         var overview = new CustomerOverviewQuery(context, customerId, range, BusinessDate.Today);
-        var result = await overview.Read(canReadProjects, token);
+        var result = await overview.Read(canReadProjects, canReadChannels, token);
         await snapshot.CommitAsync(token);
         return result;
     }

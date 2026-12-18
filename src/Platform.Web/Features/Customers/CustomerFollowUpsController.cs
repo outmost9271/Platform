@@ -15,6 +15,8 @@ namespace Platform.Web.Features.Customers;
 [ApiAntiforgeryFailure]
 public sealed class CustomerFollowUpsController(AppDbContext context) : ControllerBase
 {
+    private Guid ActorId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
     [HttpGet("follow-ups")]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CustomerFollowUpsModel>> FollowUps(Guid customerId, CancellationToken token,
@@ -28,11 +30,12 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
             .Select(c => (int?)query.Count(f => f.CustomerId == c.Id)).SingleOrDefaultAsync(token);
         if (count is not int total) return CustomerNotFound();
 
+        var (_, canReadChannels) = await context.GetCustomerReadAccess(ActorId, token);
         var lastPage = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         page = Math.Clamp(page, 1, lastPage);
         var items = await query.Where(f => f.CustomerId == customerId).NewestFirst()
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(f => CustomerFollowUpModel.FromFollowUp(f)).ToArrayAsync(token);
+            .Select(f => CustomerFollowUpModel.FromFollowUp(f, canReadChannels)).ToArrayAsync(token);
         await snapshot.CommitAsync(token);
         return new CustomerFollowUpsModel(items, total, page);
     }
@@ -54,35 +57,32 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
 
     [HttpPost("follow-ups")]
     [ProducesResponseType<CustomerFollowUpModel>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AddFollowUp(Guid customerId, CustomerFollowUpInput input, CancellationToken token)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var actor = await context.Users.FindAsync([userId], token);
+        var actor = await context.Users.FindAsync([ActorId], token);
         if (actor is null) return Unauthorized();
 
         await using var transaction = await context.Database.BeginTransactionAsync(token);
-        // Contact writes take FOR UPDATE on the customer. Concurrent appends can share this lock.
+        // Contact edits and link replacements take FOR UPDATE. Concurrent appends can share this lock.
         if (!await context.Customers.FromSql($"SELECT * FROM \"Customers\" WHERE \"Id\" = {customerId} FOR KEY SHARE")
             .AnyAsync(token)) return CustomerNotFound();
 
-        string? contactName = null;
-        if (input.ContactId is Guid contactId)
-        {
-            contactName = await context.CustomerContacts.FromSql($"""
-                SELECT * FROM "CustomerContacts" WHERE "CustomerId" = {customerId} AND "Id" = {contactId} FOR SHARE
-                """).Select(c => c.Name).SingleOrDefaultAsync(token);
-            if (string.IsNullOrWhiteSpace(contactName))
-                return BadRequest(new RequestResponse("Select a valid contact for this customer.", StatusCodes.Status400BadRequest));
-        }
+        var (_, canReadChannels) = await context.GetCustomerReadAccess(actor.Id, token);
+        if (!canReadChannels && input.ChannelIds is { Length: > 0 }) return Forbid();
+
+        var ids = input.ContactIds ?? input.ChannelIds ?? [];
+        var names = await SnapshotNames(customerId, input.FollowUpType, ids, token);
+        if (names is null) return BadRequest(new RequestResponse("Select valid contacts or linked channels without duplicates."));
 
         var followUp = new CustomerFollowUp
         {
             CustomerId = customerId,
             Date = input.Date,
-            ContactId = input.ContactId,
-            ContactName = contactName,
-            Method = input.Method,
+            FollowUpType = input.FollowUpType,
+            TargetIds = ids,
+            TargetNames = names,
             Content = input.Content.Trim(),
             NextPlan = string.IsNullOrWhiteSpace(input.NextPlan) ? null : input.NextPlan.Trim(),
             AuthorId = actor.Id,
@@ -91,7 +91,27 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
         context.CustomerFollowUps.Add(followUp);
         await context.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
-        return StatusCode(StatusCodes.Status201Created, CustomerFollowUpModel.FromFollowUp(followUp));
+        return StatusCode(StatusCodes.Status201Created, CustomerFollowUpModel.FromFollowUp(followUp, canReadChannels));
+    }
+
+    private async Task<string[]?> SnapshotNames(Guid customerId, string type, Guid[] ids, CancellationToken token)
+    {
+        if (ids.Length == 0) return [];
+        if (ids.Contains(Guid.Empty)) return null;
+
+        // Lock the selected rows through commit, including channels that can be renamed or deleted independently.
+        var targets = type == CustomerFollowUp.KeyContactBreakthrough
+            ? context.CustomerContacts.FromSql($"""
+                SELECT * FROM "CustomerContacts" WHERE "CustomerId" = {customerId} AND "Id" = ANY({ids}) FOR SHARE
+                """).Select(c => new { c.Id, c.Name })
+            : context.Channels.FromSql($"""
+                SELECT c.* FROM "Channels" c JOIN "CustomerChannels" link ON link."ChannelId" = c."Id"
+                WHERE link."CustomerId" = {customerId} AND c."Id" = ANY({ids}) FOR SHARE
+                """).Select(c => new { c.Id, Name = c.FullName });
+        // ANY returns each eligible ID once. Count rejects duplicates and stale selections before reordering.
+        var names = await targets.ToDictionaryAsync(c => c.Id, c => c.Name, token);
+        if (names.Count != ids.Length || names.Values.Any(string.IsNullOrWhiteSpace)) return null;
+        return [.. ids.Select(id => names[id])];
     }
 
     private NotFoundObjectResult CustomerNotFound() =>

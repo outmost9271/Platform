@@ -87,6 +87,66 @@ public sealed partial class CustomerModulesTests
     }
 
     [Fact]
+    public async Task FollowUpsRequireLinkedChannelsAndKeepOrderedSnapshotsAfterRenameUnlinkAndDeletion()
+    {
+        var (session, customer, channels) = await SetupChannels(3);
+        using var client = session;
+        var url = $"/api/customers/{customer.Id}";
+        var history = url + "/follow-ups";
+        var (first, second, unlinked) = (channels[0], channels[1], channels[2]);
+        await SaveChannels(client, url, first.Id, second.Id);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var other = NewCustomer();
+        db.AddRange(other, new CustomerChannel { CustomerId = other.Id, ChannelId = unlinked.Id });
+        await db.SaveChangesAsync(Token);
+        var input = new CustomerFollowUpInput(BeijingToday, "沟通商机", "opportunitySource") { ChannelIds = [second.Id, first.Id] };
+        async Task Reject(params Guid[] ids)
+        {
+            using var rejected = await client.PostAsJsonAsync(history, input with { ChannelIds = ids }, Token);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        await Reject(first.Id, first.Id);
+        await Reject(first.Id, Guid.Empty);
+        await Reject(first.Id, Guid.NewGuid());
+        await Reject(first.Id, unlinked.Id);
+        using var saved = await client.PostAsJsonAsync(history, input, Token);
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        var entry = await saved.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.Equal("opportunitySource", entry.GetProperty("followUpType").GetString());
+        Assert.Empty(entry.GetProperty("contacts").EnumerateArray());
+        Assert.Equal([second, first], ChannelOptions(entry.GetProperty("channels")));
+
+        using var edit = await client.PutAsJsonAsync($"/api/channels/{first.Id}", new ChannelInput(first.FullName + "更名", "Core"), Token);
+        edit.EnsureSuccessStatusCode();
+        var pending = client.PostAsJsonAsync(history, input, Token);
+        await SaveChannels(client, url, second.Id);
+        using var racing = await pending;
+        Assert.True(racing.StatusCode is HttpStatusCode.Created or HttpStatusCode.BadRequest);
+        await Reject(second.Id, first.Id);
+
+        // Unlike replacing links, deleting a channel does not take the customer lock.
+        var adding = client.PostAsJsonAsync(history, input with { ChannelIds = [second.Id] }, Token);
+        using var deleted = await client.DeleteAsync($"/api/channels/{second.Id}", Token);
+        using var concurrent = await adding;
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.True(concurrent.StatusCode is HttpStatusCode.Created or HttpStatusCode.BadRequest);
+        await Reject(second.Id);
+
+        var items = (await Read<JsonElement>(client, history)).GetProperty("items");
+        Assert.Equal(1 + (racing.IsSuccessStatusCode ? 1 : 0) + (concurrent.IsSuccessStatusCode ? 1 : 0), items.GetArrayLength());
+        var latest = (await Read<JsonElement>(client, url + "/overview")).GetProperty("followUps").GetProperty("latest");
+        Assert.True(JsonElement.DeepEquals(items, latest));
+        Assert.Contains(items.EnumerateArray(), item => JsonElement.DeepEquals(entry, item));
+        if (racing.IsSuccessStatusCode)
+            Assert.Equal([second, first with { FullName = first.FullName + "更名" }],
+                ChannelOptions((await racing.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("channels")));
+        if (concurrent.IsSuccessStatusCode)
+            Assert.Equal([second], ChannelOptions((await concurrent.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("channels")));
+        Assert.Empty((await Read<CustomerDetailsModel>(client, url)).Channels!);
+    }
+
+    [Fact]
     public async Task CustomerChannelsRequireCurrentChannelGrantAndNeverExposeHiddenLinks()
     {
         var (administrator, customer, channels) = await SetupChannels(1);
@@ -94,6 +154,7 @@ public sealed partial class CustomerModulesTests
         var url = $"/api/customers/{customer.Id}";
         await SaveChannels(admin, url, channels[0].Id);
         var clear = new { channelIds = Array.Empty<Guid>() };
+        var followUp = new CustomerFollowUpInput(BeijingToday, "跟进", "opportunitySource") { ChannelIds = [channels[0].Id] };
         using var anonymous = factory.CreateClient();
         await Expect(anonymous, ChannelOptionsUrl, HttpStatusCode.Unauthorized);
         using var unauthorized = await anonymous.PutAsJsonAsync(url + "/channels", clear, Token);
@@ -112,6 +173,8 @@ public sealed partial class CustomerModulesTests
             await Expect(client, ChannelOptionsUrl, HttpStatusCode.Forbidden);
             using var denied = await client.PutAsJsonAsync(url + "/channels", clear, Token);
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            using var rejected = await client.PostAsJsonAsync(url + "/follow-ups", followUp, Token);
+            Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
         }
 
         await AssertHidden();
@@ -130,9 +193,30 @@ public sealed partial class CustomerModulesTests
         Assert.Contains(channels[0], await Read<ChannelOptionModel[]>(client, ChannelOptionsUrl));
         Assert.Empty(await SaveChannels(client, url));
         Assert.Equal(channels, await SaveChannels(client, url, channels[0].Id));
+        using var appended = await client.PostAsJsonAsync(url + "/follow-ups", followUp, Token);
+        Assert.Equal(HttpStatusCode.Created, appended.StatusCode);
+        var visible = (await appended.Content.ReadJsonAsync<CustomerFollowUpModel>())!;
+        Assert.Equal(channels, visible.Channels);
+        Assert.Equal(channels, Assert.Single((await Read<CustomerFollowUpsModel>(client, url + "/follow-ups")).Items).Channels);
+        Assert.Equal(channels, Assert.Single((await Read<CustomerOverviewModel>(client, url + "/overview")).FollowUps.Latest).Channels);
         using var revoked = await admin.DeleteAsync(grant, Token);
         revoked.EnsureSuccessStatusCode();
         await AssertHidden();
+        var hidden = Assert.Single((await Read<JsonElement>(client, url + "/follow-ups")).GetProperty("items").EnumerateArray());
+        var overview = await Read<JsonElement>(client, url + "/overview");
+        var latest = Assert.Single(overview.GetProperty("followUps").GetProperty("latest").EnumerateArray());
+        Assert.True(JsonElement.DeepEquals(hidden, latest));
+        Assert.Equal(["authorName", "channels", "contacts", "content", "createdAt", "date", "followUpType", "id", "nextPlan"],
+            hidden.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("channels").ValueKind);
+        Assert.Equivalent(visible with { Channels = null }, hidden.Deserialize<CustomerFollowUpModel>(IntegrationTestClient.JsonOptions), strict: true);
+
+        using var zero = await client.PostAsJsonAsync(url + "/follow-ups", followUp with { ChannelIds = [] }, Token);
+        Assert.Equal(HttpStatusCode.Created, zero.StatusCode);
+        var empty = (await zero.Content.ReadJsonAsync<CustomerFollowUpModel>())!;
+        Assert.Null(empty.Channels);
+        var entries = (await Read<CustomerFollowUpsModel>(admin, url + "/follow-ups")).Items;
+        Assert.Empty(Assert.Single(entries, f => f.Id == empty.Id).Channels!);
         Assert.Equal(channels, (await Read<CustomerDetailsModel>(admin, url)).Channels);
     }
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Security;
 
 namespace Platform.Web.Features.Customers;
 
@@ -25,6 +26,18 @@ internal sealed record CustomerRecordRange(DateOnly From, DateOnly To)
 
 internal static class CustomerRecordQueries
 {
+    public static async Task<(bool Projects, bool Channels)> GetCustomerReadAccess(this AppDbContext context, Guid actorId,
+        CancellationToken token)
+    {
+        // Read the current role in the same snapshot, not the user tracked by RequireUser.
+        var role = await context.Users.Where(u => u.Id == actorId && !u.IsDisabled)
+            .Select(u => (Role?)u.Role).SingleOrDefaultAsync(token);
+        if (role == Role.Admin) return (true, true);
+        if (role != Role.User) return (false, false);
+        var grants = await PermissionCatalog.GrantedCodes(context, actorId).Distinct().ToArrayAsync(token);
+        return (grants.Contains(PermissionCatalog.ProjectsAccess), grants.Contains(PermissionCatalog.ChannelsAccess));
+    }
+
     public static IQueryable<CustomerContact> ForCustomer(this DbSet<CustomerContact> contacts, Guid customerId,
         CustomerRecordRange? range, bool complete = false)
     {

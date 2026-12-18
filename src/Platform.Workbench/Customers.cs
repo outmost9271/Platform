@@ -21,7 +21,6 @@ internal static partial class Workbench
         AppDbContext db, UserInfo[] people, DateOnly today, Random random)
     {
         var result = new List<(Customer, CustomerContact, string)>();
-        string[] methods = ["phone", "wechat", "visit", "other"];
         (string Text, string Next)[] conversations = [
             ("核对了现网台账，现场还有一批设备没有录入维保清单。", "请服务台按机柜补齐序列号和保修截止日期。"),
             ("使用部门反馈午间是业务高峰，希望把集中操作移到晚班交接后。", "和现场值班员确认两段可用的维护窗口。"),
@@ -65,9 +64,11 @@ internal static partial class Workbench
                 var author = people[(index + n) % people.Length];
                 var conversation = conversations[n % conversations.Length];
                 var topic = topics[(n + n / conversations.Length) % topics.Length];
+                var breakthrough = random.Next(2) == 0;
                 db.Add(new CustomerFollowUp {
-                    CustomerId = customer.Id, Date = date, ContactId = contact.Id, ContactName = contact.Name,
-                    Method = methods[random.Next(methods.Length)], AuthorId = author.Id, AuthorName = Display(author),
+                    CustomerId = customer.Id, Date = date, AuthorId = author.Id, AuthorName = Display(author),
+                    FollowUpType = breakthrough ? CustomerFollowUp.KeyContactBreakthrough : CustomerFollowUp.OpportunitySource,
+                    TargetIds = breakthrough ? [contact.Id] : [], TargetNames = breakthrough ? [contact.Name] : [],
                     Content = $"与{contact.Name}沟通{topic}。{conversation.Text}", NextPlan = n % 7 == 6 ? null : conversation.Next,
                     CreatedAt = At(date, random.Next(10, 18), random.Next(60))
                 });
