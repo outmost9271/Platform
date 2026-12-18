@@ -11,7 +11,7 @@
 
 ## 渠道联系人
 
-- 一个渠道可有零位或多位平级联系人，与[客户联系人](customers.md#当前规则)独立存储，字段和校验共用同一套规则：姓名和 1 至 10 个电话必填；称呼、职务、性别、是否在职、邮箱（最多 10 个）、对我司态度及备注选填。性别和在职状态均可清空，电话和邮箱分别校验、去重。没有渠道专属字段。
+- 一个渠道可有零位或多位平级联系人，与[客户联系人](customers.md#当前规则)独立存储，字段和校验共用同一套规则：姓名和 1 至 10 个电话必填；称呼、职务、性别、是否在职、邮箱（最多 10 个）、对我司态度及备注选填。性别和在职状态均可清空，电话和邮箱分别校验、去重。编辑时整条替换，省略选填字段会清空该字段。没有渠道专属字段。
 - `GET /api/channels/{channelId}/contacts?page=1` 按创建时间正序、编号排序，每页 30 位。`POST` 同一路径新增，`PUT` 和 `DELETE` 在路径末尾追加 `/{contactId}`，分别用于编辑和确认删除。读取和写入均需渠道权限，写入还需防伪令牌。联系人归属由渠道路径确定，禁止跨渠道修改或删除。
 - 删除渠道会一并删除其联系人，删除单个联系人不影响渠道、其他联系人或跟进。客户关联渠道并不会合并两侧的联系人，客户跟进、项目和工单仍只可使用本客户的联系人。
 - [渠道联系人接口](../../src/Platform.Web/Features/Channels/ChannelContactsController.cs)与[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.Contacts.cs)覆盖渠道归属、校验和独立存储。[渠道联系人入口](../../src/Platform.Web/ClientApp/src/features/channels/ChannelContacts.tsx)复用[联系人列表、详情与编辑](../../src/Platform.Web/ClientApp/src/features/customers/public/ContactRecords.tsx)。编辑中检测到已知变化时保留输入并提示核对；保存失败允许重试，放弃修改需确认。
@@ -22,6 +22,6 @@
 - 点击「新增跟进」时日期默认为中国标准时间当天，可另选日期。保存成功后回到该渠道记录，失败时保留输入。未保存的修改在关闭表单、离开页面或切换渠道前需要确认放弃。
 - 跟进沿用 `channels.access`，不要求项目权限。`GET /api/channels/{id}/follow-ups` 按渠道编号直接返回编号、全称、跟进记录和防伪令牌，不依赖目录分页或筛选。无记录时返回空数组，渠道不存在时读取或追加返回 404。
 - `POST /api/channels/{id}/follow-ups` 只接收跟进日期 `date` 和正文 `content`，成功返回 201 和新记录。日期必填，排除数据库映射为无穷的两个日期极值。正文必填，最多 4000 字，不能全为空白或含空字符；去除首尾空白，保留中间换行。服务端记录录入时间、当前用户编号和姓名快照（缺少姓名时用用户名），账号变动不改写历史。
-- [跟进记录](../../src/Platform.Web/Features/Channels/Models/ChannelFollowUp.cs)独立存表，既有库启动时增量补齐。只追加，同一天可多次录入，按跟进日期、录入时间倒序排列。并发追加互不覆盖，不更改渠道资料或列表顺序；编辑渠道不替换历史，永久删除渠道时数据库外键级联删除其全部跟进。
+- [跟进记录](../../src/Platform.Web/Features/Channels/Models/ChannelFollowUp.cs)独立存表，只追加，同一天可多次录入，按跟进日期、录入时间倒序排列。并发追加互不覆盖，不更改渠道资料或列表顺序；编辑渠道不替换历史，永久删除渠道时数据库外键级联删除其全部跟进。
 
-实现与验证：[页面](../../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[跟进弹窗](../../src/Platform.Web/ClientApp/src/features/channels/ChannelFollowUps.tsx)、[接口](../../src/Platform.Web/Features/Channels/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Features/Channels/Models/ChannelModels.cs)、[既有库结构补齐](../../src/Platform.Web/Infrastructure/Database/Schemas/ChannelSchema.cs)、[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[列表与跟进回填测试](../../src/Platform.Web/ClientApp/src/features/channels/channels.test.ts)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。
+实现与验证：[页面](../../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[跟进弹窗](../../src/Platform.Web/ClientApp/src/features/channels/ChannelFollowUps.tsx)、[接口](../../src/Platform.Web/Features/Channels/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Features/Channels/Models/ChannelModels.cs)、[渠道与跟进数据约束](../../src/Platform.Web/Infrastructure/Database/Schemas/ChannelSchema.cs)、[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[列表与跟进回填测试](../../src/Platform.Web/ClientApp/src/features/channels/channels.test.ts)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。

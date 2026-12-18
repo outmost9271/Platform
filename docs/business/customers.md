@@ -14,7 +14,7 @@
 - 联系人归属单个客户，可有多个平级联系人。姓名必填；称呼、职务、性别（男／女）、是否在职（是／否）、邮箱、对我司态度及备注选填。性别和是否在职不预选，可清空；未填写不等于不在职。对我司态度和备注各为不超过 1000 个字符的独立文本。列表完整展示已填写的内容。
 - 每位联系人须填写 1 至 10 个电话，每项格式有效且去首尾空格后不重复。邮箱可不填，填写时为 1 至 10 个有效地址，单个最长 254 个字符。同一联系人内按去首尾空白、忽略大小写判重，保留原始大小写和顺序。表单提交时跳过空白邮箱，全部清空后提交空数组。不同联系人可共用邮箱。
 - 电话和邮箱分别计数，提交时逐项提示错误并聚焦首个错误字段；重复项指向第一次出现的序号。校验失败后，修改、添加或移除均按当前顺序重新校验。新增资料不改变项目、工单的联系人候选规则。
-- 编辑请求省略新增的四个字段时保留原值，传 `null` 清空，邮箱也可用 `[]` 清空。旧库中仍存在的非空 `Email` 由[联系人结构补齐](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerContactSchema.cs)迁入 `Emails`，不重复添加；更早版本已删除的数据不会被恢复。
+- 编辑联系人时整条替换。选填字段省略或传 `null` 都会清空原值，邮箱也可传 `[]` 清空，读取时无邮箱返回空数组。客户与渠道联系人共用[请求校验与写入规则](../../src/Platform.Web/Features/Customers/Models/CustomerModuleModels.cs)和[数据库约束](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerContactSchema.cs)。
 - 联系人查询和修改同时限定客户编号，不能跨客户访问。客户模块写入使用事务/客户行锁协调并发删除。
 - 从客户详情发起删除并确认，使用该客户的写入令牌。成功或服务端已找不到该客户时，清理对应详情和联系人缓存，按编号回写各列表并返回原范围。失败保留信息，禁止重复提交。删除客户级联删除简称、联系人及独立客户跟进。被项目、线索或服务工单引用的客户、被服务工单引用的联系人禁止删除并返回冲突。不要只根据前端列表决定是否可删。
 - 客户和联系人列表当前每页30条。全称重复由数据库约束兜底，并发重复返回冲突；记录已删除返回未找到。
@@ -44,10 +44,10 @@
 ## 独立客户跟进
 
 - 只记录客户层面的沟通，不从项目、工单或渠道汇总，不联动其状态。`GET /api/customers/{customerId}/follow-ups?page=1` 每页 30 条，按跟进日期、录入时间和编号倒序。同一天可追加多次；日期默认北京时间当天。
-- `POST /api/customers/{customerId}/follow-ups` 要求登录和防伪令牌。`date` 必填，`content` 为必填非空正文，`nextPlan` 为可选下一步计划，文本各限 4000 字，去首尾空白，保留内部换行。跟进人和录入时间由服务端记录。新增时必须选择 `followUpType`，不再提交 `method` 或单值 `contactId`。
+- `POST /api/customers/{customerId}/follow-ups` 要求登录和防伪令牌。`date` 必填，`content` 为必填非空正文，`nextPlan` 为可选下一步计划，文本各限 4000 字，去首尾空白，保留内部换行。跟进人和录入时间由服务端记录。`followUpType` 必填，只接受下列两种类型及对应的编号数组。
 - **商机来源**（`opportunitySource`）：`channelIds` 可为空数组或包含多个不同编号，候选只来自该客户[已关联的渠道](#关联渠道)，不能直接选择渠道目录中的其他渠道。无渠道权限仍可不选渠道录入；选择和读取渠道信息需要 `channels.access` 或管理员身份。
 - **关键联系人突破**（`keyContactBreakthrough`）：`contactIds` 必须包含至少一位本客户已有联系人的编号，可以多选。`GET /api/customers/{customerId}/follow-up-contacts` 提供本客户全部联系人候选，不受联系人列表当前页限制。
-- 切换类型清除原类型选择，不改变日期、正文和下一步计划；只提交当前类型的编号数组。保存时服务端重新核对类型、权限、归属和重复项，不能跨客户或关联已失效的对象。保存当时的联系人姓名或渠道全称，后续更名、解绑或删除不改写跟进历史；旧记录保留原联系人和方式，不推断新类型。跟进仅追加，未保存内容按客户编辑的离开确认规则保护。
+- 切换类型清除原类型选择，不改变日期、正文和下一步计划；只提交当前类型的编号数组。保存时服务端重新核对类型、权限、归属和重复项，不能跨客户或关联已失效的对象。按提交顺序成对保存目标编号和当时的联系人姓名或渠道全称，后续更名、解绑或删除不改写跟进历史。新增响应、跟进列表和概览统一按该顺序返回 `contacts` 和 `channels`，没有目标时返回空数组；无渠道权限时 `channels` 始终为 `null`。跟进仅追加，未保存内容按客户编辑的离开确认规则保护。
 
 ## 修改时一起核对
 
@@ -55,9 +55,9 @@
 
 ## 实现与验证入口
 
-- [渠道关联结构](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerChannelSchema.cs)、[关联与权限测试](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.Channels.cs)、[多选与失效候选测试](../../src/Platform.Web/ClientApp/src/features/customers/model/customerChannels.test.ts)。
+- [渠道关联实体](../../src/Platform.Web/Features/Customers/Models/CustomerModules.cs)、[关联与权限测试](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.Channels.cs)、[多选与失效候选测试](../../src/Platform.Web/ClientApp/src/features/customers/model/customerChannels.test.ts)。
 - [客户概览聚合查询](../../src/Platform.Web/Features/Customers/CustomerOverviewQuery.cs)、[范围与明细查询](../../src/Platform.Web/Features/Customers/CustomerRecordQueries.cs)、[统计与授权测试](../../src/Platform.IntegrationTests/Tests/Api/CustomerModulesTests.Overview.cs)。
-- [客户跟进接口](../../src/Platform.Web/Features/Customers/CustomerFollowUpsController.cs)、[跟进结构补齐](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerFollowUpSchema.cs)、[独立跟进验收](../../src/Platform.IntegrationTests/Tests/Api/CustomerFollowUpsTests.cs)。
+- [客户跟进接口](../../src/Platform.Web/Features/Customers/CustomerFollowUpsController.cs)、[跟进数据约束](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerFollowUpSchema.cs)、[独立跟进验收](../../src/Platform.IntegrationTests/Tests/Api/CustomerFollowUpsTests.cs)。
 - [CustomersController](../../src/Platform.Web/Features/Customers/CustomersController.cs)、[CustomerModulesController](../../src/Platform.Web/Features/Customers/CustomerModulesController.cs)。
 - [Customer](../../src/Platform.Web/Features/Customers/Models/Customer.cs)、[CustomerModules](../../src/Platform.Web/Features/Customers/Models/CustomerModules.cs)、[请求模型](../../src/Platform.Web/Features/Customers/Models)、[数据库约束](../../src/Platform.Web/Infrastructure/Database/AppDbContext.cs)。
 - [Customers 页面](../../src/Platform.Web/ClientApp/src/features/customers/Customers.tsx)、[详情及接口封装](../../src/Platform.Web/ClientApp/src/features/customers)、[客户和联系人缓存隔离测试](../../src/Platform.Web/ClientApp/src/features/customers/hooks/useCustomerCache.test.tsx)。

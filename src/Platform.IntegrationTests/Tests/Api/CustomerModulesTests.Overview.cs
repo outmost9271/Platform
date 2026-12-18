@@ -40,9 +40,12 @@ public sealed partial class CustomerModulesTests
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var customer = NewCustomer();
-        db.AddRange(customer, new SalesProject
+        var contact = new CustomerContact { CustomerId = customer.Id, Name = "联系人", Phones = ["13800138000"] };
+        db.AddRange(customer, contact, new SalesProject
         {
-            CustomerId = customer.Id, Name = "其他销售的项目", OwnerId = owner.Id, OpportunityAmount = 123.45m
+            CustomerId = customer.Id, ContactId = contact.Id, ContactName = contact.Name, Name = "其他销售的项目",
+            OwnerId = owner.Id, OpportunityAmount = 123, ProjectStatus = "sprint", ProjectType = "renewal",
+            ExpectedSigningDate = BeijingToday.AddDays(30)
         });
         await db.SaveChangesAsync(Token);
         var url = $"/api/customers/{customer.Id}";
@@ -80,7 +83,7 @@ public sealed partial class CustomerModulesTests
         var visible = (await Read<CustomerOverviewModel>(client, url + "/overview")).Projects;
         Assert.NotNull(visible);
         Assert.Equal(1, visible.Total);
-        Assert.Equal(123.45m, visible.Amount);
+        Assert.Equal(123m, visible.Amount);
         var projectOnly = await Read<CustomerDetailsModel>(client, url);
         Assert.Equal(visible.Total, projectOnly.Counts.Projects);
         Assert.Null(projectOnly.Channels);
@@ -112,22 +115,25 @@ public sealed partial class CustomerModulesTests
         };
         var firstContact = Contact(customer, start, true);
         var lastContact = Contact(customer, last, false);
+        var otherContact = Contact(other, start, true);
         db.CustomerContacts.AddRange(firstContact, lastContact, Contact(customer, start.AddMicroseconds(-1), true),
-            Contact(customer, until, false), Contact(other, start, true));
+            Contact(customer, until, false), otherContact);
         db.CustomerContacts.AddRange(Enumerable.Range(1, 30).Select(i => Contact(customer, start.AddMinutes(i), null)));
 
         var today = BeijingToday;
-        SalesProject Project(Customer parent, DateTimeOffset at, int stage, decimal amount, string result = "open") => new()
+        SalesProject Project(CustomerContact contact, DateTimeOffset at, int stage, long amount, string result = "open") => new()
         {
-            CustomerId = parent.Id, Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage,
-            OpportunityAmount = amount, Result = result, CompletedDate = stage == 6 ? today : null
+            CustomerId = contact.CustomerId, ContactId = contact.Id, ContactName = contact.Name,
+            Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage, OpportunityAmount = amount,
+            ProjectStatus = "committed", ProjectType = "initialContact", ExpectedSigningDate = today,
+            Result = result, CompletedDate = stage == 6 ? today : null
         };
-        var won = Project(customer, start, 6, 12.34m, "won");
-        db.SalesProjects.AddRange(Project(customer, start, 2, 9999999999.99m), Project(customer, last, 2, 0.01m),
-            Project(customer, start, 3, 4.56m), won, Project(customer, start, 6, 0.01m, "lost"),
-            Project(customer, last, 6, 2.01m, "invalid"), Project(customer, start.AddMicroseconds(-1), 2, 42),
-            Project(customer, until, 2, 42), Project(other, start, 2, 42));
-        db.SalesProjects.AddRange(Enumerable.Range(1, 17).Select(i => Project(customer, start.AddMinutes(i), 1, 0)));
+        var won = Project(firstContact, start, 6, 12, "won");
+        db.SalesProjects.AddRange(Project(firstContact, start, 2, 9_999_999_999), Project(lastContact, last, 2, 1),
+            Project(firstContact, start, 3, 4), won, Project(firstContact, start, 6, 1, "lost"),
+            Project(lastContact, last, 6, 2, "invalid"), Project(firstContact, start.AddMicroseconds(-1), 2, 42),
+            Project(firstContact, until, 2, 42), Project(otherContact, start, 2, 42));
+        db.SalesProjects.AddRange(Enumerable.Range(1, 17).Select(i => Project(firstContact, start.AddMinutes(i), 1, 1)));
         await db.SaveChangesAsync(Token);
 
         var url = $"/api/customers/{customer.Id}";
@@ -151,9 +157,9 @@ public sealed partial class CustomerModulesTests
         var projects = overview.Projects;
         Assert.NotNull(projects);
         Assert.Equal(23, projects.Total);
-        Assert.Equal(10000000018.92m, projects.Amount);
-        Assert.Equal([new CustomerProjectResult("open", 20, 10000000004.56m), new("won", 1, 12.34m),
-            new("lost", 1, 0.01m), new("invalid", 1, 2.01m)], projects.Results);
+        Assert.Equal(10_000_000_036m, projects.Amount);
+        Assert.Equal([new CustomerProjectResult("open", 20, 10_000_000_021m), new("won", 1, 12m),
+            new("lost", 1, 1m), new("invalid", 1, 2m)], projects.Results);
         Assert.Equal([17, 2, 1, 0, 0, 3], projects.Stages.Select(s => s.Count));
         Assert.Equal(new CustomerProjectStage(6, "已完结", 3), projects.Stages[^1]);
         var list = $"/api/sales-projects?customerId={customer.Id}";
@@ -198,7 +204,8 @@ public sealed partial class CustomerModulesTests
         CustomerFollowUp Entry(Customer parent, DateOnly date, int minute) => new()
         {
             CustomerId = parent.Id, Date = date, CreatedAt = DateTimeOffset.UnixEpoch.AddMinutes(minute),
-            AuthorId = actor.Id, AuthorName = actor.UserName, Content = "跟进", NextPlan = "回访", Method = "phone"
+            AuthorId = actor.Id, AuthorName = actor.UserName, Content = "跟进", NextPlan = "回访",
+            FollowUpType = CustomerFollowUp.OpportunitySource
         };
         db.CustomerFollowUps.AddRange(Entry(customer, today.AddDays(-31), 10), Entry(customer, today.AddDays(1 - today.Day), 0),
             Entry(customer, today, 1), Entry(customer, today, 2), Entry(customer, today, 2), Entry(customer, today, 3),
@@ -231,8 +238,7 @@ public sealed partial class CustomerModulesTests
         Assert.Equivalent(history.Items[..3], overview.FollowUps.Latest, strict: true);
         Assert.All(overview.FollowUps.Latest, entry =>
         {
-            Assert.Null(entry.FollowUpType);
-            Assert.Equal("phone", entry.Method);
+            Assert.Equal(CustomerFollowUp.OpportunitySource, entry.FollowUpType);
             Assert.Empty(entry.Contacts);
             Assert.Null(entry.Channels);
         });

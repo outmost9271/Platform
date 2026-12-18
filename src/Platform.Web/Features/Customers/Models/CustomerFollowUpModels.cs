@@ -44,12 +44,9 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
 
 public sealed record CustomerFollowUpContactSnapshot(Guid Id, string Name);
 
-public sealed record CustomerFollowUpModel(Guid Id, DateOnly Date, string? FollowUpType,
+public sealed record CustomerFollowUpModel(Guid Id, DateOnly Date, string FollowUpType,
     CustomerFollowUpContactSnapshot[] Contacts, ChannelOptionModel[]? Channels,
-    string Content, string? NextPlan, string AuthorName, DateTimeOffset CreatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ContactId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContactName,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Method)
+    string Content, string? NextPlan, string AuthorName, DateTimeOffset CreatedAt)
 {
     public static CustomerFollowUpModel FromFollowUp(CustomerFollowUp entry, bool canReadChannels)
     {
@@ -60,7 +57,7 @@ public sealed record CustomerFollowUpModel(Guid Id, DateOnly Date, string? Follo
         else if (canReadChannels && entry.FollowUpType == CustomerFollowUp.OpportunitySource)
             channels = [.. entry.TargetIds.Zip(entry.TargetNames, (id, name) => new ChannelOptionModel(id, name))];
         return new(entry.Id, entry.Date, entry.FollowUpType, contacts, channels, entry.Content, entry.NextPlan,
-            entry.AuthorName, entry.CreatedAt, entry.ContactId, entry.ContactName, entry.Method);
+            entry.AuthorName, entry.CreatedAt);
     }
 }
 

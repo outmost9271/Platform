@@ -9,7 +9,6 @@ using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Infrastructure.Database;
-using Platform.Web.Infrastructure.Database.Schemas;
 using Platform.Web.Security;
 using Platform.Web.Shared;
 using Xunit;
@@ -283,42 +282,30 @@ public sealed partial class CustomerModulesTests
     }
 
     [Fact]
-    public async Task CustomerChannelUpgradePreservesBothDirectoriesAndEnforcesUniqueValidLinks()
+    public async Task DatabaseEnforcesUniqueCustomerChannelLinksAndBothForeignKeys()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(Token);
-        var customerId = Guid.NewGuid();
-        var channelId = Guid.NewGuid();
-        await db.Database.ExecuteSqlAsync($"""
-            CREATE SCHEMA customer_channel_upgrade_test;
-            SET LOCAL search_path TO customer_channel_upgrade_test, pg_catalog;
-            CREATE TABLE "Customers" ("Id" uuid PRIMARY KEY, "FullName" text NOT NULL);
-            CREATE TABLE "Channels" ("Id" uuid PRIMARY KEY, "FullName" text NOT NULL);
-            INSERT INTO "Customers" VALUES ({customerId}, '原客户');
-            INSERT INTO "Channels" VALUES ({channelId}, '原渠道');
-            """, Token);
-        await CustomerChannelSchema.EnsureAsync(db);
-        db.CustomerChannels.Add(new() { CustomerId = customerId, ChannelId = channelId });
+        var customer = NewCustomer();
+        var channel = new Channel { FullName = $"渠道{Guid.NewGuid():N}", ChannelType = "Core" };
+        db.AddRange(customer, channel, new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id });
         await db.SaveChangesAsync(Token);
         db.ChangeTracker.Clear();
-        await CustomerChannelSchema.EnsureAsync(db);
-        Assert.Equal("原客户", await db.Customers.Select(c => c.FullName).SingleAsync(Token));
-        Assert.Equal("原渠道", await db.CustomerChannels.Select(link => link.Channel.FullName).SingleAsync(Token));
 
-        async Task CheckConstraint(Guid customer, Guid channel, string constraint)
+        async Task CheckConstraint(Guid customerId, Guid channelId, string constraint)
         {
-            var invalid = new CustomerChannel { CustomerId = customer, ChannelId = channel };
+            var invalid = new CustomerChannel { CustomerId = customerId, ChannelId = channelId };
             db.CustomerChannels.Add(invalid);
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
             Assert.Equal(constraint, Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
             db.Entry(invalid).State = EntityState.Detached;
         }
-        await CheckConstraint(customerId, channelId, "PK_CustomerChannels");
-        await CheckConstraint(Guid.NewGuid(), channelId, "FK_CustomerChannels_Customers_CustomerId");
-        await CheckConstraint(customerId, Guid.NewGuid(), "FK_CustomerChannels_Channels_ChannelId");
-        await db.Channels.ExecuteDeleteAsync(Token);
-        Assert.False(await db.CustomerChannels.AnyAsync(Token));
-        Assert.True(await db.Customers.AnyAsync(Token));
+        await CheckConstraint(customer.Id, channel.Id, "PK_CustomerChannels");
+        await CheckConstraint(Guid.NewGuid(), channel.Id, "FK_CustomerChannels_Customers_CustomerId");
+        await CheckConstraint(customer.Id, Guid.NewGuid(), "FK_CustomerChannels_Channels_ChannelId");
+        Assert.Equal(1, await db.Channels.Where(c => c.Id == channel.Id).ExecuteDeleteAsync(Token));
+        Assert.False(await db.CustomerChannels.AnyAsync(link => link.CustomerId == customer.Id, Token));
+        Assert.True(await db.Customers.AnyAsync(c => c.Id == customer.Id, Token));
     }
 }

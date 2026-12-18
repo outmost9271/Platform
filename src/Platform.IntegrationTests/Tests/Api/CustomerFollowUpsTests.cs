@@ -7,7 +7,6 @@ using Npgsql;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Infrastructure.Database;
-using Platform.Web.Infrastructure.Database.Schemas;
 using Platform.Web.Shared;
 using Xunit;
 
@@ -71,7 +70,8 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
             valid with { Date = DateOnly.MinValue }, valid with { Date = DateOnly.MaxValue },
             valid with { Content = " \n\t " }, valid with { Content = "正文\0" }, valid with { NextPlan = "计划\0" },
             valid with { Content = new string('字', 4001) }, valid with { NextPlan = new string('字', 4001) },
-            new { valid.Date, valid.Content }, valid with { FollowUpType = "" }, valid with { FollowUpType = "OpportunitySource" },
+            new { valid.Date, valid.Content }, new { valid.Date, valid.Content, followUpType = (string?)null },
+            valid with { FollowUpType = "" }, valid with { FollowUpType = "OpportunitySource" },
             new { valid.Date, valid.Content, valid.FollowUpType, method = "phone" },
             new { valid.Date, valid.Content, valid.FollowUpType, contactId },
             new { valid.Date, valid.Content, valid.FollowUpType, channelIds = (Guid[]?)null },
@@ -117,9 +117,6 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         Assert.Equal("keyContactBreakthrough", first.FollowUpType);
         Assert.Equal([new CustomerFollowUpContactSnapshot(anotherId, "另一位"), new(contactId, contact.Name)], first.Contacts);
         Assert.Null(first.Channels);
-        Assert.Null(first.ContactId);
-        Assert.Null(first.ContactName);
-        Assert.Null(first.Method);
         Assert.Equal("到访\n交流", first.Content);
         Assert.Equal("发送材料\n再约时间", first.NextPlan);
         Assert.Equal(actor.UserName, first.AuthorName);
@@ -175,11 +172,10 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         var rows = Enumerable.Range(0, 31).Select(i => new CustomerFollowUp
         {
             CustomerId = id, Date = Date.AddDays(i % 2), CreatedAt = time.AddMinutes(i % 3),
+            FollowUpType = CustomerFollowUp.KeyContactBreakthrough,
+            TargetIds = [contacts[i].Id], TargetNames = [contacts[i].Name],
             Content = $"记录{i}", AuthorId = actor.Id, AuthorName = actor.UserName
         }).ToArray();
-        rows[0].ContactId = contacts[0].Id;
-        rows[0].ContactName = contacts[0].Name;
-        rows[0].Method = "phone";
         db.CustomerFollowUps.AddRange(rows);
         await db.SaveChangesAsync(Token);
         var input = new CustomerFollowUpInput(Date, "其他客户记录", "keyContactBreakthrough") { ContactIds = [foreign.Id] };
@@ -206,18 +202,8 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         var clamped = await History(client, id, "?page=0");
         Assert.Equal(first.Items.Select(f => f.Id), clamped.Items.Select(f => f.Id));
         Assert.Equivalent(first, clamped, strict: true);
-        var legacy = Assert.Single(first.Items.Concat(last.Items), f => f.Id == rows[0].Id);
-        Assert.Null(legacy.FollowUpType);
-        Assert.Empty(legacy.Contacts);
-        Assert.Null(legacy.Channels);
-        Assert.Equal(contacts[0].Id, legacy.ContactId);
-        Assert.Equal(contacts[0].Name, legacy.ContactName);
-        Assert.Equal("phone", legacy.Method);
-
-        rows[0].ContactId = foreign.Id;
-        rows[0].ContactName = foreign.Name;
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
-        Assert.Equal("FK_CustomerFollowUps_Contact", Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
+        var snapshots = first.Items.Concat(last.Items).ToDictionary(f => f.Id, f => Assert.Single(f.Contacts));
+        Assert.Equal(contacts.Select(c => new CustomerFollowUpContactSnapshot(c.Id, c.Name)), rows.Select(r => snapshots[r.Id]));
     }
 
     [Fact]
@@ -234,9 +220,6 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         Assert.Equal("opportunitySource", entries[0].FollowUpType);
         Assert.Empty(entries[0].Contacts);
         Assert.Null(entries[0].Channels);
-        Assert.Null(entries[0].ContactId);
-        Assert.Null(entries[0].ContactName);
-        Assert.Null(entries[0].Method);
         Assert.Equal(limit, entries[0].Content);
         Assert.Equal(limit, entries[0].NextPlan);
         Assert.Equivalent(entries, (await History(client, id)).Items, strict: true);
@@ -258,84 +241,59 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task UpgradingAndRestartingPreserveCustomersContactsAndConstrainedHistory()
+    public async Task DatabaseEnforcesFollowUpTypePairedSnapshotsAndCustomerOwnership()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(Token);
-        var id = Guid.NewGuid();
-        var contactId = Guid.NewGuid();
-        await db.Database.ExecuteSqlAsync($"""
-            CREATE SCHEMA customer_follow_up_upgrade_test;
-            SET LOCAL search_path TO customer_follow_up_upgrade_test, pg_catalog;
-            CREATE TABLE "Customers" ("Id" uuid PRIMARY KEY, "FullName" text NOT NULL);
-            INSERT INTO "Customers" VALUES ({id}, '原客户');
-            CREATE TABLE "CustomerContacts" ("Id" uuid PRIMARY KEY, "CustomerId" uuid NOT NULL REFERENCES "Customers" ("Id"), "Name" text NOT NULL);
-            INSERT INTO "CustomerContacts" VALUES ({contactId}, {id}, '原联系人');
-            """, Token);
-        await CustomerFollowUpSchema.EnsureAsync(db);
+        var customer = new Customer { FullName = $"跟进{Guid.NewGuid():N}" };
+        var contact = new CustomerContact { CustomerId = customer.Id, Name = "联系人", Phones = ["13800138000"] };
+        db.AddRange(customer, contact);
+        await db.SaveChangesAsync(Token);
         var entry = new CustomerFollowUp
         {
-            CustomerId = id, Date = Date, ContactId = contactId, ContactName = "原联系人", Method = "visit", Content = "原跟进",
-            AuthorId = Guid.NewGuid(), AuthorName = "原用户"
+            CustomerId = customer.Id, Date = Date, FollowUpType = null!, Content = "沟通记录",
+            AuthorId = Guid.NewGuid(), AuthorName = "跟进人"
         };
         db.CustomerFollowUps.Add(entry);
-        await db.SaveChangesAsync(Token);
-        // Reproduce the previous table layout with an existing follow-up, then upgrade twice.
-        await db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "CustomerFollowUps" DROP COLUMN "FollowUpType", DROP COLUMN "TargetIds", DROP COLUMN "TargetNames";
-            """, Token);
-        await CustomerFollowUpSchema.EnsureAsync(db);
-        await CustomerFollowUpSchema.EnsureAsync(db);
-        Assert.Equal("原客户", await db.Customers.Select(c => c.FullName).SingleAsync(Token));
-        Assert.Equal("原联系人", await db.CustomerContacts.Select(c => c.Name).SingleAsync(Token));
-        var upgraded = await db.CustomerFollowUps.AsNoTracking().SingleAsync(Token);
-        Assert.Equal(entry.Id, upgraded.Id);
-        Assert.Equal(contactId, upgraded.ContactId);
-        Assert.Equal("visit", upgraded.Method);
-        Assert.Null(upgraded.FollowUpType);
-        Assert.Empty(upgraded.TargetIds);
-        Assert.Empty(upgraded.TargetNames);
+        var missing = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
+        var violation = Assert.IsType<PostgresException>(missing.InnerException);
+        Assert.Equal(PostgresErrorCodes.NotNullViolation, violation.SqlState);
+        Assert.Equal(nameof(CustomerFollowUp.FollowUpType), violation.ColumnName);
 
         async Task CheckConstraint(string name)
         {
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
             Assert.Equal(name, Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
         }
-        entry.FollowUpType = "opportunitySource";
+        entry.FollowUpType = "unknown";
         await CheckConstraint("CK_CustomerFollowUps_Targets");
-        entry.FollowUpType = null;
-        entry.Method = "email";
-        await CheckConstraint("CK_CustomerFollowUps_Method");
-        entry.Method = null;
+        entry.FollowUpType = CustomerFollowUp.KeyContactBreakthrough;
+        await CheckConstraint("CK_CustomerFollowUps_Targets");
+        entry.TargetIds = [contact.Id];
+        await CheckConstraint("CK_CustomerFollowUps_Targets");
+        entry.TargetNames = [""];
+        await CheckConstraint("CK_CustomerFollowUps_Targets");
+        entry.TargetNames = [contact.Name];
+        entry.TargetIds = [Guid.Empty];
+        await CheckConstraint("CK_CustomerFollowUps_Targets");
+        entry.TargetIds = [contact.Id];
         entry.Date = DateOnly.MaxValue;
         await CheckConstraint("CK_CustomerFollowUps_Date");
         entry.Date = Date;
         entry.Content = "\t \n";
         await CheckConstraint("CK_CustomerFollowUps_Content");
-        db.ChangeTracker.Clear();
-        var current = new CustomerFollowUp
-        {
-            CustomerId = id, Date = Date, Content = "新跟进", AuthorId = entry.AuthorId, AuthorName = entry.AuthorName,
-            FollowUpType = "unknown"
-        };
-        db.CustomerFollowUps.Add(current);
-        await CheckConstraint("CK_CustomerFollowUps_Targets");
-        current.FollowUpType = "keyContactBreakthrough";
-        await CheckConstraint("CK_CustomerFollowUps_Targets");
-        current.TargetIds = [contactId];
-        await CheckConstraint("CK_CustomerFollowUps_Targets");
-        current.TargetNames = ["原联系人"];
+        entry.Content = "沟通记录";
+        entry.CustomerId = Guid.NewGuid();
+        await CheckConstraint("FK_CustomerFollowUps_Customers_CustomerId");
+        entry.CustomerId = customer.Id;
         await db.SaveChangesAsync(Token);
-        await db.CustomerContacts.ExecuteDeleteAsync(Token);
-        var retained = await db.CustomerFollowUps.AsNoTracking().SingleAsync(f => f.Id == current.Id, Token);
-        Assert.Equal(current.TargetIds, retained.TargetIds);
-        Assert.Equal(current.TargetNames, retained.TargetNames);
+
+        Assert.Equal(1, await db.CustomerContacts.Where(c => c.Id == contact.Id).ExecuteDeleteAsync(Token));
         var stored = await db.CustomerFollowUps.AsNoTracking().SingleAsync(f => f.Id == entry.Id, Token);
-        Assert.Null(stored.ContactId);
-        Assert.Equal("原联系人", stored.ContactName);
-        Assert.Equal("原跟进", stored.Content);
-        await db.Customers.ExecuteDeleteAsync(Token);
-        Assert.Empty(await db.CustomerFollowUps.ToArrayAsync(Token));
+        Assert.Equal(entry.TargetIds, stored.TargetIds);
+        Assert.Equal(entry.TargetNames, stored.TargetNames);
+        Assert.Equal(1, await db.Customers.Where(c => c.Id == customer.Id).ExecuteDeleteAsync(Token));
+        Assert.False(await db.CustomerFollowUps.AnyAsync(f => f.CustomerId == customer.Id, Token));
     }
 }
