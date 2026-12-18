@@ -81,7 +81,9 @@ public sealed partial class CustomerModulesTests
         Assert.NotNull(visible);
         Assert.Equal(1, visible.Total);
         Assert.Equal(123.45m, visible.Amount);
-        Assert.Equal(visible.Total, (await Read<CustomerDetailsModel>(client, url)).Counts.Projects);
+        var projectOnly = await Read<CustomerDetailsModel>(client, url);
+        Assert.Equal(visible.Total, projectOnly.Counts.Projects);
+        Assert.Null(projectOnly.Channels);
         await Expect(client, projects, HttpStatusCode.OK);
         using var revoked = await admin.DeleteAsync(grant, Token);
         revoked.EnsureSuccessStatusCode();

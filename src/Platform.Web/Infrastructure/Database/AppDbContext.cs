@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ChannelFollowUp> ChannelFollowUps { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
+    public DbSet<CustomerChannel> CustomerChannels { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
     public DbSet<CustomerFollowUp> CustomerFollowUps { get; set; } = null!;
     public DbSet<DailyReport> DailyReports { get; set; } = null!;
@@ -219,6 +220,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 .HasForeignKey<CustomerAlias>(alias => alias.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.ToTable(table => table.HasCheckConstraint("CK_CustomerAliases_Name", "length(btrim(\"Name\")) > 0"));
         });
+
+        builder.Entity<CustomerChannel>(entity =>
+        {
+            entity.HasKey(link => new { link.CustomerId, link.ChannelId });
+            entity.HasIndex(link => link.ChannelId);
+            entity.HasOne<Customer>().WithMany().HasForeignKey(link => link.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(link => link.Channel).WithMany().HasForeignKey(link => link.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<CustomerContact>(entity =>
         {
             entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });

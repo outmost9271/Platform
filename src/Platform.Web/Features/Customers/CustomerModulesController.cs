@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Security;
 
@@ -18,21 +19,24 @@ namespace Platform.Web.Features.Customers;
 [ApiAntiforgeryFailure]
 public sealed class CustomerModulesController(AppDbContext context, IAntiforgery antiforgery) : ControllerBase
 {
-    private async Task<bool> CanReadProjects(CancellationToken token)
+    private async Task<(bool Projects, bool Channels)> GetReadAccess(CancellationToken token)
     {
         var actorId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         // Read the current role in the same snapshot, not the user tracked by RequireUser.
         var role = await context.Users.Where(u => u.Id == actorId && !u.IsDisabled)
             .Select(u => (Role?)u.Role).SingleOrDefaultAsync(token);
-        return role == Role.Admin || role == Role.User &&
-            await PermissionCatalog.HasGrantAsync(context, actorId, PermissionCatalog.ProjectsAccess, token);
+        if (role == Role.Admin) return (true, true);
+        if (role != Role.User) return (false, false);
+        var grants = await PermissionCatalog.GrantedCodes(context, actorId).Distinct().ToArrayAsync(token);
+        return (grants.Contains(PermissionCatalog.ProjectsAccess), grants.Contains(PermissionCatalog.ChannelsAccess));
     }
 
     [HttpGet]
     public async Task<IActionResult> Details(Guid customerId, CancellationToken token)
     {
-        var canReadProjects = await CanReadProjects(token);
-        var result = await context.Customers.AsNoTracking().Where(c => c.Id == customerId)
+        await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var (canReadProjects, canReadChannels) = await GetReadAccess(token);
+        var result = await context.Customers.AsNoTracking().AsSingleQuery().Where(c => c.Id == customerId)
             .Select(c => new
             {
                 Customer = new CustomerModel(c.Id, c.FullName, c.Alias == null ? null : c.Alias.Name, c.RegistrationStatus),
@@ -40,10 +44,14 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
                     context.CustomerContacts.Count(contact => contact.CustomerId == c.Id),
                     canReadProjects ? context.SalesProjects.Count(project => project.CustomerId == c.Id) : null,
                     context.ServiceTickets.Count(ticket => ticket.CustomerId == c.Id),
-                    context.CustomerFollowUps.Count(entry => entry.CustomerId == c.Id))
+                    context.CustomerFollowUps.Count(entry => entry.CustomerId == c.Id)),
+                Channels = context.CustomerChannels.Where(link => canReadChannels && link.CustomerId == c.Id)
+                    .OrderBy(link => link.Channel.FullName)
+                    .Select(link => new ChannelOptionModel(link.ChannelId, link.Channel.FullName)).ToArray()
             }).SingleOrDefaultAsync(token);
+        await snapshot.CommitAsync(token);
         return result is null ? Missing() : Ok(new CustomerDetailsModel(result.Customer,
-            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!, result.Counts));
+            antiforgery.GetAndStoreTokens(HttpContext).RequestToken!, result.Counts, canReadChannels ? result.Channels : null));
     }
 
     [HttpGet("overview")]
@@ -54,7 +62,7 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest();
         await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return Missing();
-        var canReadProjects = await CanReadProjects(token);
+        var (canReadProjects, _) = await GetReadAccess(token);
         var overview = new CustomerOverviewQuery(context, customerId, range, BusinessDate.Today);
         var result = await overview.Read(canReadProjects, token);
         await snapshot.CommitAsync(token);
@@ -93,6 +101,30 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
                 """, token);
         await transaction.CommitAsync(token);
         return NoContent();
+    }
+
+    [HttpPut("channels"), RequirePermission(PermissionCatalog.ChannelsAccess)]
+    [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ChannelOptionModel[]>> SaveChannels(Guid customerId, CustomerChannelsInput input, CancellationToken token)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(token);
+        if (!await LockCustomer(customerId, token)) return Missing();
+
+        // Lock selected channels through commit. ANY returns each existing ID once, so duplicates also fail the count.
+        var ids = input.ChannelIds;
+        var channels = await context.Channels.FromSql($"""
+            SELECT * FROM "Channels" WHERE "Id" = ANY({ids}) FOR SHARE
+            """).OrderBy(c => c.FullName).Select(c => new ChannelOptionModel(c.Id, c.FullName)).ToArrayAsync(token);
+        if (ids.Contains(Guid.Empty) || channels.Length != ids.Length)
+            return BadRequest(new RequestResponse("Select valid channels without duplicates.", StatusCodes.Status400BadRequest));
+
+        await context.Database.ExecuteSqlAsync($"""
+            DELETE FROM "CustomerChannels" WHERE "CustomerId" = {customerId} AND NOT ("ChannelId" = ANY({ids}));
+            INSERT INTO "CustomerChannels" ("CustomerId", "ChannelId")
+                SELECT {customerId}, unnest({ids}) ON CONFLICT ("CustomerId", "ChannelId") DO NOTHING;
+            """, token);
+        await transaction.CommitAsync(token);
+        return channels;
     }
 
     [HttpGet("contacts")]

@@ -43,6 +43,7 @@ public sealed record ChannelModel(Guid Id, string FullName, string ChannelType, 
 }
 
 public sealed record ChannelListModel(ChannelModel[] Items, int Total, string RequestToken);
+public sealed record ChannelOptionModel(Guid Id, string FullName);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ChannelFollowUpInput(DateOnly Date,
