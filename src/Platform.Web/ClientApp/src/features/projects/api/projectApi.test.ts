@@ -1,11 +1,24 @@
 import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createConflictReload } from './projectApi'
+import { readAnalysis } from './analysisApi'
 
 const settings = { version: 4, routes: [], assignments: [], defaultRouteId: null }
 
 describe('冲突后的显式重载', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('项目分析冲突不接纳其他项目或旧版本，完结时即使分析版本未变也可重载只读结果', async () => {
+    const read = vi.spyOn(axios, 'get')
+    const saved = { projectId: 'p', version: 1, closed: false, canEdit: true, items: {} }
+    for (const data of [saved, { ...saved, projectId: 'other', version: 2 }, { ...saved, version: 0, closed: true }]) {
+      read.mockResolvedValueOnce({ data })
+      await expect(readAnalysis('p', 1)).rejects.toThrow()
+    }
+    const closed = { ...saved, closed: true, canEdit: false }
+    read.mockResolvedValueOnce({ data: closed })
+    expect(await readAnalysis('p', 1)).toEqual(closed)
+  })
 
   it('重载返回前若已有更新版本，不再发布迟来的结果', async () => {
     const publish = vi.fn()

@@ -17,10 +17,10 @@ import { readPhase } from '@Shared/utils/readPhase'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { getStageName, useStageText } from '../model/projectLabels'
+import { getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
 import ProjectEntry, { LinkedEntry } from '../components/ProjectEntry'
 import { projectQuery } from '../model/workflow'
-import { formatDateTime, getBusinessToday } from '@Shared/utils/businessDate'
+import { formatDateTime } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
   loadProjectsData, projectsBaseUrl, projectsPageSize, type ProjectListResponse, type ProjectMetadata, type SalesLead,
@@ -97,6 +97,10 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const list = usePortfolio<ProjectListResponse>(false)
   const results = { open: text('进行中', 'Open'), won: text('赢单', 'Won'), lost: text('输单', 'Lost'), invalid: text('无效', 'Invalid') }
   const stageText = useStageText()
+  const { statuses, types } = useProjectLabels()
+  const statusLabel = text('项目状态', 'Project status')
+  const typeLabel = text('项目类型', 'Project type')
+  const signingLabel = text('预签时间', 'Expected signing date')
   const steps = [text('项目总数', 'All stages'), ...meta.stages.map((stage) => stageText(stage.name)), text('已完结', 'Closed')]
   const counts = list.data?.stageCounts
   const total = counts?.reduce((sum, count) => sum + count, 0)
@@ -127,8 +131,8 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
     {Boolean(list.data?.items.length) && <div>
       <div className={`${css.line} ${css.columns}`} aria-hidden="true">
         <span>{text('项目 / 编号', 'Project / Code')}</span><span>{text('客户 / 联系人', 'Customer / Contact')}</span>
-        <span>{text('当前阶段', 'Stage')}</span><span>{text('负责销售', 'Sales owner')}</span>
-        <span>{text('预计推进时间', 'Target date')}</span><span>{text('最近更新', 'Updated')}</span>
+        <span>{text('当前阶段', 'Stage')}</span><span>{statusLabel}</span><span>{typeLabel}</span>
+        <span>{text('负责销售', 'Sales owner')}</span><span>{signingLabel}</span><span>{text('最近更新', 'Updated')}</span>
       </div>
       <RecordList variant="clickable" aria-label={text('项目列表', 'Projects')}>
         {list.data?.items.map((item) => <li key={item.id}>
@@ -137,11 +141,11 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
             <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName || '—'}</Text></div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
-                <div className={css.meter} aria-hidden="true">{meta.stages.map((s) => <i key={s.number} data-filled={s.number <= item.stage} />)}</div></>}</div>
+                <div className={css.meter} aria-hidden="true">{item.stagePath.map((id) => <i key={id} data-filled={id <= item.stage} />)}</div></>}</div>
+            <Text size="sm" data-label={statusLabel}>{item.projectStatus ? statuses[item.projectStatus] : '—'}</Text>
+            <Text size="sm" data-label={typeLabel}>{item.projectType ? types[item.projectType] : '—'}</Text>
             <Text size="sm" data-label={text('负责销售', 'Sales owner')}>{item.ownerName}</Text>
-            <div data-label={text('预计推进时间', 'Target date')}><Text size="sm">{item.expectedDate || text('待安排', 'Not set')}</Text>
-              {item.stage < 6 && item.expectedDate && item.expectedDate < getBusinessToday() && <Text size="xs" className={css.overdue}>{text('已逾期', 'Overdue')}</Text>}
-            </div>
+            <Text size="sm" data-label={signingLabel}>{item.expectedSigningDate || '—'}</Text>
             <Text c="dimmed" size="sm" data-label={text('最近更新', 'Updated')}>{formatDateTime(item.updatedAt)}</Text>
           </Link>
         </li>)}

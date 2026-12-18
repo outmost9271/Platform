@@ -1,22 +1,21 @@
 import { Alert, Badge, Button, Checkbox, Group, Indicator, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
   mdiArrowRight, mdiCheckBold, mdiCheckCircleOutline, mdiClipboardListOutline, mdiContentSaveOutline, mdiEyeOutline,
   mdiFlagOutline, mdiInformationOutline, mdiLockOutline, mdiPencilOutline, mdiUndoVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useStageText } from '../model/projectLabels'
+import { quoteStage } from '../model/bidDraft'
 import { useProjectMutation } from '../hooks/useProjectMutation'
-import { stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
+import { projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
 import css from './Journey.module.css'
 
@@ -33,18 +32,23 @@ function StageFields({ step, draft, edit }: {
   const text = useBilingualText()
   const stageText = useStageText()
   const { t } = useTranslation()
-  const first = step.number === 1
-  const dateField = useRef<HTMLButtonElement>(null)
-  useWindowEvent('resize', () => {
-    // Mantine hides the calendar when its trigger leaves the viewport.
-    const field = dateField.current
-    if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
-  })
-  const labels = first ? [text('客户需求', 'Customer needs'), text('预算或资金情况', 'Budget or funding')] : step.fields
-  const valueFor = (label: string, index: number) => first ? (index === 0 ? draft.requirement : draft.budget) : draft.fields[label]
+  const fields = step.fields.map((name) => ({
+    label: stageText(name), value: draft.fields[name], minRows: step.fields.length > 3 ? 2 : 3, maxLength: 4000,
+    placeholder: t(`projects.hints.${name}`, { defaultValue: '' }),
+    update: (value: string) => edit?.({ fields: { ...draft.fields, [name]: value } }),
+  }))
+  if (step.number === 1) {
+    fields.unshift({
+      label: text('客户需求', 'Customer needs'), value: draft.requirement, minRows: 4, maxLength: 4000,
+      placeholder: text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome'),
+      update: (requirement) => edit?.({ requirement }),
+    }, {
+      label: text('预算或资金情况', 'Budget or funding'), value: draft.budget, minRows: 2, maxLength: 2000,
+      placeholder: text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions'),
+      update: (budget) => edit?.({ budget }),
+    })
+  }
   if (!edit) {
-    const fields = labels.map((label, index) => ({ label: stageText(label), value: valueFor(label, index) }))
-    if (first) fields.push({ label: text('预计推进时间', 'Target date'), value: draft.expectedDate ?? '' })
     return <Stack gap={0}>
       {fields.map(({ label, value }) => <section key={label} className={css.readField}>
         <Title order={3}>{label}</Title>
@@ -53,20 +57,8 @@ function StageFields({ step, draft, edit }: {
     </Stack>
   }
   return <Stack className={css.editFields} gap="md">
-    {labels.map((label, index) => {
-      const value = valueFor(label, index)
-      const rows = first ? (index === 0 ? 4 : 2) : labels.length > 3 ? 2 : 3
-      return <Textarea key={label} label={stageText(label)} value={value} required autosize minRows={rows} maxRows={10}
-        placeholder={first ? index === 0 ? text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome')
-          : text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions')
-          : t(`projects.hints.${label}`, { defaultValue: '' })}
-        maxLength={first && index === 1 ? 2000 : 4000} onChange={(event) => {
-          const next = event.currentTarget.value
-          edit(first ? index === 0 ? { requirement: next } : { budget: next } : { fields: { ...draft.fields, [label]: next } })
-        }} />
-    })}
-    {first && <WorkDatePickerInput ref={dateField} label={text('预计推进时间', 'Target date')} required clearable
-      value={draft.expectedDate} onChange={(expectedDate) => edit({ expectedDate })} />}
+    {fields.map(({ update, ...field }) => <Textarea key={field.label} {...field} required autosize maxRows={10}
+      onChange={(event) => update(event.currentTarget.value)} />)}
   </Stack>
 }
 
@@ -104,8 +96,8 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
       </>}
       <Text size="sm" c="dimmed">{text('已保存的内容和勾选会保留。回退后，项目需从该阶段重新逐步推进。',
         'Saved details and checks are kept. Advance through the stages again from the selected stage.')}</Text>
-      {options.needsApproval && <Alert color="orange">{text('已通过的报价将保留为历史版本，并生成新草稿。再次进入投标阶段后，需重新提交审批。',
-        'The approved quote will be archived and copied to a new draft. Resubmit it for approval at the bidding stage.')}</Alert>}
+      {options.needsApproval && <Alert color="orange">{text('已通过的报价将保留为历史版本，并生成新草稿。请在引导采购阶段重新提交审批。',
+        'The approved quote will be archived and copied to a new draft. Resubmit it at the procurement guidance stage.')}</Alert>}
       {feedback}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={dismiss} submitLabel={text('确认回退', 'Confirm move')}
         submitColor="orange" onSubmitClick={confirm} saving={busy} cancelDisabled={busy} submitDisabled={conflict} />
@@ -119,7 +111,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const text = useBilingualText()
   const stageText = useStageText()
   const closed = project.stage === 6
-  const current = meta.stages.find((stage) => stage.number === Math.min(project.stage, 5))!
+  const stages = projectSteps(project, meta)
+  const position = closed ? stages.length : project.stagePath.indexOf(project.stage)
+  const current = closed ? stages.at(-1)! : stages[position]
+  const finalStage = position === stages.length - 1
   const [view, setView] = useState(project.stage)
   const [initial] = useState(() => stageDraft(project, current))
   const [draft, setDraft] = useState(initial)
@@ -130,14 +125,14 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const locked = dirty || busy || conflict || rollbackOpen
   useLayoutEffect(() => { onLock(locked); return () => onLock(false) }, [locked, onLock])
   const viewingCurrent = view === project.stage
-  const step = meta.stages.find((item) => item.number === view) ?? current
+  const step = stages.find((item) => item.number === view) ?? current
   const editing = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
-  const fifth = project.stage === 5
   const quote = project.content.quotes.at(-1)
-  const ready = (fifth ? project.canComplete : project.stageReady) && !locked
+  const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
+  const ready = (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const confirmed = step.tasks.length - gaps.tasks
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
@@ -151,8 +146,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     if (gaps.fields) return text(`还需填写 ${gaps.fields} 项信息`, `Fields remaining: ${gaps.fields}`)
     if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
     if (dirty) return text('请先保存阶段信息', 'Save progress first')
-    if (ready) return fifth ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
-    if (fifth && quote?.status !== 'approved') return text('报价审批通过后可登记完结', 'An approved quote is required to close')
+    if (ready) return finalStage ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
+    if (needsApproval) return finalStage ? text('报价审批通过后可登记完结', 'Quote approval is required to close')
+      : text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
     return null
   }
 
@@ -162,22 +158,22 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       const next = await writeProjects<ProjectDetail>(`/${project.id}/${advance ? 'advance' : 'stage'}`,
         advance ? { version: project.version } : stageCommand(project, draft), meta.requestToken, advance ? 'post' : 'put')
       onChange(next)
-      notifications.show({ color: 'teal', message: advance ? text(`已进入${meta.stages[next.stage - 1].name}`, 'Stage advanced') : text('阶段信息已保存', 'Progress saved') })
+      notifications.show({ color: 'teal', message: advance ? text(`已进入${stages[position + 1].name}`, 'Stage advanced') : text('阶段信息已保存', 'Progress saved') })
     })
   }
 
   const hint = editing ? progressHint() : null
   return <div className={css.journey}>
     <nav className={css.timeline} aria-label={text('项目阶段', 'Project stages')}>
-      {[...meta.stages, { number: 6, name: text('项目完结', 'Close project') }].map(({ number, name: label }) => {
-        const future = number > project.stage
-        const done = closed || number < project.stage
+      {[...stages, { number: 6, name: text('项目完结', 'Close project') }].map(({ number, name: label }, index) => {
+        const future = index > position
+        const done = closed || index < position
         return <UnstyledButton key={number} className={css.step} data-active={number === view} data-done={done}
           aria-pressed={number === view} aria-current={number === project.stage ? 'step' : undefined}
           disabled={future || busy} onClick={() => setView(number)}>
           <Indicator disabled={!done} position="bottom-end" offset={3} size={16} color="teal.9" zIndex={1}
             classNames={{ indicator: css.check }} label={<Icon path={mdiCheckBold} size={0.48} aria-hidden />}>
-            <span className={css.node}>{number === 6 ? <Icon path={mdiFlagOutline} size={0.72} aria-hidden /> : number}</span>
+            <span className={css.node}>{number === 6 ? <Icon path={mdiFlagOutline} size={0.72} aria-hidden /> : index + 1}</span>
           </Indicator>
           <span>{stageText(label)}{done && <VisuallyHidden>{text('已完成', 'Completed')}</VisuallyHidden>}</span>
           {number === project.stage && !closed && <Badge variant="light" size="sm">{text('当前', 'Now')}</Badge>}
@@ -238,8 +234,11 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 }} />)}
             </Stack>
           </Stack>
-          {view === 5 && <Stack mt="md" gap={6}>
-            <Text size="sm">{quote?.status === 'approved' ? text('报价已通过审批', 'Quote approved') : text('完结前须通过报价审批', 'An approved quote is required to close.')}</Text>
+          {view === quoteStage && <Stack mt="md" gap={6}>
+            <Text size="sm">{!quote ? text('尚未编制报价', 'No quote yet')
+              : quote.status === 'draft' ? text('报价草稿待提交', 'Quote awaiting submission')
+              : quote.status === 'pending' ? text('报价审批中', 'Quote in review')
+              : quote.status === 'rejected' ? text('报价已驳回', 'Quote rejected') : text('报价已通过审批', 'Quote approved')}</Text>
             <Button variant="default" onClick={onQuote}>{editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}</Button>
           </Stack>}
         </aside>
@@ -254,9 +253,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
           <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
             onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
             {text('保存阶段', 'Save progress')}</Button>
-          <Button rightSection={<Icon path={fifth ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
-            loading={busy && !dirty} onClick={() => fifth ? onCloseProject() : update(true)}>
-            {fifth ? text('登记完结', 'Close project') : text('进入下一阶段', 'Next stage')}</Button>
+          <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
+            loading={busy && !dirty} onClick={() => finalStage ? onCloseProject() : update(true)}>
+            {finalStage ? text('登记完结', 'Close project') : text('进入下一阶段', 'Next stage')}</Button>
         </Group>
       </Group>}
     </Stack>}

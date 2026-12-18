@@ -1,23 +1,33 @@
-import { validOpportunityAmount } from '../public/opportunity'
-import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition } from '../api/projectApi'
+import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectSelections, SalesLead, StageData, StageDefinition } from '../api/projectApi'
 
-type IdentityDraft = Omit<ProjectIdentity, 'opportunityAmount'> & { opportunityAmount: string }
+type IdentityDraft = Omit<ProjectIdentity, keyof ProjectSelections | 'opportunityAmount'> & ProjectSelections & { opportunityAmount: string }
 
 export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): IdentityDraft {
+  const project = source && 'contactId' in source ? source : undefined
   return {
     name: source?.name ?? '',
     customerId: source?.customerId ?? '',
-    contactId: source && 'contactId' in source ? source.contactId ?? '' : '',
+    contactId: project?.contactId ?? '',
     ownerId: meta.isAdmin && source ? source.ownerId : meta.userId,
-    opportunityAmount: source && 'opportunityAmount' in source ? source.opportunityAmount.toFixed(2) : '',
+    projectStatus: project?.projectStatus ?? null,
+    projectType: project?.projectType ?? null,
+    expectedSigningDate: project?.expectedSigningDate ?? null,
+    opportunityAmount: project?.opportunityAmount.toString() ?? '',
   }
 }
 
+export function projectAmount(value: string) {
+  const raw = value.trim()
+  if (!/^\d+$/.test(raw)) return null
+  const amount = Number(raw)
+  return amount >= 1 && amount <= 9_999_999_999 ? amount : null
+}
+
 export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
-  const raw = draft.opportunityAmount.trim()
-  if (raw && !validOpportunityAmount(raw)) return null
-  const opportunityAmount = Number(raw)
-  return { ...draft, name: draft.name.trim(), opportunityAmount }
+  const { projectStatus, projectType, expectedSigningDate } = draft
+  const opportunityAmount = projectAmount(draft.opportunityAmount)
+  if (!projectStatus || !projectType || !expectedSigningDate || opportunityAmount === null) return null
+  return { ...draft, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount }
 }
 
 export function chooseCustomer(input: IdentityDraft, customerId: string) {
@@ -33,29 +43,32 @@ export function stageDraft(project: ProjectDetail, stage: StageDefinition): Stag
     completedTasks: stage.tasks.filter((task) => saved?.completedTasks.includes(task)),
     requirement: project.content.requirement,
     budget: project.content.budget,
-    expectedDate: project.expectedDate,
   }
 }
 
 export function stageCommand(project: ProjectDetail, draft: StageDraft) {
-  const { fields, completedTasks, requirement, budget, expectedDate } = draft
+  const { fields, completedTasks, requirement, budget } = draft
   return {
     version: project.version, stage: project.stage, fields, completedTasks,
-    ...(project.stage === 1 && { requirement, budget, expectedDate }),
+    ...(project.stage === 1 && { requirement, budget }),
   }
 }
 
+export function projectSteps(project: ProjectDetail, meta: ProjectMetadata) {
+  return project.stagePath.map((id) => meta.stages.find((stage) => stage.number === id)!)
+}
+
 export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
-  if (project.result !== 'open' || project.stage < 2 || project.stage > 5 ||
-    (!meta.isAdmin && meta.userId !== project.ownerId)) return null
-  const targets = meta.stages.filter(({ number }) => number >= 1 && number < project.stage)
-  if (!targets.length) return null
+  const position = project.stagePath.indexOf(project.stage)
+  if (project.result !== 'open' || position < 1 || (!meta.isAdmin && meta.userId !== project.ownerId)) return null
+  const targets = projectSteps(project, meta).slice(0, position)
   const { quotes } = project.content
   return { targets, pending: quotes.some((quote) => quote.status === 'pending'), needsApproval: quotes.at(-1)?.status === 'approved' }
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {
-  const required = stage.number === 1 ? [draft.requirement, draft.budget, draft.expectedDate] : stage.fields.map((field) => draft.fields[field])
+  const required = stage.fields.map((field) => draft.fields[field])
+  if (stage.number === 1) required.push(draft.requirement, draft.budget)
   return {
     fields: required.filter((value) => !value?.trim()).length,
     tasks: stage.tasks.filter((task) => !draft.completedTasks.includes(task)).length,

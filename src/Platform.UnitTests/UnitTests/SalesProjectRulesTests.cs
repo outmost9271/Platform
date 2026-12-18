@@ -1,8 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
-using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests;
@@ -57,39 +57,164 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
-    public void FirstStageRequiresBothDescriptionsDateAndEveryTask()
+    public void AnalysisReplacesAllFourteenItemsButOnlyRestampsChangedValues()
     {
-        var date = new DateOnly(2026, 6, 15);
-        var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
-        content.Stages[1] = new() { CompletedTasks = SalesProjectRules.Stages[0].Tasks.ToList() };
-        Assert.True(SalesProjectRules.StageReady(1, content, date));
-        Assert.False(SalesProjectRules.StageReady(1, content, null));
-        Assert.False(SalesProjectRules.StageReady(1, content, DateOnly.MinValue));
-        content.Budget = " ";
-        Assert.False(SalesProjectRules.StageReady(1, content, date));
-        content.Budget = "预算";
-        content.Requirement = "";
-        Assert.False(SalesProjectRules.StageReady(1, content, date));
-        content.Requirement = "需求";
-        content.Stages[1].CompletedTasks.RemoveAt(0);
-        Assert.False(SalesProjectRules.StageReady(1, content, date));
+        string[] keys = ["coach", "process", "needs", "decisionChain", "recognition", "competitors", "partners",
+            "relationship", "technology", "business", "decision", "risks", "strategy", "nextPlan"];
+        var items = keys.ToDictionary(key => key, key => new SalesAnalysisItemInput($"  内容：{key}\n", false));
+        var first = SalesProjectRules.Analysis(items, null, DateTimeOffset.UnixEpoch, "销售");
+        Assert.Equal(keys.Order(), first.Items.Keys.Order());
+        Assert.All(first.Items, pair => {
+            Assert.Equal($"内容：{pair.Key}", pair.Value.Text);
+            Assert.Equal(first.UpdatedAt, pair.Value.UpdatedAt);
+            Assert.Equal("销售", pair.Value.UpdatedByName);
+        });
+
+        items["coach"] = new("内容：coach", false);
+        items["decisionChain"] = items["decisionChain"] with { Achieved = true };
+        items["strategy"] = new(new string('策', 4000), false);
+        items["risks"] = new(" \t\n", false);
+        items.Remove("process");
+        var time = DateTimeOffset.UnixEpoch.AddDays(1);
+        var second = SalesProjectRules.Analysis(items, first, time, "主管");
+        Assert.Equal(first.Items["coach"], second.Items["coach"]);
+        Assert.True(second.Items["decisionChain"].Achieved);
+        Assert.Equal(items["strategy"].Text, second.Items["strategy"].Text);
+        foreach (var key in new[] { "decisionChain", "strategy" }) {
+            Assert.Equal(time.ToString("O"), second.Items[key].UpdatedAt);
+            Assert.Equal("主管", second.Items[key].UpdatedByName);
+        }
+        Assert.DoesNotContain("risks", second.Items.Keys);
+        Assert.DoesNotContain("process", second.Items.Keys);
+        Assert.Empty(SalesProjectRules.Analysis([], second, time, "主管").Items);
     }
 
     [Fact]
-    public void CompletionChecksAllStagesAndCurrentQuoteRatherThanHistoricalApproval()
+    public void AnalysisRejectsUnknownKeysBlankAchievementsAndOverlongText()
+    {
+        var items = new Dictionary<string, SalesAnalysisItemInput> { ["coach"] = new("分析", false) };
+        foreach (var invalid in new SalesAnalysisItemInput[] { new(" \t\n", true), new(new string('字', 4001), false), null!, new(null!, false) }) {
+            items["needs"] = invalid;
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.Analysis(items, null, DateTimeOffset.UnixEpoch, "销售"));
+        }
+        items.Remove("needs");
+        items["Coach"] = new("", false);
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.Analysis(items, null, DateTimeOffset.UnixEpoch, "销售"));
+    }
+
+    [Fact]
+    public void FirstStageRequiresSevenFieldsAndEveryTaskIncludingTimePlanning()
+    {
+        var content = FilledStages(1);
+        string[] expected = ["问题（客户的问题是什么）", "动因（客户为什么要现在解决）", "方法（我们建议怎么做）",
+            "价值（客户得到什么 / 谁得利）", "阻碍（什么会拦住这一单）"];
+        Assert.Equal(expected, SalesProjectRules.Stages[0].Fields);
+        Assert.True(SalesProjectRules.StageReady(1, content));
+        content.Budget = " ";
+        Assert.False(SalesProjectRules.StageReady(1, content));
+        content.Budget = "预算";
+        content.Requirement = "";
+        Assert.False(SalesProjectRules.StageReady(1, content));
+        content.Requirement = "需求";
+        Assert.True(content.Stages[1].CompletedTasks.Remove("时间规划已明确"));
+        Assert.False(SalesProjectRules.StageReady(1, content));
+    }
+
+    [Theory]
+    [InlineData("under100k", true)]
+    [InlineData("renewal", true)]
+    [InlineData("initialContact", false)]
+    [InlineData("Renewal", false)]
+    [InlineData(null, false)]
+    public void OnlyExplicitSimplifiedTypesSelectTheShortPath(string? projectType, bool expected) =>
+        Assert.Equal(expected, SalesProjectRules.IsSimplifiedType(projectType));
+
+    private static ProjectContent FilledStages(params int[] path)
     {
         var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
-        foreach (var stage in SalesProjectRules.Stages)
-            content.Stages[stage.Number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
-        content.Quotes.Add(new() { Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }] });
-        var date = new DateOnly(2026, 6, 15);
-        Assert.True(SalesProjectRules.CanComplete(5, content, date));
-        Assert.False(SalesProjectRules.CanComplete(5, content, null));
-        Assert.False(SalesProjectRules.CanComplete(4, content, date));
-        content.Stages[2].CompletedTasks.Clear();
-        Assert.False(SalesProjectRules.CanComplete(5, content, date));
-        content.Stages[2].CompletedTasks = SalesProjectRules.Stages[1].Tasks.ToList();
-        content.Quotes.Add(new() { Status = "draft" });
-        Assert.False(SalesProjectRules.CanComplete(5, content, date));
+        foreach (var number in path) {
+            var stage = SalesProjectRules.Stages[number - 1];
+            content.Stages[number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
+        }
+        return content;
+    }
+
+    private static ProjectQuote ApprovedQuote() => new() {
+        Revision = 1, Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
+    };
+
+    [Theory]
+    [InlineData(false, new[] { 1, 2, 3, 4, 5 })]
+    [InlineData(true, new[] { 1, 4 })]
+    public void CompletionRequiresApprovalAndEveryStageOnTheSelectedPath(bool isSimplified, int[] path)
+    {
+        Assert.Equal(path, SalesProjectRules.StagePath(isSimplified));
+        var content = FilledStages(path);
+        var last = path[^1];
+        Assert.False(SalesProjectRules.StageReady(4, content));
+        Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
+        content.Quotes.Add(ApprovedQuote());
+        Assert.True(SalesProjectRules.StageReady(4, content));
+        foreach (var number in Enumerable.Range(1, 6))
+            Assert.Equal(number == last, SalesProjectRules.CanComplete(number, content, isSimplified));
+
+        foreach (var number in path) {
+            var stage = SalesProjectRules.Stages[number - 1];
+            var data = content.Stages[number];
+            foreach (var field in stage.Fields) {
+                data.Fields[field] = " ";
+                Assert.False(SalesProjectRules.StageReady(stage.Number, content));
+                Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
+                data.Fields[field] = "已确认";
+            }
+            foreach (var task in stage.Tasks) {
+                Assert.True(data.CompletedTasks.Remove(task));
+                Assert.False(SalesProjectRules.StageReady(stage.Number, content));
+                Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
+                data.CompletedTasks.Add(task);
+            }
+        }
+        Assert.True(SalesProjectRules.CanComplete(last, content, isSimplified));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyDiscoveryOnlyCountsAsCompleteWhenReviewingAlreadyAdvancedStages(bool isSimplified)
+    {
+        var path = SalesProjectRules.StagePath(isSimplified);
+        var content = FilledStages([.. path]);
+        content.Quotes.Add(ApprovedQuote());
+        var fields = content.Stages[1].Fields;
+        fields.Clear();
+        Assert.False(SalesProjectRules.StageReady(1, content));
+        Assert.True(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
+        fields[SalesProjectRules.Stages[0].Fields[0]] = "部分填写";
+        Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
+        fields.Clear();
+        content.Budget = "";
+        Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
+    }
+
+    [Theory]
+    [InlineData("draft", new string[] { }, false)]
+    [InlineData("pending", new[] { "approved", "pending" }, false)]
+    [InlineData("rejected", new[] { "approved", "rejected" }, false)]
+    [InlineData("rejected", new[] { "approved", "approved" }, false)]
+    [InlineData("approved", new[] { "approved" }, false)]
+    [InlineData("approved", new[] { "approved", "rejected" }, false)]
+    [InlineData("approved", new[] { "pending", "approved" }, false)]
+    [InlineData("approved", new[] { "approved", "approved", "pending" }, false)]
+    [InlineData("approved", new[] { "approved", "approved", "approved" }, true)]
+    public void ProcurementAndCompletionCheckTheLatestQuoteAndEveryApprovalLevel(string status, string[] steps, bool ready)
+    {
+        var content = FilledStages(1, 2, 3, 4, 5);
+        content.Quotes.Add(ApprovedQuote());
+        content.Quotes.Add(new() {
+            Revision = 2, Status = status, Steps = [.. steps.Select(step => new ProjectApprovalStep { Status = step })]
+        });
+        Assert.Equal(ready, SalesProjectRules.StageReady(4, content));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(5, content, false));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(4, content, true));
     }
 }

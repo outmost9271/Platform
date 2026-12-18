@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { analysisAnswer, analysisChanged, analysisDraft, analysisSummary } from './analysis'
+
+const achieved = { text: '有明确依据', achieved: true }
+
+describe('C631S 项目分析', () => {
+  it('独立统计 14 项的录入与达成，空白不计入，清空后重填不会恢复勾选', () => {
+    const draft = analysisDraft({ coach: achieved, process: { text: '尚待核实', achieved: false }, needs: { text: '  ', achieved: true } })
+    expect(Object.keys(draft)).toHaveLength(14)
+    expect(analysisSummary(draft)).toEqual({ total: 14, entered: 2, achieved: 1, score: '0W0F', counts: { C: 1, 6: 0, 3: 0, 1: 0, S: 0 } })
+    const cleared = analysisAnswer('\n ', draft.coach.achieved)
+    expect(analysisAnswer('重填', cleared.achieved).achieved).toBe(false)
+  })
+
+  it('只有决定力计 W，关系、技术、商务分别计 F；技术认可不等于技术趋赢力', () => {
+    const draft = analysisDraft({ recognition: achieved, business: achieved, relationship: achieved, nextPlan: achieved })
+    expect(analysisSummary(draft)).toMatchObject({ entered: 4, achieved: 4, score: '0W2F' })
+    draft.decision = achieved
+    expect(analysisSummary(draft).score).toBe('1W2F')
+    draft.technology = achieved
+    expect(analysisSummary(draft).score).toBe('1W3F')
+  })
+
+  it('草稿和保存只提交内容与达成，跨维度修改后还原不拦截离开', () => {
+    const saved = { coach: { ...achieved, updatedAt: 123, updatedByName: '销售' } }
+    const draft = analysisDraft(saved)
+    expect(draft.coach).toEqual(achieved)
+    draft.coach.achieved = false
+    expect(analysisChanged(draft, saved)).toBe(true)
+    draft.risks.text = '  预算未批复  '
+    expect(analysisDraft(draft).risks.text).toBe('预算未批复')
+    draft.coach.achieved = true
+    draft.risks.text = ' '
+    expect(analysisChanged(draft, saved)).toBe(false)
+  })
+})

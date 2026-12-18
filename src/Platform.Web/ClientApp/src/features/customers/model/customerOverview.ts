@@ -17,7 +17,6 @@ type ProjectResult = 'open' | 'won' | 'lost' | 'invalid'
 export interface OverviewProjects {
   total: number
   amount: number
-  overdue: number
   results: { result: ProjectResult; count: number; amount: number }[]
   stages: { stage: number; name: string; count: number }[]
 }

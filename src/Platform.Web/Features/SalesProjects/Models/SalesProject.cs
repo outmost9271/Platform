@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Features.SalesProjects.Models;
@@ -18,9 +19,13 @@ public sealed class SalesProject
     public Guid OwnerId { get; set; }
     public Guid? LeadId { get; set; }
     [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
+    // Persist the route separately so assigning a type to a legacy project cannot skip saved stages.
+    public bool IsSimplified { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
-    public DateOnly? ExpectedDate { get; set; }
+    [MaxLength(16)] public string? ProjectStatus { get; set; }
+    [MaxLength(16)] public string? ProjectType { get; set; }
+    public DateOnly? ExpectedSigningDate { get; set; }
     public DateOnly? CompletedDate { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -28,7 +33,28 @@ public sealed class SalesProject
     public string Content { get; set; } = "{}";
     public ProjectContent Read() => JsonSerializer.Deserialize<ProjectContent>(Content, ProjectJson.Options)!;
     public void Write(ProjectContent content) => Content = JsonSerializer.Serialize(content, ProjectJson.Options);
+
+    // Analysis only appends history. Do not deserialize and rewrite unrelated or legacy workflow data.
+    internal void AppendEvent(ProjectEvent entry)
+    {
+        var content = JsonNode.Parse(Content)!.AsObject();
+        var events = content["events"] ??= new JsonArray();
+        events.AsArray().Add(JsonSerializer.SerializeToNode(entry, ProjectJson.Options));
+        Content = content.ToJsonString(ProjectJson.Options);
+    }
 }
+
+public sealed class SalesProjectAnalysis
+{
+    public Guid ProjectId { get; set; }
+    public long Version { get; set; }
+    public string Content { get; set; } = "{}";
+    internal ProjectAnalysisData Read() => JsonSerializer.Deserialize<ProjectAnalysisData>(Content, ProjectJson.Options)!;
+    internal void Write(ProjectAnalysisData data) => Content = JsonSerializer.Serialize(data, ProjectJson.Options);
+}
+
+internal sealed record ProjectAnalysisData(string UpdatedAt, string UpdatedByName, Dictionary<string, ProjectAnalysisItem> Items);
+internal sealed record ProjectAnalysisItem(string Text, bool Achieved, string UpdatedAt, string UpdatedByName);
 
 public sealed class SalesLead
 {

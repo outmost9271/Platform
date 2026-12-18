@@ -14,7 +14,6 @@ export function CustomerDrillBar({ tab, params, selectTab }: {
   if (filters.has('employment')) labels.push(t(`customers.overview.${filters.get('employment')}`))
   if (filters.has('result')) labels.push(t(`customers.related.${filters.get('result')}`))
   if (filters.has('stage')) labels.push(`${t('customers.related.stage')} ${filters.get('stage')}`)
-  if (filters.has('overdue')) labels.push(t('customers.overview.overdue'))
   if (filters.has('priority')) labels.push(filters.get('priority')!)
   if (filters.has('status')) labels.push(t(`customers.overview.${filters.get('status')}`))
   return (

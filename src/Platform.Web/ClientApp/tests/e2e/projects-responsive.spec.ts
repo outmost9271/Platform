@@ -6,9 +6,9 @@ import { expectCenteredRow, loginAdmin } from './helpers'
 const api = '/api/sales-projects'
 const id = '01900000-0000-7000-8000-000000000050'
 const date = '2026-12-10'
-const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner', expectedDate: date }
+const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner' }
 const leads = Array.from({ length: 20 }, (_, index) => ({
-  ...base, id: `lead-${index}`, code: `XS${index}`, name: `线索 ${index}`,
+  ...base, expectedDate: date, id: `lead-${index}`, code: `XS${index}`, name: `线索 ${index}`,
   requirement: `需求 ${index}：${'详细说明'.repeat(70)}`, budget: '预算已落实。'.repeat(40), projectId: index === 19 ? id : null,
 }))
 
@@ -24,8 +24,9 @@ async function setup(page: Page, reviewer = false) {
   }
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
-    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 5, result: 'open', createdAt: date, updatedAt: date,
-    opportunityAmount: 9999999999.99,
+    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: date, updatedAt: date,
+    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
+    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '',
@@ -40,7 +41,7 @@ async function setup(page: Page, reviewer = false) {
     },
   }
   const data: Record<string, unknown> = {
-    '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 0, 1, 0] },
+    '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0] },
     '/metadata': metadata, '/leads': { items: leads, total: leads.length },
     '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人' }],
     '/approvals': { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 },
@@ -68,6 +69,9 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
     page.getByRole('button', { name: '新建项目' }))
   const row = page.getByRole('link', { name: /安装项目/ })
   await expect(row).toContainText(project.contactName!)
+  await expect(row).toContainText('高风险')
+  await expect(row).toContainText('接触类')
+  await expect(row).toContainText(date)
   await fits(page)
   await row.click()
   await expect(title).toHaveText(project.name)
@@ -82,7 +86,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   expect(name.x - entry.x - entry.width).toBeCloseTo(12, 0)
   expect(Math.abs(entry.y + entry.height / 2 - name.y - line / 2)).toBeLessThan(1)
   await expect(page.getByRole('tablist')).toHaveAccessibleName('项目详情')
-  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   const amount = page.getByLabel('项目基本信息').locator('dd').filter({ hasText: /9,999,999,999\.99/ })
   await expect(amount).toBeVisible()
   expect(await amount.evaluate((el) => el.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true)

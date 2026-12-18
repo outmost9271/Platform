@@ -85,7 +85,6 @@
   border-radius: var(--mantine-radius-sm);
 }
 .link strong { color: var(--mantine-color-text); }
-.link .warning { color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3)); }
 .distribution {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

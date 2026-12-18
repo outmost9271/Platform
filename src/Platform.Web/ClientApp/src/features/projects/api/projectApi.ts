@@ -30,12 +30,24 @@ export interface ProjectMetadata {
   users: Choice[]
 }
 
-export interface ProjectIdentity {
+export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
+export type ProjectType = 'initialContact' | 'under100k' | 'renewal'
+
+interface ProjectAttributes {
+  projectStatus: ProjectStatus
+  projectType: ProjectType
+  expectedSigningDate: string
+}
+
+// Drafts and projects created before these fields were added may have empty selections.
+export type ProjectSelections = { [K in keyof ProjectAttributes]: ProjectAttributes[K] | null }
+
+export interface ProjectIdentity extends ProjectAttributes {
   name: string
   customerId: string
   contactId: string
   ownerId: string
-  opportunityAmount?: number
+  opportunityAmount: number
 }
 
 export interface ContactChoice extends Choice {
@@ -45,7 +57,6 @@ export interface ContactChoice extends Choice {
 export interface Discovery {
   requirement: string
   budget: string
-  expectedDate: string | null
 }
 
 export interface StageData {
@@ -102,14 +113,15 @@ export interface ProjectEvent {
   description: string
 }
 
-export interface ProjectSummary {
+export interface ProjectSummary extends ProjectSelections {
   id: string
   code: string
   name: string
   stage: number
+  /** Stable form IDs in navigation order. The outcome is a separate step. */
+  stagePath: number[]
   result: ProjectResult
   opportunityAmount: number
-  expectedDate: string | null
   contactId: string | null
   contactName: string | null
   updatedAt: number | string
@@ -126,6 +138,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
   completedDate: string | null
   createdAt: number | string
   version: number
+  allowedProjectTypes: ProjectType[]
   stageReady: boolean
   canComplete: boolean
   content: {
@@ -147,7 +160,8 @@ export interface ProjectListResponse {
   page: number
 }
 
-export interface SalesLead extends Omit<ProjectIdentity, 'contactId' | 'opportunityAmount'>, Discovery {
+export interface SalesLead extends Pick<ProjectIdentity, 'name' | 'customerId' | 'ownerId'>, Discovery {
+  expectedDate: string | null
   id: string
   code: string
   customerName: string

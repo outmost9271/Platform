@@ -73,7 +73,7 @@ describe('报价草稿', () => {
 
 const owner = { isAdmin: false, canApprove: false, userId: 'sales' }
 const admin = { isAdmin: true, canApprove: true, userId: 'admin' }
-const project = { stage: 5, result: 'open' as const, ownerId: 'sales', content: { quotes: [quote] } }
+const project = { stage: 4, result: 'open' as const, ownerId: 'sales', content: { quotes: [quote] } }
 const first: ApprovalStep = {
   userId: 'a', userName: '甲', label: '初审', status: 'approved', opinion: '', decidedAt: 1,
 }
@@ -95,16 +95,25 @@ describe('轮次与审批权限', () => {
     expect(selectBid(empty, owner, '1')).toMatchObject(readOnly)
   })
 
-  it('只有负责人和管理员可编辑投标阶段草稿，历史与完结项目只读', () => {
+  it('只有负责人和管理员可编辑引导采购阶段草稿，历史与完结项目只读', () => {
     expect(selectBid(project, reviewer, null)).toMatchObject(readOnly)
     expect(selectBid(project, admin, '1').canEdit).toBe(true)
-    expect(selectBid({ ...project, stage: 4 }, owner, null)).toMatchObject(readOnly)
     const approved: ProjectQuote = { ...current, status: 'approved' }
     const history = { ...project, content: { quotes: [approved, { ...quote, revision: 3 }] } }
     expect(selectBid(history, admin, '2')).toMatchObject({ ...readOnly, historical: true })
     const done = { ...project, content: { quotes: [approved] } }
     expect(selectBid(done, owner, '2').canRevise).toBe(true)
     expect(selectBid({ ...done, stage: 6, result: 'won' }, admin, null)).toMatchObject(readOnly)
+  })
+
+  it('引导采购之前和进入投标策略之后均不可编制、修订或审批报价', () => {
+    for (const stage of [1, 2, 3, 5]) {
+      const otherStage = { ...project, stage }
+      expect(selectBid({ ...otherStage, content: { quotes: [] } }, admin, null)).toMatchObject(readOnly)
+      expect(selectBid(otherStage, owner, null)).toMatchObject(readOnly)
+      expect(selectBid({ ...otherStage, content: { quotes: [{ ...quote, status: 'approved' }] } }, owner, null)).toMatchObject(readOnly)
+      expect(selectBid({ ...otherStage, content: { quotes: [current] } }, reviewer, null)).toMatchObject(readOnly)
+    }
   })
 
   it('只允许有审批权限的当前级指定人员处理，提交时使用从零开始的级别', () => {

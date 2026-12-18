@@ -43,12 +43,50 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
+# The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
+[[ $(sql 'WITH projects AS (
+    SELECT "Id", "Stage" AS stage, "ProjectType" AS project_type, "IsSimplified" AS simplified, "OpportunityAmount" AS amount,
+        ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
+        "Content"::jsonb->$$quotes$$-> -1 AS latest, "Content"::jsonb->$$events$$ AS events
+    FROM "SalesProjects"
+  ), history AS (
+    SELECT stage, simplified, saved, n, jsonb_array_length(events) AS last_event,
+        item->>$$type$$ AS kind, item->>$$description$$ AS description,
+        (item->>$$time$$)::timestamptz < lag((item->>$$time$$)::timestamptz) OVER w AS out_of_order,
+        count(*) FILTER (WHERE item->>$$type$$ = $$advance$$) OVER w AS advances,
+        count(*) FILTER (WHERE item->>$$type$$ = $$stage$$) OVER w AS saves
+    FROM projects, jsonb_array_elements(events) WITH ORDINALITY AS e(item, n)
+    WINDOW w AS (PARTITION BY "Id" ORDER BY n)
+  )
+  SELECT bool_and(simplified = (project_type IN ($$under100k$$, $$renewal$$)))
+    AND bool_or(NOT simplified AND amount < 100000)
+    AND count(DISTINCT project_type) FILTER (WHERE stage = 1) = 3
+    AND count(DISTINCT project_type) FILTER (WHERE stage = 4) = 3
+    AND count(DISTINCT project_type) FILTER (WHERE stage = 6) = 3
+    AND bool_and(NOT simplified OR stage IN (1, 4, 6))
+    AND NOT EXISTS (SELECT 1 FROM projects WHERE saved IS DISTINCT FROM CASE
+        WHEN simplified AND stage <> 1 THEN ARRAY[1, 4]
+        ELSE ARRAY(SELECT generate_series(1, least(stage, 5))) END)
+    AND bool_or(stage = 4 AND latest IS NULL)
+    AND count(DISTINCT latest->>$$status$$) FILTER (WHERE stage = 4 AND latest->>$$status$$ IN ($$draft$$, $$pending$$, $$rejected$$)) = 3
+    AND NOT EXISTS (SELECT 1 FROM projects WHERE stage >= 5 AND (latest->>$$status$$ IS DISTINCT FROM $$approved$$
+        OR coalesce(jsonb_array_length(latest->$$steps$$), 0) < 2
+        OR EXISTS (SELECT 1 FROM jsonb_array_elements(latest->$$steps$$) s WHERE s->>$$status$$ IS DISTINCT FROM $$approved$$)))
+    AND bool_and(events->0->>$$type$$ IS NOT DISTINCT FROM $$create$$)
+    AND NOT EXISTS (SELECT 1 FROM history WHERE out_of_order
+        OR (kind = $$stage$$ AND saves <> advances + 1)
+        OR (kind = $$advance$$ AND (saves <> advances OR (simplified AND description IS DISTINCT FROM $$需求识别 → 引导采购$$)))
+        OR (kind IN ($$quote$$, $$submit$$, $$approval$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
+        OR (kind = $$complete$$ AND n <> last_event)
+        OR (n = last_event AND (saves <> cardinality(saved) OR advances <> saves - 1 OR (kind = $$complete$$) <> (stage = 6))))
+  FROM projects') == t ]]
 # Volume scales with the elapsed part of the year, including on the first days of January.
 [[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today)
   SELECT (SELECT count(DISTINCT "Kind") = 4 AND count(DISTINCT "UserId") = 8 FROM "MarketingPlans" WHERE "Version" > 0)
     AND (SELECT count(*) >= 8 FROM "DailyReports" WHERE "Date" = today)
     AND (SELECT count(*) >= 8 FROM "WeeklyReports")
-    AND (SELECT count(*) >= 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
+    AND (SELECT count(*) = 22 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
+        AND bool_and("ProjectStatus" IS NOT NULL AND "ProjectType" IS NOT NULL AND "ExpectedSigningDate" IS NOT NULL)
         AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
         AND min(jsonb_array_length("Content"::jsonb->$$followUps$$)) > 0 FROM "SalesProjects")
     AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")

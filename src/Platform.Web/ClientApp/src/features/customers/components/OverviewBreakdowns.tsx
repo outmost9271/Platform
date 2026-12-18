@@ -50,12 +50,7 @@ function Projects({ data, open }: { data: OverviewProjects; open: OpenMetric }) 
   const stageText = useStageText()
   return (
     <Section title={t('customers.overview.projects')} aside={
-      <Group gap="lg">
-        <Text size="sm">{t('customers.overview.winRate')} <strong>{winRate(data)}</strong></Text>
-        <DetailLink onClick={() => open({ tab: 'projects', filters: { overdue: 'true' } })}>
-          {t('customers.overview.overdue')} <strong className={data.overdue ? styles.warning : undefined}>{data.overdue}</strong>
-        </DetailLink>
-      </Group>
+      <Text size="sm">{t('customers.overview.winRate')} <strong>{winRate(data)}</strong></Text>
     }>
       <div className={styles.distribution}>
         <Ring label={t('customers.overview.labels.projects')} value={String(data.total)}

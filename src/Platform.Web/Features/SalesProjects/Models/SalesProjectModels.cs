@@ -4,21 +4,43 @@ using System.Text.Json.Serialization;
 namespace Platform.Web.Features.SalesProjects.Models;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public record SalesProjectInput(
+public sealed record SalesProjectInput(
     [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid ContactId, Guid OwnerId, decimal? OpportunityAmount = null);
+    Guid CustomerId, Guid ContactId, Guid OwnerId,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long OpportunityAmount,
+    [Required] string ProjectStatus, [Required] string ProjectType,
+    [property: JsonRequired] DateOnly ExpectedSigningDate)
+{
+    internal void Apply(SalesProject project, string contactName)
+    {
+        project.Name = Name.Trim();
+        project.CustomerId = CustomerId;
+        project.OwnerId = OwnerId;
+        project.ContactId = ContactId;
+        project.ContactName = contactName;
+        project.OpportunityAmount = OpportunityAmount;
+        project.ProjectStatus = ProjectStatus;
+        project.ProjectType = ProjectType;
+        project.ExpectedSigningDate = ExpectedSigningDate;
+    }
+}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SalesProjectBasicInput(
-    [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid ContactId, Guid OwnerId, DateOnly? ExpectedDate = null, decimal? OpportunityAmount = null)
-    : SalesProjectInput(Name, CustomerId, ContactId, OwnerId, OpportunityAmount);
+public sealed record SalesProjectEdit(long Version, [Required] SalesProjectInput Input);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SalesProjectEdit(long Version, [Required] SalesProjectBasicInput Input);
+public sealed record SalesAnalysisInput(
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
+    [Required] Dictionary<string, SalesAnalysisItemInput> Items);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesAnalysisItemInput([Required(AllowEmptyStrings = true)] string Text, [property: JsonRequired] bool Achieved);
+internal sealed record SalesAnalysisModel(Guid ProjectId, long Version, bool CanEdit, bool Closed,
+    string? UpdatedAt, string? UpdatedByName, Dictionary<string, ProjectAnalysisItem> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectEvent? Event = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesFollowUpInput(long Version, DateOnly Date,
     [Required, StringLength(4000)] string Content, [StringLength(4000)] string? NextPlan = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesStageInput(long Version, int Stage, Dictionary<string, string> Fields, List<string> CompletedTasks,
-    [StringLength(4000)] string? Requirement = null, [StringLength(2000)] string? Budget = null, DateOnly? ExpectedDate = null);
+    [StringLength(4000)] string? Requirement = null, [StringLength(2000)] string? Budget = null);
 public sealed record SalesLeadInput(
     [Required, StringLength(200)] string Name,
     Guid CustomerId, Guid OwnerId,

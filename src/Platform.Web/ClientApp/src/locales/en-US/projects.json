@@ -1,5 +1,10 @@
 {
   "hints": {
+    "问题（客户的问题是什么）": "Describe the specific problem and its impact on the business",
+    "动因（客户为什么要现在解决）": "Note what prompted the request, any deadlines and the cost of waiting",
+    "方法（我们建议怎么做）": "Outline the proposed solution and implementation steps",
+    "价值（客户得到什么 / 谁得利）": "Identify who benefits and what improves for them",
+    "阻碍（什么会拦住这一单）": "Note funding, approval or implementation risks that could block the deal",
     "方案与产品价值": "What problem does the solution solve, and how does the customer benefit?",
     "客户反馈": "Note what the customer likes and any remaining concerns",
     "关键需求匹配": "Which needs are met? Where are the gaps?",
@@ -19,6 +24,11 @@
     "推动立项": "Project approval",
     "引导采购": "Procurement",
     "制定投标策略": "Bid strategy",
+    "问题（客户的问题是什么）": "Problem (What problem does the customer face?)",
+    "动因（客户为什么要现在解决）": "Motivation (Why does the customer need to act now?)",
+    "方法（我们建议怎么做）": "Approach (What do we recommend?)",
+    "价值（客户得到什么 / 谁得利）": "Value (What does the customer gain / who benefits?)",
+    "阻碍（什么会拦住这一单）": "Obstacles (What could block this deal?)",
     "客户需求已梳理": "Customer needs documented",
     "时间规划已明确": "Timeline agreed",
     "预算或资金情况已确认": "Funding confirmed",

@@ -1,8 +1,8 @@
 import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
 import {
   mdiAccountSearchOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
-  mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
-  mdiTransitConnectionVariant,
+  mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
+  mdiFlagOutline, mdiTagOutline, mdiTransitConnectionVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
@@ -18,9 +18,11 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import BidDesk from '../components/BidDesk'
+import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
+import { useProjectLabels } from '../model/projectLabels'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
@@ -52,7 +54,7 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
       })
     }}>
       <Stack gap="lg">
-        <Alert color="orange">{text('确认完结后，项目资料、阶段、跟进记录和报价将全部转为只读。', 'Closing this project permanently locks its details, stages, follow-ups and quotes.')}</Alert>
+        <Alert color="orange">{text('确认完结后，项目资料、阶段、项目分析、跟进记录和报价将全部转为只读。', 'Closing this project permanently locks its details, stages, analysis, follow-ups and quotes.')}</Alert>
         <Radio.Group label={text('项目结果', 'Outcome')} value={result} onChange={setResult} required>
           <Group mt="sm" gap="xl"><Radio value="won" label={text('赢单', 'Won')} /><Radio value="lost" label={text('输单', 'Lost')} />
             <Radio value="invalid" label={text('无效', 'Invalid')} /></Group>
@@ -69,6 +71,7 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
 
 function ProjectFacts({ project, codesOnly }: { project: ProjectDetail; codesOnly: boolean }) {
   const text = useBilingualText()
+  const { statuses, types } = useProjectLabels()
   function fact(icon: string, label: string, value: string, className?: string) {
     return <div>
       <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
@@ -83,8 +86,10 @@ function ProjectFacts({ project, codesOnly }: { project: ProjectDetail; codesOnl
         {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
         {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contact'), project.contactName || '—')}
         {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
+        {fact(mdiFlagOutline, text('项目状态', 'Project status'), project.projectStatus ? statuses[project.projectStatus] : '—')}
+        {fact(mdiTagOutline, text('项目类型', 'Project type'), project.projectType ? types[project.projectType] : '—')}
         {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
-        {fact(mdiCalendarClockOutline, text('预计推进时间', 'Target date'), project.expectedDate || text('待安排', 'Not set'))}
+        {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate || '—')}
       </>}
     </dl>
   </div>
@@ -127,6 +132,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
   const [refreshing, setRefreshing] = useState(true)
+  const [refreshId, setRefreshId] = useState(0)
   const [locked, setLocked] = useState(false)
   const [editor, setEditor] = useState<'identity' | 'follow-up' | 'close' | null>(null)
   useEffect(() => {
@@ -145,7 +151,11 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     return () => { active = false }
   }, [id, refreshing])
 
-  const refresh = () => { if (!locked && !editor) setRefreshing(true) }
+  const refresh = () => {
+    if (locked || editor) return
+    setRefreshing(true)
+    setRefreshId(value => value + 1)
+  }
   const revision = params.get('revision') ?? params.get('rev')
   function changeView(next: string, nextRevision?: number) {
     const query = new URLSearchParams()
@@ -169,6 +179,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
   const tabs = [
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: mdiTransitConnectionVariant },
+    { tabKey: 'analysis', label: text('项目分析(C631S)', 'Analysis (C631S)'), icon: mdiFileChartOutline },
     { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: mdiNoteTextOutline },
     { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: mdiFileDocumentOutline },
     { tabKey: 'history', label: text('操作记录', 'Activity'), icon: mdiHistory },
@@ -198,6 +209,9 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} addAction={editable &&
             <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
               disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>} /> :
+          view === 'analysis' ? <ProjectAnalysis projectId={project.id} token={meta.requestToken} editable={editable}
+            refreshId={refreshId} onLock={setLocked} onSaved={event => setProject(current => current && ({ ...current,
+              content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :
             <ProjectJourney {...props} key={project.version} onQuote={() => changeView('quote')} onCloseProject={() => setEditor('close')} />}
       </div>

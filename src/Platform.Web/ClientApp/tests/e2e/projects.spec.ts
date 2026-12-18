@@ -9,8 +9,15 @@ const ownerId = 'owner'
 const customerId = 'customer'
 const contactId = 'contact'
 const date = '2026-12-10'
+const discovery = {
+  '问题（客户的问题是什么）': '设备已过保',
+  '动因（客户为什么要现在解决）': '厂商即将停服',
+  '方法（我们建议怎么做）': '分批替换设备',
+  '价值（客户得到什么 / 谁得利）': '减少业务中断',
+  '阻碍（什么会拦住这一单）': '采购排期待定',
+}
 const stages = [
-  { number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理'] },
+  { number: 1, name: '需求识别', fields: Object.keys(discovery), tasks: ['客户需求已梳理'] },
   { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: ['已记录客户反馈'] },
   { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['已确认客户立项安排'] },
   { number: 4, name: '引导采购', fields: ['采购方式', '采购要求', '关键时间', '投标准备要求'], tasks: ['采购方式已明确'] },
@@ -24,7 +31,9 @@ async function setup(page: Page, stage = 1) {
     users: [{ id: ownerId, name: '王晓' }, { id: 'other', name: '李明' }],
   }
   const project: ProjectDetail = {
-    id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', expectedDate: null, opportunityAmount: 0,
+    id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
+    projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
+    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: stage === 1 ? ['initialContact', 'under100k', 'renewal'] : ['initialContact'],
     createdAt: `${date}T02:00:00Z`, updatedAt: `${date}T02:00:00Z`, ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
@@ -48,7 +57,7 @@ async function setup(page: Page, stage = 1) {
       expect(request.headers()['x-csrf-token']).toBe('project-csrf')
       writes.push({ action, input })
       if (action === '' && request.method() === 'POST') {
-        project.opportunityAmount = input.opportunityAmount
+        Object.assign(project, input, { stagePath: [1, 4] })
         return route.fulfill({ status: 201, json: { id: project.id } })
       }
       expect(input.version).toBe(project.version)
@@ -62,9 +71,9 @@ async function setup(page: Page, stage = 1) {
         if (project.stage === 1) {
           project.content.requirement = input.requirement
           project.content.budget = input.budget
-          project.expectedDate = input.expectedDate
         }
-        project.stageReady = Boolean(project.content.requirement && project.content.budget && project.expectedDate && input.completedTasks.length)
+        project.stageReady = Boolean(project.content.requirement && project.content.budget && input.completedTasks.length
+          && stages[project.stage - 1].fields.every((name) => input.fields[name]?.trim()))
       } else if (action === `/${project.id}/follow-ups`) {
         expect(request.method()).toBe('POST')
         project.content.followUps.unshift({
@@ -73,12 +82,12 @@ async function setup(page: Page, stage = 1) {
         })
       } else if (action.endsWith('/advance')) {
         expect(project.stageReady).toBe(true)
-        project.stage++
+        project.stage = project.stagePath[project.stagePath.indexOf(project.stage) + 1]
         project.stageReady = false
       } else if (action.endsWith('/rollback')) {
         expect(request.method()).toBe('POST')
         project.stage = input.targetStage
-      } else if (action.endsWith('/basic')) project.name = input.input.name
+      } else if (action.endsWith('/basic')) Object.assign(project, input.input)
       else if (action.endsWith('/complete')) {
         expect(project.canComplete).toBe(true)
         project.stage = 6
@@ -129,16 +138,18 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
   await expect(row).toBeVisible()
 })
 
-test('create-project', { tag: '@弹窗建档可选填商机金额，切换客户清空联系人，创建后直接进入需求识别' }, async ({ page }) => {
+test('create-project', { tag: '@建档保存状态、类型、预签时间与金额，切换客户清空联系人，创建后直接进入需求识别' }, async ({ page }) => {
   const { project, writes } = await setup(page)
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto('/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
   const form = page.getByRole('dialog', { name: '新建项目' })
   await expect(form.getByRole('textbox')).toHaveCount(2)
   const amount = form.getByLabel('商机金额（元）')
   await expect(amount).toHaveValue('')
-  await expect(amount).not.toHaveAttribute('required')
-  await expect(form.getByRole('combobox')).toHaveCount(3)
+  await expect(amount).toHaveAttribute('required', '')
+  await expect(amount).toHaveAttribute('inputmode', 'numeric')
+  await expect(form.getByRole('combobox')).toHaveCount(5)
   await expect(form.getByText(/需求|预算|预计推进/)).toHaveCount(0)
   const contact = form.getByRole('combobox', { name: /联系人/ })
   await expect(contact).toBeDisabled()
@@ -156,19 +167,54 @@ test('create-project', { tag: '@弹窗建档可选填商机金额，切换客户
   await select('联系人', project.contactName!)
   await select('负责销售', '李明')
   const submit = form.getByRole('button', { name: '创建项目' })
-  await amount.fill('128.009')
   await submit.click()
-  await expect(amount).toBeFocused()
-  await expect(amount).toHaveValue('128.009')
-  await expect(form.getByText(/最多两位小数/)).toBeVisible()
+  await expect(form.getByRole('combobox', { name: /项目状态/ })).toBeFocused()
+  for (const message of ['请选择项目状态', '请选择项目类型', '请选择预签时间', '请输入商机金额']) {
+    await expect(form.getByText(message)).toBeVisible()
+  }
   expect(writes).toHaveLength(0)
-  await amount.fill('128.09')
+  await select('项目状态', '必签')
+  await select('项目类型', '10W以下')
+  await form.getByRole('button', { name: /预签时间/ }).click()
+  await page.getByRole('button', { name: date, exact: true }).click()
+  await expect(form.getByText(/请选择项目状态|请选择项目类型|请选择预签时间/)).toHaveCount(0)
+  for (const invalid of ['0', '-1', '128.09']) {
+    await amount.fill(invalid)
+    await submit.click()
+    await expect(amount).toBeFocused()
+    await expect(amount).toHaveValue(invalid)
+    await expect(form.getByText(/请输入大于 0 的整数/)).toBeVisible()
+  }
+  expect(writes).toHaveLength(0)
+  await amount.fill('128')
   await submit.click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
-  expect(writes).toEqual([{ action: '', input: { name: project.name, customerId, contactId, ownerId: 'other', opportunityAmount: 128.09 } }])
-  await expect(page.locator('dd').filter({ hasText: /128\.09/ })).toBeVisible()
+  expect(writes).toEqual([{ action: '', input: {
+    name: project.name, customerId, contactId, ownerId: 'other', opportunityAmount: 128,
+    projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: date,
+  } }])
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
+  const facts = page.getByLabel('项目基本信息')
+  for (const value of ['必签', '10W以下', date, '128.00']) await expect(facts).toContainText(value)
+  await expect(page.getByText('预计推进时间')).toHaveCount(0)
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('legacy-fields', { tag: '@历史项目编辑时提示补齐状态、类型及预签时间，不误报已有金额' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  Object.assign(project, { projectStatus: null, projectType: null, expectedSigningDate: null })
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const form = page.getByRole('dialog', { name: '编辑项目资料' })
+  await form.getByRole('button', { name: '保存修改' }).click()
+  await expect(form.getByText('请选择项目状态')).toBeVisible()
+  await expect(form.getByText('请选择项目类型')).toBeVisible()
+  await expect(form.getByText('请选择预签时间')).toBeVisible()
+  await expect(form.getByLabel('商机金额（元）')).not.toHaveAttribute('aria-invalid', 'true')
+  expect(writes).toHaveLength(0)
 })
 
 test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退只有明确放弃后才清除填写' }, async ({ page }) => {
@@ -195,7 +241,6 @@ test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退
 
 test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令；查看历史不丢失下一阶段的修改' }, async ({ page }) => {
   const { writes } = await setup(page)
-  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto(`/projects/${projectId}`)
   const save = page.getByRole('button', { name: '保存阶段' })
   const next = page.getByRole('button', { name: '进入下一阶段' })
@@ -204,13 +249,19 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await save.click()
   await expect(save).toBeDisabled()
   await expect(next).toBeDisabled()
-  expect(writes[0].input).toMatchObject({ requirement: '升级', budget: '', expectedDate: null })
+  expect(writes[0].input).toMatchObject({ requirement: '升级', budget: '' })
+  await expect(page.getByText('还需填写 6 项信息', { exact: true })).toBeVisible()
   await page.getByLabel('预算或资金情况').fill('已落实')
-  await page.getByRole('button', { name: /预计推进时间/ }).click()
-  await page.getByRole('button', { name: date, exact: true }).click()
+  await expect(page.getByText('还需填写 5 项信息', { exact: true })).toBeVisible()
+  for (const [name, value] of Object.entries(discovery)) {
+    const input = page.getByRole('textbox', { name })
+    await expect(input).toHaveAttribute('required', '')
+    await input.fill(value)
+  }
+  await expect(next).toBeDisabled()
   await save.click()
   await next.click()
-  expect(writes[1].input).toEqual({ version: 5, stage: 1, fields: {}, completedTasks: ['客户需求已梳理'], requirement: '升级', budget: '已落实', expectedDate: date })
+  expect(writes[1].input).toEqual({ version: 5, stage: 1, fields: discovery, completedTasks: ['客户需求已梳理'], requirement: '升级', budget: '已落实' })
   expect(writes[2]).toEqual({ action: `/${projectId}/advance`, input: { version: 6 } })
   const field = page.getByRole('textbox', { name: '客户反馈' })
   await field.fill('认可')
@@ -218,8 +269,8 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await page.getByRole('checkbox').check()
   await expect(page.getByText('请先保存阶段信息', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /需求识别/ }).click()
-  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['客户需求', '预算或资金情况', '预计推进时间'])
-  await expect(page.getByText('升级', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['客户需求', '预算或资金情况', ...Object.keys(discovery)])
+  for (const value of ['升级', '已落实', ...Object.values(discovery)]) await expect(page.getByText(value, { exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '操作记录' }).click()
   await page.getByRole('button', { name: '继续编辑' }).click()
@@ -240,6 +291,35 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await page.getByRole('button', { name: '放弃修改' }).click()
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(field).toHaveValue('')
+})
+
+test('short-journey', { tag: '@简化项目从需求识别进入第二步引导采购，只能返回第一步' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.stagePath = [1, 4]
+  project.projectType = 'under100k'
+  project.content.requirement = '客户需求'
+  project.content.budget = '预算已确认'
+  project.content.stages[1] = { fields: discovery, completedTasks: stages[0].tasks }
+  project.stageReady = true
+  await page.goto(`/projects/${projectId}`)
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  await expect(timeline.getByRole('button', { name: /^1\s*需求识别/ })).toHaveAttribute('aria-current', 'step')
+  await page.getByRole('button', { name: '进入下一阶段' }).click()
+  await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^2\s*引导采购\s*当前$/)
+  await expect(page.getByRole('textbox', { name: '采购方式' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '编制报价' })).toBeVisible()
+  await page.getByRole('button', { name: '回退项目阶段' }).click()
+  const target = page.getByRole('combobox', { name: '退回到' })
+  await expect(target).toHaveValue('需求识别')
+  await target.click()
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: '需求识别' }).click()
+  await page.getByRole('button', { name: '确认回退' }).click()
+  await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^1\s*需求识别\s*当前$/)
+  for (const [name, value] of Object.entries(discovery)) await expect(page.getByRole('textbox', { name })).toHaveValue(value)
+  expect(writes.at(-1)?.input.targetStage).toBe(1)
 })
 
 test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退后才改变项目阶段并复用已保存内容' }, async ({ page }) => {
@@ -275,6 +355,48 @@ test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退
   await expect(page.getByRole('textbox', { name: '客户反馈' })).toHaveValue('已认可')
   await expect(page.getByRole('checkbox', { name: '已记录客户反馈' })).toBeChecked()
   expect(writes).toEqual([{ action: `/${projectId}/rollback`, input: { version: 4, targetStage: 2 } }])
+})
+
+test('analysis', { tag: '@项目分析跨维度保留草稿，独立保存，完结后只读' }, async ({ page }) => {
+  const { project, writes } = await setup(page, 4)
+  const saved = { projectId, version: 0, canEdit: true, closed: false, items: {} }
+  await page.route(`**${api}/${projectId}/analysis`, route => {
+    const request = route.request()
+    if (request.method() === 'PUT') {
+      const { version, items } = request.postDataJSON()
+      expect(request.headers()['x-csrf-token']).toBe('project-csrf')
+      expect(version).toBe(saved.version)
+      expect(items.process).toEqual({ text: '客户采用公开招标', achieved: true })
+      expect(items.business.achieved).toBe(true)
+      saved.items = items
+      saved.version++
+    }
+    return route.fulfill({ json: saved })
+  })
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('tab', { name: '项目分析(C631S)' }).click()
+  await page.getByRole('button', { name: '开始分析' }).click()
+  const process = page.getByRole('textbox', { name: '项目流程' })
+  const check = page.getByRole('checkbox', { name: /项目流程/ })
+  await expect(check).toBeDisabled()
+  await process.fill('客户采用公开招标')
+  await check.check()
+  await page.getByRole('tab', { name: '趋赢力' }).click()
+  await page.getByRole('textbox', { name: '商务' }).fill('已确认商务条件')
+  await page.getByRole('checkbox', { name: /商务/ }).check()
+  await expect(page.getByText('0W1F', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '项目进展' }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await page.getByRole('tab', { name: '理清要素' }).click()
+  await expect(check).toBeChecked()
+  await page.getByRole('button', { name: '保存分析' }).click()
+  await expect(page.getByText('客户采用公开招标', { exact: true })).toBeVisible()
+  expect(writes).toHaveLength(0)
+  Object.assign(project, { stage: 6, result: 'won' })
+  Object.assign(saved, { canEdit: false, closed: true })
+  await page.reload()
+  await expect(page.getByText('客户采用公开招标', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /编辑分析|开始分析|保存分析/ })).toHaveCount(0)
 })
 
 test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段' }, async ({ page }) => {
@@ -408,6 +530,7 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
     data: { name, customerId: id, ownerId: metadata.userId, expectedDate: date, requirement: '线索带入需求', budget: '线索带入预算' },
   })
   expect(lead.status()).toBe(201)
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto('/projects/leads')
   const search = page.getByPlaceholder('搜索线索名称、编号')
   await search.fill(name)
@@ -421,24 +544,45 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   const form = page.getByRole('dialog', { name: '转为项目' })
   await expect(form.getByLabel('项目名称')).toHaveValue(name)
   await expect(form.getByLabel('客户需求')).toHaveCount(0)
+  await expect(form.getByRole('button', { name: /预签时间/ })).toHaveText('请选择日期')
+  await form.getByRole('combobox', { name: '项目状态' }).click()
+  await page.getByRole('option', { name: '冲刺' }).click()
+  await form.getByRole('combobox', { name: '项目类型' }).click()
+  await page.getByRole('option', { name: '续费' }).click()
   await form.getByRole('combobox', { name: /联系人/ }).click()
   await page.getByRole('option', { name: '陈工' }).click()
   const amount = page.getByLabel('商机金额（元）')
   await expect(amount).toHaveValue('')
-  await amount.fill('1234.5')
-  await page.getByRole('button', { name: '创建项目' }).click()
+  const create = page.getByRole('button', { name: '创建项目' })
+  await create.click()
+  await expect(form.getByText('请输入商机金额')).toBeVisible()
+  await expect(form.getByText('请选择预签时间')).toBeVisible()
+  await form.getByRole('button', { name: /预签时间/ }).click()
+  await page.getByRole('button', { name: '2026-12-18', exact: true }).click()
+  await amount.fill('1234')
+  await create.click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeVisible()
   await expect(page.getByRole('textbox', { name: '客户需求' })).toHaveValue('线索带入需求')
   await expect(page.getByRole('textbox', { name: '预算或资金情况' })).toHaveValue('线索带入预算')
-  await expect(page.locator('dd').filter({ hasText: /1,234\.50/ })).toBeVisible()
+  await expect(page.locator('dd').filter({ hasText: /1,234\.00/ })).toBeVisible()
   await page.getByRole('button', { name: '编辑项目资料' }).click()
-  await expect(amount).toHaveValue('1234.50')
+  await expect(amount).toHaveValue('1234')
+  await expect(page.getByRole('button', { name: /预签时间/ })).toHaveText('2026年12月18日')
+  await expect(page.getByRole('combobox', { name: '项目状态' })).toHaveValue('冲刺')
+  await expect(page.getByRole('combobox', { name: '项目类型' })).toHaveValue('续费')
   await amount.clear()
   await amount.press('Escape')
   await page.getByRole('button', { name: '继续编辑' }).click()
   await expect(amount).toHaveValue('')
-  await page.getByRole('button', { name: '保存修改' }).click()
-  await expect(page.locator('dd').filter({ hasText: /0\.00$/ })).toBeVisible()
+  const save = page.getByRole('button', { name: '保存修改' })
+  await save.click()
+  await expect(page.getByText('请输入商机金额')).toBeVisible()
+  await amount.fill('1')
+  await save.click()
+  await expect(page.locator('dd').filter({ hasText: /1\.00$/ })).toBeVisible()
   const href = new URL(page.url()).pathname + new URL(page.url()).search
   await page.getByRole('link', { name: '返回线索池' }).click()
   await expect(search).toHaveValue(name)
