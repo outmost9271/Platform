@@ -29,7 +29,7 @@ function projectFixture(): ProjectDetail {
     customerName: '', submittedBy: null, submittedAt: null, steps: [],
   }
   return {
-    id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 5, result: 'open', opportunityAmount: 0,
+    id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 4, result: 'open', opportunityAmount: 50000,
     projectStatus: null, projectType: null, expectedSigningDate: date,
     createdAt: date, updatedAt: date, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contactId: null, contactName: null, leadId: null, leadCode: null,
@@ -55,7 +55,10 @@ async function setup(page: Page, userId: string, isAdmin = false) {
     userId, isAdmin, canApprove: userId === 'reviewer' || isAdmin, requestToken: 'approval-test', users,
     stages: [
       { number: 1, name: '需求识别', fields: [], tasks: ['确认需求'] },
-      { number: 5, name: '制定投标策略', fields: [], tasks: [] },
+      { number: 2, name: '价值认可', fields: [], tasks: [] },
+      { number: 3, name: '推动立项', fields: [], tasks: [] },
+      { number: 4, name: '引导采购', fields: [], tasks: [] },
+      { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: [] },
     ],
   }
   const project = projectFixture()
@@ -73,17 +76,44 @@ async function setup(page: Page, userId: string, isAdmin = false) {
   return project
 }
 
-test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批，待审批报价不能用于完结' }, async ({ page }) => {
+test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批，待审批报价不能推进到投标策略' }, async ({ page }) => {
   const project = await setup(page, 'owner', true)
   submitQuote(project)
   project.leadCode = 'XS21'
   await page.goto(`/projects/${project.id}`)
-  await expect(page.getByText(/XM21.*XS21/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByLabel('项目基本信息')).toContainText(/XM21.*XS21/)
+  await expect(page.getByRole('heading', { name: '引导采购' })).toBeVisible()
+  await expect(page.getByText('报价审批中', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   await expectCenteredRow(page.getByRole('button', { name: '刷新项目' }), page.getByRole('button', { name: '编辑项目资料' }))
   await page.getByRole('tab', { name: '报价单' }).click()
   await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^(驳回|通过)$/ })).toHaveCount(0)
+})
+
+test('procurement-gate', { tag: '@引导采购审批通过后单独推进，投标策略阶段报价只读' }, async ({ page }) => {
+  const project = await setup(page, 'owner')
+  submitQuote(project)
+  const quote = project.content.quotes[0]
+  quote.status = 'approved'
+  for (const step of quote.steps) Object.assign(step, { status: 'approved', decidedAt: date })
+  project.stageReady = true
+  await page.route(`**${api}/${project.id}/advance`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ version: project.version })
+    project.stage = 5
+    project.stageReady = false
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await page.goto(`/projects/${project.id}`)
+  await expect(page.getByText('报价已通过审批')).toBeVisible()
+  await page.getByRole('button', { name: '进入下一阶段' }).click()
+  await expect(page.getByRole('heading', { name: '制定投标策略' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /编制报价|查看报价/ })).toHaveCount(0)
+  await page.getByRole('tab', { name: '报价单' }).click()
+  await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /修订报价|编辑报价|提交审批/ })).toHaveCount(0)
 })
 
 test('review-comments', { tag: '@评审页长客户名和环节名可折行；驳回时定位意见，历史轮次保留意见并只读' }, async ({ page }) => {

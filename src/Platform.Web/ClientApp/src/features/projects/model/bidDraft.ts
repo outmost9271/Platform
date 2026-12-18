@@ -1,6 +1,8 @@
 import { computeQuoteLineCents } from './quoteMath'
 import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from '../api/projectApi'
 
+export const quoteStage = 4
+
 type BidText = (zh: string, en: string) => string
 
 type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId'> & {
@@ -16,7 +18,7 @@ export function selectBid(
   const latest = quotes.at(-1)
   const quote = revision === null ? latest : quotes.find((item) => String(item.revision) === revision)
   const missing = revision !== null && !quote
-  const current = !missing && quote === latest && project.stage === 5 && project.result === 'open'
+  const current = !missing && quote === latest && project.stage === quoteStage && project.result === 'open'
   const author = current && (meta.isAdmin || project.ownerId === meta.userId)
   const pending = quote?.steps.findIndex((step) => step.status === 'pending') ?? -1
   const assigned = current && quote?.status === 'pending' && meta.canApprove && quote.submittedBy !== meta.userId &&

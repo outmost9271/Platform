@@ -13,6 +13,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useStageText } from '../model/projectLabels'
+import { quoteStage } from '../model/bidDraft'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
@@ -93,8 +94,8 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
       </>}
       <Text size="sm" c="dimmed">{text('已保存的内容和勾选会保留。回退后，项目需从该阶段重新逐步推进。',
         'Saved details and checks are kept. Advance through the stages again from the selected stage.')}</Text>
-      {options.needsApproval && <Alert color="orange">{text('已通过的报价将保留为历史版本，并生成新草稿。再次进入投标阶段后，需重新提交审批。',
-        'The approved quote will be archived and copied to a new draft. Resubmit it for approval at the bidding stage.')}</Alert>}
+      {options.needsApproval && <Alert color="orange">{text('已通过的报价将保留为历史版本，并生成新草稿。请在引导采购阶段重新提交审批。',
+        'The approved quote will be archived and copied to a new draft. Resubmit it at the procurement guidance stage.')}</Alert>}
       {feedback}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={dismiss} submitLabel={text('确认回退', 'Confirm move')}
         submitColor="orange" onSubmitClick={confirm} saving={busy} cancelDisabled={busy} submitDisabled={conflict} />
@@ -126,7 +127,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
   const fifth = project.stage === 5
   const quote = project.content.quotes.at(-1)
-  const ready = (fifth ? project.canComplete : project.stageReady) && !locked
+  const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
+  const ready = (fifth ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const confirmed = step.tasks.length - gaps.tasks
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
@@ -141,7 +143,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
     if (dirty) return text('请先保存阶段信息', 'Save progress first')
     if (ready) return fifth ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
-    if (fifth && quote?.status !== 'approved') return text('报价审批通过后可登记完结', 'An approved quote is required to close')
+    if (needsApproval) return text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
     return null
   }
 
@@ -227,8 +229,11 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 }} />)}
             </Stack>
           </Stack>
-          {view === 5 && <Stack mt="md" gap={6}>
-            <Text size="sm">{quote?.status === 'approved' ? text('报价已通过审批', 'Quote approved') : text('完结前须通过报价审批', 'An approved quote is required to close.')}</Text>
+          {view === quoteStage && <Stack mt="md" gap={6}>
+            <Text size="sm">{!quote ? text('尚未编制报价', 'No quote yet')
+              : quote.status === 'draft' ? text('报价草稿待提交', 'Quote awaiting submission')
+              : quote.status === 'pending' ? text('报价审批中', 'Quote in review')
+              : quote.status === 'rejected' ? text('报价已驳回', 'Quote rejected') : text('报价已通过审批', 'Quote approved')}</Text>
             <Button variant="default" onClick={onQuote}>{editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}</Button>
           </Stack>}
         </aside>

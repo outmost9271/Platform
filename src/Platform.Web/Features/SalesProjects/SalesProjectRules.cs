@@ -6,11 +6,13 @@ public sealed record SalesStageDefinition(int Number, string Name, string[] Fiel
 
 public static class SalesProjectRules
 {
+    public const int QuoteStage = 4;
+
     public static readonly SalesStageDefinition[] Stages = [
         new(1, "需求识别", [], ["客户需求已梳理", "时间规划已明确", "预算或资金情况已确认", "负责销售已确认"]),
         new(2, "价值认可", ["方案与产品价值", "客户反馈", "关键需求匹配"], ["已沟通方案与产品价值", "已记录客户反馈", "已确认关键需求匹配"]),
         new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["已明确客户决策与审批流程", "已跟进预算安排", "已确认客户立项安排"]),
-        new(4, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["采购方式已明确", "采购要求已确认", "关键时间已确认", "投标准备要求已梳理"]),
+        new(QuoteStage, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["采购方式已明确", "采购要求已确认", "关键时间已确认", "投标准备要求已梳理"]),
         new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["投标策略已制定", "投标材料已准备完成"])
     ];
 
@@ -18,15 +20,18 @@ public static class SalesProjectRules
     {
         if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
         if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget))) return false;
+        if (stage == QuoteStage && !QuoteApproved(content)) return false;
         var definition = Stages[stage - 1];
         return definition.Tasks.All(data.CompletedTasks.Contains) && definition.Fields.All(f =>
             data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value));
     }
 
-    public static bool CanComplete(int stage, ProjectContent content) => stage == 5 &&
-        Enumerable.Range(1, 5).All(s => StageReady(s, content)) &&
+    internal static bool QuoteApproved(ProjectContent content) =>
         content.Quotes.LastOrDefault() is { Status: "approved", Steps.Count: >= 2 } quote &&
         quote.Steps.All(s => s.Status == "approved");
+
+    public static bool CanComplete(int stage, ProjectContent content) => stage == 5 &&
+        Stages.All(s => StageReady(s.Number, content));
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
         List<ProjectApprovalAssignment> assignments)

@@ -9,7 +9,7 @@ import { AppSelect } from '@Shared/ui/AppSelect'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
 import { BidSheet } from './BidSheet'
-import { draftFromQuote, sameDraft, selectBid, validateBid, type BidDraft } from '../model/bidDraft'
+import { draftFromQuote, quoteStage, sameDraft, selectBid, validateBid, type BidDraft } from '../model/bidDraft'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
@@ -252,8 +252,8 @@ function BidRound({
     }
     modals.openConfirmModal({
       title: text('修订已通过的报价？', 'Revise the approved quote?'),
-      children: <Text size="sm">{text('新草稿会保留明细与说明。原审批记录仍可查阅，但项目须等新一轮审批全部通过后才能完结。',
-        'Items and notes will be copied. The approval remains on record, but completion will require approval of the new round.')}</Text>,
+      children: <Text size="sm">{text('新草稿会保留明细与说明。原审批记录仍可查阅，新一轮审批全部通过后才能进入制定投标策略阶段。',
+        'Items and notes will be copied. The previous approval stays on record. The new round must be approved before bidding strategy.')}</Text>,
       labels: { cancel: text('取消', 'Cancel'), confirm: text('创建新草稿', 'Create new draft') },
       confirmProps: { color: 'orange' },
       onConfirm: () => { void run('revise') },
@@ -320,8 +320,8 @@ function BidRound({
               <Empty appearance="panel" title={text('未找到指定报价轮次', 'Quote revision not found')} />
             ) : (
               <Empty appearance="panel" title={text('暂无报价', 'No quote yet')}
-                description={project.stage < 5 ? text('进入制定投标策略阶段后才能编制报价。',
-                  'Quotes can be prepared at the bidding strategy stage.') : undefined}
+                description={project.stage < quoteStage ? text('进入引导采购阶段后才能编制报价。',
+                  'Quotes can be prepared at the procurement guidance stage.') : undefined}
                 action={canRevise && (
                   <Button type="button" disabled={Boolean(conflict)} loading={busy === 'revise'} onClick={revise}
                     leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新建报价', 'Create quote')}</Button>

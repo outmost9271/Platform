@@ -539,7 +539,50 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await CheckConstraint(new() { ProjectStatus = "open" }, "CK_SalesProjects_ProjectStatus");
         await CheckConstraint(new() { ProjectType = "other" }, "CK_SalesProjects_ProjectType");
         await CheckConstraint(new() { ExpectedSigningDate = DateOnly.MaxValue }, "CK_SalesProjects_ExpectedSigningDate");
+        await CheckQuoteStageUpgrade(db, customerId, ownerId);
         await tx.RollbackAsync(Token);
+    }
+
+    private static async Task CheckQuoteStageUpgrade(AppDbContext db, Guid customerId, Guid ownerId)
+    {
+        SalesProject Legacy(string? status, bool closed = false)
+        {
+            var project = new SalesProject {
+                Name = "旧流程", CustomerId = customerId, OwnerId = ownerId, Stage = closed ? 6 : 5,
+                Result = closed ? "won" : "open", CompletedDate = closed ? Expected : null, OpportunityAmount = 50000 };
+            var content = new ProjectContent();
+            content.Stages[5] = new() { Fields = { ["投标策略"] = "保留原方案" } };
+            content.Events.Add(new(DateTimeOffset.UtcNow, ownerId, "销售", "stage", "已保存"));
+            if (status != null) {
+                content.Quotes.Add(new() { Revision = 1, Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }] });
+                if (status != "approved") content.Quotes.Add(new() { Revision = 2, Status = status,
+                    Steps = status == "draft" ? [] : [new() { Status = "approved" }, new() { UserId = ownerId, Status = status }] });
+            }
+            project.Write(content);
+            db.SalesProjects.Add(project);
+            return project;
+        }
+        var moved = new[] { Legacy(null), Legacy("draft"), Legacy("pending"), Legacy("rejected") };
+        var kept = new[] { Legacy("approved"), Legacy(null, closed: true) };
+        await db.SaveChangesAsync(Token);
+        await SalesProjectSchema.EnsureAsync(db);
+        await SalesProjectSchema.EnsureAsync(db);
+        var saved = await db.SalesProjects.AsNoTracking().ToDictionaryAsync(p => p.Id, Token);
+        foreach (var original in moved) {
+            var current = saved[original.Id];
+            Assert.Equal(4, current.Stage);
+            Assert.Equal(original.Version + 1, current.Version);
+            var content = current.Read();
+            Assert.Equal("stageMigration", content.Events[^1].Type);
+            content.Events.RemoveAt(content.Events.Count - 1);
+            Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(original.Read()), JsonSerializer.SerializeToElement(content)));
+        }
+        foreach (var original in kept) {
+            var current = saved[original.Id];
+            Assert.Equal(original.Stage, current.Stage);
+            Assert.Equal(original.Version, current.Version);
+            Assert.Equal(original.Content, current.Content);
+        }
     }
 
     [Fact]

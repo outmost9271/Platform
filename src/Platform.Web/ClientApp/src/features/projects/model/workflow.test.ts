@@ -85,7 +85,7 @@ describe('项目建档与阶段边界', () => {
       submittedAt: null, submittedBy: null, customerName: '' }
     const fifth = { ...project, stage: 5, content: { ...project.content, quotes: [quote] } }
     expect(stageRollback(fifth, meta)).toMatchObject({ pending: false, needsApproval: true })
-    const withRevision = (status: 'draft' | 'pending') => ({ ...fifth, content: { ...project.content,
+    const withRevision = (status: 'draft' | 'pending') => ({ ...project, stage: 4, content: { ...project.content,
       quotes: [quote, { ...quote, revision: 2, status }] } })
     expect(stageRollback(withRevision('draft'), meta)).toMatchObject({ pending: false, needsApproval: false })
     expect(stageRollback(withRevision('pending'), meta)).toMatchObject({ pending: true, needsApproval: false })

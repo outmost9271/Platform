@@ -163,7 +163,7 @@ internal static partial class Workbench
                 var amount = random.Next(48, 481) * 1000m;
                 var savedAgo = closed ? age - random.Next(14, Math.Min(52, age - 17)) : random.Next(Math.Min(age, 18) + 1);
                 var quote = stage == 5 ? "approved" : ((month + slot / 5) % 3) switch { 0 => "pending", 1 => "rejected", _ => "draft" };
-                SalesOffer[]? offers = stage >= 4 ? [new(quote, "按确认范围包干，含交付和一年支持。",
+                SalesOffer[]? offers = stage >= SalesProjectRules.QuoteStage ? [new(quote, "按确认范围包干，含交付和一年支持。",
                     [new(topic.Title, topic.Scope, 1, "项", amount * 0.9m), new("实施与培训", "部署、复核及运维交接", 1, "项", amount * 0.08m)],
                     quote == "draft" ? "" : "交付范围和差旅费用已确认。", quote switch {
                         "rejected" => "请分列延保和驻场费用后重报。", "approved" => "含税价格在授权范围内，同意。", _ => ""
@@ -229,13 +229,13 @@ internal static partial class Workbench
                 // 年初多个阶段可能落在同一天，给采购报价和审批预留 14、15 点两个时段。
                 var hour = def.Number == 5 ? 17 : 9 + def.Number;
                 Log(At(day, hour, random.Next(30)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
-                if (def.Number == 4 && offers != null) {
+                if (def.Number == SalesProjectRules.QuoteStage && offers != null) {
                     foreach (var offer in offers) AddOffer(offer, day, stage == 5 ? saved : today);
                 }
                 if (def.Number == stage) break;
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
                 if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}", At(day, hour, 30));
-                var advance = def.Number == 4 ? At(saved, 16) : At(day, hour, 45);
+                var advance = def.Number == SalesProjectRules.QuoteStage ? At(saved, 16) : At(day, hour, 45);
                 Log(advance, "advance", $"{def.Name} → {SalesProjectRules.Stages[def.Number].Name}");
             }
             if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next);

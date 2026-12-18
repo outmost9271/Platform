@@ -24,7 +24,7 @@ async function setup(page: Page, reviewer = false) {
   }
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
-    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 5, result: 'open', createdAt: date, updatedAt: date,
+    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: date, updatedAt: date,
     opportunityAmount: 9999999999.99, projectStatus: 'highRisk', projectType: 'under100k', expectedSigningDate: date,
     contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
@@ -40,7 +40,7 @@ async function setup(page: Page, reviewer = false) {
     },
   }
   const data: Record<string, unknown> = {
-    '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 0, 1, 0] },
+    '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0] },
     '/metadata': metadata, '/leads': { items: leads, total: leads.length },
     '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人' }],
     '/approvals': { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 },
@@ -85,7 +85,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   expect(name.x - entry.x - entry.width).toBeCloseTo(12, 0)
   expect(Math.abs(entry.y + entry.height / 2 - name.y - line / 2)).toBeLessThan(1)
   await expect(page.getByRole('tablist')).toHaveAccessibleName('项目详情')
-  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   const amount = page.getByLabel('项目基本信息').locator('dd').filter({ hasText: /9,999,999,999\.99/ })
   await expect(amount).toBeVisible()
   expect(await amount.evaluate((el) => el.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true)

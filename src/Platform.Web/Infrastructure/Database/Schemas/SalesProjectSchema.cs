@@ -65,6 +65,16 @@ public static class SalesProjectSchema
                 ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_ExpectedSigningDate" CHECK ({ExpectedSigningDateCheck});
             END IF;
         END $$;
+        -- Before the approval gate moved, bidding projects could still be awaiting a quote.
+        -- Keep the active review and all saved stage data. Moving to stage 4 makes this idempotent.
+        UPDATE "SalesProjects"
+        SET "Stage" = 4, "Version" = "Version" + 1, "UpdatedAt" = CURRENT_TIMESTAMP,
+            "Content" = jsonb_set("Content"::jsonb, ARRAY['events'],
+                COALESCE("Content"::jsonb->'events', '[]'::jsonb) || jsonb_build_object(
+                    'time', CURRENT_TIMESTAMP, 'userId', '00000000-0000-0000-0000-000000000000', 'userName', '系统',
+                    'type', 'stageMigration', 'description', '报价审批移至引导采购，项目由制定投标策略转回引导采购，已保存的资料与审批进度保留。'))::text
+        WHERE "Stage" = 5 AND "Result" = 'open'
+          AND ("Content"::jsonb->'quotes'->-1->>'status') IS DISTINCT FROM 'approved';
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_Code" ON "SalesProjects"("Code");
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_LeadId" ON "SalesProjects"("LeadId");
         CREATE INDEX IF NOT EXISTS "IX_SalesProjects_OwnerId_UpdatedAt" ON "SalesProjects"("OwnerId", "UpdatedAt");
