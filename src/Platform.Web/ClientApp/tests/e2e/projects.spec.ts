@@ -357,6 +357,48 @@ test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退
   expect(writes).toEqual([{ action: `/${projectId}/rollback`, input: { version: 4, targetStage: 2 } }])
 })
 
+test('analysis', { tag: '@项目分析跨维度保留草稿，独立保存，完结后只读' }, async ({ page }) => {
+  const { project, writes } = await setup(page, 4)
+  const saved = { projectId, version: 0, canEdit: true, closed: false, items: {} }
+  await page.route(`**${api}/${projectId}/analysis`, route => {
+    const request = route.request()
+    if (request.method() === 'PUT') {
+      const { version, items } = request.postDataJSON()
+      expect(request.headers()['x-csrf-token']).toBe('project-csrf')
+      expect(version).toBe(saved.version)
+      expect(items.process).toEqual({ text: '客户采用公开招标', achieved: true })
+      expect(items.business.achieved).toBe(true)
+      saved.items = items
+      saved.version++
+    }
+    return route.fulfill({ json: saved })
+  })
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('tab', { name: '项目分析(C631S)' }).click()
+  await page.getByRole('button', { name: '开始分析' }).click()
+  const process = page.getByRole('textbox', { name: '项目流程' })
+  const check = page.getByRole('checkbox', { name: /项目流程/ })
+  await expect(check).toBeDisabled()
+  await process.fill('客户采用公开招标')
+  await check.check()
+  await page.getByRole('tab', { name: '趋赢力' }).click()
+  await page.getByRole('textbox', { name: '商务' }).fill('已确认商务条件')
+  await page.getByRole('checkbox', { name: /商务/ }).check()
+  await expect(page.getByText('0W1F', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '项目进展' }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await page.getByRole('tab', { name: '理清要素' }).click()
+  await expect(check).toBeChecked()
+  await page.getByRole('button', { name: '保存分析' }).click()
+  await expect(page.getByText('客户采用公开招标', { exact: true })).toBeVisible()
+  expect(writes).toHaveLength(0)
+  Object.assign(project, { stage: 6, result: 'won' })
+  Object.assign(saved, { canEdit: false, closed: true })
+  await page.reload()
+  await expect(page.getByText('客户采用公开招标', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /编辑分析|开始分析|保存分析/ })).toHaveCount(0)
+})
+
 test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段' }, async ({ page }) => {
   const { writes } = await setup(page)
   await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))

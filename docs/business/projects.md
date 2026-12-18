@@ -44,6 +44,13 @@
 - 两条流程都要求七项填写齐全，包括从后续阶段退回需求识别后再次推进。已经过了第一阶段、当时 `fields` 为空对象的旧项目，完结时仍按原有需求、预算和事项核对，不要求回退补填。后续阶段不得改写需求识别资料。`basic` 只维护项目资料。
 - 项目列表中的六个阶段计数按当前团队范围、搜索词和可选的 `customerId`（精确客户编号）、建档区间统计，客户概览筛选见[统计口径](customers.md#客户概览统计口径)，最后一项包括所有完结结果。切换阶段或结果改变列表命中数，不改阶段分布；列表总数和阶段计数来自同一数据库快照。
 
+## 项目分析（C631S）
+
+- 每个项目有一份独立分析，所有项目类型均可使用。有项目查看权限的账号可读，项目负责人和管理员从建档起均可编辑；赢单、输单、无效任一结果登记完结后所有人只读。项目状态、阶段推进或回退、报价及审批均不影响分析。分析不读取阶段表单，不回写阶段、项目状态、跟进或计划，不参与任何流程校验。
+- 14 项固定要素：C 高质量教练；6 项目流程、项目需求、决策链、技术认可、竞争对手、合作伙伴；3（F）关系、技术、商务；1（W）项目决定力；S 风险、赢单策略、下步计划。「项目流程」指客户侧的采购与建设流程；「技术认可」指客户评价，「技术」指形成的竞争优势。
+- 每项分析文字选填，最长 4000 字，去除首尾空白。非空即计为已录入，手动勾选才计为达成，清空时同步取消勾选。分别统计已录入、已达成和各维度的达成数。得分只组合决定力达成数（0 或 1）与趋赢力达成数（0 至 3），如 `1W2F`。不推断赢率、等级或项目结果。
+- `GET /api/sales-projects/{id}/analysis` 按项目读取，未保存时版本为 0。`PUT` 同路径提交分析自己的 `version` 与整份 `items`（固定键对应 `text`、`achieved`），可只填部分内容；缺项视作清空。服务端记录更新人和时间，未改动项保留原记录。有效修改只在操作记录中记更新事件，不写分析正文。分析单独存储、独立计版，不改变项目版本和最近更新时间；写入仍锁定项目行以串行检查权限和完结状态。冲突后保留输入，显式刷新才能以新版本替换；完结或失去写权限后即使分析版本相同也能重载只读内容。
+
 ## 跟进记录
 
 - 打开项目详情的「跟进记录」，项目负责人或管理员可在未完结项目中「新增跟进」。有项目查看权限的账号可查看历史。跟进独立于阶段事项，保存不推进阶段、不改变报价或完结条件。
@@ -80,7 +87,7 @@
 
 - 线索通过项目的唯一 `LeadId` 关联判定已转换；不存第二份转换布尔值。事务锁定线索行，并发转换返回同一个项目。
 - 项目根表保存客户、负责人、阶段、结果和版本等可检索字段。阶段、跟进记录、报价历史、审批节点与事件存储为同一项目的序列化聚合，只有后端业务命令可更新。
-- 每次修改锁定项目行并比较客户端 `Version`。过期请求返回 409，按上述冲突恢复规则处理。不以进程锁或按钮禁用代替数据库并发控制。
+- 每次修改锁定项目行并比较客户端 `Version`（项目分析使用自己的版本）。过期请求返回 409，按上述冲突恢复规则处理。不以进程锁或按钮禁用代替数据库并发控制。
 - 报价金额使用 `decimal`：数量最多 3 位小数，单价最多 2 位小数；每行四舍五入到分后汇总，服务端金额为准。新增明细的含税单价留空，保存和提交审批前先检查原始输入，未填或清空时按行号提示补填单价，不转换为零。允许明确填写 `0` 元的单行，报价总额仍须大于零。
 - 编辑报价时，明细下方的「本次草稿合计（含税）」按本次输入实时计算，数量或单价缺失、无效时显示「—」。提交审批先保存本次草稿，再提交保存后的版本。项目头不叠加其他轮次金额；只读报价按所选轮次展示客户快照、金额和逐级意见。
 - 「我已处理」按轮次分别显示本人当时的审批决定和该轮整单状态。本级通过后，整单仍可能在审批中或被后续层级驳回。
@@ -98,4 +105,4 @@
 
 长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖阶段回退权限和数据保留、三种结果、多级审批与驳回重提、旧报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
 
-前端回归：[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、只查看与实际回退的区分、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。
+前端回归：[项目分析草稿、达成与得分](../../src/Platform.Web/ClientApp/src/features/projects/model/analysis.test.ts)、[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、只查看与实际回退的区分、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。
