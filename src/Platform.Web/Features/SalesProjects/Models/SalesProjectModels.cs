@@ -27,6 +27,15 @@ public sealed record SalesProjectInput(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectEdit(long Version, [Required] SalesProjectInput Input);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesAnalysisInput(
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
+    [Required] Dictionary<string, SalesAnalysisItemInput> Items);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesAnalysisItemInput([Required(AllowEmptyStrings = true)] string Text, [property: JsonRequired] bool Achieved);
+internal sealed record SalesAnalysisModel(Guid ProjectId, long Version, bool CanEdit, bool Closed,
+    string? UpdatedAt, string? UpdatedByName, Dictionary<string, ProjectAnalysisItem> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectEvent? Event = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesFollowUpInput(long Version, DateOnly Date,
     [Required, StringLength(4000)] string Content, [StringLength(4000)] string? NextPlan = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

@@ -90,4 +90,17 @@ public static class SalesProjectSchema
         """;
 
     public static Task EnsureAsync(AppDbContext context) => context.Database.ExecuteSqlRawAsync(Schema);
+
+    // Version zero is represented by the absence of a row, never by a backfill or a cleared analysis.
+    internal const string AnalysisVersionCheck = "\"Version\" > 0";
+    private const string AnalysisSchema = $"""
+        SELECT pg_advisory_xact_lock(1789402242);
+        CREATE TABLE IF NOT EXISTS "SalesProjectAnalyses" (
+            "ProjectId" uuid PRIMARY KEY REFERENCES "SalesProjects"("Id") ON DELETE CASCADE,
+            "Version" bigint NOT NULL CONSTRAINT "CK_SalesProjectAnalyses_Version" CHECK ({AnalysisVersionCheck}),
+            "Content" text NOT NULL
+        );
+        """;
+
+    public static Task EnsureAnalysisAsync(AppDbContext context) => context.Database.ExecuteSqlRawAsync(AnalysisSchema);
 }

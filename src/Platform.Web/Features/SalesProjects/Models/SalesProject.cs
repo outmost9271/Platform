@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Features.SalesProjects.Models;
@@ -32,7 +33,28 @@ public sealed class SalesProject
     public string Content { get; set; } = "{}";
     public ProjectContent Read() => JsonSerializer.Deserialize<ProjectContent>(Content, ProjectJson.Options)!;
     public void Write(ProjectContent content) => Content = JsonSerializer.Serialize(content, ProjectJson.Options);
+
+    // Analysis only appends history. Do not deserialize and rewrite unrelated or legacy workflow data.
+    internal void AppendEvent(ProjectEvent entry)
+    {
+        var content = JsonNode.Parse(Content)!.AsObject();
+        var events = content["events"] ??= new JsonArray();
+        events.AsArray().Add(JsonSerializer.SerializeToNode(entry, ProjectJson.Options));
+        Content = content.ToJsonString(ProjectJson.Options);
+    }
 }
+
+public sealed class SalesProjectAnalysis
+{
+    public Guid ProjectId { get; set; }
+    public long Version { get; set; }
+    public string Content { get; set; } = "{}";
+    internal ProjectAnalysisData Read() => JsonSerializer.Deserialize<ProjectAnalysisData>(Content, ProjectJson.Options)!;
+    internal void Write(ProjectAnalysisData data) => Content = JsonSerializer.Serialize(data, ProjectJson.Options);
+}
+
+internal sealed record ProjectAnalysisData(string UpdatedAt, string UpdatedByName, Dictionary<string, ProjectAnalysisItem> Items);
+internal sealed record ProjectAnalysisItem(string Text, bool Achieved, string UpdatedAt, string UpdatedByName);
 
 public sealed class SalesLead
 {

@@ -18,6 +18,31 @@ public static class SalesProjectRules
         new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["投标策略已制定", "投标材料已准备完成"])
     ];
 
+    private static readonly HashSet<string> AnalysisKeys = [
+        "coach", "process", "needs", "decisionChain", "recognition", "competitors", "partners",
+        "relationship", "technology", "business", "decision", "risks", "strategy", "nextPlan"
+    ];
+
+    internal static ProjectAnalysisData Analysis(Dictionary<string, SalesAnalysisItemInput> input,
+        ProjectAnalysisData? previous, DateTimeOffset time, string userName)
+    {
+        var updatedAt = time.ToString("O");
+        var items = new Dictionary<string, ProjectAnalysisItem>();
+        foreach (var (key, item) in input) {
+            if (!AnalysisKeys.Contains(key) || item?.Text == null) throw new ArgumentException("项目分析项无效");
+            var text = item.Text.Trim();
+            if (text.Length > 4000) throw new ArgumentException("每项分析内容不能超过 4000 字");
+            if (text.Length == 0) {
+                if (item.Achieved) throw new ArgumentException("请填写分析内容后再标记达成");
+                continue;
+            }
+            var old = previous?.Items.GetValueOrDefault(key);
+            items[key] = old != null && text == old.Text && item.Achieved == old.Achieved
+                ? old : new(text, item.Achieved, updatedAt, userName);
+        }
+        return new(updatedAt, userName, items);
+    }
+
     // Stage IDs identify the saved form and approval rules. Position in the path is the visible step number.
     private static readonly IReadOnlyList<int> StandardPath = [.. Stages.Select(stage => stage.Number)];
     private static readonly IReadOnlyList<int> SimplifiedPath = [1, QuoteStage];

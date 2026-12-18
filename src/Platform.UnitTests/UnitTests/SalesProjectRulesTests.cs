@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
@@ -53,6 +54,52 @@ public sealed class SalesProjectRulesTests
             route with { Steps = [first, second with { Label = " " }] }, route with { Steps = [first, second with { Label = name + "字" }] },
             route with { Steps = [first, null!] } })
             Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([invalid], route.Id, []));
+    }
+
+    [Fact]
+    public void AnalysisReplacesAllFourteenItemsButOnlyRestampsChangedValues()
+    {
+        string[] keys = ["coach", "process", "needs", "decisionChain", "recognition", "competitors", "partners",
+            "relationship", "technology", "business", "decision", "risks", "strategy", "nextPlan"];
+        var items = keys.ToDictionary(key => key, key => new SalesAnalysisItemInput($"  内容：{key}\n", false));
+        var first = SalesProjectRules.Analysis(items, null, DateTimeOffset.UnixEpoch, "销售");
+        Assert.Equal(keys.Order(), first.Items.Keys.Order());
+        Assert.All(first.Items, pair => {
+            Assert.Equal($"内容：{pair.Key}", pair.Value.Text);
+            Assert.Equal(first.UpdatedAt, pair.Value.UpdatedAt);
+            Assert.Equal("销售", pair.Value.UpdatedByName);
+        });
+
+        items["coach"] = new("内容：coach", false);
+        items["decisionChain"] = items["decisionChain"] with { Achieved = true };
+        items["strategy"] = new(new string('策', 4000), false);
+        items["risks"] = new(" \t\n", false);
+        items.Remove("process");
+        var time = DateTimeOffset.UnixEpoch.AddDays(1);
+        var second = SalesProjectRules.Analysis(items, first, time, "主管");
+        Assert.Equal(first.Items["coach"], second.Items["coach"]);
+        Assert.True(second.Items["decisionChain"].Achieved);
+        Assert.Equal(items["strategy"].Text, second.Items["strategy"].Text);
+        foreach (var key in new[] { "decisionChain", "strategy" }) {
+            Assert.Equal(time.ToString("O"), second.Items[key].UpdatedAt);
+            Assert.Equal("主管", second.Items[key].UpdatedByName);
+        }
+        Assert.DoesNotContain("risks", second.Items.Keys);
+        Assert.DoesNotContain("process", second.Items.Keys);
+        Assert.Empty(SalesProjectRules.Analysis([], second, time, "主管").Items);
+    }
+
+    [Fact]
+    public void AnalysisRejectsUnknownKeysBlankAchievementsAndOverlongText()
+    {
+        var items = new Dictionary<string, SalesAnalysisItemInput> { ["coach"] = new("分析", false) };
+        foreach (var invalid in new SalesAnalysisItemInput[] { new(" \t\n", true), new(new string('字', 4001), false), null!, new(null!, false) }) {
+            items["needs"] = invalid;
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.Analysis(items, null, DateTimeOffset.UnixEpoch, "销售"));
+        }
+        items.Remove("needs");
+        items["Coach"] = new("", false);
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.Analysis(items, null, DateTimeOffset.UnixEpoch, "销售"));
     }
 
     [Fact]
