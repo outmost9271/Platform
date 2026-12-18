@@ -71,11 +71,22 @@ public sealed class SalesProjectRulesTests
         Assert.False(SalesProjectRules.StageReady(1, content));
     }
 
-    private static ProjectContent FilledStages()
+    [Theory]
+    [InlineData("under100k", true)]
+    [InlineData("renewal", true)]
+    [InlineData("initialContact", false)]
+    [InlineData("Renewal", false)]
+    [InlineData(null, false)]
+    public void OnlyExplicitSimplifiedTypesSelectTheShortPath(string? projectType, bool expected) =>
+        Assert.Equal(expected, SalesProjectRules.IsSimplifiedType(projectType));
+
+    private static ProjectContent FilledStages(params int[] path)
     {
         var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
-        foreach (var stage in SalesProjectRules.Stages)
-            content.Stages[stage.Number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
+        foreach (var number in path) {
+            var stage = SalesProjectRules.Stages[number - 1];
+            content.Stages[number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
+        }
         return content;
     }
 
@@ -83,33 +94,38 @@ public sealed class SalesProjectRulesTests
         Revision = 1, Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
     };
 
-    [Fact]
-    public void ProcurementRequiresApprovalAndCompletionStillRequiresAllFiveStages()
+    [Theory]
+    [InlineData(false, new[] { 1, 2, 3, 4, 5 })]
+    [InlineData(true, new[] { 1, 4 })]
+    public void CompletionRequiresApprovalAndEveryStageOnTheSelectedPath(bool isSimplified, int[] path)
     {
-        var content = FilledStages();
+        Assert.Equal(path, SalesProjectRules.StagePath(isSimplified));
+        var content = FilledStages(path);
+        var last = path[^1];
         Assert.False(SalesProjectRules.StageReady(4, content));
-        Assert.False(SalesProjectRules.CanComplete(5, content));
+        Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
         content.Quotes.Add(ApprovedQuote());
         Assert.True(SalesProjectRules.StageReady(4, content));
-        Assert.False(SalesProjectRules.CanComplete(4, content));
-        Assert.True(SalesProjectRules.CanComplete(5, content));
+        foreach (var number in Enumerable.Range(1, 6))
+            Assert.Equal(number == last, SalesProjectRules.CanComplete(number, content, isSimplified));
 
-        foreach (var stage in SalesProjectRules.Stages) {
-            var data = content.Stages[stage.Number];
+        foreach (var number in path) {
+            var stage = SalesProjectRules.Stages[number - 1];
+            var data = content.Stages[number];
             foreach (var field in stage.Fields) {
                 data.Fields[field] = " ";
                 Assert.False(SalesProjectRules.StageReady(stage.Number, content));
-                Assert.False(SalesProjectRules.CanComplete(5, content));
+                Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
                 data.Fields[field] = "已确认";
             }
             foreach (var task in stage.Tasks) {
                 Assert.True(data.CompletedTasks.Remove(task));
                 Assert.False(SalesProjectRules.StageReady(stage.Number, content));
-                Assert.False(SalesProjectRules.CanComplete(5, content));
+                Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
                 data.CompletedTasks.Add(task);
             }
         }
-        Assert.True(SalesProjectRules.CanComplete(5, content));
+        Assert.True(SalesProjectRules.CanComplete(last, content, isSimplified));
     }
 
     [Theory]
@@ -119,16 +135,18 @@ public sealed class SalesProjectRulesTests
     [InlineData("rejected", new[] { "approved", "approved" }, false)]
     [InlineData("approved", new[] { "approved" }, false)]
     [InlineData("approved", new[] { "approved", "rejected" }, false)]
+    [InlineData("approved", new[] { "pending", "approved" }, false)]
     [InlineData("approved", new[] { "approved", "approved", "pending" }, false)]
     [InlineData("approved", new[] { "approved", "approved", "approved" }, true)]
     public void ProcurementAndCompletionCheckTheLatestQuoteAndEveryApprovalLevel(string status, string[] steps, bool ready)
     {
-        var content = FilledStages();
+        var content = FilledStages(1, 2, 3, 4, 5);
         content.Quotes.Add(ApprovedQuote());
         content.Quotes.Add(new() {
             Revision = 2, Status = status, Steps = [.. steps.Select(step => new ProjectApprovalStep { Status = step })]
         });
         Assert.Equal(ready, SalesProjectRules.StageReady(4, content));
-        Assert.Equal(ready, SalesProjectRules.CanComplete(5, content));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(5, content, false));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(4, content, true));
     }
 }
