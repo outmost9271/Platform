@@ -56,10 +56,12 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
-    public void FirstStageRequiresBothDescriptionsAndEveryTaskIncludingTimePlanning()
+    public void FirstStageRequiresSevenFieldsAndEveryTaskIncludingTimePlanning()
     {
-        var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
-        content.Stages[1] = new() { CompletedTasks = SalesProjectRules.Stages[0].Tasks.ToList() };
+        var content = FilledStages(1);
+        string[] expected = ["问题（客户的问题是什么）", "动因（客户为什么要现在解决）", "方法（我们建议怎么做）",
+            "价值（客户得到什么 / 谁得利）", "阻碍（什么会拦住这一单）"];
+        Assert.Equal(expected, SalesProjectRules.Stages[0].Fields);
         Assert.True(SalesProjectRules.StageReady(1, content));
         content.Budget = " ";
         Assert.False(SalesProjectRules.StageReady(1, content));
@@ -126,6 +128,25 @@ public sealed class SalesProjectRulesTests
             }
         }
         Assert.True(SalesProjectRules.CanComplete(last, content, isSimplified));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyDiscoveryOnlyCountsAsCompleteWhenReviewingAlreadyAdvancedStages(bool isSimplified)
+    {
+        var path = SalesProjectRules.StagePath(isSimplified);
+        var content = FilledStages([.. path]);
+        content.Quotes.Add(ApprovedQuote());
+        var fields = content.Stages[1].Fields;
+        fields.Clear();
+        Assert.False(SalesProjectRules.StageReady(1, content));
+        Assert.True(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
+        fields[SalesProjectRules.Stages[0].Fields[0]] = "部分填写";
+        Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
+        fields.Clear();
+        content.Budget = "";
+        Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
     }
 
     [Theory]

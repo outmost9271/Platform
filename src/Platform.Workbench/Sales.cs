@@ -230,6 +230,9 @@ internal static partial class Workbench
                 var def = path[i];
                 var day = i == stageIndex ? saved : created.AddDays(i * (saved.DayNumber - created.DayNumber) / stageIndex);
                 string[] values = def.Number switch {
+                    1 => [need, $"需赶上本期采购，计划在 {project.ExpectedSigningDate:yyyy-MM-dd} 前签约。",
+                        solution.Length > 0 ? solution : $"先核对{title}的服务范围，再分项报价。", criterion,
+                        "若使用部门和采购未能及时确认范围，签约时间可能推迟。"],
                     2 => [solution, feedback, criterion],
                     3 => [flow, budget, plan],
                     SalesProjectRules.QuoteStage => [method, criterion, $"{expected:yyyy-MM-dd} 前递交响应文件。", papers],

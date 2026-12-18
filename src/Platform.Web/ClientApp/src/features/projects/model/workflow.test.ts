@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { chooseCustomer, initialIdentity, projectInput, projectQuery, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
 import type { ProjectDetail, ProjectMetadata, SalesLead } from '../api/projectApi'
 
-const first = { number: 1, name: '需求识别', fields: [], tasks: ['预算已确认'] }
+const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['预算已确认'] }
 const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['采购方式已明确'] }
 const meta: ProjectMetadata = {
   requestToken: '', userId: 'me', isAdmin: false, canApprove: false, users: [],
-  stages: [first, { ...first, number: 2, name: '价值认可' }, { ...first, number: 3, name: '推动立项' },
-    procurement, { ...first, number: 5, name: '制定投标策略' }],
+  stages: [first, { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: [] }, { number: 3, name: '推动立项', fields: [], tasks: [] },
+    procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }],
 }
 const lead: SalesLead = {
   id: 'lead', name: '线索', code: 'L', customerId: 'client', customerName: '客户', ownerId: 'other', ownerName: '销售',
@@ -78,15 +78,24 @@ describe('项目建档与阶段边界', () => {
     expect(chooseCustomer(input, 'other')).toMatchObject({ contactId: '', opportunityAmount: '123' })
     expect(chooseCustomer(input, '').contactId).toBe('')
   })
-  it('第一阶段仅提交需求、预算和确认事项，推进不要求日期', () => {
-    const draft = { ...stageDraft({ ...project, ...unset }, first), completedTasks: first.tasks, requirement: ' ' }
-    expect(stageGaps(first, draft)).toEqual({ fields: 2, tasks: 0 })
-    const ready = { ...draft, requirement: '新建机房', budget: '待评估' }
+  it('需求识别同时统计原有两项和问因方值碍，保留部分填写并按阶段字段提交', () => {
+    const empty = stageDraft({ ...project, ...unset }, first)
+    expect(stageGaps(first, empty)).toEqual({ fields: 7, tasks: 1 })
+    const saved = { fields: { 问题: '机房空间不足', 动因: '  ' }, completedTasks: first.tasks }
+    const current = { ...project, content: { ...project.content, requirement: '新建机房', budget: '待评估', stages: { 1: saved } } }
+    const draft = stageDraft(current, first)
+    expect(draft.fields).toEqual({ 问题: '机房空间不足', 动因: '  ', 方法: '', 价值: '', 阻碍: '' })
+    expect(stageGaps(first, draft)).toEqual({ fields: 4, tasks: 0 })
+    const fields = { ...draft.fields, 动因: '新设备即将到货', 方法: '扩建', 价值: '满足扩容', 阻碍: '选址' }
+    const ready = { ...draft, fields }
     expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0 })
-    expect(stageCommand(project, ready)).toEqual({
-      version: 3, stage: 1, fields: {}, completedTasks: first.tasks, requirement: '新建机房', budget: '待评估',
+    expect(stageCommand(current, ready)).toEqual({
+      version: 3, stage: 1, fields, completedTasks: first.tasks, requirement: '新建机房', budget: '待评估',
     })
-    expect(stageCommand({ ...project, stage: 2 }, ready)).toEqual({ stage: 2, version: 3, fields: {}, completedTasks: first.tasks })
+    const next = { ...current, stage: 2 }
+    expect(stageCommand(next, stageDraft(next, meta.stages[1]))).toEqual({
+      version: 3, stage: 2, fields: { 客户反馈: '' }, completedTasks: [],
+    })
   })
   it('简化流程第二步复用引导采购字段和保存编号，只可退回需求识别', () => {
     const current = { ...project, stage: 4, content: { ...project.content, stages: {

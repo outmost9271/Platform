@@ -67,7 +67,8 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {
-  const required = stage.number === 1 ? [draft.requirement, draft.budget] : stage.fields.map((field) => draft.fields[field])
+  const required = stage.fields.map((field) => draft.fields[field])
+  if (stage.number === 1) required.push(draft.requirement, draft.budget)
   return {
     fields: required.filter((value) => !value?.trim()).length,
     tasks: stage.tasks.filter((task) => !draft.completedTasks.includes(task)).length,

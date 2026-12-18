@@ -9,8 +9,15 @@ const ownerId = 'owner'
 const customerId = 'customer'
 const contactId = 'contact'
 const date = '2026-12-10'
+const discovery = {
+  '问题（客户的问题是什么）': '设备已过保',
+  '动因（客户为什么要现在解决）': '厂商即将停服',
+  '方法（我们建议怎么做）': '分批替换设备',
+  '价值（客户得到什么 / 谁得利）': '减少业务中断',
+  '阻碍（什么会拦住这一单）': '采购排期待定',
+}
 const stages = [
-  { number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理'] },
+  { number: 1, name: '需求识别', fields: Object.keys(discovery), tasks: ['客户需求已梳理'] },
   { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: ['已记录客户反馈'] },
   { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['已确认客户立项安排'] },
   { number: 4, name: '引导采购', fields: ['采购方式', '采购要求', '关键时间', '投标准备要求'], tasks: ['采购方式已明确'] },
@@ -65,7 +72,8 @@ async function setup(page: Page, stage = 1) {
           project.content.requirement = input.requirement
           project.content.budget = input.budget
         }
-        project.stageReady = Boolean(project.content.requirement && project.content.budget && input.completedTasks.length)
+        project.stageReady = Boolean(project.content.requirement && project.content.budget && input.completedTasks.length
+          && stages[project.stage - 1].fields.every((name) => input.fields[name]?.trim()))
       } else if (action === `/${project.id}/follow-ups`) {
         expect(request.method()).toBe('POST')
         project.content.followUps.unshift({
@@ -242,11 +250,18 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await expect(save).toBeDisabled()
   await expect(next).toBeDisabled()
   expect(writes[0].input).toMatchObject({ requirement: '升级', budget: '' })
-  await expect(page.getByText('还需填写 1 项信息', { exact: true })).toBeVisible()
+  await expect(page.getByText('还需填写 6 项信息', { exact: true })).toBeVisible()
   await page.getByLabel('预算或资金情况').fill('已落实')
+  await expect(page.getByText('还需填写 5 项信息', { exact: true })).toBeVisible()
+  for (const [name, value] of Object.entries(discovery)) {
+    const input = page.getByRole('textbox', { name })
+    await expect(input).toHaveAttribute('required', '')
+    await input.fill(value)
+  }
+  await expect(next).toBeDisabled()
   await save.click()
   await next.click()
-  expect(writes[1].input).toEqual({ version: 5, stage: 1, fields: {}, completedTasks: ['客户需求已梳理'], requirement: '升级', budget: '已落实' })
+  expect(writes[1].input).toEqual({ version: 5, stage: 1, fields: discovery, completedTasks: ['客户需求已梳理'], requirement: '升级', budget: '已落实' })
   expect(writes[2]).toEqual({ action: `/${projectId}/advance`, input: { version: 6 } })
   const field = page.getByRole('textbox', { name: '客户反馈' })
   await field.fill('认可')
@@ -254,8 +269,8 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await page.getByRole('checkbox').check()
   await expect(page.getByText('请先保存阶段信息', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /需求识别/ }).click()
-  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['客户需求', '预算或资金情况'])
-  await expect(page.getByText('升级', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['客户需求', '预算或资金情况', ...Object.keys(discovery)])
+  for (const value of ['升级', '已落实', ...Object.values(discovery)]) await expect(page.getByText(value, { exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox')).toBeDisabled()
   await page.getByRole('tab', { name: '操作记录' }).click()
   await page.getByRole('button', { name: '继续编辑' }).click()
@@ -284,7 +299,7 @@ test('short-journey', { tag: '@简化项目从需求识别进入第二步引导�
   project.projectType = 'under100k'
   project.content.requirement = '客户需求'
   project.content.budget = '预算已确认'
-  project.content.stages[1] = { fields: {}, completedTasks: stages[0].tasks }
+  project.content.stages[1] = { fields: discovery, completedTasks: stages[0].tasks }
   project.stageReady = true
   await page.goto(`/projects/${projectId}`)
   const timeline = page.getByRole('navigation', { name: '项目阶段' })
@@ -303,6 +318,7 @@ test('short-journey', { tag: '@简化项目从需求识别进入第二步引导�
   await page.getByRole('option', { name: '需求识别' }).click()
   await page.getByRole('button', { name: '确认回退' }).click()
   await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^1\s*需求识别\s*当前$/)
+  for (const [name, value] of Object.entries(discovery)) await expect(page.getByRole('textbox', { name })).toHaveValue(value)
   expect(writes.at(-1)?.input.targetStage).toBe(1)
 })
 

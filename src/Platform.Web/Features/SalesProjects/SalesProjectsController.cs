@@ -216,8 +216,12 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             content.Requirement = input.Requirement?.Trim() ?? "";
             content.Budget = input.Budget?.Trim() ?? "";
         }
-        content.Stages[p.Stage] = new() { Fields = input.Fields, CompletedTasks = input.CompletedTasks.Distinct().ToList() };
-        Audit(content, actor, "stage", $"保存{definition.Name}信息与事项（{input.CompletedTasks.Distinct().Count()}/{definition.Tasks.Length}）");
+        // Older clients always send an empty discovery dictionary. Explicit empty values still clear individual fields.
+        var fields = p.Stage == 1 && input.Fields.Count == 0 && content.Stages.TryGetValue(1, out var previous)
+            ? previous.Fields : input.Fields;
+        List<string> tasks = [.. input.CompletedTasks.Distinct()];
+        content.Stages[p.Stage] = new() { Fields = fields, CompletedTasks = tasks };
+        Audit(content, actor, "stage", $"保存{definition.Name}信息与事项（{tasks.Count}/{definition.Tasks.Length}）");
         return Task.FromResult<string?>(null);
     });
 

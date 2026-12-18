@@ -9,7 +9,9 @@ public static class SalesProjectRules
     public const int QuoteStage = 4;
 
     public static readonly SalesStageDefinition[] Stages = [
-        new(1, "需求识别", [], ["客户需求已梳理", "时间规划已明确", "预算或资金情况已确认", "负责销售已确认"]),
+        new(1, "需求识别",
+            ["问题（客户的问题是什么）", "动因（客户为什么要现在解决）", "方法（我们建议怎么做）", "价值（客户得到什么 / 谁得利）", "阻碍（什么会拦住这一单）"],
+            ["客户需求已梳理", "时间规划已明确", "预算或资金情况已确认", "负责销售已确认"]),
         new(2, "价值认可", ["方案与产品价值", "客户反馈", "关键需求匹配"], ["已沟通方案与产品价值", "已记录客户反馈", "已确认关键需求匹配"]),
         new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["已明确客户决策与审批流程", "已跟进预算安排", "已确认客户立项安排"]),
         new(QuoteStage, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["采购方式已明确", "采购要求已确认", "关键时间已确认", "投标准备要求已梳理"]),
@@ -33,13 +35,18 @@ public static class SalesProjectRules
         project.ProjectType == null || CanChoosePath(project, content) ? AllTypes :
             IsSimplifiedType(project.ProjectType) ? SimplifiedTypes : StandardTypes;
 
-    public static bool StageReady(int stage, ProjectContent content)
+    public static bool StageReady(int stage, ProjectContent content) => StageReady(stage, content, forCompletion: false);
+
+    private static bool StageReady(int stage, ProjectContent content, bool forCompletion)
     {
         if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
         if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget))) return false;
         if (stage == QuoteStage && !QuoteApproved(content)) return false;
         var definition = Stages[stage - 1];
-        return definition.Tasks.All(data.CompletedTasks.Contains) && definition.Fields.All(f =>
+        if (!definition.Tasks.All(data.CompletedTasks.Contains)) return false;
+        // Already advanced projects had no discovery fields. Only honor that read-only history at closeout.
+        if (forCompletion && stage == 1 && data.Fields.Count == 0) return true;
+        return definition.Fields.All(f =>
             data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value));
     }
 
@@ -50,7 +57,7 @@ public static class SalesProjectRules
     public static bool CanComplete(int stage, ProjectContent content, bool isSimplified)
     {
         var path = StagePath(isSimplified);
-        return stage == path[^1] && path.All(number => StageReady(number, content));
+        return stage == path[^1] && path.All(number => StageReady(number, content, forCompletion: true));
     }
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,

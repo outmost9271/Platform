@@ -66,7 +66,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static SalesLeadInput Lead(Guid customerId, Guid ownerId) =>
         new("线索登记", customerId, ownerId, "客户需要升级存储", "预算已明确", Expected);
     private static SalesStageInput FirstStage(long version) =>
-        new(version, 1, [], SalesProjectRules.Stages[0].Tasks.ToList(), "升级方案", "已落实");
+        new(version, 1, SalesProjectRules.Stages[0].Fields.ToDictionary(f => f, f => $"已确认：{f}"),
+            [.. SalesProjectRules.Stages[0].Tasks], "升级方案", "已落实");
     private static void AssertRequirements(JsonElement project, string requirement, string budget)
     {
         var content = project.GetProperty("content");
@@ -375,6 +376,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.False(p.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
         var full = FirstStage(Version(p));
+        var issue = SalesProjectRules.Stages[0].Fields[0];
+        await BadRequest(client, path + "/stage", full with { Fields = new() { [issue] = new string('问', 4001) } }, true);
         await BadRequest(client, path + "/stage", full with { CompletedTasks = ["未知事项"] }, true);
         await BadRequest(client, path + "/stage", full with { Budget = new string('资', 2001) }, true);
         await BadRequest(client, path + "/stage", full with { Requirement = new string('需', 4001) }, true);
@@ -385,6 +388,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertRequirements(saved, "升级方案", "");
         p = await Send(client, path + "/stage", full, true);
         Assert.True(p.GetProperty("stageReady").GetBoolean());
+        p = await Send(client, path + "/stage", new SalesStageInput(Version(p), 1, [], full.CompletedTasks), true);
+        Assert.True(p.GetProperty("stageReady").GetBoolean());
+        var fields = p.GetProperty("content").GetProperty("stages").GetProperty("1").GetProperty("fields");
+        foreach (var (name, value) in full.Fields) Assert.Equal(value, fields.GetProperty(name).GetString());
+        p = await Send(client, path + "/stage", full with { Version = Version(p), Fields = new(full.Fields) { [issue] = "" } }, true);
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
+        await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
         p = await Send(client, path + "/stage", FirstStage(Version(p)) with { Requirement = "", Budget = "" }, true);
         AssertRequirements(p, "", "");
         p = await Send(client, path + "/stage", FirstStage(Version(p)) with { CompletedTasks = [] }, true);
@@ -504,10 +514,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             Assert.Equal(JsonValueKind.Null, item.GetProperty("contactName").ValueKind);
             AssertProjectFields(item);
         }
-        Assert.True(p.GetProperty("stageReady").GetBoolean());
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
         var project = $"/api/sales-projects/{first.Id}";
-        p = await Send(client, project + "/stage", new {
-            version = Version(p), stage = 1, fields = new { }, completedTasks = SalesProjectRules.Stages[0].Tasks }, true);
+        await BadRequest(client, project + "/advance", new SalesVersionInput(Version(p)));
+        p = await Send(client, project + "/stage", FirstStage(Version(p)) with { Requirement = null, Budget = null }, true);
         AssertRequirements(p, "历史需求", "历史预算");
         p = await Send(client, project + "/advance", new SalesVersionInput(Version(p)));
         AssertRequirements(p, "历史需求", "历史预算");

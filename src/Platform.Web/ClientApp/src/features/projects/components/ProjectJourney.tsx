@@ -32,11 +32,23 @@ function StageFields({ step, draft, edit }: {
   const text = useBilingualText()
   const stageText = useStageText()
   const { t } = useTranslation()
-  const first = step.number === 1
-  const labels = first ? [text('客户需求', 'Customer needs'), text('预算或资金情况', 'Budget or funding')] : step.fields
-  const valueFor = (label: string, index: number) => first ? (index === 0 ? draft.requirement : draft.budget) : draft.fields[label]
+  const fields = step.fields.map((name) => ({
+    label: stageText(name), value: draft.fields[name], minRows: step.fields.length > 3 ? 2 : 3, maxLength: 4000,
+    placeholder: t(`projects.hints.${name}`, { defaultValue: '' }),
+    update: (value: string) => edit?.({ fields: { ...draft.fields, [name]: value } }),
+  }))
+  if (step.number === 1) {
+    fields.unshift({
+      label: text('客户需求', 'Customer needs'), value: draft.requirement, minRows: 4, maxLength: 4000,
+      placeholder: text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome'),
+      update: (requirement) => edit?.({ requirement }),
+    }, {
+      label: text('预算或资金情况', 'Budget or funding'), value: draft.budget, minRows: 2, maxLength: 2000,
+      placeholder: text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions'),
+      update: (budget) => edit?.({ budget }),
+    })
+  }
   if (!edit) {
-    const fields = labels.map((label, index) => ({ label: stageText(label), value: valueFor(label, index) }))
     return <Stack gap={0}>
       {fields.map(({ label, value }) => <section key={label} className={css.readField}>
         <Title order={3}>{label}</Title>
@@ -45,18 +57,8 @@ function StageFields({ step, draft, edit }: {
     </Stack>
   }
   return <Stack className={css.editFields} gap="md">
-    {labels.map((label, index) => {
-      const value = valueFor(label, index)
-      const rows = first ? (index === 0 ? 4 : 2) : labels.length > 3 ? 2 : 3
-      return <Textarea key={label} label={stageText(label)} value={value} required autosize minRows={rows} maxRows={10}
-        placeholder={first ? index === 0 ? text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome')
-          : text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions')
-          : t(`projects.hints.${label}`, { defaultValue: '' })}
-        maxLength={first && index === 1 ? 2000 : 4000} onChange={(event) => {
-          const next = event.currentTarget.value
-          edit(first ? index === 0 ? { requirement: next } : { budget: next } : { fields: { ...draft.fields, [label]: next } })
-        }} />
-    })}
+    {fields.map(({ update, ...field }) => <Textarea key={field.label} {...field} required autosize maxRows={10}
+      onChange={(event) => update(event.currentTarget.value)} />)}
   </Stack>
 }
 
