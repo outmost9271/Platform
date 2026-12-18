@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
@@ -9,37 +9,38 @@ namespace Platform.Web.Features.SalesProjects.Models;
 // persisted together. Queryable identity/ownership/state fields remain relational.
 public sealed class SalesProject
 {
+    private static readonly string EmptyContent = JsonSerializer.Serialize(new ProjectContent(), ProjectJson.Options);
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
     [MaxLength(40)] public string Code { get; set; } = "XM" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
     [MaxLength(200)] public string Name { get; set; } = "";
     public Guid CustomerId { get; set; }
     // Snapshot, not a foreign key: deleting a customer contact must not change project history.
-    public Guid? ContactId { get; set; }
-    [MaxLength(100)] public string? ContactName { get; set; }
+    public Guid ContactId { get; set; }
+    [MaxLength(100)] public string ContactName { get; set; } = "";
     public Guid OwnerId { get; set; }
     public Guid? LeadId { get; set; }
-    [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
-    // Persist the route separately so assigning a type to a legacy project cannot skip saved stages.
-    public bool IsSimplified { get; set; }
+    // Let the whole-yuan check see the original value, without rounding to a fixed scale first.
+    public decimal OpportunityAmount { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
-    [MaxLength(16)] public string? ProjectStatus { get; set; }
-    [MaxLength(16)] public string? ProjectType { get; set; }
-    public DateOnly? ExpectedSigningDate { get; set; }
+    [MaxLength(16)] public string ProjectStatus { get; set; } = "";
+    [MaxLength(16)] public string ProjectType { get; set; } = "";
+    [NotMapped] public bool IsSimplified => SalesProjectRules.IsSimplifiedType(ProjectType);
+    public DateOnly ExpectedSigningDate { get; set; }
     public DateOnly? CompletedDate { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public long Version { get; set; } = 1;
-    public string Content { get; set; } = "{}";
+    public string Content { get; set; } = EmptyContent;
     public ProjectContent Read() => JsonSerializer.Deserialize<ProjectContent>(Content, ProjectJson.Options)!;
     public void Write(ProjectContent content) => Content = JsonSerializer.Serialize(content, ProjectJson.Options);
 
-    // Analysis only appends history. Do not deserialize and rewrite unrelated or legacy workflow data.
+    // Analysis only appends an event, leaving workflow snapshots intact.
     internal void AppendEvent(ProjectEvent entry)
     {
-        var content = JsonNode.Parse(Content)!.AsObject();
-        var events = content["events"] ??= new JsonArray();
-        events.AsArray().Add(JsonSerializer.SerializeToNode(entry, ProjectJson.Options));
+        var content = JsonNode.Parse(Content)!;
+        content["events"]!.AsArray().Add(JsonSerializer.SerializeToNode(entry, ProjectJson.Options));
         Content = content.ToJsonString(ProjectJson.Options);
     }
 }
@@ -73,18 +74,9 @@ public sealed class SalesApprovalConfiguration
 {
     public int Id { get; set; } = 1;
     public long Version { get; set; } = 1;
-    public string Content { get; set; } = "[]";
+    public string Content { get; set; } = """{"routes":[],"defaultRouteId":null,"assignments":[]}""";
 
-    // Legacy arrays have no identifier. Reading them must not change the configuration version.
-    private static readonly Guid _legacyRouteId = new("f25da36c-8dfa-4606-88c1-752ef09d8717");
-    internal ProjectApprovalSettings Read()
-    {
-        if (!Content.AsSpan().TrimStart().StartsWith("["))
-            return JsonSerializer.Deserialize<ProjectApprovalSettings>(Content, ProjectJson.Options)!;
-        var steps = JsonSerializer.Deserialize<List<ProjectApprover>>(Content, ProjectJson.Options)!;
-        return steps.Count == 0 ? new([], null, []) : new([new(_legacyRouteId, "默认审批路线", steps)], _legacyRouteId, []);
-    }
-
+    internal ProjectApprovalSettings Read() => JsonSerializer.Deserialize<ProjectApprovalSettings>(Content, ProjectJson.Options)!;
     internal void Write(ProjectApprovalSettings settings) => Content = JsonSerializer.Serialize(settings, ProjectJson.Options);
 }
 

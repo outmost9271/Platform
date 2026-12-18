@@ -50,27 +50,28 @@ public static class SalesProjectRules
     private static readonly IReadOnlyList<string> SimplifiedTypes = ["under100k", "renewal"];
     private static readonly IReadOnlyList<string> AllTypes = [.. StandardTypes, .. SimplifiedTypes];
 
-    public static bool IsSimplifiedType(string? projectType) => projectType != null && SimplifiedTypes.Contains(projectType);
+    public static bool IsSimplifiedType(string projectType)
+    {
+        if (SimplifiedTypes.Contains(projectType)) return true;
+        if (StandardTypes.Contains(projectType)) return false;
+        throw new ArgumentOutOfRangeException(nameof(projectType));
+    }
+
     public static IReadOnlyList<int> StagePath(bool isSimplified) => isSimplified ? SimplifiedPath : StandardPath;
 
-    internal static bool CanChoosePath(SalesProject project, ProjectContent content) =>
-        project.Stage == 1 && !content.Events.Any(e => e.Type is "advance" or "rollback");
+    internal static IReadOnlyList<string> AllowedProjectTypes(SalesProject project, ProjectContent content)
+    {
+        if (project.Stage == 1 && !content.Events.Any(e => e.Type is "advance" or "rollback")) return AllTypes;
+        return project.IsSimplified ? SimplifiedTypes : StandardTypes;
+    }
 
-    internal static IReadOnlyList<string> AllowedProjectTypes(SalesProject project, ProjectContent content) =>
-        project.ProjectType == null || CanChoosePath(project, content) ? AllTypes :
-            IsSimplifiedType(project.ProjectType) ? SimplifiedTypes : StandardTypes;
-
-    public static bool StageReady(int stage, ProjectContent content) => StageReady(stage, content, forCompletion: false);
-
-    private static bool StageReady(int stage, ProjectContent content, bool forCompletion)
+    public static bool StageReady(int stage, ProjectContent content)
     {
         if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
         if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget))) return false;
         if (stage == QuoteStage && !QuoteApproved(content)) return false;
         var definition = Stages[stage - 1];
         if (!definition.Tasks.All(data.CompletedTasks.Contains)) return false;
-        // Already advanced projects had no discovery fields. Only honor that read-only history at closeout.
-        if (forCompletion && stage == 1 && data.Fields.Count == 0) return true;
         return definition.Fields.All(f =>
             data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value));
     }
@@ -82,7 +83,7 @@ public static class SalesProjectRules
     public static bool CanComplete(int stage, ProjectContent content, bool isSimplified)
     {
         var path = StagePath(isSimplified);
-        return stage == path[^1] && path.All(number => StageReady(number, content, forCompletion: true));
+        return stage == path[^1] && path.All(number => StageReady(number, content));
     }
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
