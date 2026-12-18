@@ -33,10 +33,8 @@ export async function readFollowUp(
       return { version, contacts: [], history }
     }
     case 'customer': {
-      const { contacts, items } = await readCustomerFollowUps(id)
-      const history = recent(items).map(({ id, date, authorName, content, nextPlan, contactName, method }) =>
-        ({ id, date, authorName, content, nextPlan, contactName, method }))
-      return { contacts, history }
+      const { contacts, channels, items } = await readCustomerFollowUps(id)
+      return { contacts, channels, history: recent(items) }
     }
     case 'channel': {
       const items = await readChannelFollowUps(id)
@@ -53,7 +51,7 @@ export async function saveFollowUp(
   if (!requestToken.trim() || !date || !content.trim()) throw new Error('Missing follow-up data or request token')
   switch (kind) {
     case 'project': return addProjectFollowUp(id, context.version, { date, content, nextPlan }, requestToken)
-    case 'customer': return addCustomerFollowUp(id, draft, context.contacts, requestToken)
+    case 'customer': return addCustomerFollowUp(id, draft, context, requestToken)
     case 'channel': return addChannelFollowUp(id, date, content, requestToken)
   }
 }

@@ -7,6 +7,7 @@ import { useStageText } from '@Features/projects/public/customerRecords'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { formatMoney } from '@Shared/utils/currency'
+import { followUpSummary } from '../model/customerFollowUps'
 import {
   daysBetween, rate, recentRange, winRate, type CustomerOverviewData, type OpenMetric,
   type OverviewProjects, type OverviewTickets, type Range,
@@ -195,14 +196,16 @@ function FollowUps({ data, today, month, open }: {
           <Text size="sm" fw={600}>{latest.date}</Text>
           {since >= 0 && <Text size="sm" c="dimmed">{t('customers.overview.since', { count: since })}</Text>}
         </Group>
-        {data.latest.map((entry) => (
-          <UnstyledButton type="button" key={entry.id} className={styles.activity} onClick={() => open({ tab: 'follow-ups' })}>
-            <span className={styles.byline}>{[entry.date, entry.authorName, entry.contactName,
-              entry.method && t(`customerModules.follow_up.methods.${entry.method}`)].filter(Boolean).join(' · ')}</span>
-            <span>{entry.content}</span>
-            {entry.nextPlan && <span className={styles.plan}>{t('customerModules.follow_up.next_plan')} · {entry.nextPlan}</span>}
-          </UnstyledButton>
-        ))}
+        {data.latest.map((entry) => {
+          const { type, related } = followUpSummary(entry, t)
+          return (
+            <UnstyledButton type="button" key={entry.id} className={styles.activity} onClick={() => open({ tab: 'follow-ups' })}>
+              <span className={styles.byline}>{[entry.date, entry.authorName, type, related].filter(Boolean).join(' · ')}</span>
+              <span>{entry.content}</span>
+              {entry.nextPlan && <span className={styles.plan}>{t('customerModules.follow_up.next_plan')} · {entry.nextPlan}</span>}
+            </UnstyledButton>
+          )
+        })}
       </div>}
     </Section>
   )

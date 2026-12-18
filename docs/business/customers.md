@@ -44,8 +44,10 @@
 ## 独立客户跟进
 
 - 只记录客户层面的沟通，不从项目、工单或渠道汇总，不联动其状态。`GET /api/customers/{customerId}/follow-ups?page=1` 每页 30 条，按跟进日期、录入时间和编号倒序。同一天可追加多次；日期默认北京时间当天。
-- `POST /api/customers/{customerId}/follow-ups` 要求登录和防伪令牌。`date` 必填，`content` 为必填非空正文，`nextPlan` 为可选下一步计划，文本各限 4000 字，去首尾空白，保留内部换行。`method` 可空或为电话（`phone`）、微信（`wechat`）、拜访（`visit`）、其他（`other`）。跟进人和录入时间由服务端记录。
-- `contactId` 可空。`GET /api/customers/{customerId}/follow-up-contacts` 提供本客户全部联系人候选，不受联系人列表当前页限制。保存时重新校验归属，留存当时的姓名；删除或更名联系人不抹去历史。跟进仅追加，不覆盖旧记录。未保存内容按客户编辑的离开确认规则保护。
+- `POST /api/customers/{customerId}/follow-ups` 要求登录和防伪令牌。`date` 必填，`content` 为必填非空正文，`nextPlan` 为可选下一步计划，文本各限 4000 字，去首尾空白，保留内部换行。跟进人和录入时间由服务端记录。新增时必须选择 `followUpType`，不再提交 `method` 或单值 `contactId`。
+- **商机来源**（`opportunitySource`）：`channelIds` 可为空数组或包含多个不同编号，候选只来自该客户[已关联的渠道](#关联渠道)，不能直接选择渠道目录中的其他渠道。无渠道权限仍可不选渠道录入；选择和读取渠道信息需要 `channels.access` 或管理员身份。
+- **关键联系人突破**（`keyContactBreakthrough`）：`contactIds` 必须包含至少一位本客户已有联系人的编号，可以多选。`GET /api/customers/{customerId}/follow-up-contacts` 提供本客户全部联系人候选，不受联系人列表当前页限制。
+- 切换类型清除原类型选择，不改变日期、正文和下一步计划；只提交当前类型的编号数组。保存时服务端重新核对类型、权限、归属和重复项，不能跨客户或关联已失效的对象。保存当时的联系人姓名或渠道全称，后续更名、解绑或删除不改写跟进历史；旧记录保留原联系人和方式，不推断新类型。跟进仅追加，未保存内容按客户编辑的离开确认规则保护。
 
 ## 修改时一起核对
 

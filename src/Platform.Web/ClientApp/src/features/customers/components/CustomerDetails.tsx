@@ -127,7 +127,7 @@ function CustomerProfile({ customer, counts, channels, requestToken, validating,
           )}
         </div>
       </section>
-      <CustomerPanels customerId={customer.id} counts={counts} requestToken={requestToken} />
+      <CustomerPanels customerId={customer.id} counts={counts} requestToken={requestToken} channels={channels} />
       <CustomerFields editor={editor} current={customer} requestToken={requestToken} />
     </>
   )
@@ -137,8 +137,8 @@ function detailTab(key: string | null): DetailTab | undefined {
   return key === 'contacts' || key === 'projects' || key === 'tickets' || key === 'follow-ups' ? key : undefined
 }
 
-function CustomerPanels({ customerId, counts, requestToken }: {
-  customerId: string; counts: CustomerRecordCounts; requestToken: string
+function CustomerPanels({ customerId, counts, requestToken, channels }: {
+  customerId: string; counts: CustomerRecordCounts; requestToken: string; channels: CustomerDetailsData['channels']
 }) {
   const { t } = useTranslation()
   const session = usePermission()
@@ -183,7 +183,8 @@ function CustomerPanels({ customerId, counts, requestToken }: {
         {drill && active >= 0 && <CustomerDrillBar tab={tab} params={params} selectTab={selectTab} />}
         {tab === 'overview' ? <CustomerOverview customerId={customerId} projectsAllowed={projectsAllowed} />
           : tab === 'contacts' ? <CustomerContacts customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
-          : tab === 'follow-ups' ? <CustomerFollowUps customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
+          : tab === 'follow-ups' ? <CustomerFollowUps customerId={customerId} requestToken={requestToken}
+              channels={session.allows('channels.access') ? channels : null} onTotalChange={onTotalChange} />
           : tab === 'projects' && !projectsAllowed ? (
             session.status === 'pending' ? <PendingRegion minHeight={144}>{t('customers.loading')}</PendingRegion>
               : <Alert color="orange">{t('customers.forbidden')}</Alert>

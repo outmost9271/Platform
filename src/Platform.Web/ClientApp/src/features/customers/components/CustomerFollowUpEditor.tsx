@@ -1,79 +1,64 @@
 import { useForm, type FormErrors } from '@mantine/form'
-import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
+import { useSWRConfig } from 'swr'
+import { isForbiddenError, isHttpStatus, isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadModule } from '@Shared/api/moduleApi'
 import { useDelayedFlag } from '@Shared/ui/PendingRegion'
 import { RecordEditor } from '@Shared/ui/RecordEditor'
+import { customerUrl } from '../api/customersApi'
 import { useCustomerResource } from '../hooks/useCustomerResource'
-import { followUpContactsUrl, followUpDraft, followUpErrors, type FollowUpContact } from '../model/customerFollowUps'
+import { followUpContactsUrl, followUpDraft, followUpErrors, type FollowUpContact, type FollowUpOptions } from '../model/customerFollowUps'
 import { addCustomerFollowUp } from '../public/followUps'
 import { CustomerFollowUpFields } from '../public/CustomerFollowUpFields'
 
-export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSaved, onRecheck }: {
+export function CustomerFollowUpEditor({ customerId, requestToken, channels, onClose, onSaved, onRecheck }: {
   customerId: string
   requestToken: string
+  channels: FollowUpOptions['channels']
   onClose: () => void
   onSaved: () => void
   onRecheck: () => void
 }) {
   const { t } = useTranslation()
+  const { mutate } = useSWRConfig()
   const [initialValues] = useState(followUpDraft)
   const [error, setError] = useState('')
   const writing = useRef(false)
-  const contacts = useCustomerResource(followUpContactsUrl(customerId), loadModule<FollowUpContact[]>, {
-    customerId,
-    pageState: (people) => people.length ? 'ready' : 'empty',
-  })
-  const loadingContacts = useDelayedFlag(contacts.phase === 'pending')
-  useEffect(() => {
-    if (contacts.unavailable) onRecheck()
-  }, [contacts.unavailable, onRecheck])
   const form = useForm({
     name: 'customer-follow-up',
     initialValues,
-    validate: (values) => followUpErrors(values, contacts.data, t),
+    validate: (values): FormErrors => followUpErrors(values, { contacts: contacts.data, channels }, t),
   })
+  const needsContacts = form.values.followUpType === 'keyContactBreakthrough'
+  const contacts = useCustomerResource(needsContacts ? followUpContactsUrl(customerId) : null, loadModule<FollowUpContact[]>, {
+    customerId,
+    pageState: (people) => people.length ? 'ready' : 'empty',
+  })
+  const loadingContacts = useDelayedFlag(needsContacts && contacts.phase === 'pending')
+  useEffect(() => {
+    if (contacts.unavailable) onRecheck()
+  }, [contacts.unavailable, onRecheck])
   const submit = async (values: typeof initialValues) => {
-    if (writing.current) return
-    if (!requestToken || contacts.unavailable) {
-      setError(t('customers.save_error'))
-      if (contacts.unavailable) void contacts.mutate()
-      return
-    }
+    if (writing.current || !requestToken) return
     writing.current = true
     setError('')
     try {
-      await addCustomerFollowUp(customerId, values, contacts.data ?? [], requestToken)
+      await addCustomerFollowUp(customerId, values, { contacts: contacts.data, channels }, requestToken)
     } catch (reason) {
-      if (values.contactId && axios.isAxiosError(reason) && reason.response?.status === 400) {
-        // A concurrent deletion can invalidate a contact between the last read and submission.
-        const people = await contacts.mutate().catch(() => undefined)
-        if (people && !people.some((person) => person.id === values.contactId)) {
-          form.setFieldValue('contactId', null)
-          form.setFieldError('contactId', t('customerModules.follow_up.invalid_contact'))
-          return
-        }
+      // Recheck the relevant source on concurrent deletion, unlink or access loss. Never replay the append.
+      if (isHttpStatus(reason, 400) || isResourceUnavailable(reason)) {
+        if (needsContacts) void contacts.mutate()
+        if (!needsContacts || isResourceUnavailable(reason)) void mutate(customerUrl(customerId))
+        if (isResourceUnavailable(reason)) onRecheck()
       }
-      setError(t(isNotFoundError(reason) ? 'customerModules.missing' : 'customers.save_error'))
-      if (isResourceUnavailable(reason)) {
-        void contacts.mutate()
-        onRecheck()
-      }
+      setError(t(isNotFoundError(reason) ? 'customerModules.missing'
+        : isForbiddenError(reason) ? 'customers.forbidden' : 'customers.save_error'))
       return
     } finally {
       writing.current = false
     }
     onSaved()
-  }
-  const invalid = (errors: FormErrors) => {
-    // The selected contact may have been removed while this form was open.
-    if (errors.contactId) {
-      form.setFieldValue('contactId', null)
-      form.setFieldError('contactId', errors.contactId)
-    }
-    form.getInputNode(Object.keys(errors)[0])?.focus()
   }
   return (
     <RecordEditor
@@ -82,14 +67,15 @@ export function CustomerFollowUpEditor({ customerId, requestToken, onClose, onSa
       title={t('customerModules.follow_up.add')}
       onClose={onClose}
       saving={form.submitting}
+      submitDisabled={!requestToken || (needsContacts && !contacts.data?.length)}
       isDirty={form.isDirty}
       error={error}
       onSubmit={(event) => {
         if (writing.current) return event.preventDefault()
-        form.onSubmit(submit, invalid)(event)
+        form.onSubmit(submit, (errors) => form.getInputNode(Object.keys(errors)[0])?.focus())(event)
       }}
     >
-      <CustomerFollowUpFields form={form} contacts={contacts.data} loadingContacts={loadingContacts} notice={contacts.notice} />
+      <CustomerFollowUpFields form={form} channels={channels} contacts={contacts.data} loadingContacts={loadingContacts} notice={contacts.notice} />
     </RecordEditor>
   )
 }

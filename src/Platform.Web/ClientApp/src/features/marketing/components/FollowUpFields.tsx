@@ -3,6 +3,7 @@ import type { UseFormReturnType } from '@mantine/form'
 import { useId, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CustomerFollowUpFields } from '@Features/customers/public/CustomerFollowUpFields'
+import { followUpSummary } from '@Features/customers/public/followUps'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { Empty } from '@Shared/ui/Empty'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
@@ -33,12 +34,8 @@ function RecentFollowUps({ kind, history, planLabel }: {
           <Group gap="sm">
             <Text component="time" dateTime={item.date} size="sm" fw={600}>{item.date}</Text>
             <Text size="sm" c="dimmed">{text('跟进人：', 'Followed up by ')}{item.authorName}</Text>
-            {expanded && kind === 'customer' && item.contactName && <Text size="sm" c="dimmed">
-              {t('customerModules.follow_up.with_contact', { name: item.contactName })}
-            </Text>}
-            {expanded && kind === 'customer' && item.method && <Text size="sm" c="dimmed">
-              {t(`customerModules.follow_up.methods.${item.method}`, { defaultValue: item.method })}
-            </Text>}
+            {expanded && kind === 'customer' && Object.entries(followUpSummary(item, t)).map(([key, value]) =>
+              value && <Text key={key} size="sm" c="dimmed">{value}</Text>)}
           </Group>
           <Text size="sm" lineClamp={expanded ? undefined : 2} style={{ whiteSpace: expanded ? 'pre-wrap' : 'normal' }}>{item.content}</Text>
           {expanded && kind !== 'channel' && item.nextPlan && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
@@ -58,7 +55,7 @@ export function FollowUpFields({ kind, form, context, contentRef, onPickerChange
   const text = useBilingualText()
   const planLabel = kind === 'customer' ? t('customerModules.follow_up.next_plan') : text('下一步计划', 'Next steps')
   return <Stack gap="sm" miw={0}>
-    {kind === 'customer' ? <CustomerFollowUpFields form={form} contacts={context.contacts} contentRef={contentRef}
+    {kind === 'customer' ? <CustomerFollowUpFields form={form} contacts={context.contacts} channels={context.channels} contentRef={contentRef}
       onPickerChange={onPickerChange} /> : <>
       <WorkDatePickerInput inDialog required clearable w={214} maw="100%"
         label={kind === 'channel' ? t('channels.followUpDate') : text('跟进日期', 'Follow-up date')}

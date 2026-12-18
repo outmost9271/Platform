@@ -1,7 +1,7 @@
-import { followUpDraft, type FollowUpContact } from '@Features/customers/public/followUps'
+import { followUpDraft, type FollowUpDetails, type FollowUpOptions } from '@Features/customers/public/followUps'
 import type { Period } from './plans'
 
-export { followUpDraft, followUpErrors, followUpMethods, followUpTextLimit } from '@Features/customers/public/followUps'
+export { followUpDraft, followUpErrors, followUpTextLimit } from '@Features/customers/public/followUps'
 export type FollowUpKind = 'project' | 'customer' | 'channel'
 export type FollowUpDraft = ReturnType<typeof followUpDraft>
 export type FollowUpTarget = {
@@ -19,18 +19,15 @@ export type FollowUpTargets = {
   total: number
   page: number
 }
-export type FollowUpContext = {
+export type FollowUpContext = FollowUpOptions & {
   version?: number
-  contacts: FollowUpContact[]
-  history: {
+  history: (FollowUpDetails & {
     id: string
     date: string
     authorName: string
     content: string
     nextPlan?: string | null
-    contactName?: string | null
-    method?: string | null
-  }[]
+  })[]
 }
 
 export const followUpPageSize = 30
@@ -45,7 +42,8 @@ export function outsideWeek(date: string | null, week: Period) {
 }
 
 export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {
-  return Boolean(draft.date !== initialDate || draft.content || draft.nextPlan || draft.contactId || draft.method)
+  return Boolean(draft.date !== initialDate || draft.content || draft.nextPlan || draft.followUpType ||
+    draft.contactIds.length || draft.channelIds.length)
 }
 
 /** Customer communication is independent, not another weekly work item. Never select an unplanned record automatically. */

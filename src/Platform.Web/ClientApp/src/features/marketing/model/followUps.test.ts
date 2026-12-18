@@ -6,7 +6,7 @@ import { periodFor } from './plans'
 
 const week = periodFor('week', '2027-01-02')
 const target = (id: string, completed = false): FollowUpTarget => ({ id, name: id, lastDate: null, code: null, customerName: null, completed })
-const draft = { ...followUpDraft(), date: '2027-01-02', content: ' 现场沟通 ', nextPlan: ' 确认配置 ', contactId: 'c', method: 'visit' as const }
+const draft = { ...followUpDraft(), date: '2027-01-02', content: ' 现场沟通 ', nextPlan: ' 确认配置 ', contactIds: ['c'], followUpType: 'keyContactBreakthrough' as const }
 const context = { version: 4, history: [], contacts: [{ id: 'c', name: '刘经理', position: '经理' }] }
 const headers = { headers: { 'X-CSRF-TOKEN': 'test-token' } }
 
@@ -32,10 +32,11 @@ describe('计划看板快捷跟进', () => {
     expect(nextFollowUp('channel', [], saved)).toBeUndefined()
   })
 
-  it('保留的业务日期不是新修改；单改联系方式、跟进内容或计划也要保护草稿', () => {
+  it('保留的业务日期不是新修改；单改跟进类型、关联对象、内容或计划也要保护草稿', () => {
     const initial = { ...followUpDraft(), date: draft.date }
     expect(hasFollowUpChanges(initial, draft.date)).toBe(false)
-    for (const field of ['contactId', 'method', 'content', 'nextPlan'] as const) {
+    expect(hasFollowUpChanges({ ...initial, channelIds: ['channel'] }, draft.date)).toBe(true)
+    for (const field of ['contactIds', 'followUpType', 'content', 'nextPlan'] as const) {
       expect(hasFollowUpChanges({ ...initial, [field]: draft[field] }, draft.date)).toBe(true)
     }
     expect(hasFollowUpChanges(initial, '2027-01-01')).toBe(true)
@@ -45,7 +46,7 @@ describe('计划看板快捷跟进', () => {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
     await saveFollowUp('customer', 'customer', draft, context, 'test-token')
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/customers/customer/follow-ups', {
-      date: draft.date, content: '现场沟通', contactId: 'c', method: 'visit', nextPlan: '确认配置',
+      date: draft.date, content: '现场沟通', contactIds: ['c'], followUpType: 'keyContactBreakthrough', nextPlan: '确认配置',
     }, headers)
     await saveFollowUp('channel', 'channel', draft, context, 'test-token')
     expect(post).toHaveBeenLastCalledWith('/api/channels/channel/follow-ups', { date: draft.date, content: '现场沟通' }, headers)
@@ -58,6 +59,8 @@ describe('计划看板快捷跟进', () => {
     const conflict = { response: { status: 409 } }
     const post = vi.spyOn(axios, 'post').mockRejectedValue(conflict)
     await expect(saveFollowUp('customer', 'x', draft, { ...context, contacts: [] }, 'test-token')).rejects.toThrow()
+    await expect(saveFollowUp('customer', 'x', { ...draft, followUpType: 'opportunitySource', channelIds: ['other'] },
+      { ...context, channels: [] }, 'test-token')).rejects.toThrow()
     await expect(saveFollowUp('project', 'p', draft, { ...context, version: undefined }, 'test-token')).rejects.toThrow()
     await expect(saveFollowUp('channel', 'x', draft, context, '')).rejects.toThrow()
     expect(post).not.toHaveBeenCalled()
@@ -81,11 +84,12 @@ describe('计划看板快捷跟进', () => {
     await expect(readFollowUp('channel', 'c', 'me', false)).rejects.toThrow()
   })
 
-  it('客户读全量联系人和首页独立历史；保存刷新对应缓存，不混入周任务', async () => {
-    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: context.contacts })
-      .mockResolvedValueOnce({ data: { page: 1, items: [], total: 0 } })
-    expect(await readFollowUp('customer', 'id', 'me', false)).toEqual({ contacts: context.contacts, history: [] })
-    expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/customers/id/follow-up-contacts', '/api/customers/id/follow-ups?page=1'])
+  it('客户只读本客户关联渠道、全量联系人和首页独立历史；保存刷新对应缓存，不混入周任务', async () => {
+    const channels = [{ id: 'a', fullName: '渠道甲' }]
+    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { customer: { id: 'id' }, channels } })
+      .mockResolvedValueOnce({ data: context.contacts }).mockResolvedValueOnce({ data: { page: 1, items: [], total: 0 } })
+    expect(await readFollowUp('customer', 'id', 'me', false)).toEqual({ channels, contacts: context.contacts, history: [] })
+    expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/customers/id', '/api/customers/id/follow-up-contacts', '/api/customers/id/follow-ups?page=1'])
     expect(affectedByFollowUp('customer', 'id', '/api/customers/id/follow-ups?page=2&from=2026-01-01')).toBe(true)
     expect(affectedByFollowUp('customer', 'id', '/api/customers/id/overview')).toBe(true)
     expect(affectedByFollowUp('customer', 'id', '/api/customers/other/overview')).toBe(false)

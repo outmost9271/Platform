@@ -155,21 +155,25 @@ test('customer-overview', { tag: '@客户详情默认展示全部时间概览，
   await expect(page.getByRole('list', { name: '联系人' }).getByRole('button', { name: contact.name, exact: true })).toBeVisible()
 })
 
-test('customer-history', { tag: '@客户独立跟进保存后更新计数和时间线' }, async ({ page }) => {
-  const { id } = await mockModules(page)
-  const entries: Record<string, unknown>[] = []
-  await page.route(`**/api/customers/${id}/follow-up-contacts`, (route) => route.fulfill({
-    json: [{ id: 'contact', name: '周宁', position: '客户经理' }],
+test('customer-history', { tag: '@客户跟进按类型切换已关联渠道与本客户联系人，多人保存后更新时间线' }, async ({ page }) => {
+  const mock = await mockModules(page)
+  const { id } = mock
+  mock.channels = [{ id: 'linked', fullName: '已关联渠道' }]
+  await page.route('**/api/account/profile', (route) => route.fulfill({
+    json: { userId: 'owner', role: 'User', permissions: ['channels.access'] },
   }))
+  const entries: Record<string, unknown>[] = []
+  const contacts = [{ id: 'contact', name: '周宁', position: '客户经理' }, { id: 'second', name: '张华', position: null }]
+  await page.route(`**/api/customers/${id}/follow-up-contacts`, (route) => route.fulfill({ json: contacts }))
   await page.route(`**/api/customers/${id}/follow-ups**`, async (route) => {
     const request = route.request()
     if (request.method() === 'GET') return route.fulfill({ json: { items: entries, page: 1, total: entries.length } })
     expect(request.method()).toBe('POST')
     expect(request.headers()['x-csrf-token']).toBe('csrf')
     const input = request.postDataJSON()
-    expect(input).toEqual({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), contactId: 'contact',
-      method: 'visit', content: '确认需求', nextPlan: '发送报价' })
-    entries.unshift({ ...input, id: 'entry', contactName: '周宁', authorName: '记录人', createdAt: Date.now() })
+    expect(input).toEqual({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), contactIds: ['contact', 'second'],
+      followUpType: 'keyContactBreakthrough', content: '确认需求', nextPlan: '发送报价' })
+    entries.unshift({ ...input, id: 'entry', contacts, authorName: '记录人', createdAt: Date.now() })
     return route.fulfill({ status: 201, json: entries[0] })
   })
   await page.goto(`/customers?customer=${id}`)
@@ -182,17 +186,35 @@ test('customer-history', { tag: '@客户独立跟进保存后更新计数和时�
   await expect(page.getByText('暂无跟进记录', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '新增跟进' }).click()
   const dialog = page.getByRole('dialog', { name: '新增跟进' })
-  await dialog.getByLabel('联系人', { exact: true }).click()
+  const type = dialog.getByRole('combobox', { name: '跟进类型' })
+  const channels = dialog.getByRole('combobox', { name: '渠道' })
+  const people = dialog.getByRole('combobox', { name: '联系人' })
+  await expect(dialog.getByLabel('跟进方式')).toHaveCount(0)
+  await expect(people).toHaveCount(0)
+  await expect(channels).toHaveCount(0)
+  await type.click()
+  await page.getByRole('option', { name: '商机来源' }).click()
+  await channels.click()
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: '已关联渠道' }).click()
+  await channels.press('Escape')
+  await type.click()
+  await page.getByRole('option', { name: '关键联系人突破' }).click()
+  await expect(channels).toHaveCount(0)
+  await expect(people).toBeEnabled()
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog.getByText('请至少选择一位联系人。')).toBeVisible()
+  await people.click()
   await page.getByRole('option', { name: /周宁/ }).click()
-  await dialog.getByLabel('跟进方式').click()
-  await page.getByRole('option', { name: '拜访' }).click()
+  await page.getByRole('option', { name: '张华' }).click()
+  await people.press('Escape')
   await dialog.getByLabel('跟进内容').fill(' 确认需求 ')
   await dialog.getByLabel('下一步计划').fill('发送报价')
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(dialog).toBeHidden()
   await expect(history).toContainText('1')
   const panel = page.getByRole('tabpanel')
-  for (const value of ['周宁', '拜访', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
+  for (const value of ['周宁、张华', '关键联系人突破', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
   expect(entries).toHaveLength(1)
 })
 

@@ -11,7 +11,7 @@ import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { customerPageSize, useCustomerPanelPage } from '../hooks/useCustomerPage'
 import { useCustomerResource } from '../hooks/useCustomerResource'
-import { followUpPageTarget, followUpsUrl, type CustomerFollowUp, type FollowUpPage } from '../model/customerFollowUps'
+import { followUpPageTarget, followUpSummary, followUpsUrl, type CustomerFollowUp, type FollowUpOptions, type FollowUpPage } from '../model/customerFollowUps'
 import { CustomerFollowUpEditor } from './CustomerFollowUpEditor'
 import { CustomerPanelActions } from './CustomerPanelActions'
 import styles from './CustomerFollowUps.module.css'
@@ -19,6 +19,7 @@ import styles from './CustomerFollowUps.module.css'
 interface CustomerFollowUpsProps {
   customerId: string
   requestToken: string
+  channels: FollowUpOptions['channels']
   onTotalChange: (total: number) => void
 }
 
@@ -26,7 +27,7 @@ export function CustomerFollowUps(props: CustomerFollowUpsProps) {
   return <FollowUpPanel key={followUpsUrl(props.customerId)} {...props} />
 }
 
-function FollowUpPanel({ customerId, requestToken, onTotalChange }: CustomerFollowUpsProps) {
+function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: CustomerFollowUpsProps) {
   const { t } = useTranslation()
   const { filters, page, setPage, refreshCounts } = useCustomerPanelPage(customerId, 'follow-ups')
   const key = `${followUpsUrl(customerId)}?${new URLSearchParams({ page: String(page), ...filters })}`
@@ -100,11 +101,20 @@ function FollowUpPanel({ customerId, requestToken, onTotalChange }: CustomerFoll
         </ListFooter>
       )}
       {opened && !unavailable && (
-        <CustomerFollowUpEditor customerId={customerId} requestToken={requestToken}
+        <CustomerFollowUpEditor customerId={customerId} requestToken={requestToken} channels={channels}
           onClose={() => setOpened(false)} onSaved={saved} onRecheck={mutate} />
       )}
     </Stack>
   )
+}
+
+function FollowUpLabels({ item }: { item: CustomerFollowUp }) {
+  const { t } = useTranslation()
+  const { type, related } = followUpSummary(item, t)
+  return <>
+    {type && <Badge variant="light" tt="none">{type}</Badge>}
+    {related && <Text size="sm">{related}</Text>}
+  </>
 }
 
 function FollowUpTimeline({ items }: { items: CustomerFollowUp[] }) {
@@ -117,8 +127,7 @@ function FollowUpTimeline({ items }: { items: CustomerFollowUp[] }) {
             <Group gap="sm" justify="space-between">
               <Group gap="sm">
                 <Text component="time" dateTime={item.date} fw={600}>{item.date}</Text>
-                {item.contactName && <Text size="sm">{t('customerModules.follow_up.with_contact', { name: item.contactName })}</Text>}
-                {item.method && <Badge variant="light" tt="none">{t(`customerModules.follow_up.methods.${item.method}`)}</Badge>}
+                <FollowUpLabels item={item} />
               </Group>
               <Text size="sm" className={styles.metadata}>
                 {t('customerModules.follow_up.recorded', { name: item.authorName, time: formatDateTime(item.createdAt) })}
