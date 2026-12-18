@@ -30,7 +30,16 @@ export interface ProjectMetadata {
   users: Choice[]
 }
 
-export interface ProjectIdentity {
+export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
+export type ProjectType = 'initialContact' | 'under100k' | 'renewal'
+
+interface ProjectAttributes {
+  projectStatus: ProjectStatus | null
+  projectType: ProjectType | null
+  expectedSigningDate: string | null
+}
+
+export interface ProjectIdentity extends ProjectAttributes {
   name: string
   customerId: string
   contactId: string
@@ -45,7 +54,6 @@ export interface ContactChoice extends Choice {
 export interface Discovery {
   requirement: string
   budget: string
-  expectedDate: string | null
 }
 
 export interface StageData {
@@ -102,14 +110,13 @@ export interface ProjectEvent {
   description: string
 }
 
-export interface ProjectSummary {
+export interface ProjectSummary extends ProjectAttributes {
   id: string
   code: string
   name: string
   stage: number
   result: ProjectResult
   opportunityAmount: number
-  expectedDate: string | null
   contactId: string | null
   contactName: string | null
   updatedAt: number | string
@@ -147,7 +154,8 @@ export interface ProjectListResponse {
   page: number
 }
 
-export interface SalesLead extends Omit<ProjectIdentity, 'contactId' | 'opportunityAmount'>, Discovery {
+export interface SalesLead extends Pick<ProjectIdentity, 'name' | 'customerId' | 'ownerId'>, Discovery {
+  expectedDate: string | null
   id: string
   code: string
   customerName: string

@@ -6,9 +6,9 @@ import { expectCenteredRow, loginAdmin } from './helpers'
 const api = '/api/sales-projects'
 const id = '01900000-0000-7000-8000-000000000050'
 const date = '2026-12-10'
-const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner', expectedDate: date }
+const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner' }
 const leads = Array.from({ length: 20 }, (_, index) => ({
-  ...base, id: `lead-${index}`, code: `XS${index}`, name: `线索 ${index}`,
+  ...base, expectedDate: date, id: `lead-${index}`, code: `XS${index}`, name: `线索 ${index}`,
   requirement: `需求 ${index}：${'详细说明'.repeat(70)}`, budget: '预算已落实。'.repeat(40), projectId: index === 19 ? id : null,
 }))
 
@@ -25,7 +25,7 @@ async function setup(page: Page, reviewer = false) {
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 5, result: 'open', createdAt: date, updatedAt: date,
-    opportunityAmount: 9999999999.99,
+    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', projectType: 'under100k', expectedSigningDate: date,
     contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '',
@@ -68,6 +68,9 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
     page.getByRole('button', { name: '新建项目' }))
   const row = page.getByRole('link', { name: /安装项目/ })
   await expect(row).toContainText(project.contactName!)
+  await expect(row).toContainText('高风险')
+  await expect(row).toContainText('10W以下')
+  await expect(row).toContainText(date)
   await fits(page)
   await row.click()
   await expect(title).toHaveText(project.name)

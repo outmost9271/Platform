@@ -1,17 +1,15 @@
 import { Alert, Badge, Button, Checkbox, Group, Indicator, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { useWindowEvent } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
   mdiArrowRight, mdiCheckBold, mdiCheckCircleOutline, mdiClipboardListOutline, mdiContentSaveOutline, mdiEyeOutline,
   mdiFlagOutline, mdiInformationOutline, mdiLockOutline, mdiPencilOutline, mdiUndoVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useStageText } from '../model/projectLabels'
@@ -34,17 +32,10 @@ function StageFields({ step, draft, edit }: {
   const stageText = useStageText()
   const { t } = useTranslation()
   const first = step.number === 1
-  const dateField = useRef<HTMLButtonElement>(null)
-  useWindowEvent('resize', () => {
-    // Mantine hides the calendar when its trigger leaves the viewport.
-    const field = dateField.current
-    if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
-  })
   const labels = first ? [text('客户需求', 'Customer needs'), text('预算或资金情况', 'Budget or funding')] : step.fields
   const valueFor = (label: string, index: number) => first ? (index === 0 ? draft.requirement : draft.budget) : draft.fields[label]
   if (!edit) {
     const fields = labels.map((label, index) => ({ label: stageText(label), value: valueFor(label, index) }))
-    if (first) fields.push({ label: text('预计推进时间', 'Target date'), value: draft.expectedDate ?? '' })
     return <Stack gap={0}>
       {fields.map(({ label, value }) => <section key={label} className={css.readField}>
         <Title order={3}>{label}</Title>
@@ -65,8 +56,6 @@ function StageFields({ step, draft, edit }: {
           edit(first ? index === 0 ? { requirement: next } : { budget: next } : { fields: { ...draft.fields, [label]: next } })
         }} />
     })}
-    {first && <WorkDatePickerInput ref={dateField} label={text('预计推进时间', 'Target date')} required clearable
-      value={draft.expectedDate} onChange={(expectedDate) => edit({ expectedDate })} />}
   </Stack>
 }
 

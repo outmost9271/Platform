@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from
 import {
   mdiAccountSearchOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
-  mdiTransitConnectionVariant,
+  mdiFlagOutline, mdiTagOutline, mdiTransitConnectionVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
@@ -21,6 +21,7 @@ import BidDesk from '../components/BidDesk'
 import ProjectEntry from '../components/ProjectEntry'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
+import { useProjectLabels } from '../model/projectLabels'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
@@ -69,6 +70,7 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
 
 function ProjectFacts({ project, codesOnly }: { project: ProjectDetail; codesOnly: boolean }) {
   const text = useBilingualText()
+  const { statuses, types } = useProjectLabels()
   function fact(icon: string, label: string, value: string, className?: string) {
     return <div>
       <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
@@ -83,8 +85,10 @@ function ProjectFacts({ project, codesOnly }: { project: ProjectDetail; codesOnl
         {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
         {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contact'), project.contactName || '—')}
         {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
+        {fact(mdiFlagOutline, text('项目状态', 'Project status'), project.projectStatus ? statuses[project.projectStatus] : '—')}
+        {fact(mdiTagOutline, text('项目类型', 'Project type'), project.projectType ? types[project.projectType] : '—')}
         {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
-        {fact(mdiCalendarClockOutline, text('预计推进时间', 'Target date'), project.expectedDate || text('待安排', 'Not set'))}
+        {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate || '—')}
       </>}
     </dl>
   </div>

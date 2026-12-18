@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import type { ProjectDetail, ProjectMetadata } from '../../src/features/projects/public/contracts'
+import type { ProjectMetadata } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 
 // Check before clicking: Playwright can otherwise scroll a clipped row into view for us.
@@ -159,7 +159,7 @@ for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [
   })
 }
 
-test('project-date', { tag: '@需求识别阶段的日期在矮屏初开和高度变化后可直接选择末行' }, async ({ page }) => {
+test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度变化后可直接选择末行' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const userId = 'project-user'
@@ -168,17 +168,11 @@ test('project-date', { tag: '@需求识别阶段的日期在矮屏初开和高�
     userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, requestToken: 'token',
     stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理', '时间规划已明确', '预算或资金情况已确认', '负责销售已确认'] }],
   }
-  const project: ProjectDetail = {
-    id: 'calendar', code: 'XM123456789ABC', name: '日期测试', stage: 1, result: 'open', expectedDate: null, opportunityAmount: 0,
-    ownerId: userId, ownerName: '销售', customerId: 'customer', customerName: '测试客户', contactId: 'contact', contactName: '客户代表',
-    leadId: null, leadCode: null, completedDate: null, createdAt: '2026-08-26T03:00:00Z', updatedAt: '2026-08-26T03:00:00Z',
-    version: 1, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', quotes: [], stages: {}, followUps: [], events: [], completionNote: '' },
-  }
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({ json: metadata }))
-  await page.route('**/api/sales-projects/calendar', (route) => route.fulfill({ json: project }))
-  await page.goto('/projects/calendar')
-  const field = page.getByRole('button', { name: /预计推进时间/ })
+  await page.route((url) => url.pathname === '/api/sales-projects', (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, stageCounts: [0, 0, 0, 0, 0, 0] } }))
+  await page.goto('/projects/new')
+  const field = page.getByRole('dialog', { name: '新建项目' }).getByRole('button', { name: /预签时间/ })
   await field.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await field.click()
   const calendar = page.locator('[data-dates-dropdown]')

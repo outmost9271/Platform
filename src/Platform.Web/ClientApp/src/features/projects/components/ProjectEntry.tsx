@@ -1,5 +1,5 @@
 import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedValue, useWindowEvent } from '@mantine/hooks'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import useSWR from 'swr'
@@ -11,10 +11,11 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
+import { useProjectLabels } from '../model/projectLabels'
 import { chooseCustomer, initialIdentity, projectInput } from '../model/workflow'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
-  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ContactChoice, type Discovery, type ProjectDetail, type ProjectMetadata, type SalesLead,
+  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ContactChoice, type ProjectDetail, type ProjectMetadata, type SalesLead,
 } from '../api/projectApi'
 import { type PagedResponse } from '@Shared/api/moduleApi'
 
@@ -23,6 +24,7 @@ type Entry = { mode: 'create' } | { mode: 'lead'; onAdded: () => void }
 type EntryProps = { meta: ProjectMetadata; onClose: () => void; replaceRoute?: boolean; rememberList?: () => { listKey: string } } & Entry
 
 const choices = (people: Choice[]) => people.map(({ name, id }) => ({ value: id, label: name }))
+const optionsFor = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }))
 const candidates = { keepPreviousData: false, refreshInterval: 0, shouldRetryOnError: false }
 
 function CustomerField({ value, onChange, fixed, error }: {
@@ -66,14 +68,20 @@ export default function ProjectEntry(props: EntryProps) {
   const text = useBilingualText()
   const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
+  const signingDate = useRef<HTMLButtonElement>(null)
+  useWindowEvent('resize', () => {
+    const field = signingDate.current
+    if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
+  })
+  const { statuses, types } = useProjectLabels()
   const project = props.mode === 'edit' ? props.project : undefined
   const lead = props.mode === 'convert' ? props.lead : undefined
   const [initial] = useState(() => initialIdentity(meta, project ?? lead))
   const [input, setInput] = useState(initial)
-  const [info, setInfo] = useState<Discovery>({ requirement: '', budget: '', expectedDate: project?.expectedDate ?? null })
+  const [info, setInfo] = useState<Pick<SalesLead, 'requirement' | 'budget' | 'expectedDate'>>({ requirement: '', budget: '', expectedDate: null })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, conflict, feedback, run } = useProjectMutation(project, props.mode === 'edit' ? props.onChange : undefined)
-  const dirty = JSON.stringify(input) !== JSON.stringify(initial) || Boolean(info.requirement || info.budget) || info.expectedDate !== (project?.expectedDate ?? null)
+  const dirty = JSON.stringify(input) !== JSON.stringify(initial) || Boolean(info.requirement || info.budget || info.expectedDate)
   const { commit, confirmLeave } = useWorkspaceGuard(dirty || conflict, busy)
   const close = () => confirmLeave(onClose)
   const registering = mode === 'lead'
@@ -81,7 +89,6 @@ export default function ProjectEntry(props: EntryProps) {
     `${projectsBaseUrl}/contacts?customerId=${encodeURIComponent(input.customerId)}` : null, loadProjectsData, candidates)
   const people = isResourceUnavailable(contacts.error) ? undefined : contacts.data
   const contactMissing = !registering && Boolean(input.customerId) && people?.length === 0
-  const dateShown = registering || Boolean(project && project.stage > 1)
   const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
   const title = registering ? text('登记线索', 'Register lead') : project ? text('编辑项目资料', 'Edit project')
     : lead ? text('转为项目', 'Convert to project') : text('新建项目', 'New project')
@@ -98,7 +105,7 @@ export default function ProjectEntry(props: EntryProps) {
       'Enter 0 to 9,999,999,999.99 with at most two decimal places.')
     if (registering && !info.requirement.trim()) failed.requirement = text('请填写客户需求', 'Describe the need')
     if (registering && !info.budget.trim()) failed.budget = text('请填写预算或资金情况', 'Describe the budget')
-    if (dateShown && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
+    if (registering && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
     setErrors(failed)
     if (!identity || Object.keys(failed).length) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled),[data-error] input:not(:disabled)')?.focus())
@@ -107,7 +114,7 @@ export default function ProjectEntry(props: EntryProps) {
     void run(async () => {
       if (props.mode === 'edit') {
         const next = await writeProjects<ProjectDetail>(`/${props.project.id}/basic`, {
-          version: props.project.version, input: { ...identity, ...(dateShown && { expectedDate: info.expectedDate }) },
+          version: props.project.version, input: identity,
         }, meta.requestToken, 'put')
         commit(() => props.onChange(next))
       } else if (props.mode === 'lead') {
@@ -149,19 +156,26 @@ export default function ProjectEntry(props: EntryProps) {
             onChange={(id) => { setInput({ ...input, ownerId: id ?? '' }); clear('owner') }} error={errors.owner} />
         </SimpleGrid>
         {contacts.error && <ReadError error={contacts.error} loading={contacts.isValidating} retry={() => void contacts.mutate()} />}
-        {registering && <>
+        {registering ? <>
           <Textarea label={text('客户需求', 'Customer needs')} required maxLength={4000} value={info.requirement} error={errors.requirement}
             onChange={(event) => { setInfo({ ...info, requirement: event.currentTarget.value }); clear('requirement') }} />
           <TextInput label={text('预算或资金情况', 'Budget or funding')} required maxLength={2000} value={info.budget} error={errors.budget}
             onChange={(event) => { setInfo({ ...info, budget: event.currentTarget.value }); clear('budget') }} />
-        </>}
-        <SimpleGrid cols={!registering && dateShown ? 2 : 1} spacing="md">
-          {!registering && <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} inputMode="decimal"
+          <WorkDatePickerInput inDialog label={text('预计推进时间', 'Target date')} required value={info.expectedDate} error={errors.date}
+            onChange={(expectedDate) => { setInfo({ ...info, expectedDate }); clear('date') }} />
+        </> : <SimpleGrid cols={2} spacing="md">
+          <AppSelect label={text('项目状态', 'Project status')} placeholder={text('选择项目状态', 'Choose status')} clearable
+            data={optionsFor(statuses)} value={input.projectStatus}
+            onChange={(value) => setInput({ ...input, projectStatus: value as typeof input.projectStatus })} />
+          <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} clearable
+            data={optionsFor(types)} value={input.projectType}
+            onChange={(value) => setInput({ ...input, projectType: value as typeof input.projectType })} />
+          <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} inputMode="decimal"
             placeholder={text('留空按 0 元保存', 'Leave blank to save as 0.00')} value={input.opportunityAmount} error={errors.opportunityAmount}
-            onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />}
-          {dateShown && <WorkDatePickerInput inDialog label={text('预计推进时间', 'Target date')} required value={info.expectedDate} error={errors.date}
-            onChange={(expectedDate) => { setInfo({ ...info, expectedDate }); clear('date') }} />}
-        </SimpleGrid>
+            onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />
+          <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} clearable
+            value={input.expectedSigningDate} onChange={(expectedSigningDate) => setInput({ ...input, expectedSigningDate })} />
+        </SimpleGrid>}
         {feedback}
         <FormActions onCancel={close} saving={busy} submitDisabled={conflict || contactMissing || contacts.isLoading}
           cancelLabel={text('取消', 'Cancel')} submitLabel={project ? text('保存修改', 'Save changes') : registering ? text('登记线索', 'Register lead') : text('创建项目', 'Create project')} />

@@ -4,12 +4,16 @@ import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesL
 type IdentityDraft = Omit<ProjectIdentity, 'opportunityAmount'> & { opportunityAmount: string }
 
 export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): IdentityDraft {
+  const project = source && 'contactId' in source ? source : undefined
   return {
     name: source?.name ?? '',
     customerId: source?.customerId ?? '',
-    contactId: source && 'contactId' in source ? source.contactId ?? '' : '',
+    contactId: project?.contactId ?? '',
     ownerId: meta.isAdmin && source ? source.ownerId : meta.userId,
-    opportunityAmount: source && 'opportunityAmount' in source ? source.opportunityAmount.toFixed(2) : '',
+    projectStatus: project?.projectStatus ?? null,
+    projectType: project?.projectType ?? null,
+    expectedSigningDate: project?.expectedSigningDate ?? null,
+    opportunityAmount: project?.opportunityAmount.toFixed(2) ?? '',
   }
 }
 
@@ -33,15 +37,14 @@ export function stageDraft(project: ProjectDetail, stage: StageDefinition): Stag
     completedTasks: stage.tasks.filter((task) => saved?.completedTasks.includes(task)),
     requirement: project.content.requirement,
     budget: project.content.budget,
-    expectedDate: project.expectedDate,
   }
 }
 
 export function stageCommand(project: ProjectDetail, draft: StageDraft) {
-  const { fields, completedTasks, requirement, budget, expectedDate } = draft
+  const { fields, completedTasks, requirement, budget } = draft
   return {
     version: project.version, stage: project.stage, fields, completedTasks,
-    ...(project.stage === 1 && { requirement, budget, expectedDate }),
+    ...(project.stage === 1 && { requirement, budget }),
   }
 }
 
@@ -55,7 +58,7 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {
-  const required = stage.number === 1 ? [draft.requirement, draft.budget, draft.expectedDate] : stage.fields.map((field) => draft.fields[field])
+  const required = stage.number === 1 ? [draft.requirement, draft.budget] : stage.fields.map((field) => draft.fields[field])
   return {
     fields: required.filter((value) => !value?.trim()).length,
     tasks: stage.tasks.filter((task) => !draft.completedTasks.includes(task)).length,

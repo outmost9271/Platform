@@ -1,5 +1,21 @@
 import { useTranslation } from 'react-i18next'
-import type { Choice, StageDefinition } from '../api/projectApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import type { Choice, ProjectStatus, ProjectType, StageDefinition } from '../api/projectApi'
+
+export function useProjectLabels() {
+  const text = useBilingualText()
+  const statuses: Record<ProjectStatus, string> = {
+    committed: text('必签', 'Committed'),
+    sprint: text('冲刺', 'Stretch'),
+    highRisk: text('高风险', 'High risk'),
+  }
+  const types: Record<ProjectType, string> = {
+    initialContact: text('接触类', 'Initial contact'),
+    under100k: text('10W以下', 'Under CNY 100,000'),
+    renewal: text('续费', 'Renewal'),
+  }
+  return { statuses, types }
+}
 
 /** Translate only for display: the server uses the original names as field and task identifiers. */
 export function useStageText() {

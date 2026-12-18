@@ -47,7 +47,6 @@
 
 .phaseLabel { font-size: var(--mantine-font-size-sm); }
 .empty { min-height: clamp(230px, 38vh, 430px); justify-content: center; }
-.overdue { color: light-dark(var(--mantine-color-orange-9), var(--mantine-color-orange-4)); }
 
 .line,
 .leadLine {
@@ -59,7 +58,7 @@
 }
 
 .line {
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(108px, 0.7fr) minmax(86px, 0.6fr) minmax(112px, 0.67fr) 145px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(108px, 0.7fr) repeat(3, minmax(80px, 0.52fr)) minmax(105px, 0.67fr) 145px;
 }
 
 .leadLine {
@@ -81,6 +80,6 @@
 @container (width < 58rem) {
   .pipeline { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   .columns { display: none; }
-  .record { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .record { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .leadLine { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

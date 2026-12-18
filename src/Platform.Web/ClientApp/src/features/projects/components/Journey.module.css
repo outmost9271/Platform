@@ -26,9 +26,9 @@
   margin: 0;
   display: grid;
   --codes: 9rem;
-  grid-template-columns: var(--codes) minmax(0, 2.2fr) repeat(2, minmax(0, 1fr)) minmax(11rem, 1.45fr) minmax(7.5rem, 1.25fr);
+  grid-template-columns: var(--codes) minmax(0, 2.2fr) repeat(4, minmax(0, 1fr)) minmax(11rem, 1.45fr) minmax(7.5rem, 1.25fr);
   gap: var(--mantine-spacing-md) clamp(16px, 2cqw, 32px);
-  &:has(> :nth-child(7)) { --codes: 9rem 9rem; }
+  &:has(> :nth-child(9)) { --codes: 9rem 9rem; }
   & > div {
     display: grid;
     grid-row: span 2;
@@ -213,14 +213,14 @@
   column-gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);
 }
+@container facts (width < 76rem) {
+  .data:has(> :nth-child(9)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 @container facts (width < 66rem) {
-  .data:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .data { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@container facts (width < 54rem) {
-  .data { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@container facts (width < 48rem) {
-  .data, .data:has(> :nth-child(7)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
+@container facts (width < 60rem) {
+  .data, .data:has(> :nth-child(9)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
 }
 @container (max-width: 950px) {
   .main { grid-template-columns: minmax(0, 1fr); }
