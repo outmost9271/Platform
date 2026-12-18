@@ -25,7 +25,7 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
   const { current, periodLabel, treeLabel, money, breakdown, action, names } = usePlanLabels()
   const selected = useRef<HTMLAnchorElement>(null)
   const rows = visiblePlans(roots, expanded)
-  const located = rows.some((node) => node.key === highlight && node.entry)
+  const located = rows.some((node) => node.key === highlight)
   useEffect(() => {
     if (!located) return
     selected.current?.focus({ preventScroll: true })
@@ -38,14 +38,13 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
   const attainment = text('达成率', 'Attainment')
 
   function addButton(node: PlanNode) {
-    if (node.ancestors.some((ancestor) => !ancestor.entry)) return
-    const initial = node.entry ? availableChild(node, today) : node.period
+    const initial = availableChild(node, today)
     if (!initial) return
-    const parent = node.entry ? node.period : node.ancestors.at(-1)?.period
-    const label = node.entry ? action(initial.kind, '新建', 'New') : action(initial.kind, '补建', 'Create missing')
+    const parent = node.entry
+    const label = action(initial.kind, '新建', 'New')
     return <Button size="compact-xs" variant="subtle" type="button" aria-haspopup="dialog"
       leftSection={<Icon path={mdiPlus} size={0.68} aria-hidden="true" />}
-      aria-label={`${label} · ${periodLabel(node.period)}`}
+      aria-label={`${label} · ${periodLabel(parent)}`}
       onClick={(event) => create({ initial, parent }, event.currentTarget)}>{label}</Button>
   }
 
@@ -59,32 +58,31 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
         <Table.Th scope="col" ta="right">{attainment}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{rows.map((node) => {
-        const { key, period, entry, children, ancestors } = node
-        const parent = ancestors.at(-1)?.entry
-        const parentAmount = parent && !needsInput(parent) ? parent.opportunityAmount : null
+        const { key, entry, children, ancestors } = node
+        const parentAmount = ancestors.at(-1)?.entry.opportunityAmount ?? null
         const open = expanded.has(key)
-        const fullName = `${names[period.kind]} · ${periodLabel(period)}`
-        const isCurrent = period.start <= today && today <= period.end
-        const filled = entry && !needsInput(entry)
+        const fullName = `${names[entry.kind]} · ${periodLabel(entry)}`
+        const isCurrent = entry.start <= today && today <= entry.end
+        const filled = !needsInput(entry)
         const actual = filled ? entry.completedAmount : null
-        const rate = actual != null && entry ? percent({ count: actual, goal: entry.opportunityAmount }, 2) : null
-        const title = treeLabel(period)
-        return <Table.Tr key={key} data-plan-kind={period.kind} data-highlight={highlight === key || undefined} className={classes.planRow}>
+        const rate = actual != null ? percent({ count: actual, goal: entry.opportunityAmount }, 2) : null
+        const title = treeLabel(entry)
+        return <Table.Tr key={key} data-plan-kind={entry.kind} data-highlight={highlight === key || undefined} className={classes.planRow}>
           <Table.Td className={responsive.full}>
             <TreeTableNode depth={ancestors.length} expanded={children.length ? open : undefined} onToggle={() => toggle(key)}
               toggleLabel={open ? text(`收起${fullName}`, `Collapse ${fullName}`) : text(`展开${fullName}`, `Expand ${fullName}`)}
               action={addButton(node)}>
-              {entry ? <Link to={entryPath(entry)} {...detailLink} className={table.trigger} aria-label={fullName}
+              <Link to={entryPath(entry)} {...detailLink} className={table.trigger} aria-label={fullName}
                 ref={highlight === key ? selected : undefined}>
-                {title}{isCurrent && <Badge component="span" ms="xs" variant="light">{current[period.kind]}</Badge>}
-              </Link> : <Text span size="sm" c="dimmed">{title}</Text>}
+                {title}{isCurrent && <Badge component="span" ms="xs" variant="light">{current[entry.kind]}</Badge>}
+              </Link>
             </TreeTableNode>
           </Table.Td>
           <Table.Td data-label={goal} ta="right">
-            {!entry ? <Text size="sm" c="dimmed">{text('未创建', 'Not created')}</Text> : filled ? money(entry.opportunityAmount)
+            {filled ? money(entry.opportunityAmount)
               : <Badge variant="light" color="orange">{text('待填写', 'Not filled in')}</Badge>}
           </Table.Td>
-          <Table.Td data-label={source} c="dimmed">{filled ? breakdown(period, entry.opportunityAmount, parentAmount) : '—'}</Table.Td>
+          <Table.Td data-label={source} c="dimmed">{filled ? breakdown(entry, entry.opportunityAmount, parentAmount) : '—'}</Table.Td>
           <Table.Td data-label={completed} ta="right">{actual == null ? '—' : money(actual)}</Table.Td>
           <Table.Td data-label={attainment} ta="right">
             {rate == null ? '—' : <Group justify="flex-end" wrap="nowrap" gap="xs">

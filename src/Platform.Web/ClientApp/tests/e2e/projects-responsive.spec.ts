@@ -6,6 +6,7 @@ import { expectCenteredRow, loginAdmin } from './helpers'
 const api = '/api/sales-projects'
 const id = '01900000-0000-7000-8000-000000000050'
 const date = '2026-12-10'
+const timestamp = Date.parse(date)
 const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner' }
 const leads = Array.from({ length: 20 }, (_, index) => ({
   ...base, expectedDate: date, id: `lead-${index}`, code: `XS${index}`, name: `线索 ${index}`,
@@ -24,20 +25,21 @@ async function setup(page: Page, reviewer = false) {
   }
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
-    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: date, updatedAt: date,
-    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
+    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
+    opportunityAmount: 9999999999, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
-      requirement: '安装需求', budget: '预算', stages: {}, completionNote: '',
+      requirement: '安装需求', budget: '预算', stages: {}, completionNote: '', completedBy: null,
       quotes: [{
-        revision: 1, status: reviewer ? 'pending' : 'draft', customerName: base.customerName, submittedAt: reviewer ? date : null,
+        revision: 1, status: reviewer ? 'pending' : 'draft', customerName: base.customerName, submittedAt: reviewer ? timestamp : null,
+        approvalRouteId: reviewer ? 'standard' : null, approvalRouteName: reviewer ? '通用路线' : null,
         submittedBy: reviewer ? 'owner' : null, note: '', total: 240,
         steps: reviewer ? steps.map((item, i) => ({ ...item, userName: item.userId, status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '' })) : [],
         lines: [{ name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次', unitPrice: 120 }],
       }],
-      followUps: [{ id: 'follow-up', date, content: 'A'.repeat(300), nextPlan: '下次确认'.repeat(50), userId: 'owner', userName: '销售代表', createdAt: date }],
-      events: [{ type: 'create', description: '创建项目'.repeat(40), userName: '销售代表', userId: 'owner', time: date }],
+      followUps: [{ id: 'follow-up', date, content: 'A'.repeat(300), nextPlan: '下次确认'.repeat(50), userId: 'owner', userName: '销售代表', createdAt: timestamp }],
+      events: [{ type: 'create', description: '创建项目'.repeat(40), userName: '销售代表', userId: 'owner', time: timestamp }],
     },
   }
   const data: Record<string, unknown> = {
@@ -87,7 +89,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   expect(Math.abs(entry.y + entry.height / 2 - name.y - line / 2)).toBeLessThan(1)
   await expect(page.getByRole('tablist')).toHaveAccessibleName('项目详情')
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
-  const amount = page.getByLabel('项目基本信息').locator('dd').filter({ hasText: /9,999,999,999\.99/ })
+  const amount = page.getByLabel('项目基本信息').locator('dd').filter({ hasText: /9,999,999,999\.00/ })
   await expect(amount).toBeVisible()
   expect(await amount.evaluate((el) => el.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true)
   await fits(page)

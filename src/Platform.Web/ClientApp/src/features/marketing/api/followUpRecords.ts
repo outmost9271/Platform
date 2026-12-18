@@ -17,9 +17,8 @@ export function affectedByFollowUp(kind: FollowUpKind, id: string, key: unknown)
   return kind === 'channel' ? url === channelFollowUpsUrl(id) : url.startsWith(`${projectsBaseUrl}?`)
 }
 
-function recent<T extends { date: string; createdAt: number | string }>(items: readonly T[]) {
-  return [...items].sort((a, b) => b.date.localeCompare(a.date) ||
-    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 3)
+function recent<T extends { date: string; createdAt: number }>(items: readonly T[]) {
+  return [...items].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).slice(0, 3)
 }
 
 export async function readFollowUp(

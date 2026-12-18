@@ -108,7 +108,7 @@ async function mockReports(page: Page) {
     json: { today, userId, requestToken: 'test', followUp: '', dailyReports: [], weeklyReports: [] },
   }))
   await page.route('**/api/reports/calendar**', (route) => route.fulfill({
-    json: { serverTime: Date.parse(`${today}T15:00:00+08:00`), trackingStart: today, workdays: { [today]: true } },
+    json: { serverTime: Date.parse(`${today}T15:00:00+08:00`), registrationDate: today, workdays: { [today]: true } },
   }))
   await page.route('**/api/product-lines/options**', (route) => route.fulfill({ json: [] }))
   await page.route('**/api/service-tickets**', (route) => route.fulfill({

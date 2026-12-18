@@ -40,9 +40,8 @@ export function usePlanLabels() {
   const money = (amount: number) => text(planMoney(amount, true), planMoney(amount, false))
   function breakdown(period: Period, amount: number, parentAmount: number | null) {
     const parent = ancestorsOf(period).at(-1)
-    if (!parent) return '—'
+    if (!parent || parentAmount === null) return '—'
     const name = treeLabel(parent)
-    if (parentAmount == null) return text(`${name} · 暂无目标`, `${name} · No goal`)
     const base = `${name} ${money(parentAmount)}`
     if (!parentAmount) return base
     const share = percentageOf(String(amount), parentAmount)

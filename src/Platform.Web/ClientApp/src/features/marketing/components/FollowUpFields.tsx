@@ -34,7 +34,7 @@ function RecentFollowUps({ kind, history, planLabel }: {
           <Group gap="sm">
             <Text component="time" dateTime={item.date} size="sm" fw={600}>{item.date}</Text>
             <Text size="sm" c="dimmed">{text('跟进人：', 'Followed up by ')}{item.authorName}</Text>
-            {expanded && kind === 'customer' && Object.entries(followUpSummary(item, t)).map(([key, value]) =>
+            {expanded && kind === 'customer' && item.followUpType && Object.entries(followUpSummary(item, t)).map(([key, value]) =>
               value && <Text key={key} size="sm" c="dimmed">{value}</Text>)}
           </Group>
           <Text size="sm" lineClamp={expanded ? undefined : 2} style={{ whiteSpace: expanded ? 'pre-wrap' : 'normal' }}>{item.content}</Text>

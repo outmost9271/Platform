@@ -7,7 +7,7 @@ const line = { ...newBidLine(1), name: '咨询服务', unit: '小时', unitPrice
 const draft = { note: '', lines: [line] }
 const quote: ProjectQuote = {
   revision: 1, status: 'draft', lines: [], note: '', total: 0, steps: [],
-  submittedAt: null, submittedBy: null, customerName: '',
+  submittedAt: null, submittedBy: null, customerName: '', approvalRouteId: null, approvalRouteName: null,
 }
 
 function check(values: Partial<typeof line>) {
@@ -78,7 +78,8 @@ const first: ApprovalStep = {
   userId: 'a', userName: '甲', label: '初审', status: 'approved', opinion: '', decidedAt: 1,
 }
 const current: ProjectQuote = {
-  ...quote, revision: 2, status: 'pending', submittedBy: 'sales',
+  ...quote, revision: 2, status: 'pending', submittedBy: 'sales', submittedAt: 1,
+  approvalRouteId: 'route', approvalRouteName: '标准审批',
   steps: [first, { ...first, label: '终审', status: 'pending', userId: 'b', userName: '乙', decidedAt: null }],
 }
 const reviewer = { userId: 'b', isAdmin: false, canApprove: true }

@@ -18,6 +18,7 @@ const users = [
 const steps = [{ label: '初审', userId: 'reviewer' }, { label: '终审', userId: 'final' }]
 const line = { name: '实施服务', quantity: 1, specification: '', unit: '项', unitPrice: 120.5 }
 const date = '2026-12-10'
+const timestamp = Date.parse(date)
 
 function standardSettings(levels = steps, version = 1): ApprovalConfiguration {
   return { version, routes: [{ id: 'standard', name: '标准审批', steps: levels }], defaultRouteId: 'standard', assignments: [] }
@@ -26,16 +27,16 @@ function standardSettings(levels = steps, version = 1): ApprovalConfiguration {
 function projectFixture(): ProjectDetail {
   const quote: ProjectQuote = {
     revision: 1, status: 'draft', lines: [line], note: '', total: line.unitPrice,
-    customerName: '', submittedBy: null, submittedAt: null, steps: [],
+    customerName: '', submittedBy: null, submittedAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
   }
   return {
     id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 4, result: 'open', opportunityAmount: 50000,
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
-    createdAt: date, updatedAt: date, ownerId: 'owner', ownerName: users[0].name,
-    customerId: 'customer', customerName: '报价测试客户', contactId: null, contactName: null, leadId: null, leadCode: null,
+    createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
+    customerId: 'customer', customerName: '报价测试客户', contactId: 'contact', contactName: '客户代表', leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [quote], followUps: [], events: [], completionNote: '' },
+    content: { requirement: '', budget: '', stages: {}, quotes: [quote], followUps: [], events: [], completionNote: '', completedBy: null },
   }
 }
 
@@ -44,7 +45,9 @@ function submitQuote(project: ProjectDetail) {
   quote.status = 'pending'
   quote.customerName = project.customerName
   quote.submittedBy = project.ownerId
-  quote.submittedAt = date
+  quote.submittedAt = timestamp
+  quote.approvalRouteId = 'standard'
+  quote.approvalRouteName = '标准审批'
   quote.steps = steps.map((step, index) => ({
     ...step, userName: users[index + 1].name, status: index ? 'waiting' : 'pending', opinion: '', decidedAt: null,
   }))
@@ -152,7 +155,7 @@ test('review-comments', { tag: '@评审页长客户名和环节名可折行；�
     expect(route.request().postDataJSON()).toEqual({ version: 1, revision: 1, step: 0, approve: false, opinion: '请补充说明' })
     const quote = project.content.quotes[0]
     quote.status = 'rejected'
-    Object.assign(quote.steps[0], { status: 'rejected', opinion: '请补充说明', decidedAt: date })
+    Object.assign(quote.steps[0], { status: 'rejected', opinion: '请补充说明', decidedAt: timestamp })
     project.version++
     return route.fulfill({ json: project })
   })
@@ -282,10 +285,10 @@ test('missing-round', { tag: '@不存在的报价轮次不回退到当前可编�
   const draft = project.content.quotes[0]
   project.content.quotes = Array.from({ length: 6 }, (_, i) => ({ ...draft, revision: i + 1, status: i === 5 ? 'draft' : 'rejected' }))
   await page.setViewportSize({ width: desktopMinWidth, height: 640 })
-  await page.goto(`/projects/${project.id}?tab=quote`)
+  await page.goto(`/projects/${project.id}?view=quote`)
   await expect(page.getByRole('combobox', { name: '报价轮次' })).toHaveValue(/R6/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  for (const query of ['tab=quote&edit=1&rev=7', 'mode=review&rev=bad']) {
+  for (const query of ['view=quote&revision=7', 'view=quote&revision=bad&from=approvals']) {
     await page.goto(`/projects/${project.id}?${query}`)
     await expect(page.getByText('未找到指定报价轮次')).toBeVisible()
     await expect(page.getByRole('button', { name: /保存草稿|编辑报价|通过|驳回/ })).toHaveCount(0)
@@ -297,10 +300,11 @@ test('historical-round', { tag: '@带历史轮次的地址只读，编辑入口�
   const project = await setup(page, 'owner')
   const draft = project.content.quotes[0]
   project.content.quotes = [
-    { ...draft, status: 'rejected', submittedAt: date, lines: [{ ...line, unitPrice: 80 }], total: 80 },
+    { ...draft, status: 'rejected', submittedAt: timestamp, submittedBy: project.ownerId, customerName: project.customerName,
+      approvalRouteId: 'standard', approvalRouteName: '标准审批', lines: [{ ...line, unitPrice: 80 }], total: 80 },
     { ...draft, revision: 2 },
   ]
-  await page.goto(`/projects/${project.id}?tab=quote&rev=1&edit=1`)
+  await page.goto(`/projects/${project.id}?view=quote&revision=1`)
   await expect(page.getByText('历史轮次 · 只读')).toBeVisible()
   await expect(page.locator('output')).toHaveText(/80\.00/)
   await expect(page.getByText(/120\.50|本次草稿合计/)).toHaveCount(0)
@@ -329,10 +333,10 @@ test('decision-status', { tag: '@已处理行与报价单区分本人决定和�
     quote.revision = index + 1
     quote.status = status
     quote.steps[0].status = decision
-    quote.steps[0].decidedAt = date
+    quote.steps[0].decidedAt = timestamp
     if (decision === 'approved') {
       quote.steps[1].status = status
-      quote.steps[1].decidedAt = status === 'pending' ? null : date
+      quote.steps[1].decidedAt = status === 'pending' ? null : timestamp
     }
     return { id: project.id, name: project.name, code: project.code, version: project.version, quote }
   })
@@ -380,7 +384,7 @@ test('return-position', { tag: '@已办第二页显式返回和后退均恢复�
     const quote = structuredClone(project.content.quotes[0])
     quote.revision = index + 1
     quote.status = 'rejected'
-    Object.assign(quote.steps[0], { status: 'rejected', decidedAt: date })
+    Object.assign(quote.steps[0], { status: 'rejected', decidedAt: timestamp })
     return quote
   })
   const items = project.content.quotes.slice(0, 20).reverse().map((quote) => ({
@@ -430,7 +434,7 @@ test('return-position', { tag: '@已办第二页显式返回和后退均恢复�
   await expect(trigger).toBeVisible()
   await expect(page.getByRole('region', { name: '审批记录' })).toHaveAttribute('aria-busy', 'false')
   expect(await page.evaluate(() => scrollY)).toBe(0)
-  await page.goto(`/projects/${project.id}?mode=review&rev=10&handled=true&page=100001`)
+  await page.goto(`/projects/${project.id}?view=quote&revision=10&from=approvals&handled=true&page=100001`)
   await expect(round).toHaveValue(/^R10 · 已驳回/)
   await expect(back).toHaveAttribute('href', '/projects/approvals?handled=true')
 })
@@ -539,7 +543,7 @@ test('last-page-review', { tag: '@审批第 21 项后重读第一页，仍显示
     expect(route.request().postDataJSON()).toMatchObject({ version: 1, revision: 1, step: 0, approve: true })
     const quote = project.content.quotes[0]
     quote.steps[0].status = 'approved'
-    quote.steps[0].decidedAt = date
+    quote.steps[0].decidedAt = timestamp
     quote.steps[1].status = 'pending'
     project.version++
     total--

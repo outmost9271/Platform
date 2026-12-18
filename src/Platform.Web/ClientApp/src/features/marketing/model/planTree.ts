@@ -5,37 +5,35 @@ export const periodKey = ({ kind, start }: Period) => `${kind}:${start}`
 
 export type PlanNode = {
   key: string
-  period: Period
-  entry?: PlanEntry
+  entry: PlanEntry
   ancestors: PlanNode[]
   children: PlanNode[]
 }
 
-/** A legacy week or month may have missing ancestors. Group it without inventing saved plans. */
+/** Index all saved periods before linking them; a partial hierarchy is not a usable list. */
 export function buildPlanTree(entries: readonly PlanEntry[]) {
   const nodes = new Map<string, PlanNode>()
   const roots: PlanNode[] = []
   for (const entry of entries) {
-    const path: PlanNode[] = []
-    for (const period of [...ancestorsOf(entry), entry]) {
-      const key = periodKey(period)
-      let node = nodes.get(key)
-      if (!node) {
-        node = { period, key, ancestors: [...path], children: [] }
-        nodes.set(key, node)
-        const siblings = path.at(-1)?.children ?? roots
-        siblings.push(node)
-      }
-      if (period === entry) node.entry = entry
-      path.push(node)
-    }
+    const key = periodKey(entry)
+    if (nodes.has(key)) return null
+    nodes.set(key, { key, entry, ancestors: [], children: [] })
   }
-  roots.sort((a, b) => b.period.start.localeCompare(a.period.start))
+  for (const node of nodes.values()) {
+    for (const period of ancestorsOf(node.entry)) {
+      const ancestor = nodes.get(periodKey(period))
+      if (!ancestor) return null
+      node.ancestors.push(ancestor)
+    }
+    const siblings = node.ancestors.at(-1)?.children ?? roots
+    siblings.push(node)
+  }
+  roots.sort((a, b) => b.entry.start.localeCompare(a.entry.start))
   const branches: string[] = []
   for (const { key, children } of nodes.values()) {
     if (!children.length) continue
     branches.push(key)
-    children.sort((a, b) => a.period.start.localeCompare(b.period.start))
+    children.sort((a, b) => a.entry.start.localeCompare(b.entry.start))
   }
   return { roots, nodes, branches }
 }
@@ -49,10 +47,10 @@ export function currentPath(today: string) {
 }
 
 /** Prefer this period if available, then the first gap in the selected parent. */
-export function availableChild({ period, children }: PlanNode, today: string) {
+export function availableChild({ entry: period, children }: PlanNode, today: string) {
   const kind = planKinds[planKinds.indexOf(period.kind) + 1]
   if (!kind) return
-  const used = new Set(children.filter((child) => child.entry).map((child) => child.period.start))
+  const used = new Set(children.map((child) => child.entry.start))
   let candidate = periodFor(kind, period.start)
   let first: Period | undefined
   while (candidate.start <= period.end) {

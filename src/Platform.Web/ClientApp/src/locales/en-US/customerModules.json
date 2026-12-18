@@ -72,12 +72,6 @@
       "opportunitySource": "Opportunity source",
       "keyContactBreakthrough": "Key contact breakthrough"
     },
-    "methods": {
-      "phone": "Phone",
-      "wechat": "WeChat",
-      "visit": "Visit",
-      "other": "Other"
-    },
     "content": "Follow-up details",
     "next_plan": "Next steps",
     "optional": "Optional",

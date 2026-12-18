@@ -1,18 +1,20 @@
-import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectSelections, SalesLead, StageData, StageDefinition } from '../api/projectApi'
+import type { Discovery, ProjectAttributes, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition } from '../api/projectApi'
 
-type IdentityDraft = Omit<ProjectIdentity, keyof ProjectSelections | 'opportunityAmount'> & ProjectSelections & { opportunityAmount: string }
+type IdentityDraft = Omit<ProjectIdentity, keyof ProjectAttributes | 'opportunityAmount'> & {
+  [K in keyof ProjectAttributes]: ProjectAttributes[K] | null
+} & { opportunityAmount: string }
 
 export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): IdentityDraft {
-  const project = source && 'contactId' in source ? source : undefined
+  const project = source && 'stage' in source ? source : undefined
   return {
     name: source?.name ?? '',
     customerId: source?.customerId ?? '',
-    contactId: project?.contactId ?? '',
+    contactId: project ? project.contactId : '',
     ownerId: meta.isAdmin && source ? source.ownerId : meta.userId,
-    projectStatus: project?.projectStatus ?? null,
-    projectType: project?.projectType ?? null,
-    expectedSigningDate: project?.expectedSigningDate ?? null,
-    opportunityAmount: project?.opportunityAmount.toString() ?? '',
+    projectStatus: project ? project.projectStatus : null,
+    projectType: project ? project.projectType : null,
+    expectedSigningDate: project ? project.expectedSigningDate : null,
+    opportunityAmount: project ? String(project.opportunityAmount) : '',
   }
 }
 
@@ -26,7 +28,8 @@ export function projectAmount(value: string) {
 export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
   const { projectStatus, projectType, expectedSigningDate } = draft
   const opportunityAmount = projectAmount(draft.opportunityAmount)
-  if (!projectStatus || !projectType || !expectedSigningDate || opportunityAmount === null) return null
+  if (!draft.name.trim() || !draft.customerId || !draft.contactId || !draft.ownerId ||
+    !projectStatus || !projectType || !expectedSigningDate || opportunityAmount === null) return null
   return { ...draft, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount }
 }
 

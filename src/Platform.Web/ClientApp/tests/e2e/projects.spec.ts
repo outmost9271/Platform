@@ -34,10 +34,10 @@ async function setup(page: Page, stage = 1) {
     id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: stage === 1 ? ['initialContact', 'under100k', 'renewal'] : ['initialContact'],
-    createdAt: `${date}T02:00:00Z`, updatedAt: `${date}T02:00:00Z`, ownerId, ownerName: '王晓', customerId,
+    createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '' },
+    content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '', completedBy: null },
   }
   const writes: { action: string; input: Record<string, unknown> }[] = []
   let conflict = false
@@ -57,7 +57,7 @@ async function setup(page: Page, stage = 1) {
       expect(request.headers()['x-csrf-token']).toBe('project-csrf')
       writes.push({ action, input })
       if (action === '' && request.method() === 'POST') {
-        Object.assign(project, input, { stagePath: [1, 4] })
+        Object.assign(project, input, { stagePath: input.projectType === 'initialContact' ? [1, 2, 3, 4, 5] : [1, 4] })
         return route.fulfill({ status: 201, json: { id: project.id } })
       }
       expect(input.version).toBe(project.version)
@@ -94,6 +94,7 @@ async function setup(page: Page, stage = 1) {
         project.result = input.result
         project.completedDate = input.date
         project.content.completionNote = input.note
+        project.content.completedBy = ownerId
       } else throw new Error(`意外请求：${request.method()} ${url.pathname}`)
       return route.fulfill({ json: project })
     }
@@ -203,17 +204,18 @@ test('create-project', { tag: '@建档保存状态、类型、预签时间与金
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('legacy-fields', { tag: '@历史项目编辑时提示补齐状态、类型及预签时间，不误报已有金额' }, async ({ page }) => {
-  const { project, writes } = await setup(page)
-  Object.assign(project, { projectStatus: null, projectType: null, expectedSigningDate: null })
+test('fixed-type', { tag: '@已推进的标准项目回显资料，不能跨流程改类型' }, async ({ page }) => {
+  const { project, writes } = await setup(page, 4)
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('button', { name: '编辑项目资料' }).click()
   const form = page.getByRole('dialog', { name: '编辑项目资料' })
-  await form.getByRole('button', { name: '保存修改' }).click()
-  await expect(form.getByText('请选择项目状态')).toBeVisible()
-  await expect(form.getByText('请选择项目类型')).toBeVisible()
-  await expect(form.getByText('请选择预签时间')).toBeVisible()
-  await expect(form.getByLabel('商机金额（元）')).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(form.getByRole('combobox', { name: /联系人/ })).toHaveValue(project.contactName)
+  await expect(form.getByRole('combobox', { name: '项目状态' })).toHaveValue('冲刺')
+  const type = form.getByRole('combobox', { name: '项目类型' })
+  await expect(type).toHaveValue('接触类')
+  await expect(type).toBeDisabled()
+  await expect(form.getByRole('button', { name: /预签时间/ })).toHaveText('2026年12月10日')
+  await expect(form.getByLabel('商机金额（元）')).toHaveValue(String(project.opportunityAmount))
   expect(writes).toHaveLength(0)
 })
 

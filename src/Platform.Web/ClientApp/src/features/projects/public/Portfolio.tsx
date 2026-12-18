@@ -2,7 +2,7 @@ import { Badge, Button, Group, SegmentedControl, Stack, Text, Title, UnstyledBut
 import { mdiBriefcaseOutline, mdiChevronRight, mdiFilterOffOutline, mdiPlus, mdiTextSearch } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { AppSelect } from '@Shared/ui/AppSelect'
@@ -90,10 +90,8 @@ function usePortfolio<T extends { total: number }>(leads: boolean) {
 export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; direct?: boolean }) {
   const text = useBilingualText()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const leadId = params.get('leadId') || params.get('lead')
   const [adding, setAdding] = useState(false)
-  const close = () => direct ? void navigate(leadId ? '/projects/leads' : '/projects', { replace: true }) : setAdding(false)
+  const close = () => direct ? void navigate('/projects', { replace: true }) : setAdding(false)
   const list = usePortfolio<ProjectListResponse>(false)
   const results = { open: text('进行中', 'Open'), won: text('赢单', 'Won'), lost: text('输单', 'Lost'), invalid: text('无效', 'Invalid') }
   const stageText = useStageText()
@@ -138,23 +136,22 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
         {list.data?.items.map((item) => <li key={item.id}>
           <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link()}>
             <div><Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text><Text size="xs" c="dimmed">{item.code}{item.source === '线索转换' && text(' · 线索转入', ' · From lead')}</Text></div>
-            <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName || '—'}</Text></div>
+            <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName}</Text></div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
                 <div className={css.meter} aria-hidden="true">{item.stagePath.map((id) => <i key={id} data-filled={id <= item.stage} />)}</div></>}</div>
-            <Text size="sm" data-label={statusLabel}>{item.projectStatus ? statuses[item.projectStatus] : '—'}</Text>
-            <Text size="sm" data-label={typeLabel}>{item.projectType ? types[item.projectType] : '—'}</Text>
+            <Text size="sm" data-label={statusLabel}>{statuses[item.projectStatus]}</Text>
+            <Text size="sm" data-label={typeLabel}>{types[item.projectType]}</Text>
             <Text size="sm" data-label={text('负责销售', 'Sales owner')}>{item.ownerName}</Text>
-            <Text size="sm" data-label={signingLabel}>{item.expectedSigningDate || '—'}</Text>
+            <Text size="sm" data-label={signingLabel}>{item.expectedSigningDate}</Text>
             <Text c="dimmed" size="sm" data-label={text('最近更新', 'Updated')}>{formatDateTime(item.updatedAt)}</Text>
           </Link>
         </li>)}
       </RecordList>
     </div>}
     {list.footer}
-    {direct && leadId ? <LinkedEntry key={leadId} leadId={leadId} meta={meta} onClose={close} /> :
-      (adding || direct) && <ProjectEntry meta={meta} mode="create" replaceRoute={direct}
-        rememberList={direct ? undefined : list.remember} onClose={close} />}
+    {(adding || direct) && <ProjectEntry meta={meta} mode="create" replaceRoute={direct}
+      rememberList={direct ? undefined : list.remember} onClose={close} />}
   </Stack>
 }
 

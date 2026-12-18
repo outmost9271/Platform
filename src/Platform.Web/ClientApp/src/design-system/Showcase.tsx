@@ -175,7 +175,7 @@ function SelectSample() {
 const sampleToday = '2026-12-11'
 const sampleReportCalendar = {
   serverTime: Date.UTC(2026, 11, 11, 11),
-  trackingStart: '2026-12-04',
+  registrationDate: '2026-12-04',
   workdays: { '2026-12-04': true, '2026-12-07': true, '2026-12-08': true, '2026-12-09': true },
 }
 const sampleReports: ReportEntry[] = [

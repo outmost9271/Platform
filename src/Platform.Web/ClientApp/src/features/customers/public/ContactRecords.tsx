@@ -20,7 +20,7 @@ import type { ContactInput, ContactRecord } from './contracts'
 
 function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
   const { t } = useTranslation()
-  if (!values?.length) {
+  if (!values.length) {
     return phone ? <Text component="span" size="sm" c="orange">{t('customerModules.missing_phone')}</Text> : '—'
   }
   return (
@@ -179,7 +179,7 @@ export function ContactRecords<T extends ContactRecord>({
                       <span className={styles.methods}>
                         <Icon path={mdiPhoneOutline} size={0.7} aria-hidden />
                         <ContactValues values={contact.phones} phone />
-                        {!!contact.emails?.length && <>
+                        {!!contact.emails.length && <>
                           <Icon path={mdiEmailOutline} size={0.7} aria-hidden />
                           <ContactValues values={contact.emails} />
                         </>}

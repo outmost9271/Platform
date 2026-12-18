@@ -203,7 +203,7 @@ test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保�
   await expect(page.getByRole('tab', { name: '计划管理' })).toHaveAttribute('aria-selected', 'true')
   await expect(tab('渠道工作')).toHaveAttribute('aria-selected', 'true')
   await expect(channel).toBeVisible()
-  await page.goto(`/marketing?kind=week&date=${date}`)
+  await page.goto(`/marketing?date=${date}`)
   await page.getByRole('button', { name: '查看渠道跟进明细', exact: true }).click()
   const details = page.getByRole('dialog', { name: '渠道跟进明细' })
   await expect(details.getByText(name, { exact: true })).toBeVisible()
@@ -226,7 +226,7 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
     id: String(i + 1), name: `项目 ${i + 1} · ${i === 2 ? '长名称'.repeat(30) : '园区信息化改造'}`,
     followUpDate: i < 3 ? '2030-03-02' : null,
   }))
-  await page.route('**/api/marketing-plans?**', (route) => route.fulfill({ json: { requestToken: '', plan: {
+  await page.route('**/api/marketing-plans?**', (route) => route.fulfill({ json: { requestToken: '', parentAmount: 2000000, plan: {
     kind: 'week', start: '2030-02-25', end: '2030-03-03', id: 'example', version: 1,
     opportunityCount: 5, opportunityAmount: 1000000, opportunities: [], projects, channels: [], tasks: [],
   } } }))
@@ -272,7 +272,7 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
 
 test('board-creation', { tag: '@看板新建后留在列表，待填写不计为零目标，清空或离开保留条目' }, async ({ page }) => {
   await loginAdmin(page)
-  const url = '/marketing?kind=week&date=2031-07-14'
+  const url = '/marketing?date=2031-07-14'
   await createParents(page, '2031-07-14')
   await page.goto(url)
   await expect(page.getByLabel('选择计划周')).toContainText('2031-07-14')

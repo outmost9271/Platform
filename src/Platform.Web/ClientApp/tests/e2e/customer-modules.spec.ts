@@ -173,7 +173,9 @@ test('customer-history', { tag: '@客户跟进按类型切换已关联渠道与�
     const input = request.postDataJSON()
     expect(input).toEqual({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), contactIds: ['contact', 'second'],
       followUpType: 'keyContactBreakthrough', content: '确认需求', nextPlan: '发送报价' })
-    entries.unshift({ ...input, id: 'entry', contacts, authorName: '记录人', createdAt: Date.now() })
+    const { date, followUpType, content, nextPlan } = input
+    entries.unshift({ id: 'entry', date, followUpType, content, nextPlan, contacts: contacts.map(({ id, name }) => ({ id, name })),
+      channels: [], authorName: '记录人', createdAt: Date.now() })
     return route.fulfill({ status: 201, json: entries[0] })
   })
   await page.goto(`/customers?customer=${id}`)

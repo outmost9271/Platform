@@ -32,13 +32,14 @@ describe('冲突后的显式重载', () => {
     expect(publish).not.toHaveBeenCalled()
   })
 
-  it('网络失败、旧版及无效配置均不替换编辑基线，只接纳新的有效响应', async () => {
+  it('网络失败、过期版本及无效配置均不替换编辑基线，只接纳新的有效响应', async () => {
     const read = vi.spyOn(axios, 'get')
     const publish = vi.fn().mockResolvedValue(undefined)
     const reload = createConflictReload('/approval-settings', settings, publish)
     read.mockRejectedValueOnce(new Error('offline'))
     expect(await reload(4)).toBeUndefined()
-    for (const data of [{ ...settings, version: 3 }, settings, { version: 5 }, { ...settings, version: 5, defaultRouteId: 'missing' }]) {
+    for (const data of [{ ...settings, version: 3 }, settings, { version: 5 }, { version: 5, steps: [] },
+      { ...settings, version: 5, defaultRouteId: 'missing' }]) {
       read.mockResolvedValueOnce({ data })
       expect(await reload(4)).toBeUndefined()
     }

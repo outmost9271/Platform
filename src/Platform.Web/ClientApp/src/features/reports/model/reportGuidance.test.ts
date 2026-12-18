@@ -22,7 +22,7 @@ const report = (date: string, nextGoal = '下一步', mode: 'daily' | 'weekly' =
 })
 const calendar = (): ReportCalendar => ({
   serverTime: Date.parse('2026-12-07T10:00:00+08:00'),
-  trackingStart: '2026-01-01',
+  registrationDate: '2026-01-01',
   workdays: Object.fromEntries(
     Array.from({ length: 50 }, (_, index) => {
       const date = shiftDate('2026-11-01', index)
@@ -82,28 +82,25 @@ describe('草稿引用有效性', () => {
   it('删除4日和5日后，未修改的自动承接改用3日；旧草稿5日来源失效', () => {
     const reports = [report('2026-12-03', '3日计划')]
     expect(previousReport(reports, 'daily', '2026-12-06')?.date).toBe('2026-12-03')
-    expect(reportReferenceSource(reports, 'daily', '2026-12-06', '2026-12-05', '用户草稿')).toBeUndefined()
-    expect(reportReferenceSource(reports, 'daily', '2026-12-06', '2026-12-03', '3日计划')).toBe('2026-12-03')
-  })
-  it('主动修改或清空目标后，真实引用来源仍保留', () => {
-    expect(reportReferenceSource([report('2026-12-05')], 'daily', '2026-12-06', '2026-12-05', ' ')).toBe('2026-12-05')
+    expect(reportReferenceSource(reports, 'daily', '2026-12-06', '2026-12-05')).toBeUndefined()
+    expect(reportReferenceSource(reports, 'daily', '2026-12-06', '2026-12-03')).toBe('2026-12-03')
   })
   it('周报来源删除同样失效，不将保留的用户输入标为其他日期来源', () => {
     const reports = [report('2026-11-23', '旧计划', 'weekly')]
-    expect(reportReferenceSource(reports, 'weekly', '2026-12-07', '2026-11-30', '我的改动')).toBeUndefined()
-    expect(reportReferenceSource(reports, 'weekly', '2026-12-07', '2026-11-23', '我的改动')).toBe('2026-11-23')
+    expect(reportReferenceSource(reports, 'weekly', '2026-12-07', '2026-11-30')).toBeUndefined()
+    expect(reportReferenceSource(reports, 'weekly', '2026-12-07', '2026-11-23')).toBe('2026-11-23')
   })
   it('不承认其他类型、同日或未来周期的来源，日报空目标也保留引用日期', () => {
     expect(
-      reportReferenceSource([report('2026-12-05', '计划', 'weekly')], 'daily', '2026-12-06', '2026-12-05', '内容')
+      reportReferenceSource([report('2026-12-05', '计划', 'weekly')], 'daily', '2026-12-06', '2026-12-05')
     ).toBeUndefined()
-    expect(reportReferenceSource([report('2026-12-06')], 'daily', '2026-12-06', '2026-12-06', '内容')).toBeUndefined()
-    expect(reportReferenceSource([report('2026-12-07')], 'daily', '2026-12-06', '2026-12-07', '内容')).toBeUndefined()
-    expect(reportReferenceSource([report('2026-12-05', '')], 'daily', '2026-12-06', '2026-12-05', '')).toBe(
+    expect(reportReferenceSource([report('2026-12-06')], 'daily', '2026-12-06', '2026-12-06')).toBeUndefined()
+    expect(reportReferenceSource([report('2026-12-07')], 'daily', '2026-12-06', '2026-12-07')).toBeUndefined()
+    expect(reportReferenceSource([report('2026-12-05', '')], 'daily', '2026-12-06', '2026-12-05')).toBe(
       '2026-12-05'
     )
     expect(
-      reportReferenceSource([report('2026-11-30', '', 'weekly')], 'weekly', '2026-12-07', '2026-11-30', '')
+      reportReferenceSource([report('2026-11-30', '', 'weekly')], 'weekly', '2026-12-07', '2026-11-30')
     ).toBeUndefined()
   })
 })
@@ -123,7 +120,7 @@ describe('日报提醒', () => {
   })
   it('情况3、6：上一工作日早于填报起始日期，无论今天是否工作日都不提醒', () => {
     const input = args()
-    input.calendar.trackingStart = '2026-12-07'
+    input.calendar.registrationDate = '2026-12-07'
     expect(keys(input)).toEqual([])
     expect(keys({ ...input, today: '2026-12-06', period: '2026-12-06' })).toEqual([])
   })
@@ -194,12 +191,12 @@ describe('周报提醒', () => {
     for (let day = 0; day < 7; day++) input.calendar.workdays[shiftDate('2026-11-30', day)] = false
     expect(keys(input)).toEqual([])
     input.calendar = calendar()
-    input.calendar.trackingStart = '2026-12-07'
+    input.calendar.registrationDate = '2026-12-07'
     expect(keys(input)).toEqual([])
   })
   it('注册当周仅考虑注册日及之后工作日，与周报日历标记口径一致', () => {
     const input = weeklyArgs()
-    input.calendar.trackingStart = '2026-12-03'
+    input.calendar.registrationDate = '2026-12-03'
     expect(keys(input)).toEqual(['weekly_missing'])
     input.calendar.workdays['2026-12-03'] = false
     input.calendar.workdays['2026-12-04'] = false

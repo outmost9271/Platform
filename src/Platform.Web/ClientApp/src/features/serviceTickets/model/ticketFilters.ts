@@ -1,5 +1,6 @@
-export const uuidPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
-export const isTicketId = (value: string) => uuidPattern.test(value) && value !== '00000000-0000-0000-0000-000000000000'
+import { isUuid } from '@Shared/utils/uuid'
+
+export const isTicketId = (value: string) => isUuid(value) && value !== '00000000-0000-0000-0000-000000000000'
 export const isBusinessDate = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-02') return false
   const [year, month, day] = value.split('-').map(Number)

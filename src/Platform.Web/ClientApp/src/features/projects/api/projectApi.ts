@@ -33,14 +33,11 @@ export interface ProjectMetadata {
 export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
 export type ProjectType = 'initialContact' | 'under100k' | 'renewal'
 
-interface ProjectAttributes {
+export interface ProjectAttributes {
   projectStatus: ProjectStatus
   projectType: ProjectType
   expectedSigningDate: string
 }
-
-// Drafts and projects created before these fields were added may have empty selections.
-export type ProjectSelections = { [K in keyof ProjectAttributes]: ProjectAttributes[K] | null }
 
 export interface ProjectIdentity extends ProjectAttributes {
   name: string
@@ -78,7 +75,7 @@ export interface ApprovalStep {
   userName: string
   status: ApprovalStepStatus
   opinion: string
-  decidedAt: number | string | null
+  decidedAt: number | null
 }
 
 export interface ProjectQuote {
@@ -88,10 +85,10 @@ export interface ProjectQuote {
   lines: QuoteLine[]
   total: number
   submittedBy: string | null
-  submittedAt: number | string | null
+  submittedAt: number | null
   customerName: string
-  approvalRouteId?: string | null
-  approvalRouteName?: string | null
+  approvalRouteId: string | null
+  approvalRouteName: string | null
   steps: ApprovalStep[]
 }
 
@@ -102,18 +99,18 @@ export interface ProjectFollowUp {
   nextPlan: string
   userId: string
   userName: string
-  createdAt: number | string
+  createdAt: number
 }
 
 export interface ProjectEvent {
-  time: number | string
+  time: number
   userId: string
   userName: string
   type: string
   description: string
 }
 
-export interface ProjectSummary extends ProjectSelections {
+export interface ProjectSummary extends ProjectAttributes {
   id: string
   code: string
   name: string
@@ -122,9 +119,9 @@ export interface ProjectSummary extends ProjectSelections {
   stagePath: number[]
   result: ProjectResult
   opportunityAmount: number
-  contactId: string | null
-  contactName: string | null
-  updatedAt: number | string
+  contactId: string
+  contactName: string
+  updatedAt: number
   ownerId: string
   customerName: string
   ownerName: string
@@ -136,7 +133,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
   leadId: string | null
   leadCode: string | null
   completedDate: string | null
-  createdAt: number | string
+  createdAt: number
   version: number
   allowedProjectTypes: ProjectType[]
   stageReady: boolean
@@ -149,7 +146,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
     followUps: ProjectFollowUp[]
     events: ProjectEvent[]
     completionNote: string
-    completedBy?: string | null
+    completedBy: string | null
   }
 }
 

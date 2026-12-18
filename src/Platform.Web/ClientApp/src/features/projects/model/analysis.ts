@@ -12,13 +12,13 @@ export type AnalysisGroup = typeof analysisGroups[number]['code']
 export type AnalysisKey = typeof analysisGroups[number]['keys'][number]
 export type Answer = { text: string; achieved: boolean }
 export type AnalysisDraft = Record<AnalysisKey, Answer>
-type Revision = { updatedAt: string | number; updatedByName: string }
+type Revision = { updatedAt: string; updatedByName: string }
 export type AnalysisRecord = {
   projectId: string
   version: number
   closed: boolean
   canEdit: boolean
-  updatedAt: string | number | null
+  updatedAt: string | null
   updatedByName: string | null
   items: Partial<Record<AnalysisKey, Answer & Revision>>
   event?: ProjectEvent

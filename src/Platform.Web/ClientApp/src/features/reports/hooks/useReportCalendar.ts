@@ -7,7 +7,7 @@ import { reportAccessDenied } from '../api/reportsApi'
 async function readCalendar(url: string, userId: string) {
   try {
     const calendar = (await axios.get<ReportCalendar>(url)).data
-    if (!Number.isFinite(calendar.serverTime) || !calendar.workdays || typeof calendar.trackingStart !== 'string')
+    if (!Number.isFinite(calendar.serverTime) || !calendar.workdays || typeof calendar.registrationDate !== 'string')
       throw new Error('Invalid report calendar response')
     return { calendar, userId, origin: performance.timeOrigin, receivedAt: performance.now() }
   } catch (error) {

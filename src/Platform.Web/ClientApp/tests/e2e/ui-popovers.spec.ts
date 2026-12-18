@@ -116,7 +116,7 @@ for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [
     await page.route('**/api/reports/calendar**', (route) => route.fulfill({
       json: {
         serverTime: Date.parse(`${today}T12:00:00+08:00`),
-        trackingStart: '2026-08-17',
+        registrationDate: '2026-08-17',
         workdays: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`2026-08-${17 + i}`, i % 7 < 5])),
       },
     }))

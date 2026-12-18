@@ -11,8 +11,8 @@ const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
   ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0.1,
   opportunities: [
-    { id: 'a', name: '新商机甲', amount: 0.1, date: '2026-12-29' },
-    { id: 'b', name: '新商机乙', amount: 0.2, date: '2026-12-31' },
+    { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
+    { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
   ],
   projects: [
     { id: 'a', name: '推进甲', followUpDate: '2027-01-01' },
@@ -34,7 +34,7 @@ describe('计划管理层级', () => {
       entry('week', '2024-01-15'), entry('quarter', '2024-07-01'), entry('year', '2023-01-01'),
       entry('month', '2024-02-01'), entry('week', '2024-01-01'), entry('quarter', '2024-01-01'),
       entry('year', '2024-01-01'), entry('month', '2024-01-01'), entry('quarter', '2023-01-01'),
-    ])
+    ])!
     const rows = (keys: string[]) => visiblePlans(tree.roots, new Set(keys)).map((n) => n.key)
     const current = currentPath(today).slice(0, 3)
     expect(rows([])).toEqual(['year:2024-01-01', 'year:2023-01-01'])
@@ -44,16 +44,17 @@ describe('计划管理层级', () => {
     expect(rows([current[0], current[2]])).toEqual(['year:2024-01-01', 'quarter:2024-01-01', 'quarter:2024-07-01', 'year:2023-01-01'])
   })
 
-  it('跨年周归入周一所在月，历史缺级只提供占位而不捏造目标，补建后复用原路径', () => {
+  it('跨年周归入周一所在月，只接受完整且不重复的已建计划层级', () => {
     const week = entry('week', '2027-01-01')
-    const tree = buildPlanTree([week])
-    const node = tree.nodes.get(periodKey(week))!
-    expect(node.ancestors.map((n) => n.key)).toEqual(['year:2026-01-01', 'quarter:2026-10-01', 'month:2026-12-01'])
-    expect(node.ancestors.every((n) => !n.entry)).toBe(true)
+    const year = entry('year', '2026-01-01')
+    const quarter = entry('quarter', '2026-10-01')
     const month = entry('month', '2026-12-01')
-    const repaired = buildPlanTree([week, month])
-    expect(repaired.nodes.get(periodKey(week))?.ancestors.at(-1)?.entry).toBe(month)
-    expect(repaired.nodes.size).toBe(4)
+    const tree = buildPlanTree([week, month, year, quarter])!
+    expect(tree.nodes.get(periodKey(week))?.ancestors.map((n) => n.entry)).toEqual([year, quarter, month])
+    expect(tree.nodes.size).toBe(4)
+    expect(buildPlanTree([week, year, quarter])).toBeNull()
+    expect(buildPlanTree([year, month])).toBeNull()
+    expect(buildPlanTree([year, year])).toBeNull()
   })
 
   it('新建下级优先本期，否则取首个空缺；首个周一、第五周和已建满的父级均不越界', () => {
@@ -61,8 +62,8 @@ describe('计划管理层级', () => {
     const q4 = entry('quarter', '2026-10-01')
     const month = entry('month', '2026-11-01')
     const today = '2026-11-30'
-    expect(availableChild(buildPlanTree([year]).roots[0], today)?.start).toBe(q4.start)
-    const tree = buildPlanTree([year, q4, month])
+    expect(availableChild(buildPlanTree([year])!.roots[0], today)?.start).toBe(q4.start)
+    const tree = buildPlanTree([year, q4, month])!
     expect(availableChild(tree.roots[0], today)?.start).toBe('2026-01-01')
     expect(availableChild(tree.nodes.get(periodKey(q4))!, today)?.start).toBe('2026-10-01')
     const november = tree.nodes.get(periodKey(month))!
@@ -75,14 +76,14 @@ describe('计划管理层级', () => {
     expect(availableChild(november, '2026-11-01')?.start).toBe('2026-11-02')
     expect(availableChild(november, today)).toEqual({ kind: 'week', start: '2026-11-30', end: '2026-12-06' })
     const weeks = ['02', '09', '16', '23', '30'].map((day) => entry('week', `2026-11-${day}`))
-    const full = buildPlanTree([month, ...weeks]).nodes.get(periodKey(month))!
+    const full = buildPlanTree([year, q4, month, ...weeks])!.nodes.get(periodKey(month))!
     expect(availableChild(full, today)).toBeUndefined()
     expect(availableChild(full.children[0], today)).toBeUndefined()
   })
 
   it('缓存只保存各期实绩摘要，待填写不显示假零；万元简写不丢分，未达标不进位到百分之百', () => {
     const summary = entryFromPlan(plan)
-    expect(summary.completedAmount).toBe(0.3)
+    expect(summary.completedAmount).toBe(30)
     expect(summary).not.toHaveProperty('opportunities')
     expect(entryFromPlan({ ...plan, version: 0 }).completedAmount).toBeNull()
     expect(planMoney(12000000, true)).toBe('1,200 万')
@@ -104,15 +105,16 @@ describe('市场计划管理', () => {
   })
 
   it('跨年周从周一找完整上级链，不以次年或其他季度替代，零金额也代表已创建', () => {
-    const year = { ...plan, ...periodFor('year', period.start), opportunityAmount: 100 }
-    const quarter = { ...plan, ...periodFor('quarter', period.start), opportunityAmount: 25 }
-    const month = { ...plan, ...periodFor('month', period.start), opportunityAmount: 0 }
+    const week = entryFromPlan(plan)
+    const year = { ...week, ...periodFor('year', period.start), opportunityAmount: 100 }
+    const quarter = { ...week, ...periodFor('quarter', period.start), opportunityAmount: 25 }
+    const month = { ...week, ...periodFor('month', period.start), opportunityAmount: 0 }
     expect(planHierarchy(year, []).missing).toBeUndefined()
     expect(planHierarchy(quarter, []).missing).toMatchObject({ kind: 'year', start: '2026-01-01' })
-    expect(planHierarchy(period, [month, { ...year, start: '2027-01-01' }]).missing?.kind).toBe('year')
-    expect(planHierarchy(period, [year, { ...quarter, start: '2026-07-01' }, month]).missing).toMatchObject({ kind: 'quarter', start: '2026-10-01' })
+    expect(planHierarchy(period, [{ ...year, start: '2027-01-01' }]).missing?.kind).toBe('year')
+    expect(planHierarchy(period, [year, { ...quarter, start: '2026-07-01' }]).missing).toMatchObject({ kind: 'quarter', start: '2026-10-01' })
     expect(planHierarchy(period, [year, quarter]).missing).toMatchObject({ kind: 'month', start: '2026-12-01' })
-    expect(planHierarchy(period, [year, quarter, month, plan])).toEqual({ existing: plan, missing: undefined, parentAmount: 0 })
+    expect(planHierarchy(period, [year, quarter, month, week])).toEqual({ existing: week, missing: undefined, parentAmount: 0 })
     expect(planHierarchy(month, [year, quarter]).parentAmount).toBe(25)
   })
 
@@ -131,8 +133,8 @@ describe('市场计划管理', () => {
     for (const input of ['', '-1', '0.00001', '1e2', '25%']) expect(amountFromPercentage(input, 100)).toBe('')
   })
 
-  it('年季月只校验并提交商机金额，旧月计划的数量和工作项不会回传', () => {
-    const draft = { ...initialDraft(plan), percentage: '20', count: '', tasks: [{ title: '', completed: false }] }
+  it('年季月只校验并提交商机金额，不要求填写周任务', () => {
+    const draft = { ...initialDraft(null), amount: '0.1', percentage: '20' }
     for (const kind of ['year', 'quarter', 'month'] as const) {
       const p = periodFor(kind, period.start)
       expect(validateDraft(draft, kind)).toEqual({ count: false, amount: false, tasks: [] })
@@ -171,9 +173,9 @@ describe('市场计划管理', () => {
     expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, opportunityCount: 0, opportunityAmount: 0 })
   })
 
-  it('商机按分汇总并保留超额完成，项目推进只统计数量', () => {
+  it('按整元汇总真实商机，保留到分的计划目标，项目推进只统计数量', () => {
     expect(planTotals(plan)).toEqual({
-      opportunities: { count: 2, goal: 1, amount: 0.3, amountGoal: 0.1 },
+      opportunities: { count: 2, goal: 1, amount: 30, amountGoal: 0.1 },
       projects: { count: 1, goal: 2 },
       channels: { count: 1, goal: 2 }, tasks: { count: 1, goal: 2 },
     })

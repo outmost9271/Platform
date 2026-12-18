@@ -14,7 +14,7 @@ export interface CustomerRecordCounts {
 export interface CustomerDetailsData {
   customer: Customer
   counts: CustomerRecordCounts
-  channels?: ChannelOption[] | null
+  channels: ChannelOption[] | null
   requestToken: string
 }
 export interface ContactsData {

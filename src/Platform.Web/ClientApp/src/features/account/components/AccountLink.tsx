@@ -5,18 +5,16 @@ import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountView } from './AccountView'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 import type { AccountVerifyModel } from '@Api'
 
 export function useAccountLink() {
-  // Older messages contain literal '+' in standard Base64, not form-encoded spaces.
-  const { search } = useLocation()
-  const params = new URLSearchParams(search.replaceAll('+', '%2B'))
+  const [params] = useSearchParams()
   const token = params.get('token')
   const email = params.get('email')
-  if (!token || !email || token.length % 4 || email.length % 4) return null
+  if (!token || !email) return null
   const address = decodeText(email)
   if (!address?.includes('@') || !decodeText(token)) return null
   return { token, email, address }
@@ -46,6 +44,7 @@ export function InvalidAccountLink({ reset = false }: { reset?: boolean }) {
 }
 
 function decodeText(encoded: string) {
+  if (encoded.length % 4 || /\s/.test(encoded)) return null
   try {
     const bytes = Uint8Array.from(window.atob(encoded), (char) => char.charCodeAt(0))
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)

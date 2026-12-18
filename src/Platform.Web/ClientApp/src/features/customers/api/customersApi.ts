@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { isUuid } from '@Shared/utils/uuid'
 
 export const registrationStatuses = [
   'normal',
@@ -24,8 +25,7 @@ export interface CustomerList {
   requestToken: string
 }
 export const customersUrl = '/api/customers'
-const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
-export const customerUrl = (id: string) => `${customersUrl}/${encodeURIComponent(guid.test(id) ? id.toLowerCase() : id)}`
+export const customerUrl = (id: string) => `${customersUrl}/${encodeURIComponent(isUuid(id) ? id.toLowerCase() : id)}`
 export const updateCustomerBase = async (id: string, input: CustomerBase, requestToken: string) =>
   (await axios.put<Customer>(`${customerUrl(id)}/base`, input, { headers: { 'X-CSRF-TOKEN': requestToken } })).data
 export const deleteCustomer = async (id: string, requestToken: string) =>

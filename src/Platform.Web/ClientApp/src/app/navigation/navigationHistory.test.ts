@@ -20,17 +20,19 @@ afterEach(() => {
 
 describe('navigation history', () => {
   it('keeps separate destinations for the public area and each admin group', () => {
-    rememberNavigation(owner, { pathname: '/projects/example', search: '?page=2', hash: '#quotes' })
+    const pathname = '/projects/01900000-0000-7000-8000-000000000021'
+    rememberNavigation(owner, { pathname, search: '?view=quote&revision=2', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/permissions', search: '', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/settings', search: '?tab=mail', hash: '' })
 
-    expect(getModeDestination(owner, false)).toBe('/projects/example?page=2#quotes')
+    expect(getModeDestination(owner, false)).toBe(`${pathname}?view=quote&revision=2`)
     expect(getModeDestination(owner, true)).toBe('/admin/settings?tab=mail')
     expect(getGroupDestination(owner, adminGroups[0])).toBe('/admin/permissions')
     expect(getGroupDestination(owner, adminGroups[1])).toBe('/admin/settings?tab=mail')
   })
 
-  it.each(['/customers', '/channels', '/projects/leads'])('从管理模式回到业务模块 %s', (pathname) => {
+  it.each(['/customers', '/channels', '/projects/leads', '/projects/new', '/projects/settings', '/projects/approvals',
+    '/reports/service-tickets/01900000-0000-7000-8000-000000000021'])('从管理模式回到业务模块 %s', (pathname) => {
     rememberNavigation(owner, { pathname, search: '?page=2', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/users', search: '', hash: '' })
     expect(getModeDestination(owner, false)).toBe(`${pathname}?page=2`)
@@ -46,7 +48,8 @@ describe('navigation history', () => {
     expect(getModeDestination(owner, false)).toBe(`${pathname}${search}`)
   })
 
-  it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/'])('旧地址 %s 不再作为退出管理模式的目标', (publicPage) => {
+  it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/', '/projects/invalid',
+    '/projects/leads/unknown', '/reports/service-tickets/invalid', '/marketing/unknown'])('无效地址 %s 不作为退出管理模式的目标', (publicPage) => {
     sessionStorage.setItem('platform-navigation-history', JSON.stringify({ userId: owner, publicPage, groups: {} }))
     expect(getModeDestination(owner, false)).toBe('/reports')
     rememberNavigation(owner, { pathname: '/customers', search: '', hash: '' })

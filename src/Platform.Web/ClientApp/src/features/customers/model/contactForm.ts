@@ -12,7 +12,7 @@ export function contactValues<T extends ContactRecord>(contact?: T): ContactInpu
     gender: contact?.gender ?? null,
     isEmployed: contact?.isEmployed ?? null,
     phones: contact?.phones.length ? [...contact.phones] : [''],
-    emails: contact?.emails?.length ? [...contact.emails] : [''],
+    emails: contact?.emails.length ? [...contact.emails] : [''],
     position: contact?.position ?? '',
     salutation: contact?.salutation ?? '',
     attitude: contact?.attitude ?? '',

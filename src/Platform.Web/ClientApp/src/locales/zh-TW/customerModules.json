@@ -72,12 +72,6 @@
       "opportunitySource": "商機來源",
       "keyContactBreakthrough": "關鍵聯絡人突破"
     },
-    "methods": {
-      "phone": "電話",
-      "wechat": "微信",
-      "visit": "拜訪",
-      "other": "其他"
-    },
     "content": "跟進內容",
     "next_plan": "下一步計畫",
     "optional": "選填",

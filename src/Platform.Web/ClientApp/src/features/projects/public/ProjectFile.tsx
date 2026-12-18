@@ -84,12 +84,12 @@ function ProjectFacts({ project, codesOnly }: { project: ProjectDetail; codesOnl
       {project.leadCode && fact(mdiAccountSearchOutline, text('线索编号', 'Lead code'), project.leadCode, css.code)}
       {!codesOnly && <>
         {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
-        {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contact'), project.contactName || '—')}
+        {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contact'), project.contactName)}
         {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
-        {fact(mdiFlagOutline, text('项目状态', 'Project status'), project.projectStatus ? statuses[project.projectStatus] : '—')}
-        {fact(mdiTagOutline, text('项目类型', 'Project type'), project.projectType ? types[project.projectType] : '—')}
+        {fact(mdiFlagOutline, text('项目状态', 'Project status'), statuses[project.projectStatus])}
+        {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
         {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
-        {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate || '—')}
+        {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
       </>}
     </dl>
   </div>
@@ -119,16 +119,15 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const from = params.get('from')
-  const approvals = from === 'approvals' || params.get('mode') === 'review'
+  const approvals = from === 'approvals'
   const reviewQuery = new URLSearchParams()
-  // New tabs use the link itself; older history entries carried the queue in state.
-  if (params.get('handled') === 'true' || location.state?.handled === true) reviewQuery.set('handled', 'true')
-  const reviewPage = params.has('page') ? Number(params.get('page')) : location.state?.reviewPage
+  if (params.get('handled') === 'true') reviewQuery.set('handled', 'true')
+  const reviewPage = Number(params.get('page'))
   if (Number.isInteger(reviewPage) && reviewPage > 1 && reviewPage <= 100000) reviewQuery.set('page', String(reviewPage))
   const plan = planReturn(location.state?.marketPlan)
   const state = approvals && !plan ? { listKey: location.state?.listKey } : location.state
   const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects')
-  const requested = params.get('mode') === 'review' ? 'quote' : params.get('view') ?? params.get('tab')
+  const requested = params.get('view')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
   const [refreshing, setRefreshing] = useState(true)
@@ -156,15 +155,14 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     setRefreshing(true)
     setRefreshId(value => value + 1)
   }
-  const revision = params.get('revision') ?? params.get('rev')
+  const revision = params.get('revision')
   function changeView(next: string, nextRevision?: number) {
     const query = new URLSearchParams()
     const round = nextRevision ?? (approvals ? revision : null)
     if (next !== 'stage') query.set('view', next)
     if (round != null) query.set('revision', String(round))
-    if (from || approvals) query.set('from', approvals ? 'approvals' : from!)
+    if (approvals || from === 'leads') query.set('from', from)
     if (approvals) reviewQuery.forEach((value, key) => query.set(key, value))
-    else if (params.get('handled') === 'true') query.set('handled', 'true')
     setParams(query, { replace: true, state })
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')

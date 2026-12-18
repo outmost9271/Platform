@@ -33,7 +33,7 @@ async function mockWorkspace(page: Page, { anonymous = false, longFollowUp = fal
     route.fulfill({
       json: {
         serverTime: Date.parse(`${currentDay}T15:00:00+08:00`),
-        trackingStart: currentDay,
+        registrationDate: currentDay,
         workdays: Object.fromEntries(
           Array.from({ length: 50 }, (_, index) => {
             const date = shiftDate(shiftDate(currentDay, -32), index)
@@ -120,7 +120,8 @@ test('showcase-readonly', { tag: '@展示页只渲染组件，读取业务选项
     items: [{ id: 'customer', fullName: '客户列表接口数据', registrationStatus: 'revoked' }], total: 1, page: 1,
   } }))
   await page.route('**/api/customers/customer/contacts', (route) => route.fulfill({ json: {
-    items: [{ id: 'contact', name: '联系人接口数据', phones: [] }], total: 1, page: 1,
+    items: [{ id: 'contact', customerId: 'customer', name: '联系人接口数据', phones: ['13800138000'], emails: [],
+      position: null, salutation: null, gender: null, isEmployed: null, attitude: null, notes: null }], total: 1, page: 1,
   } }))
   await page.goto('/ui-showcase.html?theme=dark')
   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark')
@@ -1062,11 +1063,6 @@ test('weekly-lifecycle', { tag: '@周报与日报独立，可提交、放大编�
     weeklyReports.shift()
     return route.fulfill({ status: 204 })
   })
-  const legacyKey = `platform:weekly-report-draft:${weekStart}:${author.id}`
-  await page.addInitScript(
-    (key) => sessionStorage.setItem(key, JSON.stringify({ todayGoal: '旧版周报草稿' })),
-    legacyKey
-  )
   await page.goto('/reports')
   const daily = page.getByRole('region', { name: '新增日报' })
   await daily.getByLabel('今日目标').fill('尚未提交的日报')

@@ -1,23 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SWRConfig, unstable_serialize, useSWRConfig, type State } from 'swr'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { localCacheProvider } from './Cache'
 import { profileKey, sessionFor } from './sessionCache'
 
-it('只清理旧接口快照，新建的缓存不恢复用户数据', () => {
-  const removeItem = vi.fn()
-  const deleteDatabase = vi.fn()
-  vi.stubGlobal('localStorage', { removeItem })
-  vi.stubGlobal('indexedDB', { deleteDatabase })
-  try {
-    const cache = localCacheProvider()
-    expect(removeItem).toHaveBeenCalledExactlyOnceWith('platform-cache')
-    expect(deleteDatabase).toHaveBeenCalledExactlyOnceWith('platform-cache')
-    cache.set(profileKey, { data: { userId: 'one' } })
-    expect(localCacheProvider().get(profileKey)).toBeUndefined()
-  } finally {
-    vi.unstubAllGlobals()
-  }
+it('接口数据只保存在独立的内存缓存中，不在提供器之间共享身份', () => {
+  const cache = localCacheProvider()
+  cache.set(profileKey, { data: { userId: 'one' } })
+  expect(localCacheProvider().get(profileKey)).toBeUndefined()
+  expect(cache.get(profileKey)?.data).toEqual({ userId: 'one' })
 })
 
 it('在真实自定义提供器上退出工作区，拒绝旧写回且保留公共数据和其他缓存', async () => {

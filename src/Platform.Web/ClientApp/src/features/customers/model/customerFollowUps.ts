@@ -16,12 +16,9 @@ export interface FollowUpOptions {
 }
 
 export interface FollowUpDetails {
-  followUpType?: FollowUpType | null
-  contacts?: Pick<FollowUpContact, 'id' | 'name'>[]
-  channels?: ChannelOption[] | null
-  // Legacy entries keep their original method and single contact snapshot.
-  method?: string | null
-  contactName?: string | null
+  followUpType: FollowUpType
+  contacts: Pick<FollowUpContact, 'id' | 'name'>[]
+  channels: ChannelOption[] | null
 }
 
 export interface CustomerFollowUp extends FollowUpDetails {
@@ -30,7 +27,7 @@ export interface CustomerFollowUp extends FollowUpDetails {
   content: string
   nextPlan: string | null
   authorName: string
-  createdAt: number | string
+  createdAt: number
 }
 
 export interface FollowUpPage extends PagedResponse<CustomerFollowUp> {
@@ -51,13 +48,13 @@ export function followUpPageTarget({ page, total, items }: FollowUpPage, request
 
 export function followUpSummary(item: FollowUpDetails, t: TFunction) {
   const separator = t('customerModules.follow_up.separator')
-  const type = item.followUpType ? t(`customerModules.follow_up.types.${item.followUpType}`)
-    : item.method ? t(`customerModules.follow_up.methods.${item.method}`, { defaultValue: item.method }) : null
-  const contacts = item.contacts?.map(({ name }) => name).join(separator) || item.contactName
-  const channels = item.channels?.map(({ fullName }) => fullName).join(separator)
-  const related = channels ? t('customerModules.follow_up.with_channel', { name: channels })
-    : contacts ? t('customerModules.follow_up.with_contact', { name: contacts }) : null
-  return { type, related }
+  const type = t(`customerModules.follow_up.types.${item.followUpType}`)
+  if (item.followUpType === 'opportunitySource') {
+    const name = item.channels?.map(({ fullName }) => fullName).join(separator)
+    return { type, related: name ? t('customerModules.follow_up.with_channel', { name }) : null }
+  }
+  const name = item.contacts.map(({ name }) => name).join(separator)
+  return { type, related: t('customerModules.follow_up.with_contact', { name }) }
 }
 
 interface FollowUpDraft {

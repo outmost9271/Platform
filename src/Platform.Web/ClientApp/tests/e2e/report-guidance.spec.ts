@@ -34,7 +34,7 @@ async function workspace(
     route.fulfill({
       json: {
         serverTime,
-        trackingStart: registered,
+        registrationDate: registered,
         workdays: Object.fromEntries(
           Array.from({ length: 90 }, (_, i) => {
             const day = shiftDate('2026-10-20', i)
@@ -286,14 +286,13 @@ test('daily-goal', { tag: '@日报明日目标必填，上份明日内容为空�
   await expect(editor(page).getByRole('button', { name: '更新', exact: true })).toBeDisabled()
 })
 
-test('legacy-goal', { tag: '@编辑旧日报两种表单都提示补填明日目标，仅修改今日目标仍不可更新' }, async ({ page }) => {
+test('edit-daily-goal', { tag: '@编辑日报时清空明日目标，内嵌和放大表单均阻止更新' }, async ({ page }) => {
   const state = await workspace(page)
-  state.daily[1].tomorrowGoal = ''
   await page.goto('/reports')
   await chooseDay(page, '2026-12-04')
   const inline = editor(page)
-  await inline.getByLabel('今日目标').fill('调整旧目标')
-  await expect(inline.getByLabel('明日目标（必填）')).toBeEmpty()
+  await inline.getByLabel('今日目标').fill('调整今日目标')
+  await inline.getByLabel('明日目标（必填）').clear()
   await expect(inline.getByRole('button', { name: '更新' })).toBeDisabled()
   await inline.getByRole('button', { name: '放大编辑日报' }).click()
   const modal = page.getByRole('dialog', { name: '编辑日报' })
@@ -302,13 +301,13 @@ test('legacy-goal', { tag: '@编辑旧日报两种表单都提示补填明日目
   const update = modal.getByRole('button', { name: '更新' })
   await next.fill('   ')
   await expect(update).toBeDisabled()
-  await next.fill('补填的明日目标')
+  await next.fill('调整明日目标')
   await expect(update).toBeEnabled()
   await update.click()
   await confirmSave(page)
   await expect(modal).toBeHidden()
   await expect(inline.getByText('修改目标后可更新。')).toBeVisible()
-  expect(state.submissions).toEqual([{ todayGoal: '调整旧目标', tomorrowGoal: '补填的明日目标' }])
+  expect(state.submissions).toEqual([{ todayGoal: '调整今日目标', tomorrowGoal: '调整明日目标' }])
 })
 
 test('weekly-goal', { tag: '@内嵌与放大周报提示至少填写一项，任选一项目标即可提交' }, async ({ page }) => {

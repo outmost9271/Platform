@@ -50,7 +50,8 @@ export function PlanList({ userId, canUseChannels, prefill }: {
   const tree = useMemo(() => buildPlanTree(items ?? []), [items])
   const phase = readPhase({ hasData: Boolean(data), empty: items?.length === 0, error: request.error, validating: request.isValidating })
   const refresh = () => void request.mutate()
-  const current = path.findLast((key) => tree.nodes.get(key)?.entry)
+  if (!tree) return <ReadError error={new Error('Invalid plan hierarchy')} retry={refresh} loading={request.isValidating} />
+  const current = path.findLast((key) => tree.nodes.has(key))
 
   function toggle(key: string) {
     setHighlight(undefined)
@@ -95,7 +96,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
 
   const height = 'var(--app-toolbar-field-size)'
   const year = periodFor('year', today)
-  const newYear = tree.nodes.get(periodKey(year))?.entry ? periodFor('year', shiftDate('year', today, 1)) : year
+  const newYear = tree.nodes.has(periodKey(year)) ? periodFor('year', shiftDate('year', today, 1)) : year
   return <Stack gap="md" miw={0}>
     <WorkspaceToolbar actions={
       <Button h={height} disabled={!data} aria-haspopup="dialog" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
