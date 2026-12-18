@@ -33,14 +33,10 @@
 | 渠道管理 | [渠道路由](../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[渠道模块](../src/Platform.Web/ClientApp/src/features/channels/) | [ChannelsController](../src/Platform.Web/Features/Channels/ChannelsController.cs) | [渠道](business/channels.md) |
 | 产品线 | [工单内产品线目录](../src/Platform.Web/ClientApp/src/features/serviceTickets/components/ProductLinesModal.tsx) | [ProductLinesController](../src/Platform.Web/Features/ProductLines/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
 | 日报周报 | [Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[reports](../src/Platform.Web/ClientApp/src/features/reports) | [ReportsController](../src/Platform.Web/Features/Reports/ReportsController.cs)、[日历服务](../src/Platform.Web/Features/Reports/ReportCalendarService.cs) | [汇报](business/reports.md) |
-| 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/features/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Features/ServiceTickets/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Features/ServiceTickets/ServiceTicketWrites.cs) | [工单](business/service-tickets.md) |
+| 服务工单 | `/reports?section=service-tickets`、`/reports/service-tickets/:ticketId`、[serviceTickets](../src/Platform.Web/ClientApp/src/features/serviceTickets) | [ServiceTicketsController](../src/Platform.Web/Features/ServiceTickets/ServiceTicketsController.cs)、[ServiceTicketWrites](../src/Platform.Web/Features/ServiceTickets/ServiceTicketWrites.cs) | [工单写入与恢复](business/service-tickets.md)、[页面布局](design/patterns.md#服务工单) |
 | 用户、组织、角色 | [后台组件](../src/Platform.Web/ClientApp/src/features/admin) | [AdminController](../src/Platform.Web/Features/Admin/AdminController.cs)、[DepartmentController](../src/Platform.Web/Features/Organization/DepartmentController.cs)、[BusinessRoleController](../src/Platform.Web/Features/Organization/BusinessRoleController.cs)、[RoleGroupController](../src/Platform.Web/Features/Organization/RoleGroupController.cs) | [账号与权限](business/permissions.md) |
 
 [账号前端](../src/Platform.Web/ClientApp/src/features/account/)与[账号、通行密钥接口](../src/Platform.Web/Features/Account/)对应。通用站点、文件和错误接口见 [Site](../src/Platform.Web/Features/Site/)，后台配置、令牌管理和实时日志入口见 [Admin](../src/Platform.Web/Features/Admin/)。文件存储支持本地或 S3 兼容存储；Redis 用于缓存和 SignalR，未配置时部分缓存回落内存。服务注册、健康检查及遥测装配见 [Startup](../src/Platform.Web/Startup/)。
-
-## 已决策的模块重设计
-
-服务工单的布局见[页面模式](design/patterns.md#服务工单)；写入恢复、数据约束、源码与测试入口见[工单业务文档](business/service-tickets.md)。
 
 ## 跨层定位
 

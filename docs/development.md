@@ -8,16 +8,14 @@
 
 ## 环境与启动
 
-- .NET SDK以 [global.json](../src/global.json) 为准，当前11.0.100并保留既有滚动策略。
-- Node以根目录 [.node-version](../.node-version) 为准；pnpm以客户端 [packageManager](../src/Platform.Web/ClientApp/package.json) 为准。本机使用受控运行时，不探测系统默认版本后试跑。
-- 本地、持续集成及发布共用版本声明和冻结锁文件。包管理器缺失时使用 `scripts/with-toolchain.sh`，不回退到npm安装应用依赖。
+- 按[统一版本声明](verification.md#唯一运行时来源)准备 .NET SDK、Node.js 和 pnpm。本机用受控运行时，不试跑系统默认版本。`scripts/with-toolchain.sh` 提供锁定的包管理器，不回退到 npm 安装应用依赖。
 - 后端要求PostgreSQL，测试依赖Docker，开发依赖可由Aspire编排。
 - Release需要有效ImageSharp许可证：`SixLaborsLicenseKey` 或仓库外 `SixLaborsLicenseFile`。持续集成使用 `SIXLABORS_LICENSE`；本机缺许可证时按约定使用Debug。
 
-在已启用仓库Node版本的终端中：
+在已启用仓库 Node.js 版本的终端中，通过环境变量提供当前开发库的连接字符串，不将实际凭据写入命令历史：
 
 ```bash
-export PLATFORM_ConnectionStrings__Database='Host=localhost;Database=platform;Username=postgres;Password=postgres'
+: "${PLATFORM_ConnectionStrings__Database:?请先配置开发库连接字符串}"
 bash scripts/with-toolchain.sh dotnet run --project src/Platform.Web/Platform.Web.csproj
 # 另一个终端，从工作树根目录进入前端
 cd src/Platform.Web/ClientApp
@@ -25,24 +23,17 @@ bash ../../../scripts/with-toolchain.sh pnpm install --frozen-lockfile
 bash ../../../scripts/with-toolchain.sh pnpm dev
 ```
 
-Pi本机命令通过 `fnm exec --using=26.14.0 --` 执行；SDK可通过PATH或 `DOTNET_ROOT` 指定。应用8080、前端63000、健康检查和指标3000，准确绑定以启动配置为准。普通开发服务器默认代理 `http://localhost:8080/`，自定义后端地址在客户端未跟踪的 `.env.local` 设置 `VITE_BACKEND_URL`；容器工作台始终只连本实例后端。
+本机 Pi 在工作树根目录使用 `fnm exec --using="$(<.node-version)" --` 前缀；SDK 可通过 `PATH` 或 `DOTNET_ROOT` 指定。应用8080、前端63000、健康检查和指标3000，准确绑定以启动配置为准。普通开发服务器默认代理 `http://localhost:8080/`，自定义后端地址在客户端未跟踪的 `.env.local` 设置 `VITE_BACKEND_URL`；容器工作台始终只连本实例后端。
 
-新建开发环境内置管理员为 `xiaoshae`；开发默认口令不等于已有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。启动编排见 [PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs)，账号初始化见 [AdministratorInitializer](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)，独立测试账号另见仓库外环境约定。
+新建开发环境的管理员名称由 [UserInfo.BuiltInAdministratorName](../src/Platform.Web/Features/Account/Models/UserInfo.cs) 定义；不能用开发默认口令推断既有数据库口令。生产初始化通过 `PLATFORM_ADMIN_PASSWORD` 提供，修改该变量不自动重置既有账号。启动编排见 [PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs)，账号初始化见 [AdministratorInitializer](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)，独立测试账号另见仓库外环境约定。
 
 环境变量前缀为 `PLATFORM_`。不把凭据放入浏览器可见的 `VITE_*` 变量。
 
 ## 检查入口
 
-先按[统一验证指南](verification.md#验证选择与执行时机)选择最小充分范围。日常前端按[轻量验证与停止条件](verification.md#日常界面改动的执行边界)执行。纯样式优先在现有工作台查看；有相关前端单元用例才用 `quick`，按实际影响替换下面的文件路径。后端定向测试按相关项目与过滤条件执行，如实记录范围。
+先按[验证阶段](verification.md#验证选择与执行时机)确定权限，再查[命令、示例与实际范围](verification.md#验证入口)。日常界面改动遵守[轻量检查上限](verification.md#日常界面改动的执行边界)：纯样式优先看现有工作台，有直接相关的单元用例才选 `quick --test-file`。后端定向检查也不得超出已授权范围。
 
-```bash
-# 例如只检查共享控件；多个相关文件可在同一命令中重复指定 --test-file
-bash scripts/verify.sh quick --test-file src/shared/ui/sharedUi.test.tsx
-```
-
-合入 `main` 等目标分支前，按[累计差异定向验证](verification.md#目标分支合并前的定向验证)；正式发布执行[完整验证与镜像冒烟](verification.md#正式发布与持续集成)。各目标范围、日志、非零退出码、独立测试环境及编译参数见[统一验证指南](verification.md)。默认Debug，Release需显式配置有效许可证。持续集成复用同一入口，不在工作流内另外维护一套检查顺序。
-
-`pnpm lint` 只检查，使用 `--deny-warnings` 阻止新增警告；主动修复用 `pnpm lint:fix`。`check:node` 分别检查仓库与客户端工具、工具测试及继承 DOM/别名的浏览器测试。日常开发中，修改共享组件、鉴权或数据库上下文也须先获授权才能超出轻量范围；不要把定向验证描述为模块通过，或把模块验证描述为全项目通过。测试新增、临时验证清理及随业务更新的要求统一见[测试用例生命周期](verification.md#测试用例生命周期)，不另维护第二套规则。
+`check:node` 分别检查仓库与客户端工具、工具测试及继承 DOM/别名的浏览器测试。另见[检查与修复分开](verification.md#只检查与修复分开)、[测试用例生命周期](verification.md#测试用例生命周期)。
 
 ## 接口与生成文件
 
@@ -50,4 +41,4 @@ bash scripts/verify.sh quick --test-file src/shared/ui/sharedUi.test.tsx
 
 ## 文档变更
 
-纯文档变更运行 `scripts/verify.sh docs` 检查相对链接及标题锚点，另核对来源、过时说明和 `git diff --check`，无需构建应用或部署。独立文档工作流复用该入口；UI展示、复用门禁及候选截图见[视觉回归](design/visual-regression.md)。
+按[文档维护约定](documentation.md#更新流程)核对正文来源和引用。纯文档只做 `scripts/verify.sh docs` 和差异检查，不构建应用、不启动工作台、不部署。

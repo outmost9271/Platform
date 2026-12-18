@@ -92,7 +92,7 @@ fnm exec --using="$(<.node-version)" -- bash scripts/with-toolchain.sh bash scri
 3. 有意改变规则时，同步业务文档与原断言，保留仍有效的保护；纯重构保持行为断言，必要时调整测试接入方式；功能移除时清理专属测试、夹具和基线，并核对共享用途。
 4. 在最低但足够真实的层级验证：纯逻辑优先单元测试，数据库语义使用真实数据库集成测试，浏览器聚焦关键用户流程和真实交互。
 5. 不默认给每次修改同时新增单元、集成和浏览器三层测试。跨层重复覆盖应保护不同风险，不在浏览器层重复穷举低层已覆盖的组合。
-6. 先定向验证，再按影响扩大；交付说明新增、更新、删除或隔离的测试及原因。不以测试数量或覆盖率数字作为独立交付目标。
+6. 只在[当前阶段已获准的范围](#验证选择与执行时机)内按影响选择用例，必要检查通过即停。仍有缺口且需超出范围时先请求授权。交付说明测试增删、更新或隔离的原因，不以测试数量或覆盖率数字作为独立目标。
 
 ### 删除、合并和隔离
 
@@ -102,8 +102,8 @@ fnm exec --using="$(<.node-version)" -- bash scripts/with-toolchain.sh bash scri
 
 ## 唯一运行时来源
 
-- Node.js：仓库根目录 [.node-version](../.node-version)，当前26.14.0。
-- pnpm：前端 [package.json](../src/Platform.Web/ClientApp/package.json) 的 `packageManager`，当前12.26.0；锁文件同时记录包管理器解析，不升级应用依赖。
+- Node.js：仓库根目录 [.node-version](../.node-version)，按完整版本匹配，不只核对主版本。
+- pnpm：客户端 [package.json](../src/Platform.Web/ClientApp/package.json) 的 `packageManager`。锁文件同时记录包管理器解析，不升级应用依赖。
 - .NET：沿用 [global.json](../src/global.json) 的SDK及允许的滚动策略。
 - 本地、部署和持续集成读取同一来源。`scripts/with-toolchain.sh` 校验Node版本，再引导锁定pnpm；子进程继承同一环境。自备SDK通过PATH或 `DOTNET_ROOT` 提供；现有独立主机仍兼容原 `/user/dotnet` 路径。
 - 发布不再回退npm或忽略锁文件。构建依赖使用 `--frozen-lockfile`，版本不符明确失败。
@@ -114,9 +114,9 @@ fnm exec --using="$(<.node-version)" -- bash scripts/with-toolchain.sh bash scri
 
 ```bash
 # 轻量定向检查：路径相对于客户端目录，可重复指定--test-file
-fnm exec --using=26.14.0 -- bash scripts/verify.sh quick --test-file src/shared/ui/sharedUi.test.tsx
+fnm exec --using="$(<.node-version)" -- bash scripts/verify.sh quick --test-file src/shared/ui/sharedUi.test.tsx
 # 只查看计划，不执行：不安装包、不运行Docker或.NET、不产生验证目录
-fnm exec --using=26.14.0 -- bash scripts/verify.sh all --plan
+fnm exec --using="$(<.node-version)" -- bash scripts/verify.sh all --plan
 ```
 
 在已启用仓库指定Node版本的普通终端或持续集成中，可以直接 `bash scripts/verify.sh ...`。除 `smoke` 外，所有目标都在工具链校验后、安装项目依赖前检查 Git 路径。
@@ -147,13 +147,13 @@ bash scripts/verify.sh smoke --check-config
 
 `quick` 必须通过 `--test-file` 选择至少一个客户端 `src/` 或 `tests/tooling/` 下的 `.test.ts` 或 `.test.tsx` 文件，可重复传参，不接受通配符或上级目录。执行前逐个检查文件存在性，避免目录迁移后只匹配部分文件却报告成功。底层采用 Vitest 文件路径过滤，实际匹配文件以测试输出为准；未匹配任何测试时失败。过滤参数写入摘要，不调用默认的 `pnpm test`（其默认扫描 `src/` 和 `tests/tooling/` 两个范围，会扩大选择）。仅支持前端轻量检查；后端定向检查仍按实际命令及范围记录，不将数据库约束降级成前端测试。纯样式或文档修改无相关单元场景时，不为运行此目标新增空测试。
 
-默认编译 `Debug`，与当前缺少ImageSharp许可证的独立测试环境一致；`Release` 需提供有效许可证。持续集成有对应密钥时显式使用Release。集成模式默认 `local`，`rustfs` 只改变后端测试存储。模块过滤及具体命令以[计划实现](../scripts/verification/verification-plan.ts)和 `--plan` 输出为准。
+默认编译 `Debug`；`Release` 需提供有效的 ImageSharp 许可证。持续集成有对应密钥时显式使用 Release。集成模式默认 `local`，`rustfs` 只改变后端测试存储。模块过滤及具体命令以[计划实现](../scripts/verification/verification-plan.ts)和 `--plan` 输出为准。
 
 ## Git 路径门禁
 
 文件名和每级目录名只允许英文字母、数字、下划线、连字符和点（`[A-Za-z0-9._-]+`）。仅在 `src/Platform.Web/ClientApp/src/pages/` 下允许动态路由目录 `[projectId]` 及路由文件 `[id].tsx`、`[...all].tsx` 这类完整段；参数名以英文字母或下划线开头，后续可含数字。文件内容不受此规则限制。
 
-新增或改名后先暂存，再运行 `bash scripts/verify.sh paths`。[检查脚本](../scripts/verification/check-git-paths.ts) 从仓库根目录读取 `git ls-files --cached -z`，按空字节分隔，逐条列出违规路径并返回非零。未纳入索引的本地构建产物、用户上传等不参与检查；一旦暂存，即使被忽略规则匹配也要检查。
+新增或改名后先暂存，再运行 `bash scripts/verify.sh paths` 或包含此检查的目标（如 `docs`），不重复执行。[检查脚本](../scripts/verification/check-git-paths.ts) 从仓库根目录读取 `git ls-files --cached -z`，按空字节分隔，逐条列出违规路径并返回非零。未纳入索引的本地构建产物、用户上传等不参与检查；一旦暂存，即使被忽略规则匹配也要检查。
 
 ### 浏览器测试产物
 
@@ -220,11 +220,12 @@ PLATFORM_TEST_ADMIN_PASSWORD=PASSWORD
 
 通过 `PLATFORM_SMOKE_ENV_FILE` 指定文件；同名进程环境优先。只将dotenv作为数据解析，不执行其中的Shell，不读取它来改变PATH或Node选项。地址不得携带口令或查询参数；缺失配置提前失败，不猜测已存在账号的密码。
 
-检查会实际登录并读取身份接口，再读取选定范围的API、打开页面并验证标题、脚本错误及接口错误；只使用GET读取业务数据。登录会产生正常会话及访问记录，不修改客户、工单、汇报等业务记录。
+实际冒烟会登录、核对身份并用 GET 读取业务数据，产生会话和访问记录，不修改业务记录。以 `smoke-summary.json` 的模式和实际检查项为准，失败返回非零，不自动清库、重置口令或回滚数据。
 
-不保存登录追踪、Cookie或storageState；失败截图遮蔽密码框。结果 `smoke-summary.json` 不含口令，失败返回非零。
+- **浏览器冒烟**：`scripts/verify.sh smoke` 按所选范围检查接口、页面标题、脚本及请求错误；`--check-config` 只检查配置，不登录。不保存登录追踪、Cookie 或 storageState，失败截图遮蔽密码框。
+- **接口冒烟**：`mode: api-only`、`browserVerified: false` 表示未检查页面。仅在 `passed: true` 时报告登录、身份及 `checked` 列出的接口通过。没有另外的浏览器检查结果时，页面标为未验收。
 
-现有独立部署脚本在替换应用前检查冒烟配置并安装/验证浏览器环境，容器健康后自动执行 `smoke`；缺少配置或浏览器环境异常时不会替换正在运行的应用。冒烟失败不自动清库、不重置口令、不掩盖部署失败，也不自动回滚数据。
+部署时由[部署入口和模式](deployment.md#远程浏览器验收环境)决定预检与自动冒烟范围；不能从容器健康或脚本成功推断已完成浏览器验收。
 
 ## 持续集成与依赖升级
 
@@ -235,15 +236,3 @@ PLATFORM_TEST_ADMIN_PASSWORD=PASSWORD
 - 验证日志上传为独立产物。视觉基线仍为候选，复用统一入口不改变其审核状态。
 - [Renovate配置](../renovate.json) 面向 `main`，保留依赖面板审批，关闭自动合并，设置3天发布观察期；运行时/包管理器和浏览器/视觉工具链分别分组。
 - 浏览器依赖、固定镜像、清单及截图环境需人工协调；分组不是自动认可新截图。版本升级后执行适用的统一验证，再审查差异。
-
-## 历史执行记录
-
-以下为第四阶段的历史验证，不代表后续修改已经执行完整回归。
-
-- `all` 的15个阶段完整通过，退出码0，无失败或未执行步骤：前端85项单元、后端76项单元、127项本地模式集成、86项业务浏览器、70项视觉比较。
-- 单独验证RustFS矩阵，76项单元和127项集成通过；客户定向验证包含10项集成及11项浏览器检查。
-- 验证失败、中断、日志脱敏及JSON摘要由单元测试覆盖；缺少冒烟配置时实测返回非零，正在运行的应用容器ID未改变。
-- 修正原有模糊/过时的测试定位、等待拖动入场动画稳定，修复树浮层Escape误关父表单；没有禁用这些用例，保留页面、尺寸和交互检查。
-- 新部署脚本实测完成版本/配置/浏览器前置检查、Debug发布、容器健康及真实登录冒烟，保留既有数据库和文件数据。
-- 验证仍有3条既有前端检查警告及既有SDK/许可证提示，不宣称零警告；本机未用缺失许可证验证Release发布。
-- 持续集成已接入同一入口，远端任务结果应以推送后的GitHub运行记录为准；本阶段的本机验证不代替远端执行记录。
