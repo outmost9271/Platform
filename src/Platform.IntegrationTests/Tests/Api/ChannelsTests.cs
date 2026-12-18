@@ -16,7 +16,7 @@ using Xunit;
 namespace Platform.IntegrationTests.Tests.Api;
 
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class ChannelsTests(WebApplicationTestFactory factory)
+public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
 {
     private const string Url = "/api/channels";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -77,6 +77,15 @@ public sealed class ChannelsTests(WebApplicationTestFactory factory)
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await List(client)).RequestToken);
         var channel = await Create(client, input);
         var url = $"{Url}/{channel.Id}";
+        var contact = await AddContact(client, channel.Id);
+        Assert.Equal(contact.Id, Assert.Single((await Contacts(client, channel.Id)).Items).Id);
+        using var anonymousContacts = await anonymous.GetAsync($"{url}/contacts", Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousContacts.StatusCode);
+        var contactUrl = $"{url}/contacts/{contact.Id}";
+        using var updatedContact = await client.PutAsJsonAsync(contactUrl, new { name = "更名", contact.Phones }, Token);
+        using var deletedContact = await client.DeleteAsync(contactUrl, Token);
+        Assert.Equal(HttpStatusCode.OK, updatedContact.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, deletedContact.StatusCode);
         var followUp = await Append(client, channel.Id, new DateOnly(2026, 1, 2), "已联系");
         Assert.Equal(user.Id, followUp.UserId);
         Assert.Equal(user.UserName, followUp.UserName);
@@ -100,6 +109,9 @@ public sealed class ChannelsTests(WebApplicationTestFactory factory)
         using var append = await client.PostAsJsonAsync($"{url}/follow-ups", new { followUp.Date, followUp.Content }, Token);
         Assert.Equal(HttpStatusCode.Forbidden, history.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, append.StatusCode);
+        using var contacts = await client.GetAsync($"{url}/contacts", Token);
+        Assert.Equal(HttpStatusCode.Forbidden, contacts.StatusCode);
+        await AssertContactWritesRejected(client, contact, HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -109,7 +121,10 @@ public sealed class ChannelsTests(WebApplicationTestFactory factory)
         var input = new ChannelInput($"渠道{Guid.NewGuid():N}", "Core");
         var channel = await Create(client, input);
         var url = $"{Url}/{channel.Id}";
+        var contact = await AddContact(client, channel.Id);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        await AssertContactWritesRejected(client, contact, HttpStatusCode.BadRequest);
+        Assert.Equal(contact.Name, Assert.Single((await Contacts(client, channel.Id)).Items).Name);
         using var create = await client.PostAsJsonAsync(Url, input, Token);
         using var edit = await client.PutAsJsonAsync(url, input, Token);
         using var delete = await client.DeleteAsync(url, Token);
@@ -335,7 +350,15 @@ public sealed class ChannelsTests(WebApplicationTestFactory factory)
             Content = "原记录", UserName = "原用户", UserId = Guid.NewGuid() };
         db.ChannelFollowUps.Add(entry);
         await db.SaveChangesAsync(Token);
+        // Upgrade a database with channels and follow-ups but no channel contacts yet.
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE channel_upgrade_test.\"ChannelContacts\"", Token);
         await ChannelSchema.EnsureAsync(db);
+        var contact = new ChannelContact { ChannelId = channel.Id, Name = "渠道联系人", Phones = ["13800138000"] };
+        db.ChannelContacts.Add(contact);
+        await db.SaveChangesAsync(Token);
+        await ChannelSchema.EnsureAsync(db);
+        Assert.Equal(contact.Id, await db.ChannelContacts.Select(c => c.Id).SingleAsync(Token));
+        await CheckContactConstraints(db, channel.Id);
         Assert.Equal(entry.Id, await db.ChannelFollowUps.Select(f => f.Id).SingleAsync(Token));
         Assert.Equal("原客户", await db.Customers.Select(c => c.FullName).SingleAsync(Token));
         var stored = await db.Channels.AsNoTracking().SingleAsync(Token);
@@ -358,5 +381,6 @@ public sealed class ChannelsTests(WebApplicationTestFactory factory)
         Assert.Equal("CK_ChannelFollowUps_Content", Assert.IsType<PostgresException>(blank.InnerException).ConstraintName);
         await db.Channels.ExecuteDeleteAsync(Token);
         Assert.False(await db.ChannelFollowUps.AnyAsync(Token));
+        Assert.False(await db.ChannelContacts.AnyAsync(Token));
     }
 }

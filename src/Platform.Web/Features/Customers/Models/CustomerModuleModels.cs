@@ -71,7 +71,7 @@ public sealed record CustomerContactInput(
             yield return new ValidationResult("Email addresses must not be duplicated.", [nameof(Emails)]);
     }
 
-    public void Apply(CustomerContact contact)
+    public void Apply(ContactRecord contact)
     {
         contact.Name = Name.Trim();
         contact.Position = Clean(Position);

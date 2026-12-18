@@ -4,6 +4,7 @@ namespace Platform.Web.Infrastructure.Database.Schemas;
 
 public static class CustomerContactSchema
 {
+    internal const string NameCheck = "length(btrim(\"Name\")) > 0";
     internal const string PhonesCheck = """
         cardinality("Phones") BETWEEN 1 AND 10 AND array_position("Phones", NULL) IS NULL
         """;
@@ -23,7 +24,7 @@ public static class CustomerContactSchema
             "Salutation" varchar(100) NULL,
             "Notes" varchar(1000) NULL,
             "CreatedAt" timestamp with time zone NOT NULL,
-            CONSTRAINT "CK_CustomerContacts_Name" CHECK (length(btrim("Name")) > 0)
+            CONSTRAINT "CK_CustomerContacts_Name" CHECK ({NameCheck})
         );
         CREATE INDEX IF NOT EXISTS "IX_CustomerContacts_CustomerId_CreatedAt_Id" ON "CustomerContacts" ("CustomerId", "CreatedAt", "Id");
         ALTER TABLE "CustomerContacts"
