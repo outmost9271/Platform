@@ -80,16 +80,27 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(input?.ExpectedSigningDate, project.GetProperty("expectedSigningDate").Deserialize<DateOnly?>());
     }
     private static async Task<JsonElement> Detail(Session s, Guid id) => await Read(s.Client, $"/api/sales-projects/{id}");
-    private static async Task<JsonElement> MoveToBidding(Session s, Guid id)
+    private static SalesStageInput FilledStage(long version, int number)
+    {
+        if (number == 1) return FirstStage(version);
+        var stage = SalesProjectRules.Stages[number - 1];
+        return new(version, number, stage.Fields.ToDictionary(f => f, _ => "已确认"), stage.Tasks.ToList());
+    }
+    private static async Task<JsonElement> MoveToProcurement(Session s, Guid id)
     {
         var p = await Detail(s, id);
-        foreach (var stage in SalesProjectRules.Stages) {
-            var input = stage.Number == 1 ? FirstStage(Version(p)) :
-                new SalesStageInput(Version(p), stage.Number, stage.Fields.ToDictionary(f => f, _ => "已确认"), stage.Tasks.ToList());
-            p = await Send(s.Client, $"/api/sales-projects/{id}/stage", input, true);
-            if (stage.Number < 5) p = await Send(s.Client, $"/api/sales-projects/{id}/advance", new SalesVersionInput(Version(p)));
+        for (var stage = 1; stage <= 4; stage++) {
+            if (stage > 1) p = await Send(s.Client, $"/api/sales-projects/{id}/advance", new SalesVersionInput(Version(p)));
+            p = await Send(s.Client, $"/api/sales-projects/{id}/stage", FilledStage(Version(p), stage), true);
         }
         return p;
+    }
+    private static async Task AssertProcurementBlocked(HttpClient client, string path, JsonElement p)
+    {
+        Assert.Equal(4, p.GetProperty("stage").GetInt32());
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
     }
     private const string SettingsPath = "/api/sales-projects/approval-settings";
     private static ProjectApprovalRoute Route(string name, params Session[] reviewers) => new(Guid.NewGuid(), name,
@@ -115,7 +126,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     {
         var input = (await Input(admin)) with { OwnerId = owner.UserId };
         var id = (await Send(admin.Client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
-        return (id, await Draft(owner, id, await MoveToBidding(owner, id)));
+        return (id, await Draft(owner, id, await MoveToProcurement(owner, id)));
     }
     private static JsonElement Quotes(JsonElement p) => p.GetProperty("content").GetProperty("quotes");
     private static void AssertRoute(JsonElement quote, Session submitter, ProjectApprovalRoute route)
@@ -377,7 +388,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}";
         var rollback = path + "/rollback";
-        var p = await MoveToBidding(owner, id);
+        var p = await MoveToProcurement(owner, id);
         p = await Send(client, path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "复核采购要求"));
         var request = new SalesRollbackInput(Version(p), 2);
         using var forbidden = await o.PostAsJsonAsync(rollback, request, Token);
@@ -398,7 +409,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var audit = Assert.Single(events.EnumerateArray().Skip(history.GetArrayLength()));
         Assert.Equal("rollback", audit.GetProperty("type").GetString());
         Assert.Equal(owner.UserId, audit.GetProperty("userId").GetGuid());
-        Assert.Contains("制定投标策略", audit.GetProperty("description").GetString());
+        Assert.Contains("引导采购", audit.GetProperty("description").GetString());
         Assert.Contains("价值认可", audit.GetProperty("description").GetString());
         Assert.True(JsonElement.DeepEquals(after, (await Detail(owner, id)).GetProperty("content")));
 
@@ -716,6 +727,52 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal("pending", Quotes(p)[0].GetProperty("steps")[0].GetProperty("status").GetString());
     }
 
+    [Fact]
+    public async Task QuoteCommandsOnlyAcceptProcurementEvenWithAValidDraftOrPendingStep()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}/quote";
+        var p = await MoveToProcurement(sales, id);
+        await Configure(sales, first, second);
+
+        // Change only the stage: a real rollback cannot put a pending quote outside procurement.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var project = db.SalesProjects.Where(x => x.Id == id);
+        async Task RejectOutsideProcurement(Func<Task> check)
+        {
+            foreach (var stage in new[] { 1, 2, 3, 5 }) {
+                Assert.Equal(1, await project.ExecuteUpdateAsync(s => s.SetProperty(x => x.Stage, stage), Token));
+                await check();
+            }
+            Assert.Equal(1, await project.ExecuteUpdateAsync(s => s.SetProperty(x => x.Stage, 4), Token));
+            var saved = await Detail(sales, id);
+            Assert.Equal(Version(p), Version(saved));
+            Assert.True(JsonElement.DeepEquals(Quotes(p), Quotes(saved)));
+        }
+
+        await RejectOutsideProcurement(() => BadRequest(client, path + "/revise", new SalesVersionInput(Version(p))));
+        p = await Draft(sales, id, p);
+        var edit = new SalesQuoteInput(Version(p), [new("修改", "", 1, "项", 10)], "含税");
+        await RejectOutsideProcurement(async () => {
+            await BadRequest(client, path, edit, true);
+            await BadRequest(client, path + "/submit", new SalesVersionInput(Version(p)));
+        });
+        p = await Send(client, path, edit, true);
+        p = await Send(client, path + "/submit", new SalesVersionInput(Version(p)));
+        var decision = new SalesDecisionInput(Version(p), 1, 0, true, "已核对");
+        await RejectOutsideProcurement(async () => {
+            await BadRequest(c1, path + "/decision", decision);
+            await BadRequest(c1, path + "/decision", decision with { Approve = false });
+        });
+        p = await Send(c1, path + "/decision", decision);
+        p = await Send(c2, path + "/decision", new SalesDecisionInput(Version(p), 1, 1, true, "通过"));
+        Assert.Equal("approved", Quotes(p)[0].GetProperty("status").GetString());
+        await RejectOutsideProcurement(() => BadRequest(client, path + "/revise", new SalesVersionInput(Version(p))));
+    }
+
     [Theory]
     [InlineData("won")]
     [InlineData("lost")]
@@ -726,40 +783,59 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         using var c1 = sales.Client; using var c2 = first.Client; using var c3 = second.Client;
         var input = await Input(sales);
         var created = await Send(c1, "/api/sales-projects", input); var id = created.GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}";
         var p = await Detail(sales, id);
-        using (var blocked = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/advance", new SalesVersionInput(Version(p)), Token)) Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
-        p = await MoveToBidding(sales, id);
+        await BadRequest(c1, path + "/advance", new SalesVersionInput(Version(p)));
+        p = await MoveToProcurement(sales, id);
+        await AssertProcurementBlocked(c1, path, p);
         await Configure(sales, first, second);
         p = await Draft(sales, id, p);
-        p = await Send(c1, $"/api/sales-projects/{id}/quote/submit", new SalesVersionInput(Version(p)));
-        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        p = await Send(c1, path + "/quote/submit", new SalesVersionInput(Version(p)));
+        await AssertProcurementBlocked(c1, path, p);
         var inbox = await Read(c2, "/api/sales-projects/approvals");
         Assert.Contains(inbox.GetProperty("items").EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
-        using (var wrong = await c3.PostAsJsonAsync($"/api/sales-projects/{id}/quote/decision", new SalesDecisionInput(Version(p), 1, 0, true, ""), Token)) Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
-        using (var locked = await c1.PutAsJsonAsync($"/api/sales-projects/{id}/quote", new SalesQuoteInput(Version(p), [new("修改", "", 1, "项", 10)], ""), Token)) Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
+        var decide = path + "/quote/decision";
+        await BadRequest(c3, decide, new SalesDecisionInput(Version(p), 1, 0, true, ""));
+        await BadRequest(c1, path + "/quote", new SalesQuoteInput(Version(p), [new("修改", "", 1, "项", 10)], ""), true);
         var decision = new SalesDecisionInput(Version(p), 1, 0, true, "通过");
-        var concurrent = await Task.WhenAll(c2.PostAsJsonAsync($"/api/sales-projects/{id}/quote/decision", decision, Token), c2.PostAsJsonAsync($"/api/sales-projects/{id}/quote/decision", decision, Token));
+        var concurrent = await Task.WhenAll(c2.PostAsJsonAsync(decide, decision, Token), c2.PostAsJsonAsync(decide, decision, Token));
         Assert.Single(concurrent, r => r.IsSuccessStatusCode);
         Assert.Single(concurrent, r => r.StatusCode == HttpStatusCode.Conflict);
         foreach (var response in concurrent) response.Dispose();
         p = await Detail(sales, id);
-        Assert.False(p.GetProperty("canComplete").GetBoolean());
-        p = await Send(c3, $"/api/sales-projects/{id}/quote/decision", new SalesDecisionInput(Version(p), 1, 1, false, "补充说明"));
+        await AssertProcurementBlocked(c1, path, p);
+        p = await Send(c3, decide, new SalesDecisionInput(Version(p), 1, 1, false, "补充说明"));
+        await AssertProcurementBlocked(c1, path, p);
         p = await Draft(sales, id, p);
-        p = await Send(c1, $"/api/sales-projects/{id}/quote/submit", new SalesVersionInput(Version(p)));
-        p = await Send(c2, $"/api/sales-projects/{id}/quote/decision", new SalesDecisionInput(Version(p), 2, 0, true, "通过"));
-        p = await Send(c3, $"/api/sales-projects/{id}/quote/decision", new SalesDecisionInput(Version(p), 2, 1, true, "通过"));
+        p = await Send(c1, path + "/quote/submit", new SalesVersionInput(Version(p)));
+        p = await Send(c2, decide, new SalesDecisionInput(Version(p), 2, 0, true, "通过"));
+        p = await Send(c3, decide, new SalesDecisionInput(Version(p), 2, 1, true, "通过"));
+        Assert.Equal(4, p.GetProperty("stage").GetInt32());
+        Assert.True(p.GetProperty("stageReady").GetBoolean());
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        var quotes = Quotes(p);
+        Assert.Equal("rejected", quotes[0].GetProperty("status").GetString());
+        Assert.Equal("approved", quotes[1].GetProperty("status").GetString());
+        Assert.Equal(24.70m, quotes[1].GetProperty("total").GetDecimal());
+        var completion = new SalesCompletionInput(Version(p), finalResult, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "已确认最终结果");
+        await BadRequest(c1, path + "/complete", completion);
+        p = await Send(c1, path + "/advance", new SalesVersionInput(Version(p)));
+        Assert.Equal(5, p.GetProperty("stage").GetInt32());
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        await BadRequest(c1, path + "/complete", completion with { Version = Version(p) });
+        p = await Send(c1, path + "/stage", FilledStage(Version(p), 5), true);
+        Assert.True(p.GetProperty("stageReady").GetBoolean());
         Assert.True(p.GetProperty("canComplete").GetBoolean());
-        Assert.Equal("rejected", p.GetProperty("content").GetProperty("quotes")[0].GetProperty("status").GetString());
-        Assert.Equal(24.70m, p.GetProperty("content").GetProperty("quotes")[1].GetProperty("total").GetDecimal());
-        p = await Send(c1, $"/api/sales-projects/{id}/complete", new SalesCompletionInput(Version(p), finalResult, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "已确认最终结果"));
+        p = await Send(c1, path + "/complete", completion with { Version = Version(p) });
+        Assert.True(JsonElement.DeepEquals(quotes, Quotes(p)));
         Assert.Equal(6, p.GetProperty("stage").GetInt32()); Assert.Equal(finalResult, p.GetProperty("result").GetString());
         AssertProjectFields(p);
-        using var after = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/quote/revise", new SalesVersionInput(Version(p)), Token);
+        using var after = await c1.PostAsJsonAsync(path + "/quote/revise", new SalesVersionInput(Version(p)), Token);
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
-        using var followUp = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
+        using var followUp = await c1.PostAsJsonAsync(path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
         Assert.Equal(HttpStatusCode.Conflict, followUp.StatusCode);
-        using var rollback = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/rollback", new SalesRollbackInput(Version(p), 5), Token);
+        using var rollback = await c1.PostAsJsonAsync(path + "/rollback", new SalesRollbackInput(Version(p), 5), Token);
         Assert.Equal(HttpStatusCode.Conflict, rollback.StatusCode);
     }
 
@@ -781,7 +857,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(Version(p), Version(pending));
         Assert.True(JsonElement.DeepEquals(Quotes(p)[0], pending.GetProperty("quote")));
         var approved = await Send(c2, decision, new SalesDecisionInput(Version(p), 1, 1, true, "终审通过"));
-        Assert.True(approved.GetProperty("canComplete").GetBoolean());
+        Assert.True(approved.GetProperty("stageReady").GetBoolean());
+        Assert.False(approved.GetProperty("canComplete").GetBoolean());
 
         p = await Send(client, rollback, new SalesRollbackInput(Version(approved), 3));
         Assert.Equal(Version(approved) + 1, Version(p));
@@ -798,36 +875,71 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, submit, new SalesVersionInput(Version(p)));
         p = await Send(client, rollback, new SalesRollbackInput(Version(p), 2));
         Assert.True(JsonElement.DeepEquals(quotes, Quotes(p)));
-        for (var stage = 3; stage <= 5; stage++) {
+        for (var stage = 3; stage <= 4; stage++) {
             p = await Send(client, path + "/advance", new SalesVersionInput(Version(p)));
             Assert.Equal(stage, p.GetProperty("stage").GetInt32());
         }
-        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        await AssertProcurementBlocked(client, path, p);
         await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(p), "won", DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "确认赢单"));
         p = await Send(client, submit, new SalesVersionInput(Version(p)));
         Assert.Equal("pending", Quotes(p)[1].GetProperty("steps")[0].GetProperty("status").GetString());
         p = await Send(c1, decision, new SalesDecisionInput(Version(p), 2, 0, false, "请调整"));
-        var rejected = await Send(client, rollback, new SalesRollbackInput(Version(p), 4));
+        await AssertProcurementBlocked(client, path, p);
+        var rejected = await Send(client, rollback, new SalesRollbackInput(Version(p), 3));
         Assert.True(JsonElement.DeepEquals(Quotes(p), Quotes(rejected)));
     }
 
     [Fact]
-    public async Task ApprovedQuoteRevisionImmediatelyBlocksCompletionAndSettingsDoNotChangeSubmittedChain()
+    public async Task BiddingKeepsQuotesReadOnlyAndRollbackToProcurementRequiresFreshApproval()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var (id, draft) = await ReadyDraft(sales, sales);
+        await Configure(sales, first, second);
+        var path = $"/api/sales-projects/{id}";
+        async Task<JsonElement> ApproveAndAdvance(JsonElement current, int revision)
+        {
+            var submitted = await Send(client, path + "/quote/submit", new SalesVersionInput(Version(current)));
+            var reviewed = await Send(c1, path + "/quote/decision", new SalesDecisionInput(Version(submitted), revision, 0, true, "初审通过"));
+            var approved = await Send(c2, path + "/quote/decision", new SalesDecisionInput(Version(reviewed), revision, 1, true, "终审通过"));
+            Assert.Equal(4, approved.GetProperty("stage").GetInt32());
+            Assert.True(approved.GetProperty("stageReady").GetBoolean());
+            return await Send(client, path + "/advance", new SalesVersionInput(Version(approved)));
+        }
+
+        var p = await ApproveAndAdvance(draft, 1);
+        p = await Send(client, path + "/stage", FilledStage(Version(p), 5), true);
+        Assert.True(p.GetProperty("canComplete").GetBoolean());
+        await BadRequest(client, path + "/quote/revise", new SalesVersionInput(Version(p)));
+        var rolled = await Send(client, path + "/rollback", new SalesRollbackInput(Version(p), 4));
+        await AssertProcurementBlocked(client, path, rolled);
+        Assert.Equal(2, Quotes(rolled).GetArrayLength());
+        Assert.True(JsonElement.DeepEquals(Quotes(p)[0], Quotes(rolled)[0]));
+        Assert.Equal("draft", Quotes(rolled)[1].GetProperty("status").GetString());
+        var restored = await ApproveAndAdvance(rolled, 2);
+        Assert.Equal(5, restored.GetProperty("stage").GetInt32());
+        Assert.True(restored.GetProperty("canComplete").GetBoolean());
+        Assert.True(JsonElement.DeepEquals(p.GetProperty("content").GetProperty("stages"), restored.GetProperty("content").GetProperty("stages")));
+    }
+
+    [Fact]
+    public async Task ApprovedQuoteRevisionImmediatelyBlocksAdvancementAndSettingsDoNotChangeSubmittedChain()
     {
         var sales = await Login(); var first = await Login(); var second = await Login();
         using var c1 = sales.Client; using var c2 = first.Client; using var c3 = second.Client;
-        var created = await Send(c1, "/api/sales-projects", await Input(sales)); var id = created.GetProperty("id").GetGuid();
-        var p = await MoveToBidding(sales, id); await Configure(sales, first, second);
-        p = await Draft(sales, id, p); p = await Send(c1, $"/api/sales-projects/{id}/quote/submit", new SalesVersionInput(Version(p)));
+        var (id, draft) = await ReadyDraft(sales, sales);
+        var path = $"/api/sales-projects/{id}";
+        await Configure(sales, first, second);
+        var p = await Send(c1, path + "/quote/submit", new SalesVersionInput(Version(draft)));
         await Configure(sales, second, first);
-        p = await Send(c2, $"/api/sales-projects/{id}/quote/decision", new SalesDecisionInput(Version(p), 1, 0, true, ""));
-        p = await Send(c3, $"/api/sales-projects/{id}/quote/decision", new SalesDecisionInput(Version(p), 1, 1, true, ""));
-        Assert.True(p.GetProperty("canComplete").GetBoolean());
-        p = await Send(c1, $"/api/sales-projects/{id}/quote/revise", new SalesVersionInput(Version(p)));
-        Assert.False(p.GetProperty("canComplete").GetBoolean());
-        Assert.Equal("approved", p.GetProperty("content").GetProperty("quotes")[0].GetProperty("status").GetString());
-        using var result = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/complete", new SalesCompletionInput(Version(p), "invalid", DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "无效"), Token);
-        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        p = await Send(c2, path + "/quote/decision", new SalesDecisionInput(Version(p), 1, 0, true, ""));
+        p = await Send(c3, path + "/quote/decision", new SalesDecisionInput(Version(p), 1, 1, true, ""));
+        Assert.True(p.GetProperty("stageReady").GetBoolean());
+        p = await Send(c1, path + "/quote/revise", new SalesVersionInput(Version(p)));
+        await AssertProcurementBlocked(c1, path, p);
+        Assert.Equal("approved", Quotes(p)[0].GetProperty("status").GetString());
+        Assert.Equal("draft", Quotes(p)[1].GetProperty("status").GetString());
+        await BadRequest(c1, path + "/complete", new SalesCompletionInput(Version(p), "invalid", DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "无效"));
     }
 
     [Fact]

@@ -71,19 +71,64 @@ public sealed class SalesProjectRulesTests
         Assert.False(SalesProjectRules.StageReady(1, content));
     }
 
-    [Fact]
-    public void CompletionChecksAllStagesAndCurrentQuoteRatherThanHistoricalApproval()
+    private static ProjectContent FilledStages()
     {
         var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
         foreach (var stage in SalesProjectRules.Stages)
             content.Stages[stage.Number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
-        content.Quotes.Add(new() { Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }] });
-        Assert.True(SalesProjectRules.CanComplete(5, content));
+        return content;
+    }
+
+    private static ProjectQuote ApprovedQuote() => new() {
+        Revision = 1, Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
+    };
+
+    [Fact]
+    public void ProcurementRequiresApprovalAndCompletionStillRequiresAllFiveStages()
+    {
+        var content = FilledStages();
+        Assert.False(SalesProjectRules.StageReady(4, content));
+        Assert.False(SalesProjectRules.CanComplete(5, content));
+        content.Quotes.Add(ApprovedQuote());
+        Assert.True(SalesProjectRules.StageReady(4, content));
         Assert.False(SalesProjectRules.CanComplete(4, content));
-        content.Stages[2].CompletedTasks.Clear();
-        Assert.False(SalesProjectRules.CanComplete(5, content));
-        content.Stages[2].CompletedTasks = SalesProjectRules.Stages[1].Tasks.ToList();
-        content.Quotes.Add(new() { Status = "draft" });
-        Assert.False(SalesProjectRules.CanComplete(5, content));
+        Assert.True(SalesProjectRules.CanComplete(5, content));
+
+        foreach (var stage in SalesProjectRules.Stages) {
+            var data = content.Stages[stage.Number];
+            foreach (var field in stage.Fields) {
+                data.Fields[field] = " ";
+                Assert.False(SalesProjectRules.StageReady(stage.Number, content));
+                Assert.False(SalesProjectRules.CanComplete(5, content));
+                data.Fields[field] = "已确认";
+            }
+            foreach (var task in stage.Tasks) {
+                Assert.True(data.CompletedTasks.Remove(task));
+                Assert.False(SalesProjectRules.StageReady(stage.Number, content));
+                Assert.False(SalesProjectRules.CanComplete(5, content));
+                data.CompletedTasks.Add(task);
+            }
+        }
+        Assert.True(SalesProjectRules.CanComplete(5, content));
+    }
+
+    [Theory]
+    [InlineData("draft", new string[] { }, false)]
+    [InlineData("pending", new[] { "approved", "pending" }, false)]
+    [InlineData("rejected", new[] { "approved", "rejected" }, false)]
+    [InlineData("rejected", new[] { "approved", "approved" }, false)]
+    [InlineData("approved", new[] { "approved" }, false)]
+    [InlineData("approved", new[] { "approved", "rejected" }, false)]
+    [InlineData("approved", new[] { "approved", "approved", "pending" }, false)]
+    [InlineData("approved", new[] { "approved", "approved", "approved" }, true)]
+    public void ProcurementAndCompletionCheckTheLatestQuoteAndEveryApprovalLevel(string status, string[] steps, bool ready)
+    {
+        var content = FilledStages();
+        content.Quotes.Add(ApprovedQuote());
+        content.Quotes.Add(new() {
+            Revision = 2, Status = status, Steps = [.. steps.Select(step => new ProjectApprovalStep { Status = step })]
+        });
+        Assert.Equal(ready, SalesProjectRules.StageReady(4, content));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(5, content));
     }
 }
