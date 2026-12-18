@@ -31,23 +31,16 @@ public sealed record CustomerContactInput(
     [StringLength(100)] string? Position = null,
     [StringLength(1000)] string? Notes = null) : IValidatableObject
 {
-    // Older clients omit these fields on edit. Preserve existing values unless the field was sent.
-    private readonly bool _genderSet, _employmentSet, _emailsSet, _attitudeSet;
-
-    public string? Gender { get; init { field = value; _genderSet = true; } }
-    public bool? IsEmployed { get; init { field = value; _employmentSet = true; } }
+    public string? Gender { get; init; }
+    public bool? IsEmployed { get; init; }
     [MaxLength(CustomerContact.MaxEmailCount)]
     public string[]? Emails
     {
         get;
-        init
-        {
-            field = value?.Select(email => email?.Trim() ?? string.Empty).ToArray();
-            _emailsSet = true;
-        }
+        init => field = value?.Select(email => email?.Trim() ?? string.Empty).ToArray();
     }
     [StringLength(CustomerContact.MaxAttitudeLength)]
-    public string? Attitude { get; init { field = Clean(value); _attitudeSet = true; } }
+    public string? Attitude { get; init => field = Clean(value); }
 
     private const string LocalPartSegment = @"[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+";
     private const string DomainSegment = @"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?";
@@ -78,10 +71,10 @@ public sealed record CustomerContactInput(
         contact.Phones = Phones.Select(phone => phone.Trim()).ToArray();
         contact.Salutation = Clean(Salutation);
         contact.Notes = Clean(Notes);
-        if (_genderSet) contact.Gender = Gender;
-        if (_employmentSet) contact.IsEmployed = IsEmployed;
-        if (_emailsSet) contact.Emails = Emails ?? [];
-        if (_attitudeSet) contact.Attitude = Attitude;
+        contact.Gender = Gender;
+        contact.IsEmployed = IsEmployed;
+        contact.Emails = Emails ?? [];
+        contact.Attitude = Attitude;
     }
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

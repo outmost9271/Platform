@@ -38,7 +38,7 @@ public sealed partial class ChannelsTests
     }
 
     [Fact]
-    public async Task DirectContactsIssueWriteTokenAndPreserveOmittedFieldsUntilExplicitlyCleared()
+    public async Task DirectContactsIssueWriteTokenAndEditsReplaceAllFields()
     {
         using var admin = await Admin();
         var channel = await Create(admin, new ChannelInput($"联系人{Guid.NewGuid():N}", "Standard"));
@@ -68,34 +68,27 @@ public sealed partial class ChannelsTests
         Assert.Equal("经理", created.Position);
         Assert.Equal("备注", created.Notes);
 
-        var editUrl = $"{url}/{created.Id}";
-        var legacy = new { name = "新姓名", phones = new[] { "13900139000" } };
-        using var edited = await client.PutAsJsonAsync(editUrl, legacy, Token);
+        Assert.Equal("female", created.Gender);
+        Assert.False(created.IsEmployed);
+        Assert.Equal(["Zhang.San+Work@Sub-Domain.Example", "a@b.c"], created.Emails);
+        Assert.Equal("支持\n试用", created.Attitude);
+        Assert.Equivalent(created, Assert.Single((await Contacts(client, channel.Id)).Items), strict: true);
+
+        var replacement = new { name = "新姓名", phones = new[] { "13900139000" } };
+        using var edited = await client.PutAsJsonAsync($"{url}/{created.Id}", replacement, Token);
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         var updated = (await edited.Content.ReadFromJsonAsync<ChannelContactModel>(Token))!;
-        foreach (var contact in new[] { created, updated, Assert.Single((await Contacts(client, channel.Id)).Items) })
-        {
-            Assert.Equal(created.Id, contact.Id);
-            Assert.Equal("female", contact.Gender);
-            Assert.False(contact.IsEmployed);
-            Assert.Equal(["Zhang.San+Work@Sub-Domain.Example", "a@b.c"], contact.Emails);
-            Assert.Equal("支持\n试用", contact.Attitude);
-        }
-        Assert.Equal(legacy.name, updated.Name);
-        Assert.Equal(legacy.phones, updated.Phones);
+        Assert.Equal(created.Id, updated.Id);
+        Assert.Equal(replacement.name, updated.Name);
+        Assert.Equal(replacement.phones, updated.Phones);
         Assert.Null(updated.Salutation);
         Assert.Null(updated.Position);
         Assert.Null(updated.Notes);
-        using var cleared = await client.PutAsJsonAsync(editUrl, new
-        {
-            legacy.name, legacy.phones, gender = (string?)null, isEmployed = (bool?)null, emails = (string[]?)null, attitude = "  "
-        }, Token);
-        cleared.EnsureSuccessStatusCode();
-        var stored = Assert.Single((await Contacts(client, channel.Id)).Items);
-        Assert.Null(stored.Gender);
-        Assert.Null(stored.IsEmployed);
-        Assert.Empty(stored.Emails);
-        Assert.Null(stored.Attitude);
+        Assert.Null(updated.Gender);
+        Assert.Null(updated.IsEmployed);
+        Assert.Empty(updated.Emails);
+        Assert.Null(updated.Attitude);
+        Assert.Equivalent(updated, Assert.Single((await Contacts(client, channel.Id)).Items), strict: true);
     }
 
     [Fact]

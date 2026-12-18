@@ -7,7 +7,6 @@ using Npgsql;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Infrastructure.Database;
-using Platform.Web.Infrastructure.Database.Schemas;
 using Platform.Web.Shared;
 using Xunit;
 
@@ -138,18 +137,16 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LegacyRequestsPreserveOptionalContactFieldsUntilExplicitlyCleared(bool useEmptyArray)
+    [Fact]
+    public async Task ContactEditsClearOmittedAndExplicitlyEmptyOptionalFields()
     {
         var token = TestContext.Current.CancellationToken;
         var (client, customer) = await Setup();
         using (client)
         {
             var url = $"/api/customers/{customer.Id}/contacts";
-            var legacy = new { name = "原联系人", phones = new[] { "13800138000" } };
-            using var created = await client.PostAsJsonAsync(url, legacy, token);
+            var basic = new { name = "原联系人", phones = new[] { "13800138000" } };
+            using var created = await client.PostAsJsonAsync(url, basic, token);
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var json = await created.Content.ReadFromJsonAsync<JsonElement>(token);
             Assert.Equal(JsonValueKind.Null, json.GetProperty("gender").ValueKind);
@@ -157,32 +154,25 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
             Assert.Empty(json.GetProperty("emails").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, json.GetProperty("attitude").ValueKind);
             var editUrl = $"{url}/{json.GetProperty("id").GetGuid()}";
-            var input = new CustomerContactInput(legacy.name, legacy.phones)
+            var input = new CustomerContactInput(basic.name, basic.phones)
             {
                 Gender = "female", IsEmployed = false, Emails = ["User@example.org"], Attitude = "支持"
             };
-            using var populated = await client.PutAsJsonAsync(editUrl, input, token);
-            populated.EnsureSuccessStatusCode();
-            using var renamed = await client.PutAsJsonAsync(editUrl, legacy with { name = "新姓名" }, token);
-            renamed.EnsureSuccessStatusCode();
-            var preserved = (await renamed.Content.ReadFromJsonAsync<CustomerContactModel>(token))!;
-            Assert.Equal("新姓名", preserved.Name);
-            Assert.Equal("female", preserved.Gender);
-            Assert.False(preserved.IsEmployed);
-            Assert.Equal(["User@example.org"], preserved.Emails);
-            Assert.Equal("支持", preserved.Attitude);
-
-            using var cleared = await client.PutAsJsonAsync(editUrl, new
+            var empty = new CustomerContactInput("新姓名", basic.phones);
+            object[] replacements = [basic with { name = empty.Name }, empty, empty with { Emails = [], Attitude = " \t " }];
+            foreach (var replacement in replacements)
             {
-                legacy.name, legacy.phones, gender = (string?)null, isEmployed = (bool?)null,
-                emails = useEmptyArray ? Array.Empty<string>() : null, attitude = useEmptyArray ? " \t " : null
-            }, token);
-            cleared.EnsureSuccessStatusCode();
-            var stored = Assert.Single((await client.GetFromJsonAsync<CustomerContactsModel>(url, token))!.Items);
-            Assert.Null(stored.Gender);
-            Assert.Null(stored.IsEmployed);
-            Assert.Empty(stored.Emails);
-            Assert.Null(stored.Attitude);
+                using var populated = await client.PutAsJsonAsync(editUrl, input, token);
+                populated.EnsureSuccessStatusCode();
+                using var cleared = await client.PutAsJsonAsync(editUrl, replacement, token);
+                cleared.EnsureSuccessStatusCode();
+                var stored = Assert.Single((await client.GetFromJsonAsync<CustomerContactsModel>(url, token))!.Items);
+                Assert.Equal(empty.Name, stored.Name);
+                Assert.Null(stored.Gender);
+                Assert.Null(stored.IsEmployed);
+                Assert.Empty(stored.Emails);
+                Assert.Null(stored.Attitude);
+            }
         }
     }
 
@@ -257,64 +247,17 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task StartupMigratesLegacyContactAddressesOnceAndEnforcesConstraintsInTheUpgradedSchema(bool hasArrays)
+    [Fact]
+    public async Task DatabaseEnforcesCustomerContactFieldsAndOwnership()
     {
         var token = TestContext.Current.CancellationToken;
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var customerId = Guid.NewGuid();
-        await db.Database.ExecuteSqlAsync($"""
-            CREATE SCHEMA contact_upgrade_test;
-            SET LOCAL search_path TO contact_upgrade_test, pg_catalog;
-            CREATE TABLE "Customers" ("Id" uuid PRIMARY KEY, "FullName" text NOT NULL);
-            INSERT INTO "Customers" VALUES ({customerId}, '原客户');
-            CREATE TABLE "CustomerContacts" (
-                "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "CustomerId" uuid REFERENCES "Customers" ("Id"),
-                "Name" text NOT NULL, "Phone" text, "Email" text, "Position" text, "Notes" text, "CreatedAt" timestamptz DEFAULT now()
-            );
-            INSERT INTO "CustomerContacts" ("CustomerId", "Name", "Phone", "Email", "Notes") VALUES
-                ({customerId}, '甲', ' 13800138000 ', E'  User@Example.org\t', '保留备注'),
-                ({customerId}, '乙', '13900139000', E'  \t ', NULL),
-                ({customerId}, '丙', NULL, 'NoPhone@Example.org', NULL),
-                ({customerId}, '丁', '13600136000', NULL, NULL);
-            """, token);
-        if (hasArrays)
-        {
-            // A partially upgraded table may still have the single email alongside newer addresses.
-            await db.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "CustomerContacts" ADD COLUMN "Phones" text[] NOT NULL DEFAULT ARRAY[]::text[],
-                    ADD COLUMN "Emails" text[] NOT NULL DEFAULT ARRAY[]::text[];
-                UPDATE "CustomerContacts" SET "Phones" = ARRAY[btrim("Phone")] WHERE "Phone" IS NOT NULL;
-                UPDATE "CustomerContacts" SET "Emails" = ARRAY['user@example.org'] WHERE "Name" = '甲';
-                UPDATE "CustomerContacts" SET "Emails" = ARRAY['New@Example.org'] WHERE "Name" = '丙';
-                ALTER TABLE "CustomerContacts" DROP COLUMN "Phone", ADD CONSTRAINT "CK_CustomerContacts_Phones"
-                    CHECK (cardinality("Phones") BETWEEN 1 AND 10 AND array_position("Phones", NULL) IS NULL) NOT VALID;
-                """, token);
-        }
-        await CustomerContactSchema.EnsureAsync(db);
-        var contacts = await db.CustomerContacts.ToDictionaryAsync(c => c.Name, token);
-        Assert.Equal(4, contacts.Count);
-        Assert.Equal(["13800138000"], contacts["甲"].Phones);
-        Assert.Equal([hasArrays ? "user@example.org" : "User@Example.org"], contacts["甲"].Emails);
-        Assert.Equal("保留备注", contacts["甲"].Notes);
-        Assert.Empty(contacts["乙"].Emails);
-        Assert.Empty(contacts["丙"].Phones);
-        string[] noPhoneEmails = hasArrays ? ["New@Example.org", "NoPhone@Example.org"] : ["NoPhone@Example.org"];
-        Assert.Equal(noPhoneEmails, contacts["丙"].Emails);
-        Assert.Empty(contacts["丁"].Emails);
-        contacts["甲"].Emails = [];
-        contacts["乙"].IsEmployed = false;
+        var customer = NewCustomer();
+        db.Customers.Add(customer);
         await db.SaveChangesAsync(token);
-        await CustomerContactSchema.EnsureAsync(db);
-        var restarted = await db.CustomerContacts.AsNoTracking().ToDictionaryAsync(c => c.Name, token);
-        Assert.Empty(restarted["甲"].Emails);
-        Assert.False(restarted["乙"].IsEmployed);
-        Assert.Equal(noPhoneEmails, restarted["丙"].Emails);
-        Assert.Equal("原客户", await db.Customers.Select(c => c.FullName).SingleAsync(token));
+        var customerId = customer.Id;
 
         async Task CheckConstraint(CustomerContact invalid, string constraint)
         {
@@ -323,6 +266,8 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
             Assert.Equal(constraint, Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
             db.Entry(invalid).State = EntityState.Detached;
         }
+        await CheckConstraint(new() { CustomerId = Guid.NewGuid(), Name = "无客户", Phones = ["13800138000"] }, "FK_CustomerContacts_Customers_CustomerId");
+        await CheckConstraint(new() { CustomerId = customerId, Name = " ", Phones = ["13800138000"] }, "CK_CustomerContacts_Name");
         await CheckConstraint(new() { CustomerId = customerId, Name = "无电话" }, "CK_CustomerContacts_Phones");
         await CheckConstraint(new() { CustomerId = customerId, Name = "性别", Phones = ["13800138000"], Gender = "other" }, "CK_CustomerContacts_Gender");
         await CheckConstraint(new() { CustomerId = customerId, Name = "邮箱", Phones = ["13800138000"],

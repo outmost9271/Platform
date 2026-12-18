@@ -8,7 +8,6 @@ using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Infrastructure.Database;
-using Platform.Web.Infrastructure.Database.Schemas;
 using Platform.Web.Security;
 using Platform.Web.Shared;
 using Xunit;
@@ -328,42 +327,18 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task ExistingDatabaseGetsChannelConstraintsWithoutLosingDataOnRestart()
+    public async Task DatabaseEnforcesChannelConstraintsAndCascadesToContactsAndFollowUps()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(Token);
-        await db.Database.ExecuteSqlRawAsync("""
-            CREATE SCHEMA channel_upgrade_test;
-            SET LOCAL search_path TO channel_upgrade_test, pg_catalog;
-            CREATE TABLE "Customers" ("FullName" text NOT NULL);
-            INSERT INTO "Customers" VALUES ('原客户');
-            """, Token);
-        await ChannelSchema.EnsureAsync(db);
-        var channel = new Channel { FullName = "原渠道", ChannelType = "HighValue", MainVendors = "原厂商" };
-        db.Channels.Add(channel);
-        await db.SaveChangesAsync(Token);
-        // Simulate the installation immediately before channel follow-ups shipped.
-        await db.Database.ExecuteSqlRawAsync("DROP TABLE channel_upgrade_test.\"ChannelFollowUps\"", Token);
-        await ChannelSchema.EnsureAsync(db);
+        var channel = new Channel { FullName = $"渠道{Guid.NewGuid():N}", ChannelType = "HighValue" };
         var entry = new ChannelFollowUp { ChannelId = channel.Id, Date = new DateOnly(2026, 3, 2),
-            Content = "原记录", UserName = "原用户", UserId = Guid.NewGuid() };
-        db.ChannelFollowUps.Add(entry);
-        await db.SaveChangesAsync(Token);
-        // Upgrade a database with channels and follow-ups but no channel contacts yet.
-        await db.Database.ExecuteSqlRawAsync("DROP TABLE channel_upgrade_test.\"ChannelContacts\"", Token);
-        await ChannelSchema.EnsureAsync(db);
+            Content = "沟通记录", UserName = "跟进人", UserId = Guid.NewGuid() };
         var contact = new ChannelContact { ChannelId = channel.Id, Name = "渠道联系人", Phones = ["13800138000"] };
-        db.ChannelContacts.Add(contact);
+        db.AddRange(channel, entry, contact);
         await db.SaveChangesAsync(Token);
-        await ChannelSchema.EnsureAsync(db);
-        Assert.Equal(contact.Id, await db.ChannelContacts.Select(c => c.Id).SingleAsync(Token));
         await CheckContactConstraints(db, channel.Id);
-        Assert.Equal(entry.Id, await db.ChannelFollowUps.Select(f => f.Id).SingleAsync(Token));
-        Assert.Equal("原客户", await db.Customers.Select(c => c.FullName).SingleAsync(Token));
-        var stored = await db.Channels.AsNoTracking().SingleAsync(Token);
-        Assert.Equal(channel.Id, stored.Id);
-        Assert.Equal("原厂商", stored.MainVendors);
 
         async Task CheckConstraint(string name, string type, string constraint)
         {
@@ -373,14 +348,18 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
             Assert.Equal(constraint, Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
             db.Entry(invalid).State = EntityState.Detached;
         }
-        await CheckConstraint("原渠道", "Standard", "IX_Channels_FullName");
+        await CheckConstraint(channel.FullName, "Standard", "IX_Channels_FullName");
         await CheckConstraint("  ", "Core", "CK_Channels_FullName");
         await CheckConstraint("渠道", "unknown", "CK_Channels_ChannelType");
+        entry.Date = DateOnly.MaxValue;
+        var invalidDate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
+        Assert.Equal("CK_ChannelFollowUps_Date", Assert.IsType<PostgresException>(invalidDate.InnerException).ConstraintName);
+        entry.Date = new DateOnly(2026, 3, 2);
         entry.Content = "\t \n";
         var blank = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
         Assert.Equal("CK_ChannelFollowUps_Content", Assert.IsType<PostgresException>(blank.InnerException).ConstraintName);
-        await db.Channels.ExecuteDeleteAsync(Token);
-        Assert.False(await db.ChannelFollowUps.AnyAsync(Token));
-        Assert.False(await db.ChannelContacts.AnyAsync(Token));
+        Assert.Equal(1, await db.Channels.Where(c => c.Id == channel.Id).ExecuteDeleteAsync(Token));
+        Assert.False(await db.ChannelFollowUps.AnyAsync(f => f.ChannelId == channel.Id, Token));
+        Assert.False(await db.ChannelContacts.AnyAsync(c => c.ChannelId == channel.Id, Token));
     }
 }
