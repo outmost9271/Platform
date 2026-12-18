@@ -60,7 +60,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     else next.add(key)
     setExpanded(next)
   }
-  function goToCurrent() {
+  const goToCurrent = () => {
     if (!current) return
     // The current week can start in the preceding month, quarter or year.
     const ancestors = tree.nodes.get(current)!.ancestors.map((node) => node.key)
