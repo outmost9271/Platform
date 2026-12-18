@@ -6,7 +6,7 @@
 
 实时预览与固定场景均遵守[全站视口规则](foundations.md#全站视口规则)。视口宽度不足 `1366px` 时只显示统一提示，不能通过展示链接绕过限制；桌面组件对比和宽度提示的[交互验收](verification.md#全站视口验收)分开进行。
 
-在 `src/Platform.Web/ClientApp` 下、项目要求的Node.js 26环境中运行：
+**先按[验证阶段](../verification.md#验证选择与执行时机)确定范围。** 日常看界面只用已有工作台，不另起服务或构建。下列命令仅在相应阶段允许且确有需要，或获明确授权时使用。命令在 `src/Platform.Web/ClientApp` 下执行，Node.js 取根目录 [.node-version](../../.node-version)，pnpm 取 [package.json](../../src/Platform.Web/ClientApp/package.json) 的 `packageManager`。
 
 ```bash
 pnpm dev:ui
@@ -17,13 +17,13 @@ pnpm preview:ui
 # 不接业务后端的固定场景：http://127.0.0.1:64010/ui-showcase.html?view=fixture
 ```
 
-本机Pi环境执行命令使用 `fnm exec --using=26 --` 前缀。Linux/WSL需要本机检查固定镜像截图时运行下文容器命令。
+本机 Pi 从仓库根目录使用受控工具链，例如将 `pnpm dev:ui` 写成 `fnm exec --using="$(<.node-version)" -- bash scripts/with-toolchain.sh pnpm --dir src/Platform.Web/ClientApp dev:ui`。固定镜像对比另见[执行边界](#日常比较与显式更新)。
 
-部署后的 `/ui-showcase.html` 默认只实时预览组件，不嵌入业务页面。下拉、日期、列表、表单和反馈复用业务组件与主题。日期分类直接展示月份日历、周报、日报和服务工单的控件；周报按业务系统当前日期进入当周，状态与选项从业务接口读取。表单复用字段和校验，完成演示时不发出写入请求。默认跟随业务的主题与品牌，打开日夜和品牌选择可以只切换展示页。可用 `case` 分享预览入口，例如 `/ui-showcase.html?case=calendars`。
+**实时预览**：同站点 `/ui-showcase.html` 默认展示组件，不嵌入业务页面。主题和品牌默认跟随业务，可仅在展示页切换。客户、联系人候选和列表按权限读取，空记录不补假数据。`?case=lists` 在展示区内演示客户整行直达详情、联系人弹窗及返回。`?case=calendars` 展示月份、日报、周报和工单日期控件；周报从业务当周开始，汇报日历状态及所选工单的跟进占用日期来自接口。
 
-实际选项、列表、联系人和日历状态读取业务接口；真实记录为空时不补假数据。实时列表示例 `/ui-showcase.html?case=lists` 在展示区内演示客户整行直达详情、联系人弹窗及返回，不跳入业务页面。组件旁同时提供可点击的状态演示，包括下拉的校验、禁用和加载，日期格的选中与角标，表单的保存中、失败保留输入及弹窗日期浮层，还有加载、空态和错误提示。这些演示状态不会替换实际业务数据或发出写入请求。
+**实时页也有固定示例**：`?case=tickets` 始终使用 [TicketShowcase](../../src/Platform.Web/ClientApp/src/design-system/TicketShowcase.tsx) 的虚拟工单，不是实时工单列表。下拉校验、禁用和加载，日期格选中与角标，表单保存中、失败保留输入、弹窗日期浮层及各类反馈均可在本地演示，不写入业务数据。
 
-独立静态预览和截图回归显式传 `view=fixture`。固定场景复用生产组件与[同一主题定义](../../src/Platform.Web/ClientApp/src/shared/theme/ThemeDefinition.ts)，使用本地中文文案和虚拟数据，不访问业务接口。主题、品牌、类别和表单状态记录在URL中；自定义品牌可用 `color=%23FFFFFF` 等六位色值覆盖测试样例：
+**固定场景**：独立静态预览与截图回归显式传 `view=fixture`。生产组件和[主题定义](../../src/Platform.Web/ClientApp/src/shared/theme/ThemeDefinition.ts)不变，使用本地中文文案和虚拟数据，不访问业务接口。切换主题、品牌或分类会更新地址中的 `theme`、`brand`、`case`。`state` 指定初始示例；列表的「查看操作示例」会改写为 `state=actions`，表单内切换状态则不回写地址。`brand=custom` 时可用 `color=%23FFFFFF` 等六位色值覆盖样例：
 
 ```text
 /ui-showcase.html?view=fixture&case=selects&theme=dark&brand=custom
@@ -39,15 +39,15 @@ pnpm preview:ui
 | 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
 | 工单 | `?view=fixture&case=tickets&state=list`（列表及筛选空态）、`state=detail`（详情、跟进和当前完结说明）、`state=recovery`（表单、占用日期、冲突及结果未知）；均仅使用虚拟数据 |
 
-新增页面或控件前，可直接用以下固定场景核对共享入口及其交互。它们使用虚拟数据，无需登录，也不发送业务写入请求。
+以下独立演示用于核对[共享入口](components.md#按用途选型)及交互，无需登录。
 
 | 独立演示 | 展示入口 |
 | --- | --- |
 | 读取状态：首载、确认零条、复核时保留空结果 | `/ui-showcase.html?view=fixture&case=feedback&state=read` |
-| 工具栏与树形选择：等高控件、搜索、暂选和确认 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
+| 工具栏与树形选择：用产品分类树核对等高控件、搜索、暂选、取消、确认和焦点返回 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
 | 通用日期字段：日期上下界、状态角标、弹窗内浮层、月份日历跨年选择 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
-| 行操作与表单：编辑示例中的多项别名输入、删除确认、取消和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
+| 行操作与表单：多项别名输入、删除确认、取消、禁用和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
 | 表单次操作：取消和原生提交之间的「保存并继续」，只重置示例输入，不发送请求 | `/ui-showcase.html?view=fixture&case=forms&state=continue` |
 | 树形表：三级分类、开合、叶子占位、新增下级入口、整行链接和只读名称 | `/ui-showcase.html?view=fixture&case=lists&state=tree` |
 | 侧栏与列表工作台：立即筛选、保留已有数据的重试、紧凑分页 | `/ui-showcase.html?view=fixture&case=lists&state=workspace` |
@@ -92,14 +92,14 @@ pnpm preview:ui
 
 ## 日常比较与显式更新
 
-**固定镜像对比不属于日常轻量检查。** 先遵守[测试执行边界](../verification.md#日常界面改动的执行边界)，用户明确授权或对应阶段门禁要求时，才按受影响的环境和用例过滤。Linux/WSL 运行器挂载当前受控 Node.js 26 二进制，不采用镜像内的默认版本。
+**固定镜像对比不属于日常轻量检查。** 先遵守[测试执行边界](../verification.md#日常界面改动的执行边界)，用户明确授权或对应阶段门禁要求时，才按受影响的环境和用例过滤。Linux/WSL 运行器挂载[仓库指定版本](../../.node-version)的受控 Node.js 二进制，不采用镜像内的默认版本。
 
 ```bash
 # 获准后，例如只比较日间长选项
 pnpm test:ui:container --project=light-desktop -g long-options
 ```
 
-已处于相同固定镜像、Node.js 26及浏览器环境中，可直接 `pnpm test:ui` 并沿用相同过滤条件。不带过滤条件将执行整套视觉回归。其他系统本地运行得到的字体或抗锯齿差异，不直接用于更新Linux基线。
+已处于相同固定镜像、工具链及浏览器环境中，可直接 `pnpm test:ui` 并沿用相同过滤条件。不带过滤条件将执行整套视觉回归。其他系统本地运行得到的字体或抗锯齿差异，不直接用于更新Linux基线。
 
 变更流程：
 
@@ -128,7 +128,7 @@ pnpm check:ui
 - `shared/` 的本地传递依赖不得反向到业务模块、页面、应用装配或平台配置；其中 `shared/ui/` 还不得访问生成客户端和请求层。按[目录与依赖约定](../architecture.md#目录与依赖约定)检查旧目录回流、跨模块引用、未解析的本地导入和业务反向依赖路由。
 - 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
 - JSX中直接使用原生 `Select/Modal/DatePickerInput/MonthPickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
-- 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期和月份统一从 `DateField.tsx` 的 `DateField` 和 `MonthField` 进入，普通日期、周报和日报编辑只在调用层保留策略差异。
+- 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期和月份的共享入口及调用方职责见[组件选型](components.md#按用途选型)。
 - 扫描客户端 `src/` 中共享及模块内的样式，跨文件相同声明只提示核对，不自动合并、不直接阻塞。相同声明不是同一设计语义的充分证据。
 
 这不是完整程序证明：运行时计算出的模块路径、任意值传递、所有相似样式与可访问性仍需要评审和浏览器验证。默认Mantine基础控件、业务插槽和有依据的局部差异不被一刀切禁止。
