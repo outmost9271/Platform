@@ -45,7 +45,6 @@
   "add_phone": "Add phone",
   "remove_phone": "Remove phone",
   "duplicate_phone": "Same number as Phone {{number}}.",
-  "missing_phone": "Phone number needed",
   "phone": "Phone",
   "notes": "Notes",
   "empty_contacts": "No contacts yet",

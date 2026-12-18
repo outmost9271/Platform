@@ -19,10 +19,6 @@ import styles from '../CustomerWorkspace.module.css'
 import type { ContactInput, ContactRecord } from './contracts'
 
 function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
-  const { t } = useTranslation()
-  if (!values.length) {
-    return phone ? <Text component="span" size="sm" c="orange">{t('customerModules.missing_phone')}</Text> : '—'
-  }
   return (
     <span className={styles.values}>
       {values.map((value) => (
@@ -221,7 +217,7 @@ export function ContactRecords<T extends ContactRecord>({
                 : t(selected.isEmployed ? 'customerModules.yes' : 'customerModules.no'),
             },
             { label: t('customerModules.phone'), value: <ContactValues values={selected.phones} phone /> },
-            { label: t('customerModules.email'), value: <ContactValues values={selected.emails} /> },
+            { label: t('customerModules.email'), value: selected.emails.length ? <ContactValues values={selected.emails} /> : '—' },
             { label: t('customerModules.attitude'), value: <span className={styles.notes}>{selected.attitude || '—'}</span> },
             { label: t('customerModules.notes'), value: <span className={styles.notes}>{selected.notes || '—'}</span> },
           ]}

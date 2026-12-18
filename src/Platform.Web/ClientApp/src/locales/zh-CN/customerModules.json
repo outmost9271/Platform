@@ -45,7 +45,6 @@
   "add_phone": "添加电话",
   "remove_phone": "移除电话",
   "duplicate_phone": "与电话 {{number}} 重复。",
-  "missing_phone": "电话待补充",
   "phone": "电话",
   "notes": "备注",
   "empty_contacts": "暂无联系人",
