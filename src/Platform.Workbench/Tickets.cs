@@ -1,5 +1,4 @@
 using Platform.Web.Features.Account.Models;
-using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.ProductLines.Models;
 using Platform.Web.Features.ServiceTickets.Models;
 using Platform.Web.Infrastructure.Database;
@@ -9,8 +8,7 @@ internal static partial class Workbench
     private sealed record TicketStep(int DaysAgo, UserInfo Actor, string Text, string[] Slots,
         int? TravelHours = null, string? EventType = null);
 
-    internal static void AddTickets(AppDbContext db, UserInfo[] people,
-        (Customer Customer, CustomerContact Contact, string Alias)[] clients, DateOnly today, Random random)
+    private static void AddTickets(AppDbContext db, UserInfo[] people, Client[] clients, DateOnly today, Random random)
     {
         var lead = people[7];
         var net = people[6];
@@ -43,6 +41,7 @@ internal static partial class Workbench
             if (start < YearStart) return; // Never collapse several visits onto one ticket date in January.
             var account = clients[client % clients.Length];
             var created = Stamp(start, first.Slots[0] switch { "morning" => 8, "afternoon" => 13, _ => 18 });
+            if (created < account.Contact.CreatedAt) created = account.Contact.CreatedAt;
             var ticket = new ServiceTicket
             {
                 CustomerId = account.Customer.Id,
