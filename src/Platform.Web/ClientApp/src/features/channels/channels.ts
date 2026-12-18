@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import type { ContactRecord } from '@Features/customers/public/contracts'
 
 export const channelTypes = ['Core', 'HighValue', 'Standard'] as const
 export const cooperationFields = ['cooperationNeeds', 'cooperationOpportunities', 'cooperationRecognition'] as const
@@ -15,6 +16,16 @@ export interface Channel {
 }
 export interface ChannelPage {
   items: Channel[]
+  total: number
+  requestToken: string
+}
+
+export interface ChannelContact extends ContactRecord {
+  channelId: string
+}
+export interface ChannelContactPage {
+  page: number
+  items: ChannelContact[]
   total: number
   requestToken: string
 }
@@ -36,11 +47,31 @@ export interface ChannelHistory {
 
 export const channelsUrl = '/api/channels'
 export const channelUrl = (id: string) => `${channelsUrl}/${encodeURIComponent(id)}`
+export const channelContactsUrl = (id: string) => `${channelUrl(id)}/contacts`
 export const channelFollowUpsUrl = (id: string) => `${channelUrl(id)}/follow-ups`
 export const isChannelId = (id: string) => /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
 export const pageSize = 30
 export const lastPage = (total: number) => Math.max(1, Math.ceil(total / pageSize))
 export const responseStatus = (error: unknown) => isAxiosError(error) ? error.response?.status : undefined
+
+// Only the active page can be patched locally. A deletion can shift all later pages.
+export function updateContactPage(page: ChannelContactPage, change:
+  | { action: 'add' | 'edit'; contact: ChannelContact }
+  | { action: 'delete'; id: string }
+): ChannelContactPage {
+  const id = change.action === 'delete' ? change.id : change.contact.id
+  const exists = page.items.some((item) => item.id === id)
+  if (change.action === 'add') {
+    if (exists) return page
+    const items = page.items.length < pageSize ? [...page.items, change.contact] : page.items
+    return { ...page, items, total: page.total + 1 }
+  }
+  if (!exists) return page
+  if (change.action === 'delete') {
+    return { ...page, items: page.items.filter((item) => item.id !== id), total: page.total - 1 }
+  }
+  return { ...page, items: page.items.map((item) => item.id === id ? change.contact : item) }
+}
 
 // Keep a confirmed append visible even when the subsequent revalidation fails.
 export function withFollowUp(history: ChannelHistory, entry: ChannelFollowUp): ChannelHistory {

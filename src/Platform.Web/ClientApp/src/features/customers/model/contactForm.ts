@@ -1,12 +1,12 @@
 import type { FormErrors } from '@mantine/form'
 import type { TFunction } from 'i18next'
-import type { Contact, ContactInput } from '../api/customerModulesApi'
+import type { ContactRecord, ContactInput } from '../public/contracts'
 
 export const maxPhones = 10
 export const maxEmails = 10
 export const maxEmailLength = 254
 
-export function contactValues(contact?: Contact): ContactInput {
+export function contactValues<T extends ContactRecord>(contact?: T): ContactInput {
   return {
     name: contact?.name ?? '',
     gender: contact?.gender ?? null,

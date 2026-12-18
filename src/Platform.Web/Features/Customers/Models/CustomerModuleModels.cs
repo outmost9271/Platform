@@ -1,11 +1,18 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Platform.Web.Features.Channels.Models;
 
 namespace Platform.Web.Features.Customers.Models;
 
-public sealed record CustomerDetailsModel(CustomerModel Customer, string RequestToken, CustomerRecordCounts Counts);
+public sealed record CustomerDetailsModel(CustomerModel Customer, string RequestToken, CustomerRecordCounts Counts,
+    ChannelOptionModel[]? Channels);
 public sealed record CustomerRecordCounts(int Contacts, int? Projects, int Tickets, int FollowUps);
 public sealed record CustomerAliasInput([StringLength(Customer.MaxShortNameLength)] string? Name);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CustomerChannelsInput([Required] Guid[] ChannelIds);
+
 public sealed record CustomerBaseInput(
     [Required, StringLength(Customer.MaxNameLength)] string FullName,
     [Required, StringLength(32)] string RegistrationStatus) : IValidatableObject
@@ -64,7 +71,7 @@ public sealed record CustomerContactInput(
             yield return new ValidationResult("Email addresses must not be duplicated.", [nameof(Emails)]);
     }
 
-    public void Apply(CustomerContact contact)
+    public void Apply(ContactRecord contact)
     {
         contact.Name = Name.Trim();
         contact.Position = Clean(Position);

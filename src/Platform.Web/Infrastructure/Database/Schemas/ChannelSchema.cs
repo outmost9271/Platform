@@ -28,6 +28,27 @@ public static class ChannelSchema
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_Channels_FullName" ON "Channels" ("FullName");
         CREATE INDEX IF NOT EXISTS "IX_Channels_CreatedAt_Id" ON "Channels" ("CreatedAt" DESC, "Id");
 
+        CREATE TABLE IF NOT EXISTS "ChannelContacts" (
+            "Id" uuid NOT NULL CONSTRAINT "PK_ChannelContacts" PRIMARY KEY,
+            "ChannelId" uuid NOT NULL CONSTRAINT "FK_ChannelContacts_Channels_ChannelId" REFERENCES "Channels" ("Id") ON DELETE CASCADE,
+            "Name" varchar(100) NOT NULL,
+            "Position" varchar(100) NULL,
+            "Phones" text[] NOT NULL,
+            "Salutation" varchar(100) NULL,
+            "Notes" varchar(1000) NULL,
+            "Gender" varchar(6) NULL,
+            "IsEmployed" boolean NULL,
+            "Emails" text[] NOT NULL DEFAULT ARRAY[]::text[],
+            "Attitude" varchar(1000) NULL,
+            "CreatedAt" timestamptz NOT NULL,
+            CONSTRAINT "CK_ChannelContacts_Name" CHECK ({CustomerContactSchema.NameCheck}),
+            CONSTRAINT "CK_ChannelContacts_Phones" CHECK ({CustomerContactSchema.PhonesCheck}),
+            CONSTRAINT "CK_ChannelContacts_Gender" CHECK ({CustomerContactSchema.GenderCheck}),
+            CONSTRAINT "CK_ChannelContacts_Emails" CHECK ({CustomerContactSchema.EmailsCheck})
+        );
+        CREATE INDEX IF NOT EXISTS "IX_ChannelContacts_ChannelId_CreatedAt_Id"
+            ON "ChannelContacts" ("ChannelId", "CreatedAt", "Id");
+
         CREATE TABLE IF NOT EXISTS "ChannelFollowUps" (
             "Id" uuid NOT NULL CONSTRAINT "PK_ChannelFollowUps" PRIMARY KEY,
             "ChannelId" uuid NOT NULL CONSTRAINT "FK_ChannelFollowUps_Channels_ChannelId" REFERENCES "Channels" ("Id") ON DELETE CASCADE,

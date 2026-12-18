@@ -160,7 +160,8 @@ public sealed partial class MarketingPlansTests
         await db.SaveChangesAsync(Token);
 
         Task Follow(Customer customer, string date) => Expect(HttpStatusCode.Created,
-            admin.Client.PostAsJsonAsync($"/api/customers/{customer.Id}/follow-ups", new { date, content = "独立跟进" }, Token));
+            admin.Client.PostAsJsonAsync($"/api/customers/{customer.Id}/follow-ups",
+                new { date, content = "独立跟进", followUpType = "opportunitySource" }, Token));
         await Follow(foreign, "2025-01-10");
         await Follow(foreign, "2024-12-15");
         await Follow(closed, "2025-01-03");

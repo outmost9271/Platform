@@ -10,11 +10,12 @@ import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
+import { ChannelContacts } from './ChannelContacts'
 import { useChannelEditor } from './ChannelEditor'
 import { ChannelFollowUps } from './ChannelFollowUps'
 import { ChannelList } from './ChannelList'
 import {
-  channelFollowUpsUrl, channelPageUrl, channelsUrl, channelTypes, channelUrl, lastPage, pageSize, responseStatus, updateChannelPage,
+  channelContactsUrl, channelFollowUpsUrl, channelPageUrl, channelsUrl, channelTypes, channelUrl, lastPage, pageSize, responseStatus, updateChannelPage,
   type Channel, type ChannelPage,
 } from './channels'
 import { planReturn } from '@Features/marketing/public/planLinks'
@@ -71,6 +72,8 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const channelId = params.get('channelId')?.toLowerCase()
+  const [contactsFor, setContactsFor] = useState<Channel>()
+  if (channelId !== undefined && contactsFor) setContactsFor(undefined)
   // A direct visit needs only the history request, including its own antiforgery token.
   // A visit from the directory keeps its page, scroll position and record selection.
   const [directoryStarted, setDirectoryStarted] = useState(channelId === undefined)
@@ -109,7 +112,9 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
 
   // A deletion may finish after changing pages. Never apply it to a different row or query.
   const forget = (id: string) => {
-    void updateCache(channelFollowUpsUrl(id), undefined, { revalidate: false })
+    setContactsFor((active) => active?.id === id ? undefined : active)
+    void updateCache((key) => key === channelFollowUpsUrl(id) ||
+      (typeof key === 'string' && key.startsWith(`${channelContactsUrl(id)}?`)), undefined, { revalidate: false })
     void updateCache<ChannelPage>(isChannelPage, (current) => current && updateChannelPage(current, id))
   }
   const saved = (channel: Channel, created: boolean) => {
@@ -214,8 +219,8 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
         <PendingRegion minHeight={225}><Text c="dimmed" role="status">{t('channels.loading')}</Text></PendingRegion>
       )}
       {data && (data.items.length ? (
-        <ChannelList key={url} items={data.items} deleting={deleting} replaced={editor.opened || channelId !== undefined}
-          onFollowUps={showFollowUps} onEdit={editor.open} onDelete={remove} />
+        <ChannelList key={url} items={data.items} deleting={deleting} replaced={editor.opened || !!contactsFor || channelId !== undefined}
+          onContacts={setContactsFor} onFollowUps={showFollowUps} onEdit={editor.open} onDelete={remove} />
       ) : (
         <Empty appearance="panel" mdiPath={filtered ? mdiMagnify : mdiAccountNetworkOutline} iconSize={1.6}
           title={t(filtered ? 'channels.noMatch' : 'channels.empty')}
@@ -227,6 +232,10 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
         </ListFooter>
       )}
       {editor.dialog}
+      {contactsFor && (
+        <ChannelContacts key={contactsFor.id} channel={data?.items.find((item) => item.id === contactsFor.id) ?? contactsFor}
+          onClose={() => setContactsFor(undefined)} onDenied={onDenied} onRecheck={refresh} />
+      )}
       {channelId !== undefined && (
         <ChannelFollowUps key={channelId} channelId={channelId} onClose={() => showFollowUps()}
           onDenied={onDenied} onMissing={forget} />

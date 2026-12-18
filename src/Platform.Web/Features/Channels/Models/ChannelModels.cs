@@ -43,6 +43,17 @@ public sealed record ChannelModel(Guid Id, string FullName, string ChannelType, 
 }
 
 public sealed record ChannelListModel(ChannelModel[] Items, int Total, string RequestToken);
+public sealed record ChannelOptionModel(Guid Id, string FullName);
+
+public sealed record ChannelContactModel(Guid Id, Guid ChannelId, string Name, string[] Phones,
+    string? Salutation, string? Position, string? Notes, string? Gender, bool? IsEmployed, string[] Emails, string? Attitude)
+{
+    public static ChannelContactModel FromContact(ChannelContact contact) => new(contact.Id, contact.ChannelId,
+        contact.Name, contact.Phones, contact.Salutation, contact.Position, contact.Notes,
+        contact.Gender, contact.IsEmployed, contact.Emails, contact.Attitude);
+}
+
+public sealed record ChannelContactsModel(ChannelContactModel[] Items, int Total, int Page, string RequestToken);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ChannelFollowUpInput(DateOnly Date,

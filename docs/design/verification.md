@@ -51,6 +51,8 @@
 
 - 业务数据表格对比普通展示、整行点击、指标统计和树形四型，核对表头、从首行起的隔行色、长字段换行与列对齐。只读行无点击暗示；可点击行核对悬停、按下、键盘焦点、末列命中与返回。不提供行内详情与操作列。树形表格单独核对缩进、展开按钮键盘操作、显示下级行与新增下级操作，确认均不误触详情。客户、审批等复杂对象应一步直达工作区详情，按原筛选、页码与滚动位置返回。检查联系人、线索、渠道和产品线的详情、编辑与放弃步骤，同层切换不累加遮罩，最多两层窗口，只有当前层可操作；退出时恢复草稿或原记录焦点。
 
+- 客户详情的关联渠道核对无权限隐藏、空值、搜索后连续选择、逐项移除、清空保存和重新打开。下拉展开时 Escape 先收起面板；保存失败应保留选择，未保存退出需确认。长渠道名不能挤掉编辑入口。见 [linked-channels 场景](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)。
+- 客户档案及看板的客户跟进检查类型必选、切换后清理原选择并保留正文、渠道范围和可留空、联系人必选及多选、下拉键盘操作。核对旧记录与新类型在时间线和近期摘要中的回显。见 [customer-history](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts) 和 [independent-targets](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts)。
 - 客户概览核对默认全部时间、同日自定义区间和取消选择；核对无项目权限时不显示项目或金额，空数据不展示虚假比例。按工单等级和状态查看明细，检查范围、全量计数、清除筛选及原路返回；日期与金额口径见[客户概览统计口径](../business/customers.md#客户概览统计口径)。
 - 客户及项目从非首页进入详情，分别使用返回链接和浏览器后退，核对筛选、页码和滚动坐标；模拟总数减少，末页不可用时回到有效页。桌面内限制线索工作区宽度，确认点击任意列打开详情弹窗，关闭后焦点回到原记录。新建、线索转入和编辑时核对名称、客户、联系人、负责销售、项目状态、项目类型、商机金额和预签时间的必填标记。漏填或商机金额不是正整数时须提示并阻止提交，定位首个错误。更换客户不得沿用原联系人；转入时不沿用线索日期。编辑时核对已填资料回显和历史缺项补填。验证创建成功直达需求识别，核对七项输入的顺序、必填标记和待填数量，问因方值碍的括号说明在编辑与历史查看时均完整可见。确认部分保存与推进分离，阶段表单不再要求日期。
 - 标准流程在第 4 步引导采购核对报价状态与操作入口，审批中和驳回后不能进入下一阶段。报价通过且阶段信息齐全后才可手动推进。第 5 步核对报价只读，从此阶段退回引导采购，核对历史审批和新草稿。
@@ -76,7 +78,7 @@
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
-| 渠道权限、筛选、编辑放弃确认、记录弹窗与删除 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
+| 渠道权限、筛选、编辑放弃确认、记录弹窗、联系人同层切换与增删改 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
 | 客户列表直达详情、详情编辑删除及联系人弹窗 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |

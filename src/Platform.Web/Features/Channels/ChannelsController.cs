@@ -48,6 +48,10 @@ public sealed class ChannelsController(AppDbContext context, IAntiforgery antifo
         return new ChannelListModel(items, total, antiforgery.GetAndStoreTokens(HttpContext).RequestToken!);
     }
 
+    [HttpGet("options")]
+    public Task<ChannelOptionModel[]> Options(CancellationToken token) =>
+        context.Channels.OrderBy(c => c.FullName).Select(c => new ChannelOptionModel(c.Id, c.FullName)).ToArrayAsync(token);
+
     [HttpGet("{id:guid}/follow-ups")]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ChannelFollowUpsModel>> FollowUps(Guid id, CancellationToken token)

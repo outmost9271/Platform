@@ -10,8 +10,8 @@ import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { customerPageSize } from '../hooks/useCustomerPage'
 
-export function CustomerDeleteAction({ contact = false, name, disabled, onDelete }: {
-  contact?: boolean
+export function CustomerDeleteAction({ contactMessage, name, disabled, onDelete }: {
+  contactMessage?: string
   name: string
   disabled: boolean
   onDelete: () => Promise<void>
@@ -30,9 +30,9 @@ export function CustomerDeleteAction({ contact = false, name, disabled, onDelete
     return () => { remove.current = null }
   }, [disabled, onDelete])
   const onConfirm = () => remove.current?.()
-  if (contact) return (
+  if (contactMessage !== undefined) return (
     <ConfirmRowAction key={name} action="delete" label={t('customerModules.delete_contact')}
-      message={t('customerModules.delete_confirm', { name })} disabled={disabled} onConfirm={onConfirm} />
+      message={contactMessage} disabled={disabled} onConfirm={onConfirm} />
   )
   return (
     <Menu position="bottom-end" width="max-content">

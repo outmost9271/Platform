@@ -1,30 +1,29 @@
 import axios from 'axios'
 import { loadModule } from '@Shared/api/moduleApi'
-import { csrfOptions } from '../api/customerModulesApi'
+import { csrfOptions, loadDetails } from '../api/customerModulesApi'
+import { customerUrl } from '../api/customersApi'
 import {
-  followUpContactsUrl, followUpPayload, followUpsUrl, type FollowUpContact, type FollowUpPage,
+  followUpContactsUrl, followUpPayload, followUpsUrl, type FollowUpContact, type FollowUpOptions, type FollowUpPage,
 } from '../model/customerFollowUps'
 
-export { followUpDraft, followUpErrors, followUpMethods, followUpTextLimit } from '../model/customerFollowUps'
-export { customerUrl } from '../api/customersApi'
-export { followUpPayload, followUpsUrl, type FollowUpContact }
+export { followUpDraft, followUpErrors, followUpSummary, followUpTextLimit, type FollowUpDetails } from '../model/customerFollowUps'
+export { customerUrl, followUpPayload, followUpsUrl, type FollowUpOptions }
 
 export async function readCustomerFollowUps(id: string) {
-  const [contacts, history] = await Promise.all([
+  const [details, contacts, history] = await Promise.all([
+    loadDetails(customerUrl(id)),
     loadModule<FollowUpContact[]>(followUpContactsUrl(id)),
     loadModule<FollowUpPage>(`${followUpsUrl(id)}?page=1`),
   ])
-  if (!Array.isArray(contacts) || history.page !== 1 || (!history.items.length && history.total > 0)) {
+  if (customerUrl(details.customer.id) !== customerUrl(id) || !Array.isArray(contacts) ||
+    history.page !== 1 || (!history.items.length && history.total > 0)) {
     throw new Error('Invalid customer follow-up response')
   }
-  return { contacts, items: history.items }
+  return { contacts, channels: details.channels, items: history.items }
 }
 
 export async function addCustomerFollowUp(
-  id: string, draft: Parameters<typeof followUpPayload>[0], contacts: readonly FollowUpContact[], requestToken: string
+  id: string, draft: Parameters<typeof followUpPayload>[0], options: FollowUpOptions, requestToken: string
 ) {
-  if (draft.contactId !== null && !contacts.some((contact) => contact.id === draft.contactId)) {
-    throw new Error('Invalid follow-up contact for this customer')
-  }
-  await axios.post(followUpsUrl(id), followUpPayload(draft), csrfOptions(requestToken))
+  await axios.post(followUpsUrl(id), followUpPayload(draft, options), csrfOptions(requestToken))
 }

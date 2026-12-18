@@ -18,7 +18,7 @@
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/shared/ui/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketEditorModal.tsx)；共享拖动及叠层行为 |
 | 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/shared/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/shared/ui/ConfirmRowAction.tsx) | 编辑用蓝色、删除用语义红、重置用橙色；普通行 `28×28px`、分组树紧凑 `22×22px`。立即操作、同意后关闭的确认、失败留在原窗的业务弹窗保持区分 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/shared/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/shared/ui/RefreshButton.tsx) | 共用工具栏尺寸、图标、加载与可访问名称；搜索有紧凑浮层变体；业务拥有请求和筛选 |
-| 平级下拉 | [AppSelect](../../src/Platform.Web/ClientApp/src/shared/ui/AppSelect.tsx) | `appearance="form"/"toolbar"` 保留表单/工具栏差异；合并调用方类名，长选项使用 `renderOption` |
+| 平级下拉 | [AppSelect、AppMultiSelect](../../src/Platform.Web/ClientApp/src/shared/ui/AppSelect.tsx) | 单选 `appearance="form"/"toolbar"` 保留表单/工具栏差异；表单多选使用 `AppMultiSelect`。共享面板、对勾列和 `renderOption`，合并调用方类名。见[下拉示例](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcaseExamples.tsx) |
 | 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.tsx) | 共享层级、暂选、确认和路径；组织场景由 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentSelect.tsx) 提供节点、文案和清除选项 |
 | 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/shared/ui/NavigationTree.tsx) | 点击立即切换范围，重复点击已选分组只展开或收起；节点图标、计数与行操作由调用方提供 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
@@ -29,7 +29,7 @@
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | `Empty` 有标准、区域、紧凑三档；`RetryNotice` 不隐藏已有数据、不提交表单。加载、错误、未登录不合成空结果 |
 | 密码与上传 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)，Mantine `FileInput/Dropzone` | 密码强度和显示切换复用；上传用真实文件控件、大小格式说明及预览 |
 | [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 普通展示与整行点击可用原生表或语义列表；指标统计与树形数据仅用原生表。分页、查询、权限与数据由业务提供 |
-| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam={['customer', 'tab']}`，同一路径中切换客户或离开当前标签也触发离开检查。单个参数名仍可直接传字符串。只为打开的表单注册拦截，不代管数据。 |
+| 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动的表单弹窗、保存锁、放弃确认和导航拦截。例：[渠道编辑](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户编辑](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam={['customer', 'tab']}`，同一路径中切换客户或离开当前标签也触发离开检查。单个参数名仍可直接传字符串。只为打开的表单注册拦截，不代管数据。候选未就绪或内容不可提交时，用 `submitDisabled` 单独禁用保存，不锁定取消。 |
 | 多编辑区与加载反馈 | [WorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[ReadFeedback](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划共用一个工作区导航拦截器；保存期间阻止离开，离开脏表单需确认。读取反馈组合 `PendingRegion` 与 `RetryNotice`，权限错误不误报为空结果。 |
 | 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | 单项通栏、多项两列；逐项移除，添加后聚焦新项。由调用方传 `inputProps`、数量上限、移除条件和增删回调，校验与空值处理留在业务层。用例：[联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)，[展示页的别名示例](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/shared/ui/FormActions.tsx) | 复用取消／提交布局、文案与状态；默认原生表单提交，非表单流程显式传 `onSubmitClick`。可通过 `secondaryAction` 在取消与提交之间放置独立的次操作，调用方提供 `type="button"` 和锁定状态，例如[跟进的保存并继续](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)。不接管校验、关闭、请求和独立自动保存 |
@@ -111,6 +111,8 @@
 ## 平级下拉与组织工具栏
 
 `AppSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。自定义选项内容由共享层补齐右侧对勾列，不在调用方重复实现图标。类名支持对象与函数，均与共享类名组合。
+
+`AppMultiSelect` 用数组表示多选，点选后保留下拉面板，已选项带对勾，重新点选取消；输入框内按名称显示可移除的标签。`searchable` 支持搜索，`clearable` 同时提供全部清空。选择值和候选均由业务提供，已选项的移除和清空按钮有本地化名称。
 
 [SelectionControls.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/SelectionControls.module.css) 承载共享下拉面板和工具栏表面；[TreeSelect.module.css](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.module.css) 在共享下拉表面上保留树选择的布局。工具栏高 `40px`、圆角 `8px`、静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。表单采用默认 `appearance="form"`，不把工具栏底色移入弹窗。
 

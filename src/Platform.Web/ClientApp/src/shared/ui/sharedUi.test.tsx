@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import selectionClasses from '@Shared/styles/SelectionControls.module.css'
 import tableStyles from '@Shared/styles/Table.module.css'
-import { AppSelect } from './AppSelect'
+import { AppMultiSelect, AppSelect } from './AppSelect'
 import { CalendarDay } from './CalendarDay'
 import { DetailBackLink } from './DetailBackLink'
 import { FormActions } from './FormActions'
@@ -172,6 +172,17 @@ describe('共享UI呈现契约', () => {
     expect(pages).toContain('aria-current="page"')
     const select = render(<AppSelect clearable data={['选项']} value="选项" />)
     expect(select).toContain('aria-label="清除选择"')
+  })
+
+  it('多选下拉按名称回显，逐项移除与全部清空有各自的名称，空值不展示清除按钮', () => {
+    const data = [{ value: 'one', label: '第一项' }, { value: 'two', label: '第二项' }]
+    const selected = render(<AppMultiSelect searchable clearable data={data} value={['two', 'one']} />)
+    expect(selected).toContain('aria-label="移除「第一项」"')
+    expect(selected).toContain('aria-label="移除「第二项」"')
+    expect(selected).toContain('aria-label="清除选择"')
+    const empty = render(<AppMultiSelect searchable clearable data={data} value={[]} />)
+    expect(empty).not.toContain('清除选择')
+    expect(empty).not.toContain('移除「')
   })
 
   it('表单按钮区只提供布局，取消不提交，提交保留业务文案与禁用状态', () => {

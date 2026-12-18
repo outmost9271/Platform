@@ -57,7 +57,7 @@ export function FollowUpWorkbench({ userId, week, canUseChannels, onClose, onSav
   const restricted = kind === 'channel' && !canUseChannels
   const disabled = restricted || !read.data || !selection || busy || !!failure?.recheck
 
-  // Bind history, contact options and project version to this exact selection, never to a cached prior record.
+  // Bind history, customer options and project version to this selection, never to a prior record.
   useEffect(() => {
     if (!selection || restricted) return
     let active = true
@@ -107,8 +107,7 @@ export function FollowUpWorkbench({ userId, week, canUseChannels, onClose, onSav
   async function submit(mode: 'save' | 'continue') {
     if (locked.current || disabled || !selection || !read.data) return
     const draft = form.getValues()
-    const errors = followUpErrors(draft, read.data.contacts, t)
-    if (errors.contactId) form.setFieldValue('contactId', null)
+    const errors = followUpErrors(draft, kind === 'customer' ? read.data : null, t)
     form.setErrors(errors)
     const invalid = Object.keys(errors)[0]
     if (invalid || !draft.date) {
@@ -121,8 +120,8 @@ export function FollowUpWorkbench({ userId, week, canUseChannels, onClose, onSav
     try {
       await saveFollowUp(kind, selection.target.id, draft, read.data, selection.token)
     } catch (reason) {
-      if (kind === 'customer' && draft.contactId && isHttpStatus(reason, 400)) {
-        setFailure({ message: text('请刷新后核对所选联系人和跟进内容。', 'Reload and check the selected contact and follow-up.'), recheck: true })
+      if (kind === 'customer' && isHttpStatus(reason, 400)) {
+        setFailure({ message: text('请刷新后核对所选渠道或联系人及跟进内容。', 'Reload and check the selected channels or contacts and follow-up details.'), recheck: true })
       } else if (kind === 'project' && isConflictError(reason)) {
         setFailure({ message: text('项目已更新。请刷新记录，核对后再保存。输入已保留。', 'The project changed. Reload and review before saving. Your edits are kept.'),
           recheck: true, staleVersion: read.data.version })
@@ -158,7 +157,7 @@ export function FollowUpWorkbench({ userId, week, canUseChannels, onClose, onSav
     onClose={close} closeOnEscape={!busy && !picker} closeOnClickOutside={!busy && !picker} withCloseButton={!busy}>
     <Stack gap="md" miw={0}>
       <Group justify="space-between" gap="xs">
-        <SegmentedControl<FollowUpKind> value={kind} onChange={changeKind} aria-label={text('跟进类型', 'Follow-up type')} data={[
+        <SegmentedControl<FollowUpKind> value={kind} onChange={changeKind} aria-label={text('跟进对象', 'Follow-up target')} data={[
           { value: 'project', label: text('项目跟进', 'Projects') },
           { value: 'customer', label: text('客户跟进', 'Customers') },
           ...(canUseChannels ? [{ value: 'channel' as const, label: text('渠道跟进', 'Channels') }] : []),

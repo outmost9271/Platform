@@ -14,6 +14,7 @@ import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RowAction } from '@Shared/ui/RowAction'
 import { getBusinessToday } from '@Shared/utils/businessDate'
+import { CustomerChannels } from './CustomerChannels'
 import { CustomerContacts, PendingContacts } from './CustomerContacts'
 import { CustomerFields, useCustomerForm } from './CustomerFields'
 import { CustomerFollowUps } from './CustomerFollowUps'
@@ -90,11 +91,12 @@ function CustomerBackLink() {
   return <DetailBackLink to="/customers" state={state} label={t('customerModules.back')} />
 }
 
-function CustomerProfile({ customer, counts, requestToken, validating, deleting, onDelete }: CustomerDetailsData & {
+function CustomerProfile({ customer, counts, channels, requestToken, validating, deleting, onDelete }: CustomerDetailsData & {
   validating: boolean; deleting: boolean; onDelete: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const editor = useCustomerForm()
+  const session = usePermission()
   return (
     <>
       <section aria-label={t('customerModules.base')} className={styles.profile} aria-busy={validating}>
@@ -113,14 +115,19 @@ function CustomerProfile({ customer, counts, requestToken, validating, deleting,
             <CustomerDeleteAction name={customer.fullName} disabled={!requestToken || deleting || editor.opened} onDelete={onDelete} />
           </Group>
         </div>
-        <section className={styles.alias} aria-label={t('customers.short_name')}>
-          <span>{t('customers.short_name')}</span>
-          <span className={customer.shortName ? undefined : styles.missing}>{customer.shortName || t('customerModules.no_alias')}</span>
-          <RowAction action="edit" label={t('customerModules.edit_alias')} disabled={!requestToken || deleting}
-            onClick={() => editor.open({ mode: 'alias', customer })} />
-        </section>
+        <div className={styles.extensions} role="group" aria-label={t('customerModules.extensions')}>
+          <section className={styles.extension} aria-label={t('customers.short_name')}>
+            <span>{t('customers.short_name')}</span>
+            <span className={customer.shortName ? undefined : styles.missing}>{customer.shortName || t('customerModules.no_alias')}</span>
+            <RowAction action="edit" label={t('customerModules.edit_alias')} disabled={!requestToken || deleting}
+              onClick={() => editor.open({ mode: 'alias', customer })} />
+          </section>
+          {channels && session.allows('channels.access') && (
+            <CustomerChannels customerId={customer.id} channels={channels} requestToken={requestToken} disabled={deleting} />
+          )}
+        </div>
       </section>
-      <CustomerPanels customerId={customer.id} counts={counts} requestToken={requestToken} />
+      <CustomerPanels customerId={customer.id} counts={counts} requestToken={requestToken} channels={channels} />
       <CustomerFields editor={editor} current={customer} requestToken={requestToken} />
     </>
   )
@@ -130,8 +137,8 @@ function detailTab(key: string | null): DetailTab | undefined {
   return key === 'contacts' || key === 'projects' || key === 'tickets' || key === 'follow-ups' ? key : undefined
 }
 
-function CustomerPanels({ customerId, counts, requestToken }: {
-  customerId: string; counts: CustomerRecordCounts; requestToken: string
+function CustomerPanels({ customerId, counts, requestToken, channels }: {
+  customerId: string; counts: CustomerRecordCounts; requestToken: string; channels: CustomerDetailsData['channels']
 }) {
   const { t } = useTranslation()
   const session = usePermission()
@@ -176,7 +183,8 @@ function CustomerPanels({ customerId, counts, requestToken }: {
         {drill && active >= 0 && <CustomerDrillBar tab={tab} params={params} selectTab={selectTab} />}
         {tab === 'overview' ? <CustomerOverview customerId={customerId} projectsAllowed={projectsAllowed} />
           : tab === 'contacts' ? <CustomerContacts customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
-          : tab === 'follow-ups' ? <CustomerFollowUps customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
+          : tab === 'follow-ups' ? <CustomerFollowUps customerId={customerId} requestToken={requestToken}
+              channels={session.allows('channels.access') ? channels : null} onTotalChange={onTotalChange} />
           : tab === 'projects' && !projectsAllowed ? (
             session.status === 'pending' ? <PendingRegion minHeight={144}>{t('customers.loading')}</PendingRegion>
               : <Alert color="orange">{t('customers.forbidden')}</Alert>

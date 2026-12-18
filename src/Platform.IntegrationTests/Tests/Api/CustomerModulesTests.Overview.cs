@@ -81,7 +81,9 @@ public sealed partial class CustomerModulesTests
         Assert.NotNull(visible);
         Assert.Equal(1, visible.Total);
         Assert.Equal(123.45m, visible.Amount);
-        Assert.Equal(visible.Total, (await Read<CustomerDetailsModel>(client, url)).Counts.Projects);
+        var projectOnly = await Read<CustomerDetailsModel>(client, url);
+        Assert.Equal(visible.Total, projectOnly.Counts.Projects);
+        Assert.Null(projectOnly.Channels);
         await Expect(client, projects, HttpStatusCode.OK);
         using var revoked = await admin.DeleteAsync(grant, Token);
         revoked.EnsureSuccessStatusCode();
@@ -225,7 +227,15 @@ public sealed partial class CustomerModulesTests
         Assert.Equal(1, history.Page);
         Assert.Equal(history.Total, overview.FollowUps.Total);
         Assert.Equal(5, overview.FollowUps.ThisMonth);
-        Assert.Equal(history.Items.Take(3), overview.FollowUps.Latest);
+        Assert.Equal(history.Items.Take(3).Select(f => f.Id), overview.FollowUps.Latest.Select(f => f.Id));
+        Assert.Equivalent(history.Items[..3], overview.FollowUps.Latest, strict: true);
+        Assert.All(overview.FollowUps.Latest, entry =>
+        {
+            Assert.Null(entry.FollowUpType);
+            Assert.Equal("phone", entry.Method);
+            Assert.Empty(entry.Contacts);
+            Assert.Null(entry.Channels);
+        });
         var older = await Read<CustomerOverviewModel>(client, $"{url}/overview?from={start:yyyy-MM-dd}&to={start:yyyy-MM-dd}");
         Assert.Equal(1, older.Tickets.Total);
         Assert.Null(older.Tickets.LongestOpenDays);

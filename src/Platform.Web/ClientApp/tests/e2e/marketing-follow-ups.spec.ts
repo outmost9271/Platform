@@ -81,7 +81,7 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await expect(dialog).toHaveCount(0)
 })
 
-test('independent-targets', { tag: '@看板只写当前对象，客户联系人及方式与渠道隔离，切换前确认放弃' }, async ({ page }) => {
+test('independent-targets', { tag: '@看板只写当前对象，客户商机来源多选与渠道跟进隔离，切换前确认放弃' }, async ({ page }) => {
   await loginAdmin(page)
   await page.route(targets, (route) => {
     const kind = new URL(route.request().url()).searchParams.get('type')
@@ -89,6 +89,9 @@ test('independent-targets', { tag: '@看板只写当前对象，客户联系人�
       : kind === 'channel' ? list([], [row('partner', '渠道乙')]) : list([]) })
   })
   const posts: { path: string; body: object }[] = []
+  await page.route('**/api/customers/client', (route) => route.fulfill({ json: {
+    customer: { id: 'client' }, channels: [{ id: 'a', fullName: '渠道甲' }, { id: 'b', fullName: '渠道丙' }],
+  } }))
   await page.route('**/api/customers/client/follow-up-contacts', (route) => route.fulfill({ json: [{ id: 'c1', name: '张经理', position: '主管' }] }))
   await page.route(/\/api\/(customers\/client|channels\/partner)\/follow-ups(\?.*)?$/, (route) => {
     const request = route.request()
@@ -97,13 +100,17 @@ test('independent-targets', { tag: '@看板只写当前对象，客户联系人�
     return route.fulfill({ status: 201, json: {} })
   })
   const dialog = await open(page)
-  const type = dialog.getByRole('radiogroup', { name: '跟进类型' })
+  const type = dialog.getByRole('radiogroup', { name: '跟进对象' })
   await type.getByText('客户跟进').click()
   await dialog.getByRole('button', { name: /客户甲/ }).click()
-  await dialog.getByLabel('联系人', { exact: true }).click()
-  await page.getByRole('option', { name: '张经理 · 主管' }).click()
-  await dialog.getByLabel('跟进方式', { exact: true }).click()
-  await page.getByRole('option', { name: '微信' }).click()
+  await dialog.getByRole('combobox', { name: '跟进类型' }).click()
+  await page.getByRole('option', { name: '商机来源' }).click()
+  const linked = dialog.getByRole('combobox', { name: '渠道' })
+  await linked.click()
+  await page.getByRole('option', { name: '渠道甲' }).click()
+  await page.getByRole('option', { name: '渠道丙' }).click()
+  await linked.press('Escape')
+  await expect(dialog.getByRole('combobox', { name: '联系人' })).toHaveCount(0)
   await dialog.getByLabel('跟进内容').fill('拜访时间已确定')
   await type.getByText('渠道跟进').click()
   await page.getByRole('button', { name: '继续编辑' }).click()
@@ -119,7 +126,7 @@ test('independent-targets', { tag: '@看板只写当前对象，客户联系人�
   await expect(dialog).toHaveCount(0)
   const date = getBusinessToday()
   expect(posts).toEqual([
-    { path: '/api/customers/client/follow-ups', body: { date, contactId: 'c1', method: 'wechat', content: '拜访时间已确定', nextPlan: null } },
+    { path: '/api/customers/client/follow-ups', body: { date, followUpType: 'opportunitySource', channelIds: ['a', 'b'], content: '拜访时间已确定', nextPlan: null } },
     { path: '/api/channels/partner/follow-ups', body: { date, content: '渠道已确认' } },
   ])
 })

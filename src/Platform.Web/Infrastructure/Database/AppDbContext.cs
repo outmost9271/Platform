@@ -39,9 +39,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicketLifecycleEvent> ServiceTicketLifecycleEvents { get; set; } = null!;
     public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
     public DbSet<Channel> Channels { get; set; } = null!;
+    public DbSet<ChannelContact> ChannelContacts { get; set; } = null!;
     public DbSet<ChannelFollowUp> ChannelFollowUps { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
+    public DbSet<CustomerChannel> CustomerChannels { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
     public DbSet<CustomerFollowUp> CustomerFollowUps { get; set; } = null!;
     public DbSet<DailyReport> DailyReports { get; set; } = null!;
@@ -205,6 +207,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             });
         });
 
+        builder.Entity<ChannelContact>(entity =>
+        {
+            entity.HasOne<Channel>().WithMany().HasForeignKey(contact => contact.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(contact => new { contact.ChannelId, contact.CreatedAt, contact.Id });
+            // Include the original channel in the UPDATE predicate as well as the lookup.
+            entity.Property(contact => contact.ChannelId).IsConcurrencyToken();
+            entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ChannelContacts_Name", CustomerContactSchema.NameCheck);
+                table.HasCheckConstraint("CK_ChannelContacts_Phones", CustomerContactSchema.PhonesCheck);
+                table.HasCheckConstraint("CK_ChannelContacts_Gender", CustomerContactSchema.GenderCheck);
+                table.HasCheckConstraint("CK_ChannelContacts_Emails", CustomerContactSchema.EmailsCheck);
+            });
+        });
+
         builder.Entity<ChannelFollowUp>(entity =>
         {
             entity.HasOne<Channel>().WithMany().HasForeignKey(f => f.ChannelId).OnDelete(DeleteBehavior.Cascade);
@@ -235,6 +253,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 .HasForeignKey<CustomerAlias>(alias => alias.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.ToTable(table => table.HasCheckConstraint("CK_CustomerAliases_Name", "length(btrim(\"Name\")) > 0"));
         });
+
+        builder.Entity<CustomerChannel>(entity =>
+        {
+            entity.HasKey(link => new { link.CustomerId, link.ChannelId });
+            entity.HasIndex(link => link.ChannelId);
+            entity.HasOne<Customer>().WithMany().HasForeignKey(link => link.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(link => link.Channel).WithMany().HasForeignKey(link => link.ChannelId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<CustomerContact>(entity =>
         {
             entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });
@@ -243,7 +270,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("CK_CustomerContacts_Name", "length(btrim(\"Name\")) > 0");
+                table.HasCheckConstraint("CK_CustomerContacts_Name", CustomerContactSchema.NameCheck);
                 table.HasCheckConstraint("CK_CustomerContacts_Phones", CustomerContactSchema.PhonesCheck);
                 table.HasCheckConstraint("CK_CustomerContacts_Gender", CustomerContactSchema.GenderCheck);
                 table.HasCheckConstraint("CK_CustomerContacts_Emails", CustomerContactSchema.EmailsCheck);
@@ -254,11 +281,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.HasOne<Customer>().WithMany().HasForeignKey(f => f.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(f => new { f.CustomerId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
+            entity.Property(f => f.TargetIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.TargetNames).HasDefaultValueSql("ARRAY[]::text[]");
             // CustomerFollowUpSchema installs the composite FK: only ContactId may be set null on delete.
             entity.HasIndex(f => new { f.ContactId, f.CustomerId });
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerFollowUps_Date", CustomerFollowUpSchema.DateCheck);
+                table.HasCheckConstraint("CK_CustomerFollowUps_Targets", CustomerFollowUpSchema.TargetsCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Contact", CustomerFollowUpSchema.ContactCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Method", CustomerFollowUpSchema.MethodCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Content", CustomerFollowUpSchema.ContentCheck);

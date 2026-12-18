@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import {
-  channelDraft, channelFollowUpsUrl, channelPageUrl, isChannelId, lastPage, updateChannelPage, withFollowUp,
-  type Channel, type ChannelFollowUp,
+  channelContactsUrl, channelDraft, channelFollowUpsUrl, channelPageUrl, isChannelId, lastPage, updateChannelPage,
+  updateContactPage, withFollowUp, type Channel, type ChannelContact, type ChannelFollowUp,
 } from './channels'
 
 const item: Channel = {
@@ -31,6 +31,37 @@ it('删除末页唯一记录后回到有效页，不重复扣减或移除其他�
   expect(updateChannelPage(removed, item.id)).toBe(removed)
   expect(updateChannelPage(page, 'b')).toBe(page)
   expect(lastPage(0)).toBe(1)
+})
+
+const contact: ChannelContact = {
+  channelId: item.id, id: 'first', name: '陈晓', phones: ['13800138000'], emails: [], position: null,
+  gender: null, isEmployed: null, salutation: null, attitude: null, notes: null,
+}
+
+it('渠道联系人按渠道隔离，新增、编辑与删除只修改对应联系人，重复确认不重复计数', () => {
+  expect(channelContactsUrl('a/b')).toBe('/api/channels/a%2Fb/contacts')
+  expect(channelContactsUrl('a')).not.toBe(channelContactsUrl('b'))
+  const initial = { items: [contact], total: 1, page: 1, requestToken: 'channel-token' }
+  const second = { ...contact, id: 'second' }
+  const added = updateContactPage(initial, { action: 'add', contact: second })
+  expect(added.items).toEqual([contact, second])
+  expect(updateContactPage(added, { action: 'add', contact: second })).toBe(added)
+  const saved = { ...second, isEmployed: false, emails: ['test@example.org'] }
+  const edited = updateContactPage(added, { action: 'edit', contact: saved })
+  expect(edited).toEqual({ ...initial, items: [contact, saved], total: 2 })
+  const removed = updateContactPage(edited, { action: 'delete', id: second.id })
+  expect(removed).toEqual(initial)
+  expect(updateContactPage(removed, { action: 'delete', id: second.id })).toBe(removed)
+})
+
+it('第 31 位联系人属于末页，移除末页唯一联系人后回到有效页', () => {
+  const items = Array.from({ length: 30 }, (_, index) => ({ ...contact, id: String(index) }))
+  const full = { items, total: 30, page: 1, requestToken: 'csrf' }
+  const added = updateContactPage(full, { action: 'add', contact })
+  expect(added.items).toEqual(items)
+  expect(lastPage(added.total)).toBe(2)
+  const deleted = updateContactPage({ ...added, items: [contact], page: 2 }, { action: 'delete', id: contact.id })
+  expect(lastPage(deleted.total)).toBe(1)
 })
 
 it('跟进按指定渠道独立读取，不把无效链接拼入接口路径', () => {
