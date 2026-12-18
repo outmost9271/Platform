@@ -76,7 +76,7 @@
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
-| 渠道权限、筛选、编辑放弃确认、记录弹窗与删除 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
+| 渠道权限、筛选、编辑放弃确认、记录弹窗、联系人同层切换与增删改 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
 | 客户列表直达详情、详情编辑删除及联系人弹窗 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |

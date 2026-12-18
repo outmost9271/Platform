@@ -11,10 +11,11 @@ import styles from './ChannelList.module.css'
 
 const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray' }
 
-export function ChannelList({ items, deleting, replaced, onFollowUps, onEdit, onDelete }: {
+export function ChannelList({ items, deleting, replaced, onContacts, onFollowUps, onEdit, onDelete }: {
   items: Channel[]
   deleting: Set<string>
   replaced: boolean
+  onContacts: (channel: Channel) => void
   onFollowUps: (id: string) => void
   onEdit: (channel: Channel) => void
   onDelete: (channel: Channel) => void
@@ -22,7 +23,7 @@ export function ChannelList({ items, deleting, replaced, onFollowUps, onEdit, on
   const { t } = useTranslation()
   const { selected: current, select, close } = useRecordSelection(items)
   const { modals } = useModals()
-  const [returnTo, setReturnTo] = useState<'edit' | 'followUps'>('followUps')
+  const [returnTo, setReturnTo] = useState<'edit' | 'contacts' | 'followUps'>('followUps')
   const badge = (type: Channel['channelType']) => <Badge component="span" variant="light" color={colors[type]} tt="none">{t(`channels.types.${type}`)}</Badge>
   return (
     <div className={styles.directory}>
@@ -60,6 +61,12 @@ export function ChannelList({ items, deleting, replaced, onFollowUps, onEdit, on
           }} />
           <ConfirmRowAction action="delete" label={t('channels.delete')} loading={deleting.has(current.id)}
             message={t('channels.deleteConfirm', { name: current.fullName })} onConfirm={() => onDelete(current)} />
+          <Button variant="default" data-autofocus={returnTo === 'contacts' || undefined} aria-haspopup="dialog" onClick={() => {
+            setReturnTo('contacts')
+            onContacts(current)
+          }}>
+            {t('customerModules.contacts')}
+          </Button>
           <Button data-autofocus={returnTo === 'followUps' || undefined} aria-haspopup="dialog" onClick={() => {
             setReturnTo('followUps')
             onFollowUps(current.id)

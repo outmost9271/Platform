@@ -1,6 +1,9 @@
 import axios from 'axios'
 import type { ChannelOption } from '@Features/channels/public/options'
+import type { Contact, ContactInput } from '../public/contracts'
 import { customerUrl, type Customer } from './customersApi'
+
+export type { Contact, ContactInput }
 
 export interface CustomerRecordCounts {
   contacts: number
@@ -13,25 +16,6 @@ export interface CustomerDetailsData {
   counts: CustomerRecordCounts
   channels?: ChannelOption[] | null
   requestToken: string
-}
-export interface ContactInput {
-  name: string
-  position: string
-  phones: string[]
-  emails: string[]
-  gender: 'male' | 'female' | null
-  isEmployed: boolean | null
-  salutation: string
-  attitude: string
-  notes: string
-}
-export interface Contact extends Omit<ContactInput, 'position' | 'salutation' | 'attitude' | 'notes'> {
-  id: string
-  customerId: string
-  position: string | null
-  salutation: string | null
-  attitude: string | null
-  notes: string | null
 }
 export interface ContactsData {
   items: Contact[]

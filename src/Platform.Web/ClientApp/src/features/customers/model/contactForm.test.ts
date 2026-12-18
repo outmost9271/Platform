@@ -19,6 +19,17 @@ describe('联系人可选资料', () => {
       .toMatchObject({ isEmployed: false, emails: ['First+one@example.org', 'b@host.test'], attitude: '认可\n服务' })
   })
 
+  it('两类联系人共用相同表单和电话规则，不把归属编号带入提交内容', () => {
+    const channel = contactValues({ ...draft, id: 'one', channelId: 'channel', phones: [' 13800138000 ', '13800138000'] })
+    const customer = contactValues({ ...draft, id: 'two', customerId: 'customer', phones: channel.phones })
+    expect(channel).toEqual(customer)
+    expect(contactErrors(channel, i18n.t)).toEqual({ 'phones.1': '与电话 1 重复。' })
+    const payload = contactPayload({ ...channel, phones: [' 13800138000 '] })
+    expect(payload.phones).toEqual(['13800138000'])
+    expect(payload).not.toHaveProperty('channelId')
+    expect(payload).not.toHaveProperty('customerId')
+  })
+
   it('按原行号忽略空格、大小写查重，先填的地址保留原样', () => {
     expect(errors(['', ' Hello@EXAMPLE.org ', 'hello@example.org'])).toEqual({ 'emails.2': '与邮箱 2 重复。' })
     expect(errors(['hello@example.org', 'other@example.org'])).toEqual({})
