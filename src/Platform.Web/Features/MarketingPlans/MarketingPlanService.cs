@@ -60,17 +60,10 @@ internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
 
 internal sealed class MarketingPlanService(AppDbContext db)
 {
-    // Do not fetch legacy monthly work or count goals for either personal details or the board.
-    public static IQueryable<MarketingPlan> ForDisplay(IQueryable<MarketingPlan> plans, MarketingPeriod period) =>
-        period.Kind == "week" ? plans : plans.Select(p => new MarketingPlan
-        {
-            Id = p.Id, UserId = p.UserId, Kind = p.Kind, Start = p.Start, Version = p.Version, OpportunityAmount = p.OpportunityAmount
-        });
-
     public async Task<decimal?> ParentAmount(Guid userId, MarketingPeriod period, CancellationToken token)
     {
         if (period.Parent is not { } parent) return null;
-        return await db.MarketingPlans.Where(p => p.UserId == userId && p.Kind == parent.Kind && p.Start == parent.Start && p.Version != 0)
+        return await db.MarketingPlans.Where(p => p.UserId == userId && p.Kind == parent.Kind && p.Start == parent.Start)
             .Select(p => (decimal?)p.OpportunityAmount).SingleOrDefaultAsync(token);
     }
 
@@ -81,7 +74,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.Kind == "week" ? p.OpportunityCount : 0, p.OpportunityAmount, null))
+                p.Version, p.OpportunityCount, p.OpportunityAmount, null))
             .ToArrayAsync(token);
         var filled = entries.Where(e => e.Version != 0).ToArray();
         if (filled.Length == 0) return entries;
@@ -138,7 +131,6 @@ internal sealed class MarketingPlanService(AppDbContext db)
     {
         if (plan.Kind != "week")
         {
-            // Historical monthly plans may still contain work and a count. Leave both columns untouched.
             plan.OpportunityAmount = input.OpportunityAmount;
             return null;
         }

@@ -28,23 +28,13 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var query = db.MarketingPlans.AsNoTracking().Where(p => p.UserId == ActorId && p.Kind == kind && p.Start == period.Start);
-        var plan = await MarketingPlanService.ForDisplay(query, period).SingleOrDefaultAsync(token);
+        var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(
+            p => p.UserId == ActorId && p.Kind == kind && p.Start == period.Start, token);
         var details = plan == null ? null : await plans.Details(plan, period.End,
             kind == "week" && await plans.CanAccessChannels(ActorId, token), token);
         var parentAmount = await plans.ParentAmount(ActorId, period, token);
         await snapshot.CommitAsync(token);
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details, parentAmount });
-    }
-
-    [HttpGet("board/scope")]
-    public async Task<IActionResult> BoardScope(CancellationToken token)
-    {
-        if (Request.Query.Count != 0) return BadRequest(new { message = "查看可选范围无需参数。" });
-        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var result = await new MarketingBoardService(db, ActorId).Scope(token);
-        await snapshot.CommitAsync(token);
-        return result == null ? Forbid() : Ok(result);
     }
 
     [HttpGet("board/overview")]
@@ -63,23 +53,6 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         return result == null ? Forbid() : Ok(result);
     }
 
-    [HttpGet("board")]
-    public async Task<IActionResult> Board([FromQuery] string kind, [FromQuery] string date, [FromQuery] string scope,
-        [FromQuery] Guid? groupId, [FromQuery] string? ids, CancellationToken token)
-    {
-        if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
-        // Model binding alone would silently take the first of several ids or scope arguments.
-        if (Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "groupId" or "ids") ||
-                p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
-            MarketingBoardSelection.From(ActorId, scope, groupId, ids) is not { } selection)
-            return BadRequest(new { message = "请选择有效的看板范围。" });
-
-        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var result = await new MarketingBoardService(db, ActorId).Board(period, selection, token);
-        await snapshot.CommitAsync(token);
-        return result == null ? Forbid() : Ok(result);
-    }
-
     [HttpGet("board/details")]
     public async Task<IActionResult> BoardDetails([FromQuery] string kind, [FromQuery] string date, [FromQuery] string scope,
         [FromQuery] string dimension, [FromQuery] Guid? groupId, [FromQuery] Guid? memberId, CancellationToken token)
@@ -89,7 +62,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
                 p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
             dimension is not ("opportunities" or "projects" or "channels" or "tasks" or "execution") ||
             (period.Kind != "week" && dimension != "opportunities") ||
-            MarketingBoardSelection.ForDetails(ActorId, scope, groupId, memberId) is not { } selection)
+            MarketingBoardSelection.ForDetails(scope, groupId, memberId) is not { } selection)
             return BadRequest(new { message = "请选择有效的看板范围和指标。" });
 
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
@@ -149,7 +122,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
     public Task<IActionResult> Edit(Guid id, MarketingPlanInput input, CancellationToken token) =>
         Save(input.Kind, input.Date, input, id, token);
 
-    private async Task<ObjectResult?> CheckCreation(MarketingPeriod period, CancellationToken token)
+    private async Task<ObjectResult?> CheckHierarchy(MarketingPeriod period, bool creating, CancellationToken token)
     {
         if (period.Parent == null) return null;
         // One snapshot of at most four start dates. A shared start alone does not identify a level.
@@ -157,7 +130,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         var starts = chain.Select(p => p.Start).Distinct().ToArray();
         var existing = await db.MarketingPlans.Where(p => p.UserId == ActorId && starts.Contains(p.Start))
             .Select(p => new MarketingPeriod(p.Kind, p.Start)).ToArrayAsync(token);
-        if (existing.Contains(period)) return Duplicate();
+        if (creating && existing.Contains(period)) return Duplicate();
         foreach (var parent in chain)
             if (parent != period && !existing.Contains(parent)) return BadRequest(new { message = $"请先创建{parent.Label}。" });
         return null;
@@ -184,12 +157,11 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         }
         else
         {
-            if (await CheckCreation(period, token) is { } error) return error;
             plan = new MarketingPlan { UserId = ActorId, Kind = period.Kind, Start = period.Start };
             db.MarketingPlans.Add(plan);
         }
 
-        // Only an empty weekly entry keeps version zero. Historical orphans may still be filled or edited.
+        if (await CheckHierarchy(period, id == null, token) is { } error) return error;
         if (input != null)
         {
             if (await plans.SetTargets(plan, input, canAccessChannels, token) is { } message) return BadRequest(new { message });

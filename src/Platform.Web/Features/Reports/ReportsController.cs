@@ -64,7 +64,7 @@ public sealed class ReportsController(
 
         var user = (await users.GetUserAsync(User))!;
         if (model.SourceDate is { } source && (source >= model.Date || !await context.DailyReports
-            .AnyAsync(r => r.UserId == user.Id && r.Date == source, token)))
+            .AnyAsync(r => r.UserId == user.Id && r.Date == source && r.TomorrowGoal != "", token)))
             return BadRequest(new RequestResponse("Select a valid earlier daily report source."));
         var report = new DailyReport
         {

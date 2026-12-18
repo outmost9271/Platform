@@ -14,7 +14,8 @@ public sealed class MarketingPlan
     public long Version { get; set; }
     public int OpportunityCount { get; set; }
     [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
-    public string Content { get; set; } = """{"projects":[],"channels":[],"tasks":[]}""";
+    internal const string EmptyContent = """{"projects":[],"channels":[],"tasks":[]}""";
+    public string Content { get; set; } = EmptyContent;
 
     // The ordered targets and tasks change together under one version. Never persist actual progress.
     internal MarketingTargets Read() => JsonSerializer.Deserialize<MarketingTargets>(Content, JsonSerializerOptions.Web)!;
@@ -22,7 +23,7 @@ public sealed class MarketingPlan
 }
 
 internal sealed record MarketingTargets(ProjectTarget[] Projects, ChannelTarget[] Channels, MarketingTask[] Tasks);
-// Older targets may contain an amount. Ignore it on read and write only the id on the next save.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record ProjectTarget(Guid Id);
 // Channels are hard-deleted. Keep the original label so a removed target is still identifiable.
 internal sealed record ChannelTarget(Guid Id, string Name);

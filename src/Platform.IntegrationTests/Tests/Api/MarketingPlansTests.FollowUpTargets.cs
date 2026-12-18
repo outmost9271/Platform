@@ -78,7 +78,7 @@ public sealed partial class MarketingPlansTests
         var client = sales.Client;
         var prefix = $"Acme{Guid.NewGuid():N}";
         var customer = Customer();
-        SalesProject Row(string name, Session owner) => Project(customer, owner.Id, prefix + name, 0, DateTimeOffset.UtcNow);
+        SalesProject Row(string name, Session owner) => Project(customer, owner.Id, prefix + name, 100, DateTimeOffset.UtcNow);
         var done = Row("A", sales);
         var waiting = Row("B", sales);
         var closed = Row("C", sales);
@@ -141,7 +141,7 @@ public sealed partial class MarketingPlansTests
         var foreign = new Customer { FullName = prefix + "B", ShortName = alias + "甲" };
         var closed = new Customer { FullName = prefix + "C" };
         var outside = new Customer { FullName = prefix + "D", ShortName = alias + "乙" };
-        SalesProject Row(Customer customer, Session owner) => Project(customer, owner.Id, "关联项目", 0, DateTimeOffset.UtcNow);
+        SalesProject Row(Customer customer, Session owner) => Project(customer, owner.Id, "关联项目", 100, DateTimeOffset.UtcNow);
         var first = Row(shared, sales);
         var second = Row(shared, admin);
         var colleague = Row(foreign, admin);
@@ -161,7 +161,7 @@ public sealed partial class MarketingPlansTests
 
         Task Follow(Customer customer, string date) => Expect(HttpStatusCode.Created,
             admin.Client.PostAsJsonAsync($"/api/customers/{customer.Id}/follow-ups",
-                new { date, content = "独立跟进", followUpType = "opportunitySource" }, Token));
+                new { date, content = "独立跟进", followUpType = CustomerFollowUp.OpportunitySource, channelIds = Array.Empty<Guid>() }, Token));
         await Follow(foreign, "2025-01-10");
         await Follow(foreign, "2024-12-15");
         await Follow(closed, "2025-01-03");

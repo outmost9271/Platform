@@ -16,20 +16,13 @@ namespace Platform.IntegrationTests.Tests.Api;
 public sealed partial class MarketingPlansTests
 {
     private const string BoardUrl = Url + "/board";
-    private const string ScopeUrl = BoardUrl + "/scope";
     private const string OverviewUrl = BoardUrl + "/overview";
     private const string OverviewWeek = OverviewUrl + "?date=2025-01-01";
-    private const string BoardWeek = BoardUrl + "?kind=week&date=2025-01-01&scope=";
 
-    private static async Task<MarketingBoardScope> Scope(HttpClient client) =>
-        (await client.GetFromJsonAsync<MarketingBoardScope>(ScopeUrl, Token))!;
-
-    private static async Task<MarketingBoard> Board(HttpClient client, string selection, string kind = "week", string date = "2025-01-01") =>
-        (await client.GetFromJsonAsync<MarketingBoard>($"{BoardUrl}?kind={kind}&date={date}&scope={selection}", Token))!;
-
-    private static async Task<MarketingBoardOverview> Overview(HttpClient client, Guid? groupId = null)
+    private static async Task<MarketingBoardOverview> Overview(HttpClient client, Guid? groupId = null, string date = "2025-01-01")
     {
-        var url = groupId == null ? OverviewWeek : $"{OverviewWeek}&groupId={groupId}";
+        var url = $"{OverviewUrl}?date={date}";
+        if (groupId != null) url += $"&groupId={groupId}";
         var json = await client.GetFromJsonAsync<JsonElement>(url, Token);
         Only(json, "groups", "groupId", "canUseChannels", "periods", "personal", "members");
         foreach (var group in json.GetProperty("groups").EnumerateArray()) Only(group, "id", "name");
@@ -39,7 +32,19 @@ public sealed partial class MarketingPlansTests
         foreach (var member in json.GetProperty("members").EnumerateArray().Append(json.GetProperty("personal")))
         {
             Only(member, "userId", "name", "year", "quarter", "month", "week");
-            foreach (var period in periods.EnumerateObject()) Only(member.GetProperty(period.Name), "status", "metrics");
+            foreach (var period in periods.EnumerateObject())
+            {
+                var summary = member.GetProperty(period.Name);
+                Only(summary, "status", "metrics");
+                var metrics = summary.GetProperty("metrics");
+                if (metrics.ValueKind == JsonValueKind.Null) continue;
+                Only(metrics, "opportunities", "projects", "channels", "tasks");
+                Only(metrics.GetProperty("opportunities"), "count", "goal", "amount", "amountGoal");
+                Only(metrics.GetProperty("projects"), "count", "goal");
+                Only(metrics.GetProperty("tasks"), "count", "goal");
+                if (json.GetProperty("canUseChannels").GetBoolean()) Only(metrics.GetProperty("channels"), "count", "goal");
+                else Assert.Equal(JsonValueKind.Null, metrics.GetProperty("channels").ValueKind);
+            }
         }
         return json.Deserialize<MarketingBoardOverview>(JsonSerializerOptions.Web)!;
     }
@@ -58,54 +63,31 @@ public sealed partial class MarketingPlansTests
         using var admin = await Login();
         using var user = await Login(Role.User);
         var client = user.Client;
-        var urls = new[] { ScopeUrl, BoardWeek + "personal", OverviewWeek };
-        foreach (var url in urls)
-        {
-            await Expect(HttpStatusCode.Unauthorized, anonymous.GetAsync(url, Token));
-            await Expect(HttpStatusCode.Forbidden, client.GetAsync(url, Token));
-        }
+        await Expect(HttpStatusCode.Unauthorized, anonymous.GetAsync(OverviewWeek, Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(OverviewWeek, Token));
 
         var grant = await Grant(admin.Client, user.Id, PermissionCatalog.ProjectsAccess);
-        var scope = await Scope(client);
-        Assert.Empty(scope.Groups);
-        var self = Assert.Single(scope.People);
-        Assert.Equal(user.Id, self.Id);
-        Assert.Null(self.GroupName);
         await Expect(HttpStatusCode.Forbidden, client.GetAsync("/api/admin/departments/tree", Token));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync("/api/admin/users", Token));
-        var personal = await Board(client, "personal");
-        Assert.False(personal.CanUseChannels);
-        Assert.Equal(new MarketingBoardItem(user.Id, self.Name, "missing", null), Assert.Single(personal.Items));
         var overview = await Overview(client);
+        Assert.False(overview.CanUseChannels);
         Assert.Empty(overview.Groups);
         Assert.Null(overview.GroupId);
         Assert.Empty(overview.Members);
         Assert.Equal(user.Id, overview.Personal.UserId);
         Assert.Equal(new MarketingBoardSummary("missing", null), overview.Personal.Week);
-        var repeated = string.Join(",", Enumerable.Repeat(user.Id, 100));
-        Assert.Equal(personal.Items, (await Board(client, $"custom&ids={repeated}")).Items);
         Assert.Empty((await Entries(client)).Items);
 
-        foreach (var selection in new[] { "", "all", "team", "team&groupId=invalid", $"team&groupId={Guid.Empty}",
-            $"team&groupId={user.Id}&ids={user.Id}", $"personal&ids={admin.Id}", "personal&groupId=", "custom", "custom&ids=",
-            $"custom&ids={user.Id},", $"custom&ids={user.Id},invalid", $"custom&ids={repeated},{user.Id}",
-            $"custom&ids={user.Id}&ids={admin.Id}", $"custom&ids={user.Id}&groupId={user.Id}", "personal&scope=team" })
-            await Expect(HttpStatusCode.BadRequest, client.GetAsync(BoardWeek + selection, Token));
-        foreach (var query in new[] { "kind=week&date=2025-01-01", "kind=day&date=2025-01-01&scope=personal",
-            "kind=week&date=2025-02-29&scope=personal", "kind=month&scope=personal" })
-            await Expect(HttpStatusCode.BadRequest, client.GetAsync($"{BoardUrl}?{query}", Token));
         foreach (var query in new[] { "", "date=2025-02-29", "date=2025-1-1", "date=0001-07-01", "date=9999-03-01",
             "date=2025-01-01&date=2025-01-02", "date=2025-01-01&scope=personal", "date=2025-01-01&groupId=",
-            "date=2025-01-01&groupId=bad", $"date=2025-01-01&groupId={Guid.Empty}",
+            "date=2025-01-01&groupId=bad", $"date=2025-01-01&groupId={Guid.Empty}", "date=2025-01-01&kind=week",
+            $"date=2025-01-01&ids={admin.Id}", $"date=2025-01-01&memberId={user.Id}",
             $"date=2025-01-01&groupId={user.Id}&groupId={admin.Id}" })
             await Expect(HttpStatusCode.BadRequest, client.GetAsync($"{OverviewUrl}?{query}", Token));
         await Expect(HttpStatusCode.Forbidden, admin.Client.GetAsync($"{OverviewWeek}&groupId={Guid.NewGuid()}", Token));
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"custom&ids={user.Id},{admin.Id}", Token));
-        await Expect(HttpStatusCode.Forbidden, admin.Client.GetAsync(BoardWeek + $"custom&ids={admin.Id},{Guid.NewGuid()}", Token));
-        await Expect(HttpStatusCode.Forbidden, admin.Client.GetAsync(BoardWeek + $"team&groupId={Guid.NewGuid()}", Token));
         using var revoke = await admin.Client.DeleteAsync(grant, Token);
         revoke.EnsureSuccessStatusCode();
-        foreach (var url in urls) await Expect(HttpStatusCode.Forbidden, client.GetAsync(url, Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(OverviewWeek, Token));
     }
 
     [Fact]
@@ -135,50 +117,37 @@ public sealed partial class MarketingPlansTests
         (await db.Users.SingleAsync(u => u.Id == nested.Id, Token)).PrimaryDepartmentId = child.Id;
         await db.SaveChangesAsync(Token);
 
-        var allowed = await Scope(client);
+        var allowed = await Overview(client, second.Id);
         Assert.Equal(new[] { first.Id, second.Id }.Order(), allowed.Groups.Select(g => g.Id).Order());
-        Assert.Equal(new[] { leader.Id, member.Id, admin.Id, peer.Id }.Order(), allowed.People.Select(p => p.Id).Order());
-        var person = new MarketingBoardPerson(member.Id, $"李青（{employee.UserName}）", first.Name);
-        Assert.Contains(person, allowed.People);
-        Assert.Contains(new MarketingBoardPerson(other.Id, other.UserName!, second.Name), allowed.People);
-        var own = await Scope(member.Client);
-        Assert.Equal(new MarketingBoardGroup(first.Id, first.Name), Assert.Single(own.Groups));
-        Assert.Equal(person, Assert.Single(own.People));
-        var all = await Scope(admin.Client);
+        Assert.Equal(leader.Id, allowed.Personal.UserId);
+        var colleague = Assert.Single(allowed.Members);
+        Assert.Equal(peer.Id, colleague.UserId);
+        Assert.Equal(other.UserName, colleague.Name);
+        Assert.Equal(new MarketingBoardSummary("missing", null), colleague.Week);
+        var all = await Overview(admin.Client, child.Id);
         Assert.Contains(new MarketingBoardGroup(child.Id, child.Name), all.Groups);
-        Assert.Contains(all.People, p => p.Id == leader.Id && p.GroupName == null);
-        Assert.Contains(all.People, p => p.Id == nested.Id && p.GroupName == child.Name);
-        await Expect(HttpStatusCode.Forbidden, member.Client.GetAsync(BoardWeek + $"custom&ids={admin.Id}", Token));
+        Assert.Equal(nested.Id, Assert.Single(all.Members).UserId);
         await Expect(HttpStatusCode.Forbidden, member.Client.GetAsync($"{OverviewWeek}&groupId={child.Id}", Token));
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"team&groupId={child.Id}", Token));
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"custom&ids={nested.Id},{member.Id}", Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync($"{OverviewWeek}&groupId={child.Id}", Token));
 
         await SeedWeekParents(member, admin);
         member.Client.DefaultRequestHeaders.Add(Csrf, (await Get(member.Client)).RequestToken);
         await Expect(HttpStatusCode.Created, member.Client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, Week.Date }, Token));
         var filled = await Save(admin.Client, Week);
-        var team = $"team&groupId={first.Id}";
-        var items = (await Board(client, team)).Items;
-        Assert.Equal(2, items.Length);
-        Assert.Contains(new MarketingBoardItem(member.Id, person.Name, "pending", null), items);
-        var zero = Assert.Single(items, item => item.UserId == admin.Id);
-        Assert.Equal("filled", zero.Status);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), null, new(0, 0)), zero.Metrics);
-        Assert.Equal(items, (await Board(member.Client, team)).Items);
+        var team = await Overview(client, first.Id);
+        Assert.Equal(allowed.Personal, team.Personal);
+        Assert.Equal(2, team.Members.Length);
+        var pending = Assert.Single(team.Members, item => item.UserId == member.Id);
+        Assert.Equal($"李青（{employee.UserName}）", pending.Name);
+        Assert.Equal(new MarketingBoardSummary("pending", null), pending.Week);
+        var zero = Assert.Single(team.Members, item => item.UserId == admin.Id);
+        Assert.Equal("filled", zero.Week.Status);
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), null, new(0, 0)), zero.Week.Metrics);
         var ownGroup = await Overview(member.Client);
-        Assert.Equal(own.Groups, ownGroup.Groups);
+        Assert.Equal(new MarketingBoardGroup(first.Id, first.Name), Assert.Single(ownGroup.Groups));
         Assert.Equal(first.Id, ownGroup.GroupId);
-        Assert.Equal(2, ownGroup.Members.Length);
-        Assert.Equal(member.Id, ownGroup.Personal.UserId);
-        Assert.Equal(new MarketingBoardSummary("pending", null), ownGroup.Personal.Week);
-        Assert.Equal(ownGroup.Personal, Assert.Single(ownGroup.Members, p => p.UserId == member.Id));
-        Assert.Equal(new MarketingBoardSummary("filled", zero.Metrics), Assert.Single(ownGroup.Members, p => p.UserId == admin.Id).Week);
-        var custom = $"custom&ids={leader.Id},{peer.Id},{member.Id},{leader.Id}";
-        var mixed = (await Board(client, custom)).Items;
-        Assert.Equal(new[] { leader.Id, peer.Id, member.Id }.Order(), mixed.Select(item => item.UserId).Order());
-        Assert.All(mixed, item => Assert.Null(item.Metrics));
-        Assert.Equal("missing", Assert.Single(mixed, item => item.UserId == peer.Id).Status);
-        Assert.Equal(leader.Id, Assert.Single((await Board(client, "personal")).Items).UserId);
+        Assert.Equal(team.Members, ownGroup.Members);
+        Assert.Equal(pending, ownGroup.Personal);
         var personal = await Get(client);
         Assert.Null(personal.Plan);
         Assert.Empty((await Entries(client)).Items);
@@ -189,7 +158,6 @@ public sealed partial class MarketingPlansTests
         employee.PrimaryDepartmentId = child.Id;
         await db.SaveChangesAsync(Token);
         await Expect(HttpStatusCode.Forbidden, member.Client.GetAsync($"{OverviewWeek}&groupId={first.Id}", Token));
-        await Expect(HttpStatusCode.Forbidden, member.Client.GetAsync(BoardWeek + team, Token));
         var moved = await Overview(member.Client);
         Assert.Equal(child.Id, moved.GroupId);
         Assert.Equal(ownGroup.Personal, moved.Personal);
@@ -198,25 +166,20 @@ public sealed partial class MarketingPlansTests
         Assert.Contains(adminDefault.Members, p => p.UserId != admin.Id);
         var adminHome = await Overview(admin.Client, first.Id);
         Assert.Equal(adminDefault.Personal, Assert.Single(adminHome.Members));
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + custom, Token));
-        Assert.Equal(admin.Id, Assert.Single((await Board(client, team)).Items).UserId);
-        Assert.DoesNotContain((await Scope(client)).People, p => p.Id == member.Id);
-        var descendants = (await Board(admin.Client, $"team&groupId={child.Id}")).Items;
+        Assert.Equal(admin.Id, Assert.Single((await Overview(client, first.Id)).Members).UserId);
+        var descendants = (await Overview(admin.Client, child.Id)).Members;
         Assert.Equal(new[] { member.Id, nested.Id }.Order(), descendants.Select(p => p.UserId).Order());
 
         other.IsDisabled = true;
         first.LeaderId = null;
         await db.SaveChangesAsync(Token);
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + team, Token));
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(BoardWeek + $"custom&ids={admin.Id}", Token));
-        Assert.Empty((await Board(client, $"team&groupId={second.Id}")).Items);
         await Expect(HttpStatusCode.Forbidden, client.GetAsync($"{OverviewWeek}&groupId={first.Id}", Token));
         var empty = await Overview(client);
         Assert.Equal(second.Id, empty.GroupId);
         Assert.Empty(empty.Members);
-        Assert.Equal(leader.Id, Assert.Single((await Scope(client)).People).Id);
-        Assert.DoesNotContain((await Scope(admin.Client)).People, p => p.Id == peer.Id);
-        await Expect(HttpStatusCode.Forbidden, admin.Client.GetAsync(BoardWeek + $"custom&ids={admin.Id},{peer.Id}", Token));
+        Assert.Equal(leader.Id, empty.Personal.UserId);
+        Assert.Empty(await Details(client, $"team&groupId={second.Id}", "execution"));
+        Assert.Empty((await Overview(admin.Client, second.Id)).Members);
     }
 
     [Fact]
@@ -227,9 +190,9 @@ public sealed partial class MarketingPlansTests
         var client = sales.Client;
         var customer = Customer();
         var start = new DateTimeOffset(2024, 12, 31, 16, 0, 0, TimeSpan.Zero);
-        var january = Project(customer, sales.Id, "元旦", 1.01m, start);
-        var march = Project(customer, sales.Id, "季末", 2.02m, start.AddMonths(3).AddTicks(-10));
-        var april = Project(customer, sales.Id, "下季度", 3.03m, start.AddMonths(3));
+        var january = Project(customer, sales.Id, "元旦", 1, start);
+        var march = Project(customer, sales.Id, "季末", 2, start.AddMonths(3).AddTicks(-10));
+        var april = Project(customer, sales.Id, "下季度", 3, start.AddMonths(3));
         await using var services = factory.Services.CreateAsyncScope();
         var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
         db.AddRange(customer, january, march, april, Project(customer, other.Id, "他人项目", 100, start),
@@ -237,11 +200,11 @@ public sealed partial class MarketingPlansTests
         await db.SaveChangesAsync(Token);
         await CreateJanuary(client, 123.45m);
 
-        foreach (var (kind, amount, count) in new[] { ("month", 1.01m, 1), ("quarter", 3.03m, 2), ("year", 6.06m, 3) })
+        var personal = (await Overview(client, date: "2025-01-06")).Personal;
+        foreach (var (kind, summary, amount, count) in new[] { ("month", personal.Month, 1m, 1),
+            ("quarter", personal.Quarter, 3m, 2), ("year", personal.Year, 6m, 3) })
         {
-            var board = await Board(client, "personal", kind);
-            var metrics = Assert.Single(board.Items).Metrics!;
-            Assert.Equal(new MarketingBoardAmounts(0, 0, amount, 123.45m), metrics.Opportunities);
+            Assert.Equal(new MarketingBoardAmounts(0, 0, amount, 123.45m), summary.Metrics!.Opportunities);
             var details = await Details(client, "personal", "opportunities", kind);
             Assert.Equal(count, details.Length);
             Assert.Equal(amount, details.Sum(item => item.Amount));
@@ -269,9 +232,9 @@ public sealed partial class MarketingPlansTests
         var start = new DateTimeOffset(2024, 12, 29, 16, 0, 0, TimeSpan.Zero);
         var until = start.AddDays(7);
         var customer = Customer();
-        var shared = Project(customer, sales.Id, "同期推进", 10.01m, start);
-        var next = Project(customer, sales.Id, "下周新建", 30.03m, until);
-        var closed = Project(customer, sales.Id, "周末已完结", 20.02m, until.AddTicks(-10));
+        var shared = Project(customer, sales.Id, "同期推进", 10, start);
+        var next = Project(customer, sales.Id, "下周新建", 30, until);
+        var closed = Project(customer, sales.Id, "周末已完结", 20, until.AddTicks(-10));
         closed.Stage = 6;
         closed.Result = "won";
         closed.CompletedDate = new(2025, 1, 5);
@@ -281,14 +244,14 @@ public sealed partial class MarketingPlansTests
             Project(customer, sales.Id, "上周", 500, start.AddTicks(-10)),
             Project(customer, sales.Id, "本季上月", 100, start.AddMonths(-1)),
             Project(customer, sales.Id, "上季度", 200, start.AddMonths(-3)),
-            Project(customer, colleague.Id, "同事商机", 77.77m, start), Project(customer, viewer.Id, "查询人商机", 888, start));
+            Project(customer, colleague.Id, "同事商机", 77, start), Project(customer, viewer.Id, "查询人商机", 888, start));
         await db.SaveChangesAsync(Token);
 
         var input = Week with { OpportunityCount = 3, OpportunityAmount = 90.99m, ProjectIds = [shared.Id, next.Id],
             ChannelIds = [channel.Id, later.Id], Tasks = [new("已完成", true), new("未完成", false)] };
         await SeedWeekParents(sales, colleague, viewer);
         await Save(sales.Client, input);
-        shared.OpportunityAmount = 40.15m;
+        shared.OpportunityAmount = 40;
         await db.SaveChangesAsync(Token);
         await Save(colleague.Client, Week with { ProjectIds = [shared.Id] });
         await CreateJanuary(sales.Client, 90.99m);
@@ -304,41 +267,31 @@ public sealed partial class MarketingPlansTests
         await Follow(shared.Id, 2, channel.Id, "2024-12-31");
         await Follow(next.Id, 1, later.Id, "2025-01-06");
 
-        var team = $"team&groupId={group.Id}";
-        var week = await Board(client, team, date: "2024-12-30");
-        Assert.True(week.CanUseChannels);
-        Assert.Equal("week", week.Kind);
-        Assert.Equal(new DateOnly(2024, 12, 30), week.Start);
-        Assert.Equal(new DateOnly(2025, 1, 5), week.End);
-        Assert.Equal(2, week.Items.Length);
-        var expected = new MarketingBoardMetrics(new(2, 3, 60.17m, 90.99m), new(1, 2), new(1, 2), new(1, 2));
-        Assert.Equal(expected, Assert.Single(week.Items, item => item.UserId == sales.Id).Metrics);
-        Assert.Equal(expected, Assert.Single((await Board(sales.Client, "personal")).Items).Metrics);
-        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77.77m, 0), new(1, 1), new(0, 0), new(0, 0)),
-            Assert.Single(week.Items, item => item.UserId == colleague.Id).Metrics);
-        var month = await Board(client, $"custom&ids={sales.Id},{colleague.Id}", "month", "2025-01-31");
-        Assert.Equal("month", month.Kind);
-        Assert.Equal(new DateOnly(2025, 1, 1), month.Start);
-        Assert.Equal(new DateOnly(2025, 1, 31), month.End);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50.05m, 90.99m), new(0, 0), new(0, 0), new(0, 0)),
-            Assert.Single(month.Items, item => item.UserId == sales.Id).Metrics);
-        Assert.Equal("missing", Assert.Single(month.Items, item => item.UserId == colleague.Id).Status);
-
         var overview = await Overview(client);
         Assert.True(overview.CanUseChannels);
         Assert.Equal(new[] { empty.Id, group.Id }, overview.Groups.Select(g => g.Id));
         Assert.Equal(group.Id, overview.GroupId);
         Assert.Equal(new MarketingBoardPeriods(new("year", new(2024, 1, 1), new(2024, 12, 31)),
             new("quarter", new(2024, 10, 1), new(2024, 12, 31)), new("month", new(2024, 12, 1), new(2024, 12, 31)),
-            new("week", week.Start, week.End)), overview.Periods);
+            new("week", new(2024, 12, 30), new(2025, 1, 5))), overview.Periods);
         Assert.Equal(viewer.Id, overview.Personal.UserId);
         Assert.Equal(888m, overview.Personal.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(new[] { sales.Id, colleague.Id }.Order(), overview.Members.Select(p => p.UserId).Order());
         var seller = Assert.Single(overview.Members, p => p.UserId == sales.Id);
+        var expected = new MarketingBoardMetrics(new(2, 3, 60, 90.99m), new(1, 2), new(1, 2), new(1, 2));
         Assert.Equal(new MarketingBoardSummary("filled", expected), seller.Week);
-        Assert.Equal(540.15m, seller.Month.Metrics!.Opportunities.Amount);
-        Assert.Equal(640.15m, seller.Quarter.Metrics!.Opportunities.Amount);
-        Assert.Equal(840.15m, seller.Year.Metrics!.Opportunities.Amount);
+        Assert.Equal(seller, (await Overview(sales.Client, date: "2024-12-30")).Personal);
+        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(1, 1), new(0, 0), new(0, 0)),
+            Assert.Single(overview.Members, item => item.UserId == colleague.Id).Week.Metrics);
+        Assert.Equal(540m, seller.Month.Metrics!.Opportunities.Amount);
+        Assert.Equal(640m, seller.Quarter.Metrics!.Opportunities.Amount);
+        Assert.Equal(840m, seller.Year.Metrics!.Opportunities.Amount);
+
+        var january = await Overview(client, group.Id, "2025-01-31");
+        Assert.Equal(new MarketingBoardPeriod("month", new(2025, 1, 1), new(2025, 1, 31)), january.Periods.Month);
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50, 90.99m), new(0, 0), new(0, 0), new(0, 0)),
+            Assert.Single(january.Members, item => item.UserId == sales.Id).Month.Metrics);
+        Assert.Equal("missing", Assert.Single(january.Members, item => item.UserId == colleague.Id).Month.Status);
 
         var home = Group(db, root.Id);
         (await db.Users.SingleAsync(u => u.Id == viewer.Id, Token)).PrimaryDepartmentId = home.Id;
@@ -355,19 +308,7 @@ public sealed partial class MarketingPlansTests
         var restricted = await Overview(client, group.Id);
         Assert.False(restricted.CanUseChannels);
         Assert.Equal(expected with { Channels = null }, Assert.Single(restricted.Members, p => p.UserId == sales.Id).Week.Metrics);
-        var hidden = await client.GetFromJsonAsync<JsonElement>(BoardWeek + $"custom&ids={sales.Id}", Token);
-        Only(hidden, "kind", "start", "end", "canUseChannels", "items");
-        Assert.False(hidden.GetProperty("canUseChannels").GetBoolean());
-        var item = Assert.Single(hidden.GetProperty("items").EnumerateArray());
-        Only(item, "userId", "name", "status", "metrics");
-        var metrics = item.GetProperty("metrics");
-        Only(metrics, "opportunities", "projects", "channels", "tasks");
-        Only(metrics.GetProperty("opportunities"), "count", "goal", "amount", "amountGoal");
-        Only(metrics.GetProperty("projects"), "count", "goal");
-        Only(metrics.GetProperty("tasks"), "count", "goal");
-        Assert.Equal(JsonValueKind.Null, metrics.GetProperty("channels").ValueKind);
-        Assert.Equal(expected with { Channels = null }, metrics.Deserialize<MarketingBoardMetrics>(JsonSerializerOptions.Web));
         await Expect(HttpStatusCode.NoContent, sales.Client.DeleteAsync($"/api/channels/{channel.Id}", Token));
-        Assert.Equal(new MarketingBoardCounts(0, 2), Assert.Single((await Board(sales.Client, "personal")).Items).Metrics!.Channels);
+        Assert.Equal(new MarketingBoardCounts(0, 2), (await Overview(sales.Client)).Personal.Week.Metrics!.Channels);
     }
 }

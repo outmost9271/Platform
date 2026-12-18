@@ -64,8 +64,8 @@ public sealed partial class MarketingPlansTests
         (await db.Users.SingleAsync(u => u.Id == admin.Id, Token)).PrimaryDepartmentId = child.Id;
         var customer = Customer();
         var channel = Channel();
-        db.AddRange(customer, channel, Project(customer, member.Id, "未填计划的商机", 0, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero)),
-            Project(customer, member.Id, "上年商机", 12.34m, new(2024, 12, 10, 0, 0, 0, TimeSpan.Zero)));
+        db.AddRange(customer, channel, Project(customer, member.Id, "未填计划的商机", 1, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            Project(customer, member.Id, "上年商机", 12, new(2024, 12, 10, 0, 0, 0, TimeSpan.Zero)));
         await db.SaveChangesAsync(Token);
 
         var team = $"team&groupId={group.Id}";
@@ -93,7 +93,7 @@ public sealed partial class MarketingPlansTests
         await Save(member.Client, Week with { Version = 0, ChannelIds = [channel.Id], Tasks = [new("直属工作", false)] }, entry.Id);
         var opportunity = Assert.Single(await Details(client, direct, "opportunities"));
         Assert.Equal(member.Id, opportunity.UserId);
-        Assert.Equal(0m, opportunity.Amount);
+        Assert.Equal(1m, opportunity.Amount);
         Assert.Empty(await Details(client, "personal", "execution"));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(DetailsWeek + direct + "&dimension=channels", Token));
 
@@ -109,7 +109,7 @@ public sealed partial class MarketingPlansTests
         {
             var url = $"{DetailsUrl}?kind={period.Kind}&date={period.Start:yyyy-MM-dd}&scope={direct}&dimension=opportunities";
             var details = await peer.Client.GetFromJsonAsync<MarketingBoardDetails>(url, Token);
-            Assert.Equal(12.34m, summary.Metrics!.Opportunities.Amount);
+            Assert.Equal(12m, summary.Metrics!.Opportunities.Amount);
             Assert.Equal(summary.Metrics.Opportunities.Amount, Assert.Single(details!.Items).Amount);
         }
 
@@ -161,10 +161,10 @@ public sealed partial class MarketingPlansTests
         (await db.Users.SingleAsync(u => u.Id == colleague.Id, Token)).PrimaryDepartmentId = group.Id;
         var start = new DateTimeOffset(2024, 12, 29, 16, 0, 0, TimeSpan.Zero);
         var customer = Customer();
-        var shared = Project(customer, sales.Id, "共同推进", 12.34m, start);
+        var shared = Project(customer, sales.Id, "共同推进", 12, start);
         shared.ContactName = "不应披露的联系人";
         var next = Project(customer, sales.Id, "下周", 20, start.AddDays(7));
-        var closed = Project(customer, colleague.Id, "已完结", 1.23m, start.AddDays(7).AddTicks(-10));
+        var closed = Project(customer, colleague.Id, "已完结", 1, start.AddDays(7).AddTicks(-10));
         closed.Stage = 6;
         closed.Result = "won";
         closed.CompletedDate = new(2025, 1, 5);
@@ -174,7 +174,7 @@ public sealed partial class MarketingPlansTests
         await SeedWeekParents(sales, colleague);
         await Save(sales.Client, Week with { ProjectIds = [shared.Id, next.Id], ChannelIds = [channel.Id],
             Tasks = [new("回访", true), new("核对资料", false)] });
-        shared.OpportunityAmount = 45.67m;
+        shared.OpportunityAmount = 45;
         await db.SaveChangesAsync(Token);
         await Save(colleague.Client, Week with { ProjectIds = [shared.Id], ChannelIds = [channel.Id] });
         await CreateJanuary(sales.Client, 100);
@@ -190,13 +190,13 @@ public sealed partial class MarketingPlansTests
 
         var team = $"team&groupId={group.Id}";
         var direct = $"{team}&memberId={sales.Id}";
-        var board = await Board(client, team);
-        var seller = Assert.Single(board.Items, item => item.UserId == sales.Id);
-        var peer = Assert.Single(board.Items, item => item.UserId == colleague.Id);
+        var board = await Overview(client, group.Id);
+        var seller = Assert.Single(board.Members, item => item.UserId == sales.Id);
+        var peer = Assert.Single(board.Members, item => item.UserId == colleague.Id);
         var opportunities = await Details(client, team, "opportunities");
         Assert.Equal([new MarketingBoardDetail("opportunities", colleague.Id, peer.Name, closed.Id, closed.Name, closed.Code,
-            customer.FullName, 1.23m, board.End, true), new MarketingBoardDetail("opportunities", sales.Id, seller.Name,
-            shared.Id, shared.Name, shared.Code, customer.FullName, 45.67m, board.Start, true)], opportunities);
+            customer.FullName, 1m, board.Periods.Week.End, true), new MarketingBoardDetail("opportunities", sales.Id, seller.Name,
+            shared.Id, shared.Name, shared.Code, customer.FullName, 45m, board.Periods.Week.Start, true)], opportunities);
         Assert.Equal([opportunities[1]], await Details(client, direct, "opportunities"));
         foreach (var kind in new[] { "month", "quarter", "year" })
         {
@@ -219,15 +219,15 @@ public sealed partial class MarketingPlansTests
             Assert.Single(projects, p => p.UserId == colleague.Id));
         Assert.Equal([new MarketingBoardDetail("tasks", sales.Id, seller.Name, null, "回访", null, null, null, null, true),
             new MarketingBoardDetail("tasks", sales.Id, seller.Name, null, "核对资料", null, null, null, null, false)], tasks);
-        Assert.Equal(board.Items.Select(item => new MarketingBoardDetail("channels", item.UserId, item.Name, channel.Id,
+        Assert.Equal(board.Members.Select(item => new MarketingBoardDetail("channels", item.UserId, item.Name, channel.Id,
             channel.FullName, null, null, null, latest, true)), channels);
-        Assert.Equal(board.Items.SelectMany(item => projects.Concat(channels).Concat(tasks).Where(r => r.UserId == item.UserId)), execution);
+        Assert.Equal(board.Members.SelectMany(item => projects.Concat(channels).Concat(tasks).Where(r => r.UserId == item.UserId)), execution);
         var memberWork = await Details(client, direct, "execution");
         Assert.Equal(execution.Where(r => r.UserId == sales.Id), memberWork);
         Assert.Equal(await Details(sales.Client, "personal", "execution"), memberWork);
-        foreach (var user in board.Items)
+        foreach (var user in board.Members)
         {
-            var metrics = user.Metrics!;
+            var metrics = user.Week.Metrics!;
             var actual = opportunities.Where(p => p.UserId == user.UserId).ToArray();
             var planned = projects.Where(p => p.UserId == user.UserId).ToArray();
             var work = execution.Where(p => p.UserId == user.UserId).ToArray();

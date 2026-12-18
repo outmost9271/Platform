@@ -21,8 +21,7 @@ public sealed record MarketingPlanInput(
     {
         if (OpportunityAmount is < 0 or > 9999999999.99m || decimal.Round(OpportunityAmount, 2) != OpportunityAmount)
             yield return new ValidationResult("商机金额应在 0 至 9999999999.99 之间，最多两位小数。", [nameof(OpportunityAmount)]);
-        if (Kind != "week" && (OpportunityCount != null || ProjectIds is { Length: > 0 } ||
-            ChannelIds is { Length: > 0 } || Tasks is { Length: > 0 }))
+        if (Kind != "week" && (OpportunityCount != null || ProjectIds != null || ChannelIds != null || Tasks != null))
             yield return new ValidationResult("年、季、月计划只能填写商机金额。");
         if (Tasks != null && Tasks.Any(task => task?.Title?.Trim() is not { Length: >= 1 and <= 200 } || task.Title.Contains('\0')))
             yield return new ValidationResult("请填写 1 至 200 字的任务名称。", [nameof(Tasks)]);
