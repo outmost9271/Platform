@@ -30,7 +30,8 @@ function projectFixture(): ProjectDetail {
   }
   return {
     id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 4, result: 'open', opportunityAmount: 50000,
-    projectStatus: null, projectType: null, expectedSigningDate: date,
+    projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
+    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     createdAt: date, updatedAt: date, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contactId: null, contactName: null, leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
@@ -89,6 +90,28 @@ test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批�
   await page.getByRole('tab', { name: '报价单' }).click()
   await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^(驳回|通过)$/ })).toHaveCount(0)
+})
+
+test('short-procurement', { tag: '@简化流程的第二步等待审批，通过后直接登记完结' }, async ({ page }) => {
+  const project = await setup(page, 'owner')
+  project.projectType = 'renewal'
+  project.stagePath = [1, 4]
+  project.allowedProjectTypes = ['under100k', 'renewal']
+  submitQuote(project)
+  await page.goto(`/projects/${project.id}`)
+  const close = page.getByRole('button', { name: '登记完结' })
+  await expect(close).toBeDisabled()
+  await expect(page.getByRole('button', { name: '进入下一阶段' })).toHaveCount(0)
+  await expect(page.getByText('报价审批通过后可登记完结')).toBeVisible()
+  const quote = project.content.quotes[0]
+  quote.status = 'approved'
+  for (const step of quote.steps) Object.assign(step, { status: 'approved', decidedAt: date })
+  project.stageReady = project.canComplete = true
+  project.version++
+  await page.getByRole('button', { name: '刷新项目' }).click()
+  await expect(close).toBeEnabled()
+  await close.click()
+  await expect(page.getByRole('dialog', { name: '登记完结' })).toBeVisible()
 })
 
 test('procurement-gate', { tag: '@引导采购审批通过后单独推进，投标策略阶段报价只读' }, async ({ page }) => {

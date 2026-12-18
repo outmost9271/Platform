@@ -252,8 +252,8 @@ function BidRound({
     }
     modals.openConfirmModal({
       title: text('修订已通过的报价？', 'Revise the approved quote?'),
-      children: <Text size="sm">{text('新草稿会保留明细与说明。原审批记录仍可查阅，新一轮审批全部通过后才能进入制定投标策略阶段。',
-        'Items and notes will be copied. The previous approval stays on record. The new round must be approved before bidding strategy.')}</Text>,
+      children: <Text size="sm">{text('新草稿会保留明细与说明，原审批记录仍可查阅。新一轮审批全部通过后，项目才能继续推进或完结。',
+        'Items and notes will be copied. The previous approval stays on record. The new round must be approved to advance or close.')}</Text>,
       labels: { cancel: text('取消', 'Cancel'), confirm: text('创建新草稿', 'Create new draft') },
       confirmProps: { color: 'orange' },
       onConfirm: () => { void run('revise') },

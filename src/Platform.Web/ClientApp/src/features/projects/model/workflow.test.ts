@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { chooseCustomer, initialIdentity, projectInput, projectQuery, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
+import { chooseCustomer, initialIdentity, projectInput, projectQuery, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
 import type { ProjectDetail, ProjectMetadata, SalesLead } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: [], tasks: ['预算已确认'] }
-const meta: ProjectMetadata = { requestToken: '', userId: 'me', isAdmin: false, canApprove: false, stages: [first], users: [] }
+const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['采购方式已明确'] }
+const meta: ProjectMetadata = {
+  requestToken: '', userId: 'me', isAdmin: false, canApprove: false, users: [],
+  stages: [first, { ...first, number: 2, name: '价值认可' }, { ...first, number: 3, name: '推动立项' },
+    procurement, { ...first, number: 5, name: '制定投标策略' }],
+}
 const lead: SalesLead = {
   id: 'lead', name: '线索', code: 'L', customerId: 'client', customerName: '客户', ownerId: 'other', ownerName: '销售',
   requirement: '线索需求', budget: '未定', expectedDate: '2027-01-01', projectId: null,
@@ -12,6 +17,7 @@ const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
   contactId: 'contact', contactName: '联系人', ownerId: 'me', ownerName: '我', opportunityAmount: 123,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
+  stagePath: [1, 4], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '' },
 }
@@ -82,11 +88,28 @@ describe('项目建档与阶段边界', () => {
     })
     expect(stageCommand({ ...project, stage: 2 }, ready)).toEqual({ stage: 2, version: 3, fields: {}, completedTasks: first.tasks })
   })
+  it('简化流程第二步复用引导采购字段和保存编号，只可退回需求识别', () => {
+    const current = { ...project, stage: 4, content: { ...project.content, stages: {
+      4: { fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks },
+    } } }
+    const steps = projectSteps(current, meta)
+    expect(steps).toEqual([first, procurement])
+    const draft = stageDraft(current, steps[1])
+    expect(stageCommand(current, draft)).toEqual({
+      version: 3, stage: 4, fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks,
+    })
+    expect(stageRollback(current, meta)?.targets).toEqual([first])
+    expect(projectSteps({ ...current, stage: 6, result: 'won' }, meta)).toEqual(steps)
+  })
+  it('已有项目沿用服务端保存的路径，不能根据类型或金额重算历史', () => {
+    const legacy = { ...project, stage: 4, stagePath: [1, 2, 3, 4, 5] }
+    expect(projectSteps(legacy, meta)).toEqual(meta.stages)
+    expect(stageRollback(legacy, meta)?.targets).toEqual(meta.stages.slice(0, 3))
+  })
   it('只有负责人和管理员能退回未完结项目，目标只含早于实际进度的阶段', () => {
-    const second = { ...first, number: 2, name: '价值认可' }
-    const stages = [first, second, { ...first, number: 3 }, { ...first, number: 4 }]
-    const actor = { ...meta, stages }
-    const third = { ...project, stage: 3 }
+    const actor = meta
+    const second = meta.stages[1]
+    const third = { ...project, stage: 3, stagePath: [1, 2, 3, 4, 5] }
     expect(stageRollback(project, actor)).toBeNull()
     expect(stageRollback({ ...project, stage: 6, result: 'won' }, actor)).toBeNull()
     expect(stageRollback({ ...third, ownerId: 'other' }, actor)).toBeNull()
@@ -96,7 +119,7 @@ describe('项目建档与阶段边界', () => {
   it('回退受审批中报价保护，仅最新报价已通过时提示重新审批', () => {
     const quote = { revision: 1, status: 'approved' as const, lines: [], note: '', total: 0, steps: [],
       submittedAt: null, submittedBy: null, customerName: '' }
-    const fifth = { ...project, stage: 5, content: { ...project.content, quotes: [quote] } }
+    const fifth = { ...project, stage: 5, stagePath: [1, 2, 3, 4, 5], content: { ...project.content, quotes: [quote] } }
     expect(stageRollback(fifth, meta)).toMatchObject({ pending: false, needsApproval: true })
     const withRevision = (status: 'draft' | 'pending') => ({ ...project, stage: 4, content: { ...project.content,
       quotes: [quote, { ...quote, revision: 2, status }] } })

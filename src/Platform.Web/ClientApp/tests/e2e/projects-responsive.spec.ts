@@ -25,7 +25,8 @@ async function setup(page: Page, reviewer = false) {
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: date, updatedAt: date,
-    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', projectType: 'under100k', expectedSigningDate: date,
+    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
+    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '',
@@ -69,7 +70,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   const row = page.getByRole('link', { name: /安装项目/ })
   await expect(row).toContainText(project.contactName!)
   await expect(row).toContainText('高风险')
-  await expect(row).toContainText('10W以下')
+  await expect(row).toContainText('接触类')
   await expect(row).toContainText(date)
   await fits(page)
   await row.click()

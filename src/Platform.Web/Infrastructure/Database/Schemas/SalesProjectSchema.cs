@@ -4,6 +4,7 @@ namespace Platform.Web.Infrastructure.Database.Schemas;
 
 public static class SalesProjectSchema
 {
+    internal const string StagePathCheck = "NOT \"IsSimplified\" OR \"Stage\" IN (1, 4, 6)";
     internal const string ProjectStatusCheck = "\"ProjectStatus\" IN ('committed', 'sprint', 'highRisk')";
     internal const string ProjectTypeCheck = "\"ProjectType\" IN ('initialContact', 'under100k', 'renewal')";
     internal const string ExpectedSigningDateCheck = "\"ExpectedSigningDate\" BETWEEN DATE '0001-01-02' AND DATE '9999-12-30'";
@@ -44,6 +45,7 @@ public static class SalesProjectSchema
             ADD COLUMN IF NOT EXISTS "ContactId" uuid NULL,
             ADD COLUMN IF NOT EXISTS "ContactName" varchar(100) NULL,
             ADD COLUMN IF NOT EXISTS "OpportunityAmount" numeric(12,2) NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS "IsSimplified" boolean NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS "ProjectStatus" varchar(16) NULL,
             ADD COLUMN IF NOT EXISTS "ProjectType" varchar(16) NULL,
             ADD COLUMN IF NOT EXISTS "ExpectedSigningDate" date NULL,
@@ -54,6 +56,9 @@ public static class SalesProjectSchema
             IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_OpportunityAmount') THEN
                 ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_OpportunityAmount"
                     CHECK ("OpportunityAmount" BETWEEN 0 AND 9999999999.99);
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_StagePath') THEN
+                ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_StagePath" CHECK ({StagePathCheck});
             END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_ProjectStatus') THEN
                 ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_ProjectStatus" CHECK ({ProjectStatusCheck});

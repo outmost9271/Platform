@@ -75,6 +75,7 @@ export default function ProjectEntry(props: EntryProps) {
   })
   const { statuses, types } = useProjectLabels()
   const project = props.mode === 'edit' ? props.project : undefined
+  const typeOptions = project ? project.allowedProjectTypes.map((value) => ({ value, label: types[value] })) : optionsFor(types)
   const lead = props.mode === 'convert' ? props.lead : undefined
   const [initial] = useState(() => initialIdentity(meta, project ?? lead))
   const [input, setInput] = useState(initial)
@@ -176,7 +177,8 @@ export default function ProjectEntry(props: EntryProps) {
             data={optionsFor(statuses)} value={input.projectStatus} error={errors.projectStatus}
             onChange={(value) => { setInput({ ...input, projectStatus: value as typeof input.projectStatus }); clear('projectStatus') }} />
           <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} required allowDeselect={false}
-            data={optionsFor(types)} value={input.projectType} error={errors.projectType}
+            data={typeOptions} disabled={typeOptions.length === 1} value={input.projectType} error={errors.projectType}
+            description={project && !project.projectType && project.stage !== 1 ? text('补录类型不改变原流程', 'The current workflow will be kept') : undefined}
             onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />
           <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="numeric"
             placeholder={text('请输入大于 0 的整数', 'Enter a positive whole number')} value={input.opportunityAmount} error={errors.opportunityAmount}

@@ -170,7 +170,7 @@ export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
                         <span data-record-title>{item.name}</span>
                         <Text size="xs" c="dimmed">{item.code}</Text>
                       </div>
-                      <span data-label={columns[1]}>{stages ? stageText(getStageName(stages, item.stage, t('customers.related.closed'))) : item.stage}</span>
+                      <span data-label={columns[1]}>{stages ? stageText(getStageName(stages, item.stage, t('customers.related.closed'))) : '—'}</span>
                       <span data-label={columns[2]}>{formatMoney(item.opportunityAmount)}</span>
                       <span data-label={columns[3]}>{item.ownerName}</span>
                       <div data-label={columns[4]}><Status value={item.result} label={t(`customers.related.${item.result}`)} /></div>

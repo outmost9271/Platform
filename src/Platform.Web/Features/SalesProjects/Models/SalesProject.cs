@@ -18,6 +18,8 @@ public sealed class SalesProject
     public Guid OwnerId { get; set; }
     public Guid? LeadId { get; set; }
     [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
+    // Persist the route separately so assigning a type to a legacy project cannot skip saved stages.
+    public bool IsSimplified { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
     [MaxLength(16)] public string? ProjectStatus { get; set; }

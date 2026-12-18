@@ -26,6 +26,7 @@ async function setup(page: Page, stage = 1) {
   const project: ProjectDetail = {
     id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
+    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: stage === 1 ? ['initialContact', 'under100k', 'renewal'] : ['initialContact'],
     createdAt: `${date}T02:00:00Z`, updatedAt: `${date}T02:00:00Z`, ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
@@ -49,7 +50,7 @@ async function setup(page: Page, stage = 1) {
       expect(request.headers()['x-csrf-token']).toBe('project-csrf')
       writes.push({ action, input })
       if (action === '' && request.method() === 'POST') {
-        Object.assign(project, input)
+        Object.assign(project, input, { stagePath: [1, 4] })
         return route.fulfill({ status: 201, json: { id: project.id } })
       }
       expect(input.version).toBe(project.version)
@@ -73,7 +74,7 @@ async function setup(page: Page, stage = 1) {
         })
       } else if (action.endsWith('/advance')) {
         expect(project.stageReady).toBe(true)
-        project.stage++
+        project.stage = project.stagePath[project.stagePath.indexOf(project.stage) + 1]
         project.stageReady = false
       } else if (action.endsWith('/rollback')) {
         expect(request.method()).toBe('POST')
@@ -184,6 +185,9 @@ test('create-project', { tag: '@建档保存状态、类型、预签时间与金
     name: project.name, customerId, contactId, ownerId: 'other', opportunityAmount: 128,
     projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: date,
   } }])
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
   const facts = page.getByLabel('项目基本信息')
   for (const value of ['必签', '10W以下', date, '128.00']) await expect(facts).toContainText(value)
   await expect(page.getByText('预计推进时间')).toHaveCount(0)
@@ -272,6 +276,34 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await page.getByRole('button', { name: '放弃修改' }).click()
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(field).toHaveValue('')
+})
+
+test('short-journey', { tag: '@简化项目从需求识别进入第二步引导采购，只能返回第一步' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.stagePath = [1, 4]
+  project.projectType = 'under100k'
+  project.content.requirement = '客户需求'
+  project.content.budget = '预算已确认'
+  project.content.stages[1] = { fields: {}, completedTasks: stages[0].tasks }
+  project.stageReady = true
+  await page.goto(`/projects/${projectId}`)
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  await expect(timeline.getByRole('button', { name: /^1\s*需求识别/ })).toHaveAttribute('aria-current', 'step')
+  await page.getByRole('button', { name: '进入下一阶段' }).click()
+  await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^2\s*引导采购\s*当前$/)
+  await expect(page.getByRole('textbox', { name: '采购方式' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '编制报价' })).toBeVisible()
+  await page.getByRole('button', { name: '回退项目阶段' }).click()
+  const target = page.getByRole('combobox', { name: '退回到' })
+  await expect(target).toHaveValue('需求识别')
+  await target.click()
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: '需求识别' }).click()
+  await page.getByRole('button', { name: '确认回退' }).click()
+  await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^1\s*需求识别\s*当前$/)
+  expect(writes.at(-1)?.input.targetStage).toBe(1)
 })
 
 test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退后才改变项目阶段并复用已保存内容' }, async ({ page }) => {
@@ -472,6 +504,9 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   await amount.fill('1234')
   await create.click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeVisible()
   await expect(page.getByRole('textbox', { name: '客户需求' })).toHaveValue('线索带入需求')
   await expect(page.getByRole('textbox', { name: '预算或资金情况' })).toHaveValue('线索带入预算')
   await expect(page.locator('dd').filter({ hasText: /1,234\.00/ })).toBeVisible()

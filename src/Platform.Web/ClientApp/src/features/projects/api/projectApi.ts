@@ -118,6 +118,8 @@ export interface ProjectSummary extends ProjectSelections {
   code: string
   name: string
   stage: number
+  /** Stable form IDs in navigation order. The outcome is a separate step. */
+  stagePath: number[]
   result: ProjectResult
   opportunityAmount: number
   contactId: string | null
@@ -136,6 +138,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
   completedDate: string | null
   createdAt: number | string
   version: number
+  allowedProjectTypes: ProjectType[]
   stageReady: boolean
   canComplete: boolean
   content: {

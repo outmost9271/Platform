@@ -16,6 +16,23 @@ public static class SalesProjectRules
         new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["投标策略已制定", "投标材料已准备完成"])
     ];
 
+    // Stage IDs identify the saved form and approval rules. Position in the path is the visible step number.
+    private static readonly IReadOnlyList<int> StandardPath = [.. Stages.Select(stage => stage.Number)];
+    private static readonly IReadOnlyList<int> SimplifiedPath = [1, QuoteStage];
+    private static readonly IReadOnlyList<string> StandardTypes = ["initialContact"];
+    private static readonly IReadOnlyList<string> SimplifiedTypes = ["under100k", "renewal"];
+    private static readonly IReadOnlyList<string> AllTypes = [.. StandardTypes, .. SimplifiedTypes];
+
+    public static bool IsSimplifiedType(string? projectType) => projectType != null && SimplifiedTypes.Contains(projectType);
+    public static IReadOnlyList<int> StagePath(bool isSimplified) => isSimplified ? SimplifiedPath : StandardPath;
+
+    internal static bool CanChoosePath(SalesProject project, ProjectContent content) =>
+        project.Stage == 1 && !content.Events.Any(e => e.Type is "advance" or "rollback");
+
+    internal static IReadOnlyList<string> AllowedProjectTypes(SalesProject project, ProjectContent content) =>
+        project.ProjectType == null || CanChoosePath(project, content) ? AllTypes :
+            IsSimplifiedType(project.ProjectType) ? SimplifiedTypes : StandardTypes;
+
     public static bool StageReady(int stage, ProjectContent content)
     {
         if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
@@ -30,8 +47,11 @@ public static class SalesProjectRules
         content.Quotes.LastOrDefault() is { Status: "approved", Steps.Count: >= 2 } quote &&
         quote.Steps.All(s => s.Status == "approved");
 
-    public static bool CanComplete(int stage, ProjectContent content) => stage == 5 &&
-        Stages.All(s => StageReady(s.Number, content));
+    public static bool CanComplete(int stage, ProjectContent content, bool isSimplified)
+    {
+        var path = StagePath(isSimplified);
+        return stage == path[^1] && path.All(number => StageReady(number, content));
+    }
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
         List<ProjectApprovalAssignment> assignments)

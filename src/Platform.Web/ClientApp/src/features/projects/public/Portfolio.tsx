@@ -141,7 +141,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
             <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName || '—'}</Text></div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
-                <div className={css.meter} aria-hidden="true">{meta.stages.map((s) => <i key={s.number} data-filled={s.number <= item.stage} />)}</div></>}</div>
+                <div className={css.meter} aria-hidden="true">{item.stagePath.map((id) => <i key={id} data-filled={id <= item.stage} />)}</div></>}</div>
             <Text size="sm" data-label={statusLabel}>{item.projectStatus ? statuses[item.projectStatus] : '—'}</Text>
             <Text size="sm" data-label={typeLabel}>{item.projectType ? types[item.projectType] : '—'}</Text>
             <Text size="sm" data-label={text('负责销售', 'Sales owner')}>{item.ownerName}</Text>

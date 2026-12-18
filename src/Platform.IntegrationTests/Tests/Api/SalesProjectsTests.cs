@@ -583,6 +583,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         }
         await CheckConstraint(new() { ProjectStatus = "open" }, "CK_SalesProjects_ProjectStatus");
         await CheckConstraint(new() { ProjectType = "other" }, "CK_SalesProjects_ProjectType");
+        await CheckConstraint(new() { ProjectType = "renewal", IsSimplified = true, Stage = 2 }, "CK_SalesProjects_StagePath");
         await CheckConstraint(new() { ExpectedSigningDate = DateOnly.MaxValue }, "CK_SalesProjects_ExpectedSigningDate");
         await CheckQuoteStageUpgrade(db, customerId, ownerId);
         await tx.RollbackAsync(Token);

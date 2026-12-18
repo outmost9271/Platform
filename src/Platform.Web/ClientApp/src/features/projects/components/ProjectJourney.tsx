@@ -15,7 +15,7 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useStageText } from '../model/projectLabels'
 import { quoteStage } from '../model/bidDraft'
 import { useProjectMutation } from '../hooks/useProjectMutation'
-import { stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
+import { projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
 import css from './Journey.module.css'
 
@@ -109,7 +109,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const text = useBilingualText()
   const stageText = useStageText()
   const closed = project.stage === 6
-  const current = meta.stages.find((stage) => stage.number === Math.min(project.stage, 5))!
+  const stages = projectSteps(project, meta)
+  const position = closed ? stages.length : project.stagePath.indexOf(project.stage)
+  const current = closed ? stages.at(-1)! : stages[position]
+  const finalStage = position === stages.length - 1
   const [view, setView] = useState(project.stage)
   const [initial] = useState(() => stageDraft(project, current))
   const [draft, setDraft] = useState(initial)
@@ -120,15 +123,14 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const locked = dirty || busy || conflict || rollbackOpen
   useLayoutEffect(() => { onLock(locked); return () => onLock(false) }, [locked, onLock])
   const viewingCurrent = view === project.stage
-  const step = meta.stages.find((item) => item.number === view) ?? current
+  const step = stages.find((item) => item.number === view) ?? current
   const editing = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
-  const fifth = project.stage === 5
   const quote = project.content.quotes.at(-1)
   const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
-  const ready = (fifth ? project.canComplete : project.stageReady) && !needsApproval && !locked
+  const ready = (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const confirmed = step.tasks.length - gaps.tasks
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
@@ -142,8 +144,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     if (gaps.fields) return text(`还需填写 ${gaps.fields} 项信息`, `Fields remaining: ${gaps.fields}`)
     if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
     if (dirty) return text('请先保存阶段信息', 'Save progress first')
-    if (ready) return fifth ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
-    if (needsApproval) return text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
+    if (ready) return finalStage ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
+    if (needsApproval) return finalStage ? text('报价审批通过后可登记完结', 'Quote approval is required to close')
+      : text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
     return null
   }
 
@@ -153,22 +156,22 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       const next = await writeProjects<ProjectDetail>(`/${project.id}/${advance ? 'advance' : 'stage'}`,
         advance ? { version: project.version } : stageCommand(project, draft), meta.requestToken, advance ? 'post' : 'put')
       onChange(next)
-      notifications.show({ color: 'teal', message: advance ? text(`已进入${meta.stages[next.stage - 1].name}`, 'Stage advanced') : text('阶段信息已保存', 'Progress saved') })
+      notifications.show({ color: 'teal', message: advance ? text(`已进入${stages[position + 1].name}`, 'Stage advanced') : text('阶段信息已保存', 'Progress saved') })
     })
   }
 
   const hint = editing ? progressHint() : null
   return <div className={css.journey}>
     <nav className={css.timeline} aria-label={text('项目阶段', 'Project stages')}>
-      {[...meta.stages, { number: 6, name: text('项目完结', 'Close project') }].map(({ number, name: label }) => {
-        const future = number > project.stage
-        const done = closed || number < project.stage
+      {[...stages, { number: 6, name: text('项目完结', 'Close project') }].map(({ number, name: label }, index) => {
+        const future = index > position
+        const done = closed || index < position
         return <UnstyledButton key={number} className={css.step} data-active={number === view} data-done={done}
           aria-pressed={number === view} aria-current={number === project.stage ? 'step' : undefined}
           disabled={future || busy} onClick={() => setView(number)}>
           <Indicator disabled={!done} position="bottom-end" offset={3} size={16} color="teal.9" zIndex={1}
             classNames={{ indicator: css.check }} label={<Icon path={mdiCheckBold} size={0.48} aria-hidden />}>
-            <span className={css.node}>{number === 6 ? <Icon path={mdiFlagOutline} size={0.72} aria-hidden /> : number}</span>
+            <span className={css.node}>{number === 6 ? <Icon path={mdiFlagOutline} size={0.72} aria-hidden /> : index + 1}</span>
           </Indicator>
           <span>{stageText(label)}{done && <VisuallyHidden>{text('已完成', 'Completed')}</VisuallyHidden>}</span>
           {number === project.stage && !closed && <Badge variant="light" size="sm">{text('当前', 'Now')}</Badge>}
@@ -248,9 +251,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
           <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
             onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
             {text('保存阶段', 'Save progress')}</Button>
-          <Button rightSection={<Icon path={fifth ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
-            loading={busy && !dirty} onClick={() => fifth ? onCloseProject() : update(true)}>
-            {fifth ? text('登记完结', 'Close project') : text('进入下一阶段', 'Next stage')}</Button>
+          <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
+            loading={busy && !dirty} onClick={() => finalStage ? onCloseProject() : update(true)}>
+            {finalStage ? text('登记完结', 'Close project') : text('进入下一阶段', 'Next stage')}</Button>
         </Group>
       </Group>}
     </Stack>}

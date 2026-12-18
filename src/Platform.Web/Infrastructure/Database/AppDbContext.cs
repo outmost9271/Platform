@@ -91,6 +91,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         builder.Entity<SalesProject>(entity =>
         {
             entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.Property(p => p.IsSimplified).HasDefaultValue(false);
             entity.HasIndex(p => p.Code).IsUnique();
             entity.HasIndex(p => p.LeadId).IsUnique();
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
@@ -101,6 +102,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_SalesProjects_StagePath", SalesProjectSchema.StagePathCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectStatus", SalesProjectSchema.ProjectStatusCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectType", SalesProjectSchema.ProjectTypeCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ExpectedSigningDate", SalesProjectSchema.ExpectedSigningDateCheck);

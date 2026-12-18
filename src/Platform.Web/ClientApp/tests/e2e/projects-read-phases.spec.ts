@@ -20,7 +20,7 @@ function lead(id: string): SalesLead {
 
 function project(id: string): ProjectSummary {
   return {
-    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, result: 'open', opportunityAmount: 0,
+    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, stagePath: [1, 2, 3, 4, 5], result: 'open', opportunityAmount: 0,
     contactId: null, contactName: null, ownerId: owner.id, ownerName: owner.name, source: '销售新建', updatedAt: date,
     projectStatus: null, projectType: null, expectedSigningDate: date,
   }

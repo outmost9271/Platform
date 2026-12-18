@@ -54,11 +54,14 @@ export function stageCommand(project: ProjectDetail, draft: StageDraft) {
   }
 }
 
+export function projectSteps(project: ProjectDetail, meta: ProjectMetadata) {
+  return project.stagePath.map((id) => meta.stages.find((stage) => stage.number === id)!)
+}
+
 export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
-  if (project.result !== 'open' || project.stage < 2 || project.stage > 5 ||
-    (!meta.isAdmin && meta.userId !== project.ownerId)) return null
-  const targets = meta.stages.filter(({ number }) => number >= 1 && number < project.stage)
-  if (!targets.length) return null
+  const position = project.stagePath.indexOf(project.stage)
+  if (project.result !== 'open' || position < 1 || (!meta.isAdmin && meta.userId !== project.ownerId)) return null
+  const targets = projectSteps(project, meta).slice(0, position)
   const { quotes } = project.content
   return { targets, pending: quotes.some((quote) => quote.status === 'pending'), needsApproval: quotes.at(-1)?.status === 'approved' }
 }
