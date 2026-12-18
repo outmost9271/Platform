@@ -43,6 +43,22 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
+# Quote revisions and decisions belong between the third and fourth advances, even on a single day.
+[[ $(sql 'WITH projects AS (
+    SELECT "Id", "Stage" AS stage, "Content"::jsonb->$$quotes$$-> -1 AS latest, "Content"::jsonb->$$events$$ AS events
+    FROM "SalesProjects"
+  ), history AS (
+    SELECT item->>$$type$$ AS kind, count(*) FILTER (WHERE item->>$$type$$ = $$advance$$)
+        OVER (PARTITION BY "Id" ORDER BY n) AS advances
+    FROM projects, jsonb_array_elements(events) WITH ORDINALITY AS e(item, n)
+  )
+  SELECT bool_or(stage = 4 AND latest IS NULL)
+    AND count(DISTINCT latest->>$$status$$) FILTER (WHERE stage = 4 AND latest->>$$status$$ IN ($$draft$$, $$pending$$, $$rejected$$)) = 3
+    AND NOT EXISTS (SELECT 1 FROM projects WHERE stage >= 5 AND (latest->>$$status$$ IS DISTINCT FROM $$approved$$
+        OR coalesce(jsonb_array_length(latest->$$steps$$), 0) < 2
+        OR EXISTS (SELECT 1 FROM jsonb_array_elements(latest->$$steps$$) s WHERE s->>$$status$$ IS DISTINCT FROM $$approved$$)))
+    AND NOT EXISTS (SELECT 1 FROM history WHERE kind IN ($$quote$$, $$submit$$, $$approval$$) AND advances <> 3)
+  FROM projects') == t ]]
 # Volume scales with the elapsed part of the year, including on the first days of January.
 [[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today)
   SELECT (SELECT count(DISTINCT "Kind") = 4 AND count(DISTINCT "UserId") = 8 FROM "MarketingPlans" WHERE "Version" > 0)

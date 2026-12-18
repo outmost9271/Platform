@@ -91,29 +91,29 @@ internal static partial class Workbench
             "双机热备，按应用识别并分配带宽。", "希望保留已有地址转换规则。", "开启检测后吞吐量不低于 2 Gbps。",
             visit: (0, "原厂完成了旧策略兼容性核对。", "把切换回退步骤补入技术响应。"));
 
-        Add(13, 0, 5, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
+        Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
             "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
             offers: [new("draft", "含安装调优，复用现有控制器。", [
                 new("高密无线接入点", "双频，含接入许可", 36, "台", 2680),
                 new("供电交换机", "24 口万兆上联", 3, "台", 6750),
                 new("无线调优", "含现场勘测和复测", 1, "项", 7500)])]);
-        Add(14, 3, 5, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
+        Add(14, 3, 4, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
             "网关按链路质量自动选路。", "各分支可错峰切换。", "主线路断开后十秒内切至备用线路。", converted: true,
             visit: (0, "分支负责人确认可在闭店后切换。", "等报价批复后锁定首批两处站点。"),
             offers: [new("pending", "运营商线路由客户自备，含三年设备保修。", [
                 new("双链路网关", "千兆加密转发", 6, "台", 26500),
                 new("分支割接服务", "策略迁移及回退保障", 6, "站", 5800)], "六处站点的上门费用已核实。")]);
-        Add(15, 2, 5, 2, "业务库全闪存储升级", 568_000, "月末批处理时数据库读写排队严重。", "设备更新预算五十八万元。",
+        Add(15, 2, 4, 2, "业务库全闪存储升级", 568_000, "月末批处理时数据库读写排队严重。", "设备更新预算五十八万元。",
             "全闪阵列承接热点数据，旧盘保留归档。", "接受分两批迁移业务库。", "高峰读写平均时延低于两毫秒。",
             offers: [new("pending", "含双路径授权及两次夜间迁移。", [
                 new("全闪存储阵列", "双控制器，可用容量 60 TB", 1, "套", 516000),
                 new("数据迁移服务", "含一致性校验", 2, "批", 21800)], "容量已按去重前口径确认，迁移工时合理。")]);
-        Add(16, 0, 5, 1, "机房驻场保障", 256_000, "机房值班人员不足，需补充日常巡查和现场响应。", "年度运维预算二十六万元。",
+        Add(16, 0, 4, 1, "机房驻场保障", 256_000, "机房值班人员不足，需补充日常巡查和现场响应。", "年度运维预算二十六万元。",
             "工作日驻场，非工作时间专人备勤。", "客户要求每月汇总故障处置时长。", "紧急告警十五分钟内响应。",
             offers: [new("pending", "按季验收，含节假日应急备勤。", [
                 new("驻场运维", "工作日现场支持", 12, "月", 18600),
                 new("应急备勤", "夜间及节假日", 12, "月", 2400)])]);
-        Add(17, 6, 5, 5, "信息安全风险排查", 98_000, "年度内审前需梳理互联网资产和账号风险。", "风险治理经费十万元。",
+        Add(17, 6, 4, 5, "信息安全风险排查", 98_000, "年度内审前需梳理互联网资产和账号风险。", "风险治理经费十万元。",
             "按资产归属分组核查并跟踪整改。", "内审部门希望收到闭环记录。", "高风险项逐条提供复核结论。",
             offers: [new("rejected", "现场核查两轮，提交风险清单。", [new("资产风险评估", "覆盖总部及分支", 2, "轮", 46800)],
                 "现场工作量与渠道方核对一致。", "请单列整改复核服务，明确复核次数及费用。")]);
@@ -162,8 +162,8 @@ internal static partial class Workbench
                 var stage = closed ? 5 : age < 7 ? 1 : 1 + (slot + month) % 5;
                 var amount = random.Next(48, 481) * 1000m;
                 var savedAgo = closed ? age - random.Next(14, Math.Min(52, age - 17)) : random.Next(Math.Min(age, 18) + 1);
-                var quote = closed ? "approved" : ((month + slot / 5) % 3) switch { 0 => "pending", 1 => "rejected", _ => "draft" };
-                SalesOffer[]? offers = stage == 5 ? [new(quote, "按确认范围包干，含交付和一年支持。",
+                var quote = stage == 5 ? "approved" : ((month + slot / 5) % 3) switch { 0 => "pending", 1 => "rejected", _ => "draft" };
+                SalesOffer[]? offers = stage >= 4 ? [new(quote, "按确认范围包干，含交付和一年支持。",
                     [new(topic.Title, topic.Scope, 1, "项", amount * 0.9m), new("实施与培训", "部署、复核及运维交接", 1, "项", amount * 0.08m)],
                     quote == "draft" ? "" : "交付范围和差旅费用已确认。", quote switch {
                         "rejected" => "请分列延保和驻场费用后重报。", "approved" => "含税价格在授权范围内，同意。", _ => ""
@@ -202,9 +202,9 @@ internal static partial class Workbench
                 actor ??= seller;
                 content.Events.Add(new(time, actor.Id, Display(actor), type, text));
             }
-            void Follow(DateOnly day, string text, string next)
+            void Follow(DateOnly day, string text, string next, DateTimeOffset? at = null)
             {
-                var time = At(day, 16, random.Next(60));
+                var time = at ?? At(day, 16, random.Next(60));
                 content.FollowUps.Insert(0, new(Guid.CreateVersion7(), day, text, next, seller.Id, Display(seller), time));
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
             }
@@ -224,13 +224,19 @@ internal static partial class Workbench
                     _ => []
                 };
                 var tasks = def.Tasks.ToList();
-                if (def.Number == stage && stage < 5 && client % 2 == 0) tasks.RemoveAt(tasks.Count - 1);
+                if (def.Number == stage && stage < 5 && offers == null && client % 2 == 0) tasks.RemoveAt(tasks.Count - 1);
                 content.Stages[def.Number] = new() { Fields = def.Fields.Zip(values).ToDictionary(x => x.First, x => x.Second), CompletedTasks = tasks };
-                Log(At(day, 11, random.Next(60)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
+                // 年初多个阶段可能落在同一天，给采购报价和审批预留 14、15 点两个时段。
+                var hour = def.Number == 5 ? 17 : 9 + def.Number;
+                Log(At(day, hour, random.Next(30)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
+                if (def.Number == 4 && offers != null) {
+                    foreach (var offer in offers) AddOffer(offer, day, stage == 5 ? saved : today);
+                }
                 if (def.Number == stage) break;
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
-                if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}");
-                Log(At(day, 17), "advance", $"{def.Name} → {SalesProjectRules.Stages[def.Number].Name}");
+                if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}", At(day, hour, 30));
+                var advance = def.Number == 4 ? At(saved, 16) : At(day, hour, 45);
+                Log(advance, "advance", $"{def.Name} → {SalesProjectRules.Stages[def.Number].Name}");
             }
             if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next);
             var last = outcome != null ? expected.AddDays(2) : Ago(random.Next(0, 12));
@@ -247,21 +253,26 @@ internal static partial class Workbench
             }
             content.FollowUps = [.. content.FollowUps.OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt)];
 
-            foreach (var offer in offers ?? []) {
-                var day = saved.AddDays(1 + 4 * content.Quotes.Count);
-                if (day > today) day = today;
+            void AddOffer(SalesOffer offer, DateOnly start, DateOnly end)
+            {
                 var quote = new ProjectQuote {
                     Revision = content.Quotes.Count + 1, Status = offer.Status, Lines = offer.Lines,
                     Total = SalesProjectRules.QuoteTotal(offer.Lines), Note = offer.Note
                 };
                 content.Quotes.Add(quote);
-                Log(At(day, 9), "quote", "建立新报价草稿；历史审批不再作为当前报价放行依据");
-                Log(At(day, 10), "quote", $"保存报价 R{quote.Revision}，含税总额 {quote.Total:0.00} 元");
-                if (offer.Status == "draft") continue;
+                // 每轮依次安排提交、初审、终审；可用日期不足时按轮次和分钟保持先后。
+                DateTimeOffset Stamp(int offset, int minute)
+                {
+                    var day = start.AddDays(3 * (quote.Revision - 1) + offset);
+                    return At(day > end ? end : day, 13 + quote.Revision, minute);
+                }
+                Log(Stamp(0, 0), "quote", "建立新报价草稿；历史审批不再作为当前报价放行依据");
+                Log(Stamp(0, 10), "quote", $"保存报价 R{quote.Revision}，含税总额 {quote.Total:0.00} 元");
+                if (offer.Status == "draft") return;
                 var route = settings.RouteFor(seller.Id)!;
                 quote.ApprovalRouteId = route.Id;
                 quote.ApprovalRouteName = route.Name;
-                quote.SubmittedAt = At(day, 14);
+                quote.SubmittedAt = Stamp(0, 20);
                 quote.SubmittedBy = seller.Id;
                 quote.CustomerName = customer.FullName;
                 Log(quote.SubmittedAt.Value, "submit", $"报价 R{quote.Revision} 提交审批，从第一级开始");
@@ -276,7 +287,7 @@ internal static partial class Workbench
                     var step = new ProjectApprovalStep { Label = node.Label, UserId = reviewer.Id, UserName = Display(reviewer), Status = status, Opinion = opinion };
                     quote.Steps.Add(step);
                     if (status is "pending" or "waiting") return;
-                    step.DecidedAt = At(day.AddDays(index + 1), 10, random.Next(60));
+                    step.DecidedAt = Stamp(index + 1, 35 + 20 * index);
                     Log(step.DecidedAt.Value, "approval", $"报价 R{quote.Revision} 第{index + 1}级{(status == "approved" ? "通过" : "驳回")}；{opinion}", reviewer);
                 }
             }
@@ -288,7 +299,7 @@ internal static partial class Workbench
                 content.CompletedBy = seller.Id;
                 content.CompletionNote = result.Note;
                 var label = result.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" };
-                Log(At(project.CompletedDate.Value, 15), "complete", $"项目完结：{label}；{result.Note}");
+                Log(At(project.CompletedDate.Value, 18), "complete", $"项目完结：{label}；{result.Note}");
             }
             content.Events = [.. content.Events.OrderBy(e => e.Time)];
             project.UpdatedAt = content.Events[^1].Time;
