@@ -4,12 +4,12 @@
 
 ## 创建和查看
 
-- 个人计划统一从「市场计划 → 计划管理」（`/marketing?tab=weekly-monthly`）进入。「市场工作」不再提供计划入口，旧地址 `/projects/plans` 显示页面不存在。[计划看板](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)可从本人未创建的周期进入新建弹窗。
+- 个人计划统一从「市场计划 → 计划管理」（`/marketing?tab=weekly-monthly`）进入。[计划看板](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)可从本人未创建的周期进入新建弹窗。
 - 按北京时间计算自然年、自然季度（1–3 月、4–6 月、7–9 月、10–12 月）、自然月及周一至周日的自然周。`kind=year|quarter|month|week` 和 `date=YYYY-MM-DD` 可定位周期内任一天；仅给日期时按周定位。允许提前计划、回看和编辑其他周期，每人每个周期仅一份。访问未建周期不自动写入，重复新建可定位已有计划。
-- 按年 → 季 → 月 → 周逐级创建，服务端校验本人相应周期的完整上级链，不借用其他账号或其他周期的计划。跨月或跨年的周按周一归属，例如 2027 年 1 月 1 日所在周从 2026 年 12 月 28 日开始，需先创建 2026 年、第四季度和 12 月计划。归属只用于建档和换算，不截断周内统计日期。
+- 按年 → 季 → 月 → 周逐级创建。新建、首次填写和编辑时，服务端都校验本人相应周期的完整上级链，不借用其他账号或其他周期的计划。跨月或跨年的周按周一归属，例如 2027 年 1 月 1 日所在周从 2026 年 12 月 28 日开始，需先创建 2026 年、第四季度和 12 月计划。归属只用于建档和换算，不截断周内统计日期。
 - 年、季、月只有商机金额一个目标，创建时直接填写。周计划先选择周期，创建后为「待填写」，点击条目再填商机目标、项目、渠道和其他工作。离开或清空未保存的内容不会删除已建条目。首次保存后为「已填写」，不代表任务已完成。待填写的目标显示为缺省，不按已填零目标展示或比较。
-- 年计划只填金额。季度、月、周的商机金额可直接输入，或按上一级计划的金额输入百分比，修改一项同步换算另一项。百分比 = 本期金额 ÷ 上级金额 × 100，最多四位小数；从百分比换算金额时四舍五入到分。上级金额为零或历史计划缺少上级金额时只可直接填金额。只存金额，修改上级金额不改写下级金额，重新读取时按当前上级金额显示占比。不强制各期分配比例之和为 100%。
-- 「计划管理」按年、季、月、周逐级显示。下级从父计划发起新建，季度不能跨出所选年，月份不能跨出所选季度，周一须落在所选月内。缺少上级的历史计划仍可查看与编辑，按实际周期补建上级后归入同一分支。
+- 年计划只填金额。季度、月、周的商机金额可直接输入，或按上一级计划的金额输入百分比，修改一项同步换算另一项。百分比 = 本期金额 ÷ 上级金额 × 100，最多四位小数；从百分比换算金额时四舍五入到分。上级金额为零时只可直接填金额。只存金额，修改上级金额不改写下级金额，重新读取时按当前上级金额显示占比。不强制各期分配比例之和为 100%。
+- 「计划管理」按年、季、月、周逐级显示。下级从父计划发起新建，季度不能跨出所选年，月份不能跨出所选季度，周一须落在所选月内。
 - 「目标分解」列出直接上级周期、上级金额与本期占比，例如「第四季度 300 万 × 40%」。年计划不分解，上级金额为零时不显示乘数。已完成金额与看板、详情同口径，不从子级累加；达成率按已完成金额 ÷ 本期目标计算，最多显示两位小数，未达到目标时不进位到 100%，超额显示实际比例。待填写时不展示金额或达成率；已填零目标仍显示实际金额，不计算达成率。
 - 登录后须有 `projects.access`，管理员同样只管理自己的计划。选取、查看渠道另需 `channels.access`；失去该权限时不返回渠道明细，编辑其他任务保留已选渠道。权限由服务端逐次校验；计划不授予对应记录的写权限。
 
@@ -22,7 +22,7 @@
 - 持有 `projects.access` 的普通成员可查看自己主属用户组，负责人还可查看所负责的组，管理员可选任意组。用户组不是角色组；仅统计当前启用且已确认的直属成员，不递归包含下级组。查看历史周期仍按当前归属鉴权。同组成员可互查四周期指标及业务明细，但只读，不能通过看板获得他人个人计划的读写权限，不能代填、代改或代勾选。无 `channels.access` 的查看者看不到渠道记录，渠道也不计入其所见的执行率。
 - 未创建与待填写分别标注，不当作零目标或零执行率。各周期合计只计该周期已填写计划；同一项目或渠道列入多份计划时，按各计划的安排分别统计。无已填计划时不显示假零。
 - **周计划任务执行率** = 已完成的项目推进、渠道跟进和其他工作项数之和 ÷ 对应计划项数之和。商机数量和金额是结果指标，分别显示达成率，不与工作项数相加。各指标完成率为实际值 ÷ 目标值；团队先汇总实际与目标，再求比例，不平均成员百分比。目标为零显示「—」，超额显示实际百分比，进度条上限为 100%。
-- [统一看板接口](../../src/Platform.Web/Features/MarketingPlans/MarketingPlansController.cs) `GET /api/marketing-plans/board/overview?date=YYYY-MM-DD` 可另传 `groupId`。省略时普通成员及负责人优先本人主属组，其次选择有成员的授权组；管理员优先选择有其他成员的组，同等情况下优先主属组。返回可选组、当前组、渠道权限、四个周期起止、本人及所选组全体成员的计划状态和指标。显式指定的组越权时拒绝请求，不退回其他组。[服务端](../../src/Platform.Web/Features/MarketingPlans/MarketingBoardService.cs)在同一快照中重新校验范围并批量统计，不通过前端筛选实现隔离。原单周期接口保留兼容；页面不提供按任意人员组合的自定义视角。
+- [统一看板接口](../../src/Platform.Web/Features/MarketingPlans/MarketingPlansController.cs) `GET /api/marketing-plans/board/overview?date=YYYY-MM-DD` 可另传 `groupId`。省略时普通成员及负责人优先本人主属组，其次选择有成员的授权组；管理员优先选择有其他成员的组，同等情况下优先主属组。返回可选组、当前组、渠道权限、四个周期起止、本人及所选组全体成员的计划状态和指标。显式指定的组越权时拒绝请求，不退回其他组。[服务端](../../src/Platform.Web/Features/MarketingPlans/MarketingBoardService.cs)在同一快照中重新校验范围并批量统计，不通过前端筛选实现隔离。总览不接受人员列表或其他筛选参数。
 - `GET /api/marketing-plans/board/details` 按 `kind`、`date` 和指标类别 `dimension` 读取关联记录。`scope=personal` 限本人，不接受人员或组编号；`scope=team` 必须指定有权查看的 `groupId`，可用 `memberId` 限定到该组的一个启用直属成员。每次重新核对权限和当前归属，不能将越权成员查询降级为全组查询。未创建、待填写的计划不提供明细。
 - 商机数量和金额共用 `opportunities`，列出本期新建且由相应成员负责的项目、客户、新建日期及当前商机金额。`projects` 列出计划选中的项目、客户、计划成员及本期跟进状态，只按项目数统计；`channels` 按查看者渠道权限返回选中渠道名称、删除状态和最近跟进日期；`tasks` 只展示任务标题与完成状态。`execution` 合并后三种可见工作项。同一项目或渠道在多份计划中分别计入，不额外披露联系人、跟进正文或完整项目内容。
 - 回归：[看板权限与统计](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.Board.cs)、[关联明细与范围校验](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.BoardDetails.cs)、[汇总和比例](../../src/Platform.Web/ClientApp/src/features/marketing/model/board.test.ts)、[指标与只读入口](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.test.tsx)、[周期联动、组员与只读明细](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts)。
@@ -51,7 +51,6 @@
 
 - [计划接口](../../src/Platform.Web/Features/MarketingPlans/MarketingPlansController.cs) `GET /api/marketing-plans?kind=week&date=2026-12-14` 读取计划、防伪令牌与直接上级已填的商机金额 `parentAmount`（无值为 `null`）；`GET /api/marketing-plans/options` 根据 `type=project|channel`、`search`、`offset` 分页读取候选，每页 30 项。项目按名称或编号、渠道按全称搜索。
 - `GET /api/marketing-plans/entries` 返回本人全部条目摘要与防伪令牌，接口按周期首日倒序，前端按层级重排，不包含业务明细。条目 `completedAmount` 为本人在相应完整周期内的商机金额合计，已填但无业绩为 0，待填写为 `null`。`POST /api/marketing-plans/entries` 仅供周计划预建，收 `kind`、`date`。版本 0 表示待填写，数值 0 仅为占位；首次填写用 `PUT /api/marketing-plans/{id}` 带版本 0，成功后进入版本 1。已填写的目标允许为 0。
-- `POST /api/marketing-plans` 一次性创建完整计划，填写和编辑通过 `PUT /api/marketing-plans/{id}` 带版本更新，所有写入均须防伪令牌。年、季、月提交 `kind`、`date`、`opportunityAmount`，编辑另带 `version`。金额单位元，0–9999999999.99，最多两位小数。周计划另需商机数量（0–999999 的整数）、项目和渠道编号以及其他任务。项目、渠道分别最多 100 个，不重复计数；其他工作最多 50 项，内容去首尾空白后为 1–200 字。
-- 旧周、月计划不补建上级，仍可查看和修改。旧月计划的数量及任务数据保留在库中，不再作为目标展示、统计或由金额表单修改。新建下级时仍需补齐上级链。
-- [计划实体](../../src/Platform.Web/Features/MarketingPlans/Models/MarketingPlan.cs)按用户、类型、周期首日唯一，[增量结构](../../src/Platform.Web/Infrastructure/Database/Schemas/MarketingPlanSchema.cs)保留已有数据。旧计划的项目目标按编号读取，忽略多余字段；再次保存时每项只写 `id`，不批量重写历史计划。并发重复创建、版本过期返回 409，不自动覆盖。保存失败保留输入；冲突后可放弃修改，重新读取最新计划再编辑。
+- `POST /api/marketing-plans` 一次性创建完整计划，填写和编辑通过 `PUT /api/marketing-plans/{id}` 带版本更新，所有写入均须防伪令牌。年、季、月提交 `kind`、`date`、`opportunityAmount`，编辑另带 `version`，不得附带商机数量或周任务数组（包括空数组）。金额单位元，0–9999999999.99，最多两位小数。周计划另需商机数量（0–999999 的整数）、项目和渠道编号以及其他任务。项目、渠道分别最多 100 个，不重复计数；其他工作最多 50 项，内容去首尾空白后为 1–200 字。
+- [计划实体](../../src/Platform.Web/Features/MarketingPlans/Models/MarketingPlan.cs)按用户、类型、周期首日唯一。[数据库约束](../../src/Platform.Web/Infrastructure/Database/Schemas/MarketingPlanSchema.cs)校验周期首日、目标范围和版本：年、季、月只能保存金额目标；版本 0 仅允许目标和工作项均为空的周计划。周计划项目目标每项只存 `id`。并发重复创建、版本过期返回 409，不自动覆盖。保存失败保留输入；冲突后可放弃修改，重新读取最新计划再编辑。
 - 回归：[真实数据库中的周期、权限、统计及并发](../../src/Platform.IntegrationTests/Tests/Api/MarketingPlansTests.cs)、[前端周期、金额与提交边界](../../src/Platform.Web/ClientApp/src/features/marketing/model/plans.test.ts)、[分级建档、计划填报与跟进联动](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts)。

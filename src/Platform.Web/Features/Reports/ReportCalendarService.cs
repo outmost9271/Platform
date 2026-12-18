@@ -8,7 +8,7 @@ using Platform.Web.Features.Account.Models;
 
 namespace Platform.Web.Features.Reports;
 
-public sealed record ReportCalendarSnapshot(DateTimeOffset ServerTime, DateOnly TrackingStart,
+public sealed record ReportCalendarSnapshot(DateTimeOffset ServerTime, DateOnly RegistrationDate,
     IReadOnlyDictionary<string, bool> Workdays);
 
 /// <summary>National calendar, checked daily against the published index and persisted in the database.</summary>

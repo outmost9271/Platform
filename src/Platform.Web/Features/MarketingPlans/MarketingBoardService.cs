@@ -6,31 +6,14 @@ using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.MarketingPlans;
 
-internal sealed record MarketingBoardSelection(Guid? GroupId, Guid[] UserIds)
+internal sealed record MarketingBoardSelection(Guid? GroupId, Guid? MemberId)
 {
-    public static MarketingBoardSelection? ForDetails(Guid actorId, string scope, Guid? groupId, Guid? memberId)
+    public static MarketingBoardSelection? ForDetails(string scope, Guid? groupId, Guid? memberId) => scope switch
     {
-        if (scope is not ("personal" or "team") || From(actorId, scope, groupId, null) is not { } selection) return null;
-        if (memberId is not Guid member) return selection;
-        return scope == "team" && member != Guid.Empty ? new(groupId, [member]) : null;
-    }
-
-    public static MarketingBoardSelection? From(Guid actorId, string scope, Guid? groupId, string? ids)
-    {
-        if (scope == "personal" && groupId == null && ids == null) return new(null, [actorId]);
-        if (scope == "team" && groupId is Guid group && group != Guid.Empty && ids == null) return new(group, []);
-        if (scope != "custom" || groupId != null || ids == null) return null;
-
-        var parts = ids.Split(',');
-        if (parts.Length > 100) return null;
-        var users = new HashSet<Guid>();
-        foreach (var part in parts)
-        {
-            if (!Guid.TryParse(part, out var id) || id == Guid.Empty) return null;
-            users.Add(id);
-        }
-        return new(null, users.ToArray());
-    }
+        "personal" when groupId == null && memberId == null => new(null, null),
+        "team" when groupId is Guid group && group != Guid.Empty && memberId != Guid.Empty => new(group, memberId),
+        _ => null
+    };
 }
 
 internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
@@ -41,9 +24,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         .Where(d => access.IsAdmin || d.Id == access.PrimaryGroupId || d.LeaderId == actorId)
         .OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ThenBy(d => d.Id);
 
-    // Peer visibility only applies to a specific team, never to arbitrary custom selections.
-    private IQueryable<UserInfo> CustomPeople(MarketingAccess access) => access.IsAdmin ? ActiveUsers :
-        ActiveUsers.Where(u => u.Id == actorId || (u.PrimaryDepartment != null && u.PrimaryDepartment.LeaderId == actorId));
+    private sealed record BoardPerson(Guid Id, string Name);
 
     private static string DisplayName(string realName, string? userName)
     {
@@ -53,20 +34,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         return account.Length == 0 ? name : $"{name}（{account}）";
     }
 
-    private static Task<MarketingBoardPerson[]> People(IQueryable<UserInfo> users, CancellationToken token) =>
-        users.OrderBy(u => u.RealName).ThenBy(u => u.UserName).ThenBy(u => u.Id)
-            .Select(u => new MarketingBoardPerson(u.Id, DisplayName(u.RealName, u.UserName),
-                u.PrimaryDepartment == null ? null : u.PrimaryDepartment.Name)).ToArrayAsync(token);
-
-    public async Task<MarketingBoardScope?> Scope(CancellationToken token)
-    {
-        var access = await MarketingAccess.ForActor(db, actorId, token);
-        if (access == null) return null;
-        var groups = await Groups(access).Select(d => new MarketingBoardGroup(d.Id, d.Name)).ToArrayAsync(token);
-        return new(groups, await People(CustomPeople(access), token));
-    }
-
-    private sealed record BoardRange(MarketingBoardPerson[] People, bool CanUseChannels, IQueryable<MarketingPlan> Plans)
+    private sealed record BoardRange(BoardPerson[] People, bool CanUseChannels, IQueryable<MarketingPlan> Plans)
     {
         public IQueryable<MarketingPlan> At(MarketingPeriod period) => Plans.Where(p => p.Kind == period.Kind && p.Start == period.Start);
         public IQueryable<MarketingPlan> FilledPlans(MarketingPeriod period) => At(period).Where(p => p.Version != 0);
@@ -74,7 +42,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
     private async Task<BoardRange> LoadRange(IQueryable<UserInfo> users, MarketingAccess access, CancellationToken token)
     {
-        var people = await People(users, token);
+        var people = await users.OrderBy(u => u.RealName).ThenBy(u => u.UserName).ThenBy(u => u.Id)
+            .Select(u => new BoardPerson(u.Id, DisplayName(u.RealName, u.UserName))).ToArrayAsync(token);
         var userIds = people.Select(u => u.Id).ToArray();
         return new(people, access.CanUseChannels, db.MarketingPlans.AsNoTracking().Where(p => userIds.Contains(p.UserId)));
     }
@@ -83,19 +52,15 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     {
         var access = await MarketingAccess.ForActor(db, actorId, token);
         if (access == null) return null;
-        IQueryable<UserInfo> users;
-        if (selection.GroupId is Guid groupId)
-        {
-            // An authorized empty team is distinct from a group the viewer cannot access.
-            if (!await Groups(access).AnyAsync(d => d.Id == groupId, token)) return null;
-            users = ActiveUsers.Where(u => u.PrimaryDepartmentId == groupId);
-        }
-        else users = CustomPeople(access);
-        // A member filter narrows the selected team even for administrators and leaders of multiple groups.
-        var filterUsers = selection.GroupId == null || selection.UserIds.Length > 0;
-        if (filterUsers) users = users.Where(u => selection.UserIds.Contains(u.Id));
+        if (selection.GroupId is not Guid groupId)
+            return await LoadRange(ActiveUsers.Where(u => u.Id == actorId), access, token);
+
+        if (!await Groups(access).AnyAsync(d => d.Id == groupId, token)) return null;
+        var users = ActiveUsers.Where(u => u.PrimaryDepartmentId == groupId);
+        if (selection.MemberId is Guid memberId) users = users.Where(u => u.Id == memberId);
         var range = await LoadRange(users, access, token);
-        return filterUsers && range.People.Length != selection.UserIds.Length ? null : range;
+        // Empty groups are valid, but a requested member must belong to this group even for admins.
+        return selection.MemberId != null && range.People.Length == 0 ? null : range;
     }
 
     public async Task<MarketingBoardOverview?> Overview(MarketingPeriod week, Guid? groupId, CancellationToken token)
@@ -125,7 +90,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var weeks = await Summaries(range, week, token);
 
         static MarketingBoardPeriod Describe(MarketingPeriod p) => new(p.Kind, p.Start, p.End);
-        MarketingBoardMember Member(MarketingBoardPerson p) =>
+        MarketingBoardMember Member(BoardPerson p) =>
             new(p.Id, p.Name, years[p.Id], quarters[p.Id], months[p.Id], weeks[p.Id]);
         var personal = Member(range.People.Single(p => p.Id == actorId));
         var isMember = groupId != null && groupId == access.PrimaryGroupId;
@@ -136,7 +101,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
     private async Task<Dictionary<Guid, MarketingBoardSummary>> Summaries(BoardRange range, MarketingPeriod period, CancellationToken token)
     {
-        var plans = await MarketingPlanService.ForDisplay(range.At(period), period).ToDictionaryAsync(p => p.UserId, token);
+        var plans = await range.At(period).ToDictionaryAsync(p => p.UserId, token);
         var filled = plans.Values.Where(p => p.Version != 0).ToArray();
         var metrics = await Metrics(filled, period, range.CanUseChannels, token);
         return range.People.ToDictionary(person => person.Id, person =>
@@ -145,16 +110,6 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             var status = totals != null ? "filled" : plans.ContainsKey(person.Id) ? "pending" : "missing";
             return new MarketingBoardSummary(status, totals);
         });
-    }
-
-    public async Task<MarketingBoard?> Board(MarketingPeriod period, MarketingBoardSelection selection, CancellationToken token)
-    {
-        var range = await Resolve(selection, token);
-        if (range == null) return null;
-        var summaries = await Summaries(range, period, token);
-        var items = range.People.Select(p => new MarketingBoardItem(p.Id, p.Name,
-            summaries[p.Id].Status, summaries[p.Id].Metrics)).ToArray();
-        return new(period.Kind, period.Start, period.End, range.CanUseChannels, items);
     }
 
     private IQueryable<SalesProject> Opportunities(Guid[] owners, MarketingPeriod period)
