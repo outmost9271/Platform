@@ -77,6 +77,6 @@
 ## 实现与验证入口
 
 - [工单接口](../../src/Platform.Web/Features/ServiceTickets/ServiceTicketsController.cs)、[版本与写入回执](../../src/Platform.Web/Features/ServiceTickets/ServiceTicketWrites.cs)、[接口模型与等级](../../src/Platform.Web/Features/ServiceTickets/Models/TicketModels.cs)。
-- [数据库约束](../../src/Platform.Web/Infrastructure/Database/AppDbContext.cs)、[初始化 SQL](../../src/Platform.Web/Infrastructure/Database/Schemas/ServiceTicketSchema.cs)、[专项重建](../deployment.md#工单专项重建)。
+- [数据库约束](../../src/Platform.Web/Infrastructure/Database/AppDbContext.cs)、[工单约束表达式](../../src/Platform.Web/Infrastructure/Database/Schemas/ServiceTicketSchema.cs)、[测试工单数据重置](../deployment.md#工单专项重建)。
 - [工单入口](../../src/Platform.Web/ClientApp/src/features/serviceTickets/index.ts)、[会话清理](../../src/Platform.Web/ClientApp/src/features/serviceTickets/public/session.ts)、[产品线接口](../../src/Platform.Web/Features/ProductLines/ProductLinesController.cs)、[产品线模型](../../src/Platform.Web/Features/ProductLines/Models/)。
 - [真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/ServiceTicketsTests.cs)、[浏览器测试](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts)、[统一验证](../verification.md)。

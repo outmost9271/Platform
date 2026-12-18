@@ -24,6 +24,8 @@
 
 ## 常规更新
 
+**应用和数据库只支持同一结构。** 启动时仅为空库创建当前模型，不执行迁移、增量建表、历史数据转换或自动清库。旧库不能直接用于本版；请新建独立环境，或经确认后重建可丢弃的测试库。需要保留数据时先停下，不对原库尝试部署。反向代理只通过 `ForwardedOptions:KnownIPNetworks`（CIDR）和 `ForwardedOptions:KnownProxies`（主机名或地址）配置额外可信来源。
+
 在对应工作树根目录、完成相关检查后，按本机环境约定运行：
 
 ```bash
@@ -52,13 +54,13 @@ fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 
 ## 工单专项重建
 
-开发阶段，对明确可丢弃的工单及跟进数据，可显式重建相关表。从含问题标题或描述字段的旧版本更新时，必须先备份并专项重建；应用启动时会检测并报告旧结构，不自动清理数据。以下重建命令只适用于上述独立测试环境：
+开发阶段，仅对已使用当前表结构、明确可丢弃工单及跟进数据的独立测试环境，可以显式重置工单数据。此操作不修改表结构，不能用来升级数据库：
 
 ```bash
 RESET_SERVICE_TICKETS=1 fnm exec --using=26.14.0 -- bash scripts/deploy.sh --env-dir "$TEST_ENV_DIR"
 ```
 
-专项重建从数据库容器的 `POSTGRES_USER` 和 `POSTGRES_DB` 读取目标账号和库名。停止应用后先保存重建前数据库快照 `deployments/<部署编号>-before-ticket-reset.dump`；快照失败时不删除任何表。随后在单一事务中按依赖顺序删除 `ServiceTicketLifecycleEvents`、`ServiceTicketFollowUps`、`FaultHandlingTickets`、`ServiceTickets`，不使用无范围级联。应用启动时初始化目标结构。
+专项重建从数据库容器的 `POSTGRES_USER` 和 `POSTGRES_DB` 读取目标账号和库名。停止应用后先保存重建前数据库快照 `deployments/<部署编号>-before-ticket-reset.dump`；快照失败时不删除数据。随后在单一事务中仅清空 `ServiceTicketLifecycleEvents`、`ServiceTicketFollowUps`、`FaultHandlingTickets`、`ServiceTickets` 的记录，不删除表、不重置序列、不级联到其他表。
 
 保留独立编号序列 `ServiceTicketNumbers`、技术回执 `ServiceTicketOperations`、客户、联系人、产品线、日报周报、用户权限、缓存及文件卷。普通界面调整使用常规命令。重建后核对保留数据并执行登录与只读冒烟；专项重建不承诺保留旧工单内容。出现正式上线或数据保留要求时先制定迁移与应用／数据库配套恢复方案。快照留在环境目录，不提交仓库。
 

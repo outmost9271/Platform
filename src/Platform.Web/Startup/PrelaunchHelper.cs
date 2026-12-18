@@ -16,13 +16,10 @@ public static class PrelaunchHelper
             using var serviceScope = app.Services.GetRequiredService<IServiceScopeFactory>().CreateScope();
 
             var logger = serviceScope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-            var context = serviceScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var cache = serviceScope.ServiceProvider.GetRequiredService<IDistributedCache>();
 
             if (app.Configuration["xorKey"] is not { Length: > 0 })
                 ExitWithFatalMessage(StaticLocalizer[nameof(Resources.Program.Init_XorKeyNotSet)]);
-
-            await DatabaseInitializer.EnsureAsync(context);
 
             var userManager = serviceScope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>();
             var password = app.Environment.IsDevelopment()

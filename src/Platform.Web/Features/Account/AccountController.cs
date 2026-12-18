@@ -585,8 +585,8 @@ public class AccountController(
     }
 
     private string GetEmailLink(string action, string token, string? email)
-        => $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}/account/{action}?" +
-           $"token={token}&email={Codec.Base64.Encode(email)}";
+        => $"{Request.Scheme}://{Request.Host}/account/{action}" +
+           QueryString.Create("token", token).Add("email", Codec.Base64.Encode(email));
 
     private BadRequestObjectResult HandleIdentityError(IEnumerable<IdentityError> errors) =>
         BadRequest(new RequestResponse(errors.FirstOrDefault()?.Description ??

@@ -156,9 +156,7 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
         else context.RoleClaims.RemoveRange(await context.RoleClaims.Where(claim => claim.RoleId == role.Id &&
             claim.ClaimType == PermissionCatalog.ClaimType).ToArrayAsync(token));
 
-        var groupProperty = context.Entry(role).Property<Guid?>("GroupId");
-        if (model.GroupIdSpecified) groupProperty.CurrentValue = model.GroupId;
-        else if (roleId is null) groupProperty.CurrentValue = RoleGroup.RootId;
+        context.Entry(role).Property<Guid?>("GroupId").CurrentValue = model.GroupId;
 
         context.RoleClaims.AddRange(permissions.Select(code => new IdentityRoleClaim<Guid>
         {
@@ -185,6 +183,6 @@ public sealed class BusinessRoleController(AppDbContext context) : ControllerBas
             return Conflict(new RequestResponse("The role group changed while saving."));
         }
 
-        return Ok(new BusinessRoleModel(role.Id, name, permissions, groupProperty.CurrentValue));
+        return Ok(new BusinessRoleModel(role.Id, name, permissions, model.GroupId));
     }
 }

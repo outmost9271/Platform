@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.Organization.Models;
 
@@ -15,16 +14,5 @@ public sealed class BusinessRoleEditModel
     [Required, MaxLength(256)]
     public string[] Permissions { get; set; } = [];
 
-    public Guid? GroupId
-    {
-        get;
-        set
-        {
-            field = value;
-            GroupIdSpecified = true;
-        }
-    }
-
-    [JsonIgnore]
-    public bool GroupIdSpecified { get; private set; }
+    public Guid? GroupId { get; set; }
 }

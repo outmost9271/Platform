@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using System.Reflection;
 using System.Text;
 using System.Text.Json.Serialization;
 using MemoryPack;
@@ -386,50 +385,27 @@ public class GrafanaLokiOptions
 
 public class ForwardedOptions : ForwardedHeadersOptions
 {
-    // For historical configuration compatibility as we accept string
-    public new List<string>? KnownIPNetworks { get; set; }
-    public new List<string>? KnownProxies { get; set; }
-
-    // Old properties for compatibility
-    public new List<string>? KnownNetworks { get; set; }
-    public List<string>? TrustedNetworks { get; set; }
-    public List<string>? TrustedProxies { get; set; }
+    public new List<string> KnownIPNetworks { get; set; } = [];
+    public new List<string> KnownProxies { get; set; } = [];
 
     public void ToForwardedHeadersOptions(ForwardedHeadersOptions options)
     {
-        // assign the same value to the base class via reflection
-        var type = typeof(ForwardedHeadersOptions);
-        var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-        foreach (var property in properties)
-        {
-            // skip the properties that are not being set directly
-            // .NET 10 update: `KnownNetworks` is obsolete, needs to be skipped
-            if (property.Name is nameof(KnownIPNetworks) or nameof(KnownProxies) or "KnownNetworks")
-                continue;
-
-            property.SetValue(options, property.GetValue(this));
-        }
-
-        // Handle KnownIPNetworks
-        Action<string> addNetwork = networkString =>
-        {
-            // split the network into address and prefix length
-            var parts = networkString.Split('/');
-            if (parts.Length == 2 &&
-                IPAddress.TryParse(parts[0], out var prefix) &&
-                int.TryParse(parts[1], out var prefixLength))
-                options.KnownIPNetworks.Add(new IPNetwork(prefix, prefixLength));
-        };
-
-        KnownIPNetworks?.ForEach(addNetwork);
-        KnownNetworks?.ForEach(addNetwork);
-        TrustedNetworks?.ForEach(addNetwork);
-
-        // Handle KnownProxies
-        Action<string> addProxies = proxy =>
-            Array.ForEach(proxy.ResolveIP(), ip => options.KnownProxies.Add(ip));
-
-        KnownProxies?.ForEach(addProxies);
-        TrustedProxies?.ForEach(addProxies);
+        options.ForwardedHeaders = ForwardedHeaders;
+        options.ForwardLimit = ForwardLimit;
+        options.RequireHeaderSymmetry = RequireHeaderSymmetry;
+        options.AllowedHosts = AllowedHosts;
+        options.ForwardedForHeaderName = ForwardedForHeaderName;
+        options.ForwardedHostHeaderName = ForwardedHostHeaderName;
+        options.ForwardedProtoHeaderName = ForwardedProtoHeaderName;
+        options.ForwardedPrefixHeaderName = ForwardedPrefixHeaderName;
+        options.OriginalForHeaderName = OriginalForHeaderName;
+        options.OriginalHostHeaderName = OriginalHostHeaderName;
+        options.OriginalProtoHeaderName = OriginalProtoHeaderName;
+        options.OriginalPrefixHeaderName = OriginalPrefixHeaderName;
+        foreach (var network in KnownIPNetworks)
+            options.KnownIPNetworks.Add(IPNetwork.Parse(network));
+        foreach (var host in KnownProxies)
+            foreach (var address in host.ResolveIP())
+                options.KnownProxies.Add(address);
     }
 }

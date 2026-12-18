@@ -94,7 +94,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         builder.Entity<SalesProject>(entity =>
         {
             entity.Property(p => p.Version).IsConcurrencyToken();
-            entity.Property(p => p.IsSimplified).HasDefaultValue(false);
             entity.HasIndex(p => p.Code).IsUnique();
             entity.HasIndex(p => p.LeadId).IsUnique();
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
@@ -105,6 +104,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_SalesProjects_OpportunityAmount", SalesProjectSchema.OpportunityAmountCheck);
                 table.HasCheckConstraint("CK_SalesProjects_StagePath", SalesProjectSchema.StagePathCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectStatus", SalesProjectSchema.ProjectStatusCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectType", SalesProjectSchema.ProjectTypeCheck);
@@ -124,7 +124,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
-        builder.Entity<SalesApprovalConfiguration>().Property(p => p.Version).IsConcurrencyToken();
+        builder.Entity<SalesApprovalConfiguration>(entity =>
+        {
+            entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.HasData(new SalesApprovalConfiguration());
+        });
 
         builder.Entity<MarketingPlan>(entity =>
         {
@@ -157,6 +161,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<Department>(entity =>
         {
+            entity.HasData(new Department { Id = Department.HeadquartersId, Name = Department.DefaultHeadquartersName });
             entity.HasOne(e => e.Parent)
                 .WithMany()
                 .HasForeignKey(e => e.ParentId)
@@ -180,6 +185,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<RoleGroup>(entity =>
         {
+            entity.HasData(new RoleGroup { Id = RoleGroup.RootId, Name = "角色总组" });
             entity.ToTable(table => table.HasCheckConstraint("CK_RoleGroups_Root",
                 $"(\"Id\" = '{RoleGroup.RootId}') = (\"ParentId\" IS NULL)"));
             entity.HasOne<RoleGroup>().WithMany().HasForeignKey(group => group.ParentId).OnDelete(DeleteBehavior.Restrict);
@@ -283,14 +289,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(f => new { f.CustomerId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
             entity.Property(f => f.TargetIds).HasDefaultValueSql("ARRAY[]::uuid[]");
             entity.Property(f => f.TargetNames).HasDefaultValueSql("ARRAY[]::text[]");
-            // CustomerFollowUpSchema installs the composite FK: only ContactId may be set null on delete.
-            entity.HasIndex(f => new { f.ContactId, f.CustomerId });
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerFollowUps_Date", CustomerFollowUpSchema.DateCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Targets", CustomerFollowUpSchema.TargetsCheck);
-                table.HasCheckConstraint("CK_CustomerFollowUps_Contact", CustomerFollowUpSchema.ContactCheck);
-                table.HasCheckConstraint("CK_CustomerFollowUps_Method", CustomerFollowUpSchema.MethodCheck);
                 table.HasCheckConstraint("CK_CustomerFollowUps_Content", CustomerFollowUpSchema.ContentCheck);
             });
         });
@@ -356,7 +358,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 
         builder.Entity<DailyReport>(entity =>
         {
-            entity.ToTable(table => table.HasCheckConstraint("CK_DailyReports_Source", "\"SourceDate\" IS NULL OR \"SourceDate\" < \"Date\""));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_DailyReports_Source", "\"SourceDate\" IS NULL OR \"SourceDate\" < \"Date\"");
+                table.HasCheckConstraint("CK_DailyReports_TomorrowGoal", "\"TomorrowGoal\" ~ '[^[:space:]]'");
+            });
             entity.HasKey(report => new { report.UserId, report.Date });
             entity.HasIndex(report => report.Date);
             entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);

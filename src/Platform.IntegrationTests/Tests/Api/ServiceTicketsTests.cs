@@ -10,7 +10,6 @@ using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.ProductLines.Models;
 using Platform.Web.Features.ServiceTickets.Models;
 using Platform.Web.Infrastructure.Database;
-using Platform.Web.Infrastructure.Database.Schemas;
 using Platform.Web.Shared;
 using Xunit;
 
@@ -474,53 +473,29 @@ public sealed class ServiceTicketsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task StartupSqlCreatesTargetSchemaAndRebuildPreservesIndependentSequenceAndReceipts()
+    public async Task TicketResetPreservesIndependentSequenceAndReceipts()
     {
+        var f = await Setup();
+        using var client = f.Client;
+        using var result = await Write(client, HttpMethod.Post, Root, Input(f));
+        var created = await Response<TicketOperationReceipt>(result);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(Ct);
-        // Use an isolated schema and roll it back; the integration fixture's tables are never dropped.
+        var ticket = await db.ServiceTickets.AsNoTracking().SingleAsync(t => t.Id == created.TicketId, Ct);
         await db.Database.ExecuteSqlRawAsync("""
-            CREATE SCHEMA ticket_rebuild_test;
-            SET LOCAL search_path TO ticket_rebuild_test, pg_catalog;
-            CREATE TABLE "Customers" ("Id" uuid PRIMARY KEY);
-            CREATE TABLE "CustomerContacts" ("Id" uuid PRIMARY KEY, "CustomerId" uuid NOT NULL REFERENCES "Customers" ("Id"));
-            CREATE TABLE "AspNetUsers" ("Id" uuid PRIMARY KEY);
+            TRUNCATE TABLE "ServiceTicketLifecycleEvents", "ServiceTicketFollowUps", "FaultHandlingTickets", "ServiceTickets"
+                CONTINUE IDENTITY RESTRICT;
             """, Ct);
-        await ServiceTicketSchema.EnsureAsync(db);
-        var customerId = Guid.NewGuid();
-        var actorId = Guid.NewGuid();
-        var operationId = Guid.NewGuid();
-        var productId = Guid.NewGuid();
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "Customers" VALUES ({customerId});
-            INSERT INTO "AspNetUsers" VALUES ({actorId});
-            INSERT INTO "ProductLines" ("Id", "Name", "Description") VALUES ({productId}, '保留产品线', '');
-            INSERT INTO "ServiceTicketOperations" ("ActorId", "OperationId", "Outcome", "RecordedAt")
-                VALUES ({actorId}, {operationId}, 'not_applied', now());
-            """, Ct);
-        var ticket = new ServiceTicket { CustomerId = customerId, CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
-            FaultHandling = new() { ProductLineId = productId, ProblemLevel = "p4_consultation" } };
-        db.ServiceTickets.Add(ticket);
-        await db.SaveChangesAsync(Ct);
-        var before = ticket.Number;
-        Assert.True(before > 0);
-        await db.Database.ExecuteSqlRawAsync("""
-            DROP TABLE "ServiceTicketLifecycleEvents";
-            DROP TABLE "ServiceTicketFollowUps";
-            DROP TABLE "FaultHandlingTickets";
-            DROP TABLE "ServiceTickets";
-            """, Ct);
-        db.ChangeTracker.Clear();
-        await ServiceTicketSchema.EnsureAsync(db);
-        Assert.Empty(await db.ServiceTickets.ToListAsync(Ct));
-        Assert.True(await db.ProductLines.AnyAsync(p => p.Id == productId, Ct));
-        Assert.True(await db.ServiceTicketOperations.AnyAsync(o => o.OperationId == operationId, Ct));
-        var after = new ServiceTicket { CustomerId = customerId, CreatorId = actorId, CreatorName = "录入者", StartDate = Today,
-            FaultHandling = new() { ProductLineId = productId, ProblemLevel = "p4_consultation" } };
+        Assert.False(await db.ServiceTickets.AnyAsync(Ct));
+        Assert.True(await db.ProductLines.AnyAsync(p => p.Id == f.Product.Id, Ct));
+        Assert.True(await db.ServiceTicketOperations.AnyAsync(o => o.OperationId == created.OperationId, Ct));
+        var after = new ServiceTicket { CustomerId = ticket.CustomerId, CreatorId = ticket.CreatorId,
+            CreatorName = ticket.CreatorName, StartDate = Today,
+            FaultHandling = new() { ProductLineId = f.Product.Id, ProblemLevel = "p4_consultation" } };
         db.ServiceTickets.Add(after);
         await db.SaveChangesAsync(Ct);
-        Assert.True(after.Number > before);
+        Assert.True(after.Number > ticket.Number);
         await tx.RollbackAsync(Ct);
     }
 

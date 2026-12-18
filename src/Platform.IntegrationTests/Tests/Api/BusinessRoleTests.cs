@@ -103,6 +103,7 @@ public class BusinessRoleTests(WebApplicationTestFactory factory)
         response.EnsureSuccessStatusCode();
         var role = await response.Content.ReadFromJsonAsync<BusinessRoleModel>(cancellationToken: token);
         Assert.NotNull(role);
+        Assert.Null(role.GroupId);
         var assignment = $"/api/admin/roles/users/{user.Id}/{role.Id}";
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsync(assignment, null, token)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsync(assignment, null, token)).StatusCode);

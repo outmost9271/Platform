@@ -74,7 +74,7 @@ public class EntityConfigurationProvider(EntityConfigurationSource source) : Con
 
     private async Task<Dictionary<string, string?>> GetDataAsync(CancellationToken token = default)
     {
-        var context = CreateAppDbContext();
+        await using var context = CreateAppDbContext();
         return await context.Configs.ToDictionaryAsync(c => c.ConfigKey, c => c.Value,
             StringComparer.OrdinalIgnoreCase, token);
     }
@@ -95,11 +95,7 @@ public class EntityConfigurationProvider(EntityConfigurationSource source) : Con
             return;
         }
 
-        var context = CreateAppDbContext();
-
-        if (context.Database.GetMigrations().Any())
-            await context.Database.MigrateAsync();
-
+        await using var context = CreateAppDbContext();
         await context.Database.EnsureCreatedAsync();
 
         if (!context.Configs.Any())

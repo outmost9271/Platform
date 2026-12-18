@@ -19,7 +19,7 @@
 - 外部通过 `@Features/<业务>` 的 `index.ts` 访问模块。会话清理、路由辅助等需要独立加载的能力可用 `public/` 子入口；不把内部文件全部重新导出。模块不得导入 `pages/`。跨模块先核对业务语义，不将专有算法提升为通用方法。
 - `shared/` 仅放不依赖具体业务、应用装配或页面的代码。`shared/ui/` 不调用业务接口。`pnpm check:ui` 按解析后的路径检查依赖方向和模块公开入口，包括动态导入、重导出及样式组合。共享的工作区组合与纯控件分别放在 `shared/layout/` 和 `shared/ui/`，依赖会话、品牌配置或导航的布局放在 `app/layout/`。
 - 手写代码使用 `@App/*`、`@Features/*`、`@Shared/*`；`@Utils/I18n` 为生成客户端和模板保留精确映射。`hooks/useConfig.ts` 和 `components/Copyright.tsx` 按[受限组件清单](../PROPRIETARY_COMPONENTS.md)原样保留。检查脚本不允许在客户端根级 `components/`、`hooks/`、`utils/`、`styles/` 增加其他实现；模块内部的同名目录不受此限制。
-- 后端 `Features/<业务>/` 放控制器、请求、实体及专有服务；数据库初始化、存储、缓存等归 `Infrastructure/`，安全策略归 `Security/`。`Shared/` 只放跨业务的公共类型和工具。数据库结构补齐由启动流程集中编排，不因迁移改变执行顺序及数据保留策略。
+- 后端 `Features/<业务>/` 放控制器、请求、实体及专有服务；数据库初始化、存储、缓存等归 `Infrastructure/`，安全策略归 `Security/`。`Shared/` 只放跨业务的公共类型和工具。只维护当前数据模型和接口契约，前后端配套更新；不保留旧表、旧字段或旧请求格式的转换逻辑。
 - 仓库级命令保留在 `scripts/`，实现按[验证](../scripts/verification/)、[部署](../scripts/deployment/)、[发布](../scripts/publication/)划分；共用[工具链和记录处理](../scripts/lib/)。这些脚本只依赖 Node 内置能力。需使用客户端依赖或构建产物的文档解析、界面检查、浏览器冒烟留在 [ClientApp/scripts](../src/Platform.Web/ClientApp/scripts/)，共用同一个冻结锁文件。
 - [工具测试](../src/Platform.Web/ClientApp/tests/tooling/)与[业务浏览器测试](../src/Platform.Web/ClientApp/tests/e2e/)、[视觉测试](../src/Platform.Web/ClientApp/tests/ui/)独立发现。迁移时同步检查类型配置、构建、测试发现、共享边界、文档链接和受控路径，不在旧位置保留第二份实现。
 
@@ -48,6 +48,6 @@
 
 - 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、渠道、工单、汇报还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
 - [仓储基类](../src/Platform.Web/Infrastructure/Database/RepositoryBase.cs)由[文件](../src/Platform.Web/Infrastructure/Storage/)、[日志](../src/Platform.Web/Infrastructure/Logging/)及[接口令牌](../src/Platform.Web/Security/Tokens/)按需复用；业务控制器也可直接使用 `AppDbContext`。
-- [PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs) 编排启动检查、[数据库初始化](../src/Platform.Web/Infrastructure/Database/Initialization/DatabaseInitializer.cs)、[内置管理员](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)和缓存检查。[AppDbContext](../src/Platform.Web/Infrastructure/Database/AppDbContext.cs) 定义新库实体与约束，既有库按原顺序执行[分模块结构补齐](../src/Platform.Web/Infrastructure/Database/Schemas/)；数据保留边界见[部署指南](deployment.md)。
+- [配置提供器](../src/Platform.Web/Infrastructure/Configuration/EntityConfigurationProvider.cs) 首次加载前调用 `EnsureCreatedAsync`。[AppDbContext](../src/Platform.Web/Infrastructure/Database/AppDbContext.cs) 在空库一次性创建当前表、索引、外键和[业务约束](../src/Platform.Web/Infrastructure/Database/Schemas/)，同时写入公司总部、角色总组和空审批配置。[PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs) 负责[内置管理员](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)及缓存检查。启动不迁移或回填已有数据库，结构变化见[部署指南](deployment.md#常规更新)。
 - [安全策略](../src/Platform.Web/Security/)与[公共类型](../src/Platform.Web/Shared/)分别维护。应用级日志、序列化、缓存与存储辅助代码见[基础设施](../src/Platform.Web/Infrastructure/)。
 - 客户端共享[请求与分页](../src/Platform.Web/ClientApp/src/shared/api/moduleApi.ts)、[接口错误分类](../src/Platform.Web/ClientApp/src/shared/api/httpError.ts)、[东八区业务日期](../src/Platform.Web/ClientApp/src/shared/utils/businessDate.ts)、[自然周](../src/Platform.Web/ClientApp/src/shared/utils/calendarWeek.ts)和[人民币展示](../src/Platform.Web/ClientApp/src/shared/utils/currency.ts)。报价舍入留在项目模块；市场计划和项目只通过各自公开的跳转、金额校验入口协作。共享交互见[组件索引](design/components.md)。

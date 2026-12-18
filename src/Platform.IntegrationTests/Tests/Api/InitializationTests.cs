@@ -65,7 +65,7 @@ public class InitializationTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task DatabaseSchema_ContainsOnlyBaseTables()
+    public async Task NewDatabaseUsesCurrentSchemaAndApprovalSettings()
     {
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -80,14 +80,32 @@ public class InitializationTests(WebApplicationTestFactory factory)
 
         string[] expected =
         [
-            "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "SalesProjects"
+            "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "SalesProjects",
+            "RoleGroups", "DepartmentRoleGrants", "CustomerChannels", "ChannelContacts", "CustomerFollowUps",
+            "SalesProjectAnalyses", "ServiceTickets", "MarketingPlans", "DailyReports", "WeeklyReports"
         ];
         foreach (var table in expected)
             Assert.Contains(table, tables);
 
-        string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions", "Posts"];
+        string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions", "Posts", "__EFMigrationsHistory"];
         foreach (var table in removed)
             Assert.DoesNotContain(table, tables);
+
+        await reader.CloseAsync();
+        command.CommandText = """
+            SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND (
+                (table_name = 'CustomerFollowUps' AND column_name IN ('Method', 'ContactId', 'ContactName'))
+                OR (table_name = 'CustomerContacts' AND column_name = 'Email')
+                OR (table_name = 'SalesProjects' AND column_name IN ('IsSimplified', 'ExpectedDate'))
+                OR (table_name = 'CustomerFollowUps' AND column_name = 'FollowUpType' AND is_nullable = 'YES')
+                OR (table_name = 'SalesProjects' AND is_nullable = 'YES' AND column_name IN
+                    ('ProjectType', 'ProjectStatus', 'ExpectedSigningDate', 'ContactId', 'ContactName')))
+            """;
+        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        var settings = await context.SalesApprovalConfigurations.SingleAsync(TestContext.Current.CancellationToken);
+        using var json = JsonDocument.Parse(settings.Content);
+        Assert.Equal(JsonValueKind.Array, json.RootElement.GetProperty("routes").ValueKind);
+        Assert.Equal(JsonValueKind.Array, json.RootElement.GetProperty("assignments").ValueKind);
     }
 
     [Fact]

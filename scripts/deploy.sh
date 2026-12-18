@@ -120,10 +120,8 @@ if [[ ${RESET_SERVICE_TICKETS:-0} == 1 ]]; then
     exit 1
   fi
   "${compose[@]}" exec -T db sh -ec 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -1 -f -' <<'SQL'
-DROP TABLE IF EXISTS "ServiceTicketLifecycleEvents";
-DROP TABLE IF EXISTS "ServiceTicketFollowUps";
-DROP TABLE IF EXISTS "FaultHandlingTickets";
-DROP TABLE IF EXISTS "ServiceTickets";
+TRUNCATE TABLE "ServiceTicketLifecycleEvents", "ServiceTicketFollowUps", "FaultHandlingTickets", "ServiceTickets"
+    CONTINUE IDENTITY RESTRICT;
 SQL
 fi
 if [[ -f $root/branch ]]; then

@@ -9,7 +9,7 @@ public static class DepartmentHierarchy
 {
     /// <summary>
     /// Returns a department and all of its descendants. A visited set keeps the
-    /// traversal finite even if legacy data contains an invalid cycle.
+    /// traversal finite even if the graph contains an invalid cycle.
     /// </summary>
     public static HashSet<Guid> GetSelfAndDescendants(Guid departmentId, IEnumerable<Department> departments)
     {

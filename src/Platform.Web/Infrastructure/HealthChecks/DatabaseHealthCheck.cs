@@ -11,13 +11,11 @@ public class DatabaseHealthCheck(AppDbContext dbContext) : IHealthCheck
         try
         {
             var time = DateTime.UtcNow;
-            var appliedMigrations =
-                await dbContext.Database.GetAppliedMigrationsAsync(cancellationToken);
+            if (!await dbContext.Configs.AnyAsync(cancellationToken))
+                return HealthCheckResult.Unhealthy();
             return DateTime.UtcNow - time > TimeSpan.FromSeconds(1)
                 ? HealthCheckResult.Degraded()
-                : !appliedMigrations.SequenceEqual(dbContext.Database.GetMigrations())
-                    ? HealthCheckResult.Unhealthy()
-                    : HealthCheckResult.Healthy();
+                : HealthCheckResult.Healthy();
         }
         catch (Exception ex)
         {
