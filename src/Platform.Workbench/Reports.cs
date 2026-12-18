@@ -1,6 +1,4 @@
 using Platform.Web.Features.Account.Models;
-using Platform.Web.Features.Channels.Models;
-using Platform.Web.Features.MarketingPlans;
 using Platform.Web.Features.Reports.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
@@ -8,26 +6,34 @@ using Platform.Web.Shared;
 
 internal static partial class Workbench
 {
-    private static void AddReports(AppDbContext db, UserInfo[] people, SalesProject[] projects, Channel[] channels, DateOnly today, Random random)
+    private static void AddReports(AppDbContext db, UserInfo[] people, SalesProject[] projects, DateOnly today, Random random)
     {
-        var monday = MarketingPeriod.From("week", today.ToString("yyyy-MM-dd"))!.Value.Start;
+        var monday = WeekOf(today).Start;
         var days = Enumerable.Range(0, today.DayOfYear).Select(YearStart.AddDays)
             .Where(d => d == today || d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).ToArray();
-        var firstMonday = MarketingPeriod.From("week", YearStart.ToString("yyyy-MM-dd"))!.Value.Start;
+        var firstMonday = WeekOf(YearStart).Start;
+        var plans = db.MarketingPlans.Local.Where(p => p.Kind == "week").ToDictionary(p => (p.UserId, p.Start), p => p.Read());
+        var opportunities = projects.ToDictionary(p => p.Id, p => new {
+            p.Name, p.OwnerId, Created = BusinessDate.FromInstant(p.CreatedAt), FollowUps = p.Read().FollowUps
+        });
 
         // Each goal becomes the opening text for the next report of the same author and kind.
         void Journal(int person, string previousWeek, string thisWeek, string nextWeek, params string[] goals)
         {
             var author = people[person];
-            var owned = projects.Where(p => p.OwnerId == author.Id).OrderBy(p => p.CreatedAt).ToArray();
+            // 从本人对应周的计划取材，不在历史目标中引用当时还没建档的项目或后来的跟进。
             string Work(DateOnly date)
             {
-                var available = owned.Where(p => BusinessDate.FromInstant(p.CreatedAt) <= date &&
-                    (p.CompletedDate == null || p.CompletedDate >= date)).ToArray();
-                var channel = channels[random.Next(channels.Length)].FullName;
-                if (available.Length == 0 || random.Next(5) == 0) return $"与{channel}核实联合拜访安排和可用技术资源。";
-                var project = available[random.Next(available.Length)];
-                return $"《{project.Name}》：{ProjectNotes[random.Next(ProjectNotes.Length)].Next}";
+                var targets = plans[(author.Id, WeekOf(date).Start)];
+                var project = targets.Projects.Select(p => opportunities[p.Id]).Where(p => p.Created <= date)
+                    .OrderByDescending(p => p.OwnerId == author.Id).ThenBy(_ => random.Next()).FirstOrDefault();
+                if (project == null || (date != today && random.Next(5) == 0))
+                {
+                    var partner = targets.Channels[random.Next(targets.Channels.Length)];
+                    return $"与{partner.Name}核实联合拜访安排和可用技术资源。";
+                }
+                var follow = project.FollowUps.FirstOrDefault(f => f.Date <= date && !string.IsNullOrWhiteSpace(f.NextPlan));
+                return $"《{project.Name}》：{follow?.NextPlan ?? "约客户核对业务范围与采购时间。"}";
             }
             string? carry = null;
             DateOnly? previous = null;
@@ -37,6 +43,8 @@ internal static partial class Workbench
                 if (day < monday && random.Next(8) == 0) continue;
                 var index = days.Length - 1 - i;
                 var next = index < goals.Length ? goals[^(index + 1)] : Work(day) + "\n" + goals[random.Next(goals.Length)];
+                if (day == today) next += "\n" + Work(day);
+                if (string.IsNullOrWhiteSpace(next)) throw new InvalidOperationException($"{Display(author)} 的 {day:yyyy-MM-dd} 日报缺少明日目标。");
                 db.DailyReports.Add(new DailyReport {
                     UserId = author.Id, Date = day, SourceDate = previous, TodayGoal = carry ?? goals[0], TomorrowGoal = next
                 });
@@ -47,7 +55,8 @@ internal static partial class Workbench
             for (var start = firstMonday; start <= monday; start = start.AddDays(7))
             {
                 var next = (monday.DayNumber - start.DayNumber) switch {
-                    0 => nextWeek, 7 => thisWeek, 14 => previousWeek,
+                    0 => nextWeek + "\n" + plans[(author.Id, start)].Tasks.First(t => !t.Completed).Title + "。",
+                    7 => thisWeek, 14 => previousWeek,
                     _ => Work(start.AddDays(6)) + "\n" + goals[random.Next(goals.Length)]
                 };
                 db.WeeklyReports.Add(new WeeklyReport {
@@ -58,13 +67,10 @@ internal static partial class Workbench
             }
         }
 
-        string Project(int person) => projects.Where(p => p.Stage < 6).OrderByDescending(p => p.OwnerId == people[person].Id)
-            .ThenByDescending(p => p.UpdatedAt).First().Name;
-
         Journal(0, "核对在执行的合同与交付资源。", "梳理需要跨部门协调的项目，安排商务复核与技术支持。",
             "复盘重点项目转化情况，确定下一轮客户走访安排。",
             "对照销售预测核实每个项目的预计签约时间。\n和交付组确认两处现场的工程师排期。",
-            $"和销售主管过一遍《{Project(0)}》的需求清单，确认厂商支持的时间窗口。");
+            "和销售主管过一遍重点项目的需求清单，确认厂商支持的时间窗口。");
         Journal(1, "核对各组商机质量，重新评估近期采购意向。", "主持经营例会，明确大额项目的报价边界和责任人。",
             "完成两家重点客户的高层拜访，争取确定预算批次。",
             "整理上月未进入立项的项目，按预算和时间拆分原因。", "召集销售主管复核高概率项目，更新预计签约额。",
@@ -79,17 +85,18 @@ internal static partial class Workbench
             "整理分批实施方案，争取客户确认第一批预算。",
             "约信息中心和现场负责人一起查看弱电间。", "清点机柜空位及光纤余量，记录需要补勘的楼层。",
             "同步现场照片与端口台账，确认新增点位由哪方施工。", "核算分区切换用时，和售前确认应急恢复预案。",
-            $"跟进《{Project(3)}》，核实技术联系人和商务对接人。", "将沟通纪要发给客户，并约下一次方案评审。");
+            "与信息部门核实技术联系人和商务对接人。", "将沟通纪要发给客户，并约下一次方案评审。");
         Journal(4, "对照续保台账确认原厂服务期限。", "推进重点客户的存储扩容评估，明确交付边界。",
             "与厂商敲定供货周期及原有设备的折抵方案。",
             "整理近三个月的容量增长曲线，核对客户的保留周期。", "将归档数据与在线业务分开估算，复核冗余容量。",
-            "和商务核对三年维保价格，列出延保和增购的差异。", $"向客户同步《{Project(4)}》的沟通纪要，补齐预算联系人。",
+            "和商务核对三年维保价格，列出延保和增购的差异。", "向客户同步扩容沟通纪要，补齐预算联系人。",
             "约采购经理确认付款节点，更新本月预计回款表。");
+        var partners = plans[(people[6].Id, monday)].Channels;
         Journal(6, "确认各区域合作方可投入的交付资源。", "落定联合走访日程，补齐两家渠道的授权材料。",
             "组织合作伙伴技术交流，核对联合报价清单。",
             "核对代理授权到期时间，请厂商补齐缺失的原件。", "按驻场能力和服务半径筛选本地合作方。",
-            "发出联合拜访邀请，确认参会销售与技术人员。", $"与{channels[0].FullName}核实可支持的交付周期。",
-            $"整理与{channels[1].FullName}的合作分工，明确谁负责客户现场勘查。");
+            "发出联合拜访邀请，确认参会销售与技术人员。", $"与{partners[0].Name}核实可支持的交付周期。",
+            $"整理与{partners[1].Name}的合作分工，明确谁负责客户现场勘查。");
         Journal(7, "复核未完结工单和备机占用情况。", "完成重点故障复盘，安排现场变更和回访。",
             "统一交付验收清单，组织一次恢复流程演练。",
             "按业务影响重新安排待处理工单，协调两处现场的人员。", "审核周末变更方案，补齐回退条件和联系人。",

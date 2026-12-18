@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Organization.Models;
+using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Shared;
 
@@ -53,6 +54,7 @@ internal static partial class Workbench
         }
 
         var admin = await db.Users.SingleOrDefaultAsync(u => u.UserName == UserInfo.BuiltInAdministratorName);
+        var configurations = await db.SalesApprovalConfigurations.Take(2).ToArrayAsync();
         if (admin is not { Role: Role.Admin, IsDisabled: false, EmailConfirmed: true } ||
             await db.Users.AnyAsync(u => u.Id != admin.Id) || await db.Roles.AnyAsync() ||
             await db.RoleGroups.AnyAsync(g => g.Id != RoleGroup.RootId) ||
@@ -60,7 +62,7 @@ internal static partial class Workbench
             await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.ProductLines.AnyAsync() ||
             await db.SalesProjects.AnyAsync() || await db.SalesLeads.AnyAsync() || await db.ServiceTickets.AnyAsync() ||
             await db.DailyReports.AnyAsync() || await db.WeeklyReports.AnyAsync() || await db.MarketingPlans.AnyAsync() ||
-            !await db.SalesApprovalConfigurations.AnyAsync(c => c.Id == 1 && c.Version == 1 && c.Content == "[]"))
+            configurations is not [{ Id: 1, Version: 1 } config] || config.Content != new SalesApprovalConfiguration().Content)
         {
             Console.Error.WriteLine("仅允许导入已初始化的空白工作台。检测到已有业务数据或非初始配置，未写入。");
             return 1;
@@ -70,19 +72,21 @@ internal static partial class Workbench
         // A fresh day gives a new mix; separate sites seeded on the same day have comparable workloads.
         var random = new Random(today.DayNumber);
         var people = await AddOrganization(db, scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>(), admin, random);
-        var clients = AddCustomers(db, people, today, random);
         var channels = AddChannels(db, people, today, random);
+        var clients = AddCustomers(db, people, channels, today, random);
         await db.SaveChangesAsync();
-        var projects = AddSales(db, people, clients, today, random);
+        var projects = AddSales(db, people, clients, config, today, random);
         AddTickets(db, people, clients, today, random);
         await db.SaveChangesAsync();
         await AddPlans(db, people, projects, channels, today, random);
-        AddReports(db, people, projects, channels, today, random);
+        AddReports(db, people, projects, today, random);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
+            $"{db.CustomerContacts.Local.Count} 位客户联系人，{db.ChannelContacts.Local.Count} 位渠道联系人，{db.CustomerChannels.Local.Count} 条客户渠道关联，" +
             $"{db.CustomerFollowUps.Local.Count} 条客户跟进，{db.ChannelFollowUps.Local.Count} 条渠道跟进，" +
-            $"{projects.Length} 个项目，{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
+            $"{db.SalesLeads.Local.Count} 条线索，{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，" +
+            $"{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
             $"{db.ServiceTickets.Local.Count} 张工单，{db.ServiceTicketFollowUps.Local.Count} 条工单跟进，{db.MarketingPlans.Local.Count} 份计划，" +
             $"{db.DailyReports.Local.Count} 份日报，{db.WeeklyReports.Local.Count} 份周报。");
         return 0;
