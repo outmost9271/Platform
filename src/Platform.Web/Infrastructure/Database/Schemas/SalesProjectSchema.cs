@@ -48,8 +48,8 @@ public static class SalesProjectSchema
             ADD COLUMN IF NOT EXISTS "ProjectType" varchar(16) NULL,
             ADD COLUMN IF NOT EXISTS "ExpectedSigningDate" date NULL,
             DROP COLUMN IF EXISTS "ExpectedDate";
-        -- EnsureCreated already creates the decimal column on a fresh database.
-        ALTER TABLE "SalesProjects" ALTER COLUMN "OpportunityAmount" SET DEFAULT 0;
+        -- Zero only backfills pre-amount rows. Keep historical cents but require amounts on new writes.
+        ALTER TABLE "SalesProjects" ALTER COLUMN "OpportunityAmount" DROP DEFAULT;
         DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_OpportunityAmount') THEN
                 ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_OpportunityAmount"

@@ -1,4 +1,3 @@
-import { validOpportunityAmount } from '../public/opportunity'
 import type { Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition } from '../api/projectApi'
 
 type IdentityDraft = Omit<ProjectIdentity, 'opportunityAmount'> & { opportunityAmount: string }
@@ -13,14 +12,15 @@ export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | 
     projectStatus: project?.projectStatus ?? null,
     projectType: project?.projectType ?? null,
     expectedSigningDate: project?.expectedSigningDate ?? null,
-    opportunityAmount: project?.opportunityAmount.toFixed(2) ?? '',
+    opportunityAmount: project?.opportunityAmount.toString() ?? '',
   }
 }
 
 export function projectInput(draft: IdentityDraft): ProjectIdentity | null {
   const raw = draft.opportunityAmount.trim()
-  if (raw && !validOpportunityAmount(raw)) return null
+  if (!/^\d+$/.test(raw)) return null
   const opportunityAmount = Number(raw)
+  if (opportunityAmount < 1 || opportunityAmount > 9_999_999_999) return null
   return { ...draft, name: draft.name.trim(), opportunityAmount }
 }
 

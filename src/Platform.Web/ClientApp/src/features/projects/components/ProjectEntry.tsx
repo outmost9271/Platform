@@ -100,28 +100,31 @@ export default function ProjectEntry(props: EntryProps) {
     if (!input.customerId) failed.customer = text('请选择客户', 'Choose a customer')
     if (!registering && input.customerId && !people?.some((item) => item.id === input.contactId)) failed.contact = text('请选择该客户的联系人', 'Choose a contact for this customer')
     if (!input.ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
-    const identity = projectInput(input)
-    if (!identity) failed.opportunityAmount = text('请输入 0 至 9999999999.99 元，最多两位小数',
-      'Enter 0 to 9,999,999,999.99 with at most two decimal places.')
+    const payload = registering
+      ? { name: input.name.trim(), customerId: input.customerId, ownerId: input.ownerId, ...info }
+      : projectInput(input)
+    if (!payload) failed.opportunityAmount = input.opportunityAmount.trim()
+      ? text('请输入大于 0 的整数，最高 9,999,999,999 元', 'Enter a whole number from 1 to 9,999,999,999.')
+      : text('请输入商机金额', 'Enter the opportunity amount')
     if (registering && !info.requirement.trim()) failed.requirement = text('请填写客户需求', 'Describe the need')
     if (registering && !info.budget.trim()) failed.budget = text('请填写预算或资金情况', 'Describe the budget')
     if (registering && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
     setErrors(failed)
-    if (!identity || Object.keys(failed).length) {
+    if (!payload || Object.keys(failed).length) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled),[data-error] input:not(:disabled)')?.focus())
       return
     }
     void run(async () => {
       if (props.mode === 'edit') {
         const next = await writeProjects<ProjectDetail>(`/${props.project.id}/basic`, {
-          version: props.project.version, input: identity,
+          version: props.project.version, input: payload,
         }, meta.requestToken, 'put')
         commit(() => props.onChange(next))
       } else if (props.mode === 'lead') {
-        await writeProjects('/leads', { name: identity.name, customerId: input.customerId, ownerId: input.ownerId, ...info }, meta.requestToken)
+        await writeProjects('/leads', payload, meta.requestToken)
         commit(props.onAdded)
       } else {
-        const created = await writeProjects<{ id: string }>(lead ? `/leads/${lead.id}/convert` : '', identity, meta.requestToken)
+        const created = await writeProjects<{ id: string }>(lead ? `/leads/${lead.id}/convert` : '', payload, meta.requestToken)
         commit(() => void navigate(`/projects/${created.id}${lead ? '?from=leads' : ''}`, {
           replace: props.replaceRoute, state: props.rememberList?.(),
         }))
@@ -170,8 +173,8 @@ export default function ProjectEntry(props: EntryProps) {
           <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} clearable
             data={optionsFor(types)} value={input.projectType}
             onChange={(value) => setInput({ ...input, projectType: value as typeof input.projectType })} />
-          <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} inputMode="decimal"
-            placeholder={text('留空按 0 元保存', 'Leave blank to save as 0.00')} value={input.opportunityAmount} error={errors.opportunityAmount}
+          <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="numeric"
+            placeholder={text('请输入大于 0 的整数', 'Enter a positive whole number')} value={input.opportunityAmount} error={errors.opportunityAmount}
             onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />
           <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} clearable
             value={input.expectedSigningDate} onChange={(expectedSigningDate) => setInput({ ...input, expectedSigningDate })} />

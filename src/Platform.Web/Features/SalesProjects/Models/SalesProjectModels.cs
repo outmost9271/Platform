@@ -6,7 +6,8 @@ namespace Platform.Web.Features.SalesProjects.Models;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectInput(
     [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid ContactId, Guid OwnerId, decimal? OpportunityAmount = null)
+    Guid CustomerId, Guid ContactId, Guid OwnerId,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long OpportunityAmount)
 {
     // Older clients omit these fields. Only an explicit null clears an existing value.
     private readonly bool _statusSet, _typeSet, _signingDateSet;
@@ -21,7 +22,7 @@ public sealed record SalesProjectInput(
         project.OwnerId = OwnerId;
         project.ContactId = ContactId;
         project.ContactName = contactName;
-        project.OpportunityAmount = OpportunityAmount ?? project.OpportunityAmount;
+        project.OpportunityAmount = OpportunityAmount;
         if (_statusSet) project.ProjectStatus = ProjectStatus;
         if (_typeSet) project.ProjectType = ProjectType;
         if (_signingDateSet) project.ExpectedSigningDate = ExpectedSigningDate;

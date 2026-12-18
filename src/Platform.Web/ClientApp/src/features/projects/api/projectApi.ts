@@ -44,7 +44,7 @@ export interface ProjectIdentity extends ProjectAttributes {
   customerId: string
   contactId: string
   ownerId: string
-  opportunityAmount?: number
+  opportunityAmount: number
 }
 
 export interface ContactChoice extends Choice {
