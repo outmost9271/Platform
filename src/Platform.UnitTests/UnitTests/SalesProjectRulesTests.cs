@@ -22,6 +22,19 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void InitialApprovalSettingsHaveNoRoutesOrAssignments()
+    {
+        var config = new SalesApprovalConfiguration();
+        Assert.Equal(1, config.Id);
+        Assert.Equal(1, config.Version);
+        var settings = config.Read();
+        Assert.Empty(settings.Routes);
+        Assert.Null(settings.DefaultRouteId);
+        Assert.Empty(settings.Assignments);
+        Assert.Null(settings.RouteFor(Guid.NewGuid()));
+    }
+
+    [Fact]
     public void ApprovalRoutesRequireUniqueIdsAndTrimmedNamesAndOneExistingDefault()
     {
         var route = new ProjectApprovalRoute(Guid.NewGuid(), "  Team A ", [new(" 初审 ", Guid.NewGuid()), new("复审", Guid.NewGuid())]);
@@ -124,10 +137,19 @@ public sealed class SalesProjectRulesTests
     [InlineData("under100k", true)]
     [InlineData("renewal", true)]
     [InlineData("initialContact", false)]
-    [InlineData("Renewal", false)]
-    [InlineData(null, false)]
-    public void OnlyExplicitSimplifiedTypesSelectTheShortPath(string? projectType, bool expected) =>
-        Assert.Equal(expected, SalesProjectRules.IsSimplifiedType(projectType));
+    public void ProjectPathFollowsItsType(string projectType, bool expected)
+    {
+        var project = new SalesProject { ProjectType = projectType };
+        Assert.Equal(expected, project.IsSimplified);
+        project.ProjectType = expected ? "initialContact" : "renewal";
+        Assert.Equal(!expected, project.IsSimplified);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Renewal")]
+    public void UnknownTypesDoNotSelectAPath(string projectType) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => SalesProjectRules.IsSimplifiedType(projectType));
 
     private static ProjectContent FilledStages(params int[] path)
     {
@@ -180,19 +202,17 @@ public sealed class SalesProjectRulesTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LegacyDiscoveryOnlyCountsAsCompleteWhenReviewingAlreadyAdvancedStages(bool isSimplified)
+    public void CompletionRechecksDiscoveryEvenAfterAdvancement(bool isSimplified)
     {
         var path = SalesProjectRules.StagePath(isSimplified);
         var content = FilledStages([.. path]);
         content.Quotes.Add(ApprovedQuote());
-        var fields = content.Stages[1].Fields;
-        fields.Clear();
-        Assert.False(SalesProjectRules.StageReady(1, content));
         Assert.True(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
-        fields[SalesProjectRules.Stages[0].Fields[0]] = "部分填写";
-        Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
-        fields.Clear();
         content.Budget = "";
+        Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
+        content.Budget = "预算";
+        content.Stages[1].Fields.Clear();
+        Assert.False(SalesProjectRules.StageReady(1, content));
         Assert.False(SalesProjectRules.CanComplete(path[^1], content, isSimplified));
     }
 

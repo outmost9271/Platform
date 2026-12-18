@@ -78,7 +78,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             join c in db.Customers on p.CustomerId equals c.Id
             join u in db.Users on p.OwnerId equals u.Id
             select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ProjectStatus, p.ProjectType,
-                p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId, p.ContactId, p.ContactName, stagePath = SalesProjectRules.StagePath(p.IsSimplified),
+                p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId, p.ContactId, p.ContactName,
+                stagePath = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(p.ProjectType)),
                 customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName, source = p.LeadId == null ? "销售新建" : "线索转换" })
             .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
         return Ok(new { items, total, page, stageCounts });
@@ -128,8 +129,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var name = await db.CustomerContacts.Where(c => c.CustomerId == input.CustomerId && c.Id == input.ContactId)
             .Select(c => c.Name).SingleOrDefaultAsync(token);
         if (string.IsNullOrWhiteSpace(name)) return "请选择该客户的有效联系人";
-        if (p.ProjectType != input.ProjectType && SalesProjectRules.CanChoosePath(p, content))
-            p.IsSimplified = SalesProjectRules.IsSimplifiedType(input.ProjectType);
         input.Apply(p, name);
         return null;
     }
@@ -258,17 +257,15 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
             return Task.FromResult<string?>("阶段字段或事项不正确");
-        // A legacy tasks-only save must not erase the existing or inherited requirements.
-        if (input.Requirement != null || input.Budget != null) {
-            if (p.Stage != 1) return Task.FromResult<string?>("需求识别历史保持只读");
-            content.Requirement = input.Requirement?.Trim() ?? "";
-            content.Budget = input.Budget?.Trim() ?? "";
+        if (p.Stage == 1) {
+            if (input.Requirement == null || input.Budget == null) return Task.FromResult<string?>("请一并提交客户需求和预算或资金情况");
+            content.Requirement = input.Requirement.Trim();
+            content.Budget = input.Budget.Trim();
+        } else if (input.Requirement != null || input.Budget != null) {
+            return Task.FromResult<string?>("需求识别历史保持只读");
         }
-        // Older clients always send an empty discovery dictionary. Explicit empty values still clear individual fields.
-        var fields = p.Stage == 1 && input.Fields.Count == 0 && content.Stages.TryGetValue(1, out var previous)
-            ? previous.Fields : input.Fields;
         List<string> tasks = [.. input.CompletedTasks.Distinct()];
-        content.Stages[p.Stage] = new() { Fields = fields, CompletedTasks = tasks };
+        content.Stages[p.Stage] = new() { Fields = input.Fields, CompletedTasks = tasks };
         Audit(content, actor, "stage", $"保存{definition.Name}信息与事项（{tasks.Count}/{definition.Tasks.Length}）");
         return Task.FromResult<string?>(null);
     });
@@ -356,7 +353,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         // Keep the preview check and route snapshot on the same configuration until the project commits.
         var config = await db.SalesApprovalConfigurations.FromSqlRaw("""SELECT * FROM "SalesApprovalConfigurations" WHERE "Id" = 1 FOR SHARE""")
             .AsNoTracking().SingleAsync(token);
-        if (input.ApprovalVersion is { } version && version != config.Version)
+        if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
         var quote = content.Quotes.LastOrDefault();
