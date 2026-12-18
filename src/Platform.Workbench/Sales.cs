@@ -53,13 +53,15 @@ internal static partial class Workbench
 
         // 前四列依次为客户、负责人、当前业务阶段、该阶段保存距今天数。
         Add(0, 0, 1, 0, "访客无线网隔离", 68_000, "访客与员工仍共用无线网，前台希望扫码放行并自动到期。", "办公改造费暂列七万元。",
-            converted: true, visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"));
+            converted: true, visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"),
+            projectStatus: "sprint", projectType: "under100k", expectedSigningDate: today.AddDays(30));
         Add(1, 3, 1, week, "文件存储扩容", 148_000, "共享盘剩余容量不足一成，需要为设计文档留出两年增量。", "设备预算十五万元，扩容柜另行核价。");
         Add(2, 6, 1, 8, "分支桌面远程支持", 96_000, "三处办事点没有常驻网管，需统一接听报障并派员上门。", "拟按每月八千元采购。", converted: true);
 
         Add(3, 4, 2, 5, "跨楼宇万兆互联", 226_000, "办公楼之间传输大文件时会挤占语音带宽。", "网络改造批复二十四万元。",
             "两路光纤分担流量，语音单独保障。", "物业同意使用两条不同的弱电井。", "跨楼双路上联，单路检修不中断通话。",
-            visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"));
+            visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"),
+            projectStatus: "highRisk", projectType: "initialContact");
         Add(4, 0, 2, 7, "异地备份接入", 186_000, "备份和业务主机同处一个机房，需在异地保留副本。", "容灾专项二十万元。",
             "首份全量离线迁移，之后夜间传增量。", "客户希望避开每日结算时段。", "次日开工前完成副本校验。", converted: true,
             visit: (week, "网管提供了夜间带宽曲线，凌晨两点后有空余。", "按最近一周增量核算传输窗口。"));
@@ -76,7 +78,8 @@ internal static partial class Workbench
             "按身份开放单个应用，不直接接入内网。", "客户要求保留短信验证。", "离职账号当日停用全部接入权限。", converted: true,
             visit: (week, "人事系统可提供停用通知接口。", "请集成方给出联调排期。"));
         Add(9, 0, 3, 14, "核心交换设备维保", 116_000, "核心设备已过保，现场没有可用备件。", "维保预算十二万元已落实。",
-            "本地备件前置，原厂工程师联合值守。", "客户最关心节假日到场时间。", "重大故障四小时内完成备件替换。");
+            "本地备件前置，原厂工程师联合值守。", "客户最关心节假日到场时间。", "重大故障四小时内完成备件替换。",
+            projectStatus: "committed", projectType: "renewal", expectedSigningDate: today.AddDays(14));
 
         Add(10, 2, 4, 7, "虚拟化存储双活", 486_000, "两间机房的虚拟化集群依赖单套存储。", "基础设施专项五十万元。",
             "跨机房同步写入，第三节点负责仲裁。", "已同意提供独立仲裁位置。", "任一机房停电后业务可在另一侧接管。", converted: true,
@@ -180,7 +183,7 @@ internal static partial class Workbench
         void Add(int client, int owner, int stage, int daysAgo, string title, decimal amount, string need, string budget,
             string solution = "", string feedback = "", string criterion = "", bool converted = false,
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null,
-            DateOnly? opened = null)
+            DateOnly? opened = null, string? projectStatus = null, string? projectType = null, DateOnly? expectedSigningDate = null)
         {
             var (customer, contact, alias) = clients[client % clients.Length];
             var seller = people[owner];
@@ -190,7 +193,8 @@ internal static partial class Workbench
             var lead = converted ? Lead(client, owner, title, need, budget, expected, created.AddDays(-random.Next(3, 12))) : null;
             var project = new SalesProject {
                 Name = alias + title, OwnerId = seller.Id, CustomerId = customer.Id, ContactId = contact.Id, ContactName = contact.Name,
-                LeadId = lead?.Id, OpportunityAmount = amount, ExpectedDate = expected, CreatedAt = At(created, 9, random.Next(30, 60)), Stage = stage
+                LeadId = lead?.Id, OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)), Stage = stage,
+                ProjectStatus = projectStatus, ProjectType = projectType, ExpectedSigningDate = expectedSigningDate
             };
             var content = new ProjectContent { Requirement = need, Budget = budget };
             void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null)
@@ -224,7 +228,7 @@ internal static partial class Workbench
                 content.Stages[def.Number] = new() { Fields = def.Fields.Zip(values).ToDictionary(x => x.First, x => x.Second), CompletedTasks = tasks };
                 Log(At(day, 11, random.Next(60)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
                 if (def.Number == stage) break;
-                if (!SalesProjectRules.StageReady(def.Number, content, expected)) throw new InvalidOperationException(project.Name);
+                if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
                 if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}");
                 Log(At(day, 17), "advance", $"{def.Name} → {SalesProjectRules.Stages[def.Number].Name}");
             }
@@ -277,7 +281,7 @@ internal static partial class Workbench
                 }
             }
             if (outcome is { } result) {
-                if (!SalesProjectRules.CanComplete(stage, content, expected)) throw new InvalidOperationException(project.Name);
+                if (!SalesProjectRules.CanComplete(stage, content)) throw new InvalidOperationException(project.Name);
                 project.Stage = 6;
                 project.Result = result.Result;
                 project.CompletedDate = expected.AddDays(3) > today ? today : expected.AddDays(3);

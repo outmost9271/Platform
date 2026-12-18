@@ -4,7 +4,11 @@ namespace Platform.Web.Infrastructure.Database.Schemas;
 
 public static class SalesProjectSchema
 {
-    public static Task EnsureAsync(AppDbContext context) => context.Database.ExecuteSqlRawAsync("""
+    internal const string ProjectStatusCheck = "\"ProjectStatus\" IN ('committed', 'sprint', 'highRisk')";
+    internal const string ProjectTypeCheck = "\"ProjectType\" IN ('initialContact', 'under100k', 'renewal')";
+    internal const string ExpectedSigningDateCheck = "\"ExpectedSigningDate\" BETWEEN DATE '0001-01-02' AND DATE '9999-12-30'";
+
+    private const string Schema = $"""
         SELECT pg_advisory_xact_lock(1789402237);
         CREATE TABLE IF NOT EXISTS "SalesLeads" (
             "Id" uuid PRIMARY KEY,
@@ -27,7 +31,6 @@ public static class SalesProjectSchema
             "LeadId" uuid NULL REFERENCES "SalesLeads"("Id") ON DELETE RESTRICT,
             "Stage" integer NOT NULL,
             "Result" varchar(16) NOT NULL,
-            "ExpectedDate" date NULL,
             "CompletedDate" date NULL,
             "CreatedAt" timestamptz NOT NULL,
             "UpdatedAt" timestamptz NOT NULL,
@@ -41,13 +44,25 @@ public static class SalesProjectSchema
             ADD COLUMN IF NOT EXISTS "ContactId" uuid NULL,
             ADD COLUMN IF NOT EXISTS "ContactName" varchar(100) NULL,
             ADD COLUMN IF NOT EXISTS "OpportunityAmount" numeric(12,2) NOT NULL DEFAULT 0,
-            ALTER COLUMN "ExpectedDate" DROP NOT NULL;
+            ADD COLUMN IF NOT EXISTS "ProjectStatus" varchar(16) NULL,
+            ADD COLUMN IF NOT EXISTS "ProjectType" varchar(16) NULL,
+            ADD COLUMN IF NOT EXISTS "ExpectedSigningDate" date NULL,
+            DROP COLUMN IF EXISTS "ExpectedDate";
         -- EnsureCreated already creates the decimal column on a fresh database.
         ALTER TABLE "SalesProjects" ALTER COLUMN "OpportunityAmount" SET DEFAULT 0;
         DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_OpportunityAmount') THEN
                 ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_OpportunityAmount"
                     CHECK ("OpportunityAmount" BETWEEN 0 AND 9999999999.99);
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_ProjectStatus') THEN
+                ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_ProjectStatus" CHECK ({ProjectStatusCheck});
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_ProjectType') THEN
+                ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_ProjectType" CHECK ({ProjectTypeCheck});
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"SalesProjects"'::regclass AND conname = 'CK_SalesProjects_ExpectedSigningDate') THEN
+                ALTER TABLE "SalesProjects" ADD CONSTRAINT "CK_SalesProjects_ExpectedSigningDate" CHECK ({ExpectedSigningDateCheck});
             END IF;
         END $$;
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesProjects_Code" ON "SalesProjects"("Code");
@@ -57,5 +72,7 @@ public static class SalesProjectSchema
             "Id" integer PRIMARY KEY, "Version" bigint NOT NULL, "Content" text NOT NULL
         );
         INSERT INTO "SalesApprovalConfigurations" ("Id", "Version", "Content") VALUES (1, 1, '[]') ON CONFLICT DO NOTHING;
-        """);
+        """;
+
+    public static Task EnsureAsync(AppDbContext context) => context.Database.ExecuteSqlRawAsync(Schema);
 }

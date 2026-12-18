@@ -20,7 +20,9 @@ public sealed class SalesProject
     [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
-    public DateOnly? ExpectedDate { get; set; }
+    [MaxLength(16)] public string? ProjectStatus { get; set; }
+    [MaxLength(16)] public string? ProjectType { get; set; }
+    public DateOnly? ExpectedSigningDate { get; set; }
     public DateOnly? CompletedDate { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

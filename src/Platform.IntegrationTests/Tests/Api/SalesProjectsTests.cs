@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.SalesProjects;
@@ -64,13 +65,19 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static SalesLeadInput Lead(Guid customerId, Guid ownerId) =>
         new("线索登记", customerId, ownerId, "客户需要升级存储", "预算已明确", Expected);
     private static SalesStageInput FirstStage(long version) =>
-        new(version, 1, [], SalesProjectRules.Stages[0].Tasks.ToList(), "升级方案", "已落实", Expected);
-    private static void AssertRequirements(JsonElement project, string requirement, string budget, DateOnly? expectedDate)
+        new(version, 1, [], SalesProjectRules.Stages[0].Tasks.ToList(), "升级方案", "已落实");
+    private static void AssertRequirements(JsonElement project, string requirement, string budget)
     {
         var content = project.GetProperty("content");
         Assert.Equal(requirement, content.GetProperty("requirement").GetString());
         Assert.Equal(budget, content.GetProperty("budget").GetString());
-        Assert.Equal(expectedDate, project.GetProperty("expectedDate").Deserialize<DateOnly?>());
+    }
+    private static void AssertProjectFields(JsonElement project, SalesProjectInput? input = null)
+    {
+        Assert.False(project.TryGetProperty("expectedDate", out _));
+        Assert.Equal(input?.ProjectStatus, project.GetProperty("projectStatus").GetString());
+        Assert.Equal(input?.ProjectType, project.GetProperty("projectType").GetString());
+        Assert.Equal(input?.ExpectedSigningDate, project.GetProperty("expectedSigningDate").Deserialize<DateOnly?>());
     }
     private static async Task<JsonElement> Detail(Session s, Guid id) => await Read(s.Client, $"/api/sales-projects/{id}");
     private static async Task<JsonElement> MoveToBidding(Session s, Guid id)
@@ -160,12 +167,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         await BadRequest(client, root, input);
         var p = await Detail(sales, id);
-        AssertRequirements(p, "", "", null);
+        AssertRequirements(p, "", "");
         var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
         foreach (var item in new[] { p, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
             Assert.Equal(input.ContactId, item.GetProperty("contactId").GetGuid());
             Assert.Equal("张工", item.GetProperty("contactName").GetString());
-            Assert.Equal(JsonValueKind.Null, item.GetProperty("expectedDate").ValueKind);
+            AssertProjectFields(item);
         }
         var basic = $"{root}/{id}/basic";
         await BadRequest(client, basic, new { version = Version(p), input = input with { ContactId = other.ContactId } }, true);
@@ -173,6 +180,44 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(client, basic, new { version = Version(p), input = updated }, true);
         Assert.Equal(updated.ContactId, p.GetProperty("contactId").GetGuid());
         Assert.Equal(replacement.GetProperty("name").GetString(), p.GetProperty("contactName").GetString());
+    }
+
+    [Fact]
+    public async Task OptionalProjectFieldsValidateOnCreateAndEditAndOnlyExplicitNullClearsThem()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = (await Input(sales)) with {
+            ProjectStatus = "committed", ProjectType = "initialContact", ExpectedSigningDate = Expected, OpportunityAmount = 150000m };
+        var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
+        var p = await Detail(sales, id);
+        AssertProjectFields(p, input);
+        var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
+        AssertProjectFields(Assert.Single(list.GetProperty("items").EnumerateArray()), input);
+
+        var path = $"{root}/{id}/basic";
+        foreach (var invalid in new[] { input with { ProjectStatus = "won" }, input with { ProjectType = "Renewal" },
+            input with { ExpectedSigningDate = DateOnly.MinValue }, input with { ExpectedSigningDate = DateOnly.MaxValue } }) {
+            await BadRequest(client, root, invalid);
+            await BadRequest(client, path, new SalesProjectEdit(Version(p), invalid), true);
+        }
+        var obsolete = new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, expectedDate = Expected };
+        await BadRequest(client, root, obsolete);
+        await BadRequest(client, path, new { version = Version(p), input = obsolete }, true);
+        var changed = input with { ProjectStatus = "sprint", ProjectType = "under100k", ExpectedSigningDate = Expected.AddDays(7) };
+        var edit = new SalesProjectEdit(Version(p), changed);
+        p = await Send(client, path, edit, true);
+        AssertProjectFields(p, changed);
+        Assert.Equal(1, p.GetProperty("stage").GetInt32());
+        Assert.Equal("open", p.GetProperty("result").GetString());
+        using var stale = await client.PutAsJsonAsync(path, edit with { Input = input }, Token);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var legacy = new { input.Name, input.CustomerId, input.ContactId, input.OwnerId };
+        p = await Send(client, path, new { version = Version(p), input = legacy }, true);
+        AssertProjectFields(p, changed);
+        var cleared = changed with { ProjectStatus = null, ProjectType = null, ExpectedSigningDate = null };
+        await Send(client, path, new SalesProjectEdit(Version(p), cleared), true);
+        AssertProjectFields(await Detail(sales, id));
     }
 
     [Fact]
@@ -193,16 +238,15 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(maximum, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("opportunityAmount").GetDecimal());
 
         var path = $"{root}/{id}/basic";
-        var edit = new SalesProjectBasicInput(input.Name, input.CustomerId, input.ContactId, input.OwnerId);
         foreach (var invalid in new[] { -0.01m, 0.001m, 10000000000m }) {
             await BadRequest(client, root, input with { OpportunityAmount = invalid });
-            await BadRequest(client, path, new SalesProjectEdit(Version(project), edit with { OpportunityAmount = invalid }), true);
+            await BadRequest(client, path, new SalesProjectEdit(Version(project), input with { OpportunityAmount = invalid }), true);
         }
         project = await Send(client, path, new { version = Version(project), input = legacy }, true);
         Assert.Equal(maximum, project.GetProperty("opportunityAmount").GetDecimal());
-        project = await Send(client, path, new SalesProjectEdit(Version(project), edit with { OpportunityAmount = 0.01m }), true);
+        project = await Send(client, path, new SalesProjectEdit(Version(project), input with { OpportunityAmount = 0.01m }), true);
         Assert.Equal(0.01m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
-        await Send(client, path, new SalesProjectEdit(Version(project), edit with { OpportunityAmount = 0m }), true);
+        await Send(client, path, new SalesProjectEdit(Version(project), input with { OpportunityAmount = 0m }), true);
         Assert.Equal(0m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
     }
 
@@ -247,7 +291,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var saved = await Detail(sales, legacy.Id);
         Assert.True(JsonElement.DeepEquals(FollowUps(p), FollowUps(saved)));
         Assert.Equal(2, saved.GetProperty("stage").GetInt32());
-        AssertRequirements(saved, "原有需求", "", null);
+        AssertRequirements(saved, "原有需求", "");
     }
 
     [Fact]
@@ -278,33 +322,32 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task FirstStageDraftAndTasksAreAtomicAndBasicOnlyReschedulesAfterAdvance()
+    public async Task FirstStageSavesDescriptionsAndTasksAtomicallyAndAdvancesWithoutDates()
     {
         var sales = await Login(); using var client = sales.Client;
         var input = await Input(sales);
         var id = (await Send(client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}";
         var p = await Detail(sales, id);
-        var basic = new SalesProjectBasicInput(input.Name, input.CustomerId, input.ContactId, input.OwnerId, Expected);
-        await BadRequest(client, path + "/basic", new SalesProjectEdit(Version(p), basic), true);
-        var draft = FirstStage(Version(p)) with { Requirement = "  升级方案  ", Budget = " ", ExpectedDate = null };
+        var draft = FirstStage(Version(p)) with { Requirement = "  升级方案  ", Budget = " " };
         p = await Send(client, path + "/stage", draft, true);
-        AssertRequirements(p, "升级方案", "", null);
+        AssertRequirements(p, "升级方案", "");
         Assert.False(p.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
         var full = FirstStage(Version(p));
         await BadRequest(client, path + "/stage", full with { CompletedTasks = ["未知事项"] }, true);
         await BadRequest(client, path + "/stage", full with { Budget = new string('资', 2001) }, true);
         await BadRequest(client, path + "/stage", full with { Requirement = new string('需', 4001) }, true);
-        await BadRequest(client, path + "/stage", full with { ExpectedDate = DateOnly.MinValue }, true);
+        await BadRequest(client, path + "/stage", new {
+            full.Version, full.Stage, full.Fields, full.CompletedTasks, full.Requirement, full.Budget, expectedDate = Expected }, true);
         var saved = await Detail(sales, id);
         Assert.Equal(Version(p), Version(saved));
-        AssertRequirements(saved, "升级方案", "", null);
+        AssertRequirements(saved, "升级方案", "");
         p = await Send(client, path + "/stage", full, true);
         Assert.True(p.GetProperty("stageReady").GetBoolean());
-        p = await Send(client, path + "/stage", FirstStage(Version(p)) with { Requirement = "", Budget = "", ExpectedDate = null }, true);
-        AssertRequirements(p, "", "", null);
-        p = await Send(client, path + "/stage", FirstStage(Version(p)) with { ExpectedDate = null }, true);
+        p = await Send(client, path + "/stage", FirstStage(Version(p)) with { Requirement = "", Budget = "" }, true);
+        AssertRequirements(p, "", "");
+        p = await Send(client, path + "/stage", FirstStage(Version(p)) with { CompletedTasks = [] }, true);
         Assert.False(p.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
         p = await Send(client, path + "/stage", FirstStage(Version(p)), true);
@@ -314,11 +357,11 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path + "/stage", new SalesStageInput(Version(p), 2, [], [], "篡改", "预算"), true);
         await BadRequest(client, path + "/basic", new { version = Version(p), input = new {
             input.Name, input.CustomerId, input.ContactId, input.OwnerId, requirement = "篡改", budget = "预算" } }, true);
-        var next = Expected.AddDays(5);
-        p = await Send(client, path + "/basic", new SalesProjectEdit(Version(p), basic with { ExpectedDate = next }), true);
-        p = await Send(client, path + "/basic", new { version = Version(p), input }, true);
-        AssertRequirements(p, "升级方案", "已落实", next);
-        AssertRequirements(await Detail(sales, id), "升级方案", "已落实", next);
+        var basic = input with { ExpectedSigningDate = Expected.AddDays(5) };
+        await Send(client, path + "/basic", new SalesProjectEdit(Version(p), basic), true);
+        p = await Detail(sales, id);
+        AssertProjectFields(p, basic);
+        AssertRequirements(p, "升级方案", "已落实");
     }
 
     [Fact]
@@ -342,7 +385,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(Version(p) + 1, Version(rolled));
         Assert.Equal(2, rolled.GetProperty("stage").GetInt32());
         Assert.True(rolled.GetProperty("stageReady").GetBoolean());
-        AssertRequirements(rolled, "升级方案", "已落实", Expected);
+        AssertRequirements(rolled, "升级方案", "已落实");
         Assert.Empty(Quotes(rolled).EnumerateArray());
         Assert.True(JsonElement.DeepEquals(FollowUps(p), FollowUps(rolled)));
         var before = p.GetProperty("content"); var after = rolled.GetProperty("content");
@@ -371,7 +414,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(a, path + "/stage", FirstStage(Version(p)) with { Budget = "重新确认" }, true);
         p = await Send(a, path + "/advance", new SalesVersionInput(Version(p)));
         Assert.Equal(2, p.GetProperty("stage").GetInt32());
-        AssertRequirements(p, "升级方案", "重新确认", Expected);
+        AssertRequirements(p, "升级方案", "重新确认");
     }
 
     [Fact]
@@ -383,7 +426,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var key = Guid.NewGuid().ToString("N");
         SalesProject Legacy(int stage, string result = "open") => new() {
             CustomerId = customerId, OwnerId = sales.UserId, Name = key, Stage = stage, Result = result,
-            ExpectedDate = Expected, CompletedDate = result == "open" ? null : Expected };
+            CompletedDate = result == "open" ? null : Expected };
         var first = Legacy(1);
         var content = new ProjectContent { Requirement = "历史需求", Budget = "历史预算" };
         content.Stages[1] = new() { CompletedTasks = SalesProjectRules.Stages[0].Tasks.ToList() };
@@ -414,14 +457,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         foreach (var item in new[] { p, Assert.Single(all.GetProperty("items").EnumerateArray()) }) {
             Assert.Equal(JsonValueKind.Null, item.GetProperty("contactId").ValueKind);
             Assert.Equal(JsonValueKind.Null, item.GetProperty("contactName").ValueKind);
-            Assert.Equal(Expected, item.GetProperty("expectedDate").Deserialize<DateOnly>());
+            AssertProjectFields(item);
         }
         Assert.True(p.GetProperty("stageReady").GetBoolean());
         p = await Send(client, $"/api/sales-projects/{first.Id}/stage", new {
             version = Version(p), stage = 1, fields = new { }, completedTasks = SalesProjectRules.Stages[0].Tasks }, true);
-        AssertRequirements(p, "历史需求", "历史预算", Expected);
+        AssertRequirements(p, "历史需求", "历史预算");
         p = await Send(client, $"/api/sales-projects/{first.Id}/advance", new SalesVersionInput(Version(p)));
-        AssertRequirements(p, "历史需求", "历史预算", Expected);
+        AssertRequirements(p, "历史需求", "历史预算");
         Assert.Equal(2, p.GetProperty("stage").GetInt32());
     }
 
@@ -444,7 +487,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var content = JsonSerializer.Serialize(new ProjectContent { Requirement = "原需求", Budget = "原预算" }, ProjectJson.Options);
         await db.Database.ExecuteSqlAsync($"""
             ALTER TABLE "SalesProjects" DROP COLUMN "ContactId", DROP COLUMN "ContactName",
-                DROP COLUMN "OpportunityAmount", ALTER COLUMN "ExpectedDate" SET NOT NULL;
+                DROP COLUMN "OpportunityAmount", DROP COLUMN "ProjectStatus", DROP COLUMN "ProjectType",
+                DROP COLUMN "ExpectedSigningDate", ADD COLUMN "ExpectedDate" date NOT NULL;
             INSERT INTO "Customers" VALUES ({customerId});
             INSERT INTO "AspNetUsers" VALUES ({ownerId});
             INSERT INTO "SalesProjects" ("Id","Code","Name","CustomerId","OwnerId","Stage","Result","ExpectedDate","CreatedAt","UpdatedAt","Version","Content")
@@ -452,16 +496,35 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             """, Token);
         await SalesProjectSchema.EnsureAsync(db);
         db.SalesProjects.Add(new SalesProject { Name = "新项目", CustomerId = customerId, OwnerId = ownerId,
-            ContactId = Guid.NewGuid(), ContactName = "张工", OpportunityAmount = 123.45m });
+            ContactId = Guid.NewGuid(), ContactName = "张工", OpportunityAmount = 123.45m,
+            ProjectStatus = "highRisk", ProjectType = "renewal", ExpectedSigningDate = Expected.AddDays(3) });
         await db.SaveChangesAsync(Token);
         await SalesProjectSchema.EnsureAsync(db);
         var old = await db.SalesProjects.AsNoTracking().SingleAsync(p => p.Id == id, Token);
         Assert.Null(old.ContactId); Assert.Null(old.ContactName);
         Assert.Equal(0m, old.OpportunityAmount);
-        Assert.Equal(Expected, old.ExpectedDate); Assert.Equal(4, old.Version); Assert.Equal(content, old.Content);
+        Assert.Null(old.ProjectStatus); Assert.Null(old.ProjectType); Assert.Null(old.ExpectedSigningDate);
+        Assert.Equal(4, old.Version); Assert.Equal(content, old.Content);
+        Assert.False(await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = current_schema()
+                AND table_name = 'SalesProjects' AND column_name = 'ExpectedDate') AS "Value"
+            """).SingleAsync(Token));
         var created = await db.SalesProjects.AsNoTracking().SingleAsync(p => p.Id != id, Token);
-        Assert.Null(created.ExpectedDate); Assert.Equal("张工", created.ContactName);
-        Assert.Equal(123.45m, created.OpportunityAmount);
+        Assert.Equal("张工", created.ContactName); Assert.Equal(123.45m, created.OpportunityAmount);
+        Assert.Equal("highRisk", created.ProjectStatus); Assert.Equal("renewal", created.ProjectType);
+        Assert.Equal(Expected.AddDays(3), created.ExpectedSigningDate);
+
+        async Task CheckConstraint(SalesProject invalid, string constraint)
+        {
+            invalid.Name = "无效项目"; invalid.CustomerId = customerId; invalid.OwnerId = ownerId;
+            db.SalesProjects.Add(invalid);
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
+            Assert.Equal(constraint, Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
+            db.Entry(invalid).State = EntityState.Detached;
+        }
+        await CheckConstraint(new() { ProjectStatus = "open" }, "CK_SalesProjects_ProjectStatus");
+        await CheckConstraint(new() { ProjectType = "other" }, "CK_SalesProjects_ProjectType");
+        await CheckConstraint(new() { ExpectedSigningDate = DateOnly.MaxValue }, "CK_SalesProjects_ExpectedSigningDate");
         await tx.RollbackAsync(Token);
     }
 
@@ -688,6 +751,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(24.70m, p.GetProperty("content").GetProperty("quotes")[1].GetProperty("total").GetDecimal());
         p = await Send(c1, $"/api/sales-projects/{id}/complete", new SalesCompletionInput(Version(p), finalResult, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)), "已确认最终结果"));
         Assert.Equal(6, p.GetProperty("stage").GetInt32()); Assert.Equal(finalResult, p.GetProperty("result").GetString());
+        AssertProjectFields(p);
         using var after = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/quote/revise", new SalesVersionInput(Version(p)), Token);
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
         using var followUp = await c1.PostAsJsonAsync($"/api/sales-projects/{id}/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
@@ -772,18 +836,21 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, leads, source with { Budget = " " });
         await BadRequest(client, leads, source with { ExpectedDate = default });
         var lead = await Send(client, leads, source); var lid = lead.GetProperty("id").GetGuid();
-        var input = (await Input(sales, source.CustomerId)) with { OpportunityAmount = 876.54m };
+        var input = (await Input(sales, source.CustomerId)) with {
+            OpportunityAmount = 876.54m, ProjectStatus = "highRisk", ProjectType = "renewal", ExpectedSigningDate = Expected.AddDays(14) };
         var convert = $"{leads}/{lid}/convert";
         await BadRequest(client, convert, input with { OpportunityAmount = -1m });
+        await BadRequest(client, convert, input with { ProjectStatus = "lost" });
         await BadRequest(client, convert, new { input.Name, input.CustomerId, input.OwnerId });
         var conversions = await Task.WhenAll(Send(client, convert, input), Send(client, convert, input));
         var id = conversions[0].GetProperty("id").GetGuid(); Assert.Equal(id, conversions[1].GetProperty("id").GetGuid());
         var p = await Detail(sales, id);
-        AssertRequirements(p, source.Requirement, source.Budget, source.ExpectedDate);
+        AssertRequirements(p, source.Requirement, source.Budget);
+        AssertProjectFields(p, input);
         Assert.Equal(input.ContactId, p.GetProperty("contactId").GetGuid());
         Assert.False(p.GetProperty("stageReady").GetBoolean());
-        var update = FirstStage(Version(p)) with { ExpectedDate = Expected.AddDays(1) };
-        var alternative = update with { Requirement = "另一需求", Budget = "待定", ExpectedDate = null, CompletedTasks = [] };
+        var update = FirstStage(Version(p));
+        var alternative = update with { Requirement = "另一需求", Budget = "待定", CompletedTasks = [] };
         var stagePath = $"/api/sales-projects/{id}/stage";
         var updates = await Task.WhenAll(client.PutAsJsonAsync(stagePath, update, Token), client.PutAsJsonAsync(stagePath, alternative, Token));
         var winner = updates[0].IsSuccessStatusCode ? update : alternative;
@@ -792,7 +859,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var persisted = await Detail(sales, id); Assert.Equal(lid, persisted.GetProperty("leadId").GetGuid());
         Assert.Equal(1, persisted.GetProperty("stage").GetInt32());
         Assert.Equal(Version(p) + 1, Version(persisted));
-        AssertRequirements(persisted, winner.Requirement!, winner.Budget!, winner.ExpectedDate);
+        AssertRequirements(persisted, winner.Requirement!, winner.Budget!);
+        AssertProjectFields(persisted, input);
         Assert.Equal(876.54m, persisted.GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(winner == update, persisted.GetProperty("stageReady").GetBoolean());
         var original = Assert.Single((await Read(client, $"{leads}?leadId={lid}")).GetProperty("items").EnumerateArray());
@@ -800,6 +868,21 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(source.Budget, original.GetProperty("budget").GetString());
         Assert.Equal(source.ExpectedDate, original.GetProperty("expectedDate").Deserialize<DateOnly>());
         Assert.Equal(id, original.GetProperty("projectId").GetGuid());
+    }
+
+    [Fact]
+    public async Task LeadConversionDoesNotDefaultSigningDateFromLead()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var input = await Input(sales);
+        var source = Lead(input.CustomerId, input.OwnerId);
+        const string leads = "/api/sales-projects/leads";
+        var lead = await Send(client, leads, source);
+        var created = await Send(client, $"{leads}/{lead.GetProperty("id").GetGuid()}/convert", new {
+            input.Name, input.CustomerId, input.ContactId, input.OwnerId });
+        var project = await Detail(sales, created.GetProperty("id").GetGuid());
+        AssertRequirements(project, source.Requirement, source.Budget);
+        AssertProjectFields(project);
     }
 
     [Fact]
