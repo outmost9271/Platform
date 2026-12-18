@@ -53,7 +53,7 @@ public sealed class CustomersController(AppDbContext context, IAntiforgery antif
     public async Task<IActionResult> Edit(Guid id, CreateCustomerModel model, CancellationToken token)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(token);
-        await context.Customers.FromSqlInterpolated($"SELECT * FROM \"Customers\" WHERE \"Id\" = {id} FOR UPDATE")
+        await context.Customers.FromSql($"SELECT * FROM \"Customers\" WHERE \"Id\" = {id} FOR UPDATE")
             .AsNoTracking().ToArrayAsync(token);
         var customer = await context.Customers.Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == id, token);
         if (customer is null) return CustomerNotFound();

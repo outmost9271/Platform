@@ -164,7 +164,7 @@ internal static partial class Workbench
                 if (month == today.Month && slot < people.Length) opened = today.AddDays(-random.Next(Math.Min(week + 1, days)));
                 var age = today.DayNumber - opened.DayNumber;
                 var closed = !yearOpening && age >= 38 && slot % 4 != 3;
-                var path = SalesProjectRules.StagePath(topic.ProjectType);
+                var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(topic.ProjectType));
                 var stage = closed ? path[^1] : age < 7 ? path[0] : path[(slot + month) % path.Count];
                 var amount = random.Next(48, topic.ProjectType == "under100k" ? 100 : 481) * 1000L;
                 var savedAgo = closed ? age - random.Next(14, Math.Min(52, age - 17)) : random.Next(Math.Min(age, 18) + 1);
@@ -198,7 +198,7 @@ internal static partial class Workbench
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
             AnalysisProgress analysis = AnalysisProgress.Evaluation)
         {
-            var path = SalesProjectRules.StagePath(projectType).Select(n => SalesProjectRules.Stages[n - 1]).ToList();
+            var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(projectType)).Select(n => SalesProjectRules.Stages[n - 1]).ToList();
             var stageIndex = path.FindIndex(s => s.Number == stage);
             if (stageIndex < 0) throw new InvalidOperationException($"{title} 的项目类型 {projectType} 不包含阶段 {stage}。");
             if (offers != null && stage < SalesProjectRules.QuoteStage) throw new InvalidOperationException($"{title} 尚未进入引导采购。");
@@ -337,7 +337,7 @@ internal static partial class Workbench
                 db.SalesProjectAnalyses.Add(record);
             }
             if (outcome is { } result) {
-                if (!SalesProjectRules.CanComplete(stage, content, projectType)) throw new InvalidOperationException(project.Name);
+                if (!SalesProjectRules.CanComplete(stage, content, project.IsSimplified)) throw new InvalidOperationException(project.Name);
                 project.Stage = 6;
                 project.Result = result.Result;
                 project.CompletedDate = expected.AddDays(3) > today ? today : expected.AddDays(3);

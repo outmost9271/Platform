@@ -85,7 +85,7 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         if (string.IsNullOrEmpty(name))
             await context.CustomerAliases.Where(a => a.CustomerId == customerId).ExecuteDeleteAsync(token);
         else
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO "CustomerAliases" ("CustomerId", "Name") VALUES ({customerId}, {name})
                 ON CONFLICT ("CustomerId") DO UPDATE SET "Name" = EXCLUDED."Name"
                 """, token);
@@ -178,7 +178,7 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
     }
 
     private async Task<bool> LockCustomer(Guid id, CancellationToken token) =>
-        (await context.Customers.FromSqlInterpolated($"SELECT * FROM \"Customers\" WHERE \"Id\" = {id} FOR UPDATE")
+        (await context.Customers.FromSql($"SELECT * FROM \"Customers\" WHERE \"Id\" = {id} FOR UPDATE")
             .AsNoTracking().ToArrayAsync(token)).Length == 1;
 
     private NotFoundObjectResult Missing() => NotFound(new RequestResponse("The customer or contact no longer exists.", 404));

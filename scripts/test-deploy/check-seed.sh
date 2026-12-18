@@ -43,9 +43,29 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
+# Each ordered target must belong to the customer and carry the matching snapshot.
+[[ $(sql 'SELECT (SELECT count(*) = 15 AND count(DISTINCT "ChannelId") = 5 FROM "ChannelContacts")
+    AND (SELECT count(*) = 10 AND count(DISTINCT "CustomerId") = 5 FROM "CustomerChannels")
+    AND (SELECT count(DISTINCT "FollowUpType") = 2 FROM "CustomerFollowUps" WHERE cardinality("TargetIds") > 1)
+    AND NOT EXISTS (
+        SELECT 1 FROM "CustomerFollowUps" f, generate_subscripts(f."TargetIds", 1) i
+        WHERE CASE f."FollowUpType"
+            WHEN $$keyContactBreakthrough$$ THEN NOT EXISTS (
+                SELECT 1 FROM "CustomerContacts" c WHERE c."CustomerId" = f."CustomerId"
+                    AND c."Id" = f."TargetIds"[i] AND c."Name" = f."TargetNames"[i])
+            WHEN $$opportunitySource$$ THEN NOT EXISTS (
+                SELECT 1 FROM "CustomerChannels" l JOIN "Channels" c ON c."Id" = l."ChannelId"
+                    WHERE l."CustomerId" = f."CustomerId" AND c."Id" = f."TargetIds"[i] AND c."FullName" = f."TargetNames"[i])
+            ELSE true END)') == t ]]
+# Both editable and completed analyses must be represented, independently of the project version.
+[[ $(sql 'SELECT count(*) = (SELECT count(*) - 1 FROM "SalesProjects")
+    AND count(DISTINCT (p."Stage" = 6)) = 2 AND bool_and(a."Version" > 0)
+    AND bool_and(EXISTS (SELECT 1 FROM jsonb_object_keys(a."Content"::jsonb->$$items$$)))
+    FROM "SalesProjectAnalyses" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"') == t ]]
 # The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
 [[ $(sql 'WITH projects AS (
-    SELECT "Id", "Stage" AS stage, "ProjectType" AS project_type, "IsSimplified" AS simplified, "OpportunityAmount" AS amount,
+    SELECT "Id", "Stage" AS stage, "ProjectType" AS project_type, "OpportunityAmount" AS amount,
+        "ProjectType" IN ($$under100k$$, $$renewal$$) AS simplified,
         ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
         "Content"::jsonb->$$quotes$$-> -1 AS latest, "Content"::jsonb->$$events$$ AS events
     FROM "SalesProjects"
@@ -58,7 +78,7 @@ seed
     FROM projects, jsonb_array_elements(events) WITH ORDINALITY AS e(item, n)
     WINDOW w AS (PARTITION BY "Id" ORDER BY n)
   )
-  SELECT bool_and(simplified = (project_type IN ($$under100k$$, $$renewal$$)))
+  SELECT bool_and(amount > 0 AND amount = trunc(amount))
     AND bool_or(NOT simplified AND amount < 100000)
     AND count(DISTINCT project_type) FILTER (WHERE stage = 1) = 3
     AND count(DISTINCT project_type) FILTER (WHERE stage = 4) = 3
@@ -96,11 +116,11 @@ seed
     AND NOT EXISTS (SELECT 1 FROM "ChannelFollowUps" GROUP BY "ChannelId" HAVING count(*) < least(25, greatest(1, extract(doy FROM today) - 12)))
   FROM calendar') == t ]]
 # Check visible material, including localized strings encoded inside JSON documents.
-for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelFollowUps \
+for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts ChannelFollowUps \
     ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects SalesLeads \
-    SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
+    SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
   case $table in
-    SalesProjects|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
+    SalesProjects|SalesProjectAnalyses|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
     *) text='to_jsonb(t)::text' ;;
   esac
   [[ $(sql "SELECT count(*) FROM \"$table\" t WHERE ($text) ~* '示例|演示|测试|样例|占位|模拟数据|demo|sample' ") == 0 ]] || {
