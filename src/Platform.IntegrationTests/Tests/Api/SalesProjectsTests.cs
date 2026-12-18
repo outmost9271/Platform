@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -292,6 +293,140 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task AnalysisUsesProjectPermissionsAndItsOwnVersionAndReturnsOnlyAShortProjectEvent()
+    {
+        var admin = await Login(); var owner = await Login(Role.User); var viewer = await Login(Role.User);
+        using var a = admin.Client; using var client = owner.Client; using var other = viewer.Client;
+        var input = (await Input(admin)) with { OwnerId = owner.UserId };
+        var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}/analysis";
+        using var denied = await other.GetAsync(path, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await GrantProjectAccess(admin, owner, viewer);
+        var project = await Detail(owner, id);
+        var initial = await Read(client, path);
+        Assert.Equal(id, initial.GetProperty("projectId").GetGuid());
+        Assert.Equal(0, Version(initial));
+        Assert.True(initial.GetProperty("canEdit").GetBoolean());
+        Assert.False(initial.GetProperty("closed").GetBoolean());
+        Assert.Null(initial.GetProperty("updatedAt").GetString());
+        Assert.Null(initial.GetProperty("updatedByName").GetString());
+        Assert.Empty(initial.GetProperty("items").EnumerateObject());
+
+        var request = new SalesAnalysisInput(0, new() { ["coach"] = new("  内部支持人  ", true),
+            ["decisionChain"] = new("待确认", false), ["nextPlan"] = new("", false) });
+        var first = await Send(client, path, request, true);
+        Assert.Equal(1, Version(first));
+        var entry = first.GetProperty("event");
+        Assert.Equal("analysis", entry.GetProperty("type").GetString());
+        Assert.Equal("更新项目分析", entry.GetProperty("description").GetString());
+        Assert.Equal(owner.UserId, entry.GetProperty("userId").GetGuid());
+        Assert.Equal(first.GetProperty("updatedAt").GetDateTimeOffset().ToUnixTimeMilliseconds(), entry.GetProperty("time").GetInt64());
+        Assert.Equal(project.GetProperty("ownerName").GetString(), first.GetProperty("updatedByName").GetString());
+        var items = first.GetProperty("items");
+        var coach = items.GetProperty("coach");
+        Assert.Equal("内部支持人", coach.GetProperty("text").GetString());
+        Assert.True(coach.GetProperty("achieved").GetBoolean());
+        Assert.Equal(first.GetProperty("updatedAt").GetString(), coach.GetProperty("updatedAt").GetString());
+        Assert.Equal(first.GetProperty("updatedByName").GetString(), coach.GetProperty("updatedByName").GetString());
+        Assert.False(items.TryGetProperty("nextPlan", out _));
+        var visible = await Read(other, path);
+        Assert.False(visible.GetProperty("canEdit").GetBoolean());
+        Assert.False(visible.TryGetProperty("event", out _));
+        Assert.True(JsonElement.DeepEquals(items, visible.GetProperty("items")));
+        using var forbidden = await other.PutAsJsonAsync(path, new SalesAnalysisInput(1, []), Token);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        // The only difference in the entire project (including version and updatedAt) must be this event.
+        var expected = JsonNode.Parse(project.GetRawText())!;
+        expected["content"]!["events"]!.AsArray().Add(JsonNode.Parse(entry.GetRawText()));
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse((await Detail(owner, id)).GetRawText())));
+        // A stage save using the original version must not erase the event or invalidate the analysis draft.
+        var stage = await Send(client, $"/api/sales-projects/{id}/stage", FirstStage(Version(project)), true);
+        Assert.True(JsonElement.DeepEquals(entry, stage.GetProperty("content").GetProperty("events")[1]));
+        request.Items["decisionChain"] = new("已确认", true);
+        var revised = await Send(a, path, request with { Version = 1 }, true);
+        Assert.Equal(2, Version(revised));
+        Assert.True(JsonElement.DeepEquals(coach, revised.GetProperty("items").GetProperty("coach")));
+        Assert.Equal(admin.UserId, revised.GetProperty("event").GetProperty("userId").GetGuid());
+        Assert.Equal(revised.GetProperty("event").GetProperty("userName").GetString(),
+            revised.GetProperty("items").GetProperty("decisionChain").GetProperty("updatedByName").GetString());
+        var cleared = await Send(client, path, new SalesAnalysisInput(2, []), true);
+        Assert.Empty(cleared.GetProperty("items").EnumerateObject());
+        using var stale = await a.PutAsJsonAsync(path, request, Token);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var latest = await Read(client, path);
+        Assert.Equal(3, Version(latest));
+        Assert.Empty(latest.GetProperty("items").EnumerateObject());
+        Assert.Equal(Version(stage), Version(await Detail(owner, id)));
+    }
+
+    [Fact]
+    public async Task AnalysisRejectsInvalidReplacementsAndSerializesConcurrentFirstWrites()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}/analysis";
+        var input = new SalesAnalysisInput(0, new() { ["needs"] = new("现状", false) });
+        await BadRequest(client, path, new { input.Version }, true);
+        await BadRequest(client, path, new { input.Version, items = (object?)null }, true);
+        await BadRequest(client, path, new { input.Items }, true);
+        await BadRequest(client, path, new { input.Version, items = new { needs = new { text = "未提交达成状态" } } }, true);
+        await BadRequest(client, path, new { input.Version, items = new { needs = new { text = "伪造", achieved = true, updatedByName = "他人" } } }, true);
+        await BadRequest(client, path, input with { Items = new() { ["other"] = new("", false) } }, true);
+        await BadRequest(client, path, input with { Items = new() { ["coach"] = new(" \t", true) } }, true);
+        await BadRequest(client, path, input with { Items = new() { ["needs"] = new(new string('需', 4001), false) } }, true);
+        var alternate = input with { Items = new() { ["strategy"] = new("另一方案", true) } };
+        var writes = await Task.WhenAll(client.PutAsJsonAsync(path, input, Token), client.PutAsJsonAsync(path, alternate, Token));
+        using var accepted = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
+        using var conflict = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
+        var winner = await accepted.Content.ReadFromJsonAsync<JsonElement>(Token);
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        await BadRequest(client, path, new SalesAnalysisInput(1, []), true);
+        var saved = await Read(client, path);
+        Assert.Equal(1, Version(saved));
+        Assert.True(JsonElement.DeepEquals(winner.GetProperty("items"), saved.GetProperty("items")));
+        var events = (await Detail(sales, id)).GetProperty("content").GetProperty("events");
+        Assert.True(JsonElement.DeepEquals(winner.GetProperty("event"), Assert.Single(events.EnumerateArray().Skip(1))));
+    }
+
+    [Fact]
+    public async Task AnalysisRechecksCompletionAfterWaitingForTheProjectLock()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        const string legacy = """{"quotes":[{"revision":1,"status":"approved","legacyField":"保留"}]}""";
+        var project = new SalesProject { Name = "历史项目", CustomerId = await Customer(sales), OwnerId = sales.UserId,
+            Stage = 5, Version = 8, Content = legacy };
+        db.SalesProjects.Add(project);
+        await db.SaveChangesAsync(Token);
+        var path = $"/api/sales-projects/{project.Id}/analysis";
+        var initial = await Send(client, path, new SalesAnalysisInput(0, new() { ["risks"] = new("保留分析", false) }), true);
+        var stored = await db.SalesProjects.AsNoTracking().SingleAsync(p => p.Id == project.Id, Token);
+        Assert.Equal(8, stored.Version);
+        using var content = JsonDocument.Parse(stored.Content);
+        using var original = JsonDocument.Parse(legacy);
+        Assert.True(JsonElement.DeepEquals(original.RootElement.GetProperty("quotes"), content.RootElement.GetProperty("quotes")));
+        Assert.Single(stored.Read().Events);
+
+        await using var tx = await db.Database.BeginTransactionAsync(Token);
+        await db.SalesProjects.Where(p => p.Id == project.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Stage, 6)
+            .SetProperty(p => p.Result, "won").SetProperty(p => p.CompletedDate, Expected).SetProperty(p => p.Version, p => p.Version + 1), Token);
+        var pending = client.PutAsJsonAsync(path, new SalesAnalysisInput(1, []), Token);
+        await WaitForBlockedRequest(db, pending);
+        await tx.CommitAsync(Token);
+        using var rejected = await pending;
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        var closed = await Read(client, path);
+        Assert.True(closed.GetProperty("closed").GetBoolean());
+        Assert.False(closed.GetProperty("canEdit").GetBoolean());
+        Assert.Equal(1, Version(closed));
+        Assert.True(JsonElement.DeepEquals(initial.GetProperty("items"), closed.GetProperty("items")));
+        Assert.Equal(stored.Content, await db.SalesProjects.Where(p => p.Id == project.Id).Select(p => p.Content).SingleAsync(Token));
+    }
+
+    [Fact]
     public async Task FollowUpsOnLegacyProjectsPersistInDateThenEntryOrderWithoutChangingStage()
     {
         var sales = await Login(); using var client = sales.Client;
@@ -534,6 +669,35 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task AnalysisSchemaIsIncrementalAndKeepsExistingVersionsAndProjectReferences()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(Token);
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"""
+            CREATE SCHEMA project_analysis_test;
+            SET LOCAL search_path TO project_analysis_test, pg_catalog;
+            CREATE TABLE "SalesProjects" ("Id" uuid PRIMARY KEY);
+            INSERT INTO "SalesProjects" VALUES ({id});
+            """, Token);
+        await SalesProjectSchema.EnsureAnalysisAsync(db);
+        Assert.False(await db.SalesProjectAnalyses.AnyAsync(Token));
+        var record = new SalesProjectAnalysis { ProjectId = id, Version = 4,
+            Content = """{"updatedAt":"2026-01-01T00:00:00Z","updatedByName":"销售","items":{}}""" };
+        db.SalesProjectAnalyses.Add(record);
+        await db.SaveChangesAsync(Token);
+        await SalesProjectSchema.EnsureAnalysisAsync(db);
+        var saved = await db.SalesProjectAnalyses.AsNoTracking().SingleAsync(Token);
+        Assert.Equal(record.Version, saved.Version);
+        Assert.Equal(record.Content, saved.Content);
+        db.SalesProjectAnalyses.Add(new() { ProjectId = Guid.NewGuid(), Version = 1, Content = record.Content });
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, Assert.IsType<PostgresException>(error.InnerException).SqlState);
+        await tx.RollbackAsync(Token);
+    }
+
+    [Fact]
     public async Task StartupSchemaUpgradesExistingProjectsWithoutFillingContactsOrChangingHistory()
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -738,13 +902,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await using var tx = await db.Database.BeginTransactionAsync(Token);
         await db.SalesApprovalConfigurations.Where(c => c.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(c => c.Version, c => c.Version + 1), Token);
         var submission = client.PostAsJsonAsync(path, new { version, approvalVersion }, Token);
-        // Release the write only once PostgreSQL reports a waiter, not after an assumed request duration.
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        while (!submission.IsCompleted && !await db.Database.SqlQueryRaw<bool>("""
-            SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS "Value"
-            """).SingleAsync(timeout.Token))
-            await Task.Delay(20, timeout.Token);
+        await WaitForBlockedRequest(db, submission);
         await tx.CommitAsync(Token);
         using var stale = await submission;
         Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
@@ -752,6 +910,17 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal("approval_settings_changed", error.GetProperty("code").GetString());
         Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("message").GetString()));
         Assert.Equal(version, Version(await Detail(sales, id)));
+    }
+
+    private static async Task WaitForBlockedRequest(AppDbContext db, Task request)
+    {
+        // Release the write only once PostgreSQL reports a waiter, not after an assumed request duration.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!request.IsCompleted && !await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS "Value"
+            """).SingleAsync(timeout.Token))
+            await Task.Delay(20, timeout.Token);
     }
 
     [Fact]

@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     IdentityDbContext<UserInfo, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<SalesProject> SalesProjects { get; set; } = null!;
+    public DbSet<SalesProjectAnalysis> SalesProjectAnalyses { get; set; } = null!;
     public DbSet<SalesLead> SalesLeads { get; set; } = null!;
     public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
     public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
@@ -107,6 +108,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_SalesProjects_ProjectType", SalesProjectSchema.ProjectTypeCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ExpectedSigningDate", SalesProjectSchema.ExpectedSigningDateCheck);
             });
+        });
+        builder.Entity<SalesProjectAnalysis>(entity =>
+        {
+            entity.HasKey(a => a.ProjectId);
+            entity.Property(a => a.Version).IsConcurrencyToken();
+            entity.HasOne<SalesProject>().WithOne().HasForeignKey<SalesProjectAnalysis>(a => a.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table => table.HasCheckConstraint("CK_SalesProjectAnalyses_Version", SalesProjectSchema.AnalysisVersionCheck));
         });
         builder.Entity<SalesLead>(entity =>
         {

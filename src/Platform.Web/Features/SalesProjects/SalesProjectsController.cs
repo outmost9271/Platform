@@ -166,16 +166,19 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         ChangeCore(id, version, async (p, content, actor) =>
             await change(p, content, actor) is { } error ? BadRequest(Error(error)) : null, reviewer, token);
 
-    // All mutations serialize on the project row and compare the client's version.
-    // Quote decisions, revision creation and completion therefore cannot race past gates.
+    // Both workflow and analysis writers lock the project first, but check separate versions.
+    private Task<SalesProject?> LockProject(Guid id, CancellationToken token) =>
+        db.SalesProjects.FromSql($"SELECT * FROM \"SalesProjects\" WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(token);
+    private static bool CanManageProject(Guid ownerId, UserInfo actor) => ownerId == actor.Id || actor.Role == Role.Admin;
+
     private async Task<IActionResult> ChangeCore(Guid id, long version,
         Func<SalesProject, ProjectContent, UserInfo, Task<BadRequestObjectResult?>> change, bool reviewer, CancellationToken token)
     {
         var actor = await Actor(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
-        var p = await db.SalesProjects.FromSql($"SELECT * FROM \"SalesProjects\" WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(token);
+        var p = await LockProject(id, token);
         if (p == null) return NotFound();
-        if (!reviewer && p.OwnerId != actor.Id && actor.Role != Role.Admin) return Forbid();
+        if (!reviewer && !CanManageProject(p.OwnerId, actor)) return Forbid();
         if (p.Version != version) return Conflict(Error("记录已更新，请刷新后重试；当前输入仍保留"));
         if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
         var content = p.Read();
@@ -192,6 +195,51 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (await ApplyBasic(p, content, request.Input, actor, token) is { } error) return error;
         Audit(content, actor, "basic", "更新项目基本信息"); return null;
     });
+
+    [HttpGet("{id:guid}/analysis")]
+    public async Task<IActionResult> GetAnalysis(Guid id, CancellationToken token)
+    {
+        var actor = await Actor(token);
+        var row = await (from p in db.SalesProjects.AsNoTracking() where p.Id == id
+            join a in db.SalesProjectAnalyses.AsNoTracking() on p.Id equals a.ProjectId into analyses
+            from analysis in analyses.DefaultIfEmpty()
+            select new { p.OwnerId, p.Stage, Analysis = analysis }).SingleOrDefaultAsync(token);
+        if (row == null) return NotFound();
+        var data = row.Analysis?.Read();
+        var closed = row.Stage == 6;
+        return Ok(new SalesAnalysisModel(id, row.Analysis?.Version ?? 0, !closed && CanManageProject(row.OwnerId, actor),
+            closed, data?.UpdatedAt, data?.UpdatedByName, data?.Items ?? []));
+    }
+
+    [HttpPut("{id:guid}/analysis")]
+    public async Task<IActionResult> SaveAnalysis(Guid id, SalesAnalysisInput input, CancellationToken token)
+    {
+        var actor = await Actor(token);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var p = await LockProject(id, token);
+        if (p == null) return NotFound();
+        if (!CanManageProject(p.OwnerId, actor)) return Forbid();
+        if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
+
+        // Read after obtaining the lock, including on the first write when no analysis row exists yet.
+        var analysis = await db.SalesProjectAnalyses.SingleOrDefaultAsync(a => a.ProjectId == id, token);
+        if ((analysis?.Version ?? 0) != input.Version) return Conflict(Error("项目分析已更新，请刷新后重试；当前输入仍保留"));
+        var entry = new ProjectEvent(DateTimeOffset.UtcNow, actor.Id, UserName(actor), "analysis", "更新项目分析");
+        ProjectAnalysisData data;
+        try { data = SalesProjectRules.Analysis(input.Items, analysis?.Read(), entry.Time, entry.UserName); }
+        catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+
+        if (analysis == null) {
+            analysis = new SalesProjectAnalysis { ProjectId = id };
+            db.SalesProjectAnalyses.Add(analysis);
+        }
+        analysis.Version++;
+        analysis.Write(data);
+        p.AppendEvent(entry);
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return Ok(new SalesAnalysisModel(id, analysis.Version, true, false, data.UpdatedAt, data.UpdatedByName, data.Items, entry));
+    }
 
     [HttpPost("{id:guid}/follow-ups")]
     public Task<IActionResult> AddFollowUp(Guid id, SalesFollowUpInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
