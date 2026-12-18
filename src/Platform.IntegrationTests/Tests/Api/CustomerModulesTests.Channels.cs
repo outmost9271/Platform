@@ -78,11 +78,14 @@ public sealed partial class CustomerModulesTests
         using var edit = await client.PutAsJsonAsync($"/api/channels/{first.Id}", new ChannelInput(renamed.FullName, "Core"), Token);
         edit.EnsureSuccessStatusCode();
         var details = await Read<CustomerDetailsModel>(client, url);
+        Assert.NotNull(details.Channels);
         Assert.Equal([renamed, channels[1]], details.Channels);
         Assert.Equal("原简称", details.Customer.ShortName);
         Assert.Empty(await SaveChannels(client, url));
         Assert.Empty((await Read<CustomerDetailsModel>(client, url)).Channels!);
-        Assert.Equal([renamed], (await Read<CustomerDetailsModel>(client, otherUrl)).Channels);
+        var otherLinks = (await Read<CustomerDetailsModel>(client, otherUrl)).Channels;
+        Assert.NotNull(otherLinks);
+        Assert.Equal(renamed, Assert.Single(otherLinks));
     }
 
     [Fact]
@@ -265,7 +268,9 @@ public sealed partial class CustomerModulesTests
         Assert.Equal(HttpStatusCode.NoContent, deletedChannel.StatusCode);
         Assert.True(racing.StatusCode is HttpStatusCode.OK or HttpStatusCode.BadRequest);
         var remaining = racing.IsSuccessStatusCode ? channels[1] : channels[0];
-        Assert.Equal([remaining], (await Read<CustomerDetailsModel>(client, url)).Channels);
+        var remainingLinks = (await Read<CustomerDetailsModel>(client, url)).Channels;
+        Assert.NotNull(remainingLinks);
+        Assert.Equal(remaining, Assert.Single(remainingLinks));
 
         var input = new { channelIds = ids[..2] };
         var replacing = client.PutAsJsonAsync(url + "/channels", input, Token);
