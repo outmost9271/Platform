@@ -84,7 +84,7 @@ function selectionError(values: FollowUpDraft, options: FollowUpOptions) {
   } else return ['followUpType', 'required_type'] as const
 }
 
-/** Project and channel follow-ups on the board only share date and text validation. */
+/** Project follow-ups on the board share only date and text validation. */
 export function followUpErrors(values: FollowUpDraft, customer: FollowUpOptions | null, t: TFunction): FormErrors {
   const errors: FormErrors = {}
   if (!values.date) errors.date = t('customerModules.follow_up.required_date')

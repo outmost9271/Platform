@@ -107,6 +107,10 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(expected, response.StatusCode);
     }
 
+    private static Task RecordSource(HttpClient client, Guid customerId, string date, params Guid[] channelIds) =>
+        Expect(HttpStatusCode.Created, client.PostAsJsonAsync($"/api/customers/{customerId}/follow-ups",
+            new { date, content = "客户确认商机来源", followUpType = CustomerFollowUp.OpportunitySource, channelIds }, Token));
+
     private static Customer Customer() => new() { FullName = $"市场计划客户{Guid.NewGuid():N}" };
     private static Channel Channel() => new() { FullName = $"渠道{Guid.NewGuid():N}", ChannelType = "Core" };
     private static SalesProject Project(Customer customer, Guid owner, string name, long amount, DateTimeOffset created) =>
@@ -402,19 +406,21 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var other = Channel();
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(customer, selected, waiting, channel, other);
+        db.AddRange(customer, selected, waiting, channel, other,
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = other.Id });
         await db.SaveChangesAsync(Token);
 
         async Task Follow(Guid projectId, long version, Guid channelId, string date)
         {
             await Expect(HttpStatusCode.OK, coworker.Client.PostAsJsonAsync($"/api/sales-projects/{projectId}/follow-ups",
                 new { version, date, content = "同事登记" }, Token));
-            await Expect(HttpStatusCode.Created, coworker.Client.PostAsJsonAsync($"/api/channels/{channelId}/follow-ups",
-                new { date, content = "同事登记" }, Token));
+            await RecordSource(coworker.Client, customer.Id, date, channelId);
         }
         await Follow(waiting.Id, 1, other.Id, "2024-12-29");
         await Follow(waiting.Id, 2, other.Id, "2025-01-06");
         await Follow(selected.Id, 1, channel.Id, "2024-12-30");
+        await RecordSource(coworker.Client, customer.Id, "2025-01-02");
         var input = Week with
         {
             ProjectIds = [selected.Id, waiting.Id, selected.Id], ChannelIds = [channel.Id, channel.Id, other.Id],
@@ -449,6 +455,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(JsonValueKind.Null, json.GetProperty("channels")[1].GetProperty("followUpDate").ValueKind);
         Assert.True(json.GetProperty("tasks")[0].GetProperty("completed").GetBoolean());
 
+        // Multiple explicit sources count once each. Removing a link must not rewrite the saved source snapshot.
+        await RecordSource(coworker.Client, customer.Id, "2025-01-04", other.Id, channel.Id);
+        await Expect(HttpStatusCode.OK, coworker.Client.PutAsJsonAsync($"/api/customers/{customer.Id}/channels",
+            new { channelIds = Array.Empty<Guid>() }, Token));
+        var afterUnlink = (await Get(sales.Client)).Plan!;
+        Assert.Equal(plan.End, afterUnlink.Channels[0].FollowUpDate);
+        Assert.Equal(new DateOnly(2025, 1, 4), afterUnlink.Channels[1].FollowUpDate);
         await Expect(HttpStatusCode.NoContent, coworker.Client.DeleteAsync($"/api/channels/{channel.Id}", Token));
         var deleted = new MarketingChannel(channel.Id, channel.FullName, null, true);
         Assert.Equal(deleted, (await Get(sales.Client)).Plan!.Channels[0]);

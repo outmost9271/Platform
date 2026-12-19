@@ -51,22 +51,23 @@ public sealed partial class MarketingPlansTests
         var client = sales.Client;
         await Expect(HttpStatusCode.Unauthorized, anonymous.GetAsync(week + "project", Token));
         await Grant(admin.Client, sales.Id, PermissionCatalog.ChannelsAccess);
-        foreach (var type in new[] { "project", "customer", "channel" })
+        foreach (var type in new[] { "project", "customer" })
             await Expect(HttpStatusCode.Forbidden, client.GetAsync(week + type, Token));
         var projects = await Grant(admin.Client, sales.Id, PermissionCatalog.ProjectsAccess);
-        var result = await client.GetFromJsonAsync<TargetPage>(week + "channel", Token);
+        await Expect(HttpStatusCode.BadRequest, client.GetAsync(week + "channel", Token));
+        var result = await client.GetFromJsonAsync<TargetPage>(week + "customer", Token);
         Assert.Equal(1, result!.Page);
         Assert.Empty(result.Planned);
         Assert.Empty((await Entries(client)).Items);
-        foreach (var query in new[] { "user", $"project&userId={sales.Id}", $"customer&memberId={sales.Id}", "channel&scope=team",
-            "project&type=customer", "customer&date=2025-01-02", "project&page=1&page=2", "channel&page=0",
+        foreach (var query in new[] { "channel", "user", $"project&userId={sales.Id}", $"customer&memberId={sales.Id}", "project&scope=team",
+            "project&type=customer", "customer&date=2025-01-02", "project&page=1&page=2", "customer&page=0",
             "project&search=%00", "customer&search=a&search=b" })
             await Expect(HttpStatusCode.BadRequest, admin.Client.GetAsync(week + query, Token));
         foreach (var date in new[] { "2025-02-29", "2025-1-1", "2025-01-01%00", "9999-12-31" })
             await Expect(HttpStatusCode.BadRequest, client.GetAsync($"{TargetsUrl}?type=project&date={date}", Token));
         using var revoke = await admin.Client.DeleteAsync(projects, Token);
         revoke.EnsureSuccessStatusCode();
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(week + "channel", Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(week + "customer", Token));
     }
 
     [Fact]
@@ -184,61 +185,31 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
-    public async Task FollowUpTargetsPageOnlyOtherChannelsAndSearchLiveNamesAndVendorsAfterDeletion()
+    public async Task FollowUpTargetsPageOnlyUnplannedProjectsAndEscapeSearchWildcards()
     {
         using var admin = await Login();
-        using var sales = await Login(Role.User);
-        await Grant(admin.Client, sales.Id, PermissionCatalog.ProjectsAccess);
-        var client = sales.Client;
-        const string url = TargetsUrl + "?type=channel&date=2025-01-01";
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(url, Token));
-        var grant = await Grant(admin.Client, sales.Id, PermissionCatalog.ChannelsAccess);
-        var prefix = $"候选渠道{Guid.NewGuid():N}";
-        var vendor = $"Vendor{Guid.NewGuid():N}%_";
-        var channels = Enumerable.Range(0, 63).Select(i =>
-        {
-            var channel = Channel();
-            channel.FullName = $"{prefix}{i:D2}";
-            channel.CreatedAt = DateTimeOffset.UnixEpoch;
-            return channel;
-        }).ToArray();
-        channels[0].MainVendors = channels[32].MainVendors = vendor + "厂商";
-        channels[1].MainVendors = vendor[..^2] + "AB";
+        var customer = Customer();
+        var prefix = $"候选项目{Guid.NewGuid():N}%_";
+        var created = DateTimeOffset.UtcNow;
+        var projects = Enumerable.Range(0, 62).Select(i => Project(customer, admin.Id, $"{prefix}{i:D2}", 100, created)).ToArray();
+        for (var i = 0; i < projects.Length; i++) projects[i].UpdatedAt = created.AddSeconds(i);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.Channels.AddRange(channels);
+        db.AddRange(customer, Project(customer, admin.Id, prefix[..^2] + "AB", 100, created));
+        db.SalesProjects.AddRange(projects);
         await db.SaveChangesAsync(Token);
-        await SeedWeekParents(sales);
-        client.DefaultRequestHeaders.Add(Csrf, (await Get(client)).RequestToken);
-        await Save(client, Week with { ChannelIds = channels[..32].Select(c => c.Id).ToArray() });
-        await Expect(HttpStatusCode.NoContent, admin.Client.DeleteAsync($"/api/channels/{channels[31].Id}", Token));
-        Task Follow(int index, string date) => Expect(HttpStatusCode.Created,
-            admin.Client.PostAsJsonAsync($"/api/channels/{channels[index].Id}/follow-ups", new { date, content = "渠道跟进" }, Token));
-        await Follow(0, "2024-12-30");
-        await Follow(0, "2025-01-05");
-        await Follow(0, "2025-01-06");
-        await Follow(1, "2024-12-29");
-        await Follow(32, "2025-01-01");
+        await SeedWeekParents(admin);
+        var planned = projects[..31].Select(p => p.Id).ToArray();
+        await Save(admin.Client, Week with { ProjectIds = planned });
 
-        var first = await Targets(client, "channel", prefix);
-        var last = await Targets(client, "channel", prefix, 2);
-        Assert.Equal(channels[1..31].Select(c => c.Id).Append(channels[0].Id), first.Planned.Select(t => t.Id));
+        var first = await Targets(admin.Client, "project", prefix);
+        var last = await Targets(admin.Client, "project", prefix, 2);
+        Assert.Equal(planned, first.Planned.Select(t => t.Id));
         Assert.Equal(first.Planned, last.Planned);
-        Assert.Equal(new MarketingFollowUpTarget(channels[0].Id, channels[0].FullName, null, null, true, new(2025, 1, 5)),
-            Assert.Single(first.Planned, t => t.Completed));
-        Assert.Null(first.Planned[0].LastDate);
         Assert.Equal(31, first.Total);
         Assert.Equal(first.Total, last.Total);
         Assert.Equal(30, first.Items.Length);
         Assert.Single(last.Items);
-        Assert.Equal(channels[32..].Select(c => c.Id).Order(), first.Items.Concat(last.Items).Select(t => t.Id));
-        var byVendor = await Targets(client, "channel", vendor.ToLowerInvariant());
-        Assert.Equal(first.Planned[^1], Assert.Single(byVendor.Planned));
-        Assert.Equal(1, byVendor.Total);
-        Assert.Equal(new MarketingFollowUpTarget(channels[32].Id, channels[32].FullName, null, null, false, null),
-            Assert.Single(byVendor.Items));
-        using var revoke = await admin.Client.DeleteAsync(grant, Token);
-        revoke.EnsureSuccessStatusCode();
-        await Expect(HttpStatusCode.Forbidden, client.GetAsync(url, Token));
+        Assert.Equal(projects[31..].Reverse().Select(p => p.Id), first.Items.Concat(last.Items).Select(t => t.Id));
     }
 }

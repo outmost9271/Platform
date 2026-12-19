@@ -48,7 +48,7 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
   const executionLabel = text('任务执行率', 'Task execution')
   const labels = {
     opportunities: text('商机数量', 'Opportunity count'), projects: text('项目推进', 'Project progress'),
-    channels: text('渠道跟进', 'Channel follow-ups'), tasks: text('其他工作', 'Other work'),
+    channels: text('渠道工作', 'Channel work'), tasks: text('其他工作', 'Other work'),
   }
   const week = person.week.metrics
   const metrics = week && !canUseChannels ? { ...week, channels: null } : week

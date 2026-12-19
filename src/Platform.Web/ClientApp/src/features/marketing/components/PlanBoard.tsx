@@ -112,7 +112,7 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
     </Alert> : <ReadError error={error} retry={refresh} loading={isValidating} />)}
     {!error && !data && <WorkspacePending />}
     {following && <FollowUpWorkbench userId={userId} week={periodFor('week', date)}
-      canUseChannels={canUseChannels && (data?.canUseChannels ?? true)} onClose={() => setFollowing(false)} onSaved={refresh} />}
+      onClose={() => setFollowing(false)} onSaved={refresh} />}
     {data && <BoardContent key={`${data.groupId}/${data.canUseChannels}`} data={data} today={today} changeGroup={changeGroup} onDenied={onDenied} />}
   </Stack>
 }

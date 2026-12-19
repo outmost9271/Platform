@@ -111,12 +111,12 @@ seed
         AND min(jsonb_array_length("Content"::jsonb->$$followUps$$)) > 0 FROM "SalesProjects")
     AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")
     AND (SELECT count(DISTINCT "CustomerId") = 5 FROM "CustomerFollowUps")
-    AND (SELECT count(DISTINCT "ChannelId") = 5 FROM "ChannelFollowUps")
+    AND (SELECT count(DISTINCT source) = 5 FROM "CustomerFollowUps" f, unnest(f."TargetIds") AS source
+        WHERE f."FollowUpType" = $$opportunitySource$$)
     AND NOT EXISTS (SELECT 1 FROM "CustomerFollowUps" GROUP BY "CustomerId" HAVING count(*) < least(30, greatest(1, extract(doy FROM today) - 4)))
-    AND NOT EXISTS (SELECT 1 FROM "ChannelFollowUps" GROUP BY "ChannelId" HAVING count(*) < least(25, greatest(1, extract(doy FROM today) - 12)))
   FROM calendar') == t ]]
 # Check visible material, including localized strings encoded inside JSON documents.
-for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts ChannelFollowUps \
+for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
     ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects SalesLeads \
     SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
   case $table in

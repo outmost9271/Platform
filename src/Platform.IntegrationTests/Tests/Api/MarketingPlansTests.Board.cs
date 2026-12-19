@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Infrastructure.Database;
@@ -241,6 +242,8 @@ public sealed partial class MarketingPlansTests
         var channel = Channel();
         var later = Channel();
         db.AddRange(customer, shared, next, closed, channel, later,
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = later.Id },
             Project(customer, sales.Id, "上周", 500, start.AddTicks(-10)),
             Project(customer, sales.Id, "本季上月", 100, start.AddMonths(-1)),
             Project(customer, sales.Id, "上季度", 200, start.AddMonths(-3)),
@@ -260,8 +263,7 @@ public sealed partial class MarketingPlansTests
         {
             await Expect(HttpStatusCode.OK, colleague.Client.PostAsJsonAsync($"/api/sales-projects/{projectId}/follow-ups",
                 new { version, date, content = "他人登记项目进度" }, Token));
-            await Expect(HttpStatusCode.Created, colleague.Client.PostAsJsonAsync($"/api/channels/{channelId}/follow-ups",
-                new { date, content = "他人登记渠道进度" }, Token));
+            await RecordSource(colleague.Client, customer.Id, date, channelId);
         }
         await Follow(shared.Id, 1, channel.Id, "2024-12-30");
         await Follow(shared.Id, 2, channel.Id, "2024-12-31");

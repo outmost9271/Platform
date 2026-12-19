@@ -68,9 +68,9 @@
 
 | 场景 | 用例 |
 | --- | --- |
-| 计划看板快捷跟进：双栏选取、历史摘要、离开保护、连续录入、冲突核对和只读限制 | [marketing-follow-ups.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts) |
+| 计划看板快捷跟进：仅项目与客户可选，双栏选取、历史摘要、离开保护、连续录入、冲突核对和只读限制 | [marketing-follow-ups.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts) |
 | 统一看板选周联动四周期、时间标记、组员排序与含本人合计、切组、只读明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
-| 计划管理层级展开、排序、返回恢复、从父级限定周期新建、目标分解与实绩、金额与占比换算、周计划左右分栏与长表、跨类别填报及校验、离开保护、目标选择、跨月跟进和任务勾选 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
+| 计划管理层级展开、排序、返回恢复、从父级限定周期新建、目标分解与实绩、金额与占比换算、周计划左右分栏与长表、跨类别填报及校验、离开保护、目标选择、跨月客户跟进的商机来源与渠道工作只读进度、任务勾选 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
 | 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
@@ -78,7 +78,7 @@
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
-| 渠道权限、筛选、编辑放弃确认、记录弹窗、联系人同层切换与增删改 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
+| 渠道权限、筛选、编辑放弃确认、详情无跟进入口、联系人同层切换与增删改 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
 | 客户列表直达详情、详情编辑删除及联系人弹窗 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
 | 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |

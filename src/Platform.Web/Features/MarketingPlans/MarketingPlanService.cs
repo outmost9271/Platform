@@ -1,6 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Platform.Web.Features.Channels.Models;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
@@ -218,11 +218,16 @@ internal sealed class MarketingPlanService(AppDbContext db)
         CancellationToken token)
     {
         if (ids.Length == 0) return [];
-        return await WithChannelProgress(db.Channels.Where(c => ids.Contains(c.Id)), start, end)
-            .ToDictionaryAsync(c => c.Id, token);
+        // Expand only the recorded sources, not every channel currently linked to the customer.
+        return await db.Database.SqlQuery<MarketingChannel>($"""
+            SELECT c."Id", c."FullName" AS "Name", MAX(s."Date") AS "FollowUpDate", FALSE AS "Deleted"
+            FROM "Channels" c
+            LEFT JOIN (
+                SELECT unnest("TargetIds") AS channel_id, "Date" FROM "CustomerFollowUps"
+                WHERE "FollowUpType" = {CustomerFollowUp.OpportunitySource} AND "Date" BETWEEN {start} AND {end}
+            ) s ON s.channel_id = c."Id"
+            WHERE c."Id" = ANY({ids})
+            GROUP BY c."Id", c."FullName"
+            """).ToDictionaryAsync(c => c.Id, token);
     }
-
-    internal IQueryable<MarketingChannel> WithChannelProgress(IQueryable<Channel> channels, DateOnly start, DateOnly end) =>
-        channels.Select(c => new MarketingChannel(c.Id, c.FullName, db.ChannelFollowUps
-            .Where(f => f.ChannelId == c.Id && f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date), false));
 }

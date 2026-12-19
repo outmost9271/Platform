@@ -38,7 +38,7 @@ export function ContactRecords<T extends ContactRecord>({
   setOpened: (opened: boolean) => void
   unavailable?: boolean
   writable: boolean
-  recordParam: string | readonly string[]
+  recordParam?: string | readonly string[]
   onSave: (input: ContactInput, original: T | null) => Promise<void>
   onDelete: (contact: T) => Promise<void>
   deleteMessage: (name: string) => string

@@ -137,13 +137,9 @@ internal static partial class Workbench
         return [.. result];
     }
 
-    private static Channel[] AddChannels(AppDbContext db, UserInfo[] people, DateOnly today, Random random)
+    private static Channel[] AddChannels(AppDbContext db)
     {
-        string[] updates = ["双方已核对设备型号，尚缺两项原厂授权。", "收到新版工时表，夜间施工另列费用。", "技术接口人已到位，周四一起去客户现场。",
-            "对方建议首批先到一套设备，由现场人员核实安装条件。", "已收到勘查照片，机柜还有余量，需追加电源线。", "折扣申请已转商务复核，报价有效期延长至月底。",
-            "双方确认分工，现场布线由合作方负责，我方提供配置和验收记录。", "已核实本地备件库存，交货前两天通知现场收货。",
-            "联合拜访纪要已回传，客户希望补充维保到期后的续费口径。", "原厂工程师可参加评审，已预留远程会议时段。"];
-        Channel Add(int index, ChannelInput profile, string customer, string[] topics, string domain, string phone,
+        Channel Add(ChannelInput profile, string specialty, string domain, string phone,
             string manager, string engineer, string coordinator)
         {
             var channel = profile.ToChannel();
@@ -151,7 +147,7 @@ internal static partial class Workbench
             db.Add(channel);
             (string Name, string Position, string Email, string Notes)[] team = [
                 (manager, "渠道商务经理", "sales", "负责联合拜访、厂商授权和报价有效期。"),
-                (engineer, "售前工程师", "tech", $"负责{topics[0]}的配置复核和交付评审。"),
+                (engineer, "售前工程师", "tech", $"负责{specialty}的配置复核和交付评审。"),
                 (coordinator, "交付协调员", "delivery", "负责驻场排期、收货及验收资料移交。")
             ];
             for (var i = 0; i < team.Length; i++)
@@ -166,35 +162,23 @@ internal static partial class Workbench
                     Attitude = i == 0 ? "愿意共同安排重点客户走访。" : "技术变更需提前同步现场团队。"
                 });
             }
-            var n = 0;
-            var until = index < 3 ? today.AddDays(-Math.Min(index, ((int)today.DayOfWeek + 6) % 7)) : today.AddDays(-index * 3);
-            foreach (var date in Touchpoints(InYear(until), random.Next(29, 40), random))
-            {
-                var actor = people[(index + n) % people.Length];
-                db.Add(new ChannelFollowUp {
-                    ChannelId = channel.Id, Date = date, UserId = actor.Id, UserName = Display(actor),
-                    Content = $"{customer} · {topics[n % topics.Length]}，与{team[n % team.Length].Name}沟通：{updates[(n + index + n / updates.Length) % updates.Length]}",
-                    CreatedAt = At(date, random.Next(9, 18), random.Next(60))
-                });
-                n++;
-            }
             return channel;
         }
         return [
-            Add(0, new("湖南桥桐系统集成有限公司", "Core", "长株潭三地驻点，交付团队约四十人", "新华三、华为、山石网科",
-                "补齐工业园双核心割接和夜间保障能力。", "联合承接厂区网络改造。", "愿意共享厂区年度检修排期。"), "麓衡传动", ["二厂上联", "冲压车间", "办公楼核心", "园区门禁"],
+            Add(new("湖南桥桐系统集成有限公司", "Core", "长株潭三地驻点，交付团队约四十人", "新华三、华为、山石网科",
+                "补齐工业园双核心割接和夜间保障能力。", "联合承接厂区网络改造。", "愿意共享厂区年度检修排期。"), "二厂上联",
                 "qiaotong", "0731-06405132", "白月宁", "徐靖安", "喻林"),
-            Add(1, new("武汉泓塔通信工程有限公司", "HighValue", "鄂中六个施工班组，另有两名无线工程师", "锐捷网络、信锐、普联",
-                "需要低温仓库无线覆盖设计支持。", "配合高位布点及漫游优化。", "希望按巷道出具覆盖报告。"), "汀港冷链", ["低温库", "扫码终端", "月台专线", "调度中心"],
+            Add(new("武汉泓塔通信工程有限公司", "HighValue", "鄂中六个施工班组，另有两名无线工程师", "锐捷网络、信锐、普联",
+                "需要低温仓库无线覆盖设计支持。", "配合高位布点及漫游优化。", "希望按巷道出具覆盖报告。"), "低温库",
                 "hongta", "027-04938251", "杜芸", "秦向东", "董然"),
-            Add(2, new("广州云杏医疗信息技术有限公司", "Core", "华南检验机构驻场服务商，技术人员六十余人", "迈普通信、华为、爱数",
-                "检验平台需要配套备份与容灾服务。", "制定分级恢复顺序与演练计划。", "同意由双方技术负责人签署恢复记录。"), "柏穗检验", ["检验平台", "影像存储", "异地机房", "签章节点"],
+            Add(new("广州云杏医疗信息技术有限公司", "Core", "华南检验机构驻场服务商，技术人员六十余人", "迈普通信、华为、爱数",
+                "检验平台需要配套备份与容灾服务。", "制定分级恢复顺序与演练计划。", "同意由双方技术负责人签署恢复记录。"), "检验平台",
                 "yunxing", "020-05376921", "魏敏仪", "庄永宁", "康晗"),
-            Add(3, new("南京格嵩图文科技有限公司", "Standard", "设计行业软件代理，售后八人", "联想、群晖、佳能",
-                "补足大文件跨城协同经验。", "联动文件缓存和归档。", "愿意转介技术咨询，暂不备货。"), "澄汐材料", ["出图室", "研发机房", "异地缓存", "档案归集"],
+            Add(new("南京格嵩图文科技有限公司", "Standard", "设计行业软件代理，售后八人", "联想、群晖、佳能",
+                "补足大文件跨城协同经验。", "联动文件缓存和归档。", "愿意转介技术咨询，暂不备货。"), "出图室",
                 "gesong", "025-06173280", "赵心怡", "范思远", "卫杰"),
-            Add(4, new("杭州森序数据技术有限公司", "HighValue", "研发云服务团队约三十人，杭州和苏州设点", "浪潮信息、海光、忆联",
-                "需要共享存储选型支持。", "将编译节点交付与高速存储联调合并排期。", "赞成使用实际构建耗时验收。"), "研舟软件", ["构建集群", "缓存目录", "存储节点", "源码库"],
+            Add(new("杭州森序数据技术有限公司", "HighValue", "研发云服务团队约三十人，杭州和苏州设点", "浪潮信息、海光、忆联",
+                "需要共享存储选型支持。", "将编译节点交付与高速存储联调合并排期。", "赞成使用实际构建耗时验收。"), "构建集群",
                 "senxu", "0571-05873163", "裴晓彤", "程凯", "俞和")
         ];
     }

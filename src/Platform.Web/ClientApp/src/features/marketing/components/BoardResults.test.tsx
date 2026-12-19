@@ -38,7 +38,8 @@ describe('统一看板展示契约', () => {
     expect(html.match(/时间进度 [\d.]+%/g)).toHaveLength(4)
     expect(html).toContain('我的本周工作')
     expect(html).toContain('查看商机数量明细')
-    expect(html).toContain('查看渠道跟进明细')
+    expect(html).toContain('查看渠道工作明细')
+    expect(html).not.toContain('渠道跟进')
     expect(html).toContain('57.14%')
     expect(html).not.toContain('href=')
   })
@@ -54,7 +55,7 @@ describe('统一看板展示契约', () => {
     expect(html).toContain('待填写')
     expect(html).toContain('受限')
     expect(html).toContain('50%')
-    expect(html).not.toMatch(/查看渠道跟进明细|href=|新建计划|我的本周工作/)
+    expect(html).not.toMatch(/查看渠道工作明细|href=|新建计划|我的本周工作/)
   })
 
   it('组员列表不会重复展示本人，表尾合计仍计算本人，各周期可单独查看明细', () => {

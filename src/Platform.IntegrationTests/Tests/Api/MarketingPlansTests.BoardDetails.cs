@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
@@ -169,7 +170,8 @@ public sealed partial class MarketingPlansTests
         closed.Result = "won";
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
-        db.AddRange(customer, shared, next, closed, channel, Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
+        db.AddRange(customer, shared, next, closed, channel, new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+            Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
         await Save(sales.Client, Week with { ProjectIds = [shared.Id, next.Id], ChannelIds = [channel.Id],
@@ -183,7 +185,9 @@ public sealed partial class MarketingPlansTests
         foreach (var date in new[] { latest.AddDays(1), latest, latest.AddDays(-6) })
         {
             content.FollowUps.Add(new(Guid.NewGuid(), date, "项目跟进正文", "后续计划", leader.Id, "组长", start));
-            db.ChannelFollowUps.Add(new() { ChannelId = channel.Id, Date = date, UserId = leader.Id, UserName = "组长", Content = "渠道跟进正文" });
+            db.CustomerFollowUps.Add(new() { CustomerId = customer.Id, Date = date, AuthorId = leader.Id, AuthorName = "组长",
+                FollowUpType = CustomerFollowUp.OpportunitySource, TargetIds = [channel.Id], TargetNames = [channel.FullName],
+                Content = "不应披露的客户跟进正文" });
         }
         shared.Write(content);
         await db.SaveChangesAsync(Token);

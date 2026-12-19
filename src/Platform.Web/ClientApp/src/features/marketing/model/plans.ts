@@ -114,7 +114,7 @@ export function amountCommand(period: Period, amount: string, version?: number) 
   return { kind: period.kind, date: period.start, version, opportunityAmount: Number(amount) }
 }
 
-// Project and channel progress is derived from the selected IDs and follow-up dates.
+// The server derives progress from project follow-ups and customer opportunity sources.
 export function planCommand(period: Period, draft: Draft, version?: number) {
   const goal = amountCommand(period, draft.amount, version)
   if (period.kind !== 'week') return goal

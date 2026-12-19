@@ -142,14 +142,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         // Look up each project once, but count its follow-up separately for each plan.
         var projectIds = targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray();
         var projects = await FollowedProjects(projectIds, period.Start, period.End, token);
-        var channels = new HashSet<Guid>();
-        if (canUseChannels)
-        {
-            var channelIds = targets.Values.SelectMany(t => t.Channels).Select(c => c.Id).Distinct().ToArray();
-            if (channelIds.Length > 0)
-                channels = await db.ChannelFollowUps.Where(f => channelIds.Contains(f.ChannelId) &&
-                    f.Date >= period.Start && f.Date <= period.End).Select(f => f.ChannelId).Distinct().ToHashSetAsync(token);
-        }
+        var channels = canUseChannels ? await SelectedChannels(targets.Values, period, token) : null;
 
         return plans.ToDictionary(plan => plan.UserId, plan =>
         {
@@ -158,7 +151,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             return new MarketingBoardMetrics(
                 new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount),
                 new(target.Projects.Count(p => projects.Contains(p.Id)), target.Projects.Length),
-                canUseChannels ? new(target.Channels.Count(c => channels.Contains(c.Id)), target.Channels.Length) : null,
+                channels == null ? null : new(target.Channels.Count(c => channels.GetValueOrDefault(c.Id)?.FollowUpDate != null),
+                    target.Channels.Length),
                 new(target.Tasks.Count(t => t.Completed), target.Tasks.Length));
         });
     }
@@ -214,6 +208,11 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             row.Project.Code, row.FullName, MarketingPlanService.LatestFollowUp(row.Project, period.Start, period.End)), token);
     }
 
+    private Task<Dictionary<Guid, MarketingChannel>> SelectedChannels(IEnumerable<MarketingTargets> targets,
+        MarketingPeriod period, CancellationToken token) =>
+        new MarketingPlanService(db).ChannelProgress(targets.SelectMany(t => t.Channels).Select(c => c.Id).Distinct().ToArray(),
+            period.Start, period.End, token);
+
     private async Task<MarketingBoardDetail[]> WorkDetails(BoardRange range, MarketingPeriod period, string dimension,
         CancellationToken token)
     {
@@ -223,8 +222,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             ? await SelectedProjects(targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray(), period, token)
             : null;
         var channels = range.CanUseChannels && dimension is ("channels" or "execution")
-            ? await new MarketingPlanService(db).ChannelProgress(targets.Values.SelectMany(t => t.Channels)
-                .Select(c => c.Id).Distinct().ToArray(), period.Start, period.End, token)
+            ? await SelectedChannels(targets.Values, period, token)
             : null;
 
         // Expand shared records once per plan, in board member order and then saved target order.
