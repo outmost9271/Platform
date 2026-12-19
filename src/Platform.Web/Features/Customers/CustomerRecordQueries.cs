@@ -48,7 +48,7 @@ internal static class CustomerRecordQueries
     public static Task<string[]?> SnapshotLinkedChannelNames(this AppDbContext context, Guid customerId, Guid[] ids, CancellationToken token) =>
         SnapshotNames(ids, context.Channels.FromSql($"""
             SELECT c.* FROM "Channels" c JOIN "CustomerChannels" link ON link."ChannelId" = c."Id"
-            WHERE link."CustomerId" = {customerId} AND c."Id" = ANY({ids}) FOR SHARE
+            WHERE link."CustomerId" = {customerId} AND c."Id" = ANY({ids}) ORDER BY c."Id" FOR SHARE
             """).Select(c => new Target(c.Id, c.FullName)), token);
 
     private sealed record Target(Guid Id, string Name);

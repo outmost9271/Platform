@@ -46,6 +46,9 @@ seed
 # Each ordered target must belong to the customer and carry the matching snapshot.
 [[ $(sql 'SELECT (SELECT count(*) = 15 AND count(DISTINCT "ChannelId") = 5 FROM "ChannelContacts")
     AND (SELECT count(*) = 10 AND count(DISTINCT "CustomerId") = 5 FROM "CustomerChannels")
+    AND (SELECT count(*) = 5 AND bool_and(links = 2) FROM (
+        SELECT "ChannelId", count(DISTINCT "CustomerId") AS links FROM "CustomerChannels" GROUP BY "ChannelId"
+    ) shared_channels)
     AND (SELECT count(DISTINCT "FollowUpType") = 2 FROM "CustomerFollowUps" WHERE cardinality("TargetIds") > 1)
     AND NOT EXISTS (
         SELECT 1 FROM "CustomerFollowUps" f, generate_subscripts(f."TargetIds", 1) i

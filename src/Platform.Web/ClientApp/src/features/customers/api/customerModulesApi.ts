@@ -27,5 +27,14 @@ export const loadContacts = async (url: string) => (await axios.get<ContactsData
 export const csrfOptions = (token: string) => ({ headers: { 'X-CSRF-TOKEN': token } })
 export const saveCustomerChannels = async (customerId: string, channelIds: string[], token: string) =>
   (await axios.put<ChannelOption[]>(`${customerUrl(customerId)}/channels`, { channelIds }, csrfOptions(token))).data
+
+export function referencedChannelNames(error: unknown): string[] {
+  if (!axios.isAxiosError<{ data?: ChannelOption[] }>(error) || error.response?.status !== 409) return []
+  const channels = error.response.data?.data
+  return Array.isArray(channels)
+    ? channels.filter(item => typeof item?.fullName === 'string' && item.fullName.trim()).map(item => item.fullName)
+    : []
+}
+
 export const saveContact = (url: string, input: ContactInput, token: string, id?: string) =>
   id ? axios.put<Contact>(`${url}/${id}`, input, csrfOptions(token)) : axios.post<Contact>(url, input, csrfOptions(token))

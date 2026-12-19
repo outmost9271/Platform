@@ -157,7 +157,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             if (addedChannels.Length > 0)
             {
                 var selected = await db.Channels.FromSql($"""
-                    SELECT * FROM "Channels" WHERE "Id" = ANY({addedChannels}) FOR SHARE
+                    SELECT * FROM "Channels" WHERE "Id" = ANY({addedChannels}) ORDER BY "Id" FOR SHARE
                     """).Select(c => new ChannelTarget(c.Id, c.FullName)).ToArrayAsync(token);
                 if (selected.Length != addedChannels.Length) return "请选择有效渠道。";
                 foreach (var target in selected) channels.Add(target.Id, target);

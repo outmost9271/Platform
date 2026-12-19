@@ -95,18 +95,34 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
 
     [HttpPut("channels"), RequirePermission(PermissionCatalog.ChannelsAccess)]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<RequestResponse<ChannelOptionModel[]>>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ChannelOptionModel[]>> SaveChannels(Guid customerId, CustomerChannelsInput input, CancellationToken token)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(token);
         if (!await LockCustomer(customerId, token)) return Missing();
 
-        // Lock selected channels through commit. ANY returns each existing ID once, so duplicates also fail the count.
+        // Lock both sets in a stable order. FOR UPDATE also serializes new references using FK key-share locks.
         var ids = input.ChannelIds;
-        var channels = await context.Channels.FromSql($"""
-            SELECT * FROM "Channels" WHERE "Id" = ANY({ids}) FOR SHARE
+        var requested = ids.ToHashSet();
+        var affected = await context.Channels.FromSql($"""
+            SELECT c.* FROM "Channels" c
+            WHERE c."Id" = ANY({ids}) OR c."Id" IN (
+                SELECT "ChannelId" FROM "CustomerChannels" WHERE "CustomerId" = {customerId})
+            ORDER BY c."Id" FOR UPDATE
             """).OrderBy(c => c.FullName).Select(c => new ChannelOptionModel(c.Id, c.FullName)).ToArrayAsync(token);
-        if (ids.Contains(Guid.Empty) || channels.Length != ids.Length)
+        var channels = affected.Where(c => requested.Contains(c.Id)).ToArray();
+        if (requested.Contains(Guid.Empty) || channels.Length != ids.Length)
             return BadRequest(new RequestResponse("Select valid channels without duplicates.", StatusCodes.Status400BadRequest));
+
+        // A separate read after acquiring the locks sees references committed while we waited.
+        var removed = affected.Where(c => !requested.Contains(c.Id)).Select(c => c.Id).ToArray();
+        if (removed.Length > 0)
+        {
+            var referenced = await ReferencedChannels(customerId, removed, token);
+            if (referenced.Count > 0)
+                return Conflict(new RequestResponse<ChannelOptionModel[]>("Channels still in use cannot be unlinked.",
+                    affected.Where(c => referenced.Contains(c.Id)).ToArray(), StatusCodes.Status409Conflict));
+        }
 
         await context.Database.ExecuteSqlAsync($"""
             DELETE FROM "CustomerChannels" WHERE "CustomerId" = {customerId} AND NOT ("ChannelId" = ANY({ids}));
@@ -116,6 +132,19 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         await transaction.CommitAsync(token);
         return channels;
     }
+
+    private Task<HashSet<Guid>> ReferencedChannels(Guid customerId, Guid[] removed, CancellationToken token) =>
+        context.Database.SqlQuery<Guid>($"""
+            SELECT candidate.id AS "Value" FROM unnest({removed}) AS candidate(id)
+            WHERE EXISTS (SELECT FROM "CustomerChannels" l WHERE l."ChannelId" = candidate.id AND l."CustomerId" <> {customerId})
+               OR EXISTS (SELECT FROM "SalesProjects" p WHERE candidate.id = ANY(p."ChannelIds"))
+               OR EXISTS (SELECT FROM "CustomerFollowUps" f WHERE f."FollowUpType" = {CustomerFollowUp.OpportunitySource}
+                          AND candidate.id = ANY(f."TargetIds"))
+               OR EXISTS (SELECT FROM "ChannelContacts" c WHERE c."ChannelId" = candidate.id)
+               OR EXISTS (SELECT FROM "ChannelFollowUps" f WHERE f."ChannelId" = candidate.id)
+               OR EXISTS (SELECT FROM "MarketingPlans" p WHERE p."Kind" = 'week'
+                          AND (p."Content"::jsonb -> 'channels') @> jsonb_build_array(jsonb_build_object('id', candidate.id)))
+            """).ToHashSetAsync(token);
 
     [HttpGet("contacts")]
     public async Task<IActionResult> Contacts(Guid customerId, CancellationToken token,

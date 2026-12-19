@@ -9,7 +9,7 @@ import { AppMultiSelect } from '@Shared/ui/AppSelect'
 import { RecordEditor } from '@Shared/ui/RecordEditor'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { RowAction } from '@Shared/ui/RowAction'
-import { saveCustomerChannels, type CustomerDetailsData } from '../api/customerModulesApi'
+import { referencedChannelNames, saveCustomerChannels, type CustomerDetailsData } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
 import { channelChoices, channelLinksChanged } from '../model/customerChannels'
 import styles from '../CustomerWorkspace.module.css'
@@ -37,7 +37,7 @@ export function CustomerChannels(props: CustomerChannelsProps) {
 }
 
 function ChannelEditor({ customerId, channels, requestToken, disabled, onClose }: CustomerChannelsProps & { onClose: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { mutate } = useSWRConfig()
   const [original] = useState(() => new Set(channels.map(({ id }) => id)))
   const [draft, setDraft] = useState(channels)
@@ -77,7 +77,10 @@ function ChannelEditor({ customerId, channels, requestToken, disabled, onClose }
         void options.mutate()
         void mutate(url)
       }
-      setError(t('customers.save_error'))
+      const names = referencedChannelNames(reason)
+      setError(names.length
+        ? t('customerModules.channels_in_use', { names: names.join(i18n.language.startsWith('zh') ? '、' : ', ') })
+        : t('customers.save_error'))
     } finally {
       writing.current = false
       setSaving(false)
