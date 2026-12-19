@@ -25,10 +25,11 @@
 .data {
   margin: 0;
   display: grid;
-  --codes: 9rem;
-  grid-template-columns: var(--codes) minmax(0, 2.2fr) repeat(4, minmax(0, 1fr)) minmax(11rem, 1.45fr) minmax(7.5rem, 1.25fr);
-  gap: var(--mantine-spacing-md) clamp(16px, 2cqw, 32px);
-  &:has(> :nth-child(9)) { --codes: 9rem 9rem; }
+  gap: var(--mantine-spacing-md);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  /* Only the customer, contact and owner have unbounded names. */
+  --single-row: max-content repeat(3, auto) repeat(4, max-content);
+  &:not(:has(> :nth-child(3))) { display: flex; flex-wrap: wrap; }
   & > div {
     display: grid;
     grid-row: span 2;
@@ -213,14 +214,24 @@
   column-gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);
 }
-@container facts (width < 76rem) {
-  .data:has(> :nth-child(9)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-@container facts (width < 66rem) {
+@container facts (width >= 55rem) {
   .data { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* With a lead code the customer and amount share the wider third column. */
+  .data:has(> :nth-child(9)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  }
 }
-@container facts (width < 60rem) {
-  .data, .data:has(> :nth-child(9)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
+@container facts (width >= 66rem) {
+  .data:lang(zh):has(> :nth-child(8):last-child) {
+    grid-template-columns: var(--single-row);
+    justify-content: space-between;
+  }
+}
+@container facts (width >= 76rem) {
+  .data:lang(zh):has(> :nth-child(9)) {
+    grid-template-columns: max-content var(--single-row);
+    justify-content: space-between;
+  }
 }
 @container (max-width: 950px) {
   .main { grid-template-columns: minmax(0, 1fr); }

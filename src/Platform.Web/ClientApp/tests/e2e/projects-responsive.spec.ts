@@ -62,6 +62,34 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
+for (const withLead of [false, true]) {
+  test(`facts-${withLead ? 'lead' : 'direct'}`, { tag: '@项目摘要按完整字段换排，不拆开标签或常规字段值' }, async ({ page }) => {
+    const project = await setup(page)
+    project.name = '设备升级'
+    project.code = 'XM0123456789AB'
+    project.customerName = '华东精密传动设备有限公司'
+    if (withLead) {
+      project.leadId = leads[0].id
+      project.leadCode = 'XS0123456789AB'
+    }
+    await page.goto(`/projects/${id}`)
+    const facts = page.getByLabel('项目基本信息')
+    await expect(facts.locator('dd')).toHaveCount(withLead ? 9 : 8)
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    for (const width of [desktopMinWidth, withLead ? 1720 : 1560]) {
+      await page.setViewportSize({ width, height: 900 })
+      const layout = await facts.evaluate((list) => ({
+        rows: new Set([...list.querySelectorAll('dt')].map(label => label.getBoundingClientRect().top)).size,
+        wrapped: [...list.querySelectorAll('dt, dd')].filter(node =>
+          node.scrollHeight > Math.ceil(parseFloat(getComputedStyle(node).lineHeight)) || node.scrollWidth > node.clientWidth + 1
+        ).map(node => node.textContent),
+        overflow: list.scrollWidth > list.clientWidth + 1,
+      }))
+      expect(layout).toEqual({ rows: width === desktopMinWidth ? 2 : 1, wrapped: [], overflow: false })
+    }
+  })
+}
+
 test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示' }, async ({ page }) => {
   const project = await setup(page, true)
   await page.goto('/projects')
