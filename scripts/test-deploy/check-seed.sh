@@ -79,6 +79,37 @@ seed
     FROM links GROUP BY contacts, channels
   )
   SELECT count(*) = 6 AND max(n) - min(n) <= 1 AND bool_and(valid) FROM combinations') == t ]]
+# Visits select in project order, then in directory order within each channel. Check the stored snapshots, not just counts.
+[[ $(sql 'WITH visits AS (
+    SELECT p."ContactIds", p."ChannelIds", (f->>$$createdAt$$)::timestamptz AS recorded,
+        f->$$contacts$$ AS contacts, f->$$channels$$ AS channels
+    FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$followUps$$) f
+  ), members AS (
+    SELECT "ChannelId", "CreatedAt", jsonb_build_object($$id$$, "Id", $$name$$, "Name") AS snapshot,
+        row_number() OVER (PARTITION BY "ChannelId" ORDER BY "CreatedAt", "Id") AS pos
+    FROM "ChannelContacts" WHERE "IsEmployed"
+  ), checked AS (
+    SELECT jsonb_array_length(v.contacts) AS contacts, jsonb_array_length(v.channels) AS channels,
+        (SELECT count(*) FROM jsonb_array_elements(v.contacts) WITH ORDINALITY AS t(person, n)
+            JOIN "CustomerContacts" c ON c."Id" = v."ContactIds"[n::int]
+            WHERE c."IsEmployed" AND c."CreatedAt" <= v.recorded
+                AND person = jsonb_build_object($$id$$, c."Id", $$name$$, c."Name")) AS valid_contacts,
+        teams.valid_channels, teams.min_size
+    FROM visits v CROSS JOIN LATERAL (
+        SELECT count(*) AS valid_channels, min(jsonb_array_length(ch->$$contacts$$)) AS min_size
+        FROM jsonb_array_elements(v.channels) WITH ORDINALITY AS t(ch, n)
+            JOIN "Channels" c ON c."Id" = v."ChannelIds"[n::int]
+        WHERE ch - $$contacts$$ = jsonb_build_object($$id$$, c."Id", $$fullName$$, c."FullName")
+            AND jsonb_array_length(ch->$$contacts$$) > 0
+            AND ch->$$contacts$$ = (SELECT jsonb_agg(m.snapshot ORDER BY m.pos) FROM members m
+                WHERE m."ChannelId" = c."Id" AND m."CreatedAt" <= v.recorded AND m.pos <= jsonb_array_length(ch->$$contacts$$))
+    ) teams
+  )
+  SELECT bool_and((contacts + channels > 0 AND contacts = valid_contacts AND channels = valid_channels) IS TRUE)
+    AND bool_or(contacts > 1 AND channels = 0)
+    AND bool_or(contacts = 0 AND channels > 0 AND min_size = 1)
+    AND bool_or(contacts > 1 AND channels > 1 AND min_size > 1)
+  FROM checked') == t ]]
 # Both editable and completed analyses must be represented, independently of the project version.
 [[ $(sql 'SELECT count(*) = (SELECT count(*) - 1 FROM "SalesProjects")
     AND count(DISTINCT (p."Stage" = 6)) = 2 AND bool_and(a."Version" > 0)
@@ -130,7 +161,7 @@ seed
     AND (SELECT count(*) = 22 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
         AND bool_and("ProjectStatus" IS NOT NULL AND "ProjectType" IS NOT NULL AND "ExpectedSigningDate" IS NOT NULL)
         AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
-        AND min(jsonb_array_length("Content"::jsonb->$$followUps$$)) > 0 FROM "SalesProjects")
+        AND bool_and((jsonb_array_length("Content"::jsonb->$$followUps$$) > 0) IS TRUE) FROM "SalesProjects")
     AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")
     AND (SELECT count(DISTINCT "CustomerId") = 5 FROM "CustomerFollowUps")
     AND (SELECT count(DISTINCT "ChannelId") = 5 FROM "ChannelFollowUps")
