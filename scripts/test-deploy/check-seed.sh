@@ -57,6 +57,25 @@ seed
                 SELECT 1 FROM "CustomerChannels" l JOIN "Channels" c ON c."Id" = l."ChannelId"
                     WHERE l."CustomerId" = f."CustomerId" AND c."Id" = f."TargetIds"[i] AND c."FullName" = f."TargetNames"[i])
             ELSE true END)') == t ]]
+# Each ID/name pair must match a distinct target. Keep all six project link combinations balanced.
+[[ $(sql 'WITH links AS (
+    SELECT cardinality("ContactIds") AS contacts, cardinality("ContactNames") AS contact_names,
+        cardinality("ChannelIds") AS channels, cardinality("ChannelNames") AS channel_names,
+        (SELECT count(DISTINCT c."Id") FROM unnest(p."ContactIds", p."ContactNames") t(id, name)
+            JOIN "CustomerContacts" c ON c."Id" = t.id AND c."Name" = t.name
+            WHERE c."CustomerId" = p."CustomerId" AND c."CreatedAt" <= p."CreatedAt") AS valid_contacts,
+        (SELECT count(DISTINCT c."Id") FROM unnest(p."ChannelIds", p."ChannelNames") t(id, name)
+            JOIN "CustomerChannels" l ON l."ChannelId" = t.id
+            JOIN "Channels" c ON c."Id" = l."ChannelId" AND c."FullName" = t.name
+            WHERE l."CustomerId" = p."CustomerId" AND c."CreatedAt" <= p."CreatedAt") AS valid_channels
+    FROM "SalesProjects" p
+  ), combinations AS (
+    SELECT contacts, channels, count(*) AS n,
+        bool_and((contacts IN (1, 2) AND contacts = contact_names AND contacts = valid_contacts
+            AND channels IN (0, 1, 2) AND channels = channel_names AND channels = valid_channels) IS TRUE) AS valid
+    FROM links GROUP BY contacts, channels
+  )
+  SELECT count(*) = 6 AND max(n) - min(n) <= 1 AND bool_and(valid) FROM combinations') == t ]]
 # Both editable and completed analyses must be represented, independently of the project version.
 [[ $(sql 'SELECT count(*) = (SELECT count(*) - 1 FROM "SalesProjects")
     AND count(DISTINCT (p."Stage" = 6)) = 2 AND bool_and(a."Version" > 0)

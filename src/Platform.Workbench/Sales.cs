@@ -206,18 +206,28 @@ internal static partial class Workbench
             var remaining = path.Count - stageIndex - 1;
             var account = clients[client % clients.Length];
             var customer = account.Customer;
-            var contact = projectType == "renewal" ? account.Buyer : account.Contact;
+            // 两位年初已在职的联系人中，原跟进对象排首位；每六个项目覆盖全部组合，不消耗共享随机序列。
+            var (contact, secondContact) = projectType == "renewal"
+                ? (account.Buyer, account.Contact) : (account.Contact, account.Buyer);
+            var contactCount = 1 + projects.Count % 2;
+            var channelCount = projects.Count % 3;
+            var contacts = new[] { contact, secondContact }.Take(contactCount).ToArray();
+            var channels = account.Channels.Take(channelCount).ToArray();
             var seller = people[owner];
             var saved = Ago(daysAgo);
             var created = opened ?? InYear(saved.AddDays(-Math.Max(1, stageIndex) * random.Next(4, 9)));
             var expected = saved.AddDays(remaining * 9 + random.Next(10, 15));
             var lead = converted ? Lead(client, owner, title, need, budget, expected, created.AddDays(-random.Next(3, 12))) : null;
             var project = new SalesProject {
-                Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id, ContactId = contact.Id, ContactName = contact.Name,
+                Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id,
+                ContactIds = [.. contacts.Select(c => c.Id)], ContactNames = [.. contacts.Select(c => c.Name)],
+                ChannelIds = [.. channels.Select(c => c.Id)], ChannelNames = [.. channels.Select(c => c.FullName)],
                 LeadId = lead?.Id, OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)), Stage = stage,
                 ProjectStatus = projectStatus ?? (((client + owner) % 3) switch { 0 => "committed", 1 => "sprint", _ => "highRisk" }),
                 ProjectType = projectType, ExpectedSigningDate = expectedSigningDate ?? expected.AddDays(3)
             };
+            if (project.ContactIds.Distinct().Count() != contactCount || project.ChannelIds.Distinct().Count() != channelCount)
+                throw new InvalidOperationException($"{project.Name} 的联系人或渠道缺失或重复。");
             var content = new ProjectContent { Requirement = need, Budget = budget };
             void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null)
             {
