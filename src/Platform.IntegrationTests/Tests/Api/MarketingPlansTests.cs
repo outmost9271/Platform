@@ -110,14 +110,15 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static CustomerContact SourceContact(Customer customer) =>
         new() { CustomerId = customer.Id, Name = "采购", Phones = ["13800138000"] };
 
-    private static ChannelContact SourceContact(Channel channel) =>
-        new() { ChannelId = channel.Id, Name = "渠道经理", Phones = ["13800138000"] };
+    private static ChannelContact SourceContact(Channel channel, string name = "渠道经理") =>
+        new() { ChannelId = channel.Id, Name = name, Phones = ["13800138000"] };
 
     private static Task RecordSource(HttpClient client, CustomerContact buyer, string date, params ChannelContact[] partners) =>
         Expect(HttpStatusCode.Created, client.PostAsJsonAsync($"/api/customers/{buyer.CustomerId}/follow-ups", new
         {
             date, content = "客户确认商机来源", followUpType = CustomerFollowUp.OpportunitySource, contactIds = new[] { buyer.Id },
-            channels = partners.Select(p => new CustomerFollowUpChannelInput(p.ChannelId, p.Id))
+            channels = partners.GroupBy(p => p.ChannelId)
+                .Select(group => new CustomerFollowUpChannelInput(group.Key, [.. group.Select(p => p.Id)]))
         }, Token));
 
     private static Customer Customer() => new() { FullName = $"市场计划客户{Guid.NewGuid():N}" };
@@ -418,8 +419,9 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var buyer = SourceContact(customer);
         var partner = SourceContact(channel);
         var otherPartner = SourceContact(other);
+        var assistant = SourceContact(other, "渠道助理");
         partner.Id = other.Id; // A channel contact ID must never count as a selected channel.
-        db.AddRange(customer, selected, waiting, channel, other, buyer, partner, otherPartner,
+        db.AddRange(customer, selected, waiting, channel, other, buyer, partner, otherPartner, assistant,
             new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
             new CustomerChannel { CustomerId = customer.Id, ChannelId = other.Id });
         await db.SaveChangesAsync(Token);
@@ -468,13 +470,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(JsonValueKind.Null, json.GetProperty("channels")[1].GetProperty("followUpDate").ValueKind);
         Assert.True(json.GetProperty("tasks")[0].GetProperty("completed").GetBoolean());
 
-        // Multiple explicit sources count once each. Removing a link must not rewrite the saved source snapshot.
-        await RecordSource(coworker.Client, buyer, "2025-01-04", otherPartner, partner);
+        // Two contacts on one channel still complete one target, even after unlinking.
+        await RecordSource(coworker.Client, buyer, "2025-01-04", otherPartner, assistant, partner);
         await Expect(HttpStatusCode.OK, coworker.Client.PutAsJsonAsync($"/api/customers/{customer.Id}/channels",
             new { channelIds = Array.Empty<Guid>() }, Token));
         var afterUnlink = (await Get(sales.Client)).Plan!;
-        Assert.Equal(plan.End, afterUnlink.Channels[0].FollowUpDate);
-        Assert.Equal(new DateOnly(2025, 1, 4), afterUnlink.Channels[1].FollowUpDate);
+        Assert.Equal([plan.Channels[0] with { FollowUpDate = plan.End },
+            plan.Channels[1] with { FollowUpDate = new DateOnly(2025, 1, 4) }], afterUnlink.Channels);
         await Expect(HttpStatusCode.NoContent, coworker.Client.DeleteAsync($"/api/channels/{channel.Id}", Token));
         var deleted = new MarketingChannel(channel.Id, channel.FullName, null, true);
         Assert.Equal(deleted, (await Get(sales.Client)).Plan!.Channels[0]);
