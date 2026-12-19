@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
@@ -60,11 +61,22 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var customerId = customer ?? await Customer(s);
         var contact = await Send(s.Client, $"/api/customers/{customerId}/contacts", new {
             name = "张工", phones = new[] { "13800138000" }, position = "采购", notes = "内部备注", salutation = "张老师" });
-        return new("核心流程测试", customerId, contact.GetProperty("id").GetGuid(), s.UserId, 50000,
+        return new("核心流程测试", customerId, [contact.GetProperty("id").GetGuid()], s.UserId, 50000,
             "sprint", "initialContact", Expected.AddDays(7));
     }
+    private static async Task<ChannelOptionModel[]> LinkChannels(HttpClient client, Guid customerId, int count = 1)
+    {
+        var channels = new ChannelOptionModel[count];
+        for (var i = 0; i < count; i++) {
+            var input = new ChannelInput($"Project-{customerId:N}-{i}", "Core", MainVendors: "内部厂商");
+            var channel = await Send(client, "/api/channels", input);
+            channels[i] = new(channel.GetProperty("id").GetGuid(), input.FullName);
+        }
+        await Send(client, $"/api/customers/{customerId}/channels", new { channelIds = channels.Select(c => c.Id) }, true);
+        return channels;
+    }
     private static SalesProject ProjectRow(SalesProjectInput input, int stage = 1, string result = "open") => new() {
-        Name = input.Name, CustomerId = input.CustomerId, ContactId = input.ContactId, ContactName = "张工", OwnerId = input.OwnerId,
+        Name = input.Name, CustomerId = input.CustomerId, ContactIds = input.ContactIds, ContactNames = ["张工"], OwnerId = input.OwnerId,
         OpportunityAmount = input.OpportunityAmount, ProjectStatus = input.ProjectStatus, ProjectType = input.ProjectType,
         ExpectedSigningDate = input.ExpectedSigningDate, Stage = stage, Result = result,
         CompletedDate = stage == 6 ? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)) : null
@@ -86,6 +98,24 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(input.ProjectStatus, project.GetProperty("projectStatus").GetString());
         Assert.Equal(input.ProjectType, project.GetProperty("projectType").GetString());
         Assert.Equal(input.ExpectedSigningDate, project.GetProperty("expectedSigningDate").Deserialize<DateOnly>());
+    }
+    private static ChannelOptionModel[] ChannelOptions(JsonElement options)
+    {
+        foreach (var item in options.EnumerateArray())
+            Assert.Equal(["fullName", "id"], item.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        return options.Deserialize<ChannelOptionModel[]>(ProjectJson.Options)!;
+    }
+    private static void AssertLinks(JsonElement project, (Guid Id, string Name)[] contacts, ChannelOptionModel[]? channels)
+    {
+        foreach (var field in new[] { "contactId", "contactName", "contactIds", "contactNames", "channelIds", "channelNames" })
+            Assert.False(project.TryGetProperty(field, out _));
+        Assert.Equal(contacts, project.GetProperty("contacts").EnumerateArray().Select(c => {
+            Assert.Equal(["id", "name"], c.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            return (c.GetProperty("id").GetGuid(), c.GetProperty("name").GetString()!);
+        }));
+        var actual = project.GetProperty("channels");
+        if (channels == null) Assert.Equal(JsonValueKind.Null, actual.ValueKind);
+        else Assert.Equal(channels, ChannelOptions(actual));
     }
     private static void AssertStagePath(JsonElement project, params int[] stages) =>
         Assert.Equal(stages, project.GetProperty("stagePath").Deserialize<int[]>());
@@ -123,12 +153,19 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var version = Version(await Read(s.Client, SettingsPath));
         return Version(await Send(s.Client, SettingsPath, new SalesConfigurationInput(version, [route], route.Id, []), true));
     }
-    private static async Task<Guid> GrantProjectAccess(Session admin, params Session[] users)
+    private static async Task<Guid> GrantAccess(Session admin, string permission, params Session[] users)
     {
-        var role = await Send(admin.Client, "/api/admin/roles", new { name = "项目销售" + Guid.NewGuid().ToString("N"), permissions = new[] { PermissionCatalog.ProjectsAccess } });
+        var role = await Send(admin.Client, "/api/admin/roles", new { name = "项目销售" + Guid.NewGuid().ToString("N"), permissions = new[] { permission } });
         var roleId = role.GetProperty("id").GetGuid();
         foreach (var session in users) {
             using var grant = await admin.Client.PutAsync($"/api/admin/roles/users/{session.UserId}/{roleId}", null, Token); grant.EnsureSuccessStatusCode();
+        }
+        return roleId;
+    }
+    private static async Task<Guid> GrantProjectAccess(Session admin, params Session[] users)
+    {
+        var roleId = await GrantAccess(admin, PermissionCatalog.ProjectsAccess, users);
+        foreach (var session in users) {
             var meta = await Read(session.Client, "/api/sales-projects/metadata");
             session.Client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", meta.GetProperty("requestToken").GetString());
         }
@@ -168,7 +205,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task ContactChoicesAreScopedAndMinimalAndProjectsKeepTheirSnapshotAfterDeletion()
+    public async Task ProjectChoicesAreScopedAndMinimalAndOrderedSnapshotsSurviveRenameAndDeletion()
     {
         var sales = await Login(); using var client = sales.Client;
         var input = await Input(sales);
@@ -184,39 +221,196 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var contacts = await Read(client, $"/api/sales-projects/contacts?customerId={input.CustomerId}");
         Assert.Equal(31, contacts.GetArrayLength());
         Assert.All(contacts.EnumerateArray(), item => Assert.Equal(new[] { "id", "name", "position" }, item.EnumerateObject().Select(f => f.Name).Order()));
-        var contact = Assert.Single(contacts.EnumerateArray(), c => c.GetProperty("id").GetGuid() == input.ContactId);
+        var contactId = Assert.Single(input.ContactIds);
+        var contact = Assert.Single(contacts.EnumerateArray(), c => c.GetProperty("id").GetGuid() == contactId);
         Assert.Equal("张工", contact.GetProperty("name").GetString());
         Assert.Equal("采购", contact.GetProperty("position").GetString());
-        Assert.DoesNotContain(contacts.EnumerateArray(), c => c.GetProperty("id").GetGuid() == other.ContactId);
+        Assert.DoesNotContain(contacts.EnumerateArray(), c => c.GetProperty("id").GetGuid() == other.ContactIds[0]);
         var replacement = contacts.EnumerateArray().First(c => c.GetProperty("position").ValueKind == JsonValueKind.Null);
+        var secondContact = (Id: replacement.GetProperty("id").GetGuid(), Name: replacement.GetProperty("name").GetString()!);
 
         const string root = "/api/sales-projects";
-        await BadRequest(client, root, new { input.Name, input.CustomerId, input.OwnerId, input.OpportunityAmount,
-            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
+        Assert.True((await Read(client, root + "/metadata")).GetProperty("canReadChannels").GetBoolean());
+        var choices = $"{root}/channels?customerId={input.CustomerId}";
+        await LinkChannels(client, other.CustomerId);
+        Assert.Empty(ChannelOptions(await Read(client, choices)));
+        var channels = await LinkChannels(client, input.CustomerId, 2);
+        Assert.Equal(channels.OrderBy(c => c.Id), ChannelOptions(await Read(client, choices)).OrderBy(c => c.Id));
+        var (first, second) = (channels[0], channels[1]);
         await BadRequest(client, root, input with { Name = " " });
         await BadRequest(client, root, input with { CustomerId = Guid.Empty });
-        await BadRequest(client, root, input with { ContactId = other.ContactId });
         await BadRequest(client, root, input with { OwnerId = disabled.UserId });
-        await BadRequest(client, root, new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount,
+        await BadRequest(client, root, new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId, input.OpportunityAmount,
             input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, requirement = "不允许预填" });
-        var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
-        using var deleted = await client.DeleteAsync($"/api/customers/{input.CustomerId}/contacts/{input.ContactId}", Token);
+        var selected = input with { ContactIds = [secondContact.Id, contactId], ChannelIds = [second.Id, first.Id] };
+        var id = (await Send(client, root, selected)).GetProperty("id").GetGuid();
+        using var deleted = await client.DeleteAsync($"/api/customers/{input.CustomerId}/contacts/{contactId}", Token);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         await BadRequest(client, root, input);
+        var renamedContact = (secondContact.Id, Name: "新姓名");
+        await Send(client, $"/api/customers/{input.CustomerId}/contacts/{secondContact.Id}",
+            new CustomerContactInput(renamedContact.Name, ["13800138000"]), true);
+        var renamed = first with { FullName = first.FullName + "更名" };
+        await Send(client, $"/api/channels/{first.Id}", new ChannelInput(renamed.FullName, "Core"), true);
+        using var removed = await client.DeleteAsync($"/api/channels/{second.Id}", Token);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal([renamed], ChannelOptions(await Read(client, choices)));
         var p = await Detail(sales, id);
         AssertRequirements(p, "", "");
         var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
         foreach (var item in new[] { p, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
-            Assert.Equal(input.ContactId, item.GetProperty("contactId").GetGuid());
-            Assert.Equal("张工", item.GetProperty("contactName").GetString());
+            AssertLinks(item, [secondContact, (contactId, "张工")], [second, first]);
             AssertProjectFields(item, input);
         }
         var basic = $"{root}/{id}/basic";
-        await BadRequest(client, basic, new { version = Version(p), input = input with { ContactId = other.ContactId } }, true);
-        var updated = input with { ContactId = replacement.GetProperty("id").GetGuid() };
-        p = await Send(client, basic, new { version = Version(p), input = updated }, true);
-        Assert.Equal(updated.ContactId, p.GetProperty("contactId").GetGuid());
-        Assert.Equal(replacement.GetProperty("name").GetString(), p.GetProperty("contactName").GetString());
+        var updated = input with { ContactIds = [secondContact.Id] };
+        await BadRequest(client, basic, new SalesProjectEdit(Version(p), input), true);
+        await BadRequest(client, basic, new SalesProjectEdit(Version(p), updated with { ChannelIds = selected.ChannelIds }), true);
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), updated), true);
+        AssertLinks(p, [renamedContact], [second, first]);
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), updated with { ChannelIds = [first.Id] }), true);
+        AssertLinks(p, [renamedContact], [renamed]);
+    }
+
+    [Fact]
+    public async Task ConversionAndEditsKeepSubmittedOrderAndDistinguishOmittedChannelsFromClearing()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = await Input(sales);
+        var extra = await Send(client, $"/api/customers/{input.CustomerId}/contacts", new CustomerContactInput("李工", ["13800138001"]));
+        var (zhang, li) = (input.ContactIds[0], extra.GetProperty("id").GetGuid());
+        var channels = await LinkChannels(client, input.CustomerId, 2);
+        var (first, second) = (channels[0], channels[1]);
+        var selected = input with { ContactIds = [li, zhang], ChannelIds = [second.Id, first.Id] };
+        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
+        var converted = await Send(client, $"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert", selected);
+        var fromLead = await Detail(sales, converted.GetProperty("id").GetGuid());
+        AssertLinks(fromLead, [(li, "李工"), (zhang, "张工")], [second, first]);
+
+        var omitted = JsonSerializer.SerializeToNode(selected, ProjectJson.Options)!.AsObject();
+        Assert.True(omitted.Remove("channelIds"));
+        var id = (await Send(client, root, omitted)).GetProperty("id").GetGuid();
+        var basic = $"{root}/{id}/basic";
+        var p = await Detail(sales, id);
+        AssertLinks(p, [(li, "李工"), (zhang, "张工")], []);
+        var changed = selected with { ContactIds = [zhang, li] };
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), changed), true);
+        AssertLinks(p, [(zhang, "张工"), (li, "李工")], [second, first]);
+        p = await Send(client, basic, new { version = Version(p), input = omitted }, true);
+        AssertLinks(p, [(li, "李工"), (zhang, "张工")], [second, first]);
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), input with { ChannelIds = [first.Id, second.Id] }), true);
+        AssertLinks(p, [(zhang, "张工")], [first, second]);
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), input with { ChannelIds = null }), true);
+        AssertLinks(p, [(zhang, "张工")], [first, second]);
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), input with { ChannelIds = [] }), true);
+        AssertLinks(await Detail(sales, id), [(zhang, "张工")], []);
+        p = await Send(client, basic, new SalesProjectEdit(Version(p), selected), true);
+        var other = await Input(sales);
+        await BadRequest(client, basic, new SalesProjectEdit(Version(p), other with { ChannelIds = selected.ChannelIds }), true);
+        await Send(client, basic, new SalesProjectEdit(Version(p), other), true);
+        AssertLinks(await Detail(sales, id), [(other.ContactIds[0], "张工")], []);
+    }
+
+    [Fact]
+    public async Task InvalidLinksNeverCreateConvertOrEditProjects()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = await Input(sales);
+        var other = await Input(sales);
+        var channel = Assert.Single(await LinkChannels(client, input.CustomerId));
+        var foreign = Assert.Single(await LinkChannels(client, other.CustomerId));
+        var contactId = input.ContactIds[0];
+        input = input with { ChannelIds = [channel.Id] };
+        var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
+        var version = Version(await Detail(sales, id));
+        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
+        var leadId = lead.GetProperty("id").GetGuid();
+        async Task Reject(object invalid)
+        {
+            await BadRequest(client, root, invalid);
+            await BadRequest(client, $"{root}/leads/{leadId}/convert", invalid);
+            await BadRequest(client, $"{root}/{id}/basic", new { version, input = invalid }, true);
+        }
+        var missing = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
+        Assert.True(missing.Remove("contactIds"));
+        await Reject(missing);
+        missing["contactId"] = contactId;
+        await Reject(missing);
+        missing["contactIds"] = new JsonArray(contactId);
+        await Reject(missing);
+        await Reject(input with { ContactIds = null! });
+        await Reject(input with { ContactIds = [] });
+        foreach (var invalid in new[] { Guid.Empty, Guid.NewGuid(), contactId, other.ContactIds[0] })
+            await Reject(input with { ContactIds = [contactId, invalid] });
+        foreach (var invalid in new[] { Guid.Empty, Guid.NewGuid(), channel.Id, foreign.Id })
+            await Reject(input with { ChannelIds = [channel.Id, invalid] });
+        foreach (var field in new[] { "contactIds", "channelIds" }) {
+            var malformed = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
+            malformed[field] = new JsonArray("not-a-guid");
+            await Reject(malformed);
+        }
+        var saved = await Detail(sales, id);
+        Assert.Equal(version, Version(saved));
+        AssertLinks(saved, [(contactId, "张工")], [channel]);
+        Assert.Equal(1, (await Read(client, $"{root}?customerId={input.CustomerId}")).GetProperty("total").GetInt32());
+        var leads = await Read(client, $"{root}/leads?leadId={leadId}");
+        Assert.Equal(JsonValueKind.Null, Assert.Single(leads.GetProperty("items").EnumerateArray()).GetProperty("projectId").ValueKind);
+    }
+
+    [Fact]
+    public async Task RevokingChannelAccessHidesSnapshotsAndPreventsWritesWithoutClearingExistingLinks()
+    {
+        var admin = await Login(); using var a = admin.Client;
+        var sales = await Login(Role.User); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = (await Input(admin)) with { OwnerId = sales.UserId };
+        var channel = Assert.Single(await LinkChannels(a, input.CustomerId));
+        var selected = input with { ChannelIds = [channel.Id] };
+        var choices = $"{root}/channels?customerId={input.CustomerId}";
+        var roleId = await GrantAccess(admin, PermissionCatalog.ChannelsAccess, sales);
+        using var noProjects = await client.GetAsync(choices, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, noProjects.StatusCode);
+        await GrantProjectAccess(admin, sales);
+        Assert.True((await Read(client, root + "/metadata")).GetProperty("canReadChannels").GetBoolean());
+        Assert.Equal([channel], ChannelOptions(await Read(client, choices)));
+        var id = (await Send(client, root, selected)).GetProperty("id").GetGuid();
+        var contact = (input.ContactIds[0], "张工");
+        var listPath = $"{root}?customerId={input.CustomerId}";
+        var visible = await Read(client, listPath);
+        AssertLinks(Assert.Single(visible.GetProperty("items").EnumerateArray()), [contact], [channel]);
+        AssertLinks(await Detail(sales, id), [contact], [channel]);
+
+        using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{sales.UserId}/{roleId}", Token);
+        revoke.EnsureSuccessStatusCode();
+        Assert.False((await Read(client, root + "/metadata")).GetProperty("canReadChannels").GetBoolean());
+        using var denied = await client.GetAsync(choices, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var contacts = await Read(client, $"{root}/contacts?customerId={input.CustomerId}");
+        Assert.Equal(input.ContactIds[0], Assert.Single(contacts.EnumerateArray()).GetProperty("id").GetGuid());
+        var p = await Detail(sales, id);
+        var list = await Read(client, listPath);
+        foreach (var item in new[] { p, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
+            AssertLinks(item, [contact], null);
+            Assert.DoesNotContain(channel.Id.ToString(), item.GetRawText());
+            Assert.DoesNotContain(channel.FullName, item.GetRawText());
+        }
+        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
+        var basic = $"{root}/{id}/basic";
+        using var create = await client.PostAsJsonAsync(root, selected, Token);
+        using var convert = await client.PostAsJsonAsync($"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert", selected, Token);
+        using var edit = await client.PutAsJsonAsync(basic, new SalesProjectEdit(Version(p), selected), Token);
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, convert.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+        foreach (var update in new[] { input with { Name = "更新名称" }, input with { Name = "再次更新", ChannelIds = [] } }) {
+            p = await Send(client, basic, new SalesProjectEdit(Version(p), update), true);
+            AssertLinks(p, [contact], null);
+            var saved = await Detail(admin, id);
+            Assert.Equal(update.Name, saved.GetProperty("name").GetString());
+            AssertLinks(saved, [contact], [channel]);
+        }
     }
 
     [Fact]
@@ -231,6 +425,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
         foreach (var item in new[] { p, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
             AssertProjectFields(item, input);
+            AssertLinks(item, [(input.ContactIds[0], "张工")], []);
             AssertStagePath(item, 1, 2, 3, 4, 5);
         }
 
@@ -254,7 +449,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             input with { ProjectStatus = " " }, input with { ProjectType = "" },
             input with { ExpectedSigningDate = DateOnly.MinValue }, input with { ExpectedSigningDate = DateOnly.MaxValue } })
             await Reject(invalid);
-        await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount,
+        await Reject(new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId, input.OpportunityAmount,
             input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, expectedDate = Expected });
         AssertProjectFields(await Detail(sales, id), input);
         p = await Send(client, $"{root}/{id}/stage", FirstStage(Version(p)), true);
@@ -296,10 +491,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             await BadRequest(client, convert, invalid);
             await BadRequest(client, path, new { version = Version(project), input = invalid }, true);
         }
-        await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId,
+        await Reject(new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
             input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
         foreach (var opportunityAmount in new object?[] { null, "", "1", 0, -1, 0.01m, 1.5m, maximum + 1 })
-            await Reject(new { input.Name, input.CustomerId, input.ContactId, input.OwnerId,
+            await Reject(new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
                 input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, opportunityAmount });
         Assert.Equal(maximum, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
         var minimum = input with { OpportunityAmount = 1 };
@@ -569,7 +764,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
         await BadRequest(client, path + "/stage", new SalesStageInput(Version(p), 2, [], [], "篡改", "预算"), true);
         await BadRequest(client, path + "/basic", new { version = Version(p), input = new {
-            input.Name, input.CustomerId, input.ContactId, input.OwnerId, input.OpportunityAmount,
+            input.Name, input.CustomerId, input.ContactIds, input.OwnerId, input.OpportunityAmount,
             input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, requirement = "篡改", budget = "预算" } }, true);
         var basic = input with { ExpectedSigningDate = Expected.AddDays(5) };
         await Send(client, path + "/basic", new SalesProjectEdit(Version(p), basic), true);
@@ -705,7 +900,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             SELECT column_name::text AS "Value" FROM information_schema.columns
             WHERE table_schema = current_schema() AND table_name = 'SalesProjects' AND is_nullable = 'NO'
             """).ToArrayAsync(Token);
-        foreach (var column in new[] { "ContactId", "ContactName", "OpportunityAmount", "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
+        foreach (var column in new[] { "ContactIds", "ContactNames", "ChannelIds", "ChannelNames",
+            "OpportunityAmount", "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
             Assert.Contains(column, required);
         Assert.False(await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = current_schema()
@@ -718,6 +914,24 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
             Assert.Equal(constraint, Assert.IsType<PostgresException>(error.InnerException).ConstraintName);
             db.Entry(invalid).State = EntityState.Detached;
+        }
+        var emptyContacts = ProjectRow(input);
+        emptyContacts.ContactIds = [];
+        emptyContacts.ContactNames = [];
+        await CheckConstraint(emptyContacts, "CK_SalesProjects_Contacts");
+        (Guid[] Ids, string[] Names)[] invalidSnapshots = [
+            ([Guid.NewGuid()], []), ([], ["名称"]), ([Guid.NewGuid(), Guid.NewGuid()], ["名称"]),
+            ([Guid.Empty], ["名称"]), ([Guid.NewGuid()], [""]), ([Guid.NewGuid()], [null!])
+        ];
+        foreach (var (ids, names) in invalidSnapshots) {
+            var invalidContact = ProjectRow(input);
+            invalidContact.ContactIds = ids;
+            invalidContact.ContactNames = names;
+            await CheckConstraint(invalidContact, "CK_SalesProjects_Contacts");
+            var invalidChannel = ProjectRow(input);
+            invalidChannel.ChannelIds = ids;
+            invalidChannel.ChannelNames = names;
+            await CheckConstraint(invalidChannel, "CK_SalesProjects_Channels");
         }
         await CheckConstraint(ProjectRow(input with { ProjectStatus = "open" }), "CK_SalesProjects_ProjectStatus");
         await CheckConstraint(ProjectRow(input with { ProjectType = "other" }), "CK_SalesProjects_ProjectType");
@@ -1205,7 +1419,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertRequirements(p, source.Requirement, source.Budget);
         AssertProjectFields(p, input);
         AssertStagePath(p, 1, 4);
-        Assert.Equal(input.ContactId, p.GetProperty("contactId").GetGuid());
+        AssertLinks(p, [(input.ContactIds[0], "张工")], []);
         Assert.False(p.GetProperty("stageReady").GetBoolean());
         var update = FirstStage(Version(p));
         var alternative = update with { Requirement = "另一需求", Budget = "待定", CompletedTasks = [] };
@@ -1237,7 +1451,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         const string leads = "/api/sales-projects/leads";
         var lead = await Send(client, leads, source);
         var convert = $"{leads}/{lead.GetProperty("id").GetGuid()}/convert";
-        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.ContactId, input.OwnerId,
+        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
             input.OpportunityAmount, input.ProjectStatus, input.ProjectType });
         Assert.NotEqual(source.ExpectedDate, input.ExpectedSigningDate);
         var created = await Send(client, convert, input);

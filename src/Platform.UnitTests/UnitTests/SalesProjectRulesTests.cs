@@ -133,13 +133,24 @@ public sealed class SalesProjectRulesTests
         Assert.False(SalesProjectRules.StageReady(1, content));
     }
 
+    [Fact]
+    public void OmittedChannelsAreUnspecifiedOnInputButEmptyOnANewProject()
+    {
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 1,
+            "sprint", "initialContact", new DateOnly(2027, 3, 12));
+        Assert.Null(input.ChannelIds);
+        var project = new SalesProject { ContactIds = input.ContactIds, ContactNames = ["张工"] };
+        Assert.Empty(project.ChannelIds);
+        Assert.Empty(project.ChannelNames);
+    }
+
     [Theory]
     [InlineData("under100k", true)]
     [InlineData("renewal", true)]
     [InlineData("initialContact", false)]
     public void ProjectPathFollowsItsType(string projectType, bool expected)
     {
-        var project = new SalesProject { ProjectType = projectType };
+        var project = new SalesProject { ProjectType = projectType, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"] };
         Assert.Equal(expected, project.IsSimplified);
         project.ProjectType = expected ? "initialContact" : "renewal";
         Assert.Equal(!expected, project.IsSimplified);

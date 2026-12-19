@@ -112,7 +112,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static SalesProject Project(Customer customer, Guid owner, string name, long amount, DateTimeOffset created) =>
         new()
         {
-            CustomerId = customer.Id, ContactId = Guid.NewGuid(), ContactName = "张工", OwnerId = owner, Name = name,
+            CustomerId = customer.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"], OwnerId = owner, Name = name,
             ProjectStatus = "committed", ProjectType = "initialContact",
             ExpectedSigningDate = DateOnly.FromDateTime(created.UtcDateTime.AddHours(8)).AddMonths(1),
             OpportunityAmount = amount, CreatedAt = created
