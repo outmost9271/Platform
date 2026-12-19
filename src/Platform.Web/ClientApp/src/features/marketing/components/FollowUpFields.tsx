@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text, Textarea } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
 import { useId, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,18 +8,16 @@ import { ProjectFollowUpFields, ProjectFollowUpSummary, type useProjectFollowUpF
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { Empty } from '@Shared/ui/Empty'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
-import { followUpTextLimit, type FollowUpContext, type FollowUpDraft, type FollowUpKind } from '../model/followUps'
+import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
 
-function RecentFollowUps({ kind, context, planLabel }: {
-  kind: FollowUpKind; context: FollowUpContext; planLabel: string
-}) {
+function RecentFollowUps({ kind, context }: { kind: FollowUpKind; context: FollowUpContext }) {
   const { history } = context
   const { t } = useTranslation()
   const text = useBilingualText()
   const [expanded, setExpanded] = useState(false)
   const listId = useId()
   const title = text('最近跟进记录', 'Recent follow-ups')
+  const planLabel = kind === 'customer' ? t('customerModules.follow_up.next_plan') : text('下一步计划', 'Next steps')
   if (!history.length) return <Empty appearance="compact" title={text('暂无跟进记录', 'No follow-ups yet')} />
   return <Stack gap="xs">
     <Group justify="space-between" gap="xs">
@@ -36,12 +34,12 @@ function RecentFollowUps({ kind, context, planLabel }: {
           <Group gap="sm">
             <Text component="time" dateTime={item.date} size="sm" fw={600}>{item.date}</Text>
             <Text size="sm" c="dimmed">{text('跟进人：', 'Followed up by ')}{item.authorName}</Text>
-            {expanded && kind === 'customer' && item.followUpType && Object.entries(followUpSummary(item, t)).map(([key, value]) =>
+            {kind === 'customer' && item.followUpType && Object.entries(followUpSummary(item, t, !!context.customer?.channels)).map(([key, value]) =>
               value && <Text key={key} size="sm" c="dimmed">{value}</Text>)}
           </Group>
           {kind === 'project' && item.project && <ProjectFollowUpSummary item={item.project} canReadChannels={!!context.project?.channels} />}
           <Text size="sm" lineClamp={expanded ? undefined : 2} style={{ whiteSpace: expanded ? 'pre-wrap' : 'normal' }}>{item.content}</Text>
-          {expanded && kind !== 'channel' && item.nextPlan && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+          {expanded && item.nextPlan && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
             <Text span inherit c="dimmed">{planLabel}{text('：', ': ')}</Text>{item.nextPlan}
           </Text>}
         </Stack>
@@ -54,20 +52,9 @@ export function FollowUpFields({ kind, form, projectForm, context, contentRef, o
   kind: FollowUpKind; form: UseFormReturnType<FollowUpDraft>; projectForm: ReturnType<typeof useProjectFollowUpForm>; context: FollowUpContext
   contentRef: Ref<HTMLTextAreaElement>; onPickerChange: (opened: boolean) => void
 }) {
-  const { t, i18n } = useTranslation()
-  const text = useBilingualText()
-  const planLabel = kind === 'customer' ? t('customerModules.follow_up.next_plan') : text('下一步计划', 'Next steps')
   return <Stack gap="sm" miw={0}>
     {kind === 'project' ? context.project && <ProjectFollowUpFields form={projectForm} options={context.project} onPickerChange={onPickerChange} />
-      : kind === 'customer' ? <CustomerFollowUpFields form={form} contacts={context.contacts} channels={context.channels}
-        contentRef={contentRef} onPickerChange={onPickerChange} /> : <>
-      <WorkDatePickerInput inDialog required clearable w={214} maw="100%" label={t('channels.followUpDate')}
-        valueFormatter={i18n.language.startsWith('zh') ? undefined : ({ date }) => String(date ?? '')}
-        popoverProps={{ onOpen: () => onPickerChange(true), onClose: () => onPickerChange(false) }}
-        {...form.getInputProps('date')} />
-      <Textarea ref={contentRef} data-autofocus required autosize minRows={4} maxRows={10} maxLength={followUpTextLimit}
-        label={t('channels.followUpContent')} {...form.getInputProps('content')} />
-    </>}
-    <RecentFollowUps kind={kind} context={context} planLabel={planLabel} />
+      : <CustomerFollowUpFields form={form} options={context.customer} contentRef={contentRef} onPickerChange={onPickerChange} />}
+    <RecentFollowUps kind={kind} context={context} />
   </Stack>
 }

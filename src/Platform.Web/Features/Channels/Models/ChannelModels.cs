@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.Channels.Models;
 
@@ -54,26 +53,3 @@ public sealed record ChannelContactModel(Guid Id, Guid ChannelId, string Name, s
 }
 
 public sealed record ChannelContactsModel(ChannelContactModel[] Items, int Total, int Page, string RequestToken);
-
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ChannelFollowUpInput(DateOnly Date,
-    [Required, StringLength(ChannelFollowUp.MaxContentLength)] string Content) : IValidatableObject
-{
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-    {
-        // Npgsql maps the two sentinel dates to PostgreSQL infinities.
-        if (Date == DateOnly.MinValue || Date == DateOnly.MaxValue)
-            yield return new ValidationResult("Enter a valid follow-up date.", [nameof(Date)]);
-        if (Content?.Contains('\0') == true)
-            yield return new ValidationResult("Content must not contain null characters.", [nameof(Content)]);
-    }
-}
-
-public sealed record ChannelFollowUpModel(Guid Id, DateOnly Date, Guid UserId, string UserName, string Content,
-    DateTimeOffset CreatedAt)
-{
-    public static ChannelFollowUpModel FromFollowUp(ChannelFollowUp followUp) => new(followUp.Id, followUp.Date,
-        followUp.UserId, followUp.UserName, followUp.Content, followUp.CreatedAt);
-}
-
-public sealed record ChannelFollowUpsModel(Guid ChannelId, string FullName, ChannelFollowUpModel[] Items, string RequestToken);

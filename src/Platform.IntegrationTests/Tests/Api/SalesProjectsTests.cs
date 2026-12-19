@@ -821,7 +821,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var channelUrl = $"/api/channels/{channel.Id}";
         using var deleted = await client.DeleteAsync($"{channelUrl}/contacts/{contact}", Token);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        Assert.Empty((await Read(client, channelUrl + "/follow-ups")).GetProperty("items").EnumerateArray());
+        Assert.Empty((await Read(client, channelUrl + "/contacts")).GetProperty("items").EnumerateArray());
         Assert.Empty((await Read(client, $"/api/customers/{project.CustomerId}/follow-ups")).GetProperty("items").EnumerateArray());
         var renamed = channel with { FullName = channel.FullName + "更名" };
         await Send(client, channelUrl, new ChannelInput(renamed.FullName, "Core"), true);

@@ -1,8 +1,7 @@
-import { addChannelFollowUp, channelFollowUpsUrl, readChannelFollowUps } from '@Features/channels/public/followUps'
-import { addCustomerFollowUp, customerUrl, followUpsUrl, readCustomerFollowUps } from '@Features/customers/public/followUps'
+import { addCustomerFollowUp, affectedCustomerFollowUp, readCustomerFollowUps } from '@Features/customers/public/followUps'
 import { addProjectFollowUp, projectsBaseUrl, readProjectFollowUps, type ProjectFollowUpDraft } from '@Features/projects/public/followUps'
 import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
-import { plansUrl } from './marketingPlansApi'
+import { affectedPlanProgress } from '../public/planLinks'
 
 export { ProjectFollowUpUnavailableError, ProjectFollowUpVersionError } from '@Features/projects/public/followUps'
 
@@ -10,11 +9,9 @@ export { ProjectFollowUpUnavailableError, ProjectFollowUpVersionError } from '@F
 export function affectedByFollowUp(kind: FollowUpKind, id: string, key: unknown) {
   const url = Array.isArray(key) ? key[0] : key
   if (typeof url !== 'string') return false
-  if (kind === 'customer') {
-    return url === customerUrl(id) || url.startsWith(`${followUpsUrl(id)}?`) || url.startsWith(`${customerUrl(id)}/overview`)
-  }
-  if (url.startsWith(`${plansUrl}?kind=week&`) || url.startsWith(`${plansUrl}/board/details?`)) return true
-  return kind === 'channel' ? url === channelFollowUpsUrl(id) : url.startsWith(`${projectsBaseUrl}?`)
+  if (affectedPlanProgress(key)) return true
+  if (kind === 'customer') return affectedCustomerFollowUp(id, url)
+  return url.startsWith(`${projectsBaseUrl}?`)
 }
 
 function recent<T extends { date: string; createdAt: number }>(items: readonly T[]) {
@@ -32,13 +29,12 @@ export async function readFollowUp(
       return { project: options, history }
     }
     case 'customer': {
-      const { contacts, channels, items } = await readCustomerFollowUps(id)
-      return { contacts, channels, history: recent(items) }
-    }
-    case 'channel': {
-      const items = await readChannelFollowUps(id)
-      const history = recent(items).map(({ id, date, userName, content }) => ({ id, date, authorName: userName, content }))
-      return { contacts: [], history }
+      const { options, items } = await readCustomerFollowUps(id)
+      const history = recent(items)
+      if (!canUseChannels) {
+        return { customer: { ...options, channels: null }, history: history.map((item) => ({ ...item, channels: null })) }
+      }
+      return { customer: options, history }
     }
   }
 }
@@ -54,8 +50,7 @@ export async function saveFollowUp(
       await addProjectFollowUp(id, draft, context.project, requestToken)
       return
     case 'customer':
-      if (!('followUpType' in draft)) throw new Error('Missing customer follow-up data')
-      return addCustomerFollowUp(id, draft, context, requestToken)
-    case 'channel': return addChannelFollowUp(id, date, content, requestToken)
+      if (!context.customer || !('followUpType' in draft)) throw new Error('Missing customer follow-up data')
+      return addCustomerFollowUp(id, draft, context.customer, requestToken)
   }
 }

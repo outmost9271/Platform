@@ -40,7 +40,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
     public DbSet<Channel> Channels { get; set; } = null!;
     public DbSet<ChannelContact> ChannelContacts { get; set; } = null!;
-    public DbSet<ChannelFollowUp> ChannelFollowUps { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
     public DbSet<CustomerChannel> CustomerChannels { get; set; } = null!;
@@ -231,17 +230,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             });
         });
 
-        builder.Entity<ChannelFollowUp>(entity =>
-        {
-            entity.HasOne<Channel>().WithMany().HasForeignKey(f => f.ChannelId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(f => new { f.ChannelId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
-            entity.ToTable(table =>
-            {
-                table.HasCheckConstraint("CK_ChannelFollowUps_Date", ChannelSchema.FollowUpDateCheck);
-                table.HasCheckConstraint("CK_ChannelFollowUps_Content", ChannelSchema.FollowUpContentCheck);
-            });
-        });
-
         builder.Entity<Customer>(entity =>
         {
             entity.HasIndex(customer => customer.FullName).IsUnique();
@@ -289,8 +277,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.HasOne<Customer>().WithMany().HasForeignKey(f => f.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(f => new { f.CustomerId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
-            entity.Property(f => f.TargetIds).HasDefaultValueSql("ARRAY[]::uuid[]");
-            entity.Property(f => f.TargetNames).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.Property(f => f.ContactIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.ContactNames).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.Property(f => f.ChannelIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.ChannelNames).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.Property(f => f.ChannelContactIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.ChannelContactNames).HasDefaultValueSql("ARRAY[]::text[]");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerFollowUps_Date", CustomerFollowUpSchema.DateCheck);

@@ -4,8 +4,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
+using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Security;
 using Platform.Web.Shared;
@@ -240,7 +242,19 @@ public sealed partial class MarketingPlansTests
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
         var later = Channel();
-        db.AddRange(customer, shared, next, ProjectContact(shared), ProjectContact(next), closed, channel, later,
+        var buyer = SourceContact(customer);
+        var partner = SourceContact(channel);
+        var laterPartner = SourceContact(later);
+        var assistant = SourceContact(later, "渠道助理");
+        buyer.Id = later.Id; // A customer contact is not a channel, even when their IDs coincide.
+        var primary = ProjectContact(shared);
+        shared.ContactIds = [primary.Id, buyer.Id];
+        shared.ContactNames = [primary.Name, buyer.Name];
+        shared.ChannelIds = [channel.Id, later.Id];
+        shared.ChannelNames = [channel.FullName, later.FullName];
+        db.AddRange(customer, shared, primary, next, ProjectContact(next), closed, channel, later, buyer, partner, laterPartner, assistant,
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = later.Id },
             Project(customer, sales.Id, "上周", 500, start.AddTicks(-10)),
             Project(customer, sales.Id, "本季上月", 100, start.AddMonths(-1)),
             Project(customer, sales.Id, "上季度", 200, start.AddMonths(-3)),
@@ -256,9 +270,17 @@ public sealed partial class MarketingPlansTests
         await Save(colleague.Client, Week with { ProjectIds = [shared.Id] });
         await CreateJanuary(sales.Client, 90.99m);
 
-        await FollowProjectAndChannel(colleague.Client, shared, 1, channel.Id, "2024-12-30");
-        await FollowProjectAndChannel(colleague.Client, shared, 2, channel.Id, "2024-12-31");
-        await FollowProjectAndChannel(colleague.Client, next, 1, later.Id, "2025-01-06");
+        await FollowProjectAndRecordSource(colleague.Client, shared, 1, buyer, partner, "2024-12-30");
+        await FollowProjectAndRecordSource(colleague.Client, shared, 2, buyer, partner, "2024-12-31");
+        await FollowProjectAndRecordSource(colleague.Client, next, 1, buyer, laterPartner, "2025-01-06");
+        // Neither project channels nor a customer contact alone count as channel work.
+        await Expect(HttpStatusCode.OK, colleague.Client.PostAsJsonAsync($"/api/sales-projects/{shared.Id}/follow-ups",
+            new SalesFollowUpInput(3, new(2025, 1, 5), "联合评审", ContactIds: shared.ContactIds,
+                Channels: [new(later.Id, [assistant.Id, laterPartner.Id]), new(channel.Id, [partner.Id])]), Token));
+        await RecordSource(colleague.Client, buyer, "2025-01-05");
+        var work = await Details(sales.Client, "personal", "channels");
+        Assert.Equal(new DateOnly(2024, 12, 31), Assert.Single(work, c => c.Id == channel.Id).Date);
+        Assert.False(Assert.Single(work, c => c.Id == later.Id).Completed);
 
         var overview = await Overview(client);
         Assert.True(overview.CanUseChannels);

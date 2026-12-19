@@ -11,19 +11,18 @@ import styles from './ChannelList.module.css'
 
 const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray' }
 
-export function ChannelList({ items, deleting, replaced, onContacts, onFollowUps, onEdit, onDelete }: {
+export function ChannelList({ items, deleting, replaced, onContacts, onEdit, onDelete }: {
   items: Channel[]
   deleting: Set<string>
   replaced: boolean
   onContacts: (channel: Channel) => void
-  onFollowUps: (id: string) => void
   onEdit: (channel: Channel) => void
   onDelete: (channel: Channel) => void
 }) {
   const { t } = useTranslation()
   const { selected: current, select, close } = useRecordSelection(items)
   const { modals } = useModals()
-  const [returnTo, setReturnTo] = useState<'edit' | 'contacts' | 'followUps'>('followUps')
+  const [returnTo, setReturnTo] = useState<'edit' | 'contacts'>('contacts')
   const badge = (type: Channel['channelType']) => <Badge component="span" variant="light" color={colors[type]} tt="none">{t(`channels.types.${type}`)}</Badge>
   return (
     <div className={styles.directory}>
@@ -37,7 +36,7 @@ export function ChannelList({ items, deleting, replaced, onContacts, onFollowUps
         {items.map(({ id, fullName, channelType, scale, mainVendors }) => (
           <li key={id}>
             <RecordButton className={styles.line} aria-label={fullName} disabled={deleting.has(id)} onClick={() => {
-              setReturnTo('followUps')
+              setReturnTo('contacts')
               select(id)
             }}>
               <span data-record-title>{fullName}</span>
@@ -66,12 +65,6 @@ export function ChannelList({ items, deleting, replaced, onContacts, onFollowUps
             onContacts(current)
           }}>
             {t('customerModules.contacts')}
-          </Button>
-          <Button data-autofocus={returnTo === 'followUps' || undefined} aria-haspopup="dialog" onClick={() => {
-            setReturnTo('followUps')
-            onFollowUps(current.id)
-          }}>
-            {t('channels.followUps')}
           </Button>
         </>} />}
     </div>

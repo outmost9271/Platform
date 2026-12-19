@@ -22,7 +22,11 @@ export interface ContactsData {
   total: number
   page: number
 }
-export const loadDetails = async (url: string) => (await axios.get<CustomerDetailsData>(url)).data
+export async function loadDetails(url: string) {
+  const { data } = await axios.get<CustomerDetailsData>(url)
+  if (!data?.customer?.id || customerUrl(data.customer.id) !== url) throw new Error('Unexpected customer details')
+  return data
+}
 export const loadContacts = async (url: string) => (await axios.get<ContactsData>(url)).data
 export const csrfOptions = (token: string) => ({ headers: { 'X-CSRF-TOKEN': token } })
 export const saveCustomerChannels = async (customerId: string, channelIds: string[], token: string) =>

@@ -2,8 +2,8 @@ import { followUpDraft, type FollowUpDetails, type FollowUpOptions } from '@Feat
 import type { ProjectFollowUpOptions, ProjectFollowUpPeople } from '@Features/projects/public/followUps'
 import type { Period } from './plans'
 
-export { followUpDraft, followUpErrors, followUpTextLimit } from '@Features/customers/public/followUps'
-export type FollowUpKind = 'project' | 'customer' | 'channel'
+export { followUpDraft, followUpErrors, hasFollowUpChoices } from '@Features/customers/public/followUps'
+export type FollowUpKind = 'project' | 'customer'
 export type FollowUpDraft = ReturnType<typeof followUpDraft>
 export type FollowUpTarget = {
   id: string
@@ -20,7 +20,8 @@ export type FollowUpTargets = {
   total: number
   page: number
 }
-export type FollowUpContext = FollowUpOptions & {
+export type FollowUpContext = {
+  customer?: FollowUpOptions
   project?: ProjectFollowUpOptions
   history: ((FollowUpDetails | { followUpType?: never }) & {
     project?: ProjectFollowUpPeople
@@ -28,7 +29,7 @@ export type FollowUpContext = FollowUpOptions & {
     date: string
     authorName: string
     content: string
-    nextPlan?: string | null
+    nextPlan: string | null
   })[]
 }
 
@@ -45,11 +46,11 @@ export function outsideWeek(date: string | null, week: Period) {
 
 export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {
   return Boolean(draft.date !== initialDate || draft.content || draft.nextPlan || draft.followUpType ||
-    draft.contactIds.length || draft.channelIds.length)
+    draft.contactIds.length || draft.channelIds.length || Object.keys(draft.channelContacts).length)
 }
 
-/** Customer communication is independent, not another weekly work item. Never select an unplanned record automatically. */
+/** Only advance to an unfinished project in the weekly plan. Customers are always picked manually. */
 export function nextFollowUp(kind: FollowUpKind, planned: FollowUpTarget[], savedIds: ReadonlySet<string>) {
-  if (kind === 'customer') return
+  if (kind !== 'project') return
   return planned.find(({ id, completed }) => !completed && !savedIds.has(id))
 }

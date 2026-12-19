@@ -87,9 +87,12 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
 
   const channel = dimension === 'channels'
   const amount = text('商机金额', 'Opportunity amount')
-  const status = dimension === 'opportunities' ? text('新建日期', 'Created') : text('跟进状态', 'Follow-up status')
+  const status = dimension === 'opportunities' ? text('新建日期', 'Created')
+    : channel ? text('完成状态', 'Status') : text('跟进状态', 'Follow-up status')
+  const done = channel ? text('已完成', 'Done') : text('已跟进', 'Followed up')
+  const pending = channel ? text('未完成', 'Open') : text('未跟进', 'No follow-up')
   return <div className={table.regular}>
-    <BusinessTable variant="clickable" layout="fixed" stickyHeader tabularNums>
+    <BusinessTable variant={channel ? 'plain' : 'clickable'} layout="fixed" stickyHeader tabularNums>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col">{channel ? text('渠道名称', 'Channel') : text('项目名称', 'Project')}</Table.Th>
         {dimension === 'opportunities' && <Table.Th scope="col" w="26%" ta="right">{amount}</Table.Th>}
@@ -98,11 +101,11 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
       <Table.Tbody>{plan[dimension].map((target) => {
         const opportunity = 'date' in target
         const deleted = 'deleted' in target && target.deleted
-        const href = channel ? `/channels?channelId=${target.id}` : `/projects/${target.id}${opportunity ? '' : '?view=follow-ups'}`
         return <Table.Tr key={target.id}>
           <Table.Td className={table.full}>
-            {deleted ? <Text size="sm">{target.name} · {text('已删除', 'Deleted')}</Text>
-              : <Link className={classes.target} to={href} state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }}
+            {channel ? <Text size="sm">{target.name}{deleted && ` · ${text('已删除', 'Deleted')}`}</Text>
+              : <Link className={classes.target} to={`/projects/${target.id}${opportunity ? '' : '?view=follow-ups'}`}
+                state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }}
                 ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>
                 {target.name}
               </Link>}
@@ -110,8 +113,8 @@ function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dime
           {opportunity && <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>}
           <Table.Td data-label={status}>
             {opportunity ? target.date : target.followUpDate
-              ? <Badge color="teal" variant="light">{text('已跟进', 'Followed up')} · {target.followUpDate}</Badge>
-              : <Badge color="gray" variant="light">{text('未跟进', 'No follow-up')}</Badge>}
+              ? <Badge color="teal" variant="light">{done} · {target.followUpDate}</Badge>
+              : <Badge color="gray" variant="light">{pending}</Badge>}
           </Table.Td>
         </Table.Tr>
       })}</Table.Tbody>
@@ -127,7 +130,8 @@ export function PlanProgress({ active, onSelect, plan, parentAmount, canUseChann
   const descriptions = {
     opportunities: text('统计周期内新建且由我负责的项目', 'Projects created this period and owned by me'),
     projects: text('每个项目在周期内跟进一次即完成', 'One follow-up per project in this period'),
-    channels: text('每个渠道在周期内跟进一次即完成', 'One follow-up per channel in this period'),
+    channels: text('本周客户跟进中选为「商机来源」的渠道计为完成，每个渠道只计一次。',
+      'Each channel selected as an opportunity source in a customer follow-up this week counts once.'),
     tasks: text('点击任务，在弹窗中勾选或取消完成。', 'Open a task to mark it complete or incomplete.'),
   }
   const { breakdown } = usePlanLabels()

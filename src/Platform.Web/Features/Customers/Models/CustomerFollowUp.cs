@@ -12,9 +12,14 @@ public sealed class CustomerFollowUp
     public Guid CustomerId { get; set; }
     public DateOnly Date { get; set; }
     [MaxLength(32)] public required string FollowUpType { get; set; }
-    // Ordered pairs are snapshots, not live references to contacts or channels.
-    public Guid[] TargetIds { get; set; } = [];
-    public string[] TargetNames { get; set; } = [];
+    // Independent snapshots in selection order.
+    public Guid[] ContactIds { get; set; } = [];
+    public string[] ContactNames { get; set; } = [];
+    // One aligned slot per channel/contact pair: a channel with multiple contacts repeats its ID and name.
+    public Guid[] ChannelIds { get; set; } = [];
+    public string[] ChannelNames { get; set; } = [];
+    public Guid[] ChannelContactIds { get; set; } = [];
+    public string[] ChannelContactNames { get; set; } = [];
     [MaxLength(MaxContentLength)] public string Content { get; set; } = string.Empty;
     [MaxLength(MaxContentLength)] public string? NextPlan { get; set; }
     // Keep the author snapshot even after account changes or deletion.

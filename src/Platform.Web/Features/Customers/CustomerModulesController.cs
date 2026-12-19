@@ -141,9 +141,8 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
                           OR (p."Content"::jsonb -> 'followUps') @> jsonb_build_array(jsonb_build_object(
                               'channels', jsonb_build_array(jsonb_build_object('id', candidate.id)))))
                OR EXISTS (SELECT FROM "CustomerFollowUps" f WHERE f."FollowUpType" = {CustomerFollowUp.OpportunitySource}
-                          AND candidate.id = ANY(f."TargetIds"))
+                          AND candidate.id = ANY(f."ChannelIds"))
                OR EXISTS (SELECT FROM "ChannelContacts" c WHERE c."ChannelId" = candidate.id)
-               OR EXISTS (SELECT FROM "ChannelFollowUps" f WHERE f."ChannelId" = candidate.id)
                OR EXISTS (SELECT FROM "MarketingPlans" p WHERE p."Kind" = 'week'
                           AND (p."Content"::jsonb -> 'channels') @> jsonb_build_array(jsonb_build_object('id', candidate.id)))
             """).ToHashSetAsync(token);

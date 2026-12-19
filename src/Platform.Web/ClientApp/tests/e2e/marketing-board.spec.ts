@@ -190,7 +190,7 @@ test('permissions', { tag: '@同组互看不要求组长身份，撤权移除他
   })
   await page.goto(boardUrl)
   await expect(page.getByLabel('查看用户组')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '查看渠道跟进明细', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '查看渠道工作明细', exact: true })).toHaveCount(0)
   await expect(page.getByText(/无渠道权限/)).toBeVisible()
   await expect(table(page).getByRole('button', { name: '查看全组任务执行率明细' })).toContainText('66.67%')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)

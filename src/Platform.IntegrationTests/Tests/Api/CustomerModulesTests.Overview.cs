@@ -201,15 +201,18 @@ public sealed partial class CustomerModulesTests
             TicketId = active.Id, FollowUpDate = today, Content = "工单跟进不计入客户跟进", AuthorName = actor.UserName,
             TimeSlots = ["morning"], HandlingMethod = "remote"
         });
-        CustomerFollowUp Entry(Customer parent, DateOnly date, int minute) => new()
+        var contact = Person(customer, "联系人");
+        var foreign = Person(other, "其他联系人");
+        db.CustomerContacts.AddRange(contact, foreign);
+        CustomerFollowUp Entry(CustomerContact person, DateOnly date, int minute) => new()
         {
-            CustomerId = parent.Id, Date = date, CreatedAt = DateTimeOffset.UnixEpoch.AddMinutes(minute),
+            CustomerId = person.CustomerId, Date = date, CreatedAt = DateTimeOffset.UnixEpoch.AddMinutes(minute),
             AuthorId = actor.Id, AuthorName = actor.UserName, Content = "跟进", NextPlan = "回访",
-            FollowUpType = CustomerFollowUp.OpportunitySource
+            FollowUpType = CustomerFollowUp.OpportunitySource, ContactIds = [person.Id], ContactNames = [person.Name]
         };
-        db.CustomerFollowUps.AddRange(Entry(customer, today.AddDays(-31), 10), Entry(customer, today.AddDays(1 - today.Day), 0),
-            Entry(customer, today, 1), Entry(customer, today, 2), Entry(customer, today, 2), Entry(customer, today, 3),
-            Entry(customer, today.AddDays(1), 20), Entry(other, today, 30));
+        db.CustomerFollowUps.AddRange(Entry(contact, today.AddDays(-31), 10), Entry(contact, today.AddDays(1 - today.Day), 0),
+            Entry(contact, today, 1), Entry(contact, today, 2), Entry(contact, today, 2), Entry(contact, today, 3),
+            Entry(contact, today.AddDays(1), 20), Entry(foreign, today, 30));
         await db.SaveChangesAsync(Token);
 
         var url = $"/api/customers/{customer.Id}";
@@ -239,7 +242,7 @@ public sealed partial class CustomerModulesTests
         Assert.All(overview.FollowUps.Latest, entry =>
         {
             Assert.Equal(CustomerFollowUp.OpportunitySource, entry.FollowUpType);
-            Assert.Empty(entry.Contacts);
+            Assert.Equal(new CustomerFollowUpContactSnapshot(contact.Id, contact.Name), Assert.Single(entry.Contacts));
             Assert.Null(entry.Channels);
         });
         var older = await Read<CustomerOverviewModel>(client, $"{url}/overview?from={start:yyyy-MM-dd}&to={start:yyyy-MM-dd}");

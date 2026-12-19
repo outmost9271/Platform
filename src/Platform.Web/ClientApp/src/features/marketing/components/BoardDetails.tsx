@@ -27,12 +27,13 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
     : dimension === 'tasks' ? text('任务内容', 'Task') : text('工作内容', 'Work item')
   const customer = text('关联客户', 'Customer')
   const member = opportunities ? text('负责销售', 'Owner') : text('计划成员', 'Member')
-  const date = opportunities ? text('新建日期', 'Created') : text('最近跟进', 'Last follow-up')
+  const date = opportunities ? text('新建日期', 'Created') : dimension === 'channels'
+    ? text('最近客户跟进', 'Customer follow-up') : text('最近跟进', 'Last follow-up')
   const money = text('商机金额', 'Opportunity amount')
   const status = text('执行状态', 'Status')
   const types = {
     opportunities: text('商机工作', 'Opportunities'), projects: text('项目推进', 'Projects'),
-    channels: text('渠道跟进', 'Channels'), tasks: text('其他工作', 'Other tasks'),
+    channels: text('渠道工作', 'Channel work'), tasks: text('其他工作', 'Other tasks'),
   }
   return <div className={table.wide}>
     <BusinessTable stickyHeader layout="fixed" horizontalSpacing="sm" tabularNums aria-label={title}>
@@ -126,7 +127,7 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
   const title = {
     opportunities: period.kind === 'week' ? text('商机明细', 'Opportunity details') : text('商机金额明细', 'Opportunity amount details'),
     projects: text('项目推进明细', 'Project progress'),
-    channels: text('渠道跟进明细', 'Channel follow-ups'), tasks: text('其他工作明细', 'Other work'), execution: text('任务执行明细', 'Task execution'),
+    channels: text('渠道工作明细', 'Channel work details'), tasks: text('其他工作明细', 'Other work'), execution: text('任务执行明细', 'Task execution'),
   }[dimension]
   return <DraggableModal opened title={title} size="min(75rem, 90vw)" returnFocus={false} onClose={close}
     zIndex={getDefaultZIndex('modal') + 1} overlayProps={target.scope === 'team' && target.memberId ? { backgroundOpacity: 0.25 } : undefined}>

@@ -155,7 +155,7 @@ test('customer-overview', { tag: '@客户详情默认展示全部时间概览，
   await expect(page.getByRole('list', { name: '联系人' }).getByRole('button', { name: contact.name, exact: true })).toBeVisible()
 })
 
-test('customer-history', { tag: '@客户跟进按类型切换已关联渠道与本客户联系人，多人保存后更新时间线' }, async ({ page }) => {
+test('customer-history', { tag: '@商机来源须有客户联系人或配对渠道，切换类型清除选择并保留正文，多人保存后更新时间线' }, async ({ page }) => {
   const mock = await mockModules(page)
   const { id } = mock
   mock.channels = [{ id: 'linked', fullName: '已关联渠道' }]
@@ -164,7 +164,11 @@ test('customer-history', { tag: '@客户跟进按类型切换已关联渠道与�
   }))
   const entries: Record<string, unknown>[] = []
   const contacts = [{ id: 'contact', name: '周宁', position: '客户经理' }, { id: 'second', name: '张华', position: null }]
-  await page.route(`**/api/customers/${id}/follow-up-contacts`, (route) => route.fulfill({ json: contacts }))
+  await page.route(`**/api/customers/${id}/follow-up-contacts`, (route) => route.fulfill({ json: {
+    customerId: id, contacts, channels: [{ ...mock.channels[0], contacts: [
+      { id: 'partner', name: '李工', position: null }, { id: 'partner2', name: '陈工', position: null },
+    ] }],
+  } }))
   await page.route(`**/api/customers/${id}/follow-ups**`, async (route) => {
     const request = route.request()
     if (request.method() === 'GET') return route.fulfill({ json: { items: entries, page: 1, total: entries.length } })
@@ -189,20 +193,45 @@ test('customer-history', { tag: '@客户跟进按类型切换已关联渠道与�
   await page.getByRole('button', { name: '新增跟进' }).click()
   const dialog = page.getByRole('dialog', { name: '新增跟进' })
   const type = dialog.getByRole('combobox', { name: '跟进类型' })
-  const channels = dialog.getByRole('combobox', { name: '渠道' })
-  const people = dialog.getByRole('combobox', { name: '联系人' })
+  const channels = dialog.getByRole('combobox', { name: /^关联渠道/ })
+  const people = dialog.getByRole('combobox', { name: /^联系人/ })
+  const customerContacts = dialog.getByRole('combobox', { name: /^客户联系人/ })
+  const partner = dialog.getByRole('combobox', { name: /已关联渠道的联系人/ })
   await expect(dialog.getByLabel('跟进方式')).toHaveCount(0)
   await expect(people).toHaveCount(0)
   await expect(channels).toHaveCount(0)
+  await expect(customerContacts).toHaveCount(0)
   await type.click()
   await page.getByRole('option', { name: '商机来源' }).click()
+  await expect(customerContacts).toBeEnabled()
+  await expect(partner).toHaveCount(0)
+  await dialog.getByLabel('跟进内容').fill(' 确认需求 ')
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog.getByText('请至少选择一位客户联系人或一个关联渠道。')).toBeVisible()
+  expect(entries).toHaveLength(0)
+  await customerContacts.click()
+  await page.getByRole('option', { name: /周宁/ }).click()
+  await customerContacts.press('Escape')
   await channels.click()
   await expect(page.getByRole('option')).toHaveCount(1)
   await page.getByRole('option', { name: '已关联渠道' }).click()
   await channels.press('Escape')
+  await expect(partner).toBeEnabled()
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog.getByText('请为该渠道至少选择一位联系人。')).toBeVisible()
+  expect(entries).toHaveLength(0)
+  await partner.click()
+  await page.getByRole('option', { name: '李工' }).click()
+  await page.getByRole('option', { name: '陈工' }).click()
+  await partner.press('Escape')
+  await expect(dialog.getByRole('button', { name: '移除「李工」' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '移除「陈工」' })).toBeVisible()
   await type.click()
   await page.getByRole('option', { name: '关键联系人突破' }).click()
+  await expect(partner).toHaveCount(0)
+  await expect(customerContacts).toHaveCount(0)
   await expect(channels).toHaveCount(0)
+  await expect(dialog.getByLabel('跟进内容')).toHaveValue(' 确认需求 ')
   await expect(people).toBeEnabled()
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(dialog.getByText('请至少选择一位联系人。')).toBeVisible()
@@ -210,7 +239,6 @@ test('customer-history', { tag: '@客户跟进按类型切换已关联渠道与�
   await page.getByRole('option', { name: /周宁/ }).click()
   await page.getByRole('option', { name: '张华' }).click()
   await people.press('Escape')
-  await dialog.getByLabel('跟进内容').fill(' 确认需求 ')
   await dialog.getByLabel('下一步计划').fill('发送报价')
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(dialog).toBeHidden()

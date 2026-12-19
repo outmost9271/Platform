@@ -74,7 +74,7 @@ test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保�
   const channels = '/api/channels'
   const { requestToken } = await (await page.request.get(channels)).json()
   const headers = { 'X-CSRF-TOKEN': requestToken }
-  const name = `周月跟进渠道${Date.now()}`
+  const name = `周计划商机来源${Date.now()}`
   const created = await page.request.post(channels, { headers, data: { fullName: name, channelType: 'Standard' } })
   expect(created.status()).toBe(201)
   const { id } = await created.json()
@@ -153,7 +153,9 @@ test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保�
     await expect(tab('其他工作')).toContainText('0 / 1')
     await expect(progress.getByRole('button', { name: new RegExp(`${kind}准备材料`) })).toContainText('未完成')
     await tab('渠道工作').click()
-    await expect(progress.getByRole('link', { name })).toBeVisible()
+    await expect(progress.getByText(name, { exact: true })).toBeVisible()
+    await expect(progress.getByRole('link', { name })).toHaveCount(0)
+    await expect(tab('渠道工作')).toContainText('0 / 1')
   })
   await page.getByRole('button', { name: '编辑周计划' }).click()
   const editor = page.getByRole('form', { name: '编辑周计划' })
@@ -173,15 +175,29 @@ test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保�
   await expect(task).toContainText('已完成')
   await expect(tab('其他工作')).toContainText('1 / 1')
   // The date belongs to the same Monday–Sunday week as March 1 but a different month.
-  const follow = await page.request.post(`${channels}/${id}/follow-ups`, {
-    headers, data: { date: '2030-02-28', content: '核对渠道合作事项' },
+  const customer = await page.request.post('/api/customers', {
+    headers, data: { fullName: `周计划客户${Date.now()}`, registrationStatus: 'normal' },
+  })
+  expect(customer.status()).toBe(201)
+  const customerUrl = `/api/customers/${(await customer.json()).id}`
+  const linked = await page.request.put(`${customerUrl}/channels`, { headers, data: { channelIds: [id] } })
+  expect(linked.status()).toBe(200)
+  const contactIds: string[] = []
+  for (const name of ['王工', '赵工']) {
+    const contact = await page.request.post(`${channels}/${id}/contacts`, { headers, data: { name, phones: ['0731-12345678'] } })
+    expect(contact.status()).toBe(201)
+    contactIds.push((await contact.json()).id)
+  }
+  const follow = await page.request.post(`${customerUrl}/follow-ups`, {
+    headers, data: { date: '2030-02-28', followUpType: 'opportunitySource', contactIds: [],
+      channels: [{ channelId: id, contactIds }], content: '客户确认商机来源' },
   })
   expect(follow.status()).toBe(201)
   await page.reload()
   await tab('其他工作').click()
   await expect(task).toContainText('已完成')
   await tab('渠道工作').click()
-  await expect(page.getByText('已跟进 · 2030-02-28')).toBeVisible()
+  await expect(page.getByText('已完成 · 2030-02-28')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('progress.png'), animations: 'disabled', fullPage: true })
   await page.goto(`${plansUrl}&kind=week&date=${date}`)
   await tab('其他工作').click()
@@ -193,19 +209,11 @@ test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保�
   await expect(task).toContainText('未完成')
   await tab('渠道工作').click()
   await expect(tab('渠道工作')).toContainText('1 / 1')
-  await expect(page.getByText('已跟进 · 2030-02-28')).toBeVisible()
-  const channel = page.getByRole('link', { name })
-  await expect(channel).toHaveAttribute('href', `/channels?channelId=${id}`)
-  await channel.click()
-  const history = page.getByRole('dialog', { name: '跟进记录' })
-  await expect(history.getByText('核对渠道合作事项')).toBeVisible()
-  await history.getByRole('button', { name: '关闭窗口' }).click()
-  await expect(page.getByRole('tab', { name: '计划管理' })).toHaveAttribute('aria-selected', 'true')
-  await expect(tab('渠道工作')).toHaveAttribute('aria-selected', 'true')
-  await expect(channel).toBeVisible()
+  await expect(page.getByText('已完成 · 2030-02-28')).toBeVisible()
+  await expect(page.getByRole('link', { name })).toHaveCount(0)
   await page.goto(`/marketing?date=${date}`)
-  await page.getByRole('button', { name: '查看渠道跟进明细', exact: true }).click()
-  const details = page.getByRole('dialog', { name: '渠道跟进明细' })
+  await page.getByRole('button', { name: '查看渠道工作明细', exact: true }).click()
+  const details = page.getByRole('dialog', { name: '渠道工作明细' })
   await expect(details.getByText(name, { exact: true })).toBeVisible()
   await expect(details.getByText('2030-02-28')).toBeVisible()
   await details.getByRole('button', { name: '关闭窗口' }).click()

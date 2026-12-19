@@ -11,14 +11,16 @@ export const followUpTextLimit = 4000
 export type FollowUpContact = Pick<Contact, 'id' | 'name' | 'position'>
 type FollowUpType = (typeof followUpTypes)[number]
 export interface FollowUpOptions {
-  contacts?: readonly FollowUpContact[] | null
-  channels?: readonly ChannelOption[] | null
+  customerId: string
+  contacts: FollowUpContact[]
+  channels: (ChannelOption & { contacts: FollowUpContact[] })[] | null
 }
 
+type ContactSnapshot = Pick<FollowUpContact, 'id' | 'name'>
 export interface FollowUpDetails {
   followUpType: FollowUpType
-  contacts: Pick<FollowUpContact, 'id' | 'name'>[]
-  channels: ChannelOption[] | null
+  contacts: ContactSnapshot[]
+  channels: (ChannelOption & { contacts: ContactSnapshot[] })[] | null
 }
 
 export interface CustomerFollowUp extends FollowUpDetails {
@@ -46,50 +48,120 @@ export function followUpPageTarget({ page, total, items }: FollowUpPage, request
   return target
 }
 
-export function followUpSummary(item: FollowUpDetails, t: TFunction) {
+export function followUpSummary(item: FollowUpDetails, t: TFunction, channelsAllowed: boolean) {
   const separator = t('customerModules.follow_up.separator')
   const type = t(`customerModules.follow_up.types.${item.followUpType}`)
-  if (item.followUpType === 'opportunitySource') {
-    const name = item.channels?.map(({ fullName }) => fullName).join(separator)
-    return { type, related: name ? t('customerModules.follow_up.with_channel', { name }) : null }
+  const contactNames = (contacts: ContactSnapshot[]) => contacts.map(({ name }) => name).join(separator)
+  const name = contactNames(item.contacts)
+  if (item.followUpType === 'keyContactBreakthrough') {
+    return { type, related: t('customerModules.follow_up.with_contact', { name }) }
   }
-  const name = item.contacts.map(({ name }) => name).join(separator)
-  return { type, related: t('customerModules.follow_up.with_contact', { name }) }
+  const channels = channelsAllowed && item.channels?.map(({ fullName, contacts }) =>
+    t('customerModules.follow_up.channel_group', { channel: fullName, contacts: contactNames(contacts) })).join(separator)
+  const related = [
+    name && t('customerModules.follow_up.with_customer_contact', { name }),
+    channels && t('customerModules.follow_up.with_channel', { name: channels }),
+  ].filter(Boolean).join(' · ')
+  return { type, related: related || null }
 }
 
-interface FollowUpDraft {
-  date: string | null
+interface FollowUpSelection {
   followUpType: FollowUpType | null
   contactIds: string[]
   channelIds: string[]
+  channelContacts: Record<string, string[]>
+}
+
+interface FollowUpDraft extends FollowUpSelection {
+  date: string | null
   content: string
   nextPlan: string
 }
 
+export function followUpSelection(followUpType: FollowUpType | null): FollowUpSelection {
+  return { followUpType, contactIds: [], channelIds: [], channelContacts: {} }
+}
+
 export function followUpDraft(): FollowUpDraft {
-  return { date: getBusinessToday(), followUpType: null, contactIds: [], channelIds: [], content: '', nextPlan: '' }
+  return { date: getBusinessToday(), ...followUpSelection(null), content: '', nextPlan: '' }
 }
 
-function validIds(ids: string[], options: readonly { id: string }[] | null | undefined) {
-  const available = new Set(options?.map(({ id }) => id))
-  return ids.every((id) => available.delete(id))
+/** In the customer file either resource can detect an unlink or revoked access first. */
+export function linkedFollowUpOptions(customerId: string, options: FollowUpOptions, links: ChannelOption[] | null) {
+  if (customerUrl(options.customerId) !== customerUrl(customerId)) return
+  if (!links || !options.channels) return { ...options, channels: null }
+  const linked = new Set(links.map(({ id }) => id))
+  return { ...options, channels: options.channels.filter(({ id }) => linked.has(id)) }
 }
 
-function selectionError(values: FollowUpDraft, options: FollowUpOptions) {
-  if (values.followUpType === 'opportunitySource') {
-    if (!validIds(values.channelIds, options.channels)) return ['channelIds', 'invalid_channel'] as const
-  } else if (values.followUpType === 'keyContactBreakthrough') {
-    if (!values.contactIds.length) return ['contactIds', 'required_contact'] as const
-    if (!validIds(values.contactIds, options.contacts)) return ['contactIds', 'invalid_contact'] as const
-  } else return ['followUpType', 'required_type'] as const
+export function hasFollowUpChoices(type: FollowUpType | null, options?: FollowUpOptions) {
+  return !type || !!options?.contacts.length || (type === 'opportunitySource' && !!options?.channels?.some(({ contacts }) => contacts.length))
 }
 
-/** Project and channel follow-ups on the board only share date and text validation. */
-export function followUpErrors(values: FollowUpDraft, customer: FollowUpOptions | null, t: TFunction): FormErrors {
+/** Keep a choice only while its channel remains selected; a re-added channel starts empty. */
+export function selectChannels(values: FollowUpSelection, channelIds: string[]) {
+  const selected = new Set(values.channelIds)
+  const channelContacts = Object.fromEntries(channelIds.map((id) => [id, selected.has(id) ? values.channelContacts[id] ?? [] : []]))
+  return { channelIds, channelContacts }
+}
+
+function currentContactIds(ids: string[], contacts: FollowUpContact[]) {
+  const available = new Set(contacts.map(({ id }) => id))
+  return ids.filter((id) => available.delete(id))
+}
+
+/** A refresh can invalidate just one contact without removing its channel or the other sources. */
+export function currentSelections(values: FollowUpSelection, options: FollowUpOptions) {
+  const channels = new Map(options.channels?.map((channel) => [channel.id, channel]))
+  const contactIds = currentContactIds(values.contactIds, options.contacts)
+  const channelIds: string[] = []
+  const channelContacts: FollowUpSelection['channelContacts'] = {}
+  const invalidChannelContacts: string[] = []
+  for (const id of values.channelIds) {
+    const channel = channels.get(id)
+    if (!channel || values.followUpType !== 'opportunitySource') continue
+    channels.delete(id)
+    channelIds.push(id)
+    const ids = values.channelContacts[id] ?? []
+    channelContacts[id] = currentContactIds(ids, channel.contacts)
+    if (channelContacts[id].length !== ids.length) invalidChannelContacts.push(id)
+  }
+  return { contactIds, channelIds, channelContacts, invalidChannelContacts }
+}
+
+function selectionErrors(values: FollowUpSelection, options?: FollowUpOptions): Record<string, string> {
+  const { followUpType, contactIds, channelIds } = values
+  if (!followUpType || !followUpTypes.includes(followUpType)) return { followUpType: 'required_type' }
+  if (!options) return { contactIds: 'invalid_contact' }
+  const current = currentSelections(values, options)
+  const errors: Record<string, string> = {}
+  if (contactIds.length !== current.contactIds.length) errors.contactIds = 'invalid_contact'
+  if (followUpType === 'keyContactBreakthrough') {
+    if (!contactIds.length) errors.contactIds = 'required_contact'
+    return errors
+  }
+  if (!contactIds.length && !channelIds.length) {
+    if (options.channels === null) return { contactIds: 'required_contact' }
+    return { [options.contacts.length ? 'contactIds' : 'channelIds']: 'required_source' }
+  }
+  if (channelIds.length !== current.channelIds.length) errors.channelIds = 'invalid_channel'
+  for (const id of current.channelIds) {
+    const ids = values.channelContacts[id]
+    if (!ids?.length) errors[`channelContacts.${id}`] = 'required_channel_contact'
+    else if (ids.length !== current.channelContacts[id].length) errors[`channelContacts.${id}`] = 'invalid_channel_contact'
+  }
+  return errors
+}
+
+/** Only project follow-ups (null) skip customer validation. Undefined means the choices aren't ready. */
+export function followUpErrors(values: FollowUpDraft, customer: FollowUpOptions | null | undefined, t: TFunction): FormErrors {
   const errors: FormErrors = {}
   if (!values.date) errors.date = t('customerModules.follow_up.required_date')
-  const issue = customer && selectionError(values, customer)
-  if (issue) errors[issue[0]] = t(`customerModules.follow_up.${issue[1]}`)
+  if (customer !== null) {
+    for (const [field, issue] of Object.entries(selectionErrors(values, customer))) {
+      errors[field] = t(`customerModules.follow_up.${issue}`)
+    }
+  }
   if (!values.content.trim()) errors.content = t('customerModules.follow_up.required_content')
   for (const field of ['content', 'nextPlan'] as const) {
     if (values[field].length > followUpTextLimit) {
@@ -101,9 +173,12 @@ export function followUpErrors(values: FollowUpDraft, customer: FollowUpOptions 
 
 export function followUpPayload(values: FollowUpDraft, options: FollowUpOptions) {
   const { date, followUpType, channelIds, contactIds, content, nextPlan } = values
-  if (!followUpType || selectionError(values, options)) throw new Error('Invalid customer follow-up selection')
+  if (!followUpType || Object.keys(selectionErrors(values, options)).length) throw new Error('Invalid customer follow-up selection')
   return {
     date: date ?? '', followUpType, content: content.trim(), nextPlan: nextPlan.trim() || null,
-    ...(followUpType === 'opportunitySource' ? { channelIds } : { contactIds }),
+    contactIds,
+    ...(followUpType === 'opportunitySource' && {
+      channels: channelIds.map((channelId) => ({ channelId, contactIds: values.channelContacts[channelId] })),
+    }),
   }
 }

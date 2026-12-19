@@ -1,5 +1,4 @@
 import { isAxiosError } from 'axios'
-import { isUuid } from '@Shared/utils/uuid'
 import type { ContactRecord } from '@Features/customers/public/contracts'
 
 export const channelTypes = ['Core', 'HighValue', 'Standard'] as const
@@ -31,26 +30,9 @@ export interface ChannelContactPage {
   requestToken: string
 }
 
-export interface ChannelFollowUp {
-  id: string
-  date: string
-  userId: string
-  userName: string
-  content: string
-  createdAt: number
-}
-export interface ChannelHistory {
-  channelId: string
-  fullName: string
-  items: ChannelFollowUp[]
-  requestToken: string
-}
-
 export const channelsUrl = '/api/channels'
 export const channelUrl = (id: string) => `${channelsUrl}/${encodeURIComponent(id)}`
 export const channelContactsUrl = (id: string) => `${channelUrl(id)}/contacts`
-export const channelFollowUpsUrl = (id: string) => `${channelUrl(id)}/follow-ups`
-export const isChannelId = isUuid
 export const pageSize = 30
 export const lastPage = (total: number) => Math.max(1, Math.ceil(total / pageSize))
 export const responseStatus = (error: unknown) => isAxiosError(error) ? error.response?.status : undefined
@@ -72,16 +54,6 @@ export function updateContactPage(page: ChannelContactPage, change:
     return { ...page, items: page.items.filter((item) => item.id !== id), total: page.total - 1 }
   }
   return { ...page, items: page.items.map((item) => item.id === id ? change.contact : item) }
-}
-
-// Keep a confirmed append visible even when the subsequent revalidation fails.
-export function withFollowUp(history: ChannelHistory, entry: ChannelFollowUp): ChannelHistory {
-  if (history.items.some(({ id }) => id === entry.id)) return history
-  const items = [...history.items]
-  const index = items.findIndex((item) => item.date < entry.date ||
-    (item.date === entry.date && item.createdAt <= entry.createdAt))
-  items.splice(index < 0 ? items.length : index, 0, entry)
-  return { ...history, items }
 }
 
 export function channelDraft(channel?: Channel) {

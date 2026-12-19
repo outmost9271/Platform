@@ -87,14 +87,15 @@ public class InitializationTests(WebApplicationTestFactory factory)
         foreach (var table in expected)
             Assert.Contains(table, tables);
 
-        string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions", "Posts", "__EFMigrationsHistory"];
+        string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions", "Posts",
+            "ChannelFollowUps", "__EFMigrationsHistory"];
         foreach (var table in removed)
             Assert.DoesNotContain(table, tables);
 
         await reader.CloseAsync();
         command.CommandText = """
             SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND (
-                (table_name = 'CustomerFollowUps' AND column_name IN ('Method', 'ContactId', 'ContactName'))
+                (table_name = 'CustomerFollowUps' AND column_name IN ('Method', 'ContactId', 'ContactName', 'TargetIds', 'TargetNames'))
                 OR (table_name = 'CustomerContacts' AND column_name = 'Email')
                 OR (table_name = 'SalesProjects' AND column_name IN ('IsSimplified', 'ExpectedDate', 'ContactId', 'ContactName'))
                 OR (table_name = 'CustomerFollowUps' AND column_name = 'FollowUpType' AND is_nullable = 'YES')
@@ -108,6 +109,12 @@ public class InitializationTests(WebApplicationTestFactory factory)
                 AND data_type = 'ARRAY' AND column_name IN ('ContactIds', 'ContactNames', 'ChannelIds', 'ChannelNames')
             """;
         Assert.Equal(4L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        command.CommandText = """
+            SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'CustomerFollowUps'
+                AND column_name IN ('ContactIds', 'ContactNames', 'ChannelIds', 'ChannelNames', 'ChannelContactIds', 'ChannelContactNames')
+                AND data_type = 'ARRAY' AND is_nullable = 'NO' AND column_default IS NOT NULL
+            """;
+        Assert.Equal(6L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         var settings = await context.SalesApprovalConfigurations.SingleAsync(TestContext.Current.CancellationToken);
         using var json = JsonDocument.Parse(settings.Content);
         Assert.Equal(JsonValueKind.Array, json.RootElement.GetProperty("routes").ValueKind);

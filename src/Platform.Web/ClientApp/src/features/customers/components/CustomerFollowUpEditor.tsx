@@ -3,21 +3,21 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSWRConfig } from 'swr'
 import { isForbiddenError, isHttpStatus, isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
-import { loadModule } from '@Shared/api/moduleApi'
 import { useDelayedFlag } from '@Shared/ui/PendingRegion'
 import { RecordEditor } from '@Shared/ui/RecordEditor'
+import type { CustomerDetailsData } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
 import { useCustomerResource } from '../hooks/useCustomerResource'
-import { followUpContactsUrl, followUpDraft, followUpErrors, type FollowUpContact, type FollowUpOptions } from '../model/customerFollowUps'
-import { addCustomerFollowUp } from '../public/followUps'
+import { followUpContactsUrl, followUpDraft, followUpErrors, hasFollowUpChoices, linkedFollowUpOptions } from '../model/customerFollowUps'
+import { addCustomerFollowUp, loadFollowUpOptions } from '../public/followUps'
 import { CustomerFollowUpFields } from '../public/CustomerFollowUpFields'
 
 export function CustomerFollowUpEditor({ customerId, requestToken, channels, onClose, onSaved, onRecheck }: {
   customerId: string
   requestToken: string
-  channels: FollowUpOptions['channels']
+  channels: CustomerDetailsData['channels']
   onClose: () => void
-  onSaved: () => void
+  onSaved: (hasChannels: boolean) => void
   onRecheck: () => void
 }) {
   const { t } = useTranslation()
@@ -25,31 +25,47 @@ export function CustomerFollowUpEditor({ customerId, requestToken, channels, onC
   const [initialValues] = useState(followUpDraft)
   const [error, setError] = useState('')
   const writing = useRef(false)
+  const [confirmed, setConfirmed] = useState(false)
   const form = useForm({
     name: 'customer-follow-up',
     initialValues,
-    validate: (values): FormErrors => followUpErrors(values, { contacts: contacts.data, channels }, t),
+    validate: (values): FormErrors => followUpErrors(values, options, t),
   })
-  const needsContacts = form.values.followUpType === 'keyContactBreakthrough'
-  const contacts = useCustomerResource(needsContacts ? followUpContactsUrl(customerId) : null, loadModule<FollowUpContact[]>, {
+  const type = form.values.followUpType
+  const contacts = useCustomerResource(type ? followUpContactsUrl(customerId) : null, loadFollowUpOptions, {
     customerId,
-    pageState: (people) => people.length ? 'ready' : 'empty',
+    pageState: () => 'ready',
+    onSuccess: (fresh) => {
+      setConfirmed(true)
+      if (channels && fresh.channels === null) {
+        void mutate<CustomerDetailsData>(customerUrl(customerId), (current) => current && { ...current, channels: null })
+      }
+    },
   })
-  const loadingContacts = useDelayedFlag(needsContacts && contacts.phase === 'pending')
+  // Reopening the editor must not expose cached names or accept a selection before access is confirmed.
+  const options = confirmed && contacts.data && contacts.phase !== 'stale'
+    ? linkedFollowUpOptions(customerId, contacts.data, channels) : undefined
+  const loadingContacts = useDelayedFlag(!!type && !options && contacts.isValidating)
+  const disabled = !requestToken || !hasFollowUpChoices(type, options)
   useEffect(() => {
     if (contacts.unavailable) onRecheck()
   }, [contacts.unavailable, onRecheck])
+  // These contact lists are scoped to the open editor, not a reusable channel directory.
+  useEffect(() => () => {
+    void mutate(followUpContactsUrl(customerId), undefined, { revalidate: false })
+  }, [customerId, mutate])
   const submit = async (values: typeof initialValues) => {
-    if (writing.current || !requestToken) return
+    if (writing.current || disabled || !options) return
     writing.current = true
     setError('')
     try {
-      await addCustomerFollowUp(customerId, values, { contacts: contacts.data, channels }, requestToken)
+      await addCustomerFollowUp(customerId, values, options, requestToken)
     } catch (reason) {
       // Recheck the relevant source on concurrent deletion, unlink or access loss. Never replay the append.
       if (isHttpStatus(reason, 400) || isResourceUnavailable(reason)) {
-        if (needsContacts) void contacts.mutate()
-        if (!needsContacts || isResourceUnavailable(reason)) void mutate(customerUrl(customerId))
+        setConfirmed(false)
+        void contacts.mutate()
+        if (type === 'opportunitySource' || isResourceUnavailable(reason)) void mutate(customerUrl(customerId))
         if (isResourceUnavailable(reason)) onRecheck()
       }
       setError(t(isNotFoundError(reason) ? 'customerModules.missing'
@@ -58,7 +74,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, channels, onC
     } finally {
       writing.current = false
     }
-    onSaved()
+    onSaved(values.followUpType === 'opportunitySource' && values.channelIds.length > 0)
   }
   return (
     <RecordEditor
@@ -67,7 +83,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, channels, onC
       title={t('customerModules.follow_up.add')}
       onClose={onClose}
       saving={form.submitting}
-      submitDisabled={!requestToken || (needsContacts && !contacts.data?.length)}
+      submitDisabled={disabled}
       isDirty={form.isDirty}
       error={error}
       onSubmit={(event) => {
@@ -75,7 +91,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, channels, onC
         form.onSubmit(submit, (errors) => form.getInputNode(Object.keys(errors)[0])?.focus())(event)
       }}
     >
-      <CustomerFollowUpFields form={form} channels={channels} contacts={contacts.data} loadingContacts={loadingContacts} notice={contacts.notice} />
+      <CustomerFollowUpFields form={form} options={options} loadingContacts={loadingContacts} notice={contacts.notice} />
     </RecordEditor>
   )
 }

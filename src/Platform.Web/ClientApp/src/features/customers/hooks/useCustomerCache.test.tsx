@@ -33,7 +33,7 @@ it('从详情删除后同步未挂载的列表与筛选页，清除客户、联�
   cache.set(detail, { data: { customer: row } })
   cache.set(`${contacts}?page=2`, { data: { items: [row] } })
   cache.set(`${detail}/follow-ups?page=1`, { data: { items: [row] } })
-  cache.set(`${detail}/follow-up-contacts`, { data: [row] })
+  cache.set(`${detail}/follow-up-contacts`, { data: { customerId: row.id, contacts: [row], channels: [{ id: 'channel', contacts: [keep] }] } })
   cache.set(other, { data: { items: [keep] } })
   await removeCustomer(id)
   await removeCustomer(id)

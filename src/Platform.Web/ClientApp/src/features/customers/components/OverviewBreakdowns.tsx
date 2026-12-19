@@ -174,8 +174,8 @@ function Contacts({ data, open }: { data: CustomerOverviewData['contacts']; open
   )
 }
 
-function FollowUps({ data, today, month, open }: {
-  data: CustomerOverviewData['followUps']; today: string; month?: Range; open: OpenMetric
+function FollowUps({ data, today, month, open, channelsAllowed }: {
+  data: CustomerOverviewData['followUps']; today: string; month?: Range; open: OpenMetric; channelsAllowed: boolean
 }) {
   const { t } = useTranslation()
   const latest = data.latest[0]
@@ -192,7 +192,7 @@ function FollowUps({ data, today, month, open }: {
           {since >= 0 && <Text size="sm" c="dimmed">{t('customers.overview.since', { count: since })}</Text>}
         </Group>
         {data.latest.map((entry) => {
-          const { type, related } = followUpSummary(entry, t)
+          const { type, related } = followUpSummary(entry, t, channelsAllowed)
           return (
             <UnstyledButton type="button" key={entry.id} className={styles.activity} onClick={() => open({ tab: 'follow-ups' })}>
               <span className={styles.byline}>{[entry.date, entry.authorName, type, related].filter(Boolean).join(' · ')}</span>
@@ -206,13 +206,15 @@ function FollowUps({ data, today, month, open }: {
   )
 }
 
-export function OverviewBreakdowns({ data, range, open }: { data: CustomerOverviewData; range?: Range; open: OpenMetric }) {
+export function OverviewBreakdowns({ data, range, open, channelsAllowed }: {
+  data: CustomerOverviewData; range?: Range; open: OpenMetric; channelsAllowed: boolean
+}) {
   return (
     <div className={styles.analysis}>
       {data.projects && <Projects data={data.projects} open={open} />}
       <Tickets data={data.tickets} recent={recentRange(data.today, '30days', range)} open={open} />
       <Contacts data={data.contacts} open={open} />
-      <FollowUps data={data.followUps} today={data.today} month={recentRange(data.today, 'month', range)} open={open} />
+      <FollowUps data={data.followUps} today={data.today} month={recentRange(data.today, 'month', range)} open={open} channelsAllowed={channelsAllowed} />
     </div>
   )
 }

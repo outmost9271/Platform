@@ -102,7 +102,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(1, 1000000)] int page = 1)
     {
         if (date is not { Length: 10 } || MarketingPeriod.From("week", date) is not { } week) return InvalidPeriod();
-        if (type is not ("project" or "customer" or "channel") || search?.Contains('\0') == true ||
+        if (type is not ("project" or "customer") || search?.Contains('\0') == true ||
             Request.Query.Any(p => p.Key is not ("type" or "date" or "search" or "page") || p.Value.Count != 1))
             return BadRequest(new { message = "请检查跟进类型、搜索词和页码。" });
 

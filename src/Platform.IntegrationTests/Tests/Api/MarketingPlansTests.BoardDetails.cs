@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
@@ -169,7 +170,11 @@ public sealed partial class MarketingPlansTests
         closed.Result = "won";
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
-        db.AddRange(customer, shared, ProjectContact(shared), next, closed, channel, Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
+        var partner = SourceContact(channel);
+        var assistant = SourceContact(channel, "渠道助理");
+        db.AddRange(customer, shared, ProjectContact(shared), next, closed, channel, partner, assistant,
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+            Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
         await Save(sales.Client, Week with { ProjectIds = [shared.Id, next.Id], ChannelIds = [channel.Id],
@@ -184,7 +189,11 @@ public sealed partial class MarketingPlansTests
         {
             content.FollowUps.Add(new(Guid.NewGuid(), date, "项目跟进正文", "后续计划", leader.Id, "组长", start,
                 [new(shared.ContactIds[0], shared.ContactNames[0])], []));
-            db.ChannelFollowUps.Add(new() { ChannelId = channel.Id, Date = date, UserId = leader.Id, UserName = "组长", Content = "渠道跟进正文" });
+            db.CustomerFollowUps.Add(new() { CustomerId = customer.Id, Date = date, AuthorId = leader.Id, AuthorName = "组长",
+                FollowUpType = CustomerFollowUp.OpportunitySource,
+                ChannelIds = [channel.Id, channel.Id], ChannelNames = [channel.FullName, channel.FullName],
+                ChannelContactIds = [partner.Id, assistant.Id], ChannelContactNames = [partner.Name, assistant.Name],
+                Content = "不应披露的客户跟进正文" });
         }
         shared.Write(content);
         await db.SaveChangesAsync(Token);
@@ -236,6 +245,7 @@ public sealed partial class MarketingPlansTests
             Assert.Equal(metrics.Opportunities.Amount, actual.Sum(p => p.Amount));
             Assert.Equal(metrics.Projects.Goal, planned.Length);
             Assert.Equal(metrics.Projects.Count, planned.Count(p => p.Completed));
+            Assert.Equal(new MarketingBoardCounts(1, 1), metrics.Channels);
             Assert.Equal(metrics.Projects.Goal + metrics.Channels!.Goal + metrics.Tasks.Goal, work.Length);
             Assert.Equal(metrics.Projects.Count + metrics.Channels.Count + metrics.Tasks.Count, work.Count(p => p.Completed));
         }

@@ -42,17 +42,24 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
 
     [HttpGet("follow-up-contacts")]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CustomerFollowUpContactModel[]>> Contacts(Guid customerId, CancellationToken token)
+    public async Task<ActionResult<CustomerFollowUpOptionsModel>> Contacts(Guid customerId, CancellationToken token)
     {
-        var customer = await context.Customers.AsNoTracking().AsSingleQuery().Where(c => c.Id == customerId)
-            .Select(c => new
-            {
-                Contacts = context.CustomerContacts.Where(contact => contact.CustomerId == c.Id)
-                    .OrderBy(contact => contact.CreatedAt).ThenBy(contact => contact.Id)
-                    .Select(contact => new CustomerFollowUpContactModel(contact.Id, contact.Name, contact.Position)).ToArray()
-            }).SingleOrDefaultAsync(token);
-        if (customer is null) return CustomerNotFound();
-        return customer.Contacts;
+        await using var snapshot = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        if (!await context.Customers.AnyAsync(c => c.Id == customerId, token)) return CustomerNotFound();
+        var (_, canReadChannels) = await context.GetCustomerReadAccess(ActorId, token);
+        var contacts = await context.CustomerContacts.Where(c => c.CustomerId == customerId)
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => new CustomerFollowUpContactModel(c.Id, c.Name, c.Position)).ToArrayAsync(token);
+        // Keep channels with no contacts visible, without loading the directory or exposing phone numbers.
+        var channels = canReadChannels ? await context.CustomerChannels.Where(link => link.CustomerId == customerId)
+            .OrderBy(link => link.Channel.FullName)
+            .Select(link => new CustomerFollowUpChannelOption(link.ChannelId, link.Channel.FullName,
+                context.ChannelContacts.Where(c => c.ChannelId == link.ChannelId)
+                    .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+                    .Select(c => new CustomerFollowUpContactModel(c.Id, c.Name, c.Position)).ToArray()))
+            .ToArrayAsync(token) : null;
+        await snapshot.CommitAsync(token);
+        return new CustomerFollowUpOptionsModel(customerId, contacts, channels);
     }
 
     [HttpPost("follow-ups")]
@@ -70,21 +77,30 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
             .AnyAsync(token)) return CustomerNotFound();
 
         var (_, canReadChannels) = await context.GetCustomerReadAccess(actor.Id, token);
-        if (!canReadChannels && input.ChannelIds is { Length: > 0 }) return Forbid();
+        if (!canReadChannels && input.Channels is { Length: > 0 }) return Forbid();
 
-        var ids = input.ContactIds ?? input.ChannelIds ?? [];
-        var names = input.FollowUpType == CustomerFollowUp.KeyContactBreakthrough
-            ? await context.SnapshotContactNames(customerId, ids, token)
-            : await context.SnapshotLinkedChannelNames(customerId, ids, token);
-        if (names is null) return BadRequest(new RequestResponse("Select valid contacts or linked channels without duplicates."));
+        var contactIds = input.ContactIds ?? [];
+        var contacts = await context.SnapshotContactNames(customerId, contactIds, token);
+        if (contacts is null) return BadRequest(new RequestResponse("Select contacts belonging to this customer."));
+
+        var pairs = (input.Channels ?? []).SelectMany(c => c.ContactIds,
+            (channel, contactId) => (channel.ChannelId, ContactId: contactId)).ToArray();
+        var channelIds = pairs.Select(pair => pair.ChannelId).ToArray();
+        var channelContactIds = pairs.Select(pair => pair.ContactId).ToArray();
+        var channels = await ChannelNames(customerId, channelIds, channelContactIds, token);
+        if (channels is null) return BadRequest(new RequestResponse("Select valid contacts belonging to each linked channel."));
 
         var followUp = new CustomerFollowUp
         {
             CustomerId = customerId,
             Date = input.Date,
             FollowUpType = input.FollowUpType,
-            TargetIds = ids,
-            TargetNames = names,
+            ContactIds = contactIds,
+            ContactNames = contacts,
+            ChannelIds = channelIds,
+            ChannelNames = [.. channels.Select(c => c.FullName)],
+            ChannelContactIds = channelContactIds,
+            ChannelContactNames = [.. channels.Select(c => c.ContactName)],
             Content = input.Content.Trim(),
             NextPlan = string.IsNullOrWhiteSpace(input.NextPlan) ? null : input.NextPlan.Trim(),
             AuthorId = actor.Id,
@@ -94,6 +110,26 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
         await context.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         return StatusCode(StatusCodes.Status201Created, CustomerFollowUpModel.FromFollowUp(followUp, canReadChannels));
+    }
+
+    private sealed record ChannelSnapshot(string FullName, string ContactName);
+
+    private async Task<ChannelSnapshot[]?> ChannelNames(Guid customerId, Guid[] channelIds, Guid[] contactIds,
+        CancellationToken token)
+    {
+        if (channelIds.Length == 0) return [];
+        // Join pairs, not two independent sets: swapping contacts between two linked channels must fail.
+        var rows = await context.Database.SqlQuery<ChannelSnapshot>($"""
+            SELECT "FullName", "ContactName" FROM (
+                SELECT c."FullName", person."Name" AS "ContactName", pair.ord
+                FROM unnest({channelIds}, {contactIds}) WITH ORDINALITY AS pair(channel_id, contact_id, ord)
+                JOIN "CustomerChannels" link ON link."CustomerId" = {customerId} AND link."ChannelId" = pair.channel_id
+                JOIN "Channels" c ON c."Id" = pair.channel_id
+                JOIN "ChannelContacts" person ON person."ChannelId" = c."Id" AND person."Id" = pair.contact_id
+                ORDER BY c."Id", person."Id" FOR SHARE OF c, person
+            ) locked ORDER BY ord
+            """).ToArrayAsync(token);
+        return rows.Length == channelIds.Length ? rows : null;
     }
 
     private NotFoundObjectResult CustomerNotFound() =>

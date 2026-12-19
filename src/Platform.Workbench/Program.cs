@@ -72,7 +72,7 @@ internal static partial class Workbench
         // A fresh day gives a new mix; separate sites seeded on the same day have comparable workloads.
         var random = new Random(today.DayNumber);
         var people = await AddOrganization(db, scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>(), admin, random);
-        var channels = AddChannels(db, people, today, random);
+        var channels = AddChannels(db);
         var clients = AddCustomers(db, people, channels, today, random);
         await db.SaveChangesAsync();
         var projects = AddSales(db, people, clients, config, today, random);
@@ -84,7 +84,7 @@ internal static partial class Workbench
         await transaction.CommitAsync();
         Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
             $"{db.CustomerContacts.Local.Count} 位客户联系人，{db.ChannelContacts.Local.Count} 位渠道联系人，{db.CustomerChannels.Local.Count} 条客户渠道关联，" +
-            $"{db.CustomerFollowUps.Local.Count} 条客户跟进，{db.ChannelFollowUps.Local.Count} 条渠道跟进，" +
+            $"{db.CustomerFollowUps.Local.Count} 条客户跟进，" +
             $"{db.SalesLeads.Local.Count} 条线索，{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，" +
             $"{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
             $"{db.ServiceTickets.Local.Count} 张工单，{db.ServiceTicketFollowUps.Local.Count} 条工单跟进，{db.MarketingPlans.Local.Count} 份计划，" +

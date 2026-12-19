@@ -12,8 +12,8 @@ import { followUpPageSize, targetsUrl, type FollowUpKind, type FollowUpTarget, t
 import type { Period } from '../model/plans'
 import classes from './FollowUpWorkbench.module.css'
 
-export function FollowUpTargetsPane({ kind, week, userId, canUseChannels, selectedId, select, onReady }: {
-  kind: FollowUpKind; week: Period; userId: string; canUseChannels: boolean; selectedId?: string
+export function FollowUpTargetsPane({ kind, week, userId, selectedId, select, onReady }: {
+  kind: FollowUpKind; week: Period; userId: string; selectedId?: string
   select: (item: FollowUpTarget, token: string) => void; onReady?: (data: FollowUpTargets) => void
 }) {
   const text = useBilingualText()
@@ -21,16 +21,14 @@ export function FollowUpTargetsPane({ kind, week, userId, canUseChannels, select
   const search = usePagedSearch('', setPage)
   const selected = useRef<HTMLButtonElement>(null)
   const url = search.pending ? null : targetsUrl(kind, week, search.query, page)
-  const { data, error, isValidating, mutate } = useBoardRead<FollowUpTargets>(url, userId, canUseChannels)
+  // Targets contain no channel data. Authorized source choices come from the selected customer instead.
+  const { data, error, isValidating, mutate } = useBoardRead<FollowUpTargets>(url, userId, false)
   const lastPage = data && Math.max(1, Math.ceil(data.total / followUpPageSize))
   if (lastPage && page > lastPage) setPage(lastPage)
   const customer = kind === 'customer'
-  const placeholder = {
-    project: text('搜索项目名称、编号或客户', 'Search project, code or customer'),
-    customer: text('搜索客户全称或简称', 'Search customer name or alias'),
-    channel: text('搜索渠道名称或主要合作厂商', 'Search channel or vendor'),
-  }[kind]
-  const remaining = { project: text('其他项目', 'Other projects'), customer: text('其他客户', 'Other customers'), channel: text('其他渠道', 'Other channels') }
+  const placeholder = customer ? text('搜索客户全称或简称', 'Search customer name or alias')
+    : text('搜索项目名称、编号或客户', 'Search project, code or customer')
+  const remaining = customer ? text('其他客户', 'Other customers') : text('其他项目', 'Other projects')
   const planned = customer ? text('本周项目关联客户', 'Customers of planned projects') : text('本周计划', 'Weekly plan')
 
   useEffect(() => {
@@ -42,7 +40,7 @@ export function FollowUpTargetsPane({ kind, week, userId, canUseChannels, select
 
   function section(items: FollowUpTarget[], priority: boolean) {
     if (!items.length || !data) return null
-    const label = priority ? planned : remaining[kind]
+    const label = priority ? planned : remaining
     const done = items.filter((item) => item.completed).length
     return <Stack gap={4} miw={0}>
       <Group justify="space-between" gap="xs" px="xs">
