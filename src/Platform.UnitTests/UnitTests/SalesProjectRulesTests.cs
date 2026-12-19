@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
 using Xunit;
@@ -131,6 +132,37 @@ public sealed class SalesProjectRulesTests
         content.Requirement = "需求";
         Assert.True(content.Stages[1].CompletedTasks.Remove("时间规划已明确"));
         Assert.False(SalesProjectRules.StageReady(1, content));
+    }
+
+    [Fact]
+    public void FollowUpSnapshotsRoundTripInTheProjectAggregateWithCamelCaseChannelReferences()
+    {
+        var customer = new ProjectContactSnapshot(Guid.NewGuid(), "客户代表");
+        var channel = new ProjectChannelSnapshot(Guid.NewGuid(), "合作渠道",
+            [new(Guid.NewGuid(), "渠道经理"), new(Guid.NewGuid(), "技术顾问")]);
+        var entry = new ProjectFollowUp(Guid.NewGuid(), new DateOnly(2026, 5, 18), "项目交流", "回访",
+            Guid.NewGuid(), "销售", DateTimeOffset.UtcNow, [customer], [channel]);
+        var project = new SalesProject();
+        project.Write(new ProjectContent { FollowUps = [entry] });
+
+        // Channel unlink checks query the persisted JSON, not the API response.
+        using var document = JsonDocument.Parse(project.Content);
+        var stored = Assert.Single(document.RootElement.GetProperty("followUps").EnumerateArray());
+        var contact = Assert.Single(stored.GetProperty("contacts").EnumerateArray());
+        Assert.Equal(customer.Id, contact.GetProperty("id").GetGuid());
+        Assert.Equal(customer.Name, contact.GetProperty("name").GetString());
+        var linked = Assert.Single(stored.GetProperty("channels").EnumerateArray());
+        Assert.Equal(channel.Id, linked.GetProperty("id").GetGuid());
+        Assert.Equal(channel.FullName, linked.GetProperty("fullName").GetString());
+        Assert.Equal(channel.Contacts, linked.GetProperty("contacts").EnumerateArray().Select(c =>
+            new ProjectContactSnapshot(c.GetProperty("id").GetGuid(), c.GetProperty("name").GetString()!)));
+
+        var saved = Assert.Single(project.Read().FollowUps);
+        Assert.Equal(customer, Assert.Single(saved.Contacts));
+        var snapshot = Assert.Single(saved.Channels!);
+        Assert.Equal(channel.Id, snapshot.Id);
+        Assert.Equal(channel.FullName, snapshot.FullName);
+        Assert.Equal(channel.Contacts, snapshot.Contacts);
     }
 
     [Fact]
