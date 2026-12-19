@@ -38,7 +38,7 @@ function RecentFollowUps({ kind, history, planLabel }: {
               value && <Text key={key} size="sm" c="dimmed">{value}</Text>)}
           </Group>
           <Text size="sm" lineClamp={expanded ? undefined : 2} style={{ whiteSpace: expanded ? 'pre-wrap' : 'normal' }}>{item.content}</Text>
-          {expanded && kind !== 'channel' && item.nextPlan && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+          {expanded && item.nextPlan && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
             <Text span inherit c="dimmed">{planLabel}{text('：', ': ')}</Text>{item.nextPlan}
           </Text>}
         </Stack>
@@ -58,14 +58,14 @@ export function FollowUpFields({ kind, form, context, contentRef, onPickerChange
     {kind === 'customer' ? <CustomerFollowUpFields form={form} contacts={context.contacts} channels={context.channels} contentRef={contentRef}
       onPickerChange={onPickerChange} /> : <>
       <WorkDatePickerInput inDialog required clearable w={214} maw="100%"
-        label={kind === 'channel' ? t('channels.followUpDate') : text('跟进日期', 'Follow-up date')}
+        label={text('跟进日期', 'Follow-up date')}
         valueFormatter={i18n.language.startsWith('zh') ? undefined : ({ date }) => String(date ?? '')}
         popoverProps={{ onOpen: () => onPickerChange(true), onClose: () => onPickerChange(false) }}
         {...form.getInputProps('date')} />
       <Textarea ref={contentRef} data-autofocus required autosize minRows={4} maxRows={10} maxLength={followUpTextLimit}
-        label={kind === 'channel' ? t('channels.followUpContent') : text('跟进内容', 'Follow-up details')} {...form.getInputProps('content')} />
-      {kind === 'project' && <Textarea autosize minRows={2} maxRows={6} maxLength={followUpTextLimit} label={planLabel}
-        placeholder={text('选填', 'Optional')} {...form.getInputProps('nextPlan')} />}
+        label={text('跟进内容', 'Follow-up details')} {...form.getInputProps('content')} />
+      <Textarea autosize minRows={2} maxRows={6} maxLength={followUpTextLimit} label={planLabel}
+        placeholder={text('选填', 'Optional')} {...form.getInputProps('nextPlan')} />
     </>}
     <RecentFollowUps kind={kind} history={context.history} planLabel={planLabel} />
   </Stack>

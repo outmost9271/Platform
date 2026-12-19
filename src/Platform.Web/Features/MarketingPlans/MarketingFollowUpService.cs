@@ -11,19 +11,18 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
     public async Task<MarketingFollowUpPage?> List(string type, string? search, int page, CancellationToken token)
     {
         var access = await MarketingAccess.ForActor(db, actorId, token);
-        if (access == null || (type == "channel" && !access.CanUseChannels)) return null;
+        if (access == null) return null;
 
         var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == actorId &&
             p.Kind == "week" && p.Start == week.Start && p.Version != 0, token);
-        var targets = plan?.Read() ?? new MarketingTargets([], [], []);
+        var projectIds = plan?.Read().Projects.Select(p => p.Id).ToArray() ?? [];
         var pattern = MarketingPlanService.SearchPattern(search);
-        if (type == "channel")
-            return await Channels(targets.Channels.Select(c => c.Id).ToArray(), pattern, page, token);
-
-        var projectIds = targets.Projects.Select(p => p.Id).ToArray();
-        return type == "customer"
-            ? await Customers(projectIds, pattern, page, token)
-            : await Projects(projectIds, access.IsAdmin, pattern, page, token);
+        return type switch
+        {
+            "project" => await Projects(projectIds, access.IsAdmin, pattern, page, token),
+            "customer" => await Customers(projectIds, pattern, page, token),
+            _ => throw new ArgumentOutOfRangeException(nameof(type))
+        };
     }
 
     private static async Task<MarketingFollowUpPage> Page(IEnumerable<MarketingFollowUpTarget> planned,
@@ -57,20 +56,6 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         var others = matches.Where(r => !ids.Contains(r.Project.Id))
             .OrderByDescending(r => r.Project.UpdatedAt).ThenBy(r => r.Project.Id)
             .Select(r => new MarketingFollowUpTarget(r.Project.Id, r.Project.Name, r.Project.Code, r.CustomerName, false, null));
-        return await Page(planned, others, page, token);
-    }
-
-    private async Task<MarketingFollowUpPage> Channels(Guid[] ids, string? pattern, int page, CancellationToken token)
-    {
-        var matches = db.Channels.AsNoTracking();
-        if (pattern != null) matches = matches.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\") ||
-            c.MainVendors != null && EF.Functions.ILike(c.MainVendors, pattern, "\\"));
-
-        var selected = matches.Where(c => ids.Contains(c.Id));
-        var progress = await new MarketingPlanService(db).WithChannelProgress(selected, week.Start, week.End).ToArrayAsync(token);
-        var planned = progress.Select(c => new MarketingFollowUpTarget(c.Id, c.Name, null, null, c.FollowUpDate != null, c.FollowUpDate));
-        var others = matches.Where(c => !ids.Contains(c.Id)).OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
-            .Select(c => new MarketingFollowUpTarget(c.Id, c.FullName, null, null, false, null));
         return await Page(planned, others, page, token);
     }
 

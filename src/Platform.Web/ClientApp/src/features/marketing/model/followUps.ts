@@ -2,7 +2,7 @@ import { followUpDraft, type FollowUpDetails, type FollowUpOptions } from '@Feat
 import type { Period } from './plans'
 
 export { followUpDraft, followUpErrors, followUpTextLimit } from '@Features/customers/public/followUps'
-export type FollowUpKind = 'project' | 'customer' | 'channel'
+export type FollowUpKind = 'project' | 'customer'
 export type FollowUpDraft = ReturnType<typeof followUpDraft>
 export type FollowUpTarget = {
   id: string
@@ -26,7 +26,7 @@ export type FollowUpContext = FollowUpOptions & {
     date: string
     authorName: string
     content: string
-    nextPlan?: string | null
+    nextPlan: string | null
   })[]
 }
 
@@ -46,8 +46,8 @@ export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {
     draft.contactIds.length || draft.channelIds.length)
 }
 
-/** Customer communication is independent, not another weekly work item. Never select an unplanned record automatically. */
+/** Only advance to an unfinished project in the weekly plan. Customers are always picked manually. */
 export function nextFollowUp(kind: FollowUpKind, planned: FollowUpTarget[], savedIds: ReadonlySet<string>) {
-  if (kind === 'customer') return
+  if (kind !== 'project') return
   return planned.find(({ id, completed }) => !completed && !savedIds.has(id))
 }

@@ -33,7 +33,9 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   })
   await page.route(/\/api\/sales-projects\/p[123]$/, (route) => {
     const id = route.request().url().split('/').at(-1)
-    const followUps = [1, 2, 3, 4].map((n) => ({ id: String(n), date: `2026-01-0${n}`, content: `沟通内容 ${n}`, userName: '跟进人', createdAt: n }))
+    const followUps = [1, 2, 3, 4].map((n) => ({
+      id: String(n), date: `2026-01-0${n}`, content: `沟通内容 ${n}`, nextPlan: `回访安排 ${n}`, userName: '跟进人', createdAt: n,
+    }))
     return route.fulfill({ json: { id, version, stage: 2, content: { followUps } } })
   })
   await page.route('**/api/sales-projects/p1/follow-ups', (route) => {
@@ -58,6 +60,7 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await expect(dialog.getByText('沟通内容 3')).toHaveCount(0)
   await dialog.getByRole('button', { name: '展开最近 3 条' }).click()
   await expect(dialog.getByText('沟通内容 2')).toBeVisible()
+  await expect(dialog.getByText('回访安排 2')).toBeVisible()
   await expect(dialog.getByText('沟通内容 1')).toHaveCount(0)
   await content.fill('确认需求')
   await dialog.getByLabel('下一步计划').fill('整理方案')
@@ -81,30 +84,35 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await expect(dialog).toHaveCount(0)
 })
 
-test('independent-targets', { tag: '@看板只写当前对象，客户商机来源多选与渠道跟进隔离，切换前确认放弃' }, async ({ page }) => {
+test('independent-targets', { tag: '@看板只能跟进项目或客户，客户商机来源按权限多选关联渠道，切换前确认放弃' }, async ({ page }) => {
   await loginAdmin(page)
   await page.route(targets, (route) => {
     const kind = new URL(route.request().url()).searchParams.get('type')
-    return route.fulfill({ json: kind === 'customer' ? list([row('client', '客户甲')])
-      : kind === 'channel' ? list([], [row('partner', '渠道乙')]) : list([]) })
+    expect(['project', 'customer']).toContain(kind)
+    return route.fulfill({ json: kind === 'customer' ? list([row('client', '客户甲')]) : list([]) })
   })
   const posts: { path: string; body: object }[] = []
   await page.route('**/api/customers/client', (route) => route.fulfill({ json: {
-    customer: { id: 'client' }, channels: [{ id: 'a', fullName: '渠道甲' }, { id: 'b', fullName: '渠道丙' }],
+    customer: { id: 'client' }, channels: posts.length ? null : [{ id: 'a', fullName: '渠道甲' }, { id: 'b', fullName: '渠道丙' }],
   } }))
   await page.route('**/api/customers/client/follow-up-contacts', (route) => route.fulfill({ json: [{ id: 'c1', name: '张经理', position: '主管' }] }))
-  await page.route(/\/api\/(customers\/client|channels\/partner)\/follow-ups(\?.*)?$/, (route) => {
+  await page.route(/\/api\/[^/]+\/[^/]+\/follow-ups(\?.*)?$/, (route) => {
     const request = route.request()
-    if (request.method() === 'GET') return route.fulfill({ json: { channelId: 'partner', items: [], total: 0, page: 1 } })
+    if (request.method() === 'GET') return route.fulfill({ json: { items: [], total: 0, page: 1 } })
     posts.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() })
     return route.fulfill({ status: 201, json: {} })
   })
   const dialog = await open(page)
   const type = dialog.getByRole('radiogroup', { name: '跟进对象' })
+  await expect(type.getByRole('radio')).toHaveCount(2)
+  await expect(type.getByText('渠道跟进')).toHaveCount(0)
   await type.getByText('客户跟进').click()
-  await dialog.getByRole('button', { name: /客户甲/ }).click()
-  await dialog.getByRole('combobox', { name: '跟进类型' }).click()
-  await page.getByRole('option', { name: '商机来源' }).click()
+  async function chooseSource() {
+    await dialog.getByRole('button', { name: /客户甲/ }).click()
+    await dialog.getByRole('combobox', { name: '跟进类型' }).click()
+    await page.getByRole('option', { name: '商机来源' }).click()
+  }
+  await chooseSource()
   const linked = dialog.getByRole('combobox', { name: '渠道' })
   await linked.click()
   await page.getByRole('option', { name: '渠道甲' }).click()
@@ -112,21 +120,21 @@ test('independent-targets', { tag: '@看板只写当前对象，客户商机来�
   await linked.press('Escape')
   await expect(dialog.getByRole('combobox', { name: '联系人' })).toHaveCount(0)
   await dialog.getByLabel('跟进内容').fill('拜访时间已确定')
-  await type.getByText('渠道跟进').click()
+  await type.getByText('项目跟进').click()
   await page.getByRole('button', { name: '继续编辑' }).click()
   await expect(dialog.getByLabel('跟进内容')).toHaveValue('拜访时间已确定')
   await dialog.getByRole('button', { name: '保存并继续' }).click()
   await expect(dialog.getByText('请选择左侧的跟进对象')).toBeVisible()
-  await type.getByText('渠道跟进').click()
-  await dialog.getByRole('button', { name: /渠道乙/ }).click()
-  await dialog.getByLabel('跟进内容').fill('渠道已确认')
-  await expect(dialog.getByLabel('下一步计划')).toHaveCount(0)
-  await expect(dialog.getByLabel('联系人', { exact: true })).toHaveCount(0)
+  // The next customer read no longer grants access to channels. Do not reuse previous choices.
+  await chooseSource()
+  await expect(linked).toBeDisabled()
+  await expect(dialog.getByLabel('跟进内容')).toHaveValue('')
+  await dialog.getByLabel('跟进内容').fill('补充需求')
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   const date = getBusinessToday()
   expect(posts).toEqual([
     { path: '/api/customers/client/follow-ups', body: { date, followUpType: 'opportunitySource', channelIds: ['a', 'b'], content: '拜访时间已确定', nextPlan: null } },
-    { path: '/api/channels/partner/follow-ups', body: { date, content: '渠道已确认' } },
+    { path: '/api/customers/client/follow-ups', body: { date, followUpType: 'opportunitySource', channelIds: [], content: '补充需求', nextPlan: null } },
   ])
 })
