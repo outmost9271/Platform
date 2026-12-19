@@ -7,7 +7,9 @@ using Npgsql;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
+using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
+using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Security;
 using Platform.Web.Shared;
@@ -45,11 +47,23 @@ public sealed partial class CustomerModulesTests
         return json.Deserialize<ChannelOptionModel[]>(JsonSerializerOptions.Web)!;
     }
 
+    private static Task<HttpResponseMessage> PutChannels(HttpClient client, string url, params Guid[] channelIds) =>
+        client.PutAsJsonAsync(url + "/channels", new { channelIds }, Token);
+
     private static async Task<ChannelOptionModel[]> SaveChannels(HttpClient client, string url, params Guid[] channelIds)
     {
-        using var response = await client.PutAsJsonAsync(url + "/channels", new { channelIds }, Token);
+        using var response = await PutChannels(client, url, channelIds);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return ChannelOptions(await response.Content.ReadFromJsonAsync<JsonElement>(Token));
+    }
+
+    private static async Task AssertChannelConflict(HttpResponseMessage response, params ChannelOptionModel[] expected)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = (await response.Content.ReadFromJsonAsync<RequestResponse<JsonElement>>(Token))!;
+        Assert.Equal((int)HttpStatusCode.Conflict, error.Status);
+        Assert.False(string.IsNullOrWhiteSpace(error.Title));
+        Assert.Equal(expected.OrderBy(c => c.Id), ChannelOptions(error.Data).OrderBy(c => c.Id));
     }
 
     [Fact]
@@ -81,15 +95,84 @@ public sealed partial class CustomerModulesTests
         Assert.NotNull(details.Channels);
         Assert.Equal([renamed, channels[1]], details.Channels);
         Assert.Equal("原简称", details.Customer.ShortName);
-        Assert.Empty(await SaveChannels(client, url));
-        Assert.Empty((await Read<CustomerDetailsModel>(client, url)).Channels!);
+        using var clear = await PutChannels(client, url);
+        await AssertChannelConflict(clear, renamed);
+        Assert.Equal(details.Channels, (await Read<CustomerDetailsModel>(client, url)).Channels);
         var otherLinks = (await Read<CustomerDetailsModel>(client, otherUrl)).Channels;
         Assert.NotNull(otherLinks);
         Assert.Equal(renamed, Assert.Single(otherLinks));
+
+        using var deleted = await client.DeleteAsync(otherUrl, Token);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty(await SaveChannels(client, url));
+        Assert.Empty((await Read<CustomerDetailsModel>(client, url)).Channels!);
     }
 
     [Fact]
-    public async Task FollowUpsRequireLinkedChannelsAndKeepOrderedSnapshotsAfterRenameUnlinkAndDeletion()
+    public async Task ReplacementReportsOnlyReferencedRemovalsAcrossModulesAndNeverPartiallyApplies()
+    {
+        var (session, customer, channels) = await SetupChannels(9);
+        using var client = session;
+        var url = $"/api/customers/{customer.Id}";
+        var (active, closed, source) = (channels[0], channels[1], channels[2]);
+        var (contact, history, planned) = (channels[3], channels[4], channels[5]);
+        var (kept, free, added) = (channels[6], channels[7], channels[8]);
+        var original = await SaveChannels(client, url, channels[..^1].Select(c => c.Id).ToArray());
+
+        var (salesSession, owner, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
+        using var sales = salesSession;
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var other = NewCustomer();
+        db.AddRange(other, new CustomerChannel { CustomerId = other.Id, ChannelId = added.Id });
+        // Historical snapshots on another customer count even without a live link there.
+        db.SalesProjects.Add(new()
+        {
+            CustomerId = other.Id, Name = "已完结项目", OwnerId = owner.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"],
+            ChannelIds = [kept.Id, closed.Id], ChannelNames = [kept.FullName, "项目渠道旧称"],
+            ProjectStatus = "committed", ProjectType = "initialContact", OpportunityAmount = 100,
+            ExpectedSigningDate = BeijingToday, Stage = 6, Result = "won", CompletedDate = BeijingToday
+        });
+        db.CustomerFollowUps.Add(new()
+        {
+            CustomerId = other.Id, FollowUpType = CustomerFollowUp.OpportunitySource, TargetIds = [source.Id], TargetNames = ["商机渠道旧称"],
+            Date = BeijingToday, Content = "商机来源", AuthorId = owner.Id, AuthorName = owner.UserName
+        });
+        // A contact with the same ID as a channel is not a channel reference.
+        db.CustomerContacts.Add(new() { CustomerId = customer.Id, Id = free.Id, Name = "李工", Phones = ["13800138000"] });
+        db.CustomerFollowUps.Add(new()
+        {
+            CustomerId = customer.Id, FollowUpType = CustomerFollowUp.KeyContactBreakthrough, TargetIds = [free.Id], TargetNames = ["李工"],
+            Date = BeijingToday, Content = "关键人突破", AuthorId = owner.Id, AuthorName = owner.UserName
+        });
+        db.ChannelContacts.Add(new() { ChannelId = contact.Id, Name = "渠道联系人", Phones = ["13800138000"] });
+        db.ChannelFollowUps.Add(new()
+        {
+            ChannelId = history.Id, Date = BeijingToday, Content = "渠道跟进", UserId = owner.Id, UserName = owner.UserName
+        });
+        foreach (var kind in new[] { "year", "quarter", "month" })
+            db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1 });
+        await db.SaveChangesAsync(Token);
+
+        sales.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await Read<CustomerDetailsModel>(sales, url)).RequestToken);
+        using var project = await sales.PostAsJsonAsync("/api/sales-projects", new SalesProjectInput(
+            "在跟项目", customer.Id, [free.Id], owner.Id, 100, "committed", "initialContact", BeijingToday, [active.Id]), Token);
+        project.EnsureSuccessStatusCode();
+        using var week = await sales.PostAsJsonAsync("/api/marketing-plans",
+            new MarketingPlanInput("week", "2024-01-01", 0, 0, [], [kept.Id, planned.Id], []), Token);
+        week.EnsureSuccessStatusCode();
+
+        using var rejected = await PutChannels(client, url, kept.Id, added.Id);
+        await AssertChannelConflict(rejected, active, closed, source, contact, history, planned);
+        Assert.Equal(original, (await Read<CustomerDetailsModel>(client, url)).Channels);
+
+        var replacement = channels.Where(c => c != free).ToArray();
+        Assert.Equal(replacement, await SaveChannels(client, url, replacement.Select(c => c.Id).ToArray()));
+        Assert.Equal(replacement, (await Read<CustomerDetailsModel>(client, url)).Channels);
+    }
+
+    [Fact]
+    public async Task FollowUpsRequireLinkedChannelsBlockUnlinkAndKeepOrderedSnapshotsAfterRenameAndDeletion()
     {
         var (session, customer, channels) = await SetupChannels(3);
         using var client = session;
@@ -119,13 +202,14 @@ public sealed partial class CustomerModulesTests
         Assert.Empty(entry.GetProperty("contacts").EnumerateArray());
         Assert.Equal([second, first], ChannelOptions(entry.GetProperty("channels")));
 
-        using var edit = await client.PutAsJsonAsync($"/api/channels/{first.Id}", new ChannelInput(first.FullName + "更名", "Core"), Token);
+        var renamed = first with { FullName = first.FullName + "更名" };
+        using var edit = await client.PutAsJsonAsync($"/api/channels/{first.Id}", new ChannelInput(renamed.FullName, "Core"), Token);
         edit.EnsureSuccessStatusCode();
-        var pending = client.PostAsJsonAsync(history, input, Token);
-        await SaveChannels(client, url, second.Id);
-        using var racing = await pending;
-        Assert.True(racing.StatusCode is HttpStatusCode.Created or HttpStatusCode.BadRequest);
-        await Reject(second.Id, first.Id);
+        using var appended = await client.PostAsJsonAsync(history, input, Token);
+        Assert.Equal(HttpStatusCode.Created, appended.StatusCode);
+        Assert.Equal([second, renamed], ChannelOptions((await appended.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("channels")));
+        using var unlink = await PutChannels(client, url, second.Id);
+        await AssertChannelConflict(unlink, renamed);
 
         // Unlike replacing links, deleting a channel does not take the customer lock.
         var adding = client.PostAsJsonAsync(history, input with { ChannelIds = [second.Id] }, Token);
@@ -134,18 +218,43 @@ public sealed partial class CustomerModulesTests
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.True(concurrent.StatusCode is HttpStatusCode.Created or HttpStatusCode.BadRequest);
         await Reject(second.Id);
+        await Reject(second.Id, first.Id);
 
         var items = (await Read<JsonElement>(client, history)).GetProperty("items");
-        Assert.Equal(1 + (racing.IsSuccessStatusCode ? 1 : 0) + (concurrent.IsSuccessStatusCode ? 1 : 0), items.GetArrayLength());
+        Assert.Equal(concurrent.IsSuccessStatusCode ? 3 : 2, items.GetArrayLength());
         var latest = (await Read<JsonElement>(client, url + "/overview")).GetProperty("followUps").GetProperty("latest");
         Assert.True(JsonElement.DeepEquals(items, latest));
         Assert.Contains(items.EnumerateArray(), item => JsonElement.DeepEquals(entry, item));
-        if (racing.IsSuccessStatusCode)
-            Assert.Equal([second, first with { FullName = first.FullName + "更名" }],
-                ChannelOptions((await racing.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("channels")));
         if (concurrent.IsSuccessStatusCode)
             Assert.Equal([second], ChannelOptions((await concurrent.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("channels")));
-        Assert.Empty((await Read<CustomerDetailsModel>(client, url)).Channels!);
+        Assert.Equal([renamed], (await Read<CustomerDetailsModel>(client, url)).Channels);
+    }
+
+    [Fact]
+    public async Task ConcurrentFirstOpportunitySourceAndUnlinkCannotBothSucceed()
+    {
+        var (session, customer, channels) = await SetupChannels(1);
+        using var client = session;
+        var url = $"/api/customers/{customer.Id}";
+        await SaveChannels(client, url, channels[0].Id);
+        var input = new CustomerFollowUpInput(BeijingToday, "首次沟通", "opportunitySource") { ChannelIds = [channels[0].Id] };
+        var pending = client.PostAsJsonAsync(url + "/follow-ups", input, Token);
+        using var unlink = await PutChannels(client, url);
+        using var followUp = await pending;
+        var details = await Read<CustomerDetailsModel>(client, url);
+        if (followUp.StatusCode == HttpStatusCode.Created)
+        {
+            await AssertChannelConflict(unlink, channels);
+            Assert.Equal(channels, details.Channels);
+            Assert.Equal(1, details.Counts.FollowUps);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, followUp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, unlink.StatusCode);
+            Assert.Empty(details.Channels!);
+            Assert.Equal(0, details.Counts.FollowUps);
+        }
     }
 
     [Fact]
