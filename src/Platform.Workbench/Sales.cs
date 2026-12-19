@@ -24,6 +24,8 @@ internal static partial class Workbench
 
         var week = today.DayNumber - WeekOf(today).Start.DayNumber;
         var projects = new List<SalesProject>();
+        var channelContacts = db.ChannelContacts.Local.Where(c => c.IsEmployed == true)
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToLookup(c => c.ChannelId);
         DateOnly Ago(int days) => InYear(today.AddDays(-days));
 
         SalesLead Lead(int client, int owner, string title, string need, string budget, DateOnly expected, DateOnly created)
@@ -234,10 +236,23 @@ internal static partial class Workbench
                 actor ??= seller;
                 content.Events.Add(new(time, actor.Id, Display(actor), type, text));
             }
-            void Follow(DateOnly day, string text, string next, DateTimeOffset? at = null)
+            void Follow(DateOnly day, string text, string next, int customerCount, int contactsPerChannel, DateTimeOffset? at = null)
             {
                 var time = at ?? At(day, 16, random.Next(60));
-                content.FollowUps.Insert(0, new(Guid.CreateVersion7(), day, text, next, seller.Id, Display(seller), time));
+                // 按项目关联顺序选择，渠道内按建档顺序选择，不消耗共享随机序列。
+                var selectedContacts = contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= time).Take(customerCount)
+                    .Select(c => new ProjectContactSnapshot(c.Id, c.Name)).ToArray();
+                ProjectChannelSnapshot[] selectedChannels = contactsPerChannel == 0 ? [] : channels.Select(channel => {
+                    var team = channelContacts[channel.Id].Where(c => c.CreatedAt <= time).Take(contactsPerChannel)
+                        .Select(c => new ProjectContactSnapshot(c.Id, c.Name)).ToArray();
+                    if (team.Length != contactsPerChannel)
+                        throw new InvalidOperationException($"{project.Name} 跟进时，{channel.FullName} 的在职联系人不足。");
+                    return new ProjectChannelSnapshot(channel.Id, channel.FullName, team);
+                }).ToArray();
+                if (selectedContacts.Length != customerCount || selectedContacts.Length + selectedChannels.Length == 0)
+                    throw new InvalidOperationException($"{project.Name} 的跟进对象缺失。");
+                content.FollowUps.Insert(0, new(Guid.CreateVersion7(), day, text, next, seller.Id, Display(seller), time,
+                    selectedContacts, selectedChannels));
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
             }
             Log(project.CreatedAt, "create", converted ? "从线索转换为项目" : "销售新建项目");
@@ -271,11 +286,13 @@ internal static partial class Workbench
                 }
                 if (i == stageIndex) break;
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
-                if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}", At(day, hour, 30));
+                if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}",
+                    customerCount: 1, contactsPerChannel: 0, at: At(day, hour, 30));
                 var advance = def.Number == SalesProjectRules.QuoteStage ? At(saved, 16) : At(day, hour, 45);
                 Log(advance, "advance", $"{def.Name} → {path[i + 1].Name}");
             }
-            if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next);
+            if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next,
+                customerCount: channelCount == 0 ? contactCount : 0, contactsPerChannel: 1);
             var last = outcome != null ? expected.AddDays(2) : Ago(random.Next(0, 12));
             if (last > today) last = today;
             if (last < created) last = created;
@@ -286,7 +303,8 @@ internal static partial class Workbench
                 var day = created.AddDays(n * duration / Math.Max(1, count - 1));
                 if (content.FollowUps.Any(f => f.Date == day)) continue;
                 var item = ProjectNotes[n];
-                Follow(day, $"{contact.Name} · {title}：{item.Text}", item.Next);
+                Follow(day, $"{contact.Name} · {title}：{item.Text}", item.Next,
+                    customerCount: contactCount, contactsPerChannel: 2);
             }
             content.FollowUps = [.. content.FollowUps.OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt)];
 
