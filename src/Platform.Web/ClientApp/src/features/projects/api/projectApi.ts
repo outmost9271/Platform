@@ -95,7 +95,18 @@ export interface ProjectQuote {
   steps: ApprovalStep[]
 }
 
-export interface ProjectFollowUp {
+export interface ProjectFollowUpOptions {
+  version: number
+  contacts: ContactChoice[]
+  channels: (ChannelOption & { contacts: ContactChoice[] })[] | null
+}
+
+export interface ProjectFollowUpPeople {
+  contacts: Choice[]
+  channels: (ChannelOption & { contacts: Choice[] })[] | null
+}
+
+export interface ProjectFollowUp extends ProjectFollowUpPeople {
   id: string
   date: string
   content: string

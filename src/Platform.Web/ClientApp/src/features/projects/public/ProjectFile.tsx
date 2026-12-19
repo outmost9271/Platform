@@ -30,7 +30,7 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatDateTime, getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
-import { isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
+import { isForbiddenError, isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectMetadata } from '../api/projectApi'
 import css from '../components/Journey.module.css'
 
@@ -180,6 +180,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
   const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
+  if (editor === 'follow-up' && !editable) setEditor(null)
   const tabs = [
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: mdiTransitConnectionVariant },
     { tabKey: 'analysis', label: text('项目分析(C631S)', 'Analysis (C631S)'), icon: mdiFileChartOutline },
@@ -191,6 +192,13 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const view = tabs[active].tabKey
   const props = { project, meta, onChange: setProject, onLock: setLocked }
   function finish(next: ProjectDetail) { setEditor(null); setProject(next) }
+  function followUpUnavailable(reason: unknown) {
+    setEditor(null)
+    setProject(undefined)
+    setError(reason)
+    // Losing write access need not prevent a fresh read-only view.
+    if (isForbiddenError(reason)) setRefreshing(true)
+  }
   return <Stack gap="md" className={css.file}>
     <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active}
       aside={<div className={css.heading}>{returned}<Title order={1}>{project.name}</Title></div>}
@@ -209,9 +217,10 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}
           onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} /> :
-          view === 'follow-ups' ? <FollowUpList records={project.content.followUps} addAction={editable &&
-            <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
-              disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>} /> :
+          view === 'follow-ups' ? <FollowUpList records={project.content.followUps} canReadChannels={meta.canReadChannels && project.channels !== null}
+            addAction={editable &&
+              <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
+                disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>} /> :
           view === 'analysis' ? <ProjectAnalysis projectId={project.id} token={meta.requestToken} editable={editable}
             refreshId={refreshId} onLock={setLocked} onSaved={event => setProject(current => current && ({ ...current,
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
@@ -220,7 +229,8 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       </div>
     </IconTabs>
     {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}
-    {editor === 'follow-up' && <AddFollowUp project={project} token={meta.requestToken} onClose={() => setEditor(null)} onChange={finish} />}
+    {editor === 'follow-up' && editable && <AddFollowUp project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish}
+      onHideChannels={() => setProject({ ...project, channels: null })} onUnavailable={followUpUnavailable} />}
     {editor === 'close' && <CloseProject project={project} meta={meta} dismiss={() => setEditor(null)} onChange={finish} />}
   </Stack>
 }

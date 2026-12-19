@@ -2,12 +2,15 @@ import { Alert } from '@mantine/core'
 import { useRef, useState } from 'react'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
+import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, type ProjectDetail } from '../api/projectApi'
 
-export function useProjectMutation(project?: ProjectDetail, replace?: (latest: ProjectDetail) => void) {
+export function useProjectMutation(project?: ProjectDetail, replace?: (latest: ProjectDetail) => void, onUnavailable?: (error: unknown) => void) {
   return useVersionedMutation(project && replace ? async () => {
-    const latest = await loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${project.id}`)
+    const latest = await loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${project.id}`).catch((error) => {
+      if (isResourceUnavailable(error)) onUnavailable?.(error)
+      throw error
+    })
     if (latest.id !== project.id || !Number.isSafeInteger(latest.version) || latest.version <= project.version) {
       throw new Error('Stale project')
     }
@@ -51,5 +54,5 @@ export function useVersionedMutation(loadLatest?: () => Promise<void>, conflictM
   const feedback = conflict ? <RetryNotice onRetry={reload} loading={busy} retryLabel={text('刷新最新数据', 'Load latest version')}>
     {error || conflictMessage || text('项目已更新。刷新会替换本地修改，请核对新版本后再编辑。', 'This project changed. Reload to replace your edits with the latest version.')}
   </RetryNotice> : error ? <Alert color="red" role="alert">{error}</Alert> : null
-  return { run, busy, conflict, feedback, clearFeedback: () => { setError(''); setConflict(false) } }
+  return { run, busy, conflict, feedback, markConflict: () => setConflict(true), clearFeedback: () => { setError(''); setConflict(false) } }
 }

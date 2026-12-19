@@ -1,10 +1,10 @@
 import { addChannelFollowUp, channelFollowUpsUrl, readChannelFollowUps } from '@Features/channels/public/followUps'
 import { addCustomerFollowUp, customerUrl, followUpsUrl, readCustomerFollowUps } from '@Features/customers/public/followUps'
-import { addProjectFollowUp, projectsBaseUrl, readProjectFollowUps } from '@Features/projects/public/followUps'
+import { addProjectFollowUp, projectsBaseUrl, readProjectFollowUps, type ProjectFollowUpDraft } from '@Features/projects/public/followUps'
 import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
 import { plansUrl } from './marketingPlansApi'
 
-export { ProjectFollowUpUnavailableError } from '@Features/projects/public/followUps'
+export { ProjectFollowUpUnavailableError, ProjectFollowUpVersionError } from '@Features/projects/public/followUps'
 
 /** Invalidate cached files and progress without discarding unrelated drafts or the active board. */
 export function affectedByFollowUp(kind: FollowUpKind, id: string, key: unknown) {
@@ -22,14 +22,14 @@ function recent<T extends { date: string; createdAt: number }>(items: readonly T
 }
 
 export async function readFollowUp(
-  kind: FollowUpKind, id: string, userId: string, isAdmin: boolean
+  kind: FollowUpKind, id: string, userId: string, isAdmin: boolean, canUseChannels: boolean
 ): Promise<FollowUpContext> {
   switch (kind) {
     case 'project': {
-      const { version, items } = await readProjectFollowUps(id, userId, isAdmin)
-      const history = recent(items).map(({ id, date, userName, content, nextPlan }) =>
-        ({ id, date, authorName: userName, content, nextPlan }))
-      return { version, contacts: [], history }
+      const { options, items } = await readProjectFollowUps(id, userId, isAdmin, canUseChannels)
+      const history = recent(items).map(({ id, date, userName, content, nextPlan, contacts, channels }) =>
+        ({ id, date, authorName: userName, content, nextPlan, project: { contacts, channels } }))
+      return { project: options, history }
     }
     case 'customer': {
       const { contacts, channels, items } = await readCustomerFollowUps(id)
@@ -44,13 +44,18 @@ export async function readFollowUp(
 }
 
 export async function saveFollowUp(
-  kind: FollowUpKind, id: string, draft: FollowUpDraft, context: FollowUpContext, requestToken: string
+  kind: FollowUpKind, id: string, draft: FollowUpDraft | ProjectFollowUpDraft, context: FollowUpContext, requestToken: string
 ): Promise<void> {
-  const { date, content, nextPlan } = draft
+  const { date, content } = draft
   if (!requestToken.trim() || !date || !content.trim()) throw new Error('Missing follow-up data or request token')
   switch (kind) {
-    case 'project': return addProjectFollowUp(id, context.version, { date, content, nextPlan }, requestToken)
-    case 'customer': return addCustomerFollowUp(id, draft, context, requestToken)
+    case 'project':
+      if (!context.project || !('channels' in draft)) throw new Error('Missing project follow-up data')
+      await addProjectFollowUp(id, draft, context.project, requestToken)
+      return
+    case 'customer':
+      if (!('followUpType' in draft)) throw new Error('Missing customer follow-up data')
+      return addCustomerFollowUp(id, draft, context, requestToken)
     case 'channel': return addChannelFollowUp(id, date, content, requestToken)
   }
 }
