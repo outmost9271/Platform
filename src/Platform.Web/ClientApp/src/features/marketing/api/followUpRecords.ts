@@ -1,7 +1,7 @@
-import { addCustomerFollowUp, customerUrl, followUpsUrl, readCustomerFollowUps } from '@Features/customers/public/followUps'
+import { addCustomerFollowUp, affectedCustomerFollowUp, readCustomerFollowUps } from '@Features/customers/public/followUps'
 import { addProjectFollowUp, projectsBaseUrl, readProjectFollowUps } from '@Features/projects/public/followUps'
 import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
-import { boardUrl, plansUrl } from './marketingPlansApi'
+import { affectedPlanProgress } from '../public/planLinks'
 
 export { ProjectFollowUpUnavailableError } from '@Features/projects/public/followUps'
 
@@ -9,11 +9,8 @@ export { ProjectFollowUpUnavailableError } from '@Features/projects/public/follo
 export function affectedByFollowUp(kind: FollowUpKind, id: string, key: unknown) {
   const url = Array.isArray(key) ? key[0] : key
   if (typeof url !== 'string') return false
-  // Customer opportunity sources can also change the weekly channel progress.
-  if (url.startsWith(`${plansUrl}?kind=week&`) || url.startsWith(`${boardUrl}/details?`)) return true
-  if (kind === 'customer') {
-    return url === customerUrl(id) || url.startsWith(`${followUpsUrl(id)}?`) || url.startsWith(`${customerUrl(id)}/overview`)
-  }
+  if (affectedPlanProgress(key)) return true
+  if (kind === 'customer') return affectedCustomerFollowUp(id, url)
   return url.startsWith(`${projectsBaseUrl}?`)
 }
 
@@ -29,11 +26,11 @@ export async function readFollowUp(
       const { version, items } = await readProjectFollowUps(id, userId, isAdmin)
       const history = recent(items).map(({ id, date, userName, content, nextPlan }) =>
         ({ id, date, authorName: userName, content, nextPlan }))
-      return { version, contacts: [], history }
+      return { version, history }
     }
     case 'customer': {
-      const { contacts, channels, items } = await readCustomerFollowUps(id)
-      return { contacts, channels, history: recent(items) }
+      const { options, items } = await readCustomerFollowUps(id)
+      return { customer: options, history: recent(items) }
     }
   }
 }
@@ -45,6 +42,9 @@ export async function saveFollowUp(
   if (!requestToken.trim() || !date || !content.trim()) throw new Error('Missing follow-up data or request token')
   switch (kind) {
     case 'project': return addProjectFollowUp(id, context.version, { date, content, nextPlan }, requestToken)
-    case 'customer': return addCustomerFollowUp(id, draft, context, requestToken)
+    case 'customer': {
+      if (!context.customer) throw new Error('Missing customer follow-up options')
+      return addCustomerFollowUp(id, draft, context.customer, requestToken)
+    }
   }
 }

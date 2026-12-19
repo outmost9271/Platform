@@ -34,7 +34,11 @@ import { CustomerDrillBar } from './CustomerDrillBar'
 
 export function CustomerDetails({ customerId }: { customerId: string }) {
   const { t } = useTranslation()
-  const { data, notice, phase, isValidating } = useCustomerResource(customerUrl(customerId), loadDetails, { customerId })
+  // A cached profile may predate a permission change. Do not reveal channel snapshots until this visit is confirmed.
+  const [confirmed, setConfirmed] = useState(false)
+  const { data, notice, phase, isValidating } = useCustomerResource(customerUrl(customerId), loadDetails, {
+    customerId, pageState: () => 'ready', onSuccess: () => setConfirmed(true),
+  })
   usePageTitle(data?.customer.fullName || t('customerModules.details'))
   const { state } = useLocation()
   const [params] = useSearchParams()
@@ -79,7 +83,8 @@ export function CustomerDetails({ customerId }: { customerId: string }) {
             {params.get('tab') === 'contacts' && <PendingContacts />}
           </>
         )}
-        {data && <CustomerProfile key={data.customer.id} {...data} validating={isValidating} deleting={deleting} onDelete={remove} />}
+        {data && <CustomerProfile key={data.customer.id} {...data} channels={confirmed ? data.channels : null}
+          validating={isValidating} deleting={deleting} onDelete={remove} />}
       </Stack>
     </WithNavBar>
   )
@@ -153,6 +158,7 @@ function CustomerPanels({ customerId, counts, requestToken, channels }: {
   const [live, setLive] = useState<{ base: CustomerRecordCounts; values: Partial<CustomerRecordCounts> }>()
   const totals = live && live.base === counts ? { ...counts, ...live.values } : counts
   const projectsAllowed = counts?.projects != null && totals?.projects != null && session.allows('projects.access')
+  const channelsAllowed = channels != null && session.allows('channels.access')
   const onTotalChange = useCallback((total: number | null) => {
     if (tab === 'overview') return
     const key = tab === 'follow-ups' ? 'followUps' : tab
@@ -181,10 +187,10 @@ function CustomerPanels({ customerId, counts, requestToken, channels }: {
         onTabChange={(_, key) => { if (tab !== key) selectTab(key) }}
         asidePosition="end" aside={<div className={styles.panelActions} ref={setSlot} />}>
         {drill && active >= 0 && <CustomerDrillBar tab={tab} params={params} selectTab={selectTab} />}
-        {tab === 'overview' ? <CustomerOverview customerId={customerId} projectsAllowed={projectsAllowed} />
+        {tab === 'overview' ? <CustomerOverview customerId={customerId} projectsAllowed={projectsAllowed} channelsAllowed={channelsAllowed} />
           : tab === 'contacts' ? <CustomerContacts customerId={customerId} requestToken={requestToken} onTotalChange={onTotalChange} />
           : tab === 'follow-ups' ? <CustomerFollowUps customerId={customerId} requestToken={requestToken}
-              channels={session.allows('channels.access') ? channels : null} onTotalChange={onTotalChange} />
+              channels={channelsAllowed ? channels : null} onTotalChange={onTotalChange} />
           : tab === 'projects' && !projectsAllowed ? (
             session.status === 'pending' ? <PendingRegion minHeight={144}>{t('customers.loading')}</PendingRegion>
               : <Alert color="orange">{t('customers.forbidden')}</Alert>

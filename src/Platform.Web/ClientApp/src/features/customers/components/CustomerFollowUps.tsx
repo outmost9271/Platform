@@ -4,14 +4,19 @@ import { mdiNoteTextOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSWRConfig } from 'swr'
+import { affectedPlanProgress } from '@Features/marketing/public/planLinks'
 import { loadModule } from '@Shared/api/moduleApi'
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { formatDateTime } from '@Shared/utils/businessDate'
+import type { CustomerDetailsData } from '../api/customerModulesApi'
+import { customerUrl } from '../api/customersApi'
 import { customerPageSize, useCustomerPanelPage } from '../hooks/useCustomerPage'
 import { useCustomerResource } from '../hooks/useCustomerResource'
-import { followUpPageTarget, followUpSummary, followUpsUrl, type CustomerFollowUp, type FollowUpOptions, type FollowUpPage } from '../model/customerFollowUps'
+import { followUpPageTarget, followUpSummary, followUpsUrl, type CustomerFollowUp, type FollowUpPage } from '../model/customerFollowUps'
+import { affectedCustomerFollowUp } from '../public/followUps'
 import { CustomerFollowUpEditor } from './CustomerFollowUpEditor'
 import { CustomerPanelActions } from './CustomerPanelActions'
 import styles from './CustomerFollowUps.module.css'
@@ -19,7 +24,7 @@ import styles from './CustomerFollowUps.module.css'
 interface CustomerFollowUpsProps {
   customerId: string
   requestToken: string
-  channels: FollowUpOptions['channels']
+  channels: CustomerDetailsData['channels']
   onTotalChange: (total: number) => void
 }
 
@@ -29,7 +34,8 @@ export function CustomerFollowUps(props: CustomerFollowUpsProps) {
 
 function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: CustomerFollowUpsProps) {
   const { t } = useTranslation()
-  const { filters, page, setPage, refreshCounts } = useCustomerPanelPage(customerId, 'follow-ups')
+  const { mutate: updateCache } = useSWRConfig()
+  const { filters, page, setPage } = useCustomerPanelPage(customerId, 'follow-ups')
   const key = `${followUpsUrl(customerId)}?${new URLSearchParams({ page: String(page), ...filters })}`
   const [opened, setOpened] = useState(false)
   const [correction, setCorrection] = useState<{ from: string; to: number } | null>(null)
@@ -59,11 +65,17 @@ function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: Cu
     setCorrection(null)
     if (!unavailable && correction.from === key) setPage(correction.to)
   }
-  const saved = () => {
+  const saved = (hasChannels: boolean) => {
     setOpened(false)
     setCorrection(null)
+    const detail = customerUrl(customerId)
+    void updateCache((cached) => {
+      if (hasChannels && affectedPlanProgress(cached)) return true
+      if (typeof cached !== 'string' || !affectedCustomerFollowUp(customerId, cached)) return false
+      return !mounted.current || (cached !== detail && (cached !== key || page !== 1))
+    }, undefined, { revalidate: false })
     if (!mounted.current) return
-    refreshCounts()
+    void updateCache(detail)
     // Backdated entries may belong to another page. Let the server reconcile order and total together.
     if (page === 1) void mutate().catch(() => {})
     else setPage(1)
@@ -71,6 +83,7 @@ function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: Cu
   }
   const result = data?.target === page ? data : undefined
   const pending = phase === 'pending'
+  const linked = result?.items.some((item) => item.channels === null) ? null : channels
   return (
     <Stack gap="md" miw={0} aria-busy={isValidating || pending}>
       {!unavailable && (
@@ -92,7 +105,7 @@ function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: Cu
           <Text c="dimmed" role="status">{t('customerModules.follow_up.loading')}</Text>
         </PendingRegion>
       )}
-      {result && (result.items.length ? <FollowUpTimeline items={result.items} /> : (
+      {result && (result.items.length ? <FollowUpTimeline items={result.items} channelsAllowed={!!linked} /> : (
         <Empty appearance="panel" mdiPath={mdiNoteTextOutline} title={t('customerModules.follow_up.empty')} />
       ))}
       {(pending || (result && result.total > customerPageSize)) && (
@@ -101,23 +114,23 @@ function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: Cu
         </ListFooter>
       )}
       {opened && !unavailable && (
-        <CustomerFollowUpEditor customerId={customerId} requestToken={requestToken} channels={channels}
+        <CustomerFollowUpEditor customerId={customerId} requestToken={requestToken} channels={linked}
           onClose={() => setOpened(false)} onSaved={saved} onRecheck={mutate} />
       )}
     </Stack>
   )
 }
 
-function FollowUpLabels({ item }: { item: CustomerFollowUp }) {
+function FollowUpLabels({ item, channelsAllowed }: { item: CustomerFollowUp; channelsAllowed: boolean }) {
   const { t } = useTranslation()
-  const { type, related } = followUpSummary(item, t)
+  const { type, related } = followUpSummary(item, t, channelsAllowed)
   return <>
     <Badge variant="light" tt="none">{type}</Badge>
     {related && <Text size="sm">{related}</Text>}
   </>
 }
 
-function FollowUpTimeline({ items }: { items: CustomerFollowUp[] }) {
+function FollowUpTimeline({ items, channelsAllowed }: { items: CustomerFollowUp[]; channelsAllowed: boolean }) {
   const { t } = useTranslation()
   return (
     <Timeline active={-1} bulletSize={24} lineWidth={1} role="list" className={styles.timeline}>
@@ -127,7 +140,7 @@ function FollowUpTimeline({ items }: { items: CustomerFollowUp[] }) {
             <Group gap="sm" justify="space-between">
               <Group gap="sm">
                 <Text component="time" dateTime={item.date} fw={600}>{item.date}</Text>
-                <FollowUpLabels item={item} />
+                <FollowUpLabels item={item} channelsAllowed={channelsAllowed} />
               </Group>
               <Text size="sm" className={styles.metadata}>
                 {t('customerModules.follow_up.recorded', { name: item.authorName, time: formatDateTime(item.createdAt) })}

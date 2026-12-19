@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { boardUrl, plansUrl } from '../api/marketingPlansApi'
 import { isPlanKind, type Period } from '../model/plans'
 
 const iso = 'YYYY-MM-DD'
@@ -8,6 +9,12 @@ export function validDate(date: string | null): date is string {
 
 export const planWorkspace = '/marketing'
 export const planListPath = `${planWorkspace}?tab=weekly-monthly`
+
+/** Follow-ups can change weekly progress and board details. The open board refreshes itself. */
+export function affectedPlanProgress(key: unknown) {
+  const url = Array.isArray(key) ? key[0] : key
+  return typeof url === 'string' && (url.startsWith(`${plansUrl}?kind=week&`) || url.startsWith(`${boardUrl}/details?`))
+}
 
 export function entryPath({ kind, start }: Pick<Period, 'kind' | 'start'>, create = false) {
   return `${planListPath}&${create ? 'create' : 'kind'}=${kind}&date=${start}`
