@@ -22,9 +22,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private static object Error(string message) => new { message };
     private async Task<bool> CanReadChannels(CancellationToken token) => (await db.GetCustomerReadAccess(ActorId, token)).Channels;
 
-    private sealed record ContactSnapshot(Guid Id, string Name);
-    private static ContactSnapshot[] ContactsFrom(Guid[] ids, string[] names) =>
-        [.. ids.Zip(names, (id, name) => new ContactSnapshot(id, name))];
+    private static ProjectContactSnapshot[] ContactsFrom(Guid[] ids, string[] names) =>
+        [.. ids.Zip(names, (id, name) => new ProjectContactSnapshot(id, name))];
     private static ChannelOptionModel[] ChannelsFrom(Guid[] ids, string[] names) =>
         [.. ids.Zip(names, (id, name) => new ChannelOptionModel(id, name))];
 
@@ -109,9 +108,12 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private async Task<object> Details(SalesProject p, CancellationToken token)
     {
         var content = p.Read();
+        var canReadChannels = await CanReadChannels(token);
+        // Redact only this response, never the aggregate used by a write.
+        if (!canReadChannels) content.FollowUps = [.. content.FollowUps.Select(f => f with { Channels = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.LeadId, p.Stage, p.Result,
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
-            channels = await CanReadChannels(token) ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
+            channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
             p.OpportunityAmount, p.ProjectStatus, p.ProjectType, p.ExpectedSigningDate, p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
@@ -129,14 +131,16 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return p == null ? NotFound() : Ok(await Details(p, token));
     }
 
+    // Contact edits and channel link replacements take FOR UPDATE on this customer.
+    private Task<bool> LockCustomer(Guid customerId, CancellationToken token) =>
+        db.Customers.FromSql($"""SELECT * FROM "Customers" WHERE "Id" = {customerId} FOR KEY SHARE""").AnyAsync(token);
+
     private async Task<string?> ValidateAssignment(Guid customerId, Guid ownerId, UserInfo actor, CancellationToken token)
     {
         if (actor.Role != Role.Admin && ownerId != actor.Id) return "仅管理员可为其他销售分配项目";
         if (!await db.Users.FromSql($"SELECT * FROM \"AspNetUsers\" WHERE \"Id\" = {ownerId} FOR SHARE")
             .AnyAsync(u => u.EmailConfirmed && !u.IsDisabled, token)) return "请选择有效负责销售";
-        // Contact edits and deletion take FOR UPDATE on the same customer before writing.
-        if (!await db.Customers.FromSql($"SELECT * FROM \"Customers\" WHERE \"Id\" = {customerId} FOR KEY SHARE")
-            .AnyAsync(token)) return "请选择有效客户";
+        if (!await LockCustomer(customerId, token)) return "请选择有效客户";
         return null;
     }
 
@@ -271,16 +275,75 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Ok(new SalesAnalysisModel(id, analysis.Version, true, false, data.UpdatedAt, data.UpdatedByName, data.Items, entry));
     }
 
+    [HttpGet("{id:guid}/follow-up-options")]
+    public async Task<IActionResult> FollowUpOptions(Guid id, CancellationToken token)
+    {
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var project = await db.SalesProjects.Where(p => p.Id == id)
+            .Select(p => new { p.OwnerId, p.Stage, p.Version, p.CustomerId, p.ContactIds, p.ChannelIds }).SingleOrDefaultAsync(token);
+        if (project == null) return NotFound();
+        if (!CanManageProject(project.OwnerId, await Actor(token))) return Forbid();
+        if (project.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
+
+        var contacts = await db.CustomerContacts
+            .Where(c => c.CustomerId == project.CustomerId && project.ContactIds.Contains(c.Id))
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => new { c.Id, c.Name, c.Position }).ToArrayAsync(token);
+        var channels = !await CanReadChannels(token) ? null : await db.CustomerChannels.AsSingleQuery()
+            .Where(link => link.CustomerId == project.CustomerId && project.ChannelIds.Contains(link.ChannelId))
+            .OrderBy(link => link.Channel.FullName).ThenBy(link => link.ChannelId)
+            .Select(link => new {
+                id = link.ChannelId, link.Channel.FullName,
+                contacts = db.ChannelContacts.Where(c => c.ChannelId == link.ChannelId)
+                    .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+                    .Select(c => new { c.Id, c.Name, c.Position }).ToArray()
+            }).ToArrayAsync(token);
+        return Ok(new { project.Version, contacts, channels });
+    }
+
     [HttpPost("{id:guid}/follow-ups")]
-    public Task<IActionResult> AddFollowUp(Guid id, SalesFollowUpInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
-        if (input.Date == default) return Task.FromResult<string?>("请填写有效跟进日期");
+    public Task<IActionResult> AddFollowUp(Guid id, SalesFollowUpInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
+        if (input.Date == default) return BadRequest(Error("请填写有效跟进日期"));
+        var contactIds = input.ContactIds ?? [];
+        var selections = input.Channels ?? [];
+        if (selections.Length > 0 && !await CanReadChannels(token)) return Forbid();
+        if (contactIds.Length == 0 && selections.Length == 0) return BadRequest(Error("请至少选择一位客户联系人或一家渠道"));
+        if (contactIds.Except(p.ContactIds).Any()) return BadRequest(Error("请选择项目已关联的客户联系人"));
+        if (selections.Any(s => s == null || s.ContactIds is not { Length: > 0 }))
+            return BadRequest(Error("每家渠道至少选择一位渠道联系人"));
+
+        if (!await LockCustomer(p.CustomerId, token)) return BadRequest(Error("项目客户已失效"));
+        var names = await db.SnapshotContactNames(p.CustomerId, contactIds, token);
+        if (names == null) return BadRequest(Error("客户联系人已失效或重复，请重新选择"));
+        var channels = await SnapshotFollowUpChannels(p, selections, token);
+        if (channels == null) return BadRequest(Error("请选择项目已关联的渠道及各自有效的联系人，不能重复"));
+
         // Insert before same-day entries even if the server clock has not advanced.
         var index = content.FollowUps.TakeWhile(f => f.Date > input.Date).Count();
         content.FollowUps.Insert(index, new(Guid.CreateVersion7(), input.Date, input.Content.Trim(), input.NextPlan?.Trim() ?? "",
-            actor.Id, UserName(actor), DateTimeOffset.UtcNow));
+            actor.Id, UserName(actor), DateTimeOffset.UtcNow, ContactsFrom(contactIds, names), channels));
         Audit(content, actor, "followUp", $"新增项目跟进（{input.Date:yyyy-MM-dd}）");
-        return Task.FromResult<string?>(null);
-    });
+        return null;
+    }, reviewer: false, token);
+
+    private async Task<ProjectChannelSnapshot[]?> SnapshotFollowUpChannels(SalesProject project,
+        SalesFollowUpChannelInput[] selections, CancellationToken token)
+    {
+        if (selections.Length == 0) return [];
+        var channelIds = selections.Select(s => s.ChannelId).ToArray();
+        if (channelIds.Except(project.ChannelIds).Any()) return null;
+        var names = await db.SnapshotLinkedChannelNames(project.CustomerId, channelIds, token);
+        if (names == null) return null;
+
+        // The channel locks above exclude contact edits/deletes. Read all selected contacts in one batch.
+        var ids = selections.SelectMany(s => s.ContactIds).ToArray();
+        if (ids.Contains(Guid.Empty)) return null;
+        var people = await db.ChannelContacts.Where(c => channelIds.Contains(c.ChannelId) && ids.Contains(c.Id))
+            .Select(c => new { c.Id, c.ChannelId, c.Name }).ToDictionaryAsync(c => c.Id, token);
+        if (people.Count != ids.Length || selections.Any(s => s.ContactIds.Any(id => people[id].ChannelId != s.ChannelId))) return null;
+        return [.. selections.Select((s, index) => new ProjectChannelSnapshot(s.ChannelId, names[index],
+            [.. s.ContactIds.Select(id => new ProjectContactSnapshot(id, people[id].Name))]))];
+    }
 
     [HttpPut("{id:guid}/stage")]
     public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {

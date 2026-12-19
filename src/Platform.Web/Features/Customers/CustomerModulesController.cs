@@ -137,7 +137,9 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         context.Database.SqlQuery<Guid>($"""
             SELECT candidate.id AS "Value" FROM unnest({removed}) AS candidate(id)
             WHERE EXISTS (SELECT FROM "CustomerChannels" l WHERE l."ChannelId" = candidate.id AND l."CustomerId" <> {customerId})
-               OR EXISTS (SELECT FROM "SalesProjects" p WHERE candidate.id = ANY(p."ChannelIds"))
+               OR EXISTS (SELECT FROM "SalesProjects" p WHERE candidate.id = ANY(p."ChannelIds")
+                          OR (p."Content"::jsonb -> 'followUps') @> jsonb_build_array(jsonb_build_object(
+                              'channels', jsonb_build_array(jsonb_build_object('id', candidate.id)))))
                OR EXISTS (SELECT FROM "CustomerFollowUps" f WHERE f."FollowUpType" = {CustomerFollowUp.OpportunitySource}
                           AND candidate.id = ANY(f."TargetIds"))
                OR EXISTS (SELECT FROM "ChannelContacts" c WHERE c."ChannelId" = candidate.id)

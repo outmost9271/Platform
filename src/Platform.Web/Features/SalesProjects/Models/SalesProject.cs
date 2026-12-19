@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
@@ -111,8 +112,12 @@ public sealed class ProjectContent
     public Guid? CompletedBy { get; set; }
 }
 
+public sealed record ProjectContactSnapshot(Guid Id, string Name);
+public sealed record ProjectChannelSnapshot(Guid Id, string FullName, ProjectContactSnapshot[] Contacts);
 public sealed record ProjectFollowUp(Guid Id, DateOnly Date, string Content, string NextPlan,
-    Guid UserId, string UserName, DateTimeOffset CreatedAt);
+    Guid UserId, string UserName, DateTimeOffset CreatedAt,
+    [property: JsonRequired] ProjectContactSnapshot[] Contacts,
+    [property: JsonRequired] ProjectChannelSnapshot[]? Channels);
 
 public sealed class ProjectStageData
 {

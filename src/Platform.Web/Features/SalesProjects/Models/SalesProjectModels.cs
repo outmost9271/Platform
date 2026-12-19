@@ -42,7 +42,10 @@ internal sealed record SalesAnalysisModel(Guid ProjectId, long Version, bool Can
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectEvent? Event = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesFollowUpInput(long Version, DateOnly Date,
-    [Required, StringLength(4000)] string Content, [StringLength(4000)] string? NextPlan = null);
+    [Required, StringLength(4000)] string Content, [StringLength(4000)] string? NextPlan = null,
+    Guid[]? ContactIds = null, SalesFollowUpChannelInput[]? Channels = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesFollowUpChannelInput(Guid ChannelId, [Required, MinLength(1)] Guid[] ContactIds);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesStageInput(long Version, int Stage, Dictionary<string, string> Fields, List<string> CompletedTasks,
     [StringLength(4000)] string? Requirement = null, [StringLength(2000)] string? Budget = null);

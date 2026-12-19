@@ -66,17 +66,20 @@ export function FollowUpWorkbench({ userId, week, canUseChannels, onClose, onSav
   useEffect(() => {
     if (!selection || restricted) return
     let active = true
-    setRead({})
-    setPicker(false)
     readFollowUp(kind, selection.target.id, userId, admin, canUseChannels).then((data) => {
       if (!active) return
+      setPicker(false)
       if (selection.staleVersion != null && (!data.project || data.project.version <= selection.staleVersion)) {
         setRead({ error: new ProjectFollowUpVersionError(selection.staleVersion) })
         return
       }
       if (data.project) projectForm.reconcile(data.project)
       setRead({ data, access })
-    }, (error) => { if (active) setRead({ error }) })
+    }, (error) => {
+      if (!active) return
+      setPicker(false)
+      setRead({ error })
+    })
     return () => { active = false }
   }, [kind, selection, userId, admin, restricted, access])
   useEffect(() => { if (read.data) content.current?.focus() }, [read.data])

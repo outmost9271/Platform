@@ -94,23 +94,26 @@ export function AddFollowUp({ project, meta, onChange, onClose, onHideChannels, 
 
   useEffect(() => {
     let active = true
-    setPicker(false)
-    setRead({})
     readProjectFollowUpOptions(project.id, project.version, canReadChannels).then((options) => {
       if (!active) return
+      setPicker(false)
       if (canReadChannels && options.channels === null) onHideChannels()
       form.reconcile(options)
       setRead({ options })
     }, (error) => {
       if (!active) return
-      if (error instanceof ProjectFollowUpVersionError) markConflict()
-      else if (isResourceUnavailable(error)) onUnavailable(error)
+      setPicker(false)
+      if (error instanceof ProjectFollowUpVersionError) {
+        setRead({})
+        markConflict()
+      } else if (isResourceUnavailable(error)) onUnavailable(error)
       else setRead({ error })
     })
     return () => { active = false }
   }, [project.id, project.version, meta.canReadChannels, revision])
 
   function reload() {
+    setPicker(false)
     setRead({})
     setRevision((value) => value + 1)
   }
