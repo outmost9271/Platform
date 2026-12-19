@@ -1,17 +1,39 @@
-import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectFollowUp } from '../api/projectApi'
+import { isConflictError } from '@Shared/api/httpError'
+import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectFollowUpOptions } from '../api/projectApi'
+import { projectFollowUpPayload, type ProjectFollowUpDraft } from '../model/projectFollowUps'
 
 export { projectsBaseUrl }
+export type { ProjectFollowUpOptions, ProjectFollowUpPeople } from '../api/projectApi'
+export type { ProjectFollowUpDraft }
 
 export class ProjectFollowUpUnavailableError extends Error {
   override name = 'ProjectFollowUpUnavailableError'
 }
 
-function projectVersion(version: number | undefined) {
-  if (version === undefined || !Number.isSafeInteger(version) || version < 1) throw new Error('Invalid project version')
-  return version
+export class ProjectFollowUpVersionError extends Error {
+  override name = 'ProjectFollowUpVersionError'
+  readonly staleVersion: number
+  constructor(version: number) {
+    super('Project changed while loading follow-up options')
+    this.staleVersion = version
+  }
 }
 
-export async function readProjectFollowUps(id: string, userId: string, isAdmin: boolean) {
+export async function readProjectFollowUpOptions(id: string, version: number, canReadChannels: boolean) {
+  const options = await loadProjectsData<ProjectFollowUpOptions>(`${projectsBaseUrl}/${encodeURIComponent(id)}/follow-up-options`).catch((error) => {
+    if (isConflictError(error)) throw new ProjectFollowUpVersionError(version)
+    throw error
+  })
+  if (!Number.isSafeInteger(version) || version < 1 || !Number.isSafeInteger(options.version) || options.version < version ||
+    !Array.isArray(options.contacts) || (options.channels !== null && (!Array.isArray(options.channels) ||
+      options.channels.some((channel) => !Array.isArray(channel.contacts))))) {
+    throw new Error('Invalid project follow-up options')
+  }
+  if (options.version !== version) throw new ProjectFollowUpVersionError(version)
+  return canReadChannels ? options : { ...options, channels: null }
+}
+
+export async function readProjectFollowUps(id: string, userId: string, isAdmin: boolean, canReadChannels: boolean) {
   const project = await loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${encodeURIComponent(id)}`)
   if (project.id !== id || !Number.isInteger(project.stage) || project.stage < 1 || project.stage > 6) {
     throw new Error('Invalid project follow-up response')
@@ -19,14 +41,11 @@ export async function readProjectFollowUps(id: string, userId: string, isAdmin: 
   if (project.stage === 6 || (!isAdmin && (!userId || project.ownerId !== userId))) {
     throw new ProjectFollowUpUnavailableError('Project is no longer writable')
   }
-  return { version: projectVersion(project.version), items: project.content.followUps }
+  const options = await readProjectFollowUpOptions(id, project.version, canReadChannels && project.channels !== null)
+  const items = options.channels === null ? project.content.followUps.map((item) => ({ ...item, channels: null })) : project.content.followUps
+  return { options, items }
 }
 
-export async function addProjectFollowUp(
-  id: string, version: number | undefined, { date, content, nextPlan }: Pick<ProjectFollowUp, 'date' | 'content' | 'nextPlan'>,
-  requestToken: string
-) {
-  await writeProjects(`/${encodeURIComponent(id)}/follow-ups`, {
-    version: projectVersion(version), date, content: content.trim(), nextPlan: nextPlan.trim(),
-  }, requestToken)
+export function addProjectFollowUp(id: string, draft: ProjectFollowUpDraft, options: ProjectFollowUpOptions, requestToken: string) {
+  return writeProjects<ProjectDetail>(`/${encodeURIComponent(id)}/follow-ups`, projectFollowUpPayload(draft, options), requestToken)
 }

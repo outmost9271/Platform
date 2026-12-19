@@ -1,11 +1,12 @@
-import { Avatar, Badge, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Alert, Avatar, Badge, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiClockOutline, mdiFlagOutline, mdiMessageTextOutline, mdiNoteTextOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
+import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { useProjectMutation } from '../hooks/useProjectMutation'
@@ -14,11 +15,15 @@ import { useLanguage } from '@Shared/i18n/I18n'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatDateTime, getBusinessToday } from '@Shared/utils/businessDate'
-import { writeProjects, type ProjectDetail, type ProjectFollowUp } from '../api/projectApi'
+import type { ProjectDetail, ProjectFollowUp, ProjectFollowUpOptions, ProjectMetadata } from '../api/projectApi'
+import { addProjectFollowUp, ProjectFollowUpVersionError, readProjectFollowUpOptions } from '../public/followUps'
+import { ProjectFollowUpFields, ProjectFollowUpSummary, useProjectFollowUpForm } from '../public/ProjectFollowUpFields'
 import journey from './Journey.module.css'
 import css from './ProjectFollowUps.module.css'
 
-export function FollowUpList({ records, addAction }: { records: ProjectFollowUp[]; addAction?: ReactNode }) {
+export function FollowUpList({ records, canReadChannels, addAction }: {
+  records: ProjectFollowUp[]; canReadChannels: boolean; addAction?: ReactNode
+}) {
   const text = useBilingualText()
   const { language } = useLanguage()
   const title = text('跟进记录', 'Follow-ups')
@@ -51,6 +56,7 @@ export function FollowUpList({ records, addAction }: { records: ProjectFollowUp[
                 <span>{text('录入于', 'Recorded at')} {formatDateTime(item.createdAt)}</span>
               </Group>
             </Group>
+            <ProjectFollowUpSummary item={item} canReadChannels={canReadChannels} />
             <dl className={css.fields}>
               <dt><Icon path={mdiMessageTextOutline} size={0.78} aria-hidden />{text('跟进内容', 'Follow-up')}</dt>
               <dd className={journey.prose}>{item.content}</dd>
@@ -65,54 +71,82 @@ export function FollowUpList({ records, addAction }: { records: ProjectFollowUp[
   </Stack>
 }
 
-export function AddFollowUp({ project, token, onChange, onClose }: {
+export function AddFollowUp({ project, meta, onChange, onClose, onHideChannels, onUnavailable }: {
   project: ProjectDetail
-  token: string
+  meta: ProjectMetadata
   onChange: (next: ProjectDetail) => void
   onClose: () => void
+  onHideChannels: () => void
+  onUnavailable: (error: unknown) => void
 }) {
   const text = useBilingualText()
   const [initialDate] = useState(getBusinessToday)
-  const [date, setDate] = useState<string | null>(initialDate)
-  const [content, setContent] = useState('')
-  const [nextPlan, setNextPlan] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-  const { run, busy, feedback, conflict } = useProjectMutation(project, onChange)
-  const { confirmLeave } = useWorkspaceGuard(Boolean(date !== initialDate || content || nextPlan || conflict), busy)
+  const form = useProjectFollowUpForm(initialDate)
+  const [picker, setPicker] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [rejected, setRejected] = useState(false)
+  const [read, setRead] = useState<{ options?: ProjectFollowUpOptions; error?: unknown }>({})
+  const { run, busy, feedback, conflict, markConflict } = useProjectMutation(project, onChange, onUnavailable)
+  const { confirmLeave, commit } = useWorkspaceGuard(form.dirty || conflict, busy)
   const cancel = () => confirmLeave(onClose)
+  const canReadChannels = meta.canReadChannels && project.channels !== null
+  const options = read.options?.version === project.version && (canReadChannels || read.options.channels === null) ? read.options : undefined
+
+  useEffect(() => {
+    let active = true
+    setPicker(false)
+    setRead({})
+    readProjectFollowUpOptions(project.id, project.version, canReadChannels).then((options) => {
+      if (!active) return
+      if (canReadChannels && options.channels === null) onHideChannels()
+      form.reconcile(options)
+      setRead({ options })
+    }, (error) => {
+      if (!active) return
+      if (error instanceof ProjectFollowUpVersionError) markConflict()
+      else if (isResourceUnavailable(error)) onUnavailable(error)
+      else setRead({ error })
+    })
+    return () => { active = false }
+  }, [project.id, project.version, meta.canReadChannels, revision])
+
+  function reload() {
+    setRead({})
+    setRevision((value) => value + 1)
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || conflict) return
-    setSubmitted(true)
-    if (!date || !content.trim()) {
-      const form = event.currentTarget
-      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
-      return
-    }
+    if (busy || conflict || !options || !form.validate(options)) return
     void run(async () => {
-      const next = await writeProjects<ProjectDetail>(`/${project.id}/follow-ups`, {
-        version: project.version, date, content: content.trim(), nextPlan: nextPlan.trim(),
-      }, token)
-      onChange(next)
-      notifications.show({ color: 'teal', message: text('跟进记录已保存', 'Follow-up saved') })
+      setRejected(false)
+      try {
+        const next = await addProjectFollowUp(project.id, form.draft, options, meta.requestToken)
+        commit(() => onChange(next))
+        notifications.show({ color: 'teal', message: text('跟进记录已保存', 'Follow-up saved') })
+      } catch (error) {
+        if (isHttpStatus(error, 400) || isForbiddenError(error)) {
+          if (isForbiddenError(error)) onHideChannels()
+          setRejected(true)
+          reload()
+        } else if (isResourceUnavailable(error)) onUnavailable(error)
+        else throw error
+      }
     })
   }
 
-  return <DraggableModal opened onClose={cancel} busy={busy} title={text('新增跟进', 'Add follow-up')} size="lg">
+  return <DraggableModal opened onClose={cancel} busy={busy} closeOnEscape={!picker} closeOnClickOutside={!picker}
+    title={text('新增跟进', 'Add follow-up')} size="lg">
     <form noValidate onSubmit={submit}>
       <Stack gap="md" className={journey.editFields}>
-        <WorkDatePickerInput inDialog required clearable label={text('跟进日期', 'Follow-up date')} value={date} onChange={setDate}
-          error={submitted && !date ? text('请选择跟进日期', 'Choose a follow-up date') : undefined} />
-        <Textarea data-autofocus required autosize minRows={4} maxRows={10} maxLength={4000} label={text('跟进内容', 'Follow-up details')}
-          placeholder={text('记录本次沟通的重点、客户反馈和进展', 'Summarize the discussion, customer feedback and progress')}
-          value={content} onChange={(event) => setContent(event.currentTarget.value)}
-          error={submitted && !content.trim() ? text('请填写跟进内容', 'Enter follow-up details') : undefined} />
-        <Textarea autosize minRows={2} maxRows={6} maxLength={4000} label={text('下一步计划', 'Next steps')}
-          placeholder={text('选填，记录后续行动和时间安排', 'Optional: note the next actions and dates')}
-          value={nextPlan} onChange={(event) => setNextPlan(event.currentTarget.value)} />
+        {read.error ? <ReadError error={read.error} retry={reload} /> : options ? <>
+          {rejected && <Alert color="orange" role="alert">
+            {text('未能保存，请核对最新可选人员和跟进内容后再试。', 'Not saved. Check the available contacts and follow-up details before retrying.')}
+          </Alert>}
+          <ProjectFollowUpFields form={form} options={options} onPickerChange={setPicker} />
+        </> : !conflict && <WorkspacePending />}
         {feedback}
-        <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('保存', 'Save')} onCancel={cancel} saving={busy} submitDisabled={conflict} />
+        <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('保存', 'Save')} onCancel={cancel} saving={busy} submitDisabled={conflict || !options} />
       </Stack>
     </form>
   </DraggableModal>

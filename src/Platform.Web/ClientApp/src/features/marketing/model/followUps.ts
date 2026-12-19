@@ -1,4 +1,5 @@
 import { followUpDraft, type FollowUpDetails, type FollowUpOptions } from '@Features/customers/public/followUps'
+import type { ProjectFollowUpOptions, ProjectFollowUpPeople } from '@Features/projects/public/followUps'
 import type { Period } from './plans'
 
 export { followUpDraft, followUpErrors, followUpTextLimit } from '@Features/customers/public/followUps'
@@ -20,8 +21,9 @@ export type FollowUpTargets = {
   page: number
 }
 export type FollowUpContext = FollowUpOptions & {
-  version?: number
+  project?: ProjectFollowUpOptions
   history: ((FollowUpDetails | { followUpType?: never }) & {
+    project?: ProjectFollowUpPeople
     id: string
     date: string
     authorName: string
