@@ -170,7 +170,8 @@ public sealed partial class MarketingPlansTests
         closed.Result = "won";
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
-        db.AddRange(customer, shared, next, closed, channel, new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+        var partner = SourceContact(channel);
+        db.AddRange(customer, shared, next, closed, channel, partner, new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
             Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
@@ -186,7 +187,8 @@ public sealed partial class MarketingPlansTests
         {
             content.FollowUps.Add(new(Guid.NewGuid(), date, "项目跟进正文", "后续计划", leader.Id, "组长", start));
             db.CustomerFollowUps.Add(new() { CustomerId = customer.Id, Date = date, AuthorId = leader.Id, AuthorName = "组长",
-                FollowUpType = CustomerFollowUp.OpportunitySource, TargetIds = [channel.Id], TargetNames = [channel.FullName],
+                FollowUpType = CustomerFollowUp.OpportunitySource, ChannelIds = [channel.Id], ChannelNames = [channel.FullName],
+                ChannelContactIds = [partner.Id], ChannelContactNames = [partner.Name],
                 Content = "不应披露的客户跟进正文" });
         }
         shared.Write(content);

@@ -37,8 +37,9 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
             using var contact = await client.PostAsJsonAsync(url + "/contacts",
                 new CustomerContactInput("本客户联系人", ["13800138000"]), token);
             contact.EnsureSuccessStatusCode();
+            var contactId = (await contact.Content.ReadFromJsonAsync<CustomerContactModel>(token))!.Id;
             using var entry = await client.PostAsJsonAsync(url + "/follow-ups",
-                new { date = "2026-05-18", content = "首次沟通", followUpType = "opportunitySource" }, token);
+                new { date = "2026-05-18", content = "首次沟通", followUpType = "opportunitySource", contactIds = new[] { contactId } }, token);
             entry.EnsureSuccessStatusCode();
             var details = (await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!;
             Assert.Equal(new CustomerRecordCounts(1, null, 0, 1), details.Counts);

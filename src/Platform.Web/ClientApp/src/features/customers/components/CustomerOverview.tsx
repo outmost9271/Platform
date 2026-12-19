@@ -105,7 +105,9 @@ async function loadOverview(url: string) {
   return result
 }
 
-export function CustomerOverview({ customerId, projectsAllowed }: { customerId: string; projectsAllowed: boolean }) {
+export function CustomerOverview({ customerId, projectsAllowed, channelsAllowed }: {
+  customerId: string; projectsAllowed: boolean; channelsAllowed: boolean
+}) {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
@@ -138,7 +140,7 @@ export function CustomerOverview({ customerId, projectsAllowed }: { customerId: 
       {resource.phase === 'pending' && <WorkspacePending />}
       {data && <>
         <Summary data={data} open={open} />
-        <OverviewBreakdowns data={data} range={scope.range} open={open} />
+        <OverviewBreakdowns data={data} range={scope.range} open={open} channelsAllowed={channelsAllowed} />
       </>}
     </Stack>
   )

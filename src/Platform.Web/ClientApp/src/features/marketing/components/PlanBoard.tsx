@@ -111,7 +111,7 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
       <Button variant="subtle" onClick={() => changeGroup()}>{text('重新载入看板', 'Reload board')}</Button>
     </Alert> : <ReadError error={error} retry={refresh} loading={isValidating} />)}
     {!error && !data && <WorkspacePending />}
-    {following && <FollowUpWorkbench userId={userId} week={periodFor('week', date)}
+    {following && <FollowUpWorkbench userId={userId} week={periodFor('week', date)} channelsAllowed={canUseChannels && data?.canUseChannels !== false}
       onClose={() => setFollowing(false)} onSaved={refresh} />}
     {data && <BoardContent key={`${data.groupId}/${data.canUseChannels}`} data={data} today={today} changeGroup={changeGroup} onDenied={onDenied} />}
   </Stack>

@@ -150,7 +150,11 @@ public sealed partial class MarketingPlansTests
         SetFollowUps(first, admin.Id, new DateOnly(2025, 1, 5));
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(shared, foreign, closed, outside, first, second, colleague, completed, Row(shared, sales));
+        var foreignContact = SourceContact(foreign);
+        var closedContact = SourceContact(closed);
+        var outsideContact = SourceContact(outside);
+        db.AddRange(shared, foreign, closed, outside, first, second, colleague, completed, Row(shared, sales),
+            foreignContact, closedContact, outsideContact);
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales);
         client.DefaultRequestHeaders.Add(Csrf, (await Get(client)).RequestToken);
@@ -160,13 +164,10 @@ public sealed partial class MarketingPlansTests
         completed.CompletedDate = new(2025, 1, 2);
         await db.SaveChangesAsync(Token);
 
-        Task Follow(Customer customer, string date) => Expect(HttpStatusCode.Created,
-            admin.Client.PostAsJsonAsync($"/api/customers/{customer.Id}/follow-ups",
-                new { date, content = "独立跟进", followUpType = CustomerFollowUp.OpportunitySource, channelIds = Array.Empty<Guid>() }, Token));
-        await Follow(foreign, "2025-01-10");
-        await Follow(foreign, "2024-12-15");
-        await Follow(closed, "2025-01-03");
-        await Follow(outside, "2024-11-30");
+        await RecordSource(admin.Client, foreignContact, "2025-01-10");
+        await RecordSource(admin.Client, foreignContact, "2024-12-15");
+        await RecordSource(admin.Client, closedContact, "2025-01-03");
+        await RecordSource(admin.Client, outsideContact, "2024-11-30");
 
         var matches = await Targets(client, "customer", prefix);
         Assert.Equal([new MarketingFollowUpTarget(shared.Id, shared.FullName, null, null, false, null),

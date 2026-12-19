@@ -36,6 +36,7 @@ internal static partial class Workbench
     private static Client[] AddCustomers(AppDbContext db, UserInfo[] people, Channel[] channels, DateOnly today, Random random)
     {
         var result = new List<Client>();
+        var channelContacts = db.ChannelContacts.Local.ToLookup(c => c.ChannelId);
         (string Text, string Next)[] conversations = [
             ("核对了现网台账，现场还有一批设备没有录入维保清单。", "请服务台按机柜补齐序列号和保修截止日期。"),
             ("使用部门反馈午间是业务高峰，希望把集中操作移到晚班交接后。", "和现场值班员确认两段可用的维护窗口。"),
@@ -76,7 +77,7 @@ internal static partial class Workbench
             }
             result.Add(new(customer, contacts, partners));
 
-            // 年初可在同日追加；最近五条分别展示两类多选、直接来源和两类单选。
+            // 年初可在同日追加；最近五条覆盖三种商机来源和单选、多选的关键联系人突破。
             var until = InYear(today.AddDays(-index));
             var dates = Touchpoints(until, random.Next(37, 49), random).ToList();
             while (dates.Count < 5) dates.Add(until);
@@ -87,29 +88,42 @@ internal static partial class Workbench
                 var conversation = conversations[n % conversations.Length];
                 var topic = topics[(n + n / conversations.Length) % topics.Length];
                 var rank = (dates.Count - 1 - n) % 5;
-                var (type, count) = rank switch {
-                    0 => (CustomerFollowUp.KeyContactBreakthrough, 2),
-                    1 => (CustomerFollowUp.OpportunitySource, 2),
-                    2 => (CustomerFollowUp.OpportunitySource, 0),
-                    3 => (CustomerFollowUp.KeyContactBreakthrough, 1),
-                    _ => (CustomerFollowUp.OpportunitySource, 1)
+                var createdAt = At(date, 17 - rank, random.Next(60));
+                var (type, contactCount, channelCount) = rank switch {
+                    0 => (CustomerFollowUp.KeyContactBreakthrough, 2, 0),
+                    1 => (CustomerFollowUp.OpportunitySource, 2, 2),
+                    2 => (CustomerFollowUp.OpportunitySource, 2, 0),
+                    3 => (CustomerFollowUp.KeyContactBreakthrough, 1, 0),
+                    _ => (CustomerFollowUp.OpportunitySource, 0, 1)
                 };
-                var breakthrough = type == CustomerFollowUp.KeyContactBreakthrough;
-                // 按选择顺序一次生成编号和名称，不能对两个数组分别排序。
-                var candidates = breakthrough
-                    ? contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= At(date, 9)).Select(c => (c.Id, c.Name))
-                    : partners.Select(c => (c.Id, Name: c.FullName));
-                var targets = candidates.OrderBy(_ => random.Next()).Take(count).ToArray();
-                if (targets.Select(t => t.Id).Distinct().Count() != count)
+                var selectedContacts = contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= createdAt)
+                    .OrderBy(_ => random.Next()).Take(contactCount).ToArray();
+                // 每个渠道只选一位联系人，按同一顺序保存渠道及其联系人快照。
+                var selectedChannels = partners.OrderBy(_ => random.Next()).Take(channelCount)
+                    .Select(channel => (Channel: channel, Contact: channelContacts[channel.Id]
+                        .Where(c => c.IsEmployed == true && c.CreatedAt <= createdAt).OrderBy(_ => random.Next()).First()))
+                    .ToArray();
+                if (selectedContacts.Select(c => c.Id).Distinct().Count() != contactCount ||
+                    selectedChannels.Select(s => s.Channel.Id).Distinct().Count() != channelCount)
                     throw new InvalidOperationException($"{alias} 的跟进目标缺失或重复。");
-                var source = breakthrough ? $"与{string.Join("、", targets.Select(t => t.Name))}沟通{topic}"
-                    : count == 0 ? $"客户回访时主动提出{topic}需求" : $"与合作方联合走访时了解到{topic}需求";
+                var names = string.Join("、", selectedContacts.Select(c => c.Name));
+                var source = type switch {
+                    CustomerFollowUp.KeyContactBreakthrough => $"与{names}沟通{topic}",
+                    _ when channelCount == 0 => $"{names}在回访时提出了{topic}需求",
+                    _ when contactCount == 0 => $"合作方转达了客户对{topic}的需求",
+                    _ => $"与{names}及合作方共同确认了{topic}需求"
+                };
                 db.CustomerFollowUps.Add(new CustomerFollowUp {
                     CustomerId = customer.Id, Date = date, AuthorId = author.Id, AuthorName = Display(author),
                     FollowUpType = type,
-                    TargetIds = [.. targets.Select(t => t.Id)], TargetNames = [.. targets.Select(t => t.Name)],
+                    ContactIds = [.. selectedContacts.Select(c => c.Id)],
+                    ContactNames = [.. selectedContacts.Select(c => c.Name)],
+                    ChannelIds = [.. selectedChannels.Select(s => s.Channel.Id)],
+                    ChannelNames = [.. selectedChannels.Select(s => s.Channel.FullName)],
+                    ChannelContactIds = [.. selectedChannels.Select(s => s.Contact.Id)],
+                    ChannelContactNames = [.. selectedChannels.Select(s => s.Contact.Name)],
                     Content = $"{source}。{conversation.Text}", NextPlan = n % 7 == 6 ? null : conversation.Next,
-                    CreatedAt = At(date, 17 - rank, random.Next(60))
+                    CreatedAt = createdAt
                 });
             }
         }

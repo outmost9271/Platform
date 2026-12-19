@@ -182,8 +182,11 @@ test('category-drafts', { tag: '@周计划按类别切换，跨区校验和保�
   const customerUrl = `/api/customers/${(await customer.json()).id}`
   const linked = await page.request.put(`${customerUrl}/channels`, { headers, data: { channelIds: [id] } })
   expect(linked.status()).toBe(200)
+  const contact = await page.request.post(`${channels}/${id}/contacts`, { headers, data: { name: '王工', phones: ['0731-12345678'] } })
+  expect(contact.status()).toBe(201)
   const follow = await page.request.post(`${customerUrl}/follow-ups`, {
-    headers, data: { date: '2030-02-28', followUpType: 'opportunitySource', channelIds: [id], content: '客户确认商机来源' },
+    headers, data: { date: '2030-02-28', followUpType: 'opportunitySource', contactIds: [],
+      channels: [{ channelId: id, contactId: (await contact.json()).id }], content: '客户确认商机来源' },
   })
   expect(follow.status()).toBe(201)
   await page.reload()

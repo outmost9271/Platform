@@ -275,8 +275,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.HasOne<Customer>().WithMany().HasForeignKey(f => f.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(f => new { f.CustomerId, f.Date, f.CreatedAt, f.Id }).IsDescending(false, true, true, true);
-            entity.Property(f => f.TargetIds).HasDefaultValueSql("ARRAY[]::uuid[]");
-            entity.Property(f => f.TargetNames).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.Property(f => f.ContactIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.ContactNames).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.Property(f => f.ChannelIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.ChannelNames).HasDefaultValueSql("ARRAY[]::text[]");
+            entity.Property(f => f.ChannelContactIds).HasDefaultValueSql("ARRAY[]::uuid[]");
+            entity.Property(f => f.ChannelContactNames).HasDefaultValueSql("ARRAY[]::text[]");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_CustomerFollowUps_Date", CustomerFollowUpSchema.DateCheck);

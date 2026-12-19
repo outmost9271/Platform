@@ -16,7 +16,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { affectedByFollowUp, ProjectFollowUpUnavailableError, readFollowUp, saveFollowUp } from '../api/followUpRecords'
 import {
-  followUpDraft, followUpErrors, hasFollowUpChanges, nextFollowUp, outsideWeek,
+  followUpDraft, followUpErrors, hasFollowUpChanges, hasFollowUpChoices, nextFollowUp, outsideWeek,
   type FollowUpContext, type FollowUpKind, type FollowUpTarget, type FollowUpTargets,
 } from '../model/followUps'
 import type { Period } from '../model/plans'
@@ -27,8 +27,8 @@ import classes from './FollowUpWorkbench.module.css'
 type Selection = { target: FollowUpTarget; token: string; staleVersion?: number }
 type Load = { data?: FollowUpContext; error?: unknown }
 
-export function FollowUpWorkbench({ userId, week, onClose, onSaved }: {
-  userId: string; week: Period; onClose: () => void; onSaved: () => void
+export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSaved }: {
+  userId: string; week: Period; channelsAllowed: boolean; onClose: () => void; onSaved: () => void
 }) {
   const text = useBilingualText()
   const { t } = useTranslation()
@@ -54,7 +54,10 @@ export function FollowUpWorkbench({ userId, week, onClose, onSaved }: {
   const close = () => confirmLeave(onClose)
   const target = selection?.target
   const unavailable = read.error instanceof ProjectFollowUpUnavailableError || isResourceUnavailable(read.error)
-  const disabled = !read.data || !selection || busy || !!failure?.recheck
+  const context = read.data?.customer && !channelsAllowed
+    ? { ...read.data, customer: { ...read.data.customer, channels: null } } : read.data
+  const disabled = !context || !selection || busy || !!failure?.recheck ||
+    (kind === 'customer' && !hasFollowUpChoices(form.values.followUpType, context.customer))
 
   // Bind history, customer options and project version to this selection, never to a prior record.
   useEffect(() => {
@@ -104,9 +107,9 @@ export function FollowUpWorkbench({ userId, week, onClose, onSaved }: {
   }
 
   async function submit(mode: 'save' | 'continue') {
-    if (locked.current || disabled || !selection || !read.data) return
+    if (locked.current || disabled || !selection || !context) return
     const draft = form.getValues()
-    const errors = followUpErrors(draft, kind === 'customer' ? read.data : null, t)
+    const errors = followUpErrors(draft, kind === 'customer' ? context.customer : null, t)
     form.setErrors(errors)
     const invalid = Object.keys(errors)[0]
     if (invalid || !draft.date) {
@@ -117,13 +120,13 @@ export function FollowUpWorkbench({ userId, week, onClose, onSaved }: {
     setSaving(mode)
     setFailure(undefined)
     try {
-      await saveFollowUp(kind, selection.target.id, draft, read.data, selection.token)
+      await saveFollowUp(kind, selection.target.id, draft, context, selection.token)
     } catch (reason) {
       if (kind === 'customer' && isHttpStatus(reason, 400)) {
         setFailure({ message: text('请刷新后核对所选渠道或联系人及跟进内容。', 'Reload and check the selected channels or contacts and follow-up details.'), recheck: true })
       } else if (kind === 'project' && isConflictError(reason)) {
         setFailure({ message: text('项目已更新。请刷新记录，核对后再保存。输入已保留。', 'The project changed. Reload and review before saving. Your edits are kept.'),
-          recheck: true, staleVersion: read.data.version })
+          recheck: true, staleVersion: context.version })
       } else if (isResourceUnavailable(reason)) {
         setRead({ error: reason })
         setRevision((value) => value + 1)
@@ -175,7 +178,7 @@ export function FollowUpWorkbench({ userId, week, onClose, onSaved }: {
               {read.error ? <RetryNotice onRetry={reload} retryLabel={text('重新读取', 'Reload')}>
                 {unavailable ? text('该对象已不允许跟进或已被删除，请重新选择。', 'This record was removed or is no longer writable.')
                   : text('未能读取跟进资料，输入已保留。', 'Unable to load follow-up data. Your input is safe.')}
-              </RetryNotice> : !read.data ? <WorkspacePending /> : <>
+              </RetryNotice> : !context ? <WorkspacePending /> : <>
                 {outsideWeek(form.values.date, week) && <Alert color="orange" role="status">
                   {text('本次跟进不计入当前查看周期。', 'This follow-up falls outside the selected week.')}
                 </Alert>}
@@ -183,7 +186,7 @@ export function FollowUpWorkbench({ userId, week, onClose, onSaved }: {
                   {failure.recheck ? <RetryNotice retryLabel={text('刷新跟进记录', 'Reload follow-ups')} onRetry={reload}>{failure.message}</RetryNotice>
                     : <Alert color="red" role="alert">{failure.message}</Alert>}
                 </div>}
-                <FollowUpFields kind={kind} context={read.data} form={form} contentRef={content} onPickerChange={setPicker} />
+                <FollowUpFields kind={kind} context={context} form={form} contentRef={content} onPickerChange={setPicker} />
               </>}
             </>}
           </Stack>

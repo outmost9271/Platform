@@ -10,8 +10,8 @@ import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { followUpTextLimit, type FollowUpContext, type FollowUpDraft, type FollowUpKind } from '../model/followUps'
 
-function RecentFollowUps({ kind, history, planLabel }: {
-  kind: FollowUpKind; history: FollowUpContext['history']; planLabel: string
+function RecentFollowUps({ kind, history, planLabel, channelsAllowed }: {
+  kind: FollowUpKind; history: FollowUpContext['history']; planLabel: string; channelsAllowed: boolean
 }) {
   const { t } = useTranslation()
   const text = useBilingualText()
@@ -34,7 +34,7 @@ function RecentFollowUps({ kind, history, planLabel }: {
           <Group gap="sm">
             <Text component="time" dateTime={item.date} size="sm" fw={600}>{item.date}</Text>
             <Text size="sm" c="dimmed">{text('跟进人：', 'Followed up by ')}{item.authorName}</Text>
-            {expanded && kind === 'customer' && item.followUpType && Object.entries(followUpSummary(item, t)).map(([key, value]) =>
+            {kind === 'customer' && item.followUpType && Object.entries(followUpSummary(item, t, channelsAllowed)).map(([key, value]) =>
               value && <Text key={key} size="sm" c="dimmed">{value}</Text>)}
           </Group>
           <Text size="sm" lineClamp={expanded ? undefined : 2} style={{ whiteSpace: expanded ? 'pre-wrap' : 'normal' }}>{item.content}</Text>
@@ -55,7 +55,7 @@ export function FollowUpFields({ kind, form, context, contentRef, onPickerChange
   const text = useBilingualText()
   const planLabel = kind === 'customer' ? t('customerModules.follow_up.next_plan') : text('下一步计划', 'Next steps')
   return <Stack gap="sm" miw={0}>
-    {kind === 'customer' ? <CustomerFollowUpFields form={form} contacts={context.contacts} channels={context.channels} contentRef={contentRef}
+    {kind === 'customer' ? <CustomerFollowUpFields form={form} options={context.customer} contentRef={contentRef}
       onPickerChange={onPickerChange} /> : <>
       <WorkDatePickerInput inDialog required clearable w={214} maw="100%"
         label={text('跟进日期', 'Follow-up date')}
@@ -67,6 +67,6 @@ export function FollowUpFields({ kind, form, context, contentRef, onPickerChange
       <Textarea autosize minRows={2} maxRows={6} maxLength={followUpTextLimit} label={planLabel}
         placeholder={text('选填', 'Optional')} {...form.getInputProps('nextPlan')} />
     </>}
-    <RecentFollowUps kind={kind} history={context.history} planLabel={planLabel} />
+    <RecentFollowUps kind={kind} history={context.history} planLabel={planLabel} channelsAllowed={!!context.customer?.channels} />
   </Stack>
 }

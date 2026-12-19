@@ -223,7 +223,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             SELECT c."Id", c."FullName" AS "Name", MAX(s."Date") AS "FollowUpDate", FALSE AS "Deleted"
             FROM "Channels" c
             LEFT JOIN (
-                SELECT unnest("TargetIds") AS channel_id, "Date" FROM "CustomerFollowUps"
+                SELECT unnest("ChannelIds") AS channel_id, "Date" FROM "CustomerFollowUps"
                 WHERE "FollowUpType" = {CustomerFollowUp.OpportunitySource} AND "Date" BETWEEN {start} AND {end}
             ) s ON s.channel_id = c."Id"
             WHERE c."Id" = ANY({ids})

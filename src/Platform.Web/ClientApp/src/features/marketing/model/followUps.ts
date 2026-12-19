@@ -1,7 +1,7 @@
 import { followUpDraft, type FollowUpDetails, type FollowUpOptions } from '@Features/customers/public/followUps'
 import type { Period } from './plans'
 
-export { followUpDraft, followUpErrors, followUpTextLimit } from '@Features/customers/public/followUps'
+export { followUpDraft, followUpErrors, followUpTextLimit, hasFollowUpChoices } from '@Features/customers/public/followUps'
 export type FollowUpKind = 'project' | 'customer'
 export type FollowUpDraft = ReturnType<typeof followUpDraft>
 export type FollowUpTarget = {
@@ -19,7 +19,8 @@ export type FollowUpTargets = {
   total: number
   page: number
 }
-export type FollowUpContext = FollowUpOptions & {
+export type FollowUpContext = {
+  customer?: FollowUpOptions
   version?: number
   history: ((FollowUpDetails | { followUpType?: never }) & {
     id: string
@@ -43,7 +44,7 @@ export function outsideWeek(date: string | null, week: Period) {
 
 export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {
   return Boolean(draft.date !== initialDate || draft.content || draft.nextPlan || draft.followUpType ||
-    draft.contactIds.length || draft.channelIds.length)
+    draft.contactIds.length || draft.channelIds.length || Object.keys(draft.channelContacts).length)
 }
 
 /** Only advance to an unfinished project in the weekly plan. Customers are always picked manually. */

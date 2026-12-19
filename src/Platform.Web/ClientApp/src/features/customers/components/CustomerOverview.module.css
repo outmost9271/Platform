@@ -147,6 +147,7 @@ table.levels[data-business-table] > tbody > tr { height: 42px; }
 }
 .activity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .byline, .plan { font-size: var(--mantine-font-size-xs); color: var(--overview-muted); }
+.activity .byline { white-space: normal; overflow-wrap: anywhere; }
 .board button:is(.link, .metric, .result, .stage, .contact, .activity):is(:hover, :focus-visible),
 .ticketFacts button:is(:hover, :focus-visible), .levels button:is(:hover, :focus-visible) {
   background-color: var(--app-list-hover);
