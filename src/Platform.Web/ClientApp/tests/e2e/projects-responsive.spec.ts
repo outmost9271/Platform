@@ -17,7 +17,7 @@ async function setup(page: Page, reviewer = false) {
   await loginAdmin(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const metadata: ProjectMetadata = {
-    userId: reviewer ? 'reviewer' : 'owner', isAdmin: true, canApprove: true, requestToken: 'fixture',
+    userId: reviewer ? 'reviewer' : 'owner', isAdmin: true, canApprove: true, canReadChannels: true, requestToken: 'fixture',
     users: [{ id: 'owner', name: '销售代表' }, { id: 'sales', name: '销售主管' }, { id: 'reviewer', name: '复核人员' }],
     stages: ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略'].map((name, i) => ({
       number: i + 1, name, fields: i === 4 ? ['投标策略'] : [], tasks: ['已确认'],
@@ -28,7 +28,8 @@ async function setup(page: Page, reviewer = false) {
     ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
     opportunityAmount: 9999999999, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
-    contactId: 'contact', contactName: '联系人', leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
+    contacts: [{ id: 'contact', name: '联系人' }], channels: [],
+    leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '', completedBy: null,
       quotes: [{
@@ -45,7 +46,7 @@ async function setup(page: Page, reviewer = false) {
   const data: Record<string, unknown> = {
     '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0] },
     '/metadata': metadata, '/leads': { items: leads, total: leads.length },
-    '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人' }],
+    '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人', position: null }], '/channels': [],
     '/approvals': { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 },
     '/approval-settings': { version: 1, routes: [{ id: 'standard', name: '通用路线', steps }], defaultRouteId: 'standard', assignments: [] }, [`/${id}`]: project,
   }
@@ -90,6 +91,33 @@ for (const withLead of [false, true]) {
   })
 }
 
+test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长渠道名另起一行，报价单摘要只保留编号' }, async ({ page }) => {
+  const project = await setup(page)
+  project.name = '设备升级'
+  project.customerName = '华东精密传动设备有限公司'
+  project.contacts = [{ id: 'a', name: '陈工' }, { id: 'b', name: '王工' }]
+  const longName = '信息技术服务'.repeat(24)
+  project.channels = [{ id: 'east', fullName: '东海信息' }, { id: 'west', fullName: longName }]
+  await page.setViewportSize({ width: 1560, height: 900 })
+  await page.goto('/projects')
+  const row = page.getByRole('link', { name: /设备升级/ })
+  await expect(row).toContainText('陈工、王工')
+  await row.click()
+  const facts = page.getByLabel('项目基本信息')
+  await expect(facts).toContainText('陈工、王工')
+  const channels = facts.locator('dd').filter({ hasText: '东海信息' })
+  await expect(channels).toHaveText(`东海信息、${longName}`)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const tops = await facts.locator('dt').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(new Set(tops.slice(0, 8)).size).toBe(1)
+  expect(tops[8]).toBeGreaterThan(tops[0])
+  expect(await channels.evaluate(node => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight) &&
+    node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  await fits(page)
+  await page.getByRole('tab', { name: '报价单' }).click()
+  await expect(facts.locator('dd')).toHaveText([project.code])
+})
+
 test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示' }, async ({ page }) => {
   const project = await setup(page, true)
   await page.goto('/projects')
@@ -98,7 +126,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或编号'), page.getByRole('button', { name: '刷新', exact: true }),
     page.getByRole('button', { name: '新建项目' }))
   const row = page.getByRole('link', { name: /安装项目/ })
-  await expect(row).toContainText(project.contactName!)
+  await expect(row).toContainText(project.contacts[0].name)
   await expect(row).toContainText('高风险')
   await expect(row).toContainText('接触类')
   await expect(row).toContainText(date)
@@ -181,6 +209,8 @@ test('lead-details', { tag: '@线索整行打开详情，关闭恢复焦点，�
       const dialog = page.getByRole('dialog', { name: '转为项目' })
       await expect(dialog.getByLabel('项目名称')).toHaveValue(lead.name)
       await expect(dialog.getByLabel('客户需求')).toHaveCount(0)
+      await expect(dialog.getByRole('combobox', { name: '联系人' })).toBeEnabled()
+      await expect(dialog.getByPlaceholder('客户暂无关联渠道')).toBeDisabled()
       await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1)
       await expect(dialog.getByRole('button', { name: '创建项目' })).toBeInViewport()
       await dialog.getByLabel('项目名称').fill('未提交的建档草稿')

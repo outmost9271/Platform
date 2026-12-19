@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { KeyedMutator } from 'swr'
+import type { ChannelOption } from '@Features/channels/public/options'
 import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
 
 export const projectsBaseUrl = '/api/sales-projects'
@@ -26,6 +27,7 @@ export interface ProjectMetadata {
   userId: string
   isAdmin: boolean
   canApprove: boolean
+  canReadChannels: boolean
   stages: StageDefinition[]
   users: Choice[]
 }
@@ -42,7 +44,8 @@ export interface ProjectAttributes {
 export interface ProjectIdentity extends ProjectAttributes {
   name: string
   customerId: string
-  contactId: string
+  contactIds: string[]
+  channelIds?: string[]
   ownerId: string
   opportunityAmount: number
 }
@@ -119,8 +122,8 @@ export interface ProjectSummary extends ProjectAttributes {
   stagePath: number[]
   result: ProjectResult
   opportunityAmount: number
-  contactId: string
-  contactName: string
+  contacts: Choice[]
+  channels: ChannelOption[] | null
   updatedAt: number
   ownerId: string
   customerName: string

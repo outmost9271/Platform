@@ -27,7 +27,8 @@ export default function MarketWorkspace({ section, children }: {
   const metadata = useSWR<ProjectMetadata>(allowed ? [`${projectsBaseUrl}/metadata`, session.user?.userId] : null, ([url]: [string, string]) => loadProjectsData<ProjectMetadata>(url), {
     keepPreviousData: false, shouldRetryOnError: false, refreshInterval: 0, revalidateOnFocus: true,
   })
-  const meta = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
+  const data = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
+  const meta = data?.canReadChannels && !session.allows('channels.access') ? { ...data, canReadChannels: false } : data
   const approval = meta?.canApprove
   const tabs = [
     { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: mdiFolderMultipleOutline },

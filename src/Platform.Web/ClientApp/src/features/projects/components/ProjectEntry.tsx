@@ -2,20 +2,21 @@ import { Anchor, Button, Group, Loader, SimpleGrid, Stack, Text, Textarea, TextI
 import { useDebouncedValue, useWindowEvent } from '@mantine/hooks'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
+import type { ChannelOption } from '@Features/channels/public/options'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
-import { AppSelect } from '@Shared/ui/AppSelect'
+import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { FormActions } from '@Shared/ui/FormActions'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
-import { chooseCustomer, initialIdentity, projectAmount, projectInput } from '../model/workflow'
-import { isResourceUnavailable } from '@Shared/api/httpError'
+import { chooseCustomer, identityFields, initialIdentity, projectAmount, projectChoices, projectInput } from '../model/workflow'
+import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
-  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ContactChoice, type ProjectDetail, type ProjectMetadata, type SalesLead,
+  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ProjectDetail, type ProjectMetadata, type SalesLead,
 } from '../api/projectApi'
 import { type PagedResponse } from '@Shared/api/moduleApi'
 
@@ -63,6 +64,39 @@ function CustomerField({ value, onChange, fixed, error }: {
   </Stack>
 }
 
+function useCustomerLinks<T extends Choice | ChannelOption>(
+  kind: 'contacts' | 'channels', customerId: string, selected: T[], onForbidden?: () => void,
+) {
+  const text = useBilingualText()
+  const url = customerId ? `${projectsBaseUrl}/${kind}?customerId=${encodeURIComponent(customerId)}` : null
+  const request = useSWR<T[]>(url, loadProjectsData, {
+    ...candidates, dedupingInterval: 0,
+    onError: (error) => { if (isForbiddenError(error)) onForbidden?.() },
+  })
+  const hidden = !url || isResourceUnavailable(request.error)
+  const available = hidden || request.error || request.isValidating ? undefined : request.data
+  const { data, value, invalid, select } = projectChoices(available, hidden ? [] : selected, text('已失效', 'Unavailable'))
+  const empty = available?.length === 0
+  const people = kind === 'contacts'
+  const placeholder = people
+    ? empty ? text('暂无联系人', 'No contacts') : text('选择联系人', 'Choose contacts')
+    : empty ? text('客户暂无关联渠道', 'No linked channels') : text('选择关联渠道（选填）', 'Choose channels (optional)')
+  const retry = () => { if (url) void request.mutate() }
+  return {
+    empty, invalid, select, retry,
+    blocked: !!url && (!available || invalid || (people && empty)),
+    field: {
+      data, value, searchable: true, clearable: true, openOnFocus: false, hidePickedOptions: invalid,
+      loading: request.isValidating, 'aria-busy': request.isValidating, disabled: !available || !data.length,
+      clearButtonProps: { 'aria-label': people ? text('清除选择：联系人', 'Clear selection: contacts') : text('清除选择：关联渠道', 'Clear selection: channels') },
+      placeholder: value.length ? undefined : !url ? text('请先选择客户', 'Choose customer first')
+        : request.isValidating ? text('正在加载…', 'Loading…') : request.error ? text('加载失败', 'Could not load options') : placeholder,
+      nothingFoundMessage: people ? text('没有匹配的联系人', 'No matching contacts') : text('没有匹配的渠道', 'No matching channels'),
+    },
+    feedback: url && request.error && <ReadError error={request.error} loading={request.isValidating} retry={retry} />,
+  }
+}
+
 export default function ProjectEntry(props: EntryProps) {
   const { meta, mode, onClose } = props
   const text = useBilingualText()
@@ -82,28 +116,42 @@ export default function ProjectEntry(props: EntryProps) {
   const [info, setInfo] = useState<Pick<SalesLead, 'requirement' | 'budget' | 'expectedDate'>>({ requirement: '', budget: '', expectedDate: null })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, conflict, feedback, run } = useProjectMutation(project, props.mode === 'edit' ? props.onChange : undefined)
-  const dirty = JSON.stringify(input) !== JSON.stringify(initial) || Boolean(info.requirement || info.budget || info.expectedDate)
+  const registering = mode === 'lead'
+  const canReadChannels = !registering && meta.canReadChannels && input.channels !== null
+  const dirty = JSON.stringify(identityFields(input, canReadChannels)) !== JSON.stringify(identityFields(initial, canReadChannels)) ||
+    Boolean(info.requirement || info.budget || info.expectedDate)
   const { commit, confirmLeave } = useWorkspaceGuard(dirty || conflict, busy)
   const close = () => confirmLeave(onClose)
-  const registering = mode === 'lead'
-  const contacts = useSWR<ContactChoice[]>(!registering && input.customerId ?
-    `${projectsBaseUrl}/contacts?customerId=${encodeURIComponent(input.customerId)}` : null, loadProjectsData, candidates)
-  const people = isResourceUnavailable(contacts.error) ? undefined : contacts.data
-  const contactMissing = !registering && Boolean(input.customerId) && people?.length === 0
+  const { mutate } = useSWRConfig()
+  const contacts = useCustomerLinks('contacts', registering ? '' : input.customerId, input.contacts)
+  const channels = useCustomerLinks('channels', canReadChannels ? input.customerId : '', input.channels ?? [], () => {
+    // A forbidden lookup supersedes cached metadata, including the summary behind the editor.
+    void mutate<ProjectMetadata>((key) => Array.isArray(key) && key[0] === `${projectsBaseUrl}/metadata`,
+      (current) => current?.userId === meta.userId ? { ...current, canReadChannels: false } : current, { revalidate: false })
+  })
+  const blocked = busy || conflict || contacts.blocked || channels.blocked
   const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
   const title = registering ? text('登记线索', 'Register lead') : project ? text('编辑项目资料', 'Edit project')
     : lead ? text('转为项目', 'Convert to project') : text('新建项目', 'New project')
 
+  function handleSaveError(error: unknown): never {
+    if (isHttpStatus(error, 400) || isForbiddenError(error)) {
+      contacts.retry()
+      channels.retry()
+    }
+    throw error
+  }
+
   function submit() {
-    if (busy || conflict) return
+    if (blocked) return
     const failed: Record<string, string> = {}
     if (!input.name.trim()) failed.name = registering ? text('请输入线索名称', 'Enter a lead name') : text('请输入项目名称', 'Enter a project name')
     if (!input.customerId) failed.customer = text('请选择客户', 'Choose a customer')
-    if (!registering && input.customerId && !people?.some((item) => item.id === input.contactId)) failed.contact = text('请选择该客户的联系人', 'Choose a contact for this customer')
+    if (!registering && input.customerId && !input.contacts.length) failed.contact = text('请至少选择一位联系人。', 'Choose at least one contact.')
     if (!input.ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
     const payload = registering
       ? { name: input.name.trim(), customerId: input.customerId, ownerId: input.ownerId, ...info }
-      : projectInput(input)
+      : projectInput(input, canReadChannels)
     if (!payload) {
       if (!input.projectStatus) failed.projectStatus = text('请选择项目状态', 'Choose a project status')
       if (!input.projectType) failed.projectType = text('请选择项目类型', 'Choose a project type')
@@ -117,20 +165,20 @@ export default function ProjectEntry(props: EntryProps) {
     if (registering && !info.expectedDate) failed.date = text('请选择预计推进时间', 'Choose a target date')
     setErrors(failed)
     if (!payload || Object.keys(failed).length) {
-      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled),[data-error] input:not(:disabled)')?.focus())
+      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(':is(input,button,textarea)[aria-invalid="true"]:not(:disabled),[data-error] input:not(:disabled)')?.focus())
       return
     }
     void run(async () => {
       if (props.mode === 'edit') {
         const next = await writeProjects<ProjectDetail>(`/${props.project.id}/basic`, {
           version: props.project.version, input: payload,
-        }, meta.requestToken, 'put')
+        }, meta.requestToken, 'put').catch(handleSaveError)
         commit(() => props.onChange(next))
       } else if (props.mode === 'lead') {
         await writeProjects('/leads', payload, meta.requestToken)
         commit(props.onAdded)
       } else {
-        const created = await writeProjects<{ id: string }>(lead ? `/leads/${lead.id}/convert` : '', payload, meta.requestToken)
+        const created = await writeProjects<{ id: string }>(lead ? `/leads/${lead.id}/convert` : '', payload, meta.requestToken).catch(handleSaveError)
         commit(() => void navigate(`/projects/${created.id}${lead ? '?from=leads' : ''}`, {
           replace: props.replaceRoute, state: props.rememberList?.(),
         }))
@@ -149,14 +197,11 @@ export default function ProjectEntry(props: EntryProps) {
           error={errors.customer} onChange={(id) => { setInput(chooseCustomer(input, id)); clear('customer'); clear('contact') }} />
         <SimpleGrid cols={registering ? 1 : 2} spacing="md">
           {!registering && <Stack gap={4}>
-            <AppSelect key={input.customerId} label={text('联系人', 'Contact')} required searchable allowDeselect={false}
-              disabled={!input.customerId || !people?.length} value={input.contactId || null}
-              data={people?.map((item) => ({ value: item.id, label: item.name + (item.position ? ` · ${item.position}` : '') })) ?? []}
-              rightSection={contacts.isLoading ? <Loader size="xs" /> : undefined}
-              placeholder={!input.customerId ? text('请先选择客户', 'Choose customer first') : contactMissing ? text('暂无联系人', 'No contacts') : text('选择联系人', 'Choose contact')}
-              nothingFoundMessage={text('没有匹配的联系人', 'No matches')}
-              onChange={(id) => { setInput({ ...input, contactId: id ?? '' }); clear('contact') }} error={errors.contact} />
-            {contactMissing && <Anchor size="xs" href={`/customers?customer=${encodeURIComponent(input.customerId)}`} target="_blank" rel="noopener noreferrer">
+            <AppMultiSelect key={input.customerId} label={text('联系人', 'Contacts')} required aria-required {...contacts.field}
+              aria-invalid={contacts.invalid || !!errors.contact}
+              error={contacts.invalid ? text('请移除已失效的联系人，至少保留一位有效联系人。', 'Remove unavailable contacts and keep at least one valid contact.') : errors.contact}
+              onChange={(ids) => { setInput({ ...input, contacts: contacts.select(ids) }); clear('contact') }} />
+            {contacts.empty && <Anchor size="xs" href={`/customers?customer=${encodeURIComponent(input.customerId)}`} target="_blank" rel="noopener noreferrer">
               {text('去客户资料添加联系人', 'Add a contact in a new tab')}
             </Anchor>}
           </Stack>}
@@ -164,7 +209,14 @@ export default function ProjectEntry(props: EntryProps) {
             value={input.ownerId || null} data={choices(meta.users)} placeholder={text('选择负责销售', 'Choose owner')}
             onChange={(id) => { setInput({ ...input, ownerId: id ?? '' }); clear('owner') }} error={errors.owner} />
         </SimpleGrid>
-        {contacts.error && <ReadError error={contacts.error} loading={contacts.isValidating} retry={() => void contacts.mutate()} />}
+        {contacts.feedback}
+        {canReadChannels && <AppMultiSelect key={input.customerId} label={text('关联渠道', 'Linked channels')} {...channels.field}
+          error={channels.invalid ? text('部分渠道已不再关联此客户，请移除已失效的渠道。', 'Remove channels no longer linked to this customer.') : undefined}
+          onChange={(ids) => setInput({ ...input, channels: channels.select(ids) })} />}
+        {channels.feedback}
+        {!registering && !meta.canReadChannels && initial.channels !== null && <Text size="sm" role="status">
+          {text('权限已变化，已隐藏的选项不会提交。', 'Access changed. Hidden selections will not be submitted.')}
+        </Text>}
         {registering ? <>
           <Textarea label={text('客户需求', 'Customer needs')} required maxLength={4000} value={info.requirement} error={errors.requirement}
             onChange={(event) => { setInfo({ ...info, requirement: event.currentTarget.value }); clear('requirement') }} />
@@ -187,7 +239,7 @@ export default function ProjectEntry(props: EntryProps) {
             onChange={(expectedSigningDate) => { setInput({ ...input, expectedSigningDate }); clear('expectedSigningDate') }} />
         </SimpleGrid>}
         {feedback}
-        <FormActions onCancel={close} saving={busy} submitDisabled={conflict || contactMissing || contacts.isLoading}
+        <FormActions onCancel={close} saving={busy} submitDisabled={blocked}
           cancelLabel={text('取消', 'Cancel')} submitLabel={project ? text('保存修改', 'Save changes') : registering ? text('登记线索', 'Register lead') : text('创建项目', 'Create project')} />
       </Stack>
     </form>

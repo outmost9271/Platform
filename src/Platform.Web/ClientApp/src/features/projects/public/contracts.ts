@@ -1,3 +1,3 @@
 export type {
-  ApprovalConfiguration, ProjectDetail, ProjectMetadata, ProjectQuote, ProjectSummary, SalesLead,
+  ApprovalConfiguration, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectSummary, SalesLead,
 } from '../api/projectApi'

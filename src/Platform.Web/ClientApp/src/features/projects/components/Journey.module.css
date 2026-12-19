@@ -30,6 +30,7 @@
   /* Only the customer, contact and owner have unbounded names. */
   --single-row: max-content repeat(3, auto) repeat(4, max-content);
   &:not(:has(> :nth-child(3))) { display: flex; flex-wrap: wrap; }
+  & + & { margin-block-start: var(--mantine-spacing-md); }
   & > div {
     display: grid;
     grid-row: span 2;

@@ -165,7 +165,7 @@ test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度�
   const userId = 'project-user'
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId, role: 'Admin' } }))
   const metadata: ProjectMetadata = {
-    userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, requestToken: 'token',
+    userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, canReadChannels: true, requestToken: 'token',
     stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理', '时间规划已明确', '预算或资金情况已确认', '负责销售已确认'] }],
   }
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({ json: metadata }))
