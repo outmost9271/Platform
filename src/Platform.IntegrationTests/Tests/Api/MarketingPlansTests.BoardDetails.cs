@@ -162,7 +162,7 @@ public sealed partial class MarketingPlansTests
         var start = new DateTimeOffset(2024, 12, 29, 16, 0, 0, TimeSpan.Zero);
         var customer = Customer();
         var shared = Project(customer, sales.Id, "共同推进", 12, start);
-        shared.ContactName = "不应披露的联系人";
+        shared.ContactNames = ["不应披露的联系人"];
         var next = Project(customer, sales.Id, "下周", 20, start.AddDays(7));
         var closed = Project(customer, colleague.Id, "已完结", 1, start.AddDays(7).AddTicks(-10));
         closed.Stage = 6;
