@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
@@ -241,7 +242,11 @@ public sealed partial class MarketingPlansTests
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
         var later = Channel();
-        db.AddRange(customer, shared, next, closed, channel, later,
+        var buyer = SourceContact(customer);
+        var partner = SourceContact(channel);
+        var laterPartner = SourceContact(later);
+        buyer.Id = later.Id; // A customer contact is not a channel, even when their IDs coincide.
+        db.AddRange(customer, shared, next, closed, channel, later, buyer, partner, laterPartner,
             new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
             new CustomerChannel { CustomerId = customer.Id, ChannelId = later.Id },
             Project(customer, sales.Id, "上周", 500, start.AddTicks(-10)),
@@ -259,15 +264,19 @@ public sealed partial class MarketingPlansTests
         await Save(colleague.Client, Week with { ProjectIds = [shared.Id] });
         await CreateJanuary(sales.Client, 90.99m);
 
-        async Task Follow(Guid projectId, long version, Guid channelId, string date)
+        async Task Follow(Guid projectId, long version, ChannelContact source, string date)
         {
             await Expect(HttpStatusCode.OK, colleague.Client.PostAsJsonAsync($"/api/sales-projects/{projectId}/follow-ups",
                 new { version, date, content = "他人登记项目进度" }, Token));
-            await RecordSource(colleague.Client, customer.Id, date, channelId);
+            await RecordSource(colleague.Client, buyer, date, source);
         }
-        await Follow(shared.Id, 1, channel.Id, "2024-12-30");
-        await Follow(shared.Id, 2, channel.Id, "2024-12-31");
-        await Follow(next.Id, 1, later.Id, "2025-01-06");
+        await Follow(shared.Id, 1, partner, "2024-12-30");
+        await Follow(shared.Id, 2, partner, "2024-12-31");
+        await Follow(next.Id, 1, laterPartner, "2025-01-06");
+        await RecordSource(colleague.Client, buyer, "2025-01-05");
+        var work = await Details(sales.Client, "personal", "channels");
+        Assert.Equal(new DateOnly(2024, 12, 31), Assert.Single(work, c => c.Id == channel.Id).Date);
+        Assert.False(Assert.Single(work, c => c.Id == later.Id).Completed);
 
         var overview = await Overview(client);
         Assert.True(overview.CanUseChannels);
