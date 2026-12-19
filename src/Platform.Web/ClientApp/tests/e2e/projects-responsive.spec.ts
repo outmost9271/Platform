@@ -39,7 +39,11 @@ async function setup(page: Page, reviewer = false) {
         steps: reviewer ? steps.map((item, i) => ({ ...item, userName: item.userId, status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '' })) : [],
         lines: [{ name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次', unitPrice: 120 }],
       }],
-      followUps: [{ id: 'follow-up', date, content: 'A'.repeat(300), nextPlan: '下次确认'.repeat(50), userId: 'owner', userName: '销售代表', createdAt: timestamp }],
+      followUps: [{
+        id: 'follow-up', date, content: 'A'.repeat(300), nextPlan: '下次确认'.repeat(50), userId: 'owner', userName: '销售代表', createdAt: timestamp,
+        contacts: [{ id: 'contact', name: '原客户联系人' }],
+        channels: [{ id: 'east', fullName: '信息技术服务'.repeat(24), contacts: [{ id: 'lin', name: '林工' }] }],
+      }],
       events: [{ type: 'create', description: '创建项目'.repeat(40), userName: '销售代表', userId: 'owner', time: timestamp }],
     },
   }
@@ -151,8 +155,10 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await fits(page)
   await page.getByRole('tab', { name: '跟进记录' }).click()
   const followUps = page.getByRole('list', { name: '跟进记录' })
-  await expect(followUps).toContainText(project.content.followUps[0].content)
-  await expect(followUps).toContainText(project.content.followUps[0].nextPlan)
+  const record = project.content.followUps[0]
+  for (const value of [record.content, record.nextPlan, '原客户联系人', record.channels![0].fullName, '林工']) {
+    await expect(followUps).toContainText(value)
+  }
   await fits(page)
   await page.getByRole('tab', { name: '操作记录' }).click()
   const events = page.getByRole('list', { name: '操作记录' })
