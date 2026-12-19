@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { ProjectDetail, ProjectIdentity, ProjectMetadata } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { loginAdmin } from './helpers'
@@ -9,6 +9,10 @@ const ownerId = 'owner'
 const customerId = 'customer'
 const contacts = [{ id: 'contact', name: '客户代表', position: null }, { id: 'engineer', name: '陈工', position: '技术经理' }]
 const channels = [{ id: 'east', fullName: '东海信息' }, { id: 'west', fullName: '西岭科技' }]
+const channelContacts: Record<string, typeof contacts> = {
+  east: [{ id: 'liu', name: '刘经理', position: '销售' }, { id: 'lin', name: '林工', position: null }],
+  west: [{ id: 'zhou', name: '周总', position: null }],
+}
 const date = '2026-12-10'
 const discovery = {
   '问题（客户的问题是什么）': '设备已过保',
@@ -40,9 +44,12 @@ async function setup(page: Page, stage = 1) {
     version: 4, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '', completedBy: null },
   }
+  function contactSnapshots(ids: string[], choices = contacts) {
+    return ids.map((id) => ({ id, name: choices.find(item => item.id === id)!.name }))
+  }
   function saveIdentity({ contactIds, channelIds, ...fields }: ProjectIdentity) {
     Object.assign(project, fields)
-    project.contacts = contactIds.map((id) => ({ id, name: contacts.find(item => item.id === id)!.name }))
+    project.contacts = contactSnapshots(contactIds)
     if (channelIds) project.channels = channelIds.map((id) => channels.find(item => item.id === id)!)
   }
   const writes: { action: string; input: Record<string, unknown> }[] = []
@@ -62,6 +69,12 @@ async function setup(page: Page, stage = 1) {
         channelReads.push(url.searchParams.get('customerId'))
         return route.fulfill({ json: url.searchParams.get('customerId') === customerId ? channels : [] })
       }
+      if (action === `/${project.id}/follow-up-options`) return route.fulfill({ json: {
+        version: project.version,
+        contacts: contacts.filter(({ id }) => project.contacts.some(item => item.id === id)),
+        channels: project.channels && channels.filter(({ id }) => project.channels?.some(item => item.id === id))
+          .map(channel => ({ ...channel, contacts: channelContacts[channel.id] })),
+      } })
       if (action === `/${project.id}`) return route.fulfill({ json: project })
     } else {
       const input = request.postDataJSON()
@@ -88,8 +101,13 @@ async function setup(page: Page, stage = 1) {
           && stages[project.stage - 1].fields.every((name) => input.fields[name]?.trim()))
       } else if (action === `/${project.id}/follow-ups`) {
         expect(request.method()).toBe('POST')
+        const selected: { channelId: string; contactIds: string[] }[] = input.channels
         project.content.followUps.unshift({
           id: String(project.version), date: input.date, content: input.content, nextPlan: input.nextPlan,
+          contacts: contactSnapshots(input.contactIds),
+          channels: project.channels && selected.map(({ channelId, contactIds }) => ({
+            ...channels.find(item => item.id === channelId)!, contacts: contactSnapshots(contactIds, channelContacts[channelId]),
+          })),
           userId: ownerId, userName: project.ownerName, createdAt: project.updatedAt,
         })
       } else if (action.endsWith('/advance')) {
@@ -520,8 +538,19 @@ test('analysis', { tag: '@项目分析跨维度保留草稿，独立保存，完
   await expect(page.getByRole('button', { name: /编辑分析|开始分析|保存分析/ })).toHaveCount(0)
 })
 
-test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空，保存后仍在原项目且不推进阶段' }, async ({ page }) => {
-  const { writes } = await setup(page)
+async function selectAllOptions(field: Locator, ...names: string[]) {
+  const page = field.page()
+  await field.click()
+  await expect(page.getByRole('option')).toHaveCount(names.length)
+  for (const name of names) await page.getByRole('option', { name }).click()
+  await field.press('Escape')
+}
+
+test('followup', { tag: '@无渠道权限只选客户联系人，下一步计划可留空，保存后仍在原项目且不推进阶段' }, async ({ page }) => {
+  const { project, metadata, writes } = await setup(page)
+  metadata.isAdmin = false
+  metadata.canReadChannels = false
+  project.channels = null
   await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('tab', { name: '跟进记录' }).click()
@@ -530,6 +559,9 @@ test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空
   await add.click()
   const dialog = page.getByRole('dialog', { name: '新增跟进' })
   const day = dialog.getByRole('button', { name: /跟进日期/ })
+  const people = dialog.getByRole('combobox', { name: '客户联系人' })
+  await expect(people).toBeEnabled()
+  await expect(dialog.getByRole('combobox', { name: /渠道/ })).toHaveCount(0)
   const details = dialog.getByLabel('跟进内容')
   const save = dialog.getByRole('button', { name: '保存', exact: true })
   await expect(day).toHaveText('2026年12月11日')
@@ -542,14 +574,22 @@ test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空
   await day.click()
   await page.getByRole('button', { name: date, exact: true }).click()
   await details.fill('  已确认需求  ')
+  await selectAllOptions(people, '客户代表')
   await save.click()
   const list = page.getByRole('list', { name: '跟进记录' })
   await expect(list).toContainText('已确认需求')
   await expect(list.locator('time')).toHaveAttribute('datetime', date)
   await expect(list).toContainText('星期四')
   await expect(list).not.toContainText('下一步计划')
-  expect(writes).toEqual([{ action: `/${projectId}/follow-ups`, input: { version: 4, date, content: '已确认需求', nextPlan: '' } }])
+  await expect(list).toContainText('客户代表')
+  expect(writes).toEqual([{ action: `/${projectId}/follow-ups`, input: {
+    version: 4, date, contactIds: ['contact'], channels: [], content: '已确认需求', nextPlan: '',
+  } }])
   await add.click()
+  await selectAllOptions(people, '客户代表')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(dialog.getByRole('button', { name: '移除「客户代表」' })).toBeVisible()
   await details.fill('完成沟通')
   await dialog.getByLabel('下一步计划').fill('安排演示')
   await save.click()
@@ -559,8 +599,8 @@ test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空
   await expect(list.getByText('最新', { exact: true })).toHaveCount(1)
   const latest = list.getByRole('listitem').first()
   await expect(latest).toContainText('最新')
-  await expect(latest.locator('dt')).toHaveText(['跟进内容', '下一步计划'])
-  const values = latest.locator('dd')
+  await expect(latest.locator('dt').filter({ hasText: /跟进内容|下一步计划/ })).toHaveText(['跟进内容', '下一步计划'])
+  const values = latest.locator('dd').filter({ hasText: /完成沟通|安排演示/ })
   await expect(values).toHaveText(['完成沟通', '安排演示'])
   const layout = await values.evaluateAll((nodes) => nodes.map((node) => ({
     left: node.getBoundingClientRect().left,
@@ -571,6 +611,53 @@ test('followup', { tag: '@跟进只需日期与内容，下一步计划可留空
   await expect(list.getByRole('listitem').last()).toContainText('已确认需求')
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
+})
+
+test('followup-links', { tag: '@跟进仅选项目有效关联，客户和渠道可同时多选，取消渠道清空该行且重选时须重新选人' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.contacts.push({ id: 'engineer', name: '陈工' }, { id: 'old', name: '失效联系人' })
+  project.channels = [...channels, { id: 'removed', fullName: '已删除渠道' }]
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('tab', { name: '跟进记录' }).click()
+  await page.getByRole('button', { name: '新增跟进' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增跟进' })
+  const people = dialog.getByRole('combobox', { name: '客户联系人' })
+  const linked = dialog.getByRole('combobox', { name: '渠道', exact: true })
+  const east = dialog.getByRole('combobox', { name: /渠道联系人.*东海信息/ })
+  const west = dialog.getByRole('combobox', { name: /渠道联系人.*西岭科技/ })
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  await dialog.getByLabel('跟进内容').fill('联合拜访')
+  await save.click()
+  await expect(people).toBeFocused()
+  await expect(dialog.getByRole('combobox', { name: /渠道联系人/ })).toHaveCount(0)
+  await selectAllOptions(people, '客户代表', '陈工')
+  await selectAllOptions(linked, '东海信息', '西岭科技')
+  await selectAllOptions(east, '刘经理', '林工')
+  await selectAllOptions(west, '周总')
+  const selectedWest = dialog.getByRole('button', { name: '移除「周总」' })
+  await expect(selectedWest).toBeVisible()
+  await dialog.getByRole('button', { name: '移除「西岭科技」' }).click()
+  await expect(west).toHaveCount(0)
+  await linked.click()
+  await page.getByRole('option', { name: '西岭科技' }).click()
+  await linked.press('Escape')
+  await expect(west).toBeVisible()
+  await expect(selectedWest).toHaveCount(0)
+  await save.click()
+  await expect(west).toBeFocused()
+  expect(writes).toHaveLength(0)
+  await selectAllOptions(west, '周总')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([{ action: `/${projectId}/follow-ups`, input: {
+    version: 4, date, content: '联合拜访', nextPlan: '', contactIds: ['contact', 'engineer'],
+    channels: [
+      { channelId: 'east', contactIds: ['liu', 'lin'] }, { channelId: 'west', contactIds: ['zhou'] },
+    ],
+  } }])
+  const history = page.getByRole('list', { name: '跟进记录' })
+  for (const name of ['客户代表', '陈工', '东海信息', '刘经理', '林工', '西岭科技', '周总']) await expect(history).toContainText(name)
 })
 
 for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completion', '完结']]) {

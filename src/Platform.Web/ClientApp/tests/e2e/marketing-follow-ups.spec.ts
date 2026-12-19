@@ -17,7 +17,7 @@ async function open(page: Page) {
   return dialog
 }
 
-test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保留草稿和连续保存后自动选择' }, async ({ page }) => {
+test('continue', { tag: '@看板计划外跟进、历史摘要、仅选渠道时冲突刷新保留草稿，连续保存后清空选择并定位下一项目' }, async ({ page }) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   let version = 4
@@ -31,12 +31,25 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
     const other = row('p3', '计划外项目')
     return route.fulfill({ json: query.has('search') ? list([], [other]) : list(saved ? [second, first] : [first, second], [other]) })
   })
+  const contact = { id: 'contact', name: '客户代表' }
+  const channel = { id: 'partner', fullName: '合作渠道' }
+  await page.route(/\/api\/sales-projects\/p[123]\/follow-up-options$/, (route) => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({ json: {
+      version, contacts: [{ ...contact, position: null }],
+      channels: [{ ...channel, contacts: [{ id: 'li', name: '李工', position: null }] }],
+    } })
+  })
   await page.route(/\/api\/sales-projects\/p[123]$/, (route) => {
     const id = route.request().url().split('/').at(-1)
-    const followUps = [1, 2, 3, 4].map((n) => ({ id: String(n), date: `2026-01-0${n}`, content: `沟通内容 ${n}`, userName: '跟进人', createdAt: n }))
-    return route.fulfill({ json: { id, version, stage: 2, contacts: [{ id: 'contact', name: '客户代表' }], channels: [], content: { followUps } } })
+    const followUps = [1, 2, 3, 4].map((n) => ({
+      id: String(n), date: `2026-01-0${n}`, content: `沟通内容 ${n}`, nextPlan: '', contacts: [contact], channels: [],
+      userId: 'owner', userName: '跟进人', createdAt: n,
+    }))
+    return route.fulfill({ json: { id, version, stage: 2, contacts: [contact], channels: [channel], content: { followUps } } })
   })
   await page.route('**/api/sales-projects/p1/follow-ups', (route) => {
+    expect(route.request().method()).toBe('POST')
     const body = route.request().postDataJSON()
     writes.push(body)
     if (body.version === 4) {
@@ -59,6 +72,14 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await dialog.getByRole('button', { name: '展开最近 3 条' }).click()
   await expect(dialog.getByText('沟通内容 2')).toBeVisible()
   await expect(dialog.getByText('沟通内容 1')).toHaveCount(0)
+  const linked = dialog.getByRole('combobox', { name: '渠道', exact: true })
+  const people = dialog.getByRole('combobox', { name: /渠道联系人.*合作渠道/ })
+  await linked.click()
+  await page.getByRole('option', { name: channel.fullName }).click()
+  await linked.press('Escape')
+  await people.click()
+  await page.getByRole('option', { name: '李工' }).click()
+  await people.press('Escape')
   await content.fill('确认需求')
   await dialog.getByLabel('下一步计划').fill('整理方案')
   await dialog.getByRole('button', { name: /在办项目二/ }).click()
@@ -68,15 +89,24 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await expect(submit).toBeInViewport()
   await submit.click()
   await expect(submit).toBeDisabled()
+  const optionsReload = page.waitForRequest('**/api/sales-projects/p1/follow-up-options')
   await dialog.getByRole('button', { name: '刷新跟进记录' }).click()
+  await optionsReload
   await expect(content).toHaveValue('确认需求')
+  await expect(dialog.getByRole('button', { name: '移除「李工」' })).toBeVisible()
   expect(writes).toHaveLength(1)
   await submit.click()
   await expect(dialog.getByRole('button', { name: /在办项目二/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(content).toBeFocused()
   await expect(content).toHaveValue('')
   await expect(dialog.getByLabel('下一步计划')).toHaveValue('')
-  expect(writes).toEqual([4, 5].map((v) => ({ version: v, date: getBusinessToday(), content: '确认需求', nextPlan: '整理方案' })))
+  await expect(linked).toBeEnabled()
+  await expect(people).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /移除「/ })).toHaveCount(0)
+  expect(writes).toEqual([4, 5].map((v) => ({
+    version: v, date: getBusinessToday(), content: '确认需求', nextPlan: '整理方案',
+    contactIds: [], channels: [{ channelId: 'partner', contactIds: ['li'] }],
+  })))
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(dialog).toHaveCount(0)
 })
