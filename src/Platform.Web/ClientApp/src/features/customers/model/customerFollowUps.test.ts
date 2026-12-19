@@ -21,7 +21,7 @@ const options = {
 }
 const source = {
   ...followUpDraft(), followUpType: 'opportunitySource' as const, content: '跟进', contactIds: ['2', '1'],
-  channelIds: ['b', 'a'], channelContacts: { b: 'b1', a: 'a2' },
+  channelIds: ['b', 'a'], channelContacts: { b: ['b1'], a: ['a2', 'a1'] },
 }
 
 it('跟进与候选按客户隔离，不使用联系人分页地址', () => {
@@ -59,7 +59,7 @@ it('客户必须选类型，尚未读取候选不能视作项目；非客户的�
   expect(followUpErrors(values, null, i18n.t)).toEqual({})
 })
 
-it('商机来源合计至少一项；支持只选渠道和两类同时选，按选择顺序提交各渠道的一位联系人', () => {
+it('商机来源合计至少一项；只选渠道或混选时，每个渠道只提交一次，保留渠道和联系人选择顺序', () => {
   const none = { ...source, contactIds: [], ...selectChannels(source, []) }
   expect(followUpErrors(none, options, i18n.t)).toEqual({ contactIds: customerModules.follow_up.required_source })
   expect(() => followUpPayload(none, options)).toThrow()
@@ -68,7 +68,7 @@ it('商机来源合计至少一项；支持只选渠道和两类同时选，按�
     const candidates = { ...options, contacts: contactIds.length ? options.contacts : [] }
     expect(followUpErrors(draft, candidates, i18n.t)).toEqual({})
     expect(followUpPayload(draft, candidates)).toEqual({ date: draft.date, content: '跟进', nextPlan: null,
-      followUpType: 'opportunitySource', contactIds, channels: [{ channelId: 'b', contactId: 'b1' }, { channelId: 'a', contactId: 'a2' }] })
+      followUpType: 'opportunitySource', contactIds, channels: [{ channelId: 'b', contactIds: ['b1'] }, { channelId: 'a', contactIds: ['a2', 'a1'] }] })
   }
 })
 
@@ -80,10 +80,10 @@ it('即使客户联系人有效也拒绝缺少配对、跨渠道、过期及重�
     expect(followUpErrors({ ...source, channelIds }, options, i18n.t)).toHaveProperty('channelIds')
     expect(() => followUpPayload({ ...source, channelIds }, options)).toThrow()
   }
-  for (const a of [null, '', 'b1', '1', 'deleted']) {
-    const draft = { ...source, channelContacts: { b: 'b1', a } }
+  for (const a of [[], [''], ['b1'], ['a1', 'b1'], ['1', 'a2'], ['a1', 'deleted'], ['a1', 'a1']]) {
+    const draft = { ...source, channelContacts: { ...source.channelContacts, a } }
     expect(followUpErrors(draft, options, i18n.t)).toEqual({
-      'channelContacts.a': a ? customerModules.follow_up.invalid_channel_contact : customerModules.follow_up.required_channel_contact,
+      'channelContacts.a': a.length ? customerModules.follow_up.invalid_channel_contact : customerModules.follow_up.required_channel_contact,
     })
     expect(() => followUpPayload(draft, options)).toThrow()
   }
@@ -101,10 +101,12 @@ it('即使客户联系人有效也拒绝缺少配对、跨渠道、过期及重�
 
 it('按渠道编号保留配对；删除再添加不恢复，切换类型只清选择，保留日期和两段正文', () => {
   const reordered = { ...source, nextPlan: '回访', ...selectChannels(source, ['a', 'b']) }
-  expect(followUpPayload(reordered, options)).toMatchObject({ channels: [{ channelId: 'a', contactId: 'a2' }, { channelId: 'b', contactId: 'b1' }] })
-  const removed = { ...reordered, ...selectChannels(reordered, ['b']) }
-  expect(removed.channelContacts).toEqual({ b: 'b1' })
-  expect(selectChannels(removed, ['b', 'a']).channelContacts).toEqual({ b: 'b1', a: null })
+  expect(followUpPayload(reordered, options).channels).toEqual([{ channelId: 'a', contactIds: ['a2', 'a1'] }, { channelId: 'b', contactIds: ['b1'] }])
+  const removed = { ...reordered, ...selectChannels(reordered, ['a']) }
+  expect(removed.channelContacts).toEqual({ a: ['a2', 'a1'] })
+  const readded = { ...removed, ...selectChannels(removed, ['b', 'a']) }
+  expect(readded.channelContacts).toEqual({ b: [], a: ['a2', 'a1'] })
+  expect(followUpErrors(readded, options, i18n.t)).toEqual({ 'channelContacts.b': customerModules.follow_up.required_channel_contact })
   const switched = { ...removed, ...followUpSelection('keyContactBreakthrough') }
   expect(switched).toEqual({ ...followUpDraft(), date: source.date, followUpType: 'keyContactBreakthrough', content: '跟进', nextPlan: '回访' })
   const breakthrough = { ...switched, contactIds: ['1'] }
@@ -114,11 +116,18 @@ it('按渠道编号保留配对；删除再添加不恢复，切换类型只清�
 it('轮询和重新读取只清失效选择，详情与候选任一撤权均移除全部渠道而保留客户联系人', () => {
   const updated = { ...options, contacts: [contact('1')], channels: options.channels.map((channel) =>
     channel.id === 'a' ? { ...channel, contacts: [contact('a1')] } : channel) }
-  expect(currentSelections(source, updated)).toEqual({
-    contactIds: ['1'], channelIds: ['b', 'a'], channelContacts: { b: 'b1', a: null }, invalidChannelContacts: ['a'],
+  const refreshed = currentSelections(source, updated)
+  expect(refreshed).toEqual({
+    contactIds: ['1'], channelIds: ['b', 'a'], channelContacts: { b: ['b1'], a: ['a1'] }, invalidChannelContacts: ['a'],
   })
+  expect(followUpPayload({ ...source, ...refreshed }, options).channels).toEqual([
+    { channelId: 'b', contactIds: ['b1'] }, { channelId: 'a', contactIds: ['a1'] },
+  ])
+  const expired = currentSelections({ ...source, channelContacts: { b: ['b1'], a: ['a2'] } }, updated)
+  expect(expired.channelContacts).toEqual({ b: ['b1'], a: [] })
+  expect(followUpErrors({ ...source, ...expired }, options, i18n.t)).toEqual({ 'channelContacts.a': customerModules.follow_up.required_channel_contact })
   const unlinked = linkedFollowUpOptions('customer', options, [options.channels[0]])!
-  expect(currentSelections(source, unlinked)).toMatchObject({ channelIds: ['a'], channelContacts: { a: 'a2' } })
+  expect(currentSelections(source, unlinked)).toMatchObject({ channelIds: ['a'], channelContacts: { a: ['a2', 'a1'] } })
   expect(() => followUpPayload(source, unlinked)).toThrow()
   for (const restricted of [linkedFollowUpOptions('customer', options, null)!,
     linkedFollowUpOptions('customer', { ...options, channels: null }, options.channels)!]) {
@@ -126,6 +135,7 @@ it('轮询和重新读取只清失效选择，详情与候选任一撤权均移�
     const current = currentSelections(source, restricted)
     expect(current).toMatchObject({ channelIds: [], channelContacts: {}, contactIds: ['2', '1'] })
     expect(followUpPayload({ ...source, ...current }, restricted)).toMatchObject({ contactIds: ['2', '1'], channels: [] })
+    expect(selectChannels({ ...source, ...current }, ['a']).channelContacts).toEqual({ a: [] })
   }
 })
 
@@ -140,13 +150,14 @@ it('关键联系人突破至少选一位，支持跨页多选，不提交渠道�
   expect(() => followUpPayload({ ...values, contactIds: ['0', '0'] }, customer)).toThrow()
 })
 
-it('历史按保存顺序显示客户联系人与渠道配对；权限收回后即使缓存有渠道也不显示渠道或联系人', () => {
+it('历史按保存顺序分渠道显示所有联系人；权限收回后即使缓存有渠道也不显示渠道或联系人', () => {
   const contacts = [{ id: '2', name: '李四' }, { id: '1', name: '张三' }]
   const history = { followUpType: 'opportunitySource' as const, contacts, channels: [
-    { id: 'b', fullName: '乙', contact: { id: 'b1', name: '王经理' } }, { id: 'a', fullName: '甲', contact: { id: 'a2', name: '赵总' } },
+    { id: 'b', fullName: '乙', contacts: [{ id: 'b1', name: '王经理' }] },
+    { id: 'a', fullName: '甲', contacts: [{ id: 'a2', name: '赵总' }, { id: 'a1', name: '吴经理' }] },
   ] }
-  expect(followUpSummary(history, i18n.t, true)).toEqual({ type: '商机来源', related: '客户联系人：李四、张三 · 渠道：乙（王经理）、甲（赵总）' })
-  expect(followUpSummary({ ...history, contacts: [] }, i18n.t, true).related).toBe('渠道：乙（王经理）、甲（赵总）')
+  expect(followUpSummary(history, i18n.t, true)).toEqual({ type: '商机来源', related: '客户联系人：李四、张三 · 渠道：乙（王经理）、甲（赵总、吴经理）' })
+  expect(followUpSummary({ ...history, contacts: [] }, i18n.t, true).related).toBe('渠道：乙（王经理）、甲（赵总、吴经理）')
   expect(followUpSummary(history, i18n.t, false).related).toBe('客户联系人：李四、张三')
   for (const channels of [null, []]) {
     expect(followUpSummary({ ...history, channels }, i18n.t, true).related).toBe('客户联系人：李四、张三')

@@ -83,11 +83,12 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
         var contacts = await ContactNames(customerId, contactIds, token);
         if (contacts is null) return BadRequest(new RequestResponse("Select contacts belonging to this customer."));
 
-        var selected = input.Channels ?? [];
-        var channelIds = selected.Select(c => c.ChannelId).ToArray();
-        var channelContactIds = selected.Select(c => c.ContactId).ToArray();
+        var pairs = (input.Channels ?? []).SelectMany(c => c.ContactIds,
+            (channel, contactId) => (channel.ChannelId, ContactId: contactId)).ToArray();
+        var channelIds = pairs.Select(pair => pair.ChannelId).ToArray();
+        var channelContactIds = pairs.Select(pair => pair.ContactId).ToArray();
         var channels = await ChannelNames(customerId, channelIds, channelContactIds, token);
-        if (channels is null) return BadRequest(new RequestResponse("Select one valid contact for each linked channel."));
+        if (channels is null) return BadRequest(new RequestResponse("Select valid contacts belonging to each linked channel."));
 
         var followUp = new CustomerFollowUp
         {

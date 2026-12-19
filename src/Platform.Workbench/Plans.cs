@@ -29,7 +29,7 @@ internal static partial class Workbench
         }).ToArray();
         var links = db.CustomerChannels.Local.ToLookup(link => link.CustomerId, link => link.ChannelId);
         var sources = db.CustomerFollowUps.Local.Where(f => f.FollowUpType == CustomerFollowUp.OpportunitySource)
-            .SelectMany(f => f.ChannelIds, (f, id) => (Id: id, f.Date)).ToLookup(s => s.Id, s => s.Date);
+            .SelectMany(f => f.ChannelIds.Distinct(), (f, id) => (Id: id, f.Date)).ToLookup(s => s.Id, s => s.Date);
         string[] focus = ["组织商机评审，明确重点项目分工", "确认重点项目报价审批安排", "复盘停滞线索，重新分配拜访计划",
             "核实园区机房勘查时间", "整理存储扩容的选型差异表", "回访上次技术交流的意向客户", "收集厂商联合授权文件", "复核现场交付与服务排期"];
         string[] tasks = ["核对投标保证金退还节点", "更新售前资源排期表", "校对维保服务范围与响应时限", "提交异地出差预算",

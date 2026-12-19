@@ -43,24 +43,25 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
-# Expand snapshots in lockstep; every slot must match a distinct, correctly owned contact or channel.
+# A channel may have several contacts. Each pair must match a distinct contact owned by that channel.
 [[ $(sql 'WITH follow_ups AS (
-    SELECT *, cardinality("ContactIds") AS contacts, cardinality("ChannelIds") AS channels FROM "CustomerFollowUps"
+    SELECT *, cardinality("ContactIds") AS contacts, cardinality("ChannelIds") AS pairs,
+        (SELECT count(DISTINCT id) FROM unnest("ChannelIds") AS id) AS channels FROM "CustomerFollowUps"
   )
   SELECT (SELECT count(*) = 15 AND count(DISTINCT "ChannelId") = 5 FROM "ChannelContacts")
     AND (SELECT count(*) = 10 AND count(DISTINCT "CustomerId") = 5 FROM "CustomerChannels")
     AND count(DISTINCT (contacts > 0, channels > 0)) FILTER (WHERE "FollowUpType" = $$opportunitySource$$) = 3
     AND bool_or("FollowUpType" = $$opportunitySource$$ AND contacts > 1)
     AND bool_or("FollowUpType" = $$keyContactBreakthrough$$ AND contacts > 1)
-    AND bool_or(channels > 1)
+    AND bool_or(pairs = 1) AND bool_or(channels > 1 AND pairs > channels)
     AND bool_and((contacts + channels > 0
         AND ("FollowUpType" = $$opportunitySource$$ OR ("FollowUpType" = $$keyContactBreakthrough$$ AND channels = 0))
-        AND contacts = cardinality("ContactNames") AND channels = cardinality("ChannelNames")
-        AND channels = cardinality("ChannelContactIds") AND channels = cardinality("ChannelContactNames")
+        AND contacts = cardinality("ContactNames") AND pairs = cardinality("ChannelNames")
+        AND pairs = cardinality("ChannelContactIds") AND pairs = cardinality("ChannelContactNames")
         AND contacts = (SELECT count(DISTINCT c."Id") FROM unnest(f."ContactIds", f."ContactNames") s(id, name)
             JOIN "CustomerContacts" c ON c."Id" = s.id AND c."Name" = s.name
             WHERE c."CustomerId" = f."CustomerId" AND c."CreatedAt" <= f."CreatedAt")
-        AND channels = (SELECT count(DISTINCT c."Id")
+        AND pairs = (SELECT count(DISTINCT p."Id")
             FROM unnest(f."ChannelIds", f."ChannelNames", f."ChannelContactIds", f."ChannelContactNames") s(id, name, contact_id, contact_name)
             JOIN "CustomerChannels" l ON l."ChannelId" = s.id
             JOIN "Channels" c ON c."Id" = s.id AND c."FullName" = s.name

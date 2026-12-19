@@ -20,7 +20,7 @@ type ContactSnapshot = Pick<FollowUpContact, 'id' | 'name'>
 export interface FollowUpDetails {
   followUpType: FollowUpType
   contacts: ContactSnapshot[]
-  channels: (ChannelOption & { contact: ContactSnapshot })[] | null
+  channels: (ChannelOption & { contacts: ContactSnapshot[] })[] | null
 }
 
 export interface CustomerFollowUp extends FollowUpDetails {
@@ -51,12 +51,13 @@ export function followUpPageTarget({ page, total, items }: FollowUpPage, request
 export function followUpSummary(item: FollowUpDetails, t: TFunction, channelsAllowed: boolean) {
   const separator = t('customerModules.follow_up.separator')
   const type = t(`customerModules.follow_up.types.${item.followUpType}`)
-  const name = item.contacts.map(({ name }) => name).join(separator)
+  const contactNames = (contacts: ContactSnapshot[]) => contacts.map(({ name }) => name).join(separator)
+  const name = contactNames(item.contacts)
   if (item.followUpType === 'keyContactBreakthrough') {
     return { type, related: t('customerModules.follow_up.with_contact', { name }) }
   }
-  const channels = channelsAllowed && item.channels?.map(({ fullName, contact }) =>
-    t('customerModules.follow_up.channel_pair', { channel: fullName, contact: contact.name })).join(separator)
+  const channels = channelsAllowed && item.channels?.map(({ fullName, contacts }) =>
+    t('customerModules.follow_up.channel_group', { channel: fullName, contacts: contactNames(contacts) })).join(separator)
   const related = [
     name && t('customerModules.follow_up.with_customer_contact', { name }),
     channels && t('customerModules.follow_up.with_channel', { name: channels }),
@@ -68,7 +69,7 @@ interface FollowUpSelection {
   followUpType: FollowUpType | null
   contactIds: string[]
   channelIds: string[]
-  channelContacts: Record<string, string | null>
+  channelContacts: Record<string, string[]>
 }
 
 interface FollowUpDraft extends FollowUpSelection {
@@ -100,15 +101,19 @@ export function hasFollowUpChoices(type: FollowUpType | null, options?: FollowUp
 /** Keep a choice only while its channel remains selected; a re-added channel starts empty. */
 export function selectChannels(values: FollowUpSelection, channelIds: string[]) {
   const selected = new Set(values.channelIds)
-  const channelContacts = Object.fromEntries(channelIds.map((id) => [id, selected.has(id) ? values.channelContacts[id] ?? null : null]))
+  const channelContacts = Object.fromEntries(channelIds.map((id) => [id, selected.has(id) ? values.channelContacts[id] ?? [] : []]))
   return { channelIds, channelContacts }
+}
+
+function currentContactIds(ids: string[], contacts: FollowUpContact[]) {
+  const available = new Set(contacts.map(({ id }) => id))
+  return ids.filter((id) => available.delete(id))
 }
 
 /** A refresh can invalidate just one contact without removing its channel or the other sources. */
 export function currentSelections(values: FollowUpSelection, options: FollowUpOptions) {
-  const contacts = new Set(options.contacts.map(({ id }) => id))
   const channels = new Map(options.channels?.map((channel) => [channel.id, channel]))
-  const contactIds = values.contactIds.filter((id) => contacts.delete(id))
+  const contactIds = currentContactIds(values.contactIds, options.contacts)
   const channelIds: string[] = []
   const channelContacts: FollowUpSelection['channelContacts'] = {}
   const invalidChannelContacts: string[] = []
@@ -117,11 +122,9 @@ export function currentSelections(values: FollowUpSelection, options: FollowUpOp
     if (!channel || values.followUpType !== 'opportunitySource') continue
     channels.delete(id)
     channelIds.push(id)
-    const contact = values.channelContacts[id]
-    if (contact && !channel.contacts.some(({ id }) => id === contact)) {
-      invalidChannelContacts.push(id)
-      channelContacts[id] = null
-    } else channelContacts[id] = contact ?? null
+    const ids = values.channelContacts[id] ?? []
+    channelContacts[id] = currentContactIds(ids, channel.contacts)
+    if (channelContacts[id].length !== ids.length) invalidChannelContacts.push(id)
   }
   return { contactIds, channelIds, channelContacts, invalidChannelContacts }
 }
@@ -143,9 +146,9 @@ function selectionErrors(values: FollowUpSelection, options?: FollowUpOptions): 
   }
   if (channelIds.length !== current.channelIds.length) errors.channelIds = 'invalid_channel'
   for (const id of current.channelIds) {
-    if (!current.channelContacts[id]) {
-      errors[`channelContacts.${id}`] = values.channelContacts[id] ? 'invalid_channel_contact' : 'required_channel_contact'
-    }
+    const ids = values.channelContacts[id]
+    if (!ids?.length) errors[`channelContacts.${id}`] = 'required_channel_contact'
+    else if (ids.length !== current.channelContacts[id].length) errors[`channelContacts.${id}`] = 'invalid_channel_contact'
   }
   return errors
 }
@@ -175,7 +178,7 @@ export function followUpPayload(values: FollowUpDraft, options: FollowUpOptions)
     date: date ?? '', followUpType, content: content.trim(), nextPlan: nextPlan.trim() || null,
     contactIds,
     ...(followUpType === 'opportunitySource' && {
-      channels: channelIds.map((channelId) => ({ channelId, contactId: values.channelContacts[channelId]! })),
+      channels: channelIds.map((channelId) => ({ channelId, contactIds: values.channelContacts[channelId] })),
     }),
   }
 }

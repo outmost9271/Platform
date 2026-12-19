@@ -98,13 +98,14 @@ internal static partial class Workbench
                 };
                 var selectedContacts = contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= createdAt)
                     .OrderBy(_ => random.Next()).Take(contactCount).ToArray();
-                // 每个渠道只选一位联系人，按同一顺序保存渠道及其联系人快照。
-                var selectedChannels = partners.OrderBy(_ => random.Next()).Take(channelCount)
-                    .Select(channel => (Channel: channel, Contact: channelContacts[channel.Id]
-                        .Where(c => c.IsEmployed == true && c.CreatedAt <= createdAt).OrderBy(_ => random.Next()).First()))
-                    .ToArray();
+                // 多渠道样例同时展示多人和单人，按同一顺序保存渠道及其联系人的配对快照。
+                var pairs = partners.OrderBy(_ => random.Next()).Take(channelCount)
+                    .SelectMany((channel, i) => channelContacts[channel.Id]
+                        .Where(c => c.IsEmployed == true && c.CreatedAt <= createdAt).OrderBy(_ => random.Next())
+                        .Take(i == 0 && channelCount > 1 ? 2 : 1)
+                        .Select(contact => (Channel: channel, Contact: contact))).ToArray();
                 if (selectedContacts.Select(c => c.Id).Distinct().Count() != contactCount ||
-                    selectedChannels.Select(s => s.Channel.Id).Distinct().Count() != channelCount)
+                    pairs.Select(s => s.Channel.Id).Distinct().Count() != channelCount)
                     throw new InvalidOperationException($"{alias} 的跟进目标缺失或重复。");
                 var names = string.Join("、", selectedContacts.Select(c => c.Name));
                 var source = type switch {
@@ -118,10 +119,10 @@ internal static partial class Workbench
                     FollowUpType = type,
                     ContactIds = [.. selectedContacts.Select(c => c.Id)],
                     ContactNames = [.. selectedContacts.Select(c => c.Name)],
-                    ChannelIds = [.. selectedChannels.Select(s => s.Channel.Id)],
-                    ChannelNames = [.. selectedChannels.Select(s => s.Channel.FullName)],
-                    ChannelContactIds = [.. selectedChannels.Select(s => s.Contact.Id)],
-                    ChannelContactNames = [.. selectedChannels.Select(s => s.Contact.Name)],
+                    ChannelIds = [.. pairs.Select(s => s.Channel.Id)],
+                    ChannelNames = [.. pairs.Select(s => s.Channel.FullName)],
+                    ChannelContactIds = [.. pairs.Select(s => s.Contact.Id)],
+                    ChannelContactNames = [.. pairs.Select(s => s.Contact.Name)],
                     Content = $"{source}。{conversation.Text}", NextPlan = n % 7 == 6 ? null : conversation.Next,
                     CreatedAt = createdAt
                 });

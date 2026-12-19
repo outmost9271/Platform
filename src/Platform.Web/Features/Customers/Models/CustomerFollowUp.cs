@@ -12,9 +12,10 @@ public sealed class CustomerFollowUp
     public Guid CustomerId { get; set; }
     public DateOnly Date { get; set; }
     [MaxLength(32)] public required string FollowUpType { get; set; }
-    // Independent snapshots in selection order. Each channel and its contact share the same index.
+    // Independent snapshots in selection order.
     public Guid[] ContactIds { get; set; } = [];
     public string[] ContactNames { get; set; } = [];
+    // One aligned slot per channel/contact pair: a channel with multiple contacts repeats its ID and name.
     public Guid[] ChannelIds { get; set; } = [];
     public string[] ChannelNames { get; set; } = [];
     public Guid[] ChannelContactIds { get; set; } = [];

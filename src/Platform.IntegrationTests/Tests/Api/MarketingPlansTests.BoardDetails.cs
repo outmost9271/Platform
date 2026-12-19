@@ -171,7 +171,9 @@ public sealed partial class MarketingPlansTests
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
         var partner = SourceContact(channel);
-        db.AddRange(customer, shared, next, closed, channel, partner, new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
+        var assistant = SourceContact(channel, "渠道助理");
+        db.AddRange(customer, shared, next, closed, channel, partner, assistant,
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
             Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
@@ -187,8 +189,9 @@ public sealed partial class MarketingPlansTests
         {
             content.FollowUps.Add(new(Guid.NewGuid(), date, "项目跟进正文", "后续计划", leader.Id, "组长", start));
             db.CustomerFollowUps.Add(new() { CustomerId = customer.Id, Date = date, AuthorId = leader.Id, AuthorName = "组长",
-                FollowUpType = CustomerFollowUp.OpportunitySource, ChannelIds = [channel.Id], ChannelNames = [channel.FullName],
-                ChannelContactIds = [partner.Id], ChannelContactNames = [partner.Name],
+                FollowUpType = CustomerFollowUp.OpportunitySource,
+                ChannelIds = [channel.Id, channel.Id], ChannelNames = [channel.FullName, channel.FullName],
+                ChannelContactIds = [partner.Id, assistant.Id], ChannelContactNames = [partner.Name, assistant.Name],
                 Content = "不应披露的客户跟进正文" });
         }
         shared.Write(content);
@@ -241,6 +244,7 @@ public sealed partial class MarketingPlansTests
             Assert.Equal(metrics.Opportunities.Amount, actual.Sum(p => p.Amount));
             Assert.Equal(metrics.Projects.Goal, planned.Length);
             Assert.Equal(metrics.Projects.Count, planned.Count(p => p.Completed));
+            Assert.Equal(new MarketingBoardCounts(1, 1), metrics.Channels);
             Assert.Equal(metrics.Projects.Goal + metrics.Channels!.Goal + metrics.Tasks.Goal, work.Length);
             Assert.Equal(metrics.Projects.Count + metrics.Channels.Count + metrics.Tasks.Count, work.Count(p => p.Completed));
         }

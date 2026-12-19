@@ -165,7 +165,9 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
   const entries: Record<string, unknown>[] = []
   const contacts = [{ id: 'contact', name: '周宁', position: '客户经理' }, { id: 'second', name: '张华', position: null }]
   await page.route(`**/api/customers/${id}/follow-up-contacts`, (route) => route.fulfill({ json: {
-    customerId: id, contacts, channels: [{ ...mock.channels[0], contacts: [{ id: 'partner', name: '李工', position: null }] }],
+    customerId: id, contacts, channels: [{ ...mock.channels[0], contacts: [
+      { id: 'partner', name: '李工', position: null }, { id: 'partner2', name: '陈工', position: null },
+    ] }],
   } }))
   await page.route(`**/api/customers/${id}/follow-ups**`, async (route) => {
     const request = route.request()
@@ -216,10 +218,14 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
   await channels.press('Escape')
   await expect(partner).toBeEnabled()
   await dialog.getByRole('button', { name: '保存' }).click()
-  await expect(dialog.getByText('请为该渠道选择一位联系人。')).toBeVisible()
+  await expect(dialog.getByText('请为该渠道至少选择一位联系人。')).toBeVisible()
   expect(entries).toHaveLength(0)
   await partner.click()
   await page.getByRole('option', { name: '李工' }).click()
+  await page.getByRole('option', { name: '陈工' }).click()
+  await partner.press('Escape')
+  await expect(dialog.getByRole('button', { name: '移除「李工」' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '移除「陈工」' })).toBeVisible()
   await type.click()
   await page.getByRole('option', { name: '关键联系人突破' }).click()
   await expect(partner).toHaveCount(0)

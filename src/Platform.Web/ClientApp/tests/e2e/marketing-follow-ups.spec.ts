@@ -84,7 +84,7 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await expect(dialog).toHaveCount(0)
 })
 
-test('independent-targets', { tag: '@看板客户商机来源混选客户联系人和多个渠道，逐一配对并在失权后仅选客户联系人' }, async ({ page }) => {
+test('independent-targets', { tag: '@看板商机来源按渠道多选联系人，移除再选不串用，失权后仅选客户联系人' }, async ({ page }) => {
   await loginAdmin(page)
   await page.route(targets, (route) => {
     const kind = new URL(route.request().url()).searchParams.get('type')
@@ -95,7 +95,7 @@ test('independent-targets', { tag: '@看板客户商机来源混选客户联系�
   await page.route('**/api/customers/client/follow-up-contacts', (route) => route.fulfill({ json: {
     customerId: 'client', contacts: [{ id: 'c1', name: '张经理', position: '主管' }],
     channels: posts.length ? null : [
-      { id: 'a', fullName: '渠道甲', contacts: [{ id: 'a1', name: '李工', position: null }] },
+      { id: 'a', fullName: '渠道甲', contacts: [{ id: 'a1', name: '李工', position: null }, { id: 'a2', name: '徐工', position: null }] },
       { id: 'b', fullName: '渠道丙', contacts: [{ id: 'b1', name: '陈工', position: null }] },
     ],
   } }))
@@ -133,21 +133,33 @@ test('independent-targets', { tag: '@看板客户商机来源混选客户联系�
   await first.click()
   await expect(page.getByRole('option', { name: '陈工' })).toHaveCount(0)
   await page.getByRole('option', { name: '李工' }).click()
+  await first.press('Escape')
   await dialog.getByLabel('跟进内容').fill('拜访时间已确定')
   await dialog.getByRole('button', { name: '保存并继续' }).click()
-  await expect(dialog.getByText('请为该渠道选择一位联系人。')).toBeVisible()
+  const missing = dialog.getByText('请为该渠道至少选择一位联系人。')
+  await expect(missing).toBeVisible()
   expect(posts).toHaveLength(0)
   await second.click()
   await page.getByRole('option', { name: '陈工' }).click()
+  await second.press('Escape')
   await dialog.getByRole('button', { name: '移除「渠道甲」' }).click()
   await expect(first).toHaveCount(0)
-  await expect(second).toHaveValue('陈工')
+  await expect(dialog.getByRole('button', { name: '移除「陈工」' })).toBeVisible()
   await linked.click()
   await page.getByRole('option', { name: '渠道甲' }).click()
   await linked.press('Escape')
-  await expect(first).toHaveValue('')
+  await expect(dialog.getByRole('button', { name: '移除「李工」' })).toHaveCount(0)
   await first.click()
+  await page.getByRole('option', { name: '徐工' }).click()
+  await first.press('Escape')
+  await dialog.getByRole('button', { name: '移除「徐工」' }).click()
+  await dialog.getByRole('button', { name: '保存并继续' }).click()
+  await expect(missing).toBeVisible()
+  expect(posts).toHaveLength(0)
+  await first.click()
+  await page.getByRole('option', { name: '徐工' }).click()
   await page.getByRole('option', { name: '李工' }).click()
+  await first.press('Escape')
   await type.getByText('项目跟进').click()
   await page.getByRole('button', { name: '继续编辑' }).click()
   await expect(dialog.getByLabel('跟进内容')).toHaveValue('拜访时间已确定')
@@ -166,7 +178,7 @@ test('independent-targets', { tag: '@看板客户商机来源混选客户联系�
   const date = getBusinessToday()
   expect(posts).toEqual([
     { path: '/api/customers/client/follow-ups', body: { date, followUpType: 'opportunitySource', contactIds: ['c1'],
-      channels: [{ channelId: 'b', contactId: 'b1' }, { channelId: 'a', contactId: 'a1' }], content: '拜访时间已确定', nextPlan: null } },
+      channels: [{ channelId: 'b', contactIds: ['b1'] }, { channelId: 'a', contactIds: ['a2', 'a1'] }], content: '拜访时间已确定', nextPlan: null } },
     { path: '/api/customers/client/follow-ups', body: { date, followUpType: 'opportunitySource', contactIds: ['c1'],
       channels: [], content: '补充需求', nextPlan: null } },
   ])
