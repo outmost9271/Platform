@@ -10,8 +10,15 @@ const target = (id: string, completed = false): FollowUpTarget => ({ id, name: i
 const draft = { ...followUpDraft(), date: '2027-01-02', content: ' 现场沟通 ', nextPlan: ' 确认配置 ', contactIds: ['c'], followUpType: 'keyContactBreakthrough' as const }
 const customer = {
   customerId: 'customer', contacts: [{ id: 'c', name: '刘经理', position: '经理' }],
-  channels: [{ id: 'a', fullName: '渠道甲', contacts: [{ id: 'a1', name: '张经理', position: null }] }],
+  channels: [
+    { id: 'a', fullName: '渠道甲', contacts: [{ id: 'a1', name: '张经理', position: null }, { id: 'a2', name: '李经理', position: null }] },
+    { id: 'b', fullName: '渠道乙', contacts: [{ id: 'b1', name: '陈经理', position: null }] },
+  ],
 }
+const historyChannels = [
+  { id: 'b', fullName: '渠道乙', contacts: [{ id: 'b1', name: '陈经理' }] },
+  { id: 'a', fullName: '渠道甲', contacts: [{ id: 'a2', name: '李经理' }, { id: 'a1', name: '张经理' }] },
+]
 const context = { version: 4, history: [], customer }
 const headers = { headers: { 'X-CSRF-TOKEN': 'test-token' } }
 
@@ -40,7 +47,7 @@ describe('计划看板快捷跟进', () => {
     const initial = { ...followUpDraft(), date: draft.date }
     expect(hasFollowUpChanges(initial, draft.date)).toBe(false)
     expect(hasFollowUpChanges({ ...initial, channelIds: ['a'] }, draft.date)).toBe(true)
-    expect(hasFollowUpChanges({ ...initial, channelContacts: { a: 'a1' } }, draft.date)).toBe(true)
+    expect(hasFollowUpChanges({ ...initial, channelContacts: { a: ['a2', 'a1'] } }, draft.date)).toBe(true)
     for (const field of ['contactIds', 'followUpType', 'content', 'nextPlan'] as const) {
       expect(hasFollowUpChanges({ ...initial, [field]: draft[field] }, draft.date)).toBe(true)
     }
@@ -58,14 +65,15 @@ describe('计划看板快捷跟进', () => {
     expect(post).toHaveBeenCalledTimes(2)
   })
 
-  it('商机来源只允许本客户有权选择的关联渠道，选中渠道也只追加一条客户跟进', async () => {
+  it('商机来源只允许本客户有权选择的渠道及其联系人，多渠道多人也只追加一条客户跟进', async () => {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
-    const source = { ...draft, followUpType: 'opportunitySource' as const, channelIds: ['a'], channelContacts: { a: 'a1' } }
-    for (const channels of [null, [], [{ id: 'b', fullName: '渠道乙', contacts: customer.channels[0].contacts }]]) {
+    const source = { ...draft, followUpType: 'opportunitySource' as const, channelIds: ['b', 'a'], channelContacts: { b: ['b1'], a: ['a2', 'a1'] } }
+    for (const channels of [null, [], customer.channels.slice(1)]) {
       await expect(saveFollowUp('customer', 'customer', source, { ...context, customer: { ...customer, channels } }, 'test-token')).rejects.toThrow()
     }
-    for (const a of [null, 'c', 'other']) {
-      await expect(saveFollowUp('customer', 'customer', { ...source, channelContacts: { a } }, context, 'test-token')).rejects.toThrow()
+    for (const a of [[], ['c'], ['a1', 'other'], ['a1', 'b1'], ['a1', 'a1']]) {
+      const invalid = { ...source, channelContacts: { ...source.channelContacts, a } }
+      await expect(saveFollowUp('customer', 'customer', invalid, context, 'test-token')).rejects.toThrow()
     }
     await expect(saveFollowUp('customer', 'other', source, context, 'test-token')).rejects.toThrow()
     await expect(saveFollowUp('customer', 'customer', source, { history: [] }, 'test-token')).rejects.toThrow()
@@ -73,7 +81,7 @@ describe('计划看板快捷跟进', () => {
     await saveFollowUp('customer', 'customer', source, context, 'test-token')
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/customers/customer/follow-ups', {
       date: draft.date, content: '现场沟通', followUpType: 'opportunitySource', contactIds: ['c'],
-      channels: [{ channelId: 'a', contactId: 'a1' }], nextPlan: '确认配置',
+      channels: [{ channelId: 'b', contactIds: ['b1'] }, { channelId: 'a', contactIds: ['a2', 'a1'] }], nextPlan: '确认配置',
     }, headers)
   })
 
@@ -105,8 +113,7 @@ describe('计划看板快捷跟进', () => {
 
   it('客户只读本客户关联渠道、全量联系人和首页独立历史；保存不影响其他客户或项目列表', async () => {
     const item = { id: 'record', date: draft.date, createdAt: 1, content: '沟通', authorName: '跟进人', nextPlan: null,
-      followUpType: 'opportunitySource', contacts: [{ id: 'c', name: '刘经理' }],
-      channels: [{ id: 'a', fullName: '渠道甲', contact: { id: 'a1', name: '张经理' } }] }
+      followUpType: 'opportunitySource', contacts: [{ id: 'c', name: '刘经理' }], channels: historyChannels }
     const page = { page: 1, items: [item], total: 1 }
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: customer }).mockResolvedValueOnce({ data: page })
     expect(await readFollowUp('customer', 'customer', 'me', false)).toEqual({ customer, history: [item] })
@@ -127,10 +134,9 @@ describe('计划看板快捷跟进', () => {
   it('看板并发读取时任一接口撤销渠道权限都不沿用渠道或配对，仍可只提交客户联系人', async () => {
     const get = vi.spyOn(axios, 'get')
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
-    const channels = [{ id: 'a', fullName: '渠道甲', contact: { id: 'a1', name: '张经理' } }]
     for (const denied of ['options', 'history']) {
       const item = { ...draft, id: '1', followUpType: 'opportunitySource', contacts: customer.contacts,
-        channels: denied === 'history' ? null : channels }
+        channels: denied === 'history' ? null : historyChannels }
       get.mockResolvedValueOnce({ data: denied === 'options' ? { ...customer, channels: null } : customer })
         .mockResolvedValueOnce({ data: { page: 1, total: 1, items: [item] } })
       const result = await readFollowUp('customer', 'customer', 'me', false)

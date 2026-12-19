@@ -122,15 +122,20 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
         }} />
       {selected?.channelIds.map((id) => {
         const channel = channels.get(id)!
-        const field = `channelContacts.${id}`
-        return <AppSelect key={id} required searchable allowDeselect={false} openOnFocus={false}
+        const field = `channelContacts.${id}` as const
+        const ids = selected.channelContacts[id]
+        return <AppMultiSelect key={id} required aria-required searchable clearable openOnFocus={false}
           label={t('customerModules.follow_up.channel_contact', { name: channel.fullName })} styles={{ label: { overflowWrap: 'anywhere' } }}
           data={contactChoices(channel.contacts)} disabled={!channel.contacts.length}
-          placeholder={channel.contacts.length ? t('customerModules.follow_up.choose_channel_contact') : undefined}
+          placeholder={channel.contacts.length && !ids.length ? t('customerModules.follow_up.choose_channel_contact') : undefined}
           nothingFoundMessage={t('customerModules.follow_up.no_match')}
           onDropdownOpen={() => picker(field, true)} onDropdownClose={() => picker(field, false)}
-          {...form.getInputProps(field)} value={selected.channelContacts[id]}
-          error={channel.contacts.length ? form.errors[field] : t('customerModules.follow_up.no_channel_contacts')} />
+          {...form.getInputProps(field)} value={ids}
+          error={channel.contacts.length ? form.errors[field] : t('customerModules.follow_up.no_channel_contacts')}
+          onChange={(next) => {
+            form.setFieldValue(field, next)
+            if (!next.length) form.setFieldError(field, t('customerModules.follow_up.required_channel_contact'))
+          }} />
       })}
     </>}
     {type && notice}
