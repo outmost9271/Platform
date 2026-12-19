@@ -6,18 +6,23 @@ namespace Platform.Web.Features.SalesProjects.Models;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectInput(
     [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid ContactId, Guid OwnerId,
+    Guid CustomerId, [Required, MinLength(1)] Guid[] ContactIds, Guid OwnerId,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long OpportunityAmount,
     [Required] string ProjectStatus, [Required] string ProjectType,
-    [property: JsonRequired] DateOnly ExpectedSigningDate)
+    [property: JsonRequired] DateOnly ExpectedSigningDate, Guid[]? ChannelIds = null)
 {
-    internal void Apply(SalesProject project, string contactName)
+    internal void Apply(SalesProject project, string[] contactNames, string[]? channelNames)
     {
         project.Name = Name.Trim();
         project.CustomerId = CustomerId;
         project.OwnerId = OwnerId;
-        project.ContactId = ContactId;
-        project.ContactName = contactName;
+        project.ContactIds = ContactIds;
+        project.ContactNames = contactNames;
+        if (channelNames is not null)
+        {
+            project.ChannelIds = ChannelIds ?? [];
+            project.ChannelNames = channelNames;
+        }
         project.OpportunityAmount = OpportunityAmount;
         project.ProjectStatus = ProjectStatus;
         project.ProjectType = ProjectType;

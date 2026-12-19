@@ -73,7 +73,9 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
         if (!canReadChannels && input.ChannelIds is { Length: > 0 }) return Forbid();
 
         var ids = input.ContactIds ?? input.ChannelIds ?? [];
-        var names = await SnapshotNames(customerId, input.FollowUpType, ids, token);
+        var names = input.FollowUpType == CustomerFollowUp.KeyContactBreakthrough
+            ? await context.SnapshotContactNames(customerId, ids, token)
+            : await context.SnapshotLinkedChannelNames(customerId, ids, token);
         if (names is null) return BadRequest(new RequestResponse("Select valid contacts or linked channels without duplicates."));
 
         var followUp = new CustomerFollowUp
@@ -92,26 +94,6 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
         await context.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         return StatusCode(StatusCodes.Status201Created, CustomerFollowUpModel.FromFollowUp(followUp, canReadChannels));
-    }
-
-    private async Task<string[]?> SnapshotNames(Guid customerId, string type, Guid[] ids, CancellationToken token)
-    {
-        if (ids.Length == 0) return [];
-        if (ids.Contains(Guid.Empty)) return null;
-
-        // Lock the selected rows through commit, including channels that can be renamed or deleted independently.
-        var targets = type == CustomerFollowUp.KeyContactBreakthrough
-            ? context.CustomerContacts.FromSql($"""
-                SELECT * FROM "CustomerContacts" WHERE "CustomerId" = {customerId} AND "Id" = ANY({ids}) FOR SHARE
-                """).Select(c => new { c.Id, c.Name })
-            : context.Channels.FromSql($"""
-                SELECT c.* FROM "Channels" c JOIN "CustomerChannels" link ON link."ChannelId" = c."Id"
-                WHERE link."CustomerId" = {customerId} AND c."Id" = ANY({ids}) FOR SHARE
-                """).Select(c => new { c.Id, Name = c.FullName });
-        // ANY returns each eligible ID once. Count rejects duplicates and stale selections before reordering.
-        var names = await targets.ToDictionaryAsync(c => c.Id, c => c.Name, token);
-        if (names.Count != ids.Length || names.Values.Any(string.IsNullOrWhiteSpace)) return null;
-        return [.. ids.Select(id => names[id])];
     }
 
     private NotFoundObjectResult CustomerNotFound() =>

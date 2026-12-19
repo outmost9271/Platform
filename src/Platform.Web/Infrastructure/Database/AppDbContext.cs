@@ -104,6 +104,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_SalesProjects_Contacts", SalesProjectSchema.ContactsCheck);
+                table.HasCheckConstraint("CK_SalesProjects_Channels", SalesProjectSchema.ChannelsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_OpportunityAmount", SalesProjectSchema.OpportunityAmountCheck);
                 table.HasCheckConstraint("CK_SalesProjects_StagePath", SalesProjectSchema.StagePathCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectStatus", SalesProjectSchema.ProjectStatusCheck);

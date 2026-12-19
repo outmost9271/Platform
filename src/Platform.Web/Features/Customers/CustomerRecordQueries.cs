@@ -38,6 +38,31 @@ internal static class CustomerRecordQueries
         return (grants.Contains(PermissionCatalog.ProjectsAccess), grants.Contains(PermissionCatalog.ChannelsAccess));
     }
 
+    // The caller holds the customer lock. Also lock the selected records until the snapshot commits:
+    // channels can be renamed or deleted independently of the customer.
+    public static Task<string[]?> SnapshotContactNames(this AppDbContext context, Guid customerId, Guid[] ids, CancellationToken token) =>
+        SnapshotNames(ids, context.CustomerContacts.FromSql($"""
+            SELECT * FROM "CustomerContacts" WHERE "CustomerId" = {customerId} AND "Id" = ANY({ids}) FOR SHARE
+            """).Select(c => new Target(c.Id, c.Name)), token);
+
+    public static Task<string[]?> SnapshotLinkedChannelNames(this AppDbContext context, Guid customerId, Guid[] ids, CancellationToken token) =>
+        SnapshotNames(ids, context.Channels.FromSql($"""
+            SELECT c.* FROM "Channels" c JOIN "CustomerChannels" link ON link."ChannelId" = c."Id"
+            WHERE link."CustomerId" = {customerId} AND c."Id" = ANY({ids}) FOR SHARE
+            """).Select(c => new Target(c.Id, c.FullName)), token);
+
+    private sealed record Target(Guid Id, string Name);
+
+    private static async Task<string[]?> SnapshotNames(Guid[] ids, IQueryable<Target> targets, CancellationToken token)
+    {
+        if (ids.Length == 0) return [];
+        if (ids.Contains(Guid.Empty)) return null;
+        // ANY returns each eligible ID once. Count rejects duplicates and stale selections before reordering.
+        var names = await targets.ToDictionaryAsync(c => c.Id, c => c.Name, token);
+        if (names.Count != ids.Length || names.Values.Any(string.IsNullOrWhiteSpace)) return null;
+        return [.. ids.Select(id => names[id])];
+    }
+
     public static IQueryable<CustomerContact> ForCustomer(this DbSet<CustomerContact> contacts, Guid customerId,
         CustomerRecordRange? range, bool complete = false)
     {

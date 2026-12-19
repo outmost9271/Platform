@@ -15,9 +15,11 @@ public sealed class SalesProject
     [MaxLength(40)] public string Code { get; set; } = "XM" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
     [MaxLength(200)] public string Name { get; set; } = "";
     public Guid CustomerId { get; set; }
-    // Snapshot, not a foreign key: deleting a customer contact must not change project history.
-    public Guid ContactId { get; set; }
-    [MaxLength(100)] public string ContactName { get; set; } = "";
+    // Ordered snapshots survive renames, deletions and changes to the customer's channel links.
+    public Guid[] ContactIds { get; set; } = [];
+    public string[] ContactNames { get; set; } = [];
+    public Guid[] ChannelIds { get; set; } = [];
+    public string[] ChannelNames { get; set; } = [];
     public Guid OwnerId { get; set; }
     public Guid? LeadId { get; set; }
     // Let the whole-yuan check see the original value, without rounding to a fixed scale first.

@@ -134,12 +134,19 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
-    public void OmittedChannelsAreUnspecifiedOnInputButEmptyOnANewProject()
+    public void EditingContactsPreservesHiddenChannelsUntilExplicitlyCleared()
     {
-        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 1,
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid(), Guid.NewGuid()], Guid.NewGuid(), 1,
             "sprint", "initialContact", new DateOnly(2027, 3, 12));
-        Assert.Null(input.ChannelIds);
-        var project = new SalesProject { ContactIds = input.ContactIds, ContactNames = ["张工"] };
+        var channel = Guid.NewGuid();
+        var project = new SalesProject { CustomerId = input.CustomerId, ChannelIds = [channel], ChannelNames = ["合作方"] };
+        input.Apply(project, ["张工", "李工"], null);
+        Assert.Equal(input.ContactIds, project.ContactIds);
+        Assert.Equal(["张工", "李工"], project.ContactNames);
+        Assert.Equal(channel, Assert.Single(project.ChannelIds));
+        Assert.Equal("合作方", Assert.Single(project.ChannelNames));
+
+        (input with { ChannelIds = [] }).Apply(project, ["张工", "李工"], []);
         Assert.Empty(project.ChannelIds);
         Assert.Empty(project.ChannelNames);
     }

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
@@ -19,6 +20,13 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private Task<UserInfo> Actor(CancellationToken token) => db.Users.SingleAsync(u => u.Id == ActorId, token);
     private static string UserName(UserInfo u) => string.IsNullOrWhiteSpace(u.RealName) ? u.UserName! : u.RealName;
     private static object Error(string message) => new { message };
+    private async Task<bool> CanReadChannels(CancellationToken token) => (await db.GetCustomerReadAccess(ActorId, token)).Channels;
+
+    private sealed record ContactSnapshot(Guid Id, string Name);
+    private static ContactSnapshot[] ContactsFrom(Guid[] ids, string[] names) =>
+        [.. ids.Zip(names, (id, name) => new ContactSnapshot(id, name))];
+    private static ChannelOptionModel[] ChannelsFrom(Guid[] ids, string[] names) =>
+        [.. ids.Zip(names, (id, name) => new ChannelOptionModel(id, name))];
 
     [HttpGet("metadata")]
     public async Task<IActionResult> Metadata(CancellationToken token)
@@ -27,6 +35,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Ok(new {
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             userId = actor.Id, isAdmin = actor.Role == Role.Admin,
+            canReadChannels = await CanReadChannels(token),
             canApprove = actor.Role == Role.Admin || await PermissionCatalog.HasGrantAsync(db, actor.Id, PermissionCatalog.ProjectsApprove, token),
             stages = SalesProjectRules.Stages,
             users = await db.Users.Where(u => u.EmailConfirmed && !u.IsDisabled).OrderBy(u => u.RealName).Select(u => new { u.Id, name = u.RealName == "" ? u.UserName : u.RealName }).ToArrayAsync(token)
@@ -55,6 +64,15 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             .Select(c => new { c.Id, c.Name, c.Position }).ToArrayAsync(token));
     }
 
+    [HttpGet("channels"), RequirePermission(PermissionCatalog.ChannelsAccess)]
+    public async Task<IActionResult> Channels([FromQuery] Guid customerId, CancellationToken token)
+    {
+        if (customerId == Guid.Empty) return BadRequest(Error("请选择客户"));
+        return Ok(await db.CustomerChannels.Where(link => link.CustomerId == customerId)
+            .OrderBy(link => link.Channel.FullName).ThenBy(link => link.ChannelId)
+            .Select(link => new ChannelOptionModel(link.ChannelId, link.Channel.FullName)).ToArrayAsync(token));
+    }
+
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken token, [FromQuery, Range(1, 100000)] int page = 1,
         [FromQuery, StringLength(200)] string? search = null, int? stage = null, string? result = null, bool mine = false,
@@ -74,11 +92,14 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (stage != null) q = q.Where(p => p.Stage == stage);
         if (!string.IsNullOrEmpty(result)) q = q.Where(p => p.Result == result);
         var total = await q.CountAsync(token);
+        var canReadChannels = await CanReadChannels(token);
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
             join c in db.Customers on p.CustomerId equals c.Id
             join u in db.Users on p.OwnerId equals u.Id
             select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ProjectStatus, p.ProjectType,
-                p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId, p.ContactId, p.ContactName,
+                p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
+                contacts = ContactsFrom(p.ContactIds, p.ContactNames),
+                channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
                 stagePath = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(p.ProjectType)),
                 customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName, source = p.LeadId == null ? "销售新建" : "线索转换" })
             .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
@@ -88,7 +109,9 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private async Task<object> Details(SalesProject p, CancellationToken token)
     {
         var content = p.Read();
-        return new { p.Id, p.Code, p.Name, p.CustomerId, p.ContactId, p.ContactName, p.OwnerId, p.LeadId, p.Stage, p.Result,
+        return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.LeadId, p.Stage, p.Result,
+            contacts = ContactsFrom(p.ContactIds, p.ContactNames),
+            channels = await CanReadChannels(token) ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
             p.OpportunityAmount, p.ProjectStatus, p.ProjectType, p.ExpectedSigningDate, p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
@@ -117,19 +140,27 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return null;
     }
 
-    private async Task<string?> ApplyBasic(SalesProject p, ProjectContent content, SalesProjectInput input, UserInfo actor, CancellationToken token)
+    private async Task<IActionResult?> ApplyBasic(SalesProject p, ProjectContent content, SalesProjectInput input, UserInfo actor, CancellationToken token)
     {
         if (input.OpportunityAmount is < 1 or > 9_999_999_999L)
-            return "商机金额必须是大于 0 的整数，最高 9,999,999,999 元";
-        if (input.ProjectStatus is not ("committed" or "sprint" or "highRisk")) return "请选择有效的项目状态";
+            return BadRequest(Error("商机金额必须是大于 0 的整数，最高 9,999,999,999 元"));
+        if (input.ProjectStatus is not ("committed" or "sprint" or "highRisk")) return BadRequest(Error("请选择有效的项目状态"));
         if (!SalesProjectRules.AllowedProjectTypes(p, content).Contains(input.ProjectType))
-            return "请选择有效的项目类型，项目推进后不能切换流程";
-        if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return "请填写有效的预签时间";
-        if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return error;
-        var name = await db.CustomerContacts.Where(c => c.CustomerId == input.CustomerId && c.Id == input.ContactId)
-            .Select(c => c.Name).SingleOrDefaultAsync(token);
-        if (string.IsNullOrWhiteSpace(name)) return "请选择该客户的有效联系人";
-        input.Apply(p, name);
+            return BadRequest(Error("请选择有效的项目类型，项目推进后不能切换流程"));
+        if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return BadRequest(Error("请填写有效的预签时间"));
+        if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return BadRequest(Error(error));
+        var contacts = await db.SnapshotContactNames(input.CustomerId, input.ContactIds, token);
+        if (contacts is not { Length: > 0 }) return BadRequest(Error("请至少选择一位该客户的有效联系人，不能重复"));
+
+        // Omitted or hidden channels survive edits, but never follow the project to another customer.
+        string[]? channels = input.CustomerId == p.CustomerId ? null : [];
+        if (input.ChannelIds is { } ids && await CanReadChannels(token))
+        {
+            channels = await db.SnapshotLinkedChannelNames(input.CustomerId, ids, token);
+            if (channels is null) return BadRequest(Error("请选择该客户已关联的有效渠道，不能重复"));
+        }
+        else if (input.ChannelIds is { Length: > 0 }) return Forbid();
+        input.Apply(p, contacts, channels);
         return null;
     }
     private static void Audit(ProjectContent content, UserInfo actor, string type, string description) =>
@@ -144,7 +175,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         await using var tx = await db.Database.BeginTransactionAsync(token);
         var p = new SalesProject { LeadId = leadId };
         var content = new ProjectContent();
-        if (await ApplyBasic(p, content, input, actor, token) is { } error) return BadRequest(Error(error));
+        if (await ApplyBasic(p, content, input, actor, token) is { } error) return error;
         if (leadId is { } lid) {
             var lead = await db.SalesLeads.FromSql($"SELECT * FROM \"SalesLeads\" WHERE \"Id\" = {lid} FOR UPDATE").SingleOrDefaultAsync(token);
             if (lead == null) return NotFound();
@@ -171,7 +202,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private static bool CanManageProject(Guid ownerId, UserInfo actor) => ownerId == actor.Id || actor.Role == Role.Admin;
 
     private async Task<IActionResult> ChangeCore(Guid id, long version,
-        Func<SalesProject, ProjectContent, UserInfo, Task<BadRequestObjectResult?>> change, bool reviewer, CancellationToken token)
+        Func<SalesProject, ProjectContent, UserInfo, Task<IActionResult?>> change, bool reviewer, CancellationToken token)
     {
         var actor = await Actor(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
@@ -189,11 +220,11 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     }
 
     [HttpPut("{id:guid}/basic")]
-    public Task<IActionResult> Edit(Guid id, SalesProjectEdit request, CancellationToken token) => Change(id, request.Version, token, async (p, content, actor) => {
-        if (content.Quotes.Any(q => q.SubmittedAt != null) && request.Input.CustomerId != p.CustomerId) return "已有提交报价，客户保持固定";
+    public Task<IActionResult> Edit(Guid id, SalesProjectEdit request, CancellationToken token) => ChangeCore(id, request.Version, async (p, content, actor) => {
+        if (content.Quotes.Any(q => q.SubmittedAt != null) && request.Input.CustomerId != p.CustomerId) return BadRequest(Error("已有提交报价，客户保持固定"));
         if (await ApplyBasic(p, content, request.Input, actor, token) is { } error) return error;
         Audit(content, actor, "basic", "更新项目基本信息"); return null;
-    });
+    }, reviewer: false, token);
 
     [HttpGet("{id:guid}/analysis")]
     public async Task<IActionResult> GetAnalysis(Guid id, CancellationToken token)
