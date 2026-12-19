@@ -43,20 +43,30 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
-# Each ordered target must belong to the customer and carry the matching snapshot.
-[[ $(sql 'SELECT (SELECT count(*) = 15 AND count(DISTINCT "ChannelId") = 5 FROM "ChannelContacts")
+# Expand snapshots in lockstep; every slot must match a distinct, correctly owned contact or channel.
+[[ $(sql 'WITH follow_ups AS (
+    SELECT *, cardinality("ContactIds") AS contacts, cardinality("ChannelIds") AS channels FROM "CustomerFollowUps"
+  )
+  SELECT (SELECT count(*) = 15 AND count(DISTINCT "ChannelId") = 5 FROM "ChannelContacts")
     AND (SELECT count(*) = 10 AND count(DISTINCT "CustomerId") = 5 FROM "CustomerChannels")
-    AND (SELECT count(DISTINCT "FollowUpType") = 2 FROM "CustomerFollowUps" WHERE cardinality("TargetIds") > 1)
-    AND NOT EXISTS (
-        SELECT 1 FROM "CustomerFollowUps" f, generate_subscripts(f."TargetIds", 1) i
-        WHERE CASE f."FollowUpType"
-            WHEN $$keyContactBreakthrough$$ THEN NOT EXISTS (
-                SELECT 1 FROM "CustomerContacts" c WHERE c."CustomerId" = f."CustomerId"
-                    AND c."Id" = f."TargetIds"[i] AND c."Name" = f."TargetNames"[i])
-            WHEN $$opportunitySource$$ THEN NOT EXISTS (
-                SELECT 1 FROM "CustomerChannels" l JOIN "Channels" c ON c."Id" = l."ChannelId"
-                    WHERE l."CustomerId" = f."CustomerId" AND c."Id" = f."TargetIds"[i] AND c."FullName" = f."TargetNames"[i])
-            ELSE true END)') == t ]]
+    AND count(DISTINCT (contacts > 0, channels > 0)) FILTER (WHERE "FollowUpType" = $$opportunitySource$$) = 3
+    AND bool_or("FollowUpType" = $$opportunitySource$$ AND contacts > 1)
+    AND bool_or("FollowUpType" = $$keyContactBreakthrough$$ AND contacts > 1)
+    AND bool_or(channels > 1)
+    AND bool_and((contacts + channels > 0
+        AND ("FollowUpType" = $$opportunitySource$$ OR ("FollowUpType" = $$keyContactBreakthrough$$ AND channels = 0))
+        AND contacts = cardinality("ContactNames") AND channels = cardinality("ChannelNames")
+        AND channels = cardinality("ChannelContactIds") AND channels = cardinality("ChannelContactNames")
+        AND contacts = (SELECT count(DISTINCT c."Id") FROM unnest(f."ContactIds", f."ContactNames") s(id, name)
+            JOIN "CustomerContacts" c ON c."Id" = s.id AND c."Name" = s.name
+            WHERE c."CustomerId" = f."CustomerId" AND c."CreatedAt" <= f."CreatedAt")
+        AND channels = (SELECT count(DISTINCT c."Id")
+            FROM unnest(f."ChannelIds", f."ChannelNames", f."ChannelContactIds", f."ChannelContactNames") s(id, name, contact_id, contact_name)
+            JOIN "CustomerChannels" l ON l."ChannelId" = s.id
+            JOIN "Channels" c ON c."Id" = s.id AND c."FullName" = s.name
+            JOIN "ChannelContacts" p ON p."ChannelId" = s.id AND p."Id" = s.contact_id AND p."Name" = s.contact_name
+            WHERE l."CustomerId" = f."CustomerId" AND p."CreatedAt" <= f."CreatedAt")) IS TRUE)
+  FROM follow_ups f') == t ]]
 # Both editable and completed analyses must be represented, independently of the project version.
 [[ $(sql 'SELECT count(*) = (SELECT count(*) - 1 FROM "SalesProjects")
     AND count(DISTINCT (p."Stage" = 6)) = 2 AND bool_and(a."Version" > 0)
@@ -111,7 +121,7 @@ seed
         AND min(jsonb_array_length("Content"::jsonb->$$followUps$$)) > 0 FROM "SalesProjects")
     AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")
     AND (SELECT count(DISTINCT "CustomerId") = 5 FROM "CustomerFollowUps")
-    AND (SELECT count(DISTINCT source) = 5 FROM "CustomerFollowUps" f, unnest(f."TargetIds") AS source
+    AND (SELECT count(DISTINCT source) = 5 FROM "CustomerFollowUps" f, unnest(f."ChannelIds") AS source
         WHERE f."FollowUpType" = $$opportunitySource$$)
     AND NOT EXISTS (SELECT 1 FROM "CustomerFollowUps" GROUP BY "CustomerId" HAVING count(*) < least(30, greatest(1, extract(doy FROM today) - 4)))
   FROM calendar') == t ]]
