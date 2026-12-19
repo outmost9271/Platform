@@ -7,7 +7,7 @@ const date = '2026-12-10'
 const owner = { id: 'owner', name: '负责销售' }
 const customer = { id: 'customer', name: '目标客户' }
 const metadata: ProjectMetadata = {
-  userId: owner.id, users: [owner], isAdmin: false, canApprove: false, requestToken: 'fixture',
+  userId: owner.id, users: [owner], isAdmin: false, canApprove: false, canReadChannels: false, requestToken: 'fixture',
   stages: [{ number: 1, name: '需求识别', fields: [], tasks: [] }],
 }
 
@@ -21,7 +21,8 @@ function lead(id: string): SalesLead {
 function project(id: string): ProjectSummary {
   return {
     id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, stagePath: [1, 2, 3, 4, 5], result: 'open', opportunityAmount: 100,
-    contactId: 'contact', contactName: '客户代表', ownerId: owner.id, ownerName: owner.name, source: '销售新建', updatedAt: Date.parse(date),
+    contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
+    ownerId: owner.id, ownerName: owner.name, source: '销售新建', updatedAt: Date.parse(date),
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
   }
 }
@@ -30,6 +31,7 @@ test.beforeEach(async ({ page }) => {
   await loginAdmin(page)
   await page.route(`**${api}/metadata`, (route) => route.fulfill({ json: metadata }))
   await page.route(`**${api}/customers**`, (route) => route.fulfill({ json: [customer] }))
+  await page.route(`**${api}/contacts?*`, (route) => route.fulfill({ json: [{ id: 'contact', name: '客户代表', position: null }] }))
 })
 
 test('approval-settings', { tag: '@审批设置只在读取成功后显示未配置，失败重试不开放只读账号的编辑入口' }, async ({ page }) => {
@@ -206,9 +208,12 @@ test('customer-options', { tag: '@客户候选仅展开后读取，换词拒绝�
 test('registration-exit', { tag: '@登记成功退场时不清空表单，下次打开从空白开始' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   const saved = lead('新增')
+  await page.route(`**${api}/metadata`, (route) => route.fulfill({ json: { ...metadata, canReadChannels: true } }))
   let created = false
   await page.route(`**${api}/leads**`, (route) => {
     if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ name: saved.name, ownerId: owner.id, customerId: customer.id,
+        expectedDate: date, requirement: saved.requirement, budget: saved.budget })
       created = true
       return route.fulfill({ status: 201, json: { id: saved.id } })
     }
@@ -218,7 +223,7 @@ test('registration-exit', { tag: '@登记成功退场时不清空表单，下次
   const open = page.getByRole('button', { name: '登记线索' })
   const dialog = page.getByRole('dialog', { name: '登记线索' })
   await open.click()
-  await expect(dialog.getByLabel(/商机金额（元）|项目状态|项目类型|预签时间/)).toHaveCount(0)
+  await expect(dialog.getByLabel(/联系人|渠道|商机金额（元）|项目状态|项目类型|预签时间/)).toHaveCount(0)
   const name = dialog.getByRole('textbox', { name: /^线索名称/ })
   await name.fill(saved.name)
   await dialog.getByPlaceholder('搜索客户名称').click()

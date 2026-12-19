@@ -34,7 +34,8 @@ function projectFixture(): ProjectDetail {
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
-    customerId: 'customer', customerName: '报价测试客户', contactId: 'contact', contactName: '客户代表', leadId: null, leadCode: null,
+    customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
+    leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [quote], followUps: [], events: [], completionNote: '', completedBy: null },
   }
@@ -56,7 +57,7 @@ function submitQuote(project: ProjectDetail) {
 async function setup(page: Page, userId: string, isAdmin = false) {
   await loginAdmin(page)
   const metadata: ProjectMetadata = {
-    userId, isAdmin, canApprove: userId === 'reviewer' || isAdmin, requestToken: 'approval-test', users,
+    userId, isAdmin, canApprove: userId === 'reviewer' || isAdmin, canReadChannels: isAdmin, requestToken: 'approval-test', users,
     stages: [
       { number: 1, name: '需求识别', fields: [], tasks: ['确认需求'] },
       { number: 2, name: '价值认可', fields: [], tasks: [] },
@@ -66,6 +67,7 @@ async function setup(page: Page, userId: string, isAdmin = false) {
     ],
   }
   const project = projectFixture()
+  if (isAdmin) project.channels = []
   await page.route(`**${api}/**`, (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.slice(api.length)

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { ProjectDetail, ProjectMetadata } from '../../src/features/projects/public/contracts'
+import type { ProjectDetail, ProjectIdentity, ProjectMetadata } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { loginAdmin } from './helpers'
 
@@ -7,7 +7,8 @@ const api = '/api/sales-projects'
 const projectId = '01900000-0000-7000-8000-000000000001'
 const ownerId = 'owner'
 const customerId = 'customer'
-const contactId = 'contact'
+const contacts = [{ id: 'contact', name: '客户代表', position: null }, { id: 'engineer', name: '陈工', position: '技术经理' }]
+const channels = [{ id: 'east', fullName: '东海信息' }, { id: 'west', fullName: '西岭科技' }]
 const date = '2026-12-10'
 const discovery = {
   '问题（客户的问题是什么）': '设备已过保',
@@ -27,7 +28,7 @@ const stages = [
 async function setup(page: Page, stage = 1) {
   await loginAdmin(page)
   const metadata: ProjectMetadata = {
-    userId: ownerId, isAdmin: true, canApprove: true, requestToken: 'project-csrf', stages,
+    userId: ownerId, isAdmin: true, canApprove: true, canReadChannels: true, requestToken: 'project-csrf', stages,
     users: [{ id: ownerId, name: '王晓' }, { id: 'other', name: '李明' }],
   }
   const project: ProjectDetail = {
@@ -35,11 +36,17 @@ async function setup(page: Page, stage = 1) {
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: stage === 1 ? ['initialContact', 'under100k', 'renewal'] : ['initialContact'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
-    customerName: '回归验证客户', contactId, contactName: '客户代表', leadId: null, leadCode: null, completedDate: null,
+    customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: [], leadId: null, leadCode: null, completedDate: null,
     version: 4, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '', completedBy: null },
   }
+  function saveIdentity({ contactIds, channelIds, ...fields }: ProjectIdentity) {
+    Object.assign(project, fields)
+    project.contacts = contactIds.map((id) => ({ id, name: contacts.find(item => item.id === id)!.name }))
+    if (channelIds) project.channels = channelIds.map((id) => channels.find(item => item.id === id)!)
+  }
   const writes: { action: string; input: Record<string, unknown> }[] = []
+  const channelReads: (string | null)[] = []
   let conflict = false
   await page.route(`**${api}**`, async (route) => {
     const request = route.request()
@@ -50,14 +57,19 @@ async function setup(page: Page, stage = 1) {
       if (action === '/leads') return route.fulfill({ json: { items: [], total: 0 } })
       if (action === '/metadata') return route.fulfill({ json: metadata })
       if (action === '/customers') return route.fulfill({ json: [{ id: customerId, name: project.customerName }, { id: 'second', name: '另一客户' }] })
-      if (action === '/contacts') return route.fulfill({ json: url.searchParams.get('customerId') === customerId ? [{ id: contactId, name: project.contactName }] : [] })
+      if (action === '/contacts') return route.fulfill({ json: url.searchParams.get('customerId') === customerId ? contacts : [] })
+      if (action === '/channels') {
+        channelReads.push(url.searchParams.get('customerId'))
+        return route.fulfill({ json: url.searchParams.get('customerId') === customerId ? channels : [] })
+      }
       if (action === `/${project.id}`) return route.fulfill({ json: project })
     } else {
       const input = request.postDataJSON()
       expect(request.headers()['x-csrf-token']).toBe('project-csrf')
       writes.push({ action, input })
       if (action === '' && request.method() === 'POST') {
-        Object.assign(project, input, { stagePath: input.projectType === 'initialContact' ? [1, 2, 3, 4, 5] : [1, 4] })
+        saveIdentity(input)
+        project.stagePath = input.projectType === 'initialContact' ? [1, 2, 3, 4, 5] : [1, 4]
         return route.fulfill({ status: 201, json: { id: project.id } })
       }
       expect(input.version).toBe(project.version)
@@ -87,7 +99,7 @@ async function setup(page: Page, stage = 1) {
       } else if (action.endsWith('/rollback')) {
         expect(request.method()).toBe('POST')
         project.stage = input.targetStage
-      } else if (action.endsWith('/basic')) Object.assign(project, input.input)
+      } else if (action.endsWith('/basic')) saveIdentity(input.input)
       else if (action.endsWith('/complete')) {
         expect(project.canComplete).toBe(true)
         project.stage = 6
@@ -100,7 +112,7 @@ async function setup(page: Page, stage = 1) {
     }
     throw new Error(`意外请求：${request.method()} ${url.pathname}`)
   })
-  return { project, writes, conflictNextWrite: () => { conflict = true } }
+  return { project, metadata, channelReads, writes, conflictNextWrite: () => { conflict = true } }
 }
 
 test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在显式返回和浏览器后退时保留，刷新失败可恢复' }, async ({ page }) => {
@@ -139,8 +151,8 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
   await expect(row).toBeVisible()
 })
 
-test('create-project', { tag: '@建档保存状态、类型、预签时间与金额，切换客户清空联系人，创建后直接进入需求识别' }, async ({ page }) => {
-  const { project, writes } = await setup(page)
+test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，切换客户清空两者，创建后直接进入需求识别' }, async ({ page }) => {
+  const { project, channelReads, writes } = await setup(page)
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto('/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
@@ -150,22 +162,40 @@ test('create-project', { tag: '@建档保存状态、类型、预签时间与金
   await expect(amount).toHaveValue('')
   await expect(amount).toHaveAttribute('required', '')
   await expect(amount).toHaveAttribute('inputmode', 'numeric')
-  await expect(form.getByRole('combobox')).toHaveCount(5)
+  await expect(form.getByRole('combobox')).toHaveCount(6)
   await expect(form.getByText(/需求|预算|预计推进/)).toHaveCount(0)
   const contact = form.getByRole('combobox', { name: /联系人/ })
+  const channel = form.getByRole('combobox', { name: '关联渠道' })
   await expect(contact).toBeDisabled()
+  await expect(channel).toBeDisabled()
+  expect(channelReads).toHaveLength(0)
   await form.getByLabel('项目名称').fill(project.name)
   const select = async (field: string, value: string) => {
     await form.getByRole('combobox', { name: new RegExp(`^${field}`) }).click()
     await page.getByRole('option', { name: value }).click()
   }
   await select('客户', project.customerName)
-  await select('联系人', project.contactName!)
+  await select('联系人', '客户代表')
+  await contact.press('Escape')
+  await select('关联渠道', '西岭科技')
+  await channel.press('Escape')
   await select('客户', '另一客户')
-  await expect(contact).toHaveValue('')
+  await expect(form.getByText(/客户代表|西岭科技/)).toHaveCount(0)
   await expect(form.getByText('去客户资料添加联系人')).toBeVisible()
+  await expect(form.getByPlaceholder('客户暂无关联渠道')).toBeDisabled()
+  await expect(form.getByRole('button', { name: '创建项目' })).toBeDisabled()
   await select('客户', project.customerName)
-  await select('联系人', project.contactName!)
+  await contact.fill('技术')
+  await expect(page.getByRole('option', { name: '客户代表' })).toHaveCount(0)
+  await page.getByRole('option', { name: /陈工/ }).click()
+  await page.getByRole('option', { name: '客户代表' }).click()
+  await contact.press('Escape')
+  await channel.fill('东海')
+  await expect(page.getByRole('option', { name: '西岭科技' })).toHaveCount(0)
+  await page.getByRole('option', { name: '东海信息' }).click()
+  await page.getByRole('option', { name: '西岭科技' }).click()
+  await channel.press('Escape')
+  expect(channelReads).toEqual([customerId, 'second', customerId])
   await select('负责销售', '李明')
   const submit = form.getByRole('button', { name: '创建项目' })
   await submit.click()
@@ -191,25 +221,114 @@ test('create-project', { tag: '@建档保存状态、类型、预签时间与金
   await submit.click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
   expect(writes).toEqual([{ action: '', input: {
-    name: project.name, customerId, contactId, ownerId: 'other', opportunityAmount: 128,
+    name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128,
     projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: date,
   } }])
   const timeline = page.getByRole('navigation', { name: '项目阶段' })
   await expect(timeline.getByRole('button')).toHaveCount(3)
   await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
   const facts = page.getByLabel('项目基本信息')
-  for (const value of ['必签', '10W以下', date, '128.00']) await expect(facts).toContainText(value)
+  for (const value of ['必签', '10W以下', date, '128.00', '陈工、客户代表', '东海信息、西岭科技']) await expect(facts).toContainText(value)
   await expect(page.getByText('预计推进时间')).toHaveCount(0)
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+test('edit-links', { tag: '@编辑回显并可逐个移除、全部清空，联系人至少一位，渠道可提交空数组' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.contacts = contacts.map(({ id, name }) => ({ id, name }))
+  project.channels = channels
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const form = page.getByRole('dialog', { name: '编辑项目资料' })
+  const save = form.getByRole('button', { name: '保存修改' })
+  await form.getByRole('button', { name: '移除「客户代表」' }).click()
+  await expect(form.getByText('陈工 · 技术经理')).toBeVisible()
+  await form.getByRole('button', { name: '移除「西岭科技」' }).click()
+  await expect(form.getByText('东海信息')).toBeVisible()
+  await form.getByRole('button', { name: '清除选择：联系人' }).click()
+  await form.getByRole('button', { name: '清除选择：关联渠道' }).click()
+  await save.click()
+  expect(writes).toHaveLength(0)
+  await expect(form.getByText('请至少选择一位联系人。')).toBeVisible()
+  const people = form.getByRole('combobox', { name: /联系人/ })
+  await expect(people).toBeFocused()
+  await people.click()
+  await page.getByRole('option', { name: /陈工/ }).click()
+  await people.press('Escape')
+  await save.click()
+  await expect(form).toHaveCount(0)
+  expect(writes).toMatchObject([{ action: `/${projectId}/basic`, input: { version: 4, input: { contactIds: ['engineer'], channelIds: [] } } }])
+  await expect(page.getByLabel('项目基本信息')).toContainText('陈工')
+  await expect(page.getByLabel('项目基本信息')).not.toContainText('关联渠道')
+})
+
+test('unavailable-links', { tag: '@候选加载、请求失败和失效选择均禁止保存，重试保留快照供移除' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.contacts.push({ id: 'old', name: '旧联系人' })
+  project.channels = [{ id: 'unlinked', fullName: '已取消关联' }]
+  const held = Promise.withResolvers<void>()
+  await page.route(`**${api}/channels?*`, async route => {
+    await held.promise
+    return route.fulfill({ status: 503 })
+  }, { times: 1 })
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const form = page.getByRole('dialog', { name: '编辑项目资料' })
+  const save = form.getByRole('button', { name: '保存修改' })
+  const channel = form.getByRole('combobox', { name: '关联渠道' })
+  try {
+    await expect(channel).toBeDisabled()
+    await expect(form.getByText('已取消关联', { exact: true })).toBeVisible()
+    await expect(form.getByText(/请移除已失效的联系人/)).toBeVisible()
+    await form.getByRole('button', { name: /移除「旧联系人/ }).click()
+    await expect(save).toBeDisabled()
+  } finally {
+    held.resolve()
+  }
+  const retry = form.getByRole('button', { name: '重试', exact: true })
+  await expect(retry).toBeVisible()
+  await expect(save).toBeDisabled()
+  await retry.click()
+  await expect(form.getByText(/部分渠道已不再关联此客户/)).toBeVisible()
+  await expect(save).toBeDisabled()
+  await channel.click()
+  await expect(page.getByRole('option', { name: '东海信息' })).toBeVisible()
+  await expect(page.getByRole('option', { name: /已取消关联/ })).toHaveCount(0)
+  await channel.press('Escape')
+  await form.getByRole('button', { name: /移除「已取消关联/ }).click()
+  await save.click()
+  await expect(form).toHaveCount(0)
+  expect(writes).toMatchObject([{ input: { input: { contactIds: ['contact'], channelIds: [] } } }])
+})
+
+for (const revoked of [false, true]) {
+  test(`channels-${revoked ? 'revoked' : 'hidden'}`, { tag: '@无渠道权限或候选返回失权时隐藏渠道，不提交渠道编号' }, async ({ page }) => {
+    const { project, metadata, channelReads, writes } = await setup(page)
+    metadata.canReadChannels = revoked
+    project.channels = revoked ? channels : null
+    if (revoked) await page.route(`**${api}/channels?*`, route => route.fulfill({ status: 403 }))
+    await page.goto(`/projects/${projectId}`)
+    await page.getByRole('button', { name: '编辑项目资料' }).click()
+    const form = page.getByRole('dialog', { name: '编辑项目资料' })
+    if (revoked) await expect(form.getByText(/权限已变化/)).toBeVisible()
+    await expect(form.getByRole('combobox', { name: /渠道/ })).toHaveCount(0)
+    await expect(page.getByText(/东海信息|西岭科技/)).toHaveCount(0)
+    await form.getByLabel('项目名称').fill('改名保留关联')
+    await form.getByRole('button', { name: '保存修改' }).click()
+    await expect(form).toHaveCount(0)
+    expect(channelReads).toHaveLength(0)
+    expect(writes[0].input.input).not.toHaveProperty('channelIds')
+    await expect(page.getByLabel('项目基本信息')).not.toContainText('关联渠道')
+  })
+}
 
 test('fixed-type', { tag: '@已推进的标准项目回显资料，不能跨流程改类型' }, async ({ page }) => {
   const { project, writes } = await setup(page, 4)
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('button', { name: '编辑项目资料' }).click()
   const form = page.getByRole('dialog', { name: '编辑项目资料' })
-  await expect(form.getByRole('combobox', { name: /联系人/ })).toHaveValue(project.contactName)
+  await expect(form.getByRole('button', { name: `移除「${project.contacts[0].name}」` })).toBeVisible()
   await expect(form.getByRole('combobox', { name: '项目状态' })).toHaveValue('冲刺')
   const type = form.getByRole('combobox', { name: '项目类型' })
   await expect(type).toHaveValue('接触类')
@@ -523,8 +642,10 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   const customer = await page.request.post('/api/customers', { headers, data: { fullName: `转换回归客户 ${suffix}`, registrationStatus: 'normal' } })
   expect(customer.status()).toBe(201)
   const { id } = await customer.json()
-  const contact = await page.request.post(`/api/customers/${id}/contacts`, { headers, data: { name: '陈工', phones: ['00000000'] } })
-  expect(contact.status()).toBe(201)
+  for (const [name, phone] of [['陈工', '00000000'], ['周工', '00000001']]) {
+    const contact = await page.request.post(`/api/customers/${id}/contacts`, { headers, data: { name, phones: [phone] } })
+    expect(contact.status()).toBe(201)
+  }
   const metadata: ProjectMetadata = await (await page.request.get(`${api}/metadata`)).json()
   const name = `转换线索 ${suffix}`
   const lead = await page.request.post(`${api}/leads`, {
@@ -551,8 +672,12 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   await page.getByRole('option', { name: '冲刺' }).click()
   await form.getByRole('combobox', { name: '项目类型' }).click()
   await page.getByRole('option', { name: '续费' }).click()
-  await form.getByRole('combobox', { name: /联系人/ }).click()
+  const people = form.getByRole('combobox', { name: /联系人/ })
+  await people.click()
   await page.getByRole('option', { name: '陈工' }).click()
+  await page.getByRole('option', { name: '周工' }).click()
+  await people.press('Escape')
+  await expect(form.getByPlaceholder('客户暂无关联渠道')).toBeDisabled()
   const amount = page.getByLabel('商机金额（元）')
   await expect(amount).toHaveValue('')
   const create = page.getByRole('button', { name: '创建项目' })
@@ -570,6 +695,7 @@ test('lead-conversion', { tag: '@真实客户和联系人转换线索，需求�
   await expect(page.getByRole('textbox', { name: '客户需求' })).toHaveValue('线索带入需求')
   await expect(page.getByRole('textbox', { name: '预算或资金情况' })).toHaveValue('线索带入预算')
   await expect(page.locator('dd').filter({ hasText: /1,234\.00/ })).toBeVisible()
+  for (const name of ['陈工', '周工']) await expect(page.getByLabel('项目基本信息')).toContainText(name)
   await page.getByRole('button', { name: '编辑项目资料' }).click()
   await expect(amount).toHaveValue('1234')
   await expect(page.getByRole('button', { name: /预签时间/ })).toHaveText('2026年12月18日')

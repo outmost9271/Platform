@@ -34,7 +34,7 @@ test('continue', { tag: '@看板计划外跟进、历史摘要、版本冲突保
   await page.route(/\/api\/sales-projects\/p[123]$/, (route) => {
     const id = route.request().url().split('/').at(-1)
     const followUps = [1, 2, 3, 4].map((n) => ({ id: String(n), date: `2026-01-0${n}`, content: `沟通内容 ${n}`, userName: '跟进人', createdAt: n }))
-    return route.fulfill({ json: { id, version, stage: 2, content: { followUps } } })
+    return route.fulfill({ json: { id, version, stage: 2, contacts: [{ id: 'contact', name: '客户代表' }], channels: [], content: { followUps } } })
   })
   await page.route('**/api/sales-projects/p1/follow-ups', (route) => {
     const body = route.request().postDataJSON()

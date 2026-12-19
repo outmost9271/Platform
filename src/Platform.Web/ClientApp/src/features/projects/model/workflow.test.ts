@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { chooseCustomer, initialIdentity, projectInput, projectQuery, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
+import { chooseCustomer, initialIdentity, projectChoices, projectInput, projectQuery, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
 import type { ProjectDetail, ProjectMetadata, SalesLead } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['预算已确认'] }
 const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['采购方式已明确'] }
 const meta: ProjectMetadata = {
-  requestToken: '', userId: 'me', isAdmin: false, canApprove: false, users: [],
+  requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true, users: [],
   stages: [first, { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: [] }, { number: 3, name: '推动立项', fields: [], tasks: [] },
     procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }],
 }
@@ -15,7 +15,9 @@ const lead: SalesLead = {
 }
 const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
-  contactId: 'contact', contactName: '联系人', ownerId: 'me', ownerName: '我', opportunityAmount: 123,
+  contacts: [{ id: 'second', name: '李工' }, { id: 'first', name: '周工' }],
+  channels: [{ id: 'west', fullName: '西岭科技' }, { id: 'east', fullName: '东海信息' }],
+  ownerId: 'me', ownerName: '我', opportunityAmount: 123,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
@@ -31,50 +33,84 @@ describe('项目建档与阶段边界', () => {
     const conversion = initialIdentity(meta, { ...lead, budget: '888.88' })
     expect(blank.opportunityAmount).toBe('')
     expect(conversion.opportunityAmount).toBe('')
-    expect(projectInput(blank)).toBeNull()
-    expect(projectInput(conversion)).toBeNull()
-    expect(blank).toMatchObject(unset)
-    expect(conversion).toMatchObject(unset)
-    expect(projectInput({ ...conversion, opportunityAmount: '1' })).toBeNull()
+    expect(projectInput(blank, true)).toBeNull()
+    expect(projectInput(conversion, true)).toBeNull()
+    expect(blank).toMatchObject({ ...unset, contacts: [], channels: [] })
+    expect(conversion).toMatchObject({ ...unset, contacts: [], channels: [] })
+    expect(projectInput({ ...conversion, opportunityAmount: '1' }, true)).toBeNull()
     const selection = { projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: '2027-02-01' } as const
-    expect(projectInput({ ...conversion, ...selection, opportunityAmount: '1' })).toBeNull()
-    expect(projectInput({ ...conversion, ...selection, contactId: 'contact', opportunityAmount: '1' }))
-      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactId: 'contact', opportunityAmount: 1, ...selection })
+    expect(projectInput({ ...conversion, ...selection, opportunityAmount: '1' }, true)).toBeNull()
+    expect(projectInput({ ...conversion, ...selection, contacts: [project.contacts[0]], opportunityAmount: '1' }, true))
+      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [], opportunityAmount: 1, ...selection })
     expect(initialIdentity({ ...meta, isAdmin: true }, lead).ownerId).toBe('other')
   })
   it('项目资料可回显和修改，不根据金额推断项目类型', () => {
     const draft = initialIdentity(meta, project)
     expect(draft).toMatchObject({ projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01' })
     const changed = { projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: '2027-05-01' } as const
-    expect(projectInput({ ...draft, ...changed })).toMatchObject(changed)
+    expect(projectInput({ ...draft, ...changed }, true)).toMatchObject(changed)
   })
   it('项目资料中的必填项清空后均不可提交', () => {
     const draft = initialIdentity(meta, project)
-    for (const field of ['name', 'ownerId', 'customerId', 'contactId'] as const) {
-      expect(projectInput({ ...draft, [field]: '' })).toBeNull()
+    for (const field of ['name', 'ownerId', 'customerId'] as const) {
+      expect(projectInput({ ...draft, [field]: '' }, true)).toBeNull()
     }
-    expect(projectInput({ ...draft, projectStatus: null })).toBeNull()
-    expect(projectInput({ ...draft, projectType: null })).toBeNull()
-    expect(projectInput({ ...draft, expectedSigningDate: null })).toBeNull()
-    expect(projectInput({ ...draft, expectedSigningDate: '' })).toBeNull()
+    expect(projectInput({ ...draft, contacts: [] }, true)).toBeNull()
+    expect(projectInput({ ...draft, projectStatus: null }, true)).toBeNull()
+    expect(projectInput({ ...draft, projectType: null }, true)).toBeNull()
+    expect(projectInput({ ...draft, expectedSigningDate: null }, true)).toBeNull()
+    expect(projectInput({ ...draft, expectedSigningDate: '' }, true)).toBeNull()
   })
   it('编辑时回显整元，最大值原样提交', () => {
     const draft = initialIdentity(meta, project)
     expect(draft.opportunityAmount).toBe('123')
-    expect(projectInput(draft)?.opportunityAmount).toBe(123)
-    expect(projectInput({ ...draft, opportunityAmount: ' 9999999999 ' })?.opportunityAmount).toBe(9999999999)
+    expect(projectInput(draft, true)?.opportunityAmount).toBe(123)
+    expect(projectInput({ ...draft, opportunityAmount: ' 9999999999 ' }, true)?.opportunityAmount).toBe(9999999999)
   })
   it('商机金额必填，拒绝零、负数、非整数、超限及非十进制写法', () => {
     const draft = initialIdentity(meta, project)
     for (const opportunityAmount of ['', '  ', '0', '000', '-1', '10000000000', '0.01', '1.0', '1.5', '9999999999.000001', '1e2', '0x10', '.', 'NaN']) {
-      expect(projectInput({ ...draft, opportunityAmount })).toBeNull()
+      expect(projectInput({ ...draft, opportunityAmount }, true)).toBeNull()
     }
   })
-  it('只有切换客户才清空已选联系人', () => {
+  it('编辑回显多位联系人和多家渠道，只按选择顺序提交编号，渠道可显式清空', () => {
+    const draft = initialIdentity(meta, project)
+    expect(draft).toMatchObject({ contacts: project.contacts, channels: project.channels })
+    expect(projectInput(draft, true)).toEqual({
+      name: project.name, customerId: 'client', contactIds: ['second', 'first'], channelIds: ['west', 'east'], ownerId: 'me',
+      opportunityAmount: 123, projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
+    })
+    expect(projectInput({ ...draft, channels: [] }, true)?.channelIds).toEqual([])
+  })
+  it('无渠道权限、详情未授权或编辑中失权时不能用空数组覆盖关联', () => {
+    const hidden = initialIdentity({ ...meta, canReadChannels: false }, project)
+    expect(hidden.channels).toBeNull()
+    expect(chooseCustomer(hidden, 'other').channels).toBeNull()
+    expect(projectInput(hidden, false)).not.toHaveProperty('channelIds')
+    expect(projectInput(initialIdentity(meta, { ...project, channels: null }), true)).not.toHaveProperty('channelIds')
+    expect(projectInput(initialIdentity(meta, project), false)).not.toHaveProperty('channelIds')
+  })
+  it('只有切换或清空客户才清空已选联系人和渠道', () => {
     const input = initialIdentity(meta, project)
     expect(chooseCustomer(input, 'client')).toBe(input)
-    expect(chooseCustomer(input, 'other')).toMatchObject({ contactId: '', opportunityAmount: '123' })
-    expect(chooseCustomer(input, '').contactId).toBe('')
+    for (const id of ['other', '']) {
+      expect(chooseCustomer(input, id)).toMatchObject({ customerId: id, contacts: [], channels: [], opportunityAmount: '123' })
+    }
+  })
+  it('只在候选加载成功后标明失效项，保留快照名供移除，当前姓名和职务优先并区分同名', () => {
+    const pending = projectChoices(undefined, project.contacts, '已失效')
+    expect(pending.invalid).toBe(false)
+    expect(pending.data.map(({ label }) => label)).toEqual(['李工', '周工'])
+    const people = [{ id: 'first', name: '周宁', position: '经理' }, { id: 'third', name: '周宁', position: '经理' }]
+    const refreshed = projectChoices(people, project.contacts, '已失效')
+    expect(refreshed.invalid).toBe(true)
+    expect(refreshed.data.map(({ label }) => label)).toEqual(['周宁 · 经理', '周宁 · 经理 (2)', '李工 (已失效)'])
+    const valid = projectChoices(people, refreshed.select(['third', 'first']), '已失效')
+    expect(valid.invalid).toBe(false)
+    expect(valid.value).toEqual(['third', 'first'])
+    expect(valid.data.map(({ value }) => value)).toEqual(['first', 'third'])
+    expect(projectChoices([], project.channels!, '已失效').invalid).toBe(true)
+    expect(projectChoices([], [], '已失效').invalid).toBe(false)
   })
   it('需求识别同时统计原有两项和问因方值碍，保留部分填写并按阶段字段提交', () => {
     const empty = stageDraft(project, first)

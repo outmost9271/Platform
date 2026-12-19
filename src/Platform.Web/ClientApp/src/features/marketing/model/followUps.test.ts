@@ -72,10 +72,13 @@ describe('计划看板快捷跟进', () => {
     const items = [1, 3, 2, 4].map((n) => ({
       id: String(n), userName: '录入人', content: `记录 ${n}`, date: n === 4 ? '2026-12-31' : draft.date, createdAt: n,
     }))
-    const project = { id: 'p', stage: 1, ownerId: 'me', version: 4, content: { followUps: items } }
+    const project = { id: 'p', stage: 1, ownerId: 'me', version: 4, content: { followUps: items },
+      contacts: [{ id: 'c', name: '刘经理' }], channels: [{ id: 'a', fullName: '渠道甲' }] }
     const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: project })
     const record = await readFollowUp('project', 'p', 'me', false)
     expect(record.history.map((item) => item.id)).toEqual(['3', '2', '1'])
+    expect(record.contacts).toEqual([])
+    expect(record).not.toHaveProperty('channels')
     await expect(readFollowUp('project', 'p', 'other', false)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
     expect((await readFollowUp('project', 'p', 'admin', true)).version).toBe(4)
     get.mockResolvedValueOnce({ data: { ...project, stage: 6 } })

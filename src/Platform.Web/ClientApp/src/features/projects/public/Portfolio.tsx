@@ -128,7 +128,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
     {list.feedback}
     {Boolean(list.data?.items.length) && <div>
       <div className={`${css.line} ${css.columns}`} aria-hidden="true">
-        <span>{text('项目 / 编号', 'Project / Code')}</span><span>{text('客户 / 联系人', 'Customer / Contact')}</span>
+        <span>{text('项目 / 编号', 'Project / Code')}</span><span>{text('客户 / 联系人', 'Customer / Contacts')}</span>
         <span>{text('当前阶段', 'Stage')}</span><span>{statusLabel}</span><span>{typeLabel}</span>
         <span>{text('负责销售', 'Sales owner')}</span><span>{signingLabel}</span><span>{text('最近更新', 'Updated')}</span>
       </div>
@@ -136,7 +136,10 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
         {list.data?.items.map((item) => <li key={item.id}>
           <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link()}>
             <div><Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text><Text size="xs" c="dimmed">{item.code}{item.source === '线索转换' && text(' · 线索转入', ' · From lead')}</Text></div>
-            <div><Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text><Text size="xs" c="dimmed">{item.contactName}</Text></div>
+            <div>
+              <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
+              <Text size="xs" c="dimmed">{item.contacts.map(({ name }) => name).join(text('、', ', '))}</Text>
+            </div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
                 <div className={css.meter} aria-hidden="true">{item.stagePath.map((id) => <i key={id} data-filled={id <= item.stage} />)}</div></>}</div>
