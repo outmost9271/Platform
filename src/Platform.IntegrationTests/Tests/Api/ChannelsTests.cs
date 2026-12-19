@@ -23,16 +23,6 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
     private static async Task<ChannelListModel> List(HttpClient client, string query = "") =>
         (await client.GetFromJsonAsync<ChannelListModel>(Url + query, Token))!;
 
-    private static async Task<ChannelFollowUpsModel> FollowUps(HttpClient client, Guid id) =>
-        (await client.GetFromJsonAsync<ChannelFollowUpsModel>($"{Url}/{id}/follow-ups", IntegrationTestClient.JsonOptions, Token))!;
-
-    private static async Task<ChannelFollowUpModel> Append(HttpClient client, Guid id, DateOnly date, string content)
-    {
-        using var response = await client.PostAsJsonAsync($"{Url}/{id}/follow-ups", new { date, content }, Token);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadJsonAsync<ChannelFollowUpModel>())!;
-    }
-
     private async Task<HttpClient> Admin()
     {
         var (client, _, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
@@ -85,10 +75,6 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
         using var deletedContact = await client.DeleteAsync(contactUrl, Token);
         Assert.Equal(HttpStatusCode.OK, updatedContact.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, deletedContact.StatusCode);
-        var followUp = await Append(client, channel.Id, new DateOnly(2026, 1, 2), "已联系");
-        Assert.Equal(user.Id, followUp.UserId);
-        Assert.Equal(user.UserName, followUp.UserName);
-        Assert.Equal(followUp.Id, Assert.Single((await FollowUps(client, channel.Id)).Items).Id);
         using var edited = await client.PutAsJsonAsync(url, input with { ChannelType = "Standard" }, Token);
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         using var deleted = await client.DeleteAsync(url, Token);
@@ -104,10 +90,6 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
-        using var history = await client.GetAsync($"{url}/follow-ups", Token);
-        using var append = await client.PostAsJsonAsync($"{url}/follow-ups", new { followUp.Date, followUp.Content }, Token);
-        Assert.Equal(HttpStatusCode.Forbidden, history.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, append.StatusCode);
         using var contacts = await client.GetAsync($"{url}/contacts", Token);
         Assert.Equal(HttpStatusCode.Forbidden, contacts.StatusCode);
         await AssertContactWritesRejected(client, contact, HttpStatusCode.Forbidden);
@@ -130,86 +112,19 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, delete.StatusCode);
-        using var append = await client.PostAsJsonAsync($"{url}/follow-ups", new { date = "2026-01-02", content = "无令牌" }, Token);
-        Assert.Equal(HttpStatusCode.BadRequest, append.StatusCode);
-        Assert.Empty((await FollowUps(client, channel.Id)).Items);
         Assert.Equal(channel, Assert.Single((await List(client, $"?search={input.FullName}")).Items));
     }
 
     [Fact]
-    public async Task DirectFollowUpsHaveTheirOwnTokenAndKeepConcurrentEntriesInDateOrder()
-    {
-        using var admin = await Admin();
-        var channel = await Create(admin, new ChannelInput($"跟进{Guid.NewGuid():N}", "Core"));
-        var other = await Create(admin, new ChannelInput($"其他{Guid.NewGuid():N}", "Standard"));
-        var (session, actor, _) = await IntegrationTestClient.CreateAdminClientAsync(factory);
-        using var client = session;
-        var history = await FollowUps(client, channel.Id);
-        Assert.Equal(channel.Id, history.ChannelId);
-        Assert.Equal(channel.FullName, history.FullName);
-        Assert.Empty(history.Items);
-        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", history.RequestToken);
-        var date = new DateOnly(2026, 2, 28);
-        var first = await Append(client, channel.Id, date, "  到访\n交流  ");
-        Assert.Equal(actor.Id, first.UserId);
-        Assert.Equal("到访\n交流", first.Content);
-        var parallel = await Task.WhenAll(Append(client, channel.Id, date, "厂商沟通"),
-            Append(client, channel.Id, date, "提交材料"));
-        var earlier = await Append(client, channel.Id, date.AddDays(-1), new string('字', 4000));
-        var updated = new ChannelInput(channel.FullName + "更名", "HighValue");
-        using var edit = await admin.PutAsJsonAsync($"{Url}/{channel.Id}", updated, Token);
-        edit.EnsureSuccessStatusCode();
-        var stored = await FollowUps(client, channel.Id);
-        Assert.Equal(updated.FullName, stored.FullName);
-        Assert.Equal(4, stored.Items.Length);
-        Assert.Equal(parallel.Select(f => f.Id).Order(), stored.Items.Take(2).Select(f => f.Id).Order());
-        Assert.True(stored.Items[0].CreatedAt >= stored.Items[1].CreatedAt);
-        Assert.Equal(first.Id, stored.Items[2].Id);
-        Assert.Equal(first.Content, stored.Items[2].Content);
-        Assert.Equal(earlier.Id, stored.Items[3].Id);
-        Assert.Equal(date.AddDays(-1), stored.Items[3].Date);
-        Assert.Empty((await FollowUps(client, other.Id)).Items);
-    }
-
-    [Fact]
-    public async Task InvalidFollowUpsAndForgedMetadataNeverWrite()
+    public async Task DirectFollowUpRoutesAreUnavailableEvenForAnExistingChannel()
     {
         using var client = await Admin();
-        var channel = await Create(client, new ChannelInput($"校验{Guid.NewGuid():N}", "Core"));
-        const string date = "2026-03-01", content = "正常正文";
-        object[] invalid = [new { date }, new { content }, new { date = "2026-02-29", content },
-            new { date = DateOnly.MinValue, content }, new { date = DateOnly.MaxValue, content },
-            new { date, content = " \n\t " }, new { date, content = "异常\0字符" },
-            new { date, content = new string('字', 4001) }, new { date, content, userId = Guid.NewGuid() },
-            new { date, content, channelId = Guid.NewGuid() }, new { date, content, createdAt = DateTimeOffset.UtcNow }];
-        foreach (var body in invalid)
-        {
-            using var response = await client.PostAsJsonAsync($"{Url}/{channel.Id}/follow-ups", body, Token);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-        Assert.Empty((await FollowUps(client, channel.Id)).Items);
-    }
-
-    [Fact]
-    public async Task DeletionCascadesAndConcurrentAppendCannotLeaveOrphans()
-    {
-        using var client = await Admin();
-        var channel = await Create(client, new ChannelInput($"删除{Guid.NewGuid():N}", "Standard"));
-        await Append(client, channel.Id, new DateOnly(2026, 3, 1), "已有记录");
+        var channel = await Create(client, new ChannelInput($"渠道{Guid.NewGuid():N}", "Core"));
         var url = $"{Url}/{channel.Id}/follow-ups";
-        var input = new { date = "2026-03-02", content = "追加" };
-        var append = client.PostAsJsonAsync(url, input, Token);
-        using var deleted = await client.DeleteAsync($"{Url}/{channel.Id}", Token);
-        using var racing = await append;
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        Assert.True(racing.StatusCode is HttpStatusCode.Created or HttpStatusCode.NotFound);
-        using var missing = await client.GetAsync(url, Token);
-        using var late = await client.PostAsJsonAsync(url, input, Token);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, late.StatusCode);
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.False(await db.ChannelFollowUps.AnyAsync(f => f.ChannelId == channel.Id, Token));
+        using var read = await client.GetAsync(url, Token);
+        using var append = await client.PostAsJsonAsync(url, new { date = "2026-03-02", content = "已联系" }, Token);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, append.StatusCode);
     }
 
     [Fact]
@@ -327,16 +242,14 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task DatabaseEnforcesChannelConstraintsAndCascadesToContactsAndFollowUps()
+    public async Task DatabaseEnforcesChannelConstraintsAndCascadesToContacts()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(Token);
         var channel = new Channel { FullName = $"渠道{Guid.NewGuid():N}", ChannelType = "HighValue" };
-        var entry = new ChannelFollowUp { ChannelId = channel.Id, Date = new DateOnly(2026, 3, 2),
-            Content = "沟通记录", UserName = "跟进人", UserId = Guid.NewGuid() };
         var contact = new ChannelContact { ChannelId = channel.Id, Name = "渠道联系人", Phones = ["13800138000"] };
-        db.AddRange(channel, entry, contact);
+        db.AddRange(channel, contact);
         await db.SaveChangesAsync(Token);
         await CheckContactConstraints(db, channel.Id);
 
@@ -351,15 +264,7 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
         await CheckConstraint(channel.FullName, "Standard", "IX_Channels_FullName");
         await CheckConstraint("  ", "Core", "CK_Channels_FullName");
         await CheckConstraint("渠道", "unknown", "CK_Channels_ChannelType");
-        entry.Date = DateOnly.MaxValue;
-        var invalidDate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
-        Assert.Equal("CK_ChannelFollowUps_Date", Assert.IsType<PostgresException>(invalidDate.InnerException).ConstraintName);
-        entry.Date = new DateOnly(2026, 3, 2);
-        entry.Content = "\t \n";
-        var blank = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Token));
-        Assert.Equal("CK_ChannelFollowUps_Content", Assert.IsType<PostgresException>(blank.InnerException).ConstraintName);
         Assert.Equal(1, await db.Channels.Where(c => c.Id == channel.Id).ExecuteDeleteAsync(Token));
-        Assert.False(await db.ChannelFollowUps.AnyAsync(f => f.ChannelId == channel.Id, Token));
         Assert.False(await db.ChannelContacts.AnyAsync(c => c.ChannelId == channel.Id, Token));
     }
 }

@@ -92,7 +92,7 @@ export function ChannelContacts({ channel, onClose, onDenied, onRecheck }: {
 
   return (
     <ContactRecords inDialog items={data?.items} opened={opened} setOpened={setOpened} writable={!!data?.requestToken}
-      recordParam="channelId" onSave={save} onDelete={remove} missingMessage={t('channels.contactMissing')}
+      recordParam={[]} onSave={save} onDelete={remove} missingMessage={t('channels.contactMissing')}
       deleteMessage={(name) => t('channels.deleteContactConfirm', { name })}>
       {({ add, rows, replaced }) => (
         <RecordDialog title={t('channels.contacts')} size="min(74rem, 90vw)" onClose={onClose} replaced={replaced}>

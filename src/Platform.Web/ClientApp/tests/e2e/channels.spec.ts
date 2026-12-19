@@ -57,16 +57,13 @@ test('lifecycle', { tag: '@渠道管理：必填校验、新增、整行打开�
   }
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
-  await trigger.press('Enter')
-  await record.getByRole('button', { name: '跟进记录' }).click()
-  const history = page.getByRole('dialog', { name: '跟进记录' })
-  await expect(history).toContainText(name)
-  await expectLayers(page, 1)
-  await expect(page).toHaveURL(/\/channels\?channelId=[\da-f-]+$/)
-  await history.getByRole('button', { name: '关闭窗口' }).click()
-  await expect(page).toHaveURL('/channels')
-  await expect(record.getByRole('button', { name: '跟进记录' })).toBeFocused()
   await expect(search.getByRole('textbox', { name: /搜索渠道/ })).toHaveValue(vendor)
+  await trigger.press('Enter')
+  await expect(record.getByRole('button', { name: '联系人' })).toBeFocused()
+  await expect(record.getByRole('button', { name: /跟进/ })).toHaveCount(0)
+  await expect(record.getByRole('link', { name: /跟进/ })).toHaveCount(0)
+  await expectLayers(page, 1)
+  await expect(page).toHaveURL('/channels')
   await expect(record.getByText('联合交付')).toBeVisible()
   const editAction = record.getByRole('button', { name: '编辑渠道' })
   await editAction.click()
@@ -101,6 +98,8 @@ test('lifecycle', { tag: '@渠道管理：必填校验、新增、整行打开�
   await record.getByRole('button', { name: '删除渠道' }).click()
   const confirm = page.getByRole('dialog', { name: '删除渠道' })
   await expect(confirm).toContainText(name)
+  await expect(confirm).toContainText('全部联系人')
+  await expect(confirm).not.toContainText('跟进')
   await expectLayers(page, 2)
   await confirm.getByRole('button', { name: '取消' }).click()
   await expectLayers(page, 1)
@@ -163,7 +162,7 @@ test('channel-contacts', { tag: '@渠道联系人复用客户表单，增改删�
   await expect(search).toHaveValue(fullName)
 })
 
-test('followup-return', { tag: '@渠道详情与跟进同层切换，新增放弃和后退保留原记录、焦点及滚动位置' }, async ({ page }) => {
+test('contacts-return', { tag: '@渠道详情与联系人同层切换，放弃新增并返回后保留原记录、焦点及滚动位置' }, async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 560 })
   await page.route('**/api/account/profile', (route) => route.fulfill({
     json: { userId: 'owner', role: 'User', permissions: ['channels.access'] },
@@ -178,11 +177,9 @@ test('followup-return', { tag: '@渠道详情与跟进同层切换，新增放�
     const items = channels.slice(offset, offset + 30)
     return route.fulfill({ json: { items, total: channels.length, requestToken: 'csrf' } })
   })
-  await page.route(`**/api/channels/${id}/follow-ups`, (route) => route.fulfill({ json: {
-    channelId: id, fullName, requestToken: 'csrf', items: Array.from({ length: 20 }, (_, index) => ({
-      id: crypto.randomUUID(), date: '2026-12-10', content: `拜访${index}`, userName: '员工', createdAt: Date.now() - index,
-    })),
-  } }))
+  await page.route((url) => url.pathname === `/api/channels/${id}/contacts`, (route) => route.fulfill({
+    json: { page: 1, total: 0, items: [], requestToken: 'csrf' },
+  }))
   await page.goto('/channels')
   const search = page.getByRole('textbox', { name: /搜索渠道/ })
   await search.fill('联营')
@@ -194,21 +191,19 @@ test('followup-return', { tag: '@渠道详情与跟进同层切换，新增放�
   expect(listTop).toBeGreaterThan(0)
   await row.click()
   const record = page.getByRole('dialog', { name: fullName, exact: true })
-  const followUps = record.getByRole('button', { name: '跟进记录' })
-  await expect(followUps).toBeFocused()
+  const contacts = record.getByRole('button', { name: '联系人' })
+  await expect(contacts).toBeFocused()
   await record.evaluate((node) => { node.scrollTop = 180 })
-  await followUps.press('Enter')
-  const history = page.getByRole('dialog', { name: '跟进记录' })
-  const viewport = history.locator('[data-scrollarea-viewport]')
-  const add = history.getByRole('button', { name: '新增跟进' })
-  await expect(history.getByText(fullName)).toBeVisible()
+  await contacts.press('Enter')
+  const list = page.getByRole('dialog', { name: '渠道联系人' })
+  await expect(list.getByText(fullName)).toBeVisible()
   await expectLayers(page, 1)
-  await viewport.evaluate((node) => { node.scrollTop = 240 })
+  const add = list.getByRole('button', { name: '新增联系人' })
   await add.click()
-  const content = page.getByRole('dialog', { name: '新增跟进' }).getByLabel('跟进内容')
-  await expect(content).toBeFocused()
+  const name = page.getByRole('dialog', { name: '新增联系人' }).getByLabel('联系人姓名')
+  await expect(name).toBeFocused()
   await expectLayers(page, 1)
-  await content.fill('暂不跟进')
+  await name.fill('未保存的联系人')
   await page.keyboard.press('Escape')
   const discard = page.getByRole('dialog', { name: '放弃未保存的修改？' })
   await expect(discard).toBeVisible()
@@ -216,21 +211,9 @@ test('followup-return', { tag: '@渠道详情与跟进同层切换，新增放�
   await discard.getByRole('button', { name: '放弃修改' }).click()
   await expect(add).toBeFocused()
   await expectLayers(page, 1)
-  await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(240)
-
-  await add.click()
-  await content.fill('保留草稿')
-  await page.goBack()
-  await expect(discard).toBeVisible()
-  await expectLayers(page, 2)
-  await discard.getByRole('button', { name: '继续编辑' }).click()
-  await expect(content).toHaveValue('保留草稿')
-  await expect(page).toHaveURL(`/channels?channelId=${id}`)
-  await expectLayers(page, 1)
-  await page.goBack()
-  await discard.getByRole('button', { name: '放弃修改' }).click()
+  await page.keyboard.press('Escape')
+  await expect(contacts).toBeFocused()
   await expect(page).toHaveURL('/channels')
-  await expect(followUps).toBeFocused()
   await expectLayers(page, 1)
   await expect.poll(() => record.evaluate((node) => node.scrollTop)).toBe(180)
   await page.keyboard.press('Escape')
@@ -240,77 +223,23 @@ test('followup-return', { tag: '@渠道详情与跟进同层切换，新增放�
   await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(listTop, 0)
 })
 
-test('followup-deep-link', { tag: '@渠道直达不依赖列表：跟进读取重试、日期校验、放弃确认、失败保留与保存后回访' }, async ({ page }) => {
+test('legacy-channel-link', { tag: '@带 channelId 的旧链接只显示正常渠道目录，不打开弹窗或请求跟进' }, async ({ page }) => {
   await loginAdmin(page)
-  await page.setViewportSize({ width: 1366, height: 560 })
-  const root = '/api/channels'
-  const { requestToken } = await (await page.request.get(root)).json()
-  const fullName = `跟进渠道${Date.now()}`
-  const created = await page.request.post(root, {
-    headers: { 'X-CSRF-TOKEN': requestToken }, data: { fullName, channelType: 'Standard' },
-  })
-  expect(created.status()).toBe(201)
-  const { id } = await created.json()
-  await page.clock.setFixedTime(new Date('2026-12-10T16:30:00Z'))
-  let directoryReads = 0
-  await page.route((url) => url.pathname === root, (route) => {
-    directoryReads++
-    return route.fulfill({ status: 503 })
-  })
-  let reads = 0
-  let writes = 0
-  await page.route(`**${root}/${id}/follow-ups`, (route) => {
-    if (route.request().method() === 'GET' && ++reads === 1) return route.fulfill({ status: 503 })
-    if (route.request().method() === 'POST') {
-      expect(route.request().postDataJSON()).toEqual({ date: '2026-12-11', content: '拜访渠道\n已约演示' })
-      if (++writes === 1) return route.fulfill({ status: 503 })
+  const channel = { id: crypto.randomUUID(), fullName: '联营渠道', channelType: 'Core' }
+  const unexpected: string[] = []
+  await page.route('**/api/channels**', (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname !== '/api/channels' || url.searchParams.has('channelId')) {
+      unexpected.push(url.pathname + url.search)
+      return route.abort()
     }
-    return route.continue()
+    return route.fulfill({ json: { items: [channel], total: 1, requestToken: 'csrf' } })
   })
-  await page.goto(`/channels?channelId=${id.toUpperCase()}`)
-  const history = page.getByRole('dialog', { name: '跟进记录' })
-  await expect(history.getByText('跟进记录加载失败，请重试。')).toBeVisible()
-  await expect(history.getByText('暂无跟进记录')).toHaveCount(0)
-  await history.getByRole('button', { name: '重试' }).click()
-  await expect(history.getByText(fullName)).toBeVisible()
-  await expect(history.getByText('暂无跟进记录')).toBeVisible()
-  const add = history.getByRole('button', { name: '新增跟进' })
-  await add.click()
-  const editor = page.getByRole('dialog', { name: '新增跟进' })
-  const content = editor.getByLabel('跟进内容')
-  const save = editor.getByRole('button', { name: '保存', exact: true })
-  await expect(content).toBeFocused()
-  await expectLayers(page, 1)
-  await expect(editor.getByRole('button', { name: /跟进日期/ })).toHaveText('2026年12月11日')
-  await editor.getByRole('button', { name: '清除选择' }).click()
-  await content.fill('  ')
-  await save.click()
-  await expect(editor.getByText('请选择跟进日期。')).toBeVisible()
-  await expect(editor.getByText('请填写跟进内容。')).toBeVisible()
-  expect(writes).toBe(0)
-  await page.keyboard.press('Escape')
-  await expectLayers(page, 2)
-  await page.getByRole('button', { name: '放弃修改' }).click()
-  await expect(add).toBeFocused()
-  await add.click()
-  await content.fill('  拜访渠道\n已约演示  ')
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '继续编辑' }).click()
-  await save.click()
-  await expect(editor.getByText('保存失败，输入内容已保留，请重试。')).toBeVisible()
-  await expect(content).toHaveValue('  拜访渠道\n已约演示  ')
-  await save.click()
-  const records = history.getByRole('listitem')
-  await expect(records).toHaveCount(1)
-  await expect(add).toBeFocused()
-  await expectLayers(page, 1)
-  await expect(records).toContainText('拜访渠道')
-  await page.reload()
-  await expect(records).toHaveCount(1)
-  await expect(records).toContainText('2026-12-11')
-  await expect(records).toContainText('已约演示')
-  expect(writes).toBe(2)
-  expect(directoryReads).toBe(0)
+  await page.goto(`/channels?channelId=${channel.id}`)
+  await expect(page.getByRole('button', { name: channel.fullName, exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: /搜索渠道/ })).toHaveValue('')
+  await expectLayers(page, 0)
+  expect(unexpected).toEqual([])
 })
 
 test('access-denied', { tag: '@未获渠道权限时不可见侧栏入口，直接打开也不请求渠道数据' }, async ({ page }) => {
@@ -322,7 +251,7 @@ test('access-denied', { tag: '@未获渠道权限时不可见侧栏入口，直�
   for (const path of ['/channels', `/channels?channelId=${crypto.randomUUID()}`]) {
     await page.goto(path)
     await expect(page.getByText('当前账号没有渠道管理权限，请联系管理员。')).toBeVisible()
-    await expect(page.getByRole('dialog', { name: '跟进记录' })).toHaveCount(0)
+    await expectLayers(page, 0)
     await expect(page.getByRole('link', { name: '渠道管理' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '新增渠道' })).toHaveCount(0)
     expect(reads).toBe(0)
