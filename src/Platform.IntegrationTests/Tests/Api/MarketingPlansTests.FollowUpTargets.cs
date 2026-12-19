@@ -37,7 +37,8 @@ public sealed partial class MarketingPlansTests
     {
         var content = new ProjectContent();
         foreach (var date in dates)
-            content.FollowUps.Add(new(Guid.NewGuid(), date, "跟进正文", "下次联系", author, "同事", DateTimeOffset.UtcNow));
+            content.FollowUps.Add(new(Guid.NewGuid(), date, "跟进正文", "下次联系", author, "同事", DateTimeOffset.UtcNow,
+                [new(project.ContactIds[0], project.ContactNames[0])], []));
         project.Write(content);
     }
 
@@ -91,7 +92,7 @@ public sealed partial class MarketingPlansTests
         SetFollowUps(outside, sales.Id, monday);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(customer, done, waiting, closed, foreign, outside);
+        db.AddRange(customer, done, waiting, closed, foreign, outside, ProjectContact(done), ProjectContact(waiting), ProjectContact(outside));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, admin);
         await Save(admin.Client, Week with { ProjectIds = [outside.Id] });
@@ -149,7 +150,7 @@ public sealed partial class MarketingPlansTests
         SetFollowUps(first, admin.Id, new DateOnly(2025, 1, 5));
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(shared, foreign, closed, outside, first, second, colleague, completed, Row(shared, sales));
+        db.AddRange(shared, foreign, closed, outside, first, ProjectContact(first), second, colleague, completed, Row(shared, sales));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales);
         client.DefaultRequestHeaders.Add(Csrf, (await Get(client)).RequestToken);

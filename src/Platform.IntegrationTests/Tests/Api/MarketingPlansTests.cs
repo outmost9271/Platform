@@ -118,6 +118,19 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             OpportunityAmount = amount, CreatedAt = created
         };
 
+    private static CustomerContact ProjectContact(SalesProject project) => new()
+    {
+        Id = project.ContactIds.Single(), CustomerId = project.CustomerId, Name = project.ContactNames.Single(), Phones = ["13800138000"]
+    };
+
+    private static async Task FollowProjectAndChannel(HttpClient client, SalesProject project, long version, Guid channelId, string date)
+    {
+        await Expect(HttpStatusCode.OK, client.PostAsJsonAsync($"/api/sales-projects/{project.Id}/follow-ups",
+            new { version, date, content = "他人登记项目进度", project.ContactIds }, Token));
+        await Expect(HttpStatusCode.Created, client.PostAsJsonAsync($"/api/channels/{channelId}/follow-ups",
+            new { date, content = "他人登记渠道进度" }, Token));
+    }
+
     [Fact]
     public async Task EmptyEntriesRequireProjectAccessAndOnlyOneFirstFillCanSaveExplicitZeroGoals()
     {
@@ -402,19 +415,12 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var other = Channel();
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(customer, selected, waiting, channel, other);
+        db.AddRange(customer, selected, waiting, ProjectContact(selected), ProjectContact(waiting), channel, other);
         await db.SaveChangesAsync(Token);
 
-        async Task Follow(Guid projectId, long version, Guid channelId, string date)
-        {
-            await Expect(HttpStatusCode.OK, coworker.Client.PostAsJsonAsync($"/api/sales-projects/{projectId}/follow-ups",
-                new { version, date, content = "同事登记" }, Token));
-            await Expect(HttpStatusCode.Created, coworker.Client.PostAsJsonAsync($"/api/channels/{channelId}/follow-ups",
-                new { date, content = "同事登记" }, Token));
-        }
-        await Follow(waiting.Id, 1, other.Id, "2024-12-29");
-        await Follow(waiting.Id, 2, other.Id, "2025-01-06");
-        await Follow(selected.Id, 1, channel.Id, "2024-12-30");
+        await FollowProjectAndChannel(coworker.Client, waiting, 1, other.Id, "2024-12-29");
+        await FollowProjectAndChannel(coworker.Client, waiting, 2, other.Id, "2025-01-06");
+        await FollowProjectAndChannel(coworker.Client, selected, 1, channel.Id, "2024-12-30");
         var input = Week with
         {
             ProjectIds = [selected.Id, waiting.Id, selected.Id], ChannelIds = [channel.Id, channel.Id, other.Id],
@@ -432,9 +438,9 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             new MarketingChannel(other.Id, other.FullName, null, false)], plan.Channels);
         Assert.Equal([new MarketingTask("核对资料", false), new MarketingTask("回访", true)], plan.Tasks);
 
-        await Follow(selected.Id, 2, channel.Id, "2025-01-05");
-        await Follow(selected.Id, 3, channel.Id, "2025-01-05");
-        await Follow(selected.Id, 4, channel.Id, "2025-01-06");
+        await FollowProjectAndChannel(coworker.Client, selected, 2, channel.Id, "2025-01-05");
+        await FollowProjectAndChannel(coworker.Client, selected, 3, channel.Id, "2025-01-05");
+        await FollowProjectAndChannel(coworker.Client, selected, 4, channel.Id, "2025-01-06");
         await db.SalesProjects.Where(p => p.Id == selected.Id).ExecuteUpdateAsync(set => set
             .SetProperty(p => p.Stage, 6).SetProperty(p => p.Result, "won").SetProperty(p => p.CompletedDate, plan.End), Token);
         var update = input with { Date = "2024-12-31", Version = plan.Version, Tasks = [new("核对资料", true), new("回访", true)] };

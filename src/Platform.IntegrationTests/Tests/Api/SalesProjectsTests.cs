@@ -45,6 +45,19 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
     private static long Version(JsonElement p) => p.GetProperty("version").GetInt64();
     private static JsonElement FollowUps(JsonElement p) => p.GetProperty("content").GetProperty("followUps");
+    private static IEnumerable<Guid> OptionIds(JsonElement options) =>
+        options.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Order();
+    private static void AssertJson(JsonElement actual, object expected)
+    {
+        var json = JsonSerializer.SerializeToElement(expected, JsonSerializerOptions.Web);
+        Assert.True(JsonElement.DeepEquals(json, actual), $"Expected {json}, got {actual}");
+    }
+    private static async Task<Guid> AddChannelContact(HttpClient client, Guid channelId, string name, string? position = null)
+    {
+        var contact = await Send(client, $"/api/channels/{channelId}/contacts",
+            new CustomerContactInput(name, ["13800138001"], Position: position, Notes: "内部备注"));
+        return contact.GetProperty("id").GetGuid();
+    }
     private static async Task BadRequest(HttpClient client, string path, object input, bool put = false)
     {
         using var response = put ? await client.PutAsJsonAsync(path, input, Token) : await client.PostAsJsonAsync(path, input, Token);
@@ -381,6 +394,18 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var visible = await Read(client, listPath);
         AssertLinks(Assert.Single(visible.GetProperty("items").EnumerateArray()), [contact], [channel]);
         AssertLinks(await Detail(sales, id), [contact], [channel]);
+        var channelContact = await AddChannelContact(a, channel.Id, "ChannelRep");
+        var optionsPath = $"{root}/{id}/follow-up-options";
+        var followPath = $"{root}/{id}/follow-ups";
+        var options = await Read(client, optionsPath);
+        var target = Assert.Single(options.GetProperty("channels").EnumerateArray());
+        AssertJson(target, new { channel.Id, channel.FullName,
+            contacts = new[] { new { id = channelContact, name = "ChannelRep", position = (string?)null } } });
+        var follow = new SalesFollowUpInput(Version(options), Expected, "联合沟通", ContactIds: input.ContactIds,
+            Channels: [new(channel.Id, [channelContact])]);
+        var recorded = await Send(client, followPath, follow);
+        var original = Assert.Single(FollowUps(recorded).EnumerateArray());
+        Assert.Single(original.GetProperty("channels").EnumerateArray());
 
         using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{sales.UserId}/{roleId}", Token);
         revoke.EnsureSuccessStatusCode();
@@ -391,11 +416,30 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(input.ContactIds[0], Assert.Single(contacts.EnumerateArray()).GetProperty("id").GetGuid());
         var p = await Detail(sales, id);
         var list = await Read(client, listPath);
-        foreach (var item in new[] { p, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
-            AssertLinks(item, [contact], null);
-            Assert.DoesNotContain(channel.Id.ToString(), item.GetRawText());
-            Assert.DoesNotContain(channel.FullName, item.GetRawText());
+        var hidden = await Read(client, optionsPath);
+        AssertJson(hidden, new { version = Version(recorded), contacts = new[] { new { id = input.ContactIds[0], name = "张工", position = "采购" } },
+            channels = (object?)null });
+        void AssertNoChannelDetails(string body)
+        {
+            Assert.DoesNotContain(channel.Id.ToString(), body);
+            Assert.DoesNotContain(channel.FullName, body);
+            Assert.DoesNotContain(channelContact.ToString(), body);
+            Assert.DoesNotContain("ChannelRep", body);
         }
+        using var rejected = await client.PostAsJsonAsync(followPath, follow with { Version = Version(hidden) }, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+        AssertNoChannelDetails(await rejected.Content.ReadAsStringAsync(Token));
+        var appended = await Send(client, followPath, follow with { Version = Version(hidden), Channels = [], Content = "仅联系客户" });
+        foreach (var item in new[] { p, appended, Assert.Single(list.GetProperty("items").EnumerateArray()) }) {
+            AssertLinks(item, [contact], null);
+            AssertNoChannelDetails(item.GetRawText());
+        }
+        Assert.Equal(JsonValueKind.Null, Assert.Single(FollowUps(p).EnumerateArray()).GetProperty("channels").ValueKind);
+        Assert.All(FollowUps(appended).EnumerateArray(), entry => {
+            Assert.Equal(JsonValueKind.Null, entry.GetProperty("channels").ValueKind);
+            Assert.True(JsonElement.DeepEquals(original.GetProperty("contacts"), entry.GetProperty("contacts")));
+        });
+        p = appended;
         var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
         var basic = $"{root}/{id}/basic";
         using var create = await client.PostAsJsonAsync(root, selected, Token);
@@ -410,6 +454,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             var saved = await Detail(admin, id);
             Assert.Equal(update.Name, saved.GetProperty("name").GetString());
             AssertLinks(saved, [contact], [channel]);
+            Assert.Collection(FollowUps(saved).EnumerateArray(),
+                entry => Assert.Empty(entry.GetProperty("channels").EnumerateArray()),
+                entry => Assert.True(JsonElement.DeepEquals(original, entry)));
         }
     }
 
@@ -648,14 +695,16 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     public async Task FollowUpsPersistInDateThenEntryOrderWithoutChangingStage()
     {
         var sales = await Login(); using var client = sales.Client;
-        var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
+        var project = await Input(sales);
+        var contactIds = project.ContactIds;
+        var id = (await Send(client, "/api/sales-projects", project)).GetProperty("id").GetGuid();
         var root = $"/api/sales-projects/{id}";
         var stage = await Send(client, root + "/stage", FirstStage(Version(await Detail(sales, id))), true);
         var before = await Send(client, root + "/advance", new SalesVersionInput(Version(stage)));
         Assert.Empty(FollowUps(before).EnumerateArray());
         var path = root + "/follow-ups";
         const string date = "2000-02-29";
-        var p = await Send(client, path, new { version = Version(before), date, content = "  初次沟通\n", nextPlan = "\t发送方案  " });
+        var p = await Send(client, path, new { version = Version(before), date, content = "  初次沟通\n", nextPlan = "\t发送方案  ", contactIds });
         Assert.Equal(id, p.GetProperty("id").GetGuid());
         Assert.Equal(Version(before) + 1, Version(p));
         var first = Assert.Single(FollowUps(p).EnumerateArray());
@@ -663,6 +712,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(date, first.GetProperty("date").GetString());
         Assert.Equal("初次沟通", first.GetProperty("content").GetString());
         Assert.Equal("发送方案", first.GetProperty("nextPlan").GetString());
+        AssertJson(first.GetProperty("contacts"), new[] { new { id = contactIds[0], name = "张工" } });
+        Assert.Empty(first.GetProperty("channels").EnumerateArray());
         Assert.Equal(sales.UserId, first.GetProperty("userId").GetGuid());
         Assert.Equal(p.GetProperty("ownerName").GetString(), first.GetProperty("userName").GetString());
         Assert.InRange(first.GetProperty("createdAt").GetInt64(), p.GetProperty("createdAt").GetInt64(), p.GetProperty("updatedAt").GetInt64());
@@ -672,9 +723,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.DoesNotContain("初次沟通", audit.GetProperty("description").GetString());
         Assert.DoesNotContain("发送方案", audit.GetProperty("description").GetString());
 
-        p = await Send(client, path, new { version = Version(p), date = "2099-01-01", content = "远期沟通" });
-        p = await Send(client, path, new { version = Version(p), date, content = "再次沟通", nextPlan = (string?)null });
-        p = await Send(client, path, new { version = Version(p), date = "1999-12-31", content = "补录", nextPlan = "  " });
+        p = await Send(client, path, new { version = Version(p), date = "2099-01-01", content = "远期沟通", contactIds });
+        p = await Send(client, path, new { version = Version(p), date, content = "再次沟通", nextPlan = (string?)null, contactIds });
+        p = await Send(client, path, new { version = Version(p), date = "1999-12-31", content = "补录", nextPlan = "  ", contactIds });
         var entries = FollowUps(p).EnumerateArray().ToArray();
         Assert.Equal(new[] { "远期沟通", "再次沟通", "初次沟通", "补录" }, entries.Select(f => f.GetProperty("content").GetString()));
         Assert.Equal(new[] { "", "", "发送方案", "" }, entries.Select(f => f.GetProperty("nextPlan").GetString()));
@@ -686,21 +737,176 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task FollowUpsSnapshotCurrentNamesInSubmittedOrderAndExcludeDeletedTargets()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var project = await Input(sales);
+        var contacts = $"/api/customers/{project.CustomerId}/contacts";
+        var zhang = project.ContactIds[0];
+        var li = (await Send(client, contacts, new CustomerContactInput("李工", ["13800138002"]))).GetProperty("id").GetGuid();
+        var channels = await LinkChannels(client, project.CustomerId, 2);
+        var (first, second) = (channels[0], channels[1]);
+        var selected = project with { ContactIds = [zhang, li], ChannelIds = [first.Id, second.Id] };
+        var id = (await Send(client, "/api/sales-projects", selected)).GetProperty("id").GetGuid();
+        var root = $"/api/sales-projects/{id}";
+        var wang = await AddChannelContact(client, first.Id, "王工", "顾问");
+        var sun = await AddChannelContact(client, first.Id, "孙工");
+        var wu = await AddChannelContact(client, second.Id, "吴工");
+        var options = await Read(client, root + "/follow-up-options");
+        Assert.Equal(Version(await Detail(sales, id)), Version(options));
+        Assert.Equal(new[] { zhang, li }.Order(), OptionIds(options.GetProperty("contacts")));
+        var group = Assert.Single(options.GetProperty("channels").EnumerateArray(), c => c.GetProperty("id").GetGuid() == first.Id);
+        Assert.Equal(new[] { wang, sun }.Order(), OptionIds(group.GetProperty("contacts")));
+
+        // Names are resolved again at submission, not copied from the project or the options read.
+        await Send(client, $"{contacts}/{zhang}", new CustomerContactInput("张经理", ["13800138000"], Position: "采购主管"), true);
+        var renamed = first with { FullName = first.FullName + "更名" };
+        await Send(client, $"/api/channels/{first.Id}", new ChannelInput(renamed.FullName, "Core"), true);
+        var channelContacts = $"/api/channels/{first.Id}/contacts";
+        await Send(client, $"{channelContacts}/{wang}", new CustomerContactInput("王经理", ["13800138001"], Position: "总监"), true);
+        var follow = new SalesFollowUpInput(Version(options), Expected, "共同评审", ContactIds: [li, zhang],
+            Channels: [new(second.Id, [wu]), new(first.Id, [sun, wang])]);
+        var path = root + "/follow-ups";
+        var saved = await Send(client, path, follow);
+        var entry = Assert.Single(FollowUps(saved).EnumerateArray());
+        AssertJson(entry.GetProperty("contacts"), new[] { new { id = li, name = "李工" }, new { id = zhang, name = "张经理" } });
+        AssertJson(entry.GetProperty("channels"), new[] {
+            new { second.Id, second.FullName, contacts = new[] { new { id = wu, name = "吴工" } } },
+            new { renamed.Id, renamed.FullName, contacts = new[] { new { id = sun, name = "孙工" }, new { id = wang, name = "王经理" } } }
+        });
+
+        foreach (var url in new[] { $"{contacts}/{li}", $"{channelContacts}/{sun}", $"/api/channels/{second.Id}" }) {
+            using var deleted = await client.DeleteAsync(url, Token);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+        await Send(client, $"{contacts}/{zhang}", new CustomerContactInput("张总", ["13800138000"], Position: "采购总监"), true);
+        await Send(client, $"{channelContacts}/{wang}", new CustomerContactInput("王总", ["13800138001"], Position: "总经理"), true);
+        AssertJson(await Read(client, root + "/follow-up-options"), new {
+            version = Version(saved), contacts = new[] { new { id = zhang, name = "张总", position = "采购总监" } },
+            channels = new[] { new { renamed.Id, renamed.FullName, contacts = new[] { new { id = wang, name = "王总", position = "总经理" } } } }
+        });
+        var current = follow with { Version = Version(saved), ContactIds = [zhang], Channels = [new(first.Id, [wang])] };
+        await BadRequest(client, path, current with { ContactIds = [zhang, li] });
+        await BadRequest(client, path, current with { Channels = [new(first.Id, [wang, sun])] });
+        await BadRequest(client, path, current with { Channels = [new(second.Id, [wu])] });
+        var refreshed = await Send(client, path, current);
+        var latest = FollowUps(refreshed)[0];
+        Assert.Equal("张总", latest.GetProperty("contacts")[0].GetProperty("name").GetString());
+        Assert.Equal("王总", latest.GetProperty("channels")[0].GetProperty("contacts")[0].GetProperty("name").GetString());
+        Assert.True(JsonElement.DeepEquals(entry, FollowUps(refreshed)[1]));
+        Assert.True(JsonElement.DeepEquals(FollowUps(refreshed), FollowUps(await Detail(sales, id))));
+    }
+
+    [Fact]
+    public async Task ChannelOnlyFollowUpStillBlocksCustomerUnlinkAfterProjectMovesToAnotherCustomer()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var project = await Input(sales);
+        var channel = Assert.Single(await LinkChannels(client, project.CustomerId));
+        var contact = await AddChannelContact(client, channel.Id, "渠道经理");
+        var id = (await Send(client, "/api/sales-projects", project with { ChannelIds = [channel.Id] })).GetProperty("id").GetGuid();
+        var root = $"/api/sales-projects/{id}";
+        var version = Version(await Read(client, root + "/follow-up-options"));
+        var saved = await Send(client, root + "/follow-ups", new { version, date = Expected, content = "渠道沟通",
+            channels = new[] { new { channelId = channel.Id, contactIds = new[] { contact } } } });
+        var entry = Assert.Single(FollowUps(saved).EnumerateArray());
+        Assert.Empty(entry.GetProperty("contacts").EnumerateArray());
+        AssertJson(entry.GetProperty("channels"), new[] { new { channel.Id, channel.FullName, contacts = new[] { new { id = contact, name = "渠道经理" } } } });
+
+        // Leave only the historical project follow-up as a reference to this channel.
+        var other = await Input(sales);
+        var moved = await Send(client, root + "/basic", new SalesProjectEdit(Version(saved), other), true);
+        Assert.Equal(other.CustomerId, moved.GetProperty("customerId").GetGuid());
+        Assert.Empty(moved.GetProperty("channels").EnumerateArray());
+        var channelUrl = $"/api/channels/{channel.Id}";
+        using var deleted = await client.DeleteAsync($"{channelUrl}/contacts/{contact}", Token);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty((await Read(client, channelUrl + "/follow-ups")).GetProperty("items").EnumerateArray());
+        Assert.Empty((await Read(client, $"/api/customers/{project.CustomerId}/follow-ups")).GetProperty("items").EnumerateArray());
+        var renamed = channel with { FullName = channel.FullName + "更名" };
+        await Send(client, channelUrl, new ChannelInput(renamed.FullName, "Core"), true);
+        using var unlink = await client.PutAsJsonAsync($"/api/customers/{project.CustomerId}/channels", new { channelIds = Array.Empty<Guid>() }, Token);
+        Assert.Equal(HttpStatusCode.Conflict, unlink.StatusCode);
+        var conflict = (await unlink.Content.ReadFromJsonAsync<RequestResponse<JsonElement>>(Token))!;
+        Assert.Equal([renamed], ChannelOptions(conflict.Data));
+        Assert.Equal([renamed], ChannelOptions(await Read(client, $"/api/sales-projects/channels?customerId={project.CustomerId}")));
+        Assert.True(JsonElement.DeepEquals(entry, Assert.Single(FollowUps(await Detail(sales, id)).EnumerateArray())));
+    }
+
+    [Fact]
+    public async Task FollowUpsRequireCurrentProjectAndCustomerLinksAndDistinctContactsForEveryChannel()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var input = await Input(sales);
+        var contact = input.ContactIds[0];
+        var unselected = (await Input(sales, input.CustomerId)).ContactIds[0];
+        var other = await Input(sales);
+        var channels = await LinkChannels(client, input.CustomerId, 3);
+        var (first, second, outside) = (channels[0], channels[1], channels[2]);
+        var foreign = Assert.Single(await LinkChannels(client, other.CustomerId));
+        var firstContact = await AddChannelContact(client, first.Id, "甲");
+        var alternate = await AddChannelContact(client, first.Id, "乙");
+        var secondContact = await AddChannelContact(client, second.Id, "丙");
+        var outsideContact = await AddChannelContact(client, outside.Id, "未关联项目");
+        var foreignContact = await AddChannelContact(client, foreign.Id, "其他客户渠道");
+
+        // Historical project links can outlive the corresponding customer associations.
+        var project = ProjectRow(input);
+        project.ContactIds = [contact, other.ContactIds[0]];
+        project.ContactNames = ["张工", "旧联系人"];
+        project.ChannelIds = [first.Id, second.Id, foreign.Id];
+        project.ChannelNames = [first.FullName, second.FullName, foreign.FullName];
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.SalesProjects.Add(project);
+        await db.SaveChangesAsync(Token);
+        var root = $"/api/sales-projects/{project.Id}";
+        var options = await Read(client, root + "/follow-up-options");
+        AssertJson(options.GetProperty("contacts"), new[] { new { id = contact, name = "张工", position = "采购" } });
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), OptionIds(options.GetProperty("channels")));
+        var path = root + "/follow-ups";
+        var version = Version(options);
+        var target = new SalesFollowUpChannelInput(first.Id, [firstContact]);
+        var valid = new SalesFollowUpInput(version, Expected, "沟通进度", ContactIds: [contact],
+            Channels: [target, new(second.Id, [secondContact])]);
+        await BadRequest(client, path, new { version, valid.Date, valid.Content });
+        await BadRequest(client, path, valid with { ContactIds = [], Channels = [] });
+        await BadRequest(client, path, valid with { ContactIds = [], Channels = [new(first.Id, [])] });
+        await BadRequest(client, path, new { version, valid.Date, valid.Content, valid.ContactIds, channels = new[] { new { channelId = first.Id } } });
+        await BadRequest(client, path, valid with { Channels = [target, null!] });
+        foreach (var invalid in new[] { Guid.Empty, Guid.NewGuid(), contact, unselected, other.ContactIds[0], firstContact })
+            await BadRequest(client, path, valid with { ContactIds = [contact, invalid] });
+        foreach (var invalid in new SalesFollowUpChannelInput[] {
+            new(second.Id, []), new(second.Id, null!), new(second.Id, [alternate]), new(second.Id, [secondContact, alternate]),
+            new(second.Id, [secondContact, secondContact]), new(second.Id, [secondContact, Guid.Empty]),
+            new(second.Id, [Guid.NewGuid()]), new(second.Id, [contact]), new(first.Id, [alternate]),
+            new(Guid.Empty, [secondContact]), new(Guid.NewGuid(), [secondContact]),
+            new(outside.Id, [outsideContact]), new(foreign.Id, [foreignContact]) })
+            await BadRequest(client, path, valid with { Channels = [target, invalid] });
+        var unchanged = await Detail(sales, project.Id);
+        Assert.Equal(project.Version, Version(unchanged));
+        Assert.Empty(FollowUps(unchanged).EnumerateArray());
+        Assert.Single(FollowUps(await Send(client, path, valid)).EnumerateArray());
+    }
+
+    [Fact]
     public async Task FollowUpsValidateRequiredFieldsAndLimitsAndOnlyAcceptOneWritePerVersion()
     {
         var sales = await Login(); using var client = sales.Client;
-        var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
+        var project = await Input(sales);
+        var contactIds = project.ContactIds;
+        var id = (await Send(client, "/api/sales-projects", project)).GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}/follow-ups";
         var version = Version(await Detail(sales, id));
-        var input = new SalesFollowUpInput(version, Expected, new string('内', 4000), new string('计', 4000));
-        await BadRequest(client, path, new { version, content = "缺日期" });
-        await BadRequest(client, path, new { version, date = "2025-02-29", content = "无效日期" });
+        var input = new SalesFollowUpInput(version, Expected, new string('内', 4000), new string('计', 4000), contactIds);
+        await BadRequest(client, path, new { version, content = "缺日期", contactIds });
+        await BadRequest(client, path, new { version, date = "2025-02-29", content = "无效日期", contactIds });
         await BadRequest(client, path, input with { Date = default });
-        await BadRequest(client, path, new { version, date = Expected });
+        await BadRequest(client, path, new { version, date = Expected, contactIds });
         await BadRequest(client, path, input with { Content = " \t\n " });
         await BadRequest(client, path, input with { Content = input.Content + "容" });
         await BadRequest(client, path, input with { NextPlan = input.NextPlan + "划" });
-        await BadRequest(client, path, new { version, date = Expected, content = "代填", userId = Guid.NewGuid() });
+        await BadRequest(client, path, new { version, date = Expected, content = "代填", contactIds, userId = Guid.NewGuid() });
 
         var writes = await Task.WhenAll(client.PostAsJsonAsync(path, input, Token), client.PostAsJsonAsync(path, input, Token));
         using var accepted = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
@@ -784,7 +990,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var path = $"/api/sales-projects/{id}";
         var rollback = path + "/rollback";
         var p = await MoveToProcurement(owner, id);
-        p = await Send(client, path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "复核采购要求"));
+        p = await Send(client, path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "复核采购要求", ContactIds: input.ContactIds));
         var request = new SalesRollbackInput(Version(p), 2);
         using var forbidden = await o.PostAsJsonAsync(rollback, request, Token);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
@@ -1235,7 +1441,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertProjectFields(p, input);
         using var after = await c1.PostAsJsonAsync(path + "/quote/revise", new SalesVersionInput(Version(p)), Token);
         Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
-        using var followUp = await c1.PostAsJsonAsync(path + "/follow-ups", new SalesFollowUpInput(Version(p), Expected, "完结后补录"), Token);
+        using var options = await c1.GetAsync(path + "/follow-up-options", Token);
+        Assert.Equal(HttpStatusCode.Conflict, options.StatusCode);
+        using var followUp = await c1.PostAsJsonAsync(path + "/follow-ups",
+            new SalesFollowUpInput(Version(p), Expected, "完结后补录", ContactIds: input.ContactIds), Token);
         Assert.Equal(HttpStatusCode.Conflict, followUp.StatusCode);
         using var rollback = await c1.PostAsJsonAsync(path + "/rollback", new SalesRollbackInput(Version(p), 5), Token);
         Assert.Equal(HttpStatusCode.Conflict, rollback.StatusCode);
@@ -1480,8 +1689,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var p = await Detail(sales, id);
         using var forbidden = await o.PutAsJsonAsync($"/api/sales-projects/{id}/basic", new { version = Version(p), input }, Token);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var options = $"/api/sales-projects/{id}/follow-up-options";
+        using var deniedOptions = await o.GetAsync(options, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedOptions.StatusCode);
+        Assert.Equal(Version(p), Version(await Read(a, options)));
         var path = $"/api/sales-projects/{id}/follow-ups";
-        var followUp = new SalesFollowUpInput(Version(p), Expected, "确认需求");
+        var followUp = new SalesFollowUpInput(Version(p), Expected, "确认需求", ContactIds: input.ContactIds);
         using var denied = await o.PostAsJsonAsync(path, followUp, Token);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         p = await Send(s, path, followUp);
@@ -1494,6 +1707,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, config.StatusCode);
         using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{sales.UserId}/{roleId}", Token); revoke.EnsureSuccessStatusCode();
         using var blocked = await s.GetAsync($"/api/sales-projects/{id}", Token); Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+        using var revokedOptions = await s.GetAsync(options, Token); Assert.Equal(HttpStatusCode.Forbidden, revokedOptions.StatusCode);
         using var hidden = await s.GetAsync(SettingsPath, Token); Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
     }
 
@@ -1507,7 +1721,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         using var contacts = await client.GetAsync($"/api/sales-projects/contacts?customerId={input.CustomerId}", Token);
         Assert.Equal(HttpStatusCode.Forbidden, contacts.StatusCode);
         var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
-        var followUp = new SalesFollowUpInput(Version(await Detail(admin, id)), Expected, "确认需求");
+        var followUp = new SalesFollowUpInput(Version(await Detail(admin, id)), Expected, "确认需求", ContactIds: input.ContactIds);
         a.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         await BadRequest(a, $"/api/sales-projects/{id}/follow-ups", followUp);
         using var csrf = await a.PostAsJsonAsync("/api/sales-projects", input, Token);

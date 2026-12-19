@@ -169,7 +169,7 @@ public sealed partial class MarketingPlansTests
         closed.Result = "won";
         closed.CompletedDate = new(2025, 1, 5);
         var channel = Channel();
-        db.AddRange(customer, shared, next, closed, channel, Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
+        db.AddRange(customer, shared, ProjectContact(shared), next, closed, channel, Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
         await Save(sales.Client, Week with { ProjectIds = [shared.Id, next.Id], ChannelIds = [channel.Id],
@@ -182,7 +182,8 @@ public sealed partial class MarketingPlansTests
         var content = new ProjectContent();
         foreach (var date in new[] { latest.AddDays(1), latest, latest.AddDays(-6) })
         {
-            content.FollowUps.Add(new(Guid.NewGuid(), date, "项目跟进正文", "后续计划", leader.Id, "组长", start));
+            content.FollowUps.Add(new(Guid.NewGuid(), date, "项目跟进正文", "后续计划", leader.Id, "组长", start,
+                [new(shared.ContactIds[0], shared.ContactNames[0])], []));
             db.ChannelFollowUps.Add(new() { ChannelId = channel.Id, Date = date, UserId = leader.Id, UserName = "组长", Content = "渠道跟进正文" });
         }
         shared.Write(content);
