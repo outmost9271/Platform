@@ -84,7 +84,7 @@ async function open(page: Page) {
   await expect(customer).toHaveAttribute('placeholder', '搜索客户全称或简称')
   await expect(date).toHaveText('2026年01月08日')
   await expectCenteredRow(customer, date)
-  await expectCenteredRow(type.getByText('商机来源'), type.getByText('关键联系人突破'), type.getByText('项目跟进'))
+  await expectCenteredRow(type.getByText('商机来源'), type.getByText('关键人突破'), type.getByText('项目跟进'))
   await expect(type.getByRole('radio')).toHaveCount(3)
   await expect(type.getByRole('radio', { disabled: true })).toHaveCount(3)
   const search = page.waitForResponse((response) => response.url().includes('/follow-up-targets?') &&
@@ -242,7 +242,7 @@ test('independent-targets', { tag: '@无在办项目时禁用项目跟进，商�
   ])
 })
 
-test('single-project', { tag: '@成员选项目跟进后自动关联唯一在办项目，切换类型只保留日期正文计划，关键联系人突破写入客户' }, async ({ page }) => {
+test('single-project', { tag: '@成员选项目跟进后自动关联唯一在办项目，切换类型只保留日期正文计划，关键人突破写入客户' }, async ({ page }) => {
   const posts = await mockData(page, [firstProject], { member: true })
   const { dialog, customer, date, type, content, plan, submit } = await open(page)
   const options = page.waitForRequest('**/api/sales-projects/p1/follow-up-options')
@@ -261,7 +261,7 @@ test('single-project', { tag: '@成员选项目跟进后自动关联唯一在办
   await expect(dialog.getByRole('combobox', { name: /^关联渠道/ })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /移除「/ })).toHaveCount(0)
   await selectMany(people, '张经理')
-  await chooseType(type, '关键联系人突破')
+  await chooseType(type, '关键人突破')
   const contacts = dialog.getByRole('combobox', { name: /^联系人/ })
   await expect(contacts).toBeEnabled()
   await expect(page.getByRole('button', { name: '继续编辑' })).toHaveCount(0)

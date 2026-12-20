@@ -227,7 +227,7 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
   await expect(dialog.getByRole('button', { name: '移除「李工」' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: '移除「陈工」' })).toBeVisible()
   await type.click()
-  await page.getByRole('option', { name: '关键联系人突破' }).click()
+  await page.getByRole('option', { name: '关键人突破' }).click()
   await expect(partner).toHaveCount(0)
   await expect(customerContacts).toHaveCount(0)
   await expect(channels).toHaveCount(0)
@@ -244,7 +244,7 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
   await expect(dialog).toBeHidden()
   await expect(history).toContainText('1')
   const panel = page.getByRole('tabpanel')
-  for (const value of ['周宁、张华', '关键联系人突破', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
+  for (const value of ['周宁、张华', '关键人突破', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
   expect(entries).toHaveLength(1)
 })
 

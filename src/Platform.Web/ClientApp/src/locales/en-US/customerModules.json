@@ -75,7 +75,7 @@
     "choose_type": "Choose a follow-up type",
     "types": {
       "opportunitySource": "Opportunity source",
-      "keyContactBreakthrough": "Key contact breakthrough"
+      "keyContactBreakthrough": "Key person breakthrough"
     },
     "content": "Follow-up details",
     "next_plan": "Next steps",

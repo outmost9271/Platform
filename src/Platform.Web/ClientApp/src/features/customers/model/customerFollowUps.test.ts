@@ -139,7 +139,7 @@ it('轮询和重新读取只清失效选择，详情与候选任一撤权均移�
   }
 })
 
-it('关键联系人突破至少选一位，支持跨页多选，不提交渠道，候选变化后不提交失效编号', () => {
+it('关键人突破至少选一位，支持跨页多选，不提交渠道，候选变化后不提交失效编号', () => {
   const customer = { ...options, contacts: Array.from({ length: 31 }, (_, i) => contact(String(i))) }
   const values = { ...source, followUpType: 'keyContactBreakthrough' as const, contactIds: ['0', '30'], content: '沟通', nextPlan: '  回访\n确认  ' }
   expect(followUpErrors(values, customer, i18n.t)).toEqual({})
@@ -164,7 +164,7 @@ it('历史按保存顺序分渠道显示所有联系人；权限收回后即使�
     expect(followUpSummary({ ...history, contacts: [], channels }, i18n.t, true)).toEqual({ type: '商机来源', related: null })
   }
   expect(followUpSummary({ followUpType: 'keyContactBreakthrough', contacts, channels: null }, i18n.t, false))
-    .toEqual({ type: '关键联系人突破', related: '联系人：李四、张三' })
+    .toEqual({ type: '关键人突破', related: '联系人：李四、张三' })
 })
 
 it('日期和非空白正文必填，正文与下一步各自限制 4000 字符', () => {

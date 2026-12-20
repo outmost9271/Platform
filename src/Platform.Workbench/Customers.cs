@@ -77,7 +77,7 @@ internal static partial class Workbench
             }
             result.Add(new(customer, contacts, partners));
 
-            // 年初可在同日追加；最近五条覆盖三种商机来源和单选、多选的关键联系人突破。
+            // 年初可在同日追加；最近五条覆盖三种商机来源和单选、多选的关键人突破。
             var until = InYear(today.AddDays(-index));
             var dates = Touchpoints(until, random.Next(37, 49), random).ToList();
             while (dates.Count < 5) dates.Add(until);
