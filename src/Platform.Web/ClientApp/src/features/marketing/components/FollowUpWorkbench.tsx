@@ -1,4 +1,4 @@
-import { Alert, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Alert, Button, Stack, Text } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useRef, useState } from 'react'
@@ -6,26 +6,23 @@ import { useTranslation } from 'react-i18next'
 import { useSWRConfig } from 'swr'
 import { Role } from '@Api'
 import { usePermission } from '@App/session/useUser'
-import { useProjectFollowUpForm } from '@Features/projects/public/ProjectFollowUpFields'
+import { CustomerFollowUpFields } from '@Features/customers/public/CustomerFollowUpFields'
+import { ProjectFollowUpFields, useProjectFollowUpForm } from '@Features/projects/public/ProjectFollowUpFields'
 import { getApiErrorMessage, isConflictError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
-import { Empty } from '@Shared/ui/Empty'
 import { FormActions } from '@Shared/ui/FormActions'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { affectedByFollowUp, ProjectFollowUpUnavailableError, ProjectFollowUpVersionError, readFollowUp, saveFollowUp } from '../api/followUpRecords'
 import {
-  followUpDraft, followUpErrors, hasFollowUpChanges, hasFollowUpChoices, nextFollowUp, outsideWeek,
-  type FollowUpContext, type FollowUpKind, type FollowUpTarget, type FollowUpTargets,
+  changeFollowUpType, followUpDraft, followUpErrors, hasFollowUpChanges, hasFollowUpChoices, outsideWeek,
+  type BoardFollowUpType, type CustomerSelection, type FollowUpContext, type FollowUpTarget,
 } from '../model/followUps'
 import type { Period } from '../model/plans'
 import { FollowUpFields } from './FollowUpFields'
-import { FollowUpTargetsPane } from './FollowUpTargets'
-import classes from './FollowUpWorkbench.module.css'
 
-type Selection = { target: FollowUpTarget; token: string; staleVersion?: number }
+type Selection = { customer: CustomerSelection; project?: FollowUpTarget; staleVersion?: number }
 type Load = { data?: FollowUpContext; error?: unknown; access?: string }
 
 export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSaved }: {
@@ -35,13 +32,11 @@ export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSa
   const { t } = useTranslation()
   const { mutate } = useSWRConfig()
   const admin = usePermission().role === Role.Admin
-  const [kind, setKind] = useState<FollowUpKind>('project')
   const [selection, setSelection] = useState<Selection>()
+  const [isProject, setIsProject] = useState(false)
   const [loaded, setRead] = useState<Load>({})
   const access = `${userId}/${admin}/${channelsAllowed}`
   const read: Load = loaded.data && access !== loaded.access ? {} : loaded
-  const [revision, setRevision] = useState(0)
-  const [advance, setAdvance] = useState(false)
   const [picker, setPicker] = useState(false)
   const [saving, setSaving] = useState<'save' | 'continue'>()
   const [failure, setFailure] = useState<{ message: string; recheck: boolean; staleVersion?: number }>()
@@ -49,67 +44,60 @@ export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSa
   const [baseDate, setBaseDate] = useState(initial.date!)
   const form = useForm({ name: 'board-follow-up', initialValues: initial })
   const projectForm = useProjectFollowUpForm(baseDate)
-  const isProject = kind === 'project'
-  const content = useRef<HTMLTextAreaElement>(null)
+  const draft = isProject ? projectForm.draft : form.values
+  const kind = isProject ? 'project' : 'customer'
+  const type = isProject ? 'project' : form.values.followUpType ?? ''
+  const target = isProject ? selection?.project : type ? selection?.customer : undefined
+  const editor = useRef<HTMLFormElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
   const locked = useRef(false)
-  const saved = useRef(new Set<string>())
   const busy = !!saving
-  const { confirmLeave, commit } = useWorkspaceGuard(isProject ? projectForm.dirty : hasFollowUpChanges(form.values, baseDate), busy)
+  const { confirmLeave, commit } = useWorkspaceGuard(isProject || hasFollowUpChanges(form.values, baseDate), busy)
   const close = () => confirmLeave(onClose)
-  const target = selection?.target
   const unavailable = read.error instanceof ProjectFollowUpUnavailableError || isResourceUnavailable(read.error)
   const context = read.data
-  const disabled = !context || !selection || busy || !!failure?.recheck ||
+  const disabled = !context || !target || busy || !!failure?.recheck ||
     (isProject ? !context.project : !context.customer || !hasFollowUpChoices(form.values.followUpType, context.customer))
 
-  // Bind history, customer options and project version to this selection, never to a prior record.
+  // The customer, selected project and access scope must still match when the request completes.
   useEffect(() => {
-    if (!selection) return
+    if (!selection || !target) return
     let active = true
-    readFollowUp(kind, selection.target.id, userId, admin, channelsAllowed).then((data) => {
+    readFollowUp(selection.customer.id, selection.project?.id, userId, admin, channelsAllowed).then((data) => {
       if (!active) return
-      setPicker(false)
       if (selection.staleVersion != null && (!data.project || data.project.version <= selection.staleVersion)) {
         setRead({ error: new ProjectFollowUpVersionError(selection.staleVersion) })
         return
       }
       if (data.project) projectForm.reconcile(data.project)
       setRead({ data, access })
-    }, (error) => {
-      if (!active) return
-      setPicker(false)
-      setRead({ error })
-    })
+    }, (error) => { if (active) setRead({ error }) })
     return () => { active = false }
-  }, [kind, selection, userId, admin, channelsAllowed, access])
-  useEffect(() => { if (context) content.current?.focus() }, [context])
+  }, [selection, target, userId, admin, channelsAllowed, access])
 
-  function reset(next?: Selection, date = baseDate) {
-    form.setInitialValues({ ...initial, date })
-    form.reset()
-    projectForm.reset(date)
+  function reset(next: Selection, nextType: BoardFollowUpType, keepText = false) {
+    const common = keepText ? draft : { date: draft.date, content: '', nextPlan: '' }
+    form.setValues(changeFollowUpType(nextType, common))
+    form.clearErrors()
+    projectForm.reset(common.date, common)
+    setIsProject(nextType === 'project')
     setPicker(false)
-    setAdvance(false)
     setRead({})
     setFailure(undefined)
     setSelection(next)
   }
-  function select(item: FollowUpTarget, token: string) {
-    if (item.id !== target?.id) confirmLeave(() => reset({ target: item, token }))
+  function selectCustomer(customer: CustomerSelection) {
+    if (!selection) return reset({ customer }, '', true)
+    if (selection.customer.id !== customer.id) confirmLeave(() => reset({ customer }, ''))
   }
-  function next(data: FollowUpTargets) {
-    const item = nextFollowUp(kind, data.planned, saved.current)
-    if (item) reset({ target: item, token: data.requestToken })
-    else setAdvance(false)
+  function selectType(next: BoardFollowUpType, project?: FollowUpTarget) {
+    if (selection && next !== type) reset({ customer: selection.customer, project }, next, true)
   }
-  function changeKind(value: FollowUpKind) {
-    if (value === kind) return
-    confirmLeave(() => {
-      saved.current.clear()
-      reset()
-      setKind(value)
-    })
+  function selectProject(project: FollowUpTarget) {
+    if (!selection || selection.project?.id === project.id) return
+    const next = { customer: selection.customer, project }
+    if (!selection.project || !projectForm.dirty) reset(next, 'project', true)
+    else confirmLeave(() => reset(next, 'project'))
   }
   function reload() {
     if (!selection || locked.current) return
@@ -121,7 +109,7 @@ export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSa
   }
 
   async function submit(mode: 'save' | 'continue') {
-    if (locked.current || disabled || !selection || !context) return
+    if (locked.current || disabled || !selection || !target || !context) return
     if (isProject) {
       if (!context.project || !projectForm.validate(context.project)) return
     } else {
@@ -133,29 +121,27 @@ export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSa
         return
       }
     }
-    const draft = isProject ? projectForm.draft : form.getValues()
     if (!draft.date) return
     locked.current = true
     setSaving(mode)
     setFailure(undefined)
     try {
-      await saveFollowUp(kind, selection.target.id, draft, context, selection.token)
+      await saveFollowUp(kind, target.id, draft, context, selection.customer.token)
     } catch (reason) {
       if (isProject && isHttpStatus(reason, 400)) {
         setRead({})
         setSelection({ ...selection })
         setFailure({ message: text('未能保存，请核对最新可选人员和跟进内容后再试。', 'Not saved. Check the available contacts and follow-up details before retrying.'), recheck: false })
-      } else if (kind === 'customer' && isHttpStatus(reason, 400)) {
+      } else if (!isProject && isHttpStatus(reason, 400)) {
         setFailure({ message: text('请刷新后核对所选渠道或联系人及跟进内容。', 'Reload and check the selected channels or contacts and follow-up details.'), recheck: true })
       } else if (isProject && isConflictError(reason)) {
         setFailure({ message: text('项目已更新。请刷新记录，核对后再保存。输入已保留。', 'The project changed. Reload and review before saving. Your edits are kept.'),
           recheck: true, staleVersion: context.project?.version })
       } else if (isResourceUnavailable(reason)) {
         setRead({ error: reason })
-        setRevision((value) => value + 1)
       } else {
-        setFailure({ message: getApiErrorMessage(reason, text('未能确认保存结果，请刷新记录核对后再试。', 'Save not confirmed. Check the latest records before retrying.')),
-          recheck: !isHttpStatus(reason, 400) })
+        setFailure({ message: getApiErrorMessage(reason, text('未能确认保存结果，请在详情页核对跟进记录后再试。', 'Save not confirmed. Check the record’s follow-ups before retrying.')),
+          recheck: true })
       }
       requestAnimationFrame(() => feedback.current?.focus())
       return
@@ -164,63 +150,46 @@ export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSa
       setSaving(undefined)
     }
 
-    // Once the append succeeds, a failed refresh must never be presented as a failed write.
-    const { id, name } = selection.target
-    void mutate((key) => affectedByFollowUp(kind, id, key), undefined, { revalidate: false })
+    // The open board refreshes separately; revalidate any mounted project picker after invalidation.
+    void mutate((key) => affectedByFollowUp(kind, target.id, key), undefined, { revalidate: true })
     onSaved()
-    notifications.show({ color: 'teal', message: text(`已保存「${name}」的跟进记录`, `Follow-up saved for ${name}`) })
+    notifications.show({ color: 'teal', message: text(`已保存「${target.name}」的跟进记录`, `Follow-up saved for ${target.name}`) })
     if (mode === 'save') return commit(onClose)
-    if (kind === 'project') saved.current.add(id)
     setBaseDate(draft.date)
-    reset(undefined, draft.date)
-    setAdvance(kind === 'project')
-    setRevision((value) => value + 1)
+    reset({ customer: selection.customer }, '')
+    requestAnimationFrame(() => editor.current?.querySelector<HTMLInputElement>('input[data-autofocus]')?.focus())
   }
 
-  const empty = text('请选择左侧的跟进对象', 'Choose a record on the left')
-  return <DraggableModal opened title={text('新增跟进', 'Add follow-up')} size="min(69rem, 90vw)" busy={busy}
+  return <DraggableModal opened title={text('新增跟进', 'Add follow-up')} size="45rem" busy={busy}
     onClose={close} closeOnEscape={!busy && !picker} closeOnClickOutside={!busy && !picker} withCloseButton={!busy}>
-    <Stack gap="md" miw={0}>
-      <Group justify="space-between" gap="xs">
-        <SegmentedControl<FollowUpKind> value={kind} onChange={changeKind} aria-label={text('跟进对象', 'Follow-up target')} data={[
-          { value: 'project', label: text('项目跟进', 'Projects') },
-          { value: 'customer', label: text('客户跟进', 'Customers') },
-        ]} />
-        <Text size="sm" c="dimmed">{week.start} – {week.end}</Text>
-      </Group>
-      <div className={classes.workspace}>
-        <FollowUpTargetsPane key={`${kind}/${revision}`} kind={kind} week={week} userId={userId}
-          selectedId={target?.id} select={select} onReady={advance ? next : undefined} />
-        <form className={classes.editor} noValidate onSubmit={(event) => { event.preventDefault(); void submit('save') }}>
-          <Stack key={target?.id} gap="sm" className={classes.scroll}>
-            {!target ? <Empty appearance="panel" title={empty} /> : <>
-              <Stack gap={2}>
-                <Text fw={600}>{target.name}</Text>
-                {target.customerName && <Text size="sm" c="dimmed">{target.customerName} · {target.code}</Text>}
-              </Stack>
-              {read.error ? <RetryNotice onRetry={reload} retryLabel={text('重新读取', 'Reload')}>
-                {unavailable ? text('该对象已不允许跟进或已被删除，请重新选择。', 'This record was removed or is no longer writable.')
-                  : read.error instanceof ProjectFollowUpVersionError ? text('项目已更新，请重新读取并核对。', 'The project changed. Reload and review it.')
-                  : text('未能读取跟进资料，输入已保留。', 'Unable to load follow-up data. Your input is safe.')}
-              </RetryNotice> : !context ? <WorkspacePending /> : <>
-                {outsideWeek(isProject ? projectForm.draft.date : form.values.date, week) && <Alert color="orange" role="status">
-                  {text('本次跟进不计入当前查看周期。', 'This follow-up falls outside the selected week.')}
-                </Alert>}
-                {failure && <div tabIndex={-1} ref={feedback}>
-                  {failure.recheck ? <RetryNotice retryLabel={text('刷新跟进记录', 'Reload follow-ups')} onRetry={reload}>{failure.message}</RetryNotice>
-                    : <Alert color="red" role="alert">{failure.message}</Alert>}
-                </div>}
-                <FollowUpFields kind={kind} context={context} form={form} projectForm={projectForm} contentRef={content} onPickerChange={setPicker} />
-              </>}
-            </>}
-          </Stack>
-          <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={text('保存', 'Save')}
-            saving={saving === 'save'} submitDisabled={disabled} secondaryAction={
-              <Button type="button" variant="light" loading={saving === 'continue'} disabled={disabled}
-                onClick={() => void submit('continue')}>{text('保存并继续', 'Save and continue')}</Button>
-            } />
-        </form>
-      </div>
-    </Stack>
+    <form ref={editor} noValidate onSubmit={(event) => { event.preventDefault(); void submit('save') }}>
+      <Stack gap="sm" miw={0}>
+        <FollowUpFields userId={userId} admin={admin} week={week} customer={selection?.customer} project={selection?.project}
+          type={type} date={draft.date} dateError={isProject ? projectForm.submitted && !draft.date && t('customerModules.follow_up.required_date') : form.errors.date}
+          selectCustomer={selectCustomer} selectType={selectType} selectProject={selectProject} onPickerChange={setPicker}
+          changeDate={(date) => isProject ? projectForm.change({ date }) : form.setFieldValue('date', date)} />
+        {outsideWeek(draft.date, week) && <Alert color="orange" role="status">
+          {text('本次跟进不计入当前查看周期。', 'This follow-up falls outside the selected week.')}
+        </Alert>}
+        {read.error ? <RetryNotice onRetry={reload} retryLabel={text('重新读取', 'Reload')}>
+          {unavailable ? text('该对象已不允许跟进或已被删除，请重新选择。', 'This record was removed or is no longer writable.')
+            : read.error instanceof ProjectFollowUpVersionError ? text('项目已更新，请重新读取并核对。', 'The project changed. Reload and review it.')
+            : text('未能读取跟进资料，输入已保留。', 'Unable to load follow-up data. Your input is safe.')}
+        </RetryNotice> : failure && <div tabIndex={-1} ref={feedback}>
+          {failure.recheck ? <RetryNotice retryLabel={text('刷新跟进记录', 'Reload follow-ups')} onRetry={reload}>{failure.message}</RetryNotice>
+            : <Alert color="red" role="alert">{failure.message}</Alert>}
+        </div>}
+        {isProject && target && !context && !read.error && <Text size="sm" c="dimmed" role="status">
+          {text('正在读取项目联系人…', 'Loading project contacts…')}
+        </Text>}
+        {isProject ? <ProjectFollowUpFields embedded form={projectForm} options={context?.project} onPickerChange={setPicker} />
+          : <CustomerFollowUpFields embedded form={form} options={context?.customer} loadingContacts={!!target && !context && !read.error} onPickerChange={setPicker} />}
+        <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={text('保存', 'Save')}
+          saving={saving === 'save'} submitDisabled={disabled} secondaryAction={
+            <Button type="button" variant="light" loading={saving === 'continue'} disabled={disabled}
+              onClick={() => void submit('continue')}>{text('保存并继续', 'Save and continue')}</Button>
+          } />
+      </Stack>
+    </form>
   </DraggableModal>
 }

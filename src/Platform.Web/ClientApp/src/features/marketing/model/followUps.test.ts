@@ -2,11 +2,10 @@ import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { affectedByFollowUp, ProjectFollowUpUnavailableError, ProjectFollowUpVersionError, readFollowUp, saveFollowUp } from '../api/followUpRecords'
 import { boardQuery, detailQuery, planUrl } from '../api/marketingPlansApi'
-import { followUpDraft, hasFollowUpChanges, nextFollowUp, outsideWeek, targetsUrl, type FollowUpTarget } from './followUps'
+import { changeFollowUpType, followUpDraft, hasFollowUpChanges, moreTargets, onlyProject, outsideWeek, targetChoices, targetsUrl } from './followUps'
 import { periodFor } from './plans'
 
 const week = periodFor('week', '2027-01-02')
-const target = (id: string, completed = false): FollowUpTarget => ({ id, name: id, lastDate: null, code: null, customerName: null, completed })
 const draft = { ...followUpDraft(), date: '2027-01-02', content: ' 现场沟通 ', nextPlan: ' 确认配置 ', contactIds: ['c'], followUpType: 'keyContactBreakthrough' as const }
 const customer = {
   customerId: 'customer', contacts: [{ id: 'c', name: '刘经理', position: '经理' }],
@@ -15,11 +14,7 @@ const customer = {
     { id: 'b', fullName: '渠道乙', contacts: [{ id: 'b1', name: '陈经理', position: null }] },
   ],
 }
-const historyChannels = [
-  { id: 'b', fullName: '渠道乙', contacts: [{ id: 'b1', name: '陈经理' }] },
-  { id: 'a', fullName: '渠道甲', contacts: [{ id: 'a2', name: '李经理' }, { id: 'a1', name: '张经理' }] },
-]
-const context = { history: [], customer }
+const context = { customer }
 const project = {
   version: 4, contacts: [...customer.contacts, { id: 'd', name: '赵工', position: null }], channels: customer.channels,
 }
@@ -27,28 +22,45 @@ const projectDraft = {
   date: draft.date, content: draft.content, nextPlan: draft.nextPlan, contactIds: ['d', 'c'],
   channels: [{ channelId: 'a', contactIds: ['a2', 'a1'] }, { channelId: 'b', contactIds: ['b1'] }],
 }
-const projectContext = { project, history: [] }
+const projectContext = { project }
 const headers = { headers: { 'X-CSRF-TOKEN': 'test-token' } }
 
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('计划看板快捷跟进', () => {
-  it('只传所选周的周一、类别、分页与搜索，不附带看板组或成员', () => {
-    expect(targetsUrl('project', week, ' 甲&乙 ', 2)).toBe('/api/marketing-plans/follow-up-targets?type=project&date=2026-12-28&page=2&search=%E7%94%B2%26%E4%B9%99')
-    expect(targetsUrl('customer', week)).toBe('/api/marketing-plans/follow-up-targets?type=customer&date=2026-12-28&page=1')
+  it('客户按所选周搜索，未完结项目按客户编号和当前账号范围查询', () => {
+    expect(targetsUrl({ week })).toBe('/api/marketing-plans/follow-up-targets?page=1&type=customer&date=2026-12-28')
+    expect(targetsUrl({ week }, ' 甲&乙 ', 2)).toContain('page=2&search=%E7%94%B2%26%E4%B9%99')
+    const scope = { customerId: 'c&1', admin: false }
+    expect(targetsUrl(scope, ' P1 ', 2)).toBe('/api/sales-projects?page=2&search=P1&customerId=c%261&result=open&mine=true')
+    expect(targetsUrl({ ...scope, admin: true })).toBe('/api/sales-projects?page=1&customerId=c%261&result=open')
     expect(outsideWeek('2026-12-28', week)).toBe(false)
     expect(outsideWeek('2027-01-03', week)).toBe(false)
     expect(outsideWeek('2027-01-04', week)).toBe(true)
   })
 
-  it('保存并继续跳过已跟进及本次已提交的对象，客户和无待办时不代选', () => {
-    const planned = [target('done', true), target('saved'), target('next')]
-    const saved = new Set(['saved'])
-    expect(nextFollowUp('project', planned, saved)?.id).toBe('next')
-    expect(nextFollowUp('customer', planned, saved)).toBeUndefined()
-    saved.add('next')
-    expect(nextFollowUp('project', planned, saved)).toBeUndefined()
-    expect(nextFollowUp('project', [], saved)).toBeUndefined()
+  it('下拉追加时按编号去重并保留同名客户，项目只有全量唯一才代选', () => {
+    const a = { id: 'a', name: '客户' }
+    const b = { id: 'b', name: '客户' }
+    const first = { page: 1, planned: [a], items: [b], total: 30 }
+    expect(targetChoices([first, { ...first, page: 2, items: [b, { ...b, id: 'c' }] }])).toEqual([a, b, { ...b, id: 'c' }])
+    expect(moreTargets({ week }, first)).toBe(false)
+    expect(moreTargets({ week }, { ...first, total: 31 })).toBe(true)
+    expect(moreTargets({ customerId: 'a', admin: true }, first)).toBe(true)
+    expect(onlyProject()).toBeUndefined()
+    expect(onlyProject({ page: 1, total: 0, items: [] })).toBeUndefined()
+    expect(onlyProject({ page: 1, total: 2, items: [a] })).toBeUndefined()
+    expect(onlyProject({ page: 1, total: 1, items: [a] })).toEqual(a)
+  })
+
+  it('切换类型只保留公共输入，不跨对象带入客户、项目或渠道的联系人', () => {
+    const { date, content, nextPlan } = draft
+    const common = { date, content, nextPlan, contactIds: [], channelIds: [], channelContacts: {} }
+    const source = { ...draft, channelIds: ['a'], channelContacts: { a: ['a1'] } }
+    expect(changeFollowUpType('project', source)).toEqual({ ...common, followUpType: null })
+    expect(changeFollowUpType('opportunitySource', projectDraft)).toEqual({ ...common, followUpType: 'opportunitySource' })
+    expect(changeFollowUpType('keyContactBreakthrough', source)).toEqual({ ...common, followUpType: 'keyContactBreakthrough' })
+    expect(changeFollowUpType('', { date, content: '', nextPlan: '' })).toEqual({ ...followUpDraft(), date })
   })
 
   it('保留的业务日期不是新修改；单改跟进类型、关联对象、内容或计划也要保护草稿', () => {
@@ -87,7 +99,7 @@ describe('计划看板快捷跟进', () => {
       await expect(saveFollowUp('customer', 'customer', invalid, context, 'test-token')).rejects.toThrow()
     }
     await expect(saveFollowUp('customer', 'other', source, context, 'test-token')).rejects.toThrow()
-    await expect(saveFollowUp('customer', 'customer', source, { history: [] }, 'test-token')).rejects.toThrow()
+    await expect(saveFollowUp('customer', 'customer', source, {}, 'test-token')).rejects.toThrow()
     expect(post).not.toHaveBeenCalled()
     await saveFollowUp('customer', 'customer', source, context, 'test-token')
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/customers/customer/follow-ups', {
@@ -104,63 +116,56 @@ describe('计划看板快捷跟进', () => {
     await expect(saveFollowUp('customer', 'customer', projectDraft, context, 'test-token')).rejects.toThrow()
     await expect(saveFollowUp('project', 'p', draft, projectContext, 'test-token')).rejects.toThrow()
     await expect(saveFollowUp('project', 'p', projectDraft, context, 'test-token')).rejects.toThrow()
-    await expect(saveFollowUp('project', 'p', projectDraft, { history: [], project: { ...project, version: 0 } }, 'test-token')).rejects.toThrow()
-    await expect(saveFollowUp('project', 'p', projectDraft, { history: [], project: { ...project, channels: null } }, 'test-token')).rejects.toThrow()
+    await expect(saveFollowUp('project', 'p', projectDraft, { project: { ...project, version: 0 } }, 'test-token')).rejects.toThrow()
+    await expect(saveFollowUp('project', 'p', projectDraft, { project: { ...project, channels: null } }, 'test-token')).rejects.toThrow()
     expect(post).not.toHaveBeenCalled()
     await expect(saveFollowUp('project', 'p', projectDraft, projectContext, 'test-token')).rejects.toBe(conflict)
     expect(post).toHaveBeenCalledTimes(1)
   })
 
-  it('只用跟进候选作为选项，最近三条按日期、录入时间倒序并保留原名称；权限收回后同时隐藏渠道候选和历史', async () => {
-    const people = { contacts: [{ id: 'c', name: '客户原名' }], channels: [{ id: 'a', fullName: '渠道原名', contacts: [{ id: 'a1', name: '张先生' }] }] }
-    const items = [1, 3, 2, 4].map((n) => ({
-      ...people, id: String(n), userName: '录入人', content: `记录 ${n}`, nextPlan: '', date: n === 4 ? '2026-12-31' : draft.date, createdAt: n,
-    }))
-    const file = { id: 'p', stage: 1, ownerId: 'me', version: 4, content: { followUps: items },
+  it('只用当前项目的有效跟进候选，任一读取撤销渠道权限时不展示渠道', async () => {
+    const file = { id: 'p', customerId: 'customer', stage: 1, ownerId: 'me', version: 4,
       contacts: [{ id: 'old', name: '已失效' }], channels: [{ id: 'a', fullName: '渠道甲' }] }
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: project })
-    const record = await readFollowUp('project', 'p', 'me', false, true)
+    expect(await readFollowUp('customer', 'p', 'me', false, true)).toEqual({ project })
     expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/sales-projects/p', '/api/sales-projects/p/follow-up-options'])
-    expect(record.project).toEqual(project)
-    expect(record.history.map((item) => item.id)).toEqual(['3', '2', '1'])
-    expect(record.history[0].project).toEqual(people)
-    for (const canUseChannels of [true, false]) {
-      get.mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: canUseChannels ? { ...project, channels: null } : project })
-      const hidden = await readFollowUp('project', 'p', 'admin', true, canUseChannels)
+    for (const denied of ['board', 'file', 'options']) {
+      get.mockResolvedValueOnce({ data: denied === 'file' ? { ...file, channels: null } : file })
+        .mockResolvedValueOnce({ data: denied === 'options' ? { ...project, channels: null } : project })
+      const hidden = await readFollowUp('customer', 'p', 'admin', true, denied !== 'board')
       expect(hidden.project?.version).toBe(4)
       expect(hidden.project?.channels).toBeNull()
-      expect(hidden.history[0].project).toEqual({ contacts: people.contacts, channels: null })
     }
   })
 
   it('非负责人、已完结、项目错配、候选失败或版本不一致时不开放录入', async () => {
-    const file = { id: 'p', stage: 1, ownerId: 'me', version: 4, content: { followUps: [] }, channels: [] }
-    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: { ...file, stage: 6 } })
-    await expect(readFollowUp('project', 'p', 'other', false, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
-    await expect(readFollowUp('project', 'p', 'admin', true, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
-    expect(get).toHaveBeenCalledTimes(2)
+    const file = { id: 'p', customerId: 'customer', stage: 1, ownerId: 'me', version: 4, channels: [] }
+    const read = () => readFollowUp(file.customerId, file.id, 'me', false, true)
+    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: file })
+    await expect(readFollowUp('different-customer', 'p', 'admin', true, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
+    get.mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: { ...file, stage: 6 } })
+    await expect(readFollowUp(file.customerId, file.id, 'other', false, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
+    await expect(readFollowUp(file.customerId, file.id, 'admin', true, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
+    expect(get).toHaveBeenCalledTimes(3)
     get.mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: { ...project, version: 3 } })
-    await expect(readFollowUp('project', 'p', 'me', false, true)).rejects.toThrow()
+    await expect(read()).rejects.toThrow()
     get.mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: { ...project, version: 5 } })
-    await expect(readFollowUp('project', 'p', 'me', false, true)).rejects.toBeInstanceOf(ProjectFollowUpVersionError)
+    await expect(read()).rejects.toBeInstanceOf(ProjectFollowUpVersionError)
     get.mockResolvedValueOnce({ data: file }).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } })
-    await expect(readFollowUp('project', 'p', 'me', false, true)).rejects.toMatchObject({ staleVersion: 4 })
+    await expect(read()).rejects.toMatchObject({ staleVersion: 4 })
     get.mockResolvedValueOnce({ data: file }).mockRejectedValueOnce(new Error('Failed to read options'))
-    await expect(readFollowUp('project', 'p', 'me', false, true)).rejects.toThrow('Failed to read options')
+    await expect(read()).rejects.toThrow('Failed to read options')
     get.mockResolvedValueOnce({ data: file })
-    await expect(readFollowUp('project', 'other', 'me', false, true)).rejects.toThrow('Invalid project follow-up response')
+    await expect(readFollowUp(file.customerId, 'other', 'me', false, true)).rejects.toThrow('Invalid project follow-up response')
   })
 
-  it('客户只读本客户关联渠道、全量联系人和首页独立历史；保存不影响其他客户或项目列表', async () => {
-    const item = { id: 'record', date: draft.date, createdAt: 1, content: '沟通', authorName: '跟进人', nextPlan: null,
-      followUpType: 'opportunitySource', contacts: [{ id: 'c', name: '刘经理' }], channels: historyChannels }
-    const page = { page: 1, items: [item], total: 1 }
-    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: customer }).mockResolvedValueOnce({ data: page })
-    expect(await readFollowUp('customer', 'customer', 'me', false, true)).toEqual({ customer, history: [item] })
-    expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/customers/customer/follow-up-contacts', '/api/customers/customer/follow-ups?page=1'])
+  it('客户只读本客户关联渠道和全量联系人，不读历史；保存不影响其他客户或项目列表', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: customer })
+    expect(await readFollowUp('customer', undefined, 'me', false, true)).toEqual({ customer })
+    expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/customers/customer/follow-up-contacts'])
     for (const data of [{ ...customer, customerId: 'other' }, { ...customer, channels: [{ id: 'a' }] }, customer.contacts]) {
-      get.mockResolvedValueOnce({ data }).mockResolvedValueOnce({ data: page })
-      await expect(readFollowUp('customer', 'customer', 'me', false, true)).rejects.toThrow()
+      get.mockResolvedValueOnce({ data })
+      await expect(readFollowUp('customer', undefined, 'me', false, true)).rejects.toThrow()
     }
     expect(affectedByFollowUp('customer', 'id', '/api/customers/id/follow-up-contacts')).toBe(true)
     expect(affectedByFollowUp('customer', 'id', '/api/customers/other/follow-up-contacts')).toBe(false)
@@ -171,17 +176,13 @@ describe('计划看板快捷跟进', () => {
     expect(affectedByFollowUp('customer', 'id', '/api/sales-projects?page=1')).toBe(false)
   })
 
-  it('看板并发读取时任一接口撤销渠道权限都不沿用渠道或配对，仍可只提交客户联系人', async () => {
+  it('看板或候选撤销渠道权限时不沿用渠道或配对，仍可只提交客户联系人', async () => {
     const get = vi.spyOn(axios, 'get')
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
-    for (const denied of ['board', 'options', 'history']) {
-      const item = { ...draft, id: '1', followUpType: 'opportunitySource', contacts: customer.contacts,
-        channels: denied === 'history' ? null : historyChannels }
+    for (const denied of ['board', 'options']) {
       get.mockResolvedValueOnce({ data: denied === 'options' ? { ...customer, channels: null } : customer })
-        .mockResolvedValueOnce({ data: { page: 1, total: 1, items: [item] } })
-      const result = await readFollowUp('customer', 'customer', 'me', false, denied !== 'board')
+      const result = await readFollowUp('customer', undefined, 'me', false, denied !== 'board')
       expect(result.customer?.channels).toBeNull()
-      expect(result.history[0]).toMatchObject({ contacts: customer.contacts, channels: null })
       await saveFollowUp('customer', 'customer', { ...draft, followUpType: 'opportunitySource' }, result, 'test-token')
       expect(post).toHaveBeenLastCalledWith('/api/customers/customer/follow-ups', {
         date: draft.date, content: '现场沟通', followUpType: 'opportunitySource', contactIds: ['c'], channels: [], nextPlan: '确认配置',

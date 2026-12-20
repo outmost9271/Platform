@@ -1,5 +1,5 @@
-import { addCustomerFollowUp, affectedCustomerFollowUp, readCustomerFollowUps } from '@Features/customers/public/followUps'
-import { addProjectFollowUp, projectsBaseUrl, readProjectFollowUps, type ProjectFollowUpDraft } from '@Features/projects/public/followUps'
+import { addCustomerFollowUp, affectedCustomerFollowUp, readCustomerFollowUpOptions } from '@Features/customers/public/followUps'
+import { addProjectFollowUp, projectsBaseUrl, readCustomerProjectFollowUpOptions, type ProjectFollowUpDraft } from '@Features/projects/public/followUps'
 import type { FollowUpContext, FollowUpDraft, FollowUpKind } from '../model/followUps'
 import { affectedPlanProgress } from '../public/planLinks'
 
@@ -14,29 +14,14 @@ export function affectedByFollowUp(kind: FollowUpKind, id: string, key: unknown)
   return url.startsWith(`${projectsBaseUrl}?`)
 }
 
-function recent<T extends { date: string; createdAt: number }>(items: readonly T[]) {
-  return [...items].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).slice(0, 3)
-}
-
 export async function readFollowUp(
-  kind: FollowUpKind, id: string, userId: string, isAdmin: boolean, canUseChannels: boolean
+  customerId: string, projectId: string | undefined, userId: string, isAdmin: boolean, canUseChannels: boolean
 ): Promise<FollowUpContext> {
-  switch (kind) {
-    case 'project': {
-      const { options, items } = await readProjectFollowUps(id, userId, isAdmin, canUseChannels)
-      const history = recent(items).map(({ id, date, userName, content, nextPlan, contacts, channels }) =>
-        ({ id, date, authorName: userName, content, nextPlan, project: { contacts, channels } }))
-      return { project: options, history }
-    }
-    case 'customer': {
-      const { options, items } = await readCustomerFollowUps(id)
-      const history = recent(items)
-      if (!canUseChannels) {
-        return { customer: { ...options, channels: null }, history: history.map((item) => ({ ...item, channels: null })) }
-      }
-      return { customer: options, history }
-    }
+  if (projectId) {
+    return { project: await readCustomerProjectFollowUpOptions(projectId, customerId, userId, isAdmin, canUseChannels) }
   }
+  const options = await readCustomerFollowUpOptions(customerId)
+  return { customer: canUseChannels ? options : { ...options, channels: null } }
 }
 
 export async function saveFollowUp(

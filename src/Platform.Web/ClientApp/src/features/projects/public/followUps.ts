@@ -3,7 +3,7 @@ import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, t
 import { projectFollowUpPayload, type ProjectFollowUpDraft } from '../model/projectFollowUps'
 
 export { projectsBaseUrl }
-export type { ProjectFollowUpOptions, ProjectFollowUpPeople } from '../api/projectApi'
+export type { ProjectFollowUpOptions } from '../api/projectApi'
 export type { ProjectFollowUpDraft }
 
 export class ProjectFollowUpUnavailableError extends Error {
@@ -33,17 +33,18 @@ export async function readProjectFollowUpOptions(id: string, version: number, ca
   return canReadChannels ? options : { ...options, channels: null }
 }
 
-export async function readProjectFollowUps(id: string, userId: string, isAdmin: boolean, canReadChannels: boolean) {
+export async function readCustomerProjectFollowUpOptions(
+  id: string, customerId: string, userId: string, isAdmin: boolean, canReadChannels: boolean
+) {
   const project = await loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${encodeURIComponent(id)}`)
   if (project.id !== id || !Number.isInteger(project.stage) || project.stage < 1 || project.stage > 6) {
     throw new Error('Invalid project follow-up response')
   }
-  if (project.stage === 6 || (!isAdmin && (!userId || project.ownerId !== userId))) {
-    throw new ProjectFollowUpUnavailableError('Project is no longer writable')
+  // The project may have been reassigned or moved to another customer since the picker opened.
+  if (!customerId || project.customerId !== customerId || project.stage === 6 || (!isAdmin && (!userId || project.ownerId !== userId))) {
+    throw new ProjectFollowUpUnavailableError('Project is no longer writable for this customer')
   }
-  const options = await readProjectFollowUpOptions(id, project.version, canReadChannels && project.channels !== null)
-  const items = options.channels === null ? project.content.followUps.map((item) => ({ ...item, channels: null })) : project.content.followUps
-  return { options, items }
+  return readProjectFollowUpOptions(id, project.version, canReadChannels && project.channels !== null)
 }
 
 export function addProjectFollowUp(id: string, draft: ProjectFollowUpDraft, options: ProjectFollowUpOptions, requestToken: string) {

@@ -1,92 +1,61 @@
-import { Badge, Group, Stack, Text } from '@mantine/core'
-import { useEffect, useRef, useState } from 'react'
+import { Loader, Stack } from '@mantine/core'
+import { useDebouncedValue } from '@mantine/hooks'
+import { useState } from 'react'
+import { isResourceUnavailable } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
-import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
-import { Empty } from '@Shared/ui/Empty'
-import { ListFooter } from '@Shared/ui/ListFooter'
-import { RecordButton, RecordList } from '@Shared/ui/RecordList'
-import { SearchInput } from '@Shared/ui/SearchInput'
+import { ReadError } from '@Shared/layout/ReadFeedback'
+import { AppSelect } from '@Shared/ui/AppSelect'
 import { useBoardRead } from '../hooks/useBoardRead'
-import { followUpPageSize, targetsUrl, type FollowUpKind, type FollowUpTarget, type FollowUpTargets } from '../model/followUps'
-import type { Period } from '../model/plans'
-import classes from './FollowUpWorkbench.module.css'
+import { moreTargets, targetChoices, targetsUrl, type FollowUpTarget, type TargetPage, type TargetScope } from '../model/followUps'
 
-export function FollowUpTargetsPane({ kind, week, userId, selectedId, select, onReady }: {
-  kind: FollowUpKind; week: Period; userId: string; selectedId?: string
-  select: (item: FollowUpTarget, token: string) => void; onReady?: (data: FollowUpTargets) => void
+const option = ({ id, name, code }: FollowUpTarget) => ({ value: id, label: code ? `${name} · ${code}` : name })
+
+/** Keep paging inside the dropdown. Never add a selected label to unrelated search results. */
+export function FollowUpTargetSelect({ scope, userId, initial, selected, select, onPickerChange }: {
+  scope: TargetScope; userId: string; initial?: TargetPage; selected?: FollowUpTarget
+  select: (item: FollowUpTarget, token: string) => void; onPickerChange: (opened: boolean) => void
 }) {
   const text = useBilingualText()
-  const [page, setPage] = useState(1)
-  const search = usePagedSearch('', setPage)
-  const selected = useRef<HTMLButtonElement>(null)
-  const url = search.pending ? null : targetsUrl(kind, week, search.query, page)
-  // Targets contain no channel data. Authorized source choices come from the selected customer instead.
-  const { data, error, isValidating, mutate } = useBoardRead<FollowUpTargets>(url, userId, false)
-  const lastPage = data && Math.max(1, Math.ceil(data.total / followUpPageSize))
-  if (lastPage && page > lastPage) setPage(lastPage)
-  const customer = kind === 'customer'
-  const placeholder = customer ? text('搜索客户全称或简称', 'Search customer name or alias')
-    : text('搜索项目名称、编号或客户', 'Search project, code or customer')
-  const remaining = customer ? text('其他客户', 'Other customers') : text('其他项目', 'Other projects')
-  const planned = customer ? text('本周项目关联客户', 'Customers of planned projects') : text('本周计划', 'Weekly plan')
-
-  useEffect(() => {
-    if (data && !search.input && page === 1) onReady?.(data)
-  }, [data, onReady, search.input, page])
-  useEffect(() => {
-    if (selectedId) selected.current?.scrollIntoView({ block: 'nearest' })
-  }, [selectedId])
-
-  function section(items: FollowUpTarget[], priority: boolean) {
-    if (!items.length || !data) return null
-    const label = priority ? planned : remaining
-    const done = items.filter((item) => item.completed).length
-    return <Stack gap={4} miw={0}>
-      <Group justify="space-between" gap="xs" px="xs">
-        <Text size="sm" fw={600}>{label}</Text>
-        <Text size="xs" c="dimmed">{priority && !customer
-          ? text(`${done} / ${items.length} 已跟进`, `${done} / ${items.length} followed up`) : priority ? items.length : data.total}</Text>
-      </Group>
-      <RecordList variant="clickable" aria-label={label}>
-        {items.map((item) => {
-          const active = item.id === selectedId
-          const subtitle = customer ? item.lastDate ? text(`最近跟进：${item.lastDate}`, `Last follow-up: ${item.lastDate}`)
-            : text('暂无跟进记录', 'No follow-ups') : [item.code, item.customerName].filter(Boolean).join(' · ')
-          return <li key={item.id}>
-            <RecordButton aria-haspopup={false} aria-pressed={active} ref={active ? selected : undefined}
-              className={classes.option} disabled={!data.requestToken} onClick={() => select(item, data.requestToken)}>
-              <span>
-                <span data-record-title>{item.name}</span>
-                {subtitle && <Text span display="block" mt={3} size="xs" c="dimmed">{subtitle}</Text>}
-              </span>
-              {priority && !customer && <Badge component="span" variant="light" color={item.completed ? 'teal' : 'gray'}>
-                {item.completed ? text('已跟进', 'Done') : text('未跟进', 'Open')}
-              </Badge>}
-            </RecordButton>
-          </li>
-        })}
-      </RecordList>
-    </Stack>
+  const customer = 'week' in scope
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState<string | null>(null)
+  const [previous, setPrevious] = useState<TargetPage[]>([])
+  const term = search?.trim() ?? ''
+  const [query] = useDebouncedValue(term, 250)
+  const waiting = term !== query
+  const firstPage = !query && !previous.length ? initial : undefined
+  const url = open && !waiting && !firstPage ? targetsUrl(scope, query, previous.length + 1) : null
+  const request = useBoardRead<TargetPage>(url, userId, false)
+  const page = firstPage ?? request.data
+  const loading = open && (waiting || (!page && !request.error))
+  const items = !open || waiting || isResourceUnavailable(request.error) ? [] : targetChoices(page ? [...previous, page] : previous)
+  const choices = items.map(option)
+  const echo = selected && option(selected)
+  const token = page?.requestToken ?? previous[0]?.requestToken
+  function changeSearch(value: string | null) {
+    setSearch(value)
+    setPrevious([])
   }
 
-  return <div className={classes.targets}>
-    <SearchInput appearance="form" data-autofocus placeholder={placeholder} maxLength={200} value={search.input}
-      loading={search.pending || isValidating} onChange={(event) => search.setInput(event.currentTarget.value)}
-      data-mantine-stop-propagation={search.input ? 'true' : undefined} onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Enter') search.apply()
-        if (event.key === 'Escape') search.setInput('')
-      }} />
-    <Stack className={classes.scroll} key={url} gap="md">
-      {error && <ReadError error={error} retry={() => void mutate()} loading={isValidating} />}
-      {!error && !data && <WorkspacePending />}
-      {data && !data.planned.length && !data.items.length && <Empty appearance="compact"
-        title={search.query ? text('没有匹配的对象', 'No matching records') : text('暂无可跟进的对象', 'No records available')} />}
-      {data && section(data.planned, true)}
-      {data && section(data.items, false)}
-      {data && data.total > followUpPageSize && <ListFooter appearance="compact" total={data.total} page={data.page}
-        pageSize={followUpPageSize} onPageChange={setPage}>{text(`共 ${data.total} 条`, `${data.total} records`)}</ListFooter>}
-    </Stack>
-  </div>
+  return <Stack gap={4} miw={0}>
+    <AppSelect required searchable allowDeselect={false} data-autofocus={customer || undefined} openOnFocus={false}
+      label={customer ? text('客户', 'Customer') : text('关联项目', 'Project')}
+      placeholder={customer ? text('搜索客户全称或简称', 'Search customer name or alias') : text('搜索项目名称或编号', 'Search project name or code')}
+      maxLength={200} autoComplete="off" value={selected?.id ?? null} searchValue={search ?? echo?.label ?? ''}
+      data={echo && !items.some(({ id }) => id === echo.value) ? [echo, ...choices] : choices}
+      filter={() => choices} onSearchInput={changeSearch} onChange={(id) => {
+        const item = items.find((candidate) => candidate.id === id)
+        if (item && (!customer || token)) select(item, token ?? '')
+      }}
+      onDropdownOpen={() => { setOpen(true); onPickerChange(true) }}
+      onDropdownClose={() => { setOpen(false); changeSearch(null); onPickerChange(false) }}
+      onFocus={(event) => event.currentTarget.select()} maxDropdownHeight={240}
+      scrollAreaProps={{ onBottomReached: () => {
+        if (page && !waiting && moreTargets(scope, page)) setPrevious([...previous, page])
+      } }}
+      rightSection={loading ? <Loader size="xs" /> : undefined} aria-busy={loading}
+      nothingFoundMessage={loading ? text('正在查询…', 'Searching…') : request.error ? text('加载失败', 'Could not load options')
+        : customer ? text('没有匹配的客户', 'No matching customers') : text('没有匹配的项目', 'No matching projects')} />
+    {request.error && <ReadError error={request.error} retry={() => void request.mutate()} loading={request.isValidating} />}
+  </Stack>
 }

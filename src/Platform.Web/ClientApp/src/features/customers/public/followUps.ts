@@ -3,10 +3,10 @@ import { loadModule } from '@Shared/api/moduleApi'
 import { csrfOptions } from '../api/customerModulesApi'
 import { customerUrl } from '../api/customersApi'
 import {
-  followUpContactsUrl, followUpPayload, followUpsUrl, type CustomerFollowUp, type FollowUpOptions, type FollowUpPage,
+  followUpContactsUrl, followUpPayload, followUpsUrl, type CustomerFollowUp, type FollowUpOptions,
 } from '../model/customerFollowUps'
 
-export { followUpDraft, followUpErrors, followUpSummary, followUpTextLimit, hasFollowUpChoices, type FollowUpDetails } from '../model/customerFollowUps'
+export { followUpDraft, followUpErrors, followUpSelection, hasFollowUpChoices } from '../model/customerFollowUps'
 export type { FollowUpOptions }
 
 export function affectedCustomerFollowUp(id: string, url: string) {
@@ -24,19 +24,8 @@ export async function loadFollowUpOptions(url: string) {
   return options
 }
 
-export async function readCustomerFollowUps(id: string): Promise<{ options: FollowUpOptions; items: CustomerFollowUp[] }> {
-  const [options, history] = await Promise.all([
-    loadFollowUpOptions(followUpContactsUrl(id)),
-    loadModule<FollowUpPage>(`${followUpsUrl(id)}?page=1`),
-  ])
-  if (history.page !== 1 || (!history.items.length && history.total > 0)) {
-    throw new Error('Invalid customer follow-up response')
-  }
-  // Permission may have changed between the two reads. A denial from either wins.
-  if (options.channels === null || history.items.some((item) => item.channels === null)) {
-    return { options: { ...options, channels: null }, items: history.items.map((item) => ({ ...item, channels: null })) }
-  }
-  return { options, items: history.items }
+export function readCustomerFollowUpOptions(id: string) {
+  return loadFollowUpOptions(followUpContactsUrl(id))
 }
 
 export async function addCustomerFollowUp(

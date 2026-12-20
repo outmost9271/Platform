@@ -1,43 +1,52 @@
-import { followUpDraft, type FollowUpDetails, type FollowUpOptions } from '@Features/customers/public/followUps'
-import type { ProjectFollowUpOptions, ProjectFollowUpPeople } from '@Features/projects/public/followUps'
+import { followUpDraft, followUpSelection, type FollowUpOptions } from '@Features/customers/public/followUps'
+import { projectsBaseUrl, projectsPageSize } from '@Features/projects/public/customerRecords'
+import type { ProjectFollowUpOptions } from '@Features/projects/public/followUps'
 import type { Period } from './plans'
 
 export { followUpDraft, followUpErrors, hasFollowUpChoices } from '@Features/customers/public/followUps'
 export type FollowUpKind = 'project' | 'customer'
 export type FollowUpDraft = ReturnType<typeof followUpDraft>
-export type FollowUpTarget = {
-  id: string
-  name: string
-  code: string | null
-  customerName: string | null
-  completed: boolean
-  lastDate: string | null
-}
-export type FollowUpTargets = {
-  requestToken: string
-  planned: FollowUpTarget[]
+export type BoardFollowUpType = NonNullable<FollowUpDraft['followUpType']> | 'project' | ''
+export type FollowUpTarget = { id: string; name: string; code?: string | null }
+export type CustomerSelection = FollowUpTarget & { token: string }
+export type TargetScope = { week: Period } | { customerId: string; admin: boolean }
+export type TargetPage = {
   items: FollowUpTarget[]
   total: number
   page: number
+  planned?: FollowUpTarget[]
+  requestToken?: string
 }
-export type FollowUpContext = {
-  customer?: FollowUpOptions
-  project?: ProjectFollowUpOptions
-  history: ((FollowUpDetails | { followUpType?: never }) & {
-    project?: ProjectFollowUpPeople
-    id: string
-    date: string
-    authorName: string
-    content: string
-    nextPlan: string | null
-  })[]
+export type FollowUpContext = { customer?: FollowUpOptions; project?: ProjectFollowUpOptions }
+
+export function targetsUrl(scope: TargetScope, search = '', page = 1) {
+  const params = new URLSearchParams({ page: String(page) })
+  if (search.trim()) params.set('search', search.trim())
+  if ('week' in scope) {
+    params.set('type', 'customer')
+    params.set('date', scope.week.start)
+    return `/api/marketing-plans/follow-up-targets?${params}`
+  }
+  params.set('customerId', scope.customerId)
+  params.set('result', 'open')
+  if (!scope.admin) params.set('mine', 'true')
+  return `${projectsBaseUrl}?${params}`
 }
 
-export const followUpPageSize = 30
-export function targetsUrl(type: FollowUpKind, week: Period, search = '', page = 1) {
-  const params = new URLSearchParams({ type, date: week.start, page: String(page) })
-  if (search.trim()) params.set('search', search.trim())
-  return `/api/marketing-plans/follow-up-targets?${params}`
+// Planned customers are returned on every page and are not included in the paged total.
+export function targetChoices(pages: TargetPage[]) {
+  const items = new Map<string, FollowUpTarget>()
+  for (const item of pages[0]?.planned ?? []) items.set(item.id, item)
+  for (const page of pages) for (const item of page.items) items.set(item.id, item)
+  return [...items.values()]
+}
+
+export function moreTargets(scope: TargetScope, page: TargetPage) {
+  return page.page * ('week' in scope ? 30 : projectsPageSize) < page.total
+}
+
+export function onlyProject(first?: TargetPage) {
+  return first?.total === 1 && first.items.length === 1 ? first.items[0] : undefined
 }
 
 export function outsideWeek(date: string | null, week: Period) {
@@ -49,8 +58,7 @@ export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {
     draft.contactIds.length || draft.channelIds.length || Object.keys(draft.channelContacts).length)
 }
 
-/** Only advance to an unfinished project in the weekly plan. Customers are always picked manually. */
-export function nextFollowUp(kind: FollowUpKind, planned: FollowUpTarget[], savedIds: ReadonlySet<string>) {
-  if (kind !== 'project') return
-  return planned.find(({ id, completed }) => !completed && !savedIds.has(id))
+/** Only the common text and date may travel between customer and project forms. */
+export function changeFollowUpType(type: BoardFollowUpType, { date, content, nextPlan }: Pick<FollowUpDraft, 'date' | 'content' | 'nextPlan'>): FollowUpDraft {
+  return { date, content, nextPlan, ...followUpSelection(type && type !== 'project' ? type : null) }
 }
