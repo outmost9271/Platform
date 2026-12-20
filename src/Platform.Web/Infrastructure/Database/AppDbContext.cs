@@ -97,6 +97,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(p => p.LeadId).IsUnique();
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
             entity.HasIndex(p => new { p.OwnerId, p.CreatedAt });
+            entity.HasIndex(p => new { p.OwnerId, p.CompletedDate }).HasFilter("\"Result\" = 'won'");
             entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SalesLead>().WithMany().HasForeignKey(p => p.LeadId).OnDelete(DeleteBehavior.Restrict);

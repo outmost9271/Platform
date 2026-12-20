@@ -14,6 +14,7 @@ public sealed class MarketingPlan
     public long Version { get; set; }
     public int OpportunityCount { get; set; }
     [Precision(12, 2)] public decimal OpportunityAmount { get; set; }
+    public long PerformanceTarget { get; set; }
     internal const string EmptyContent = """{"projects":[],"channels":[],"tasks":[]}""";
     public string Content { get; set; } = EmptyContent;
 

@@ -14,7 +14,8 @@ internal static class MarketingPlanSchema
         """;
     internal const string GoalsCheck = $"""
         "OpportunityCount" BETWEEN 0 AND 999999 AND "OpportunityAmount" BETWEEN 0 AND 9999999999.99
-        AND ("Version" > 0 OR ("Version" = 0 AND "Kind" = 'week' AND "OpportunityAmount" = 0))
+        AND (("Version" > 0 AND "PerformanceTarget" BETWEEN 1 AND 9999999999)
+            OR ("Version" = 0 AND "Kind" = 'week' AND "OpportunityAmount" = 0 AND "PerformanceTarget" = 0))
         AND (("Kind" = 'week' AND "Version" > 0)
             OR ("OpportunityCount" = 0 AND "Content"::jsonb = '{MarketingPlan.EmptyContent}'::jsonb))
         """;

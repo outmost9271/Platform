@@ -58,10 +58,10 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         [FromQuery] string dimension, [FromQuery] Guid? groupId, [FromQuery] Guid? memberId, CancellationToken token)
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
-        if (Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "dimension" or "groupId" or "memberId") ||
+        var validDimension = dimension is "opportunities" or "performance" ||
+            (period.Kind == "week" && dimension is ("projects" or "channels" or "tasks" or "execution"));
+        if (!validDimension || Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "dimension" or "groupId" or "memberId") ||
                 p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
-            dimension is not ("opportunities" or "projects" or "channels" or "tasks" or "execution") ||
-            (period.Kind != "week" && dimension != "opportunities") ||
             MarketingBoardSelection.ForDetails(scope, groupId, memberId) is not { } selection)
             return BadRequest(new { message = "请选择有效的看板范围和指标。" });
 
@@ -170,7 +170,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         if (await SaveChanges(token) is { } conflict) return conflict;
         object result = input == null
             ? new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
-                plan.OpportunityCount, plan.OpportunityAmount, null)
+                plan.OpportunityCount, plan.OpportunityAmount, null, plan.PerformanceTarget, null)
             : await plans.Details(plan, period.End, canAccessChannels, token);
         await transaction.CommitAsync(token);
         return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);

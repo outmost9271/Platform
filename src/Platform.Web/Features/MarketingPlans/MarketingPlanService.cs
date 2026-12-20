@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
+using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
 
@@ -58,8 +60,51 @@ internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
     };
 }
 
+internal readonly record struct PerformanceRange(Guid PlanId, Guid OwnerId, DateOnly Start, DateOnly End);
+
 internal sealed class MarketingPlanService(AppDbContext db)
 {
+    internal sealed record WonProject(Guid Id, Guid OwnerId, Guid CustomerId, string Name, string Code,
+        DateOnly CompletedDate, Guid[] PlanIds, string? FinalQuote)
+    {
+        public decimal? ApprovedAmount()
+        {
+            // A new revision invalidates earlier approvals, even when the final revision is not approved.
+            if (FinalQuote == null ||
+                JsonSerializer.Deserialize<ProjectQuote>(FinalQuote, ProjectJson.Options) is not { Total: > 0 } quote) return null;
+            return SalesProjectRules.QuoteApproved(new() { Quotes = [quote] }) ? quote.Total : null;
+        }
+    }
+
+    internal IQueryable<WonProject> Wins(PerformanceRange[] ranges)
+    {
+        var ids = ranges.Select(r => r.PlanId).ToArray();
+        var owners = ranges.Select(r => r.OwnerId).ToArray();
+        var starts = ranges.Select(r => r.Start).ToArray();
+        var ends = ranges.Select(r => r.End).ToArray();
+        // Match each filled plan's own bounds. Fetch only the last quote, once per win across overlapping periods.
+        return db.Database.SqlQuery<WonProject>($"""
+            SELECT p."Id", p."OwnerId", p."CustomerId", p."Name", p."Code", p."CompletedDate",
+                array_agg(r.id) AS "PlanIds", (p."Content"::jsonb -> 'quotes' -> -1)::text AS "FinalQuote"
+            FROM unnest({ids}, {owners}, {starts}, {ends}) AS r(id, owner_id, start_date, end_date)
+            JOIN "SalesProjects" p ON p."OwnerId" = r.owner_id AND p."CompletedDate" BETWEEN r.start_date AND r.end_date
+            WHERE p."Result" = 'won'
+            GROUP BY p."Id"
+            """);
+    }
+
+    internal async Task<Dictionary<Guid, decimal>> PerformanceTotals(PerformanceRange[] ranges, CancellationToken token)
+    {
+        var totals = ranges.ToDictionary(r => r.PlanId, _ => 0m);
+        if (ranges.Length == 0) return totals;
+        await foreach (var win in Wins(ranges).AsAsyncEnumerable().WithCancellation(token))
+        {
+            if (win.ApprovedAmount() is not decimal amount) continue;
+            foreach (var id in win.PlanIds) totals[id] += amount;
+        }
+        return totals;
+    }
+
     public async Task<decimal?> ParentAmount(Guid userId, MarketingPeriod period, CancellationToken token)
     {
         if (period.Parent is not { } parent) return null;
@@ -74,7 +119,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.OpportunityCount, p.OpportunityAmount, null))
+                p.Version, p.OpportunityCount, p.OpportunityAmount, null, p.PerformanceTarget, null))
             .ToArrayAsync(token);
         var filled = entries.Where(e => e.Version != 0).ToArray();
         if (filled.Length == 0) return entries;
@@ -90,7 +135,13 @@ internal sealed class MarketingPlanService(AppDbContext db)
                 AND p."CreatedAt" >= ranges.start_utc AND p."CreatedAt" < ranges.until_utc
             GROUP BY ranges.id
             """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
-        return entries.Select(e => e.Version == 0 ? e : e with { CompletedAmount = amounts.GetValueOrDefault(e.Id) }).ToArray();
+        var performance = await PerformanceTotals(
+            filled.Select(e => new PerformanceRange(e.Id, userId, e.Start, e.End)).ToArray(), token);
+        return entries.Select(e => e.Version == 0 ? e : e with
+        {
+            CompletedAmount = amounts.GetValueOrDefault(e.Id),
+            CompletedPerformance = performance[e.Id]
+        }).ToArray();
     }
 
     public async Task<bool> CanAccessChannels(Guid userId, CancellationToken token) =>
@@ -124,17 +175,20 @@ internal sealed class MarketingPlanService(AppDbContext db)
         return new(await query.Skip(offset).Take(30).ToArrayAsync(token), total);
     }
 
-    // Only newly selected rows need to be valid and locked until the plan is saved.
-    // Retaining a completed project or a deleted channel must not block unrelated edits.
     public async Task<string?> SetTargets(MarketingPlan plan, MarketingPlanInput input, bool canAccessChannels,
         CancellationToken token)
     {
-        if (plan.Kind != "week")
-        {
-            plan.OpportunityAmount = input.OpportunityAmount;
-            return null;
-        }
+        if (plan.Kind == "week" && await SetWeeklyTargets(plan, input, canAccessChannels, token) is { } error) return error;
+        plan.OpportunityAmount = input.OpportunityAmount;
+        plan.PerformanceTarget = input.PerformanceTarget;
+        return null;
+    }
 
+    // Only newly selected rows need to be valid and locked until the plan is saved.
+    // Retaining a completed project or a deleted channel must not block unrelated edits.
+    private async Task<string?> SetWeeklyTargets(MarketingPlan plan, MarketingPlanInput input, bool canAccessChannels,
+        CancellationToken token)
+    {
         if (input.OpportunityCount is not int count || input.ProjectIds == null || input.ChannelIds == null || input.Tasks == null)
             return "请完整提交周计划的商机数量、项目、渠道和其他工作。";
         var previous = plan.Version == 0 ? new MarketingTargets([], [], []) : plan.Read();
@@ -166,7 +220,6 @@ internal sealed class MarketingPlanService(AppDbContext db)
         }
 
         plan.OpportunityCount = count;
-        plan.OpportunityAmount = input.OpportunityAmount;
         plan.Write(new(projectIds.Select(id => new ProjectTarget(id)).ToArray(), channelTargets,
             input.Tasks.Select(t => t with { Title = t.Title.Trim() }).ToArray()));
         return null;
@@ -182,14 +235,16 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .Select(p => new MarketingOpportunity(p.Id, p.Name, p.OpportunityAmount, BusinessDate.FromInstant(p.CreatedAt)))
             .ToArrayAsync(token);
 
-        if (plan.Kind != "week")
-            return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, 0, plan.OpportunityAmount, opportunities, [], [], []);
+        decimal? performance = plan.Version == 0 ? null :
+            (await PerformanceTotals([new(plan.Id, plan.UserId, plan.Start, end)], token))[plan.Id];
+        var model = new MarketingPlanModel(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount,
+            plan.OpportunityAmount, plan.PerformanceTarget, performance, opportunities, [], [], []);
+        if (plan.Kind != "week") return model;
 
         var targets = plan.Read();
         var projects = await Projects(targets.Projects, plan.Start, end, token);
         var channels = canAccessChannels ? await Channels(targets.Channels, plan.Start, end, token) : [];
-        return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
-            opportunities, projects, channels, targets.Tasks);
+        return model with { Projects = projects, Channels = channels, Tasks = targets.Tasks };
     }
 
     internal static DateOnly? LatestFollowUp(SalesProject project, DateOnly start, DateOnly end) =>
