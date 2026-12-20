@@ -23,7 +23,7 @@ async function createParents(page: Page, monday: string) {
 test('hierarchy', { tag: '@年季月分别填写双金额和工作安排，上级占比只读，不建商机' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto(`${plansUrl}&create=quarter&date=2033-04-01`)
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('dialog', { name: /^新建(年|季度|月)计划$/ })
   await expect(dialog).toContainText('请先为 2033 年 创建年计划')
   await expect(dialog.getByLabel('商机金额（元）')).toHaveCount(0)
   await dialog.getByRole('button', { name: '新建年计划' }).click()
@@ -48,6 +48,7 @@ test('hierarchy', { tag: '@年季月分别填写双金额和工作安排，上�
       await expect(months.getByRole('button', { name: '6月', exact: true })).toBeEnabled()
       await expect(months.getByRole('button', { name: '7月', exact: true })).toBeDisabled()
       await page.keyboard.press('Escape')
+      await expect(months).toBeHidden()
     }
     await expect(dialog.getByLabel('商机数量')).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: '新增商机' })).toHaveCount(0)
@@ -55,8 +56,9 @@ test('hierarchy', { tag: '@年季月分别填写双金额和工作安排，上�
     await expect(dialog).toContainText(`${label}：${rate}%`)
     await dialog.getByRole('tab', { name: '项目推进' }).click()
     await dialog.getByRole('button', { name: '新增项目推进' }).click()
-    await expect(dialog.getByLabel('当前阶段')).not.toBeEditable()
-    await dialog.getByRole('button', { name: '取消' }).click()
+    const project = page.getByRole('dialog', { name: '新增项目推进' })
+    await expect(project.getByLabel('当前阶段')).not.toBeEditable()
+    await project.getByRole('button', { name: '取消' }).click()
     await expect(dialog.getByRole('button', { name: '新增项目推进' })).toBeFocused()
     await dialog.getByRole('tab', { name: '关键人突破' }).click()
     await expect(dialog.getByRole('button', { name: '新增关键人突破' })).toBeVisible()
