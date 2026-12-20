@@ -1,6 +1,7 @@
 .board {
   container-type: inline-size;
   min-inline-size: 0;
+  font-size: var(--mantine-font-size-md);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -34,8 +35,9 @@
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 5.5rem;
 }
 
-.result .amount {
-  font-size: clamp(1.25rem, 1.6cqi, 1.5rem);
+.result .completed,
+.column .completed {
+  font-size: var(--mantine-font-size-xl);
   line-height: 1.25;
   font-weight: 600;
 }
@@ -69,17 +71,13 @@
 .column {
   min-inline-size: 0;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  font-size: var(--mantine-font-size-sm);
 
   & svg { color: var(--mantine-color-dimmed); }
 }
 
 .column + .column { border-inline-start: var(--divider); }
 
-.execution {
-  font-size: var(--mantine-font-size-sm);
-  padding-inline: var(--mantine-spacing-xs);
-}
+.execution { padding-inline: var(--mantine-spacing-xs); }
 
 /* Limit each shared stretched trigger to one metric. */
 .result,
@@ -87,10 +85,13 @@
 .execution {
   position: relative;
 
-  & .drill { color: var(--mantine-color-anchor); }
+  & .drill {
+    color: var(--mantine-color-anchor);
+    font-weight: 500;
+  }
   &:has(button:is(:hover, :focus-visible)) { background-color: var(--app-list-hover); }
   &:has(button:active) { background-color: var(--app-list-pressed); }
-  & .amount:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
+  & button.completed:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
 }
 
 @container (width < 60rem) {

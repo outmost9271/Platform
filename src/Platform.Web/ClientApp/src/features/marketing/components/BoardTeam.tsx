@@ -41,12 +41,12 @@ export function BoardTeam({ summary, expanded, openMember }: {
       <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
       <Text size="sm" c="dimmed">{text(`共 ${size} 人`, `${size} members`)}
         {includesSelf && text('（含本人）', ' (including me)')}</Text>
-      {others.length > 0 && <Text size="xs" c="dimmed" ms="auto">{text('商机金额：已完成 / 目标', 'Amounts: completed / target')}</Text>}
+      {others.length > 0 && <Text size="sm" c="dimmed" ms="auto">{text('商机金额：已完成 / 目标', 'Amounts: completed / target')}</Text>}
     </Group>
     {!others.length ? <Empty appearance="compact" title={size ? text('组内暂无其他成员', 'No other members in this group')
       : text('当前组暂无成员', 'No members in this group')} /> : <>
       <div className={table.wide}>
-        <BusinessTable variant="metrics" layout="fixed" horizontalSpacing={expanded ? 6 : 'md'} aria-label={title}>
+        <BusinessTable variant="metrics" layout="fixed" fz="md" horizontalSpacing={expanded ? 6 : 'md'} aria-label={title}>
           <Table.Thead><Table.Tr>
             <Table.Th scope="col" w={expanded ? '13.5%' : '21%'}>{text('成员', 'Member')}</Table.Th>
             {kinds.map((kind) => <Fragment key={kind}>
@@ -70,7 +70,7 @@ export function BoardTeam({ summary, expanded, openMember }: {
                     {amount ? <span>{money(amount.count)} <Text span inherit display="inline-block" c="dimmed">/ {money(amount.goal)}</Text></span>
                       : <Text size="sm" c="dimmed">{status === 'pending' ? text('待填写', 'Pending') : text('未创建', 'Not created')}</Text>}
                   </Table.Td>
-                  <Table.Td data-label={labels[kind][1]} ta="right" fw={600}>{attainment(amount)}</Table.Td>
+                  <Table.Td data-label={labels[kind][1]} ta="right">{attainment(amount)}</Table.Td>
                 </Fragment>
               })}
               <Table.Td data-label={executionLabel} ta="right">{attainment(person.week.metrics && execution(person.week.metrics))}</Table.Td>
