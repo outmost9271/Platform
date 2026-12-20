@@ -96,7 +96,7 @@ public sealed partial class MarketingPlansTests
         db.AddRange(customer, done, waiting, closed, foreign, outside, ProjectContact(done), ProjectContact(waiting), ProjectContact(outside));
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, admin);
-        await Save(admin.Client, Week with { ProjectIds = [outside.Id] });
+        await Save(admin.Client, Week with { Projects = [Promotion(outside)] });
 
         var missing = await Targets(client, "project", prefix);
         Assert.Empty(missing.Planned);
@@ -104,7 +104,7 @@ public sealed partial class MarketingPlansTests
         Assert.Contains(missing.Items, t => t.Id == outside.Id && !t.Completed && t.LastDate == null);
         Assert.DoesNotContain(missing.Items, t => t.Id == foreign.Id);
         client.DefaultRequestHeaders.Add(Csrf, missing.RequestToken);
-        await Save(client, Week with { ProjectIds = [done.Id, waiting.Id, closed.Id, foreign.Id] });
+        await Save(client, Week with { Projects = [Promotion(done), Promotion(waiting), Promotion(closed), Promotion(foreign)] });
         closed.Stage = 6;
         closed.Result = "won";
         closed.CompletedDate = sunday;
@@ -143,6 +143,8 @@ public sealed partial class MarketingPlansTests
         var foreign = new Customer { FullName = prefix + "B", ShortName = alias + "甲" };
         var closed = new Customer { FullName = prefix + "C" };
         var outside = new Customer { FullName = prefix + "D", ShortName = alias + "乙" };
+        var opportunity = new Customer { FullName = prefix + "E" };
+        var visit = new Customer { FullName = prefix + "F" };
         SalesProject Row(Customer customer, Session owner) => Project(customer, owner.Id, "关联项目", 100, DateTimeOffset.UtcNow);
         var first = Row(shared, sales);
         var second = Row(shared, admin);
@@ -154,12 +156,20 @@ public sealed partial class MarketingPlansTests
         var foreignContact = SourceContact(foreign);
         var closedContact = SourceContact(closed);
         var outsideContact = SourceContact(outside);
+        var sharedContact = ProjectContact(first);
+        var visitContact = SourceContact(visit);
         db.AddRange(shared, foreign, closed, outside, first, second, colleague, completed, Row(shared, sales),
-            ProjectContact(first), foreignContact, closedContact, outsideContact);
+            sharedContact, foreignContact, closedContact, outsideContact, opportunity, visit, visitContact);
         await db.SaveChangesAsync(Token);
-        await SeedWeekParents(sales);
+        await SeedWeekParents(sales, admin);
+        await Save(admin.Client, Week with { OpportunityItems = [Opportunity(outside)], Breakthroughs = [Breakthrough(outside, outsideContact)] });
         client.DefaultRequestHeaders.Add(Csrf, (await Get(client)).RequestToken);
-        await Save(client, Week with { ProjectIds = [first.Id, second.Id, colleague.Id, completed.Id] });
+        await Save(client, Week with
+        {
+            Projects = [Promotion(first), Promotion(second), Promotion(colleague), Promotion(completed)],
+            OpportunityItems = [Opportunity(shared), Opportunity(opportunity, "商机甲"), Opportunity(opportunity, "商机乙")],
+            Breakthroughs = [Breakthrough(shared, sharedContact), Breakthrough(visit, visitContact)]
+        });
         completed.Stage = 6;
         completed.Result = "lost";
         completed.CompletedDate = new(2025, 1, 2);
@@ -169,11 +179,14 @@ public sealed partial class MarketingPlansTests
         await RecordSource(admin.Client, foreignContact, "2024-12-15");
         await RecordSource(admin.Client, closedContact, "2025-01-03");
         await RecordSource(admin.Client, outsideContact, "2024-11-30");
+        await RecordBreakthrough(admin.Client, visit, "2025-01-04", visitContact);
 
         var matches = await Targets(client, "customer", prefix);
         Assert.Equal([new MarketingFollowUpTarget(shared.Id, shared.FullName, null, null, false, null),
             new MarketingFollowUpTarget(foreign.Id, foreign.FullName, null, null, false, new(2025, 1, 10)),
-            new MarketingFollowUpTarget(closed.Id, closed.FullName, null, null, false, new(2025, 1, 3))], matches.Planned);
+            new MarketingFollowUpTarget(closed.Id, closed.FullName, null, null, false, new(2025, 1, 3)),
+            new MarketingFollowUpTarget(opportunity.Id, opportunity.FullName, null, null, false, null),
+            new MarketingFollowUpTarget(visit.Id, visit.FullName, null, null, false, new(2025, 1, 4))], matches.Planned);
         Assert.Equal(1, matches.Total);
         Assert.Equal(new MarketingFollowUpTarget(outside.Id, outside.FullName, null, null, false, new(2024, 11, 30)),
             Assert.Single(matches.Items));
@@ -182,7 +195,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(matches.Items, byAlias.Items);
         var nextWeek = await Targets(client, "customer", prefix, date: "2025-01-06");
         Assert.Empty(nextWeek.Planned);
-        Assert.Equal(4, nextWeek.Total);
+        Assert.Equal(6, nextWeek.Total);
         Assert.Equal(matches.Planned.Concat(matches.Items).OrderBy(t => t.Id), nextWeek.Items.OrderBy(t => t.Id));
     }
 
@@ -201,12 +214,12 @@ public sealed partial class MarketingPlansTests
         db.SalesProjects.AddRange(projects);
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(admin);
-        var planned = projects[..31].Select(p => p.Id).ToArray();
-        await Save(admin.Client, Week with { ProjectIds = planned });
+        var planned = projects[..31].Select(p => Promotion(p)).ToArray();
+        await Save(admin.Client, Week with { Projects = planned });
 
         var first = await Targets(admin.Client, "project", prefix);
         var last = await Targets(admin.Client, "project", prefix, 2);
-        Assert.Equal(planned, first.Planned.Select(t => t.Id));
+        Assert.Equal(planned.Select(p => p.Id), first.Planned.Select(t => t.Id));
         Assert.Equal(first.Planned, last.Planned);
         Assert.Equal(31, first.Total);
         Assert.Equal(first.Total, last.Total);
