@@ -110,6 +110,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var content = p.Read();
         var canReadChannels = await CanReadChannels(token);
         // Redact only this response, never the aggregate used by a write.
+        content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
         if (!canReadChannels) content.FollowUps = [.. content.FollowUps.Select(f => f with { Channels = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.LeadId, p.Stage, p.Result,
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
@@ -167,8 +168,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         input.Apply(p, contacts, channels);
         return null;
     }
-    private static void Audit(ProjectContent content, UserInfo actor, string type, string description) =>
-        content.Events.Add(new(DateTimeOffset.UtcNow, actor.Id, UserName(actor), type, description));
+    private static void Audit(ProjectContent content, UserInfo actor, string type, string description, SalesProject? stageChange = null) =>
+        content.Record(new(DateTimeOffset.UtcNow, actor.Id, UserName(actor), type, description), stageChange);
 
     [HttpPost]
     public async Task<IActionResult> Create(SalesProjectInput input, CancellationToken token) => await CreateProject(input, null, token);
@@ -189,7 +190,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             content.Requirement = lead.Requirement;
             content.Budget = lead.Budget;
         }
-        Audit(content, actor, "create", leadId == null ? "销售新建项目" : "从线索转换为项目");
+        Audit(content, actor, "create", leadId == null ? "销售新建项目" : "从线索转换为项目", p);
         p.Write(content); db.SalesProjects.Add(p);
         await db.SaveChangesAsync(token); await tx.CommitAsync(token);
         return StatusCode(201, new { p.Id });
@@ -226,8 +227,10 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPut("{id:guid}/basic")]
     public Task<IActionResult> Edit(Guid id, SalesProjectEdit request, CancellationToken token) => ChangeCore(id, request.Version, async (p, content, actor) => {
         if (content.Quotes.Any(q => q.SubmittedAt != null) && request.Input.CustomerId != p.CustomerId) return BadRequest(Error("已有提交报价，客户保持固定"));
+        var previousType = p.ProjectType;
         if (await ApplyBasic(p, content, request.Input, actor, token) is { } error) return error;
-        Audit(content, actor, "basic", "更新项目基本信息"); return null;
+        Audit(content, actor, "basic", "更新项目基本信息", previousType != p.ProjectType ? p : null);
+        return null;
     }, reviewer: false, token);
 
     [HttpGet("{id:guid}/analysis")]
@@ -372,8 +375,10 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (!SalesProjectRules.StageReady(p.Stage, content))
             return Task.FromResult<string?>(p.Stage == SalesProjectRules.QuoteStage && !SalesProjectRules.QuoteApproved(content)
                 ? "当前报价须通过全部审批后才能进入制定投标策略阶段" : "请先保存并完成当前阶段信息与全部事项");
-        Audit(content, actor, "advance", $"{SalesProjectRules.Stages[p.Stage - 1].Name} → {SalesProjectRules.Stages[next - 1].Name}");
-        p.Stage = next; return Task.FromResult<string?>(null);
+        var from = SalesProjectRules.Stages[p.Stage - 1].Name;
+        p.Stage = next;
+        Audit(content, actor, "advance", $"{from} → {SalesProjectRules.Stages[next - 1].Name}", p);
+        return Task.FromResult<string?>(null);
     });
 
     [HttpPost("{id:guid}/rollback")]
@@ -391,18 +396,18 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             description += $"；已从报价 R{approved.Revision} 生成草稿 R{draft.Revision}，需重新提交审批";
         }
         p.Stage = input.TargetStage;
-        Audit(content, actor, "rollback", description);
+        Audit(content, actor, "rollback", description, p);
         return Task.FromResult<string?>(null);
     });
 
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified)) return Task.FromResult<string?>("请先完成当前流程的所有阶段事项和报价审批");
-        if (input.Result is not ("won" or "lost" or "invalid") || string.IsNullOrWhiteSpace(input.Note) || input.Date < DateOnly.FromDateTime(p.CreatedAt.UtcDateTime.AddHours(8)) || input.Date > DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)))
+        if (input.Result is not ("won" or "lost" or "invalid") || string.IsNullOrWhiteSpace(input.Note) || input.Date < BusinessDate.FromInstant(p.CreatedAt) || input.Date > BusinessDate.Today)
             return Task.FromResult<string?>("请核对完结结果、说明与日期（创建日至今天）");
         p.Stage = 6; p.Result = input.Result; p.CompletedDate = input.Date;
         content.CompletionNote = input.Note.Trim(); content.CompletedBy = actor.Id;
-        Audit(content, actor, "complete", $"项目完结：{input.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}；{input.Note.Trim()}");
+        Audit(content, actor, "complete", $"项目完结：{input.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}；{input.Note.Trim()}", p);
         return Task.FromResult<string?>(null);
     });
 

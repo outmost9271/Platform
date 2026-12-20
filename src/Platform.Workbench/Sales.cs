@@ -224,17 +224,17 @@ internal static partial class Workbench
                 Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id,
                 ContactIds = [.. contacts.Select(c => c.Id)], ContactNames = [.. contacts.Select(c => c.Name)],
                 ChannelIds = [.. channels.Select(c => c.Id)], ChannelNames = [.. channels.Select(c => c.FullName)],
-                LeadId = lead?.Id, OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)), Stage = stage,
+                LeadId = lead?.Id, OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)),
                 ProjectStatus = projectStatus ?? (((client + owner) % 3) switch { 0 => "committed", 1 => "sprint", _ => "highRisk" }),
                 ProjectType = projectType, ExpectedSigningDate = expectedSigningDate ?? expected.AddDays(3)
             };
             if (project.ContactIds.Distinct().Count() != contactCount || project.ChannelIds.Distinct().Count() != channelCount)
                 throw new InvalidOperationException($"{project.Name} 的联系人或渠道缺失或重复。");
             var content = new ProjectContent { Requirement = need, Budget = budget };
-            void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null)
+            void Log(DateTimeOffset time, string type, string text, UserInfo? actor = null, SalesProject? stageChange = null)
             {
                 actor ??= seller;
-                content.Events.Add(new(time, actor.Id, Display(actor), type, text));
+                content.Record(new(time, actor.Id, Display(actor), type, text), stageChange);
             }
             void Follow(DateOnly day, string text, string next, int customerCount, int contactsPerChannel, DateTimeOffset? at = null)
             {
@@ -255,7 +255,7 @@ internal static partial class Workbench
                     selectedContacts, selectedChannels));
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
             }
-            Log(project.CreatedAt, "create", converted ? "从线索转换为项目" : "销售新建项目");
+            Log(project.CreatedAt, "create", converted ? "从线索转换为项目" : "销售新建项目", stageChange: project);
             var (flow, plan, method, papers, strategy) = (client % 3) switch {
                 0 => ("信息部提案，财务会签后报总经理。", "技术评审通过后提交采购申请。", "三方询价", "分项报价和服务承诺函", "区分必选和可选费用，说明实施边界。"),
                 1 => ("使用部门初审，采购委员会集体决策。", "纳入本批集中采购。", "邀请招标", "资质文件和技术偏离表", "按评分项逐条响应，附同类项目验收记录。"),
@@ -289,7 +289,8 @@ internal static partial class Workbench
                 if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}",
                     customerCount: 1, contactsPerChannel: 0, at: At(day, hour, 30));
                 var advance = def.Number == SalesProjectRules.QuoteStage ? At(saved, 16) : At(day, hour, 45);
-                Log(advance, "advance", $"{def.Name} → {path[i + 1].Name}");
+                project.Stage = path[i + 1].Number;
+                Log(advance, "advance", $"{def.Name} → {path[i + 1].Name}", stageChange: project);
             }
             if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next,
                 customerCount: channelCount == 0 ? contactCount : 0, contactsPerChannel: 1);
@@ -365,14 +366,14 @@ internal static partial class Workbench
                 db.SalesProjectAnalyses.Add(record);
             }
             if (outcome is { } result) {
-                if (!SalesProjectRules.CanComplete(stage, content, project.IsSimplified)) throw new InvalidOperationException(project.Name);
+                if (!SalesProjectRules.CanComplete(project.Stage, content, project.IsSimplified)) throw new InvalidOperationException(project.Name);
                 project.Stage = 6;
                 project.Result = result.Result;
                 project.CompletedDate = expected.AddDays(3) > today ? today : expected.AddDays(3);
                 content.CompletedBy = seller.Id;
                 content.CompletionNote = result.Note;
                 var label = result.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" };
-                Log(At(project.CompletedDate.Value, 18), "complete", $"项目完结：{label}；{result.Note}");
+                Log(At(project.CompletedDate.Value, 18), "complete", $"项目完结：{label}；{result.Note}", stageChange: project);
             }
             content.Events = [.. content.Events.OrderBy(e => e.Time)];
             // 分析只追加操作记录，独立计版，不改变项目最近更新时间。
