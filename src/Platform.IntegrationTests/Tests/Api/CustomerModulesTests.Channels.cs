@@ -175,7 +175,7 @@ public sealed partial class CustomerModulesTests
         });
         db.ChannelContacts.Add(Person(contact, "渠道联系人"));
         foreach (var kind in new[] { "year", "quarter", "month" })
-            db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1 });
+            db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1, PerformanceTarget = 100 });
         await db.SaveChangesAsync(Token);
 
         sales.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await Read<CustomerDetailsModel>(sales, url)).RequestToken);
@@ -183,7 +183,8 @@ public sealed partial class CustomerModulesTests
             "在跟项目", customer.Id, [free.Id], owner.Id, 100, "committed", "initialContact", BeijingToday, [active.Id]), Token);
         project.EnsureSuccessStatusCode();
         using var week = await sales.PostAsJsonAsync("/api/marketing-plans",
-            new MarketingPlanInput("week", "2024-01-01", 0, 0, [], [kept.Id, planned.Id], []), Token);
+            new MarketingPlanInput("week", "2024-01-01", OpportunityCount: 0, OpportunityAmount: 0, PerformanceTarget: 100,
+                ProjectIds: [], ChannelIds: [kept.Id, planned.Id], Tasks: []), Token);
         week.EnsureSuccessStatusCode();
 
         using var rejected = await PutChannels(client, url, kept.Id, added.Id);

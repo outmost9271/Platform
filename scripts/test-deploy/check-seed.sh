@@ -129,7 +129,8 @@ seed
     FROM "SalesProjectAnalyses" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"') == t ]]
 # The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
 [[ $(sql 'WITH projects AS (
-    SELECT "Id", "Stage" AS stage, "ProjectType" AS project_type, "OpportunityAmount" AS amount,
+    SELECT "Id", "Stage" AS stage, "Result" AS result, "CompletedDate" AS completed,
+        "ProjectType" AS project_type, "OpportunityAmount" AS amount,
         "ProjectType" IN ($$under100k$$, $$renewal$$) AS simplified,
         ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
         "Content"::jsonb->$$quotes$$-> -1 AS latest, "Content"::jsonb->$$events$$ AS events
@@ -153,6 +154,8 @@ seed
         WHEN simplified AND stage <> 1 THEN ARRAY[1, 4]
         ELSE ARRAY(SELECT generate_series(1, least(stage, 5))) END)
     AND bool_or(stage = 4 AND latest IS NULL)
+    AND bool_or(result = $$won$$ AND completed IS NOT NULL AND (latest->>$$total$$)::numeric <> amount)
+    AND bool_and(((latest->>$$total$$)::numeric > 0) IS TRUE) FILTER (WHERE result = $$won$$)
     AND count(DISTINCT latest->>$$status$$) FILTER (WHERE stage = 4 AND latest->>$$status$$ IN ($$draft$$, $$pending$$, $$rejected$$)) = 3
     AND NOT EXISTS (SELECT 1 FROM projects WHERE stage >= 5 AND (latest->>$$status$$ IS DISTINCT FROM $$approved$$
         OR coalesce(jsonb_array_length(latest->$$steps$$), 0) < 2
@@ -167,7 +170,10 @@ seed
   FROM projects') == t ]]
 # Volume scales with the elapsed part of the year, including on the first days of January.
 [[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today)
-  SELECT (SELECT count(DISTINCT "Kind") = 4 AND count(DISTINCT "UserId") = 8 FROM "MarketingPlans" WHERE "Version" > 0)
+  SELECT (SELECT count(DISTINCT ("UserId", "Kind")) = 8 * 4
+        AND bool_and(("Version" > 0 AND "PerformanceTarget" BETWEEN 1 AND 9999999999
+            AND "PerformanceTarget" = greatest(1, trunc("OpportunityAmount" * 0.4))) IS TRUE)
+        FROM "MarketingPlans")
     AND (SELECT count(*) >= 8 FROM "DailyReports" WHERE "Date" = today)
     AND (SELECT count(*) >= 8 FROM "WeeklyReports")
     AND (SELECT count(*) = 22 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
