@@ -80,6 +80,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
   const { action } = usePlanLabels()
   const title = pending ? action(period.kind, '填写', 'Fill') : action(period.kind, '编辑', 'Edit')
   const errors = validateDraft(draft, period.kind)
+  const invalidGoals = errors.count || errors.amount || errors.performanceTarget
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   // Only focus on entry. Keyboard navigation between tabs must keep focus on the tab.
@@ -113,9 +114,9 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
     if (locked.current || conflict || picker) return
     setSubmitted(true)
     setError('')
-    if (errors.count || errors.amount || errors.tasks.some(Boolean)) {
+    if (invalidGoals || errors.tasks.some(Boolean)) {
       const form = event.currentTarget
-      onSelect(errors.count || errors.amount ? 'opportunities' : 'tasks')
+      onSelect(invalidGoals ? 'opportunities' : 'tasks')
       requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
@@ -172,7 +173,7 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
           if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.repeat && !event.defaultPrevented) cancel()
         }}>
           {!weekly ? goals : <PlanTabs active={active} onSelect={onSelect} caption={text('计划数量', 'Planned')} summaries={{
-            opportunities: errors.count || errors.amount ? text('待填写', 'Required') : String(Number(draft.count)),
+            opportunities: invalidGoals ? text('待填写', 'Required') : String(Number(draft.count)),
             projects: String(draft.projects.length),
             channels: canUseChannels ? String(draft.channels.length) : text('无权限', 'Restricted'),
             tasks: errors.tasks.some(Boolean) ? text('待填写', 'Incomplete') : String(draft.tasks.length),

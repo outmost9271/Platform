@@ -82,9 +82,15 @@
 }
 
 .metrics {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--mantine-spacing-lg);
+
+  & > * {
+    flex: 1 1 19rem;
+    min-inline-size: 0;
+  }
+  & > .quantity { flex: 0.5 1 10rem; }
 }
 
 .task {

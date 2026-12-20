@@ -9,10 +9,13 @@ import { getBusinessToday } from '@Shared/utils/businessDate'
 import { createEntry } from '../api/marketingPlansApi'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
-  amountFromPercentage, periodFor, planHierarchy, validPlanAmount, withinParent, type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
+  amountFromPercentage, parsePerformanceTarget, periodFor, planHierarchy, validPlanAmount, withinParent,
+  type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
 } from '../model/plans'
 import { AmountFields, PeriodGoal } from './AmountFields'
 import { PeriodTools } from './PeriodTools'
+
+const emptyGoals: AmountDraft = { amount: '', performanceTarget: '' }
 
 export function NewEntry({ initial, parent, data, close, show, refresh }: {
   initial: Period; parent?: Period; data: PlanListResponse
@@ -21,13 +24,13 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
   const text = useBilingualText()
   const { names, action, periodLabel } = usePlanLabels()
   const [period, setPeriod] = useState(initial)
-  const [draft, setDraft] = useState<AmountDraft>({ amount: '' })
+  const [draft, setDraft] = useState(emptyGoals)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locked = useRef(false)
-  const { commit, confirmLeave } = useWorkspaceGuard(Boolean(draft.amount || draft.percentage), busy)
+  const { commit, confirmLeave } = useWorkspaceGuard(Boolean(draft.amount || draft.percentage || draft.performanceTarget), busy)
   const { existing, missing, parentAmount } = planHierarchy(period, data.items)
   // A missing ancestor can be created in place only when the dialog is not tied to a row.
   const submitBlocked = !withinParent(period, parent) || Boolean(parent && missing)
@@ -35,8 +38,9 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
   const title = action(period.kind, '新建', 'New')
   const cancel = () => confirmLeave(close)
   // If the period or list changes, a percentage must follow the currently displayed parent.
-  const goal = draft.percentage === undefined ? draft : parentAmount
-    ? { percentage: draft.percentage, amount: amountFromPercentage(draft.percentage, parentAmount) } : { amount: '' }
+  const goals = draft.percentage === undefined ? draft : {
+    ...draft, percentage: parentAmount ? draft.percentage : undefined, amount: amountFromPercentage(draft.percentage, parentAmount),
+  }
 
   function select(next: Period) {
     setPickerOpen(false)
@@ -50,8 +54,8 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
     event.preventDefault()
     if (locked.current || pickerOpen || submitBlocked) return
     if (existing) return confirmLeave(() => show(existing, false))
-    if (missing) return confirmLeave(() => { setDraft({ amount: '' }); select(missing) })
-    if (!weekly && !validPlanAmount(goal.amount)) {
+    if (missing) return confirmLeave(() => { setDraft(emptyGoals); select(missing) })
+    if (!weekly && (!validPlanAmount(goals.amount) || parsePerformanceTarget(goals.performanceTarget) === null)) {
       setSubmitted(true)
       const form = event.currentTarget
       requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
@@ -61,7 +65,7 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
     setBusy(true)
     setError('')
     try {
-      const entry = await createEntry(period, data.requestToken, goal.amount)
+      const entry = await createEntry(period, data.requestToken, goals)
       commit(() => show(entry, true))
     } catch (reason) {
       if (isConflictError(reason) || isResourceUnavailable(reason)) refresh()
@@ -86,7 +90,7 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
           </Alert> : weekly ? <Text size="sm" c="dimmed">
             {parent && text('周计划归入周一所在的月份。', 'A week belongs to the month it starts in. ')}
             {text('创建后，点击列表中的周计划填写目标和工作安排。', 'Open the new week in the list to fill in goals and tasks.')}
-          </Text> : <AmountFields period={period} parentAmount={parentAmount} value={goal} change={setDraft} submitted={submitted} />}
+          </Text> : <AmountFields period={period} parentAmount={parentAmount} value={goals} change={setDraft} submitted={submitted} />}
         {error && !existing && <Alert color="red" role="alert">{error}</Alert>}
         <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel} saving={busy} submitDisabled={submitBlocked}
           submitLabel={existing ? text('定位已有计划', 'Locate existing plan')

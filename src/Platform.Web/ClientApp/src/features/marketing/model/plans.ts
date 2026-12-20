@@ -14,6 +14,8 @@ type PlanBase = Period & {
   version: number
   opportunityCount: number
   opportunityAmount: number
+  performanceTarget: number
+  completedPerformance: number | null
 }
 export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
@@ -24,7 +26,7 @@ export type Plan = PlanBase & {
   tasks: Task[]
 }
 export type PlanResponse = { requestToken: string; plan: Plan | null; parentAmount: number | null }
-export type AmountDraft = { amount: string; percentage?: string }
+export type AmountDraft = { amount: string; percentage?: string; performanceTarget: string }
 export type Draft = AmountDraft & {
   count: string
   projects: Target[]
@@ -64,9 +66,17 @@ export function planHierarchy(period: Period, items: PlanEntry[]) {
   return { existing: find(period), missing, parentAmount: parent?.opportunityAmount ?? null }
 }
 
-// Plan targets allow zero and cents, independently of the whole-yuan amount on a project.
+// Only the opportunity target allows zero, cents and conversion from a parent share.
 export function validPlanAmount(raw: string) {
   return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
+}
+
+export function parsePerformanceTarget(raw: string) {
+  const input = raw.trim()
+  // Check grouping before removing commas so a typo like 1,00 never changes the goal silently.
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(input)) return null
+  const amount = Number(input.replaceAll(',', ''))
+  return amount > 0 && amount <= 9_999_999_999 ? amount : null
 }
 
 // Percentages are an input aid, not a second stored target. Round once, in integer cents.
@@ -98,6 +108,7 @@ export function initialDraft(plan: Plan | null): Draft {
   return {
     count: filled ? String(plan.opportunityCount) : '',
     amount: filled ? String(plan.opportunityAmount) : '',
+    performanceTarget: filled ? String(plan.performanceTarget) : '',
     projects: plan?.projects ?? [], channels: plan?.channels ?? [], tasks: plan?.tasks ?? [],
   }
 }
@@ -106,17 +117,20 @@ export function validateDraft(draft: Draft, kind: PlanKind = 'week') {
   return {
     count: kind === 'week' && (!/^\d+$/.test(draft.count) || Number(draft.count) > 999999),
     amount: !validPlanAmount(draft.amount),
+    performanceTarget: parsePerformanceTarget(draft.performanceTarget) === null,
     tasks: kind === 'week' ? draft.tasks.map(({ title }) => !title.trim() || title.trim().length > 200) : [],
   }
 }
 
-export function amountCommand(period: Period, amount: string, version?: number) {
-  return { kind: period.kind, date: period.start, version, opportunityAmount: Number(amount) }
+export function amountCommand(period: Period, draft: AmountDraft, version?: number) {
+  const performanceTarget = parsePerformanceTarget(draft.performanceTarget)
+  if (performanceTarget === null) throw new Error('Invalid performance target')
+  return { kind: period.kind, date: period.start, version, opportunityAmount: Number(draft.amount), performanceTarget }
 }
 
 // The server derives progress from project follow-ups and customer opportunity sources.
 export function planCommand(period: Period, draft: Draft, version?: number) {
-  const goal = amountCommand(period, draft.amount, version)
+  const goal = amountCommand(period, draft, version)
   if (period.kind !== 'week') return goal
   return {
     ...goal, opportunityCount: Number(draft.count),
@@ -129,8 +143,8 @@ export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
   items.reduce((total, item) => total + item.amount, 0)
 
 export function entryFromPlan(plan: Plan): PlanEntry {
-  const { id, kind, start, end, version, opportunityCount, opportunityAmount } = plan
-  return { id, kind, start, end, version, opportunityCount, opportunityAmount,
+  const { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceTarget, completedPerformance } = plan
+  return { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceTarget, completedPerformance,
     completedAmount: needsInput(plan) ? null : sumOpportunityAmounts(plan.opportunities) }
 }
 

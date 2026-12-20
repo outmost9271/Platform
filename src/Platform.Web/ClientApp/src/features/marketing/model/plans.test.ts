@@ -3,13 +3,14 @@ import { entryPath, planReturn, validDate } from '../public/planLinks'
 import { availableChild, buildPlanTree, currentPath, periodKey, planMoney, visiblePlans } from './planTree'
 import { percent } from './board'
 import {
-  amountFromPercentage, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
-  planTotals, shiftDate, validateDraft, withinParent, type Plan,
+  amountCommand, amountFromPercentage, entryFromPlan, initialDraft, needsInput, parsePerformanceTarget, percentageOf,
+  periodFor, planCommand, planHierarchy, planTotals, shiftDate, validateDraft, withinParent, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
   ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0.1,
+  performanceTarget: 1800, completedPerformance: 2350.75,
   opportunities: [
     { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
     { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
@@ -83,9 +84,9 @@ describe('计划管理层级', () => {
 
   it('缓存只保存各期实绩摘要，待填写不显示假零；万元简写不丢分，未达标不进位到百分之百', () => {
     const summary = entryFromPlan(plan)
-    expect(summary.completedAmount).toBe(30)
+    expect(summary).toMatchObject({ completedAmount: 30, performanceTarget: 1800, completedPerformance: 2350.75 })
     expect(summary).not.toHaveProperty('opportunities')
-    expect(entryFromPlan({ ...plan, version: 0 }).completedAmount).toBeNull()
+    expect(entryFromPlan({ ...plan, completedPerformance: 0 }).completedPerformance).toBe(0)
     expect(planMoney(12000000, true)).toBe('1,200 万')
     expect(planMoney(12000000.01, true)).toBe('¥12,000,000.01')
     expect(percent({ count: 860, goal: 1200 }, 2)).toBe(71.67)
@@ -133,13 +134,29 @@ describe('市场计划管理', () => {
     for (const input of ['', '-1', '0.00001', '1e2', '25%']) expect(amountFromPercentage(input, 100)).toBe('')
   })
 
-  it('年季月只校验并提交商机金额，不要求填写周任务', () => {
-    const draft = { ...initialDraft(null), amount: '0.1', percentage: '20' }
+  it('业绩目标只接受范围内的正整数，支持正确的千分位，不容错改写非法输入', () => {
+    expect(parsePerformanceTarget('1')).toBe(1)
+    expect(parsePerformanceTarget(' 12,345 ')).toBe(12345)
+    expect(parsePerformanceTarget('9999999999')).toBe(9_999_999_999)
+    expect(parsePerformanceTarget('9,999,999,999')).toBe(9_999_999_999)
+    for (const performanceTarget of ['', ' ', '0', '000', '-1', '+1', '1.0', '1.5', '1e3', '0x10', '10%', '1,00',
+      '1,,000', ',100', '1234,567', '1 000', '1,000.00', '10000000000', '10,000,000,000']) {
+      const draft = { ...initialDraft(plan), performanceTarget }
+      expect(validateDraft(draft).performanceTarget).toBe(true)
+      expect(() => planCommand(period, draft)).toThrow()
+    }
+  })
+
+  it('年季月创建和编辑分别提交商机与业绩，不提交占比、只读完成值或周任务', () => {
+    const draft = { ...initialDraft(null), amount: '0.1', percentage: '20', performanceTarget: '1,234', completedPerformance: 999 }
     for (const kind of ['year', 'quarter', 'month'] as const) {
       const p = periodFor(kind, period.start)
-      expect(validateDraft(draft, kind)).toEqual({ count: false, amount: false, tasks: [] })
+      expect(validateDraft(draft, kind)).toEqual({ count: false, amount: false, performanceTarget: false, tasks: [] })
       expect(validateDraft({ ...draft, amount: '' }, kind).amount).toBe(true)
-      expect(planCommand(p, draft, 1)).toEqual({ kind, date: p.start, version: 1, opportunityAmount: 0.1 })
+      expect(validateDraft({ ...draft, performanceTarget: '' }, kind).performanceTarget).toBe(true)
+      const goals = { kind, date: p.start, opportunityAmount: 0.1, performanceTarget: 1234 }
+      expect(amountCommand(p, draft)).toEqual(goals)
+      expect(planCommand(p, draft, 1)).toEqual({ ...goals, version: 1 })
       expect(planReturn({ workspace: '/marketing', ...p })).toBe(`/marketing?tab=weekly-monthly&kind=${kind}&date=${p.start}`)
     }
   })
@@ -164,13 +181,17 @@ describe('市场计划管理', () => {
   it('新建只定位周期，待填写和明确保存的零目标有不同显示，首次填报带版本零', () => {
     expect(entryPath(period, true)).toBe('/marketing?tab=weekly-monthly&create=week&date=2026-12-28')
     expect(entryPath(period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
-    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, projects: [], channels: [], tasks: [] }
+    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, performanceTarget: 0, completedPerformance: null,
+      opportunities: [], projects: [], channels: [], tasks: [] }
     expect(needsInput(blank)).toBe(true)
-    expect(initialDraft(blank)).toMatchObject({ count: '', amount: '' })
-    const saved = { ...blank, version: 1 }
+    expect(entryFromPlan(blank)).toMatchObject({ completedAmount: null, performanceTarget: 0, completedPerformance: null })
+    expect(initialDraft(blank)).toMatchObject({ count: '', amount: '', performanceTarget: '' })
+    const saved = { ...blank, version: 1, performanceTarget: 1, completedPerformance: 0 }
     expect(needsInput(saved)).toBe(false)
-    expect(initialDraft(saved)).toMatchObject({ count: '0', amount: '0' })
-    expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, opportunityCount: 0, opportunityAmount: 0 })
+    expect(initialDraft(saved)).toMatchObject({ count: '0', amount: '0', performanceTarget: '1' })
+    expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({
+      version: 0, opportunityCount: 0, opportunityAmount: 0, performanceTarget: 1,
+    })
   })
 
   it('按整元汇总真实商机，保留到分的计划目标，项目推进只统计数量', () => {
@@ -181,20 +202,21 @@ describe('市场计划管理', () => {
     })
   })
 
-  it('拒绝空白、越界、精度丢失和空任务，允许显式为零', () => {
+  it('拒绝空白、越界、精度丢失和空任务，商机目标允许显式为零', () => {
     const empty = initialDraft(null)
-    expect(validateDraft(empty)).toMatchObject({ count: true, amount: true })
+    expect(validateDraft(empty)).toMatchObject({ count: true, amount: true, performanceTarget: true })
     for (const amount of ['1.001', '-1', '1e2', '10000000000', ' ']) expect(validateDraft({ ...empty, amount }).amount).toBe(true)
-    expect(validateDraft({ ...empty, amount: '0', count: '0' })).toEqual({ count: false, amount: false, tasks: [] })
+    expect(validateDraft({ ...empty, amount: '0', count: '0', performanceTarget: '1' }))
+      .toEqual({ count: false, amount: false, performanceTarget: false, tasks: [] })
     expect(validateDraft({ ...empty, count: '1000000', amount: '9999999999.99', tasks: [{ title: ' ', completed: false }] }))
-      .toEqual({ count: true, amount: false, tasks: [true] })
+      .toEqual({ count: true, amount: false, performanceTarget: true, tasks: [true] })
   })
 
   it('编辑只写目标、选中编号和手动任务，不能回传伪造的自动业绩', () => {
-    const draft = initialDraft(plan)
+    const draft = { ...initialDraft(plan), completedPerformance: 999 }
     draft.tasks = [...draft.tasks, { title: ' 拜访 ', completed: false }]
     expect(planCommand(period, draft, plan.version)).toEqual({
-      kind: 'week', date: period.start, version: 4, opportunityCount: 1, opportunityAmount: 0.1,
+      kind: 'week', date: period.start, version: 4, opportunityCount: 1, opportunityAmount: 0.1, performanceTarget: 1800,
       projectIds: ['a', 'c'], channelIds: ['d', 'e'], tasks: [...plan.tasks, { title: '拜访', completed: false }],
     })
   })

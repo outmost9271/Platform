@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Progress, Table, Text } from '@mantine/core'
+import { Badge, Button, Progress, Stack, Table, Text } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useRef, type MouseEventHandler } from 'react'
@@ -32,10 +32,12 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
     selected.current?.closest('tr')?.scrollIntoView({ block: 'nearest' })
   }, [highlight, located, expanded])
 
-  const goal = text('商机目标金额', 'Opportunity target')
-  const source = text('目标分解', 'Target breakdown')
-  const completed = text('已完成金额', 'Actual amount')
-  const attainment = text('达成率', 'Attainment')
+  const goal = text('商机目标', 'Opportunity target')
+  const source = text('商机目标分解', 'Target breakdown')
+  const completed = text('商机完成', 'Actual opportunities')
+  const attainment = text('商机达成率', 'Opportunity attainment')
+  const performanceTarget = text('业绩目标', 'Sales target')
+  const performance = text('业绩完成', 'Actual sales')
 
   function addButton(node: PlanNode) {
     const initial = availableChild(node, today)
@@ -49,13 +51,15 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
   }
 
   return <div className={responsive.wide}>
-    <BusinessTable variant="tree" layout="fixed" aria-label={text('计划列表', 'Plans')} stickyHeader>
+    <BusinessTable variant="tree" layout="fixed" horizontalSpacing="xs" aria-label={text('计划列表', 'Plans')} stickyHeader>
       <Table.Thead><Table.Tr>
-        <Table.Th scope="col" w="30%">{text('计划周期', 'Plan period')}</Table.Th>
-        <Table.Th scope="col" w="16%" ta="right">{goal}</Table.Th>
-        <Table.Th scope="col" w="23%">{source}</Table.Th>
-        <Table.Th scope="col" w="16%" ta="right">{completed}</Table.Th>
-        <Table.Th scope="col" ta="right">{attainment}</Table.Th>
+        <Table.Th scope="col" w="25%">{text('计划周期', 'Plan period')}</Table.Th>
+        <Table.Th scope="col" w="13%" ta="right">{goal}</Table.Th>
+        <Table.Th scope="col" w="13%">{source}</Table.Th>
+        <Table.Th scope="col" w="13%" ta="right">{completed}</Table.Th>
+        <Table.Th scope="col" w="10%" ta="right">{attainment}</Table.Th>
+        <Table.Th scope="col" w="13%" ta="right">{performanceTarget}</Table.Th>
+        <Table.Th scope="col" ta="right">{performance}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{rows.map((node) => {
         const { key, entry, children, ancestors } = node
@@ -85,11 +89,13 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
           <Table.Td data-label={source} c="dimmed">{filled ? breakdown(entry, entry.opportunityAmount, parentAmount) : '—'}</Table.Td>
           <Table.Td data-label={completed} ta="right">{actual == null ? '—' : money(actual)}</Table.Td>
           <Table.Td data-label={attainment} ta="right">
-            {rate == null ? '—' : <Group justify="flex-end" wrap="nowrap" gap="xs">
-              <Progress flex={1} aria-label={`${fullName} · ${attainment}`} size={5} value={Math.min(100, rate)} />
-              <Text span size="sm" fw={600} miw="4.5rem">{rate}%</Text>
-            </Group>}
+            {rate == null ? '—' : <Stack gap={4}>
+              <Text span size="sm" fw={600}>{rate}%</Text>
+              <Progress aria-label={`${fullName} · ${attainment}`} size={5} value={Math.min(100, rate)} />
+            </Stack>}
           </Table.Td>
+          <Table.Td data-label={performanceTarget} ta="right">{filled ? money(entry.performanceTarget) : '—'}</Table.Td>
+          <Table.Td data-label={performance} ta="right">{filled && entry.completedPerformance !== null ? money(entry.completedPerformance) : '—'}</Table.Td>
         </Table.Tr>
       })}</Table.Tbody>
     </BusinessTable>
