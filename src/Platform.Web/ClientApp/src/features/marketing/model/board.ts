@@ -98,11 +98,10 @@ function opportunityRank(person: BoardPerson, kind: PlanKind) {
 export function groupSummary({ members, personal, canUseChannels }: BoardOverview, kind: PlanKind = 'month') {
   const others = members.filter((person) => person.userId !== personal.userId)
   others.sort((a, b) => opportunityRank(b, kind) - opportunityRank(a, kind))
-  const total = (kind: PlanKind) => summarize(members.map((person) => person[kind]), canUseChannels)
   return {
     others,
     size: members.length,
     includesSelf: others.length !== members.length,
-    totals: { year: total('year'), quarter: total('quarter'), month: total('month'), week: total('week') },
+    total: summarize(members.map((person) => person[kind]), canUseChannels),
   }
 }

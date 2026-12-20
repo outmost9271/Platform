@@ -60,27 +60,29 @@ describe('统一市场计划看板', () => {
 
   it('本人只在上方显示，但所属组的所有周期都计入本人，不平均百分比', () => {
     const members = [person('a', 10, 20), me, person('b', 5, 5)]
-    const { others, totals, includesSelf } = groupSummary({ ...overview, members })
+    const data = { ...overview, members }
+    const { others, total, includesSelf } = groupSummary(data)
     expect(includesSelf).toBe(true)
     expect(others.map((p) => p.userId)).toEqual(['b', 'a'])
     expect(members.map((p) => p.userId)).toEqual(['a', 'me', 'b'])
-    expect(totals.year).toBeNull()
-    expect(totals.week?.filled).toBe(1)
-    expect(totals.month?.filled).toBe(3)
-    expect(amountOf(totals.quarter!.opportunities)).toEqual({ count: 180, goal: 0.3 })
-    expect(percent(amountOf(totals.month!.opportunities))).toBe(76)
-    expect(execution(totals.week!)).toEqual({ count: 3, goal: 6 })
+    expect(groupSummary(data, 'year').total).toBeNull()
+    const weekly = groupSummary(data, 'week').total!
+    expect(weekly.filled).toBe(1)
+    expect(total?.filled).toBe(3)
+    expect(amountOf(groupSummary(data, 'quarter').total!.opportunities)).toEqual({ count: 180, goal: 0.3 })
+    expect(percent(amountOf(total!.opportunities))).toBe(76)
+    expect(execution(weekly)).toEqual({ count: 3, goal: 6 })
   })
 
   it('切换到本人不隶属的组不额外加本人；月度原始比例降序，零达成率排在无目标之前', () => {
     const members = [person('无目标', 1, 0), person('零', 0, 1), person('甲', 5000, 10000),
       person('乙', 5000, 9999.99), { ...person('未创建', 0, 1), month: missing }]
-    const { others, totals, includesSelf } = groupSummary({ ...overview, members })
+    const { others, total, includesSelf } = groupSummary({ ...overview, members })
     expect(includesSelf).toBe(false)
     expect(others.map((p) => p.userId)).toEqual(['乙', '甲', '零', '无目标', '未创建'])
-    expect(totals.week).toBeNull()
-    expect(totals.month?.filled).toBe(4)
-    expect(amountOf(totals.month!.opportunities)).toEqual({ count: 10001, goal: 20000.99 })
+    expect(groupSummary({ ...overview, members }, 'week').total).toBeNull()
+    expect(total?.filled).toBe(4)
+    expect(amountOf(total!.opportunities)).toEqual({ count: 10001, goal: 20000.99 })
     expect(groupSummary(overview).others).toEqual([])
   })
 

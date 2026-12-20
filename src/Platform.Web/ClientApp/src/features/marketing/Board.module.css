@@ -1,112 +1,136 @@
 .board {
   container-type: inline-size;
   min-inline-size: 0;
-  font-size: var(--mantine-font-size-md);
+  font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  --divider: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
+  --mantine-color-dimmed: color-mix(in srgb, var(--mantine-color-text) 62%, var(--app-page-field));
 }
 
-.targets {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--mantine-spacing-sm);
-}
-
-/* Secondary text sits on a lighter surface than the workspace in dark mode. */
-:global([data-mantine-color-scheme='dark']) :is(.comparison, .columns) {
+:global([data-mantine-color-scheme='dark']) .board {
   --mantine-color-dimmed: color-mix(in srgb, var(--mantine-color-text) 80%, var(--app-page-field));
 }
 
-.comparison {
-  background: var(--app-page-field);
-  min-inline-size: 0;
-  padding: 0 var(--mantine-spacing-xs) var(--mantine-spacing-xs);
-
-  /* Group the two kinds of amount by owner instead of striping each metric. */
-  & table { --app-list-stripe: transparent; }
-  & tbody + tbody { background-color: color-mix(in srgb, var(--mantine-color-text) 3%, transparent); }
-  & thead th { color: var(--mantine-color-dimmed); }
-  & tbody th { vertical-align: middle; }
-  & .completed { text-align: end; }
+.targets,
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.comparison .completed,
-.column .completed {
+.targets { gap: var(--mantine-spacing-md); }
+
+.period,
+.columns,
+.totals {
+  background: var(--app-page-field);
+  min-inline-size: 0;
+}
+
+.period {
+  display: flex;
+  flex-direction: column;
+}
+
+.amounts { flex: 1; }
+
+.amount {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  grid-template-areas:
+    'metric metric'
+    'values values'
+    'track track'
+    'balance rate';
+  grid-template-rows: auto 1fr 5px auto;
+  gap: 6px var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+.metric { grid-area: metric; color: var(--mantine-color-dimmed); }
+.values { grid-area: values; align-self: end; }
+.track { grid-area: track; pointer-events: none; }
+.balance { grid-area: balance; }
+.rate { grid-area: rate; text-align: end; }
+
+.board .completed {
   font-size: var(--mantine-font-size-xl);
   line-height: 1.25;
   font-weight: 600;
 }
 
-.attainment {
+.amounts .amount .completed { font-size: 1.75rem; }
+
+.totals {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5rem;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
-  pointer-events: none;
+  grid-template-columns: repeat(2, minmax(0, 2fr)) minmax(11rem, 1fr);
+
+  & .amount {
+    grid-template-areas:
+      'metric rate'
+      'values balance';
+    grid-template-rows: auto 1fr;
+    row-gap: 4px;
+  }
+  & .balance { text-align: end; align-self: end; }
 }
 
-.progress {
-  position: relative;
-  isolation: isolate;
-}
+.noSubmissions { grid-column: span 2; align-self: center; }
 
-/* Outside the clipped track so day one and the last day remain visible. */
-.marker {
-  position: absolute;
-  inset-block: -4px;
-  inline-size: 2px;
-  margin-inline-start: -1px;
-  background: var(--mantine-color-text);
-  box-shadow: 0 0 0 1px var(--app-page-field);
+.submissions,
+.noSubmissions,
+.totals .amount,
+.column {
+  min-inline-size: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
 }
 
 .columns {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--app-page-field);
-  --divider: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
 }
 
-.column {
-  min-inline-size: 0;
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-
-  & svg { color: var(--mantine-color-dimmed); }
-}
-
-.column + .column { border-inline-start: var(--divider); }
+.column svg { color: var(--mantine-color-dimmed); }
+.column + .column,
+.totals > * + * { border-inline-start: var(--divider); }
 
 .execution { padding-inline: var(--mantine-spacing-xs); }
-
-/* Let the stretched detail trigger receive clicks anywhere on the track. */
 .executionTrack { pointer-events: none; }
 .execution .executionTrack { inline-size: clamp(7rem, 16cqi, 15rem); }
 
-/* Limit each shared stretched trigger to one metric. */
+/* Scope the shared stretched trigger and its keyboard outline to one metric. */
+.amount,
 .column,
 .execution {
   position: relative;
 
-  & .drill {
-    color: var(--mantine-color-anchor);
-    font-weight: 500;
-  }
-  &:has(button:is(:hover, :focus-visible)) { background-color: var(--app-list-hover); }
-  &:has(button:active) { background-color: var(--app-list-pressed); }
+  & .drill,
   & .taskSummary { font-weight: 400; }
+  & .drill { color: var(--mantine-color-dimmed); }
+  &:has(button:is(:hover, :focus-visible)) {
+    background-color: var(--app-list-hover);
+    & button { color: var(--mantine-color-anchor); }
+  }
+  &:has(button:active) { background-color: var(--app-list-pressed); }
 }
 
-@container (width < 68rem) {
+@container (width < 64rem) {
   .targets { grid-template-columns: minmax(0, 1fr); }
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .column:nth-child(odd) { border-inline-start: none; }
   .column:nth-child(n + 3) { border-block-start: var(--divider); }
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .totals .submissions { grid-column: 1 / -1; border-inline-start: none; border-block-start: var(--divider); }
 }
 
-@container (width < 30rem) {
-  .attainment { grid-template-columns: minmax(0, 1fr); }
-  .columns { grid-template-columns: minmax(0, 1fr); }
-  .column + .column {
+@container (width < 32rem) {
+  .amounts,
+  .columns,
+  .totals { grid-template-columns: minmax(0, 1fr); }
+  .noSubmissions { grid-column: auto; }
+  .column + .column,
+  .totals > * + * {
     border-inline-start: none;
     border-block-start: var(--divider);
   }

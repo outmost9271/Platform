@@ -2,6 +2,8 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ancestorsOf, percentageOf, type Period, type PlanKind } from '../model/plans'
 import { planMoney } from '../model/planTree'
 
+const boardNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 4 })
+
 export function usePlanLabels() {
   const text = useBilingualText()
   const names = {
@@ -38,6 +40,13 @@ export function usePlanLabels() {
     }
   }
   const money = (amount: number) => text(planMoney(amount, true), planMoney(amount, false))
+  function boardAmount(amount: number) {
+    // Four decimal places in 万 represent whole yuan. Keep small amounts and fractional yuan in 元.
+    const wan = amount === 0 || (amount >= 10000 && Number.isInteger(amount))
+    const value = text(boardNumber.format(wan ? amount / 10000 : amount), planMoney(amount, false))
+    const unit = text(wan ? ' 万' : ' 元', '')
+    return { value, unit, label: value + unit }
+  }
   function breakdown(period: Period, amount: number, parentAmount: number | null) {
     const parent = ancestorsOf(period).at(-1)
     if (!parent || parentAmount === null) return '—'
@@ -50,5 +59,5 @@ export function usePlanLabels() {
   function action(kind: PlanKind, zh: string, en: string) {
     return text(`${zh}${names[kind]}`, `${en} ${names[kind].toLowerCase()}`)
   }
-  return { names, targets, current, periodLabel, treeLabel, money, breakdown, action }
+  return { names, targets, current, periodLabel, treeLabel, money, boardAmount, breakdown, action }
 }

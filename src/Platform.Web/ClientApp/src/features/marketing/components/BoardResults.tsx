@@ -48,14 +48,14 @@ function WeeklyWork({ person, periods, personal, canUseChannels, open, returnTo 
     const metric = metrics?.[dimension]
     return <Stack key={dimension} gap={4} className={classes.column}>
       <Group gap={6}>
-        <Icon path={groups[dimension].icon} size={0.8} aria-hidden="true" />
-        {metric ? trigger(dimension, label) : <Text fw={500}>{label}</Text>}
+        <Icon path={groups[dimension].icon} size={0.7} aria-hidden="true" />
+        {metric ? trigger(dimension, label) : <Text size="sm">{label}</Text>}
       </Group>
       {metric ? <Group id={`${id}-${dimension}`} justify="space-between" gap="xs" align="baseline">
         <span><VisuallyHidden>{text('已完成', 'Completed')}</VisuallyHidden><span className={classes.completed}>{metric.count}</span>
-          <Text span c="dimmed"> / <VisuallyHidden>{text('目标', 'Target')}</VisuallyHidden>{metric.goal}</Text>
+          <Text span size="sm" c="dimmed"> / <VisuallyHidden>{text('目标', 'Target')}</VisuallyHidden>{metric.goal}</Text>
         </span>
-        <Text c="dimmed">{remaining(dimension, metric)}</Text>
+        <Text size="sm">{remaining(dimension, metric)}</Text>
       </Group> : <Text size="sm" c="dimmed">{text('受限', 'Restricted')}</Text>}
     </Stack>
   }
@@ -63,7 +63,7 @@ function WeeklyWork({ person, periods, personal, canUseChannels, open, returnTo 
   const completed = tasks && text(`已完成 ${tasks.count} / ${tasks.goal} 项`, `Completed ${tasks.count} of ${tasks.goal} tasks`)
   return <section aria-label={title}>
     <Group gap="xs" mb={tasks ? 'xs' : 0}>
-      <Title order={personal ? 2 : 3} fz="var(--app-section-title-size)">{title}</Title>
+      <Title order={personal ? 2 : 3} fz="lg" fw={600}>{title}</Title>
       {tasks ? <>
         <Tooltip label={note} events={{ hover: true, focus: true, touch: true }}>
           <ActionIcon variant="transparent" c="dimmed" aria-label={text('任务统计说明', 'About task progress')} aria-description={note}>
