@@ -40,12 +40,10 @@ public sealed partial class MarketingPlansTests
                 Only(summary, "status", "metrics");
                 var metrics = summary.GetProperty("metrics");
                 if (metrics.ValueKind == JsonValueKind.Null) continue;
-                Only(metrics, "opportunities", "projects", "channels", "tasks");
+                Only(metrics, "opportunities", "projects", "breakthroughs");
                 Only(metrics.GetProperty("opportunities"), "count", "goal", "amount", "amountGoal");
                 Only(metrics.GetProperty("projects"), "count", "goal");
-                Only(metrics.GetProperty("tasks"), "count", "goal");
-                if (json.GetProperty("canUseChannels").GetBoolean()) Only(metrics.GetProperty("channels"), "count", "goal");
-                else Assert.Equal(JsonValueKind.Null, metrics.GetProperty("channels").ValueKind);
+                Only(metrics.GetProperty("breakthroughs"), "count", "goal");
             }
         }
         return json.Deserialize<MarketingBoardOverview>(JsonSerializerOptions.Web)!;
@@ -144,7 +142,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(new MarketingBoardSummary("pending", null), pending.Week);
         var zero = Assert.Single(team.Members, item => item.UserId == admin.Id);
         Assert.Equal("filled", zero.Week.Status);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), null, new(0, 0)), zero.Week.Metrics);
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), new(0, 0)), zero.Week.Metrics);
         var ownGroup = await Overview(member.Client);
         Assert.Equal(new MarketingBoardGroup(first.Id, first.Name), Assert.Single(ownGroup.Groups));
         Assert.Equal(first.Id, ownGroup.GroupId);
@@ -246,13 +244,14 @@ public sealed partial class MarketingPlansTests
         var partner = SourceContact(channel);
         var laterPartner = SourceContact(later);
         var assistant = SourceContact(later, "渠道助理");
-        buyer.Id = later.Id; // A customer contact is not a channel, even when their IDs coincide.
+        buyer.Id = later.Id; // Neither a project follow-up nor a channel source covers a breakthrough contact.
         var primary = ProjectContact(shared);
+        var director = SourceContact(customer, "负责人");
         shared.ContactIds = [primary.Id, buyer.Id];
         shared.ContactNames = [primary.Name, buyer.Name];
         shared.ChannelIds = [channel.Id, later.Id];
         shared.ChannelNames = [channel.FullName, later.FullName];
-        db.AddRange(customer, shared, primary, next, ProjectContact(next), closed, channel, later, buyer, partner, laterPartner, assistant,
+        db.AddRange(customer, shared, primary, director, next, ProjectContact(next), closed, channel, later, buyer, partner, laterPartner, assistant,
             new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
             new CustomerChannel { CustomerId = customer.Id, ChannelId = later.Id },
             Project(customer, sales.Id, "上周", 500, start.AddTicks(-10)),
@@ -261,26 +260,36 @@ public sealed partial class MarketingPlansTests
             Project(customer, colleague.Id, "同事商机", 77, start), Project(customer, viewer.Id, "查询人商机", 888, start));
         await db.SaveChangesAsync(Token);
 
-        var input = Week with { OpportunityCount = 3, OpportunityAmount = 90.99m, ProjectIds = [shared.Id, next.Id],
-            ChannelIds = [channel.Id, later.Id], Tasks = [new("已完成", true), new("未完成", false)] };
+        var input = Week with { PerformanceGoal = 90.99m,
+            OpportunityItems = [Opportunity(customer, "甲"), Opportunity(customer, "乙"), Opportunity(customer, "丙")],
+            Projects = [Promotion(shared), Promotion(next)],
+            Breakthroughs = [Breakthrough(customer, primary, director), Breakthrough(customer, buyer)] };
         await SeedWeekParents(sales, colleague, viewer);
         await Save(sales.Client, input);
         shared.OpportunityAmount = 40;
         await db.SaveChangesAsync(Token);
-        await Save(colleague.Client, Week with { ProjectIds = [shared.Id] });
+        await Save(colleague.Client, Week with { Projects = [Promotion(shared)], Breakthroughs = [Breakthrough(customer, primary)] });
         await CreateJanuary(sales.Client, 90.99m);
 
-        await FollowProjectAndRecordSource(colleague.Client, shared, 1, buyer, partner, "2024-12-30");
-        await FollowProjectAndRecordSource(colleague.Client, shared, 2, buyer, partner, "2024-12-31");
-        await FollowProjectAndRecordSource(colleague.Client, next, 1, buyer, laterPartner, "2025-01-06");
-        // Neither project channels nor a customer contact alone count as channel work.
+        await FollowProject(colleague.Client, shared, 1, "2024-12-30");
+        await FollowProject(colleague.Client, shared, 2, "2024-12-31");
+        await FollowProject(colleague.Client, next, 1, "2025-01-06");
+        await RecordBreakthrough(colleague.Client, customer, "2024-12-30", primary);
+        await RecordBreakthrough(colleague.Client, customer, "2025-01-06", buyer);
         await Expect(HttpStatusCode.OK, colleague.Client.PostAsJsonAsync($"/api/sales-projects/{shared.Id}/follow-ups",
             new SalesFollowUpInput(3, new(2025, 1, 5), "联合评审", ContactIds: shared.ContactIds,
                 Channels: [new(later.Id, [assistant.Id, laterPartner.Id]), new(channel.Id, [partner.Id])]), Token));
+        await RecordSource(colleague.Client, buyer, "2025-01-05", laterPartner, assistant, partner);
         await RecordSource(colleague.Client, buyer, "2025-01-05");
-        var work = await Details(sales.Client, "personal", "channels");
-        Assert.Equal(new DateOnly(2024, 12, 31), Assert.Single(work, c => c.Id == channel.Id).Date);
-        Assert.False(Assert.Single(work, c => c.Id == later.Id).Completed);
+        await Expect(HttpStatusCode.Conflict, colleague.Client.PutAsJsonAsync($"/api/customers/{customer.Id}/channels",
+            new { channelIds = Array.Empty<Guid>() }, Token));
+        var partial = await Overview(client, group.Id);
+        Assert.Equal(new MarketingBoardCounts(0, 2), Assert.Single(partial.Members, m => m.UserId == sales.Id).Week.Metrics!.Breakthroughs);
+        Assert.Equal(new MarketingBoardCounts(1, 1), Assert.Single(partial.Members, m => m.UserId == colleague.Id).Week.Metrics!.Breakthroughs);
+        await RecordBreakthrough(colleague.Client, customer, "2024-12-31", director);
+        var work = await Details(sales.Client, "personal", "breakthroughs");
+        Assert.Equal(new DateOnly(2024, 12, 31), Assert.Single(work, c => c.Completed).Date);
+        Assert.Null(Assert.Single(work, c => !c.Completed).Date);
 
         var overview = await Overview(client);
         Assert.True(overview.CanUseChannels);
@@ -293,10 +302,10 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(888m, overview.Personal.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(new[] { sales.Id, colleague.Id }.Order(), overview.Members.Select(p => p.UserId).Order());
         var seller = Assert.Single(overview.Members, p => p.UserId == sales.Id);
-        var expected = new MarketingBoardMetrics(new(2, 3, 60, 90.99m), new(1, 2), new(1, 2), new(1, 2));
+        var expected = new MarketingBoardMetrics(new(2, 3, 60, 90.99m), new(1, 2), new(1, 2));
         Assert.Equal(new MarketingBoardSummary("filled", expected), seller.Week);
         Assert.Equal(seller, (await Overview(sales.Client, date: "2024-12-30")).Personal);
-        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(1, 1), new(0, 0), new(0, 0)),
+        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(1, 1), new(1, 1)),
             Assert.Single(overview.Members, item => item.UserId == colleague.Id).Week.Metrics);
         Assert.Equal(540m, seller.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(640m, seller.Quarter.Metrics!.Opportunities.Amount);
@@ -304,7 +313,7 @@ public sealed partial class MarketingPlansTests
 
         var january = await Overview(client, group.Id, "2025-01-31");
         Assert.Equal(new MarketingBoardPeriod("month", new(2025, 1, 1), new(2025, 1, 31)), january.Periods.Month);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50, 90.99m), new(0, 0), new(0, 0), new(0, 0)),
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50, 90.99m), new(0, 0), new(0, 0)),
             Assert.Single(january.Members, item => item.UserId == sales.Id).Month.Metrics);
         Assert.Equal("missing", Assert.Single(january.Members, item => item.UserId == colleague.Id).Month.Status);
 
@@ -322,8 +331,11 @@ public sealed partial class MarketingPlansTests
         revoke.EnsureSuccessStatusCode();
         var restricted = await Overview(client, group.Id);
         Assert.False(restricted.CanUseChannels);
-        Assert.Equal(expected with { Channels = null }, Assert.Single(restricted.Members, p => p.UserId == sales.Id).Week.Metrics);
+        Assert.Equal(expected, Assert.Single(restricted.Members, p => p.UserId == sales.Id).Week.Metrics);
         await Expect(HttpStatusCode.NoContent, sales.Client.DeleteAsync($"/api/channels/{channel.Id}", Token));
-        Assert.Equal(new MarketingBoardCounts(0, 2), (await Overview(sales.Client)).Personal.Week.Metrics!.Channels);
+        Assert.Equal(expected, (await Overview(sales.Client)).Personal.Week.Metrics);
+        await RecordBreakthrough(colleague.Client, customer, "2025-01-05", buyer);
+        var complete = await Overview(client, group.Id);
+        Assert.Equal(new MarketingBoardCounts(2, 2), Assert.Single(complete.Members, m => m.UserId == sales.Id).Week.Metrics!.Breakthroughs);
     }
 }

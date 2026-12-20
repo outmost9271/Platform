@@ -136,7 +136,7 @@ public sealed partial class CustomerModulesTests
         using var client = session;
         var url = $"/api/customers/{customer.Id}";
         var (active, closed, source) = (channels[0], channels[1], channels[2]);
-        var (contact, history, planned) = (channels[3], channels[4], channels[5]);
+        var (contact, history, sameId) = (channels[3], channels[4], channels[5]);
         var (kept, free, added) = (channels[6], channels[7], channels[8]);
         var original = await SaveChannels(client, url, channels[..^1].Select(c => c.Id).ToArray());
 
@@ -174,6 +174,8 @@ public sealed partial class CustomerModulesTests
             Date = BeijingToday, Content = "关键人突破", AuthorId = owner.Id, AuthorName = owner.UserName
         });
         db.ChannelContacts.Add(Person(contact, "渠道联系人"));
+        // Even an exact ID match in a weekly breakthrough is not a reference to a channel.
+        db.CustomerContacts.Add(new() { CustomerId = customer.Id, Id = sameId.Id, Name = "负责人", Phones = ["13800138000"] });
         foreach (var kind in new[] { "year", "quarter", "month" })
             db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1 });
         await db.SaveChangesAsync(Token);
@@ -183,14 +185,15 @@ public sealed partial class CustomerModulesTests
             "在跟项目", customer.Id, [free.Id], owner.Id, 100, "committed", "initialContact", BeijingToday, [active.Id]), Token);
         project.EnsureSuccessStatusCode();
         using var week = await sales.PostAsJsonAsync("/api/marketing-plans",
-            new MarketingPlanInput("week", "2024-01-01", 0, 0, [], [kept.Id, planned.Id], []), Token);
+            new MarketingPlanInput("week", "2024-01-01", PerformanceGoal: 0, OpportunityItems: [], Projects: [],
+                Breakthroughs: [new(customer.Id, [sameId.Id], "拜访负责人")]), Token);
         week.EnsureSuccessStatusCode();
 
         using var rejected = await PutChannels(client, url, kept.Id, added.Id);
-        await AssertChannelConflict(rejected, active, closed, source, contact, history, planned);
+        await AssertChannelConflict(rejected, active, closed, source, contact, history);
         Assert.Equal(original, (await Read<CustomerDetailsModel>(client, url)).Channels);
 
-        var replacement = channels.Where(c => c != free).ToArray();
+        var replacement = channels.Where(c => c != free && c != sameId).ToArray();
         Assert.Equal(replacement, await SaveChannels(client, url, replacement.Select(c => c.Id).ToArray()));
         Assert.Equal(replacement, (await Read<CustomerDetailsModel>(client, url)).Channels);
     }
