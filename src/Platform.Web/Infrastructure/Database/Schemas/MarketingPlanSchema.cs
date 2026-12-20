@@ -13,11 +13,15 @@ internal static class MarketingPlanSchema
         ))
         """;
     internal const string GoalsCheck = $$"""
-        "OpportunityAmount" BETWEEN 0 AND 9999999999.99 AND "OpportunityAmount" = round("OpportunityAmount", 2)
-        AND ("Version" > 0 OR ("Version" = 0 AND "Kind" = 'week' AND "OpportunityAmount" = 0))
+        "PerformanceGoal" BETWEEN 0 AND 9999999999.99 AND "PerformanceGoal" = round("PerformanceGoal", 2)
+        AND "OpportunityAmount" BETWEEN 0 AND 9999999999.99 AND "OpportunityAmount" = round("OpportunityAmount", 2)
+        AND ("Kind" <> 'week' OR "OpportunityAmount" = 0)
+        AND ("Kind" = 'week' OR "OpportunityCount" = 0)
+        AND "Version" >= 0
         AND CASE
-            WHEN "Kind" <> 'week' OR "Version" = 0 THEN
-                "OpportunityCount" = 0 AND "Content"::jsonb = '{{MarketingPlan.EmptyContent}}'::jsonb
+            WHEN "Version" = 0 THEN
+                "Kind" = 'week' AND "PerformanceGoal" = 0 AND "OpportunityCount" = 0
+                AND "Content"::jsonb = '{{MarketingPlan.EmptyContent}}'::jsonb
             WHEN jsonb_typeof("Content"::jsonb -> 'opportunityItems') = 'array'
                 AND jsonb_typeof("Content"::jsonb -> 'projects') = 'array'
                 AND jsonb_typeof("Content"::jsonb -> 'breakthroughs') = 'array' THEN

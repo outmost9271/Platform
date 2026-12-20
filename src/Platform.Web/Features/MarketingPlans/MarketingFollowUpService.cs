@@ -6,7 +6,7 @@ namespace Platform.Web.Features.MarketingPlans;
 
 internal sealed record MarketingFollowUpPage(MarketingFollowUpTarget[] Planned, MarketingFollowUpTarget[] Items, int Total);
 
-internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, MarketingPeriod week)
+internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, MarketingPeriod period)
 {
     public async Task<MarketingFollowUpPage?> List(string type, string? search, int page, CancellationToken token)
     {
@@ -14,7 +14,7 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         if (access == null) return null;
 
         var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == actorId &&
-            p.Kind == "week" && p.Start == week.Start && p.Version != 0, token);
+            p.Kind == period.Kind && p.Start == period.Start && p.Version != 0, token);
         var targets = plan?.Read() ?? new MarketingTargets([], [], []);
         var pattern = MarketingPlanService.SearchPattern(search);
         return type switch
@@ -50,7 +50,7 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         await foreach (var row in selected.AsAsyncEnumerable().WithCancellation(token))
         {
             var p = row.Project;
-            var latest = MarketingPlanService.LatestFollowUp(p, week.Start, week.End);
+            var latest = MarketingPlanService.LatestFollowUp(p, period.Start, period.End);
             planned.Add(new(p.Id, p.Name, p.Code, row.CustomerName, latest != null, latest));
         }
         var others = matches.Where(r => !ids.Contains(r.Project.Id))

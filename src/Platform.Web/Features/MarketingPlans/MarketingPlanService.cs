@@ -73,7 +73,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.OpportunityCount, p.OpportunityAmount, null))
+                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, null))
             .ToArrayAsync(token);
         var filled = entries.Where(e => e.Version != 0).ToArray();
         if (filled.Length == 0) return entries;
@@ -113,16 +113,11 @@ internal sealed class MarketingPlanService(AppDbContext db)
     {
         if (plan.Kind != input.Kind) return "不能更改计划所属周期。";
         if (input.TargetError() is { } error) return error;
-        if (plan.Kind != "week")
-        {
-            plan.OpportunityAmount = input.OpportunityAmount!.Value;
-            return null;
-        }
 
         // Match project edits' lock order: projects first, then customers and their contacts.
         var projects = await ProjectTargets(input.Projects!, plan.Version == 0 ? [] : plan.Read().Projects, token);
         if (projects == null) return "项目或阶段已失效，请核对原阶段并选择该流程的后续阶段。";
-        var opportunities = input.OpportunityItems!;
+        var opportunities = input.OpportunityItems ?? [];
         var breakthroughs = input.Breakthroughs!;
         var customerIds = opportunities.Select(o => o.CustomerId).Union(breakthroughs.Select(b => b.CustomerId)).ToArray();
         var customers = customerIds.Length == 0 ? [] : await db.Customers.FromSql($"""
@@ -151,7 +146,8 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var items = opportunities.Select(o => new MarketingOpportunityItem(o.CustomerId, customers[o.CustomerId],
             o.Name.Trim(), o.Description.Trim())).ToArray();
         plan.OpportunityCount = items.Length;
-        plan.OpportunityAmount = input.PerformanceGoal!.Value;
+        plan.OpportunityAmount = input.OpportunityAmount ?? 0;
+        plan.PerformanceGoal = input.PerformanceGoal!.Value;
         plan.Write(new(items, projects, targets.ToArray()));
         return null;
     }
@@ -190,14 +186,12 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .Select(p => new MarketingOpportunity(p.Id, p.Name, p.OpportunityAmount, BusinessDate.FromInstant(p.CreatedAt)))
             .ToArrayAsync(token);
 
-        if (plan.Kind != "week")
-            return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, 0, plan.OpportunityAmount, opportunities, [], [], []);
-
         var targets = plan.Read();
         var projects = await Projects(targets.Projects, plan.Start, end, token);
         var progress = await BreakthroughProgress.Load(db, targets.Breakthroughs, plan.Start, end, token);
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
-            opportunities, targets.OpportunityItems, projects, [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
+            plan.PerformanceGoal, opportunities, targets.OpportunityItems, projects,
+            [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
                 b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))]);
     }
 

@@ -148,7 +148,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             var actual = opportunities.GetValueOrDefault(plan.UserId);
             var target = targets[plan.UserId];
             return new MarketingBoardMetrics(
-                new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount),
+                new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.PerformanceGoal),
                 new(target.Projects.Count(p => projects.Contains(p.Id)), target.Projects.Length),
                 new(target.Breakthroughs.Count(b => breakthroughs.Latest(b) != null), target.Breakthroughs.Length));
         });

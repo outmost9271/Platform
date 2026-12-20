@@ -183,7 +183,7 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
-    public async Task AmountOnlyBoardsAndDrillDownsUseEachCalendarBoundaryAtChinaMidnight()
+    public async Task NonWeeklyBoardsIgnoreWorkTargetsAndUseEachCalendarBoundaryAtChinaMidnight()
     {
         using var sales = await Login();
         using var other = await Login();
@@ -195,16 +195,21 @@ public sealed partial class MarketingPlansTests
         var april = Project(customer, sales.Id, "下季度", 3, start.AddMonths(3));
         await using var services = factory.Services.CreateAsyncScope();
         var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(customer, january, march, april, Project(customer, other.Id, "他人项目", 100, start),
+        var contact = ProjectContact(january);
+        db.AddRange(customer, contact, january, march, april, Project(customer, other.Id, "他人项目", 100, start),
             Project(customer, sales.Id, "上年", 200, start.AddTicks(-10)), Project(customer, sales.Id, "明年", 300, start.AddYears(1)));
         await db.SaveChangesAsync(Token);
-        await CreateJanuary(client, 123.45m);
+        foreach (var kind in new[] { "year", "quarter", "month" })
+            await Save(client, NonWeekly(kind, "2025-01-01", 123.45m, 678.90m) with
+            {
+                Projects = [Promotion(january)], Breakthroughs = [Breakthrough(customer, contact)]
+            });
 
         var personal = (await Overview(client, date: "2025-01-06")).Personal;
         foreach (var (kind, summary, amount, count) in new[] { ("month", personal.Month, 1m, 1),
             ("quarter", personal.Quarter, 3m, 2), ("year", personal.Year, 6m, 3) })
         {
-            Assert.Equal(new MarketingBoardAmounts(0, 0, amount, 123.45m), summary.Metrics!.Opportunities);
+            Assert.Equal(new MarketingBoardMetrics(new(0, 0, amount, 123.45m), new(0, 0), new(0, 0)), summary.Metrics);
             var details = await Details(client, "personal", "opportunities", kind);
             Assert.Equal(count, details.Length);
             Assert.Equal(amount, details.Sum(item => item.Amount));

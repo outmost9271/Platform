@@ -61,22 +61,25 @@ public sealed record MarketingPlanInput(
         static bool ValidText(string? value, int max) => value?.Trim() is { Length: > 0 } text &&
             text.Length <= max && !text.Contains('\0');
 
-        if (Kind != "week")
+        if (!ValidAmount(PerformanceGoal))
+            return "业绩目标应在 0 至 9999999999.99 之间，最多两位小数。";
+        if (Kind == "week")
         {
-            if (PerformanceGoal != null || OpportunityItems != null || Projects != null || Breakthroughs != null)
-                return "年、季、月计划只能填写商机金额。";
-            return ValidAmount(OpportunityAmount) ? null : "商机金额应在 0 至 9999999999.99 之间，最多两位小数。";
+            if (OpportunityAmount != null || OpportunityItems == null)
+                return "周计划请提交商机明细，不填写商机金额。";
+            if (OpportunityItems.Length > 100) return "商机明细最多 100 项。";
+            if (OpportunityItems.Any(o => o == null || o.CustomerId == Guid.Empty ||
+                    !ValidText(o.Name, 200) || !ValidText(o.Description, 1000)))
+                return "请选择商机客户，填写 1 至 200 字的商机名称和 1 至 1000 字的描述。";
+        }
+        else
+        {
+            if (OpportunityItems != null) return "年、季、月计划不填写商机明细。";
+            if (!ValidAmount(OpportunityAmount)) return "商机金额应在 0 至 9999999999.99 之间，最多两位小数。";
         }
 
-        if (OpportunityAmount != null || !ValidAmount(PerformanceGoal))
-            return "周计划请填写业绩目标，金额应在 0 至 9999999999.99 之间，最多两位小数。";
-        if (OpportunityItems == null || Projects == null || Breakthroughs == null)
-            return "请完整提交商机明细、项目推进和关键人突破。";
-        if (OpportunityItems.Length > 100 || Projects.Length > 100 || Breakthroughs.Length > 100)
-            return "商机明细、项目推进和关键人突破各最多 100 项。";
-        if (OpportunityItems.Any(o => o == null || o.CustomerId == Guid.Empty ||
-                !ValidText(o.Name, 200) || !ValidText(o.Description, 1000)))
-            return "请选择商机客户，填写 1 至 200 字的商机名称和 1 至 1000 字的描述。";
+        if (Projects == null || Breakthroughs == null) return "请完整提交项目推进和关键人突破。";
+        if (Projects.Length > 100 || Breakthroughs.Length > 100) return "项目推进和关键人突破各最多 100 项。";
         if (Projects.Any(p => p == null || p.Id == Guid.Empty || p.CurrentStage is < 1 or > 5 ||
                 p.TargetStage <= p.CurrentStage || p.TargetStage > 6 || !ValidText(p.Description, 1000)) ||
             Projects.DistinctBy(p => p.Id).Count() != Projects.Length)
@@ -90,9 +93,9 @@ public sealed record MarketingPlanInput(
 }
 
 public sealed record MarketingPlanEntry(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
-    int OpportunityCount, decimal OpportunityAmount, decimal? CompletedAmount);
+    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedAmount);
 public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
-    int OpportunityCount, decimal OpportunityAmount, MarketingOpportunity[] Opportunities,
+    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, MarketingOpportunity[] Opportunities,
     MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
 public sealed record MarketingOpportunityItem(Guid CustomerId, string CustomerName, string Name, string Description);

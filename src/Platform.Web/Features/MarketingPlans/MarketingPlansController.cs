@@ -97,15 +97,17 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
 
     [HttpGet("follow-up-targets")]
     public async Task<IActionResult> FollowUpTargets([FromQuery] string type, [FromQuery] string date, CancellationToken token,
-        [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(1, 1000000)] int page = 1)
+        [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(1, 1000000)] int page = 1,
+        [FromQuery] string kind = "week")
     {
-        if (date is not { Length: 10 } || MarketingPeriod.From("week", date) is not { } week) return InvalidPeriod();
-        if (type is not ("project" or "customer") || search?.Contains('\0') == true ||
-            Request.Query.Any(p => p.Key is not ("type" or "date" or "search" or "page") || p.Value.Count != 1))
-            return BadRequest(new { message = "请检查跟进类型、搜索词和页码。" });
+        if (date is not { Length: 10 } || MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
+        if (type is not ("project" or "customer") || (type == "project" && kind != "week") || search?.Contains('\0') == true ||
+            Request.Query.Any(p => p.Key is not ("type" or "date" or "kind" or "search" or "page") || p.Value.Count != 1 ||
+                (p.Key == "kind" && string.IsNullOrWhiteSpace(p.Value[0]))))
+            return BadRequest(new { message = "请检查跟进类型、周期、搜索词和页码。" });
 
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var result = await new MarketingFollowUpService(db, ActorId, week).List(type, search, page, token);
+        var result = await new MarketingFollowUpService(db, ActorId, period).List(type, search, page, token);
         await snapshot.CommitAsync(token);
         if (result == null) return Forbid();
         var requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken!;
@@ -166,7 +168,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         if (await SaveChanges(token) is { } conflict) return conflict;
         object result = input == null
             ? new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
-                plan.OpportunityCount, plan.OpportunityAmount, null)
+                plan.OpportunityCount, plan.OpportunityAmount, plan.PerformanceGoal, null)
             : await plans.Details(plan, period.End, token);
         await transaction.CommitAsync(token);
         return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);

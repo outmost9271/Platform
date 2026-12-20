@@ -19,9 +19,10 @@ public sealed partial class MarketingPlansTests
         int Total, int Page);
 
     private static async Task<TargetPage> Targets(HttpClient client, string type, string search, int page = 1,
-        string date = "2025-01-01")
+        string date = "2025-01-01", string? kind = null)
     {
         var url = $"{TargetsUrl}?type={type}&date={date}&search={Uri.EscapeDataString(search)}&page={page}";
+        if (kind != null) url += $"&kind={kind}";
         var json = await client.GetFromJsonAsync<JsonElement>(url, Token);
         Only(json, "requestToken", "planned", "items", "total", "page");
         foreach (var group in new[] { "planned", "items" })
@@ -62,13 +63,55 @@ public sealed partial class MarketingPlansTests
         Assert.Empty((await Entries(client)).Items);
         foreach (var query in new[] { "channel", "user", $"project&userId={sales.Id}", $"customer&memberId={sales.Id}", "project&scope=team",
             "project&type=customer", "customer&date=2025-01-02", "project&page=1&page=2", "customer&page=0",
-            "project&search=%00", "customer&search=a&search=b" })
+            "project&search=%00", "customer&search=a&search=b", "customer&kind=", "customer&kind=day",
+            "customer&kind=week&kind=month", "project&kind=year", "project&kind=quarter", "project&kind=month" })
             await Expect(HttpStatusCode.BadRequest, admin.Client.GetAsync(week + query, Token));
         foreach (var date in new[] { "2025-02-29", "2025-1-1", "2025-01-01%00", "9999-12-31" })
             await Expect(HttpStatusCode.BadRequest, client.GetAsync($"{TargetsUrl}?type=project&date={date}", Token));
         using var revoke = await admin.Client.DeleteAsync(projects, Token);
         revoke.EnsureSuccessStatusCode();
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(week + "customer", Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(week + "customer&kind=month", Token));
+    }
+
+    [Fact]
+    public async Task CustomerPriorityUsesOnlyTheActorsExactPeriodEvenWhenTheDefaultWeekCrossesNewYear()
+    {
+        using var sales = await Login();
+        using var other = await Login();
+        var prefix = $"周期客户{Guid.NewGuid():N}";
+        var weekly = new Customer { FullName = prefix + "周" };
+        var annual = new Customer { FullName = prefix + "年" };
+        var quarterly = new Customer { FullName = prefix + "季" };
+        var monthly = new Customer { FullName = prefix + "月" };
+        var contact = SourceContact(quarterly);
+        var project = Project(annual, other.Id, "年度项目", 1, DateTimeOffset.UtcNow);
+        var shared = Project(monthly, sales.Id, "月度项目", 2, DateTimeOffset.UtcNow);
+        var buyer = ProjectContact(shared);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.AddRange(weekly, annual, quarterly, monthly, contact, project, shared, buyer);
+        await db.SaveChangesAsync(Token);
+        await SeedWeekParents(sales);
+        await Save(sales.Client, Week with { OpportunityItems = [Opportunity(weekly)] });
+        var year = NonWeekly("year", "2025-01-31", 10, 20);
+        await Save(other.Client, year with { Projects = [Promotion(shared)] });
+        Assert.Empty((await Targets(sales.Client, "customer", prefix, kind: "year")).Planned);
+        await Save(sales.Client, year with { Projects = [Promotion(project)] });
+        await Save(sales.Client, year with { Kind = "quarter", Breakthroughs = [Breakthrough(quarterly, contact)] });
+        await Save(sales.Client, year with { Kind = "month", Projects = [Promotion(shared)],
+            Breakthroughs = [Breakthrough(monthly, buyer)] });
+
+        foreach (var (kind, expected) in new[] { ("year", annual), ("quarter", quarterly), ("month", monthly), ("week", weekly) })
+        {
+            var page = await Targets(sales.Client, "customer", prefix, kind: kind);
+            Assert.Equal(expected.Id, Assert.Single(page.Planned).Id);
+            Assert.Equal(3, page.Total);
+            Assert.DoesNotContain(page.Items, t => t.Id == expected.Id);
+        }
+        Assert.Equal(weekly.Id, Assert.Single((await Targets(sales.Client, "customer", prefix)).Planned).Id);
+        Assert.Empty((await Targets(sales.Client, "customer", prefix, date: "2025-02-01", kind: "month")).Planned);
+        Assert.Empty((await Targets(sales.Client, "customer", prefix, date: "2024-12-31", kind: "year")).Planned);
     }
 
     [Fact]

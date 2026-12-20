@@ -177,7 +177,8 @@ public sealed partial class CustomerModulesTests
         // Even an exact ID match in a weekly breakthrough is not a reference to a channel.
         db.CustomerContacts.Add(new() { CustomerId = customer.Id, Id = sameId.Id, Name = "负责人", Phones = ["13800138000"] });
         foreach (var kind in new[] { "year", "quarter", "month" })
-            db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1 });
+            db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1,
+                PerformanceGoal = 0, OpportunityAmount = 0 });
         await db.SaveChangesAsync(Token);
 
         sales.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await Read<CustomerDetailsModel>(sales, url)).RequestToken);
