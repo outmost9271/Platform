@@ -76,6 +76,7 @@ export function NewEntry({ initial, userId, parent, data, close, show, refresh }
       <Stack gap="md">
         <Box maw={fill ? 440 : undefined}>
           <PeriodTools kind={period.kind} date={period.start} parent={parent} today={getBusinessToday()} onPickerChange={setPickerOpen}
+            autoFocus={!fill || active === 'opportunities'}
             change={(next) => select(periodFor(period.kind, next))} />
         </Box>
         {parent && parentAmount !== null && (weekly || existing) && <PeriodGoal period={parent} amount={parentAmount} />}

@@ -7,9 +7,9 @@ import { DateField, MonthField, type DateFieldProps } from '@Shared/ui/DateField
 import calendar from '@Shared/styles/WeekPicker.module.css'
 import { periodFor, shiftDate, withinParent, type Period, type PlanKind } from '../model/plans'
 
-export function PeriodTools({ kind, date, today, parent, change, onPickerChange, toolbar = false }: {
+export function PeriodTools({ kind, date, today, parent, change, onPickerChange, toolbar = false, autoFocus = !toolbar }: {
   kind: PlanKind; date: string; today: string; parent?: Period; change: (date: string) => void
-  onPickerChange?: (opened: boolean) => void; toolbar?: boolean
+  onPickerChange?: (opened: boolean) => void; toolbar?: boolean; autoFocus?: boolean
 }) {
   const text = useBilingualText()
   const weekly = kind === 'week'
@@ -44,7 +44,7 @@ export function PeriodTools({ kind, date, today, parent, change, onPickerChange,
     {{ year: text('回到今年', 'This year'), quarter: text('回到本季度', 'This quarter'),
       month: text('回到本月', 'This month'), week: text('回到本周', 'This week') }[kind]}
   </Button>
-  const field = { flex: 1, 'data-autofocus': !toolbar || undefined, appearance: toolbar ? 'toolbar' as const : undefined, popoverProps }
+  const field = { flex: 1, 'data-autofocus': autoFocus || undefined, appearance: toolbar ? 'toolbar' as const : undefined, popoverProps }
   const select = {
     appearance: field.appearance, allowDeselect: false, flex: 1, miw: 0,
     onDropdownOpen: popoverProps.onOpen, onDropdownClose: popoverProps.onClose,
@@ -66,11 +66,11 @@ export function PeriodTools({ kind, date, today, parent, change, onPickerChange,
           getMonthControlProps={(month) => ({ 'aria-current': month.slice(0, 7) === today.slice(0, 7) ? 'date' : undefined,
             'aria-pressed': month === start })}
           onChange={(value) => { if (value) change(value) }} /> : <>
-          {!parent && <AppSelect {...select} data-autofocus={!toolbar || undefined} aria-label={text('选择计划年', 'Select year')}
+          {!parent && <AppSelect {...select} data-autofocus={autoFocus || undefined} aria-label={text('选择计划年', 'Select year')}
             value={String(year)} data={Array.from({ length: 21 }, (_, i) => year - 10 + i).filter((y) => y >= 1000 && y < 9999)
               .map((y) => ({ value: String(y), label: text(`${y}年`, String(y)) }))}
             onChange={(value) => { if (value) change(value + start.slice(4)) }} />}
-          {quarter && <AppSelect {...select} data-autofocus={parent && !toolbar ? true : undefined}
+          {quarter && <AppSelect {...select} data-autofocus={parent && autoFocus ? true : undefined}
             aria-label={text('选择计划季度', 'Select quarter')} value={start.slice(5, 7)}
             data={['01', '04', '07', '10'].map((value, i) => ({ value, label: text(`第${i + 1}季度`, `Q${i + 1}`) }))}
             onChange={(value) => { if (value) change(`${year}-${value}-01`) }} />}

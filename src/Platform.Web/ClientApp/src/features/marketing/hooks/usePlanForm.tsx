@@ -19,7 +19,7 @@ export function usePlanForm({ userId, period, plan, parentAmount, active, onSele
   const [draft, setDraft] = useState(original)
   const [submitted, setSubmitted] = useState(false)
   const [row, setRow] = useState<number>()
-  const trigger = useRef<HTMLButtonElement>(null)
+  const [returnRow, setReturnRow] = useState<number>()
   const addButton = useRef<HTMLButtonElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
   const weekly = period.kind === 'week'
@@ -35,16 +35,17 @@ export function usePlanForm({ userId, period, plan, parentAmount, active, onSele
     requestAnimationFrame(() => form.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus())
     return false
   }
-  function editItem(index: number, button: HTMLButtonElement) {
-    trigger.current = button
+  // Remounted dialogs use Mantine's focus target. Inline editors restore the same field after unlocking.
+  const returnIndex = returnRow !== undefined && returnRow < items.length ? returnRow
+    : items.length >= workLimit ? workLimit - 1 : undefined
+  function editItem(index: number) {
+    setReturnRow(index < items.length ? index : undefined)
     setRow(index)
   }
   function closeItem() {
     setRow(undefined)
-    requestAnimationFrame(() => {
-      const button = trigger.current
-      if (button?.isConnected && !button.disabled) button.focus()
-      else addButton.current?.focus()
+    if (plan) requestAnimationFrame(() => {
+      addButton.current?.closest('[role="tabpanel"]')?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     })
   }
   function reset() {
@@ -59,14 +60,14 @@ export function usePlanForm({ userId, period, plan, parentAmount, active, onSele
     {active === 'opportunities' && <AmountFields period={period} parentAmount={parentAmount} plan={plan} draft={draft}
       change={setDraft} submitted={submitted} firstField={firstField} />}
     {(weekly || active !== 'opportunities') && <>
-      <WorkspaceToolbar actions={<Button ref={addButton} variant="light" h="var(--app-toolbar-field-size)" type="button"
+      <WorkspaceToolbar actions={<Button ref={addButton} data-autofocus={returnIndex === undefined || undefined} variant="light" h="var(--app-toolbar-field-size)" type="button"
         aria-haspopup="dialog" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} disabled={items.length >= workLimit}
-        onClick={(event) => editItem(items.length, event.currentTarget)}>{labels.add}</Button>}>
+        onClick={() => editItem(items.length)}>{labels.add}</Button>}>
         <Text size="sm" fw={600} role="status">{text(`计划明细（${items.length}）`, `Planned items (${items.length})`)}</Text>
         {items.length >= workLimit && <Text size="sm" c="dimmed">{text('已达上限', 'Limit reached')}</Text>}
       </WorkspaceToolbar>
       <ScrollArea.Autosize mah={plan ? 'max(13rem, 100dvh - 25rem)' : 'min(40dvh, 22rem)'} offsetScrollbars="y" scrollbarSize={5}>
-        <PlanItems dimension={active} work={draft} edit={editItem} />
+        <PlanItems dimension={active} work={draft} edit={editItem} returnIndex={returnIndex} />
       </ScrollArea.Autosize>
     </>}
   </PlanTabs>

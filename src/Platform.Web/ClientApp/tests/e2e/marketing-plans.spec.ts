@@ -57,6 +57,7 @@ test('hierarchy', { tag: '@年季月分别填写双金额和工作安排，上�
     await dialog.getByRole('button', { name: '新增项目推进' }).click()
     await expect(dialog.getByLabel('当前阶段')).not.toBeEditable()
     await dialog.getByRole('button', { name: '取消' }).click()
+    await expect(dialog.getByRole('button', { name: '新增项目推进' })).toBeFocused()
     await dialog.getByRole('tab', { name: '关键人突破' }).click()
     await expect(dialog.getByRole('button', { name: '新增关键人突破' })).toBeVisible()
     await dialog.getByRole('button', { name: '创建', exact: true }).click()

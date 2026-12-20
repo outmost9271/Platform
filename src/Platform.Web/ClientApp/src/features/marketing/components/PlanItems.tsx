@@ -47,7 +47,7 @@ export function planItems(work: PlanWork, dimension: Dimension): WorkItem[] {
 
 // In edit mode the whole row reopens its draft. In view mode only projects link out.
 export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
-  { work: PlanWork; edit: (index: number, button: HTMLButtonElement) => void } | { work: Plan; edit?: undefined }
+  { work: PlanWork; edit: (index: number) => void; returnIndex?: number } | { work: Plan; edit?: undefined }
 )) {
   const text = useBilingualText()
   const items = planItems(props.work, dimension)
@@ -78,7 +78,7 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
           const date = !props.edit && dimension !== 'opportunities' ? props.work[dimension][index].followUpDate : null
           return <Table.Tr key={index}>
             <Table.Td className={table.full}>
-              {props.edit ? <TableTrigger onClick={(event) => props.edit(index, event.currentTarget)}>{name}</TableTrigger>
+              {props.edit ? <TableTrigger data-autofocus={props.returnIndex === index || undefined} onClick={() => props.edit(index)}>{name}</TableTrigger>
                 : 'id' in item ? <PlanProjectLink period={props.work} dimension="projects" id={item.id} name={name} /> : name}
             </Table.Td>
             {'id' in item ? <>
