@@ -35,6 +35,68 @@ if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发
 sql 'ALTER TABLE "WeeklyReports" DROP CONSTRAINT fail_at_end'
 [[ $(sql 'SELECT count(*) FROM "AspNetUsers"') == 1 ]]
 seed
+# Compare snapshots before the deliberate customer rename. Weekly goals use the month containing Monday.
+[[ $(sql 'WITH weeks AS (
+    SELECT "Id", "UserId", "Start", "OpportunityCount" AS n, "OpportunityAmount" AS goal, "Content"::jsonb AS targets
+    FROM "MarketingPlans" WHERE "Kind" = $$week$$
+  ), items AS (
+    SELECT w."Id" AS plan, w."Start" AS monday, kind, item
+    FROM weeks w, jsonb_each(w.targets) AS section(kind, entries), jsonb_array_elements(entries) AS item
+  ), projects AS (
+    SELECT i.*, p."Id" AS project_id, p."Stage" AS stage, (item->>$$targetStage$$)::int AS target,
+        CASE WHEN p."ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4] ELSE ARRAY[1, 2, 3, 4, 5] END AS path,
+        EXISTS (SELECT 1 FROM jsonb_array_elements(p."Content"::jsonb->$$followUps$$) f
+            WHERE (f->>$$date$$)::date BETWEEN monday AND monday + 6) AS followed
+    FROM items i LEFT JOIN "SalesProjects" p ON p."Id" = (item->>$$id$$)::uuid
+        AND (p."CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date <= monday + 6
+    WHERE kind = $$projects$$
+  ), breakthroughs AS (
+    SELECT jsonb_array_length(item->$$contacts$$) AS members, checked.*
+    FROM items i CROSS JOIN LATERAL (
+        SELECT count(DISTINCT c."Id") AS valid, bool_and(EXISTS (
+            SELECT 1 FROM "CustomerFollowUps" f WHERE f."CustomerId" = c."CustomerId"
+                AND f."FollowUpType" = $$keyContactBreakthrough$$ AND f."Date" BETWEEN monday AND monday + 6
+                AND c."Id" = ANY(f."ContactIds")
+        )) AS covered
+        FROM jsonb_array_elements(item->$$contacts$$) person
+            JOIN "CustomerContacts" c ON c."Id" = (person->>$$id$$)::uuid AND c."CustomerId" = (item->>$$customerId$$)::uuid
+        WHERE c."IsEmployed" AND (c."CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date <= monday + 6
+            AND person = jsonb_build_object($$id$$, c."Id", $$name$$, c."Name")
+    ) checked WHERE kind = $$breakthroughs$$
+  )
+  SELECT bool_and((w.n BETWEEN 1 AND 100 AND w.n = jsonb_array_length(targets->$$opportunityItems$$)
+        AND jsonb_array_length(targets->$$projects$$) BETWEEN 1 AND 100
+        AND jsonb_array_length(targets->$$breakthroughs$$) BETWEEN 1 AND 100
+        AND targets - ARRAY[$$opportunityItems$$, $$projects$$, $$breakthroughs$$] = $${}$$::jsonb
+        AND w.goal BETWEEN 0 AND 9999999999.99
+        AND w.goal = round(m."OpportunityAmount" * 7 / extract(day FROM date_trunc($$month$$, w."Start") + interval $$1 month - 1 day$$), 2)) IS TRUE)
+    AND (SELECT bool_and("OpportunityCount" = 0 AND "Content"::jsonb = $${"opportunityItems":[],"projects":[],"breakthroughs":[]}$$::jsonb)
+        FROM "MarketingPlans" WHERE "Kind" <> $$week$$)
+    AND (SELECT bool_and((length(item->>$$description$$) BETWEEN 1 AND 1000 AND item->>$$description$$ = btrim(item->>$$description$$)
+        AND (kind <> $$opportunityItems$$ OR (length(item->>$$name$$) BETWEEN 1 AND 200 AND item->>$$name$$ = btrim(item->>$$name$$)))
+        AND (kind = $$projects$$ OR item->>$$customerName$$ = c."FullName")) IS TRUE)
+        FROM items LEFT JOIN "Customers" c ON c."Id" = (item->>$$customerId$$)::uuid)
+    AND (SELECT count(*) = count(DISTINCT (plan, project_id)) AND bool_or(followed) AND bool_or(target = 6)
+        AND bool_and((stage = ANY(path) AND target > stage AND (target = 6 OR target = ANY(path))
+            AND item - $$description$$ = jsonb_build_object($$id$$, project_id, $$currentStage$$, stage,
+                $$targetStage$$, target, $$stagePath$$, path)) IS TRUE) FROM projects)
+    AND (SELECT bool_and((members BETWEEN 1 AND 100 AND members = valid) IS TRUE)
+        AND bool_or(members = 1) AND bool_or(members > 1 AND covered) FROM breakthroughs)
+  FROM weeks w LEFT JOIN "MarketingPlans" m ON m."UserId" = w."UserId" AND m."Kind" = $$month$$
+    AND m."Start" = date_trunc($$month$$, w."Start")::date') == t ]]
+# The latest reports cite the project, opportunity and key contacts in each author's own plan.
+[[ $(sql 'WITH latest AS (
+    SELECT "UserId", "Start", "Content"::jsonb AS targets FROM "MarketingPlans"
+    WHERE "Kind" = $$week$$ AND "Start" = (SELECT max("Start") FROM "MarketingPlans" WHERE "Kind" = $$week$$)
+  )
+  SELECT bool_and((EXISTS (SELECT 1 FROM jsonb_array_elements(targets->$$projects$$) item
+        JOIN "SalesProjects" p ON p."Id" = (item->>$$id$$)::uuid
+        WHERE p."OwnerId" = w."UserId" AND strpos(d."TomorrowGoal", p."Name") > 0)
+    AND strpos(r."NextWeekGoal", targets->$$opportunityItems$$->0->>$$name$$) > 0
+    AND (SELECT bool_and(strpos(r."NextWeekGoal", person->>$$name$$) > 0)
+        FROM jsonb_array_elements(targets->$$breakthroughs$$-> -1->$$contacts$$) person)) IS TRUE)
+  FROM latest w LEFT JOIN "DailyReports" d ON d."UserId" = w."UserId" AND d."Date" = (SELECT max("Date") FROM "DailyReports")
+    LEFT JOIN "WeeklyReports" r ON r."UserId" = w."UserId" AND r."WeekStart" = w."Start"') == t ]]
 sql 'UPDATE "Customers" SET "FullName" = "FullName" || $$（已更名）$$ WHERE "Id" = (SELECT "Id" FROM "Customers" LIMIT 1)'
 seed
 [[ $(sql 'SELECT count(*) FROM "Customers" WHERE "FullName" LIKE $$%（已更名）$$') == 1 ]]

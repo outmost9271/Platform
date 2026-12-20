@@ -78,7 +78,7 @@ internal static partial class Workbench
         var projects = AddSales(db, people, clients, config, today, random);
         AddTickets(db, people, clients, today, random);
         await db.SaveChangesAsync();
-        await AddPlans(db, people, projects, channels, today, random);
+        await AddPlans(db, people, projects, clients, today, random);
         AddReports(db, people, projects, today, random);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
