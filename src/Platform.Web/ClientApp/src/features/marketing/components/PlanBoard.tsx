@@ -1,4 +1,4 @@
-import { Alert, Button, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { mdiArrowRight, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
@@ -11,11 +11,12 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { getBusinessToday } from '@Shared/utils/businessDate'
-import { boardQuery } from '../api/marketingPlansApi'
+import { boardQuery, entriesUrl } from '../api/marketingPlansApi'
 import { useBoardRead } from '../hooks/useBoardRead'
 import type { BoardOverview, DetailKind, DetailScope, TargetRange } from '../model/board'
-import { periodFor, type Period, type PlanKind } from '../model/plans'
-import { entryPath, validDate } from '../public/planLinks'
+import { periodFor, type Period, type PlanKind, type PlanListResponse } from '../model/plans'
+import { planCounts } from '../model/planStatus'
+import { entryPath, planListPath, validDate } from '../public/planLinks'
 import { BoardDetails, BoardRecords } from './BoardDetails'
 import { BoardResults, type RangeSelection } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
@@ -64,7 +65,10 @@ function BoardContent({ data, today, display, changeGroup, onDenied }: {
       size="min(76rem, 90vw)" onClose={closeMember} returnFocus={false} trapFocus={!detail}
       closeOnClickOutside={!detail} closeOnEscape={!detail} attributes={{ content: { inert: !!detail || undefined } }}>
       <Stack gap="md" miw={0}>
-        <Text size="sm" c="dimmed">{group.name} · {periods.week.start} – {periods.week.end} · {text('只读', 'Read only')}</Text>
+        <Text size="sm" c="dimmed">{group.name} · {periods.week.start} – {periods.week.end} · {text('只读', 'Read only')}
+          {member.week.closedAt && (member.week.metrics ? text(' · 周计划已完结', ' · Weekly plan closed')
+            : text(' · 周计划已完结，未填报', ' · Weekly plan closed without submission'))}
+        </Text>
         <BoardResults {...common} person={member} returnTo={selection.returnTo}
           display={{ range: selection.range, changeRange: (range) => setSelection({ ...selection, range, returnTo: undefined }) }}
           open={(period, dimension, trigger, source) => {
@@ -82,7 +86,42 @@ function BoardContent({ data, today, display, changeGroup, onDenied }: {
   </Stack>
 }
 
-function BoardPage({ userId, canUseChannels, url, today, date, changeDate, groupId, changeGroup, pendingHeight, display, onDenied }: Viewer & {
+function PlanReminders({ items, today }: { items: PlanListResponse['items']; today: string }) {
+  const text = useBilingualText()
+  const { due, overdue } = planCounts(items, today)
+  return <Group gap="xs" role="group" aria-label={text('我的全部计划', 'All my plans')}>
+    <Anchor component={Link} size="sm" fw={600} to={`${planListPath}&status=due`}>
+      {text(`待完结 ${due}`, `Due ${due}`)}
+    </Anchor>
+    <Anchor component={Link} size="sm" c={overdue ? 'red' : 'dimmed'} to={`${planListPath}&status=overdue`}>
+      {text(`其中逾期 ${overdue}`, `${overdue} overdue`)}
+    </Anchor>
+  </Group>
+}
+
+function WeeklyPlanLink({ data, today }: { data: BoardOverview; today: string }) {
+  const text = useBilingualText()
+  const { status, closedAt, metrics } = data.personal.week
+  const period = data.periods.week
+  const missing = status === 'missing'
+  const review = !missing && (!!closedAt || today > period.end)
+  function label() {
+    if (missing) return text('新建周计划', 'New weekly plan')
+    if (closedAt) return metrics ? text('查看已完结周计划', 'View closed weekly plan')
+      : text('周计划已完结 · 未填报', 'Weekly plan closed · Not submitted')
+    if (review) return text('完结周计划', 'Close weekly plan')
+    return status === 'pending' ? text('填写周计划', 'Fill weekly plan') : text('查看周计划', 'View weekly plan')
+  }
+  return <Button component={Link} variant="light" h="var(--app-toolbar-field-size)"
+    to={entryPath(period, missing) + (review ? '&review=1' : '')}
+    leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
+    rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
+    {label()}
+  </Button>
+}
+
+function BoardPage({ userId, canUseChannels, entries, url, today, date, changeDate, groupId, changeGroup, pendingHeight, display, onDenied }: Viewer & {
+  entries: ReturnType<typeof useBoardRead<PlanListResponse>>
   url: string; today: string; date: string; changeDate: (date: string) => void; display: PeriodDisplay
   groupId?: string; changeGroup: (group?: string, height?: number) => void; pendingHeight?: number; onDenied: () => void
 }) {
@@ -90,26 +129,19 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
   const board = useRef<HTMLDivElement>(null)
   const [following, setFollowing] = useState(false)
   const { data, error, mutate, isValidating } = useBoardRead<BoardOverview>(url, userId, canUseChannels)
-  const refresh = () => void mutate()
-  const status = data?.personal.week.status
-  const missing = status === 'missing'
-  const action = data && <Button component={Link} variant="light" h="var(--app-toolbar-field-size)"
-    to={entryPath(data.periods.week, missing)}
-    leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
-    rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
-    {missing ? text('新建周计划', 'New weekly plan')
-      : status === 'pending' ? text('填写周计划', 'Fill weekly plan') : text('查看周计划', 'View weekly plan')}
-  </Button>
+  const refresh = () => { void mutate(); void entries.mutate() }
   // Keep the lower group picker in view without retaining data from the previous scope.
   return <Stack ref={board} gap="md" miw={0} mih={!data && !error ? pendingHeight : undefined}>
     <WorkspaceToolbar actions={<>
-      {action}
+      {data && <WeeklyPlanLink data={data} today={today} />}
       <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog" onClick={() => setFollowing(true)}
         leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新增跟进', 'Add follow-up')}</Button>
     </>}>
       <PeriodTools kind="week" date={date} today={today} toolbar change={changeDate} />
-      <RefreshButton label={text('刷新计划看板', 'Refresh board')} onClick={refresh} loading={isValidating} />
+      <RefreshButton label={text('刷新计划看板', 'Refresh board')} onClick={refresh} loading={isValidating || entries.isValidating} />
+      {data && entries.data && <PlanReminders items={entries.data.items} today={today} />}
     </WorkspaceToolbar>
+    {data && entries.error && <ReadError error={entries.error} retry={() => void entries.mutate()} loading={entries.isValidating} />}
     {error && (groupId && isForbiddenError(error) ? <Alert color="orange">
       {text('当前组的查看权限已变化。', 'Access to this group has changed.')}
       <Button variant="subtle" onClick={() => changeGroup()}>{text('重新载入看板', 'Reload board')}</Button>
@@ -132,8 +164,10 @@ export function PlanBoard(viewer: Viewer) {
   const anchor = params.get('date')
   const week = periodFor('week', validDate(anchor) ? anchor : today)
   const url = boardQuery(week, group.id)
+  // Personal reminders cover all periods and must not change with the displayed week or group.
+  const entries = useBoardRead<PlanListResponse>(entriesUrl, viewer.userId, viewer.canUseChannels)
   // Recheck access before rendering cached data, even when switching back to a previously visited week or group.
-  return <BoardPage {...viewer} key={`${url}/${revision}`} url={url} today={today} date={week.start}
+  return <BoardPage {...viewer} key={`${url}/${revision}`} entries={entries} url={url} today={today} date={week.start}
     groupId={group.id} pendingHeight={group.week === week.start ? group.height : undefined}
     changeGroup={(id, height) => setGroup({ id, height, week: week.start })} onDenied={() => setRevision((value) => value + 1)}
     display={{ range, changeRange, memberKind, changeMemberKind }}

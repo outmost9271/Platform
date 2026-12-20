@@ -5,7 +5,9 @@ export type Counts = { count: number; goal: number }
 type Amounts = { amount: number; amountGoal: number }
 export type AmountKind = 'opportunities' | 'performance'
 export type Metrics = { opportunities: Counts & Amounts; performance: Amounts; projects: Counts; breakthroughs: Counts }
-export type PlanState = { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
+export type PlanState = { closedAt?: string | null } & (
+  { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
+)
 export type BoardPerson = { userId: string; name: string } & Record<PlanKind, PlanState>
 export type BoardPeriods = Record<PlanKind, Period>
 export const targetPeriods = { weekMonth: ['week', 'month'], quarterYear: ['quarter', 'year'] } as const
