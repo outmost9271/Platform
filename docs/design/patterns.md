@@ -103,6 +103,13 @@
 - [计划表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanEditor.tsx)直接在页面内填写。待填写条目打开空表，清空只重置草稿；已填写条目点击编辑后原位切换，取消回到查看。`FormActions` 提供操作，`useWorkspaceGuard` 在返回列表等离开操作前保护未保存修改。[金额表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/AmountFields.tsx)复用主题 `TextInput`，年、季、月并排手填业绩金额和商机金额，不提供新增商机或数量输入。季、月注明上级商机金额和只读占比。周计划商机工作只输入业绩目标，旁列只读实际数量、金额和占月目标比例。[共用草稿](../../src/Platform.Web/ClientApp/src/features/marketing/hooks/usePlanForm.tsx)保持各类别输入，切换不提交；保存时金额无效则切回首栏，聚焦首个出错字段。
 - [计划明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItems.tsx)复用 `BusinessTable`，点击新增或整行打开[明细表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItemEditor.tsx)。`DraggableModal` 打开时隔离原表单，`AppSelect` 搜索客户或项目；选择客户后 `AppMultiSelect` 可多选联系人，选择项目后显示只读当前阶段并限定目标阶段。三类都填写描述。确认只更新当前周期草稿，移除需二次确认，离开保护未确认的修改；关闭回到原入口。见[保存与边界](../business/marketing-plans.md#保存与边界)。
 
+### 市场计划完结与复盘
+
+- 看板工具栏在周选择器旁提示本人所有周期的待完结数与其中逾期数，分别进入计划管理筛选。未完结、已完结的看板数据均取实时实绩。成员只展示状态，不提供代办入口。
+- 计划管理用 `SegmentedControl` 筛选全部、待完结（含逾期）、逾期、已完结。筛选穿透折叠并列出完整周期；清除后恢复树。已到期或已完结的计划整行直达[完结复盘](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanReview.tsx)，保留列表返回位置；计划详情可预览、进入完结或回看归档。期后补建单独标记。
+- 复用计划类别分栏、工作区工具栏、`BusinessTable`、`AppSelect`、`AppMultiSelect`、`FormActions`、离开保护和紧凑确认弹窗。目标达成单独列实绩、差额、项目阶段与关键人覆盖，切换下级计划、实际商机和赢单来源。工作核对按类别列出待处理项，主按钮定位第一个问题；未涉及的工作类别不占位。暂存仅限本标签页、当前用户和计划；依据变化需重新核对工作项，保留总结文字。最终确认后展示本人归档、逾期状态、业务变化和对照，不再显示写入操作。
+- 仅有上期延续候选时在计划编辑区提供「从上期带入」。选择后同层替换为明细编辑器并核对当前对象，确认后仅修改本期草稿。规则见[完结复盘](../business/marketing-plans.md#完结复盘)。
+
 ## 组织树加列表
 
 用户组与角色组用 [DepartmentTree](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentTree.tsx) 适配共享侧栏树 `NavigationTree`。侧栏即时切换与表单暂选确认的区别见[组件选型](components.md#按用途选型)，工作台尺寸参考 [Users.module.css](../../src/Platform.Web/ClientApp/src/features/admin/Users.module.css)。

@@ -79,6 +79,9 @@ export function NewEntry({ initial, userId, parent, data, close, show, refresh }
             autoFocus={!fill || active === 'opportunities'}
             change={(next) => select(periodFor(period.kind, next))} />
         </Box>
+        {!existing && !missing && period.end < getBusinessToday() && <Alert color="orange">
+          {text('该周期已结束，将标记为期后补建。请在完结前核实补报内容。', 'This period has ended. The plan will be marked as a late entry.')}
+        </Alert>}
         {parent && parentAmount !== null && (weekly || existing) && <PeriodGoal period={parent} amount={parentAmount} />}
         {existing ? <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>
           : missing ? <Alert color="orange" role="status">

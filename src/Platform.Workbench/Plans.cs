@@ -108,7 +108,8 @@ internal static partial class Workbench
             var monthlyPerformance = periods.Where(p => p.Kind == "month").ToDictionary(p => p, _ => Amount(12, 20));
             foreach (var period in periods)
             {
-                var plan = new MarketingPlan { UserId = owner.Id, Kind = period.Kind, Start = period.Start };
+                var plan = new MarketingPlan { UserId = owner.Id, Kind = period.Kind, Start = period.Start,
+                    CreatedAt = At(period.Start, 9, 0) };
                 var date = period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 MarketingPlanInput goals = period.Kind switch {
                     "year" => new(period.Kind, date, OpportunityAmount: Amount(300, 540), PerformanceGoal: Amount(144, 240)),

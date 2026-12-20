@@ -99,7 +99,7 @@ public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, Da
     int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedPerformance,
     MarketingOpportunity[] Opportunities,
     MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs,
-    DateTimeOffset? ClosedAt = null);
+    DateTimeOffset? ClosedAt = null, bool LateEntry = false);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
 public sealed record MarketingOpportunityItem(Guid CustomerId, string CustomerName, string Name, string Description);
 public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDate, int CurrentStage, int TargetStage,

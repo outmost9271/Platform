@@ -8,7 +8,7 @@ import { loadModule } from '@Shared/api/moduleApi'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError } from '@Shared/layout/ReadFeedback'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { entriesUrl, plansUrl } from '../api/marketingPlansApi'
+import { entriesUrl, reviewUrl } from '../api/marketingPlansApi'
 import { AmountFields } from '../components/AmountFields'
 import { CarryWork } from '../components/CarryWork'
 import { PlanTabs, type PlanSelection } from '../components/PlanGroup'
@@ -39,7 +39,7 @@ export function usePlanForm({ userId, period, plan, parentAmount, active, onSele
     revalidateIfStale: !!plan, refreshInterval: 0, keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
   })
   const previous = isResourceUnavailable(entries.error) ? undefined : previousEntry(entries.data, period, plan)
-  const review = useBoardRead<CarryReview>(previous ? `${plansUrl}/${encodeURIComponent(previous.id)}/review` : null, userId, false)
+  const review = useBoardRead<CarryReview>(previous ? reviewUrl(previous.id) : null, userId, false)
   const candidates = carryCandidates(previous, review.data, draft, original.projects, sources)
   const count = planItems(candidates, active).length
   const failure = entries.error ? entries : review

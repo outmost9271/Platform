@@ -21,7 +21,7 @@ internal sealed class PlanEvidenceService(AppDbContext db)
         var projects = await Projects(details, plan.UserId, token);
         var contacts = await Contacts(details, plan.UserId, token);
         var children = period.Kind == "week" ? [] : Children(period, await plans.Entries(plan.UserId, token));
-        return new(details, parent, deals, wins, projects, contacts, children);
+        return new(details, parent, deals, wins, projects, contacts, children, PlanRevisionHistory.ForReview(plan, details));
     }
 
     private async Task<ReviewDeal[]> Deals(MarketingOpportunity[] opportunities, CancellationToken token)

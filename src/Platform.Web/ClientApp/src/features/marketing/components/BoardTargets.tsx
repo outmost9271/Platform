@@ -120,12 +120,17 @@ export function BoardTargets({ person, periods, today, display, personal, open, 
         <Group gap="xs" px="lg" pt="md" align="baseline">
           <Text fw={600}>{targets[kind]}</Text>
           <PeriodCaption period={period} today={today} />
+          {state.closedAt && <Text size="xs" c="dimmed">{text('计划已完结 · 实时数据', 'Closed · live figures')}</Text>}
+          {personal && !create && kind !== 'week' && (state.closedAt || period.end < today) &&
+            <Anchor component={Link} size="sm" to={`${entryPath(period)}&review=1`}>
+              {state.closedAt ? text('查看完结记录', 'View archive') : text('完结计划', 'Review and close')}
+            </Anchor>}
         </Group>
         {state.metrics ? <div className={classes.amounts}>
           <BoardAmounts period={period} metrics={state.metrics} monthGoal={person.month.metrics?.opportunities.amountGoal ?? null}
             open={open} returnTo={returnTo} />
         </div> : <Group gap="xs" p="lg" flex={1}>
-          <Text size="sm" c="dimmed">{create ? text('未创建', 'Not created') : text('待填写', 'Pending')}</Text>
+          <Text size="sm" c="dimmed">{create ? text('未创建', 'Not created') : state.closedAt ? text('未填报完结', 'Closed unfilled') : text('待填写', 'Pending')}</Text>
           {personal && kind !== 'week' && <Anchor component={Link} size="sm" to={entryPath(period, create)}>
             {create ? action(kind, '新建', 'New') : action(kind, '填写', 'Fill in')}
           </Anchor>}

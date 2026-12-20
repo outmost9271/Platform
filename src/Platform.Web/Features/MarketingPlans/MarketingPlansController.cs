@@ -155,6 +155,9 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
             if (existing.Version != input.Version) return Stale();
             if (existing.Kind != input.Kind || existing.Start != period.Start)
                 return BadRequest(new { message = "不能更改计划所属周期。" });
+            if (BusinessDate.Today > period.End && BusinessDate.FromInstant(existing.CreatedAt) <= period.End)
+                return Conflict(new { message = "本周期已结束，原计划已锁定，请前往完结复盘。" });
+            PlanRevisionHistory.BeforeEdit(existing);
             plan = existing;
         }
         else

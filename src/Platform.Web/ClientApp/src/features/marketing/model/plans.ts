@@ -17,7 +17,7 @@ export const workLimit = 100
 type PlanBase = Period & {
   id: string
   version: number
-  closedAt?: string | null
+  closedAt?: number | null
   opportunityCount: number
   opportunityAmount: number
   performanceGoal: number
@@ -26,6 +26,7 @@ type PlanBase = Period & {
 export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
 export type Plan = PlanBase & {
+  lateEntry?: boolean
   opportunities: { id: string; name: string; amount: number; date: string }[]
   opportunityItems: OpportunityItem[]
   projects: (ProjectItem & { followUpDate: string | null })[]

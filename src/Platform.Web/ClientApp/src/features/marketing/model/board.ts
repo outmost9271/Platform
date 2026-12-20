@@ -5,7 +5,7 @@ export type Counts = { count: number; goal: number }
 type Amounts = { amount: number; amountGoal: number }
 export type AmountKind = 'opportunities' | 'performance'
 export type Metrics = { opportunities: Counts & Amounts; performance: Amounts; projects: Counts; breakthroughs: Counts }
-export type PlanState = { closedAt?: string | null } & (
+export type PlanState = { closedAt?: number | null } & (
   { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
 )
 export type BoardPerson = { userId: string; name: string } & Record<PlanKind, PlanState>

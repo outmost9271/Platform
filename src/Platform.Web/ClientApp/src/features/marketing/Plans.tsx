@@ -1,8 +1,8 @@
-import { Alert, Anchor, Button, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Stack, Text, Title } from '@mantine/core'
 import { mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { Empty } from '@Shared/ui/Empty'
@@ -21,6 +21,7 @@ import { PlanList } from './components/PlanList'
 import { PlanEditor } from './components/PlanEditor'
 import { dimensions, type Dimension } from './components/PlanGroup'
 import { PlanProgress } from './components/PlanProgress'
+import { PlanReview } from './components/PlanReview'
 import { entriesUrl, planUrl } from './api/marketingPlansApi'
 import {
   entryFromPlan, isPlanKind, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
@@ -33,6 +34,8 @@ type Owner = { userId: string; canUseChannels: boolean }
 function PlanSection({ userId, period }: { userId: string; period: Period }) {
   const text = useBilingualText()
   const { state } = useLocation()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
   const { mutate } = useSWRConfig()
   const { names, action, periodLabel } = usePlanLabels()
   const [active, setActive] = useState<Dimension>(() => {
@@ -51,12 +54,14 @@ function PlanSection({ userId, period }: { userId: string; period: Period }) {
   const plan = data?.plan
   const phase = readPhase({ hasData: Boolean(data), empty: !plan, error: request.error, validating: request.isValidating })
   const pending = plan && needsInput(plan)
-  const editing = data && (editor ?? (pending ? data : undefined))
+  const ended = period.end < getBusinessToday()
+  const editable = plan && !plan.closedAt && (!ended || plan.lateEntry)
+  const editing = data && (editor ?? (pending && editable ? data : undefined))
   const refresh = () => { void request.mutate() }
   async function reload() {
     const latest = await loadModule<PlanResponse>(url)
     if (!latest.plan || latest.plan.kind !== period.kind || latest.plan.start !== period.start ||
-      (editor?.plan && (editor.plan.id !== latest.plan.id || editor.plan.version >= latest.plan.version))) {
+      (editor?.plan && (editor.plan.id !== latest.plan.id || (!latest.plan.closedAt && editor.plan.version >= latest.plan.version && (!ended || latest.plan.lateEntry))))) {
       throw new Error('Expected the newer plan for this period')
     }
     await request.mutate(latest, { revalidate: false })
@@ -70,11 +75,22 @@ function PlanSection({ userId, period }: { userId: string; period: Period }) {
     }), { revalidate: false })
   }
 
+  const back = <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath}
+    state={state?.listKey ? { listKey: state.listKey } : { locatePlan: { kind: period.kind, date: period.start } }} />
+  if (plan && params.get('review') === '1') return <PlanReview key={plan.id} plan={plan} userId={userId} back={back}
+    exit={() => void navigate(entryPath(period), { state, replace: true })} />
+  const review = plan && <Button component={Link} to={`${entryPath(period)}&review=1`} state={state}
+    variant={ended || plan.closedAt ? 'filled' : 'light'} h="var(--app-toolbar-field-size)">
+    {plan.closedAt ? text('查看完结记录', 'View archive') : ended ? pending ? text('未填报完结', 'Close unfilled') : text('完结计划', 'Review and close')
+      : text('完结预览', 'Preview review')}
+  </Button>
   const toolbar = <>
-    <DetailBackLink label={text('返回计划列表', 'Back to plans')} to={planListPath}
-      state={state?.listKey ? { listKey: state.listKey } : { locatePlan: { kind: period.kind, date: period.start } }} />
+    {back}
     <Title order={2} fz="var(--app-section-title-size)">{names[period.kind]}</Title>
     <Text size="sm" c="dimmed">{periodLabel(period)}</Text>
+    {plan?.lateEntry && <Badge color="orange" variant="light">{text('期后补建', 'Added late')}</Badge>}
+    {plan?.closedAt && <Badge color="teal" variant="light">{text('已完结', 'Closed')}</Badge>}
+    {pending && editing && ended && review}
     <RefreshButton label={action(period.kind, '刷新', 'Refresh')}
       disabled={!!editor} loading={request.isValidating} onClick={refresh} />
   </>
@@ -87,16 +103,17 @@ function PlanSection({ userId, period }: { userId: string; period: Period }) {
           {action(period.kind, '新建', 'New')}
         </Button>
       ) : (
-        <Button h="var(--app-toolbar-field-size)" onClick={() => setEditor(data)}
+        <>{editable && <Button h="var(--app-toolbar-field-size)" onClick={() => setEditor(data)}
           leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}>
           {action(period.kind, '编辑', 'Edit')}
-        </Button>
+        </Button>}{review}</>
       ))}>
         {toolbar}
       </WorkspaceToolbar>}
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
     {phase === 'pending' && <WorkspacePending />}
-    {!editing && plan && <PlanProgress plan={plan} parentAmount={data.parentAmount}
+    {!editing && pending && <Alert color="orange">{text('本周未填报，不按零目标统计。', 'No targets were submitted for this week.')}</Alert>}
+    {!editing && !pending && plan && <PlanProgress plan={plan} parentAmount={data.parentAmount}
       active={active} onSelect={setActive} />}
     {!editing && data && !plan && <Empty appearance="panel" iconSize={2.2} mdiPath={period.kind === 'week' ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
       title={text(`本期还没有${names[period.kind]}`, `No ${names[period.kind].toLowerCase()} for this period`)} />}

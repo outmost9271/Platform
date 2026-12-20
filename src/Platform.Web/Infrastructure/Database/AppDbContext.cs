@@ -138,7 +138,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(p => p.ClosedAt).IsConcurrencyToken();
             entity.Property(p => p.ReviewArchive).HasColumnType("text");
             entity.HasIndex(p => new { p.UserId, p.Kind, p.Start }).IsUnique().HasDatabaseName(MarketingPlanSchema.UniquePeriod);
-            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_MarketingPlans_Period", MarketingPlanSchema.PeriodCheck);

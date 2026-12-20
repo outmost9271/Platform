@@ -116,7 +116,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static void AssertPlanShape(JsonElement plan)
     {
         Only(plan, "id", "kind", "start", "end", "version", "opportunityCount", "opportunityAmount", "performanceGoal",
-            "completedPerformance", "opportunities", "opportunityItems", "projects", "breakthroughs", "closedAt");
+            "completedPerformance", "opportunities", "opportunityItems", "projects", "breakthroughs", "closedAt", "lateEntry");
         AssertPerformanceFields(plan);
         var items = plan.GetProperty("opportunityItems");
         Assert.Equal(items.GetArrayLength(), plan.GetProperty("opportunityCount").GetInt32());

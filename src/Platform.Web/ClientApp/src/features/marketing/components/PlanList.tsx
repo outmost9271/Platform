@@ -60,7 +60,7 @@ export function PlanList({ userId, prefill }: {
   const data = isResourceUnavailable(request.error) ? undefined : request.data
   const items = data?.items
   const tree = useMemo(() => buildPlanTree(items ?? []), [items])
-  const counts = useMemo(() => items && planCounts(items, today), [items, today])
+  const counts = items && planCounts(items, today)
   const total = counts?.[filter] ?? 0
   const phase = readPhase({ hasData: Boolean(data), empty: items?.length === 0, error: request.error, validating: request.isValidating })
   const refresh = () => void request.mutate()

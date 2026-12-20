@@ -248,6 +248,28 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
+    public async Task PeriodEndLocksAnOnTimePlanAndKeepsPriorGoalsForTheOwnersReview()
+    {
+        using var owner = await Login();
+        var client = owner.Client;
+        var original = NonWeekly("year", "2024-01-01", 200, 100);
+        var plan = await Save(client, original);
+        Assert.True(plan.LateEntry);
+        var updated = await Save(client, original with { Version = plan.Version, PerformanceGoal = 120 }, plan.Id);
+        var previous = Assert.Single((await Review(client, plan.Id)).Review.Evidence.Revisions!);
+        Assert.Equal(100m, previous.PerformanceGoal);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var entity = await db.MarketingPlans.SingleAsync(p => p.Id == plan.Id, Token);
+        entity.CreatedAt = new DateTimeOffset(2024, 1, 1, 1, 0, 0, TimeSpan.Zero);
+        await db.SaveChangesAsync(Token);
+        var beforeClose = (await Review(client, plan.Id)).Review;
+        Assert.False(beforeClose.Evidence.Plan.LateEntry);
+        await Expect(HttpStatusCode.Conflict, client.PutAsJsonAsync($"{Url}/{plan.Id}", original with { Version = updated.Version }, Token));
+        await ClosePlan(client, plan.Id, ReviewInput(beforeClose));
+    }
+
+    [Fact]
     public async Task DatabaseRequiresPairedClosureAndArchiveAndTotalsOnlyForClosedFilledPlans()
     {
         using var owner = await Login();

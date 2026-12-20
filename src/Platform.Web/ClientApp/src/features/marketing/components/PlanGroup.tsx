@@ -27,24 +27,34 @@ export function PlanTabs({ kind, active, onSelect, caption, summaries, children 
   const groups = usePlanGroups()
   const title = text('工作类别', 'Work category')
   const label = (key: Dimension) => key === 'opportunities' && kind !== 'week' ? text('金额目标', 'Amount targets') : groups[key].label
+  return <PlanPanels title={title} active={active} onSelect={onSelect} caption={caption}
+    items={dimensions.map((key) => ({ key, label: label(key), icon: groups[key].icon, summary: summaries[key] }))}>
+    {children}
+  </PlanPanels>
+}
+
+export function PlanPanels<K extends string>({ title, active, onSelect, caption, items, children }: {
+  title: string; active: K; onSelect: (key: K) => void; caption: string
+  items: { key: K; label: string; icon: string; summary: string }[]; children: ReactNode
+}) {
   return <Tabs orientation="vertical" unstyled keepMounted={false} className={classes.sheet} value={active}
-    onChange={(value) => { if (value) onSelect(value as Dimension) }}>
+    onChange={(value) => { if (value) onSelect(value as K) }}>
     <div className={classes.rail}>
       <Group justify="space-between" gap="xs" mih={36} px="sm" mb="xs" c="dimmed" fz="sm">
         <span>{title}</span><span>{caption}</span>
       </Group>
       <Tabs.List aria-label={title} className={classes.categories}>
-        {dimensions.map((key) => <Tabs.Tab key={key} value={key} type="button" className={classes.category}
-          aria-label={label(key)} aria-description={`${caption}：${summaries[key]}`}>
+        {items.map(({ key, label, icon, summary }) => <Tabs.Tab key={key} value={key} type="button" className={classes.category}
+          aria-label={label} aria-description={`${caption}：${summary}`}>
           <span className={classes.categoryContent}>
-            <Icon path={groups[key].icon} size={0.85} aria-hidden="true" />
-            <span>{label(key)}</span>
-            <Text span size="sm" className={classes.categorySummary}>{summaries[key]}</Text>
+            <Icon path={icon} size={0.85} aria-hidden="true" />
+            <span>{label}</span>
+            <Text span size="sm" className={classes.categorySummary}>{summary}</Text>
           </span>
         </Tabs.Tab>)}
       </Tabs.List>
     </div>
-    {dimensions.map((key) => <Tabs.Panel key={key} value={key} className={classes.panel}>
+    {items.map(({ key }) => <Tabs.Panel key={key} value={key} className={classes.panel}>
       <Stack gap="md" miw={0}>{children}</Stack>
     </Tabs.Panel>)}
   </Tabs>

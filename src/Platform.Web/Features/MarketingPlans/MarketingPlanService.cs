@@ -246,7 +246,8 @@ internal sealed class MarketingPlanService(AppDbContext db)
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
             plan.PerformanceGoal, performance, opportunities, targets.OpportunityItems, projects,
             [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
-                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))], plan.ClosedAt);
+                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))], plan.ClosedAt,
+            BusinessDate.FromInstant(plan.CreatedAt) > end);
     }
 
     internal static DateOnly? LatestFollowUp(SalesProject project, DateOnly start, DateOnly end) =>

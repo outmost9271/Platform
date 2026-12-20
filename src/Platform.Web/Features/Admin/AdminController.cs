@@ -455,6 +455,9 @@ public class AdminController(
         if (user.IsBuiltInAdministrator)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
 
+        if (await context.MarketingPlans.AnyAsync(p => p.UserId == userid, token))
+            return Conflict(new RequestResponse("用户有市场计划，需保留计划和完结记录，请改为停用账号。", StatusCodes.Status409Conflict));
+
         var ledDepartments = await context.Departments.Where(d => d.LeaderId == userid).ToArrayAsync(token);
         foreach (var department in ledDepartments)
         {

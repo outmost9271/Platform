@@ -1,14 +1,9 @@
-import { shiftDate, type Period, type PlanWork, type ProjectItem, type WorkItem } from './plans'
+import { shiftDate, type Period, type PlanEntry, type PlanListResponse, type PlanWork, type ProjectItem, type WorkItem } from './plans'
+import type { ReviewResponse } from './review'
 
-type Entry = Period & { id: string; closedAt?: string | null }
-export type CarryEntries = { items: Entry[] }
-export type CarryReview = {
-  review: {
-    closedAt: string | null
-    evidence: { plan: PlanWork & Entry }
-    input: { decisions: { kind: 'opportunities' | 'projects' | 'breakthroughs'; index: number; action: string }[] } | null
-  }
-}
+type Entry = Pick<PlanEntry, 'id' | 'kind' | 'start' | 'end' | 'closedAt'>
+export type CarryEntries = PlanListResponse
+export type CarryReview = ReviewResponse
 
 export function previousEntry(entries: CarryEntries | undefined, period: Period, plan: Entry | null) {
   if (!entries || plan?.closedAt) return

@@ -35,6 +35,13 @@ if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发
 sql 'ALTER TABLE "WeeklyReports" DROP CONSTRAINT fail_at_end'
 [[ $(sql 'SELECT count(*) FROM "AspNetUsers"') == 1 ]]
 seed
+# Samples are planned in-period, never pre-closed on behalf of their owner.
+[[ $(sql 'SELECT bool_and(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date = "Start"
+    AND "ClosedAt" IS NULL AND "ReviewArchive" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
+    FROM "MarketingPlans"') == t ]]
+[[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,
+    jsonb_array_elements(p."Content"::jsonb->$$events$$) event
+    WHERE event->>$$type$$ IN ($$create$$, $$advance$$, $$complete$$)') == t ]]
 # Compare snapshots before the deliberate customer rename. Weekly goals use the month containing Monday.
 [[ $(sql 'WITH plans AS (
     SELECT "Id", "UserId", "Version", "Kind" AS period_kind, "Start" AS first_day,

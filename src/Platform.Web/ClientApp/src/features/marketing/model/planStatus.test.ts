@@ -12,7 +12,7 @@ function entry(kind: PlanKind, date: string, version = 1): PlanEntry {
   }
 }
 
-const closedAt = '2027-01-11T03:00:00Z'
+const closedAt = Date.parse('2027-01-11T03:00:00Z')
 
 describe('计划完结状态', () => {
   for (const [kind, date, first, last, late] of [

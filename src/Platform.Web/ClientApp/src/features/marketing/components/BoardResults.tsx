@@ -78,7 +78,7 @@ function WeeklyWork({ person, periods, personal, open, returnTo }: BoardTargetsP
           <BoardExecution tasks={tasks} label={executionLabel} />
         </Group>
       </> : <Text size="sm" c="dimmed">{person.week.status === 'missing'
-        ? text('周计划未创建', 'No weekly plan') : text('周计划待填写', 'Weekly plan not filled in')}</Text>}
+        ? text('周计划未创建', 'No weekly plan') : person.week.closedAt ? text('周计划未填报完结', 'Weekly plan closed unfilled') : text('周计划待填写', 'Weekly plan not filled in')}</Text>}
     </Group>
     {metrics && <div className={classes.columns}>{dimensions.map((key) => workColumn(key, metrics[key]))}</div>}
   </section>
