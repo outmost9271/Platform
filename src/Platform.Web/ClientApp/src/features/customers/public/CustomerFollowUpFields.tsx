@@ -1,4 +1,4 @@
-import { Grid, Textarea } from '@mantine/core'
+import { Grid, SimpleGrid, Textarea } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,8 +20,9 @@ function contactChoices(contacts: FollowUpContact[]) {
 }
 
 /** One customer form for both the customer file and the board. The host owns loading and saving. */
-export function CustomerFollowUpFields({ form, options, loadingContacts, notice, contentRef, onPickerChange }: {
+export function CustomerFollowUpFields({ form, options, loadingContacts, notice, contentRef, onPickerChange, embedded = false }: {
   form: UseFormReturnType<ReturnType<typeof followUpDraft>>
+  embedded?: boolean
   options?: FollowUpOptions
   loadingContacts?: boolean
   notice?: ReactNode
@@ -76,7 +77,7 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
   const sourceHint = options?.channels === null
     ? contacts.length ? 'customerModules.follow_up.required_contact' : 'customerModules.follow_up.no_contacts'
     : options && !hasFollowUpChoices(type, options) ? 'customerModules.follow_up.no_sources' : 'customerModules.follow_up.source_hint'
-  return <>
+  const header = !embedded && (
     <Grid>
       <Grid.Col span={6}>
         <WorkDatePickerInput inDialog required label={t('customerModules.follow_up.date')}
@@ -97,7 +98,12 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
           }} />
       </Grid.Col>
     </Grid>
-    {type && <AppMultiSelect key={type} required={!source} aria-required={!source} searchable clearable openOnFocus={false}
+  )
+  const showChannels = source && (!embedded || !!options?.channels)
+  const contactRequired = !source || (embedded && options?.channels === null)
+  const targets = <>
+    {type && <AppMultiSelect key={type} required={contactRequired} aria-required={contactRequired} searchable clearable openOnFocus={false}
+      inputWrapperOrder={embedded ? ['label', 'input', 'description', 'error'] : undefined}
       label={t(source ? 'customerModules.follow_up.customer_contact' : 'customerModules.follow_up.contact')}
       description={source && !form.errors.contactIds ? t(sourceHint) : undefined}
       data={contactChoices(contacts)} disabled={!contacts.length} aria-busy={loadingContacts}
@@ -109,37 +115,40 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
         form.setFieldValue('contactIds', ids)
         if (ids.length && !selected?.channelIds.length) form.clearFieldError('channelIds')
       }} />}
-    {source && <>
-      <AppMultiSelect key={options?.channels ? 'linked' : 'unavailable'} searchable clearable openOnFocus={false} label={t('customerModules.channels')}
-        data={Array.from(channels, ([value, { fullName }]) => ({ value, label: fullName }))}
-        disabled={!channels.size} aria-busy={loadingContacts}
-        placeholder={selected?.channelIds.length ? undefined : t(channelPlaceholder)} nothingFoundMessage={t('channels.noMatch')}
-        onDropdownOpen={() => picker('channelIds', true)} onDropdownClose={() => picker('channelIds', false)}
-        {...form.getInputProps('channelIds')} value={selected?.channelIds ?? []}
-        onChange={(ids) => {
-          updateChannels(selectChannels(form.getValues(), ids))
-          if (ids.length && !selected?.contactIds.length) form.clearFieldError('contactIds')
+    {showChannels && <AppMultiSelect key={options?.channels ? 'linked' : 'unavailable'} searchable clearable openOnFocus={false}
+      label={t('customerModules.channels')}
+      data={Array.from(channels, ([value, { fullName }]) => ({ value, label: fullName }))}
+      disabled={!channels.size} aria-busy={loadingContacts}
+      placeholder={selected?.channelIds.length ? undefined : t(channelPlaceholder)} nothingFoundMessage={t('channels.noMatch')}
+      onDropdownOpen={() => picker('channelIds', true)} onDropdownClose={() => picker('channelIds', false)}
+      {...form.getInputProps('channelIds')} value={selected?.channelIds ?? []}
+      onChange={(ids) => {
+        updateChannels(selectChannels(form.getValues(), ids))
+        if (ids.length && !selected?.contactIds.length) form.clearFieldError('contactIds')
+      }} />}
+  </>
+  return <>
+    {header}
+    {embedded && showChannels ? <SimpleGrid cols={2}>{targets}</SimpleGrid> : targets}
+    {showChannels && selected?.channelIds.map((id) => {
+      const channel = channels.get(id)!
+      const field = `channelContacts.${id}` as const
+      const ids = selected.channelContacts[id]
+      return <AppMultiSelect key={id} required aria-required searchable clearable openOnFocus={false}
+        label={t('customerModules.follow_up.channel_contact', { name: channel.fullName })} styles={{ label: { overflowWrap: 'anywhere' } }}
+        data={contactChoices(channel.contacts)} disabled={!channel.contacts.length}
+        placeholder={channel.contacts.length && !ids.length ? t('customerModules.follow_up.choose_channel_contact') : undefined}
+        nothingFoundMessage={t('customerModules.follow_up.no_match')}
+        onDropdownOpen={() => picker(field, true)} onDropdownClose={() => picker(field, false)}
+        {...form.getInputProps(field)} value={ids}
+        error={channel.contacts.length ? form.errors[field] : t('customerModules.follow_up.no_channel_contacts')}
+        onChange={(next) => {
+          form.setFieldValue(field, next)
+          if (!next.length) form.setFieldError(field, t('customerModules.follow_up.required_channel_contact'))
         }} />
-      {selected?.channelIds.map((id) => {
-        const channel = channels.get(id)!
-        const field = `channelContacts.${id}` as const
-        const ids = selected.channelContacts[id]
-        return <AppMultiSelect key={id} required aria-required searchable clearable openOnFocus={false}
-          label={t('customerModules.follow_up.channel_contact', { name: channel.fullName })} styles={{ label: { overflowWrap: 'anywhere' } }}
-          data={contactChoices(channel.contacts)} disabled={!channel.contacts.length}
-          placeholder={channel.contacts.length && !ids.length ? t('customerModules.follow_up.choose_channel_contact') : undefined}
-          nothingFoundMessage={t('customerModules.follow_up.no_match')}
-          onDropdownOpen={() => picker(field, true)} onDropdownClose={() => picker(field, false)}
-          {...form.getInputProps(field)} value={ids}
-          error={channel.contacts.length ? form.errors[field] : t('customerModules.follow_up.no_channel_contacts')}
-          onChange={(next) => {
-            form.setFieldValue(field, next)
-            if (!next.length) form.setFieldError(field, t('customerModules.follow_up.required_channel_contact'))
-          }} />
-      })}
-    </>}
+    })}
     {type && notice}
-    <Textarea ref={contentRef} data-autofocus required autosize minRows={4} maxRows={10} maxLength={followUpTextLimit}
+    <Textarea ref={contentRef} data-autofocus={!embedded || undefined} required autosize minRows={4} maxRows={10} maxLength={followUpTextLimit}
       label={t('customerModules.follow_up.content')} {...form.getInputProps('content')} />
     <Textarea autosize minRows={2} maxRows={6} maxLength={followUpTextLimit}
       label={t('customerModules.follow_up.next_plan')} placeholder={t('customerModules.follow_up.optional')} {...form.getInputProps('nextPlan')} />
