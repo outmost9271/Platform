@@ -8,7 +8,8 @@ import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import { amountOf, boardKinds, execution, percent, type Counts, type groupSummary } from '../model/board'
+import { amountOf, boardKinds, percent, type Counts, type groupSummary } from '../model/board'
+import { BoardExecution } from './BoardExecution'
 
 const pageSize = 20
 
@@ -55,7 +56,7 @@ export function BoardTeam({ summary, expanded, openMember }: {
                 {labels[kind][1]}{kind === 'month' && <Icon path={mdiArrowDown} size={0.65} aria-hidden="true" style={{ verticalAlign: 'middle' }} />}
               </Table.Th>
             </Fragment>)}
-            <Table.Th scope="col" ta="right" w={expanded ? '9%' : '14%'}>{executionLabel}</Table.Th>
+            <Table.Th scope="col" ta="right" w={expanded ? '11%' : '14%'}>{executionLabel}</Table.Th>
           </Table.Tr></Table.Thead>
           <Table.Tbody>
             {others.slice((current - 1) * pageSize, current * pageSize).map((person) => <Table.Tr key={person.userId}>
@@ -73,7 +74,9 @@ export function BoardTeam({ summary, expanded, openMember }: {
                   <Table.Td data-label={labels[kind][1]} ta="right">{attainment(amount)}</Table.Td>
                 </Fragment>
               })}
-              <Table.Td data-label={executionLabel} ta="right">{attainment(person.week.metrics && execution(person.week.metrics))}</Table.Td>
+              <Table.Td data-label={executionLabel} ta="right">
+                {person.week.metrics ? <BoardExecution compact metrics={person.week.metrics} label={`${person.name} · ${executionLabel}`} /> : '—'}
+              </Table.Td>
             </Table.Tr>)}
           </Table.Tbody>
         </BusinessTable>

@@ -7,11 +7,12 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { TableTrigger } from '@Shared/ui/BusinessTable'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
-  amountOf, boardKinds, elapsedPercent, execution, percent,
+  amountOf, boardKinds, elapsedPercent, percent,
   type BoardPeriods, type BoardPerson, type Counts, type DetailKind, type groupSummary,
 } from '../model/board'
 import type { Period, PlanKind } from '../model/plans'
 import { entryPath } from '../public/planLinks'
+import { BoardExecution } from './BoardExecution'
 import { dimensions, usePlanGroups, type Dimension } from './PlanGroup'
 import classes from '../Board.module.css'
 
@@ -135,7 +136,6 @@ function WeeklyWork({ person, periods, personal, canUseChannels, open, returnTo 
   const executionLabel = text('任务执行率', 'Task execution')
   const week = person.week.metrics
   const metrics = week && !canUseChannels ? { ...week, channels: null } : week
-  const tasks = metrics && execution(metrics)
   const restricted = metrics?.channels === null
   const note = restricted ? text('无渠道权限，任务执行率只统计项目推进和其他工作', 'No channel access. Only projects and other work count toward task execution.')
     : text('商机数量不计入任务执行率', 'Opportunity count is excluded from task execution.')
@@ -175,18 +175,16 @@ function WeeklyWork({ person, periods, personal, canUseChannels, open, returnTo 
   }
 
   return <section aria-label={title}>
-    <Group gap="sm" mb={tasks ? 'xs' : 0}>
+    <Group gap="sm" mb={metrics ? 'xs' : 0}>
       <Title order={personal ? 2 : 3} fz="var(--app-section-title-size)">{title}</Title>
-      {tasks && <Text size="sm" c="dimmed">{note}</Text>}
-      {tasks ? <Group className={classes.execution} ms="auto" gap="xs" role="group" aria-label={executionLabel}>
+      {metrics && <Text size="sm" c="dimmed">{note}</Text>}
+      {metrics ? <Group className={classes.execution} ms="auto" gap="xs" role="group" aria-label={executionLabel}>
         {trigger('execution', executionLabel)}
-        <span id={`${id}-execution`}><Text span fw={500}>{rateText(percent(tasks, 2))}</Text>
-          <Text span c="dimmed"> ({tasks.count} / {tasks.goal})</Text>
-        </span>
+        <BoardExecution metrics={metrics} label={executionLabel} descriptionId={`${id}-execution`} />
       </Group> : <Text size="sm" c="dimmed">{person.week.status === 'missing'
         ? text('周计划未创建', 'No weekly plan') : text('周计划待填写', 'Weekly plan not filled in')}</Text>}
     </Group>
-    {tasks && <div className={classes.columns}>{dimensions.map(workColumn)}</div>}
+    {metrics && <div className={classes.columns}>{dimensions.map(workColumn)}</div>}
   </section>
 }
 

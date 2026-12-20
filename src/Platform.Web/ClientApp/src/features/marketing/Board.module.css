@@ -79,6 +79,10 @@
 
 .execution { padding-inline: var(--mantine-spacing-xs); }
 
+/* Let the stretched detail trigger receive clicks anywhere on the track. */
+.executionTrack { pointer-events: none; }
+.execution .executionTrack { inline-size: clamp(7rem, 16cqi, 15rem); }
+
 /* Limit each shared stretched trigger to one metric. */
 .result,
 .column,
