@@ -14,6 +14,7 @@ public sealed class MarketingPlan
     public int OpportunityCount { get; set; }
     // A fixed-scale column would round invalid amounts before the check constraint runs.
     public decimal OpportunityAmount { get; set; }
+    public decimal PerformanceGoal { get; set; }
     internal const string EmptyContent = """{"opportunityItems":[],"projects":[],"breakthroughs":[]}""";
     public string Content { get; set; } = EmptyContent;
 
