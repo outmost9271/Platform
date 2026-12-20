@@ -80,7 +80,8 @@ public sealed partial class MarketingPlansTests
         var client = sales.Client;
         var prefix = $"Acme{Guid.NewGuid():N}";
         var customer = Customer();
-        SalesProject Row(string name, Session owner) => Project(customer, owner.Id, prefix + name, 100, DateTimeOffset.UtcNow);
+        SalesProject Row(string name, Session owner) =>
+            Project(customer, owner.Id, prefix + name, 100, new(2024, 12, 1, 0, 0, 0, TimeSpan.Zero));
         var done = Row("A", sales);
         var waiting = Row("B", sales);
         var closed = Row("C", sales);
@@ -105,9 +106,7 @@ public sealed partial class MarketingPlansTests
         Assert.DoesNotContain(missing.Items, t => t.Id == foreign.Id);
         client.DefaultRequestHeaders.Add(Csrf, missing.RequestToken);
         await Save(client, Week with { ProjectIds = [done.Id, waiting.Id, closed.Id, foreign.Id] });
-        closed.Stage = 6;
-        closed.Result = "won";
-        closed.CompletedDate = sunday;
+        Complete(closed, sunday, 95);
         await db.SaveChangesAsync(Token);
 
         var matches = await Targets(client, "project", $" {prefix.ToLowerInvariant()} ", date: "2025-01-05");
@@ -143,7 +142,8 @@ public sealed partial class MarketingPlansTests
         var foreign = new Customer { FullName = prefix + "B", ShortName = alias + "甲" };
         var closed = new Customer { FullName = prefix + "C" };
         var outside = new Customer { FullName = prefix + "D", ShortName = alias + "乙" };
-        SalesProject Row(Customer customer, Session owner) => Project(customer, owner.Id, "关联项目", 100, DateTimeOffset.UtcNow);
+        static SalesProject Row(Customer customer, Session owner) =>
+            Project(customer, owner.Id, "关联项目", 100, new(2024, 12, 1, 0, 0, 0, TimeSpan.Zero));
         var first = Row(shared, sales);
         var second = Row(shared, admin);
         var colleague = Row(foreign, admin);
@@ -160,9 +160,7 @@ public sealed partial class MarketingPlansTests
         await SeedWeekParents(sales);
         client.DefaultRequestHeaders.Add(Csrf, (await Get(client)).RequestToken);
         await Save(client, Week with { ProjectIds = [first.Id, second.Id, colleague.Id, completed.Id] });
-        completed.Stage = 6;
-        completed.Result = "lost";
-        completed.CompletedDate = new(2025, 1, 2);
+        Complete(completed, new(2025, 1, 2), 95, "lost");
         await db.SaveChangesAsync(Token);
 
         await RecordSource(admin.Client, foreignContact, "2025-01-10");

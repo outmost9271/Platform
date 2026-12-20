@@ -16,6 +16,8 @@ internal static partial class Workbench
     private static async Task AddPlans(AppDbContext db, UserInfo[] people, SalesProject[] projects, Channel[] channels,
         DateOnly today, Random random)
     {
+        static long PerformanceTarget(decimal opportunityAmount) => Math.Max(1L, (long)(opportunityAmount * 0.4m));
+
         var plans = new MarketingPlanService(db);
         var week = WeekOf(today);
         var firstWeek = WeekOf(YearStart);
@@ -47,6 +49,7 @@ internal static partial class Workbench
                 if (period.Kind != "week")
                 {
                     plan.OpportunityAmount = monthlyAmount * (period.Kind switch { "year" => 12, "quarter" => 3, _ => 1 });
+                    plan.PerformanceTarget = PerformanceTarget(plan.OpportunityAmount);
                     plan.Version = 1;
                     db.MarketingPlans.Add(plan);
                     continue;
@@ -68,9 +71,10 @@ internal static partial class Workbench
                 if (period == week) work.Insert(0, new(focus[i], false));
                 if (partners.Length < 2 || (period == week && !selected.Any(p => p.OwnerId == owner.Id)))
                     throw new InvalidOperationException($"{Display(owner)} 的{period.Label}缺少项目或关联渠道。");
-                var input = new MarketingPlanInput(period.Kind, period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), count,
-                    count * random.Next(7, 16) * 10000m, [.. selected.Select(p => p.Id)],
-                    [partners[0].Id, partners[^1].Id], [.. work]);
+                var amount = count * random.Next(7, 16) * 10000m;
+                var input = new MarketingPlanInput(period.Kind, period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    OpportunityCount: count, OpportunityAmount: amount, PerformanceTarget: PerformanceTarget(amount),
+                    ProjectIds: [.. selected.Select(p => p.Id)], ChannelIds: [partners[0].Id, partners[^1].Id], Tasks: [.. work]);
                 if (await plans.SetTargets(plan, input, canUseChannels, default) is { } error)
                     throw new InvalidOperationException(error);
                 plan.Version = 1;

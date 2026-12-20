@@ -25,7 +25,7 @@ public sealed partial class MarketingPlansTests
         var json = await client.GetFromJsonAsync<JsonElement>(url, Token);
         Only(json, "kind", "start", "end", "dimension", "items");
         string[] fields = ["type", "userId", "userName", "id", "name", "code", "customerName", "date", "completed", "deleted"];
-        if (dimension == "opportunities") fields = [.. fields, "amount"];
+        if (dimension is "opportunities" or "performance") fields = [.. fields, "amount"];
         foreach (var item in json.GetProperty("items").EnumerateArray()) Only(item, fields);
         var details = json.Deserialize<MarketingBoardDetails>(JsonSerializerOptions.Web)!;
         Assert.Equal(kind, details.Kind);
@@ -65,8 +65,9 @@ public sealed partial class MarketingPlansTests
         (await db.Users.SingleAsync(u => u.Id == admin.Id, Token)).PrimaryDepartmentId = child.Id;
         var customer = Customer();
         var channel = Channel();
-        db.AddRange(customer, channel, Project(customer, member.Id, "未填计划的商机", 1, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero)),
-            Project(customer, member.Id, "上年商机", 12, new(2024, 12, 10, 0, 0, 0, TimeSpan.Zero)));
+        var won = Project(customer, member.Id, "未填计划的商机", 1, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        Complete(won, new(2025, 1, 3), 12.34m);
+        db.AddRange(customer, channel, won, Project(customer, member.Id, "上年商机", 12, new(2024, 12, 10, 0, 0, 0, TimeSpan.Zero)));
         await db.SaveChangesAsync(Token);
 
         var team = $"team&groupId={group.Id}";
@@ -87,7 +88,11 @@ public sealed partial class MarketingPlansTests
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + cross + "&dimension=tasks", Token));
         Assert.Empty(await Details(client, team, "tasks"));
         Assert.Empty(await Details(client, direct, "opportunities"));
+        Assert.Empty(await Details(client, direct, "performance"));
         await Expect(HttpStatusCode.Created, member.Client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, Week.Date }, Token));
+        Assert.Empty(await Details(client, team, "performance"));
+        Assert.Empty(await Details(member.Client, "personal", "performance"));
+        Assert.Null((await Get(member.Client)).Plan!.CompletedPerformance);
         Assert.Empty(await Details(client, team, "opportunities"));
         Assert.Empty(await Details(member.Client, "personal", "opportunities"));
         var entry = Assert.Single((await Entries(member.Client)).Items, p => p.Kind == "week");
@@ -95,6 +100,8 @@ public sealed partial class MarketingPlansTests
         var opportunity = Assert.Single(await Details(client, direct, "opportunities"));
         Assert.Equal(member.Id, opportunity.UserId);
         Assert.Equal(1m, opportunity.Amount);
+        Assert.Equal(opportunity with { Type = "performance", Date = won.CompletedDate, Amount = 12.34m },
+            Assert.Single(await Details(client, direct, "performance")));
         Assert.Empty(await Details(client, "personal", "execution"));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(DetailsWeek + direct + "&dimension=channels", Token));
 
@@ -118,6 +125,8 @@ public sealed partial class MarketingPlansTests
         await db.SaveChangesAsync(Token);
         foreach (var viewer in new[] { client, admin.Client, peer.Client })
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + direct + "&dimension=execution", Token));
+        await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + direct + "&dimension=performance", Token));
+        Assert.Empty(await Details(client, team, "performance"));
         Assert.Empty(await Details(client, team, "execution"));
         var moved = $"team&groupId={child.Id}&memberId={member.Id}";
         Assert.Equal("直属工作", Assert.Single(await Details(client, moved, "tasks")).Name);
@@ -166,15 +175,14 @@ public sealed partial class MarketingPlansTests
         shared.ContactNames = ["不应披露的联系人"];
         var next = Project(customer, sales.Id, "下周", 20, start.AddDays(7));
         var closed = Project(customer, colleague.Id, "已完结", 1, start.AddDays(7).AddTicks(-10));
-        closed.Stage = 6;
-        closed.Result = "won";
-        closed.CompletedDate = new(2025, 1, 5);
+        Complete(closed, new(2025, 1, 5), 2.75m);
+        var carried = Project(customer, sales.Id, "上周建档本周赢单", 1000, start.AddTicks(-10));
+        Complete(carried, new(2025, 1, 2), 890.25m);
         var channel = Channel();
         var partner = SourceContact(channel);
         var assistant = SourceContact(channel, "渠道助理");
-        db.AddRange(customer, shared, ProjectContact(shared), next, closed, channel, partner, assistant,
-            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id },
-            Project(customer, sales.Id, "上周", 1000, start.AddTicks(-10)));
+        db.AddRange(customer, shared, ProjectContact(shared), next, closed, carried, channel, partner, assistant,
+            new CustomerChannel { CustomerId = customer.Id, ChannelId = channel.Id });
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
         await Save(sales.Client, Week with { ProjectIds = [shared.Id, next.Id], ChannelIds = [channel.Id],
@@ -208,9 +216,19 @@ public sealed partial class MarketingPlansTests
             customer.FullName, 1m, board.Periods.Week.End, true), new MarketingBoardDetail("opportunities", sales.Id, seller.Name,
             shared.Id, shared.Name, shared.Code, customer.FullName, 45m, board.Periods.Week.Start, true)], opportunities);
         Assert.Equal([opportunities[1]], await Details(client, direct, "opportunities"));
+        var performance = await Details(client, team, "performance");
+        var carryOver = new MarketingBoardDetail("performance", sales.Id, seller.Name, carried.Id, carried.Name, carried.Code,
+            customer.FullName, 890.25m, carried.CompletedDate, true);
+        Assert.Equal(2, performance.Length);
+        Assert.Contains(carryOver, performance);
+        Assert.Contains(opportunities[0] with { Type = "performance", Amount = 2.75m }, performance);
+        Assert.Equal(carryOver, Assert.Single(await Details(client, direct, "performance")));
+        Assert.Equal(carryOver, Assert.Single(await Details(sales.Client, "personal", "performance")));
         foreach (var kind in new[] { "month", "quarter", "year" })
         {
             Assert.Equal(next.Id, Assert.Single(await Details(client, team, "opportunities", kind)).Id);
+            // The colleague has a win in January, but no filled 2025 plan for these periods.
+            Assert.Equal(carryOver, Assert.Single(await Details(client, team, "performance", kind)));
             foreach (var dimension in new[] { "projects", "channels", "tasks", "execution" })
                 await Expect(HttpStatusCode.BadRequest, client.GetAsync(
                     $"{DetailsUrl}?kind={kind}&date=2025-01-01&scope={team}&dimension={dimension}", Token));
@@ -243,6 +261,7 @@ public sealed partial class MarketingPlansTests
             var work = execution.Where(p => p.UserId == user.UserId).ToArray();
             Assert.Equal(metrics.Opportunities.Count, actual.Length);
             Assert.Equal(metrics.Opportunities.Amount, actual.Sum(p => p.Amount));
+            Assert.Equal(metrics.Performance.Amount, performance.Where(p => p.UserId == user.UserId).Sum(p => p.Amount));
             Assert.Equal(metrics.Projects.Goal, planned.Length);
             Assert.Equal(metrics.Projects.Count, planned.Count(p => p.Completed));
             Assert.Equal(new MarketingBoardCounts(1, 1), metrics.Channels);
