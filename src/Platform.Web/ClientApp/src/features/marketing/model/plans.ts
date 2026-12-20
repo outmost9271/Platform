@@ -17,6 +17,7 @@ export const workLimit = 100
 type PlanBase = Period & {
   id: string
   version: number
+  closedAt?: string | null
   opportunityCount: number
   opportunityAmount: number
   performanceGoal: number
@@ -101,7 +102,7 @@ export function validGoals(kind: PlanKind, draft: Draft) {
 // Weekly opportunities have a count target, not an amount target. The stored zero is a placeholder.
 export const opportunityTarget = (plan: PlanBase) => plan.kind === 'week' ? null : plan.opportunityAmount
 
-// Version zero reserves the period only. An explicitly saved zero goal is different.
+// Version zero means no submission, even after closure. An explicitly saved zero goal is different.
 export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.version === 0
 
 export function initialDraft(plan: Plan | null): Draft {
@@ -162,9 +163,9 @@ export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
   items.reduce((total, item) => total + item.amount, 0)
 
 export function entryFromPlan(plan: Plan): PlanEntry {
-  const { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceGoal } = plan
+  const { id, kind, start, end, version, closedAt, opportunityCount, opportunityAmount, performanceGoal } = plan
   const pending = needsInput(plan)
-  return { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceGoal,
+  return { id, kind, start, end, version, closedAt, opportunityCount, opportunityAmount, performanceGoal,
     completedAmount: pending ? null : sumOpportunityAmounts(plan.opportunities),
     completedPerformance: pending ? null : plan.completedPerformance }
 }

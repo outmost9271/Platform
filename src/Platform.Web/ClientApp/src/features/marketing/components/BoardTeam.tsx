@@ -1,4 +1,4 @@
-import { Group, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core'
+import { Badge, Group, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core'
 import { mdiArrowDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useMemo, useState } from 'react'
@@ -11,7 +11,7 @@ import table from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
   amountOf, execution, groupSummary, percent, rateText, weeklyOpportunityRates,
-  type AmountKind, type BoardOverview, type BoardPerson, type Metrics,
+  type AmountKind, type BoardOverview, type BoardPerson, type Metrics, type PlanState,
 } from '../model/board'
 import type { Period, PlanKind } from '../model/plans'
 import { BoardExecution } from './BoardExecution'
@@ -46,6 +46,10 @@ export function BoardTeam({ data, today, kind, changeKind, changeGroup, openTota
     performance: [text('业绩目标', 'Sales target'), text('业绩完成', 'Sales actual'), text('业绩达成率', 'Sales rate')],
   }
   const dimensions: AmountKind[] = ['opportunities', 'performance']
+  function noSubmission(plan: PlanState) {
+    if (plan.status === 'missing') return text('未创建', 'Not created')
+    return plan.closedAt ? text('已完结 · 未填报', 'Closed · Not submitted') : text('待填写', 'Pending')
+  }
   function values(dimension: AmountKind, metrics: Metrics, person: BoardPerson) {
     if (weekly && dimension === 'opportunities') {
       const { share, countRate } = weeklyOpportunityRates(metrics.opportunities, person.month.metrics?.opportunities.amountGoal ?? null)
@@ -103,19 +107,22 @@ export function BoardTeam({ data, today, kind, changeKind, changeGroup, openTota
           </Table.Tr></Table.Thead>
           <Table.Tbody>
             {others.slice((current - 1) * pageSize, current * pageSize).map((person) => {
-              const { metrics, status } = person[kind]
+              const { metrics, closedAt } = person[kind]
               return <Table.Tr key={person.userId}>
                 <Table.Td className={table.full}>
-                  <TableTrigger onClick={(event) => openMember(person.userId, event.currentTarget)}>{person.name}</TableTrigger>
+                  <Group gap="xs">
+                    <TableTrigger onClick={(event) => openMember(person.userId, event.currentTarget)}>{person.name}</TableTrigger>
+                    {metrics && closedAt && <Badge variant="light" color="teal">{text('已完结', 'Closed')}</Badge>}
+                  </Group>
                 </Table.Td>
                 {metrics ? dimensions.map((dimension) => values(dimension, metrics, person).map((value, index) =>
                   <Table.Td key={labels[dimension][index]} data-label={labels[dimension][index]} ta="right">{value}</Table.Td>
                 )) : <Table.Td colSpan={6} ta="center"><Text size="sm" c="dimmed">
-                  {status === 'pending' ? text('待填写', 'Pending') : text('未创建', 'Not created')}
+                  {noSubmission(person[kind])}
                 </Text></Table.Td>}
                 <Table.Td data-label={executionLabel} ta="right">
                   {person.week.metrics ? <BoardExecution compact tasks={execution(person.week.metrics)} label={`${person.name} · ${executionLabel}`} />
-                    : weekly ? '—' : person.week.status === 'pending' ? text('待填写', 'Pending') : text('未创建', 'Not created')}
+                    : weekly ? '—' : noSubmission(person.week)}
                 </Table.Td>
               </Table.Tr>
             })}

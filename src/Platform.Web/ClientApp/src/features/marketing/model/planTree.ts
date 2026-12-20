@@ -1,4 +1,5 @@
 import { formatMoney } from '@Shared/utils/currency'
+import { matchesPlanFilter, planStatus, type PlanFilter } from './planStatus'
 import { ancestorsOf, periodFor, planKinds, shiftDate, withinParent, type Period, type PlanEntry } from './plans'
 
 export const periodKey = ({ kind, start }: Period) => `${kind}:${start}`
@@ -38,8 +39,15 @@ export function buildPlanTree(entries: readonly PlanEntry[]) {
   return { roots, nodes, branches }
 }
 
-export function visiblePlans(roots: PlanNode[], expanded: ReadonlySet<string>): PlanNode[] {
-  return roots.flatMap((node) => expanded.has(node.key) ? [node, ...visiblePlans(node.children, expanded)] : [node])
+export function visiblePlans(roots: PlanNode[], expanded?: ReadonlySet<string>): PlanNode[] {
+  return roots.flatMap((node) => !expanded || expanded.has(node.key) ? [node, ...visiblePlans(node.children, expanded)] : [node])
+}
+
+// Search the entire tree without changing disclosure state or pruning children used by creation.
+export function planRows(roots: PlanNode[], expanded: ReadonlySet<string>, filter: PlanFilter, today: string) {
+  return visiblePlans(roots, filter === 'all' ? expanded : undefined)
+    .map((node) => ({ node, status: planStatus(node.entry, today) }))
+    .filter(({ status }) => matchesPlanFilter(status, filter))
 }
 
 export function currentPath(today: string) {
