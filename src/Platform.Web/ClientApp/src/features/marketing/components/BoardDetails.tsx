@@ -13,7 +13,7 @@ import table from '@Shared/styles/ResponsiveTable.module.css'
 import { readPhase } from '@Shared/utils/readPhase'
 import { detailQuery } from '../api/marketingPlansApi'
 import type { BoardDetail, DetailKind, DetailResponse, DetailScope } from '../model/board'
-import { sumOpportunityAmounts, type Period } from '../model/plans'
+import type { Period } from '../model/plans'
 import { useBoardRead } from '../hooks/useBoardRead'
 import { usePlanGroups } from './PlanGroup'
 
@@ -21,19 +21,20 @@ const pageSize = 20
 
 function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimension: DetailKind; title: string }) {
   const text = useBilingualText()
-  const opportunities = dimension === 'opportunities'
-  const project = opportunities || dimension === 'projects'
+  const amounts = dimension === 'opportunities' || dimension === 'performance'
+  const project = amounts || dimension === 'projects'
   const execution = dimension === 'execution'
   const subject = project ? text('项目名称 / 编号', 'Project / Code') : execution ? text('工作内容', 'Work item') : text('客户名称', 'Customer')
   const customer = text('关联客户', 'Customer')
-  const member = opportunities ? text('负责销售', 'Owner') : text('计划成员', 'Member')
-  const date = opportunities ? text('新建日期', 'Created') : text('最近跟进', 'Last follow-up')
-  const money = text('商机金额', 'Opportunity amount')
+  const member = amounts ? text('负责销售', 'Owner') : text('计划成员', 'Member')
+  const date = dimension === 'performance' ? text('完结日期', 'Closed')
+    : dimension === 'opportunities' ? text('新建日期', 'Created') : text('最近跟进', 'Last follow-up')
+  const money = dimension === 'performance' ? text('赢单金额（含税）', 'Won amount (incl. tax)') : text('商机金额', 'Opportunity amount')
   const status = text('执行状态', 'Status')
   const groups = usePlanGroups()
   function caption(item: BoardDetail) {
     const code = item.type !== 'breakthroughs' && item.code
-    const value = [execution && groups[item.type].label, code].filter(Boolean).join(' · ')
+    const value = [execution && !('amount' in item) && groups[item.type].label, code].filter(Boolean).join(' · ')
     return value && <Text size="xs" c="dimmed">{value}</Text>
   }
   return <div className={table.wide}>
@@ -43,8 +44,8 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Th scope="col" w="22%">{customer}</Table.Th>}
         <Table.Th scope="col" w="18%">{member}</Table.Th>
         <Table.Th scope="col" w={126}>{date}</Table.Th>
-        {opportunities && <Table.Th scope="col" w={165} ta="right">{money}</Table.Th>}
-        {!opportunities && <Table.Th scope="col" w={112}>{status}</Table.Th>}
+        {amounts ? <Table.Th scope="col" w={165} ta="right">{money}</Table.Th>
+          : <Table.Th scope="col" w={112}>{status}</Table.Th>}
       </Table.Tr></Table.Thead>
       <Table.Tbody>{items.map((item, index) => <Table.Tr key={`${item.userId}/${item.type}/${item.id}/${index}`}>
         <Table.Td className={table.full}>
@@ -54,12 +55,12 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Td data-label={customer}>{item.customerName || '—'}</Table.Td>}
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>
-        {item.type === 'opportunities' && <Table.Td data-label={money} ta="right">{formatMoney(item.amount)}</Table.Td>}
-        {!opportunities && <Table.Td data-label={status}>
-          <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
-            {item.completed ? text('已完成', 'Done') : text('未完成', 'Open')}
-          </Badge>
-        </Table.Td>}
+        {'amount' in item ? <Table.Td data-label={money} ta="right">{formatMoney(item.amount)}</Table.Td>
+          : <Table.Td data-label={status}>
+            <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
+              {item.completed ? text('已完成', 'Done') : text('未完成', 'Open')}
+            </Badge>
+          </Table.Td>}
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>
   </div>
@@ -77,17 +78,20 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
     const fields = item.type === 'breakthroughs' ? [item.name, item.userName] : [item.name, item.code, item.customerName, item.userName]
     return fields.some((value) => value?.toLowerCase().includes(term))
   })
+  const amounts = data.dimension === 'opportunities' || data.dimension === 'performance'
+  // Keep the server order within each status, and surface open work even across page boundaries.
+  if (!amounts && filter === 'all') items.sort((a, b) => Number(a.completed) - Number(b.completed))
   const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
-  const opportunities = data.dimension === 'opportunities'
   const breakthroughs = data.dimension === 'breakthroughs'
   const showCoverageNote = breakthroughs || (data.dimension === 'execution' && data.items.some((item) => item.type === 'breakthroughs'))
   const searchLabel = breakthroughs ? text('搜索客户或成员', 'Search customer or member')
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
-  const amount = opportunities ? formatMoney(sumOpportunityAmounts(items.filter((item) => item.type === 'opportunities'))) : null
-  const completed = opportunities ? 0 : items.filter((item) => item.completed).length
-  const total = !opportunities ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
+  const amount = amounts ? formatMoney(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
+  const completed = amounts ? 0 : items.filter((item) => item.completed).length
+  const total = !amounts ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
+    : data.dimension === 'performance' ? text(`赢单 ${items.length} 个 · 业绩合计 ${amount}`, `${items.length} wins · Sales ${amount}`)
     : data.kind === 'week' ? text(`商机 ${items.length} 个 · 金额合计 ${amount}`, `${items.length} opportunities · ${amount}`)
-      : text(`金额合计 ${amount}`, `Total amount: ${amount}`)
+    : text(`金额合计 ${amount}`, `Total amount: ${amount}`)
   function changeSearch(next: string) { setPage(1); setSearch(next) }
   if (!data.items.length) return <Empty appearance="panel" title={text('本期暂无关联记录', 'No records for this period')} />
   return <Stack gap="sm">
@@ -100,7 +104,7 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
         placeholder={searchLabel}
         data-mantine-stop-propagation={search ? 'true' : undefined}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) changeSearch('') }} />
-      {!opportunities && <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('执行状态', 'Status')} value={filter}
+      {!amounts && <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('执行状态', 'Status')} value={filter}
         onChange={(value) => { setPage(1); setFilter(value) }} data={[
           { value: 'all', label: text('全部', 'All') }, { value: 'done', label: text('已完成', 'Done') }, { value: 'open', label: text('未完成', 'Open') },
         ]} />}
@@ -138,6 +142,7 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
   const text = useBilingualText()
   const title = {
     opportunities: period.kind === 'week' ? text('商机明细', 'Opportunity details') : text('商机金额明细', 'Opportunity amount details'),
+    performance: text('业绩完成明细', 'Won sales details'),
     projects: text('项目推进明细', 'Project progress'),
     breakthroughs: text('关键人突破明细', 'Key person breakthrough details'), execution: text('任务执行明细', 'Task execution'),
   }[dimension]
@@ -146,8 +151,10 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
     <Stack gap="sm">
       <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{name} · {period.start} – {period.end}</Text>
       {dimension === 'opportunities' && period.kind === 'week' && <Text size="sm" c="dimmed">
-        {text('目标数量按商机计划条目数计算，目标金额以周计划的业绩目标为准。明细只列出本周新建的商机。',
-          'Targets reflect the number of planned opportunities and the weekly performance goal. Details show opportunities created this week.')}
+        {text('明细只列出本周新建的商机。数量目标按计划条目数计算，金额占比按周一所属月的商机目标计算。',
+          'Only opportunities created this week are listed. The count target comes from planned items. The amount is compared with the opportunity target for the month containing Monday.')}
+        {target.scope === 'team' && !target.memberId && text('全组的周实际和月目标均只汇总已填写周计划的成员。',
+          ' The group total uses only members with filled weekly plans for both weekly actuals and monthly targets.')}
       </Text>}
       <BoardRecords {...props} title={title} />
     </Stack>

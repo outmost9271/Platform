@@ -1,7 +1,7 @@
 import { Alert, Button, Stack, Text, Title } from '@mantine/core'
 import { mdiArrowRight, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { isForbiddenError } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -13,25 +13,26 @@ import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { boardQuery } from '../api/marketingPlansApi'
 import { useBoardRead } from '../hooks/useBoardRead'
-import type { BoardOverview, DetailKind, DetailScope } from '../model/board'
-import { periodFor, type Period } from '../model/plans'
+import type { BoardOverview, DetailKind, DetailScope, TargetRange } from '../model/board'
+import { periodFor, type Period, type PlanKind } from '../model/plans'
 import { entryPath, validDate } from '../public/planLinks'
 import { BoardDetails, BoardRecords } from './BoardDetails'
-import { BoardResults } from './BoardResults'
+import { BoardResults, type RangeSelection } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
 import { FollowUpWorkbench } from './FollowUpWorkbench'
 import { PeriodTools } from './PeriodTools'
 
 type DrillDown = { period: Period; dimension: DetailKind; trigger: HTMLButtonElement; target: DetailScope }
 type Viewer = { userId: string; canUseChannels: boolean }
+type PeriodDisplay = RangeSelection & { memberKind: PlanKind; changeMemberKind: (kind: PlanKind) => void }
 
-function BoardContent({ data, today, changeGroup, onDenied }: {
-  data: BoardOverview; today: string; changeGroup: (id: string) => void; onDenied: () => void
+function BoardContent({ data, today, display, changeGroup, onDenied }: {
+  data: BoardOverview; today: string; display: PeriodDisplay; changeGroup: (group: string) => void; onDenied: () => void
 }) {
   const text = useBilingualText()
   const { personal, groups, groupId, periods, canUseChannels } = data
   const group = groups.find((item) => item.id === groupId)
-  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; returnTo?: string }>()
+  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; range: TargetRange; returnTo?: string }>()
   const [detail, setDetail] = useState<DrillDown>()
   const member = group && selection && data.members.find((item) => item.userId === selection.id && item.userId !== personal.userId)
   const memberScope = group && member && { scope: 'team' as const, groupId: group.id, memberId: member.userId }
@@ -52,24 +53,26 @@ function BoardContent({ data, today, changeGroup, onDenied }: {
   }
   const work = text('本周工作明细', 'Weekly work details')
   return <Stack gap="lg" miw={0}>
-    <BoardResults {...common} person={personal} personal
+    <BoardResults {...common} person={personal} display={display} personal
       open={(period, dimension, trigger) => setDetail({ period, dimension, trigger, target: { scope: 'personal' } })} />
-    {group ? <BoardTeam data={data} group={group} changeGroup={changeGroup}
-      openMember={(id, trigger) => setSelection({ id, trigger })}
-      openTotal={(period, dimension, trigger) => setDetail({ period, dimension, trigger, target: { scope: 'team', groupId: group.id } })} />
+    {group ? <BoardTeam data={data} today={today} changeGroup={changeGroup} kind={display.memberKind} changeKind={display.changeMemberKind}
+      openTotal={(period, dimension, trigger) => setDetail({ period, dimension, trigger, target: { scope: 'team', groupId: group.id } })}
+      openMember={(id, trigger) => setSelection({ id, trigger,
+        range: display.memberKind === 'year' || display.memberKind === 'quarter' ? 'quarterYear' : 'weekMonth' })} />
       : <Empty appearance="compact" title={text('暂无可查看的用户组', 'No groups available')} />}
-    {group && member && memberScope && <DraggableModal opened title={text(`${member.name} · 个人看板`, `${member.name} · Personal board`)}
+    {group && member && memberScope && selection && <DraggableModal opened title={text(`${member.name} · 个人看板`, `${member.name} · Personal board`)}
       size="min(76rem, 90vw)" onClose={closeMember} returnFocus={false} trapFocus={!detail}
       closeOnClickOutside={!detail} closeOnEscape={!detail} attributes={{ content: { inert: !!detail || undefined } }}>
       <Stack gap="md" miw={0}>
         <Text size="sm" c="dimmed">{group.name} · {periods.week.start} – {periods.week.end} · {text('只读', 'Read only')}</Text>
-        <BoardResults {...common} person={member} personal={false} returnTo={selection?.returnTo}
+        <BoardResults {...common} person={member} returnTo={selection.returnTo}
+          display={{ range: selection.range, changeRange: (range) => setSelection({ ...selection, range, returnTo: undefined }) }}
           open={(period, dimension, trigger, source) => {
             setSelection((current) => current && { ...current, returnTo: source })
             setDetail({ period, dimension, trigger, target: memberScope })
           }} />
         {member.week.metrics && <>
-          <Title order={3} fz="var(--app-section-title-size)">{work}</Title>
+          <Title order={3} fz="lg" fw={600}>{work}</Title>
           <BoardRecords {...reader} title={work} period={periods.week} target={memberScope} dimension="execution" />
         </>}
       </Stack>
@@ -79,11 +82,12 @@ function BoardContent({ data, today, changeGroup, onDenied }: {
   </Stack>
 }
 
-function BoardPage({ userId, canUseChannels, url, today, date, changeDate, groupId, changeGroup, onDenied }: Viewer & {
-  url: string; today: string; date: string; changeDate: (date: string) => void
-  groupId?: string; changeGroup: (group?: string) => void; onDenied: () => void
+function BoardPage({ userId, canUseChannels, url, today, date, changeDate, groupId, changeGroup, pendingHeight, display, onDenied }: Viewer & {
+  url: string; today: string; date: string; changeDate: (date: string) => void; display: PeriodDisplay
+  groupId?: string; changeGroup: (group?: string, height?: number) => void; pendingHeight?: number; onDenied: () => void
 }) {
   const text = useBilingualText()
+  const board = useRef<HTMLDivElement>(null)
   const [following, setFollowing] = useState(false)
   const { data, error, mutate, isValidating } = useBoardRead<BoardOverview>(url, userId, canUseChannels)
   const refresh = () => void mutate()
@@ -96,7 +100,8 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
     {missing ? text('新建周计划', 'New weekly plan')
       : status === 'pending' ? text('填写周计划', 'Fill weekly plan') : text('查看周计划', 'View weekly plan')}
   </Button>
-  return <Stack gap="md" miw={0}>
+  // Keep the lower group picker in view without retaining data from the previous scope.
+  return <Stack ref={board} gap="md" miw={0} mih={!data && !error ? pendingHeight : undefined}>
     <WorkspaceToolbar actions={<>
       {action}
       <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog" onClick={() => setFollowing(true)}
@@ -112,20 +117,25 @@ function BoardPage({ userId, canUseChannels, url, today, date, changeDate, group
     {!error && !data && <WorkspacePending />}
     {following && <FollowUpWorkbench userId={userId} week={periodFor('week', date)} channelsAllowed={canUseChannels && data?.canUseChannels !== false}
       onClose={() => setFollowing(false)} onSaved={refresh} />}
-    {data && <BoardContent key={`${data.groupId}/${data.canUseChannels}`} data={data} today={today} changeGroup={changeGroup} onDenied={onDenied} />}
+    {data && <BoardContent key={`${data.groupId}/${data.canUseChannels}`} data={data} today={today} display={display}
+      changeGroup={(id) => changeGroup(id, board.current?.offsetHeight)} onDenied={onDenied} />}
   </Stack>
 }
 
 export function PlanBoard(viewer: Viewer) {
   const [params, setParams] = useSearchParams()
-  const [groupId, setGroupId] = useState<string>()
+  const [group, setGroup] = useState<{ id?: string; week?: string; height?: number }>({})
   const [revision, setRevision] = useState(0)
+  const [range, changeRange] = useState<TargetRange>('weekMonth')
+  const [memberKind, changeMemberKind] = useState<PlanKind>('month')
   const today = getBusinessToday()
   const anchor = params.get('date')
   const week = periodFor('week', validDate(anchor) ? anchor : today)
-  const url = boardQuery(week, groupId)
+  const url = boardQuery(week, group.id)
   // Recheck access before rendering cached data, even when switching back to a previously visited week or group.
   return <BoardPage {...viewer} key={`${url}/${revision}`} url={url} today={today} date={week.start}
-    groupId={groupId} changeGroup={setGroupId} onDenied={() => setRevision((value) => value + 1)}
+    groupId={group.id} pendingHeight={group.week === week.start ? group.height : undefined}
+    changeGroup={(id, height) => setGroup({ id, height, week: week.start })} onDenied={() => setRevision((value) => value + 1)}
+    display={{ range, changeRange, memberKind, changeMemberKind }}
     changeDate={(date) => setParams({ date: periodFor('week', date).start }, { replace: true })} />
 }

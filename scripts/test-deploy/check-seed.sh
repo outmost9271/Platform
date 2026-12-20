@@ -74,7 +74,7 @@ seed
         AND (p.period_kind = $$year$$ OR parent."Id" IS NOT NULL)
         AND CASE WHEN p.period_kind = $$week$$ THEN
             p.amount = 0 AND p.n BETWEEN 1 AND 100 AND p.n = jsonb_array_length(p.targets->$$opportunityItems$$)
-            AND p.goal = round(parent.amount * 7 / extract(day FROM parent.last_day), 2)
+            AND p.goal = round(parent.goal * 7 / extract(day FROM parent.last_day), 2)
         -- These samples use larger opportunity amounts to expose swapped or copied goals.
         ELSE p.n = 0 AND p.targets->$$opportunityItems$$ = $$[]$$::jsonb
             AND p.amount > p.goal AND p.amount <= 9999999999.99 AND p.amount = round(p.amount, 2) END
@@ -209,7 +209,8 @@ seed
     FROM "SalesProjectAnalyses" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"') == t ]]
 # The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
 [[ $(sql 'WITH projects AS (
-    SELECT "Id", "Stage" AS stage, "ProjectType" AS project_type, "OpportunityAmount" AS amount,
+    SELECT "Id", "Stage" AS stage, "Result" AS result, "CompletedDate" AS completed,
+        "ProjectType" AS project_type, "OpportunityAmount" AS amount,
         "ProjectType" IN ($$under100k$$, $$renewal$$) AS simplified,
         ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
         "Content"::jsonb->$$quotes$$-> -1 AS latest, "Content"::jsonb->$$events$$ AS events
@@ -233,6 +234,8 @@ seed
         WHEN simplified AND stage <> 1 THEN ARRAY[1, 4]
         ELSE ARRAY(SELECT generate_series(1, least(stage, 5))) END)
     AND bool_or(stage = 4 AND latest IS NULL)
+    AND bool_or(result = $$won$$ AND completed IS NOT NULL AND (latest->>$$total$$)::numeric <> amount)
+    AND bool_and(((latest->>$$total$$)::numeric > 0) IS TRUE) FILTER (WHERE result = $$won$$)
     AND count(DISTINCT latest->>$$status$$) FILTER (WHERE stage = 4 AND latest->>$$status$$ IN ($$draft$$, $$pending$$, $$rejected$$)) = 3
     AND NOT EXISTS (SELECT 1 FROM projects WHERE stage >= 5 AND (latest->>$$status$$ IS DISTINCT FROM $$approved$$
         OR coalesce(jsonb_array_length(latest->$$steps$$), 0) < 2

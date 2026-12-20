@@ -9,16 +9,20 @@ const periods = {
   week: { kind: 'week', start: '2030-02-25', end: '2030-03-03' },
 }
 const blank = (status: 'missing' | 'pending') => ({ status, metrics: null })
-function person(name: string, userId: string, amount: number, amountGoal: number) {
+function person(name: string, userId: string, amount: number, amountGoal: number, weeklySalesGoal = 50000) {
   const filled = { status: 'filled', metrics: {
-    opportunities: { count: amount ? 6 : 0, goal: 4, amount, amountGoal }, projects: { count: 2, goal: 3 },
-    breakthroughs: userId === 'me' ? { count: 1, goal: 3 } : { count: 2, goal: 2 },
+    opportunities: { count: amount ? 6 : 0, goal: 0, amount, amountGoal }, performance: { amount: 30000.03, amountGoal: 50000 },
+    projects: { count: 2, goal: 3 }, breakthroughs: userId === 'me' ? { count: 1, goal: 3 } : { count: 2, goal: 2 },
   } }
-  return { userId, name, year: filled, quarter: filled, month: filled, week: filled }
+  const week = { status: 'filled', metrics: { ...filled.metrics,
+    opportunities: { ...filled.metrics.opportunities, goal: 4, amountGoal: 0 },
+    performance: { ...filled.metrics.performance, amountGoal: weeklySalesGoal },
+  } }
+  return { userId, name, year: filled, quarter: filled, month: filled, week }
 }
 const me = person('陈晓', 'me', 750000, 1000000)
 const peer = person('周明', 'peer', 750000, 750000)
-const third = person('李文', 'third', 0, 100000)
+const third = person('李文', 'third', 0, 100000, 40000)
 const pending = { ...person('赵敏', 'pending', 0, 0), month: blank('missing'), week: blank('pending') }
 const overview = { groups, groupId: 'team', canUseChannels: true, periods, personal: me, members: [me, pending, third, peer] }
 const boardUrl = '/marketing?date=2030-03-01'
@@ -44,19 +48,21 @@ async function mockDetails(page: Page) {
       return [
         ...Array.from({ length: opportunities.count }, (_, i) => ({ ...project(i), type: 'opportunities',
           amount: opportunities.amount / opportunities.count, date: '2030-02-28', completed: true })),
+        ...Array.from({ length: 3 }, (_, i) => ({ ...project(i), type: 'performance',
+          amount: 10000.01, date: '2030-02-27', completed: true })),
         ...Array.from({ length: projects.goal }, (_, i) => ({ ...project(i), type: 'projects',
           date: i < projects.count ? '2030-02-28' : null, completed: i < projects.count })),
         ...Array.from({ length: breakthroughs.goal }, (_, i) => ({ ...base, type: 'breakthroughs',
           id: `${userId}-customer-${i}`, name: `${name}的客户 ${i + 1}`, code: null, customerName: null,
           date: ['2030-02-28', '2030-03-01', null][i], completed: i < breakthroughs.count })),
       ]
-    }).filter(({ type }) => dimension === 'execution' ? type !== 'opportunities' : type === dimension)
+    }).filter(({ type }) => dimension === 'execution' ? type === 'projects' || type === 'breakthroughs' : type === dimension)
     await route.fulfill({ json: { ...periods[kind], dimension, items } })
   })
   return queries
 }
 
-test('overview', { tag: '@四周期联动展示本人和组内成员，按月排序、合计含本人、切组与撤权' }, async ({ page }, testInfo) => {
+test('overview', { tag: '@四周期联动展示本人和组内成员，按周业绩或其他周期商机排序、合计含本人、切组与撤权' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   const queries: URLSearchParams[] = []
   let revoked = false
@@ -75,7 +81,20 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按月排
   })
   await page.setViewportSize({ width: 1366, height: 720 })
   await page.goto(boardUrl)
-  await expect(page.getByRole('heading', { name: '我的商机目标' })).toBeVisible()
+  const targets = page.getByRole('region', { name: '我的目标' })
+  const group = page.getByRole('region', { name: '团队概览' })
+  await expect(targets.getByRole('heading', { name: '我的目标' })).toHaveCSS('font-size', '18px')
+  await expect(targets.getByRole('button', { name: /查看全组/ })).toHaveCount(0)
+  await expect(targets.getByRole('progressbar')).toHaveCount(4)
+  await expect(targets.getByText(/时间进度/)).toHaveCount(2)
+  await expect(targets.getByText('还差 25 万')).toHaveCount(1)
+  const weeklyAmount = targets.getByRole('button', { name: '查看本周商机金额明细' })
+  await expect(weeklyAmount).toHaveCSS('font-size', '28px')
+  await expect(weeklyAmount).toHaveAccessibleDescription('已完成 75 万，占月商机目标 75%')
+  await expect(targets.getByRole('group', { name: '周度目标' })).not.toContainText(/目标 0 万|目标为零/)
+  await expect(targets.getByRole('button', { name: '查看周度目标业绩金额明细' }))
+    .toHaveAccessibleDescription('已完成 30,000.03 元，目标 5 万，达成率 60%')
+  await expect(group.getByRole('combobox', { name: '查看用户组' })).toHaveValue('市场一组')
   await expect(page.getByRole('heading', { name: '我的本周工作' })).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: /看板视角|看板周期|明细显示方式/ })).toHaveCount(0)
   await expectCenteredRow(page.getByRole('button', { name: '上一周' }), page.getByRole('button', { name: '刷新计划看板' }),
@@ -83,25 +102,70 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按月排
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-02-25 – 2030-03-03')
   expect(queries[0].toString()).toBe('date=2030-02-25')
   const team = table(page)
-  await expect(team.getByRole('columnheader')).toHaveText(['成员', '年度目标', '季度目标', '月度目标', '周度目标', '任务执行率'])
-  await expect(team.locator('tbody tr button[aria-haspopup="dialog"]').filter({ hasText: /周明|李文|赵敏|陈晓/ })).toHaveText(['周明', '李文', '赵敏'])
+  const headers = ['成员', '商机目标', '商机完成', '商机达成率', '业绩目标', '业绩完成', '业绩达成率', '本周任务进度']
+  const weekHeaders = ['成员', '商机完成', '占月商机目标', '商机数量达成率', ...headers.slice(4)]
+  await expect(team.getByRole('columnheader')).toHaveText(headers)
+  await expect(team.getByRole('columnheader', { name: '商机达成率' })).toHaveAttribute('aria-sort', 'descending')
+  await expect(team.getByText('全组合计')).toHaveCount(0)
+  await expect(group).toContainText('3 / 4 人')
+  await expect(group.getByRole('button', { name: '查看全组月度目标业绩金额明细' })).toHaveText('90,000.09 元')
+  const total = group.getByRole('button', { name: '查看全组月度目标商机金额明细' })
+  await expect(total).toHaveAccessibleDescription('已完成 150 万，目标 185 万，达成率 81.08%')
+  await expect(total).toHaveCSS('font-size', '20px')
+  const memberNames = team.locator('tbody tr button[aria-haspopup="dialog"]')
+  await expect(memberNames).toHaveText(['周明', '李文', '赵敏'])
   await expect(team.getByText('陈晓')).toHaveCount(0)
   await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('未创建')
+  const members = group.getByRole('radiogroup', { name: '团队统计周期' })
+  await expect(members.getByRole('radio', { name: '月度' })).toBeChecked()
+  for (const label of ['年度', '季度']) {
+    await members.getByText(label, { exact: true }).click()
+    await expect(group.getByRole('button', { name: `查看全组${label}目标业绩金额明细` })).toBeVisible()
+    await expect(team.getByRole('columnheader', { name: '商机达成率' })).toHaveAttribute('aria-sort', 'descending')
+  }
+  await members.getByText('周度', { exact: true }).click()
+  await expect(team.getByRole('columnheader')).toHaveText(weekHeaders)
+  await expect(team.getByRole('columnheader', { name: '业绩达成率' })).toHaveAttribute('aria-sort', 'descending')
+  await expect(memberNames).toHaveText(['李文', '周明', '赵敏'])
+  await expect(team.getByRole('row').filter({ hasText: '周明' }).getByRole('cell'))
+    .toHaveText(['周明', '75 万', '100%', '150%', '5 万', '30,000.03 元', '60%', '80%'])
   await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('待填写')
-  const total = team.getByRole('button', { name: '查看全组月度目标明细' })
-  await expect(total).toContainText('81.08%')
-  await expect(total).toContainText('150 万 / 185 万')
-  await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('50%')
-  await expect(team.getByRole('row').filter({ hasText: '周明' })).toContainText('4 / 5 项')
-  await expect(team.getByRole('button', { name: '查看全组任务执行率明细' })).toContainText('68.75%')
+  await expect(total).toHaveCount(0)
+  const weeklyTotal = group.getByRole('button', { name: '查看全组本周商机金额明细' })
+  await expect(weeklyTotal).toHaveAccessibleDescription('已完成 150 万，占月商机目标 81.0811% · 数量达成率 100%')
+  await expect(group.getByRole('progressbar', { name: '全组本周任务进度' })).toHaveAttribute('aria-valuenow', '68.75')
+  await expect(group.getByText('2030-02-25 – 2030-03-03')).toHaveCSS('font-size', '13px')
+  const work = page.getByRole('region', { name: '我的本周工作' })
+  await expect(work.getByText('6', { exact: true })).toHaveCSS('font-size', '20px')
+  await expect(work.getByRole('group', { name: '任务执行率' }).getByText('50%')).toHaveCSS('font-size', '14px')
+  await expect(work.getByText('达成率 150%')).toBeVisible()
+  await expect(work.getByText('已完成 3 / 6 项')).toBeVisible()
+  await expect(work.getByText('任务执行率')).toHaveCount(0)
+  await expect(team.getByRole('button', { name: '周明' })).toHaveCSS('font-size', '14px')
+  await expect(targets.getByText('年度目标')).toHaveCount(0)
   await expect(page.getByText(/含本人/)).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: testInfo.outputPath('overview.png'), animations: 'disabled', fullPage: true })
+  const workTop = await work.evaluate((element) => element.getBoundingClientRect().top + window.scrollY)
+  await targets.getByText('季度与年度', { exact: true }).click()
+  await expect(targets.getByRole('button', { name: '查看季度目标业绩金额明细' })).toBeVisible()
+  await expect(weeklyTotal).toBeVisible()
+  await expect(members.getByRole('radio', { name: '周度' })).toBeChecked()
+  expect(await work.evaluate((element) => element.getBoundingClientRect().top + window.scrollY)).toBeCloseTo(workTop, 0)
+  expect(await team.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await expect(targets.getByRole('button', { name: '查看年度目标业绩金额明细' })).toHaveCSS('font-size', '28px')
   await page.getByRole('combobox', { name: '查看用户组' }).click()
   await page.getByRole('option', { name: '市场二组' }).click()
   await expect(team.getByRole('button', { name: '王清' })).toBeVisible()
   await expect(team.getByText('周明')).toHaveCount(0)
-  await expect(total).toContainText('50%')
+  await expect(group).toContainText('1 / 1 人')
+  await expect(targets.getByRole('radio', { name: '季度与年度' })).toBeChecked()
+  await targets.getByText('周度与月度', { exact: true }).click()
+  await expect(weeklyTotal).toHaveAccessibleDescription(/占月商机目标 50%/)
+  await expect(targets.getByRole('button', { name: '查看月度目标商机金额明细' })).toHaveText('75 万')
+  await expect(members.getByRole('radio', { name: '周度' })).toBeChecked()
+  await expect(team.getByRole('columnheader')).toHaveText(weekHeaders)
   await expect(page.getByText(/含本人/)).toHaveCount(0)
   await page.getByRole('button', { name: '下一周' }).click()
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-03-04 – 2030-03-10')
@@ -124,22 +188,39 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   const amounts = page.getByRole('dialog', { name: '商机金额明细' })
   await page.getByRole('button', { name: '查看商机数量明细', exact: true }).press('Enter')
   await expect(details.getByText('商机 6 个 · 金额合计 ¥750,000.00')).toBeVisible()
+  await expect(details).toContainText('周一所属月的商机目标')
+  await expect(details).not.toContainText('业绩目标')
   await expect(details.getByText('周明的项目 1')).toHaveCount(0)
   expect(queries.at(-1)?.get('scope')).toBe('personal')
   await page.keyboard.press('Escape')
   await expect(details).toHaveCount(0)
-  await page.getByRole('button', { name: '查看全组月度目标明细' }).click()
+  await page.getByRole('button', { name: '查看全组月度目标商机金额明细' }).click()
   await expect(amounts.getByText('金额合计 ¥1,500,000.00', { exact: true })).toBeVisible()
   expect(queries.at(-1)?.toString()).toBe('kind=month&date=2030-02-01&scope=team&dimension=opportunities&groupId=team')
   await page.keyboard.press('Escape')
   await expect(amounts).toHaveCount(0)
+  const sales = page.getByRole('dialog', { name: '业绩完成明细' })
+  await page.getByRole('button', { name: '查看周度目标业绩金额明细' }).click()
+  await expect(sales.getByText('赢单 3 个 · 业绩合计 ¥30,000.03')).toBeVisible()
+  await expect(sales.getByRole('columnheader')).toHaveText(['项目名称 / 编号', '关联客户', '负责销售', '完结日期', '赢单金额（含税）'])
+  await expect(sales.getByRole('radiogroup')).toHaveCount(0)
+  expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=personal&dimension=performance')
+  await page.keyboard.press('Escape')
+  await expect(sales).toHaveCount(0)
+  await page.getByRole('button', { name: '查看全组月度目标业绩金额明细' }).click()
+  await expect(sales.getByText('赢单 9 个 · 业绩合计 ¥90,000.09')).toBeVisible()
+  expect(queries.at(-1)?.toString()).toBe('kind=month&date=2030-02-01&scope=team&dimension=performance&groupId=team')
+  await page.keyboard.press('Escape')
+  await expect(sales).toHaveCount(0)
   const button = table(page).getByRole('button', { name: '周明' })
   await table(page).getByRole('row').filter({ hasText: '周明' }).click()
   const member = page.getByRole('dialog', { name: '周明 · 个人看板' })
   await expect(member.getByRole('link')).toHaveCount(0)
   await expect(member.getByRole('checkbox')).toHaveCount(0)
+  await expect(member.getByRole('button', { name: '查看月度目标商机金额明细' })).toHaveCSS('font-size', '28px')
+  await expect(member.getByRole('button', { name: '查看本周商机金额明细' })).toHaveAccessibleDescription('已完成 75 万，占月商机目标 100%')
+  await expect(member.getByRole('button', { name: '查看任务执行率明细' })).toHaveText('已完成 4 / 5 项')
   await expect(member.getByText('周明的客户 1')).toBeVisible()
-  await expect(member.getByText('已完成 4 / 5 项', { exact: true })).toBeVisible()
   expect(queries.at(-1)?.get('memberId')).toBe('peer')
   expect(queries.at(-1)?.get('dimension')).toBe('execution')
   await page.screenshot({ path: testInfo.outputPath('member.png'), animations: 'disabled' })
@@ -147,6 +228,7 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   const progress = page.getByRole('dialog', { name: '项目推进明细' })
   await expect(progress.getByRole('columnheader')).toHaveText(['项目名称 / 编号', '关联客户', '计划成员', '最近跟进', '执行状态'])
   await expect(progress.getByText('已完成 2 / 3 项', { exact: true })).toBeVisible()
+  await expect(progress.getByRole('row').nth(1)).toContainText('未完成')
   await expect(progress).not.toContainText('¥')
   await page.keyboard.press('Escape')
   await expect(progress).toHaveCount(0)
@@ -157,6 +239,13 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=team&dimension=breakthroughs&groupId=team&memberId=peer')
   await page.keyboard.press('Escape')
   await expect(breakthrough).toBeFocused()
+  await member.getByText('季度与年度', { exact: true }).click()
+  const wins = member.getByRole('button', { name: '查看年度目标业绩金额明细' })
+  await wins.click()
+  await expect(sales.getByText('赢单 3 个 · 业绩合计 ¥30,000.03')).toBeVisible()
+  expect(queries.at(-1)?.toString()).toBe('kind=year&date=2030-01-01&scope=team&dimension=performance&groupId=team&memberId=peer')
+  await page.keyboard.press('Escape')
+  await expect(wins).toBeFocused()
   const drill = member.getByRole('button', { name: /季度.*商机金额/ })
   await drill.click()
   await expect(amounts.getByText('周明的项目 1')).toBeVisible()
@@ -201,7 +290,8 @@ test('breakthroughs', { tag: '@关键人突破按客户展示，部分跟进仍�
   await expect(partial).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
-  await table(page).getByRole('button', { name: '查看全组任务执行率明细' }).click()
+  await page.getByRole('radiogroup', { name: '团队统计周期' }).getByText('周度', { exact: true }).click()
+  await page.getByRole('button', { name: '查看全组任务执行率明细' }).click()
   const execution = page.getByRole('dialog', { name: '任务执行明细' })
   await expect(execution.getByText('已完成 11 / 16 项', { exact: true })).toBeVisible()
   expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=team&dimension=execution&groupId=team')
@@ -212,7 +302,8 @@ test('breakthroughs', { tag: '@关键人突破按客户展示，部分跟进仍�
 test('new-links', { tag: '@跨年周只按周一确定四级计划，新建直接预选所属周期' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/marketing?date=2043-01-01')
-  for (const [label, kind, start] of [['年', 'year', '2042-01-01'], ['季度', 'quarter', '2042-10-01'], ['月', 'month', '2042-12-01'], ['周', 'week', '2042-12-29']]) {
+  for (const [label, kind, start] of [['周', 'week', '2042-12-29'], ['月', 'month', '2042-12-01'], ['年', 'year', '2042-01-01'], ['季度', 'quarter', '2042-10-01']]) {
+    if (kind === 'year') await page.getByText('季度与年度', { exact: true }).click()
     await expect(page.getByRole('link', { name: `新建${label}计划` })).toHaveAttribute('href', new RegExp(`create=${kind}&date=${start}$`))
   }
 })
@@ -238,8 +329,11 @@ test('permissions', { tag: '@同组互看不要求组长身份，撤权移除他
   await expect(page.getByLabel('查看用户组')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '查看关键人突破明细' })).toBeVisible()
   await expect(page.getByText(/渠道工作|其他工作|无渠道权限/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '任务统计说明' })).toHaveAccessibleDescription(/只统计项目推进和关键人突破/)
   await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('50%')
-  await expect(table(page).getByRole('button', { name: '查看全组任务执行率明细' })).toContainText('63.64%')
+  await expect(table(page).getByRole('row').filter({ hasText: '周明' })).toContainText('80%')
+  await page.getByRole('radiogroup', { name: '团队统计周期' }).getByText('周度', { exact: true }).click()
+  await expect(page.getByRole('progressbar', { name: '全组本周任务进度' })).toHaveAttribute('aria-valuenow', '63.64')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: testInfo.outputPath('board-dark.png'), animations: 'disabled', fullPage: true })
   await table(page).getByRole('button', { name: '周明' }).click()

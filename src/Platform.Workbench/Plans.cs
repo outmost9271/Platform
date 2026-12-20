@@ -105,7 +105,7 @@ internal static partial class Workbench
             // 每人单独生成上级计划，新增工作项不改变周计划和汇报的随机序列。
             var parentRandom = new Random(random.Next());
             decimal Amount(int min, int max) => parentRandom.Next(min, max + 1) * 10_000m;
-            var monthlyAmounts = periods.Where(p => p.Kind == "month").ToDictionary(p => p, _ => Amount(25, 45));
+            var monthlyPerformance = periods.Where(p => p.Kind == "month").ToDictionary(p => p, _ => Amount(12, 20));
             foreach (var period in periods)
             {
                 var plan = new MarketingPlan { UserId = owner.Id, Kind = period.Kind, Start = period.Start };
@@ -113,9 +113,9 @@ internal static partial class Workbench
                 MarketingPlanInput goals = period.Kind switch {
                     "year" => new(period.Kind, date, OpportunityAmount: Amount(300, 540), PerformanceGoal: Amount(144, 240)),
                     "quarter" => new(period.Kind, date, OpportunityAmount: Amount(75, 135), PerformanceGoal: Amount(36, 60)),
-                    "month" => new(period.Kind, date, OpportunityAmount: monthlyAmounts[period], PerformanceGoal: Amount(12, 20)),
+                    "month" => new(period.Kind, date, OpportunityAmount: Amount(25, 45), PerformanceGoal: monthlyPerformance[period]),
                     "week" => new(period.Kind, date, PerformanceGoal: decimal.Round(
-                        monthlyAmounts[period.Parent!.Value] * 7 / DateTime.DaysInMonth(period.Start.Year, period.Start.Month),
+                        monthlyPerformance[period.Parent!.Value] * 7 / DateTime.DaysInMonth(period.Start.Year, period.Start.Month),
                         2, MidpointRounding.AwayFromZero)),
                     _ => throw new InvalidOperationException($"无效的计划周期：{period.Kind}")
                 };

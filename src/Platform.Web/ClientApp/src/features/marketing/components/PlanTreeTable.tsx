@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Progress, Table, Text } from '@mantine/core'
+import { Badge, Button, Progress, Stack, Table, Text } from '@mantine/core'
 import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useRef, type MouseEventHandler } from 'react'
@@ -9,12 +9,22 @@ import responsive from '@Shared/styles/ResponsiveTable.module.css'
 import table from '@Shared/styles/Table.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent } from '../model/board'
-import { needsInput, opportunityTarget, type Period } from '../model/plans'
+import { monthlyShare, needsInput, opportunityTarget, type Period } from '../model/plans'
 import { availableChild, visiblePlans, type PlanNode } from '../model/planTree'
 import { entryPath } from '../public/planLinks'
 import classes from '../Plans.module.css'
 
 export type Creation = { initial: Period; parent?: Period }
+
+function RateCell({ period, label, actual, goal }: { period: string; label: string; actual: number | null; goal: number | null }) {
+  const rate = actual === null || goal === null ? null : percent({ count: actual, goal }, 2)
+  return <Table.Td data-label={label} ta="right">
+    {rate === null ? '—' : <Stack gap={4}>
+      <Text span size="sm" fw={600}>{rate}%</Text>
+      <Progress aria-label={`${period} · ${label}`} size={5} value={Math.min(100, rate)} />
+    </Stack>}
+  </Table.Td>
+}
 
 export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detailLink, create }: {
   roots: PlanNode[]; expanded: ReadonlySet<string>; toggle: (key: string) => void; highlight?: string; today: string
@@ -32,11 +42,13 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
     selected.current?.closest('tr')?.scrollIntoView({ block: 'nearest' })
   }, [highlight, located, expanded])
 
-  const performance = text('业绩金额', 'Performance target')
-  const goal = text('商机目标金额', 'Opportunity target')
-  const source = text('目标分解', 'Target breakdown')
-  const completed = text('已完成金额', 'Actual amount')
-  const attainment = text('达成率', 'Attainment')
+  const goal = text('商机目标', 'Opportunity target')
+  const source = text('商机目标分解', 'Opportunity target breakdown')
+  const completed = text('商机完成', 'Actual opportunities')
+  const attainment = text('商机达成率', 'Opportunity attainment')
+  const performanceGoal = text('业绩目标', 'Sales target')
+  const performance = text('业绩完成', 'Actual sales')
+  const performanceRate = text('业绩达成率', 'Sales attainment')
 
   function addButton(node: PlanNode) {
     const initial = availableChild(node, today)
@@ -50,14 +62,16 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
   }
 
   return <div className={responsive.wide}>
-    <BusinessTable variant="tree" layout="fixed" aria-label={text('计划列表', 'Plans')} stickyHeader>
+    <BusinessTable variant="tree" layout="fixed" horizontalSpacing={8} aria-label={text('计划列表', 'Plans')} stickyHeader>
       <Table.Thead><Table.Tr>
-        <Table.Th scope="col" w="26%">{text('计划周期', 'Plan period')}</Table.Th>
-        <Table.Th scope="col" w="14%" ta="right">{performance}</Table.Th>
-        <Table.Th scope="col" w="14%" ta="right">{goal}</Table.Th>
-        <Table.Th scope="col" w="19%">{source}</Table.Th>
-        <Table.Th scope="col" w="14%" ta="right">{completed}</Table.Th>
-        <Table.Th scope="col" ta="right">{attainment}</Table.Th>
+        <Table.Th scope="col" w="24%">{text('计划周期', 'Plan period')}</Table.Th>
+        <Table.Th scope="col" w="12%" ta="right">{goal}</Table.Th>
+        <Table.Th scope="col" w="12%">{source}</Table.Th>
+        <Table.Th scope="col" w="12%" ta="right">{completed}</Table.Th>
+        <Table.Th scope="col" w="8%" ta="right">{attainment}</Table.Th>
+        <Table.Th scope="col" w="12%" ta="right">{performanceGoal}</Table.Th>
+        <Table.Th scope="col" w="12%" ta="right">{performance}</Table.Th>
+        <Table.Th scope="col" ta="right">{performanceRate}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{rows.map((node) => {
         const { key, entry, children, ancestors } = node
@@ -68,7 +82,7 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
         const filled = !needsInput(entry)
         const actual = filled ? entry.completedAmount : null
         const target = opportunityTarget(entry)
-        const rate = actual != null ? percent({ count: actual, goal: target }, 2) : null
+        const sales = filled ? entry.completedPerformance : null
         const title = treeLabel(entry)
         return <Table.Tr key={key} data-plan-kind={entry.kind} data-highlight={highlight === key || undefined} className={classes.planRow}>
           <Table.Td className={responsive.full}>
@@ -81,19 +95,21 @@ export function PlanTreeTable({ roots, expanded, toggle, highlight, today, detai
               </Link>
             </TreeTableNode>
           </Table.Td>
-          <Table.Td data-label={performance} ta="right">
+          <Table.Td data-label={goal} ta="right">{target === null ? '—' : money(target)}</Table.Td>
+          <Table.Td data-label={source} c="dimmed">{target === null ? '—' : breakdown(entry, target, parentAmount)}</Table.Td>
+          <Table.Td data-label={completed} ta="right">
+            {actual === null ? '—' : money(actual)}
+            {entry.kind === 'week' && actual !== null && <Text size="xs" c="dimmed">
+              {text('占月目标', 'Share of month')} {monthlyShare(actual, parentAmount).text}
+            </Text>}
+          </Table.Td>
+          <RateCell period={fullName} label={attainment} actual={actual} goal={target} />
+          <Table.Td data-label={performanceGoal} ta="right">
             {filled ? money(entry.performanceGoal)
               : <Badge variant="light" color="orange">{text('待填写', 'Not filled in')}</Badge>}
           </Table.Td>
-          <Table.Td data-label={goal} ta="right">{entry.kind === 'week' ? '—' : money(entry.opportunityAmount)}</Table.Td>
-          <Table.Td data-label={source} c="dimmed">{filled ? breakdown(entry, target, parentAmount) : '—'}</Table.Td>
-          <Table.Td data-label={completed} ta="right">{actual == null ? '—' : money(actual)}</Table.Td>
-          <Table.Td data-label={attainment} ta="right">
-            {rate == null ? '—' : <Group justify="flex-end" wrap="nowrap" gap="xs">
-              <Progress flex={1} aria-label={`${fullName} · ${attainment}`} size={5} value={Math.min(100, rate)} />
-              <Text span size="sm" fw={600} miw="4.5rem">{rate}%</Text>
-            </Group>}
-          </Table.Td>
+          <Table.Td data-label={performance} ta="right">{sales === null ? '—' : money(sales)}</Table.Td>
+          <RateCell period={fullName} label={performanceRate} actual={sales} goal={entry.performanceGoal} />
         </Table.Tr>
       })}</Table.Tbody>
     </BusinessTable>

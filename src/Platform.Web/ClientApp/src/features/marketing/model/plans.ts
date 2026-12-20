@@ -20,6 +20,7 @@ type PlanBase = Period & {
   opportunityCount: number
   opportunityAmount: number
   performanceGoal: number
+  completedPerformance: number | null
 }
 export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
@@ -87,12 +88,18 @@ export function shareOfGoal(amount: number, parentAmount: number | null) {
   return `${value / 10000n}${fraction ? `.${fraction}` : ''}`
 }
 
+export function monthlyShare(actual: number, parentAmount: number | null) {
+  const share = shareOfGoal(actual, parentAmount)
+  if (!share) return { rate: null, text: '—' }
+  return { rate: Number(share), text: actual > 0 && share === '0' ? '<0.0001%' : `${share}%` }
+}
+
 export function validGoals(kind: PlanKind, draft: Draft) {
   return validPlanAmount(draft.performanceGoal) && (kind === 'week' || validPlanAmount(draft.opportunityAmount))
 }
 
-// Only weekly plans use the performance goal as the target for actual opportunities.
-export const opportunityTarget = (plan: PlanBase) => plan.kind === 'week' ? plan.performanceGoal : plan.opportunityAmount
+// Weekly opportunities have a count target, not an amount target. The stored zero is a placeholder.
+export const opportunityTarget = (plan: PlanBase) => plan.kind === 'week' ? null : plan.opportunityAmount
 
 // Version zero reserves the period only. An explicitly saved zero goal is different.
 export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.version === 0
@@ -156,8 +163,10 @@ export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
 
 export function entryFromPlan(plan: Plan): PlanEntry {
   const { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceGoal } = plan
+  const pending = needsInput(plan)
   return { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceGoal,
-    completedAmount: needsInput(plan) ? null : sumOpportunityAmounts(plan.opportunities) }
+    completedAmount: pending ? null : sumOpportunityAmounts(plan.opportunities),
+    completedPerformance: pending ? null : plan.completedPerformance }
 }
 
 export function planTotals(plan: Plan) {

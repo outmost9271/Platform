@@ -4,12 +4,12 @@ import { availableChild, buildPlanTree, currentPath, periodKey, planMoney, visib
 import { percent } from './board'
 import {
   validGoals, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
-  changeWork, planTotals, shareOfGoal, shiftDate, targetStages, validPlanAmount, withinParent, workErrors, type Plan,
+  changeWork, monthlyShare, planTotals, shareOfGoal, shiftDate, targetStages, validPlanAmount, withinParent, workErrors, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
-  ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0, performanceGoal: 0.1,
+  ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0, performanceGoal: 0.1, completedPerformance: 0.12,
   opportunities: [
     { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
     { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
@@ -83,9 +83,9 @@ describe('计划管理层级', () => {
 
   it('缓存只保存各期实绩摘要，待填写不显示假零；万元简写不丢分，未达标不进位到百分之百', () => {
     const summary = entryFromPlan(plan)
-    expect(summary.completedAmount).toBe(30)
+    expect(summary).toMatchObject({ completedAmount: 30, completedPerformance: 0.12 })
     expect(summary).not.toHaveProperty('opportunities')
-    expect(entryFromPlan({ ...plan, version: 0 }).completedAmount).toBeNull()
+    expect(entryFromPlan({ ...plan, version: 0 })).toMatchObject({ completedAmount: null, completedPerformance: null })
     expect(planMoney(12000000, true)).toBe('1,200 万')
     expect(planMoney(12000000.01, true)).toBe('¥12,000,000.01')
     expect(percent({ count: 860, goal: 1200 }, 2)).toBe(71.67)
@@ -138,7 +138,10 @@ describe('市场计划管理', () => {
       expect(validGoals(kind, { ...draft, opportunityAmount: '3.141' })).toBe(false)
       expect(validGoals(kind, { ...draft, performanceGoal: '0', opportunityAmount: '0' })).toBe(true)
       expect(planTotals(record).opportunities.amountGoal).toBe(235.12)
-      expect(entryFromPlan(record)).toMatchObject({ performanceGoal: 80.5, opportunityAmount: 235.12 })
+      expect(entryFromPlan(record)).toMatchObject({
+        performanceGoal: 80.5, completedPerformance: 0.12, opportunityAmount: 235.12, completedAmount: 30,
+      })
+      expect(planTotals({ ...record, opportunityAmount: 0 }).opportunities.amountGoal).toBe(0)
       const command = planCommand(p, { ...draft, opportunityItems: plan.opportunityItems }, 1)
       expect(command).toEqual({ kind, date: p.start, version: 1, performanceGoal: 80.5, opportunityAmount: 235.12,
         projects: [{ id: 'a', currentStage: 1, targetStage: 4, description: '评审' }, { id: 'c', currentStage: 3, targetStage: 5, description: '报价' }],
@@ -167,22 +170,28 @@ describe('市场计划管理', () => {
   it('新建只定位周期，待填写和明确保存的零目标有不同显示，首次填报带版本零', () => {
     expect(entryPath(period, true)).toBe('/marketing?tab=weekly-monthly&create=week&date=2026-12-28')
     expect(entryPath(period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
-    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, performanceGoal: 0, projects: [], opportunityItems: [], breakthroughs: [] }
+    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, performanceGoal: 0,
+      completedPerformance: null, projects: [], opportunityItems: [], breakthroughs: [] }
     expect(needsInput(blank)).toBe(true)
     expect(initialDraft(blank).performanceGoal).toBe('')
-    const saved = { ...blank, version: 1 }
+    const saved = { ...blank, version: 1, completedPerformance: 0 }
     expect(needsInput(saved)).toBe(false)
+    expect(entryFromPlan(saved)).toMatchObject({ completedAmount: 30, completedPerformance: 0 })
     expect(initialDraft(saved).performanceGoal).toBe('0')
     expect(validGoals('week', initialDraft(saved))).toBe(true)
     expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, performanceGoal: 0 })
   })
 
-  it('按整元汇总真实商机，保留到分的计划目标，项目推进只统计数量', () => {
-    expect(planTotals(plan)).toEqual({
-      opportunities: { count: 2, goal: 1, amount: 30, amountGoal: 0.1 },
+  it('周商机只比较数量，金额占月商机目标，独立的赢单业绩不参与商机计算', () => {
+    const totals = planTotals(plan)
+    expect(totals).toEqual({
+      opportunities: { count: 2, goal: 1, amount: 30, amountGoal: null },
       projects: { count: 1, goal: 2 },
       breakthroughs: { count: 1, goal: 2 },
     })
+    expect(percent(totals.opportunities, 2)).toBe(200)
+    expect(monthlyShare(totals.opportunities.amount, 80)).toEqual({ rate: 37.5, text: '37.5%' })
+    expect(planTotals({ ...plan, performanceGoal: 0, completedPerformance: 500 })).toEqual(totals)
   })
 
   it('业绩目标允许显式为零，实际金额可超出单项目上限，月目标为零时不计算占比', () => {
@@ -191,6 +200,10 @@ describe('市场计划管理', () => {
     expect(shareOfGoal(10000000000, 5000000000)).toBe('200')
     expect(shareOfGoal(30, 0)).toBe('')
     expect(shareOfGoal(0, 30)).toBe('0')
+    expect(monthlyShare(30, 0)).toEqual({ rate: null, text: '—' })
+    expect(monthlyShare(30, null)).toEqual({ rate: null, text: '—' })
+    expect(monthlyShare(0, 30)).toEqual({ rate: 0, text: '0%' })
+    expect(monthlyShare(1, 9_999_999_999.99)).toEqual({ rate: 0, text: '<0.0001%' })
   })
 
   it('项目只能选本流程后续阶段或完结，编辑不与自身冲突，禁止重复添加', () => {

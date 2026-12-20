@@ -1,79 +1,150 @@
 .board {
   container-type: inline-size;
   min-inline-size: 0;
+  font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  --divider: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
+  --mantine-color-dimmed: color-mix(in srgb, var(--mantine-color-text) 62%, var(--app-page-field));
+}
+
+:global([data-mantine-color-scheme='dark']) .board {
+  --mantine-color-dimmed: color-mix(in srgb, var(--mantine-color-text) 80%, var(--app-page-field));
+}
+
+.targets,
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.targets { gap: var(--mantine-spacing-md); }
+
+.period,
+.columns,
+.totals {
+  background: var(--app-page-field);
+  min-inline-size: 0;
+}
+
+.period {
+  display: flex;
+  flex-direction: column;
+}
+
+.amounts { flex: 1; }
+
+.amount {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  grid-template-areas:
+    'metric metric'
+    'values values'
+    'track track'
+    'balance rate';
+  grid-template-rows: auto 1fr 5px auto;
+  gap: 6px var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+.metric { grid-area: metric; color: var(--mantine-color-dimmed); }
+.values { grid-area: values; align-self: end; }
+.track { grid-area: track; pointer-events: none; }
+.balance { grid-area: balance; }
+.rate { grid-area: rate; text-align: end; }
+
+.board .completed {
+  font-size: var(--mantine-font-size-xl);
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.amounts .amount .completed { font-size: 1.75rem; }
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 2fr)) minmax(11rem, 1fr);
+
+  & .amount {
+    grid-template-areas:
+      'metric rate'
+      'values balance';
+    grid-template-rows: auto 1fr;
+    row-gap: 4px;
+  }
+  & .balance { text-align: end; align-self: end; }
+}
+
+.totals[data-weekly] .amount:first-child { grid-template-columns: minmax(0, 1fr) fit-content(60%); }
+
+@container (width >= 64rem) {
+  .totals[data-weekly] { grid-template-columns: repeat(2, minmax(0, 2fr)) minmax(11rem, 1fr) minmax(12rem, 1.2fr); }
+}
+
+.noSubmissions { grid-column: span 2; align-self: center; }
+
+.submissions,
+.teamExecution,
+.noSubmissions,
+.totals .amount,
+.column {
+  min-inline-size: 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-lg);
 }
 
 .columns {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  background: var(--app-page-field);
-  --divider: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.column {
-  min-inline-size: 0;
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  font-size: var(--mantine-font-size-sm);
-}
+.column svg { color: var(--mantine-color-dimmed); }
+.column + .column,
+.totals > * + * { border-inline-start: var(--divider); }
 
-.column + .column { border-inline-start: var(--divider); }
+.execution { padding-inline: var(--mantine-spacing-xs); }
+.executionTrack { pointer-events: none; }
+.execution .executionTrack { inline-size: clamp(7rem, 16cqi, 15rem); }
 
-.execution {
-  font-size: var(--mantine-font-size-sm);
-  padding-inline: var(--mantine-spacing-xs);
-}
-
-/* Scope the shared stretched trigger to one metric, leaving read-only columns inert. */
+/* Scope the shared stretched trigger and its keyboard outline to one metric. */
+.amount,
 .column,
+.teamExecution,
 .execution {
   position: relative;
 
-  & .drill { color: var(--mantine-color-anchor); }
-  &:has(.drill:is(:hover, :focus-visible)) { background-color: var(--app-list-hover); }
-  &:has(.drill:active) { background-color: var(--app-list-pressed); }
-}
-
-.amount {
-  margin-inline-start: auto;
-  font-size: clamp(1.25rem, 2.2cqi, 1.75rem);
-  font-weight: 650;
-  line-height: 1.25;
-}
-
-.progress {
-  position: relative;
-  isolation: isolate;
-  margin-block: 3px;
-
-  & .track { background-color: var(--app-list-pressed); }
-}
-
-/* Outside the clipped progress track so day one and the last day remain visible. */
-.marker {
-  position: absolute;
-  inset-block: -4px;
-  inline-size: 2px;
-  margin-inline-start: -1px;
-  background: var(--mantine-color-text);
-  box-shadow: 0 0 0 1px var(--app-page-field);
-}
-
-@container (width < 60rem) {
-  .columns {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  & .drill,
+  & .taskSummary { font-weight: 400; }
+  & .drill { color: var(--mantine-color-dimmed); }
+  &:has(button:is(:hover, :focus-visible)) {
+    background-color: var(--app-list-hover);
+    & button { color: var(--mantine-color-anchor); }
   }
-  .column:nth-child(odd) { border-inline-start: none; }
-  .column:nth-child(odd):last-child { grid-column: 1 / -1; }
-  .column:nth-child(n + 3) { border-block-start: var(--divider); }
+  &:has(button:active) { background-color: var(--app-list-pressed); }
 }
 
-@container (width < 30rem) {
-  .columns { grid-template-columns: minmax(0, 1fr); }
-  .column + .column {
+@container (width < 64rem) {
+  .targets { grid-template-columns: minmax(0, 1fr); }
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .totals:not([data-weekly]) .submissions { grid-column: 1 / -1; }
+  .totals .submissions { border-inline-start: none; border-block-start: var(--divider); }
+  .totals .teamExecution { border-block-start: var(--divider); }
+}
+
+@container (width < 48rem) {
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .column:first-child { grid-column: 1 / -1; }
+  .column:nth-child(2) { border-inline-start: none; }
+  .column + .column { border-block-start: var(--divider); }
+}
+
+@container (width < 32rem) {
+  .amounts,
+  .columns,
+  .totals { grid-template-columns: minmax(0, 1fr); }
+  .noSubmissions { grid-column: auto; }
+  .column + .column,
+  .totals > * + * {
     border-inline-start: none;
     border-block-start: var(--divider);
   }

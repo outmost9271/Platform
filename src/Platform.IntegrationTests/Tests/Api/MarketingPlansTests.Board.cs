@@ -40,8 +40,14 @@ public sealed partial class MarketingPlansTests
                 Only(summary, "status", "metrics");
                 var metrics = summary.GetProperty("metrics");
                 if (metrics.ValueKind == JsonValueKind.Null) continue;
-                Only(metrics, "opportunities", "projects", "breakthroughs");
-                Only(metrics.GetProperty("opportunities"), "count", "goal", "amount", "amountGoal");
+                Only(metrics, "opportunities", "performance", "projects", "breakthroughs");
+                var opportunities = metrics.GetProperty("opportunities");
+                Only(opportunities, "count", "goal", "amount", "amountGoal");
+                if (period.Name == "week") Assert.Equal(0m, opportunities.GetProperty("amountGoal").GetDecimal());
+                var performance = metrics.GetProperty("performance");
+                Only(performance, "amount", "amountGoal");
+                Assert.Equal(JsonValueKind.Number, performance.GetProperty("amount").ValueKind);
+                Assert.Equal(JsonValueKind.Number, performance.GetProperty("amountGoal").ValueKind);
                 Only(metrics.GetProperty("projects"), "count", "goal");
                 Only(metrics.GetProperty("breakthroughs"), "count", "goal");
             }
@@ -142,7 +148,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(new MarketingBoardSummary("pending", null), pending.Week);
         var zero = Assert.Single(team.Members, item => item.UserId == admin.Id);
         Assert.Equal("filled", zero.Week.Status);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), new(0, 0)), zero.Week.Metrics);
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 0, 0), new(0, 0), new(0, 0), new(0, 0)), zero.Week.Metrics);
         var ownGroup = await Overview(member.Client);
         Assert.Equal(new MarketingBoardGroup(first.Id, first.Name), Assert.Single(ownGroup.Groups));
         Assert.Equal(first.Id, ownGroup.GroupId);
@@ -209,12 +215,129 @@ public sealed partial class MarketingPlansTests
         foreach (var (kind, summary, amount, count) in new[] { ("month", personal.Month, 1m, 1),
             ("quarter", personal.Quarter, 3m, 2), ("year", personal.Year, 6m, 3) })
         {
-            Assert.Equal(new MarketingBoardMetrics(new(0, 0, amount, 123.45m), new(0, 0), new(0, 0)), summary.Metrics);
+            Assert.Equal(new MarketingBoardMetrics(new(0, 0, amount, 123.45m), new(0, 678.90m), new(0, 0), new(0, 0)), summary.Metrics);
             var details = await Details(client, "personal", "opportunities", kind);
             Assert.Equal(count, details.Length);
             Assert.Equal(amount, details.Sum(item => item.Amount));
             Assert.All(details, item => Assert.Equal(sales.Id, item.UserId));
         }
+    }
+
+    [Fact]
+    public async Task PerformanceUsesWonDatesAndFinalApprovedTotalsAcrossPlansBoardAndDetails()
+    {
+        using var sales = await Login();
+        using var other = await Login();
+        var client = sales.Client;
+        await SeedWeekParents(sales);
+        await Save(client, Week with { PerformanceGoal = 25.75m });
+        await CreateJanuary(client, 0);
+
+        var customer = Customer();
+        // All projects predate the week. Neither the opportunity nor the person registering the win determines performance.
+        var opened = new DateTimeOffset(2024, 11, 1, 0, 0, 0, TimeSpan.Zero);
+        SalesProject Closed(string name, DateOnly date, decimal total, string result = "won")
+        {
+            var project = Project(customer, sales.Id, name, 999, opened);
+            Complete(project, date, total, result);
+            return project;
+        }
+        var monday = Closed("跨年周周一", new(2024, 12, 30), 10.01m);
+        var january = Project(customer, sales.Id, "元旦重新报价", 999, opened);
+        january.Write(new() { Quotes = [ApprovedQuote(888)] });
+        Complete(january, new(2025, 1, 1), 20.02m);
+        var content = january.Read();
+        content.CompletedBy = other.Id;
+        content.Quotes[^1].SubmittedBy = other.Id;
+        january.Write(content);
+        var sunday = Closed("跨年周周日", new(2025, 1, 5), 30.03m);
+        var monthEnd = Closed("月末", new(2025, 1, 31), 40.04m);
+        var quarterEnd = Closed("季末", new(2025, 3, 31), 50.05m);
+        var yearEnd = Closed("年末", new(2025, 12, 31), 60.06m);
+        var day = new DateOnly(2025, 1, 2);
+        var foreign = Closed("其他负责人", day, 100);
+        foreign.OwnerId = other.Id;
+        var open = Project(customer, sales.Id, "已通过但未完结", 1000, opened);
+        open.Stage = 5;
+        open.Write(new() { Quotes = [ApprovedQuote(100)] });
+        await using var services = factory.Services.CreateAsyncScope();
+        var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.AddRange(customer, monday, january, sunday, monthEnd, quarterEnd, yearEnd, foreign, open,
+            Closed("上周", new(2024, 12, 29), 100), Closed("下一年", new(2026, 1, 1), 100),
+            Closed("输单", day, 100, "lost"), Closed("无效", day, 100, "invalid"));
+        await db.SaveChangesAsync(Token);
+
+        var entries = (await Entries(client)).Items;
+        var crossYear = (await Overview(client)).Personal;
+        var current = (await Overview(client, date: "2025-01-06")).Personal;
+        Assert.Equal(110.01m, crossYear.Month.Metrics!.Performance.Amount);
+        await Check("week", crossYear.Week, 25.75m, 60.06m, monday, january, sunday);
+        await Check("month", current.Month, 100, 90.09m, january, sunday, monthEnd);
+        await Check("quarter", current.Quarter, 300, 140.14m, january, sunday, monthEnd, quarterEnd);
+        await Check("year", current.Year, 1200, 200.20m, january, sunday, monthEnd, quarterEnd, yearEnd);
+
+        async Task Check(string kind, MarketingBoardSummary summary, decimal goal, decimal actual, params SalesProject[] wins)
+        {
+            var plan = (await Get(client, kind)).Plan!;
+            var entry = Assert.Single(entries, p => p.Id == plan.Id);
+            Assert.Equal(goal, plan.PerformanceGoal);
+            Assert.Equal(goal, entry.PerformanceGoal);
+            Assert.Equal(actual, plan.CompletedPerformance);
+            Assert.Equal(actual, entry.CompletedPerformance);
+            Assert.Equal(goal, summary.Metrics!.Performance.AmountGoal);
+            Assert.Equal(actual, summary.Metrics.Performance.Amount);
+            Assert.Equal(0m, summary.Metrics.Opportunities.Amount);
+            var details = await Details(client, "personal", "performance", kind);
+            Assert.Equal(wins.OrderByDescending(p => p.CompletedDate).Select(p => new MarketingBoardDetail(
+                "performance", sales.Id, crossYear.Name, p.Id, p.Name, p.Code, customer.FullName,
+                p.Read().Quotes[^1].Total, p.CompletedDate, true)), details);
+            Assert.Equal(actual, details.Sum(d => d.Amount));
+        }
+    }
+
+    [Fact]
+    public async Task PerformanceNeverFallsBackToAnOpportunityOrASupersededApproval()
+    {
+        using var sales = await Login();
+        var client = sales.Client;
+        var customer = Customer();
+        await using var services = factory.Services.CreateAsyncScope();
+        var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Add(customer);
+        // Deliberately inconsistent snapshots: no valid final approval, even when an earlier round passed.
+        void Add(string name, params ProjectQuote[] quotes)
+        {
+            var project = Project(customer, sales.Id, name, 500, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            project.Stage = 6;
+            project.Result = "won";
+            project.CompletedDate = new(2025, 1, 2);
+            project.Write(new() { Quotes = [.. quotes] });
+            db.Add(project);
+        }
+        Add("缺失报价");
+        Add("重新起草", ApprovedQuote(400), new ProjectQuote { Revision = 2, Status = "draft", Total = 300 });
+        foreach (var (status, lastStep) in new[] { ("rejected", "rejected"), ("pending", "pending"),
+            ("approved", "pending"), ("pending", "approved") })
+        {
+            var latest = ApprovedQuote(300, 2);
+            latest.Status = status;
+            latest.Steps[^1].Status = lastStep;
+            Add($"报价与末级状态-{status}-{lastStep}", ApprovedQuote(400), latest);
+        }
+        var incomplete = ApprovedQuote(300);
+        incomplete.Steps.RemoveAt(1);
+        Add("审批层级不足", incomplete);
+        Add("零报价", ApprovedQuote(0));
+        Add("负报价", ApprovedQuote(-1));
+        await db.SaveChangesAsync(Token);
+        await SeedWeekParents(sales);
+        var plan = await Save(client, Week);
+        Assert.Equal(0m, plan.CompletedPerformance);
+        Assert.Equal(0m, Assert.Single((await Entries(client)).Items, p => p.Id == plan.Id).CompletedPerformance);
+        var metrics = (await Overview(client)).Personal.Week.Metrics!;
+        Assert.Equal(4500m, metrics.Opportunities.Amount);
+        Assert.Equal(0m, metrics.Performance.Amount);
+        Assert.Empty(await Details(client, "personal", "performance"));
     }
 
     [Fact]
@@ -240,9 +363,7 @@ public sealed partial class MarketingPlansTests
         var shared = Project(customer, sales.Id, "同期推进", 10, start);
         var next = Project(customer, sales.Id, "下周新建", 30, until);
         var closed = Project(customer, sales.Id, "周末已完结", 20, until.AddTicks(-10));
-        closed.Stage = 6;
-        closed.Result = "won";
-        closed.CompletedDate = new(2025, 1, 5);
+        Complete(closed, new(2025, 1, 5), 17.85m);
         var channel = Channel();
         var later = Channel();
         var buyer = SourceContact(customer);
@@ -307,10 +428,10 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(888m, overview.Personal.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(new[] { sales.Id, colleague.Id }.Order(), overview.Members.Select(p => p.UserId).Order());
         var seller = Assert.Single(overview.Members, p => p.UserId == sales.Id);
-        var expected = new MarketingBoardMetrics(new(2, 3, 60, 90.99m), new(1, 2), new(1, 2));
+        var expected = new MarketingBoardMetrics(new(2, 3, 60, 0), new(17.85m, 90.99m), new(1, 2), new(1, 2));
         Assert.Equal(new MarketingBoardSummary("filled", expected), seller.Week);
         Assert.Equal(seller, (await Overview(sales.Client, date: "2024-12-30")).Personal);
-        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(1, 1), new(1, 1)),
+        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(0, 0), new(1, 1), new(1, 1)),
             Assert.Single(overview.Members, item => item.UserId == colleague.Id).Week.Metrics);
         Assert.Equal(540m, seller.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(640m, seller.Quarter.Metrics!.Opportunities.Amount);
@@ -318,7 +439,7 @@ public sealed partial class MarketingPlansTests
 
         var january = await Overview(client, group.Id, "2025-01-31");
         Assert.Equal(new MarketingBoardPeriod("month", new(2025, 1, 1), new(2025, 1, 31)), january.Periods.Month);
-        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50, 90.99m), new(0, 0), new(0, 0)),
+        Assert.Equal(new MarketingBoardMetrics(new(0, 0, 50, 90.99m), new(17.85m, 100), new(0, 0), new(0, 0)),
             Assert.Single(january.Members, item => item.UserId == sales.Id).Month.Metrics);
         Assert.Equal("missing", Assert.Single(january.Members, item => item.UserId == colleague.Id).Month.Status);
 

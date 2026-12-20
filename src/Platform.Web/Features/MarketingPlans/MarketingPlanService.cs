@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.SalesProjects;
@@ -57,8 +58,51 @@ internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
     };
 }
 
+internal readonly record struct PerformanceRange(Guid PlanId, Guid OwnerId, DateOnly Start, DateOnly End);
+
 internal sealed class MarketingPlanService(AppDbContext db)
 {
+    internal sealed record WonProject(Guid Id, Guid OwnerId, Guid CustomerId, string Name, string Code,
+        DateOnly CompletedDate, Guid[] PlanIds, string? FinalQuote)
+    {
+        public decimal? ApprovedAmount()
+        {
+            // A new revision invalidates earlier approvals, even when the final revision is not approved.
+            if (FinalQuote == null ||
+                JsonSerializer.Deserialize<ProjectQuote>(FinalQuote, ProjectJson.Options) is not { Total: > 0 } quote) return null;
+            return SalesProjectRules.QuoteApproved(new() { Quotes = [quote] }) ? quote.Total : null;
+        }
+    }
+
+    internal IQueryable<WonProject> Wins(PerformanceRange[] ranges)
+    {
+        var ids = ranges.Select(r => r.PlanId).ToArray();
+        var owners = ranges.Select(r => r.OwnerId).ToArray();
+        var starts = ranges.Select(r => r.Start).ToArray();
+        var ends = ranges.Select(r => r.End).ToArray();
+        // Match each filled plan's own bounds. Fetch only the last quote, once per win across overlapping periods.
+        return db.Database.SqlQuery<WonProject>($"""
+            SELECT p."Id", p."OwnerId", p."CustomerId", p."Name", p."Code", p."CompletedDate",
+                array_agg(r.id) AS "PlanIds", (p."Content"::jsonb -> 'quotes' -> -1)::text AS "FinalQuote"
+            FROM unnest({ids}, {owners}, {starts}, {ends}) AS r(id, owner_id, start_date, end_date)
+            JOIN "SalesProjects" p ON p."OwnerId" = r.owner_id AND p."CompletedDate" BETWEEN r.start_date AND r.end_date
+            WHERE p."Result" = 'won'
+            GROUP BY p."Id"
+            """);
+    }
+
+    internal async Task<Dictionary<Guid, decimal>> PerformanceTotals(PerformanceRange[] ranges, CancellationToken token)
+    {
+        var totals = ranges.ToDictionary(r => r.PlanId, _ => 0m);
+        if (ranges.Length == 0) return totals;
+        await foreach (var win in Wins(ranges).AsAsyncEnumerable().WithCancellation(token))
+        {
+            if (win.ApprovedAmount() is not decimal amount) continue;
+            foreach (var id in win.PlanIds) totals[id] += amount;
+        }
+        return totals;
+    }
+
     public async Task<decimal?> ParentAmount(Guid userId, MarketingPeriod period, CancellationToken token)
     {
         if (period.Parent is not { } parent) return null;
@@ -73,7 +117,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, null))
+                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, null, null))
             .ToArrayAsync(token);
         var filled = entries.Where(e => e.Version != 0).ToArray();
         if (filled.Length == 0) return entries;
@@ -89,7 +133,13 @@ internal sealed class MarketingPlanService(AppDbContext db)
                 AND p."CreatedAt" >= ranges.start_utc AND p."CreatedAt" < ranges.until_utc
             GROUP BY ranges.id
             """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
-        return entries.Select(e => e.Version == 0 ? e : e with { CompletedAmount = amounts.GetValueOrDefault(e.Id) }).ToArray();
+        var performance = await PerformanceTotals(
+            filled.Select(e => new PerformanceRange(e.Id, userId, e.Start, e.End)).ToArray(), token);
+        return entries.Select(e => e.Version == 0 ? e : e with
+        {
+            CompletedAmount = amounts.GetValueOrDefault(e.Id),
+            CompletedPerformance = performance[e.Id]
+        }).ToArray();
     }
 
     internal static string? SearchPattern(string? search) => search?.Trim() is { Length: > 0 } term
@@ -186,11 +236,13 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .Select(p => new MarketingOpportunity(p.Id, p.Name, p.OpportunityAmount, BusinessDate.FromInstant(p.CreatedAt)))
             .ToArrayAsync(token);
 
+        decimal? performance = plan.Version == 0 ? null :
+            (await PerformanceTotals([new(plan.Id, plan.UserId, plan.Start, end)], token))[plan.Id];
         var targets = plan.Read();
         var projects = await Projects(targets.Projects, plan.Start, end, token);
         var progress = await BreakthroughProgress.Load(db, targets.Breakthroughs, plan.Start, end, token);
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
-            plan.PerformanceGoal, opportunities, targets.OpportunityItems, projects,
+            plan.PerformanceGoal, performance, opportunities, targets.OpportunityItems, projects,
             [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
                 b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))]);
     }

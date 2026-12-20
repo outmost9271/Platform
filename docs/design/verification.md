@@ -70,8 +70,8 @@
 | 场景 | 用例 |
 | --- | --- |
 | 计划看板快捷跟进：客户优先的三种类型、零个或唯一及多个可跟进项目、切换保留文本、离开保护、连续录入、冲突核对和只读限制 | [marketing-follow-ups.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts) |
-| 统一看板选周联动四周期、时间标记、组员排序与含本人合计、切组、只读明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
-| 计划管理层级展开、排序、返回恢复、从父级限定周期新建、目标分解与实绩、年季月独立双金额及只读占比、各周期左右分栏与长表、跨类别填报及校验、离开保护、商机统计和业绩目标、项目阶段快照与后续阶段选择、跨月关键人跟进的多人覆盖 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
+| 看板选周联动四周期、个人目标与团队周期独立切换、商机与赢单业绩、周按业绩及其他周期按商机排序、含本人合计与填报人数、执行率进度、切组、只读明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
+| 计划管理层级展开、排序、返回恢复、从父级限定周期新建、目标分解与实绩、年季月独立双金额及只读占比、各周期左右分栏与长表、跨类别填报及校验、离开保护、商机与赢单业绩分别核算、周商机数量达成率与实际金额占月目标、项目阶段快照与后续阶段选择、跨月关键人跟进的多人覆盖 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
 | 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |

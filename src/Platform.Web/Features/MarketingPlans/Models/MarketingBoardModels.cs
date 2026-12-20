@@ -13,9 +13,10 @@ public sealed record MarketingBoardMember(Guid UserId, string Name, MarketingBoa
     MarketingBoardSummary Quarter, MarketingBoardSummary Month, MarketingBoardSummary Week);
 public sealed record MarketingBoardSummary(string Status, MarketingBoardMetrics? Metrics);
 
-public sealed record MarketingBoardMetrics(MarketingBoardAmounts Opportunities, MarketingBoardCounts Projects,
-    MarketingBoardCounts Breakthroughs);
+public sealed record MarketingBoardMetrics(MarketingBoardAmounts Opportunities, MarketingBoardPerformance Performance,
+    MarketingBoardCounts Projects, MarketingBoardCounts Breakthroughs);
 public sealed record MarketingBoardAmounts(int Count, int Goal, decimal Amount, decimal AmountGoal);
+public sealed record MarketingBoardPerformance(decimal Amount, decimal AmountGoal);
 public sealed record MarketingBoardCounts(int Count, int Goal);
 
 public sealed record MarketingBoardDetails(string Kind, DateOnly Start, DateOnly End, string Dimension, MarketingBoardDetail[] Items);

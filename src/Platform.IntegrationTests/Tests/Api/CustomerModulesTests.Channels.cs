@@ -189,6 +189,8 @@ public sealed partial class CustomerModulesTests
             new MarketingPlanInput("week", "2024-01-01", PerformanceGoal: 0, OpportunityItems: [], Projects: [],
                 Breakthroughs: [new(customer.Id, [sameId.Id], "拜访负责人")]), Token);
         week.EnsureSuccessStatusCode();
+        var plan = (await week.Content.ReadFromJsonAsync<MarketingPlanModel>(Token))!;
+        Assert.Equal(sameId.Id, Assert.Single(Assert.Single(plan.Breakthroughs).Contacts).Id);
 
         using var rejected = await PutChannels(client, url, kept.Id, added.Id);
         await AssertChannelConflict(rejected, active, closed, source, contact, history);
