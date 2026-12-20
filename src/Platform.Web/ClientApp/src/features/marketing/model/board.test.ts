@@ -46,6 +46,7 @@ describe('统一市场计划看板', () => {
       channels: { count: 0, goal: 0 }, tasks: { count: 2, goal: 2 },
     } }
     const totals = summarize([first, second, missing, pending], true)!
+    expect(totals.filled).toBe(2)
     expect(percent(execution(totals))).toBe(62.5)
     expect(totals.projects).toEqual({ count: 1, goal: 2 })
     expect(amountOf(totals.opportunities)).toEqual({ count: 60, goal: 0.3 })
@@ -60,6 +61,8 @@ describe('统一市场计划看板', () => {
     expect(others.map((p) => p.userId)).toEqual(['b', 'a'])
     expect(members.map((p) => p.userId)).toEqual(['a', 'me', 'b'])
     expect(totals.year).toBeNull()
+    expect(totals.week?.filled).toBe(1)
+    expect(totals.month?.filled).toBe(3)
     expect(amountOf(totals.quarter!.opportunities)).toEqual({ count: 180, goal: 0.3 })
     expect(percent(amountOf(totals.month!.opportunities))).toBe(76)
     expect(execution(totals.week!)).toEqual({ count: 3, goal: 6 })
@@ -72,6 +75,7 @@ describe('统一市场计划看板', () => {
     expect(includesSelf).toBe(false)
     expect(others.map((p) => p.userId)).toEqual(['乙', '甲', '零', '无目标', '未创建'])
     expect(totals.week).toBeNull()
+    expect(totals.month?.filled).toBe(4)
     expect(amountOf(totals.month!.opportunities)).toEqual({ count: 10001, goal: 20000.99 })
     expect(groupSummary(overview).others).toEqual([])
   })

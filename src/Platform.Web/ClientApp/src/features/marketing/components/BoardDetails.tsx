@@ -72,8 +72,10 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const term = search.trim().toLowerCase()
   const items = data.items.filter((item) => (filter === 'all' || item.completed === (filter === 'done')) &&
     (!term || [item.name, item.code, item.customerName, item.userName].some((value) => value?.toLowerCase().includes(term))))
-  const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
   const opportunities = data.dimension === 'opportunities'
+  // Keep the server order within each status, and surface open work even across page boundaries.
+  if (!opportunities && filter === 'all') items.sort((a, b) => Number(a.completed) - Number(b.completed))
+  const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
   const project = data.dimension === 'projects' || opportunities
   const amount = opportunities ? formatMoney(sumOpportunityAmounts(items.filter((item) => item.type === 'opportunities'))) : null
   const completed = opportunities ? 0 : items.filter((item) => item.completed).length

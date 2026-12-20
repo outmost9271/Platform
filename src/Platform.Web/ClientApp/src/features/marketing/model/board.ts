@@ -7,6 +7,7 @@ export type Metrics = { opportunities: WithAmount; projects: Counts; channels: C
 export type PlanState = { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
 export type BoardPerson = { userId: string; name: string } & Record<PlanKind, PlanState>
 export type BoardPeriods = Record<PlanKind, Period>
+export const boardKinds = (expanded: boolean): PlanKind[] => expanded ? ['month', 'week', 'quarter', 'year'] : ['month', 'week']
 export type BoardGroup = { id: string; name: string }
 export type BoardOverview = {
   groups: BoardGroup[]
@@ -58,17 +59,17 @@ function add(target: Counts, source: Counts) {
 }
 
 // Sum member targets and actuals first, not their percentages. Only plan targets include cents.
-export function summarize(items: readonly PlanState[], canUseChannels: boolean): Metrics | null {
+export function summarize(items: readonly PlanState[], canUseChannels: boolean) {
   const totals: Metrics = {
     opportunities: { count: 0, goal: 0, amount: 0, amountGoal: 0 },
     projects: { count: 0, goal: 0 },
     channels: canUseChannels ? { count: 0, goal: 0 } : null,
     tasks: { count: 0, goal: 0 },
   }
-  let filled = false
+  let filled = 0
   for (const { metrics } of items) {
     if (!metrics) continue
-    filled = true
+    filled++
     add(totals.opportunities, metrics.opportunities)
     totals.opportunities.amount += metrics.opportunities.amount
     totals.opportunities.amountGoal += Math.round(metrics.opportunities.amountGoal * 100)
@@ -77,7 +78,7 @@ export function summarize(items: readonly PlanState[], canUseChannels: boolean):
     add(totals.tasks, metrics.tasks)
   }
   totals.opportunities.amountGoal /= 100
-  return filled ? totals : null
+  return filled ? { ...totals, filled } : null
 }
 
 function monthlyRank(person: BoardPerson) {
@@ -92,6 +93,7 @@ export function groupSummary({ members, personal, canUseChannels }: BoardOvervie
   const total = (kind: PlanKind) => summarize(members.map((person) => person[kind]), canUseChannels)
   return {
     others,
+    size: members.length,
     includesSelf: others.length !== members.length,
     totals: { year: total('year'), quarter: total('quarter'), month: total('month'), week: total('week') },
   }
