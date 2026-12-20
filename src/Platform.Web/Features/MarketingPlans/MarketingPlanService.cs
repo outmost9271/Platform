@@ -1,9 +1,8 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
+using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
-using Platform.Web.Security;
 
 namespace Platform.Web.Features.MarketingPlans;
 
@@ -93,86 +92,95 @@ internal sealed class MarketingPlanService(AppDbContext db)
         return entries.Select(e => e.Version == 0 ? e : e with { CompletedAmount = amounts.GetValueOrDefault(e.Id) }).ToArray();
     }
 
-    public async Task<bool> CanAccessChannels(Guid userId, CancellationToken token) =>
-        (await db.Users.FindAsync([userId], token))?.Role == Role.Admin ||
-        await PermissionCatalog.HasGrantAsync(db, userId, PermissionCatalog.ChannelsAccess, token);
-
     internal static string? SearchPattern(string? search) => search?.Trim() is { Length: > 0 } term
         ? $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%" : null;
 
-    public async Task<MarketingOptions> Options(string type, string? search, int offset, CancellationToken token)
+    private static int[] StagePath(string projectType) => [.. SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(projectType))];
+
+    public async Task<MarketingOptions> Options(string? search, int offset, CancellationToken token)
     {
-        var pattern = SearchPattern(search);
-        IQueryable<MarketingOption> query;
-        if (type == "channel")
-        {
-            var channels = db.Channels.AsNoTracking();
-            if (pattern != null) channels = channels.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\"));
-            query = channels.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
-                .Select(c => new MarketingOption(c.Id, c.FullName, ""));
-        }
-        else
-        {
-            // As in the project list, projects.access grants team-wide read access.
-            var projects = db.SalesProjects.AsNoTracking().Where(p => p.Stage != 6);
-            if (pattern != null) projects = projects.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
-                EF.Functions.ILike(p.Code, pattern, "\\"));
-            query = projects.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id)
-                .Select(p => new MarketingOption(p.Id, p.Name, p.Code));
-        }
-        var total = await query.CountAsync(token);
-        return new(await query.Skip(offset).Take(30).ToArrayAsync(token), total);
+        // As in the project list, projects.access grants team-wide read access.
+        var projects = db.SalesProjects.AsNoTracking().Where(p => p.Stage != 6);
+        if (SearchPattern(search) is { } pattern) projects = projects.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
+            EF.Functions.ILike(p.Code, pattern, "\\"));
+        var total = await projects.CountAsync(token);
+        var items = await projects.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id).Skip(offset).Take(30)
+            .Select(p => new MarketingOption(p.Id, p.Name, p.Code, p.Stage, StagePath(p.ProjectType))).ToArrayAsync(token);
+        return new(items, total);
     }
 
-    // Only newly selected rows need to be valid and locked until the plan is saved.
-    // Retaining a completed project or a deleted channel must not block unrelated edits.
-    public async Task<string?> SetTargets(MarketingPlan plan, MarketingPlanInput input, bool canAccessChannels,
-        CancellationToken token)
+    public async Task<string?> SetTargets(MarketingPlan plan, MarketingPlanInput input, CancellationToken token)
     {
+        if (plan.Kind != input.Kind) return "不能更改计划所属周期。";
+        if (input.TargetError() is { } error) return error;
         if (plan.Kind != "week")
         {
-            plan.OpportunityAmount = input.OpportunityAmount;
+            plan.OpportunityAmount = input.OpportunityAmount!.Value;
             return null;
         }
 
-        if (input.OpportunityCount is not int count || input.ProjectIds == null || input.ChannelIds == null || input.Tasks == null)
-            return "请完整提交周计划的商机数量、项目、渠道和其他工作。";
-        var previous = plan.Version == 0 ? new MarketingTargets([], [], []) : plan.Read();
-        var projectIds = input.ProjectIds.Distinct().ToArray();
-        var addedProjects = projectIds.Except(previous.Projects.Select(p => p.Id)).ToArray();
-        if (addedProjects.Length > 0)
-        {
-            var selected = await db.SalesProjects.FromSql($"""
-                SELECT * FROM "SalesProjects" WHERE "Id" = ANY({addedProjects}) AND "Stage" <> 6 FOR SHARE
-                """).Select(p => p.Id).ToArrayAsync(token);
-            if (selected.Length != addedProjects.Length) return "请选择有效的未完结项目。";
-        }
+        // Match project edits' lock order: projects first, then customers and their contacts.
+        var projects = await ProjectTargets(input.Projects!, plan.Version == 0 ? [] : plan.Read().Projects, token);
+        if (projects == null) return "项目或阶段已失效，请核对原阶段并选择该流程的后续阶段。";
+        var opportunities = input.OpportunityItems!;
+        var breakthroughs = input.Breakthroughs!;
+        var customerIds = opportunities.Select(o => o.CustomerId).Union(breakthroughs.Select(b => b.CustomerId)).ToArray();
+        var customers = customerIds.Length == 0 ? [] : await db.Customers.FromSql($"""
+            SELECT * FROM "Customers" WHERE "Id" = ANY({customerIds}) ORDER BY "Id" FOR SHARE
+            """).Select(c => new { c.Id, c.FullName }).ToDictionaryAsync(c => c.Id, c => c.FullName, token);
+        if (customers.Count != customerIds.Length || customers.Values.Any(string.IsNullOrWhiteSpace)) return "请选择有效客户。";
 
-        var channelTargets = previous.Channels;
-        if (canAccessChannels)
+        var contactIds = breakthroughs.SelectMany(b => b.ContactIds).Distinct().ToArray();
+        var contacts = contactIds.Length == 0 ? [] : await db.CustomerContacts.FromSql($"""
+            SELECT * FROM "CustomerContacts" WHERE "CustomerId" = ANY({customerIds}) AND "Id" = ANY({contactIds})
+            ORDER BY "Id" FOR SHARE
+            """).Select(c => new { c.CustomerId, c.Id, c.Name }).ToDictionaryAsync(c => (c.CustomerId, c.Id), c => c.Name, token);
+        var targets = new List<BreakthroughTarget>();
+        foreach (var item in breakthroughs)
         {
-            var channelIds = input.ChannelIds.Distinct().ToArray();
-            var channels = previous.Channels.ToDictionary(c => c.Id);
-            var addedChannels = channelIds.Except(channels.Keys).ToArray();
-            if (addedChannels.Length > 0)
+            var people = new List<MarketingContact>();
+            foreach (var id in item.ContactIds)
             {
-                var selected = await db.Channels.FromSql($"""
-                    SELECT * FROM "Channels" WHERE "Id" = ANY({addedChannels}) ORDER BY "Id" FOR SHARE
-                    """).Select(c => new ChannelTarget(c.Id, c.FullName)).ToArrayAsync(token);
-                if (selected.Length != addedChannels.Length) return "请选择有效渠道。";
-                foreach (var target in selected) channels.Add(target.Id, target);
+                if (!contacts.TryGetValue((item.CustomerId, id), out var name) || string.IsNullOrWhiteSpace(name))
+                    return "请选择属于该客户的有效联系人。";
+                people.Add(new(id, name));
             }
-            channelTargets = channelIds.Select(id => channels[id]).ToArray();
+            targets.Add(new(item.CustomerId, customers[item.CustomerId], people.ToArray(), item.Description.Trim()));
         }
 
-        plan.OpportunityCount = count;
-        plan.OpportunityAmount = input.OpportunityAmount;
-        plan.Write(new(projectIds.Select(id => new ProjectTarget(id)).ToArray(), channelTargets,
-            input.Tasks.Select(t => t with { Title = t.Title.Trim() }).ToArray()));
+        var items = opportunities.Select(o => new MarketingOpportunityItem(o.CustomerId, customers[o.CustomerId],
+            o.Name.Trim(), o.Description.Trim())).ToArray();
+        plan.OpportunityCount = items.Length;
+        plan.OpportunityAmount = input.PerformanceGoal!.Value;
+        plan.Write(new(items, projects, targets.ToArray()));
         return null;
     }
 
-    public async Task<MarketingPlanModel> Details(MarketingPlan plan, DateOnly end, bool canAccessChannels, CancellationToken token)
+    private async Task<ProjectTarget[]?> ProjectTargets(MarketingProjectInput[] requested, ProjectTarget[] previous, CancellationToken token)
+    {
+        if (requested.Length == 0) return [];
+        var ids = requested.Select(p => p.Id).ToArray();
+        var selected = await db.SalesProjects.FromSql($"""
+            SELECT * FROM "SalesProjects" WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR SHARE
+            """).Select(p => new { p.Id, p.Stage, p.ProjectType }).ToDictionaryAsync(p => p.Id, token);
+        var saved = previous.ToDictionary(p => p.Id);
+        var targets = new List<ProjectTarget>();
+        foreach (var item in requested)
+        {
+            if (!selected.TryGetValue(item.Id, out var project)) return null;
+            // A retained target stays on the original path even if the live project changed type or closed.
+            var snapshot = saved.GetValueOrDefault(item.Id);
+            var current = snapshot?.CurrentStage ?? project.Stage;
+            var path = snapshot?.StagePath ?? StagePath(project.ProjectType);
+            var index = Array.IndexOf(path, current);
+            if (item.CurrentStage != current || index < 0 || (item.TargetStage != 6 && Array.IndexOf(path, item.TargetStage) <= index))
+                return null;
+            targets.Add(new(item.Id, current, item.TargetStage, path, item.Description.Trim()));
+        }
+        return targets.ToArray();
+    }
+
+    public async Task<MarketingPlanModel> Details(MarketingPlan plan, DateOnly end, CancellationToken token)
     {
         var from = BusinessDate.StartUtc(plan.Start);
         var until = BusinessDate.StartUtc(end.AddDays(1));
@@ -187,9 +195,10 @@ internal sealed class MarketingPlanService(AppDbContext db)
 
         var targets = plan.Read();
         var projects = await Projects(targets.Projects, plan.Start, end, token);
-        var channels = canAccessChannels ? await Channels(targets.Channels, plan.Start, end, token) : [];
+        var progress = await BreakthroughProgress.Load(db, targets.Breakthroughs, plan.Start, end, token);
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
-            opportunities, projects, channels, targets.Tasks);
+            opportunities, targets.OpportunityItems, projects, [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
+                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))]);
     }
 
     internal static DateOnly? LatestFollowUp(SalesProject project, DateOnly start, DateOnly end) =>
@@ -204,30 +213,8 @@ internal sealed class MarketingPlanService(AppDbContext db)
         {
             var project = projects.GetValueOrDefault(target.Id);
             var latest = project == null ? null : LatestFollowUp(project, start, end);
-            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", latest);
+            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", latest,
+                target.CurrentStage, target.TargetStage, target.StagePath, target.Description);
         }).ToArray();
-    }
-
-    private async Task<MarketingChannel[]> Channels(ChannelTarget[] targets, DateOnly start, DateOnly end, CancellationToken token)
-    {
-        var channels = await ChannelProgress(targets.Select(c => c.Id).ToArray(), start, end, token);
-        return targets.Select(c => channels.GetValueOrDefault(c.Id) ?? new MarketingChannel(c.Id, c.Name, null, true)).ToArray();
-    }
-
-    internal async Task<Dictionary<Guid, MarketingChannel>> ChannelProgress(Guid[] ids, DateOnly start, DateOnly end,
-        CancellationToken token)
-    {
-        if (ids.Length == 0) return [];
-        // Expand only the recorded sources, not every channel currently linked to the customer.
-        return await db.Database.SqlQuery<MarketingChannel>($"""
-            SELECT c."Id", c."FullName" AS "Name", MAX(s."Date") AS "FollowUpDate", FALSE AS "Deleted"
-            FROM "Channels" c
-            LEFT JOIN (
-                SELECT unnest("ChannelIds") AS channel_id, "Date" FROM "CustomerFollowUps"
-                WHERE "FollowUpType" = {CustomerFollowUp.OpportunitySource} AND "Date" BETWEEN {start} AND {end}
-            ) s ON s.channel_id = c."Id"
-            WHERE c."Id" = ANY({ids})
-            GROUP BY c."Id", c."FullName"
-            """).ToDictionaryAsync(c => c.Id, token);
     }
 }

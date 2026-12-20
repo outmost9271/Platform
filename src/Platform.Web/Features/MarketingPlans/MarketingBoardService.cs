@@ -34,18 +34,18 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         return account.Length == 0 ? name : $"{name}（{account}）";
     }
 
-    private sealed record BoardRange(BoardPerson[] People, bool CanUseChannels, IQueryable<MarketingPlan> Plans)
+    private sealed record BoardRange(BoardPerson[] People, IQueryable<MarketingPlan> Plans)
     {
         public IQueryable<MarketingPlan> At(MarketingPeriod period) => Plans.Where(p => p.Kind == period.Kind && p.Start == period.Start);
         public IQueryable<MarketingPlan> FilledPlans(MarketingPeriod period) => At(period).Where(p => p.Version != 0);
     }
 
-    private async Task<BoardRange> LoadRange(IQueryable<UserInfo> users, MarketingAccess access, CancellationToken token)
+    private async Task<BoardRange> LoadRange(IQueryable<UserInfo> users, CancellationToken token)
     {
         var people = await users.OrderBy(u => u.RealName).ThenBy(u => u.UserName).ThenBy(u => u.Id)
             .Select(u => new BoardPerson(u.Id, DisplayName(u.RealName, u.UserName))).ToArrayAsync(token);
         var userIds = people.Select(u => u.Id).ToArray();
-        return new(people, access.CanUseChannels, db.MarketingPlans.AsNoTracking().Where(p => userIds.Contains(p.UserId)));
+        return new(people, db.MarketingPlans.AsNoTracking().Where(p => userIds.Contains(p.UserId)));
     }
 
     private async Task<BoardRange?> Resolve(MarketingBoardSelection selection, CancellationToken token)
@@ -53,12 +53,12 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var access = await MarketingAccess.ForActor(db, actorId, token);
         if (access == null) return null;
         if (selection.GroupId is not Guid groupId)
-            return await LoadRange(ActiveUsers.Where(u => u.Id == actorId), access, token);
+            return await LoadRange(ActiveUsers.Where(u => u.Id == actorId), token);
 
         if (!await Groups(access).AnyAsync(d => d.Id == groupId, token)) return null;
         var users = ActiveUsers.Where(u => u.PrimaryDepartmentId == groupId);
         if (selection.MemberId is Guid memberId) users = users.Where(u => u.Id == memberId);
-        var range = await LoadRange(users, access, token);
+        var range = await LoadRange(users, token);
         // Empty groups are valid, but a requested member must belong to this group even for admins.
         return selection.MemberId != null && range.People.Length == 0 ? null : range;
     }
@@ -80,7 +80,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
         // Include the viewer once in each batch, even when the selected group does not contain them.
         var selected = users.Where(u => u.Id == actorId || (groupId != null && u.PrimaryDepartmentId == groupId));
-        var range = await LoadRange(selected, access, token);
+        var range = await LoadRange(selected, token);
         var month = week.Parent!.Value;
         var quarter = month.Parent!.Value;
         var year = quarter.Parent!.Value;
@@ -103,7 +103,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     {
         var plans = await range.At(period).ToDictionaryAsync(p => p.UserId, token);
         var filled = plans.Values.Where(p => p.Version != 0).ToArray();
-        var metrics = await Metrics(filled, period, range.CanUseChannels, token);
+        var metrics = await Metrics(filled, period, token);
         return range.People.ToDictionary(person => person.Id, person =>
         {
             var totals = metrics.GetValueOrDefault(person.Id);
@@ -120,7 +120,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     }
 
     private async Task<Dictionary<Guid, MarketingBoardMetrics>> Metrics(MarketingPlan[] plans, MarketingPeriod period,
-        bool canUseChannels, CancellationToken token)
+        CancellationToken token)
     {
         if (plans.Length == 0) return [];
         var query = Opportunities(plans.Select(p => p.UserId).ToArray(), period);
@@ -128,10 +128,9 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         {
             var amounts = await query.GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Amount = g.Sum(p => p.OpportunityAmount) })
                 .ToDictionaryAsync(g => g.OwnerId, g => g.Amount, token);
-            // Keep the metrics shape and visibility contract without counting weekly work or opportunities.
+            // Keep the metrics shape without counting weekly work or opportunities.
             return plans.ToDictionary(p => p.UserId, p => new MarketingBoardMetrics(
-                new(0, 0, amounts.GetValueOrDefault(p.UserId), p.OpportunityAmount),
-                new(0, 0), canUseChannels ? new(0, 0) : null, new(0, 0)));
+                new(0, 0, amounts.GetValueOrDefault(p.UserId), p.OpportunityAmount), new(0, 0), new(0, 0)));
         }
 
         var targets = plans.ToDictionary(p => p.UserId, p => p.Read());
@@ -142,7 +141,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         // Look up each project once, but count its follow-up separately for each plan.
         var projectIds = targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray();
         var projects = await FollowedProjects(projectIds, period.Start, period.End, token);
-        var channels = canUseChannels ? await SelectedChannels(targets.Values, period, token) : null;
+        var breakthroughs = await SelectedBreakthroughs(targets.Values, period, token);
 
         return plans.ToDictionary(plan => plan.UserId, plan =>
         {
@@ -151,9 +150,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             return new MarketingBoardMetrics(
                 new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount),
                 new(target.Projects.Count(p => projects.Contains(p.Id)), target.Projects.Length),
-                channels == null ? null : new(target.Channels.Count(c => channels.GetValueOrDefault(c.Id)?.FollowUpDate != null),
-                    target.Channels.Length),
-                new(target.Tasks.Count(t => t.Completed), target.Tasks.Length));
+                new(target.Breakthroughs.Count(b => breakthroughs.Latest(b) != null), target.Breakthroughs.Length));
         });
     }
 
@@ -172,7 +169,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         string dimension, CancellationToken token)
     {
         var range = await Resolve(selection, token);
-        if (range == null || (dimension == "channels" && !range.CanUseChannels)) return null;
+        if (range == null) return null;
         var items = dimension == "opportunities"
             ? await OpportunityDetails(range, period, token)
             : await WorkDetails(range, period, dimension, token);
@@ -208,10 +205,9 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             row.Project.Code, row.FullName, MarketingPlanService.LatestFollowUp(row.Project, period.Start, period.End)), token);
     }
 
-    private Task<Dictionary<Guid, MarketingChannel>> SelectedChannels(IEnumerable<MarketingTargets> targets,
+    private Task<BreakthroughProgress> SelectedBreakthroughs(IEnumerable<MarketingTargets> targets,
         MarketingPeriod period, CancellationToken token) =>
-        new MarketingPlanService(db).ChannelProgress(targets.SelectMany(t => t.Channels).Select(c => c.Id).Distinct().ToArray(),
-            period.Start, period.End, token);
+        BreakthroughProgress.Load(db, targets.SelectMany(t => t.Breakthroughs), period.Start, period.End, token);
 
     private async Task<MarketingBoardDetail[]> WorkDetails(BoardRange range, MarketingPeriod period, string dimension,
         CancellationToken token)
@@ -221,8 +217,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var projects = dimension is "projects" or "execution"
             ? await SelectedProjects(targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray(), period, token)
             : null;
-        var channels = range.CanUseChannels && dimension is ("channels" or "execution")
-            ? await SelectedChannels(targets.Values, period, token)
+        var breakthroughs = dimension is "breakthroughs" or "execution"
+            ? await SelectedBreakthroughs(targets.Values, period, token)
             : null;
 
         // Expand shared records once per plan, in board member order and then saved target order.
@@ -237,16 +233,13 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
                     items.Add(new("projects", user.Id, user.Name, p.Id, current?.Name ?? "项目已失效", current?.Code,
                         current?.CustomerName, null, current?.Date, current?.Date != null));
                 }
-            if (channels != null)
-                foreach (var c in target.Channels)
+            if (breakthroughs != null)
+                foreach (var b in target.Breakthroughs)
                 {
-                    var current = channels.GetValueOrDefault(c.Id);
-                    items.Add(new("channels", user.Id, user.Name, c.Id, current?.Name ?? c.Name, null, null, null,
-                        current?.FollowUpDate, current?.FollowUpDate != null, current == null));
+                    var latest = breakthroughs.Latest(b);
+                    items.Add(new("breakthroughs", user.Id, user.Name, b.CustomerId, b.CustomerName, null, null, null,
+                        latest, latest != null));
                 }
-            if (dimension is "tasks" or "execution")
-                foreach (var task in target.Tasks)
-                    items.Add(new("tasks", user.Id, user.Name, null, task.Title, null, null, null, null, task.Completed));
         }
         return items.ToArray();
     }
