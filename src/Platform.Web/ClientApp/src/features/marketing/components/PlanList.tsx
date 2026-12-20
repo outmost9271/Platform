@@ -23,8 +23,8 @@ import { planListPath, validDate } from '../public/planLinks'
 import { NewEntry } from './NewEntry'
 import { PlanTreeTable, type Creation } from './PlanTreeTable'
 
-export function PlanList({ userId, canUseChannels, prefill }: {
-  userId: string; canUseChannels: boolean; prefill?: Period
+export function PlanList({ userId, prefill }: {
+  userId: string; prefill?: Period
 }) {
   const text = useBilingualText()
   const { state } = useLocation()
@@ -85,7 +85,7 @@ export function PlanList({ userId, canUseChannels, prefill }: {
     if (created) {
       const next = [entry, ...data.items.filter(({ id }) => id !== entry.id)]
       void request.mutate({ ...data, items: next })
-      void mutate([planUrl(entry), userId, canUseChannels], undefined, { revalidate: false })
+      void mutate([planUrl(entry), userId], undefined, { revalidate: false })
       notifications.show({ color: 'teal', message: needsInput(entry) ? text('计划已创建，点击条目填写。', 'Plan created. Select its row to fill it in.')
         : text('计划已创建', 'Plan created') })
     }

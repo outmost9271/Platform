@@ -194,7 +194,7 @@ describe('计划看板快捷跟进', () => {
     const key = (url: string) => [url, 'me', true]
     for (const kind of ['customer', 'project'] as const) {
       expect(affectedByFollowUp(kind, 'id', key(planUrl(week)))).toBe(true)
-      expect(affectedByFollowUp(kind, 'id', key(detailQuery(week, { scope: 'personal' }, 'channels')))).toBe(true)
+      expect(affectedByFollowUp(kind, 'id', key(detailQuery(week, { scope: 'personal' }, 'breakthroughs')))).toBe(true)
       expect(affectedByFollowUp(kind, 'id', key(detailQuery(week, { scope: 'team', groupId: 'g' }, 'execution')))).toBe(true)
       expect(affectedByFollowUp(kind, 'id', key(boardQuery(week)))).toBe(false)
       expect(affectedByFollowUp(kind, 'id', key(planUrl(periodFor('month', week.start))))).toBe(false)

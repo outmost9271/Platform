@@ -5,30 +5,52 @@ import { isResourceUnavailable } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError } from '@Shared/layout/ReadFeedback'
 import { AppSelect } from '@Shared/ui/AppSelect'
+import { plansUrl } from '../api/marketingPlansApi'
 import { useBoardRead } from '../hooks/useBoardRead'
-import { moreTargets, targetChoices, targetsUrl, type FollowUpTarget, type TargetPage, type TargetScope } from '../model/followUps'
+import { moreTargets, targetChoices, targetsUrl, type FollowUpTarget, type TargetOptions, type TargetPage, type TargetScope } from '../model/followUps'
+import type { ProjectChoice } from '../model/plans'
 
 const option = ({ id, name, code }: FollowUpTarget) => ({ value: id, label: code ? `${name} · ${code}` : name })
 
-/** Keep paging inside the dropdown. Never add a selected label to unrelated search results. */
-export function FollowUpTargetSelect({ scope, userId, initial, selected, select, onPickerChange }: {
-  scope: TargetScope; userId: string; initial?: TargetPage; selected?: FollowUpTarget
-  select: (item: FollowUpTarget, token: string) => void; onPickerChange: (opened: boolean) => void
-}) {
+type Selection<T extends FollowUpTarget> = {
+  userId: string; selected?: T; error?: string; select: (item: T, token: string) => void; onPickerChange: (opened: boolean) => void
+}
+
+export function FollowUpTargetSelect({ scope, ...props }: Selection<FollowUpTarget> & { scope: TargetScope; initial?: TargetPage }) {
   const text = useBilingualText()
   const customer = 'week' in scope
+  return <PagedTargetSelect<FollowUpTarget, TargetPage> {...props} customer={customer} autoFocus={customer}
+    label={customer ? text('客户', 'Customer') : text('关联项目', 'Project')}
+    urlFor={(query, page) => targetsUrl(scope, query, page)} more={(page) => moreTargets(scope, page)} />
+}
+
+export function PlanProjectSelect(props: Selection<ProjectChoice>) {
+  const text = useBilingualText()
+  return <PagedTargetSelect<ProjectChoice, TargetOptions<ProjectChoice>> {...props} autoFocus customer={false}
+    label={text('项目', 'Project')} more={(page, number) => number * 30 < page.total}
+    urlFor={(search, page) => `${plansUrl}/options?` + new URLSearchParams({ type: 'project', search, offset: String((page - 1) * 30) })} />
+}
+
+/** Keep paging inside the dropdown. Never add a selected label to unrelated search results. */
+function PagedTargetSelect<T extends FollowUpTarget, Page extends TargetOptions<T>>({ customer, autoFocus, label, urlFor, more,
+  userId, initial, selected, select, onPickerChange, error }: Selection<T> & {
+  customer: boolean; autoFocus: boolean; label: string; initial?: Page
+  urlFor: (query: string, page: number) => string; more: (page: Page, number: number) => boolean
+}) {
+  const text = useBilingualText()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState<string | null>(null)
-  const [previous, setPrevious] = useState<TargetPage[]>([])
+  const [previous, setPrevious] = useState<Page[]>([])
   const term = search?.trim() ?? ''
   const [query] = useDebouncedValue(term, 250)
   const waiting = term !== query
   const firstPage = !query && !previous.length ? initial : undefined
-  const url = open && !waiting && !firstPage ? targetsUrl(scope, query, previous.length + 1) : null
-  const request = useBoardRead<TargetPage>(url, userId, false)
+  const number = previous.length + 1
+  const url = open && !waiting && !firstPage ? urlFor(query, number) : null
+  const request = useBoardRead<Page>(url, userId, false)
   const page = firstPage ?? request.data
   const loading = open && (waiting || (!page && !request.error))
-  const items = !open || waiting || isResourceUnavailable(request.error) ? [] : targetChoices(page ? [...previous, page] : previous)
+  const items = !open || waiting || isResourceUnavailable(request.error) ? [] : targetChoices<T>(page ? [...previous, page] : previous)
   const choices = items.map(option)
   const echo = selected && option(selected)
   const token = page?.requestToken ?? previous[0]?.requestToken
@@ -38,8 +60,8 @@ export function FollowUpTargetSelect({ scope, userId, initial, selected, select,
   }
 
   return <Stack gap={4} miw={0}>
-    <AppSelect required searchable allowDeselect={false} data-autofocus={customer || undefined} openOnFocus={false}
-      label={customer ? text('客户', 'Customer') : text('关联项目', 'Project')}
+    <AppSelect required searchable allowDeselect={false} data-autofocus={autoFocus || undefined} openOnFocus={false}
+      label={label} error={error}
       placeholder={customer ? text('搜索客户全称或简称', 'Search customer name or alias') : text('搜索项目名称或编号', 'Search project name or code')}
       maxLength={200} autoComplete="off" value={selected?.id ?? null} searchValue={search ?? echo?.label ?? ''}
       data={echo && !items.some(({ id }) => id === echo.value) ? [echo, ...choices] : choices}
@@ -51,7 +73,7 @@ export function FollowUpTargetSelect({ scope, userId, initial, selected, select,
       onDropdownClose={() => { setOpen(false); changeSearch(null); onPickerChange(false) }}
       onFocus={(event) => event.currentTarget.select()} maxDropdownHeight={240}
       scrollAreaProps={{ onBottomReached: () => {
-        if (page && !waiting && moreTargets(scope, page)) setPrevious([...previous, page])
+        if (page && !waiting && more(page, number)) setPrevious([...previous, page])
       } }}
       rightSection={loading ? <Loader size="xs" /> : undefined} aria-busy={loading}
       nothingFoundMessage={loading ? text('正在查询…', 'Searching…') : request.error ? text('加载失败', 'Could not load options')

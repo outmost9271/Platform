@@ -4,11 +4,16 @@ import { getCalendarWeek } from '@Shared/utils/calendarWeek'
 export const planKinds = ['year', 'quarter', 'month', 'week'] as const
 export type PlanKind = typeof planKinds[number]
 export const isPlanKind = (value: string | null): value is PlanKind => planKinds.some((kind) => kind === value)
-export type TargetType = 'project' | 'channel'
 export type Period = { kind: PlanKind; start: string; end: string }
-export type Target = { id: string; name: string; deleted?: boolean }
-export type Option = Target & { code: string }
-export type Task = { title: string; completed: boolean }
+export type NamedRecord = { id: string; name: string }
+type CustomerWork = { customerId: string; customerName: string; description: string }
+export type OpportunityItem = CustomerWork & { name: string }
+export type ProjectChoice = NamedRecord & { code?: string; currentStage: number; stagePath: number[] }
+export type ProjectItem = ProjectChoice & { targetStage: number; description: string }
+export type BreakthroughItem = CustomerWork & { contacts: NamedRecord[] }
+export type WorkItem = OpportunityItem | ProjectItem | BreakthroughItem
+export type WeeklyWork = { opportunityItems: OpportunityItem[]; projects: ProjectItem[]; breakthroughs: BreakthroughItem[] }
+export const workLimit = 100
 type PlanBase = Period & {
   id: string
   version: number
@@ -19,18 +24,13 @@ export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
 export type Plan = PlanBase & {
   opportunities: { id: string; name: string; amount: number; date: string }[]
-  projects: (Target & { followUpDate: string | null })[]
-  channels: (Target & { deleted: boolean; followUpDate: string | null })[]
-  tasks: Task[]
+  opportunityItems: OpportunityItem[]
+  projects: (ProjectItem & { followUpDate: string | null })[]
+  breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
 }
 export type PlanResponse = { requestToken: string; plan: Plan | null; parentAmount: number | null }
 export type AmountDraft = { amount: string; percentage?: string }
-export type Draft = AmountDraft & {
-  count: string
-  projects: Target[]
-  channels: Target[]
-  tasks: Task[]
-}
+export type Draft = AmountDraft & WeeklyWork
 
 const iso = 'YYYY-MM-DD'
 
@@ -76,7 +76,13 @@ const hundredPercent = 1_000_000n // four decimal places in percentage points
 
 export function percentageOf(amount: string, parentAmount: number | null) {
   if (!parentAmount || !validPlanAmount(amount)) return ''
-  const value = rounded(cents(Number(amount)) * hundredPercent, cents(parentAmount))
+  return shareOfGoal(Number(amount), parentAmount)
+}
+
+// Actuals can exceed the maximum value allowed for an individual plan target.
+export function shareOfGoal(amount: number, parentAmount: number | null) {
+  if (!parentAmount) return ''
+  const value = rounded(cents(amount) * hundredPercent, cents(parentAmount))
   const fraction = String(value % 10000n).padStart(4, '0').replace(/0+$/, '')
   return `${value / 10000n}${fraction ? `.${fraction}` : ''}`
 }
@@ -96,32 +102,56 @@ export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.ve
 export function initialDraft(plan: Plan | null): Draft {
   const filled = plan && !needsInput(plan)
   return {
-    count: filled ? String(plan.opportunityCount) : '',
     amount: filled ? String(plan.opportunityAmount) : '',
-    projects: plan?.projects ?? [], channels: plan?.channels ?? [], tasks: plan?.tasks ?? [],
+    opportunityItems: plan?.opportunityItems ?? [], projects: plan?.projects ?? [], breakthroughs: plan?.breakthroughs ?? [],
   }
 }
 
-export function validateDraft(draft: Draft, kind: PlanKind = 'week') {
+export function targetStages({ currentStage, stagePath }: ProjectChoice) {
+  const index = stagePath.indexOf(currentStage)
+  return index < 0 ? [] : [...stagePath.slice(index + 1), 6]
+}
+
+export function workErrors(item: WorkItem, projects: ProjectItem[], index: number) {
+  const project = 'id' in item
   return {
-    count: kind === 'week' && (!/^\d+$/.test(draft.count) || Number(draft.count) > 999999),
-    amount: !validPlanAmount(draft.amount),
-    tasks: kind === 'week' ? draft.tasks.map(({ title }) => !title.trim() || title.trim().length > 200) : [],
+    customer: !project && !item.customerId,
+    name: !project && 'name' in item && !item.name.trim(),
+    contacts: 'contacts' in item && !item.contacts.length,
+    project: project && !item.id,
+    duplicate: project && projects.some((other, i) => i !== index && other.id === item.id),
+    stage: project && !targetStages(item).includes(item.targetStage),
+    description: !item.description.trim(),
   }
+}
+
+export function changeWork(draft: Draft, item: WorkItem, index: number, remove = false): Draft {
+  function update<T>(items: T[], next: T) {
+    const result = [...items]
+    if (remove) result.splice(index, 1)
+    else result[index] = next
+    return result
+  }
+  if ('id' in item) return { ...draft, projects: update(draft.projects, item) }
+  if ('contacts' in item) return { ...draft, breakthroughs: update(draft.breakthroughs, item) }
+  return { ...draft, opportunityItems: update(draft.opportunityItems, item) }
 }
 
 export function amountCommand(period: Period, amount: string, version?: number) {
   return { kind: period.kind, date: period.start, version, opportunityAmount: Number(amount) }
 }
 
-// The server derives progress from project follow-ups and customer opportunity sources.
+// Never send calculated metrics, labels or follow-up dates back as editable plan data.
 export function planCommand(period: Period, draft: Draft, version?: number) {
-  const goal = amountCommand(period, draft.amount, version)
-  if (period.kind !== 'week') return goal
+  if (period.kind !== 'week') return amountCommand(period, draft.amount, version)
   return {
-    ...goal, opportunityCount: Number(draft.count),
-    projectIds: draft.projects.map(({ id }) => id), channelIds: draft.channels.map(({ id }) => id),
-    tasks: draft.tasks.map(({ title, completed }) => ({ title: title.trim(), completed })),
+    kind: period.kind, date: period.start, version, performanceGoal: Number(draft.amount),
+    opportunityItems: draft.opportunityItems.map(({ customerId, name, description }) =>
+      ({ customerId, name: name.trim(), description: description.trim() })),
+    projects: draft.projects.map(({ id, currentStage, targetStage, description }) =>
+      ({ id, currentStage, targetStage, description: description.trim() })),
+    breakthroughs: draft.breakthroughs.map(({ customerId, contacts, description }) =>
+      ({ customerId, contactIds: contacts.map(({ id }) => id), description: description.trim() })),
   }
 }
 
@@ -139,7 +169,6 @@ export function planTotals(plan: Plan) {
     opportunities: { count: plan.opportunities.length, goal: plan.opportunityCount,
       amount: sumOpportunityAmounts(plan.opportunities), amountGoal: plan.opportunityAmount },
     projects: { count: plan.projects.filter((project) => project.followUpDate).length, goal: plan.projects.length },
-    channels: { count: plan.channels.filter((channel) => channel.followUpDate).length, goal: plan.channels.length },
-    tasks: { count: plan.tasks.filter((task) => task.completed).length, goal: plan.tasks.length },
+    breakthroughs: { count: plan.breakthroughs.filter((item) => item.followUpDate).length, goal: plan.breakthroughs.length },
   }
 }

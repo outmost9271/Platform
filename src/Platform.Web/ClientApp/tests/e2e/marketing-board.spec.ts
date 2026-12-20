@@ -38,7 +38,7 @@ async function mockDetails(page: Page) {
     const items = owners.flatMap((owner) => {
       const { userId, name } = owner
       const { opportunities, projects, breakthroughs } = owner[kind].metrics
-      const base = { userId, userName: name, deleted: false }
+      const base = { userId, userName: name }
       const project = (i: number) => ({ ...base, id: `${userId}-${i}`, name: `${name}的项目 ${i + 1}`,
         code: `XM${userId}${i}`, customerName: `示例客户 ${i + 1}` })
       return [

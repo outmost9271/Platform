@@ -1,5 +1,5 @@
 import { Group, Stack, Tabs, Text } from '@mantine/core'
-import { mdiAccountGroupOutline, mdiBullseyeArrow, mdiCheckboxMarkedOutline, mdiFolderMultipleOutline } from '@mdi/js'
+import { mdiAccountGroupOutline, mdiBullseyeArrow, mdiFolderMultipleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -8,15 +8,14 @@ import classes from '../Plans.module.css'
 
 export type Dimension = keyof ReturnType<typeof planTotals>
 export type PlanSelection = { active: Dimension; onSelect: (dimension: Dimension) => void }
-export const dimensions = ['opportunities', 'projects', 'channels', 'tasks'] as const
+export const dimensions = ['opportunities', 'projects', 'breakthroughs'] as const
 
 export function usePlanGroups() {
   const text = useBilingualText()
   return {
     opportunities: { label: text('商机工作', 'New opportunities'), icon: mdiBullseyeArrow },
     projects: { label: text('项目推进', 'Project progress'), icon: mdiFolderMultipleOutline },
-    channels: { label: text('渠道工作', 'Channel work'), icon: mdiAccountGroupOutline },
-    tasks: { label: text('其他工作', 'Other work'), icon: mdiCheckboxMarkedOutline },
+    breakthroughs: { label: text('关键人突破', 'Key contacts'), icon: mdiAccountGroupOutline },
   }
 }
 

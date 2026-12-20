@@ -1,16 +1,16 @@
 import { Alert, Anchor, Button, Stack, Text, Title } from '@mantine/core'
 import { mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
-import { useWorkspaceGuard, WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
+import { WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
+import { isResourceUnavailable } from '@Shared/api/httpError'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { usePermission } from '@App/session/useUser'
@@ -21,16 +21,16 @@ import { PlanList } from './components/PlanList'
 import { PlanEditor } from './components/PlanEditor'
 import { dimensions, type Dimension } from './components/PlanGroup'
 import { PlanProgress } from './components/PlanProgress'
-import { entriesUrl, planUrl, savePlan } from './api/marketingPlansApi'
+import { entriesUrl, planUrl } from './api/marketingPlansApi'
 import {
-  entryFromPlan, initialDraft, isPlanKind, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
+  entryFromPlan, isPlanKind, needsInput, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse,
 } from './model/plans'
 import { entryPath, planListPath, planWorkspace, validDate } from './public/planLinks'
 import { usePlanLabels } from './hooks/usePlanLabels'
 
 type Owner = { userId: string; canUseChannels: boolean }
 
-function PlanSection({ userId, canUseChannels, period }: Owner & { period: Period }) {
+function PlanSection({ userId, period }: { userId: string; period: Period }) {
   const text = useBilingualText()
   const { state } = useLocation()
   const { mutate } = useSWRConfig()
@@ -43,12 +43,8 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
     return 'opportunities'
   })
   const [editor, setEditor] = useState<PlanResponse>()
-  const [taskError, setTaskError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const locked = useRef(false)
-  useWorkspaceGuard(false, busy)
   const url = planUrl(period)
-  const request = useSWR<PlanResponse>([url, userId, canUseChannels], () => loadModule(url), {
+  const request = useSWR<PlanResponse>([url, userId], () => loadModule(url), {
     keepPreviousData: false, revalidateOnFocus: true, dedupingInterval: 0, shouldRetryOnError: false,
   })
   const data = isResourceUnavailable(request.error) ? undefined : request.data
@@ -56,10 +52,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   const phase = readPhase({ hasData: Boolean(data), empty: !plan, error: request.error, validating: request.isValidating })
   const pending = plan && needsInput(plan)
   const editing = data && (editor ?? (pending ? data : undefined))
-  const refresh = () => {
-    setTaskError('')
-    void request.mutate()
-  }
+  const refresh = () => { void request.mutate() }
   async function reload() {
     const latest = await loadModule<PlanResponse>(url)
     if (!latest.plan || latest.plan.kind !== period.kind || latest.plan.start !== period.start ||
@@ -70,30 +63,11 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
   }
   function saved(next: Plan) {
     setEditor(undefined)
-    setTaskError('')
     void request.mutate({ ...data!, plan: next }, { revalidate: false })
     // Returning to the cached list should never briefly show a just-filled row as pending.
     void mutate<PlanListResponse>([entriesUrl, userId], (current) => current && ({
       ...current, items: current.items.map((entry) => entry.id === next.id ? entryFromPlan(next) : entry),
     }), { revalidate: false })
-  }
-  async function toggleTask(index: number) {
-    if (!data || !plan || locked.current) return
-    locked.current = true
-    setBusy(true)
-    setTaskError('')
-    const draft = initialDraft(plan)
-    draft.tasks = plan.tasks.map((task, i) => i === index ? { ...task, completed: !task.completed } : task)
-    try {
-      saved(await savePlan(period, data, draft))
-    } catch (reason) {
-      setTaskError(isConflictError(reason) ? text('计划已被修改，请刷新后重新勾选。', 'This plan changed. Refresh before checking tasks.')
-        : getApiErrorMessage(reason, text('未能确认任务状态，请刷新核对。', 'Could not confirm the update. Refresh to check.')))
-      if (isResourceUnavailable(reason)) void request.mutate()
-    } finally {
-      locked.current = false
-      setBusy(false)
-    }
   }
 
   const toolbar = <>
@@ -102,10 +76,10 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
     <Title order={2} fz="var(--app-section-title-size)">{names[period.kind]}</Title>
     <Text size="sm" c="dimmed">{periodLabel(period)}</Text>
     <RefreshButton label={action(period.kind, '刷新', 'Refresh')}
-      disabled={busy || !!editor} loading={request.isValidating} onClick={refresh} />
+      disabled={!!editor} loading={request.isValidating} onClick={refresh} />
   </>
   return <Stack gap="md" miw={0}>
-    {editing ? <PlanEditor initial={editing} period={period} userId={userId} canUseChannels={canUseChannels} toolbar={toolbar}
+    {editing ? <PlanEditor initial={editing} period={period} userId={userId} toolbar={toolbar}
       active={active} onSelect={setActive} setEditor={setEditor} onSaved={saved} reload={reload} />
       : <WorkspaceToolbar actions={data && (!plan ? (
         <Button component={Link} h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
@@ -113,7 +87,7 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
           {action(period.kind, '新建', 'New')}
         </Button>
       ) : (
-        <Button h="var(--app-toolbar-field-size)" disabled={busy} onClick={() => setEditor(data)}
+        <Button h="var(--app-toolbar-field-size)" onClick={() => setEditor(data)}
           leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}>
           {action(period.kind, '编辑', 'Edit')}
         </Button>
@@ -121,10 +95,9 @@ function PlanSection({ userId, canUseChannels, period }: Owner & { period: Perio
         {toolbar}
       </WorkspaceToolbar>}
     {request.error && <ReadError error={request.error} loading={request.isValidating} retry={refresh} />}
-    {taskError && <Alert color="orange" role="alert">{taskError}</Alert>}
     {phase === 'pending' && <WorkspacePending />}
-    {!editing && plan && <PlanProgress plan={plan} parentAmount={data.parentAmount} canUseChannels={canUseChannels}
-      active={active} onSelect={setActive} busy={busy} onToggle={toggleTask} />}
+    {!editing && plan && <PlanProgress plan={plan} parentAmount={data.parentAmount}
+      active={active} onSelect={setActive} />}
     {!editing && data && !plan && <Empty appearance="panel" iconSize={2.2} mdiPath={period.kind === 'week' ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
       title={text(`本期还没有${names[period.kind]}`, `No ${names[period.kind].toLowerCase()} for this period`)} />}
   </Stack>

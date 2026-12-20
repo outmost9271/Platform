@@ -4,7 +4,7 @@ import { availableChild, buildPlanTree, currentPath, periodKey, planMoney, visib
 import { percent } from './board'
 import {
   amountFromPercentage, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
-  planTotals, shiftDate, validateDraft, withinParent, type Plan,
+  changeWork, planTotals, shareOfGoal, shiftDate, targetStages, validPlanAmount, withinParent, workErrors, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
@@ -14,15 +14,15 @@ const plan: Plan = {
     { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
     { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
   ],
+  opportunityItems: [{ customerId: 'x', customerName: '客户甲', name: ' 扩容 ', description: ' 调研 ' }],
   projects: [
-    { id: 'a', name: '推进甲', followUpDate: '2027-01-01' },
-    { id: 'c', name: '推进丙', followUpDate: null },
+    { id: 'a', name: '推进甲', followUpDate: '2027-01-01', currentStage: 1, targetStage: 4, stagePath: [1, 4], description: '评审' },
+    { id: 'c', name: '推进丙', followUpDate: null, currentStage: 3, targetStage: 5, stagePath: [1, 2, 3, 4, 5], description: '报价' },
   ],
-  channels: [
-    { id: 'd', name: '渠道甲', deleted: false, followUpDate: '2026-12-28' },
-    { id: 'e', name: '渠道乙', deleted: true, followUpDate: null },
+  breakthroughs: [
+    { customerId: 'x', customerName: '客户甲', contacts: [{ id: 'b', name: '王工' }, { id: 'a', name: '张工' }], description: ' 拜访 ', followUpDate: '2027-01-02' },
+    { customerId: 'y', customerName: '客户乙', contacts: [{ id: 'c', name: '李工' }], description: '回访', followUpDate: null },
   ],
-  tasks: [{ title: '已完成', completed: true }, { title: '待办', completed: false }],
 }
 
 describe('计划管理层级', () => {
@@ -137,8 +137,8 @@ describe('市场计划管理', () => {
     const draft = { ...initialDraft(null), amount: '0.1', percentage: '20' }
     for (const kind of ['year', 'quarter', 'month'] as const) {
       const p = periodFor(kind, period.start)
-      expect(validateDraft(draft, kind)).toEqual({ count: false, amount: false, tasks: [] })
-      expect(validateDraft({ ...draft, amount: '' }, kind).amount).toBe(true)
+      expect(validPlanAmount(draft.amount)).toBe(true)
+      expect(validPlanAmount('')).toBe(false)
       expect(planCommand(p, draft, 1)).toEqual({ kind, date: p.start, version: 1, opportunityAmount: 0.1 })
       expect(planReturn({ workspace: '/marketing', ...p })).toBe(`/marketing?tab=weekly-monthly&kind=${kind}&date=${p.start}`)
     }
@@ -164,38 +164,62 @@ describe('市场计划管理', () => {
   it('新建只定位周期，待填写和明确保存的零目标有不同显示，首次填报带版本零', () => {
     expect(entryPath(period, true)).toBe('/marketing?tab=weekly-monthly&create=week&date=2026-12-28')
     expect(entryPath(period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
-    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, projects: [], channels: [], tasks: [] }
+    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, projects: [], opportunityItems: [], breakthroughs: [] }
     expect(needsInput(blank)).toBe(true)
-    expect(initialDraft(blank)).toMatchObject({ count: '', amount: '' })
+    expect(initialDraft(blank).amount).toBe('')
     const saved = { ...blank, version: 1 }
     expect(needsInput(saved)).toBe(false)
-    expect(initialDraft(saved)).toMatchObject({ count: '0', amount: '0' })
-    expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, opportunityCount: 0, opportunityAmount: 0 })
+    expect(initialDraft(saved).amount).toBe('0')
+    expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, performanceGoal: 0 })
   })
 
   it('按整元汇总真实商机，保留到分的计划目标，项目推进只统计数量', () => {
     expect(planTotals(plan)).toEqual({
       opportunities: { count: 2, goal: 1, amount: 30, amountGoal: 0.1 },
       projects: { count: 1, goal: 2 },
-      channels: { count: 1, goal: 2 }, tasks: { count: 1, goal: 2 },
+      breakthroughs: { count: 1, goal: 2 },
     })
   })
 
-  it('拒绝空白、越界、精度丢失和空任务，允许显式为零', () => {
-    const empty = initialDraft(null)
-    expect(validateDraft(empty)).toMatchObject({ count: true, amount: true })
-    for (const amount of ['1.001', '-1', '1e2', '10000000000', ' ']) expect(validateDraft({ ...empty, amount }).amount).toBe(true)
-    expect(validateDraft({ ...empty, amount: '0', count: '0' })).toEqual({ count: false, amount: false, tasks: [] })
-    expect(validateDraft({ ...empty, count: '1000000', amount: '9999999999.99', tasks: [{ title: ' ', completed: false }] }))
-      .toEqual({ count: true, amount: false, tasks: [true] })
+  it('业绩目标允许显式为零，实际金额可超出单项目上限，月目标为零时不计算占比', () => {
+    for (const amount of ['', '1.001', '-1', '1e2', '10000000000', ' ']) expect(validPlanAmount(amount)).toBe(false)
+    for (const amount of ['0', '9999999999.99']) expect(validPlanAmount(amount)).toBe(true)
+    expect(shareOfGoal(10000000000, 5000000000)).toBe('200')
+    expect(shareOfGoal(30, 0)).toBe('')
+    expect(shareOfGoal(0, 30)).toBe('0')
   })
 
-  it('编辑只写目标、选中编号和手动任务，不能回传伪造的自动业绩', () => {
+  it('项目只能选本流程后续阶段或完结，编辑不与自身冲突，禁止重复添加', () => {
+    const [simple, standard] = plan.projects
+    expect(targetStages(simple)).toEqual([4, 6])
+    expect(targetStages(standard)).toEqual([4, 5, 6])
+    expect(targetStages({ ...simple, currentStage: 4 })).toEqual([6])
+    expect(workErrors(simple, plan.projects, 0)).toMatchObject({ duplicate: false, stage: false })
+    expect(workErrors({ ...simple, targetStage: 2 }, plan.projects, 1)).toMatchObject({ duplicate: true, stage: true })
+    expect(workErrors({ ...standard, targetStage: 3 }, [], 0).stage).toBe(true)
+  })
+
+  it('明细校验必填字段，增改移除不改变原计划或其他类别', () => {
     const draft = initialDraft(plan)
-    draft.tasks = [...draft.tasks, { title: ' 拜访 ', completed: false }]
-    expect(planCommand(period, draft, plan.version)).toEqual({
-      kind: 'week', date: period.start, version: 4, opportunityCount: 1, opportunityAmount: 0.1,
-      projectIds: ['a', 'c'], channelIds: ['d', 'e'], tasks: [...plan.tasks, { title: '拜访', completed: false }],
+    const item = { ...plan.opportunityItems[0], name: ' 新商机 ' }
+    expect(workErrors({ ...item, customerId: '', name: ' ', description: ' ' }, [], 0))
+      .toMatchObject({ customer: true, name: true, description: true })
+    expect(workErrors({ ...plan.breakthroughs[0], contacts: [] }, [], 0).contacts).toBe(true)
+    const added = changeWork(draft, item, 1)
+    const updated = changeWork(added, { ...item, name: '改名' }, 0)
+    expect(added.opportunityItems).toHaveLength(2)
+    expect(updated.opportunityItems[0].name).toBe('改名')
+    expect(changeWork(updated, item, 0, true).opportunityItems).toEqual([item])
+    expect(updated.projects).toEqual(plan.projects)
+    expect(plan.opportunityItems).toHaveLength(1)
+  })
+
+  it('只提交业绩目标、工作安排和阶段校验值，不回传统计值、联系人姓名和跟进进度', () => {
+    expect(planCommand(period, initialDraft(plan), plan.version)).toEqual({
+      kind: 'week', date: period.start, version: 4, performanceGoal: 0.1,
+      opportunityItems: [{ customerId: 'x', name: '扩容', description: '调研' }],
+      projects: [{ id: 'a', currentStage: 1, targetStage: 4, description: '评审' }, { id: 'c', currentStage: 3, targetStage: 5, description: '报价' }],
+      breakthroughs: [{ customerId: 'x', contactIds: ['b', 'a'], description: '拜访' }, { customerId: 'y', contactIds: ['c'], description: '回访' }],
     })
   })
 })

@@ -65,12 +65,12 @@ function FollowUpPanel({ customerId, requestToken, channels, onTotalChange }: Cu
     setCorrection(null)
     if (!unavailable && correction.from === key) setPage(correction.to)
   }
-  const saved = (hasChannels: boolean) => {
+  const saved = (affectsPlan: boolean) => {
     setOpened(false)
     setCorrection(null)
     const detail = customerUrl(customerId)
     void updateCache((cached) => {
-      if (hasChannels && affectedPlanProgress(cached)) return true
+      if (affectsPlan && affectedPlanProgress(cached)) return true
       if (typeof cached !== 'string' || !affectedCustomerFollowUp(customerId, cached)) return false
       return !mounted.current || (cached !== detail && (cached !== key || page !== 1))
     }, undefined, { revalidate: false })

@@ -1,73 +1,37 @@
-import { Alert, Button, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, ScrollArea, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
+import { mdiPlus } from '@mdi/js'
+import { Icon } from '@mdi/react'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
 import { FormActions } from '@Shared/ui/FormActions'
-import { RecordButton, RecordList } from '@Shared/ui/RecordList'
-import { RecordDialog, useRecordSelection } from '@Shared/ui/BusinessTable'
-import { RepeatedTextInputs } from '@Shared/ui/RepeatedTextInputs'
+import { formatMoney } from '@Shared/utils/currency'
 import { savePlan } from '../api/marketingPlansApi'
 import {
-  initialDraft, needsInput, validateDraft, type Period, type Plan, type PlanResponse, type Target, type TargetType,
+  changeWork, initialDraft, needsInput, shareOfGoal, sumOpportunityAmounts, validPlanAmount, workLimit,
+  type Period, type Plan, type PlanResponse,
 } from '../model/plans'
-import { PlanTabs, usePlanGroups, type PlanSelection } from './PlanGroup'
-import { TargetPicker } from './TargetPicker'
+import { PlanTabs, type PlanSelection } from './PlanGroup'
+import { WeeklyItems, weeklyItems } from './WeeklyItems'
+import { WeeklyItemEditor, useWorkLabels } from './WeeklyItemEditor'
 import { AmountFields } from './AmountFields'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
 
-function SelectedTargets({ type, targets, onChoose, onRemove }: {
-  type: TargetType; targets: Target[]; onChoose: (button: HTMLButtonElement) => void; onRemove: (id: string) => void
-}) {
-  const text = useBilingualText()
-  const project = type === 'project'
-  const dimension = project ? 'projects' : 'channels'
-  const { label, icon } = usePlanGroups()[dimension]
-  const count = targets.length
-  const { selected: current, select, close } = useRecordSelection(targets)
-  return <>
-    <WorkspaceToolbar actions={
-      <Button type="button" h="var(--app-toolbar-field-size)" variant="light" aria-haspopup="dialog" onClick={(event) => onChoose(event.currentTarget)}>
-        {project ? text('选择项目', 'Select projects') : text('选择渠道', 'Select channels')}
-      </Button>
-    }>
-      {count > 0 && <Text size="sm" c="dimmed" role="status">{text(`已选 ${count} 项`, `${count} selected`)}</Text>}
-    </WorkspaceToolbar>
-    {count === 0 ? <Empty appearance="panel" mdiPath={icon}
-      title={project ? text('尚未选择项目', 'No projects selected') : text('尚未选择渠道', 'No channels selected')} /> : (
-      <ScrollArea.Autosize mah="max(13rem, 100dvh - 21rem)" offsetScrollbars="y" scrollbarSize={5}>
-        <RecordList variant="clickable" aria-label={label}>
-          {targets.map((item) => <li key={item.id}>
-            <RecordButton onClick={() => select(item.id)}>
-              <span data-record-title>{item.name}{item.deleted && text('（已删除）', ' (deleted)')}</span>
-            </RecordButton>
-          </li>)}
-        </RecordList>
-      </ScrollArea.Autosize>
-    )}
-    {current && <RecordDialog title={current.name} size="md" onClose={close}
-      fields={[{ label: text('工作类别', 'Category'), value: label }]}
-      actions={<Button type="button" color="red" variant="light" onClick={() => {
-        close()
-        onRemove(current.id)
-      }}>{text('从计划移除', 'Remove from plan')}</Button>} />}
-  </>
-}
-
-export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, active, onSelect, setEditor, onSaved, reload }: PlanSelection & {
-  userId: string; period: Period; initial: PlanResponse; canUseChannels: boolean
+export function PlanEditor({ userId, period, initial, toolbar, active, onSelect, setEditor, onSaved, reload }: PlanSelection & {
+  userId: string; period: Period; initial: PlanResponse
   toolbar: ReactNode; setEditor: (snapshot: PlanResponse | undefined) => void
   onSaved: (plan: Plan) => void; reload: () => Promise<void>
 }) {
   const text = useBilingualText()
   const [original] = useState(() => initialDraft(initial.plan))
   const [draft, setDraft] = useState(original)
-  const [picker, setPicker] = useState<TargetType>()
+  const [row, setRow] = useState<number>()
   const trigger = useRef<HTMLButtonElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -79,26 +43,31 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
   const pending = initial.plan && needsInput(initial.plan)
   const { action } = usePlanLabels()
   const title = pending ? action(period.kind, '填写', 'Fill') : action(period.kind, '编辑', 'Edit')
-  const errors = validateDraft(draft, period.kind)
+  const labels = useWorkLabels()[active]
+  const items = weeklyItems(draft, active)
+  const editingItem = row !== undefined
   const dirty = JSON.stringify(draft) !== JSON.stringify(original)
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
-  // Only focus on entry. Keyboard navigation between tabs must keep focus on the tab.
   useLayoutEffect(() => { firstField.current?.focus() }, [])
-  // Keep a draft tied to the version the user started filling, even after a background refresh.
+  // Keep a draft tied to its original version, including while a work item is open.
   useLayoutEffect(() => {
-    if (pending) setEditor(dirty || picker || busy || conflict ? initial : undefined)
-  }, [pending, initial, dirty, picker, busy, conflict, setEditor])
+    if (pending) setEditor(dirty || editingItem || busy || conflict ? initial : undefined)
+  }, [pending, initial, dirty, editingItem, busy, conflict, setEditor])
 
-  function choose(type: TargetType, button: HTMLButtonElement) {
+  function editItem(index: number, button: HTMLButtonElement) {
     trigger.current = button
-    setPicker(type)
+    setRow(index)
   }
-  function closePicker() {
-    setPicker(undefined)
-    requestAnimationFrame(() => trigger.current?.focus())
+  function closeItem() {
+    setRow(undefined)
+    requestAnimationFrame(() => {
+      const button = trigger.current
+      if (button?.isConnected && !button.disabled) button.focus()
+      else addButton.current?.focus()
+    })
   }
   function cancel() {
-    if (picker) return
+    if (editingItem) return
     confirmLeave(() => {
       setDraft(original)
       setSubmitted(false)
@@ -110,13 +79,12 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (locked.current || conflict || picker) return
+    if (locked.current || conflict || editingItem) return
     setSubmitted(true)
     setError('')
-    if (errors.count || errors.amount || errors.tasks.some(Boolean)) {
-      const form = event.currentTarget
-      onSelect(errors.count || errors.amount ? 'opportunities' : 'tasks')
-      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+    if (!validPlanAmount(draft.amount)) {
+      onSelect('opportunities')
+      requestAnimationFrame(() => firstField.current?.focus())
       return
     }
     locked.current = true
@@ -150,15 +118,11 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
     }
   }
 
-  const goals = <AmountFields period={period} parentAmount={initial.parentAmount} value={draft} submitted={submitted}
-    amountRef={weekly ? undefined : firstField} change={(next) => setDraft({ ...draft, ...next })}>
-    {weekly && <TextInput ref={firstField} required inputMode="numeric" label={text('商机数量', 'Opportunity count')}
-      value={draft.count} onChange={(event) => setDraft({ ...draft, count: event.currentTarget.value })}
-      error={submitted && errors.count && text('请输入 0 至 999999 的整数', 'Enter an integer from 0 to 999999')} />}
-  </AmountFields>
-
+  const actual = initial.plan?.opportunities ?? []
+  const amount = sumOpportunityAmounts(actual)
+  const share = shareOfGoal(amount, initial.parentAmount)
   return <>
-    <form noValidate onSubmit={submit} aria-label={title} aria-busy={busy} inert={busy || !!picker || undefined}>
+    <form noValidate onSubmit={submit} aria-label={title} aria-busy={busy} inert={busy || editingItem || undefined}>
       <Stack gap="md">
         <WorkspaceToolbar actions={
           <FormActions className={classes.actions} gap="sm" cancelLabel={pending ? text('清空', 'Clear') : text('取消', 'Cancel')}
@@ -171,39 +135,37 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
         <div onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.repeat && !event.defaultPrevented) cancel()
         }}>
-          {!weekly ? goals : <PlanTabs active={active} onSelect={onSelect} caption={text('计划数量', 'Planned')} summaries={{
-            opportunities: errors.count || errors.amount ? text('待填写', 'Required') : String(Number(draft.count)),
-            projects: String(draft.projects.length),
-            channels: canUseChannels ? String(draft.channels.length) : text('无权限', 'Restricted'),
-            tasks: errors.tasks.some(Boolean) ? text('待填写', 'Incomplete') : String(draft.tasks.length),
-          }}>
-            {active === 'opportunities' && <>
-              {goals}
-              <Text size="sm" c="dimmed">{text('按周期内新建且由我负责的项目统计数量和商机金额。', 'Counts projects created in this period that you own, and their opportunity amounts.')}</Text>
-            </>}
-            {active === 'projects' && <SelectedTargets type="project" targets={draft.projects} onChoose={(button) => choose('project', button)}
-              onRemove={(id) => setDraft({ ...draft, projects: draft.projects.filter((item) => item.id !== id) })} />}
-            {active === 'channels' && (canUseChannels ? <SelectedTargets type="channel" targets={draft.channels} onChoose={(button) => choose('channel', button)}
-              onRemove={(id) => setDraft({ ...draft, channels: draft.channels.filter((item) => item.id !== id) })} />
-              : <Text size="sm" c="dimmed">{text('当前账号没有渠道管理权限，不能调整渠道工作。', 'Channel access is required to change channel targets.')}</Text>)}
-            {active === 'tasks' && (
-              <ScrollArea.Autosize mah="max(13rem, 100dvh - 18rem)" offsetScrollbars="y" scrollbarSize={5}>
-                <RepeatedTextInputs label={text('其他工作', 'Other work')} count={draft.tasks.length} maxItems={50} canRemove
-                  addLabel={text('添加任务', 'Add task')} removeLabel={text('移除任务', 'Remove task')}
-                  onAdd={() => setDraft({ ...draft, tasks: [...draft.tasks, { title: '', completed: false }] })}
-                  onRemove={(index) => setDraft({ ...draft, tasks: draft.tasks.filter((_, i) => i !== index) })}
-                  inputProps={(index) => ({
-                    required: true, 'aria-label': text(`任务 ${index + 1}`, `Task ${index + 1}`), maxLength: 200,
-                    placeholder: text('填写任务内容', 'Enter a task'), value: draft.tasks[index].title,
-                    error: submitted && errors.tasks[index] && text('请填写任务内容', 'Enter a task'),
-                    onChange: (event) => {
-                      const title = event.currentTarget.value
-                      setDraft({ ...draft, tasks: draft.tasks.map((task, i) => i === index ? { ...task, title } : task) })
-                    },
-                  })} />
+          {!weekly ? <AmountFields period={period} parentAmount={initial.parentAmount} value={draft} submitted={submitted}
+            amountRef={firstField} change={(next) => setDraft({ ...draft, ...next })} />
+            : <PlanTabs active={active} onSelect={onSelect} caption={text('计划数量', 'Planned')} summaries={{
+              opportunities: String(draft.opportunityItems.length), projects: String(draft.projects.length),
+              breakthroughs: String(draft.breakthroughs.length),
+            }}>
+              {active === 'opportunities' && <Stack gap="xs">
+                <SimpleGrid cols={4} spacing="lg">
+                  <TextInput ref={firstField} required inputMode="decimal" label={text('业绩目标（元）', 'Performance goal (CNY)')}
+                    value={draft.amount} placeholder={text('填写本周目标', 'Enter weekly goal')}
+                    onChange={(event) => setDraft({ ...draft, amount: event.currentTarget.value })}
+                    error={submitted && !validPlanAmount(draft.amount) && text('请输入 0 至 9999999999.99 的金额，最多两位小数',
+                      'Enter 0–9999999999.99 with up to two decimal places')} />
+                  <TextInput readOnly variant="unstyled" label={text('商机数量', 'Opportunity count')} value={actual.length} />
+                  <TextInput readOnly variant="unstyled" label={text('商机金额（元）', 'Opportunity amount (CNY)')} value={formatMoney(amount)} />
+                  <TextInput readOnly variant="unstyled" label={text('占月目标', 'Share of monthly goal')} value={share ? `${share}%` : '—'} />
+                </SimpleGrid>
+                <Text size="sm" c="dimmed">{text('商机数量和金额按本周新建且由我负责的项目统计。',
+                  'Actuals count projects created this week that you own.')}
+                  {initial.parentAmount !== null && text(`月目标：${formatMoney(initial.parentAmount)}`, ` Monthly goal: ${formatMoney(initial.parentAmount)}`)}</Text>
+              </Stack>}
+              <WorkspaceToolbar actions={<Button ref={addButton} variant="light" h="var(--app-toolbar-field-size)" type="button"
+                aria-haspopup="dialog" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />} disabled={items.length >= workLimit}
+                onClick={(event) => editItem(items.length, event.currentTarget)}>{labels.add}</Button>}>
+                <Text size="sm" fw={600} role="status">{text(`计划明细（${items.length}）`, `Planned items (${items.length})`)}</Text>
+                {items.length >= workLimit && <Text size="sm" c="dimmed">{text('已达上限', 'Limit reached')}</Text>}
+              </WorkspaceToolbar>
+              <ScrollArea.Autosize mah="max(13rem, 100dvh - 25rem)" offsetScrollbars="y" scrollbarSize={5}>
+                <WeeklyItems dimension={active} work={draft} edit={editItem} />
               </ScrollArea.Autosize>
-            )}
-          </PlanTabs>}
+            </PlanTabs>}
         </div>
         {(error || conflict) && <Stack gap="xs" ref={feedback} tabIndex={-1}>
           {conflict && <Alert color="orange" role="alert">
@@ -216,10 +178,10 @@ export function PlanEditor({ userId, period, initial, canUseChannels, toolbar, a
         </Stack>}
       </Stack>
     </form>
-    {picker && <TargetPicker type={picker} userId={userId} value={picker === 'project' ? draft.projects : draft.channels}
-      onCancel={closePicker} onConfirm={(targets) => {
-        setDraft({ ...draft, [picker === 'project' ? 'projects' : 'channels']: targets })
-        closePicker()
+    {editingItem && <WeeklyItemEditor userId={userId} week={period} dimension={active} original={items[row]} index={row}
+      projects={draft.projects} savedProjects={original.projects} onClose={closeItem} onConfirm={(item, remove) => {
+        setDraft(changeWork(draft, item, row, remove))
+        closeItem()
       }} />}
   </>
 }

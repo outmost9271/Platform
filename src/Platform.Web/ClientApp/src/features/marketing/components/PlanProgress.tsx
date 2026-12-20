@@ -1,24 +1,19 @@
-import { Badge, Checkbox, Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
-import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { formatMoney } from '@Shared/utils/currency'
-import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
-import { RecordButton, RecordList } from '@Shared/ui/RecordList'
+import { BusinessTable } from '@Shared/ui/BusinessTable'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
-import { planTotals, type Plan } from '../model/plans'
-import { planWorkspace } from '../public/planLinks'
+import { PlanProjectLink, WeeklyItems } from './WeeklyItems'
+import { planTotals, shareOfGoal, type Plan } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
-
-type ProgressProps = { plan: Plan; canUseChannels: boolean }
-type Tasks = { onToggle: (index: number) => void; busy: boolean }
 
 function Metric({ actual, goal, money, label }: { actual: number; goal: number; money?: boolean; label: string }) {
   const format = money ? formatMoney : String
   return <Stack gap={6} className={classes.metric}>
+    <Text size="sm" c="dimmed">{label}</Text>
     <Text size="sm" fw={600}>
       {format(actual)} <Text span inherit c="dimmed" fw={400}>/ {format(goal)}</Text>
     </Text>
@@ -26,145 +21,81 @@ function Metric({ actual, goal, money, label }: { actual: number; goal: number; 
   </Stack>
 }
 
-function useProgress({ plan, canUseChannels }: ProgressProps) {
+function ActualOpportunities({ plan }: { plan: Plan }) {
   const text = useBilingualText()
-  const totals = planTotals(plan)
-  const groups = usePlanGroups()
-  const count = text('数量（已完成 / 目标）', 'Count (actual / goal)')
-  const amount = text('金额（已完成 / 目标）', 'Amount (actual / goal)')
-  const { names } = usePlanLabels()
-  const title = text(`${names[plan.kind]}完成情况`, `${names[plan.kind]} progress`)
-  function status(dimension: Dimension) {
-    if (dimension === 'channels' && !canUseChannels) return text('无渠道权限', 'No channel access')
-    if (!totals[dimension].goal && dimension !== 'opportunities') return text('未安排', 'Not planned')
-  }
-  function metrics(dimension: Dimension) {
-    const metric = totals[dimension]
-    const { label } = groups[dimension]
-    return {
-      quantity: <Metric actual={metric.count} goal={metric.goal} label={`${label} · ${count}`} />,
-      money: 'amount' in metric && <Metric money actual={metric.amount} goal={metric.amountGoal} label={`${label} · ${amount}`} />,
-    }
-  }
-  return { totals, groups, count, amount, title, status, metrics }
-}
-
-function TaskList({ plan, busy, onToggle }: Tasks & { plan: Plan }) {
-  const text = useBilingualText()
-  const [selected, setSelected] = useState<number>()
-  const current = selected === undefined ? undefined : plan.tasks[selected]
-  const title = text('其他工作', 'Other tasks')
-  return <>
-    <RecordList variant="clickable" aria-label={title} aria-busy={busy} inert={busy || undefined}>
-      {plan.tasks.map((task, index) => <li key={index}>
-        <RecordButton className={classes.task} onClick={() => setSelected(index)}>
-          <span data-record-title>{task.title}</span>
-          <Badge component="span" color={task.completed ? 'teal' : 'gray'} variant="light">
-            {task.completed ? text('已完成', 'Completed') : text('未完成', 'Open')}
-          </Badge>
-        </RecordButton>
-      </li>)}
-    </RecordList>
-    {current && selected !== undefined && <RecordDialog title={title} size="md" onClose={() => setSelected(undefined)} busy={busy}>
-      <Checkbox label={current.title} checked={current.completed} onChange={() => {
-        setSelected(undefined)
-        onToggle(selected)
-      }} />
-    </RecordDialog>}
-  </>
-}
-
-function Evidence({ dimension, plan, onToggle, busy }: Tasks & { dimension: Dimension; plan: Plan }) {
-  const text = useBilingualText()
-  const { state } = useLocation()
-  const source = { workspace: planWorkspace, kind: plan.kind, start: plan.start, dimension }
-  const restored = state?.marketPlan
-  const targetLink = useRef<HTMLAnchorElement>(null)
-  useEffect(() => {
-    targetLink.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
-  if (dimension === 'tasks') return <TaskList key={plan.version} plan={plan} busy={busy} onToggle={onToggle} />
-
-  const channel = dimension === 'channels'
+  const { opportunities } = usePlanGroups()
   const amount = text('商机金额', 'Opportunity amount')
-  const status = dimension === 'opportunities' ? text('新建日期', 'Created')
-    : channel ? text('完成状态', 'Status') : text('跟进状态', 'Follow-up status')
-  const done = channel ? text('已完成', 'Done') : text('已跟进', 'Followed up')
-  const pending = channel ? text('未完成', 'Open') : text('未跟进', 'No follow-up')
+  const date = text('新建日期', 'Created')
+  if (!plan.opportunities.length) return <Empty appearance="compact" mdiPath={opportunities.icon}
+    title={text('本期暂无新增商机', 'No new opportunities this period')} />
   return <div className={table.regular}>
-    <BusinessTable variant={channel ? 'plain' : 'clickable'} layout="fixed" stickyHeader tabularNums>
+    <BusinessTable variant="clickable" layout="fixed" stickyHeader tabularNums aria-label={text('实际商机', 'Actual opportunities')}>
       <Table.Thead><Table.Tr>
-        <Table.Th scope="col">{channel ? text('渠道名称', 'Channel') : text('项目名称', 'Project')}</Table.Th>
-        {dimension === 'opportunities' && <Table.Th scope="col" w="26%" ta="right">{amount}</Table.Th>}
-        <Table.Th scope="col" w={210}>{status}</Table.Th>
+        <Table.Th scope="col">{text('项目名称', 'Project')}</Table.Th>
+        <Table.Th scope="col" w="26%" ta="right">{amount}</Table.Th>
+        <Table.Th scope="col" w={210}>{date}</Table.Th>
       </Table.Tr></Table.Thead>
-      <Table.Tbody>{plan[dimension].map((target) => {
-        const opportunity = 'date' in target
-        const deleted = 'deleted' in target && target.deleted
-        return <Table.Tr key={target.id}>
-          <Table.Td className={table.full}>
-            {channel ? <Text size="sm">{target.name}{deleted && ` · ${text('已删除', 'Deleted')}`}</Text>
-              : <Link className={classes.target} to={`/projects/${target.id}${opportunity ? '' : '?view=follow-ups'}`}
-                state={{ listKey: state?.listKey, marketPlan: { ...source, id: target.id } }}
-                ref={restored?.dimension === dimension && restored.id === target.id ? targetLink : undefined}>
-                {target.name}
-              </Link>}
-          </Table.Td>
-          {opportunity && <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>}
-          <Table.Td data-label={status}>
-            {opportunity ? target.date : target.followUpDate
-              ? <Badge color="teal" variant="light">{done} · {target.followUpDate}</Badge>
-              : <Badge color="gray" variant="light">{pending}</Badge>}
-          </Table.Td>
-        </Table.Tr>
-      })}</Table.Tbody>
+      <Table.Tbody>{plan.opportunities.map((target) => <Table.Tr key={target.id}>
+        <Table.Td className={table.full}><PlanProjectLink period={plan} dimension="opportunities" id={target.id} name={target.name} /></Table.Td>
+        <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>
+        <Table.Td data-label={date}>{target.date}</Table.Td>
+      </Table.Tr>)}</Table.Tbody>
     </BusinessTable>
   </div>
 }
 
-export function PlanProgress({ active, onSelect, plan, parentAmount, canUseChannels, onToggle, busy }: ProgressProps & PlanSelection & Tasks & {
-  parentAmount: number | null
-}) {
+export function PlanProgress({ active, onSelect, plan, parentAmount }: PlanSelection & { plan: Plan; parentAmount: number | null }) {
   const text = useBilingualText()
-  const { totals, groups, title, count, amount, status, metrics } = useProgress({ plan, canUseChannels })
+  const { names, breakdown } = usePlanLabels()
+  const totals = planTotals(plan)
+  const groups = usePlanGroups()
+  const { amount, amountGoal } = totals.opportunities
+  const title = text(`${names[plan.kind]}完成情况`, `${names[plan.kind]} progress`)
   const descriptions = {
     opportunities: text('统计周期内新建且由我负责的项目', 'Projects created this period and owned by me'),
-    projects: text('每个项目在周期内跟进一次即完成', 'One follow-up per project in this period'),
-    channels: text('本周客户跟进中选为「商机来源」的渠道计为完成，每个渠道只计一次。',
-      'Each channel selected as an opportunity source in a customer follow-up this week counts once.'),
-    tasks: text('点击任务，在弹窗中勾选或取消完成。', 'Open a task to mark it complete or incomplete.'),
+    projects: text('阶段按制定计划时记录。本周有项目跟进即计为已跟进。',
+      'Stages are recorded when planning. A follow-up this week counts toward progress.'),
+    breakthroughs: text('本周「关键人突破」跟进覆盖该项全部联系人后计为完成。',
+      'Complete an item by following up with all listed contacts as key contacts this week.'),
   }
-  const { breakdown } = usePlanLabels()
-  const shareNote = plan.kind !== 'year' && <Text size="sm" c="dimmed">
-    {text('目标分解：', 'Target breakdown: ')}{breakdown(plan, plan.opportunityAmount, parentAmount)}
-  </Text>
   if (plan.kind !== 'week') return <Stack role="group" aria-label={title} gap="md">
     <Stack gap={6} maw={600}>
-      <Text size="sm" c="dimmed">{text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')}</Text>
-      {metrics('opportunities').money}
-      {shareNote}
+      <Metric actual={amount} goal={amountGoal} money label={text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')} />
+      {plan.kind !== 'year' && <Text size="sm" c="dimmed">
+        {text('目标分解：', 'Target breakdown: ')}{breakdown(plan, amountGoal, parentAmount)}
+      </Text>}
     </Stack>
     <Text size="sm" c="dimmed">{descriptions.opportunities}</Text>
-    {plan.opportunities.length ? <Evidence dimension="opportunities" plan={plan} busy={busy} onToggle={onToggle} />
-      : <Empty appearance="compact" mdiPath={groups.opportunities.icon} title={text('本期暂无新增商机', 'No new opportunities this period')} />}
+    <ActualOpportunities plan={plan} />
   </Stack>
-  const summary = (key: Dimension) => status(key) ?? `${totals[key].count} / ${totals[key].goal}`
-  const message = status(active)
-  const { quantity, money } = metrics(active)
+  const summary = (key: Dimension) => !totals[key].goal && key !== 'opportunities' ? text('未安排', 'Not planned')
+    : `${totals[key].count} / ${totals[key].goal}`
+  const share = shareOfGoal(amount, parentAmount)
+  const opportunities = active === 'opportunities'
   return <div role="group" aria-label={title}>
     <PlanTabs active={active} onSelect={onSelect} caption={text('完成 / 目标', 'Done / Goal')} summaries={{
-      opportunities: summary('opportunities'), projects: summary('projects'), channels: summary('channels'), tasks: summary('tasks'),
+      opportunities: summary('opportunities'), projects: summary('projects'), breakthroughs: summary('breakthroughs'),
     }}>
-      {message ? <Empty appearance="panel" mdiPath={groups[active].icon} title={message} /> : <>
-        <Text size="sm" c="dimmed">{descriptions[active]}</Text>
-        <div className={money ? classes.metrics : undefined}>
-          <Stack gap={4}><Text size="sm" c="dimmed">{count}</Text>{quantity}</Stack>
-          {money && <Stack gap={4}><Text size="sm" c="dimmed">{amount}</Text>{money}{shareNote}</Stack>}
-        </div>
-        {plan[active].length ? <ScrollArea.Autosize mah="max(12rem, 100dvh - 24rem)" scrollbarSize={5} offsetScrollbars="y">
-          <Evidence dimension={active} plan={plan} busy={busy} onToggle={onToggle} />
-        </ScrollArea.Autosize> : <Empty appearance="compact" mdiPath={groups[active].icon} title={text('本期暂无新增商机', 'No new opportunities this period')} />}
-      </>}
+      <Text size="sm" c="dimmed">{descriptions[active]}</Text>
+      <div className={opportunities ? classes.metrics : undefined}>
+        <Metric actual={totals[active].count} goal={totals[active].goal}
+          label={opportunities ? text('商机数量（实际 / 计划）', 'Opportunity count (actual / planned)')
+            : text(`${groups[active].label}（已完成 / 计划）`, `${groups[active].label} (done / planned)`)} />
+        {opportunities && <Stack gap={4}>
+          <Metric actual={amount} goal={amountGoal} money label={text('商机金额 / 业绩目标', 'Opportunity amount / Performance goal')} />
+          <Text size="sm" c="dimmed">{text('实际金额占月目标：', 'Share of monthly goal: ')}{share ? `${share}%` : '—'}</Text>
+        </Stack>}
+      </div>
+      <ScrollArea.Autosize mah="max(12rem, 100dvh - 24rem)" scrollbarSize={5} offsetScrollbars="y">
+        <Stack gap="sm">
+          {opportunities && <Text size="sm" fw={600}>{text('计划商机', 'Planned opportunities')}</Text>}
+          <WeeklyItems dimension={active} work={plan} />
+          {opportunities && <>
+            <Text size="sm" fw={600} mt="sm">{text('实际商机', 'Actual opportunities')}</Text>
+            <ActualOpportunities plan={plan} />
+          </>}
+        </Stack>
+      </ScrollArea.Autosize>
     </PlanTabs>
   </div>
 }

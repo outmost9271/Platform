@@ -17,7 +17,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, channels, onC
   requestToken: string
   channels: CustomerDetailsData['channels']
   onClose: () => void
-  onSaved: (hasChannels: boolean) => void
+  onSaved: (affectsPlan: boolean) => void
   onRecheck: () => void
 }) {
   const { t } = useTranslation()
@@ -74,7 +74,7 @@ export function CustomerFollowUpEditor({ customerId, requestToken, channels, onC
     } finally {
       writing.current = false
     }
-    onSaved(values.followUpType === 'opportunitySource' && values.channelIds.length > 0)
+    onSaved(values.followUpType === 'keyContactBreakthrough')
   }
   return (
     <RecordEditor

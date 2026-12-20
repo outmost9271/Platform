@@ -87,10 +87,6 @@
   gap: var(--mantine-spacing-lg);
 }
 
-.task {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
 .target {
   composes: trigger from '../../shared/styles/Table.module.css';
   scroll-margin-block-start: 3.5rem;

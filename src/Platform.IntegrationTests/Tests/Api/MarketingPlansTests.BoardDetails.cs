@@ -24,7 +24,7 @@ public sealed partial class MarketingPlansTests
         var url = $"{DetailsUrl}?kind={kind}&date=2025-01-01&scope={selection}&dimension={dimension}";
         var json = await client.GetFromJsonAsync<JsonElement>(url, Token);
         Only(json, "kind", "start", "end", "dimension", "items");
-        string[] fields = ["type", "userId", "userName", "id", "name", "code", "customerName", "date", "completed", "deleted"];
+        string[] fields = ["type", "userId", "userName", "id", "name", "code", "customerName", "date", "completed"];
         if (dimension == "opportunities") fields = [.. fields, "amount"];
         foreach (var item in json.GetProperty("items").EnumerateArray()) Only(item, fields);
         var details = json.Deserialize<MarketingBoardDetails>(JsonSerializerOptions.Web)!;
@@ -259,7 +259,6 @@ public sealed partial class MarketingPlansTests
                 Assert.True(row.Id == null || row.Id == target.Id);
                 Assert.True(row.CustomerName == null || row.CustomerName == target.FullName);
                 Assert.Null(row.Code);
-                Assert.False(row.Deleted);
             }
         }
         Assert.Equal(board.Members.SelectMany(item => projects.Concat(breakthroughs).Where(r => r.UserId == item.UserId)), execution);

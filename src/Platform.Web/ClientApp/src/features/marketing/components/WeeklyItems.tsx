@@ -1,0 +1,100 @@
+import { Badge, Table, Text } from '@mantine/core'
+import { useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router'
+import useSWR from 'swr'
+import type { ProjectMetadata } from '@Features/projects/public/contracts'
+import { getStageName, projectsBaseUrl, useStageText } from '@Features/projects/public/customerRecords'
+import { loadModule } from '@Shared/api/moduleApi'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { ReadError } from '@Shared/layout/ReadFeedback'
+import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
+import { Empty } from '@Shared/ui/Empty'
+import table from '@Shared/styles/ResponsiveTable.module.css'
+import type { Period, Plan, WeeklyWork, WorkItem } from '../model/plans'
+import { planWorkspace } from '../public/planLinks'
+import { usePlanGroups, type Dimension } from './PlanGroup'
+import classes from '../Plans.module.css'
+
+export function usePlanStages(enabled: boolean) {
+  const text = useBilingualText()
+  const stageText = useStageText()
+  const request = useSWR(enabled ? `${projectsBaseUrl}/metadata` : null, loadModule<ProjectMetadata>, {
+    keepPreviousData: false, shouldRetryOnError: false, refreshInterval: 0,
+  })
+  const { data, error } = request
+  return {
+    ready: !!data && !error,
+    label: (stage: number) => data && stage ? stageText(getStageName(data.stages, stage, text('项目完结', 'Closed'))) : '—',
+    feedback: error && <ReadError error={error} retry={() => void request.mutate()} loading={request.isValidating} />,
+  }
+}
+
+export function PlanProjectLink({ period, dimension, id, name }: {
+  period: Period; dimension: 'opportunities' | 'projects'; id: string; name: string
+}) {
+  const { state } = useLocation()
+  const restored = state?.marketPlan
+  const target = useRef<HTMLAnchorElement>(null)
+  useEffect(() => { target.current?.scrollIntoView({ block: 'nearest' }) }, [])
+  return <Link className={classes.target} to={`/projects/${id}${dimension === 'projects' ? '?view=follow-ups' : ''}`}
+    state={{ listKey: state?.listKey, marketPlan: { workspace: planWorkspace, kind: period.kind, start: period.start, dimension, id } }}
+    ref={restored?.dimension === dimension && restored.id === id ? target : undefined}>{name}</Link>
+}
+
+export function weeklyItems(work: WeeklyWork, dimension: Dimension): WorkItem[] {
+  return dimension === 'opportunities' ? work.opportunityItems : work[dimension]
+}
+
+// In edit mode the whole row reopens its draft. In view mode only projects link out.
+export function WeeklyItems({ dimension, ...props }: { dimension: Dimension } & (
+  { work: WeeklyWork; edit: (index: number, button: HTMLButtonElement) => void } | { work: Plan; edit?: undefined }
+)) {
+  const text = useBilingualText()
+  const items = weeklyItems(props.work, dimension)
+  const project = dimension === 'projects'
+  const opportunity = dimension === 'opportunities'
+  const stages = usePlanStages(project && !!items.length)
+  const { label, icon } = usePlanGroups()[dimension]
+  const title = project ? text('项目名称', 'Project') : opportunity ? text('商机名称', 'Opportunity') : text('客户', 'Customer')
+  const related = opportunity ? text('客户', 'Customer') : text('联系人', 'Contacts')
+  const current = text('当前阶段', 'Starting stage')
+  const goal = text('目标阶段', 'Target stage')
+  const description = text('描述', 'Description')
+  const status = !props.edit && !opportunity ? project ? text('跟进状态', 'Follow-up status') : text('完成状态', 'Status') : null
+  if (!items.length) return <Empty appearance="compact" mdiPath={icon} title={text(`暂未安排${label}`, `No ${label.toLowerCase()} planned`)} />
+  return <>
+    {stages.feedback}
+    <div className={table.wide}>
+      <BusinessTable variant={props.edit || project ? 'clickable' : 'plain'} layout="fixed" stickyHeader aria-label={label}>
+        <Table.Thead><Table.Tr>
+          <Table.Th scope="col" w="25%">{title}</Table.Th>
+          {project ? <><Table.Th scope="col" w="15%">{current}</Table.Th><Table.Th scope="col" w="15%">{goal}</Table.Th></>
+            : <Table.Th scope="col" w="25%">{related}</Table.Th>}
+          <Table.Th scope="col">{description}</Table.Th>
+          {status && <Table.Th scope="col" w={195}>{status}</Table.Th>}
+        </Table.Tr></Table.Thead>
+        <Table.Tbody>{items.map((item, index) => {
+          const name = 'name' in item ? item.name : item.customerName
+          const date = !props.edit && dimension !== 'opportunities' ? props.work[dimension][index].followUpDate : null
+          return <Table.Tr key={index}>
+            <Table.Td className={table.full}>
+              {props.edit ? <TableTrigger onClick={(event) => props.edit(index, event.currentTarget)}>{name}</TableTrigger>
+                : 'id' in item ? <PlanProjectLink period={props.work} dimension="projects" id={item.id} name={name} /> : name}
+            </Table.Td>
+            {'id' in item ? <>
+              <Table.Td data-label={current}>{stages.label(item.currentStage)}</Table.Td>
+              <Table.Td data-label={goal}>{stages.label(item.targetStage)}</Table.Td>
+            </> : <Table.Td data-label={related}>{'contacts' in item ? item.contacts.map((c) => c.name).join('、') : item.customerName}</Table.Td>}
+            <Table.Td data-label={description} className={table.full}>
+              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>
+            </Table.Td>
+            {status && <Table.Td data-label={status}>
+              {date ? <Badge color="teal" variant="light">{project ? text('已跟进', 'Followed up') : text('已完成', 'Done')} · {date}</Badge>
+                : <Badge color="gray" variant="light">{project ? text('未跟进', 'No follow-up') : text('未完成', 'Open')}</Badge>}
+            </Table.Td>}
+          </Table.Tr>
+        })}</Table.Tbody>
+      </BusinessTable>
+    </div>
+  </>
+}

@@ -21,7 +21,7 @@ export type DetailScope = { scope: 'personal' } | { scope: 'team'; groupId: stri
 export type BoardDetail = {
   userId: string; userName: string; id: string | null; name: string
   code: string | null; customerName: string | null; date: string | null
-  completed: boolean; deleted: boolean
+  completed: boolean
 } & ({ type: 'opportunities'; amount: number } | { type: Exclude<keyof Metrics, 'opportunities'> })
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
 

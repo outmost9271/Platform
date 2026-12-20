@@ -10,13 +10,14 @@ export type BoardFollowUpType = NonNullable<FollowUpDraft['followUpType']> | 'pr
 export type FollowUpTarget = { id: string; name: string; code?: string | null }
 export type CustomerSelection = FollowUpTarget & { token: string }
 export type TargetScope = { week: Period } | { customerId: string; admin: boolean }
-export type TargetPage = {
-  items: FollowUpTarget[]
+export type TargetOptions<T extends FollowUpTarget> = {
+  items: T[]
+  page?: number
   total: number
-  page: number
-  planned?: FollowUpTarget[]
+  planned?: T[]
   requestToken?: string
 }
+export type TargetPage = TargetOptions<FollowUpTarget> & { page: number }
 export type FollowUpContext = { customer?: FollowUpOptions; project?: ProjectFollowUpOptions }
 
 export function targetsUrl(scope: TargetScope, search = '', page = 1) {
@@ -34,8 +35,8 @@ export function targetsUrl(scope: TargetScope, search = '', page = 1) {
 }
 
 // Planned customers are returned on every page and are not included in the paged total.
-export function targetChoices(pages: TargetPage[]) {
-  const items = new Map<string, FollowUpTarget>()
+export function targetChoices<T extends FollowUpTarget>(pages: TargetOptions<T>[]) {
+  const items = new Map<string, T>()
   for (const item of pages[0]?.planned ?? []) items.set(item.id, item)
   for (const page of pages) for (const item of page.items) items.set(item.id, item)
   return [...items.values()]

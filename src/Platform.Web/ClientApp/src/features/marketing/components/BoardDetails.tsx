@@ -46,7 +46,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {opportunities && <Table.Th scope="col" w={165} ta="right">{money}</Table.Th>}
         {!opportunities && <Table.Th scope="col" w={112}>{status}</Table.Th>}
       </Table.Tr></Table.Thead>
-      <Table.Tbody>{items.map((item, index) => <Table.Tr key={`${item.userId}/${item.type}/${item.id ?? index}`}>
+      <Table.Tbody>{items.map((item, index) => <Table.Tr key={`${item.userId}/${item.type}/${item.id}/${index}`}>
         <Table.Td className={table.full}>
           <Text size="sm" fw={500}>{item.name}</Text>
           {caption(item)}

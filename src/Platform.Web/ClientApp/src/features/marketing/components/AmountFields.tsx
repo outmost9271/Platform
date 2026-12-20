@@ -1,5 +1,5 @@
 import { SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
-import type { ReactNode, Ref } from 'react'
+import type { Ref } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { formatMoney } from '@Shared/utils/currency'
 import { amountFromPercentage, ancestorsOf, percentageOf, validPlanAmount, type AmountDraft, type Period } from '../model/plans'
@@ -16,9 +16,9 @@ export function PeriodGoal({ period, amount, forConversion = false }: {
   </Text>
 }
 
-export function AmountFields({ period, parentAmount, value, change, submitted, amountRef, children }: {
+export function AmountFields({ period, parentAmount, value, change, submitted, amountRef }: {
   period: Period; parentAmount: number | null; value: AmountDraft; change: (next: AmountDraft) => void
-  submitted: boolean; amountRef?: Ref<HTMLInputElement>; children?: ReactNode
+  submitted: boolean; amountRef?: Ref<HTMLInputElement>
 }) {
   const text = useBilingualText()
   const parent = parentAmount === null ? undefined : ancestorsOf(period).at(-1)
@@ -27,10 +27,9 @@ export function AmountFields({ period, parentAmount, value, change, submitted, a
     month: text('占季度目标', 'Share of quarterly goal'), week: text('占月目标', 'Share of monthly goal'),
   }[period.kind]
   const invalidRate = value.percentage !== undefined && !value.amount
-  return <Stack gap="xs" maw={children ? 840 : 600}>
+  return <Stack gap="xs" maw={600}>
     {parent && parentAmount !== null && <PeriodGoal period={parent} amount={parentAmount} forConversion />}
-    <SimpleGrid cols={children ? 3 : parent ? 2 : 1} spacing="sm">
-      {children}
+    <SimpleGrid cols={parent ? 2 : 1} spacing="sm">
       <TextInput ref={amountRef} required inputMode="decimal" label={text('商机金额（元）', 'Opportunity amount (CNY)')}
         value={value.amount} onChange={(event) => change({ amount: event.currentTarget.value, percentage: undefined })}
         error={submitted && !invalidRate && !validPlanAmount(value.amount) &&
