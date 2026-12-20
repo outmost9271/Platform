@@ -3,7 +3,7 @@ import { mdiAccountGroupOutline, mdiBullseyeArrow, mdiFolderMultipleOutline } fr
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import type { planTotals } from '../model/plans'
+import type { PlanKind, planTotals } from '../model/plans'
 import classes from '../Plans.module.css'
 
 export type Dimension = keyof ReturnType<typeof planTotals>
@@ -20,12 +20,13 @@ export function usePlanGroups() {
 }
 
 /** The plan and draft live above the panels, so switching work does not submit or reset them. */
-export function PlanTabs({ active, onSelect, caption, summaries, children }: PlanSelection & {
-  caption: string; summaries: Record<Dimension, string>; children: ReactNode
+export function PlanTabs({ kind, active, onSelect, caption, summaries, children }: PlanSelection & {
+  kind: PlanKind; caption: string; summaries: Record<Dimension, string>; children: ReactNode
 }) {
   const text = useBilingualText()
   const groups = usePlanGroups()
   const title = text('工作类别', 'Work category')
+  const label = (key: Dimension) => key === 'opportunities' && kind !== 'week' ? text('金额目标', 'Amount targets') : groups[key].label
   return <Tabs orientation="vertical" unstyled keepMounted={false} className={classes.sheet} value={active}
     onChange={(value) => { if (value) onSelect(value as Dimension) }}>
     <div className={classes.rail}>
@@ -34,10 +35,10 @@ export function PlanTabs({ active, onSelect, caption, summaries, children }: Pla
       </Group>
       <Tabs.List aria-label={title} className={classes.categories}>
         {dimensions.map((key) => <Tabs.Tab key={key} value={key} type="button" className={classes.category}
-          aria-label={groups[key].label} aria-description={`${caption}：${summaries[key]}`}>
+          aria-label={label(key)} aria-description={`${caption}：${summaries[key]}`}>
           <span className={classes.categoryContent}>
             <Icon path={groups[key].icon} size={0.85} aria-hidden="true" />
-            <span>{groups[key].label}</span>
+            <span>{label(key)}</span>
             <Text span size="sm" className={classes.categorySummary}>{summaries[key]}</Text>
           </span>
         </Tabs.Tab>)}

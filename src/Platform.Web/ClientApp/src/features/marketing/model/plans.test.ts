@@ -3,13 +3,13 @@ import { entryPath, planReturn, validDate } from '../public/planLinks'
 import { availableChild, buildPlanTree, currentPath, periodKey, planMoney, visiblePlans } from './planTree'
 import { percent } from './board'
 import {
-  amountFromPercentage, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
+  validGoals, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
   changeWork, planTotals, shareOfGoal, shiftDate, targetStages, validPlanAmount, withinParent, workErrors, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
-  ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0.1,
+  ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0, performanceGoal: 0.1,
   opportunities: [
     { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
     { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
@@ -118,28 +118,31 @@ describe('市场计划管理', () => {
     expect(planHierarchy(month, [year, quarter]).parentAmount).toBe(25)
   })
 
-  it('金额和上级占比双向换算，金额按分四舍五入，零基数不产生无效百分比', () => {
+  it('只按已填写的商机金额计算上级占比，零基数不产生无效百分比', () => {
     expect(percentageOf('25', 100)).toBe('25')
     expect(percentageOf('1', 3)).toBe('33.3333')
     expect(percentageOf('0', 100)).toBe('0')
     expect(percentageOf('1', 0)).toBe('')
     expect(percentageOf('0.001', 1)).toBe('')
-    expect(amountFromPercentage('33.3333', 3)).toBe('1.00')
-    expect(amountFromPercentage('50', 0.01)).toBe('0.01')
-    expect(amountFromPercentage('25', 9999999999.99)).toBe('2500000000.00')
-    expect(amountFromPercentage('.5', 100)).toBe('0.50')
-    expect(amountFromPercentage('10', 0)).toBe('')
-    expect(amountFromPercentage('10', null)).toBe('')
-    for (const input of ['', '-1', '0.00001', '1e2', '25%']) expect(amountFromPercentage(input, 100)).toBe('')
+    expect(percentageOf('0.01', null)).toBe('')
+    expect(percentageOf('2500000000.00', 9999999999.99)).toBe('25')
   })
 
-  it('年季月只校验并提交商机金额，不要求填写周任务', () => {
-    const draft = { ...initialDraft(null), amount: '0.1', percentage: '20' }
+  it('年季月分别校验业绩与商机金额，提交两个工作类别，不提交商机条目和数量', () => {
     for (const kind of ['year', 'quarter', 'month'] as const) {
       const p = periodFor(kind, period.start)
-      expect(validPlanAmount(draft.amount)).toBe(true)
-      expect(validPlanAmount('')).toBe(false)
-      expect(planCommand(p, draft, 1)).toEqual({ kind, date: p.start, version: 1, opportunityAmount: 0.1 })
+      const record = { ...plan, ...p, opportunityAmount: 235.12, performanceGoal: 80.5, opportunityCount: 0, opportunityItems: [] }
+      const draft = initialDraft(record)
+      expect(validGoals(kind, draft)).toBe(true)
+      expect(validGoals(kind, { ...draft, performanceGoal: '' })).toBe(false)
+      expect(validGoals(kind, { ...draft, opportunityAmount: '3.141' })).toBe(false)
+      expect(validGoals(kind, { ...draft, performanceGoal: '0', opportunityAmount: '0' })).toBe(true)
+      expect(planTotals(record).opportunities.amountGoal).toBe(235.12)
+      expect(entryFromPlan(record)).toMatchObject({ performanceGoal: 80.5, opportunityAmount: 235.12 })
+      const command = planCommand(p, { ...draft, opportunityItems: plan.opportunityItems }, 1)
+      expect(command).toEqual({ kind, date: p.start, version: 1, performanceGoal: 80.5, opportunityAmount: 235.12,
+        projects: [{ id: 'a', currentStage: 1, targetStage: 4, description: '评审' }, { id: 'c', currentStage: 3, targetStage: 5, description: '报价' }],
+        breakthroughs: [{ customerId: 'x', contactIds: ['b', 'a'], description: '拜访' }, { customerId: 'y', contactIds: ['c'], description: '回访' }] })
       expect(planReturn({ workspace: '/marketing', ...p })).toBe(`/marketing?tab=weekly-monthly&kind=${kind}&date=${p.start}`)
     }
   })
@@ -164,12 +167,13 @@ describe('市场计划管理', () => {
   it('新建只定位周期，待填写和明确保存的零目标有不同显示，首次填报带版本零', () => {
     expect(entryPath(period, true)).toBe('/marketing?tab=weekly-monthly&create=week&date=2026-12-28')
     expect(entryPath(period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
-    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, projects: [], opportunityItems: [], breakthroughs: [] }
+    const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, performanceGoal: 0, projects: [], opportunityItems: [], breakthroughs: [] }
     expect(needsInput(blank)).toBe(true)
-    expect(initialDraft(blank).amount).toBe('')
+    expect(initialDraft(blank).performanceGoal).toBe('')
     const saved = { ...blank, version: 1 }
     expect(needsInput(saved)).toBe(false)
-    expect(initialDraft(saved).amount).toBe('0')
+    expect(initialDraft(saved).performanceGoal).toBe('0')
+    expect(validGoals('week', initialDraft(saved))).toBe(true)
     expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, performanceGoal: 0 })
   })
 

@@ -10,7 +10,7 @@ import { ReadError } from '@Shared/layout/ReadFeedback'
 import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import table from '@Shared/styles/ResponsiveTable.module.css'
-import type { Period, Plan, WeeklyWork, WorkItem } from '../model/plans'
+import type { Period, Plan, PlanWork, WorkItem } from '../model/plans'
 import { planWorkspace } from '../public/planLinks'
 import { usePlanGroups, type Dimension } from './PlanGroup'
 import classes from '../Plans.module.css'
@@ -41,16 +41,16 @@ export function PlanProjectLink({ period, dimension, id, name }: {
     ref={restored?.dimension === dimension && restored.id === id ? target : undefined}>{name}</Link>
 }
 
-export function weeklyItems(work: WeeklyWork, dimension: Dimension): WorkItem[] {
+export function planItems(work: PlanWork, dimension: Dimension): WorkItem[] {
   return dimension === 'opportunities' ? work.opportunityItems : work[dimension]
 }
 
 // In edit mode the whole row reopens its draft. In view mode only projects link out.
-export function WeeklyItems({ dimension, ...props }: { dimension: Dimension } & (
-  { work: WeeklyWork; edit: (index: number, button: HTMLButtonElement) => void } | { work: Plan; edit?: undefined }
+export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
+  { work: PlanWork; edit: (index: number, button: HTMLButtonElement) => void } | { work: Plan; edit?: undefined }
 )) {
   const text = useBilingualText()
-  const items = weeklyItems(props.work, dimension)
+  const items = planItems(props.work, dimension)
   const project = dimension === 'projects'
   const opportunity = dimension === 'opportunities'
   const stages = usePlanStages(project && !!items.length)

@@ -12,13 +12,14 @@ export type ProjectChoice = NamedRecord & { code?: string; currentStage: number;
 export type ProjectItem = ProjectChoice & { targetStage: number; description: string }
 export type BreakthroughItem = CustomerWork & { contacts: NamedRecord[] }
 export type WorkItem = OpportunityItem | ProjectItem | BreakthroughItem
-export type WeeklyWork = { opportunityItems: OpportunityItem[]; projects: ProjectItem[]; breakthroughs: BreakthroughItem[] }
+export type PlanWork = { opportunityItems: OpportunityItem[]; projects: ProjectItem[]; breakthroughs: BreakthroughItem[] }
 export const workLimit = 100
 type PlanBase = Period & {
   id: string
   version: number
   opportunityCount: number
   opportunityAmount: number
+  performanceGoal: number
 }
 export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
@@ -29,8 +30,7 @@ export type Plan = PlanBase & {
   breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
 }
 export type PlanResponse = { requestToken: string; plan: Plan | null; parentAmount: number | null }
-export type AmountDraft = { amount: string; percentage?: string }
-export type Draft = AmountDraft & WeeklyWork
+export type Draft = PlanWork & { opportunityAmount: string; performanceGoal: string }
 
 const iso = 'YYYY-MM-DD'
 
@@ -69,7 +69,7 @@ export function validPlanAmount(raw: string) {
   return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
 }
 
-// Percentages are an input aid, not a second stored target. Round once, in integer cents.
+// Ratios are display-only. Round once, in integer cents.
 const cents = (amount: number) => BigInt(Math.round(amount * 100))
 const rounded = (numerator: bigint, denominator: bigint) => (numerator + denominator / 2n) / denominator
 const hundredPercent = 1_000_000n // four decimal places in percentage points
@@ -87,14 +87,12 @@ export function shareOfGoal(amount: number, parentAmount: number | null) {
   return `${value / 10000n}${fraction ? `.${fraction}` : ''}`
 }
 
-export function amountFromPercentage(raw: string, parentAmount: number | null) {
-  const input = raw.trim()
-  if (!parentAmount || !/^(?:\d{1,14}(?:\.\d{0,4})?|\.\d{1,4})$/.test(input)) return ''
-  const [whole, fraction = ''] = input.split('.')
-  const units = BigInt(whole + fraction.padEnd(4, '0'))
-  const result = rounded(cents(parentAmount) * units, hundredPercent)
-  return `${result / 100n}.${String(result % 100n).padStart(2, '0')}`
+export function validGoals(kind: PlanKind, draft: Draft) {
+  return validPlanAmount(draft.performanceGoal) && (kind === 'week' || validPlanAmount(draft.opportunityAmount))
 }
+
+// Only weekly plans use the performance goal as the target for actual opportunities.
+export const opportunityTarget = (plan: PlanBase) => plan.kind === 'week' ? plan.performanceGoal : plan.opportunityAmount
 
 // Version zero reserves the period only. An explicitly saved zero goal is different.
 export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.version === 0
@@ -102,7 +100,8 @@ export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.ve
 export function initialDraft(plan: Plan | null): Draft {
   const filled = plan && !needsInput(plan)
   return {
-    amount: filled ? String(plan.opportunityAmount) : '',
+    performanceGoal: filled ? String(plan.performanceGoal) : '',
+    opportunityAmount: filled && plan.kind !== 'week' ? String(plan.opportunityAmount) : '',
     opportunityItems: plan?.opportunityItems ?? [], projects: plan?.projects ?? [], breakthroughs: plan?.breakthroughs ?? [],
   }
 }
@@ -137,17 +136,14 @@ export function changeWork(draft: Draft, item: WorkItem, index: number, remove =
   return { ...draft, opportunityItems: update(draft.opportunityItems, item) }
 }
 
-export function amountCommand(period: Period, amount: string, version?: number) {
-  return { kind: period.kind, date: period.start, version, opportunityAmount: Number(amount) }
-}
-
 // Never send calculated metrics, labels or follow-up dates back as editable plan data.
 export function planCommand(period: Period, draft: Draft, version?: number) {
-  if (period.kind !== 'week') return amountCommand(period, draft.amount, version)
+  const opportunity = period.kind === 'week'
+    ? { opportunityItems: draft.opportunityItems.map(({ customerId, name, description }) =>
+        ({ customerId, name: name.trim(), description: description.trim() })) }
+    : { opportunityAmount: Number(draft.opportunityAmount) }
   return {
-    kind: period.kind, date: period.start, version, performanceGoal: Number(draft.amount),
-    opportunityItems: draft.opportunityItems.map(({ customerId, name, description }) =>
-      ({ customerId, name: name.trim(), description: description.trim() })),
+    kind: period.kind, date: period.start, version, performanceGoal: Number(draft.performanceGoal), ...opportunity,
     projects: draft.projects.map(({ id, currentStage, targetStage, description }) =>
       ({ id, currentStage, targetStage, description: description.trim() })),
     breakthroughs: draft.breakthroughs.map(({ customerId, contacts, description }) =>
@@ -159,15 +155,15 @@ export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
   items.reduce((total, item) => total + item.amount, 0)
 
 export function entryFromPlan(plan: Plan): PlanEntry {
-  const { id, kind, start, end, version, opportunityCount, opportunityAmount } = plan
-  return { id, kind, start, end, version, opportunityCount, opportunityAmount,
+  const { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceGoal } = plan
+  return { id, kind, start, end, version, opportunityCount, opportunityAmount, performanceGoal,
     completedAmount: needsInput(plan) ? null : sumOpportunityAmounts(plan.opportunities) }
 }
 
 export function planTotals(plan: Plan) {
   return {
     opportunities: { count: plan.opportunities.length, goal: plan.opportunityCount,
-      amount: sumOpportunityAmounts(plan.opportunities), amountGoal: plan.opportunityAmount },
+      amount: sumOpportunityAmounts(plan.opportunities), amountGoal: opportunityTarget(plan) },
     projects: { count: plan.projects.filter((project) => project.followUpDate).length, goal: plan.projects.length },
     breakthroughs: { count: plan.breakthroughs.filter((item) => item.followUpDate).length, goal: plan.breakthroughs.length },
   }

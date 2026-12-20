@@ -28,7 +28,7 @@ export function FollowUpFields({ userId, admin, week, customer, project, type, d
   return <>
     <Grid columns={10}>
       <Grid.Col span={7}>
-        <FollowUpTargetSelect {...picker} scope={{ week }} selected={customer}
+        <FollowUpTargetSelect {...picker} scope={{ period: week }} selected={customer}
           select={({ id, name }, token) => selectCustomer({ id, name, token })} />
       </Grid.Col>
       <Grid.Col span={3}>

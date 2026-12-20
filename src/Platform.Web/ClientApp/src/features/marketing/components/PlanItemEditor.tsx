@@ -12,7 +12,7 @@ import { useBoardRead } from '../hooks/useBoardRead'
 import { targetStages, workErrors, workLimit, type NamedRecord, type Period, type ProjectItem, type WorkItem } from '../model/plans'
 import { FollowUpTargetSelect, PlanProjectSelect } from './FollowUpTargets'
 import type { Dimension } from './PlanGroup'
-import { usePlanStages } from './WeeklyItems'
+import { usePlanStages } from './PlanItems'
 
 export function useWorkLabels() {
   const text = useBilingualText()
@@ -32,8 +32,8 @@ function emptyItem(dimension: Dimension): WorkItem {
   }
 }
 
-export function WeeklyItemEditor({ userId, week, dimension, index, original, projects, savedProjects, onClose, onConfirm }: {
-  userId: string; week: Period; dimension: Dimension; index: number; original?: WorkItem
+export function PlanItemEditor({ userId, period, dimension, index, original, projects, savedProjects, onClose, onConfirm }: {
+  userId: string; period: Period; dimension: Dimension; index: number; original?: WorkItem
   projects: ProjectItem[]; savedProjects: ProjectItem[]; onClose: () => void; onConfirm: (item: WorkItem, remove?: boolean) => void
 }) {
   const text = useBilingualText()
@@ -75,7 +75,7 @@ export function WeeklyItemEditor({ userId, week, dimension, index, original, pro
       <Stack gap="md">
         {'id' in item ? <>
           <PlanProjectSelect userId={userId} selected={item.id ? item : undefined} onPickerChange={setPicker}
-            error={errors.duplicate ? text('该项目已在周计划中', 'Already in this plan')
+            error={errors.duplicate ? text('该项目已在本期计划中', 'Already in this plan')
               : submitted && errors.project ? text('请选择项目', 'Choose a project') : undefined}
             select={(choice) => {
               // A saved project's original stage is immutable even if it has since advanced.
@@ -95,7 +95,7 @@ export function WeeklyItemEditor({ userId, week, dimension, index, original, pro
           </SimpleGrid>
           {stages.feedback}
         </> : <>
-          <FollowUpTargetSelect scope={{ week }} userId={userId} onPickerChange={setPicker}
+          <FollowUpTargetSelect scope={{ period }} userId={userId} onPickerChange={setPicker}
             selected={item.customerId ? { id: item.customerId, name: item.customerName } : undefined}
             error={submitted && errors.customer ? text('请选择客户', 'Choose a customer') : undefined}
             select={({ id, name }) => {
@@ -123,8 +123,8 @@ export function WeeklyItemEditor({ userId, week, dimension, index, original, pro
           error={submitted && errors.description && text('请填写描述', 'Enter a description')} />
         <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={text('确定', 'Confirm')} submitDisabled={blocked}
           secondaryAction={original && <Button type="button" color="red" variant="light" onClick={() => remove({
-            action: 'delete', title: text('从周计划移除？', 'Remove from weekly plan?'),
-            message: text('保存周计划后，此项安排将被移除。', 'This item will be removed when you save the plan.'),
+            action: 'delete', title: text('从计划移除？', 'Remove from plan?'),
+            message: text('保存计划后，此项安排将被移除。', 'This item will be removed when you save the plan.'),
             onConfirm: () => onConfirm(original, true),
           })}>{text('从计划移除', 'Remove from plan')}</Button>} />
       </Stack>

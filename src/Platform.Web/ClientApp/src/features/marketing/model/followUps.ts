@@ -9,7 +9,7 @@ export type FollowUpDraft = ReturnType<typeof followUpDraft>
 export type BoardFollowUpType = NonNullable<FollowUpDraft['followUpType']> | 'project' | ''
 export type FollowUpTarget = { id: string; name: string; code?: string | null }
 export type CustomerSelection = FollowUpTarget & { token: string }
-export type TargetScope = { week: Period } | { customerId: string; admin: boolean }
+export type TargetScope = { period: Period } | { customerId: string; admin: boolean }
 export type TargetOptions<T extends FollowUpTarget> = {
   items: T[]
   page?: number
@@ -23,9 +23,10 @@ export type FollowUpContext = { customer?: FollowUpOptions; project?: ProjectFol
 export function targetsUrl(scope: TargetScope, search = '', page = 1) {
   const params = new URLSearchParams({ page: String(page) })
   if (search.trim()) params.set('search', search.trim())
-  if ('week' in scope) {
+  if ('period' in scope) {
     params.set('type', 'customer')
-    params.set('date', scope.week.start)
+    params.set('date', scope.period.start)
+    if (scope.period.kind !== 'week') params.set('kind', scope.period.kind)
     return `/api/marketing-plans/follow-up-targets?${params}`
   }
   params.set('customerId', scope.customerId)
@@ -43,7 +44,7 @@ export function targetChoices<T extends FollowUpTarget>(pages: TargetOptions<T>[
 }
 
 export function moreTargets(scope: TargetScope, page: TargetPage) {
-  return page.page * ('week' in scope ? 30 : projectsPageSize) < page.total
+  return page.page * ('period' in scope ? 30 : projectsPageSize) < page.total
 }
 
 export function onlyProject(first?: TargetPage) {

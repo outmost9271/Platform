@@ -112,7 +112,7 @@ export function PlanList({ userId, prefill }: {
         onClick={goToCurrent}>{text('回到本期', 'Current period')}</Button>
       <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
     </WorkspaceToolbar>
-    {creating && data && <NewEntry {...creating} data={data} close={cancel} show={show} refresh={refresh} />}
+    {creating && data && <NewEntry {...creating} userId={userId} data={data} close={cancel} show={show} refresh={refresh} />}
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
     {phase === 'pending' && <WorkspacePending />}
     {items?.length === 0 && <Empty appearance="panel" mdiPath={mdiCalendarMonthOutline} iconSize={2}

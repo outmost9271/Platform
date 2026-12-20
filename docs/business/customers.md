@@ -52,7 +52,7 @@
 - 只记录客户层面的沟通，不汇总项目或工单跟进，不联动其状态。`GET /api/customers/{customerId}/follow-ups?page=1` 每页 30 条，按跟进日期、录入时间和编号倒序。同一天可追加多次；日期默认北京时间当天。
 - `POST /api/customers/{customerId}/follow-ups` 要求登录和防伪令牌。`date` 必填，`content` 为必填非空正文，`nextPlan` 为可选下一步计划，文本各限 4000 字，去首尾空白，保留内部换行。跟进人和录入时间由服务端记录。`followUpType` 必填，只接受下列两种类型。
 - **商机来源**（`opportunitySource`）：可以只选本客户联系人、只选[已关联渠道](#关联渠道)，也可以两者同时选。`contactIds` 是客户联系人编号数组，`channels` 是 `{ channelId, contactIds }` 数组。两类均可多选，至少选一类；未选的一类可省略或传空数组，不能传 `null`。每个渠道只能出现一次，渠道内的 `contactIds` 必须包含一位或多位该渠道的联系人，不能重复，也不能用客户联系人或另一渠道的联系人代替。渠道未建联系人时需先补充或移除该渠道。渠道本身不单独跟进，商机来源不计入关键人突破。
-- **关键人突破**（`keyContactBreakthrough`）：`contactIds` 必须包含至少一位本客户已有联系人的编号，可以多选，不接收 `channels`。按客户、联系人编号及跟进日期统计[周计划关键人突破](marketing-plans.md#周计划的三类工作)。
+- **关键人突破**（`keyContactBreakthrough`）：`contactIds` 必须包含至少一位本客户已有联系人的编号，可以多选，不接收 `channels`。按客户、联系人编号及跟进日期统计[各周期计划的关键人突破](marketing-plans.md#计划填写与统计)。
 - `GET /api/customers/{customerId}/follow-up-contacts` 返回 `customerId`、本客户全部 `contacts` 和已关联的 `channels`，每个渠道含编号、全称及其全部 `contacts`。候选联系人只含编号、姓名和职务，不受列表分页限制。选择和查看渠道及其联系人需要 `channels.access` 或管理员身份。无权限时 `channels` 返回 `null`，商机来源必须选择客户联系人；提交非空渠道数组返回 `403`。
 - 切换类型清除原选择，不改变日期、正文和下一步计划；移除渠道时同步清除对应联系人。服务端保存前复核权限、归属、关联和重复项，无效时整条拒绝。跟进仅追加，未保存内容按客户编辑的离开确认规则保护。
 - 按选择顺序保存客户联系人、渠道和各渠道联系人的编号及名称快照，更名或删除不改写历史。跟进中的渠道快照也计入[解除关联前的引用检查](#关联渠道)。新增响应、跟进列表和概览统一回显 `contacts`（客户联系人）和 `channels`（每个渠道一项，含 `id`、`fullName` 和按选择顺序排列的 `contacts: [{ id, name }]`）；未选时为空数组，无渠道权限时 `channels` 始终为 `null`。

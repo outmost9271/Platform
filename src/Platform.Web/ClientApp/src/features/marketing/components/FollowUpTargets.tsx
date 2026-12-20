@@ -18,7 +18,7 @@ type Selection<T extends FollowUpTarget> = {
 
 export function FollowUpTargetSelect({ scope, ...props }: Selection<FollowUpTarget> & { scope: TargetScope; initial?: TargetPage }) {
   const text = useBilingualText()
-  const customer = 'week' in scope
+  const customer = 'period' in scope
   return <PagedTargetSelect<FollowUpTarget, TargetPage> {...props} customer={customer} autoFocus={customer}
     label={customer ? text('客户', 'Customer') : text('关联项目', 'Project')}
     urlFor={(query, page) => targetsUrl(scope, query, page)} more={(page) => moreTargets(scope, page)} />

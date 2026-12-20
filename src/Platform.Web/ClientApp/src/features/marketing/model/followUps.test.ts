@@ -29,8 +29,9 @@ afterEach(() => { vi.restoreAllMocks() })
 
 describe('计划看板快捷跟进', () => {
   it('客户按所选周搜索，未完结项目按客户编号和当前账号范围查询', () => {
-    expect(targetsUrl({ week })).toBe('/api/marketing-plans/follow-up-targets?page=1&type=customer&date=2026-12-28')
-    expect(targetsUrl({ week }, ' 甲&乙 ', 2)).toContain('page=2&search=%E7%94%B2%26%E4%B9%99')
+    expect(targetsUrl({ period: week })).toBe('/api/marketing-plans/follow-up-targets?page=1&type=customer&date=2026-12-28')
+    expect(targetsUrl({ period: periodFor('quarter', week.start) })).toContain('date=2026-10-01&kind=quarter')
+    expect(targetsUrl({ period: week }, ' 甲&乙 ', 2)).toContain('page=2&search=%E7%94%B2%26%E4%B9%99')
     const scope = { customerId: 'c&1', admin: false }
     expect(targetsUrl(scope, ' P1 ', 2)).toBe('/api/sales-projects?page=2&search=P1&customerId=c%261&result=open&mine=true')
     expect(targetsUrl({ ...scope, admin: true })).toBe('/api/sales-projects?page=1&customerId=c%261&result=open')
@@ -44,8 +45,8 @@ describe('计划看板快捷跟进', () => {
     const b = { id: 'b', name: '客户' }
     const first = { page: 1, planned: [a], items: [b], total: 30 }
     expect(targetChoices([first, { ...first, page: 2, items: [b, { ...b, id: 'c' }] }])).toEqual([a, b, { ...b, id: 'c' }])
-    expect(moreTargets({ week }, first)).toBe(false)
-    expect(moreTargets({ week }, { ...first, total: 31 })).toBe(true)
+    expect(moreTargets({ period: week }, first)).toBe(false)
+    expect(moreTargets({ period: week }, { ...first, total: 31 })).toBe(true)
     expect(moreTargets({ customerId: 'a', admin: true }, first)).toBe(true)
     expect(onlyProject()).toBeUndefined()
     expect(onlyProject({ page: 1, total: 0, items: [] })).toBeUndefined()
@@ -190,14 +191,16 @@ describe('计划看板快捷跟进', () => {
     }
   })
 
-  it('客户跟进和项目跟进都使周计划和看板明细失效，保留当前看板供刷新', () => {
+  it('客户跟进和项目跟进都使各周期计划和看板明细失效，保留当前看板供刷新', () => {
     const key = (url: string) => [url, 'me', true]
     for (const kind of ['customer', 'project'] as const) {
       expect(affectedByFollowUp(kind, 'id', key(planUrl(week)))).toBe(true)
       expect(affectedByFollowUp(kind, 'id', key(detailQuery(week, { scope: 'personal' }, 'breakthroughs')))).toBe(true)
       expect(affectedByFollowUp(kind, 'id', key(detailQuery(week, { scope: 'team', groupId: 'g' }, 'execution')))).toBe(true)
       expect(affectedByFollowUp(kind, 'id', key(boardQuery(week)))).toBe(false)
-      expect(affectedByFollowUp(kind, 'id', key(planUrl(periodFor('month', week.start))))).toBe(false)
+      for (const period of ['year', 'quarter', 'month'] as const) {
+        expect(affectedByFollowUp(kind, 'id', key(planUrl(periodFor(period, week.start))))).toBe(true)
+      }
     }
   })
 })

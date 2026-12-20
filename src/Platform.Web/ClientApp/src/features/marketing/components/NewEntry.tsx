@@ -1,4 +1,4 @@
-import { Alert, Stack, Text } from '@mantine/core'
+import { Alert, Box, Stack, Text } from '@mantine/core'
 import { useRef, useState, type FormEvent } from 'react'
 import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -7,61 +7,57 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { createEntry } from '../api/marketingPlansApi'
+import { usePlanForm } from '../hooks/usePlanForm'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import {
-  amountFromPercentage, periodFor, planHierarchy, validPlanAmount, withinParent, type AmountDraft, type Period, type PlanEntry, type PlanListResponse,
-} from '../model/plans'
-import { AmountFields, PeriodGoal } from './AmountFields'
+import { periodFor, planHierarchy, withinParent, type Period, type PlanEntry, type PlanListResponse } from '../model/plans'
+import { PeriodGoal } from './AmountFields'
+import type { Dimension } from './PlanGroup'
 import { PeriodTools } from './PeriodTools'
 
-export function NewEntry({ initial, parent, data, close, show, refresh }: {
-  initial: Period; parent?: Period; data: PlanListResponse
+export function NewEntry({ initial, userId, parent, data, close, show, refresh }: {
+  initial: Period; userId: string; parent?: Period; data: PlanListResponse
   close: () => void; show: (entry: PlanEntry, created: boolean) => void; refresh: () => void
 }) {
   const text = useBilingualText()
   const { names, action, periodLabel } = usePlanLabels()
   const [period, setPeriod] = useState(initial)
-  const [draft, setDraft] = useState<AmountDraft>({ amount: '' })
+  const [active, onSelect] = useState<Dimension>('opportunities')
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locked = useRef(false)
-  const { commit, confirmLeave } = useWorkspaceGuard(Boolean(draft.amount || draft.percentage), busy)
   const { existing, missing, parentAmount } = planHierarchy(period, data.items)
-  // A missing ancestor can be created in place only when the dialog is not tied to a row.
+  const form = usePlanForm({ userId, period, plan: null, parentAmount, active, onSelect })
+  const { commit, confirmLeave } = useWorkspaceGuard(form.dirty, busy)
   const submitBlocked = !withinParent(period, parent) || Boolean(parent && missing)
   const weekly = period.kind === 'week'
+  const fill = !weekly && !existing && !missing
   const title = action(period.kind, '新建', 'New')
   const cancel = () => confirmLeave(close)
-  // If the period or list changes, a percentage must follow the currently displayed parent.
-  const goal = draft.percentage === undefined ? draft : parentAmount
-    ? { percentage: draft.percentage, amount: amountFromPercentage(draft.percentage, parentAmount) } : { amount: '' }
 
   function select(next: Period) {
     setPickerOpen(false)
-    if (!withinParent(next, parent)) return
-    setSubmitted(false)
-    setError('')
-    setPeriod(next)
+    if (!withinParent(next, parent) || (next.kind === period.kind && next.start === period.start)) return
+    // A different period must never inherit another period's targets or contact selections.
+    confirmLeave(() => {
+      form.reset()
+      onSelect('opportunities')
+      setError('')
+      setPeriod(next)
+    })
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (locked.current || pickerOpen || submitBlocked) return
     if (existing) return confirmLeave(() => show(existing, false))
-    if (missing) return confirmLeave(() => { setDraft({ amount: '' }); select(missing) })
-    if (!weekly && !validPlanAmount(goal.amount)) {
-      setSubmitted(true)
-      const form = event.currentTarget
-      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
-      return
-    }
+    if (missing) return select(missing)
+    if (!weekly && !form.validate(event.currentTarget)) return
     locked.current = true
     setBusy(true)
     setError('')
     try {
-      const entry = await createEntry(period, data.requestToken, goal.amount)
+      const entry = await createEntry(period, data.requestToken, form.draft)
       commit(() => show(entry, true))
     } catch (reason) {
       if (isConflictError(reason) || isResourceUnavailable(reason)) refresh()
@@ -72,12 +68,16 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
     }
   }
 
-  return <DraggableModal opened title={title} size="md" busy={busy} onClose={cancel} returnFocus={false}
+  // Replace rather than nest the form: item editing may itself open a discard prompt.
+  if (form.dialog) return form.dialog
+  return <DraggableModal opened title={title} size={fill ? 'min(68rem, 90vw)' : 'md'} busy={busy} onClose={cancel} returnFocus={false}
     withCloseButton={!busy} closeOnEscape={!busy && !pickerOpen} closeOnClickOutside={!busy && !pickerOpen}>
     <form noValidate onSubmit={submit} inert={busy || undefined} aria-busy={busy}>
-      <Stack gap="sm">
-        <PeriodTools kind={period.kind} date={period.start} parent={parent} today={getBusinessToday()} onPickerChange={setPickerOpen}
-          change={(next) => select(periodFor(period.kind, next))} />
+      <Stack gap="md">
+        <Box maw={fill ? 440 : undefined}>
+          <PeriodTools kind={period.kind} date={period.start} parent={parent} today={getBusinessToday()} onPickerChange={setPickerOpen}
+            change={(next) => select(periodFor(period.kind, next))} />
+        </Box>
         {parent && parentAmount !== null && (weekly || existing) && <PeriodGoal period={parent} amount={parentAmount} />}
         {existing ? <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>
           : missing ? <Alert color="orange" role="status">
@@ -86,7 +86,7 @@ export function NewEntry({ initial, parent, data, close, show, refresh }: {
           </Alert> : weekly ? <Text size="sm" c="dimmed">
             {parent && text('周计划归入周一所在的月份。', 'A week belongs to the month it starts in. ')}
             {text('创建后，点击列表中的周计划填写目标和工作安排。', 'Open the new week in the list to fill in goals and tasks.')}
-          </Text> : <AmountFields period={period} parentAmount={parentAmount} value={goal} change={setDraft} submitted={submitted} />}
+          </Text> : form.fields}
         {error && !existing && <Alert color="red" role="alert">{error}</Alert>}
         <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel} saving={busy} submitDisabled={submitBlocked}
           submitLabel={existing ? text('定位已有计划', 'Locate existing plan')

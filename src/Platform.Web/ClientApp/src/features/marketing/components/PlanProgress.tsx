@@ -5,7 +5,7 @@ import { formatMoney } from '@Shared/utils/currency'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
-import { PlanProjectLink, WeeklyItems } from './WeeklyItems'
+import { PlanProjectLink, PlanItems } from './PlanItems'
 import { planTotals, shareOfGoal, type Plan } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
@@ -53,43 +53,42 @@ export function PlanProgress({ active, onSelect, plan, parentAmount }: PlanSelec
   const title = text(`${names[plan.kind]}完成情况`, `${names[plan.kind]} progress`)
   const descriptions = {
     opportunities: text('统计周期内新建且由我负责的项目', 'Projects created this period and owned by me'),
-    projects: text('阶段按制定计划时记录。本周有项目跟进即计为已跟进。',
-      'Stages are recorded when planning. A follow-up this week counts toward progress.'),
-    breakthroughs: text('本周「关键人突破」跟进覆盖该项全部联系人后计为完成。',
-      'Complete an item by following up with all listed contacts as key contacts this week.'),
+    projects: text('阶段按制定计划时记录。本期有项目跟进即计为已跟进。',
+      'Stages are recorded when planning. A follow-up this period counts toward progress.'),
+    breakthroughs: text('本期「关键人突破」跟进覆盖该项全部联系人后计为完成。',
+      'Complete an item by following up with all listed contacts as key contacts this period.'),
   }
-  if (plan.kind !== 'week') return <Stack role="group" aria-label={title} gap="md">
-    <Stack gap={6} maw={600}>
-      <Metric actual={amount} goal={amountGoal} money label={text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')} />
-      {plan.kind !== 'year' && <Text size="sm" c="dimmed">
-        {text('目标分解：', 'Target breakdown: ')}{breakdown(plan, amountGoal, parentAmount)}
-      </Text>}
-    </Stack>
-    <Text size="sm" c="dimmed">{descriptions.opportunities}</Text>
-    <ActualOpportunities plan={plan} />
-  </Stack>
+  const weekly = plan.kind === 'week'
   const summary = (key: Dimension) => !totals[key].goal && key !== 'opportunities' ? text('未安排', 'Not planned')
     : `${totals[key].count} / ${totals[key].goal}`
   const share = shareOfGoal(amount, parentAmount)
   const opportunities = active === 'opportunities'
   return <div role="group" aria-label={title}>
-    <PlanTabs active={active} onSelect={onSelect} caption={text('完成 / 目标', 'Done / Goal')} summaries={{
-      opportunities: summary('opportunities'), projects: summary('projects'), breakthroughs: summary('breakthroughs'),
+    <PlanTabs kind={plan.kind} active={active} onSelect={onSelect} caption={text('完成 / 目标', 'Done / Goal')} summaries={{
+      opportunities: weekly ? summary('opportunities') : text('已填写', 'Filled'),
+      projects: summary('projects'), breakthroughs: summary('breakthroughs'),
     }}>
       <Text size="sm" c="dimmed">{descriptions[active]}</Text>
       <div className={opportunities ? classes.metrics : undefined}>
-        <Metric actual={totals[active].count} goal={totals[active].goal}
+        {opportunities && !weekly ? <Stack gap={6} className={classes.metric}>
+          <Text size="sm" c="dimmed">{text('业绩金额', 'Performance amount')}</Text>
+          <Text size="sm" fw={600}>{formatMoney(plan.performanceGoal)}</Text>
+        </Stack> : <Metric actual={totals[active].count} goal={totals[active].goal}
           label={opportunities ? text('商机数量（实际 / 计划）', 'Opportunity count (actual / planned)')
-            : text(`${groups[active].label}（已完成 / 计划）`, `${groups[active].label} (done / planned)`)} />
+            : text(`${groups[active].label}（已完成 / 计划）`, `${groups[active].label} (done / planned)`)} />}
         {opportunities && <Stack gap={4}>
-          <Metric actual={amount} goal={amountGoal} money label={text('商机金额 / 业绩目标', 'Opportunity amount / Performance goal')} />
-          <Text size="sm" c="dimmed">{text('实际金额占月目标：', 'Share of monthly goal: ')}{share ? `${share}%` : '—'}</Text>
+          <Metric actual={amount} goal={amountGoal} money label={weekly ? text('商机金额 / 业绩目标', 'Opportunity amount / Performance goal')
+            : text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')} />
+          {weekly ? <Text size="sm" c="dimmed">{text('实际金额占月目标：', 'Share of monthly goal: ')}{share ? `${share}%` : '—'}</Text>
+            : plan.kind !== 'year' && <Text size="sm" c="dimmed">
+              {text('目标分解：', 'Target breakdown: ')}{breakdown(plan, amountGoal, parentAmount)}
+            </Text>}
         </Stack>}
       </div>
       <ScrollArea.Autosize mah="max(12rem, 100dvh - 24rem)" scrollbarSize={5} offsetScrollbars="y">
         <Stack gap="sm">
-          {opportunities && <Text size="sm" fw={600}>{text('计划商机', 'Planned opportunities')}</Text>}
-          <WeeklyItems dimension={active} work={plan} />
+          {weekly && opportunities && <Text size="sm" fw={600}>{text('计划商机', 'Planned opportunities')}</Text>}
+          {(weekly || !opportunities) && <PlanItems dimension={active} work={plan} />}
           {opportunities && <>
             <Text size="sm" fw={600} mt="sm">{text('实际商机', 'Actual opportunities')}</Text>
             <ActualOpportunities plan={plan} />

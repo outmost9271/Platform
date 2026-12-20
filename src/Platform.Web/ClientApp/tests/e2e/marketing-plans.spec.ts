@@ -15,12 +15,12 @@ async function createParents(page: Page, monday: string) {
   const { requestToken } = await (await page.request.get(`${url}/entries`)).json()
   for (const kind of ['year', 'quarter', 'month']) {
     const result = await page.request.post(url, { headers: { 'X-CSRF-TOKEN': requestToken },
-      data: { kind, date: monday, opportunityAmount: 100 } })
+      data: { kind, date: monday, performanceGoal: 20, opportunityAmount: 100, projects: [], breakthroughs: [] } })
     expect(result.status()).toBe(201)
   }
 }
 
-test('hierarchy', { tag: '@年度至月份只填金额，按上级引导建档并双向换算占比' }, async ({ page }) => {
+test('hierarchy', { tag: '@年季月分别填写双金额和工作安排，上级占比只读，不建商机' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto(`${plansUrl}&create=quarter&date=2033-04-01`)
   const dialog = page.getByRole('dialog')
@@ -28,7 +28,9 @@ test('hierarchy', { tag: '@年度至月份只填金额，按上级引导建档�
   await expect(dialog.getByLabel('商机金额（元）')).toHaveCount(0)
   await dialog.getByRole('button', { name: '新建年计划' }).click()
   await expect(dialog.getByRole('textbox', { name: /占.*目标/ })).toHaveCount(0)
+  await dialog.getByLabel('业绩金额（元）').fill('600')
   await dialog.getByLabel('商机金额（元）').fill('1000')
+  await expect(dialog.getByRole('button', { name: '新增商机' })).toHaveCount(0)
   await dialog.getByRole('button', { name: '创建', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   for (const [parent, start, create, label, rate, amount] of [
@@ -48,20 +50,35 @@ test('hierarchy', { tag: '@年度至月份只填金额，按上级引导建档�
       await page.keyboard.press('Escape')
     }
     await expect(dialog.getByLabel('商机数量')).toHaveCount(0)
-    await dialog.getByLabel(label).fill(rate)
+    await expect(dialog.getByRole('button', { name: '新增商机' })).toHaveCount(0)
+    await dialog.getByLabel('商机金额（元）').fill(amount)
+    await expect(dialog).toContainText(`${label}：${rate}%`)
+    await dialog.getByRole('tab', { name: '项目推进' }).click()
+    await dialog.getByRole('button', { name: '新增项目推进' }).click()
+    await expect(dialog.getByLabel('当前阶段')).not.toBeEditable()
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await dialog.getByRole('tab', { name: '关键人突破' }).click()
+    await expect(dialog.getByRole('button', { name: '新增关键人突破' })).toBeVisible()
+    await dialog.getByRole('button', { name: '创建', exact: true }).click()
+    await expect(dialog.getByLabel('业绩金额（元）')).toBeFocused()
+    await dialog.getByLabel('业绩金额（元）').fill('60.23')
     await expect(dialog.getByLabel('商机金额（元）')).toHaveValue(amount)
     await dialog.getByRole('button', { name: '创建', exact: true }).click()
     await expect(dialog).toHaveCount(0)
   }
   const row = planRow(page, 'month', '2033-04-01')
   await expect(row).toContainText('第二季度 ¥250.00 × 40%')
-  await expect(row.getByRole('cell').nth(3)).toHaveText('¥0.00')
+  await expect(row.getByRole('cell').nth(1)).toHaveText('¥60.23')
+  await expect(row.getByRole('cell').nth(2)).toHaveText('¥100.00')
+  await expect(row.getByRole('cell').nth(4)).toHaveText('¥0.00')
   await expect(row.getByRole('cell').last()).toHaveText('0%')
   await row.click()
-  await expect(page.getByRole('tablist', { name: '工作类别' })).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: '工作类别' }).getByRole('tab')).toHaveCount(3)
+  await expect(page.getByRole('group', { name: '月计划完成情况' })).toContainText('¥60.23')
   await page.getByRole('button', { name: '编辑月计划' }).click()
+  await expect(page.getByLabel('业绩金额（元）')).toHaveValue('60.23')
   await page.getByLabel('商机金额（元）').fill('125')
-  await expect(page.getByLabel('占季度目标')).toHaveValue('50')
+  await expect(page.getByText('占季度目标：50%')).toBeVisible()
   await page.getByRole('button', { name: '保存月计划' }).click()
   await expect(page.getByRole('group', { name: '月计划完成情况' })).toContainText('¥125.00')
   await page.getByRole('link', { name: '返回计划列表' }).click()
@@ -207,7 +224,7 @@ test('detail-scroll', { tag: '@计划详情左侧类别保持可见，右侧项�
   }))
   await page.route('**/api/marketing-plans?**', (route) => route.fulfill({ json: { requestToken: '', parentAmount: 2000000, plan: {
     kind: 'week', start: '2030-02-25', end: '2030-03-03', id: 'example', version: 1,
-    opportunityCount: 0, opportunityAmount: 1000000, opportunities: [], projects, opportunityItems: [], breakthroughs: [],
+    opportunityCount: 0, opportunityAmount: 0, performanceGoal: 1000000, opportunities: [], projects, opportunityItems: [], breakthroughs: [],
   } } }))
   await page.route('**/api/marketing-plans/options?**', (route) => route.fulfill({ json: {
     items: [{ id: '25', name: '新增推进项目', code: 'XM025', currentStage: 1, stagePath: [1, 4] }], total: 1,
@@ -319,7 +336,7 @@ test('period-list', { tag: '@从所属月份创建周计划，折叠和新建不
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('市场计划')
   await expectCenteredRow(expand, collapse, page.getByRole('button', { name: '刷新计划列表' }),
     page.getByRole('button', { name: '新建年计划' }))
-  await expect(list.getByRole('columnheader')).toHaveText(['计划周期', '商机目标金额', '目标分解', '已完成金额', '达成率'])
+  await expect(list.getByRole('columnheader')).toHaveText(['计划周期', '业绩金额', '商机目标金额', '目标分解', '已完成金额', '达成率'])
   await expect(list).toBeVisible()
   if (await expand.isEnabled()) await expand.click()
   await expect(weekly).toBeVisible()
