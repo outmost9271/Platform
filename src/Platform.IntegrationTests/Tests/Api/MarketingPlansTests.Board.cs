@@ -37,7 +37,7 @@ public sealed partial class MarketingPlansTests
             foreach (var period in periods.EnumerateObject())
             {
                 var summary = member.GetProperty(period.Name);
-                Only(summary, "status", "metrics");
+                Only(summary, "status", "metrics", "closedAt");
                 var metrics = summary.GetProperty("metrics");
                 if (metrics.ValueKind == JsonValueKind.Null) continue;
                 Only(metrics, "opportunities", "performance", "projects", "breakthroughs");
@@ -52,7 +52,7 @@ public sealed partial class MarketingPlansTests
                 Only(metrics.GetProperty("breakthroughs"), "count", "goal");
             }
         }
-        return json.Deserialize<MarketingBoardOverview>(JsonSerializerOptions.Web)!;
+        return json.Deserialize<MarketingBoardOverview>(IntegrationTestClient.JsonOptions)!;
     }
 
     private static Department Group(AppDbContext db, Guid parentId, Guid? leaderId = null)

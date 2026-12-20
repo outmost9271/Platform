@@ -48,7 +48,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var json = await client.GetFromJsonAsync<JsonElement>($"{Url}?kind={kind}&date={date}", Token);
         var plan = json.GetProperty("plan");
         if (plan.ValueKind != JsonValueKind.Null) AssertPlanShape(plan);
-        return json.Deserialize<Envelope>(JsonSerializerOptions.Web)!;
+        return json.Deserialize<Envelope>(IntegrationTestClient.JsonOptions)!;
     }
 
     private static void Only(JsonElement element, params string[] names) =>
@@ -67,13 +67,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static MarketingPlanEntry ReadEntry(JsonElement item)
     {
         Only(item, "id", "kind", "start", "end", "version", "opportunityCount", "opportunityAmount", "performanceGoal",
-            "completedAmount", "completedPerformance");
+            "completedAmount", "completedPerformance", "closedAt");
         AssertPerformanceFields(item);
         Assert.Equal(JsonValueKind.Number, item.GetProperty("opportunityCount").ValueKind);
         Assert.Equal(JsonValueKind.Number, item.GetProperty("opportunityAmount").ValueKind);
         var pending = item.GetProperty("version").GetInt64() == 0;
         Assert.Equal(pending ? JsonValueKind.Null : JsonValueKind.Number, item.GetProperty("completedAmount").ValueKind);
-        return item.Deserialize<MarketingPlanEntry>(JsonSerializerOptions.Web)!;
+        return item.Deserialize<MarketingPlanEntry>(IntegrationTestClient.JsonOptions)!;
     }
 
     private static async Task<(string RequestToken, MarketingPlanEntry[] Items)> Entries(HttpClient client)
@@ -116,7 +116,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static void AssertPlanShape(JsonElement plan)
     {
         Only(plan, "id", "kind", "start", "end", "version", "opportunityCount", "opportunityAmount", "performanceGoal",
-            "completedPerformance", "opportunities", "opportunityItems", "projects", "breakthroughs");
+            "completedPerformance", "opportunities", "opportunityItems", "projects", "breakthroughs", "closedAt");
         AssertPerformanceFields(plan);
         var items = plan.GetProperty("opportunityItems");
         Assert.Equal(items.GetArrayLength(), plan.GetProperty("opportunityCount").GetInt32());

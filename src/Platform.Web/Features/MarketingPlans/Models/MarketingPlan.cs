@@ -11,6 +11,12 @@ public sealed class MarketingPlan
     [MaxLength(7)] public string Kind { get; set; } = "";
     public DateOnly Start { get; set; }
     public long Version { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    [JsonIgnore] public string Revisions { get; set; } = "[]";
+    public DateTimeOffset? ClosedAt { get; set; }
+    [JsonIgnore] public string? ReviewArchive { get; set; }
+    [JsonIgnore] public decimal? ArchivedAmount { get; set; }
+    [JsonIgnore] public decimal? ArchivedPerformance { get; set; }
     public int OpportunityCount { get; set; }
     // A fixed-scale column would round invalid amounts before the check constraint runs.
     public decimal OpportunityAmount { get; set; }
@@ -18,9 +24,24 @@ public sealed class MarketingPlan
     internal const string EmptyContent = """{"opportunityItems":[],"projects":[],"breakthroughs":[]}""";
     public string Content { get; set; } = EmptyContent;
 
-    // The ordered targets change together under one version. Never persist actual progress.
-    internal MarketingTargets Read() => JsonSerializer.Deserialize<MarketingTargets>(Content, JsonSerializerOptions.Web)!;
+    // The ordered targets change together under one version, independently of the final review.
+    internal MarketingTargets Read() => ReadTargets(Content);
+    internal static MarketingTargets ReadTargets(string content) =>
+        JsonSerializer.Deserialize<MarketingTargets>(content, JsonSerializerOptions.Web)!;
     internal void Write(MarketingTargets targets) => Content = JsonSerializer.Serialize(targets, JsonSerializerOptions.Web);
+
+    internal PlanReview? ReadReview() => ClosedAt == null ? null :
+        JsonSerializer.Deserialize<PlanReview>(ReviewArchive!, JsonSerializerOptions.Web) ?? throw new JsonException();
+
+    internal void Close(PlanReview review)
+    {
+        ClosedAt = review.ClosedAt;
+        ReviewArchive = JsonSerializer.Serialize(review, JsonSerializerOptions.Web);
+        // Keep the list projection small. An unfilled week never has reported totals, even after closure.
+        var plan = review.Evidence.Plan;
+        ArchivedAmount = plan.Version == 0 ? null : plan.Opportunities.Sum(p => p.Amount);
+        ArchivedPerformance = plan.Version == 0 ? null : plan.CompletedPerformance;
+    }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

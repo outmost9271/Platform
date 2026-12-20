@@ -26,6 +26,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         .OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ThenBy(d => d.Id);
 
     private sealed record BoardPerson(Guid Id, string Name);
+    private sealed record BoardPlan(Guid Id, Guid UserId, string Kind, DateOnly Start, long Version, DateTimeOffset? ClosedAt,
+        int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, string Content);
 
     private static string DisplayName(string realName, string? userName)
     {
@@ -86,7 +88,10 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var year = periods["year"];
         var quarter = periods["quarter"];
         var month = periods["month"];
+        // The board always computes live results. Do not load members' private reviews or revision histories.
         var plans = await range.At(year).Concat(range.At(quarter)).Concat(range.At(month)).Concat(range.At(week))
+            .Select(p => new BoardPlan(p.Id, p.UserId, p.Kind, p.Start, p.Version, p.ClosedAt,
+                p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, p.Kind == "week" ? p.Content : MarketingPlan.EmptyContent))
             .ToArrayAsync(token);
         var performance = await planService.PerformanceTotals(plans.Where(p => p.Version != 0)
             .Select(p => new PerformanceRange(p.Id, p.UserId, p.Start, periods[p.Kind].End)).ToArray(), token);
@@ -96,7 +101,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             var filled = batch.Where(p => p.Version != 0).ToArray();
             var metrics = await Metrics(filled, periods[batch.Key], performance, token);
             foreach (var plan in batch)
-                summaries[(plan.UserId, plan.Kind)] = plan.Version == 0 ? new("pending", null) : new("filled", metrics[plan.UserId]);
+                summaries[(plan.UserId, plan.Kind)] = plan.Version == 0
+                    ? new("pending", null, plan.ClosedAt) : new("filled", metrics[plan.UserId], plan.ClosedAt);
         }
 
         static MarketingBoardPeriod Describe(MarketingPeriod p) => new(p.Kind, p.Start, p.End);
@@ -117,11 +123,11 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         return db.SalesProjects.AsNoTracking().Where(p => owners.Contains(p.OwnerId) && p.CreatedAt >= from && p.CreatedAt < until);
     }
 
-    private async Task<Dictionary<Guid, MarketingBoardMetrics>> Metrics(MarketingPlan[] plans, MarketingPeriod period,
+    private async Task<Dictionary<Guid, MarketingBoardMetrics>> Metrics(BoardPlan[] plans, MarketingPeriod period,
         IReadOnlyDictionary<Guid, decimal> performance, CancellationToken token)
     {
         if (plans.Length == 0) return [];
-        MarketingBoardPerformance Performance(MarketingPlan plan) => new(performance[plan.Id], plan.PerformanceGoal);
+        MarketingBoardPerformance Performance(BoardPlan plan) => new(performance[plan.Id], plan.PerformanceGoal);
         var query = Opportunities(plans.Select(p => p.UserId).ToArray(), period);
         if (period.Kind != "week")
         {
@@ -133,7 +139,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
                 new(0, 0), new(0, 0)));
         }
 
-        var targets = plans.ToDictionary(p => p.UserId, p => p.Read());
+        var targets = plans.ToDictionary(p => p.UserId, p => MarketingPlan.ReadTargets(p.Content));
         var opportunities = await query
             .GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount) })
             .ToDictionaryAsync(g => g.OwnerId, token);
@@ -236,7 +242,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     private async Task<MarketingBoardDetail[]> WorkDetails(BoardRange range, MarketingPeriod period, string dimension,
         CancellationToken token)
     {
-        var targets = await range.FilledPlans(period).ToDictionaryAsync(p => p.UserId, p => p.Read(), token);
+        var targets = await range.FilledPlans(period).Select(p => new { p.UserId, p.Content })
+            .ToDictionaryAsync(p => p.UserId, p => MarketingPlan.ReadTargets(p.Content), token);
         if (targets.Count == 0) return [];
         var projects = dimension is "projects" or "execution"
             ? await SelectedProjects(targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray(), period, token)

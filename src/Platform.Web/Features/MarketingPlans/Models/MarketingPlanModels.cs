@@ -93,11 +93,13 @@ public sealed record MarketingPlanInput(
 }
 
 public sealed record MarketingPlanEntry(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
-    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedAmount, decimal? CompletedPerformance);
+    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedAmount, decimal? CompletedPerformance,
+    DateTimeOffset? ClosedAt = null);
 public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
     int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedPerformance,
     MarketingOpportunity[] Opportunities,
-    MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs);
+    MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs,
+    DateTimeOffset? ClosedAt = null);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
 public sealed record MarketingOpportunityItem(Guid CustomerId, string CustomerName, string Name, string Description);
 public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDate, int CurrentStage, int TargetStage,
