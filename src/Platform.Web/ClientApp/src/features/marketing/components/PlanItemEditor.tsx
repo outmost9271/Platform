@@ -1,5 +1,5 @@
-import { Button, SimpleGrid, Stack, Textarea, TextInput } from '@mantine/core'
-import { useState, type FormEvent } from 'react'
+import { Button, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { projectChoices, projectsBaseUrl } from '@Features/projects/public/customerRecords'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError } from '@Shared/layout/ReadFeedback'
@@ -32,17 +32,30 @@ function emptyItem(dimension: Dimension): WorkItem {
   }
 }
 
-export function PlanItemEditor({ userId, period, dimension, index, original, projects, savedProjects, onClose, onConfirm }: {
+// Refresh the linked record without overwriting user input. A changed path invalidates even a still reachable goal.
+function currentItem(draft: WorkItem, live?: WorkItem): WorkItem {
+  if (!live) return draft
+  if ('id' in live && 'id' in draft) {
+    const samePath = live.currentStage === draft.currentStage && live.stagePath.join() === draft.stagePath.join()
+    return { ...live, description: draft.description, targetStage: samePath ? draft.targetStage : 0 }
+  }
+  if ('customerId' in live && 'customerId' in draft) return { ...draft, customerName: live.customerName }
+  return draft
+}
+
+export function PlanItemEditor({ userId, period, dimension, index, original, carry, projects, savedProjects, onClose, onConfirm }: {
   userId: string; period: Period; dimension: Dimension; index: number; original?: WorkItem
+  carry?: { prefill: WorkItem; error: ReactNode; checking: boolean; duplicate: (item: WorkItem) => boolean }
   projects: ProjectItem[]; savedProjects: ProjectItem[]; onClose: () => void; onConfirm: (item: WorkItem, remove?: boolean) => void
 }) {
   const text = useBilingualText()
   const labels = useWorkLabels()[dimension]
-  const [initial] = useState(() => original ?? emptyItem(dimension))
-  const [item, setItem] = useState(initial)
+  const [initial] = useState(() => original ?? carry?.prefill ?? emptyItem(dimension))
+  const [draft, setItem] = useState(initial)
+  const item = currentItem(draft, carry?.prefill)
   const [submitted, setSubmitted] = useState(false)
   const [picker, setPicker] = useState(false)
-  const { confirmLeave } = useWorkspaceGuard(JSON.stringify(initial) !== JSON.stringify(item), false)
+  const { confirmLeave } = useWorkspaceGuard(JSON.stringify(initial) !== JSON.stringify(draft), false)
   const remove = useActionConfirmation()
   const stages = usePlanStages('id' in item)
   const customerId = 'contacts' in item && item.customerId
@@ -50,7 +63,9 @@ export function PlanItemEditor({ userId, period, dimension, index, original, pro
     userId, false)
   const available = !people.error && !people.isValidating ? people.data : undefined
   const contacts = projectChoices(available, 'contacts' in item ? item.contacts : [], text('已失效', 'Unavailable'))
+  const duplicate = carry?.duplicate(item)
   const blocked = Boolean(customerId && (!available?.length || contacts.invalid)) || ('id' in item && !stages.ready)
+    || Boolean(duplicate || carry?.checking || carry?.error)
   const errors = workErrors(item, projects, index)
   const dropdown = { onDropdownOpen: () => setPicker(true), onDropdownClose: () => setPicker(false) }
   const close = () => confirmLeave(onClose)
@@ -65,29 +80,32 @@ export function PlanItemEditor({ userId, period, dimension, index, original, pro
       return
     }
     const description = item.description.trim()
-    if ('id' in item || 'contacts' in item) onConfirm({ ...item, description })
+    if (carry && 'contacts' in item) onConfirm({ ...item, contacts: contacts.select(contacts.value), description })
+    else if ('id' in item || 'contacts' in item) onConfirm({ ...item, description })
     else onConfirm({ ...item, name: item.name.trim(), description })
   }
 
-  return <DraggableModal opened title={original ? labels.edit : labels.add} size="lg" onClose={close}
+  const title = carry ? text('从上期带入', 'Carry over from previous plan') : original ? labels.edit : labels.add
+  return <DraggableModal opened title={title} size="lg" onClose={close}
     returnFocus={false} closeOnEscape={!picker} closeOnClickOutside={!picker}>
     <form noValidate onSubmit={submit}>
       <Stack gap="md">
         {'id' in item ? <>
-          <PlanProjectSelect userId={userId} selected={item.id ? item : undefined} onPickerChange={setPicker}
-            error={errors.duplicate ? text('该项目已在本期计划中', 'Already in this plan')
-              : submitted && errors.project ? text('请选择项目', 'Choose a project') : undefined}
-            select={(choice) => {
-              // A saved project's original stage is immutable even if it has since advanced.
-              const saved = savedProjects.find((project) => project.id === choice.id)
-              const project = saved ?? choice
-              const keepGoal = project.id === item.id && project.currentStage === item.currentStage && targetStages(project).includes(item.targetStage)
-              setItem({ ...project, targetStage: keepGoal ? item.targetStage : 0, description: item.description })
-            }} />
+          {carry ? <TextInput readOnly label={text('项目', 'Project')} value={item.code ? `${item.name} · ${item.code}` : item.name} />
+            : <PlanProjectSelect userId={userId} selected={item.id ? item : undefined} onPickerChange={setPicker}
+              error={errors.duplicate ? text('该项目已在本期计划中', 'Already in this plan')
+                : submitted && errors.project ? text('请选择项目', 'Choose a project') : undefined}
+              select={(choice) => {
+                // A saved project's original stage is immutable even if it has since advanced.
+                const saved = savedProjects.find((project) => project.id === choice.id)
+                const project = saved ?? choice
+                const keepGoal = project.id === item.id && project.currentStage === item.currentStage && targetStages(project).includes(item.targetStage)
+                setItem({ ...project, targetStage: keepGoal ? item.targetStage : 0, description: item.description })
+              }} />}
           <SimpleGrid cols={2} spacing="sm">
             <TextInput readOnly label={text('当前阶段', 'Starting stage')} value={item.id ? stages.label(item.currentStage) : ''}
               placeholder={text('选择项目后自动带入', 'Filled in after selection')} />
-            <AppSelect {...dropdown} required label={text('目标阶段', 'Target stage')} disabled={!item.id || !stages.ready}
+            <AppSelect {...dropdown} data-autofocus={carry ? true : undefined} required label={text('目标阶段', 'Target stage')} disabled={!item.id || !stages.ready}
               placeholder={text('选择要推进到的阶段', 'Choose a target stage')} allowDeselect={false}
               value={item.targetStage ? String(item.targetStage) : null} onChange={(value) => setItem({ ...item, targetStage: Number(value) })}
               data={targetStages(item).map((stage) => ({ value: String(stage), label: stages.label(stage) }))}
@@ -95,14 +113,15 @@ export function PlanItemEditor({ userId, period, dimension, index, original, pro
           </SimpleGrid>
           {stages.feedback}
         </> : <>
-          <FollowUpTargetSelect scope={{ period }} userId={userId} onPickerChange={setPicker}
-            selected={item.customerId ? { id: item.customerId, name: item.customerName } : undefined}
-            error={submitted && errors.customer ? text('请选择客户', 'Choose a customer') : undefined}
-            select={({ id, name }) => {
-              if (item.customerId === id) return
-              const customer = { customerId: id, customerName: name }
-              setItem('contacts' in item ? { ...item, ...customer, contacts: [] } : { ...item, ...customer })
-            }} />
+          {carry ? <TextInput readOnly label={text('客户', 'Customer')} value={item.customerName} />
+            : <FollowUpTargetSelect scope={{ period }} userId={userId} onPickerChange={setPicker}
+              selected={item.customerId ? { id: item.customerId, name: item.customerName } : undefined}
+              error={submitted && errors.customer ? text('请选择客户', 'Choose a customer') : undefined}
+              select={({ id, name }) => {
+                if (item.customerId === id) return
+                const customer = { customerId: id, customerName: name }
+                setItem('contacts' in item ? { ...item, ...customer, contacts: [] } : { ...item, ...customer })
+              }} />}
           {'contacts' in item ? <>
             <AppMultiSelect key={item.customerId} {...dropdown} label={text('联系人', 'Contacts')} required aria-required searchable
               clearable openOnFocus={false} disabled={!available?.length} loading={people.isValidating} hidePickedOptions={contacts.invalid}
@@ -114,14 +133,16 @@ export function PlanItemEditor({ userId, period, dimension, index, original, pro
                 : available?.length === 0 ? text('该客户还没有联系人，请先在客户资料中添加。', 'Add contacts to this customer first.')
                 : submitted && item.customerId && errors.contacts && text('请至少选择一位联系人', 'Choose at least one contact')} />
             {people.error && <ReadError error={people.error} retry={() => void people.mutate()} loading={people.isValidating} />}
-          </> : <TextInput label={text('商机名称', 'Opportunity name')} required maxLength={200} value={item.name}
+          </> : <TextInput data-autofocus={carry ? true : undefined} label={text('商机名称', 'Opportunity name')} required maxLength={200} value={item.name}
             onChange={(event) => setItem({ ...item, name: event.currentTarget.value })}
             error={submitted && errors.name && text('请填写商机名称', 'Enter an opportunity name')} />}
         </>}
-        <Textarea label={text('描述', 'Description')} required autosize minRows={4} maxRows={8} maxLength={1000}
+        <Textarea data-autofocus={carry && 'contacts' in item || undefined} label={text('描述', 'Description')} required autosize minRows={4} maxRows={8} maxLength={1000}
           value={item.description} onChange={(event) => setItem({ ...item, description: event.currentTarget.value })}
           error={submitted && errors.description && text('请填写描述', 'Enter a description')} />
-        <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={text('确定', 'Confirm')} submitDisabled={blocked}
+        {carry?.error}
+        {duplicate && <Text size="sm" c="red" role="alert">{text('该事项已在本期计划中', 'This item is already in this plan.')}</Text>}
+        <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={carry ? text('加入草稿', 'Add to draft') : text('确定', 'Confirm')} submitDisabled={blocked}
           secondaryAction={original && <Button type="button" color="red" variant="light" onClick={() => remove({
             action: 'delete', title: text('从计划移除？', 'Remove from plan?'),
             message: text('保存计划后，此项安排将被移除。', 'This item will be removed when you save the plan.'),
