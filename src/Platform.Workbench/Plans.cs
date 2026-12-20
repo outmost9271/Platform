@@ -1,9 +1,10 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using Platform.Web.Features.Account.Models;
-using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans;
 using Platform.Web.Features.MarketingPlans.Models;
+using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Shared;
@@ -13,7 +14,21 @@ internal static partial class Workbench
     private static MarketingPeriod WeekOf(DateOnly date) =>
         MarketingPeriod.From("week", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))!.Value;
 
-    private static async Task AddPlans(AppDbContext db, UserInfo[] people, SalesProject[] projects, Channel[] channels,
+    private static MarketingProjectInput NextStep(SalesProject project)
+    {
+        var path = SalesProjectRules.StagePath(project.IsSimplified);
+        var target = path.FirstOrDefault(stage => stage > project.Stage, 6);
+        return new(project.Id, project.Stage, target, target switch {
+            2 => "带方案拜访使用部门，确认预期收益和验收标准。",
+            3 => "请客户确认立项负责人、预算来源和审批时间。",
+            4 => "核对采购方式和交付范围，准备分项报价。",
+            5 => "对照评分细则复核报价，明确技术和商务标书分工。",
+            6 => "跟进采购结果，核实成交情况并归档。",
+            _ => throw new InvalidOperationException($"{project.Name} 的目标阶段无效。")
+        });
+    }
+
+    private static async Task AddPlans(AppDbContext db, UserInfo[] people, SalesProject[] projects, Client[] clients,
         DateOnly today, Random random)
     {
         var plans = new MarketingPlanService(db);
@@ -25,54 +40,72 @@ internal static partial class Workbench
         var periods = weeks.Append(new MarketingPeriod("month", new DateOnly(today.Year, today.Month, 1)))
             .SelectMany(p => p.Hierarchy().Reverse()).Distinct().ToArray();
         var open = projects.Where(p => p.Stage < 6).Select(p => new {
-            p.Id, p.OwnerId, p.CustomerId, Created = BusinessDate.FromInstant(p.CreatedAt), Dates = p.Read().FollowUps.Select(f => f.Date).ToArray()
+            p.OwnerId, Target = NextStep(p), Created = BusinessDate.FromInstant(p.CreatedAt),
+            Dates = p.Read().FollowUps.Select(f => f.Date).ToArray()
         }).ToArray();
-        var links = db.CustomerChannels.Local.ToLookup(link => link.CustomerId, link => link.ChannelId);
-        var sources = db.CustomerFollowUps.Local.Where(f => f.FollowUpType == CustomerFollowUp.OpportunitySource)
-            .SelectMany(f => f.ChannelIds.Distinct(), (f, id) => (Id: id, f.Date)).ToLookup(s => s.Id, s => s.Date);
-        string[] focus = ["组织商机评审，明确重点项目分工", "确认重点项目报价审批安排", "复盘停滞线索，重新分配拜访计划",
-            "核实园区机房勘查时间", "整理存储扩容的选型差异表", "回访上次技术交流的意向客户", "收集厂商联合授权文件", "复核现场交付与服务排期"];
-        string[] tasks = ["核对投标保证金退还节点", "更新售前资源排期表", "校对维保服务范围与响应时限", "提交异地出差预算",
-            "核实新签合同的付款方式", "确认联合交流会场地与参会人数", "更新常用产品的交货周期", "整理客户回访纪要与待办清单",
-            "确认新一轮厂商培训名单", "补齐重点客户的决策人信息", "复核折扣申请与有效期", "同步技术方案的最新版本"];
+        var visits = db.CustomerFollowUps.Local.Where(f => f.FollowUpType == CustomerFollowUp.KeyContactBreakthrough)
+            .ToLookup(f => (WeekOf(f.Date).Start, f.CustomerId));
+        string[] outreach = [
+            "确认客户方的评审负责人，约定联合评审时间。", "了解预算批次，争取安排与分管负责人的会面。",
+            "核实采购决策流程，请对方引荐商务负责人。", "核对现场勘查范围，约相关部门一同踏勘。",
+            "了解本轮扩容预算，确认设备选型由谁审批。", "确认恢复时间要求，邀请业务骨干参加演练。",
+            "确认联合走访名单，约定客户与合作方的沟通时间。", "核对交付验收标准，确认现场签字人。"
+        ];
+
+        MarketingPlanInput WeeklyInput(MarketingPeriod period, string date, int person, decimal monthlyAmount)
+        {
+            var owner = people[person];
+            var customers = clients.OrderBy(_ => random.Next()).ToArray();
+            var opportunities = customers.Take(random.Next(1, 4)).Zip(Portfolio.OrderBy(_ => random.Next()),
+                (client, topic) => new MarketingOpportunityInput(client.Customer.Id, topic.Title,
+                    $"{topic.Need}约{client.Contact.Name}核实影响范围，评估以下方案：{topic.Scope}"));
+
+            // 优先本人项目，兼顾周内已跟进、待跟进和准备完结的项目。
+            bool Within(DateOnly day) => day >= period.Start && day <= period.End;
+            var active = open.Where(p => p.Created <= period.End)
+                .OrderByDescending(p => p.OwnerId == owner.Id).ThenBy(_ => random.Next()).ToArray();
+            var followed = active.FirstOrDefault(p => p.Dates.Any(Within));
+            var pending = active.FirstOrDefault(p => !p.Dates.Any(Within));
+            var closing = active.FirstOrDefault(p => p.Target.TargetStage == 6);
+            var selected = active.OrderByDescending(p => p == followed || p == pending || p == closing).Take(3).ToArray();
+            if (selected.Length == 0 || (period == week && !selected.Any(p => p.OwnerId == owner.Id)))
+                throw new InvalidOperationException($"{Display(owner)} 的{period.Label}缺少可推进的项目。");
+
+            // 合并同周、同客户的关键人突破跟进。首项优先选已覆盖的人，末项优先选待联系的人。
+            var targets = customers.Select(client => {
+                var id = client.Customer.Id;
+                var reached = visits[(period.Start, id)].SelectMany(f => f.ContactIds).ToHashSet();
+                var contacts = client.Contacts.Where(c => c.IsEmployed == true && BusinessDate.FromInstant(c.CreatedAt) <= period.End)
+                    .OrderByDescending(c => reached.Contains(c.Id)).ThenBy(_ => random.Next()).Select(c => c.Id).ToArray();
+                if (contacts.Length < 2) throw new InvalidOperationException($"{client.Alias} 在{period.Label}的在职联系人不足两人。");
+                return new { Id = id, Contacts = contacts, Reached = reached.Count };
+            }).OrderByDescending(c => c.Reached).ToArray();
+            var first = targets[0];
+            var last = targets[^1];
+            var multi = person % 2 == 0;
+            var goal = decimal.Round(monthlyAmount * 7 / DateTime.DaysInMonth(period.Start.Year, period.Start.Month), 2,
+                MidpointRounding.AwayFromZero);
+            return new(period.Kind, date, PerformanceGoal: goal, OpportunityItems: [.. opportunities],
+                Projects: [.. selected.Select(p => p.Target)], Breakthroughs: [
+                    new(first.Id, multi ? first.Contacts[..2] : [first.Contacts[0]], "核实使用部门的优先需求，争取安排现场评审。"),
+                    new(last.Id, multi ? [last.Contacts[^1]] : last.Contacts[^2..], outreach[person])
+                ]);
+        }
+
         for (int i = 0; i < people.Length; i++)
         {
             var owner = people[i];
-            var canUseChannels = await plans.CanAccessChannels(owner.Id, default);
-            if (!canUseChannels) throw new InvalidOperationException($"{Display(owner)} 缺少周计划所需的渠道权限。");
             var monthlyAmount = random.Next(25, 46) * 10000m;
             foreach (var period in periods)
             {
                 var plan = new MarketingPlan { UserId = owner.Id, Kind = period.Kind, Start = period.Start };
-                if (period.Kind != "week")
-                {
-                    plan.OpportunityAmount = monthlyAmount * (period.Kind switch { "year" => 12, "quarter" => 3, _ => 1 });
-                    plan.Version = 1;
-                    db.MarketingPlans.Add(plan);
-                    continue;
-                }
-                // Prefer the owner's opportunities. Include shared work and a mix of completed and open targets.
-                bool Within(DateOnly date) => date >= period.Start && date <= period.End;
-                var active = open.Where(p => p.Created <= period.End)
-                    .OrderByDescending(p => p.OwnerId == owner.Id).ThenBy(_ => random.Next()).ToArray();
-                var followed = active.FirstOrDefault(p => p.Dates.Any(Within));
-                var pending = active.FirstOrDefault(p => !p.Dates.Any(Within));
-                var selected = active.OrderByDescending(p => p == followed || p == pending).Take(3).ToArray();
-                var partnerIds = selected.SelectMany(p => links[p.CustomerId]).ToHashSet();
-                var partners = channels.Where(c => partnerIds.Contains(c.Id) && BusinessDate.FromInstant(c.CreatedAt) <= period.End)
-                    .OrderByDescending(c => sources[c.Id].Any(Within))
-                    .ThenBy(_ => random.Next()).ToArray();
-                var count = random.Next(1, 4);
-                var work = tasks.OrderBy(_ => random.Next()).Take(2)
-                    .Select((title, index) => new MarketingTask(title, index == 0 || random.Next(3) == 0)).ToList();
-                if (period == week) work.Insert(0, new(focus[i], false));
-                if (partners.Length < 2 || (period == week && !selected.Any(p => p.OwnerId == owner.Id)))
-                    throw new InvalidOperationException($"{Display(owner)} 的{period.Label}缺少项目或关联渠道。");
-                var input = new MarketingPlanInput(period.Kind, period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), count,
-                    count * random.Next(7, 16) * 10000m, [.. selected.Select(p => p.Id)],
-                    [partners[0].Id, partners[^1].Id], [.. work]);
-                if (await plans.SetTargets(plan, input, canUseChannels, default) is { } error)
-                    throw new InvalidOperationException(error);
+                var date = period.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var input = period.Kind == "week" ? WeeklyInput(period, date, i, monthlyAmount)
+                    : new MarketingPlanInput(period.Kind, date,
+                        OpportunityAmount: monthlyAmount * (period.Kind switch { "year" => 12, "quarter" => 3, _ => 1 }));
+                Validator.ValidateObject(input, new ValidationContext(input), validateAllProperties: true);
+                if (await plans.SetTargets(plan, input, default) is { } error)
+                    throw new InvalidOperationException($"{Display(owner)} 的{period.Label}：{error}");
                 plan.Version = 1;
                 db.MarketingPlans.Add(plan);
             }
