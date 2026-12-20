@@ -25,6 +25,13 @@
 - 首次推进前更改类型可以切换路径。推进后即使回退到需求识别，也不能跨流程改类型；「10W以下」和「续费」仍可互改。详情的 `allowedProjectTypes` 给出可选类型，服务端在项目行锁内复核。
 - 列表和详情返回实际 `stagePath`，按其顺序从 1 编号。保存、回退、报价、统计及筛选始终使用稳定的业务标识 `stage`，不使用界面序号。简化流程第 2 步归入「引导采购」，不计入「价值认可」。项目完结统一使用标识 6，不在 `stagePath` 内，不允许用普通推进命令代替完结登记。
 
+## 市场计划核验期末阶段
+
+- 新建（含线索转换）、修改项目类型、推进、回退和登记完结时，服务端在项目 `Content` 中相应的操作事件上写入 `stageChange`，保存生效日期、变更后的阶段标识、项目类型、当时的路径及完结结果。普通资料保存、跟进、分析和审批不生成阶段快照。快照和项目状态在同一事务中保存，不增加接口写入项，也不随项目详情返回。
+- [期末查询](../../src/Platform.Web/Features/SalesProjects/ProjectStageHistory.cs)按北京时间自然日计算，起止日均包含。已结束的周期取截至期末的最后状态，同日按操作顺序取最后一次；尚未结束的周期只取当前状态。`stagePath` 不含完结标识 6。回退按实际操作日期单独判断，本期内回退后又推进或完结仍算发生过回退。
+- 完结从登记的业务日期起生效，不按录入时间。即使跨期补录，完结日起也返回阶段 6 和 `won`、`lost` 或 `invalid`；此前不返回结果。完结早于本期开始时，期末仍是完结状态。
+- 截止时尚未建档，或历史不足以确定当时阶段与路径时，两者均返回未知。没有快照的项目只采信已登记完结、最后更新时间及操作类型能证实的状态。例如期后只有跟进，已知的最后一次推进仍然有效；期后另有推进或回退，不能直接用当前阶段代替历史。不解析操作描述，也不按已保存的表单数量猜测阶段。
+
 ## 阶段回退
 
 - 点击左侧阶段或「查看当前阶段」只切换查看内容，不改变项目进度。负责人和管理员可将未完结的项目退回当前路径中的任一更早阶段。简化流程只允许从引导采购退回需求识别。可在当前阶段选择目标，也可查看历史后直接选择「将项目退回此阶段」。有未保存的修改时先保存；有版本冲突时先刷新核对。取消确认不写入。
@@ -107,6 +114,6 @@
 
 后端：[控制器](../../src/Platform.Web/Features/SalesProjects/SalesProjectsController.cs)、[聚合实体](../../src/Platform.Web/Features/SalesProjects/Models/SalesProject.cs)、[业务规则](../../src/Platform.Web/Features/SalesProjects/SalesProjectRules.cs)、[数据库检查约束](../../src/Platform.Web/Infrastructure/Database/Schemas/SalesProjectSchema.cs)。
 
-长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)。覆盖建档必填字段和金额约束、多联系人与渠道的归属、权限和快照、类型与阶段路径、阶段回退权限和数据保留、三种结果、多级审批与驳回重提、历史报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
+长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)、[期末阶段与回退](../../src/Platform.UnitTests/UnitTests/ProjectStageHistoryTests.cs)。覆盖建档必填字段和金额约束、多联系人与渠道的归属、权限和快照、类型与阶段路径、阶段回退权限和数据保留、三种结果、多级审批与驳回重提、历史报价失效、配置快照、重复转换和审批、过期版本、授权撤销、非负责人写入和防伪校验。
 
 前端回归：[项目分析草稿、达成与得分](../../src/Platform.Web/ClientApp/src/features/projects/model/analysis.test.ts)、[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限及明细](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归区分草稿和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、只查看与实际回退的区分、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见、线索转换及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。

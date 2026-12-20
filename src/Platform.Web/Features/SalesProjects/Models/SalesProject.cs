@@ -151,4 +151,10 @@ public sealed class ProjectApprovalStep
     public string Opinion { get; set; } = "";
     public DateTimeOffset? DecidedAt { get; set; }
 }
-public sealed record ProjectEvent(DateTimeOffset Time, Guid UserId, string UserName, string Type, string Description);
+public sealed record ProjectEvent(DateTimeOffset Time, Guid UserId, string UserName, string Type, string Description)
+{
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ProjectStageChange? StageChange { get; init; }
+}
+
+internal sealed record ProjectStageChange(DateOnly Date, int Stage, string ProjectType, int[] Path, string? Result);
