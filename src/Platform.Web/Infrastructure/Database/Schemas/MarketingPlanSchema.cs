@@ -34,5 +34,10 @@ internal static class MarketingPlanSchema
             ELSE FALSE
         END
         """;
+    internal const string ReviewCheck = """
+        ("ClosedAt" IS NULL) = ("ReviewArchive" IS NULL)
+        AND ("ArchivedAmount" IS NOT NULL) = ("ClosedAt" IS NOT NULL AND "Version" > 0)
+        AND ("ArchivedPerformance" IS NOT NULL) = ("ClosedAt" IS NOT NULL AND "Version" > 0)
+        """;
     internal const string UniquePeriod = "IX_MarketingPlans_UserId_Kind_Start";
 }

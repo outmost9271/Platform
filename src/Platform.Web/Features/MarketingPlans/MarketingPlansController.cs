@@ -15,13 +15,14 @@ namespace Platform.Web.Features.MarketingPlans;
 [RequirePermission(PermissionCatalog.ProjectsAccess)]
 [AutoValidateAntiforgeryToken, ApiAntiforgeryFailure]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antiforgery) : ControllerBase
+public sealed partial class MarketingPlansController(AppDbContext db, IAntiforgery antiforgery) : ControllerBase
 {
     private readonly MarketingPlanService plans = new(db);
     private Guid ActorId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private BadRequestObjectResult InvalidPeriod() => BadRequest(new { message = "请选择有效的自然年、季度、月或周。" });
     private ConflictObjectResult Duplicate() => Conflict(new { message = "本周期已有计划，请刷新后编辑。" });
     private ConflictObjectResult Stale() => Conflict(new { message = "计划已更新，请刷新后重试。" });
+    private ConflictObjectResult Closed() => Conflict(new { message = "计划已完结，仅支持查看。" });
 
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string kind, [FromQuery] string date, CancellationToken token)
@@ -30,8 +31,10 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(
             p => p.UserId == ActorId && p.Kind == kind && p.Start == period.Start, token);
-        var details = plan == null ? null : await plans.Details(plan, period.End, token);
-        var parentAmount = await plans.ParentAmount(ActorId, period, token);
+        var archive = plan?.ReadReview()?.Evidence;
+        var details = archive != null ? archive.Plan with { ClosedAt = plan!.ClosedAt } :
+            plan == null ? null : await plans.Details(plan, period.End, token);
+        var parentAmount = archive != null ? archive.ParentAmount : await plans.ParentAmount(ActorId, period, token);
         await snapshot.CommitAsync(token);
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details, parentAmount });
     }
@@ -148,6 +151,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
             if (input?.Version == null) return BadRequest(new { message = "请提交计划版本。" });
             var existing = await db.MarketingPlans.SingleOrDefaultAsync(p => p.Id == planId && p.UserId == ActorId, token);
             if (existing == null) return NotFound();
+            if (existing.ClosedAt != null) return Closed();
             if (existing.Version != input.Version) return Stale();
             if (existing.Kind != input.Kind || existing.Start != period.Start)
                 return BadRequest(new { message = "不能更改计划所属周期。" });

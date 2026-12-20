@@ -11,7 +11,7 @@ public sealed record MarketingBoardPeriods(MarketingBoardPeriod Year, MarketingB
 public sealed record MarketingBoardPeriod(string Kind, DateOnly Start, DateOnly End);
 public sealed record MarketingBoardMember(Guid UserId, string Name, MarketingBoardSummary Year,
     MarketingBoardSummary Quarter, MarketingBoardSummary Month, MarketingBoardSummary Week);
-public sealed record MarketingBoardSummary(string Status, MarketingBoardMetrics? Metrics);
+public sealed record MarketingBoardSummary(string Status, MarketingBoardMetrics? Metrics, DateTimeOffset? ClosedAt = null);
 
 public sealed record MarketingBoardMetrics(MarketingBoardAmounts Opportunities, MarketingBoardPerformance Performance,
     MarketingBoardCounts Projects, MarketingBoardCounts Breakthroughs);

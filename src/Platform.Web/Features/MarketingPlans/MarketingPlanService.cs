@@ -117,15 +117,17 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, null, null))
+                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal,
+                p.ArchivedAmount, p.ArchivedPerformance, p.ClosedAt))
             .ToArrayAsync(token);
-        var filled = entries.Where(e => e.Version != 0).ToArray();
-        if (filled.Length == 0) return entries;
+        static bool NeedsLiveTotals(MarketingPlanEntry entry) => entry.Version != 0 && entry.ClosedAt == null;
+        var live = entries.Where(NeedsLiveTotals).ToArray();
+        if (live.Length == 0) return entries;
 
         // Join each full period independently: a week can extend beyond its parent month or year.
-        var ids = filled.Select(e => e.Id).ToArray();
-        var starts = filled.Select(e => BusinessDate.StartUtc(e.Start)).ToArray();
-        var exclusiveEnds = filled.Select(e => BusinessDate.StartUtc(e.End.AddDays(1))).ToArray();
+        var ids = live.Select(e => e.Id).ToArray();
+        var starts = live.Select(e => BusinessDate.StartUtc(e.Start)).ToArray();
+        var exclusiveEnds = live.Select(e => BusinessDate.StartUtc(e.End.AddDays(1))).ToArray();
         var amounts = await db.Database.SqlQuery<EntryAmount>($"""
             SELECT ranges.id AS "Id", SUM(p."OpportunityAmount") AS "Amount"
             FROM unnest({ids}, {starts}, {exclusiveEnds}) AS ranges(id, start_utc, until_utc)
@@ -134,8 +136,8 @@ internal sealed class MarketingPlanService(AppDbContext db)
             GROUP BY ranges.id
             """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
         var performance = await PerformanceTotals(
-            filled.Select(e => new PerformanceRange(e.Id, userId, e.Start, e.End)).ToArray(), token);
-        return entries.Select(e => e.Version == 0 ? e : e with
+            live.Select(e => new PerformanceRange(e.Id, userId, e.Start, e.End)).ToArray(), token);
+        return entries.Select(e => !NeedsLiveTotals(e) ? e : e with
         {
             CompletedAmount = amounts.GetValueOrDefault(e.Id),
             CompletedPerformance = performance[e.Id]
@@ -244,7 +246,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
             plan.PerformanceGoal, performance, opportunities, targets.OpportunityItems, projects,
             [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
-                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))]);
+                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))], plan.ClosedAt);
     }
 
     internal static DateOnly? LatestFollowUp(SalesProject project, DateOnly start, DateOnly end) =>
