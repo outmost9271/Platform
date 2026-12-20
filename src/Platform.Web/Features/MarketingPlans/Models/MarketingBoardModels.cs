@@ -14,7 +14,7 @@ public sealed record MarketingBoardMember(Guid UserId, string Name, MarketingBoa
 public sealed record MarketingBoardSummary(string Status, MarketingBoardMetrics? Metrics);
 
 public sealed record MarketingBoardMetrics(MarketingBoardAmounts Opportunities, MarketingBoardCounts Projects,
-    MarketingBoardCounts? Channels, MarketingBoardCounts Tasks);
+    MarketingBoardCounts Breakthroughs);
 public sealed record MarketingBoardAmounts(int Count, int Goal, decimal Amount, decimal AmountGoal);
 public sealed record MarketingBoardCounts(int Count, int Goal);
 

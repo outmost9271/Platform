@@ -30,8 +30,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(
             p => p.UserId == ActorId && p.Kind == kind && p.Start == period.Start, token);
-        var details = plan == null ? null : await plans.Details(plan, period.End,
-            kind == "week" && await plans.CanAccessChannels(ActorId, token), token);
+        var details = plan == null ? null : await plans.Details(plan, period.End, token);
         var parentAmount = await plans.ParentAmount(ActorId, period, token);
         await snapshot.CommitAsync(token);
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details, parentAmount });
@@ -60,7 +59,7 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
         if (Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "dimension" or "groupId" or "memberId") ||
                 p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
-            dimension is not ("opportunities" or "projects" or "channels" or "tasks" or "execution") ||
+            dimension is not ("opportunities" or "projects" or "breakthroughs" or "execution") ||
             (period.Kind != "week" && dimension != "opportunities") ||
             MarketingBoardSelection.ForDetails(scope, groupId, memberId) is not { } selection)
             return BadRequest(new { message = "请选择有效的看板范围和指标。" });
@@ -88,11 +87,10 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
     public async Task<IActionResult> Options([FromQuery] string type, CancellationToken token,
         [FromQuery, StringLength(200)] string? search = null, [FromQuery, Range(0, int.MaxValue)] int offset = 0)
     {
-        if (type is not ("project" or "channel") || search?.Contains('\0') == true)
+        if (type != "project" || Request.Query["type"].Count != 1 || search?.Contains('\0') == true)
             return BadRequest(new { message = "请检查候选类型和搜索词。" });
-        if (type == "channel" && !await plans.CanAccessChannels(ActorId, token)) return Forbid();
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var result = await plans.Options(type, search, offset, token);
+        var result = await plans.Options(search, offset, token);
         await snapshot.CommitAsync(token);
         return Ok(result);
     }
@@ -140,8 +138,6 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
         if (input == null && kind != "week") return BadRequest(new { message = "只有周计划可以创建待填写条目。" });
-        var canAccessChannels = input != null && kind == "week" && await plans.CanAccessChannels(ActorId, token);
-        if (!canAccessChannels && input?.ChannelIds is { Length: > 0 }) return Forbid();
 
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         MarketingPlan plan;
@@ -164,14 +160,14 @@ public sealed class MarketingPlansController(AppDbContext db, IAntiforgery antif
         if (await CheckHierarchy(period, id == null, token) is { } error) return error;
         if (input != null)
         {
-            if (await plans.SetTargets(plan, input, canAccessChannels, token) is { } message) return BadRequest(new { message });
+            if (await plans.SetTargets(plan, input, token) is { } message) return BadRequest(new { message });
             plan.Version++;
         }
         if (await SaveChanges(token) is { } conflict) return conflict;
         object result = input == null
             ? new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
                 plan.OpportunityCount, plan.OpportunityAmount, null)
-            : await plans.Details(plan, period.End, canAccessChannels, token);
+            : await plans.Details(plan, period.End, token);
         await transaction.CommitAsync(token);
         return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);
     }

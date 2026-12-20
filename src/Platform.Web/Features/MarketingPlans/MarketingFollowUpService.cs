@@ -15,12 +15,12 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
 
         var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == actorId &&
             p.Kind == "week" && p.Start == week.Start && p.Version != 0, token);
-        var projectIds = plan?.Read().Projects.Select(p => p.Id).ToArray() ?? [];
+        var targets = plan?.Read() ?? new MarketingTargets([], [], []);
         var pattern = MarketingPlanService.SearchPattern(search);
         return type switch
         {
-            "project" => await Projects(projectIds, access.IsAdmin, pattern, page, token),
-            "customer" => await Customers(projectIds, pattern, page, token),
+            "project" => await Projects(targets.Projects.Select(p => p.Id).ToArray(), access.IsAdmin, pattern, page, token),
+            "customer" => await Customers(targets, pattern, page, token),
             _ => throw new ArgumentOutOfRangeException(nameof(type))
         };
     }
@@ -59,10 +59,12 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         return await Page(planned, others, page, token);
     }
 
-    private async Task<MarketingFollowUpPage> Customers(Guid[] projectIds, string? pattern, int page, CancellationToken token)
+    private async Task<MarketingFollowUpPage> Customers(MarketingTargets targets, string? pattern, int page, CancellationToken token)
     {
         // Membership is by customer, even if several selected projects are closed or owned by someone else.
-        var selectedIds = db.SalesProjects.Where(p => projectIds.Contains(p.Id)).Select(p => p.CustomerId);
+        var projectIds = targets.Projects.Select(p => p.Id).ToArray();
+        var projectCustomers = db.SalesProjects.Where(p => projectIds.Contains(p.Id)).Select(p => p.CustomerId);
+        var directIds = targets.OpportunityItems.Select(o => o.CustomerId).Union(targets.Breakthroughs.Select(b => b.CustomerId)).ToArray();
         var matches = db.Customers.AsNoTracking();
         if (pattern != null) matches = matches.Where(c => EF.Functions.ILike(c.FullName, pattern, "\\") ||
             c.Alias != null && EF.Functions.ILike(c.Alias.Name, pattern, "\\"));
@@ -71,8 +73,9 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
             customers.Select(c => new MarketingFollowUpTarget(c.Id, c.FullName, null, null, false,
                 db.CustomerFollowUps.Where(f => f.CustomerId == c.Id).Max(f => (DateOnly?)f.Date)));
 
-        var planned = await WithDates(matches.Where(c => selectedIds.Contains(c.Id))).ToArrayAsync(token);
-        var others = matches.Where(c => !selectedIds.Contains(c.Id)).OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id);
+        var planned = await WithDates(matches.Where(c => directIds.Contains(c.Id) || projectCustomers.Contains(c.Id))).ToArrayAsync(token);
+        var others = matches.Where(c => !directIds.Contains(c.Id) && !projectCustomers.Contains(c.Id))
+            .OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id);
         return await Page(planned, WithDates(others), page, token);
     }
 }
