@@ -35,13 +35,12 @@ function BoardContent({ data, today, changeGroup, onDenied }: {
   const [detail, setDetail] = useState<DrillDown>()
   const member = group && selection && data.members.find((item) => item.userId === selection.id && item.userId !== personal.userId)
   const memberScope = group && member && { scope: 'team' as const, groupId: group.id, memberId: member.userId }
-  const common = { periods, today, canUseChannels }
+  const common = { periods, today }
   const reader = { userId: personal.userId, canUseChannels, onDenied }
 
   // Never turn a removed member's drill-down into a query for the whole group.
   if (selection && !member) setSelection(undefined)
-  if (detail && ((detail.target.scope === 'team' && (!group || (detail.target.memberId && !member))) ||
-    (detail.dimension === 'channels' && !canUseChannels))) setDetail(undefined)
+  if (detail?.target.scope === 'team' && (!group || (detail.target.memberId && !member))) setDetail(undefined)
 
   function closeMember() {
     setSelection(undefined)

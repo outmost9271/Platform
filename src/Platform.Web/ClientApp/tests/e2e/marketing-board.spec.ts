@@ -9,19 +9,18 @@ const periods = {
   week: { kind: 'week', start: '2030-02-25', end: '2030-03-03' },
 }
 const blank = (status: 'missing' | 'pending') => ({ status, metrics: null })
-function person(name: string, userId: string, amount: number, amountGoal: number, channels = true) {
+function person(name: string, userId: string, amount: number, amountGoal: number) {
   const filled = { status: 'filled', metrics: {
-    opportunities: { count: 6, goal: 4, amount, amountGoal }, projects: { count: 2, goal: 3 },
-    channels: channels ? { count: 1, goal: 1 } : null,
-    tasks: userId === 'me' ? { count: 0, goal: 2 } : { count: 4, goal: 4 },
+    opportunities: { count: amount ? 6 : 0, goal: 4, amount, amountGoal }, projects: { count: 2, goal: 3 },
+    breakthroughs: userId === 'me' ? { count: 1, goal: 3 } : { count: 2, goal: 2 },
   } }
   return { userId, name, year: filled, quarter: filled, month: filled, week: filled }
 }
 const me = person('陈晓', 'me', 750000, 1000000)
 const peer = person('周明', 'peer', 750000, 750000)
+const third = person('李文', 'third', 0, 100000)
 const pending = { ...person('赵敏', 'pending', 0, 0), month: blank('missing'), week: blank('pending') }
-const overview = { groups, groupId: 'team', canUseChannels: true, periods, personal: me,
-  members: [me, pending, person('李文', 'third', 0, 100000), peer] }
+const overview = { groups, groupId: 'team', canUseChannels: true, periods, personal: me, members: [me, pending, third, peer] }
 const boardUrl = '/marketing?date=2030-03-01'
 const endpoint = '**/api/marketing-plans/board/overview?**'
 const table = (page: Page) => page.getByRole('table', { name: '组内成员' })
@@ -35,13 +34,23 @@ async function mockDetails(page: Page) {
     const dimension = query.get('dimension')
     const kind = query.get('kind') as keyof typeof periods
     const memberId = query.get('scope') === 'personal' ? 'me' : query.get('memberId')
-    const owners = [me, peer].filter((owner) => !memberId || owner.userId === memberId)
-    const items = owners.flatMap(({ userId, name }) => Array.from({ length: dimension === 'opportunities' ? 6 : 3 }, (_, i) => ({
-      userId, userName: name, type: dimension === 'execution' ? 'tasks' : dimension, id: `${userId}-${i}`,
-      name: dimension === 'execution' ? `${name}的任务 ${i + 1}` : `${name}的项目 ${i + 1}`,
-      code: `XM${userId}${i}`, customerName: `示例客户 ${i + 1}`, date: '2030-02-28', completed: i < 2, deleted: false,
-      ...(dimension === 'opportunities' && { amount: 125000 }),
-    })))
+    const owners = [me, peer, third].filter((owner) => !memberId || owner.userId === memberId)
+    const items = owners.flatMap((owner) => {
+      const { userId, name } = owner
+      const { opportunities, projects, breakthroughs } = owner[kind].metrics
+      const base = { userId, userName: name, deleted: false }
+      const project = (i: number) => ({ ...base, id: `${userId}-${i}`, name: `${name}的项目 ${i + 1}`,
+        code: `XM${userId}${i}`, customerName: `示例客户 ${i + 1}` })
+      return [
+        ...Array.from({ length: opportunities.count }, (_, i) => ({ ...project(i), type: 'opportunities',
+          amount: opportunities.amount / opportunities.count, date: '2030-02-28', completed: true })),
+        ...Array.from({ length: projects.goal }, (_, i) => ({ ...project(i), type: 'projects',
+          date: i < projects.count ? '2030-02-28' : null, completed: i < projects.count })),
+        ...Array.from({ length: breakthroughs.goal }, (_, i) => ({ ...base, type: 'breakthroughs',
+          id: `${userId}-customer-${i}`, name: `${name}的客户 ${i + 1}`, code: null, customerName: null,
+          date: ['2030-02-28', '2030-03-01', null][i], completed: i < breakthroughs.count })),
+      ]
+    }).filter(({ type }) => dimension === 'execution' ? type !== 'opportunities' : type === dimension)
     await route.fulfill({ json: { ...periods[kind], dimension, items } })
   })
   return queries
@@ -82,6 +91,9 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按月排
   const total = team.getByRole('button', { name: '查看全组月度目标明细' })
   await expect(total).toContainText('81.08%')
   await expect(total).toContainText('150 万 / 185 万')
+  await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('50%')
+  await expect(team.getByRole('row').filter({ hasText: '周明' })).toContainText('4 / 5 项')
+  await expect(team.getByRole('button', { name: '查看全组任务执行率明细' })).toContainText('68.75%')
   await expect(page.getByText(/含本人/)).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: testInfo.outputPath('overview.png'), animations: 'disabled', fullPage: true })
@@ -126,7 +138,8 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   const member = page.getByRole('dialog', { name: '周明 · 个人看板' })
   await expect(member.getByRole('link')).toHaveCount(0)
   await expect(member.getByRole('checkbox')).toHaveCount(0)
-  await expect(member.getByText('周明的任务 1')).toBeVisible()
+  await expect(member.getByText('周明的客户 1')).toBeVisible()
+  await expect(member.getByText('已完成 4 / 5 项', { exact: true })).toBeVisible()
   expect(queries.at(-1)?.get('memberId')).toBe('peer')
   expect(queries.at(-1)?.get('dimension')).toBe('execution')
   await page.screenshot({ path: testInfo.outputPath('member.png'), animations: 'disabled' })
@@ -137,6 +150,13 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   await expect(progress).not.toContainText('¥')
   await page.keyboard.press('Escape')
   await expect(progress).toHaveCount(0)
+  const breakthrough = member.getByRole('button', { name: '查看关键人突破明细' })
+  await breakthrough.click()
+  const customers = page.getByRole('dialog', { name: '关键人突破明细' })
+  await expect(customers.getByText('已完成 2 / 2 项', { exact: true })).toBeVisible()
+  expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=team&dimension=breakthroughs&groupId=team&memberId=peer')
+  await page.keyboard.press('Escape')
+  await expect(breakthrough).toBeFocused()
   const drill = member.getByRole('button', { name: /季度.*商机金额/ })
   await drill.click()
   await expect(amounts.getByText('周明的项目 1')).toBeVisible()
@@ -163,6 +183,32 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   await expect(blankWeek.getByRole('link')).toHaveCount(0)
 })
 
+test('breakthroughs', { tag: '@关键人突破按客户展示，部分跟进仍未完成，执行明细合并项目和关键人突破' }, async ({ page }) => {
+  await loginAdmin(page)
+  const queries = await mockDetails(page)
+  await page.goto(boardUrl)
+  const trigger = page.getByRole('button', { name: '查看关键人突破明细' })
+  await trigger.click()
+  const details = page.getByRole('dialog', { name: '关键人突破明细' })
+  await expect(details.getByRole('columnheader')).toHaveText(['客户名称', '计划成员', '最近跟进', '执行状态'])
+  expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=personal&dimension=breakthroughs')
+  await expect(details.getByText('已完成 1 / 3 项', { exact: true })).toBeVisible()
+  const partial = details.getByRole('row').filter({ hasText: '陈晓的客户 2' })
+  await expect(partial.getByRole('cell')).toHaveText(['陈晓的客户 2', '陈晓', '2030-03-01', '未完成'])
+  await expect(details.getByRole('row').filter({ hasText: '陈晓的客户 3' })).toContainText('—')
+  await details.getByRole('radiogroup', { name: '执行状态' }).getByText('未完成', { exact: true }).click()
+  await expect(details.getByText('已完成 0 / 2 项', { exact: true })).toBeVisible()
+  await expect(partial).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await table(page).getByRole('button', { name: '查看全组任务执行率明细' }).click()
+  const execution = page.getByRole('dialog', { name: '任务执行明细' })
+  await expect(execution.getByText('已完成 11 / 16 项', { exact: true })).toBeVisible()
+  expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=team&dimension=execution&groupId=team')
+  await expect(execution.getByRole('row').filter({ hasText: '周明的项目 1' })).toContainText('项目推进')
+  await expect(execution.getByRole('row').filter({ hasText: '陈晓的客户 2' })).toContainText('关键人突破')
+})
+
 test('new-links', { tag: '@跨年周只按周一确定四级计划，新建直接预选所属周期' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/marketing?date=2043-01-01')
@@ -171,18 +217,18 @@ test('new-links', { tag: '@跨年周只按周一确定四级计划，新建直�
   }
 })
 
-test('permissions', { tag: '@同组互看不要求组长身份，撤权移除他人数据，渠道无权限不计执行率' }, async ({ page }, testInfo) => {
+test('permissions', { tag: '@同组互看不要求组长身份，撤权移除他人数据，渠道权限不影响执行率' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   await page.evaluate(() => {
     localStorage.setItem('mantine-color-scheme-value', 'dark')
     localStorage.setItem('custom-theme', '#6655CC')
   })
-  const personal = person('陈晓', 'me', 0, 100, false)
+  const personal = person('陈晓', 'me', 0, 100)
   let removed = false
   await page.route(endpoint, (route) => route.fulfill({ json: {
     ...overview, groups: groups.slice(0, 1), canUseChannels: false, personal,
-    members: removed ? [personal] : [personal, person('周明', 'peer', 20, 100, false)],
+    members: removed ? [personal] : [personal, person('周明', 'peer', 20, 100)],
   } }))
   await page.route('**/api/marketing-plans/board/details?**', (route) => {
     removed = true
@@ -190,9 +236,10 @@ test('permissions', { tag: '@同组互看不要求组长身份，撤权移除他
   })
   await page.goto(boardUrl)
   await expect(page.getByLabel('查看用户组')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '查看渠道工作明细', exact: true })).toHaveCount(0)
-  await expect(page.getByText(/无渠道权限/)).toBeVisible()
-  await expect(table(page).getByRole('button', { name: '查看全组任务执行率明细' })).toContainText('66.67%')
+  await expect(page.getByRole('button', { name: '查看关键人突破明细' })).toBeVisible()
+  await expect(page.getByText(/渠道工作|其他工作|无渠道权限/)).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('50%')
+  await expect(table(page).getByRole('button', { name: '查看全组任务执行率明细' })).toContainText('63.64%')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: testInfo.outputPath('board-dark.png'), animations: 'disabled', fullPage: true })
   await table(page).getByRole('button', { name: '周明' }).click()

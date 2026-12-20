@@ -3,7 +3,7 @@ import type { Period, PlanKind } from './plans'
 
 export type Counts = { count: number; goal: number }
 type WithAmount = Counts & { amount: number; amountGoal: number }
-export type Metrics = { opportunities: WithAmount; projects: Counts; channels: Counts | null; tasks: Counts }
+export type Metrics = { opportunities: WithAmount; projects: Counts; breakthroughs: Counts }
 export type PlanState = { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
 export type BoardPerson = { userId: string; name: string } & Record<PlanKind, PlanState>
 export type BoardPeriods = Record<PlanKind, Period>
@@ -25,11 +25,11 @@ export type BoardDetail = {
 } & ({ type: 'opportunities'; amount: number } | { type: Exclude<keyof Metrics, 'opportunities'> })
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
 
-// Compare like units only. A new opportunity or a large amount cannot complete a follow-up task.
-export function execution({ projects, channels, tasks }: Metrics): Counts {
+// Opportunity count and amount are outcomes, not follow-up work.
+export function execution({ projects, breakthroughs }: Metrics): Counts {
   return {
-    count: projects.count + (channels?.count ?? 0) + tasks.count,
-    goal: projects.goal + (channels?.goal ?? 0) + tasks.goal,
+    count: projects.count + breakthroughs.count,
+    goal: projects.goal + breakthroughs.goal,
   }
 }
 
@@ -58,12 +58,11 @@ function add(target: Counts, source: Counts) {
 }
 
 // Sum member targets and actuals first, not their percentages. Only plan targets include cents.
-export function summarize(items: readonly PlanState[], canUseChannels: boolean): Metrics | null {
+export function summarize(items: readonly PlanState[]): Metrics | null {
   const totals: Metrics = {
     opportunities: { count: 0, goal: 0, amount: 0, amountGoal: 0 },
     projects: { count: 0, goal: 0 },
-    channels: canUseChannels ? { count: 0, goal: 0 } : null,
-    tasks: { count: 0, goal: 0 },
+    breakthroughs: { count: 0, goal: 0 },
   }
   let filled = false
   for (const { metrics } of items) {
@@ -73,8 +72,7 @@ export function summarize(items: readonly PlanState[], canUseChannels: boolean):
     totals.opportunities.amount += metrics.opportunities.amount
     totals.opportunities.amountGoal += Math.round(metrics.opportunities.amountGoal * 100)
     add(totals.projects, metrics.projects)
-    if (totals.channels && metrics.channels) add(totals.channels, metrics.channels)
-    add(totals.tasks, metrics.tasks)
+    add(totals.breakthroughs, metrics.breakthroughs)
   }
   totals.opportunities.amountGoal /= 100
   return filled ? totals : null
@@ -86,10 +84,10 @@ function monthlyRank(person: BoardPerson) {
   return goal?.amountGoal ? goal.amount / goal.amountGoal : -1
 }
 
-export function groupSummary({ members, personal, canUseChannels }: BoardOverview) {
+export function groupSummary({ members, personal }: BoardOverview) {
   const others = members.filter((person) => person.userId !== personal.userId)
   others.sort((a, b) => monthlyRank(b) - monthlyRank(a))
-  const total = (kind: PlanKind) => summarize(members.map((person) => person[kind]), canUseChannels)
+  const total = (kind: PlanKind) => summarize(members.map((person) => person[kind]))
   return {
     others,
     includesSelf: others.length !== members.length,

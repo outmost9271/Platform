@@ -9,7 +9,7 @@ import { periodFor } from './plans'
 const metrics: Metrics = {
   opportunities: { count: 6, goal: 4, amount: 60, amountGoal: 0.1 },
   projects: { count: 1, goal: 2 },
-  channels: { count: 1, goal: 3 }, tasks: { count: 1, goal: 1 },
+  breakthroughs: { count: 1, goal: 3 },
 }
 const first: PlanState = { status: 'filled', metrics }
 const missing: PlanState = { status: 'missing', metrics: null }
@@ -29,10 +29,12 @@ const overview: BoardOverview = {
 }
 
 describe('统一市场计划看板', () => {
-  it('执行率只合并跟进与待办，超额商机不抵消未执行任务，无渠道权限时排除渠道', () => {
+  it('执行率只统计项目推进和关键人突破，商机数量和金额超额不抵消未完成项', () => {
     expect(percent(metrics.opportunities)).toBe(150)
-    expect(execution(metrics)).toEqual({ count: 3, goal: 6 })
-    expect(execution({ ...metrics, channels: null })).toEqual({ count: 2, goal: 3 })
+    expect(execution(metrics)).toEqual({ count: 2, goal: 5 })
+    expect(percent(execution(metrics))).toBe(40)
+    const empty = { count: 0, goal: 0 }
+    expect(percent(execution({ ...metrics, projects: empty, breakthroughs: empty }))).toBeNull()
     expect(percent({ count: 2, goal: 3 })).toBe(66.7)
     expect(percent({ count: 0, goal: 5 })).toBe(0)
     expect(percent({ count: 5, goal: 0 })).toBeNull()
@@ -43,14 +45,14 @@ describe('统一市场计划看板', () => {
     const second: PlanState = { status: 'filled', metrics: {
       opportunities: { count: 0, goal: 1, amount: 0, amountGoal: 0.2 },
       projects: { count: 0, goal: 0 },
-      channels: { count: 0, goal: 0 }, tasks: { count: 2, goal: 2 },
+      breakthroughs: { count: 2, goal: 2 },
     } }
-    const totals = summarize([first, second, missing, pending], true)!
-    expect(percent(execution(totals))).toBe(62.5)
+    const totals = summarize([first, second, missing, pending])!
     expect(totals.projects).toEqual({ count: 1, goal: 2 })
-    expect(amountOf(totals.opportunities)).toEqual({ count: 60, goal: 0.3 })
-    expect(summarize([missing, pending], true)).toBeNull()
-    expect(summarize([first], false)?.channels).toBeNull()
+    expect(totals.breakthroughs).toEqual({ count: 3, goal: 5 })
+    expect(percent(execution(totals), 2)).toBe(57.14)
+    expect(totals.opportunities).toEqual({ count: 6, goal: 5, amount: 60, amountGoal: 0.3 })
+    expect(summarize([missing, pending])).toBeNull()
   })
 
   it('本人只在上方显示，但所属组的所有周期都计入本人，不平均百分比', () => {
@@ -62,7 +64,8 @@ describe('统一市场计划看板', () => {
     expect(totals.year).toBeNull()
     expect(amountOf(totals.quarter!.opportunities)).toEqual({ count: 180, goal: 0.3 })
     expect(percent(amountOf(totals.month!.opportunities))).toBe(76)
-    expect(execution(totals.week!)).toEqual({ count: 3, goal: 6 })
+    expect(execution(totals.week!)).toEqual({ count: 2, goal: 5 })
+    expect(groupSummary({ ...overview, members, canUseChannels: false }).totals).toEqual(totals)
   })
 
   it('切换到本人不隶属的组不额外加本人；月度原始比例降序，零达成率排在无目标之前', () => {
@@ -102,5 +105,7 @@ describe('统一市场计划看板', () => {
     expect(detailQuery(period, { scope: 'personal' }, 'opportunities')).toBe(`${base}personal&dimension=opportunities`)
     expect(detailQuery(period, { scope: 'team', groupId: 'g' }, 'opportunities')).toBe(`${base}team&dimension=opportunities&groupId=g`)
     expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'projects')).toBe(`${base}team&dimension=projects&groupId=g&memberId=a`)
+    expect(detailQuery(period, { scope: 'personal' }, 'breakthroughs')).toBe(`${base}personal&dimension=breakthroughs`)
+    expect(detailQuery(period, { scope: 'team', groupId: 'g' }, 'execution')).toBe(`${base}team&dimension=execution&groupId=g`)
   })
 })

@@ -7,7 +7,7 @@ import { usePlanLabels } from '../hooks/usePlanLabels'
 import { amountOf, elapsedPercent, execution, percent, type BoardPeriods, type BoardPerson, type DetailKind } from '../model/board'
 import { planKinds, type Period, type PlanKind } from '../model/plans'
 import { entryPath } from '../public/planLinks'
-import { dimensions, type Dimension } from './PlanGroup'
+import { dimensions, usePlanGroups, type Dimension } from './PlanGroup'
 import classes from '../Board.module.css'
 
 type Props = {
@@ -15,7 +15,6 @@ type Props = {
   periods: BoardPeriods
   today: string
   personal: boolean
-  canUseChannels: boolean
   open: (period: Period, dimension: DetailKind, trigger: HTMLButtonElement, source: string) => void
   returnTo?: string
 }
@@ -34,8 +33,9 @@ function ProgressLine({ label, rate, elapsed }: { label: string; rate: number | 
   </div>
 }
 
-export function BoardResults({ person, periods, today, personal, canUseChannels, open, returnTo }: Props) {
+export function BoardResults({ person, periods, today, personal, open, returnTo }: Props) {
   const text = useBilingualText()
+  const groups = usePlanGroups()
   const { action, targets, money, periodLabel } = usePlanLabels()
   const id = useId()
   const targetsTitle = personal ? text('我的商机目标', 'My opportunity targets') : text('商机目标', 'Opportunity targets')
@@ -46,17 +46,9 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
   const target = text('目标', 'Target')
   const attainment = text('达成率', 'Attainment')
   const executionLabel = text('任务执行率', 'Task execution')
-  const labels = {
-    opportunities: text('商机数量', 'Opportunity count'), projects: text('项目推进', 'Project progress'),
-    channels: text('渠道工作', 'Channel work'), tasks: text('其他工作', 'Other work'),
-  }
-  const week = person.week.metrics
-  const metrics = week && !canUseChannels ? { ...week, channels: null } : week
-  const tasks = metrics && execution(metrics)
-  const restricted = !canUseChannels || metrics?.channels === null
-  const executionNote = restricted
-    ? text('无渠道权限，任务执行率只统计项目推进和其他工作', 'No channel access. Only projects and other work count toward task execution.')
-    : text('商机数量不计入任务执行率', 'Opportunity count is excluded from task execution.')
+  const metrics = person.week.metrics
+  const work = metrics && execution(metrics)
+  const executionNote = text('任务执行率只统计项目推进和关键人突破', 'Only project progress and key person breakthroughs count toward task execution.')
 
   // Weekly amount and count share a detail query, but must restore focus to different buttons.
   function trigger(period: Period, dimension: DetailKind, source: string, label: string, subject = label) {
@@ -115,12 +107,12 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
   }
 
   function workColumn(dimension: Dimension) {
-    const label = labels[dimension]
+    const label = dimension === 'opportunities' ? text('商机数量', 'Opportunity count') : groups[dimension].label
     const source = `week-${dimension}`
     const metric = metrics?.[dimension]
     if (!metric) return <Stack key={dimension} gap="xs" className={classes.column}>
       <strong>{label}</strong>
-      <Text size="sm" c="dimmed">{dimension === 'channels' && restricted ? text('受限', 'Restricted') : '—'}</Text>
+      <Text size="sm" c="dimmed">—</Text>
     </Stack>
     const rate = percent(metric, 2)
     return <Stack key={dimension} gap={6} className={classes.column}>
@@ -151,11 +143,11 @@ export function BoardResults({ person, periods, today, personal, canUseChannels,
     <section aria-label={workTitle}>
       <Group gap="sm" mb="xs">
         <Title order={personal ? 2 : 3} fz="var(--app-section-title-size)">{workTitle}</Title>
-        {tasks && <Text size="xs" c="dimmed">{completed} / {target} · {executionNote}</Text>}
-        {tasks ? <Group className={classes.execution} ms="auto" gap="xs" role="group" aria-label={executionLabel}>
+        {work && <Text size="xs" c="dimmed">{completed} / {target} · {executionNote}</Text>}
+        {work ? <Group className={classes.execution} ms="auto" gap="xs" role="group" aria-label={executionLabel}>
           {trigger(periods.week, 'execution', 'week-execution', executionLabel)}
-          <span id={`${id}-week-execution`}><Text span size="lg" fw={600}>{rateText(percent(tasks, 2))}</Text>
-            <Text span size="sm" c="dimmed"> ({tasks.count} / {tasks.goal})</Text>
+          <span id={`${id}-week-execution`}><Text span size="lg" fw={600}>{rateText(percent(work, 2))}</Text>
+            <Text span size="sm" c="dimmed"> ({work.count} / {work.goal})</Text>
           </span>
         </Group> : <Text size="sm" c="dimmed" ms="auto">{person.week.status === 'missing'
           ? text('周计划未创建', 'No weekly plan') : text('周计划待填写', 'Weekly plan not filled in')}</Text>}
