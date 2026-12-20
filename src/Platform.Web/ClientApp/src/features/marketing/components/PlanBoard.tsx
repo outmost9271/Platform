@@ -14,17 +14,18 @@ import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { boardQuery } from '../api/marketingPlansApi'
 import { useBoardRead } from '../hooks/useBoardRead'
-import { groupSummary, type BoardOverview, type DetailKind, type DetailScope } from '../model/board'
-import { periodFor, type Period } from '../model/plans'
+import { groupSummary, type BoardOverview, type DetailKind, type DetailScope, type TargetRange } from '../model/board'
+import { periodFor, type Period, type PlanKind } from '../model/plans'
 import { entryPath, validDate } from '../public/planLinks'
 import { BoardDetails, BoardRecords } from './BoardDetails'
-import { BoardResults, type PeriodDisplay } from './BoardResults'
+import { BoardResults, type RangeSelection } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
 import { FollowUpWorkbench } from './FollowUpWorkbench'
 import { PeriodTools } from './PeriodTools'
 
 type DrillDown = { period: Period; dimension: DetailKind; trigger: HTMLButtonElement; target: DetailScope }
 type Viewer = { userId: string; canUseChannels: boolean }
+type PeriodDisplay = RangeSelection & { memberKind: PlanKind; changeMemberKind: (kind: PlanKind) => void }
 
 function BoardContent({ data, today, display, onDenied }: {
   data: BoardOverview; today: string; display: PeriodDisplay; onDenied: () => void
@@ -32,8 +33,8 @@ function BoardContent({ data, today, display, onDenied }: {
   const text = useBilingualText()
   const { personal, groups, groupId, periods, canUseChannels } = data
   const group = groups.find((item) => item.id === groupId)
-  const summary = useMemo(() => groupSummary(data), [data])
-  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; returnTo?: string }>()
+  const summary = useMemo(() => groupSummary(data, display.memberKind), [data, display.memberKind])
+  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; range: TargetRange; returnTo?: string }>()
   const [detail, setDetail] = useState<DrillDown>()
   const member = group && selection && data.members.find((item) => item.userId === selection.id && item.userId !== personal.userId)
   const memberScope = group && member && { scope: 'team' as const, groupId: group.id, memberId: member.userId }
@@ -56,21 +57,24 @@ function BoardContent({ data, today, display, onDenied }: {
   const work = text('本周工作明细', 'Weekly work details')
   const team = group && summary.size > 0 ? {
     size: summary.size, totals: summary.totals,
-    open: (period: Period, trigger: HTMLButtonElement) => setDetail({
-      period, dimension: 'opportunities', trigger, target: { scope: 'team', groupId: group.id },
+    open: (period: Period, dimension: DetailKind, trigger: HTMLButtonElement) => setDetail({
+      period, dimension, trigger, target: { scope: 'team', groupId: group.id },
     }),
   } : undefined
   return <Stack gap="lg" miw={0}>
-    <BoardResults {...common} person={personal} personal={{ ...display, team }}
+    <BoardResults {...common} person={personal} display={display} personal={{ team }}
       open={(period, dimension, trigger) => setDetail({ period, dimension, trigger, target: { scope: 'personal' } })} />
-    {group ? <BoardTeam summary={summary} expanded={display.expanded} openMember={(id, trigger) => setSelection({ id, trigger })} />
+    {group ? <BoardTeam summary={summary} kind={display.memberKind} changeKind={display.changeMemberKind}
+      openMember={(id, trigger) => setSelection({ id, trigger,
+        range: display.memberKind === 'year' || display.memberKind === 'quarter' ? 'quarterYear' : 'weekMonth' })} />
       : <Empty appearance="compact" title={text('暂无可查看的用户组', 'No groups available')} />}
-    {group && member && memberScope && <DraggableModal opened title={text(`${member.name} · 个人看板`, `${member.name} · Personal board`)}
+    {group && member && memberScope && selection && <DraggableModal opened title={text(`${member.name} · 个人看板`, `${member.name} · Personal board`)}
       size="min(76rem, 90vw)" onClose={closeMember} returnFocus={false} trapFocus={!detail}
       closeOnClickOutside={!detail} closeOnEscape={!detail} attributes={{ content: { inert: !!detail || undefined } }}>
       <Stack gap="md" miw={0}>
         <Text size="sm" c="dimmed">{group.name} · {periods.week.start} – {periods.week.end} · {text('只读', 'Read only')}</Text>
-        <BoardResults {...common} person={member} returnTo={selection?.returnTo}
+        <BoardResults {...common} person={member} returnTo={selection.returnTo}
+          display={{ range: selection.range, changeRange: (range) => setSelection({ ...selection, range, returnTo: undefined }) }}
           open={(period, dimension, trigger, source) => {
             setSelection((current) => current && { ...current, returnTo: source })
             setDetail({ period, dimension, trigger, target: memberScope })
@@ -131,7 +135,8 @@ export function PlanBoard(viewer: Viewer) {
   const [params, setParams] = useSearchParams()
   const [groupId, setGroupId] = useState<string>()
   const [revision, setRevision] = useState(0)
-  const [expanded, setExpanded] = useState(false)
+  const [range, changeRange] = useState<TargetRange>('weekMonth')
+  const [memberKind, changeMemberKind] = useState<PlanKind>('month')
   const today = getBusinessToday()
   const anchor = params.get('date')
   const week = periodFor('week', validDate(anchor) ? anchor : today)
@@ -139,6 +144,6 @@ export function PlanBoard(viewer: Viewer) {
   // Recheck access before rendering cached data, even when switching back to a previously visited week or group.
   return <BoardPage {...viewer} key={`${url}/${revision}`} url={url} today={today} date={week.start}
     groupId={groupId} changeGroup={setGroupId} onDenied={() => setRevision((value) => value + 1)}
-    display={{ expanded, toggle: () => setExpanded((value) => !value) }}
+    display={{ range, changeRange, memberKind, changeMemberKind }}
     changeDate={(date) => setParams({ date: periodFor('week', date).start }, { replace: true })} />
 }

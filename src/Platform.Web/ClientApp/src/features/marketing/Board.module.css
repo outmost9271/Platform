@@ -19,36 +19,35 @@
 
 .comparison {
   background: var(--app-page-field);
-  padding-block-end: var(--mantine-spacing-xs);
+  min-inline-size: 0;
+  padding: 0 var(--mantine-spacing-xs) var(--mantine-spacing-xs);
+
+  /* Group the two kinds of amount by owner instead of striping each metric. */
+  & table { --app-list-stripe: transparent; }
+  & tbody + tbody { background-color: color-mix(in srgb, var(--mantine-color-text) 3%, transparent); }
+  & thead th { color: var(--mantine-color-dimmed); }
+  & tbody th { vertical-align: middle; }
+  & .completed { text-align: end; }
 }
 
-.result {
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1.15fr) minmax(0, 1fr) 5.5rem;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  min-block-size: 2.875rem;
-  padding: 4px var(--mantine-spacing-md);
-}
-
-.targets[data-member] .result {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 5.5rem;
-}
-
-.result .completed,
+.comparison .completed,
 .column .completed {
   font-size: var(--mantine-font-size-xl);
   line-height: 1.25;
   font-weight: 600;
 }
 
-.empty { grid-column: span 3; }
+.attainment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  pointer-events: none;
+}
 
 .progress {
   position: relative;
   isolation: isolate;
-
-  & .track { background-color: var(--app-list-pressed); }
 }
 
 /* Outside the clipped track so day one and the last day remain visible. */
@@ -84,7 +83,6 @@
 .execution .executionTrack { inline-size: clamp(7rem, 16cqi, 15rem); }
 
 /* Limit each shared stretched trigger to one metric. */
-.result,
 .column,
 .execution {
   position: relative;
@@ -95,10 +93,10 @@
   }
   &:has(button:is(:hover, :focus-visible)) { background-color: var(--app-list-hover); }
   &:has(button:active) { background-color: var(--app-list-pressed); }
-  & button.completed:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
+  & .taskSummary { font-weight: 400; }
 }
 
-@container (width < 60rem) {
+@container (width < 68rem) {
   .targets { grid-template-columns: minmax(0, 1fr); }
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .column:nth-child(odd) { border-inline-start: none; }
@@ -106,10 +104,7 @@
 }
 
 @container (width < 30rem) {
-  .result { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .targets[data-member] .result { grid-template-columns: minmax(0, 1fr) auto; }
-  .progress { grid-row: 2; grid-column: 1 / -1; margin-block-end: var(--mantine-spacing-xs); }
-  .empty { grid-column: span 2; }
+  .attainment { grid-template-columns: minmax(0, 1fr); }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .column + .column {
     border-inline-start: none;

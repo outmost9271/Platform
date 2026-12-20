@@ -2,12 +2,14 @@ import dayjs from 'dayjs'
 import type { Period, PlanKind } from './plans'
 
 export type Counts = { count: number; goal: number }
-type WithAmount = Counts & { amount: number; amountGoal: number }
-export type Metrics = { opportunities: WithAmount; projects: Counts; channels: Counts | null; tasks: Counts }
+type Amounts = { amount: number; amountGoal: number }
+export type AmountKind = 'opportunities' | 'performance'
+export type Metrics = { opportunities: Counts & Amounts; performance: Amounts; projects: Counts; channels: Counts | null; tasks: Counts }
 export type PlanState = { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
 export type BoardPerson = { userId: string; name: string } & Record<PlanKind, PlanState>
 export type BoardPeriods = Record<PlanKind, Period>
-export const boardKinds = (expanded: boolean): PlanKind[] => expanded ? ['month', 'week', 'quarter', 'year'] : ['month', 'week']
+export const targetPeriods = { weekMonth: ['week', 'month'], quarterYear: ['quarter', 'year'] } as const
+export type TargetRange = keyof typeof targetPeriods
 export type BoardGroup = { id: string; name: string }
 export type BoardOverview = {
   groups: BoardGroup[]
@@ -23,7 +25,7 @@ export type BoardDetail = {
   userId: string; userName: string; id: string | null; name: string
   code: string | null; customerName: string | null; date: string | null
   completed: boolean; deleted: boolean
-} & ({ type: 'opportunities'; amount: number } | { type: Exclude<keyof Metrics, 'opportunities'> })
+} & ({ type: AmountKind; amount: number } | { type: Exclude<keyof Metrics, AmountKind> })
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
 
 // Compare like units only. A new opportunity or a large amount cannot complete a follow-up task.
@@ -34,7 +36,7 @@ export function execution({ projects, channels, tasks }: Metrics): Counts {
   }
 }
 
-export const amountOf = ({ amount, amountGoal }: WithAmount): Counts => ({ count: amount, goal: amountGoal })
+export const amountOf = ({ amount, amountGoal }: Amounts): Counts => ({ count: amount, goal: amountGoal })
 
 export function percent({ count, goal }: Counts, decimals: 1 | 2 = 1) {
   if (!goal) return null
@@ -58,10 +60,11 @@ function add(target: Counts, source: Counts) {
   target.goal += source.goal
 }
 
-// Sum member targets and actuals first, not their percentages. Only plan targets include cents.
+// Sum money in cents before calculating rates, including approved quotes with fractional yuan.
 export function summarize(items: readonly PlanState[], canUseChannels: boolean) {
   const totals: Metrics = {
     opportunities: { count: 0, goal: 0, amount: 0, amountGoal: 0 },
+    performance: { amount: 0, amountGoal: 0 },
     projects: { count: 0, goal: 0 },
     channels: canUseChannels ? { count: 0, goal: 0 } : null,
     tasks: { count: 0, goal: 0 },
@@ -71,25 +74,30 @@ export function summarize(items: readonly PlanState[], canUseChannels: boolean) 
     if (!metrics) continue
     filled++
     add(totals.opportunities, metrics.opportunities)
-    totals.opportunities.amount += metrics.opportunities.amount
-    totals.opportunities.amountGoal += Math.round(metrics.opportunities.amountGoal * 100)
+    for (const kind of ['opportunities', 'performance'] as const) {
+      totals[kind].amount += Math.round(metrics[kind].amount * 100)
+      totals[kind].amountGoal += Math.round(metrics[kind].amountGoal * 100)
+    }
     add(totals.projects, metrics.projects)
     if (totals.channels && metrics.channels) add(totals.channels, metrics.channels)
     add(totals.tasks, metrics.tasks)
   }
-  totals.opportunities.amountGoal /= 100
+  for (const amounts of [totals.opportunities, totals.performance]) {
+    amounts.amount /= 100
+    amounts.amountGoal /= 100
+  }
   return filled ? { ...totals, filled } : null
 }
 
-function monthlyRank(person: BoardPerson) {
-  const goal = person.month.metrics?.opportunities
+function opportunityRank(person: BoardPerson, kind: PlanKind) {
+  const goal = person[kind].metrics?.opportunities
   // A real 0% ranks above an absent or undefined rate. Don't sort rounded display values.
   return goal?.amountGoal ? goal.amount / goal.amountGoal : -1
 }
 
-export function groupSummary({ members, personal, canUseChannels }: BoardOverview) {
+export function groupSummary({ members, personal, canUseChannels }: BoardOverview, kind: PlanKind = 'month') {
   const others = members.filter((person) => person.userId !== personal.userId)
-  others.sort((a, b) => monthlyRank(b) - monthlyRank(a))
+  others.sort((a, b) => opportunityRank(b, kind) - opportunityRank(a, kind))
   const total = (kind: PlanKind) => summarize(members.map((person) => person[kind]), canUseChannels)
   return {
     others,

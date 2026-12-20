@@ -8,6 +8,7 @@ import { periodFor } from './plans'
 
 const metrics: Metrics = {
   opportunities: { count: 6, goal: 4, amount: 60, amountGoal: 0.1 },
+  performance: { amount: 0.1, amountGoal: 1 },
   projects: { count: 1, goal: 2 },
   channels: { count: 1, goal: 3 }, tasks: { count: 1, goal: 1 },
 }
@@ -42,6 +43,7 @@ describe('统一市场计划看板', () => {
   it('成员汇总先求和再算比例，目标按分相加，未建和待填写不冒充零目标', () => {
     const second: PlanState = { status: 'filled', metrics: {
       opportunities: { count: 0, goal: 1, amount: 0, amountGoal: 0.2 },
+      performance: { amount: 0.2, amountGoal: 5 },
       projects: { count: 0, goal: 0 },
       channels: { count: 0, goal: 0 }, tasks: { count: 2, goal: 2 },
     } }
@@ -50,6 +52,8 @@ describe('统一市场计划看板', () => {
     expect(percent(execution(totals))).toBe(62.5)
     expect(totals.projects).toEqual({ count: 1, goal: 2 })
     expect(amountOf(totals.opportunities)).toEqual({ count: 60, goal: 0.3 })
+    expect(amountOf(totals.performance)).toEqual({ count: 0.3, goal: 6 })
+    expect(percent(amountOf(totals.performance), 2)).toBe(5)
     expect(summarize([missing, pending], true)).toBeNull()
     expect(summarize([first], false)?.channels).toBeNull()
   })
@@ -80,6 +84,14 @@ describe('统一市场计划看板', () => {
     expect(groupSummary(overview).others).toEqual([])
   })
 
+  it('组员排序跟随所选周期，未填报排在有目标的成员之后', () => {
+    const monthly = person('月度第一', 20, 10)
+    const other = { ...me, userId: '已填周计划' }
+    const data = { ...overview, members: [monthly, other] }
+    expect(groupSummary(data, 'month').others[0]).toBe(monthly)
+    expect(groupSummary(data, 'week').others[0]).toBe(other)
+  })
+
   it('时间进度按北京时间业务日期含当日，支持未来、历史、闰月和跨年周', () => {
     const week = overview.periods.week
     expect(elapsedPercent(week, '2026-12-27')).toBe(0)
@@ -90,13 +102,15 @@ describe('统一市场计划看板', () => {
     expect(elapsedPercent(periodFor('month', '2028-02-01'), '2028-02-28')).toBe(96.55)
   })
 
-  it('看板只传周一起点与可选组，四个周期的商机明细按各自首日查询', () => {
+  it('看板只传周一起点与可选组，商机及业绩明细按各自周期首日查询', () => {
     const week = periodFor('week', '2027-01-01')
     expect(boardQuery(week)).toBe('/api/marketing-plans/board/overview?date=2026-12-28')
     expect(boardQuery(week, 'g')).toBe('/api/marketing-plans/board/overview?date=2026-12-28&groupId=g')
     for (const period of Object.values(overview.periods)) {
-      const url = `/api/marketing-plans/board/details?kind=${period.kind}&date=${period.start}&scope=team&dimension=opportunities`
-      expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, 'opportunities')).toBe(`${url}&groupId=g&memberId=a`)
+      for (const dimension of ['opportunities', 'performance'] as const) {
+        const url = `/api/marketing-plans/board/details?kind=${period.kind}&date=${period.start}&scope=team&dimension=${dimension}`
+        expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, dimension)).toBe(`${url}&groupId=g&memberId=a`)
+      }
     }
   })
 
