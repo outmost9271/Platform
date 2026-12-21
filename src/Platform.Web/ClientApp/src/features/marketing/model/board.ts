@@ -1,5 +1,4 @@
-import dayjs from 'dayjs'
-import { monthlyShare, type Period, type PlanKind } from './plans'
+import type { Period, PlanKind } from './plans'
 
 export type Counts = { count: number; goal: number }
 type Amounts = { amount: number; amountGoal: number }
@@ -10,8 +9,6 @@ export type PlanState = { closedAt?: number | null } & (
 )
 export type BoardPerson = { userId: string; name: string } & Record<PlanKind, PlanState>
 export type BoardPeriods = Record<PlanKind, Period>
-export const targetPeriods = { weekMonth: ['week', 'month'], quarterYear: ['quarter', 'year'] } as const
-export type TargetRange = keyof typeof targetPeriods
 export type BoardGroup = { id: string; name: string }
 export type BoardOverview = {
   groups: BoardGroup[]
@@ -50,18 +47,11 @@ export function percent({ count, goal }: Counts, decimals: 1 | 2 = 1) {
 
 export const rateText = (rate: number | null) => rate === null ? '—' : `${rate}%`
 
-// Weekly amountGoal is a placeholder. Only the count has a weekly opportunity target.
-export function weeklyOpportunityRates(opportunities: Metrics['opportunities'], monthGoal: number | null) {
-  return { share: monthlyShare(opportunities.amount, monthGoal), countRate: percent(opportunities, 2) }
-}
-
-/** Calendar days through today, inclusive. The selected week is not the reference clock. */
-export function elapsedPercent({ start, end }: Period, today: string) {
-  if (today < start) return 0
-  if (today >= end) return 100
-  const first = dayjs(start)
-  const elapsed = dayjs(today).diff(first, 'day') + 1
-  return Math.round(elapsed * 10000 / (dayjs(end).diff(first, 'day') + 1)) / 100
+// A weekly opportunity target is a count. Its amountGoal is only an API placeholder.
+export function boardMeasure(metrics: Metrics, kind: PlanKind, dimension: AmountKind) {
+  const amounts = amountOf(metrics[dimension])
+  const goal = kind === 'week' && dimension === 'opportunities' ? null : amounts.goal
+  return { actual: amounts.count, goal, rate: goal === null ? null : percent(amounts, 2) }
 }
 
 function add(target: Counts, source: Counts) {
@@ -96,17 +86,6 @@ export function summarize(items: readonly PlanState[]) {
   return filled ? { ...totals, filled } : null
 }
 
-// Match the weekly actuals and drill-down exactly. Never use a partial denominator.
-function weeklyMonthGoal(members: readonly BoardPerson[]) {
-  let cents = 0
-  for (const { week, month } of members) {
-    if (!week.metrics) continue
-    if (!month.metrics) return null
-    cents += Math.round(month.metrics.opportunities.amountGoal * 100)
-  }
-  return cents / 100
-}
-
 export function groupSummary({ members, personal }: BoardOverview, kind: PlanKind = 'month') {
   const sortedBy: AmountKind = kind === 'week' ? 'performance' : 'opportunities'
   function rank(person: BoardPerson) {
@@ -117,9 +96,7 @@ export function groupSummary({ members, personal }: BoardOverview, kind: PlanKin
   const others = members.filter((person) => person.userId !== personal.userId)
   others.sort((a, b) => rank(b) - rank(a))
   const total = summarize(members.map((person) => person[kind]))
-  return {
-    others, sortedBy, total, size: members.length,
-    includesSelf: others.length !== members.length,
-    monthGoal: kind === 'week' && total ? weeklyMonthGoal(members) : null,
-  }
+  // Weekly work always follows the selected week, even when the amount columns show a longer period.
+  const week = kind === 'week' ? total : summarize(members.map((person) => person.week))
+  return { others, sortedBy, total, size: members.length, weeklyTasks: week && execution(week) }
 }

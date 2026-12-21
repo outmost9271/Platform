@@ -1,5 +1,5 @@
 import { Alert, Anchor, Button, Group, Stack, Text, Title } from '@mantine/core'
-import { mdiArrowRight, mdiPlus } from '@mdi/js'
+import { mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -13,19 +13,19 @@ import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { boardQuery, entriesUrl } from '../api/marketingPlansApi'
 import { useBoardRead } from '../hooks/useBoardRead'
-import type { BoardOverview, DetailKind, DetailScope, TargetRange } from '../model/board'
+import type { BoardOverview, DetailKind, DetailScope } from '../model/board'
 import { periodFor, type Period, type PlanKind, type PlanListResponse } from '../model/plans'
 import { planCounts } from '../model/planStatus'
-import { entryPath, planListPath, validDate } from '../public/planLinks'
+import { planListPath, validDate } from '../public/planLinks'
 import { BoardDetails, BoardRecords } from './BoardDetails'
-import { BoardResults, type RangeSelection } from './BoardResults'
+import { BoardResults } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
 import { FollowUpWorkbench } from './FollowUpWorkbench'
 import { PeriodTools } from './PeriodTools'
 
 type DrillDown = { period: Period; dimension: DetailKind; trigger: HTMLButtonElement; target: DetailScope }
 type Viewer = { userId: string; canUseChannels: boolean }
-type PeriodDisplay = RangeSelection & { memberKind: PlanKind; changeMemberKind: (kind: PlanKind) => void }
+type PeriodDisplay = { memberKind: PlanKind; changeMemberKind: (kind: PlanKind) => void }
 
 function BoardContent({ data, today, display, changeGroup, onDenied }: {
   data: BoardOverview; today: string; display: PeriodDisplay; changeGroup: (group: string) => void; onDenied: () => void
@@ -33,7 +33,7 @@ function BoardContent({ data, today, display, changeGroup, onDenied }: {
   const text = useBilingualText()
   const { personal, groups, groupId, periods, canUseChannels } = data
   const group = groups.find((item) => item.id === groupId)
-  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; range: TargetRange; returnTo?: string }>()
+  const [selection, setSelection] = useState<{ id: string; trigger: HTMLButtonElement; returnTo?: string }>()
   const [detail, setDetail] = useState<DrillDown>()
   const member = group && selection && data.members.find((item) => item.userId === selection.id && item.userId !== personal.userId)
   const memberScope = group && member && { scope: 'team' as const, groupId: group.id, memberId: member.userId }
@@ -53,13 +53,12 @@ function BoardContent({ data, today, display, changeGroup, onDenied }: {
     queueMicrotask(() => detail?.trigger.focus({ preventScroll: true }))
   }
   const work = text('本周工作明细', 'Weekly work details')
-  return <Stack gap="lg" miw={0}>
-    <BoardResults {...common} person={personal} display={display} personal
+  return <Stack gap={24} miw={0}>
+    <BoardResults {...common} person={personal} personal
       open={(period, dimension, trigger) => setDetail({ period, dimension, trigger, target: { scope: 'personal' } })} />
-    {group ? <BoardTeam data={data} today={today} changeGroup={changeGroup} kind={display.memberKind} changeKind={display.changeMemberKind}
+    {group ? <BoardTeam data={data} changeGroup={changeGroup} kind={display.memberKind} changeKind={display.changeMemberKind}
       openTotal={(period, dimension, trigger) => setDetail({ period, dimension, trigger, target: { scope: 'team', groupId: group.id } })}
-      openMember={(id, trigger) => setSelection({ id, trigger,
-        range: display.memberKind === 'year' || display.memberKind === 'quarter' ? 'quarterYear' : 'weekMonth' })} />
+      openMember={(id, trigger) => setSelection({ id, trigger })} />
       : <Empty appearance="compact" title={text('暂无可查看的用户组', 'No groups available')} />}
     {group && member && memberScope && selection && <DraggableModal opened title={text(`${member.name} · 个人看板`, `${member.name} · Personal board`)}
       size="min(76rem, 90vw)" onClose={closeMember} returnFocus={false} trapFocus={!detail}
@@ -70,7 +69,6 @@ function BoardContent({ data, today, display, changeGroup, onDenied }: {
             : text(' · 周计划已完结，未填报', ' · Weekly plan closed without submission'))}
         </Text>
         <BoardResults {...common} person={member} returnTo={selection.returnTo}
-          display={{ range: selection.range, changeRange: (range) => setSelection({ ...selection, range, returnTo: undefined }) }}
           open={(period, dimension, trigger, source) => {
             setSelection((current) => current && { ...current, returnTo: source })
             setDetail({ period, dimension, trigger, target: memberScope })
@@ -99,27 +97,6 @@ function PlanReminders({ items, today }: { items: PlanListResponse['items']; tod
   </Group>
 }
 
-function WeeklyPlanLink({ data, today }: { data: BoardOverview; today: string }) {
-  const text = useBilingualText()
-  const { status, closedAt, metrics } = data.personal.week
-  const period = data.periods.week
-  const missing = status === 'missing'
-  const review = !missing && (!!closedAt || today > period.end)
-  function label() {
-    if (missing) return text('新建周计划', 'New weekly plan')
-    if (closedAt) return metrics ? text('查看已完结周计划', 'View closed weekly plan')
-      : text('周计划已完结 · 未填报', 'Weekly plan closed · Not submitted')
-    if (review) return text('完结周计划', 'Close weekly plan')
-    return status === 'pending' ? text('填写周计划', 'Fill weekly plan') : text('查看周计划', 'View weekly plan')
-  }
-  return <Button component={Link} variant="light" h="var(--app-toolbar-field-size)"
-    to={entryPath(period, missing) + (review ? '&review=1' : '')}
-    leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
-    rightSection={!missing && <Icon path={mdiArrowRight} size={0.85} aria-hidden="true" />}>
-    {label()}
-  </Button>
-}
-
 function BoardPage({ userId, canUseChannels, entries, url, today, date, changeDate, groupId, changeGroup, pendingHeight, display, onDenied }: Viewer & {
   entries: ReturnType<typeof useBoardRead<PlanListResponse>>
   url: string; today: string; date: string; changeDate: (date: string) => void; display: PeriodDisplay
@@ -133,13 +110,12 @@ function BoardPage({ userId, canUseChannels, entries, url, today, date, changeDa
   // Keep the lower group picker in view without retaining data from the previous scope.
   return <Stack ref={board} gap="md" miw={0} mih={!data && !error ? pendingHeight : undefined}>
     <WorkspaceToolbar actions={<>
-      {data && <WeeklyPlanLink data={data} today={today} />}
+      {data && entries.data && <PlanReminders items={entries.data.items} today={today} />}
       <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog" onClick={() => setFollowing(true)}
         leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新增跟进', 'Add follow-up')}</Button>
     </>}>
       <PeriodTools kind="week" date={date} today={today} toolbar change={changeDate} />
       <RefreshButton label={text('刷新计划看板', 'Refresh board')} onClick={refresh} loading={isValidating || entries.isValidating} />
-      {data && entries.data && <PlanReminders items={entries.data.items} today={today} />}
     </WorkspaceToolbar>
     {data && entries.error && <ReadError error={entries.error} retry={() => void entries.mutate()} loading={entries.isValidating} />}
     {error && (groupId && isForbiddenError(error) ? <Alert color="orange">
@@ -158,7 +134,6 @@ export function PlanBoard(viewer: Viewer) {
   const [params, setParams] = useSearchParams()
   const [group, setGroup] = useState<{ id?: string; week?: string; height?: number }>({})
   const [revision, setRevision] = useState(0)
-  const [range, changeRange] = useState<TargetRange>('weekMonth')
   const [memberKind, changeMemberKind] = useState<PlanKind>('month')
   const today = getBusinessToday()
   const anchor = params.get('date')
@@ -170,6 +145,6 @@ export function PlanBoard(viewer: Viewer) {
   return <BoardPage {...viewer} key={`${url}/${revision}`} entries={entries} url={url} today={today} date={week.start}
     groupId={group.id} pendingHeight={group.week === week.start ? group.height : undefined}
     changeGroup={(id, height) => setGroup({ id, height, week: week.start })} onDenied={() => setRevision((value) => value + 1)}
-    display={{ range, changeRange, memberKind, changeMemberKind }}
+    display={{ memberKind, changeMemberKind }}
     changeDate={(date) => setParams({ date: periodFor('week', date).start }, { replace: true })} />
 }
