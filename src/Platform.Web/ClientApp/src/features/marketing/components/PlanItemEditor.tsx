@@ -8,10 +8,10 @@ import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { useActionConfirmation } from '@Shared/ui/ConfirmRowAction'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
-import { formatWan, wanNumber, wanToYuan } from '@Shared/utils/currency'
+import { wanNumber, wanToYuan } from '@Shared/utils/currency'
 import { useBoardRead } from '../hooks/useBoardRead'
 import {
-  maxPlanAmount, opportunityAmountError, targetStages, workErrors, workLimit,
+  opportunityAmountError, targetStages, workErrors, workLimit,
   type NamedRecord, type Period, type PlanWork, type ProjectItem, type WorkItem,
 } from '../model/plans'
 import { FollowUpTargetSelect, PlanProjectSelect } from './FollowUpTargets'
@@ -77,7 +77,7 @@ export function PlanItemEditor({ userId, period, dimension, index, original, car
   const amountMessages = {
     required: text('请填写商机金额', 'Enter an opportunity amount'),
     integer: text('商机金额须为非负整数（万元）', 'Enter a non-negative whole number in units of CNY 10,000'),
-    total: text(`商机金额合计不能超过 ${formatWan(maxPlanAmount)}`, 'Total opportunity amount cannot exceed 999999.999999 units of CNY 10,000'),
+    total: text('商机金额合计不能超过 999999 万元', 'Total opportunity amount cannot exceed 999999 units of CNY 10,000'),
   }
   const dropdown = { onDropdownOpen: () => setPicker(true), onDropdownClose: () => setPicker(false) }
   const close = () => confirmLeave(onClose)

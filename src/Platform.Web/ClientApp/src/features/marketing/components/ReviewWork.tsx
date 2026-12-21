@@ -2,7 +2,7 @@ import { Badge, Button, Group, ScrollArea, Stack, Table, Text, Textarea } from '
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { formatWan } from '@Shared/utils/currency'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 import { candidates, checkDecision, projectCheck, type Decision, type Evidence, type ReviewInput, type ReviewKind } from '../model/review'
 import { usePlanGroups } from './PlanGroup'
 import { usePlanStages } from './PlanItems'
@@ -12,9 +12,10 @@ type RowProps = { data: Evidence; row: Decision; readOnly: boolean; change: (row
 
 function Matching({ data, row, readOnly, change, draft }: RowProps & { draft: ReviewInput }) {
   const text = useBilingualText()
+  const { money } = usePlanLabels()
   const taken = new Set(draft.decisions.filter((item) => item !== row).flatMap((item) => item.projectIds))
   const options = candidates(data, row.index).map((d) => {
-    const label = `${d.name} · ${d.date} · ${formatWan(d.amount)}`
+    const label = `${d.name} · ${d.date} · ${money(d.amount)}`
     return { value: d.id, label: label + (taken.has(d.id) ? text('（已匹配）', ' (in use)') : ''), disabled: taken.has(d.id) }
   })
   const hint = text('同客户、本期本人负责的新增项目，可多选', 'New projects for this customer owned by you; multiple allowed')
@@ -103,6 +104,7 @@ function Disposition({ row, data, readOnly, change, previous }: RowProps & { pre
 
 export function ReviewWork({ data, kind, draft, readOnly, change }: Omit<RowProps, 'row'> & { kind: ReviewKind; draft: ReviewInput }) {
   const text = useBilingualText()
+  const { money } = usePlanLabels()
   const groups = usePlanGroups()
   const stages = usePlanStages(kind === 'projects' && !!data.projects.length)
   const rows = draft.decisions.filter((d) => d.kind === kind)
@@ -124,7 +126,7 @@ export function ReviewWork({ data, kind, draft, readOnly, change }: Omit<RowProp
       return <Stack className={classes.reviewItem} key={index} gap="sm" data-review-row={index} tabIndex={-1}>
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={600}>{index + 1}. {name}
-            {'amount' in target && ` · ${target.customerName} · ${text('计划金额', 'Planned amount')} ${formatWan(target.amount)}`}
+            {'amount' in target && ` · ${target.customerName} · ${text('计划金额', 'Planned amount')} ${money(target.amount)}`}
           </Text>
           <Group gap="xs" wrap="nowrap">
             {kind === 'breakthroughs' && <Text size="sm" c="dimmed" textWrap="nowrap">{text('覆盖', 'Covered')} {state.covered}/{data.contacts[index].length}</Text>}

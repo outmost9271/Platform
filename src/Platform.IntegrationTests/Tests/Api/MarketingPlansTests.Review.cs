@@ -245,7 +245,7 @@ public sealed partial class MarketingPlansTests
         var review = (await Review(client, plan.Id)).Review;
         var previous = Assert.Single(review.Evidence.Revisions!);
         Assert.Equal(20_000m, previous.OpportunityAmount);
-        Assert.Contains("20000 元", Assert.Single(previous.Opportunities));
+        Assert.Contains("2 万元", Assert.Single(previous.Opportunities));
         await ClosePlan(client, plan.Id, ReviewInput(review) with
         {
             Decisions = [new("opportunities", 0, [], "", "carry", "下期确认预算")]

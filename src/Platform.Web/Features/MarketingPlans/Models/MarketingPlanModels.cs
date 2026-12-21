@@ -65,7 +65,7 @@ public sealed record MarketingPlanInput(
             text.Length <= max && !text.Contains('\0');
 
         if (!ValidAmount(PerformanceGoal))
-            return "业绩目标应在 0 至 9999999999.99 之间，最多两位小数。";
+            return "业绩目标应在 0 至 999999.999999 万元之间，最多六位小数。";
         if (Kind == "week")
         {
             if (OpportunityAmount != null || OpportunityItems == null)
@@ -75,13 +75,13 @@ public sealed record MarketingPlanInput(
                     !ValidText(o.Name, 200) || !ValidText(o.Description, 1000)))
                 return "请选择商机客户，填写 1 至 200 字的商机名称和 1 至 1000 字的描述。";
             if (OpportunityItems.Any(o => o.Amount < 0 || o.Amount > MaxAmount || o.Amount % 10_000 != 0))
-                return "每项商机金额须为非负整万元，且不超过 9999999999.99 元。";
-            if (OpportunityItems.Sum(o => o.Amount) > MaxAmount) return "周计划商机总金额不能超过 9999999999.99 元。";
+                return "商机金额须为 0 至 999999 之间的整数（万元）。";
+            if (OpportunityItems.Sum(o => o.Amount) > MaxAmount) return "周计划商机总金额不能超过 999999 万元。";
         }
         else
         {
             if (OpportunityItems != null) return "年、季、月计划不填写商机明细。";
-            if (!ValidAmount(OpportunityAmount)) return "商机金额应在 0 至 9999999999.99 之间，最多两位小数。";
+            if (!ValidAmount(OpportunityAmount)) return "商机金额应在 0 至 999999.999999 万元之间，最多六位小数。";
         }
 
         if (Projects == null || Breakthroughs == null) return "请完整提交项目推进和关键人突破。";

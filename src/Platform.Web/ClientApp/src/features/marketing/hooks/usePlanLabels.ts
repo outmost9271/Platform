@@ -1,8 +1,6 @@
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { ancestorsOf, percentageOf, type Period, type PlanKind } from '../model/plans'
-import { planMoney } from '../model/planTree'
-
-const boardNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 4 })
+import { formatWan } from '@Shared/utils/currency'
+import { ancestorsOf, shareOfGoal, type Period, type PlanKind } from '../model/plans'
 
 export function usePlanLabels() {
   const text = useBilingualText()
@@ -39,25 +37,18 @@ export function usePlanLabels() {
       case 'week': return `${start.slice(5).replace('-', '.')} – ${end.slice(5).replace('-', '.')}`
     }
   }
-  const money = (amount: number) => text(planMoney(amount, true), planMoney(amount, false))
-  function boardAmounts(actual: number, goal: number | null) {
-    // One unit per pair. Use 元 for both sides if either side would lose cents in 万.
-    const wan = [actual, goal].every((amount) => amount === null || amount === 0 || (amount >= 10000 && Number.isInteger(amount)))
-    const format = (amount: number) => text(boardNumber.format(wan ? amount / 10000 : amount), planMoney(amount, false))
-    const unit = text(wan ? ' 万' : ' 元', '')
-    return { actual: format(actual), goal: goal === null ? null : format(goal), unit }
-  }
+  const money = (amount: number) => formatWan(amount, text('万元', '× 10,000 CNY'))
   function breakdown(period: Period, amount: number, parentAmount: number | null) {
     const parent = ancestorsOf(period).at(-1)
     if (!parent || parentAmount === null) return '—'
     const name = treeLabel(parent)
     const base = `${name} ${money(parentAmount)}`
     if (!parentAmount) return base
-    const share = percentageOf(String(amount), parentAmount)
+    const share = shareOfGoal(amount, parentAmount)
     return `${base} × ${amount > 0 && share === '0' ? '<0.0001' : share}%`
   }
   function action(kind: PlanKind, zh: string, en: string) {
     return text(`${zh}${names[kind]}`, `${en} ${names[kind].toLowerCase()}`)
   }
-  return { names, targets, current, periodLabel, treeLabel, money, boardAmounts, breakdown, action }
+  return { names, targets, current, periodLabel, treeLabel, money, breakdown, action }
 }

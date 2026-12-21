@@ -20,8 +20,8 @@ const person = (userId: string, amount: number, amountGoal: number): BoardPerson
   month: { status: 'filled', metrics: { ...metrics, opportunities: { ...metrics.opportunities, amount, amountGoal } } },
   week: pending,
 })
-const week = (amount: number, amountGoal: number): PlanState => ({ status: 'filled', metrics: {
-  ...metrics, opportunities: { ...metrics.opportunities, amountGoal: 0 }, performance: { amount, amountGoal },
+const week = (amount: number, amountGoal: number, target = 0): PlanState => ({ status: 'filled', metrics: {
+  ...metrics, opportunities: { ...metrics.opportunities, amountGoal: target }, performance: { amount, amountGoal },
 } })
 const me = { ...person('me', 80, 100), week: week(20, 50) }
 const overview: BoardOverview = {
@@ -93,15 +93,15 @@ describe('统一市场计划看板', () => {
     expect(groupSummary(overview).others).toEqual([])
   })
 
-  it('周商机没有金额目标，个人与全组只比较数量，不借月目标或周业绩目标', () => {
-    const peer = { ...person('同事', 40, 80), week: week(12, 20) }
+  it('周商机独立比较金额和数量，全组汇总各自目标，不借月目标或周业绩目标', () => {
+    const peer = { ...person('同事', 40, 80), week: week(12, 20, 10000) }
     const members = [me, peer, person('待填周计划', 10, 1000)]
     const { total } = groupSummary({ ...overview, members }, 'week')
-    expect(boardMeasure(metrics, 'week', 'opportunities')).toEqual({ actual: 60, goal: null, rate: null })
-    expect(boardMeasure(total!, 'week', 'opportunities')).toEqual({ actual: 120, goal: null, rate: null })
+    expect(boardMeasure(me.week.metrics!, 'opportunities')).toEqual({ actual: 60, goal: 0, rate: null })
+    expect(boardMeasure(peer.week.metrics!, 'opportunities')).toEqual({ actual: 60, goal: 10000, rate: 0.6 })
+    expect(boardMeasure(total!, 'opportunities')).toEqual({ actual: 120, goal: 10000, rate: 1.2 })
     expect(total!.opportunities).toMatchObject({ count: 12, goal: 8 })
-    expect(boardMeasure(total!, 'week', 'performance')).toEqual({ actual: 32, goal: 70, rate: 45.71 })
-    expect(boardMeasure(total!, 'month', 'opportunities')).toEqual({ actual: 120, goal: 0, rate: null })
+    expect(boardMeasure(total!, 'performance')).toEqual({ actual: 32, goal: 70, rate: 45.71 })
   })
 
   it('周按业绩排序，月季年按商机排序；未建、待填写和零目标均排在实际 0% 之后', () => {

@@ -6,7 +6,6 @@ import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { formatMoney } from '@Shared/utils/currency'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import table from '@Shared/styles/ResponsiveTable.module.css'
@@ -15,12 +14,14 @@ import { detailQuery } from '../api/marketingPlansApi'
 import type { BoardDetail, DetailKind, DetailResponse, DetailScope } from '../model/board'
 import type { Period } from '../model/plans'
 import { useBoardRead } from '../hooks/useBoardRead'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 import { usePlanGroups } from './PlanGroup'
 
 const pageSize = 20
 
 function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimension: DetailKind; title: string }) {
   const text = useBilingualText()
+  const { money: formatAmount } = usePlanLabels()
   const amounts = dimension === 'opportunities' || dimension === 'performance'
   const project = amounts || dimension === 'projects'
   const execution = dimension === 'execution'
@@ -55,7 +56,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Td data-label={customer}>{item.customerName || '—'}</Table.Td>}
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>
-        {'amount' in item ? <Table.Td data-label={money} ta="right">{formatMoney(item.amount)}</Table.Td>
+        {'amount' in item ? <Table.Td data-label={money} ta="right">{formatAmount(item.amount)}</Table.Td>
           : <Table.Td data-label={status}>
             <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
               {item.completed ? text('已完成', 'Done') : text('未完成', 'Open')}
@@ -86,7 +87,8 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const showCoverageNote = breakthroughs || (data.dimension === 'execution' && data.items.some((item) => item.type === 'breakthroughs'))
   const searchLabel = breakthroughs ? text('搜索客户或成员', 'Search customer or member')
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
-  const amount = amounts ? formatMoney(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
+  const { money } = usePlanLabels()
+  const amount = amounts ? money(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
   const completed = amounts ? 0 : items.filter((item) => item.completed).length
   const total = !amounts ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
     : data.dimension === 'performance' ? text(`赢单 ${items.length} 个 · 业绩合计 ${amount}`, `${items.length} wins · Sales ${amount}`)
@@ -151,7 +153,8 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
     <Stack gap="sm">
       <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{name} · {period.start} – {period.end}</Text>
       {dimension === 'opportunities' && period.kind === 'week' && <Text size="sm" c="dimmed">
-        {text('只统计本周新建商机，周计划只设数量目标。', 'New opportunities this week. Weekly targets are counts only.')}
+        {text('实际商机按本周新建项目统计，目标金额为周计划中各项商机金额之和。',
+          'Actuals come from new projects this week. The target is the sum of planned opportunity amounts.')}
       </Text>}
       <BoardRecords {...props} title={title} />
     </Stack>

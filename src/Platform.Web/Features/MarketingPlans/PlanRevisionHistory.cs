@@ -25,7 +25,7 @@ internal static class PlanRevisionHistory
         var names = current.Projects.ToDictionary(p => p.Id, p => p.Name);
         return Read(plan).Select(old => new ReviewRevision(old.Version, old.ChangedAt, old.PerformanceGoal,
             old.OpportunityAmount,
-            [.. old.Targets.OpportunityItems.Select(o => $"{o.CustomerName} · {o.Name} · {o.Amount} 元 · {o.Description}")],
+            [.. old.Targets.OpportunityItems.Select(o => $"{o.CustomerName} · {o.Name} · {o.Amount / 10_000} 万元 · {o.Description}")],
             [.. old.Targets.Projects.Select(p => $"{names.GetValueOrDefault(p.Id, p.Id.ToString())} · {p.CurrentStage} → {p.TargetStage} · {p.Description}")],
             [.. old.Targets.Breakthroughs.Select(b => $"{b.CustomerName} · {string.Join("、", b.Contacts.Select(c => c.Name))} · {b.Description}")]
         )).ToArray();

@@ -40,6 +40,17 @@ describe('完结核对', () => {
     expect(reviewStatus(e, duplicate).pending[0].index).toBe(1)
   })
 
+  it('周商机数量已达标但金额不足，仍需说明未达原因与改进措施', () => {
+    const review = fixture()
+    const { plan, deals } = review.evidence
+    plan.opportunityAmount = 10_000
+    plan.opportunityItems[0].amount = plan.opportunityAmount
+    const input = { ...newReview(review), summary: '本周复盘' }
+    expect(reviewStatus(review.evidence, input)).toMatchObject({ missed: true, improve: true, missingField: 'reason' })
+    deals[0].amount = 10_000
+    expect(reviewStatus(review.evidence, input).missed).toBe(false)
+  })
+
   it('目标阶段、执行人、变更路径和输单分别核对，无法还原的阶段不是达成', () => {
     const e = fixture().evidence
     const project = e.projects[0]

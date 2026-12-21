@@ -9,8 +9,8 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError } from '@Shared/layout/ReadFeedback'
 import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
-import { formatWan } from '@Shared/utils/currency'
 import table from '@Shared/styles/ResponsiveTable.module.css'
+import { usePlanLabels } from '../hooks/usePlanLabels'
 import type { Period, Plan, PlanWork, WorkItem } from '../model/plans'
 import { planWorkspace } from '../public/planLinks'
 import { usePlanGroups, type Dimension } from './PlanGroup'
@@ -56,6 +56,7 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
   const opportunity = dimension === 'opportunities'
   const stages = usePlanStages(project && !!items.length)
   const { label, icon } = usePlanGroups()[dimension]
+  const { money } = usePlanLabels()
   const title = project ? text('项目名称', 'Project') : opportunity ? text('商机名称', 'Opportunity') : text('客户', 'Customer')
   const related = opportunity ? text('客户', 'Customer') : text('联系人', 'Contacts')
   const amount = text('商机金额', 'Opportunity amount')
@@ -88,7 +89,7 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
               <Table.Td data-label={current}>{stages.label(item.currentStage)}</Table.Td>
               <Table.Td data-label={goal}>{stages.label(item.targetStage)}</Table.Td>
             </> : <Table.Td data-label={related}>{'contacts' in item ? item.contacts.map((c) => c.name).join('、') : item.customerName}</Table.Td>}
-            {'amount' in item && <Table.Td data-label={amount} ta="right">{formatWan(item.amount)}</Table.Td>}
+            {'amount' in item && <Table.Td data-label={amount} ta="right">{money(item.amount)}</Table.Td>}
             <Table.Td data-label={description} className={table.full}>
               <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>
             </Table.Td>

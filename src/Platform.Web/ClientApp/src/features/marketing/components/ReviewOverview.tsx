@@ -2,7 +2,6 @@ import { Accordion, Alert, Badge, Group, Progress, ScrollArea, SegmentedControl,
 import { useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { formatWan } from '@Shared/utils/currency'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent } from '../model/board'
@@ -14,7 +13,7 @@ type Metric = { name: string; actual: number; goal: number; hint?: string; manua
 
 function Sources({ data, claimed }: { data: Evidence; claimed: Set<string> }) {
   const text = useBilingualText()
-  const { periodLabel } = usePlanLabels()
+  const { periodLabel, money: formatWan } = usePlanLabels()
   const week = data.plan.kind === 'week'
   const [source, setSource] = useState(week ? 'deals' : 'children')
   const children = source === 'children'
@@ -65,6 +64,7 @@ export function ReviewOverview({ data, status, input, live }: {
   data: Evidence; status: ReturnType<typeof reviewStatus>; input: ReviewInput; live: Evidence | null
 }) {
   const text = useBilingualText()
+  const { money: formatWan } = usePlanLabels()
   const { plan } = data
   if (needsInput(plan)) return <Alert color="orange" title={text('本周未填报', 'No plan submitted')}>
     {text('只归档未填报原因及改进措施，不计作已填报，也不把缺失的目标当作零。',

@@ -2,7 +2,6 @@ import { Group, Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { formatWan } from '@Shared/utils/currency'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PerformanceNote } from './AmountFields'
@@ -17,7 +16,8 @@ function Metric({ actual, goal, money, label, children }: {
   actual: number | null; goal: number; money?: boolean; label: string; children?: ReactNode
 }) {
   const text = useBilingualText()
-  const format = money ? formatWan : String
+  const { money: formatAmount } = usePlanLabels()
+  const format = money ? formatAmount : String
   const rate = actual === null ? null : percent({ count: actual, goal }, 2)
   return <Stack role="group" aria-label={label} gap={6} className={classes.metric}>
     <Group justify="space-between" gap="xs" align="baseline">
@@ -35,6 +35,7 @@ function Metric({ actual, goal, money, label, children }: {
 function ActualOpportunities({ plan }: { plan: Plan }) {
   const text = useBilingualText()
   const { opportunities } = usePlanGroups()
+  const { money } = usePlanLabels()
   const amount = text('商机金额', 'Opportunity amount')
   const date = text('新建日期', 'Created')
   if (!plan.opportunities.length) return <Empty appearance="compact" mdiPath={opportunities.icon}
@@ -48,7 +49,7 @@ function ActualOpportunities({ plan }: { plan: Plan }) {
       </Table.Tr></Table.Thead>
       <Table.Tbody>{plan.opportunities.map((target) => <Table.Tr key={target.id}>
         <Table.Td className={table.full}><PlanProjectLink period={plan} dimension="opportunities" id={target.id} name={target.name} /></Table.Td>
-        <Table.Td data-label={amount} ta="right">{formatWan(target.amount)}</Table.Td>
+        <Table.Td data-label={amount} ta="right">{money(target.amount)}</Table.Td>
         <Table.Td data-label={date}>{target.date}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>

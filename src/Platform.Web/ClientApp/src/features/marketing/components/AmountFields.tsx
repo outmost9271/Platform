@@ -1,7 +1,6 @@
 import { SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import type { Ref } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { formatWan } from '@Shared/utils/currency'
 import {
   ancestorsOf, maxPlanAmount, monthlyShare, percentageOf, sumOpportunityAmounts, validPlanAmount, validWeeklyGoal,
   type Draft, type Period, type Plan,
@@ -10,9 +9,9 @@ import { usePlanLabels } from '../hooks/usePlanLabels'
 
 export function PeriodGoal({ period, amount }: { period: Period; amount: number }) {
   const text = useBilingualText()
-  const { periodLabel } = usePlanLabels()
+  const { periodLabel, money } = usePlanLabels()
   return <Text size="sm" c="dimmed">
-    {periodLabel(period)} {text('商机金额目标：', 'opportunity goal: ')}{formatWan(amount)}
+    {periodLabel(period)} {text('商机金额目标：', 'opportunity goal: ')}{money(amount)}
   </Text>
 }
 
@@ -27,8 +26,9 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
   submitted: boolean; firstField: Ref<HTMLInputElement>
 }) {
   const text = useBilingualText()
+  const { money } = usePlanLabels()
   const weekly = period.kind === 'week'
-  const error = (value: string) => submitted && !validPlanAmount(value) && text(`请输入 0 至 ${formatWan(maxPlanAmount)}，最多六位小数`,
+  const error = (value: string) => submitted && !validPlanAmount(value) && text(`请输入 0 至 ${money(maxPlanAmount)}，最多六位小数`,
     'Enter 0–999999.999999 with up to six decimal places')
   const performance = <TextInput ref={firstField} required inputMode="decimal"
     label={weekly ? text('业绩目标（万元）', 'Performance goal (CNY 10,000)') : text('业绩金额（万元）', 'Performance amount (CNY 10,000)')}
@@ -58,16 +58,16 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
     <SimpleGrid type="container" cols={{ base: 3, '48em': 5 }} spacing="sm">
       {performance}
       <TextInput readOnly variant="unstyled" label={text('商机金额目标合计', 'Planned opportunity total')}
-        value={formatWan(sumOpportunityAmounts(draft.opportunityItems))}
+        value={money(sumOpportunityAmounts(draft.opportunityItems))}
         error={submitted && !validWeeklyGoal(draft.opportunityItems) && text('请检查商机明细金额及合计', 'Check planned amounts and their total')} />
       <TextInput readOnly variant="unstyled" label={text('实际商机数量', 'Actual opportunity count')} value={actual.length} />
-      <TextInput readOnly variant="unstyled" label={text('实际商机金额', 'Actual opportunity amount')} value={formatWan(actualAmount)} />
+      <TextInput readOnly variant="unstyled" label={text('实际商机金额', 'Actual opportunity amount')} value={money(actualAmount)} />
       <TextInput readOnly variant="unstyled" label={text('占月目标', 'Share of monthly goal')} value={monthlyShare(actualAmount, parentAmount).text} />
     </SimpleGrid>
     <Text size="sm" c="dimmed">{text('商机金额目标为计划明细合计，实际数量和金额按本周新建且由我负责的项目统计。',
       'The goal sums planned amounts. Actuals count projects created this week that you own.')}
-      {parentAmount !== null && text(`周一所在月的商机目标：${formatWan(parentAmount)}`,
-        ` Opportunity target for the month this week starts in: ${formatWan(parentAmount)}`)}</Text>
+      {parentAmount !== null && text(`周一所在月的商机目标：${money(parentAmount)}`,
+        ` Opportunity target for the month this week starts in: ${money(parentAmount)}`)}</Text>
     <PerformanceNote />
   </Stack>
 }
