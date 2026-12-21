@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { smokeConfig, type SmokeConfig, type SmokeScope } from '../../../../scripts/deployment/smoke-config.ts'
 
 export const smokePages = [
-  { scope: 'customers', path: '/customers', api: '/api/customers', heading: '客户' },
-  { scope: 'all', path: '/channels', api: '/api/channels', heading: '渠道管理' },
+  { scope: 'customers', path: '/customers', api: '/api/customers', heading: '往来单位', tab: '客户' },
+  { scope: 'all', path: '/channels', api: '/api/channels', heading: '往来单位', tab: '渠道' },
   {
     scope: 'service-tickets',
     path: '/reports?section=service-tickets',
@@ -85,6 +85,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
         throw new Error(`接口响应结构异常：${item.api}`)
       await page.goto(item.path)
       await page.getByRole('heading', { name: item.heading, exact: true }).first().waitFor()
+      if ('tab' in item) await page.getByRole('tab', { name: item.tab, exact: true, selected: true }).waitFor()
       await page.waitForLoadState('networkidle')
       if (errors.length) throw new Error(errors.join('; '))
       checked.push(item.path)

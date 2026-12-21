@@ -1,4 +1,6 @@
-import { mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline } from '@mdi/js'
+import {
+  mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline, mdiOfficeBuildingOutline,
+} from '@mdi/js'
 import { useLocation } from 'react-router'
 import { isUuid } from '@Shared/utils/uuid'
 import type { PermissionCode, usePermission } from '@App/session/useUser'
@@ -12,17 +14,28 @@ export interface NavbarItem {
 
 export const defaultDestination = { icon: mdiFileChartOutline, label: 'common.tab.reporting', link: '/reports' }
 
+export const partnerPages: [NavbarItem, ...NavbarItem[]] = [
+  { icon: mdiHandshakeOutline, label: 'common.tab.customers', link: '/customers' },
+  { icon: mdiAccountNetworkOutline, label: 'common.tab.channels', link: '/channels', permission: 'channels.access' },
+]
+export const partnerDestination = { icon: mdiOfficeBuildingOutline, label: 'common.tab.partners', link: partnerPages[0].link }
+
+export function getPartnerPage(pathname: string) {
+  const path = pathname.replace(/\/+$/, '')
+  return partnerPages.find((page) => page.link === path)
+}
+
 // Public destinations in sidebar order. Admin groups have their own navigation.
 const publicItems: NavbarItem[] = [
   defaultDestination,
-  { icon: mdiHandshakeOutline, label: 'common.tab.customer_management', link: '/customers' },
-  { icon: mdiAccountNetworkOutline, label: 'common.tab.channels', link: '/channels', permission: 'channels.access' },
+  partnerDestination,
   { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
   { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
 ]
 
 // Only real workspace routes may be restored from this tab's navigation history.
 function matchesPublicPage(pathname: string, link: string) {
+  if (link === partnerDestination.link) return !!getPartnerPage(pathname)
   const path = pathname.replace(/\/+$/, '')
   if (path === link) return true
   if (link === '/projects' && path.startsWith('/projects/')) {

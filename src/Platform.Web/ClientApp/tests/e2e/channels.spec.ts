@@ -10,11 +10,12 @@ async function expectLayers(page: Page, count: 0 | 1 | 2) {
 test('lifecycle', { tag: '@渠道管理：必填校验、新增、整行打开合作信息弹窗、筛选、修改和确认删除' }, async ({ page }) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
-  await page.getByRole('link', { name: '渠道管理', exact: true }).click()
+  await page.getByRole('link', { name: '往来单位', exact: true }).click()
+  await page.getByRole('tab', { name: '渠道', exact: true }).click()
   await expect(page).toHaveURL('/channels')
   const title = page.getByRole('heading', { level: 1 })
   await expect(title).toHaveCount(1)
-  await expect(title).toHaveAccessibleName('渠道管理')
+  await expect(title).toHaveAccessibleName('往来单位')
   await expect(title).toBeVisible()
   const name = `联营渠道${Date.now()}`
   const vendor = `合作厂商${Date.now()}`
@@ -36,11 +37,11 @@ test('lifecycle', { tag: '@渠道管理：必填校验、新增、整行打开�
   await expect(add.getByLabel('合作认可')).toHaveValue('认可技术方案')
   await add.getByRole('button', { name: '保存' }).click()
   await expect(add).toHaveCount(0)
-  const list = page.getByRole('list', { name: '渠道管理', exact: true })
+  const list = page.getByRole('list', { name: '渠道', exact: true })
   const row = list.getByRole('listitem').filter({ hasText: name })
   await expect(row.getByText('核心')).toBeVisible()
   await page.reload()
-  const search = page.getByRole('search', { name: '渠道管理', exact: true })
+  const search = page.getByRole('search', { name: '渠道', exact: true })
   await search.getByRole('textbox', { name: /搜索渠道/ }).fill(vendor)
   await search.getByLabel('渠道类型').click()
   await page.getByRole('option', { name: '普通' }).click()
@@ -242,7 +243,7 @@ test('legacy-channel-link', { tag: '@带 channelId 的旧链接只显示正常�
   expect(unexpected).toEqual([])
 })
 
-test('access-denied', { tag: '@未获渠道权限时不可见侧栏入口，直接打开也不请求渠道数据' }, async ({ page }) => {
+test('access-denied', { tag: '@未获渠道权限时保留往来单位入口，隐藏渠道标签，直接打开也不请求渠道数据' }, async ({ page }) => {
   let reads = 0
   await page.route('**/api/account/profile', (route) => route.fulfill({
     json: { userId: 'other', role: 'User', permissions: ['projects.access'] },
@@ -252,7 +253,8 @@ test('access-denied', { tag: '@未获渠道权限时不可见侧栏入口，直�
     await page.goto(path)
     await expect(page.getByText('当前账号没有渠道管理权限，请联系管理员。')).toBeVisible()
     await expectLayers(page, 0)
-    await expect(page.getByRole('link', { name: '渠道管理' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '往来单位' })).toHaveAttribute('href', '/customers')
+    await expect(page.getByRole('tab', { name: '渠道', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '新增渠道' })).toHaveCount(0)
     expect(reads).toBe(0)
   }

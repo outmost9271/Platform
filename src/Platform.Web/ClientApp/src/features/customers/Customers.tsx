@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Empty } from '@Shared/ui/Empty'
-import { WorkspacePage } from '@App/layout/WorkspacePage'
+import { PartnerWorkspace } from '@App/layout/PartnerWorkspace'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { CustomerDetails } from './components/CustomerDetails'
 import { CustomerFields, useCustomerForm } from './components/CustomerFields'
@@ -24,7 +24,6 @@ import { RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { useListReturn } from '@App/navigation/useListReturn'
-import { usePageTitle } from '@App/navigation/usePageTitle'
 import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
 
 export default function Customers() {
@@ -36,7 +35,6 @@ export default function Customers() {
 function CustomerListPage() {
   const { t } = useTranslation()
   const listTitle = t('common.tab.customers')
-  usePageTitle(listTitle)
   const { page, setPage, initial, detailLink, onPageLoaded } = useListReturn(
     { search: '', status: '' },
     customerPageSize
@@ -71,7 +69,7 @@ function CustomerListPage() {
   }
 
   return (
-    <WorkspacePage title={t('common.tab.customer_management')}>
+    <PartnerWorkspace>
       {!unavailable && (
         <WorkspaceToolbar
           actions={
@@ -198,7 +196,7 @@ function CustomerListPage() {
         requestToken={data?.requestToken}
         onCreated={created}
       />
-    </WorkspacePage>
+    </PartnerWorkspace>
   )
 }
 

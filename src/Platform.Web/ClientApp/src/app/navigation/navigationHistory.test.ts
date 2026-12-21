@@ -40,6 +40,7 @@ describe('navigation history', () => {
   })
 
   it.each([
+    ['/customers', '?customer=company&tab=contacts'],
     ['/reports', '?tab=weekly'],
     ['/marketing', '?tab=weekly-monthly'],
   ])('退出管理模式时恢复 %s 的选中标签', (pathname, search) => {
@@ -50,7 +51,7 @@ describe('navigation history', () => {
   })
 
   it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/', '/projects/invalid',
-    '/projects/leads/unknown', '/reports/service-tickets/invalid', '/marketing/unknown'])('无效地址 %s 不作为退出管理模式的目标', (publicPage) => {
+    '/customers/unknown', '/channels/unknown', '/projects/leads/unknown', '/reports/service-tickets/invalid', '/marketing/unknown'])('无效地址 %s 不作为退出管理模式的目标', (publicPage) => {
     sessionStorage.setItem('platform-navigation-history', JSON.stringify({ userId: owner, publicPage, groups: {} }))
     expect(getModeDestination(owner, false)).toBe('/reports')
     rememberNavigation(owner, { pathname: '/customers', search: '', hash: '' })

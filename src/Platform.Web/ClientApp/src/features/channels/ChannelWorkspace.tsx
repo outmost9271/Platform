@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { Empty } from '@Shared/ui/Empty'
-import { WorkspacePage } from '@App/layout/WorkspacePage'
+import { PartnerWorkspace } from '@App/layout/PartnerWorkspace'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { ChannelContacts } from './ChannelContacts'
 import { useChannelEditor } from './ChannelEditor'
@@ -23,7 +23,6 @@ import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { SearchInput } from '@Shared/ui/SearchInput'
-import { usePageTitle } from '@App/navigation/usePageTitle'
 import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
 import { usePermission } from '@App/session/useUser'
 import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
@@ -37,8 +36,6 @@ export default function Channels() {
   const location = useLocation()
   const { mutate } = useSWRConfig()
   const [denied, setDenied] = useState(false)
-  const title = t('common.tab.channels')
-  usePageTitle(title)
   const revoke = () => {
     setDenied(true)
     void mutate((key) => isChannelPage(key) || (typeof key === 'string' && key.startsWith(`${channelsUrl}/`)),
@@ -60,7 +57,7 @@ export default function Channels() {
     if (denied || !session.allows('channels.access')) return <Alert color="orange">{t('channels.forbidden')}</Alert>
     return <ChannelDirectory onDenied={revoke} />
   }
-  return <WorkspacePage title={title}>{content()}</WorkspacePage>
+  return <PartnerWorkspace denied={denied}>{content()}</PartnerWorkspace>
 }
 
 function ChannelDirectory({ onDenied }: { onDenied: () => void }) {

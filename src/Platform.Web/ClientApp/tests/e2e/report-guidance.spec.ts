@@ -220,13 +220,13 @@ test('change-date', { tag: '@新建切换日期先确认，放弃后不保存草
   )
 })
 
-test('leave-guard', { tag: '@切换到客户管理和浏览器后退都受离开确认保护，返回不恢复未保存内容' }, async ({ page }) => {
+test('leave-guard', { tag: '@切换到往来单位和浏览器后退都受离开确认保护，返回不恢复未保存内容' }, async ({ page }) => {
   await workspace(page)
   await page.goto('/customers')
   await page.getByRole('link', { name: '汇报', exact: true }).click()
   await expect(editor(page).getByLabel('今日目标')).toHaveValue('来自4日')
   await editor(page).getByLabel('明日目标').fill('将被丢弃')
-  await page.getByRole('link', { name: '客户管理', exact: true }).click()
+  await page.getByRole('link', { name: '往来单位', exact: true }).click()
   await page.getByRole('dialog', { name: '放弃未提交的修改？' }).getByRole('button', { name: '继续编辑' }).click()
   await expect(page).toHaveURL('/reports')
   await expect(editor(page).getByLabel('明日目标')).toHaveValue('将被丢弃')

@@ -22,7 +22,7 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   await expect(item('市场工作')).toHaveAttribute('href', '/projects')
   await expect(item('市场计划')).toHaveAttribute('href', '/marketing')
   await expect(sidebar.getByRole('link', { name: /^(主页|文章|关于)$/ })).toHaveCount(0)
-  await item('客户管理').click()
+  await item('往来单位').click()
   await expect(page).toHaveURL('/customers')
   await item('汇报').click()
   await expect(page).toHaveURL(/\/reports$/)
@@ -60,6 +60,31 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   await expect(page).toHaveURL(/section=service-tickets/)
   await expect(page.getByRole('tabpanel', { name: '服务工单' }).getByRole('button', { name: '新增服务工单' }).first()).toBeVisible()
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
+})
+
+test('partner-tabs', { tag: '@往来单位共用侧栏入口，客户在前、渠道在后，刷新和后退保持选中项' }, async ({ page }) => {
+  await loginAdmin(page)
+  const sidebar = page.locator(sidebarSelector)
+  const entry = sidebar.getByRole('link', { name: '往来单位', exact: true })
+  await expect(sidebar.getByRole('link', { name: /^(客户|渠道)(管理)?$/ })).toHaveCount(0)
+  await expect(entry).toHaveAttribute('href', '/customers')
+  await entry.click()
+  const tabs = page.getByRole('tablist', { name: '往来单位' })
+  await expect(tabs.getByRole('tab')).toHaveText(['客户', '渠道'])
+  const current = tabs.getByRole('tab', { selected: true })
+  await expect(current).toHaveText('客户')
+  await current.press('ArrowRight')
+  await expect(page).toHaveURL('/channels')
+  await expect(current).toHaveText('渠道')
+  await expect(current).toBeFocused()
+  await expect(entry).toHaveAttribute('aria-current', 'location')
+  await page.reload()
+  await expect(current).toHaveText('渠道')
+  await expect(page.getByRole('tabpanel', { name: '渠道' })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/customers')
+  await expect(current).toHaveText('客户')
+  await expect(entry).toHaveAttribute('aria-current', 'location')
 })
 
 test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签后刷新和后退保持正确选中项' }, async ({ page }) => {
@@ -149,7 +174,7 @@ for (const signedIn of [false, true]) {
   test(`root-${signedIn ? 'signed-in' : 'guest'}`, { tag: `@${signedIn ? '登录' : '匿名'}访问根路径时直接替换为汇报，后退不再经过根路径` }, async ({ page }) => {
     if (signedIn) await loginAdmin(page)
     await page.goto('/customers')
-    await expect(page.getByRole('heading', { name: '客户管理', level: 1, exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '往来单位', level: 1, exact: true })).toBeVisible()
     const before = await page.evaluate(() => history.length)
     await page.goto('/')
     await expect(page).toHaveURL('/reports')
@@ -171,7 +196,7 @@ test('brand-links', { tag: '@认证页和侧栏品牌均可用键盘通过原生
   await authLink.press('Enter')
   await expect(page).toHaveURL('/reports')
   const sidebar = page.locator(sidebarSelector)
-  await sidebar.getByRole('link', { name: '客户管理' }).click()
+  await sidebar.getByRole('link', { name: '往来单位' }).click()
   await expect(page).toHaveURL('/customers')
   const sidebarLink = sidebar.getByRole('link', brand)
   await expect(sidebarLink).toHaveAttribute('href', '/reports')
@@ -237,8 +262,8 @@ for (const scheme of schemeCases) {
       const routes = [
         ['/reports', '汇报', '日报与周报'],
         ['/reports?section=service-tickets', '汇报', '服务工单'],
-        ['/customers', '客户管理', ''],
-        ['/channels', '渠道管理', ''],
+        ['/customers', '往来单位', '客户'],
+        ['/channels', '往来单位', '渠道'],
         ['/projects', '市场工作', '项目管理'],
         ['/marketing', '市场计划', '计划看板'],
         ['/admin/users', '用户与组织', '用户管理'],
@@ -269,7 +294,7 @@ for (const scheme of schemeCases) {
           expect(bounds.y).toBeCloseTo(24, 0)
           expect(bounds.height).toBeCloseTo(40, 0)
           expect((await heading.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
-          if (['汇报', '客户管理', '渠道管理', '市场工作', '市场计划'].includes(title)) {
+          if (['汇报', '往来单位', '市场工作', '市场计划'].includes(title)) {
             const toolbar = main.locator('[data-workspace-toolbar]').first()
             await expect(toolbar).toBeVisible()
             const box = (await toolbar.boundingBox())!
@@ -310,7 +335,7 @@ for (const scheme of schemeCases) {
         ['/admin/users', () => expect(main.getByRole('cell', { name: /^小沙鳄Crocodile\s*（xiaoshae）$/ })).toBeVisible()],
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
-        ['/customers', () => expect(main.getByRole('heading', { name: '客户管理', level: 1, exact: true })).toBeVisible()],
+        ['/customers', () => expect(main.getByRole('heading', { name: '往来单位', level: 1, exact: true })).toBeVisible()],
         [
           '/reports',
           async () => {

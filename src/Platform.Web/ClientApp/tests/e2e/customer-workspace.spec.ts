@@ -25,7 +25,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.goto('/customers')
     const list = page.getByRole('list', { name: '客户', exact: true })
     await expect(list.getByText('正常客户有限公司')).toBeVisible()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('客户管理')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('往来单位')
     await expect(page.getByRole('heading', { name: '客户', exact: true })).toHaveCount(0)
     const normal = list.locator('.mantine-Badge-root')
     await expect(normal).toHaveText('正常')
