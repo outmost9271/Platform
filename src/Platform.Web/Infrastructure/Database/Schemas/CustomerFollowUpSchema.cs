@@ -14,7 +14,8 @@ internal static class CustomerFollowUpSchema
         AND array_position("ContactNames" || "ChannelNames" || "ChannelContactNames", NULL) IS NULL
         AND array_position("ContactNames" || "ChannelNames" || "ChannelContactNames", '') IS NULL
         AND (cardinality("ContactIds") > 0 OR cardinality("ChannelIds") > 0)
-        AND ("FollowUpType" = 'opportunitySource'
-            OR ("FollowUpType" = 'keyContactBreakthrough' AND cardinality("ChannelIds") = 0))
+        AND (("FollowUpType" = 'opportunitySource' AND "BreakthroughAchieved" IS NULL)
+            OR ("FollowUpType" = 'keyContactBreakthrough' AND "BreakthroughAchieved" IS NOT NULL
+                AND cardinality("ChannelIds") = 0))
         """;
 }

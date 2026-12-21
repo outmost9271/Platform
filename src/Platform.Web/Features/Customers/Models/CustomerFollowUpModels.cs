@@ -12,8 +12,10 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
     [Required] string FollowUpType,
     [StringLength(CustomerFollowUp.MaxContentLength)] string? NextPlan = null) : IValidatableObject
 {
-    private readonly bool _contactIdsSet, _channelsSet;
+    private readonly bool _breakthroughAchievedSet, _contactIdsSet, _channelsSet;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BreakthroughAchieved { get; init { field = value; _breakthroughAchievedSet = true; } }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid[]? ContactIds { get; init { field = value; _contactIdsSet = true; } }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -30,6 +32,8 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
         switch (FollowUpType)
         {
             case CustomerFollowUp.OpportunitySource:
+                if (_breakthroughAchievedSet)
+                    yield return new ValidationResult("商机来源不能填写突破结果。", [nameof(BreakthroughAchieved)]);
                 if (ContactIds is not { Length: > 0 } && Channels is not { Length: > 0 })
                     yield return new ValidationResult("Select at least one customer contact or channel.", [nameof(ContactIds), nameof(Channels)]);
                 if ((_channelsSet && Channels is null) || Channels is { } channels &&
@@ -39,6 +43,8 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
                     yield return new ValidationResult("Select at least one distinct contact for each channel, without repeating channels.", [nameof(Channels)]);
                 break;
             case CustomerFollowUp.KeyContactBreakthrough:
+                if (BreakthroughAchieved is null)
+                    yield return new ValidationResult("请选择突破结果：已达成或未达成。", [nameof(BreakthroughAchieved)]);
                 if (_channelsSet || ContactIds is not { Length: > 0 })
                     yield return new ValidationResult("Select at least one contact and no channels.", [nameof(ContactIds)]);
                 break;
@@ -56,7 +62,7 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
 public sealed record CustomerFollowUpContactSnapshot(Guid Id, string Name);
 public sealed record CustomerFollowUpChannelSnapshot(Guid Id, string FullName, CustomerFollowUpContactSnapshot[] Contacts);
 
-public sealed record CustomerFollowUpModel(Guid Id, DateOnly Date, string FollowUpType,
+public sealed record CustomerFollowUpModel(Guid Id, DateOnly Date, string FollowUpType, bool? BreakthroughAchieved,
     CustomerFollowUpContactSnapshot[] Contacts, CustomerFollowUpChannelSnapshot[]? Channels,
     string Content, string? NextPlan, string AuthorName, DateTimeOffset CreatedAt)
 {
@@ -69,8 +75,8 @@ public sealed record CustomerFollowUpModel(Guid Id, DateOnly Date, string Follow
             .Select(group => new CustomerFollowUpChannelSnapshot(group.Key, entry.ChannelNames[group.First()],
                 [.. group.Select(i => new CustomerFollowUpContactSnapshot(entry.ChannelContactIds[i], entry.ChannelContactNames[i]))]))
             .ToArray() : null;
-        return new(entry.Id, entry.Date, entry.FollowUpType, contacts, channels, entry.Content, entry.NextPlan,
-            entry.AuthorName, entry.CreatedAt);
+        return new(entry.Id, entry.Date, entry.FollowUpType, entry.BreakthroughAchieved, contacts, channels,
+            entry.Content, entry.NextPlan, entry.AuthorName, entry.CreatedAt);
     }
 }
 

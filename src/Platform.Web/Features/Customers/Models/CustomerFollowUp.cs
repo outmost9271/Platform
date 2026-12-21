@@ -12,6 +12,7 @@ public sealed class CustomerFollowUp
     public Guid CustomerId { get; set; }
     public DateOnly Date { get; set; }
     [MaxLength(32)] public required string FollowUpType { get; set; }
+    public bool? BreakthroughAchieved { get; set; }
     // Independent snapshots in selection order.
     public Guid[] ContactIds { get; set; } = [];
     public string[] ContactNames { get; set; } = [];

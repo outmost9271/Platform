@@ -95,6 +95,7 @@ public sealed class CustomerFollowUpsController(AppDbContext context) : Controll
             CustomerId = customerId,
             Date = input.Date,
             FollowUpType = input.FollowUpType,
+            BreakthroughAchieved = input.BreakthroughAchieved,
             ContactIds = contactIds,
             ContactNames = contacts,
             ChannelIds = channelIds,

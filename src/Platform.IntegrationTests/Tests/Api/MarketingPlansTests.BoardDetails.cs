@@ -222,8 +222,8 @@ public sealed partial class MarketingPlansTests
                 [new(shared.ContactIds[0], shared.ContactNames[0])], []));
             var contact = date == latest ? manager : buyer;
             db.CustomerFollowUps.Add(new() { CustomerId = customer.Id, Date = date, AuthorId = leader.Id, AuthorName = "组长",
-                FollowUpType = CustomerFollowUp.KeyContactBreakthrough, ContactIds = [contact.Id], ContactNames = [contact.Name],
-                Content = "不应披露的客户跟进正文" });
+                FollowUpType = CustomerFollowUp.KeyContactBreakthrough, BreakthroughAchieved = true,
+                ContactIds = [contact.Id], ContactNames = [contact.Name], Content = "不应披露的客户跟进正文" });
         }
         shared.Write(content);
         await db.SaveChangesAsync(Token);

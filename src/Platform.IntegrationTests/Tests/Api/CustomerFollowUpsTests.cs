@@ -67,7 +67,7 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, deniedContacts.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, deniedWrite.StatusCode);
 
-        var breakthrough = valid with { FollowUpType = "keyContactBreakthrough" };
+        var breakthrough = valid with { FollowUpType = "keyContactBreakthrough", BreakthroughAchieved = false };
         object[] invalid = [new { valid.Date, valid.FollowUpType, valid.ContactIds }, new { valid.Content, valid.FollowUpType, valid.ContactIds },
             new { date = "2026-02-29", valid.Content, valid.FollowUpType, valid.ContactIds },
             valid with { Date = DateOnly.MinValue }, valid with { Date = DateOnly.MaxValue },
@@ -84,11 +84,19 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
             new { valid.Date, valid.Content, valid.FollowUpType, channels = Array.Empty<object>() },
             valid with { ContactIds = [], Channels = [] }, valid with { ContactIds = [Guid.Empty] },
             valid with { ContactIds = [contactId, contactId] }, valid with { ContactIds = [contactId, Guid.NewGuid()] },
-            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType },
+            valid with { BreakthroughAchieved = false }, valid with { BreakthroughAchieved = true },
+            new { valid.Date, valid.Content, valid.FollowUpType, valid.ContactIds, breakthroughAchieved = (bool?)null },
+            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType, breakthrough.ContactIds },
+            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType, breakthrough.ContactIds,
+                breakthroughAchieved = (bool?)null },
+            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType, breakthrough.ContactIds,
+                breakthroughAchieved = "false" },
+            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType, breakthrough.BreakthroughAchieved },
             breakthrough with { ContactIds = [] }, breakthrough with { ContactIds = [Guid.Empty] },
             breakthrough with { ContactIds = [contactId, contactId] }, breakthrough with { ContactIds = [contactId, Guid.NewGuid()] },
             breakthrough with { Channels = [] },
-            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType, breakthrough.ContactIds, channels = (object?)null },
+            new { breakthrough.Date, breakthrough.Content, breakthrough.FollowUpType, breakthrough.ContactIds,
+                breakthrough.BreakthroughAchieved, channels = (object?)null },
             new { valid.Date, valid.Content, valid.FollowUpType, valid.ContactIds, customerId = id },
             new { valid.Date, valid.Content, valid.FollowUpType, valid.ContactIds, contactName = "伪造" },
             new { valid.Date, valid.Content, valid.FollowUpType, valid.ContactIds, authorName = "伪造" },
@@ -118,11 +126,12 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         var contactId = await CreateContact(client, id, contact);
         var anotherId = await CreateContact(client, id, contact with { Name = "另一位" });
         var input = new CustomerFollowUpInput(Date, "  到访\n交流  ", "keyContactBreakthrough", "  发送材料\n再约时间  ")
-            { ContactIds = [anotherId, contactId] };
+            { BreakthroughAchieved = false, ContactIds = [anotherId, contactId] };
         var first = await Append(client, id, input);
         Assert.NotEqual(Guid.Empty, first.Id);
         Assert.Equal(Date, first.Date);
         Assert.Equal("keyContactBreakthrough", first.FollowUpType);
+        Assert.False(first.BreakthroughAchieved);
         Assert.Equal([new CustomerFollowUpContactSnapshot(anotherId, "另一位"), new(contactId, contact.Name)], first.Contacts);
         Assert.Null(first.Channels);
         Assert.Equal("到访\n交流", first.Content);
@@ -132,12 +141,15 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Equal(actor.Id, await db.CustomerFollowUps.Where(f => f.Id == first.Id).Select(f => f.AuthorId).SingleAsync(Token));
+        var stored = await db.CustomerFollowUps.AsNoTracking().SingleAsync(f => f.Id == first.Id, Token);
+        Assert.Equal(actor.Id, stored.AuthorId);
+        Assert.False(stored.BreakthroughAchieved);
         await db.Users.Where(u => u.Id == actor.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.RealName, "新姓名"), Token);
         using var edited = await client.PutAsJsonAsync($"{url}/contacts/{contactId}", contact with { Name = "新联系人" }, Token);
         edited.EnsureSuccessStatusCode();
         Assert.Equivalent(first, Assert.Single((await History(client, id)).Items), strict: true);
-        var second = await Append(client, id, input with { NextPlan = " \t " });
+        var second = await Append(client, id, input with { BreakthroughAchieved = true, NextPlan = " \t " });
+        Assert.True(second.BreakthroughAchieved);
         Assert.Equal(new CustomerFollowUpContactSnapshot(contactId, "新联系人"), second.Contacts[1]);
         Assert.Equal("新姓名", second.AuthorName);
         Assert.Null(second.NextPlan);
@@ -180,18 +192,19 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         var rows = Enumerable.Range(0, 31).Select(i => new CustomerFollowUp
         {
             CustomerId = id, Date = Date.AddDays(i % 2), CreatedAt = time.AddMinutes(i % 3),
-            FollowUpType = CustomerFollowUp.KeyContactBreakthrough,
+            FollowUpType = CustomerFollowUp.KeyContactBreakthrough, BreakthroughAchieved = i % 2 == 0,
             ContactIds = [contacts[i].Id], ContactNames = [contacts[i].Name],
             Content = $"记录{i}", AuthorId = actor.Id, AuthorName = actor.UserName
         }).ToArray();
         db.CustomerFollowUps.AddRange(rows);
         await db.SaveChangesAsync(Token);
-        var input = new CustomerFollowUpInput(Date, "其他客户记录", "keyContactBreakthrough") { ContactIds = [foreign.Id] };
-        await Append(client, other.Id, input);
-        foreach (var type in new[] { "keyContactBreakthrough", "opportunitySource" })
+        var source = new CustomerFollowUpInput(Date, "其他客户记录", "opportunitySource") { ContactIds = [foreign.Id] };
+        var breakthrough = source with { FollowUpType = "keyContactBreakthrough", BreakthroughAchieved = true };
+        await Append(client, other.Id, breakthrough);
+        foreach (var input in new[] { breakthrough, source })
         {
             using var wrong = await client.PostAsJsonAsync($"/api/customers/{id}/follow-ups",
-                input with { FollowUpType = type, ContactIds = [contacts[0].Id, foreign.Id] }, Token);
+                input with { ContactIds = [contacts[0].Id, foreign.Id] }, Token);
             Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         }
 
@@ -229,9 +242,11 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         var limit = new string('字', 4000);
         var contactId = await CreateContact(client, id, new("联系人", ["13800138000"]));
         var input = new CustomerFollowUpInput(Date, limit, "opportunitySource", limit) { ContactIds = [contactId] };
-        var linked = new CustomerFollowUpInput(Date, "另一次", "keyContactBreakthrough") { ContactIds = [contactId] };
+        var linked = new CustomerFollowUpInput(Date, "另一次", "keyContactBreakthrough")
+            { BreakthroughAchieved = true, ContactIds = [contactId] };
         var entries = await Task.WhenAll(Append(client, id, input), Append(client, id, linked));
         Assert.Equal("opportunitySource", entries[0].FollowUpType);
+        Assert.Null(entries[0].BreakthroughAchieved);
         Assert.Equal(new CustomerFollowUpContactSnapshot(contactId, "联系人"), Assert.Single(entries[0].Contacts));
         Assert.Null(entries[0].Channels);
         Assert.Equal(limit, entries[0].Content);
@@ -282,11 +297,20 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         }
         entry.FollowUpType = "unknown";
         await CheckConstraint();
+        entry.FollowUpType = CustomerFollowUp.KeyContactBreakthrough;
+        await CheckConstraint();
+        entry.FollowUpType = CustomerFollowUp.OpportunitySource;
+        entry.BreakthroughAchieved = false;
+        await CheckConstraint();
+        entry.BreakthroughAchieved = true;
+        await CheckConstraint();
+
         entry.ContactIds = [];
         entry.ContactNames = [];
         entry.FollowUpType = CustomerFollowUp.KeyContactBreakthrough;
         await CheckConstraint();
         entry.FollowUpType = CustomerFollowUp.OpportunitySource;
+        entry.BreakthroughAchieved = null;
         await CheckConstraint();
         entry.ContactIds = [contact.Id];
         await CheckConstraint();
@@ -317,8 +341,10 @@ public sealed class CustomerFollowUpsTests(WebApplicationTestFactory factory)
         await CheckConstraint();
         entry.ChannelIds = [Guid.NewGuid()];
         entry.FollowUpType = CustomerFollowUp.KeyContactBreakthrough;
+        entry.BreakthroughAchieved = false;
         await CheckConstraint();
         entry.FollowUpType = CustomerFollowUp.OpportunitySource;
+        entry.BreakthroughAchieved = null;
         entry.Date = DateOnly.MaxValue;
         await CheckConstraint("CK_CustomerFollowUps_Date");
         entry.Date = Date;

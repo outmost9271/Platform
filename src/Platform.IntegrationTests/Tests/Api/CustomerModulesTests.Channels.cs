@@ -170,7 +170,8 @@ public sealed partial class CustomerModulesTests
         db.CustomerContacts.Add(new() { CustomerId = customer.Id, Id = free.Id, Name = "李工", Phones = ["13800138000"] });
         db.CustomerFollowUps.Add(new()
         {
-            CustomerId = customer.Id, FollowUpType = CustomerFollowUp.KeyContactBreakthrough, ContactIds = [free.Id], ContactNames = ["李工"],
+            CustomerId = customer.Id, FollowUpType = CustomerFollowUp.KeyContactBreakthrough, BreakthroughAchieved = true,
+            ContactIds = [free.Id], ContactNames = ["李工"],
             Date = BeijingToday, Content = "关键人突破", AuthorId = owner.Id, AuthorName = owner.UserName
         });
         db.ChannelContacts.Add(Person(contact, "渠道联系人"));
@@ -262,7 +263,7 @@ public sealed partial class CustomerModulesTests
             using var rejected = await client.PostAsJsonAsync(history, body, Token);
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         }
-        await Reject(input with { FollowUpType = "keyContactBreakthrough" });
+        await Reject(input with { FollowUpType = "keyContactBreakthrough", BreakthroughAchieved = false });
         await Reject(new { input.Date, input.Content, input.FollowUpType, contactIds = (Guid[]?)null, input.Channels });
         await Reject(new { input.Date, input.Content, input.FollowUpType, input.ContactIds, channelIds = new[] { first.Id } });
         foreach (var source in new object?[] { null, new { channelId = first.Id }, new { contactIds = new[] { primary.Id } },
@@ -508,8 +509,10 @@ public sealed partial class CustomerModulesTests
         var overview = await Read<JsonElement>(client, url + "/overview");
         var latest = Assert.Single(overview.GetProperty("followUps").GetProperty("latest").EnumerateArray());
         Assert.True(JsonElement.DeepEquals(hidden, latest));
-        Assert.Equal(["authorName", "channels", "contacts", "content", "createdAt", "date", "followUpType", "id", "nextPlan"],
+        Assert.Equal(["authorName", "breakthroughAchieved", "channels", "contacts", "content", "createdAt",
+                "date", "followUpType", "id", "nextPlan"],
             hidden.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("breakthroughAchieved").ValueKind);
         Assert.Equal(JsonValueKind.Null, hidden.GetProperty("channels").ValueKind);
         Assert.Equivalent(visible with { Channels = null }, hidden.Deserialize<CustomerFollowUpModel>(IntegrationTestClient.JsonOptions), strict: true);
 

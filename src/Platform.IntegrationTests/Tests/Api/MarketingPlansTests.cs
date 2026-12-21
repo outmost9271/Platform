@@ -171,7 +171,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Expect(HttpStatusCode.Created, client.PostAsJsonAsync($"/api/customers/{customer.Id}/follow-ups", new
         {
             date, content = "拜访关键人", followUpType = CustomerFollowUp.KeyContactBreakthrough,
-            contactIds = contacts.Select(c => c.Id)
+            // Coverage counts the visit even when the breakthrough was not achieved.
+            breakthroughAchieved = false, contactIds = contacts.Select(c => c.Id)
         }, Token));
 
     private static Customer Customer() => new() { FullName = $"市场计划客户{Guid.NewGuid():N}" };
@@ -673,7 +674,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         db.CustomerFollowUps.Add(new()
         {
             CustomerId = other.Id, Date = new(2025, 1, 5), FollowUpType = CustomerFollowUp.KeyContactBreakthrough,
-            ContactIds = [manager.Id], ContactNames = [manager.Name], Content = "其他客户拜访", AuthorId = sales.Id, AuthorName = "销售"
+            BreakthroughAchieved = true, ContactIds = [manager.Id], ContactNames = [manager.Name],
+            Content = "其他客户拜访", AuthorId = sales.Id, AuthorName = "销售"
         });
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales);
