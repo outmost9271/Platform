@@ -43,9 +43,7 @@ seed
     SELECT (f->>$$userId$$)::uuid, (f->>$$date$$)::date, (f->>$$id$$)::uuid, (f->>$$createdAt$$)::timestamptz, $$project$$
     FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$followUps$$) f
   ), reports AS (
-    SELECT r.*, u."RealName", u."Role", today,
-        (SELECT value::jsonb FROM jsonb_each_text(to_jsonb(r) - ARRAY[$$OtherWork$$, $$Review$$, $$Tomorrow$$, $$UserName$$])
-            WHERE value IS JSON ARRAY) AS items
+    SELECT r.*, u."RealName", u."Role", today, r."FollowUps"::jsonb AS items
     FROM "DailyReports" r LEFT JOIN "AspNetUsers" u ON u."Id" = r."UserId" CROSS JOIN calendar
   )
   SELECT count(*) FILTER (WHERE "Date" = today AND "Role" = 1) = 2

@@ -8,8 +8,8 @@ internal static class DailyReportSchema
             ((COALESCE("SubmittedAt", "UpdatedAt") AT TIME ZONE 'UTC') + INTERVAL '8 hours')::date
         """;
     internal const string SubmissionCheck = """
-        jsonb_typeof("FollowUps") = 'array' AND
-        CASE WHEN "SubmittedAt" IS NULL THEN "FollowUps" = '[]'::jsonb
+        jsonb_typeof("FollowUps"::jsonb) = 'array' AND
+        CASE WHEN "SubmittedAt" IS NULL THEN "FollowUps"::jsonb = '[]'::jsonb
              ELSE "Review" ~ '[^[:space:]]' AND "Tomorrow" ~ '[^[:space:]]'
         END
         """;

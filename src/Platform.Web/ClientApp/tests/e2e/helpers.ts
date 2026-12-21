@@ -11,10 +11,15 @@ export async function loginAdmin(page: Page) {
   await expect(page).toHaveTitle('日报 - YIIXCRM')
 }
 
-export async function expectEmptyReportPanel(page: Page, name: '日报' | '周报' = '日报') {
+export async function expectReportPanel(page: Page, name: '日报' | '周报' = '日报', signedIn = true) {
   await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
   const panel = page.getByRole('tabpanel', { name, exact: true })
-  // 空面板可以没有高度；同时排除无文字的图标、输入框等子元素。
+  if (name === '日报') {
+    if (signedIn) await expect(panel.getByLabel('日报日期')).toBeVisible()
+    else await expect(panel.getByRole('link', { name: '登录' })).toBeVisible()
+    return
+  }
+  // 周报空面板可以没有高度；同时排除无文字的图标、输入框等子元素。
   await expect(panel).toBeEmpty()
   await expect(panel.locator(':scope > *')).toHaveCount(0)
 }

@@ -78,6 +78,10 @@
   color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4));
 }
 
+.status[data-status='draft'] {
+  color: light-dark(var(--mantine-color-orange-8), var(--mantine-color-orange-4));
+}
+
 .today {
   display: inline-grid;
   place-items: center;

@@ -1,8 +1,8 @@
-import { mdiCheckCircleOutline } from '@mdi/js'
+import { mdiCheckCircleOutline, mdiPencilCircleOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import classes from '@Shared/styles/CalendarDay.module.css'
 
-export type CalendarDayStatus = 'submitted'
+export type CalendarDayStatus = 'submitted' | 'draft'
 
 /** The caller computes status and today highlighting; this component only paints them. */
 export function CalendarDay({
@@ -21,7 +21,7 @@ export function CalendarDay({
       </span>
       {status && (
         <span className={classes.status} data-status={status} aria-hidden="true">
-          <Icon path={mdiCheckCircleOutline} size="1rem" />
+          <Icon path={status === 'draft' ? mdiPencilCircleOutline : mdiCheckCircleOutline} size="1rem" />
         </span>
       )}
     </span>

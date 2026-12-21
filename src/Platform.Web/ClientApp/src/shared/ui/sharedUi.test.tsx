@@ -30,9 +30,9 @@ describe('共享UI呈现契约', () => {
     const plain = renderToStaticMarkup(<CalendarDay day="2026-12-07" />)
     expect(plain).toContain('>7</span>')
     expect(plain).not.toContain('data-status')
-    expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="submitted" />)).toContain(
-      'data-status="submitted"'
-    )
+    for (const status of ['submitted', 'draft'] as const) {
+      expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status={status} />)).toContain(`data-status="${status}"`)
+    }
   })
 
   it('年、季、月使用日历触发框，按语言显示周期而不渲染下拉选择', () => {

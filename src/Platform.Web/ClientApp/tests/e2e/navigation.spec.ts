@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectEmptyReportPanel, loginAdmin } from './helpers'
+import { expectReportPanel, loginAdmin } from './helpers'
 
 const sidebarSelector = '[data-modal-workspace-sidebar]'
 const overlaySelector = '.mantine-LoadingOverlay-root'
@@ -56,7 +56,7 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
     const panel = page.getByRole('tabpanel', { name: (await selected.innerText()).trim(), exact: true })
     if (selected !== tickets) {
       await expect(page).toHaveURL(selected === daily ? '/reports' : '/reports?section=weekly')
-      await expectEmptyReportPanel(page, selected === daily ? '日报' : '周报')
+      await expectReportPanel(page, selected === daily ? '日报' : '周报')
     } else await expect(panel).toBeVisible()
     await expect(panel.getByRole('tablist', { name: '汇报' })).toHaveCount(0)
     await expect(selected).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!)
@@ -172,7 +172,7 @@ for (const signedIn of [false, true]) {
     await expect(page).toHaveURL('/reports')
     await expect(page.getByRole('button', { name: '账号菜单' })).toBeEnabled()
     await expect(page.getByRole('button', { name: '管理', exact: true })).toHaveCount(signedIn ? 1 : 0)
-    await expectEmptyReportPanel(page)
+    await expectReportPanel(page, '日报', signedIn)
     expect(await page.evaluate(() => history.length)).toBe(before + 1)
     await page.goBack()
     await expect(page).toHaveURL('/customers')
@@ -276,7 +276,7 @@ for (const scheme of schemeCases) {
           if (tab) {
             const list = header.getByRole('tablist', { name: title, exact: true })
             await expect(list.getByRole('tab', { selected: true })).toHaveText(tab)
-            if (path === '/reports') await expectEmptyReportPanel(page)
+            if (path === '/reports') await expectReportPanel(page)
             else await expect(main.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible()
           } else await expect(header.getByRole('tablist')).toHaveCount(0)
           const bounds = (await header.boundingBox())!
@@ -287,9 +287,7 @@ for (const scheme of schemeCases) {
           expect(bounds.y).toBeCloseTo(24, 0)
           expect(bounds.height).toBeCloseTo(40, 0)
           expect((await heading.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
-          if (path === '/reports') {
-            await expect(main.locator('[data-workspace-toolbar]')).toHaveCount(0)
-          } else if (['汇报', '往来单位', '市场工作', '市场计划'].includes(title)) {
+          if (['汇报', '往来单位', '市场工作', '市场计划'].includes(title)) {
             const toolbar = main.locator('[data-workspace-toolbar]').first()
             await expect(toolbar).toBeVisible()
             const box = (await toolbar.boundingBox())!
@@ -331,7 +329,7 @@ for (const scheme of schemeCases) {
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
         ['/customers', () => expect(main.getByRole('heading', { name: '往来单位', level: 1, exact: true })).toBeVisible()],
-        ['/reports', () => expectEmptyReportPanel(page)],
+        ['/reports', () => expectReportPanel(page)],
         ['/reports?section=service-tickets', () => expect(main.getByRole('region', { name: '筛选工单' })).toBeVisible()],
         ['/account/profile', () => expect(main.getByRole('button', { name: '保存个人信息' })).toBeVisible()],
         ['/404', () => expect(main.getByRole('heading', { name: '页面不存在' })).toBeVisible()],

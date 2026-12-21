@@ -143,7 +143,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(r => r.Version).IsConcurrencyToken();
             entity.Property(r => r.UserId).IsConcurrencyToken();
             entity.Property(r => r.Date).IsConcurrencyToken();
-            entity.Property(r => r.FollowUps).HasColumnType("jsonb");
+            // Match the serialized marketing archive: the compiled model maps jsonb to JsonElement.
+            entity.Property(r => r.FollowUps).HasColumnType("text");
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_DailyReports_Version", "\"Version\" > 0");
