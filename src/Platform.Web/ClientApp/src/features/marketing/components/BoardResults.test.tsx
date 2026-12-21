@@ -29,7 +29,7 @@ const filled = { status: 'filled', metrics: {
   projects: { count: 1, goal: 2 }, breakthroughs: { count: 2, goal: 5 },
 } } satisfies PlanState
 const weekly = { status: 'filled', metrics: { ...filled.metrics,
-  opportunities: { count: 3, goal: 5, amount: 80000, amountGoal: 0 },
+  opportunities: { count: 3, goal: 5, amount: 80000, amountGoal: 160000 },
 } } satisfies PlanState
 const person: BoardPerson = { userId: 'me', name: '本人姓名', year: filled, quarter: filled, month: filled, week: weekly }
 const group = { id: 'g', name: '一组' }
@@ -46,44 +46,48 @@ describe('统一看板展示契约', () => {
     const html = render(<BoardResults {...props} personal />)
     expect(html.match(/data-period="\w+"/g)).toEqual(['week', 'month', 'quarter', 'year'].map((key) => `data-period="${key}"`))
     expect(visible(html)).not.toMatch(/完成 \/ 目标|时间进度|还差|超出|待突破|待跟进|达成率|占月|已达标/)
-    expect(visible(html)).toContain('8 / 10 万')
-    expect(visible(html)).toContain('3 / 5 万')
+    expect(visible(html)).toContain('8.00 / 10.00 万元')
+    expect(visible(html)).toContain('3.00 / 5.00 万元')
     expect(html.match(/金额明细"/g)).toHaveLength(8)
-    expect(html).toContain('已完成 8 万，目标 10 万，达成率 80%')
+    expect(html).toContain('已完成 8.00 万元，目标 10.00 万元，达成率 80.00%')
     expect(progress(html, '本周任务进度')).toContain('aria-valuenow="42.86"')
     expect(html).toContain('已完成 3 / 7 项')
-    for (const label of ['商机数量', '项目推进', '关键人突破', '任务执行率']) expect(html).toContain(`查看${label}明细`)
+    expect(html).toContain('查看任务执行率明细')
+    expect(visible(html)).toMatch(/商机工作3 \/ 5.*项目推进1 \/ 2.*关键人突破2 \/ 5/)
+    expect(html.match(/查看(?:商机工作|项目推进|关键人突破)明细/g)).toEqual(['查看商机工作明细', '查看项目推进明细', '查看关键人突破明细'])
     expect(html).toContain('查看周计划')
   })
 
-  it('周商机金额的目标位为破折号，任何月目标下均不画金额进度条，保留实际与明细入口', () => {
+  it('周商机按本周金额目标显示进度，月目标为零或未建均不影响', () => {
     const withoutTarget = { ...filled, metrics: { ...filled.metrics,
       opportunities: { ...filled.metrics.opportunities, amountGoal: 0 },
     } }
     for (const month of [filled, withoutTarget, { status: 'missing', metrics: null } as const]) {
       const html = render(<BoardResults {...props} person={{ ...person, month }} />)
-      expect(html).toContain('查看本周商机金额明细')
-      expect(html).toContain('已完成 8 万，周商机只设数量目标')
-      expect(visible(html)).toContain('8 万 / —')
-      expect(html).not.toMatch(/本周商机金额 · 达成率|占月商机目标/)
+      expect(html).toContain('查看周度目标商机金额明细')
+      expect(html).toContain('已完成 8.00 万元，目标 16.00 万元，达成率 50.00%')
+      expect(visible(html)).toContain('8.00 / 16.00 万元')
+      expect(progress(html, '周度目标商机金额 · 达成率')).toContain('aria-valuenow="50"')
+      expect(html).not.toMatch(/只设数量目标|占月商机目标/)
       if (month === withoutTarget) {
-        expect(visible(html)).toContain('8 / 0 万')
+        expect(visible(html)).toContain('8.00 / 0.00 万元—')
         expect(progress(html, '月度目标商机金额 · 达成率')).toBeUndefined()
       }
     }
   })
 
-  it('超额不截断百分比；同一对金额用相同单位，零完成和带分金额不丢精度', () => {
+  it('看板金额和百分比固定两位小数，达成率按未舍入金额计算，超额不截断', () => {
     const week: PlanState = { ...weekly, metrics: { ...weekly.metrics, performance: { amount: 0, amountGoal: 12000.01 } } }
     const month: PlanState = { ...filled, metrics: { ...filled.metrics,
       opportunities: { ...filled.metrics.opportunities, amount: 159740 }, performance: { amount: 100, amountGoal: 10000 },
     } }
     const html = render(<BoardResults {...props} personal person={{ ...person, week, month }} />)
-    expect(visible(html)).toContain('15.974 / 10 万')
+    expect(visible(html)).toContain('15.97 / 10.00 万元')
     expect(visible(html)).toContain('159.74%')
     expect(progress(html, '月度目标商机金额 · 达成率')).toContain('aria-valuenow="100"')
-    expect(visible(html)).toContain('0 / 12,000.01 元')
-    expect(visible(html)).toContain('100 / 10,000 元')
+    expect(visible(html)).toContain('0.00 / 1.20 万元0.00%')
+    expect(visible(html)).toContain('0.01 / 1.00 万元1.00%')
+    expect(visible(html)).not.toMatch(/ 元|¥/)
     expect(progress(html, '周度目标业绩金额 · 达成率')).toContain('aria-valuenow="0"')
   })
 
@@ -127,8 +131,8 @@ describe('统一看板展示契约', () => {
     const html = render(<BoardTeam {...memberProps} kind="month" />)
     expect(html).not.toMatch(/本人姓名|含本人|计划填报|时间进度|查看全组周度/)
     const summary = html.match(/<section aria-label="全组"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? ''
-    expect(visible(summary)).toContain('16 / 20 万')
-    expect(visible(summary)).toContain('6 / 10 万')
+    expect(visible(summary)).toContain('16.00 / 20.00 万元')
+    expect(visible(summary)).toContain('6.00 / 10.00 万元')
     expect(summary).toContain('查看全组月度目标商机金额明细')
     expect(summary).toContain('查看全组月度目标业绩金额明细')
     expect(summary).toContain('查看全组任务执行率明细')
@@ -142,8 +146,8 @@ describe('统一看板展示契约', () => {
     const week = render(<BoardTeam {...memberProps} kind="week" />)
     expect(week).toContain('待填写')
     expect(week).not.toMatch(/查看全组月度|占月|数量达成率|商机达成率|计划填报/)
-    expect(week).toContain('查看全组本周商机金额明细')
-    expect(visible(week)).toContain('8 万 / —')
+    expect(week).toContain('查看全组周度目标商机金额明细')
+    expect(visible(week)).toContain('8.00 / 16.00 万元50.00%')
     expect(visible(week)).toContain('商机数量3 / 5')
     expect(week).toContain('查看全组任务执行率明细')
   })

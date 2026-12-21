@@ -46,7 +46,7 @@ pnpm preview:ui
 | 读取状态：首载、确认零条、复核时保留空结果 | `/ui-showcase.html?view=fixture&case=feedback&state=read` |
 | 工具栏与树形选择：用产品分类树核对等高控件、搜索、暂选、取消、确认和焦点返回 | `/ui-showcase.html?view=fixture&case=selects&state=tree` |
 | 同排字段：桌面工具栏与表单尺寸对齐、日期只调整触发框 | `/ui-showcase.html?view=fixture&case=selects&state=field-geometry` |
-| 通用日期字段：日期上下界、状态角标、弹窗内浮层、月份日历跨年选择 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
+| 通用日期字段：日期上下界、状态角标、弹窗内浮层、年份与季度日历、月份日历跨年选择 | `/ui-showcase.html?view=fixture&case=calendars&state=field` |
 | 行操作与表单：多项别名输入、删除确认、取消、禁用和原生提交 | `/ui-showcase.html?view=fixture&case=lists&state=actions` |
 | 表单次操作：取消和原生提交之间的「保存并继续」，只重置示例输入，不发送请求 | `/ui-showcase.html?view=fixture&case=forms&state=continue` |
 | 树形表：三级分类、开合、叶子占位、新增下级入口、整行链接和只读名称 | `/ui-showcase.html?view=fixture&case=lists&state=tree` |
@@ -125,7 +125,7 @@ pnpm check:ui
 - 桌面界面边界：检查手机专属组件路径、移动布局标识、菜单入口、低于准入宽度的视口上限规则及小屏混入样式。新场景不得另加手机专属样式或交互；桌面窄容器和矮窗口适配仍需保留。
 - `shared/` 的本地传递依赖不得反向到业务模块、页面、应用装配或平台配置；其中 `shared/ui/` 还不得访问生成客户端和请求层。按[目录与依赖约定](../architecture.md#目录与依赖约定)检查旧目录回流、跨模块引用、未解析的本地导入和业务反向依赖路由。
 - 解析项目路径别名、相对路径、重导出、静态字符串动态导入及CSS组合，不只匹配一行导入文本。
-- JSX中直接使用原生 `Select/Modal/DatePickerInput/MonthPickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
+- JSX中直接使用原生 `Select/Modal/DatePickerInput/MonthPickerInput/QuarterPickerInput/YearPickerInput` 时，要求通过共享适配入口；导入别名、命名空间和原生控件重导出也受检查。
 - 适配入口逐文件写在 `uiAdapters` 中并附理由，不全目录豁免。日期和月份的共享入口及调用方职责见[组件选型](components.md#按用途选型)。
 - 扫描客户端 `src/` 中共享及模块内的样式，跨文件相同声明只提示核对，不自动合并、不直接阻塞。相同声明不是同一设计语义的充分证据。
 

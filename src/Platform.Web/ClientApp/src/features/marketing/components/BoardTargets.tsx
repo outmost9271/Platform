@@ -1,11 +1,11 @@
-import { Anchor, Group, Progress, Table, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
+import { Anchor, Group, Progress, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
-  boardMeasure, rateText, type AmountKind, type BoardPeriods, type BoardPerson, type DetailKind, type Metrics,
+  boardMeasure, boardRateText, type AmountKind, type BoardPeriods, type BoardPerson, type DetailKind, type Metrics,
 } from '../model/board'
 import type { Period } from '../model/plans'
 import { entryPath } from '../public/planLinks'
@@ -28,37 +28,35 @@ export function BoardAmount({ period, dimension, metrics, team, open, returnTo }
   open?: (period: Period, dimension: AmountKind, trigger: HTMLButtonElement, source: string) => void
 }) {
   const text = useBilingualText()
-  const { boardAmounts, targets, current } = usePlanLabels()
-  const measure = boardMeasure(metrics, period.kind, dimension)
-  const { actual, goal, unit } = boardAmounts(measure.actual, measure.goal)
-  const { rate } = measure
+  const { boardMoney, targets } = usePlanLabels()
+  const { actual, goal, rate } = boardMeasure(metrics, dimension)
+  const goalText = boardMoney(goal)
   const pair = <span className={classes.pair}>
-    <span>{actual}{goal === null && unit}</span><span className={classes.muted}> / {goal === null ? '—' : goal + unit}</span>
+    <span>{boardMoney(actual, false)}</span><span className={classes.muted}> / {goalText}</span>
   </span>
   // Member rows already have one stretched trigger. Only individual and group totals drill down by cell.
   if (!open) return pair
 
   const source = `${period.kind}-${dimension}-amount`
   const metric = dimension === 'opportunities' ? text('商机', 'Opportunity') : text('业绩', 'Sales')
-  const label = goal === null ? current.week : targets[period.kind]
+  const label = targets[period.kind]
   const subject = text(`${team ? '全组' : ''}${label}${metric}金额`, `${team ? 'Group ' : ''}${label} · ${metric} amount`)
-  const note = text('周商机只设数量目标', 'Weekly opportunities have a count target only')
-  const description = goal === null ? text(`已完成 ${actual}${unit}，${note}`, `Completed ${actual}${unit}. ${note}`)
-    : text(`已完成 ${actual}${unit}，目标 ${goal}${unit}，达成率 ${rateText(rate)}`,
-      `Completed ${actual}${unit}, target ${goal}${unit}, attainment ${rateText(rate)}`)
+  const actualText = boardMoney(actual)
+  const attainment = boardRateText(rate)
+  const description = text(`已完成 ${actualText}，目标 ${goalText}，达成率 ${attainment}`,
+    `Completed ${actualText}, target ${goalText}, attainment ${attainment}`)
   const trigger = <UnstyledButton className={classes.amount} aria-haspopup="dialog" aria-label={text(`查看${subject}明细`, `View details: ${subject}`)}
     aria-description={description} data-autofocus={returnTo === source || undefined}
     onClick={(event) => open(period, dimension, event.currentTarget, source)}>
     {pair}
-    {!team && goal !== null && <span className={classes.rate}>{rateText(rate)}</span>}
+    {!team && <span className={classes.rate}>{attainment}</span>}
   </UnstyledButton>
-  if (goal === null) return <Tooltip label={note} events={{ hover: true, focus: true, touch: true }}>{trigger}</Tooltip>
   if (team) return trigger
   return <div className={classes.indicator}>
     {trigger}
     {rate !== null && <Progress.Root size={4} bg="var(--app-list-pressed)">
       <Progress.Section value={Math.min(100, rate)} color="var(--mantine-color-anchor)" withAria={false}
-        role="progressbar" aria-valuenow={Math.min(100, rate)} aria-valuetext={rateText(rate)}
+        role="progressbar" aria-valuenow={Math.min(100, rate)} aria-valuetext={attainment}
         aria-label={text(`${subject} · 达成率`, `${subject} · Attainment`)} />
     </Progress.Root>}
   </div>

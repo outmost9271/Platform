@@ -1,4 +1,7 @@
-import { DatePickerInput, MonthPickerInput, useDatesContext, type DatePickerInputProps, type MonthPickerInputProps } from '@mantine/dates'
+import {
+  DatePickerInput, MonthPickerInput, QuarterPickerInput, YearPickerInput, useDatesContext,
+  type DatePickerInputProps, type MonthPickerInputProps, type QuarterPickerInputProps, type YearPickerInputProps,
+} from '@mantine/dates'
 import { mdiCalendarBlankOutline, mdiCalendarMonthOutline, mdiCalendarWeekOutline, mdiChevronDown } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useTranslation } from 'react-i18next'
@@ -19,9 +22,12 @@ export type DateFieldProps = DatePickerInputProps & FieldSurface & {
 }
 
 export type MonthFieldProps = MonthPickerInputProps & FieldSurface
+export type QuarterFieldProps = QuarterPickerInputProps & FieldSurface
+export type YearFieldProps = YearPickerInputProps & FieldSurface
+type PeriodFieldProps = MonthFieldProps | QuarterFieldProps | YearFieldProps
 
-/** Both calendars share the trigger, clearing semantics and popup bounds. */
-function useFieldSurface({ surface = 'default', appearance, clearButtonProps, popoverProps, ...props }: DateFieldProps | MonthFieldProps, icon: string) {
+/** All calendars share the trigger, clearing semantics and popup bounds. */
+function useFieldSurface({ surface = 'default', appearance, clearButtonProps, popoverProps, ...props }: DateFieldProps | PeriodFieldProps, icon: string) {
   const { t } = useTranslation()
   const fieldName = props['aria-label'] ?? (typeof props.label === 'string' ? props.label : undefined)
   const popupClasses = popoverProps?.classNames
@@ -90,30 +96,41 @@ export function DateField({ surface, appearance, dayLayout = 'single', className
   )
 }
 
-/** A month selection emits its first day; browsing years does not change the value. */
-export function MonthField({ surface, appearance, classNames, ariaLabels, ...props }: MonthFieldProps) {
-  const { input, field } = useFieldSurface({ ...props, surface, appearance }, mdiCalendarMonthOutline)
+/** Period pickers emit the first day of a period, never an intermediate calendar navigation. */
+function usePeriodSurface(props: PeriodFieldProps) {
+  const { input, field } = useFieldSurface(props, mdiCalendarMonthOutline)
   const zh = useDatesContext().getLocale(props.locale).startsWith('zh')
-  return (
-    <MonthPickerInput
-      valueFormat={zh ? 'YYYY年M月' : 'MMMM YYYY'}
-      yearLabelFormat={zh ? 'YYYY年' : 'YYYY'}
-      monthsListFormat={zh ? 'M月' : 'MMM'}
-      ariaLabels={{
-        previousYear: zh ? '上一年' : 'Previous year', nextYear: zh ? '下一年' : 'Next year',
-        previousDecade: zh ? '前十年' : 'Previous decade', nextDecade: zh ? '后十年' : 'Next decade',
-        ...ariaLabels,
-      }}
-      {...props}
-      {...field}
-      classNames={(theme, componentProps, context) => {
-        const custom = typeof classNames === 'function' ? classNames(theme, componentProps, context) : classNames
-        return {
-          ...custom,
-          input: [input, custom?.input].filter(Boolean).join(' '),
-          monthsListControl: [inputClasses.monthCell, custom?.monthsListControl].filter(Boolean).join(' '),
-        }
-      }}
-    />
-  )
+  const ariaLabels = {
+    previousYear: zh ? '上一年' : 'Previous year', nextYear: zh ? '下一年' : 'Next year',
+    previousDecade: zh ? '前十年' : 'Previous decade', nextDecade: zh ? '后十年' : 'Next decade',
+    ...props.ariaLabels,
+  }
+  function classes(cell: 'yearsListControl' | 'quartersListControl' | 'monthsListControl', custom?: Record<string, string | undefined>) {
+    return {
+      ...custom,
+      input: [input, custom?.input].filter(Boolean).join(' '),
+      [cell]: [inputClasses.periodCell, custom?.[cell]].filter(Boolean).join(' '),
+    }
+  }
+  return { zh, classes, field: { ...field, ariaLabels } }
+}
+
+export function YearField({ surface, appearance, classNames, ...props }: YearFieldProps) {
+  const { zh, classes, field } = usePeriodSurface({ ...props, surface, appearance })
+  return <YearPickerInput valueFormat={zh ? 'YYYY年' : 'YYYY'} {...props} {...field}
+    classNames={(...args) => classes('yearsListControl', typeof classNames === 'function' ? classNames(...args) : classNames)} />
+}
+
+export function QuarterField({ surface, appearance, classNames, ...props }: QuarterFieldProps) {
+  const { zh, classes, field } = usePeriodSurface({ ...props, surface, appearance })
+  return <QuarterPickerInput valueFormat={zh ? 'YYYY年第Q季度' : '[Q]Q YYYY'} yearLabelFormat={zh ? 'YYYY年' : 'YYYY'}
+    quartersListFormat={zh ? '第Q季度' : '[Q]Q'} {...props} {...field}
+    classNames={(...args) => classes('quartersListControl', typeof classNames === 'function' ? classNames(...args) : classNames)} />
+}
+
+export function MonthField({ surface, appearance, classNames, ...props }: MonthFieldProps) {
+  const { zh, classes, field } = usePeriodSurface({ ...props, surface, appearance })
+  return <MonthPickerInput valueFormat={zh ? 'YYYY年M月' : 'MMMM YYYY'} yearLabelFormat={zh ? 'YYYY年' : 'YYYY'}
+    monthsListFormat={zh ? 'M月' : 'MMM'} {...props} {...field}
+    classNames={(...args) => classes('monthsListControl', typeof classNames === 'function' ? classNames(...args) : classNames)} />
 }

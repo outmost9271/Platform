@@ -17,6 +17,7 @@ public sealed class MarketingPlan
     [JsonIgnore] public string? ReviewArchive { get; set; }
     [JsonIgnore] public decimal? ArchivedAmount { get; set; }
     [JsonIgnore] public decimal? ArchivedPerformance { get; set; }
+    internal const int MaxOpportunityItems = 100;
     public int OpportunityCount { get; set; }
     // A fixed-scale column would round invalid amounts before the check constraint runs.
     public decimal OpportunityAmount { get; set; }

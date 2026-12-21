@@ -8,8 +8,12 @@ import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { useActionConfirmation } from '@Shared/ui/ConfirmRowAction'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
+import { wanNumber, wanToYuan } from '@Shared/utils/currency'
 import { useBoardRead } from '../hooks/useBoardRead'
-import { targetStages, workErrors, workLimit, type NamedRecord, type Period, type ProjectItem, type WorkItem } from '../model/plans'
+import {
+  opportunityAmountError, targetStages, workErrors, workLimit,
+  type NamedRecord, type Period, type PlanWork, type ProjectItem, type WorkItem,
+} from '../model/plans'
 import { FollowUpTargetSelect, PlanProjectSelect } from './FollowUpTargets'
 import type { Dimension } from './PlanGroup'
 import { usePlanStages } from './PlanItems'
@@ -26,7 +30,7 @@ export function useWorkLabels() {
 function emptyItem(dimension: Dimension): WorkItem {
   const customer = { customerId: '', customerName: '', description: '' }
   switch (dimension) {
-    case 'opportunities': return { ...customer, name: '' }
+    case 'opportunities': return { ...customer, name: '', amount: 0 }
     case 'projects': return { id: '', name: '', currentStage: 0, targetStage: 0, stagePath: [], description: '' }
     case 'breakthroughs': return { ...customer, contacts: [] }
   }
@@ -43,19 +47,21 @@ function currentItem(draft: WorkItem, live?: WorkItem): WorkItem {
   return draft
 }
 
-export function PlanItemEditor({ userId, period, dimension, index, original, carry, projects, savedProjects, onClose, onConfirm }: {
+export function PlanItemEditor({ userId, period, dimension, index, original, carry, work, savedProjects, onClose, onConfirm }: {
   userId: string; period: Period; dimension: Dimension; index: number; original?: WorkItem
   carry?: { prefill: WorkItem; error: ReactNode; checking: boolean; duplicate: (item: WorkItem) => boolean }
-  projects: ProjectItem[]; savedProjects: ProjectItem[]; onClose: () => void; onConfirm: (item: WorkItem, remove?: boolean) => void
+  work: PlanWork; savedProjects: ProjectItem[]; onClose: () => void; onConfirm: (item: WorkItem, remove?: boolean) => void
 }) {
   const text = useBilingualText()
   const labels = useWorkLabels()[dimension]
   const [initial] = useState(() => original ?? carry?.prefill ?? emptyItem(dimension))
   const [draft, setItem] = useState(initial)
+  const initialAmount = 'amount' in initial && (original || carry) ? wanNumber(initial.amount) : ''
+  const [amount, setAmount] = useState(initialAmount)
   const item = currentItem(draft, carry?.prefill)
   const [submitted, setSubmitted] = useState(false)
   const [picker, setPicker] = useState(false)
-  const { confirmLeave } = useWorkspaceGuard(JSON.stringify(initial) !== JSON.stringify(draft), false)
+  const { confirmLeave } = useWorkspaceGuard(amount !== initialAmount || JSON.stringify(initial) !== JSON.stringify(draft), false)
   const remove = useActionConfirmation()
   const stages = usePlanStages('id' in item)
   const customerId = 'contacts' in item && item.customerId
@@ -66,7 +72,13 @@ export function PlanItemEditor({ userId, period, dimension, index, original, car
   const duplicate = carry?.duplicate(item)
   const blocked = Boolean(customerId && (!available?.length || contacts.invalid)) || ('id' in item && !stages.ready)
     || Boolean(duplicate || carry?.checking || carry?.error)
-  const errors = workErrors(item, projects, index)
+  const errors = workErrors(item, work.projects, index)
+  const amountError = 'amount' in item && opportunityAmountError(amount, work.opportunityItems, index)
+  const amountMessages = {
+    required: text('请填写商机金额', 'Enter an opportunity amount'),
+    integer: text('商机金额须为非负整数（万元）', 'Enter a non-negative whole number in units of CNY 10,000'),
+    total: text('商机金额合计不能超过 999999 万元', 'Total opportunity amount cannot exceed 999999 units of CNY 10,000'),
+  }
   const dropdown = { onDropdownOpen: () => setPicker(true), onDropdownClose: () => setPicker(false) }
   const close = () => confirmLeave(onClose)
 
@@ -74,7 +86,7 @@ export function PlanItemEditor({ userId, period, dimension, index, original, car
     event.preventDefault()
     if (blocked) return
     setSubmitted(true)
-    if (Object.values(errors).some(Boolean)) {
+    if (amountError || Object.values(errors).some(Boolean)) {
       const form = event.currentTarget
       requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), [data-error] input:not(:disabled)')?.focus())
       return
@@ -82,7 +94,7 @@ export function PlanItemEditor({ userId, period, dimension, index, original, car
     const description = item.description.trim()
     if (carry && 'contacts' in item) onConfirm({ ...item, contacts: contacts.select(contacts.value), description })
     else if ('id' in item || 'contacts' in item) onConfirm({ ...item, description })
-    else onConfirm({ ...item, name: item.name.trim(), description })
+    else onConfirm({ ...item, name: item.name.trim(), amount: wanToYuan(amount), description })
   }
 
   const title = carry ? text('从上期带入', 'Carry over from previous plan') : original ? labels.edit : labels.add
@@ -133,9 +145,14 @@ export function PlanItemEditor({ userId, period, dimension, index, original, car
                 : available?.length === 0 ? text('该客户还没有联系人，请先在客户资料中添加。', 'Add contacts to this customer first.')
                 : submitted && item.customerId && errors.contacts && text('请至少选择一位联系人', 'Choose at least one contact')} />
             {people.error && <ReadError error={people.error} retry={() => void people.mutate()} loading={people.isValidating} />}
-          </> : <TextInput data-autofocus={carry ? true : undefined} label={text('商机名称', 'Opportunity name')} required maxLength={200} value={item.name}
-            onChange={(event) => setItem({ ...item, name: event.currentTarget.value })}
-            error={submitted && errors.name && text('请填写商机名称', 'Enter an opportunity name')} />}
+          </> : <>
+            <TextInput data-autofocus={carry ? true : undefined} label={text('商机名称', 'Opportunity name')} required maxLength={200} value={item.name}
+              onChange={(event) => setItem({ ...item, name: event.currentTarget.value })}
+              error={submitted && errors.name && text('请填写商机名称', 'Enter an opportunity name')} />
+            <TextInput label={text('商机金额（万元）', 'Opportunity amount (CNY 10,000)')} required inputMode="numeric"
+              placeholder={text('填写非负整数', 'Enter a non-negative integer')} value={amount} onChange={(event) => setAmount(event.currentTarget.value)}
+              error={submitted && amountError && amountMessages[amountError]} />
+          </>}
         </>}
         <Textarea data-autofocus={carry && 'contacts' in item || undefined} label={text('描述', 'Description')} required autosize minRows={4} maxRows={8} maxLength={1000}
           value={item.description} onChange={(event) => setItem({ ...item, description: event.currentTarget.value })}

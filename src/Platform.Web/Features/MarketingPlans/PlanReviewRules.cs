@@ -24,8 +24,8 @@ internal static class PlanReviewRules
                 return "请核对重复或无效的工作项及说明（最多 1000 字）。";
         }
         var missed = plan.Version == 0 || plan.CompletedPerformance < plan.PerformanceGoal ||
-            (plan.Kind == "week" ? evidence.Deals.Length < plan.OpportunityCount :
-                evidence.Deals.Sum(deal => deal.Amount) < plan.OpportunityAmount);
+            evidence.Deals.Sum(deal => deal.Amount) < plan.OpportunityAmount ||
+            (plan.Kind == "week" && evidence.Deals.Length < plan.OpportunityCount);
         var improve = missed;
         var deals = evidence.Deals.ToDictionary(d => d.Id);
         var claimed = new HashSet<Guid>();

@@ -51,12 +51,8 @@ function Amount({ node, sales, summary }: { node: PlanNode; sales?: boolean; sum
   const goal = sales ? entry.performanceGoal : opportunityTarget(entry)
   const parent = ancestors.at(-1)?.entry.opportunityAmount ?? null
   if (needsInput(entry)) return '—'
-  if (goal === null) return <Stack gap={3}>
-    <Text fw={600} size="sm">{actual === null ? '—' : money(actual)}</Text>
-    <Text size="xs" c="dimmed">{text('占月目标', 'Share of month')} {actual === null ? '—' : monthlyShare(actual, parent).text}</Text>
-  </Stack>
   const rate = actual === null ? null : percent({ count: actual, goal }, 2)
-  const source = !sales && parent !== null && breakdown(entry, goal, parent)
+  const source = !sales && entry.kind !== 'week' && parent !== null && breakdown(entry, goal, parent)
   const value = actual === null ? '—' : money(actual)
   const attainment = text(`${label}达成率`, `${label} attainment`)
   if (!summary) return <Stack gap={3}>
@@ -64,6 +60,9 @@ function Amount({ node, sales, summary }: { node: PlanNode; sales?: boolean; sum
       <Text size="sm" fw={600}>{value} <Text inherit span fw={400} c="dimmed">/ {money(goal)}</Text></Text>
       <Text size="sm" fw={600} miw="4.5rem" title={attainment}>{rateText(rate)}</Text>
     </Group>
+    {!sales && entry.kind === 'week' && <Text size="xs" c="dimmed">
+      {text('占月目标', 'Share of month')} {actual === null ? '—' : monthlyShare(actual, parent).text}
+    </Text>}
     {source && <Text size="xs" c="dimmed">{source}</Text>}
   </Stack>
   return <Stack className={classes.amount} gap="xs" role="group" aria-label={label}>
@@ -89,7 +88,7 @@ export function PlanLedger({ rows, kind, today, link, fullDates = false }: Ledge
   const weekly = kind === 'week'
   const status = text('状态', 'Status')
   const sales = text('业绩', 'Sales')
-  const opportunities = weekly ? text('实际商机金额', 'Actual opportunity amount') : text('商机金额', 'Opportunity amount')
+  const opportunities = text('商机金额', 'Opportunity amount')
   const format = <Text span size="xs" fw={400} c="dimmed">{text('完成 / 目标 · 达成率', 'Actual / Target · Rate')}</Text>
   return <div className={responsive.regular}>
     <BusinessTable variant="clickable" tabularNums layout="fixed" horizontalSpacing="sm" stickyHeader
@@ -97,8 +96,8 @@ export function PlanLedger({ rows, kind, today, link, fullDates = false }: Ledge
       <Table.Thead><Table.Tr>
         <Table.Th scope="col" w={weekly ? '25%' : '19%'}>{text('计划周期', 'Period')}</Table.Th>
         <Table.Th scope="col" w="18%">{status}</Table.Th>
-        <Table.Th scope="col" ta="right" w={weekly ? '33%' : undefined}>{sales} {format}</Table.Th>
-        <Table.Th scope="col" ta="right">{opportunities} {!weekly && format}</Table.Th>
+        <Table.Th scope="col" ta="right">{sales} {format}</Table.Th>
+        <Table.Th scope="col" ta="right">{opportunities} {format}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{rows.map((node) => {
         const { entry, key } = node

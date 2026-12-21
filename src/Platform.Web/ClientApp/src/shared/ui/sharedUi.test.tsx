@@ -1,4 +1,5 @@
 import { MantineProvider, Table } from '@mantine/core'
+import { DatesProvider } from '@mantine/dates'
 import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -8,6 +9,7 @@ import selectionClasses from '@Shared/styles/SelectionControls.module.css'
 import tableStyles from '@Shared/styles/Table.module.css'
 import { AppMultiSelect, AppSelect } from './AppSelect'
 import { CalendarDay } from './CalendarDay'
+import { MonthField, QuarterField, YearField } from './DateField'
 import { DetailBackLink } from './DetailBackLink'
 import { FormActions } from './FormActions'
 import common from '../../locales/zh-CN/common.json'
@@ -32,6 +34,21 @@ describe('共享UI呈现契约', () => {
       'data-status="submitted"'
     )
     expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="missing" />)).toContain('data-status="missing"')
+  })
+
+  it('年、季、月使用日历触发框，按语言显示周期而不渲染下拉选择', () => {
+    for (const locale of ['zh', 'en']) {
+      const html = render(<DatesProvider settings={{ locale }}>
+        <YearField defaultValue="2027-01-01" />
+        <QuarterField defaultValue="2027-04-01" />
+        <MonthField defaultValue="2027-04-01" />
+      </DatesProvider>)
+      expect(html.match(/<button /g)).toHaveLength(3)
+      expect(html).not.toMatch(/<select|role="combobox"/)
+      for (const label of locale === 'zh' ? ['2027年', '2027年第2季度', '2027年4月'] : ['2027', 'Q2 2027', 'April 2027']) {
+        expect(html).toContain(`>${label}<`)
+      }
+    }
   })
 
   it('详情返回使用带去向名称的图标链接，保留调用方指定的来源与页码', () => {

@@ -9,7 +9,7 @@ import { execution, percent, type Counts } from '../model/board'
 import { entryPath } from '../public/planLinks'
 import { BoardExecution } from './BoardExecution'
 import { BoardTargets, type BoardTargetsProps } from './BoardTargets'
-import { usePlanGroups, type Dimension } from './PlanGroup'
+import { dimensions, usePlanGroups, type Dimension } from './PlanGroup'
 import classes from '../Board.module.css'
 
 function WeeklyPlanLink({ person, periods, today }: BoardTargetsProps) {
@@ -45,12 +45,12 @@ function WeeklyWork(props: BoardTargetsProps) {
     'Only project progress and key person breakthroughs count toward task execution, not opportunity counts or amounts.')
 
   function workRow(dimension: Dimension, metric: Counts) {
-    const label = dimension === 'opportunities' ? text('商机数量', 'Opportunity count') : groups[dimension].label
+    const { label, icon } = groups[dimension]
     const source = `week-${dimension}`
     const rate = percent(metric, 2)
-    return <div className={classes.workRow}>
+    return <div key={dimension} className={classes.workRow}>
       <Group gap="xs" wrap="nowrap">
-        <Icon path={groups[dimension].icon} size={0.8} aria-hidden />
+        <Icon path={icon} size={0.8} aria-hidden />
         <TableTrigger aria-label={text(`查看${label}明细`, `View details: ${label}`)}
           aria-description={text(`已完成 ${metric.count}，目标 ${metric.goal}`, `Completed ${metric.count}, target ${metric.goal}`)}
           data-autofocus={returnTo === source || undefined}
@@ -83,9 +83,7 @@ function WeeklyWork(props: BoardTargetsProps) {
             : text('本周无计划任务', 'No tasks planned this week')}
         </TableTrigger>
       </Group>
-      {workRow('projects', metrics.projects)}
-      {workRow('breakthroughs', metrics.breakthroughs)}
-      {workRow('opportunities', metrics.opportunities)}
+      {dimensions.map((dimension) => workRow(dimension, metrics[dimension]))}
     </> : <Empty appearance="panel" className={classes.emptyWork} mdiPath={mdiCalendarWeekOutline} action={action}
       title={person.week.status === 'missing' ? text('周计划未创建', 'No weekly plan') : person.week.closedAt
         ? text('周计划未填报完结', 'Weekly plan closed unfilled') : text('周计划待填写', 'Weekly plan not filled in')} />}

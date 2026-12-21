@@ -88,7 +88,7 @@ seed
         AND CASE WHEN state IN ($$approved$$, $$rejected$$) THEN decided >= submitted AND (withdrawn IS NULL OR decided <= withdrawn)
             AND length(s->>$$opinion$$) > 0 ELSE decided IS NULL AND s->>$$opinion$$ = $$$$ END) IS TRUE) FROM nodes)
   FROM quotes') == t ]]
-# Compare snapshots before the deliberate customer rename. Weekly goals use the month containing Monday.
+# Compare snapshots before the deliberate customer rename. Weekly performance uses the month containing Monday.
 [[ $(sql 'WITH plans AS (
     SELECT "Id", "UserId", "Version", "Kind" AS period_kind, "Start" AS first_day,
         CASE "Kind" WHEN $$week$$ THEN "Start" + 6
@@ -98,8 +98,9 @@ seed
         "OpportunityCount" AS n, "OpportunityAmount" AS amount, "PerformanceGoal" AS goal, "Content"::jsonb AS targets
     FROM "MarketingPlans"
   ), items AS (
-    SELECT p."Id" AS plan, p.period_kind, p.first_day, p.last_day, kind, item
-    FROM plans p, jsonb_each(p.targets) AS section(kind, entries), jsonb_array_elements(entries) AS item
+    SELECT p."Id" AS plan, p.period_kind, p.first_day, p.last_day, kind, item, ordinal
+    FROM plans p, jsonb_each(p.targets) AS section(kind, entries),
+        jsonb_array_elements(entries) WITH ORDINALITY AS detail(item, ordinal)
   ), projects AS (
     SELECT i.*, p."Id" AS project_id, p."Stage" AS stage, (item->>$$targetStage$$)::int AS target,
         CASE WHEN p."ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4] ELSE ARRAY[1, 2, 3, 4, 5] END AS path,
@@ -126,7 +127,10 @@ seed
         AND p.targets - ARRAY[$$opportunityItems$$, $$projects$$, $$breakthroughs$$] = $${}$$::jsonb
         AND (p.period_kind = $$year$$ OR parent."Id" IS NOT NULL)
         AND CASE WHEN p.period_kind = $$week$$ THEN
-            p.amount = 0 AND p.n BETWEEN 1 AND 100 AND p.n = jsonb_array_length(p.targets->$$opportunityItems$$)
+            p.n BETWEEN 1 AND 100 AND p.n = jsonb_array_length(p.targets->$$opportunityItems$$)
+            AND p.amount BETWEEN 0 AND 9999999999.99
+            AND p.amount = (SELECT sum((item->>$$amount$$)::numeric) FROM items
+                WHERE plan = p."Id" AND kind = $$opportunityItems$$)
             AND p.goal = round(parent.goal * 7 / extract(day FROM parent.last_day), 2)
         -- These samples use larger opportunity amounts to expose swapped or copied goals.
         ELSE p.n = 0 AND p.targets->$$opportunityItems$$ = $$[]$$::jsonb
@@ -137,9 +141,10 @@ seed
         ELSE jsonb_array_length(p.targets->$$projects$$) BETWEEN 1 AND 100
             AND jsonb_array_length(p.targets->$$breakthroughs$$) BETWEEN 1 AND 100 END) IS TRUE)
     AND (SELECT bool_and((length(item->>$$description$$) BETWEEN 1 AND 1000 AND item->>$$description$$ = btrim(item->>$$description$$)
-        AND (kind <> $$opportunityItems$$ OR (length(item->>$$name$$) BETWEEN 1 AND 200 AND item->>$$name$$ = btrim(item->>$$name$$)))
+        AND (kind <> $$opportunityItems$$ OR (length(item->>$$name$$) BETWEEN 1 AND 200 AND item->>$$name$$ = btrim(item->>$$name$$)
+            AND item->$$amount$$ = to_jsonb(ordinal * 50000)))
         AND (kind = $$projects$$ OR ((c."CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date <= last_day
-            AND item - $$description$$ - (CASE kind WHEN $$opportunityItems$$ THEN $$name$$ ELSE $$contacts$$ END)
+            AND item - $$description$$ - (CASE kind WHEN $$opportunityItems$$ THEN ARRAY[$$name$$, $$amount$$] ELSE ARRAY[$$contacts$$] END)
                 = jsonb_build_object($$customerId$$, c."Id", $$customerName$$, c."FullName")))) IS TRUE)
         FROM items LEFT JOIN "Customers" c ON c."Id" = (item->>$$customerId$$)::uuid)
     AND (SELECT count(*) = count(DISTINCT (plan, project_id))

@@ -46,12 +46,11 @@ export function percent({ count, goal }: Counts, decimals: 1 | 2 = 1) {
 }
 
 export const rateText = (rate: number | null) => rate === null ? '—' : `${rate}%`
+export const boardRateText = (rate: number | null) => rate === null ? '—' : `${rate.toFixed(2)}%`
 
-// A weekly opportunity target is a count. Its amountGoal is only an API placeholder.
-export function boardMeasure(metrics: Metrics, kind: PlanKind, dimension: AmountKind) {
+export function boardMeasure(metrics: Metrics, dimension: AmountKind) {
   const amounts = amountOf(metrics[dimension])
-  const goal = kind === 'week' && dimension === 'opportunities' ? null : amounts.goal
-  return { actual: amounts.count, goal, rate: goal === null ? null : percent(amounts, 2) }
+  return { actual: amounts.count, goal: amounts.goal, rate: percent(amounts, 2) }
 }
 
 function add(target: Counts, source: Counts) {

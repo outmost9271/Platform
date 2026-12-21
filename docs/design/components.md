@@ -23,7 +23,7 @@
 | 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/shared/ui/NavigationTree.tsx) | 支持搜索，点节点立即切换范围；再点已选分组只开合，独立箭头不切换范围。与 `TreeSelect` 共用 `treeModel`，在用户组和角色组中共用 `organizationTreeNodes` 适配器。图标、计数、特殊筛选、根节点保护及操作权限归组织层 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
 | 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/shared/ui/CalendarDay.tsx) | 按日选择封装 `DatePickerInput`，共用触发图标、浮层、日期格和角标；范围、选择逻辑、状态和挂载位置归调用方，见[日历外观](#日历外观) |
-| 月份日历 | [MonthField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx) | 按月选择封装 `MonthPickerInput`，返回该月首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
+| 年、季、月日历 | [YearField、QuarterField、MonthField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx) | 分别封装 `YearPickerInput`、`QuarterPickerInput`、`MonthPickerInput`，返回所选周期首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/shared/ui/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketDateField.tsx) 附加手动录入 |
 | 日报／周报日期 | [DailyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/DailyReportPicker.tsx)、[WeeklyReportPicker](../../src/Platform.Web/ClientApp/src/features/reports/components/WeeklyReportPicker.tsx) | 组合 `DateField`，周报与市场计划共用[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css)；日报缺报和周报整周规则仍归汇报业务 |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | 列表、用户表格、汇报和工单按需用标准、区域或紧凑空态。后台、客户、联系人和工单的局部重试不遮住有效数据、不提交表单。加载、错误、未登录不作空结果；权限、冲突、结果未知和成功不作普通失败重试 |
@@ -99,7 +99,7 @@
 
 | 场景 | 默认尺寸 | 用法 |
 | --- | --- | --- |
-| 工具栏 | `40px` 高、`8px` 圆角 | `SearchInput`、`AppSelect`、`DateField` 和 `MonthField` 用 `appearance="toolbar"`；普通 `TextInput` 将 `FieldGeometry.module.css` 的 `toolbar` 类挂到 `input` 槽位。刷新按钮同高。 |
+| 工具栏 | `40px` 高、`8px` 圆角 | `SearchInput`、`AppSelect` 和年、季、月、日日期字段用 `appearance="toolbar"`；普通 `TextInput` 将 `FieldGeometry.module.css` 的 `toolbar` 类挂到 `input` 槽位。刷新按钮同高。 |
 | 普通表单 | `36px` 高、`8px` 圆角 | 沿用 Mantine `sm`；同排搜索用 `SearchInput appearance="form"`。树形选择沿用普通表单规格。 |
 | 紧凑浮层 | `30px` 高、`8px` 圆角 | 树形下拉内搜索用 `SearchInput appearance="compact"`。 |
 
@@ -156,8 +156,8 @@
 
 日报与周报既有日历基线：`40px` 日期格、`16px` 成套圆圈轮廓状态图标，距上/右各 `2px`；图标无填充底，数字稍向左下。已提交绿色、待提交蓝色，日间8阶、夜间4阶。跨月仅淡化未选数字，不淡化状态图标；选中和今天高亮时细轮廓增强图标对比。普通单日和日报日历保留原日期点击面积，选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白；周报仍使用连续整周底色。
 
-`MonthField` 直接打开四行三列的月份日历，不使用月份下拉列表。点击年份可跳转选年，翻年不提交选择；点选或键盘确认月份才回填。中文显示年月，选中格沿用品牌底色和对比前景。业务方可通过 `getMonthControlProps` 标注本月，未选中的本月以轮廓区分；日期范围和挂载位置由调用方决定。
+`YearField` 打开年份网格，`QuarterField` 展示当年四个季度，`MonthField` 展示四行三列的月份日历，不使用下拉列表。浏览日历不提交选择；点选或键盘确认目标周期才回填。选中格沿用品牌底色和对比前景。业务方可通过对应的 `getYearControlProps`、`getQuarterControlProps` 或 `getMonthControlProps` 标注当期或禁用无效周期。未选中的当期以轮廓区分；日期范围和挂载位置由调用方决定。
 
-`DateField` 与 `MonthField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。桌面窄容器内的日历须容纳七列，矮窗口打开后首末行应可见可点，不因弹窗裁切而丢列。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
+上述字段与 `DateField` 的表面变体为默认、方边和齐平；齐平日期输入沿用阅读主表面，不依赖日报容器。桌面窄容器内的日历须容纳七列，矮窗口打开后首末行应可见可点，不因弹窗裁切而丢列。普通单日和连续范围共用日期格底座，由调用方提供选中范围、状态和特有的连续日期样式。汇报弹窗内浮层不传送到外层；工单仍按自己的视口边界挂载。
 
 日期风险图标为标题旁红色圆圈感叹号，支持悬停、键盘聚焦和点击；日间红8、夜间红4。编辑标题用主题色8/4阶。何时展示及日期限制见[日报业务](../business/reports.md)，不能照搬到工单日期。

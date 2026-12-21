@@ -9,7 +9,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import {
-  boardMeasure, execution, groupSummary, rateText, type AmountKind, type BoardOverview, type Metrics, type PlanState,
+  boardMeasure, boardRateText, execution, groupSummary, type AmountKind, type BoardOverview, type Metrics, type PlanState,
 } from '../model/board'
 import type { Period, PlanKind } from '../model/plans'
 import { BoardExecution } from './BoardExecution'
@@ -43,9 +43,8 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
     if (plan.status === 'missing') return text('未创建', 'Not created')
     return plan.closedAt ? text('已完结 · 未填报', 'Closed · Not submitted') : text('待填写', 'Pending')
   }
-  function comparison(metrics: Metrics, dimension: AmountKind) {
-    return weekly && dimension === 'opportunities' ? `${metrics.opportunities.count} / ${metrics.opportunities.goal}`
-      : rateText(boardMeasure(metrics, kind, dimension).rate)
+  function opportunityCount({ opportunities }: Metrics) {
+    return `${opportunities.count} / ${opportunities.goal}`
   }
   function memberAmounts(metrics: Metrics) {
     return amountColumns.map((dimension) => {
@@ -55,7 +54,7 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
           <BoardAmount period={period} dimension={dimension} metrics={metrics} />
         </Table.Td>,
         <Table.Td key={label} data-label={label} ta="right" fw={dimension === sortedBy ? 600 : undefined}>
-          {comparison(metrics, dimension)}
+          {weekly && dimension === 'opportunities' ? opportunityCount(metrics) : boardRateText(boardMeasure(metrics, dimension).rate)}
         </Table.Td>,
       ]
     })
@@ -122,19 +121,16 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
             <Table.Th scope="colgroup" colSpan={3}><Title order={3} fz="sm" fw={600} lh="inherit">{summaryTitle}</Title></Table.Th>
           </Table.Tr></Table.Thead>
           <Table.Tbody>
-            {total ? amountColumns.map((dimension) => {
-              const hasRate = !weekly || dimension !== 'opportunities'
-              return <Table.Tr key={dimension}>
-                <Table.Th scope="row">{labels[dimension][0]}</Table.Th>
-                <Table.Td colSpan={hasRate ? 1 : 2} ta="right">
-                  <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
-                </Table.Td>
-                {hasRate && <Table.Td ta="right">{comparison(total, dimension)}</Table.Td>}
-              </Table.Tr>
-            }) : <Table.Tr><Table.Td colSpan={3}>{text('暂无填报', 'No submissions')}</Table.Td></Table.Tr>}
+            {total ? amountColumns.map((dimension) => <Table.Tr key={dimension}>
+              <Table.Th scope="row">{labels[dimension][0]}</Table.Th>
+              <Table.Td ta="right">
+                <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
+              </Table.Td>
+              <Table.Td ta="right">{boardRateText(boardMeasure(total, dimension).rate)}</Table.Td>
+            </Table.Tr>) : <Table.Tr><Table.Td colSpan={3}>{text('暂无填报', 'No submissions')}</Table.Td></Table.Tr>}
             {weekly && total && <Table.Tr>
               <Table.Th scope="row">{labels.opportunities[1]}</Table.Th>
-              <Table.Td colSpan={2} ta="right"><span className={classes.pair}>{comparison(total, 'opportunities')}</span></Table.Td>
+              <Table.Td colSpan={2} ta="right"><span className={classes.pair}>{opportunityCount(total)}</span></Table.Td>
             </Table.Tr>}
             <Table.Tr>
               <Table.Th scope="row">{executionLabel}</Table.Th>
