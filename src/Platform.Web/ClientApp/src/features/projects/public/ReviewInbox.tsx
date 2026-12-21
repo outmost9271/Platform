@@ -19,7 +19,7 @@ import { type PagedResponse } from '@Shared/api/moduleApi'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import { isResourceUnavailable } from '@Shared/api/httpError'
-import { resolveUserName } from '../model/projectLabels'
+import { useQuoteLabels } from '../model/projectLabels'
 
 const lastReviewPage = (total: number) => Math.max(1, Math.ceil(total / projectsPageSize))
 
@@ -86,13 +86,8 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const level = text('我的环节', 'My step')
   const decision = text('我的决定', 'My decision')
   const overall = text('整单状态', 'Quote status')
-  const statuses = {
-    pending: [text('审批中', 'In review'), 'blue'],
-    approved: [text('已通过', 'Approved'), 'teal'],
-    rejected: [text('已驳回', 'Rejected'), 'red'],
-    draft: [text('草稿', 'Draft'), 'gray'],
-  }
-  const rows = result?.items.map(({ id, name, code, quote }) => {
+  const statuses = useQuoteLabels()
+  const rows = result?.items.map(({ id, code, quote }) => {
     const mine = quote.steps.findIndex((step) => step.userId === meta.userId)
     const step = quote.steps[mine]
     const current = quote.steps.findIndex((item) => item.status === 'pending' || item.status === 'rejected')
@@ -100,7 +95,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     const fields = [
       { label: amount, value: <Text size="sm" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(quote.total)}</Text> },
       { label: submission, value: <div>
-        {resolveUserName(meta.users, quote.submittedBy)}
+        {quote.submittedByName}
         <Text size="xs" c="dimmed" mt={4}>{formatDateTime(quote.submittedAt)}</Text>
       </div> },
       { label: level, value: step ? <div>
@@ -122,17 +117,16 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
         </Text>}
       </div> },
     ]
-    const key = `${id}:${quote.revision}`
-    const round = `R${quote.revision}`
+    const key = `${id}:${quote.id}`
     return (
       <Table.Tr key={key}>
         <Table.Td className={`${table.primary} ${table.full}`}>
           <Group gap="xs" wrap="nowrap" align="flex-start">
-            <Badge color="gray" variant="light" flex="none">{round}</Badge>
-            <Link className={records.trigger} aria-label={`${action} ${name} ${round}`}
+            <Badge color="gray" variant="light" flex="none">{quote.code}</Badge>
+            <Link className={records.trigger} aria-label={`${action} ${quote.projectName} ${quote.code}`}
               ref={key === returnRow ? returnLink : undefined} {...detailLink(key)}
-              to={`/projects/${encodeURIComponent(id)}?view=quote&revision=${quote.revision}&${source}`}>
-              <Text span inherit lineClamp={2}>{name}</Text>
+              to={`/projects/${encodeURIComponent(id)}?view=quote&quoteId=${encodeURIComponent(quote.id)}&${source}`}>
+              <Text span inherit lineClamp={2}>{quote.projectName}</Text>
             </Link>
           </Group>
           <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{code} · {quote.customerName}</Text>
@@ -178,7 +172,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
               appearance="panel"
               title={handled ? text('暂无已处理的报价', 'No reviews yet') : text('暂无待我审批的报价', 'No quotes awaiting your review')}
               description={handled
-                ? text('通过或驳回的报价将按轮次显示在这里。', 'Each quote revision you approve or reject will appear here.')
+                ? text('你通过或驳回的报价单将显示在这里。', 'Quotes you approve or reject will appear here.')
                 : text('报价流转到你负责的环节时会出现在这里。', 'Quotes will appear here when they reach your step.')}
             />
           ) : (
@@ -186,7 +180,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
               <BusinessTable variant="clickable" layout="fixed" aria-label={handled ? handledLabel : pendingLabel}>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th scope="col" w="28%">{text('项目 / 客户', 'Project / customer')}</Table.Th>
+                    <Table.Th scope="col" w="28%">{text('报价单 / 项目 / 客户', 'Quote / project / customer')}</Table.Th>
                     <Table.Th scope="col" w="14%">{amount}</Table.Th>
                     <Table.Th scope="col" w="16%">{submission}</Table.Th>
                     <Table.Th scope="col" w="12%">{level}</Table.Th>

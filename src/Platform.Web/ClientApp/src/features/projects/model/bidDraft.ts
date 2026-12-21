@@ -9,27 +9,43 @@ type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId'> & {
   content: Pick<ProjectDetail['content'], 'quotes'>
 }
 
+// A project has at most one submitted quote that still blocks other submissions.
+export function activeBid(quotes: readonly ProjectQuote[]) {
+  return quotes.find(({ status }) => status === 'approved' || status === 'pending')
+}
+
+export function neighborAfterDelete(quotes: readonly ProjectQuote[], id: string) {
+  const index = quotes.findIndex((item) => item.id === id)
+  if (index < 0) return null
+  return quotes[index + 1]?.id ?? quotes[index - 1]?.id ?? null
+}
+
 export function selectBid(
   project: BidProject,
   meta: Pick<ProjectMetadata, 'userId' | 'isAdmin' | 'canApprove'>,
-  revision: string | null
+  quoteId: string | null
 ) {
-  const quotes = project.content.quotes
-  const latest = quotes.at(-1)
-  const quote = revision === null ? latest : quotes.find((item) => String(item.revision) === revision)
-  const missing = revision !== null && !quote
-  const current = !missing && quote === latest && project.stage === quoteStage && project.result === 'open'
-  const author = current && (meta.isAdmin || project.ownerId === meta.userId)
+  const { quotes } = project.content
+  const quote = quoteId === null ? quotes.at(-1) : quotes.find((item) => item.id === quoteId)
+  const missing = quoteId !== null && !quote
+  const open = project.result === 'open' && project.stage !== 6
+  const procurement = open && project.stage === quoteStage
+  const author = open && (meta.isAdmin || project.ownerId === meta.userId)
+  const canEdit = author && quote?.status === 'draft'
+  const active = activeBid(quotes)
+  const submitter = quote?.submittedBy === meta.userId
   const pending = quote?.steps.findIndex((step) => step.status === 'pending') ?? -1
-  const assigned = current && quote?.status === 'pending' && meta.canApprove && quote.submittedBy !== meta.userId &&
+  const assigned = procurement && quote?.status === 'pending' && meta.canApprove && !submitter &&
     quote.steps[pending]?.userId === meta.userId
 
   return {
-    quote,
-    missing,
-    historical: Boolean(quote && quote !== latest),
-    canEdit: author && quote?.status === 'draft',
-    canRevise: author && (!quote || quote.status === 'approved' || quote.status === 'rejected'),
+    quote, missing, active,
+    canCreate: author && !missing,
+    canCopy: author && !!quote,
+    canEdit,
+    canSubmit: canEdit && procurement && !active,
+    canWithdraw: procurement && ((quote?.status === 'pending' && (author || submitter)) ||
+      (quote?.status === 'approved' && submitter)),
     decisionStep: assigned ? pending : null,
   }
 }
@@ -43,7 +59,7 @@ export function submissionIssue(
     return text('审批链无效，请联系管理员检查审批设置。', 'Ask an administrator to correct the approval chain.')
   }
   if (people.has(meta.userId)) {
-    return text('你在审批链中，不能提交本轮报价。', 'You cannot submit a quote you are assigned to review.')
+    return text('你在审批链中，不能提交该报价单。', 'You cannot submit a quote you are assigned to review.')
   }
   if (steps.some((step) => !meta.users.some((user) => user.id === step.userId))) {
     return text('审批人不可用，请联系管理员核对账号。', 'Ask an administrator to check unavailable reviewers.')

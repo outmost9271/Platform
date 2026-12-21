@@ -12,8 +12,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { computeQuoteLineAmount } from '../model/quoteMath'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
-import { resolveUserName } from '../model/projectLabels'
-import type { ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from '../api/projectApi'
+import type { ProjectDetail, ProjectQuote, QuoteLine } from '../api/projectApi'
 import styles from './BidDesk.module.css'
 
 interface BidEditor {
@@ -24,17 +23,14 @@ interface BidEditor {
 }
 
 interface SheetProps {
-  meta: ProjectMetadata
   project: ProjectDetail
   quote: ProjectQuote
   editor?: BidEditor
 }
 
-function SheetHeader({ meta, project, quote }: SheetProps) {
+function SheetHeader({ project, quote }: SheetProps) {
   const text = useBilingualText()
   const submitted = quote.status !== 'draft'
-  const submitter = submitted && project.content.events.find((event) =>
-    event.type === 'submit' && event.userId === quote.submittedBy)
   return (
     <dl className={styles.facts}>
       <div>
@@ -42,14 +38,14 @@ function SheetHeader({ meta, project, quote }: SheetProps) {
         <dd>{submitted ? quote.customerName : project.customerName}</dd>
       </div>
       <div>
-        <dt>{text('项目编号', 'Project code')}</dt>
-        <dd>{project.code}</dd>
+        <dt>{submitted ? text('提交时项目名称', 'Project at submission') : text('报价单号', 'Quote number')}</dt>
+        <dd>{submitted ? quote.projectName : quote.code}</dd>
       </div>
       {submitted ? (
         <>
           <div>
             <dt>{text('提交人', 'Submitted by')}</dt>
-            <dd>{resolveUserName(meta.users, quote.submittedBy, submitter ? submitter.userName : '—')}</dd>
+            <dd>{quote.submittedByName}</dd>
           </div>
           <div>
             <dt>{text('提交时间', 'Submitted at')}</dt>
@@ -195,7 +191,7 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
   )
 }
 
-export function BidSheet({ meta, project, quote, editor }: SheetProps) {
+export function BidSheet({ project, quote, editor }: SheetProps) {
   const text = useBilingualText()
   const total = editor ? editor.report.total : quote.total
   const totalError = editor?.attempted && editor.report.totalError
@@ -203,7 +199,7 @@ export function BidSheet({ meta, project, quote, editor }: SheetProps) {
   const noteLabel = text('报价说明', 'Quote notes')
   return (
     <div className={styles.sheet}>
-      <SheetHeader meta={meta} project={project} quote={quote} />
+      <SheetHeader project={project} quote={quote} />
       <BidItems quote={quote} editor={editor} />
       <div className={styles.settlement}>
         <div className={styles.total} aria-live="polite" aria-atomic="true">
