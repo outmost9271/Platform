@@ -82,13 +82,13 @@ public class InitializationTests(WebApplicationTestFactory factory)
         [
             "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "SalesProjects",
             "RoleGroups", "DepartmentRoleGrants", "CustomerChannels", "ChannelContacts", "CustomerFollowUps",
-            "SalesProjectAnalyses", "ServiceTickets", "MarketingPlans"
+            "SalesProjectAnalyses", "ServiceTickets", "MarketingPlans", "DailyReports"
         ];
         foreach (var table in expected)
             Assert.Contains(table, tables);
 
         string[] removed = ["Games", "Teams", "GameChallenges", "Participations", "Containers", "Submissions", "Posts",
-            "ChannelFollowUps", "DailyReports", "WeeklyReports", "__EFMigrationsHistory"];
+            "ChannelFollowUps", "WeeklyReports", "__EFMigrationsHistory"];
         foreach (var table in removed)
             Assert.DoesNotContain(table, tables);
 
