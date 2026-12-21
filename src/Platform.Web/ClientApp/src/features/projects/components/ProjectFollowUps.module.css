@@ -62,12 +62,14 @@
 }
 
 .recorded {
+  font-size: var(--mantine-font-size-sm);
   color: var(--project-muted);
   font-variant-numeric: tabular-nums;
   & svg { flex: none; }
 }
 
 .fields {
+  max-inline-size: 56rem;
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   gap: 4px var(--mantine-spacing-xs);

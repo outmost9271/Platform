@@ -17,20 +17,20 @@
   position: relative;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  padding: 14px clamp(12px, 1.65cqw, 24px);
+  gap: 2px;
+  padding: 9px clamp(12px, 1.65cqw, 24px);
   border-radius: var(--mantine-radius-sm);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 
   & > svg {
     position: absolute;
-    right: 2px;
+    right: 8px;
     color: var(--mantine-color-dimmed);
   }
 
   & strong {
-    font-size: 1.55rem;
+    font-size: 1.375rem;
     line-height: 1.3;
     font-weight: 600;
   }
@@ -52,6 +52,7 @@
 .leadLine {
   display: grid;
   column-gap: var(--mantine-spacing-md);
+  font-variant-numeric: tabular-nums;
   align-items: center;
   padding-inline: var(--mantine-spacing-md);
   & > * { min-width: 0; }

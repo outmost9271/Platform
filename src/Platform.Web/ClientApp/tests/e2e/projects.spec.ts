@@ -154,6 +154,7 @@ test('cost-sheet', { tag: '@独立成本单整单覆盖，导入只修改草稿�
   const { project, writes } = await setup(page)
   project.content.costSheet = { lines: [...savedCosts.lines, ...savedCosts.lines], note: '旧说明', total: 160 }
   await page.goto(`/projects/${projectId}?view=cost`)
+  await expect(page.getByRole('tab', { name: /^(成本单|报价单)$/ })).toHaveText(['成本单', '报价单'])
   await expect(page.getByRole('tab', { name: '成本单', selected: true })).toBeVisible()
   const index = page.getByRole('cell', { name: '01', exact: true })
   expect(await index.evaluate(cell => {

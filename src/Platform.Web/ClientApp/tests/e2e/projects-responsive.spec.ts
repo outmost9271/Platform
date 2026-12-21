@@ -103,7 +103,7 @@ for (const withLead of [false, true]) {
   })
 }
 
-test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长渠道名另起一行，报价单列表的项目摘要只保留编号' }, async ({ page }) => {
+test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长渠道名整行换排，切换到报价单列表保留完整摘要和高度' }, async ({ page }) => {
   const project = await setup(page)
   project.name = '设备升级'
   project.customerName = '华东精密传动设备有限公司'
@@ -126,9 +126,13 @@ test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长�
   expect(await channels.evaluate(node => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight) &&
     node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
   await fits(page)
+  const values = await facts.locator('dd').allTextContents()
+  const height = await facts.evaluate(node => node.clientHeight)
   await page.getByRole('tab', { name: '报价单' }).click()
   await expect(page.getByRole('table', { name: '报价单列表' })).toBeVisible()
-  await expect(facts.locator('dd')).toHaveText([project.code])
+  await expect(facts.locator('dd')).toHaveText(values)
+  expect(await facts.evaluate(node => node.clientHeight)).toBe(height)
+  await fits(page)
 })
 
 test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示' }, async ({ page }) => {
