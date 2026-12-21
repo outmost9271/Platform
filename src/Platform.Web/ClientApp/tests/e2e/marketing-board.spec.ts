@@ -109,7 +109,8 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(team.getByRole('columnheader', { name: '商机达成率' })).toHaveAttribute('aria-sort', 'descending')
   const summary = group.getByRole('region', { name: '全组', exact: true })
   await expect(summary).toBeVisible()
-  await expect(summary).toHaveCSS('background-color', await targets.evaluate((element) => getComputedStyle(element).backgroundColor))
+  const stripe = team.locator('tbody tr').first()
+  await expect(summary).toHaveCSS('background-color', await stripe.evaluate((row) => getComputedStyle(row).backgroundColor))
   expect(await summary.locator(':scope > div').evaluateAll((rows) => rows.every((row) => {
     const style = getComputedStyle(row)
     return style.borderBlockStartWidth === '0px' && style.borderBlockEndWidth === '0px'

@@ -22,9 +22,10 @@
 .summary,
 .work {
   min-inline-size: 0;
-  background: var(--app-page-field);
   border-radius: var(--mantine-radius-md);
 }
+
+.targets { background: var(--app-page-field); }
 
 .heading {
   min-block-size: 3.5rem;
@@ -82,6 +83,7 @@ table.matrix {
 
 .summary {
   padding-inline: var(--mantine-spacing-md);
+  background: var(--app-list-stripe);
 
   & > h3 {
     display: flex;
