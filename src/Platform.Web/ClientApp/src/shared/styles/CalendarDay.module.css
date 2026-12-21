@@ -76,10 +76,6 @@
   inline-size: 1rem;
   block-size: 1rem;
   color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4));
-
-  &[data-status='missing'] {
-    color: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4));
-  }
 }
 
 .today {
