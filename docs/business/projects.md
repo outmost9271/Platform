@@ -96,6 +96,11 @@
 
 提交时固化明细、金额、说明、项目名、客户名、提交人及时间、路线和人员快照。详情保留各级审批人、处理时间、结果和意见。驳回、撤回只将未处理节点标记为 `skipped`（未执行），不改写已处理节点；撤回另记操作人和时间。编制中的报价单没有审批记录。阶段放行和赢单业绩只认唯一生效且全部节点通过的报价单，与单据顺序无关。
 
+## 项目毛利
+
+- 仅在查看「引导采购」（标准流程第 4 步、简化流程第 2 步）和「制定投标策略」（标准流程第 5 步）时显示。报价须整单审批通过且未撤回，成本单须有已保存的明细；清空成本明细后不把空单当作零成本。
+- 毛利金额＝生效报价含税总额－已保存的含税成本总额；毛利率＝毛利金额÷生效报价含税总额×100%，四舍五入到小数点后两位。保留零值和负值。修改并保存成本单后按新合计重算，不另存毛利，不改变审批和推进条件。
+
 ## 审批路线与用户指派
 
 - 管理员可维护多条具名路线。名称去除首尾空白后为 1—100 字，不区分大小写且不能重复。每条路线独立配置 2—10 级，级内一名审批人，同一条路线中审批人不能重复，不同路线可共用审批人。
@@ -140,4 +145,4 @@
 
 长期测试：[真实数据库集成](../../src/Platform.IntegrationTests/Tests/Api/SalesProjectsTests.cs)、[金额及放行规则](../../src/Platform.UnitTests/UnitTests/SalesProjectRulesTests.cs)、[期末阶段与回退](../../src/Platform.UnitTests/UnitTests/ProjectStageHistoryTests.cs)。覆盖建档必填字段和金额约束、多联系人与渠道的归属、权限和快照、类型与阶段路径、阶段回退权限和数据保留、三种结果、多单并存、复制隔离、撤回权限、互斥提交、多级审批、配置快照、重复审批、过期版本、授权撤销、非负责人写入和防伪校验。
 
-前端回归：[项目分析草稿、达成与得分](../../src/Platform.Web/ClientApp/src/features/projects/model/analysis.test.ts)、[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限、单据明细和成本单文件往返](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归覆盖整行进入独立单据和返回列表，区分编制中报价和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、只查看与实际回退的区分、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。
+前端回归：[项目分析草稿、达成与得分](../../src/Platform.Web/ClientApp/src/features/projects/model/analysis.test.ts)、[路线匹配、配置校验和用户指派](../../src/Platform.Web/ClientApp/src/features/projects/model/approvalChain.test.ts)、[建档、商机金额和阶段边界](../../src/Platform.Web/ClientApp/src/features/projects/model/workflow.test.ts)、[报价权限、单据明细和成本单文件往返](../../src/Platform.Web/ClientApp/src/features/projects/model/bidDraft.test.ts)、[冲突重载](../../src/Platform.Web/ClientApp/src/features/projects/api/projectApi.test.ts)、[报价金额与毛利](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteMath.test.ts)、[业务日期](../../src/Platform.Web/ClientApp/src/shared/utils/businessDate.test.ts)、[项目工作台交互](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[报价与审批回归](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts)。报价与审批回归覆盖整行进入独立单据和返回列表，区分编制中报价和历史金额、本人决定和整单状态，并检查审批意见与设置的字段提示、首错定位和纠错后提交。浏览器用例保护新建与详情离开确认、跟进录入与回访、历史阶段草稿隔离、只查看与实际回退的区分、阶段保存与推进分离、阶段与基本信息及报价冲突后的失败重试、当前级审批人边界、历史意见及完结后的只读行为；完结交互包含[最小桌面宽度](../design/foundations.md#全站视口规则)下的夜间场景。

@@ -33,3 +33,17 @@ export const computeQuoteTotal = (lines: readonly QuoteLine[]): number => {
   }
   return Number(totalCents) / 100
 }
+
+/** Use saved tax-inclusive totals. Round the margin once to the nearest basis point, including losses. */
+export function computeGrossProfit(quoteTotal: number, costTotal: number) {
+  const revenue = toScaledBigInt(quoteTotal, 2)
+  if (revenue <= 0n) return null
+  const profit = revenue - toScaledBigInt(costTotal, 2)
+  const magnitude = profit < 0n ? -profit : profit
+  const basisPoints = (magnitude * 10_000n + revenue / 2n) / revenue
+  const sign = profit < 0n && basisPoints > 0n ? '-' : ''
+  return {
+    amount: Number(profit) / 100,
+    margin: `${sign}${basisPoints / 100n}.${String(basisPoints % 100n).padStart(2, '0')}%`,
+  }
+}
