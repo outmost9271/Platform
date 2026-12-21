@@ -206,9 +206,9 @@ internal sealed class MarketingPlanService(AppDbContext db)
         }
 
         var items = opportunities.Select(o => new MarketingOpportunityItem(o.CustomerId, customers[o.CustomerId],
-            o.Name.Trim(), o.Description.Trim())).ToArray();
+            o.Name.Trim(), o.Description.Trim(), o.Amount)).ToArray();
         plan.OpportunityCount = items.Length;
-        plan.OpportunityAmount = input.OpportunityAmount ?? 0;
+        plan.OpportunityAmount = input.OpportunityAmount ?? items.Sum(o => o.Amount);
         plan.PerformanceGoal = input.PerformanceGoal!.Value;
         plan.Write(new(items, projects, targets.ToArray()));
         return null;

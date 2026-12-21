@@ -228,6 +228,38 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
+    public async Task WeeklyReviewPreservesAmountsForPreviousTargetsAndCarriedItems()
+    {
+        using var owner = await Login();
+        var client = owner.Client;
+        await SeedWeekParents(owner);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var customer = Customer();
+        db.Customers.Add(customer);
+        await db.SaveChangesAsync(Token);
+        var original = Week with { OpportunityItems = [Opportunity(customer, "续约", 20_000)] };
+        var plan = await Save(client, original);
+        var edited = await Save(client, original with { Version = plan.Version,
+            OpportunityItems = [Opportunity(customer, "续约", 50_000)] }, plan.Id);
+        var review = (await Review(client, plan.Id)).Review;
+        var previous = Assert.Single(review.Evidence.Revisions!);
+        Assert.Equal(20_000m, previous.OpportunityAmount);
+        Assert.Contains("20000 元", Assert.Single(previous.Opportunities));
+        await ClosePlan(client, plan.Id, ReviewInput(review) with
+        {
+            Decisions = [new("opportunities", 0, [], "", "carry", "下期确认预算")]
+        });
+        var archive = (await Review(client, plan.Id)).Review;
+        Assert.Equal("carry", Assert.Single(archive.Input!.Decisions).Action);
+        Assert.Equal(50_000m, archive.Evidence.Plan.OpportunityAmount);
+        Assert.Equal(50_000L, Assert.Single(archive.Evidence.Plan.OpportunityItems).Amount);
+        Assert.Equal(edited.OpportunityItems, (await Get(client)).Plan!.OpportunityItems);
+        Assert.Equal(50_000m, Assert.Single((await Entries(client)).Items, e => e.Id == plan.Id).OpportunityAmount);
+        Assert.Equal(50_000m, (await Overview(client)).Personal.Week.Metrics!.Opportunities.AmountGoal);
+    }
+
+    [Fact]
     public async Task UnreportedWeekClosesExactlyOnceWithoutBecomingFilledOrAcceptingStaleFirstFill()
     {
         using var owner = await Login();

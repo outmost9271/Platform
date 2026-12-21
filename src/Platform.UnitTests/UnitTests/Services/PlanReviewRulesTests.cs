@@ -11,13 +11,13 @@ public sealed class PlanReviewRulesTests
     private static readonly Guid Project = Guid.NewGuid();
     private static readonly DateOnly Monday = new(2026, 4, 13);
     private static readonly MarketingContact Contact = new(Guid.NewGuid(), "李经理");
-    private static readonly MarketingOpportunityItem Target = new(Customer, "甲公司", "扩容", "需求沟通");
+    private static readonly MarketingOpportunityItem Target = new(Customer, "甲公司", "扩容", "需求沟通", 10_000);
 
     private static PlanEvidence Evidence() => new(new MarketingPlanModel(Guid.NewGuid(), "week", Monday,
-        Monday.AddDays(6), 1, 1, 0, 0, 0, [new(Project, "扩容", 100, Monday)], [Target],
+        Monday.AddDays(6), 1, 1, 10_000, 0, 0, [new(Project, "扩容", 10_000, Monday)], [Target],
         [new(Project, "扩容", Monday, 1, 4, [1, 4], "采购")],
         [new(Customer, "甲公司", [Contact], "引荐", Monday)]), 500,
-        [new(Project, "扩容", Customer, "甲公司", 100, Monday)], [],
+        [new(Project, "扩容", Customer, "甲公司", 10_000, Monday)], [],
         [new(4, false, false, null, 1, 1, Monday)], [[new(Contact.Id, Contact.Name, 1, 1, Monday)]], []);
 
     private static PlanReviewInput Input() => new(1, "key", "完成本期沟通", "", "", "", [
@@ -35,6 +35,30 @@ public sealed class PlanReviewRulesTests
         var other = input.Decisions[0] with { Index = 1 };
         Assert.NotNull(PlanReviewRules.Validate(evidence with { Plan = evidence.Plan with { OpportunityItems = [Target, Target] } },
             input with { Decisions = [.. input.Decisions, other] }));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EitherWeeklyOpportunityShortfallRequiresReasonAndImprovement(bool shortOnCount)
+    {
+        var evidence = Evidence();
+        var input = Input();
+        if (shortOnCount)
+        {
+            var plan = evidence.Plan with { OpportunityCount = 2, OpportunityItems = [Target, Target with { Amount = 0 }] };
+            evidence = evidence with { Plan = plan };
+            input = input with { Decisions = [.. input.Decisions, new("opportunities", 1, [], "", "carry", "下周继续")] };
+        }
+        else
+        {
+            var plan = evidence.Plan with { OpportunityAmount = 20_000, OpportunityItems = [Target with { Amount = 20_000 }] };
+            evidence = evidence with { Plan = plan };
+        }
+        Assert.Equal("请说明目标未达成的原因。", PlanReviewRules.Validate(evidence, input));
+        input = input with { Reason = "客户调整预算" };
+        Assert.Equal("请填写下期改进措施。", PlanReviewRules.Validate(evidence, input));
+        Assert.Null(PlanReviewRules.Validate(evidence, input with { Improvement = "提前确认预算" }));
     }
 
     [Fact]
