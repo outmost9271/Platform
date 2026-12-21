@@ -21,11 +21,12 @@ afterEach(() => {
 describe('navigation history', () => {
   it('keeps separate destinations for the public area and each admin group', () => {
     const pathname = '/projects/01900000-0000-7000-8000-000000000021'
-    rememberNavigation(owner, { pathname, search: '?view=quote&revision=2', hash: '' })
+    const search = '?view=quote&quoteId=01900000-0000-7000-8000-000000000022'
+    rememberNavigation(owner, { pathname, search, hash: '' })
     rememberNavigation(owner, { pathname: '/admin/permissions', search: '', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/settings', search: '?tab=mail', hash: '' })
 
-    expect(getModeDestination(owner, false)).toBe(`${pathname}?view=quote&revision=2`)
+    expect(getModeDestination(owner, false)).toBe(`${pathname}${search}`)
     expect(getModeDestination(owner, true)).toBe('/admin/settings?tab=mail')
     expect(getGroupDestination(owner, adminGroups[0])).toBe('/admin/permissions')
     expect(getGroupDestination(owner, adminGroups[1])).toBe('/admin/settings?tab=mail')

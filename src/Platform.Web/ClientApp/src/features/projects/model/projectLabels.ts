@@ -1,6 +1,17 @@
 import { useTranslation } from 'react-i18next'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import type { Choice, ProjectStatus, ProjectType, StageDefinition } from '../api/projectApi'
+import type { Choice, ProjectStatus, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
+
+export function useQuoteLabels(): Record<QuoteStatus, [string, string]> {
+  const text = useBilingualText()
+  return {
+    draft: [text('草稿', 'Draft'), 'gray'],
+    pending: [text('审批中', 'In review'), 'blue'],
+    approved: [text('已通过', 'Approved'), 'teal'],
+    rejected: [text('已驳回', 'Rejected'), 'red'],
+    withdrawn: [text('已撤回', 'Withdrawn'), 'orange'],
+  }
+}
 
 export function useProjectLabels() {
   const text = useBilingualText()

@@ -160,12 +160,11 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     setRefreshing(true)
     setRefreshId(value => value + 1)
   }
-  const revision = params.get('revision')
-  function changeView(next: string, nextRevision?: number) {
+  const quoteId = params.get('quoteId')
+  function changeView(next: string, selected = approvals ? quoteId : null) {
     const query = new URLSearchParams()
-    const round = nextRevision ?? (approvals ? revision : null)
     if (next !== 'stage') query.set('view', next)
-    if (round != null) query.set('revision', String(round))
+    if (selected !== null) query.set('quoteId', selected)
     if (approvals || from === 'leads') query.set('from', from)
     if (approvals) reviewQuery.forEach((value, key) => query.set(key, value))
     setParams(query, { replace: true, state })
@@ -215,7 +214,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       </WorkspaceToolbar>
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
-        {view === 'quote' ? <BidDesk {...props} revision={revision} onRevision={(r) => changeView('quote', r)}
+        {view === 'quote' ? <BidDesk {...props} quoteId={quoteId} onSelect={(selected) => changeView('quote', selected)}
           onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} /> :
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} canReadChannels={meta.canReadChannels && project.channels !== null}
             addAction={editable &&
@@ -225,7 +224,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             refreshId={refreshId} onLock={setLocked} onSaved={event => setProject(current => current && ({ ...current,
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :
-            <ProjectJourney {...props} key={project.version} onQuote={() => changeView('quote')} onCloseProject={() => setEditor('close')} />}
+            <ProjectJourney {...props} key={project.version} onQuote={(selected) => changeView('quote', selected)} onCloseProject={() => setEditor('close')} />}
       </div>
     </IconTabs>
     {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}

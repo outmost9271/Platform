@@ -29,7 +29,7 @@ export function useBidChain(enabled: boolean, meta: ProjectMetadata) {
 
 type Preview = ReturnType<typeof useBidChain>
 
-function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: ProjectMetadata; author: boolean }) {
+function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMetadata }) {
   const text = useBilingualText()
   const { chain, issue } = preview
   const retryLabel = text('重新读取审批链', 'Reload reviewers')
@@ -78,7 +78,7 @@ function ApprovalPreview({ preview, meta, author }: { preview: Preview; meta: Pr
           </Timeline.Item>
         ))}
       </Timeline>
-      {author && issue && <Alert color="orange" role="alert">{issue}</Alert>}
+      {issue && <Alert color="orange" role="alert">{issue}</Alert>}
       <Button type="button" variant="subtle" size="xs" onClick={chain.retry} loading={chain.retrying} w="fit-content">
         {retryLabel}
       </Button>
@@ -92,10 +92,11 @@ function ApprovalHistory({ quote, userId }: { quote: ProjectQuote; userId: strin
     approved: text('已通过', 'Approved'),
     rejected: text('已驳回', 'Rejected'),
     pending: text('待审批', 'Pending'),
-    waiting: quote.status === 'rejected' ? text('未执行', 'Skipped') : text('等待中', 'Waiting'),
+    waiting: text('等待中', 'Waiting'),
+    skipped: text('未执行', 'Skipped'),
   }
-  const colors = { approved: 'teal', rejected: 'red', pending: 'blue', waiting: 'gray' }
-  const active = quote.steps.findLastIndex((step) => step.status !== 'waiting')
+  const colors = { approved: 'teal', rejected: 'red', pending: 'blue', waiting: 'gray', skipped: 'gray' }
+  const active = quote.steps.findLastIndex((step) => step.status !== 'waiting' && step.status !== 'skipped')
   return (
     <Timeline bulletSize={24} lineWidth={1} active={active} autoContrast role="list" className={styles.timeline}>
       {quote.steps.map((step, index) => (
@@ -147,8 +148,8 @@ function Decision({ step, opinion, change, decide, pending, locked }: DecisionPr
       <Textarea ref={input} label={text('审批意见', 'Review comments')} autosize minRows={3} maxRows={10}
         value={opinion} onChange={(event) => change(event.currentTarget.value)}
         error={opinionError(opinion, !rejecting, text)}
-        description={text('通过时选填。驳回将结束本轮，须说明修改要求。',
-          'Optional for approval. Rejection ends this round and requires a reason.')} />
+        description={text('通过时选填。驳回将结束该单审批，须说明修改要求。',
+          'Optional for approval. Rejection ends this review and requires a reason.')} />
       <Group justify="space-between" gap="xs">
         <Text size="xs" className={styles.secondary}>{opinion.length} / 2000</Text>
         <Group gap="xs">
@@ -167,12 +168,11 @@ interface ReviewProps {
   meta: ProjectMetadata
   quote: ProjectQuote
   preview: Preview
-  author: boolean
   decision?: DecisionProps
-  submission?: { run: () => void; pending: boolean; locked: boolean }
+  submission?: { run: () => void; pending: boolean; locked: boolean; editing: boolean }
 }
 
-export function BidReview({ meta, quote, preview, author, decision, submission }: ReviewProps) {
+export function BidReview({ meta, quote, preview, decision, submission }: ReviewProps) {
   const text = useBilingualText()
   const draft = quote.status === 'draft'
   const title = draft ? text('审批预览', 'Reviewers') : text('审批轨迹', 'Approval history')
@@ -180,15 +180,23 @@ export function BidReview({ meta, quote, preview, author, decision, submission }
     <section className={styles.review} aria-label={title}>
       <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
       <div className={styles.reviewBody}>
-        {!draft && quote.approvalRouteName && <Text size="sm" fw={600}>{quote.approvalRouteName}</Text>}
-        {draft ? <ApprovalPreview preview={preview} meta={meta} author={author} />
-          : <ApprovalHistory quote={quote} userId={meta.userId} />}
+        {draft ? <ApprovalPreview preview={preview} meta={meta} /> : (
+          <Stack gap="sm">
+            {quote.approvalRouteName && <Text size="sm" fw={600}>{quote.approvalRouteName}</Text>}
+            <ApprovalHistory quote={quote} userId={meta.userId} />
+            {quote.status === 'withdrawn' && <Stack gap={2} className={styles.actionArea}>
+              <Text size="sm" fw={600}>{text('撤回人', 'Withdrawn by')} · {quote.withdrawnByName}</Text>
+              <Text size="xs" className={styles.secondary}>{formatDateTime(quote.withdrawnAt)}</Text>
+            </Stack>}
+          </Stack>
+        )}
         {decision && <Decision {...decision} />}
         {submission && (
           <Stack gap="sm" className={styles.actionArea}>
-            <Text size="sm">{text('提交时先保存本次草稿。提交后报价内容固定，从第一级开始审批。',
-              'Submission saves and locks this quote, then starts review at level 1.')}</Text>
-            <Button type="button" onClick={submission.run} loading={submission.pending}
+            <Text size="sm">{submission.editing
+              ? text(`提交时先保存 ${quote.code}。提交后报价内容固定。`, `${quote.code} will be saved and locked on submission.`)
+              : text(`提交后 ${quote.code} 的报价内容固定。`, `Submitting ${quote.code} locks its contents.`)}</Text>
+            <Button type="button" aria-haspopup="dialog" onClick={submission.run} loading={submission.pending}
               disabled={!preview.ready || submission.locked}>{text('提交审批', 'Submit for approval')}</Button>
           </Stack>
         )}

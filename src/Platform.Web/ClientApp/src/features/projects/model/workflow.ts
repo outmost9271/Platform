@@ -105,7 +105,7 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
   if (project.result !== 'open' || position < 1 || (!meta.isAdmin && meta.userId !== project.ownerId)) return null
   const targets = projectSteps(project, meta).slice(0, position)
   const { quotes } = project.content
-  return { targets, pending: quotes.some((quote) => quote.status === 'pending'), needsApproval: quotes.at(-1)?.status === 'approved' }
+  return { targets, pending: quotes.some((quote) => quote.status === 'pending'), approved: quotes.some((quote) => quote.status === 'approved') }
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {

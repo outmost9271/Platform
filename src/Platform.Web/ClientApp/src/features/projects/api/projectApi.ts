@@ -7,8 +7,8 @@ export const projectsBaseUrl = '/api/sales-projects'
 export const projectsPageSize = 20
 
 export type ProjectResult = 'open' | 'won' | 'lost' | 'invalid'
-export type QuoteStatus = 'draft' | 'pending' | 'approved' | 'rejected'
-export type ApprovalStepStatus = 'waiting' | 'pending' | 'approved' | 'rejected'
+export type QuoteStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export type ApprovalStepStatus = 'waiting' | 'pending' | 'approved' | 'rejected' | 'skipped'
 
 export interface Choice {
   id: string
@@ -82,13 +82,19 @@ export interface ApprovalStep {
 }
 
 export interface ProjectQuote {
-  revision: number
+  id: string
+  code: string
+  projectName: string
   status: QuoteStatus
   note: string
   lines: QuoteLine[]
   total: number
   submittedBy: string | null
+  submittedByName: string
   submittedAt: number | null
+  withdrawnBy: string | null
+  withdrawnByName: string
+  withdrawnAt: number | null
   customerName: string
   approvalRouteId: string | null
   approvalRouteName: string | null
@@ -264,9 +270,12 @@ export async function writeProjects<T>(
   path: string,
   data: unknown,
   token: string,
-  method: 'post' | 'put' = 'post'
+  method: 'post' | 'put' | 'delete' = 'post'
 ): Promise<T> {
-  return (await axios[method]<T>(`${projectsBaseUrl}${path}`, data, moduleMutationOptions(token))).data
+  const url = `${projectsBaseUrl}${path}`
+  const options = moduleMutationOptions(token)
+  if (method === 'delete') return (await axios.delete<T>(url, { ...options, data })).data
+  return (await axios[method]<T>(url, data, options)).data
 }
 
 export const isApprovalSettingsChanged = (error: unknown) =>

@@ -13,7 +13,8 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useStageText } from '../model/projectLabels'
-import { quoteStage } from '../model/bidDraft'
+import { formatMoney } from '@Shared/utils/currency'
+import { activeBid, quoteStage } from '../model/bidDraft'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
@@ -96,8 +97,8 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
       </>}
       <Text size="sm" c="dimmed">{text('已保存的内容和勾选会保留。回退后，项目需从该阶段重新逐步推进。',
         'Saved details and checks are kept. Advance through the stages again from the selected stage.')}</Text>
-      {options.needsApproval && <Alert color="orange">{text('已通过的报价将保留为历史版本，并生成新草稿。请在引导采购阶段重新提交审批。',
-        'The approved quote will be archived and copied to a new draft. Resubmit it at the procurement guidance stage.')}</Alert>}
+      {options.approved && <Alert color="orange">{text('回退不会撤回已通过的报价单。如需更换，请由原提交人在引导采购阶段撤回，再提交其他报价单。',
+        'Moving back keeps the approved quote. To replace it, the original submitter must withdraw it at procurement guidance before another quote can be submitted.')}</Alert>}
       {feedback}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={dismiss} submitLabel={text('确认回退', 'Confirm move')}
         submitColor="orange" onSubmitClick={confirm} saving={busy} cancelDisabled={busy} submitDisabled={conflict} />
@@ -106,7 +107,7 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
 }
 
 export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCloseProject }: DetailActions & {
-  onQuote: () => void; onCloseProject: () => void
+  onQuote: (id: string | null) => void; onCloseProject: () => void
 }) {
   const text = useBilingualText()
   const stageText = useStageText()
@@ -130,7 +131,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
-  const quote = project.content.quotes.at(-1)
+  const { quotes } = project.content
+  const quote = activeBid(quotes) ?? quotes.findLast((item) => item.status === 'draft') ?? quotes.at(-1)
   const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
   const ready = (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const confirmed = step.tasks.length - gaps.tasks
@@ -186,7 +188,6 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       </Group>
       <Text size="sm" c="dimmed">{project.completedDate}</Text>
       <Text className={css.prose}>{project.content.completionNote}</Text>
-      <Button variant="default" w="fit-content" onClick={onQuote}>{text('查看最终报价', 'View final quote')}</Button>
     </Stack> : <Stack gap="lg" className={css.work}>
       <Group gap="sm" justify="space-between">
         <Group gap="sm">
@@ -238,8 +239,15 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
             <Text size="sm">{!quote ? text('尚未编制报价', 'No quote yet')
               : quote.status === 'draft' ? text('报价草稿待提交', 'Quote awaiting submission')
               : quote.status === 'pending' ? text('报价审批中', 'Quote in review')
+              : quote.status === 'withdrawn' ? text('报价已撤回', 'Quote withdrawn')
               : quote.status === 'rejected' ? text('报价已驳回', 'Quote rejected') : text('报价已通过审批', 'Quote approved')}</Text>
-            <Button variant="default" onClick={onQuote}>{editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}</Button>
+            {quote?.status === 'approved' && <Group gap="xs" justify="space-between">
+              <Text fw={600}>{quote.code}</Text>
+              <Text fw={600}>{formatMoney(quote.total)}</Text>
+            </Group>}
+            <Button variant="default" onClick={() => onQuote(quote?.id ?? null)}>
+              {editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}
+            </Button>
           </Stack>}
         </aside>
       </div>

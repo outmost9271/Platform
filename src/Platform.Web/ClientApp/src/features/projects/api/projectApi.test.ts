@@ -1,9 +1,22 @@
 import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createConflictReload } from './projectApi'
+import { createConflictReload, writeProjects } from './projectApi'
 import { readAnalysis } from './analysisApi'
 
 const settings = { version: 4, routes: [], assignments: [], defaultRouteId: null }
+
+describe('报价单写入', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('删除单据通过请求体传递项目版本，保留防伪请求头和更新后的项目', async () => {
+    const data = { id: 'p', version: 5, content: { quotes: [] } }
+    const remove = vi.spyOn(axios, 'delete').mockResolvedValue({ data })
+    expect(await writeProjects('/p/quotes/q', { version: 4 }, 'test-token', 'delete')).toBe(data)
+    expect(remove).toHaveBeenCalledExactlyOnceWith('/api/sales-projects/p/quotes/q', {
+      data: { version: 4 }, headers: { 'X-CSRF-TOKEN': 'test-token' },
+    })
+  })
+})
 
 describe('冲突后的显式重载', () => {
   afterEach(() => vi.restoreAllMocks())

@@ -159,15 +159,16 @@ describe('项目建档与阶段边界', () => {
     expect(stageRollback(third, actor)?.targets).toEqual([first, second])
     expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])
   })
-  it('回退受审批中报价保护，仅最新报价已通过时提示重新审批', () => {
-    const quote = { revision: 1, status: 'approved' as const, lines: [], note: '', total: 0, steps: [],
-      submittedAt: 1, submittedBy: project.ownerId, customerName: project.customerName, approvalRouteId: 'route', approvalRouteName: '标准审批' }
-    const fifth = { ...standard, stage: 5, content: { ...standard.content, quotes: [quote] } }
-    expect(stageRollback(fifth, meta)).toMatchObject({ pending: false, needsApproval: true })
-    const withRevision = (status: 'draft' | 'pending') => ({ ...project, stage: 4, content: { ...project.content,
-      quotes: [quote, { ...quote, revision: 2, status }] } })
-    expect(stageRollback(withRevision('draft'), meta)).toMatchObject({ pending: false, needsApproval: false })
-    expect(stageRollback(withRevision('pending'), meta)).toMatchObject({ pending: true, needsApproval: false })
+  it('回退时按整组单据识别审批锁和仍生效的已通过报价，不受新建草稿影响', () => {
+    const draft = { id: 'draft', code: 'BJ0002', projectName: '', status: 'draft' as const, lines: [], note: '', total: 0, steps: [],
+      submittedAt: null, submittedBy: null, submittedByName: '', withdrawnAt: null, withdrawnBy: null, withdrawnByName: '',
+      customerName: '', approvalRouteId: null, approvalRouteName: null }
+    const withQuote = (status: 'pending' | 'approved' | 'withdrawn') => ({ ...standard, stage: status === 'approved' ? 5 : 4,
+      content: { ...standard.content, quotes: [{ ...draft, id: 'submitted', code: 'BJ0001', status, submittedAt: 1,
+        submittedBy: project.ownerId, submittedByName: project.ownerName, projectName: project.name, customerName: project.customerName }, draft] } })
+    expect(stageRollback(withQuote('approved'), meta)).toMatchObject({ pending: false, approved: true })
+    expect(stageRollback(withQuote('pending'), meta)).toMatchObject({ pending: true, approved: false })
+    expect(stageRollback(withQuote('withdrawn'), meta)).toMatchObject({ pending: false, approved: false })
   })
   it('项目筛选保留页码及团队范围，正确编码搜索条件', () => {
     expect(Object.fromEntries(new URLSearchParams(projectQuery(2, 'A & B', true, 6, 'won'))))
