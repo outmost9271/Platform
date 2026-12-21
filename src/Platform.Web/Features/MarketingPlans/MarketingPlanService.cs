@@ -63,14 +63,23 @@ internal readonly record struct PerformanceRange(Guid PlanId, Guid OwnerId, Date
 internal sealed class MarketingPlanService(AppDbContext db)
 {
     internal sealed record WonProject(Guid Id, Guid OwnerId, Guid CustomerId, string Name, string Code,
-        DateOnly CompletedDate, Guid[] PlanIds, string? FinalQuote)
+        DateOnly CompletedDate, Guid[] PlanIds, string? QuotesJson)
     {
         public decimal? ApprovedAmount()
         {
-            // A new revision invalidates earlier approvals, even when the final revision is not approved.
-            if (FinalQuote == null ||
-                JsonSerializer.Deserialize<ProjectQuote>(FinalQuote, ProjectJson.Options) is not { Total: > 0 } quote) return null;
-            return SalesProjectRules.QuoteApproved(new() { Quotes = [quote] }) ? quote.Total : null;
+            if (QuotesJson == null) return null;
+            List<ProjectQuote>? quotes;
+            try
+            {
+                quotes = JsonSerializer.Deserialize<List<ProjectQuote>>(QuotesJson, ProjectJson.Options);
+            }
+            catch (JsonException)
+            {
+                // An unreadable quote set cannot establish a unique approval for this win.
+                return null;
+            }
+            if (quotes == null || quotes.Any(q => q == null || q.Steps == null || q.Steps.Any(s => s == null))) return null;
+            return SalesProjectRules.ApprovedQuote(new() { Quotes = quotes }) is { Total: > 0 } quote ? quote.Total : null;
         }
     }
 
@@ -80,10 +89,10 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var owners = ranges.Select(r => r.OwnerId).ToArray();
         var starts = ranges.Select(r => r.Start).ToArray();
         var ends = ranges.Select(r => r.End).ToArray();
-        // Match each filled plan's own bounds. Fetch only the last quote, once per win across overlapping periods.
+        // Fetch the entire quote set once per win, even when several plan periods overlap.
         return db.Database.SqlQuery<WonProject>($"""
             SELECT p."Id", p."OwnerId", p."CustomerId", p."Name", p."Code", p."CompletedDate",
-                array_agg(r.id) AS "PlanIds", (p."Content"::jsonb -> 'quotes' -> -1)::text AS "FinalQuote"
+                array_agg(r.id) AS "PlanIds", (p."Content"::jsonb -> 'quotes')::text AS "QuotesJson"
             FROM unnest({ids}, {owners}, {starts}, {ends}) AS r(id, owner_id, start_date, end_date)
             JOIN "SalesProjects" p ON p."OwnerId" = r.owner_id AND p."CompletedDate" BETWEEN r.start_date AND r.end_date
             WHERE p."Result" = 'won'

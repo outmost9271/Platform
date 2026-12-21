@@ -185,20 +185,46 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             OpportunityAmount = amount, CreatedAt = created
         };
 
-    private static ProjectQuote ApprovedQuote(decimal total, int revision = 1) => new()
+    private static ProjectQuote Quote(decimal total, string status = "approved") => new()
     {
-        Revision = revision, Status = "approved", Total = total, Lines = [new("含税报价", "", 1, "项", total)],
-        Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
+        Status = status, Total = total, Lines = [new("含税报价", "", 1, "项", total)],
+        Steps = status == "draft" ? [] : [new() { Status = "approved" },
+            new() { Status = status == "withdrawn" ? "approved" : status }]
     };
+
+    private static void WithdrawQuote(ProjectQuote quote)
+    {
+        quote.Status = "withdrawn";
+        quote.WithdrawnBy = quote.SubmittedBy;
+        quote.WithdrawnByName = quote.SubmittedByName;
+        quote.WithdrawnAt = DateTimeOffset.UtcNow;
+    }
+
+    private static void AddQuotes(SalesProject project, params ProjectQuote[] quotes)
+    {
+        var content = project.Read();
+        foreach (var quote in quotes)
+        {
+            quote.Code = $"BJ{content.NextQuoteNumber++:D4}";
+            quote.ProjectName = project.Name;
+            if (quote.Status != "draft")
+            {
+                quote.SubmittedBy ??= project.OwnerId;
+                quote.SubmittedByName = "报价提交人";
+                quote.SubmittedAt = project.CreatedAt;
+                if (quote.Status == "withdrawn") WithdrawQuote(quote);
+            }
+            content.Quotes.Add(quote);
+        }
+        project.Write(content);
+    }
 
     private static void Complete(SalesProject project, DateOnly date, decimal total, string result = "won")
     {
         project.Stage = 6;
         project.Result = result;
         project.CompletedDate = date;
-        var content = project.Read();
-        content.Quotes.Add(ApprovedQuote(total, content.Quotes.Count + 1));
-        project.Write(content);
+        AddQuotes(project, Quote(total));
     }
 
     private static CustomerContact ProjectContact(SalesProject project) => new()
