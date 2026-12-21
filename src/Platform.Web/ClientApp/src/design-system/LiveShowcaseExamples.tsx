@@ -84,6 +84,7 @@ export function CalendarStatesPreview() {
     { label: '今天高亮', highlighted: true },
     { label: '普通日期' },
     { label: '已提交', status: 'submitted' },
+    { label: '草稿', status: 'draft' },
   ]
   return (
     <Stack gap="xs">

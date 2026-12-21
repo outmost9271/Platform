@@ -108,7 +108,8 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "reports": "Tages- und Wochenberichte",
+    "daily_reports": "Tagesberichte",
+    "weekly_reports": "Wochenberichte",
     "marketing": "Marketingplanung",
     "planning_board": "Planungstafel",
     "plan_management": "Planverwaltung",

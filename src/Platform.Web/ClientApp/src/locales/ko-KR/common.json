@@ -108,7 +108,8 @@
       "profile": "프로필"
     },
     "admin": "관리자",
-    "reports": "일일 및 주간 보고",
+    "daily_reports": "일일 보고",
+    "weekly_reports": "주간 보고",
     "marketing": "마케팅 계획",
     "planning_board": "계획 보드",
     "plan_management": "계획 관리",

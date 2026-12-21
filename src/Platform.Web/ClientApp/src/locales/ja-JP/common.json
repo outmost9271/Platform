@@ -108,7 +108,8 @@
       "profile": "ユーザー情報"
     },
     "admin": "管理",
-    "reports": "日報・週報",
+    "daily_reports": "日報",
+    "weekly_reports": "週報",
     "marketing": "マーケティング計画",
     "planning_board": "計画ボード",
     "plan_management": "計画管理",

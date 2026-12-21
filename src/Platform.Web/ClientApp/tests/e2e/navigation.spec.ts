@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectEmptyReportPanel, loginAdmin } from './helpers'
+import { expectReportPanel, loginAdmin } from './helpers'
 
 const sidebarSelector = '[data-modal-workspace-sidebar]'
 const overlaySelector = '.mantine-LoadingOverlay-root'
@@ -29,21 +29,23 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   await expect(page.getByRole('menu')).toHaveCount(0)
 
   const list = page.getByRole('tablist', { name: '汇报', exact: true })
-  const reports = list.getByRole('tab', { name: '日报与周报' })
+  const daily = list.getByRole('tab', { name: '日报', exact: true })
+  const weekly = list.getByRole('tab', { name: '周报', exact: true })
   const tickets = list.getByRole('tab', { name: '服务工单' })
-  const centers = await reports.evaluate((tab) => {
+  const centers = await daily.evaluate((tab) => {
     const icon = tab.querySelector('svg')!.getBoundingClientRect()
     const label = tab.querySelector('span:last-child:not(:only-child)')!.getBoundingClientRect()
     return [icon.y + icon.height / 2, label.y + label.height / 2]
   })
   expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1)
-  await reports.focus()
+  await daily.focus()
   for (const [key, selected, other] of [
-    ['ArrowRight', tickets, reports],
-    ['Home', reports, tickets],
-    ['ArrowLeft', tickets, reports],
-    ['ArrowRight', reports, tickets],
-    ['End', tickets, reports],
+    ['ArrowRight', weekly, daily],
+    ['ArrowRight', tickets, weekly],
+    ['Home', daily, tickets],
+    ['ArrowLeft', tickets, daily],
+    ['ArrowRight', daily, tickets],
+    ['End', tickets, daily],
   ] as const) {
     await page.keyboard.press(key)
     await expect(selected).toBeFocused()
@@ -52,9 +54,9 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
     await expect(other).toHaveAttribute('aria-selected', 'false')
     await expect(other).toHaveAttribute('tabindex', '-1')
     const panel = page.getByRole('tabpanel', { name: (await selected.innerText()).trim(), exact: true })
-    if (selected === reports) {
-      await expect(page).toHaveURL('/reports')
-      await expectEmptyReportPanel(page)
+    if (selected !== tickets) {
+      await expect(page).toHaveURL(selected === daily ? '/reports' : '/reports?section=weekly')
+      await expectReportPanel(page, selected === daily ? '日报' : '周报')
     } else await expect(panel).toBeVisible()
     await expect(panel.getByRole('tablist', { name: '汇报' })).toHaveCount(0)
     await expect(selected).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!)
@@ -114,13 +116,13 @@ test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签�
 test('icon-alignment', { tag: '@桌面二级导航只有一项文字折行时，图标仍在同一排' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/reports')
-  const reports = page.getByRole('tab', { name: '日报与周报' })
+  const daily = page.getByRole('tab', { name: '日报', exact: true })
   const tickets = page.getByRole('tab', { name: '服务工单' })
-  const label = reports.getByText('日报与周报', { exact: true })
+  const label = tickets.getByText('服务工单', { exact: true })
   // 仅限制一项的文字宽度，稳定覆盖长译文，不依赖浏览器的回退字体。
   await label.evaluate((el) => { el.style.maxInlineSize = '3em' })
-  expect((await label.boundingBox())!.height).toBeGreaterThan((await tickets.getByText('服务工单').boundingBox())!.height)
-  const first = (await reports.locator('svg').boundingBox())!
+  expect((await label.boundingBox())!.height).toBeGreaterThan((await daily.getByText('日报').boundingBox())!.height)
+  const first = (await daily.locator('svg').boundingBox())!
   const second = (await tickets.locator('svg').boundingBox())!
   expect(Math.abs(first.y + first.height / 2 - (second.y + second.height / 2))).toBeLessThan(1)
 })
@@ -170,7 +172,7 @@ for (const signedIn of [false, true]) {
     await expect(page).toHaveURL('/reports')
     await expect(page.getByRole('button', { name: '账号菜单' })).toBeEnabled()
     await expect(page.getByRole('button', { name: '管理', exact: true })).toHaveCount(signedIn ? 1 : 0)
-    await expectEmptyReportPanel(page)
+    await expectReportPanel(page, '日报', signedIn)
     expect(await page.evaluate(() => history.length)).toBe(before + 1)
     await page.goBack()
     await expect(page).toHaveURL('/customers')
@@ -250,7 +252,7 @@ for (const scheme of schemeCases) {
       await loginAdmin(page)
       const main = page.getByRole('main')
       const routes = [
-        ['/reports', '汇报', '日报与周报'],
+        ['/reports', '汇报', '日报'],
         ['/reports?section=service-tickets', '汇报', '服务工单'],
         ['/customers', '往来单位', '客户'],
         ['/channels', '往来单位', '渠道'],
@@ -274,7 +276,7 @@ for (const scheme of schemeCases) {
           if (tab) {
             const list = header.getByRole('tablist', { name: title, exact: true })
             await expect(list.getByRole('tab', { selected: true })).toHaveText(tab)
-            if (path === '/reports') await expectEmptyReportPanel(page)
+            if (path === '/reports') await expectReportPanel(page)
             else await expect(main.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible()
           } else await expect(header.getByRole('tablist')).toHaveCount(0)
           const bounds = (await header.boundingBox())!
@@ -285,9 +287,7 @@ for (const scheme of schemeCases) {
           expect(bounds.y).toBeCloseTo(24, 0)
           expect(bounds.height).toBeCloseTo(40, 0)
           expect((await heading.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
-          if (path === '/reports') {
-            await expect(main.locator('[data-workspace-toolbar]')).toHaveCount(0)
-          } else if (['汇报', '往来单位', '市场工作', '市场计划'].includes(title)) {
+          if (['汇报', '往来单位', '市场工作', '市场计划'].includes(title)) {
             const toolbar = main.locator('[data-workspace-toolbar]').first()
             await expect(toolbar).toBeVisible()
             const box = (await toolbar.boundingBox())!
@@ -329,7 +329,7 @@ for (const scheme of schemeCases) {
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
         ['/customers', () => expect(main.getByRole('heading', { name: '往来单位', level: 1, exact: true })).toBeVisible()],
-        ['/reports', () => expectEmptyReportPanel(page)],
+        ['/reports', () => expectReportPanel(page)],
         ['/reports?section=service-tickets', () => expect(main.getByRole('region', { name: '筛选工单' })).toBeVisible()],
         ['/account/profile', () => expect(main.getByRole('button', { name: '保存个人信息' })).toBeVisible()],
         ['/404', () => expect(main.getByRole('heading', { name: '页面不存在' })).toBeVisible()],

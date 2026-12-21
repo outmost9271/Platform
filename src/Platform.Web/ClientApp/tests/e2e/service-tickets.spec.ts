@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/features/serviceTickets/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectCenteredRow, expectEmptyReportPanel, loginAdmin } from './helpers'
+import { expectCenteredRow, expectReportPanel, loginAdmin } from './helpers'
 
 const root = '/api/service-tickets'
 const listPath = '/reports?section=service-tickets'
@@ -1007,9 +1007,9 @@ test('list-layout', { tag: '@工单列表的产品线、日期与状态同排，
     await expect(button(page, '新增工作记录')).toBeEnabled()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
-  await page.getByRole('tab', { name: '日报与周报' }).click()
+  await page.getByRole('tab', { name: '日报', exact: true }).click()
   await expect(page).toHaveURL('/reports')
-  await expectEmptyReportPanel(page)
+  await expectReportPanel(page)
 })
 
 test('followup-conflict', { tag: '@跟进冲突按列核对本地化差异，载入最新记录不重提' }, async ({ page }) => {

@@ -81,7 +81,7 @@ test('logout', { tag: '@账号菜单只登出一次并返回登录页，清理�
   })
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: '会话测试' } }))
   await page.goto('/reports')
-  await expect(page).toHaveTitle('日报与周报 - 会话测试')
+  await expect(page).toHaveTitle('日报 - 会话测试')
   await expect(sidebar(page).locator('[data-admin-toggle]')).toBeVisible()
   await page.evaluate(() => {
     sessionStorage.setItem('service-ticket:pending', JSON.stringify({ owner: 'admin-a', items: [] }))
@@ -102,6 +102,6 @@ test('brand-cache', { tag: '@已确认的本地品牌在配置暂时不可用时
   await page.addInitScript(() => localStorage.setItem('client-config', JSON.stringify({ title: '上次的品牌' })))
   await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
   await page.goto('/reports')
-  await expect(page).toHaveTitle('日报与周报 - 上次的品牌')
+  await expect(page).toHaveTitle('日报 - 上次的品牌')
   await expect(sidebar(page).getByRole('link', { name: '上次的品牌 · 汇报', exact: true })).toHaveAttribute('href', '/reports')
 })

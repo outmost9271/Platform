@@ -33,8 +33,30 @@ sql 'DELETE FROM "ProductLines" WHERE "Name" = $$数据归档$$'
 sql 'ALTER TABLE "MarketingPlans" ADD CONSTRAINT fail_at_end CHECK (false)'
 if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发预期的末批回滚。' >&2; exit 1; fi
 sql 'ALTER TABLE "MarketingPlans" DROP CONSTRAINT fail_at_end'
-[[ $(sql 'SELECT count(*) FROM "AspNetUsers"') == 1 ]]
+[[ $(sql 'SELECT (SELECT count(*) FROM "AspNetUsers"), (SELECT count(*) FROM "DailyReports")') == '1|0' ]]
 seed
+# Compare the ordered snapshot with all and only the author's business-day entries, never ticket work.
+[[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today), sources AS (
+    SELECT "AuthorId" AS author, "Date" AS day, "Id" AS id, "CreatedAt" AS recorded, "FollowUpType" AS kind
+    FROM "CustomerFollowUps"
+    UNION ALL
+    SELECT (f->>$$userId$$)::uuid, (f->>$$date$$)::date, (f->>$$id$$)::uuid, (f->>$$createdAt$$)::timestamptz, $$project$$
+    FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$followUps$$) f
+  ), reports AS (
+    SELECT r.*, u."RealName", u."Role", today, r."FollowUps"::jsonb AS items
+    FROM "DailyReports" r LEFT JOIN "AspNetUsers" u ON u."Id" = r."UserId" CROSS JOIN calendar
+  )
+  SELECT count(*) FILTER (WHERE "Date" = today AND "Role" = 1) = 2
+    AND count(*) FILTER (WHERE "Date" = today AND "Role" = 3) = 0
+    AND count(*) FILTER (WHERE "Date" < today) = CASE WHEN extract(doy FROM today) = 1 THEN 0 ELSE 2 END
+    AND bool_and(("UserName" = "RealName" AND "Version" = 1 AND "Date" <= today
+        AND "SubmittedAt" = "UpdatedAt" AND ("SubmittedAt" AT TIME ZONE $$Asia/Shanghai$$)::date = "Date"
+        AND length(btrim("Review")) > 0 AND length(btrim("Tomorrow")) > 0 AND jsonb_array_length(items) > 0
+        AND ARRAY(SELECT jsonb_build_array(item->>$$id$$, item->>$$type$$) FROM jsonb_array_elements(items) item)
+            = ARRAY(SELECT jsonb_build_array(id, kind) FROM sources WHERE author = "UserId" AND day = "Date"
+                ORDER BY recorded DESC, id DESC)) IS TRUE)
+    AND (SELECT count(DISTINCT item->>$$type$$) = 3 FROM reports, jsonb_array_elements(items) item)
+  FROM reports GROUP BY today') == t ]]
 # Samples are planned in-period, never reviewed on behalf of their owner.
 [[ $(sql 'SELECT bool_and(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date = "Start"
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
@@ -323,7 +345,7 @@ seed
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
     ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
-    SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans; do
+    SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans DailyReports; do
   case $table in
     SalesProjects|SalesProjectAnalyses|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
     *) text='to_jsonb(t)::text' ;;

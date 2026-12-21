@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
+using Platform.Web.Features.DailyReports;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Features.ProductLines.Models;
@@ -26,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<SalesProjectAnalysis> SalesProjectAnalyses { get; set; } = null!;
     public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
     public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
+    public DbSet<DailyReport> DailyReports { get; set; } = null!;
     public DbSet<Department> Departments { get; set; } = null!;
     public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
     public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
@@ -132,6 +134,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_MarketingPlans_Period", MarketingPlanSchema.PeriodCheck);
                 table.HasCheckConstraint("CK_MarketingPlans_Goals", MarketingPlanSchema.GoalsCheck);
                 table.HasCheckConstraint("CK_MarketingPlans_Review", MarketingPlanSchema.ReviewCheck);
+            });
+        });
+
+        builder.Entity<DailyReport>(entity =>
+        {
+            entity.HasIndex(r => new { r.UserId, r.Date }).IsUnique().HasDatabaseName(DailyReportSchema.UniqueDay);
+            entity.Property(r => r.Version).IsConcurrencyToken();
+            entity.Property(r => r.UserId).IsConcurrencyToken();
+            entity.Property(r => r.Date).IsConcurrencyToken();
+            // Match the serialized marketing archive: the compiled model maps jsonb to JsonElement.
+            entity.Property(r => r.FollowUps).HasColumnType("text");
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_DailyReports_Version", "\"Version\" > 0");
+                table.HasCheckConstraint("CK_DailyReports_Date", DailyReportSchema.DateCheck);
+                table.HasCheckConstraint("CK_DailyReports_Submission", DailyReportSchema.SubmissionCheck);
             });
         });
 

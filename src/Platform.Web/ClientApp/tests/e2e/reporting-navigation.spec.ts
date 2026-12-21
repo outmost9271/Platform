@@ -1,31 +1,45 @@
 import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectEmptyReportPanel, loginAdmin } from './helpers'
+import { expectReportPanel, loginAdmin } from './helpers'
 
 const ticketList = '/reports?section=service-tickets'
 
 for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
-  test(`ticket-entry-${scheme}`, { tag: `@${signedIn ? '登录' : '匿名'}打开空汇报面板不请求汇报接口，工单切换与后退正常：${scheme}` }, async ({ page }) => {
+  test(`ticket-entry-${scheme}`, { tag: `@${signedIn ? '登录' : '匿名'}进入日报，周报留空，工单切换与后退正常：${scheme}` }, async ({ page }) => {
     const requests: string[] = []
     // 登录成功会先进入 /reports，须在登录前开始监听。
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname
-      if (/^\/api\/reports(?:\/|$)/i.test(path)) requests.push(path)
+      if (path === '/api/daily-reports') requests.push(path)
     })
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     if (signedIn) {
       await loginAdmin(page)
-      await expectEmptyReportPanel(page)
+      await expectReportPanel(page)
     }
     await page.goto('/customers')
     await page.getByRole('link', { name: '汇报', exact: true }).click()
-    const reports = page.getByRole('tab', { name: '日报与周报', exact: true })
-    const tickets = page.getByRole('tab', { name: '服务工单', exact: true })
+    const tabs = page.getByRole('tablist', { name: '汇报' })
+    const daily = tabs.getByRole('tab', { name: '日报', exact: true })
+    const weekly = tabs.getByRole('tab', { name: '周报', exact: true })
+    const tickets = tabs.getByRole('tab', { name: '服务工单', exact: true })
     await expect(page).toHaveURL('/reports')
-    await expect(page).toHaveTitle(/^日报与周报 - /)
-    await expectEmptyReportPanel(page)
-    await expect(tickets).toBeVisible()
-    expect((await tickets.boundingBox())!.x).toBeGreaterThan((await reports.boundingBox())!.x)
+    await expect(page).toHaveTitle(/^日报 - /)
+    await expectReportPanel(page, '日报', signedIn)
+    const reads = requests.length
+    expect(reads > 0).toBe(signedIn)
+    await expect(tabs.getByRole('tab')).toHaveText(['日报', '周报', '服务工单'])
+    const header = (await page.getByRole('main').locator('header').filter({ has: tabs }).boundingBox())!
+    const last = (await tickets.boundingBox())!
+    expect(last.x + last.width).toBeCloseTo(header.x + header.width, 0)
+    expect((await daily.boundingBox())!.x).toBeLessThan((await weekly.boundingBox())!.x)
+    await weekly.click()
+    await expect(page).toHaveURL('/reports?section=weekly')
+    await expect(page).toHaveTitle(/^周报 - /)
+    await expectReportPanel(page, '周报')
+    await page.reload()
+    await expectReportPanel(page, '周报')
+    expect(requests).toHaveLength(reads)
     const selection = await page.evaluateHandle(() => {
       const failures: string[] = []
       let samples = 0
@@ -60,18 +74,50 @@ for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
     await page.reload()
     await expect(tickets).toHaveAttribute('aria-selected', 'true')
     await expect(content).toBeVisible()
-    await reports.click()
+    await daily.click()
     await expect(page).toHaveURL('/reports')
-    await expect(page).toHaveTitle(/^日报与周报 - /)
-    await expectEmptyReportPanel(page)
+    await expect(page).toHaveTitle(/^日报 - /)
+    await expectReportPanel(page, '日报', signedIn)
     await expect(panel).toBeHidden()
     await page.goBack()
     await expect(page).toHaveURL(ticketList)
     await expect(tickets).toHaveAttribute('aria-selected', 'true')
     await expect(content).toBeVisible()
-    expect(requests).toEqual([])
+    await page.goBack()
+    await expect(page).toHaveURL('/reports?section=weekly')
+    await expectReportPanel(page, '周报')
+    if (!signedIn) expect(requests).toEqual([])
   })
 }
+
+test('daily-backfill', { tag: '@补写历史日报，草稿跨日切换保留，复盘和目标必填，提交后可按首次提交日修改' }, async ({ page }) => {
+  await loginAdmin(page)
+  await page.goto('/reports?date=2024-02-29')
+  const submit = page.getByRole('button', { name: '提交日报' })
+  await submit.click()
+  await expect(page.getByText('请填写此项', { exact: true })).toHaveCount(2)
+  const review = page.getByRole('textbox', { name: '当日复盘' })
+  await expect(review).toBeFocused()
+  await review.fill('已核对需求。\n客户还需确认档期。')
+  await expect(page.getByText('草稿已保存')).toBeVisible()
+  await page.getByRole('button', { name: '后一天' }).click()
+  await expect(page).toHaveURL('/reports?date=2024-03-01')
+  await expect(review).toHaveValue('')
+  await page.getByRole('button', { name: '前一天' }).click()
+  await expect(review).toHaveValue('已核对需求。\n客户还需确认档期。')
+  await page.getByRole('textbox', { name: '明日目标' }).fill('联系采购\n确认交期')
+  await submit.click()
+  const edit = page.getByRole('button', { name: '编辑日报' })
+  await expect(edit).toBeVisible()
+  await expect(review).toHaveCount(0)
+  await edit.click()
+  await page.getByRole('textbox', { name: '其他工作' }).fill('整理纪要')
+  await page.getByRole('button', { name: '保存修改' }).click()
+  await expect(page.getByText('整理纪要', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('整理纪要', { exact: true })).toBeVisible()
+  await expect(edit).toBeVisible()
+})
 
 test('desktop-layout', { tag: '@最小桌面宽度切换汇报标签不横向溢出，返回工单保留筛选' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
@@ -84,8 +130,10 @@ test('desktop-layout', { tag: '@最小桌面宽度切换汇报标签不横向溢
   await expect(tickets).toBeInViewport({ ratio: 1 })
   await expect(search).toHaveValue('navigation-test')
   expect(await overflow()).toBeLessThanOrEqual(1)
-  await page.getByRole('tab', { name: '日报与周报' }).click()
-  await expectEmptyReportPanel(page)
+  await page.getByRole('tab', { name: '周报', exact: true }).click()
+  await expectReportPanel(page, '周报')
+  await page.getByRole('tab', { name: '日报', exact: true }).click()
+  await expectReportPanel(page)
   await expect(search).toBeHidden()
   expect(await overflow()).toBeLessThanOrEqual(1)
   await tickets.click()

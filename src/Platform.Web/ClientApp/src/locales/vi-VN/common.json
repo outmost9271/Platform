@@ -108,7 +108,8 @@
       "profile": "Hồ sơ"
     },
     "admin": "Quản trị viên",
-    "reports": "Báo cáo hằng ngày và hằng tuần",
+    "daily_reports": "Báo cáo hằng ngày",
+    "weekly_reports": "Báo cáo hằng tuần",
     "marketing": "Kế hoạch tiếp thị",
     "planning_board": "Bảng kế hoạch",
     "plan_management": "Quản lý kế hoạch",
