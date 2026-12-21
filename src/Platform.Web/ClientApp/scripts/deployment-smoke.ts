@@ -16,8 +16,7 @@ export const smokePages = [
   { scope: 'reports', path: '/reports', api: '/api/reports', heading: /^(日报|周报|日报与周报)$/ },
   { scope: 'all', path: '/admin/users', api: '/api/admin/users', heading: '用户管理' },
   { scope: 'all', path: '/projects', api: '/api/sales-projects', heading: '全部项目' },
-  { scope: 'all', path: '/projects/leads', api: '/api/sales-projects/leads', heading: '线索池' },
-  { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '报价审批' },
+  { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '市场工作', tab: '报价审批' },
 ] as const
 
 export async function deploymentSmoke(config: SmokeConfig, output: string) {
@@ -85,6 +84,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
         throw new Error(`接口响应结构异常：${item.api}`)
       await page.goto(item.path)
       await page.getByRole('heading', { name: item.heading, exact: true }).first().waitFor()
+      if ('tab' in item) await page.getByRole('tab', { name: item.tab, exact: true, selected: true }).waitFor()
       await page.waitForLoadState('networkidle')
       if (errors.length) throw new Error(errors.join('; '))
       checked.push(item.path)

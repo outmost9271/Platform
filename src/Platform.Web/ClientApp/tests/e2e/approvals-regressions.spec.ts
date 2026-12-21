@@ -43,7 +43,6 @@ function projectFixture(): ProjectDetail {
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
-    leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)],
       costSheet: { lines: [{ name: '设备', specification: '', quantity: 1, unit: '套', unitPrice: 50 }], note: '', total: 50 },
@@ -170,9 +169,8 @@ test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批�
   const project = await setup(page, 'owner', true)
   const quote = submitQuote(project)
   project.content.quotes.push(draftQuote(2))
-  project.leadCode = 'XS21'
   await page.goto(`/projects/${project.id}`)
-  await expect(page.getByLabel('项目基本信息')).toContainText(/XM21.*XS21/)
+  await expect(page.getByLabel('项目基本信息')).toContainText(project.code)
   await expect(page.getByRole('heading', { name: '引导采购' })).toBeVisible()
   await expect(page.getByRole('group', { name: '报价单', exact: true }).getByText('审批中', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
@@ -812,18 +810,18 @@ test('direct-access', { tag: '@直达审批等待权限时不假选项目，未�
     await route.fallback()
   })
   await page.goto('/projects/approvals')
-  const selected = page.getByRole('tab', { selected: true })
+  const tabs = page.getByRole('tablist', { name: '市场工作' })
+  const selected = tabs.getByRole('tab', { selected: true })
   try {
     await expect(page.locator('[aria-busy="true"] .mantine-Loader-root').first()).toBeVisible()
-    await expect(page.getByRole('tab', { name: '项目管理' })).toBeVisible()
-    await expect(page.getByRole('tab', { name: '线索池' })).toBeVisible()
+    await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '审批设置'])
     await expect(selected).toHaveCount(0)
     await expect(page.getByRole('link', { name: '查看审批设置' })).toHaveCount(0)
   } finally {
     metadata.resolve()
   }
   await expect(page.getByRole('alert').filter({ hasText: '没有报价审批权限' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: '报价审批' })).toHaveCount(0)
+  await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '审批设置'])
   await expect(selected).toHaveCount(0)
   await page.getByRole('link', { name: '查看审批设置' }).click()
   await expect(page.getByText('仅管理员可修改审批路线。')).toBeVisible()

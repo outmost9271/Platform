@@ -10,10 +10,6 @@ const projectName = '安装项目'.repeat(45)
 const date = '2026-12-10'
 const timestamp = Date.parse(date)
 const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner' }
-const leads = Array.from({ length: 20 }, (_, index) => ({
-  ...base, expectedDate: date, id: `lead-${index}`, code: `XS${index}`, name: `线索 ${index}`,
-  requirement: `需求 ${index}：${'详细说明'.repeat(70)}`, budget: '预算已落实。'.repeat(40), projectId: index === 19 ? id : null,
-}))
 
 async function setup(page: Page, reviewer = false) {
   await loginAdmin(page)
@@ -31,7 +27,7 @@ async function setup(page: Page, reviewer = false) {
     opportunityAmount: 9999999999, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     contacts: [{ id: 'contact', name: '联系人' }], channels: [],
-    leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
+    completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '', completedBy: null,
       costSheet: { lines: [{ name: '安装服务', specification: '', quantity: 1, unit: '次', unitPrice: 120 }], note: '', total: 120 },
@@ -56,8 +52,7 @@ async function setup(page: Page, reviewer = false) {
   }
   const data: Record<string, unknown> = {
     '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0] },
-    '/metadata': metadata, '/leads': { items: leads, total: leads.length },
-    '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人', position: null }], '/channels': [],
+    '/metadata': metadata,
     '/approvals': reviewer ? { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 }
       : { items: [], total: 0 },
     '/approval-settings': { version: 1, routes: [{ id: 'standard', name: '通用路线', steps }], defaultRouteId: 'standard', assignments: [] }, [`/${id}`]: project,
@@ -75,33 +70,27 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
 
-for (const withLead of [false, true]) {
-  test(`facts-${withLead ? 'lead' : 'direct'}`, { tag: '@项目摘要按完整字段换排，不拆开标签或常规字段值' }, async ({ page }) => {
-    const project = await setup(page)
-    project.name = '设备升级'
-    project.code = 'XM0123456789AB'
-    project.customerName = '华东精密传动设备有限公司'
-    if (withLead) {
-      project.leadId = leads[0].id
-      project.leadCode = 'XS0123456789AB'
-    }
-    await page.goto(`/projects/${id}`)
-    const facts = page.getByLabel('项目基本信息')
-    await expect(facts.locator('dd')).toHaveCount(withLead ? 9 : 8)
-    await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    for (const width of [desktopMinWidth, withLead ? 1720 : 1560]) {
-      await page.setViewportSize({ width, height: 900 })
-      const layout = await facts.evaluate((list) => ({
-        rows: new Set([...list.querySelectorAll('dt')].map(label => label.getBoundingClientRect().top)).size,
-        wrapped: [...list.querySelectorAll('dt, dd')].filter(node =>
-          node.scrollHeight > Math.ceil(parseFloat(getComputedStyle(node).lineHeight)) || node.scrollWidth > node.clientWidth + 1
-        ).map(node => node.textContent),
-        overflow: list.scrollWidth > list.clientWidth + 1,
-      }))
-      expect(layout).toEqual({ rows: width === desktopMinWidth ? 2 : 1, wrapped: [], overflow: false })
-    }
-  })
-}
+test('facts-direct', { tag: '@项目摘要按完整字段换排，不拆开标签或常规字段值' }, async ({ page }) => {
+  const project = await setup(page)
+  project.name = '设备升级'
+  project.code = 'XM0123456789AB'
+  project.customerName = '华东精密传动设备有限公司'
+  await page.goto(`/projects/${id}`)
+  const facts = page.getByLabel('项目基本信息')
+  await expect(facts.locator('dd')).toHaveCount(8)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  for (const width of [desktopMinWidth, 1560]) {
+    await page.setViewportSize({ width, height: 900 })
+    const layout = await facts.evaluate((list) => ({
+      rows: new Set([...list.querySelectorAll('dt')].map(label => label.getBoundingClientRect().top)).size,
+      wrapped: [...list.querySelectorAll('dt, dd')].filter(node =>
+        node.scrollHeight > Math.ceil(parseFloat(getComputedStyle(node).lineHeight)) || node.scrollWidth > node.clientWidth + 1
+      ).map(node => node.textContent),
+      overflow: list.scrollWidth > list.clientWidth + 1,
+    }))
+    expect(layout).toEqual({ rows: width === desktopMinWidth ? 2 : 1, wrapped: [], overflow: false })
+  }
+})
 
 test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长渠道名整行换排，切换到报价单列表保留完整摘要和高度' }, async ({ page }) => {
   const project = await setup(page)
@@ -198,54 +187,6 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await expect(returnToInbox).toBeInViewport()
   await returnToInbox.click()
   await expect(trigger).toBeFocused()
-})
-
-test('lead-details', { tag: '@线索整行打开详情，关闭恢复焦点，取消转换返回详情且转换表单不含需求字段' }, async ({ page }) => {
-  await setup(page)
-  await page.goto('/projects/leads')
-  await expectCenteredRow(page.getByPlaceholder('搜索线索名称、编号'), page.getByRole('button', { name: '刷新', exact: true }),
-    page.getByRole('button', { name: '登记线索' }))
-  const list = page.getByRole('list', { name: '客户线索' })
-  await expect(list.getByRole('button')).toHaveCount(leads.length)
-  await expect(list.getByRole('link')).toHaveCount(0)
-  const details = page.getByRole('dialog', { name: '线索详情' })
-  for (const index of [0, 10, 19]) {
-    const lead = leads[index]
-    const row = list.getByRole('listitem').nth(index)
-    const trigger = row.getByRole('button', { name: `线索详情 ${lead.name} ${lead.code}`, exact: true })
-    await expect(row).not.toContainText(lead.requirement)
-    await trigger.press('Enter')
-    await expect(details).toContainText(lead.customerName)
-    await expect(details).toContainText(lead.requirement)
-    await expect(details).toContainText(lead.budget)
-    const convert = details.getByRole('button', { name: '转为项目' })
-    if (lead.projectId) {
-      await expect(convert).toHaveCount(0)
-      await expect(details.getByRole('link', { name: '查看项目' })).toHaveAttribute('href', `/projects/${lead.projectId}?from=leads`)
-    } else {
-      await expect(convert).toBeInViewport()
-    }
-    if (index === 0) {
-      await convert.click()
-      const dialog = page.getByRole('dialog', { name: '转为项目' })
-      await expect(dialog.getByLabel('项目名称')).toHaveValue(lead.name)
-      await expect(dialog.getByLabel('客户需求')).toHaveCount(0)
-      await expect(dialog.getByRole('combobox', { name: '联系人' })).toBeEnabled()
-      await expect(dialog.getByPlaceholder('客户暂无关联渠道')).toBeDisabled()
-      await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1)
-      await expect(dialog.getByRole('button', { name: '创建项目' })).toBeInViewport()
-      await dialog.getByLabel('项目名称').fill('未提交的建档草稿')
-      await page.keyboard.press('Escape')
-      await expect(page.locator('[role="dialog"]:visible')).toHaveCount(2)
-      await page.getByRole('button', { name: '放弃修改', exact: true }).click()
-      await expect(dialog).toHaveCount(0)
-      await expect(convert).toBeFocused()
-    }
-    await page.keyboard.press('Escape')
-    await expect(details).toHaveCount(0)
-    await expect(trigger).toBeFocused()
-  }
-  await fits(page)
 })
 
 test('quote-reflow', { tag: '@报价明细窄容器重排保留输入，退出编辑或返回列表前确认未保存的修改' }, async ({ page }) => {
