@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chooseCustomer, initialIdentity, projectChoices, projectInput, projectQuery, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
-import type { ProjectDetail, ProjectMetadata, SalesLead } from '../api/projectApi'
+import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['预算已确认'] }
 const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['采购方式已明确'] }
@@ -9,10 +9,6 @@ const meta: ProjectMetadata = {
   stages: [first, { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: [] }, { number: 3, name: '推动立项', fields: [], tasks: [] },
     procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }],
 }
-const lead: SalesLead = {
-  id: 'lead', name: '线索', code: 'L', customerId: 'client', customerName: '客户', ownerId: 'other', ownerName: '销售',
-  requirement: '线索需求', budget: '未定', expectedDate: '2027-01-01', projectId: null,
-}
 const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
   contacts: [{ id: 'second', name: '李工' }, { id: 'first', name: '周工' }],
@@ -20,7 +16,7 @@ const project: ProjectDetail = {
   ownerId: 'me', ownerName: '我', opportunityAmount: 123,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
-  createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
+  createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], costSheet: { lines: [], note: '', total: 0 },
     followUps: [], events: [], completionNote: '', completedBy: null },
 }
@@ -28,22 +24,24 @@ const project: ProjectDetail = {
 const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'] }
 
 describe('项目建档与阶段边界', () => {
-  const unset = { projectStatus: null, projectType: null, expectedSigningDate: null }
-  it('新建与线索转换的项目状态、类型、预签时间和金额初始为空，不把线索日期当成预签时间', () => {
+  it('新建项目只预填当前负责销售，状态、类型、预签时间和商机金额留空', () => {
     const blank = initialIdentity(meta)
-    const conversion = initialIdentity(meta, { ...lead, budget: '888.88' })
-    expect(blank.opportunityAmount).toBe('')
-    expect(conversion.opportunityAmount).toBe('')
+    expect(blank).toEqual({
+      name: '', customerId: '', contacts: [], channels: [], ownerId: 'me',
+      projectStatus: null, projectType: null, expectedSigningDate: null, opportunityAmount: '',
+    })
     expect(projectInput(blank, true)).toBeNull()
-    expect(projectInput(conversion, true)).toBeNull()
-    expect(blank).toMatchObject({ ...unset, contacts: [], channels: [] })
-    expect(conversion).toMatchObject({ ...unset, contacts: [], channels: [] })
-    expect(projectInput({ ...conversion, opportunityAmount: '1' }, true)).toBeNull()
+  })
+  it('新建项目至少选择一位联系人，渠道可留空', () => {
     const selection = { projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: '2027-02-01' } as const
-    expect(projectInput({ ...conversion, ...selection, opportunityAmount: '1' }, true)).toBeNull()
-    expect(projectInput({ ...conversion, ...selection, contacts: [project.contacts[0]], opportunityAmount: '1' }, true))
-      .toEqual({ name: '线索', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [], opportunityAmount: 1, ...selection })
-    expect(initialIdentity({ ...meta, isAdmin: true }, lead).ownerId).toBe('other')
+    const draft = { ...initialIdentity(meta), name: '新项目', customerId: 'client', opportunityAmount: '1', ...selection }
+    expect(projectInput(draft, true)).toBeNull()
+    expect(projectInput({ ...draft, contacts: [project.contacts[0]] }, true))
+      .toEqual({ name: '新项目', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [], opportunityAmount: 1, ...selection })
+  })
+  it('管理员编辑他人的项目时保留原负责销售', () => {
+    const draft = initialIdentity({ ...meta, isAdmin: true }, { ...project, ownerId: 'other' })
+    expect(draft.ownerId).toBe('other')
   })
   it('项目资料可回显和修改，不根据金额推断项目类型', () => {
     const draft = initialIdentity(meta, project)

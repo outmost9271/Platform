@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
 import {
-  mdiAccountNetworkOutline, mdiAccountSearchOutline, mdiAccountTieOutline, mdiCalculatorVariantOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
+  mdiAccountNetworkOutline, mdiAccountTieOutline, mdiCalculatorVariantOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
   mdiFlagOutline, mdiTagOutline, mdiTransitConnectionVariant,
 } from '@mdi/js'
@@ -83,9 +83,8 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
     </div>
   }
   return <div className={css.facts} role="group" aria-label={text('项目基本信息', 'Project information')}>
-    <dl className={css.data} data-with-lead={Boolean(project.leadCode)}>
+    <dl className={css.data}>
       {fact(mdiPound, text('项目编号', 'Project code'), project.code, css.code)}
-      {project.leadCode && fact(mdiAccountSearchOutline, text('线索编号', 'Lead code'), project.leadCode, css.code)}
       {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
       {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator))}
       {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
@@ -121,8 +120,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const from = params.get('from')
-  const approvals = from === 'approvals'
+  const approvals = params.get('from') === 'approvals'
   const reviewQuery = new URLSearchParams()
   if (params.get('handled') === 'true') reviewQuery.set('handled', 'true')
   const reviewPage = Number(params.get('page'))
@@ -131,7 +129,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const { editQuoteId, ...origin } = location.state ?? {}
   const plan = planReturn(origin.marketPlan)
   const state = approvals && !plan ? { listKey: origin.listKey } : origin
-  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects')
+  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : '/projects')
   const requested = params.get('view')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
@@ -166,13 +164,15 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     const query = new URLSearchParams()
     if (next !== 'stage') query.set('view', next)
     if (selected !== null) query.set('quoteId', selected)
-    if (approvals || from === 'leads') query.set('from', from)
-    if (approvals) reviewQuery.forEach((value, key) => query.set(key, value))
+    if (approvals) {
+      query.set('from', 'approvals')
+      reviewQuery.forEach((value, key) => query.set(key, value))
+    }
     if (next !== 'quote') setQuoteListPosition(null)
     setParams(query, { replace: selected === null, state: created ? { ...state, editQuoteId: selected } : state })
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
-    : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')
+    : text('返回项目列表', 'Back to projects')
   const customer = customerReturn(state?.customerOrigin, 'projects')
   const returned = customer
     ? <DetailBackLink {...customer} label={text('返回客户详情', 'Back to customer details')} />
@@ -205,8 +205,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const bid = view === 'quote' && <BidDesk key={quoteId ?? 'list'} {...props} quoteId={quoteId}
     listPosition={quoteListPosition} rememberList={setQuoteListPosition}
     startEditing={navigation === 'PUSH' && quoteId !== null && editQuoteId === quoteId}
-    backLink={approvals ? returned : <DetailBackLink label={text('返回报价单列表', 'Back to quotes')}
-      to={from === 'leads' ? '?view=quote&from=leads' : '?view=quote'} state={state} />}
+    backLink={approvals ? returned : <DetailBackLink label={text('返回报价单列表', 'Back to quotes')} to="?view=quote" state={state} />}
     refresh={refreshAction}
     onSelect={(selected) => changeView('quote', selected, selected !== null)}
     onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} />
