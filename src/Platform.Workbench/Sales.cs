@@ -40,7 +40,7 @@ internal static partial class Workbench
 
         Add(3, 4, 2, 5, "跨楼宇万兆互联", 226_000, "办公楼之间传输大文件时会挤占语音带宽。", "网络改造批复二十四万元。",
             "两路光纤分担流量，语音单独保障。", "物业同意使用两条不同的弱电井。", "跨楼双路上联，单路检修不中断通话。",
-            visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"),
+            visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"), visitAuthor: people[0],
             projectStatus: "highRisk", analysis: AnalysisProgress.Research);
         Add(4, 0, 2, 7, "异地备份接入", 186_000, "备份和业务主机同处一个机房，需在异地保留副本。", "容灾专项二十万元。",
             "首份全量离线迁移，之后夜间传增量。", "客户希望避开每日结算时段。", "次日开工前完成副本校验。",
@@ -188,7 +188,7 @@ internal static partial class Workbench
             string solution = "", string feedback = "", string criterion = "",
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
-            AnalysisProgress analysis = AnalysisProgress.Evaluation)
+            AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null)
         {
             var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(projectType)).Select(n => SalesProjectRules.Stages[n - 1]).ToList();
             var stageIndex = path.FindIndex(s => s.Number == stage);
@@ -225,8 +225,10 @@ internal static partial class Workbench
                 actor ??= seller;
                 content.Record(new(time, actor.Id, Display(actor), type, text), stageChange);
             }
-            void Follow(DateOnly day, string text, string next, int customerCount, int contactsPerChannel, DateTimeOffset? at = null)
+            void Follow(DateOnly day, string text, string next, int customerCount, int contactsPerChannel,
+                DateTimeOffset? at = null, UserInfo? author = null)
             {
+                author ??= seller;
                 var time = at ?? At(day, 16, random.Next(60));
                 // 按项目关联顺序选择，渠道内按建档顺序选择，不消耗共享随机序列。
                 var selectedContacts = contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= time).Take(customerCount)
@@ -240,9 +242,9 @@ internal static partial class Workbench
                 }).ToArray();
                 if (selectedContacts.Length != customerCount || selectedContacts.Length + selectedChannels.Length == 0)
                     throw new InvalidOperationException($"{project.Name} 的跟进对象缺失。");
-                content.FollowUps.Insert(0, new(Guid.CreateVersion7(), day, text, next, seller.Id, Display(seller), time,
+                content.FollowUps.Insert(0, new(Guid.CreateVersion7(), day, text, next, author.Id, Display(author), time,
                     selectedContacts, selectedChannels));
-                Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
+                Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）", author);
             }
             Log(project.CreatedAt, "create", "销售新建项目", stageChange: project);
             if (project.IsSimplified || stageIndex > 0) {
@@ -287,7 +289,7 @@ internal static partial class Workbench
                 Log(advance, "advance", $"{def.Name} → {path[i + 1].Name}", stageChange: project);
             }
             if (visit is { } v) Follow(Ago(v.Ago), v.Text, v.Next,
-                customerCount: channelCount == 0 ? contactCount : 0, contactsPerChannel: 1);
+                customerCount: channelCount == 0 ? contactCount : 0, contactsPerChannel: 1, author: visitAuthor);
             var last = outcome != null ? expected.AddDays(2) : Ago(random.Next(0, 12));
             if (last > today) last = today;
             if (last < created) last = created;

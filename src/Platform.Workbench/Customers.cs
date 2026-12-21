@@ -81,12 +81,19 @@ internal static partial class Workbench
             var until = InYear(today.AddDays(-index));
             var dates = Touchpoints(until, random.Next(37, 49), random).ToList();
             while (dates.Count < 5) dates.Add(until);
+            // 麓衡今日两次沟通和汀港昨日回访由日报对应的成员录入，不改变随机序列。
+            if (index == 0) dates[^2] = today;
             for (var n = 0; n < dates.Count; n++)
             {
                 var date = dates[n];
-                var author = people[(index + n) % people.Length];
                 var topic = topics[(n + n / conversations.Length) % topics.Length];
                 var offset = dates.Count - 1 - n;
+                var author = (index, offset) switch
+                {
+                    (0, 0) or (1, 0) => people[3],
+                    (0, 1) => people[5],
+                    _ => people[(index + n) % people.Length]
+                };
                 var rank = offset % 5;
                 var createdAt = At(date, 17 - rank, random.Next(60));
                 var (type, contactCount, channelCount) = rank switch {
