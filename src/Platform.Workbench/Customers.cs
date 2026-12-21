@@ -77,7 +77,7 @@ internal static partial class Workbench
             }
             result.Add(new(customer, contacts, partners));
 
-            // 年初可在同日追加；最近五条覆盖三种商机来源和单选、多选的关键人突破。
+            // 年初可在同日追加；每五条覆盖三种商机来源，单人和多人突破轮换展示两种结果。
             var until = InYear(today.AddDays(-index));
             var dates = Touchpoints(until, random.Next(37, 49), random).ToList();
             while (dates.Count < 5) dates.Add(until);
@@ -85,9 +85,9 @@ internal static partial class Workbench
             {
                 var date = dates[n];
                 var author = people[(index + n) % people.Length];
-                var conversation = conversations[n % conversations.Length];
                 var topic = topics[(n + n / conversations.Length) % topics.Length];
-                var rank = (dates.Count - 1 - n) % 5;
+                var offset = dates.Count - 1 - n;
+                var rank = offset % 5;
                 var createdAt = At(date, 17 - rank, random.Next(60));
                 var (type, contactCount, channelCount) = rank switch {
                     0 => (CustomerFollowUp.KeyContactBreakthrough, 2, 0),
@@ -95,6 +95,14 @@ internal static partial class Workbench
                     2 => (CustomerFollowUp.OpportunitySource, 2, 0),
                     3 => (CustomerFollowUp.KeyContactBreakthrough, 1, 0),
                     _ => (CustomerFollowUp.OpportunitySource, 0, 1)
+                };
+                bool? achieved = type == CustomerFollowUp.KeyContactBreakthrough ? (index + offset) % 2 == 0 : null;
+                (string Text, string Next) conversation = (achieved, contactCount) switch {
+                    (true, 1) => ("对方已引荐预算负责人，双方约好下周面谈。", "准备费用明细和分期实施建议。"),
+                    (false, 1) => ("对方要先了解费用范围，暂未同意引荐预算负责人。", "补发费用估算，下周再争取面谈机会。"),
+                    (true, _) => ("双方已敲定联合评审时间，使用部门也确认参加。", "发出评审邀请并附上方案摘要。"),
+                    (false, _) => ("使用部门尚未确认排期，本次未能约定联合评审时间。", "提供两个备选时段，请对方协调参会人员。"),
+                    _ => conversations[n % conversations.Length]
                 };
                 var selectedContacts = contacts.Where(c => c.IsEmployed == true && c.CreatedAt <= createdAt)
                     .OrderBy(_ => random.Next()).Take(contactCount).ToArray();
@@ -116,7 +124,7 @@ internal static partial class Workbench
                 };
                 db.CustomerFollowUps.Add(new CustomerFollowUp {
                     CustomerId = customer.Id, Date = date, AuthorId = author.Id, AuthorName = Display(author),
-                    FollowUpType = type,
+                    FollowUpType = type, BreakthroughAchieved = achieved,
                     ContactIds = [.. selectedContacts.Select(c => c.Id)],
                     ContactNames = [.. selectedContacts.Select(c => c.Name)],
                     ChannelIds = [.. pairs.Select(s => s.Channel.Id)],
