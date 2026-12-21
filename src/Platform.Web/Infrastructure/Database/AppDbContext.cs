@@ -123,8 +123,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         builder.Entity<MarketingPlan>(entity =>
         {
             entity.Property(p => p.Version).IsConcurrencyToken();
-            entity.Property(p => p.ClosedAt).IsConcurrencyToken();
-            entity.Property(p => p.ReviewArchive).HasColumnType("text");
+            entity.Property(p => p.ReviewedAt).IsConcurrencyToken();
+            entity.Property(p => p.ReviewJson).HasColumnType("text");
             entity.HasIndex(p => new { p.UserId, p.Kind, p.Start }).IsUnique().HasDatabaseName(MarketingPlanSchema.UniquePeriod);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>

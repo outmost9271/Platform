@@ -24,7 +24,7 @@ internal static class MarketingPlanSchema
         AND "Version" >= 0
         AND CASE
             WHEN "Version" = 0 THEN
-                "Kind" = 'week' AND "PerformanceGoal" = 0 AND "OpportunityCount" = 0 AND "OpportunityAmount" = 0
+                "PerformanceGoal" = 0 AND "OpportunityCount" = 0 AND "OpportunityAmount" = 0
                 AND "Content"::jsonb = '{{MarketingPlan.EmptyContent}}'::jsonb
             WHEN jsonb_typeof("Content"::jsonb -> 'opportunityItems') = 'array'
                 AND jsonb_typeof("Content"::jsonb -> 'projects') = 'array'
@@ -45,9 +45,11 @@ internal static class MarketingPlanSchema
         END
         """;
     internal const string ReviewCheck = """
-        ("ClosedAt" IS NULL) = ("ReviewArchive" IS NULL)
-        AND ("ArchivedAmount" IS NOT NULL) = ("ClosedAt" IS NOT NULL AND "Version" > 0)
-        AND ("ArchivedPerformance" IS NOT NULL) = ("ClosedAt" IS NOT NULL AND "Version" > 0)
+        ("ReviewedAt" IS NULL OR "ReviewJson" IS NOT NULL)
+        AND ("ReviewJson" IS NULL OR (
+            "Version" > 0 AND "ReviewJson"::jsonb #>> '{evidence,plan,id}' = "Id"::text
+            AND jsonb_typeof("ReviewJson"::jsonb #> '{input,decisions}') = 'array'
+        ) IS TRUE)
         """;
     internal const string UniquePeriod = "IX_MarketingPlans_UserId_Kind_Start";
 }
