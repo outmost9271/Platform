@@ -4,7 +4,7 @@ import { entryPath, planReturn, validDate } from '../public/planLinks'
 import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, planGroups } from './planTree'
 import { percent } from './board'
 import {
-  changeWork, entryFromPlan, initialDraft, monthlyShare, needsInput, opportunityAmountError, opportunityTarget,
+  changeWork, chooseProject, entryFromPlan, initialDraft, monthlyShare, needsInput, opportunityAmountError, opportunityTarget,
   percentageOf, periodFor, planCommand, planHierarchy, planTotals, shareOfGoal, shiftDate, sumOpportunityAmounts,
   targetStages, validGoals, validPlanAmount, withinParent, workErrors, type Plan,
 } from './plans'
@@ -18,8 +18,10 @@ const plan: Plan = {
   ],
   opportunityItems: [{ customerId: 'x', customerName: '客户甲', name: ' 扩容 ', amount: 30_000, description: ' 调研 ' }],
   projects: [
-    { id: 'a', name: '推进甲', followUpDate: '2027-01-01', currentStage: 1, targetStage: 4, stagePath: [1, 4], description: '评审' },
-    { id: 'c', name: '推进丙', followUpDate: null, currentStage: 3, targetStage: 5, stagePath: [1, 2, 3, 4, 5], description: '报价' },
+    { id: 'a', name: '推进甲', followUpDate: '2027-01-01', actualStage: null, completed: false,
+      currentStage: 1, targetStage: 4, stagePath: [1, 4], description: '评审' },
+    { id: 'c', name: '推进丙', followUpDate: null, actualStage: 5, completed: true,
+      currentStage: 3, targetStage: 5, stagePath: [1, 2, 3, 4, 5], description: '报价' },
   ],
   breakthroughs: [
     { customerId: 'x', customerName: '客户甲', contacts: [{ id: 'b', name: '王工' }, { id: 'a', name: '张工' }], description: ' 拜访 ', followUpDate: '2027-01-02' },
@@ -103,9 +105,9 @@ describe('计划管理层级', () => {
     }
   })
 
-  it('缓存区分各期目标和实绩，待填写不显示假零，未达标不进位到百分之百', () => {
-    const summary = entryFromPlan(plan)
-    expect(summary).toMatchObject({ opportunityAmount: 30_000, completedAmount: 30, completedPerformance: 0.12 })
+  it('缓存保留复盘时间，待制定不显示假零，未达标不进位到百分之百', () => {
+    const summary = entryFromPlan({ ...plan, reviewedAt: 123 })
+    expect(summary).toMatchObject({ reviewedAt: 123, opportunityAmount: 30_000, completedAmount: 30, completedPerformance: 0.12 })
     expect(summary).not.toHaveProperty('opportunities')
     expect(entryFromPlan({ ...plan, version: 0 })).toMatchObject({ completedAmount: null, completedPerformance: null })
     expect(percent({ count: 860, goal: 1200 }, 2)).toBe(71.67)
@@ -158,7 +160,7 @@ describe('市场计划管理', () => {
       expect(validGoals(kind, { ...draft, performanceGoal: '' })).toBe(false)
       expect(validGoals(kind, { ...draft, opportunityAmount: '3.1415926' })).toBe(false)
       expect(validGoals(kind, { ...draft, performanceGoal: '0', opportunityAmount: '0' })).toBe(true)
-      expect(planCommand(p, { ...draft, performanceGoal: '0.000001', opportunityAmount: '999999.999999' }))
+      expect(planCommand(p, { ...draft, performanceGoal: '0.000001', opportunityAmount: '999999.999999' }, record.version))
         .toMatchObject({ performanceGoal: 0.01, opportunityAmount: 9_999_999_999.99 })
       expect(planTotals(record).opportunities.amountGoal).toBe(235.12)
       expect(entryFromPlan(record)).toMatchObject({
@@ -190,13 +192,20 @@ describe('市场计划管理', () => {
     expect(planReturn({ workspace: '/marketing', ...period, start: '2026-12-28&redirect=elsewhere' })).toBeUndefined()
   })
 
-  it('新建只定位周期，待填写和明确保存的零目标有不同显示，首次填报带版本零', () => {
+  it('年季月周预建后均待制定，首次保存带版本零，明确保存的零目标正常回填', () => {
     expect(entryPath(period, true)).toBe('/marketing?tab=weekly-monthly&create=week&date=2026-12-28')
     expect(entryPath(period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
     const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, performanceGoal: 0,
       completedPerformance: null, projects: [], opportunityItems: [], breakthroughs: [] }
-    expect(needsInput(blank)).toBe(true)
-    expect(initialDraft(blank).performanceGoal).toBe('')
+    for (const kind of ['year', 'quarter', 'month', 'week'] as const) {
+      const pending = { ...blank, ...periodFor(kind, period.start) }
+      expect(needsInput(pending)).toBe(true)
+      expect(initialDraft(pending)).toMatchObject({ performanceGoal: '', opportunityAmount: '' })
+      expect(entryFromPlan(pending)).toMatchObject({ completedAmount: null, completedPerformance: null })
+      const draft = initialDraft({ ...pending, version: 1 })
+      expect(draft).toMatchObject({ performanceGoal: '0', opportunityAmount: kind === 'week' ? '' : '0' })
+      expect(planCommand(pending, draft, pending.version)).toMatchObject({ version: 0, performanceGoal: 0 })
+    }
     const saved = { ...blank, version: 1, completedPerformance: 0 }
     expect(needsInput(saved)).toBe(false)
     expect(entryFromPlan(saved)).toMatchObject({ completedAmount: 30, completedPerformance: 0 })
@@ -234,14 +243,43 @@ describe('市场计划管理', () => {
     expect(monthlyShare(1, 9_999_999_999.99)).toEqual({ rate: 0, text: '<0.0001%' })
   })
 
-  it('项目只能选本流程后续阶段或完结，编辑不与自身冲突，禁止重复添加', () => {
+  it('项目以完成标记而非跟进日期计数，关键人以成功日期计数', () => {
+    const [incomplete, completed] = plan.projects
+    expect(planTotals({ ...plan, projects: [incomplete] }).projects.count).toBe(0)
+    expect(planTotals({ ...plan, projects: [completed] }).projects.count).toBe(1)
+    expect(planTotals({ ...plan, breakthroughs: [plan.breakthroughs[1]] }).breakthroughs.count).toBe(0)
+  })
+
+  it('未完结项目、目标阶段和描述均必填，阶段可选当前及以后，禁止重复添加', () => {
     const [simple, standard] = plan.projects
-    expect(targetStages(simple)).toEqual([4, 6])
-    expect(targetStages(standard)).toEqual([4, 5, 6])
-    expect(targetStages({ ...simple, currentStage: 4 })).toEqual([6])
+    expect(targetStages(simple)).toEqual([1, 4, 6])
+    expect(targetStages(standard)).toEqual([3, 4, 5, 6])
+    expect(targetStages({ ...simple, currentStage: 4 })).toEqual([4, 6])
+    expect(targetStages({ ...simple, currentStage: 6 })).toEqual([])
+    expect(workErrors({ ...simple, id: '', targetStage: 0, description: ' ' }, [], 0))
+      .toMatchObject({ project: true, stage: true, description: true })
     expect(workErrors(simple, plan.projects, 0)).toMatchObject({ duplicate: false, stage: false })
     expect(workErrors({ ...simple, targetStage: 2 }, plan.projects, 1)).toMatchObject({ duplicate: true, stage: true })
-    expect(workErrors({ ...standard, targetStage: 3 }, [], 0).stage).toBe(true)
+    expect(workErrors({ ...standard, targetStage: 3 }, [], 0).stage).toBe(false)
+    expect(workErrors({ ...standard, targetStage: 2 }, [], 0).stage).toBe(true)
+  })
+
+  it('保留首次阶段快照，只有同次编辑移除已保存项目再添加才按实时阶段重新开始', () => {
+    const draft = initialDraft(plan)
+    const [saved] = draft.projects
+    const live = { id: saved.id, name: saved.name, currentStage: 3, stagePath: [1, 2, 3, 4, 5] }
+    expect(chooseProject(live, saved, draft.projects, draft.projects)).toEqual(saved)
+    const removed = changeWork(draft, saved, 0, true)
+    const added = chooseProject(live, saved, removed.projects, draft.projects)
+    expect(added).toMatchObject({ ...live, restart: true, targetStage: 0 })
+    const next = changeWork(removed, { ...added, targetStage: 3 }, 1)
+    expect(chooseProject(live, next.projects[1], next.projects, draft.projects)).toEqual(next.projects[1])
+    expect(chooseProject({ ...live, id: 'new' }, added, next.projects, draft.projects)).not.toHaveProperty('restart')
+    expect(chooseProject(live, added, [], [])).not.toHaveProperty('restart')
+    expect(planCommand(period, next, plan.version).projects).toEqual([
+      { id: 'c', currentStage: 3, targetStage: 5, description: '报价' },
+      { id: 'a', currentStage: 3, targetStage: 3, description: '评审', restart: true },
+    ])
   })
 
   it('明细校验必填字段，增改移除不改变原计划或其他类别', () => {
@@ -255,11 +293,15 @@ describe('市场计划管理', () => {
     expect(added.opportunityItems).toHaveLength(2)
     expect(updated.opportunityItems[0].name).toBe('改名')
     expect(changeWork(updated, item, 0, true).opportunityItems).toEqual([item])
-    expect(updated.projects).toEqual(plan.projects)
+    expect(updated.projects).toBe(draft.projects)
+    expect(updated.projects[0]).not.toHaveProperty('completed')
+    expect(updated.projects[0]).not.toHaveProperty('actualStage')
+    expect(updated.projects[0]).not.toHaveProperty('followUpDate')
+    expect(updated.breakthroughs[0]).not.toHaveProperty('followUpDate')
     expect(plan.opportunityItems).toHaveLength(1)
   })
 
-  it('每项周商机必填非负整数万元，编辑替换原金额，新增和带入按新合计限制', () => {
+  it('每项周商机必填非负整数万元，编辑替换原金额，新增按新合计限制', () => {
     const items = plan.opportunityItems
     for (const raw of ['', ' ']) expect(opportunityAmountError(raw, items, 1)).toBe('required')
     for (const raw of ['-1', '+1', '1.0', '.5', '1.', '1e2', '0x10', '1,000']) {
@@ -284,7 +326,7 @@ describe('市场计划管理', () => {
     const removed = changeWork(edited, edited.opportunityItems[1], 1, true)
     expect(sumOpportunityAmounts(removed.opportunityItems)).toBe(0)
     expect(validGoals('week', removed)).toBe(true)
-    expect(planCommand(period, removed)).toMatchObject({ opportunityItems: [{ amount: 0 }] })
+    expect(planCommand(period, removed, plan.version)).toMatchObject({ opportunityItems: [{ amount: 0 }] })
     for (const amount of [-10_000, 1, 9_999_970_000]) {
       expect(validGoals('week', changeWork(draft, { ...item, amount }, 1))).toBe(false)
     }

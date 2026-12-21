@@ -2,7 +2,7 @@ import { SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import type { Ref } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import {
-  ancestorsOf, maxPlanAmount, monthlyShare, percentageOf, sumOpportunityAmounts, validPlanAmount, validWeeklyGoal,
+  ancestorsOf, maxPlanAmount, monthlyShare, needsInput, percentageOf, sumOpportunityAmounts, validPlanAmount, validWeeklyGoal,
   type Draft, type Period, type Plan,
 } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
@@ -52,13 +52,14 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
       </Stack>}
     </Stack>
   }
+  const pendingTotal = (!plan || needsInput(plan)) && !draft.opportunityItems.length
   const actual = plan?.opportunities ?? []
   const actualAmount = sumOpportunityAmounts(actual)
   return <Stack gap="xs">
     <SimpleGrid type="container" cols={{ base: 3, '48em': 5 }} spacing="sm">
       {performance}
       <TextInput readOnly variant="unstyled" label={text('商机金额目标合计', 'Planned opportunity total')}
-        value={money(sumOpportunityAmounts(draft.opportunityItems))}
+        value={pendingTotal ? '—' : money(sumOpportunityAmounts(draft.opportunityItems))}
         error={submitted && !validWeeklyGoal(draft.opportunityItems) && text('请检查商机明细金额及合计', 'Check planned amounts and their total')} />
       <TextInput readOnly variant="unstyled" label={text('实际商机数量', 'Actual opportunity count')} value={actual.length} />
       <TextInput readOnly variant="unstyled" label={text('实际商机金额', 'Actual opportunity amount')} value={money(actualAmount)} />

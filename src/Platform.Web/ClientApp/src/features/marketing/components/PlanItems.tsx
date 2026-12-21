@@ -60,10 +60,10 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
   const title = project ? text('项目名称', 'Project') : opportunity ? text('商机名称', 'Opportunity') : text('客户', 'Customer')
   const related = opportunity ? text('客户', 'Customer') : text('联系人', 'Contacts')
   const amount = text('商机金额', 'Opportunity amount')
-  const current = text('当前阶段', 'Starting stage')
+  const current = text('起始阶段', 'Starting stage')
   const goal = text('目标阶段', 'Target stage')
   const description = text('描述', 'Description')
-  const status = !props.edit && !opportunity ? project ? text('跟进状态', 'Follow-up status') : text('完成状态', 'Status') : null
+  const status = !props.edit && !opportunity ? text('完成状态', 'Status') : null
   if (!items.length) return <Empty appearance="compact" mdiPath={icon} title={text(`暂未安排${label}`, `No ${label.toLowerCase()} planned`)} />
   return <>
     {stages.feedback}
@@ -79,7 +79,8 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
         </Table.Tr></Table.Thead>
         <Table.Tbody>{items.map((item, index) => {
           const name = 'name' in item ? item.name : item.customerName
-          const date = !props.edit && dimension !== 'opportunities' ? props.work[dimension][index].followUpDate : null
+          const progress = !props.edit && dimension !== 'opportunities' ? props.work[dimension][index] : null
+          const completed = progress && ('completed' in progress ? progress.completed : progress.followUpDate != null)
           return <Table.Tr key={index}>
             <Table.Td className={table.full}>
               {props.edit ? <TableTrigger data-autofocus={props.returnIndex === index || undefined} onClick={() => props.edit(index)}>{name}</TableTrigger>
@@ -93,9 +94,11 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
             <Table.Td data-label={description} className={table.full}>
               <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>
             </Table.Td>
-            {status && <Table.Td data-label={status}>
-              {date ? <Badge color="teal" variant="light">{project ? text('已跟进', 'Followed up') : text('已完成', 'Done')} · {date}</Badge>
-                : <Badge color="gray" variant="light">{project ? text('未跟进', 'No follow-up') : text('未完成', 'Open')}</Badge>}
+            {status && progress && <Table.Td data-label={status}>
+              <Badge color={completed ? 'teal' : 'gray'} variant="light">{completed ? text('已完成', 'Done') : text('未完成', 'Open')}</Badge>
+              {'actualStage' in progress
+                ? <Text size="sm">{text('实际阶段', 'Actual stage')}：{progress.actualStage == null ? '—' : stages.label(progress.actualStage)}</Text>
+                : progress.followUpDate && <Text size="sm">{progress.followUpDate}</Text>}
             </Table.Td>}
           </Table.Tr>
         })}</Table.Tbody>
