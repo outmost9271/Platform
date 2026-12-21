@@ -109,9 +109,14 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(team.getByRole('columnheader', { name: '商机达成率' })).toHaveAttribute('aria-sort', 'descending')
   const summary = group.getByRole('region', { name: '全组', exact: true })
   await expect(summary).toBeVisible()
-  const stripe = team.locator('tbody tr').first()
-  await expect(summary).toHaveCSS('background-color', await stripe.evaluate((row) => getComputedStyle(row).backgroundColor))
-  expect(await summary.locator(':scope > div').evaluateAll((rows) => rows.every((row) => {
+  const summaryRows = summary.locator('tbody tr')
+  const header = await team.locator('thead th').first().evaluate((cell) => getComputedStyle(cell).backgroundColor)
+  await expect(summary.locator('thead th')).toHaveCSS('background-color', header)
+  const memberColors = await team.locator('tbody tr').evaluateAll((rows) => rows.map((row) => getComputedStyle(row).backgroundColor))
+  const rowColors = () => summaryRows.evaluateAll((rows) => rows.map((row) => getComputedStyle(row).backgroundColor))
+  expect(memberColors[0]).not.toBe(memberColors[1])
+  expect(await rowColors()).toEqual(memberColors)
+  expect(await summaryRows.evaluateAll((rows) => rows.every((row) => {
     const style = getComputedStyle(row)
     return style.borderBlockStartWidth === '0px' && style.borderBlockEndWidth === '0px'
   }))).toBe(true)
@@ -149,6 +154,7 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(total).toHaveCount(0)
   const weeklyTotal = summary.getByRole('button', { name: '查看全组本周商机金额明细' })
   await expect(weeklyTotal).toHaveText('150 万 / —')
+  expect(await rowColors()).toEqual([...memberColors, memberColors[1]])
   await expect(group.getByRole('progressbar', { name: '全组本周任务进度' })).toHaveAttribute('aria-valuenow', '68.75')
   const work = page.getByRole('region', { name: '本周工作' })
   await expect(work.getByText('6 / 4', { exact: true })).toHaveCSS('font-size', '16px')

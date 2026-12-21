@@ -132,7 +132,8 @@ describe('统一看板展示契约', () => {
     expect(summary).toContain('查看全组月度目标商机金额明细')
     expect(summary).toContain('查看全组月度目标业绩金额明细')
     expect(summary).toContain('查看全组任务执行率明细')
-    const members = html.slice(html.indexOf('<table'))
+    expect(summary).toContain('data-business-table="metrics"')
+    const members = html.match(/<table[^>]*aria-label="组内成员"[^>]*>[\s\S]*?<\/table>/)?.[0] ?? ''
     expect(members).toContain('同事姓名')
     expect(members).not.toContain('全组')
     expect(html).toContain('aria-sort="descending"')
@@ -151,7 +152,7 @@ describe('统一看板展示契约', () => {
     const solo = render(<BoardTeam {...memberProps} kind="month" data={{ ...data, members: [person] }} />)
     expect(solo).toContain('查看全组月度目标业绩金额明细')
     expect(solo).toContain('组内暂无其他成员')
-    expect(solo).not.toContain('<table')
+    expect(solo).not.toContain('aria-label="组内成员"')
     const empty = render(<BoardTeam {...memberProps} kind="month" data={{ ...data, members: [] }} />)
     expect(empty).toContain('当前组暂无成员')
     expect(empty).not.toMatch(/全组|<table/)

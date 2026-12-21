@@ -116,21 +116,35 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
     </Group>
     {size ? <div className={classes.teamLayout}>
       <section aria-label={summaryTitle} className={classes.summary}>
-        <Title order={3} fz="sm" fw={600}>{summaryTitle}</Title>
-        {total ? amountColumns.map((dimension) => <div className={classes.summaryRow} key={dimension}>
-          <span>{labels[dimension][0]}</span>
-          <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
-          {(!weekly || dimension !== 'opportunities') && <span className={classes.summaryRate}>{comparison(total, dimension)}</span>}
-        </div>) : <div className={classes.summaryRow}>{text('暂无填报', 'No submissions')}</div>}
-        {weekly && total && <div className={classes.summaryRow}>
-          <span>{labels.opportunities[1]}</span>
-          <span className={classes.pair}>{comparison(total, 'opportunities')}</span>
-        </div>}
-        <div className={classes.summaryRow}>
-          <span>{executionLabel}</span>
-          {weeklyTasks ? <BoardExecution tasks={weeklyTasks} label={text('全组本周任务进度', 'Group task progress this week')}
-            open={(trigger) => openTotal(data.periods.week, 'execution', trigger)} /> : <span>—</span>}
-        </div>
+        <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="xs" verticalSpacing="xs" aria-label={summaryTitle}>
+          <colgroup><col style={{ width: '5rem' }} /><col /><col style={{ width: '5.25rem' }} /></colgroup>
+          <Table.Thead><Table.Tr>
+            <Table.Th scope="colgroup" colSpan={3}><Title order={3} fz="sm" fw={600} lh="inherit">{summaryTitle}</Title></Table.Th>
+          </Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {total ? amountColumns.map((dimension) => {
+              const hasRate = !weekly || dimension !== 'opportunities'
+              return <Table.Tr key={dimension}>
+                <Table.Th scope="row">{labels[dimension][0]}</Table.Th>
+                <Table.Td colSpan={hasRate ? 1 : 2} ta="right">
+                  <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
+                </Table.Td>
+                {hasRate && <Table.Td ta="right">{comparison(total, dimension)}</Table.Td>}
+              </Table.Tr>
+            }) : <Table.Tr><Table.Td colSpan={3}>{text('暂无填报', 'No submissions')}</Table.Td></Table.Tr>}
+            {weekly && total && <Table.Tr>
+              <Table.Th scope="row">{labels.opportunities[1]}</Table.Th>
+              <Table.Td colSpan={2} ta="right"><span className={classes.pair}>{comparison(total, 'opportunities')}</span></Table.Td>
+            </Table.Tr>}
+            <Table.Tr>
+              <Table.Th scope="row">{executionLabel}</Table.Th>
+              <Table.Td colSpan={2} ta="right">
+                {weeklyTasks ? <BoardExecution tasks={weeklyTasks} label={text('全组本周任务进度', 'Group task progress this week')}
+                  open={(trigger) => openTotal(data.periods.week, 'execution', trigger)} /> : '—'}
+              </Table.Td>
+            </Table.Tr>
+          </Table.Tbody>
+        </BusinessTable>
       </section>
       {members}
     </div> : members}

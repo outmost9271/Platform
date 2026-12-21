@@ -19,7 +19,6 @@
 }
 
 .targets,
-.summary,
 .work {
   min-inline-size: 0;
   border-radius: var(--mantine-radius-md);
@@ -82,31 +81,11 @@ table.matrix {
 }
 
 .summary {
-  padding-inline: var(--mantine-spacing-md);
-  background: var(--app-list-stripe);
+  min-inline-size: 0;
 
-  & > h3 {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--app-toolbar-field-size);
-  }
   & .amount { justify-content: flex-end; text-align: end; }
-  & .teamTasks { min-block-size: 1.75rem; font-size: inherit; }
+  & .teamTasks { min-block-size: 1.75rem; min-inline-size: 4rem; text-align: end; font-size: inherit; }
 }
-
-.summaryRow {
-  display: grid;
-  grid-template-columns: minmax(0, 4rem) minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--mantine-spacing-xs);
-  min-block-size: var(--app-list-row-height);
-  padding-block: 4px;
-
-  & > :nth-child(2):last-child { grid-column: 2 / -1; text-align: end; }
-}
-
-.summaryRate,
-.summary .teamTasks { min-inline-size: 4rem; text-align: end; }
 
 .board :is(.amount, .teamTasks) {
   border-radius: var(--mantine-radius-sm);
