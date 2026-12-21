@@ -5,17 +5,12 @@ import { useForm } from '@mantine/form'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import api from '@Api'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
-import {
-  DailyReportPicker, WeeklyReportPicker, useReportWorkspace, type ReportEntry, type ReportCalendar,
-} from '@Features/reports/public/showcase'
 import { RemoteChoiceSelect, type FollowUpDates, loadTickets, ticketsUrl, getTicketToday } from '@Features/serviceTickets/public/showcase'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { MonthField } from '@Shared/ui/DateField'
 import { FormActions } from '@Shared/ui/FormActions'
-import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { loadModule } from '@Shared/api/moduleApi'
 import { useCustomTheme } from '@App/theme/ThemeOverride'
 import { appCssVariables, createAppTheme } from '@Shared/theme/ThemeDefinition'
@@ -98,50 +93,12 @@ function TicketDatesPreview() {
   )
 }
 
-function ReportPickers({ today, calendar, hour, reports, onYear }: {
-  today: string
-  calendar?: ReportCalendar
-  hour: number
-  reports: readonly ReportEntry[]
-  onYear: (year: number) => void
-}) {
-  const [daily, setDaily] = useState(today)
-  const [weekly, setWeekly] = useState(today)
-  const data = { today, calendar, reports, hour, onCalendarYearChange: onYear }
-  return (
-    <>
-      <DailyReportPicker {...data} label="选择日报日期" date={daily <= today ? daily : today} onChange={setDaily} />
-      <WeeklyReportPicker {...data} label="周报周期" date={weekly <= today ? weekly : today} disabled={false} inDialog={false} onChange={setWeekly} />
-    </>
-  )
-}
-
 function DatesPreview() {
-  const { data: user, error: sessionError } = api.account.useAccountProfile({ shouldRetryOnError: false })
-  const userId = sessionError ? null : (user?.userId ?? null)
-  const [year, setYear] = useState<number>()
-  const { workspace, calendar, clock, error } = useReportWorkspace(userId, Boolean(user || sessionError), year)
   return (
     <div className="specimen-grid">
       <TicketDatesPreview />
       <Stack>
-        <Title order={3}>日报与周报</Title>
-        {workspace?.today ? (
-          <ReportPickers
-            key={userId ?? 'guest'}
-            today={workspace.today}
-            calendar={calendar}
-            hour={clock?.hour ?? 0}
-            reports={workspace.reports.filter((report) => report.author.id === userId)}
-            onYear={setYear}
-          />
-        ) : error ? (
-          <Text role="alert">汇报日期加载失败</Text>
-        ) : (
-          <PendingRegion minHeight="8rem"><Text role="status">正在读取业务日期</Text></PendingRegion>
-        )}
-        <Text size="sm" c="dimmed">工作日历和提交状态来自业务接口；登录后可查看当前账号的记录。</Text>
-        {workspace?.today && <CalendarStatesPreview today={workspace.today} />}
+        <CalendarStatesPreview />
         <Title order={3}>月份日历</Title>
         <MonthField label="选择月份" placeholder="请选择月份" clearable />
       </Stack>

@@ -13,7 +13,6 @@ export const smokePages = [
     api: '/api/service-tickets',
     heading: '服务工单',
   },
-  { scope: 'reports', path: '/reports', api: '/api/reports', heading: /^(日报|周报|日报与周报)$/ },
   { scope: 'all', path: '/admin/users', api: '/api/admin/users', heading: '用户管理' },
   { scope: 'all', path: '/projects', api: '/api/sales-projects', heading: '全部项目' },
   { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '市场工作', tab: '报价审批' },
@@ -80,7 +79,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
       const api = await context.request.get(item.api)
       if (api.status() !== 200) throw new Error(`HTTP ${api.status()} ${item.api}`)
       const body = await api.json()
-      if (item.api !== '/api/reports' && !Array.isArray(body.items ?? body.data) && !Array.isArray(body))
+      if (!Array.isArray(body.items ?? body.data) && !Array.isArray(body))
         throw new Error(`接口响应结构异常：${item.api}`)
       await page.goto(item.path)
       await page.getByRole('heading', { name: item.heading, exact: true }).first().waitFor()

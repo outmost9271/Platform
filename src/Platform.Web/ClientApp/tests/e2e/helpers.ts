@@ -11,6 +11,15 @@ export async function loginAdmin(page: Page) {
   await expect(page).toHaveTitle('日报与周报 - YIIXCRM')
 }
 
+export async function expectEmptyReportPanel(page: Page) {
+  const name = '日报与周报'
+  await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
+  const panel = page.getByRole('tabpanel', { name, exact: true })
+  // 空面板可以没有高度；同时排除无文字的图标、输入框等子元素。
+  await expect(panel).toBeEmpty()
+  await expect(panel.locator(':scope > *')).toHaveCount(0)
+}
+
 export function customerOverview(contactCount = 0) {
   return {
     today: '2026-02-28',

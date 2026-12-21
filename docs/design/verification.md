@@ -27,14 +27,14 @@
 
 - **缩小与恢复**：首次宽度不足时保留原地址，拉宽至 `1366px` 后进入原目标页面。在桌面打开表单，填写但不提交，聚焦字段后缩至 `1365px`。确认原页面隐藏、暂停，弹窗和浮层不外露，鼠标和键盘均不能操作隐藏内容。反复缩小并恢复到 `1366px` 或更宽，核对原表单、输入与焦点；不要求刷新后恢复。
 - **工作台页头与品牌**：[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts) 的 `workspace-frame` 在日夜主题、最小桌面和宽桌面核对侧栏品牌唯一、模块主标题、选中标签及面板、工具栏起点和宽度。`partner-tabs` 核对往来单位入口、客户与渠道的顺序、键盘焦点以及刷新和后退时的选中状态。`brand-links` 另查认证页完整品牌和侧栏图标的原生链接、可访问名称及按 Enter 进入 `/reports`。
-- **汇报**：默认字号下核对 `1366px` 起双栏（编辑在右），缩小到提示再恢复不丢输入，阅读与编辑切换互不干扰。
-- **矮窗口**：另测 `1366×560`、`1440×560` 等桌面窗口。侧栏所有入口和底部工具应能滚动到达，弹窗末项、操作区、日历与下拉可用；汇报双栏低于 `44rem` 时检查正文滚动与提交按钮可达性。
+- **汇报导航**：分别在未登录和已登录时打开 `/reports`，按[汇报页壳](patterns.md#页面壳与导航)核对主标题、浏览器标题和默认选中的「日报与周报」。确认标签关联的面板存在且内容为空。切到「服务工单」再切回，确认标签、地址与面板同步，工单内容不残留。
+- **矮窗口**：另测 `1366×560`、`1440×560` 等桌面窗口。侧栏所有入口和底部工具应能滚动到达，弹窗末项、操作区、日历与下拉可用。
 
 ## 共享弹窗验收
 
-- 共享弹窗整体验收至少覆盖工单或客户、用户或角色，以及汇报放大编辑。对照页面字段，确认弹窗标题、正文及底部操作区共用表面，字段按作用域用底色；检查鼠标、键盘聚焦和对比边线，确认禁用、错误或独立下拉的选项状态仍清晰。紧凑确认和汇报内嵌日历保留各自的外观。
+- 共享弹窗整体验收至少覆盖一处业务表单（工单或客户）和一处后台表单（用户或角色）。对照页面字段，确认弹窗标题、正文及底部操作区共用表面，字段按作用域用底色；检查鼠标、键盘聚焦和对比边线，确认禁用、错误或独立下拉的选项状态仍清晰。紧凑确认保留独立外观。
 - 在桌面窄容器和矮窗口内使用多字段、长说明或多条电话，使弹窗正文产生滚动。检查键盘可到达最后一个字段和底部操作，操作区不遮住聚焦字段、最后一行或校验提示；确认背景保持锁定，关闭后恢复。
-- 在 `1366×560` 的多电话、多邮箱联系人弹窗逐个切换焦点，检查添加后聚焦新项、删除后重排和重复项提示，在 `1366×640` 和 `1366×480` 的汇报放大弹窗打开单日和整周日历。检查字段及周日列的中心点实际命中对应输入或日期，而非仅比较页面总宽或元素是否存在。
+- 在 `1366×560` 的多电话、多邮箱联系人弹窗逐个切换焦点，检查添加后聚焦新项、删除后重排和重复项提示。另在新增工单弹窗打开「开始时间」日历，检查七列日期均未裁切。字段和日期的中心点应实际命中对应控件，不能仅比较页面总宽或元素是否存在。
 - 检查保存、放弃、删除等叠层确认使用紧凑外观，危险操作仍可辨。先关闭最上层浮层或确认框，返回原表单后保留输入和可操作焦点；取消不触发写入。
 
 ## 渲染时序验收
@@ -75,19 +75,18 @@
 | 左侧年度日历与单列计划目录切换、季度开合、直属下级排序、状态筛选、初始定位及返回恢复、用年季月周日历在父级限定范围内新建、目标分解与实绩、年季月独立双金额及只读占比、各周期左右分栏与长表、跨类别填报及校验、离开保护、商机与赢单业绩分别核算、周商机必填整数万元、数量与金额独立达成率及实际金额占月目标、项目阶段快照与后续阶段选择、跨月关键人跟进的多人覆盖 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
-| 键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
-| 视口边界、桌面导航与布局稳定 | [breakpoints.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/breakpoints.spec.ts)、[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts)、[reporting-navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts) |
+| 汇报页标题与品牌、键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |
+| 视口边界、默认入口、二级标签键盘切换与布局稳定 | [breakpoints.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/breakpoints.spec.ts)、[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts) |
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
 | 渠道权限、筛选、编辑放弃确认、详情无跟进入口、联系人同层切换与增删改 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
 | 客户列表直达详情、详情编辑删除及联系人弹窗 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |
-| 汇报、叠层与提醒 | [reports.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/reports.spec.ts)、[report-guidance.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/report-guidance.spec.ts) |
 | 共享下拉、长选项和跨页面状态 | [shared-ui.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/shared-ui.spec.ts)，覆盖日间、夜间和非绿色品牌色 |
 | 浮层点击、裁切和视口边界 | [ui-popovers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/ui-popovers.spec.ts) |
 
-树选择另测长列表、1440×560px、搜索引起滚动条变化，核对行与对勾不横移。汇报另测列表/编辑独立切换、单层与叠层弹窗前后的横坐标/宽度、滚到底后的最后一行、复制单段及多段。
+树选择另测长列表、1440×560px、搜索引起滚动条变化，核对行与对勾不横移。
 
 共享UI呈现由 [sharedUi.test.tsx](../../src/Platform.Web/ClientApp/src/shared/ui/sharedUi.test.tsx) 等单元测试检查，扩展边界门禁为 `pnpm check:ui`，支持本地传递依赖及原生控件入口。截图与交互见 [showcase.spec.ts](../../src/Platform.Web/ClientApp/tests/ui/showcase.spec.ts)，固定镜像运行方式见[视觉回归指南](visual-regression.md)。
 

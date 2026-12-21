@@ -26,14 +26,13 @@ const render = (children: React.ReactNode) => renderToStaticMarkup(
 )
 
 describe('共享UI呈现契约', () => {
-  it('日期角标由调用方决定，不自行推算日报或工单状态', () => {
+  it('日期角标由调用方决定，不自行推算提交状态', () => {
     const plain = renderToStaticMarkup(<CalendarDay day="2026-12-07" />)
     expect(plain).toContain('>7</span>')
     expect(plain).not.toContain('data-status')
     expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="submitted" />)).toContain(
       'data-status="submitted"'
     )
-    expect(renderToStaticMarkup(<CalendarDay day="2026-12-07" status="missing" />)).toContain('data-status="missing"')
   })
 
   it('年、季、月使用日历触发框，按语言显示周期而不渲染下拉选择', () => {

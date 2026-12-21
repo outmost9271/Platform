@@ -11,7 +11,7 @@ import geometry from '@Shared/styles/FieldGeometry.module.css'
 import { CalendarDay, type CalendarDayStatus } from './CalendarDay'
 
 type FieldSurface = {
-  surface?: 'default' | 'square' | 'flush'
+  surface?: 'default' | 'square'
   /** Overrides trigger dimensions only; popup styling still follows surface. */
   appearance?: 'toolbar'
 }
@@ -31,9 +31,7 @@ function useFieldSurface({ surface = 'default', appearance, clearButtonProps, po
   const { t } = useTranslation()
   const fieldName = props['aria-label'] ?? (typeof props.label === 'string' ? props.label : undefined)
   const popupClasses = popoverProps?.classNames
-  const input = surface === 'flush' ? inputClasses.flush
-    : appearance === 'toolbar' ? geometry.toolbar
-      : surface === 'square' ? inputClasses.square : undefined
+  const input = appearance === 'toolbar' ? geometry.toolbar : surface === 'square' ? inputClasses.square : undefined
   const popup: DatePickerInputProps['popoverProps'] = {
     ...(surface === 'square' ? { radius: 0, styles: { dropdown: { border: 0 } } } : {}),
     // A non-portalled calendar shares the modal's stacking context with its sticky header.

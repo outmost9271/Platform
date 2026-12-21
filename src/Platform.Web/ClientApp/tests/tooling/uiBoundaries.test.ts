@@ -70,14 +70,14 @@ it('桌面端禁止恢复移动布局及导航，同时允许容器重排和矮�
 it('相对路径、工具函数和重导出不能藏住业务依赖', () => {
   const root = fixture({
     'src/shared/ui/Field.tsx': "import { data } from '@Shared/utils/barrel'; export const Field = () => <div>{data}</div>",
-    'src/shared/utils/barrel.ts': "export { data } from '../../features/reports/data'",
-    'src/features/reports/data.ts': 'export const data = 1',
+    'src/shared/utils/barrel.ts': "export { data } from '../../features/orders/data'",
+    'src/features/orders/data.ts': 'export const data = 1',
   })
   expect(auditUiBoundaries(root)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         rule: 'dependency',
-        message: expect.stringContaining('utils/barrel.ts → features/reports/data.ts'),
+        message: expect.stringContaining('utils/barrel.ts → features/orders/data.ts'),
       }),
     ])
   )
@@ -141,17 +141,17 @@ it.each(['DatePickerInput', 'MonthPickerInput', 'QuarterPickerInput', 'YearPicke
   const source = `import { ${control} as Raw } from '@mantine/dates'; export const Field = () => <Raw />`
   const root = fixture({
     'src/shared/ui/DateField.tsx': source,
-    'src/features/reports/Date.tsx': source,
+    'src/features/orders/Date.tsx': source,
   })
   expect(auditUiBoundaries(root)).toEqual([
-    expect.objectContaining({ rule: 'reuse', file: 'features/reports/Date.tsx' }),
+    expect.objectContaining({ rule: 'reuse', file: 'features/orders/Date.tsx' }),
   ])
 })
 
 it('纯样式默认配置和注释不误报为原生控件使用', () => {
   const root = fixture({
     'src/shared/utils/theme.ts': "import { Modal } from '@mantine/core'; export const theme = Modal.extend({}); // <Modal />",
-    'src/shared/ui/Field.tsx': "// import '../reports/data'\nexport const Field = () => <div />",
+    'src/shared/ui/Field.tsx': "// import '../orders/data'\nexport const Field = () => <div />",
   })
   expect(auditUiBoundaries(root)).toEqual([])
 })

@@ -1,3 +1,5 @@
+import type { SmokeScope } from '../deployment/smoke-config.ts'
+
 export const verificationTargets = [
   'paths',
   'docs',
@@ -6,7 +8,6 @@ export const verificationTargets = [
   'backend',
   'customers',
   'service-tickets',
-  'reports',
   'browser',
   'ui',
   'smoke',
@@ -18,7 +19,7 @@ export interface VerificationOptions {
   configuration: 'Debug' | 'Release'
   integrationMode: 'local' | 'rustfs'
   visualMode: 'container' | 'current'
-  smokeScope: 'all' | 'customers' | 'service-tickets' | 'reports'
+  smokeScope: SmokeScope
   checkConfig: boolean
   testFiles?: string[]
 }
@@ -50,7 +51,7 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
       client('lint', 'pnpm', 'lint'),
       client('frontend-unit', 'pnpm', 'test', '--allowOnly=false')
     )
-  const backend = (integrationFilter?: string, unitFilter?: string, includeUnit = true) => {
+  const backend = (integrationFilter?: string) => {
     steps.push(repository('backend-build', 'dotnet', 'build', 'src/Platform.slnx', '-c', configuration, '-m:1'))
     const test = (project: string, id: string, filter?: string) => {
       const command = [
@@ -76,7 +77,7 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
         env: { PLATFORM_INTEGRATION_TEST_MODE: integrationMode },
       })
     }
-    if (includeUnit) test('Platform.UnitTests', 'unit-test', unitFilter)
+    if (!integrationFilter) test('Platform.UnitTests', 'unit-test')
     test('Platform.IntegrationTests', 'integration-test', integrationFilter)
   }
   const browser = (...files: string[]) =>
@@ -99,10 +100,6 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
     'service-tickets': {
       integration: 'FullyQualifiedName~ServiceTicketsTests',
       files: ['service-tickets.spec.ts', 'ticket-details.spec.ts', 'ui-popovers.spec.ts', 'shared-ui.spec.ts', 'reporting-navigation.spec.ts'],
-    },
-    reports: {
-      integration: 'FullyQualifiedName~ReportsTests',
-      files: ['reports.spec.ts', 'report-guidance.spec.ts', 'reporting-navigation.spec.ts'],
     },
   }
   if (target === 'smoke') {
@@ -152,11 +149,7 @@ export function verificationPlan(options: VerificationOptions): VerificationStep
   if (target === 'backend' || target === 'all') backend()
   if (target in modules) {
     const module = modules[target as keyof typeof modules]
-    backend(
-      module.integration,
-      target === 'reports' ? 'FullyQualifiedName~ReportCalendarTests' : undefined,
-      target === 'reports'
-    )
+    backend(module.integration)
     browser(...module.files)
   }
   if (target === 'browser' || target === 'all') browser()

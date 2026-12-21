@@ -90,7 +90,7 @@ it('前端检查不要求数据库、Docker或后端，也不自动修复源码'
 })
 
 it('轻量计划仅执行必要静态检查及指定测试，不构建应用或启动容器', () => {
-  const testFiles = ['tests/tooling/verification.test.ts', 'src/features/reports/model/reportGuidance.test.ts']
+  const testFiles = ['tests/tooling/verification.test.ts', 'src/features/serviceTickets/model/ticketFilters.test.ts']
   for (const file of testFiles) expect(readFileSync(join(clientRoot, file), 'utf8')).toContain('vitest')
   const plan = verificationPlan({ ...defaults, target: 'quick', testFiles })
   expect(plan.map((step) => step.id)).toEqual([
@@ -169,13 +169,6 @@ it('模块和完整计划均先检查仓库路径，再执行对应回归', () =
       'browser',
     ])
   }
-  expect(verificationPlan({ ...defaults, target: 'reports' }).map((step) => step.id)).toEqual([
-    ...frontend,
-    'backend-build',
-    'unit-test',
-    'integration-test',
-    'browser',
-  ])
   expect(verificationPlan({ ...defaults, target: 'all' }).map((step) => step.id)).toEqual([
     ...setup,
     'documents',
@@ -197,7 +190,7 @@ it('模块计划包含对应集成过滤和浏览器用例，不把其他模块�
     'FullyQualifiedName~CustomersTests|FullyQualifiedName~CustomerModulesTests'
   )
   expect(plan.find((step) => step.id === 'browser')?.command).toContain('customer-modules.spec.ts')
-  expect(plan.find((step) => step.id === 'browser')?.command).not.toContain('reports.spec.ts')
+  expect(plan.find((step) => step.id === 'browser')?.command).not.toContain('service-tickets.spec.ts')
   expect(plan.some((step) => step.id === 'unit-test')).toBe(false)
 })
 
@@ -216,7 +209,7 @@ it('完整计划保留全部浏览器回归，固定视觉镜像内不再套Dock
 })
 
 it('仅为串行完整浏览器回归预留更长时间，不修改模块或单用例超时', () => {
-  for (const target of ['all', 'browser', 'service-tickets', 'customers', 'reports'] as const) {
+  for (const target of ['all', 'browser', 'service-tickets', 'customers'] as const) {
     const plan = verificationPlan({ ...defaults, target })
     const budgets = plan.filter((step) => step.timeoutMs).map(({ id, timeoutMs }) => [id, timeoutMs])
     expect(budgets).toEqual(target === 'browser' || target === 'all' ? [['browser', 30 * 60_000]] : [])
@@ -224,12 +217,13 @@ it('仅为串行完整浏览器回归预留更长时间，不修改模块或单�
 })
 
 it('计划和配置参数严格解析，默认Debug，Release显式传递', () => {
-  expect(parseVerificationArguments(['reports', '--plan'], {}).plan).toBe(true)
+  expect(parseVerificationArguments(['service-tickets', '--plan'], {}).plan).toBe(true)
   expect(
     parseVerificationArguments(['backend', '--configuration', 'Release', '--integration-mode', 'rustfs'], {}).options
   ).toMatchObject({ configuration: 'Release', integrationMode: 'rustfs' })
   expect(() => parseVerificationArguments(['unknown'], {})).toThrow('用法')
   expect(() => parseVerificationArguments(['frontend', '--configuration', 'invalid'], {})).toThrow('无效')
+  expect(() => parseVerificationArguments(['smoke', '--smoke-scope', 'invalid'], {})).toThrow('无效')
   expect(() => parseVerificationArguments(['frontend', '--check-config'], {})).toThrow('只用于smoke')
 })
 

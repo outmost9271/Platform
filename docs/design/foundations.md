@@ -8,7 +8,7 @@
 - [ThemeOverride.ts](../../src/Platform.Web/ClientApp/src/app/theme/ThemeOverride.ts)：平台配置、个人选择及主题应用。
 - [App.css](../../src/Platform.Web/ClientApp/src/shared/styles/App.css)：全局表面、滚动和背景滚动锁定。
 - [App.tsx](../../src/Platform.Web/ClientApp/src/App.tsx)：主题入口，当前 `defaultColorScheme="light"`；已保存的个人选择可覆盖。
-- [共享断点](../../src/Platform.Web/ClientApp/src/shared/theme/breakpoints.ts)：主题与[PostCSS配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)共用的通用值和显式业务阈值。
+- [共享断点](../../src/Platform.Web/ClientApp/src/shared/theme/breakpoints.ts)：主题与[PostCSS配置](../../src/Platform.Web/ClientApp/postcss.config.mjs)共用的通用断点。
 
 源码承载实际值；下面保留既有设计基线，不能据此假定所有历史页面状态已经浏览器核验。
 
@@ -41,7 +41,7 @@
 `appCssVariables` 按日夜和当前品牌生成前景。先保留符合对比度的原色，再按场景尝试同品牌色阶，仍不足时选对比度更高的黑或白。透明底按叠加后的表面验算；不靠整体加深品牌色阶，也不覆盖显式指定的成功、警告、错误等语义色。
 
 - 链接与面包屑复用 `--mantine-color-anchor`。当前品牌的文字、描边和浅底前景分别校验；描边考虑半透明悬停层，`light`、`subtle` 的悬停底色另算 `--app-light-hover-color`。着色表面的工单链接和图标用 `--app-tinted-text`。
-- `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和周报今天共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。周报范围的连续浅底不使用该实心前景；状态角标仍保留语义色。
+- `IconTabs`、`NavigationTree`、侧栏当前项和提示分别使用 `--app-tab-active-*`、`--app-tree-active-*`、`--app-nav-active-*`、`--app-nav-tooltip-*` 的成对底色与前景。管理模式切换保留独立语义色。普通分页、组合式分页、单日选中和市场计划周历的当天高亮共用 `--app-filled-foreground`，根据实心品牌底色选黑字或白字。整周选中的连续浅底不使用该实心前景；状态角标仍保留语义色。
 - 工单详情摘要使用 `--app-page-field`，完结说明在主表面混入 5% 正文色，跟进录入使用表单弹窗的字段表面。夜间工单空态及详情次要说明使用 `--app-panel-dimmed`，不整体提亮全站弱化文字。
 - [主题对比度测试](../../src/Platform.Web/ClientApp/src/shared/theme/ThemeDefinition.test.ts) 覆盖默认品牌及极亮、极暗、高饱和自定义色。视觉比较重点核对日间列表当前页数字、夜间工单列表空态与详情说明；不因前景调整批量重录候选图。
 
@@ -74,7 +74,7 @@
 
 主题与 PostCSS 的 `xs/sm/md/lg/xl` 共同读取 `breakpoints.ts`，值为 `36/48/62/75/88em`。这些通用值不决定是否挂载页面，也不用于切换手机布局。
 
-桌面仍按容器可用空间折行、分栏或局部滚动，保留矮窗口下的导航、弹窗及浮层保护。[汇报工作区](patterns.md#阅读与编辑双栏)的布局断点 `reports-workspace-wide: 75em` 不改变全站最低宽度；默认字号下所有允许的桌面视口均显示双栏，矮窗口阈值仍为 `44rem`。修改时按[视口验收](verification.md#全站视口验收)检查临界宽度两侧。
+桌面仍按容器可用空间折行、分栏或局部滚动，保留矮窗口下的导航、弹窗及浮层保护。修改时按[视口验收](verification.md#全站视口验收)检查临界宽度两侧。
 
 ## 动效与背景
 

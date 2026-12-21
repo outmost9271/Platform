@@ -441,7 +441,9 @@ test('ticket-date-popover', { tag: '@工单开始日期和跟进日期的浮层�
   await expect(page.getByRole('dialog', { name: '开始日期', exact: true })).toBeHidden()
   await page.getByLabel('跟进日期', { exact: true }).click()
   await expect(page.getByRole('button', { name: '2026-12-12', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '2026-12-08', exact: true })).toBeDisabled()
+  const occupied = page.getByRole('button', { name: '2026-12-08', exact: true })
+  await expect(occupied).toBeDisabled()
+  await expect(occupied.locator('[data-status="submitted"]')).toBeVisible()
   await expect(page.getByRole('button', { name: '2026-12-07', exact: true })).toBeEnabled()
   const selected = page.getByRole('button', { name: '2026-12-09', exact: true })
   const adjacent = page.getByRole('button', { name: '2026-12-10', exact: true })
@@ -462,19 +464,6 @@ test('ticket-date-popover', { tag: '@工单开始日期和跟进日期的浮层�
   await expect(page).toHaveScreenshot('calendar-open.png')
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-dates-dropdown]')).toBeHidden()
-})
-
-test('daily-calendar', { tag: '@日报日期可选择并区分已提交、缺报与未来日期' }, async ({ page }, info) => {
-  await open(page, info, 'calendars')
-  const field = page.getByLabel('选择日报日期', { exact: true })
-  await field.click()
-  const submitted = page.getByRole('button', { name: '2026年12月04日', exact: true })
-  const missing = page.getByRole('button', { name: '2026年12月07日', exact: true })
-  await expect(submitted.locator('[data-status="submitted"]')).toBeVisible()
-  await expect(missing.locator('[data-status="missing"]')).toBeVisible()
-  await expect(page.getByRole('button', { name: '2026年12月12日', exact: true })).toBeDisabled()
-  await submitted.click()
-  await expect(field).toHaveText('2026年12月04日')
 })
 
 test('dialog-calendar', { tag: '@弹窗与日期叠层' }, async ({ page }, info) => {

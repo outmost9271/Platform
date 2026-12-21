@@ -12,7 +12,7 @@
     "custom-dark",
     "dark-short"
   ],
-  "reviewNote": "保留1366px桌面宽度与900px、560px两档高度。按三种表格、工单整行导航和40px标题行定向更新5张列表示例、3张工单列表和3张工单详情；候选图仍待负责人审核。",
+  "reviewNote": "日期展示只保留工单和共享日期格，表单与空态使用通用说明。light-desktop、dark-desktop、custom-light 已生成这六个场景的候选图，custom-dark、dark-short 尚待更新；须完成固定环境复比及负责人审核。",
   "snapshotCount": 59,
   "snapshotsPerProject": 10,
   "ticketSnapshots": {

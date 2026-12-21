@@ -21,7 +21,7 @@ test('narrow-entry', { tag: '@首次在宽度不足的窗口访问任何入口�
     '/', '/account/login', '/account/register', '/account/recovery', '/account/verify?token=test',
     '/account/confirm', '/account/pending', '/account/reset', '/account/profile', '/reports',
     '/customers?customer=example', '/channels', '/projects', '/projects/new', '/projects/example',
-    '/reports?compose=weekly', '/reports?section=service-tickets', '/reports/service-tickets/example',
+    '/reports?section=service-tickets', '/reports/service-tickets/example',
     '/admin/users', '/admin/settings', '/404', '/missing-page', '/ui-showcase.html', '/ui-showcase.html?view=fixture',
   ]
   const widths = [320, 390, 768, 1024, 1080, 1200, 1280, 1365]
@@ -40,14 +40,15 @@ test('narrow-entry', { tag: '@首次在宽度不足的窗口访问任何入口�
 })
 
 test('restore-deep-link', { tag: '@直接打开深链接后增宽进入原页面，反复缩放不重建编辑器、不清空输入' }, async ({ page }) => {
-  const url = '/reports?compose=weekly'
+  await loginAdmin(page)
+  const url = '/projects/new'
   await page.setViewportSize({ width: 1365, height: 720 })
   await page.goto(url)
   await expectWidthNotice(page)
   await page.reload()
   await expectWidthNotice(page)
   await page.setViewportSize({ width: 1366, height: 720 })
-  const field = page.getByRole('textbox', { name: '本周目标' })
+  const field = page.getByRole('dialog', { name: '新建项目' }).getByLabel('项目名称')
   await expect(field).toBeEditable()
   await field.fill('调整窗口时保留')
   for (const width of [1365, 1080, 390]) {

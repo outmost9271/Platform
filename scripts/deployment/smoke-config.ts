@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 
-export type SmokeScope = 'all' | 'customers' | 'service-tickets' | 'reports'
+export const smokeScopes = ['all', 'customers', 'service-tickets'] as const
+export type SmokeScope = (typeof smokeScopes)[number]
 export interface SmokeConfig {
   baseUrl: string
   username: string
@@ -27,6 +28,6 @@ export function smokeConfig(env: NodeJS.ProcessEnv, scope: SmokeScope): SmokeCon
     (url.pathname !== '/' && url.pathname !== '')
   )
     throw new Error('SMOKE_BASE_URL应为不含凭据、查询和子路径的站点根地址。')
-  if (!['all', 'customers', 'service-tickets', 'reports'].includes(scope)) throw new Error('未知冒烟范围。')
+  if (!smokeScopes.includes(scope)) throw new Error('未知冒烟范围。')
   return { baseUrl: url.origin, username, password, scope }
 }
