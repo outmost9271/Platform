@@ -190,9 +190,11 @@ seed
     AND count(DISTINCT (contacts > 0, channels > 0)) FILTER (WHERE "FollowUpType" = $$opportunitySource$$) = 3
     AND bool_or("FollowUpType" = $$opportunitySource$$ AND contacts > 1)
     AND bool_or("FollowUpType" = $$keyContactBreakthrough$$ AND contacts > 1)
+    AND count(DISTINCT "BreakthroughAchieved") FILTER (WHERE "FollowUpType" = $$keyContactBreakthrough$$) = 2
     AND bool_or(pairs = 1) AND bool_or(channels > 1 AND pairs > channels)
     AND bool_and((contacts + channels > 0
-        AND ("FollowUpType" = $$opportunitySource$$ OR ("FollowUpType" = $$keyContactBreakthrough$$ AND channels = 0))
+        AND (("FollowUpType" = $$opportunitySource$$ AND "BreakthroughAchieved" IS NULL)
+            OR ("FollowUpType" = $$keyContactBreakthrough$$ AND channels = 0 AND "BreakthroughAchieved" IS NOT NULL))
         AND contacts = cardinality("ContactNames") AND pairs = cardinality("ChannelNames")
         AND pairs = cardinality("ChannelContactIds") AND pairs = cardinality("ChannelContactNames")
         AND contacts = (SELECT count(DISTINCT c."Id") FROM unnest(f."ContactIds", f."ContactNames") s(id, name)
