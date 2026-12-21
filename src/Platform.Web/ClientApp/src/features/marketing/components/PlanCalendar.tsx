@@ -1,9 +1,9 @@
 import { NavLink, Text } from '@mantine/core'
-import { mdiCalendarMonthOutline, mdiChevronRight, mdiFlagOutline } from '@mdi/js'
+import { mdiChevronRight, mdiFlagOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Fragment, useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { AppSelect } from '@Shared/ui/AppSelect'
+import { YearField } from '@Shared/ui/DateField'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import type { PlanNode } from '../model/planTree'
 import classes from '../PlanCalendar.module.css'
@@ -16,16 +16,21 @@ export function PlanCalendar({ roots, scope, select, today }: {
   const text = useBilingualText()
   const { treeLabel, periodLabel, current } = usePlanLabels()
   const year = scope.ancestors[0] ?? scope
+  const years = new Map(roots.map(({ key, entry }) => [entry.start, key]))
   const [collapsed, setCollapsed] = useState<string>()
   function choose(key: string) {
     setCollapsed(undefined)
     select(key)
   }
   return <nav className={classes.calendar} aria-label={text('计划日历', 'Plan calendar')}>
-    <AppSelect appearance="toolbar" aria-label={text('计划年度', 'Plan year')} allowDeselect={false}
-      leftSection={<Icon path={mdiCalendarMonthOutline} size={0.9} aria-hidden="true" />}
-      value={year.key} data={roots.map(({ key, entry }) => ({ value: key, label: periodLabel(entry) }))}
-      onChange={(key) => { if (key) choose(key) }} />
+    <YearField appearance="toolbar" aria-label={text('计划年度', 'Plan year')} allowDeselect={false}
+      value={year.entry.start} minDate={roots.at(-1)?.entry.start} maxDate={roots[0].entry.end}
+      getYearControlProps={(day) => ({ disabled: !years.has(day), 'aria-pressed': day === year.entry.start,
+        'aria-current': day.slice(0, 4) === today.slice(0, 4) ? 'date' : undefined })}
+      onChange={(day) => {
+        const key = day && years.get(day)
+        if (key) choose(key)
+      }} />
     <div className={classes.annual}>
       <NavLink component="button" type="button" active={scope.key === year.key} aria-pressed={scope.key === year.key}
         className={classes.period} label={text('年度计划', 'Annual plan')} onClick={() => choose(year.key)}

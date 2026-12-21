@@ -1,6 +1,6 @@
 import { Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiCalendarMonthOutline, mdiCalendarTodayOutline, mdiPlus } from '@mdi/js'
+import { mdiCalendarMonthOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -70,8 +70,7 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     anchor.scrollIntoView({ block: 'nearest' })
   }, [ready, position])
   if (!tree) return <ReadError error={new Error('Invalid plan hierarchy')} retry={refresh} loading={request.isValidating} />
-  const current = currentPlan(tree.nodes, today)
-  const selected = tree.nodes.get(position.scope ?? '') ?? current ?? tree.roots[0]
+  const selected = tree.nodes.get(position.scope ?? '') ?? currentPlan(tree.nodes, today) ?? tree.roots[0]
   const scope = selected && calendarScope(selected)
   const link = (key: string) => ({
     ...detailLink({ scope: scope?.key, focus: key, filter }),
@@ -121,8 +120,6 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     onClick={(event) => create({ initial: newYear }, event.currentTarget)}>{text('新建年计划', 'New annual plan')}</Button>
   return <Stack gap="lg" miw={0}>
     <WorkspaceToolbar actions={<>
-      <Button h={height} variant="default" disabled={!current} leftSection={<Icon path={mdiCalendarTodayOutline} size={0.8} aria-hidden="true" />}
-        onClick={() => current && focusPlan(current.key)}>{text('回到本期', 'Current period')}</Button>
       <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
       {!empty && addYear}
     </>}>

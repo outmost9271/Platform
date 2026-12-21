@@ -16,6 +16,8 @@ export const uiAdapters: Record<string, { files: string[]; reason: string }> = {
   Modal: { files: ['shared/ui/DraggableModal.tsx'], reason: '共享拖动弹窗底座' },
   DatePickerInput: { files: ['shared/ui/DateField.tsx'], reason: '共享日期字段底座；日期规则和浮层挂载由调用方决定' },
   MonthPickerInput: { files: ['shared/ui/DateField.tsx'], reason: '共享月份日历 MonthField 与日期字段共用浮层及触发框' },
+  QuarterPickerInput: { files: ['shared/ui/DateField.tsx'], reason: '季度日历统一使用 QuarterField' },
+  YearPickerInput: { files: ['shared/ui/DateField.tsx'], reason: '年份日历统一使用 YearField' },
 }
 
 const normalized = (path: string) => path.split(sep).join('/')
@@ -100,7 +102,7 @@ function inspect(file: string, source: string) {
     ExportAllDeclaration({ node }) {
       imports.push(node.source.value)
       if (node.source.value === '@mantine/core') rawControls.push('Select', 'Modal')
-      if (node.source.value === '@mantine/dates') rawControls.push('DatePickerInput', 'MonthPickerInput')
+      if (node.source.value === '@mantine/dates') rawControls.push('DatePickerInput', 'MonthPickerInput', 'QuarterPickerInput', 'YearPickerInput')
     },
     ImportExpression({ node }) {
       if (t.isStringLiteral(node.source)) imports.push(node.source.value)

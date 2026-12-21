@@ -65,6 +65,10 @@ async function mockDetails(page: Page) {
 test('overview', { tag: '@四周期联动展示本人和组内成员，按周业绩或其他周期商机排序、合计含本人、切组与撤权' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   const queries: URLSearchParams[] = []
+  const reminders: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/marketing-plans/entries') reminders.push(request.url())
+  })
   let revoked = false
   await page.route(endpoint, async (route) => {
     const query = new URL(route.request().url()).searchParams
@@ -98,8 +102,10 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(group.getByRole('combobox', { name: '查看用户组' })).toHaveValue('市场一组')
   await expect(page.getByRole('heading', { name: '本周工作' })).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: /看板视角|看板周期|明细显示方式/ })).toHaveCount(0)
-  await expectCenteredRow(page.getByRole('button', { name: '上一周' }), page.getByRole('button', { name: '刷新计划看板' }),
+  await expectCenteredRow(page.getByLabel('选择计划周'), page.getByRole('button', { name: '刷新计划看板' }),
     page.getByRole('button', { name: '新增跟进' }))
+  await expect(page.getByRole('button', { name: /上一周|下一周|回到本周/ })).toHaveCount(0)
+  await expect(page.locator('[data-workspace-toolbar]')).not.toContainText(/待完结|其中逾期/)
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-02-25 – 2030-03-03')
   expect(queries[0].toString()).toBe('date=2030-02-25')
   const team = table(page)
@@ -183,7 +189,10 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(members.getByRole('radio', { name: '周度' })).toBeChecked()
   await expect(team.getByRole('columnheader')).toHaveText(weekHeaders)
   await expect(page.getByText(/含本人/)).toHaveCount(0)
-  await page.getByRole('button', { name: '下一周' }).click()
+  await page.getByLabel('选择计划周').click()
+  const calendar = page.locator('[data-dates-dropdown]')
+  await calendar.locator('button[data-direction="next"]').click()
+  await calendar.getByRole('button', { name: '2030-03-06', exact: true }).click()
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-03-04 – 2030-03-10')
   await expect(team.getByRole('button', { name: '王清' })).toBeVisible()
   expect(queries.at(-1)?.toString()).toBe('date=2030-03-04&groupId=other')
@@ -194,6 +203,7 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await page.getByRole('button', { name: '重新载入看板' }).click()
   await expect(team.getByRole('button', { name: '周明' })).toBeVisible()
   await expect(page.getByLabel('查看用户组')).toHaveCount(0)
+  expect(reminders).toHaveLength(0)
 })
 
 test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，成员弹窗只读，搜索和逐层焦点恢复' }, async ({ page }, testInfo) => {

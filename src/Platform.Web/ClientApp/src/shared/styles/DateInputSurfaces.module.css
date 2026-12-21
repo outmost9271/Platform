@@ -12,7 +12,7 @@
   border-radius: var(--app-field-radius);
 }
 
-.monthCell[data-picker-control] {
+.periodCell[data-picker-control] {
   border-radius: var(--mantine-radius-default);
 
   &[data-selected] {
@@ -43,6 +43,10 @@
   /* Keep the native day, month and year sizes until the grid stops fitting. */
   & [data-month-level] {
     --calendar-columns: 7;
+  }
+
+  & [data-quarter-level] {
+    --calendar-columns: 4;
   }
 
   & td > button {
