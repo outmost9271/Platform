@@ -102,7 +102,7 @@ for (const withLead of [false, true]) {
   })
 }
 
-test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长渠道名另起一行，报价单摘要只保留编号' }, async ({ page }) => {
+test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长渠道名另起一行，报价单列表的项目摘要只保留编号' }, async ({ page }) => {
   const project = await setup(page)
   project.name = '设备升级'
   project.customerName = '华东精密传动设备有限公司'
@@ -126,6 +126,7 @@ test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长�
     node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
   await fits(page)
   await page.getByRole('tab', { name: '报价单' }).click()
+  await expect(page.getByRole('table', { name: '报价单列表' })).toBeVisible()
   await expect(facts.locator('dd')).toHaveText([project.code])
 })
 
@@ -181,12 +182,14 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await expect(trigger).toHaveAttribute('href', `/projects/${id}?view=quote&quoteId=${quoteId}&from=approvals`)
   await fits(page)
   await trigger.press('Enter')
-  await expect(title).toHaveText(project.name)
+  const paper = page.getByRole('region', { name: '报价单', exact: true })
+  await expect(paper.getByRole('heading', { level: 1 })).toHaveText('报价单 BJ0001')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: '报价单' })).toContainText(project.customerName)
+  await expect(paper).toContainText(project.name)
+  await expect(paper).toContainText(project.customerName)
   await expect(page.getByLabel('审批意见')).toBeVisible()
   await fits(page)
-  const returnToInbox = page.getByRole('link', { name: '返回报价审批' })
+  const returnToInbox = paper.getByRole('link', { name: '返回报价审批' })
   await expect(returnToInbox).toBeInViewport()
   await returnToInbox.click()
   await expect(trigger).toBeFocused()
@@ -240,17 +243,20 @@ test('lead-details', { tag: '@线索整行打开详情，关闭恢复焦点，�
   await fits(page)
 })
 
-test('quote-reflow', { tag: '@报价明细窄容器重排不丢失原始输入；离开编辑可继续或明确放弃' }, async ({ page }) => {
+test('quote-reflow', { tag: '@报价明细窄容器重排保留输入，退出编辑或返回列表前确认未保存的修改' }, async ({ page }) => {
   await setup(page)
-  await page.goto(`/projects/${id}?view=quote`)
-  const items = page.getByRole('table', { name: '报价明细' })
+  const listUrl = `/projects/${id}?view=quote`
+  await page.goto(listUrl)
+  const list = page.getByRole('table', { name: '报价单列表' })
+  await list.getByRole('link', { name: '查看报价单 BJ0001', exact: true }).click()
+  const paper = page.getByRole('region', { name: '报价单', exact: true })
+  const items = paper.getByRole('table', { name: '报价明细' })
   await expect(items).toContainText('安装服务')
   await expect(items.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
   await expect(items.getByRole('button')).toHaveCount(0)
   await page.getByRole('button', { name: '编辑报价' }).click()
   const price = page.getByLabel('第 1 行含税单价')
   await price.fill('76.05')
-  const paper = page.getByRole('region', { name: '报价单' })
   for (const width of ['480px', '100%']) {
     await paper.evaluate((node, value) => { node.style.width = value }, width)
     await expect(price).toHaveValue('76.05')
@@ -270,23 +276,30 @@ test('quote-reflow', { tag: '@报价明细窄容器重排不丢失原始输入�
   await page.getByRole('button', { name: '退出编辑' }).click()
   await page.getByRole('button', { name: '继续编辑' }).click()
   await expect(price).toHaveValue('76.05')
-  await page.getByRole('tab', { name: '操作记录' }).click()
+  const back = paper.getByRole('link', { name: '返回报价单列表' })
+  await back.click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(page).toHaveURL(`${listUrl}&quoteId=${quoteId}`)
+  await expect(price).toHaveValue('76.05')
+  await back.click()
   await page.getByRole('button', { name: '放弃修改' }).click()
+  await expect(page).toHaveURL(listUrl)
+  await expect(list).toBeVisible()
   await expect(price).toHaveCount(0)
 })
 
 for (const reviewer of [true, false]) {
-  test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '报价草稿'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
+  test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '保存报价'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
     const project = await setup(page, reviewer)
     project.content.quotes.push({
-      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, note: '另一张草稿',
+      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, note: '另一张报价单',
       projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
       withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, approvalRouteId: null, approvalRouteName: null, steps: [],
     })
     await page.goto(`/projects/${id}?view=quote&quoteId=${quoteId}`)
     if (!reviewer) await page.getByRole('button', { name: '编辑报价' }).click()
     const field = page.getByLabel(reviewer ? '审批意见' : '报价说明')
-    const submit = page.getByRole('button', { name: reviewer ? '驳回' : '保存草稿', exact: true })
+    const submit = page.getByRole('button', { name: reviewer ? '驳回' : '保存报价', exact: true })
     await field.fill('本地修改')
     const stale = structuredClone(project)
     await page.route(`**${api}/${id}/quotes/${quoteId}${reviewer ? '/decision' : ''}`, (route) => {
@@ -310,7 +323,7 @@ for (const reviewer of [true, false]) {
     }
     await reload.click()
     await expect(reload).toHaveCount(0)
-    await expect(page.getByRole('combobox', { name: /报价单/ })).toHaveValue(/^BJ0001/)
+    await expect(page.getByRole('region', { name: '报价单', exact: true }).getByRole('heading', { level: 1 })).toHaveText('报价单 BJ0001')
     await expect(field).toHaveValue('')
     await expect(submit).toBeEnabled()
   })
