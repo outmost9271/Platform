@@ -151,10 +151,7 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
     <Stack gap="sm">
       <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{name} · {period.start} – {period.end}</Text>
       {dimension === 'opportunities' && period.kind === 'week' && <Text size="sm" c="dimmed">
-        {text('明细只列出本周新建的商机。数量目标按计划条目数计算，金额占比按周一所属月的商机目标计算。',
-          'Only opportunities created this week are listed. The count target comes from planned items. The amount is compared with the opportunity target for the month containing Monday.')}
-        {target.scope === 'team' && !target.memberId && text('全组的周实际和月目标均只汇总已填写周计划的成员。',
-          ' The group total uses only members with filled weekly plans for both weekly actuals and monthly targets.')}
+        {text('只统计本周新建商机，周计划只设数量目标。', 'New opportunities this week. Weekly targets are counts only.')}
       </Text>}
       <BoardRecords {...props} title={title} />
     </Stack>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { boardQuery, detailQuery } from '../api/marketingPlansApi'
 import {
-  amountOf, elapsedPercent, execution, groupSummary, percent, summarize, weeklyOpportunityRates,
+  amountOf, boardMeasure, execution, groupSummary, percent, summarize,
   type BoardOverview, type BoardPerson, type Metrics, type PlanState,
 } from './board'
 import { periodFor } from './plans'
@@ -66,11 +66,13 @@ describe('统一市场计划看板', () => {
   it('本人只在上方显示，但所属组的所有周期都计入本人，不平均百分比', () => {
     const members = [person('a', 10, 20), me, person('b', 5, 5)]
     const data = { ...overview, members }
-    const { others, total, includesSelf } = groupSummary(data)
-    expect(includesSelf).toBe(true)
+    const { others, total } = groupSummary(data)
     expect(others.map((p) => p.userId)).toEqual(['b', 'a'])
     expect(members.map((p) => p.userId)).toEqual(['a', 'me', 'b'])
-    expect(groupSummary(data, 'year').total).toBeNull()
+    const annual = groupSummary(data, 'year')
+    expect(annual.total).toBeNull()
+    expect(annual.weeklyTasks).toEqual({ count: 2, goal: 5 })
+    expect(groupSummary({ ...data, members: members.filter((member) => member !== me) }).weeklyTasks).toBeNull()
     expect(amountOf(groupSummary(data, 'quarter').total!.opportunities)).toEqual({ count: 180, goal: 0.3 })
     expect(total?.filled).toBe(3)
     expect(percent(amountOf(total!.opportunities))).toBe(76)
@@ -83,8 +85,7 @@ describe('统一市场计划看板', () => {
   it('切换到本人不隶属的组不额外加本人；月度原始比例降序，零达成率排在无目标之前', () => {
     const members = [person('无目标', 1, 0), person('零', 0, 1), person('甲', 5000, 10000),
       person('乙', 5000, 9999.99), { ...person('未创建', 0, 1), month: missing }]
-    const { others, total, includesSelf } = groupSummary({ ...overview, members })
-    expect(includesSelf).toBe(false)
+    const { others, total } = groupSummary({ ...overview, members })
     expect(others.map((p) => p.userId)).toEqual(['乙', '甲', '零', '无目标', '未创建'])
     expect(groupSummary({ ...overview, members }, 'week').total).toBeNull()
     expect(total?.filled).toBe(4)
@@ -92,18 +93,15 @@ describe('统一市场计划看板', () => {
     expect(groupSummary(overview).others).toEqual([])
   })
 
-  it('周商机金额只与同批已填周计划成员的归属月目标比较，数量单独计算', () => {
+  it('周商机没有金额目标，个人与全组只比较数量，不借月目标或周业绩目标', () => {
     const peer = { ...person('同事', 40, 80), week: week(12, 20) }
     const members = [me, peer, person('待填周计划', 10, 1000)]
-    const { total, monthGoal } = groupSummary({ ...overview, members }, 'week')
-    expect(monthGoal).toBe(180)
-    expect(total!.opportunities.amountGoal).toBe(0)
-    expect(weeklyOpportunityRates(total!.opportunities, monthGoal)).toEqual({ share: { rate: 66.6667, text: '66.6667%' }, countRate: 150 })
-    expect(weeklyOpportunityRates(total!.opportunities, 0)).toEqual({ share: { rate: null, text: '—' }, countRate: 150 })
-    expect(weeklyOpportunityRates({ ...metrics.opportunities, goal: 0 }, 100)).toEqual({ share: { rate: 60, text: '60%' }, countRate: null })
-    const incomplete = groupSummary({ ...overview, members: [me, { ...peer, month: missing }] }, 'week')
-    expect(incomplete.monthGoal).toBeNull()
-    expect(weeklyOpportunityRates(total!.opportunities, incomplete.monthGoal).share.rate).toBeNull()
+    const { total } = groupSummary({ ...overview, members }, 'week')
+    expect(boardMeasure(metrics, 'week', 'opportunities')).toEqual({ actual: 60, goal: null, rate: null })
+    expect(boardMeasure(total!, 'week', 'opportunities')).toEqual({ actual: 120, goal: null, rate: null })
+    expect(total!.opportunities).toMatchObject({ count: 12, goal: 8 })
+    expect(boardMeasure(total!, 'week', 'performance')).toEqual({ actual: 32, goal: 70, rate: 45.71 })
+    expect(boardMeasure(total!, 'month', 'opportunities')).toEqual({ actual: 120, goal: 0, rate: null })
   })
 
   it('周按业绩排序，月季年按商机排序；未建、待填写和零目标均排在实际 0% 之后', () => {
@@ -120,16 +118,6 @@ describe('统一市场计划看板', () => {
       expect(selected.sortedBy).toBe('opportunities')
       expect(selected.others[0].name).toBe('月第一')
     }
-  })
-
-  it('时间进度按北京时间业务日期含当日，支持未来、历史、闰月和跨年周', () => {
-    const week = overview.periods.week
-    expect(elapsedPercent(week, '2026-12-27')).toBe(0)
-    expect(elapsedPercent(week, '2026-12-28')).toBe(14.29)
-    expect(elapsedPercent(week, '2027-01-01')).toBe(71.43)
-    expect(elapsedPercent(week, '2027-01-03')).toBe(100)
-    expect(elapsedPercent(week, '2027-01-05')).toBe(100)
-    expect(elapsedPercent(periodFor('month', '2028-02-01'), '2028-02-28')).toBe(96.55)
   })
 
   it('看板只传周一起点与可选组，商机及业绩明细按各自周期首日查询', () => {

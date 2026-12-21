@@ -399,7 +399,7 @@ test('board-creation', { tag: '@看板新建后留在列表，待填写不计为
   await expect(current).not.toContainText('待填写')
   await expect(current.getByRole('cell')).toHaveText([/07\.14/, '—', '—', /¥0\.00\s*占月目标 0%/, '—', '¥0.00', '¥0.00', '—'])
   await page.goto(url)
-  await expect(page.getByRole('heading', { name: '我的本周工作' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '本周工作' })).toBeVisible()
   await expect(page.getByRole('group', { name: '任务执行率' })).toContainText('—')
   await expect(page.getByRole('link', { name: '查看周计划' })).toBeVisible()
 })
