@@ -212,8 +212,94 @@ public sealed class SalesProjectRulesTests
     }
 
     private static ProjectQuote ApprovedQuote() => new() {
-        Revision = 1, Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
+        Code = "BJ0001", Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
     };
+
+    [Fact]
+    public void CopyCreatesAnIndependentDraftWithoutSubmissionOrApprovalData()
+    {
+        var content = new ProjectContent();
+        var source = content.CreateQuote();
+        source.Lines = [new("产品", "规格", 2, "套", 45)];
+        source.Note = "含服务";
+        source.Total = 90;
+        source.Status = "withdrawn";
+        source.CustomerName = "原客户";
+        source.ProjectName = "原项目";
+        source.ApprovalRouteId = Guid.NewGuid();
+        source.ApprovalRouteName = "路线";
+        source.SubmittedBy = source.WithdrawnBy = Guid.NewGuid();
+        source.SubmittedByName = source.WithdrawnByName = "销售";
+        source.SubmittedAt = source.WithdrawnAt = DateTimeOffset.UtcNow;
+        source.Steps = [new() { Status = "approved", Opinion = "同意" }, new() { Status = "skipped" }];
+        var copy = content.CreateQuote(source);
+        Assert.NotEqual(source.Id, copy.Id);
+        Assert.Equal("BJ0002", copy.Code);
+        Assert.Equal("draft", copy.Status);
+        Assert.Equal(source.Lines, copy.Lines);
+        Assert.NotSame(source.Lines, copy.Lines);
+        Assert.Equal(source.Note, copy.Note);
+        Assert.Equal(source.Total, copy.Total);
+        Assert.Empty(copy.Steps);
+        Assert.Null(copy.ApprovalRouteId);
+        Assert.Null(copy.ApprovalRouteName);
+        Assert.Null(copy.SubmittedBy);
+        Assert.Null(copy.SubmittedAt);
+        Assert.Null(copy.WithdrawnBy);
+        Assert.Null(copy.WithdrawnAt);
+        Assert.Empty(copy.SubmittedByName + copy.WithdrawnByName + copy.ProjectName + copy.CustomerName);
+        copy.Lines.Clear();
+        Assert.Single(source.Lines);
+        content.Quotes.Remove(copy);
+        var project = new SalesProject();
+        project.Write(content);
+        var restored = project.Read();
+        Assert.Equal(source.Id, Assert.Single(restored.Quotes).Id);
+        Assert.Equal("BJ0003", restored.CreateQuote().Code);
+    }
+
+    [Fact]
+    public void WithdrawalPreservesCompletedDecisionsAndBlocksFurtherProcessing()
+    {
+        var author = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var first = new ProjectApprovalStep { Status = "approved", Opinion = "已确认", DecidedAt = DateTimeOffset.UtcNow };
+        var quote = new ProjectQuote { SubmittedBy = author, Status = "pending", Steps = [first, new() { Status = "pending" }, new()] };
+        Assert.True(SalesProjectRules.CanWithdraw(quote, author, false));
+        Assert.True(SalesProjectRules.CanWithdraw(quote, admin, true));
+        Assert.False(SalesProjectRules.CanWithdraw(quote, admin, false));
+        quote.SkipOutstandingSteps();
+        Assert.Equal(["approved", "skipped", "skipped"], quote.Steps.Select(s => s.Status));
+        Assert.Equal("已确认", first.Opinion);
+        Assert.NotNull(first.DecidedAt);
+        Assert.All(quote.Steps.Skip(1), step => Assert.Null(step.DecidedAt));
+        quote.Status = "approved";
+        Assert.True(SalesProjectRules.CanWithdraw(quote, author, false));
+        Assert.False(SalesProjectRules.CanWithdraw(quote, admin, true));
+        foreach (var status in new[] { "withdrawn", "draft", "rejected" }) {
+            quote.Status = status;
+            Assert.False(SalesProjectRules.CanWithdraw(quote, author, true));
+            Assert.False(SalesProjectRules.BlocksSubmission(quote));
+        }
+    }
+
+    [Fact]
+    public void OnlyOneEffectiveApprovalCountsRegardlessOfDraftOrder()
+    {
+        var content = FilledStages(1, 4);
+        var approved = ApprovedQuote();
+        content.Quotes = [new() { Status = "rejected" }, approved, new() { Status = "withdrawn" }, new()];
+        Assert.Same(approved, SalesProjectRules.ApprovedQuote(content));
+        Assert.True(SalesProjectRules.CanComplete(4, content, true));
+        content.Quotes.Add(ApprovedQuote());
+        Assert.False(SalesProjectRules.QuoteApproved(content));
+        content.Quotes[^1].Status = "pending";
+        Assert.False(SalesProjectRules.QuoteApproved(content));
+        content.Quotes.RemoveAt(content.Quotes.Count - 1);
+        approved.Status = "withdrawn";
+        Assert.False(SalesProjectRules.CanComplete(4, content, true));
+        Assert.DoesNotContain(content.Quotes, SalesProjectRules.BlocksSubmission);
+    }
 
     [Theory]
     [InlineData(false, new[] { 1, 2, 3, 4, 5 })]
@@ -276,13 +362,14 @@ public sealed class SalesProjectRulesTests
     [InlineData("approved", new[] { "pending", "approved" }, false)]
     [InlineData("approved", new[] { "approved", "approved", "pending" }, false)]
     [InlineData("approved", new[] { "approved", "approved", "approved" }, true)]
-    public void ProcurementAndCompletionCheckTheLatestQuoteAndEveryApprovalLevel(string status, string[] steps, bool ready)
+    [InlineData("withdrawn", new[] { "approved", "approved" }, false)]
+    public void ProcurementAndCompletionCheckTheEffectiveQuoteAndEveryApprovalLevel(string status, string[] steps, bool ready)
     {
         var content = FilledStages(1, 2, 3, 4, 5);
-        content.Quotes.Add(ApprovedQuote());
         content.Quotes.Add(new() {
-            Revision = 2, Status = status, Steps = [.. steps.Select(step => new ProjectApprovalStep { Status = step })]
+            Status = status, Steps = [.. steps.Select(step => new ProjectApprovalStep { Status = step })]
         });
+        content.Quotes.Add(new());
         Assert.Equal(ready, SalesProjectRules.StageReady(4, content));
         Assert.Equal(ready, SalesProjectRules.CanComplete(5, content, false));
         Assert.Equal(ready, SalesProjectRules.CanComplete(4, content, true));

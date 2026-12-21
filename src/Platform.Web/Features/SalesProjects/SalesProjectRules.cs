@@ -76,9 +76,30 @@ public static class SalesProjectRules
             data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value));
     }
 
-    internal static bool QuoteApproved(ProjectContent content) =>
-        content.Quotes.LastOrDefault() is { Status: "approved", Steps.Count: >= 2 } quote &&
-        quote.Steps.All(s => s.Status == "approved");
+    internal static bool BlocksSubmission(ProjectQuote quote) => quote.Status is "pending" or "approved";
+
+    // Draft creation order has no business meaning. Never choose arbitrarily if the data is ambiguous.
+    internal static ProjectQuote? ApprovedQuote(ProjectContent content)
+    {
+        ProjectQuote? approved = null;
+        foreach (var quote in content.Quotes.Where(BlocksSubmission))
+        {
+            if (approved != null || quote.Status != "approved" || quote.WithdrawnAt != null ||
+                quote.Steps.Count is < 2 or > 10 || quote.Steps.Any(step => step.Status != "approved"))
+                return null;
+            approved = quote;
+        }
+        return approved;
+    }
+
+    internal static bool QuoteApproved(ProjectContent content) => ApprovedQuote(content) != null;
+
+    internal static bool CanWithdraw(ProjectQuote quote, Guid actorId, bool canManage) => quote.Status switch
+    {
+        "approved" => quote.SubmittedBy == actorId,
+        "pending" => quote.SubmittedBy == actorId || canManage,
+        _ => false
+    };
 
     public static bool CanComplete(int stage, ProjectContent content, bool isSimplified)
     {

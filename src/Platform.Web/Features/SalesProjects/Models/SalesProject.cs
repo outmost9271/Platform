@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
-// A project is a transaction boundary: stages, quote revisions and audit events are
+// A project is a transaction boundary: stages, independent quotes and audit events are
 // persisted together. Queryable identity/ownership/state fields remain relational.
 public sealed class SalesProject
 {
@@ -107,6 +107,19 @@ public sealed class ProjectContent
     public Dictionary<int, ProjectStageData> Stages { get; set; } = new();
     public List<ProjectFollowUp> FollowUps { get; set; } = [];
     public List<ProjectQuote> Quotes { get; set; } = [];
+    public int NextQuoteNumber { get; set; } = 1;
+
+    // A display number is never reused after deletion. Decisions and links use the immutable ID.
+    internal ProjectQuote CreateQuote(ProjectQuote? source = null)
+    {
+        var draft = new ProjectQuote {
+            Code = $"BJ{NextQuoteNumber++:D4}", Lines = source?.Lines.ToList() ?? [],
+            Note = source?.Note ?? "", Total = source?.Total ?? 0
+        };
+        Quotes.Add(draft);
+        return draft;
+    }
+
     public List<ProjectEvent> Events { get; set; } = [];
     public string CompletionNote { get; set; } = "";
     public Guid? CompletedBy { get; set; }
@@ -127,17 +140,29 @@ public sealed class ProjectStageData
 
 public sealed class ProjectQuote
 {
-    public int Revision { get; set; }
+    [JsonRequired] public Guid Id { get; init; } = Guid.CreateVersion7();
+    [JsonRequired] public string Code { get; init; } = "";
     public string Status { get; set; } = "draft";
     public string Note { get; set; } = "";
     public List<ProjectQuoteLine> Lines { get; set; } = [];
     public decimal Total { get; set; }
     public Guid? SubmittedBy { get; set; }
+    public string SubmittedByName { get; set; } = "";
     public DateTimeOffset? SubmittedAt { get; set; }
+    public string ProjectName { get; set; } = "";
     public string CustomerName { get; set; } = "";
+    public Guid? WithdrawnBy { get; set; }
+    public string WithdrawnByName { get; set; } = "";
+    public DateTimeOffset? WithdrawnAt { get; set; }
     public Guid? ApprovalRouteId { get; set; }
     public string? ApprovalRouteName { get; set; }
     public List<ProjectApprovalStep> Steps { get; set; } = [];
+
+    internal void SkipOutstandingSteps()
+    {
+        foreach (var step in Steps.Where(s => s.Status is "pending" or "waiting"))
+            step.Status = "skipped";
+    }
 }
 
 public sealed record ProjectQuoteLine(string Name, string Specification, decimal Quantity, string Unit, decimal UnitPrice);

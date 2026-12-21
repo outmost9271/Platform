@@ -58,9 +58,10 @@ public sealed record SalesLeadInput(
 public sealed record SalesVersionInput(long Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesRollbackInput(long Version, int TargetStage);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesQuoteInput(long Version, List<ProjectQuoteLine> Lines, [StringLength(4000)] string Note);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SalesDecisionInput(long Version, int Revision, [property: JsonRequired] int Step,
+public sealed record SalesDecisionInput(long Version, [property: JsonRequired] int Step,
     [property: JsonRequired] bool Approve, [StringLength(2000)] string Opinion);
 public sealed record SalesCompletionInput(long Version, string Result, DateOnly Date, [Required, StringLength(500)] string Note);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

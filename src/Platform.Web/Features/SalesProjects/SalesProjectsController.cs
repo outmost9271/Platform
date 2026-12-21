@@ -197,9 +197,9 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     }
 
     private Task<IActionResult> Change(Guid id, long version, CancellationToken token,
-        Func<SalesProject, ProjectContent, UserInfo, Task<string?>> change, bool reviewer = false) =>
+        Func<SalesProject, ProjectContent, UserInfo, Task<string?>> change, bool requireManager = true) =>
         ChangeCore(id, version, async (p, content, actor) =>
-            await change(p, content, actor) is { } error ? BadRequest(Error(error)) : null, reviewer, token);
+            await change(p, content, actor) is { } error ? BadRequest(Error(error)) : null, token, requireManager);
 
     // Both workflow and analysis writers lock the project first, but check separate versions.
     private Task<SalesProject?> LockProject(Guid id, CancellationToken token) =>
@@ -207,13 +207,13 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private static bool CanManageProject(Guid ownerId, UserInfo actor) => ownerId == actor.Id || actor.Role == Role.Admin;
 
     private async Task<IActionResult> ChangeCore(Guid id, long version,
-        Func<SalesProject, ProjectContent, UserInfo, Task<IActionResult?>> change, bool reviewer, CancellationToken token)
+        Func<SalesProject, ProjectContent, UserInfo, Task<IActionResult?>> change, CancellationToken token, bool requireManager = true)
     {
         var actor = await Actor(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
         var p = await LockProject(id, token);
         if (p == null) return NotFound();
-        if (!reviewer && !CanManageProject(p.OwnerId, actor)) return Forbid();
+        if (requireManager && !CanManageProject(p.OwnerId, actor)) return Forbid();
         if (p.Version != version) return Conflict(Error("记录已更新，请刷新后重试；当前输入仍保留"));
         if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
         var content = p.Read();
@@ -231,7 +231,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (await ApplyBasic(p, content, request.Input, actor, token) is { } error) return error;
         Audit(content, actor, "basic", "更新项目基本信息", previousType != p.ProjectType ? p : null);
         return null;
-    }, reviewer: false, token);
+    }, token);
 
     [HttpGet("{id:guid}/analysis")]
     public async Task<IActionResult> GetAnalysis(Guid id, CancellationToken token)
@@ -327,7 +327,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             actor.Id, UserName(actor), DateTimeOffset.UtcNow, ContactsFrom(contactIds, names), channels));
         Audit(content, actor, "followUp", $"新增项目跟进（{input.Date:yyyy-MM-dd}）");
         return null;
-    }, reviewer: false, token);
+    }, token);
 
     private async Task<ProjectChannelSnapshot[]?> SnapshotFollowUpChannels(SalesProject project,
         SalesFollowUpChannelInput[] selections, CancellationToken token)
@@ -390,13 +390,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
         var from = SalesProjectRules.Stages[p.Stage - 1].Name;
         var to = SalesProjectRules.Stages[input.TargetStage - 1].Name;
-        var description = $"阶段回退：{from} → {to}";
-        if (content.Quotes.LastOrDefault() is { Status: "approved" } approved) {
-            var draft = AppendQuoteDraft(content, approved);
-            description += $"；已从报价 R{approved.Revision} 生成草稿 R{draft.Revision}，需重新提交审批";
-        }
         p.Stage = input.TargetStage;
-        Audit(content, actor, "rollback", description, p);
+        Audit(content, actor, "rollback", $"阶段回退：{from} → {to}", p);
         return Task.FromResult<string?>(null);
     });
 
@@ -411,34 +406,42 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Task.FromResult<string?>(null);
     });
 
-    private static ProjectQuote AppendQuoteDraft(ProjectContent content, ProjectQuote? last)
-    {
-        var draft = new ProjectQuote {
-            Revision = content.Quotes.Count + 1, Lines = last?.Lines.ToList() ?? [], Note = last?.Note ?? "", Total = last?.Total ?? 0
-        };
-        content.Quotes.Add(draft);
-        return draft;
-    }
+    [HttpPost("{id:guid}/quotes")]
+    public Task<IActionResult> CreateQuote(Guid id, SalesVersionInput input, CancellationToken token) =>
+        AddQuote(id, null, input.Version, token);
 
-    [HttpPost("{id:guid}/quote/revise")]
-    public Task<IActionResult> Revise(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (p.Stage != SalesProjectRules.QuoteStage) return Task.FromResult<string?>("仅在引导采购阶段编制或修订报价");
-        var last = content.Quotes.LastOrDefault();
-        if (last?.Status is "pending" or "draft") return Task.FromResult<string?>("当前报价审批中或已有草稿");
-        AppendQuoteDraft(content, last);
-        Audit(content, actor, "quote", "建立新报价草稿；历史审批不再作为当前报价放行依据");
-        return Task.FromResult<string?>(null);
-    });
+    [HttpPost("{id:guid}/quotes/{quoteId:guid}/copy")]
+    public Task<IActionResult> CopyQuote(Guid id, Guid quoteId, SalesVersionInput input, CancellationToken token) =>
+        AddQuote(id, quoteId, input.Version, token);
 
-    [HttpPut("{id:guid}/quote")]
-    public Task<IActionResult> SaveQuote(Guid id, SalesQuoteInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        var quote = content.Quotes.LastOrDefault();
-        if (p.Stage != SalesProjectRules.QuoteStage || quote?.Status != "draft") return Task.FromResult<string?>("只能在引导采购阶段编辑当前报价草稿");
+    private Task<IActionResult> AddQuote(Guid id, Guid? sourceId, long version, CancellationToken token) =>
+        Change(id, version, token, (_, content, actor) => {
+            var source = sourceId == null ? null : content.Quotes.Find(q => q.Id == sourceId);
+            if (sourceId != null && source == null) return Task.FromResult<string?>("未找到指定报价单");
+            var draft = content.CreateQuote(source);
+            Audit(content, actor, "quote", $"新建报价单 {draft.Code}");
+            return Task.FromResult<string?>(null);
+        });
+
+    [HttpDelete("{id:guid}/quotes/{quoteId:guid}")]
+    public Task<IActionResult> DeleteQuote(Guid id, Guid quoteId, [FromBody] SalesVersionInput input, CancellationToken token) =>
+        Change(id, input.Version, token, (_, content, actor) => {
+            var quote = content.Quotes.Find(q => q.Id == quoteId);
+            if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可删除未提交的报价单");
+            content.Quotes.Remove(quote);
+            Audit(content, actor, "quote", $"删除报价单 {quote.Code}");
+            return Task.FromResult<string?>(null);
+        });
+
+    [HttpPut("{id:guid}/quotes/{quoteId:guid}")]
+    public Task<IActionResult> SaveQuote(Guid id, Guid quoteId, SalesQuoteInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
+        var quote = content.Quotes.Find(q => q.Id == quoteId);
+        if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可编辑未提交的报价单");
         if (input.Lines == null) return Task.FromResult<string?>("请填写报价明细");
         try { quote.Total = SalesProjectRules.QuoteTotal(input.Lines); }
         catch (ArgumentException e) { return Task.FromResult<string?>(e.Message); }
         quote.Lines = input.Lines; quote.Note = input.Note ?? "";
-        Audit(content, actor, "quote", $"保存报价 R{quote.Revision}，含税总额 {quote.Total:0.00} 元");
+        Audit(content, actor, "quote", $"保存报价单 {quote.Code}，含税总额 {quote.Total:0.00} 元");
         return Task.FromResult<string?>(null);
     });
 
@@ -446,17 +449,19 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         .FromSql($"""SELECT * FROM "AspNetUsers" WHERE "Id" = ANY({ids}) FOR SHARE""")
         .AsNoTracking().Where(u => u.EmailConfirmed && !u.IsDisabled);
 
-    [HttpPost("{id:guid}/quote/submit")]
-    public Task<IActionResult> SubmitQuote(Guid id, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
+    [HttpPost("{id:guid}/quotes/{quoteId:guid}/submit")]
+    public Task<IActionResult> SubmitQuote(Guid id, Guid quoteId, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
         if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error("仅在引导采购阶段提交报价审批"));
+        var quote = content.Quotes.Find(q => q.Id == quoteId);
+        if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交未审批过的报价草稿"));
+        if (content.Quotes.Any(SalesProjectRules.BlocksSubmission))
+            return BadRequest(Error("项目已有审批中或已通过的报价单，请先处理或撤回原单"));
         // Keep the preview check and route snapshot on the same configuration until the project commits.
         var config = await db.SalesApprovalConfigurations.FromSqlRaw("""SELECT * FROM "SalesApprovalConfigurations" WHERE "Id" = 1 FOR SHARE""")
             .AsNoTracking().SingleAsync(token);
         if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
-        var quote = content.Quotes.LastOrDefault();
-        if (quote?.Status != "draft") return BadRequest(Error("请先保存有效报价草稿"));
         try { quote.Total = SalesProjectRules.QuoteTotal(quote.Lines); } catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
         var route = config.Read().RouteFor(actor.Id);
         if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
@@ -473,36 +478,61 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         quote.Steps = [.. steps.Select((s, i) => new ProjectApprovalStep {
             Label = s.Label, UserId = s.UserId, UserName = UserName(users[s.UserId]), Status = i == 0 ? "pending" : "waiting" })];
         quote.Status = "pending"; quote.SubmittedAt = DateTimeOffset.UtcNow; quote.SubmittedBy = actor.Id;
+        quote.SubmittedByName = UserName(actor);
+        quote.ProjectName = p.Name;
         quote.CustomerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token);
-        Audit(content, actor, "submit", $"报价 R{quote.Revision} 提交审批，从第一级开始"); return null;
-    }, reviewer: false, token);
+        Audit(content, actor, "submit", $"报价单 {quote.Code} 提交审批，从第一级开始"); return null;
+    }, token);
 
-    [HttpPost("{id:guid}/quote/decision"), RequirePermission(PermissionCatalog.ProjectsApprove)]
-    public Task<IActionResult> Decide(Guid id, SalesDecisionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+    [HttpPost("{id:guid}/quotes/{quoteId:guid}/withdraw")]
+    public Task<IActionResult> WithdrawQuote(Guid id, Guid quoteId, SalesVersionInput input, CancellationToken token) =>
+        ChangeCore(id, input.Version, (p, content, actor) => {
+            if (p.Stage != SalesProjectRules.QuoteStage)
+                return Task.FromResult<IActionResult?>(BadRequest(Error("仅可在引导采购阶段撤回报价单")));
+            var quote = content.Quotes.Find(q => q.Id == quoteId);
+            if (quote is null || !SalesProjectRules.BlocksSubmission(quote))
+                return Task.FromResult<IActionResult?>(BadRequest(Error("仅可撤回审批中或已通过的报价单")));
+            if (!SalesProjectRules.CanWithdraw(quote, actor.Id, CanManageProject(p.OwnerId, actor)))
+                return Task.FromResult<IActionResult?>(Forbid());
+
+            quote.SkipOutstandingSteps();
+            quote.Status = "withdrawn";
+            quote.WithdrawnAt = DateTimeOffset.UtcNow;
+            quote.WithdrawnBy = actor.Id;
+            quote.WithdrawnByName = UserName(actor);
+            Audit(content, actor, "withdraw", $"撤回报价单 {quote.Code}");
+            return Task.FromResult<IActionResult?>(null);
+        }, token, requireManager: false);
+
+    [HttpPost("{id:guid}/quotes/{quoteId:guid}/decision"), RequirePermission(PermissionCatalog.ProjectsApprove)]
+    public Task<IActionResult> Decide(Guid id, Guid quoteId, SalesDecisionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (p.Stage != SalesProjectRules.QuoteStage) return Task.FromResult<string?>("仅在引导采购阶段审批报价");
-        var q = content.Quotes.LastOrDefault();
-        if (q?.Status != "pending" || q.Revision != input.Revision) return Task.FromResult<string?>("当前报价已变更或本轮审批已结束");
+        var q = content.Quotes.Find(quote => quote.Id == quoteId);
+        if (q?.Status != "pending" || q.SubmittedBy == actor.Id) return Task.FromResult<string?>("该报价单不可审批");
         var index = q.Steps.FindIndex(s => s.Status == "pending");
         if (index < 0 || index != input.Step || q.Steps[index].UserId != actor.Id) return Task.FromResult<string?>("仅当前级指定审批人可处理");
         if (!input.Approve && string.IsNullOrWhiteSpace(input.Opinion)) return Task.FromResult<string?>("驳回时请说明修改要求");
         var step = q.Steps[index]; step.Status = input.Approve ? "approved" : "rejected"; step.Opinion = input.Opinion?.Trim() ?? ""; step.DecidedAt = DateTimeOffset.UtcNow;
-        if (!input.Approve) q.Status = "rejected";
+        if (!input.Approve) {
+            q.Status = "rejected";
+            q.SkipOutstandingSteps();
+        }
         else if (index == q.Steps.Count - 1) q.Status = "approved";
         else q.Steps[index + 1].Status = "pending";
-        Audit(content, actor, "approval", $"报价 R{q.Revision} 第{index + 1}级{(input.Approve ? "通过" : "驳回")}；{step.Opinion}");
+        Audit(content, actor, "approval", $"报价单 {q.Code} 第{index + 1}级{(input.Approve ? "通过" : "驳回")}；{step.Opinion}");
         return Task.FromResult<string?>(null);
-    }, reviewer: true);
+    }, requireManager: false);
 
     [HttpGet("approvals"), RequirePermission(PermissionCatalog.ProjectsApprove)]
     public async Task<IActionResult> Approvals(CancellationToken token, bool handled = false, [Range(1,100000)] int page = 1)
     {
-        // Filter at the database; a prior approval participant may inspect their historic round.
+        // Retain handled decisions even when the submitter later withdraws the quote.
         var uid = ActorId.ToString();
         var candidates = db.SalesProjects.FromSql($"SELECT * FROM \"SalesProjects\" WHERE \"Content\"::jsonb @> jsonb_build_object('quotes', jsonb_build_array(jsonb_build_object('steps', jsonb_build_array(jsonb_build_object('userId', {uid}::text)))))").AsNoTracking();
         if (!handled) candidates = candidates.Where(p => p.Stage == SalesProjectRules.QuoteStage);
         var projects = await candidates.OrderByDescending(p => p.UpdatedAt).ToListAsync(token);
         var items = projects.SelectMany(p => p.Read().Quotes.Where(q => handled ? q.Steps.Any(s => s.UserId == ActorId && s.DecidedAt != null) : q.Status == "pending" && q.Steps.Any(s => s.UserId == ActorId && s.Status == "pending"))
-            .Select(q => new { p.Id, p.Name, p.Code, p.Version, quote = q })).ToList();
+            .Select(q => new { p.Id, Name = q.ProjectName, p.Code, p.Version, quote = q })).ToList();
         return Ok(new { items = items.Skip((page - 1) * 20).Take(20), total = items.Count });
     }
 
