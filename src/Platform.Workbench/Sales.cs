@@ -28,41 +28,22 @@ internal static partial class Workbench
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToLookup(c => c.ChannelId);
         DateOnly Ago(int days) => InYear(today.AddDays(-days));
 
-        SalesLead Lead(int client, int owner, string title, string need, string budget, DateOnly expected, DateOnly created)
-        {
-            var account = clients[client % clients.Length];
-            var lead = new SalesLead {
-                Name = account.Alias + title, CustomerId = account.Customer.Id, OwnerId = people[owner].Id,
-                Requirement = need, Budget = budget, ExpectedDate = expected, CreatedAt = At(InYear(created), 9, random.Next(30))
-            };
-            db.Add(lead);
-            return lead;
-        }
-
-        Lead(22, 0, "会议区无线漫游优化", "视频会议转场时掉线，需先复核两层会议区的信道和覆盖。", "预留八万元，优先复用现有设备。", today.AddDays(12), today);
-        Lead(23, 3, "离线档案长期保存", "历史合同按年归档，要求离线保留十年并可按部门查找。", "档案专项约二十五万元。", today.AddDays(35), today.AddDays(-2));
-        Lead(1, 6, "新办公点网络代建", "合作方负责布线，希望一并采购接入交换机和上门调试。", "设备和实施合计不超过十二万元。", today.AddDays(20), today.AddDays(-4));
-        Lead(5, 4, "机房夜间值守", "现有人员仅覆盖白班，夜间需要告警代接和故障升级。", "按月结算，每月一万元左右。", today.AddDays(16), today.AddDays(-7));
-        Lead(6, 5, "邮件安全网关续保", "原厂维保即将到期，需同时更新反钓鱼订阅。", "年度续费上限六万元。", today.AddDays(9), today.AddDays(-9));
-        Lead(7, 2, "办公网准入改造", "盘点未登记终端，按员工和外协人员划分访问范围。", "信息部申请十八万元，待财务批复。", today.AddDays(42), today.AddDays(-12));
-        Lead(9, 0, "共享文件权限梳理", "部门调整后共享目录权限交叉，需按岗位重建授权清单。", "从运维费中列支约五万元。", today.AddDays(24), today.AddDays(-15));
-
         // 前四列依次为客户、负责人、完结前的当前阶段 ID、该阶段保存距今天数。未另指定的商机均为接触类。
         Add(0, 0, 1, 0, "访客无线网隔离", 68_000, "访客与员工仍共用无线网，前台希望扫码放行并自动到期。", "办公改造费暂列七万元。",
             criterion: "访客账号到期即断开，不能访问内部业务系统。", analysis: AnalysisProgress.Research,
-            converted: true, visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"),
+            visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"),
             projectStatus: "sprint", projectType: "under100k", expectedSigningDate: today.AddDays(30));
         Add(1, 3, 1, week, "文件存储服务续签", 148_000, "共享盘剩余容量不足一成，续签时需为设计文档留出两年增量。", "服务预算十五万元，扩容另行核价。",
             criterion: "部门共享目录按月统计用量，容量不足时提前告警。", projectType: "renewal");
         Add(2, 6, 1, 8, "分支桌面远程支持", 96_000, "三处办事点没有常驻网管，需统一接听报障并派员上门。", "拟按每月八千元采购。",
-            criterion: "各办事点通过同一入口报障并查询进度。", converted: true, analysis: AnalysisProgress.NotStarted);
+            criterion: "各办事点通过同一入口报障并查询进度。", analysis: AnalysisProgress.NotStarted);
 
         Add(3, 4, 2, 5, "跨楼宇万兆互联", 226_000, "办公楼之间传输大文件时会挤占语音带宽。", "网络改造批复二十四万元。",
             "两路光纤分担流量，语音单独保障。", "物业同意使用两条不同的弱电井。", "跨楼双路上联，单路检修不中断通话。",
             visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"),
             projectStatus: "highRisk", analysis: AnalysisProgress.Research);
         Add(4, 0, 2, 7, "异地备份接入", 186_000, "备份和业务主机同处一个机房，需在异地保留副本。", "容灾专项二十万元。",
-            "首份全量离线迁移，之后夜间传增量。", "客户希望避开每日结算时段。", "次日开工前完成副本校验。", converted: true,
+            "首份全量离线迁移，之后夜间传增量。", "客户希望避开每日结算时段。", "次日开工前完成副本校验。",
             visit: (week, "网管提供了夜间带宽曲线，凌晨两点后有空余。", "按最近一周增量核算传输窗口。"),
             analysis: AnalysisProgress.Negotiation);
         Add(5, 5, 2, 2, "终端文件外发管控", 213_000, "需要限制敏感文档外发，同时允许授权人员临时共享。", "年度安全预算二十二万元。",
@@ -75,7 +56,7 @@ internal static partial class Workbench
             "统一运维入口并按工单授权。", "安全组认可按月抽查录像。", "外协操作全程留痕，可按账号回放。",
             visit: (8, "安全组补充了外协人员名单。", "约信息部核对审计范围。"));
         Add(8, 6, 3, 6, "移动办公安全接入", 132_000, "外勤人员需要从个人设备访问内部审批系统。", "移动办公专项十四万元。",
-            "按身份开放单个应用，不直接接入内网。", "客户要求保留短信验证。", "离职账号当日停用全部接入权限。", converted: true,
+            "按身份开放单个应用，不直接接入内网。", "客户要求保留短信验证。", "离职账号当日停用全部接入权限。",
             visit: (week, "人事系统可提供停用通知接口。", "请集成方给出联调排期。"));
         Add(11, 4, 3, 10, "数据库恢复保障", 158_000, "希望缩短订单库故障后的恢复时间。", "备份软件及服务批复十六万元。",
             "日志连续归档，按季度进行恢复演练。", "财务要求纳入月末结账场景。", "指定时间点恢复不超过一小时。",
@@ -89,7 +70,7 @@ internal static partial class Workbench
                 "备件调拨范围已确认。", "同意续签，按年结算。"),
                 new("draft", "增加周末巡检，待确认服务窗口。", [new("核心设备原厂维保", "四小时备件保障及周末巡检", 4, "台年", 29800)])]);
         Add(10, 2, 4, 7, "虚拟化存储双活", 486_000, "两间机房的虚拟化集群依赖单套存储。", "基础设施专项五十万元。",
-            "跨机房同步写入，第三节点负责仲裁。", "已同意提供独立仲裁位置。", "任一机房停电后业务可在另一侧接管。", converted: true,
+            "跨机房同步写入，第三节点负责仲裁。", "已同意提供独立仲裁位置。", "任一机房停电后业务可在另一侧接管。",
             visit: (week, "采购部要求把仲裁节点单列。", "核对授权范围后补发配置清单。"));
         Add(12, 5, 4, 4, "互联网出口防火墙更新", 268_000, "出口设备性能不足，开启流量检查后延时明显。", "安全设备采购限价二十八万元。",
             "双机热备，按应用识别并分配带宽。", "希望保留已有地址转换规则。", "开启检测后吞吐量不低于 2 Gbps。",
@@ -108,7 +89,7 @@ internal static partial class Workbench
                 new("无线调优", "含现场勘测和复测", 1, "项", 7500)]),
                 new("draft", "保留现有供电交换机，按区域交付。", [new("培训区无线覆盖", "含接入点、授权及调优", 3, "区", 36800)])]);
         Add(14, 3, 4, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
-            "网关按链路质量自动选路。", "各分支可错峰切换。", "主线路断开后十秒内切至备用线路。", converted: true,
+            "网关按链路质量自动选路。", "各分支可错峰切换。", "主线路断开后十秒内切至备用线路。",
             visit: (0, "分支负责人确认可在闭店后切换。", "等报价批复后锁定首批两处站点。"),
             offers: [new("pending", "运营商线路由客户自备，含三年设备保修。", [
                 new("双链路网关", "千兆加密转发", 6, "台", 26500),
@@ -142,7 +123,7 @@ internal static partial class Workbench
                     new("不可变存储许可", "按节点永久授权", 2, "份", 12600)], "授权清单已由厂家确认。", "费用在预算内，同意报出。")]);
 
         Add(19, 4, 5, 22, "园区核心网络更新", 368_000, "核心交换机已停产，需替换并保留现网地址规划。", "设备采购预算三十八万元。",
-            "先旁路搭建新核心，再分区迁移。", "各部门同意周末分批割接。", "迁移期间保留原设备回退路径。", converted: true,
+            "先旁路搭建新核心，再分区迁移。", "各部门同意周末分批割接。", "迁移期间保留原设备回退路径。",
             offers: [new("approved", "含现场割接和三年原厂维保。", [
                 new("核心交换机", "双主控，万兆业务板", 2, "台", 163000),
                 new("网络迁移", "分区割接及值守", 1, "项", 34500)], "原厂折扣已锁定。", "交付排期已确认，同意。"),
@@ -194,7 +175,7 @@ internal static partial class Workbench
                 };
                 Add(client, owner, stage, savedAgo, topic.Title, amount, topic.Need, $"专项经费约 {amount / 10000m:0.#} 万元。",
                     topic.Scope, "使用部门同意分批切换，先验证业务影响。", topic.Acceptance,
-                    converted: slot % 3 == 1, offers: offers, outcome: outcome, opened: opened, projectType: topic.ProjectType,
+                    offers: offers, outcome: outcome, opened: opened, projectType: topic.ProjectType,
                     analysis: ((month + slot) % 4) switch {
                         0 => AnalysisProgress.Research, 1 => AnalysisProgress.Evaluation,
                         2 => AnalysisProgress.Negotiation, _ => AnalysisProgress.Confirmed
@@ -204,7 +185,7 @@ internal static partial class Workbench
         return [.. projects];
 
         void Add(int client, int owner, int stage, int daysAgo, string title, long amount, string need, string budget,
-            string solution = "", string feedback = "", string criterion = "", bool converted = false,
+            string solution = "", string feedback = "", string criterion = "",
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
             AnalysisProgress analysis = AnalysisProgress.Evaluation)
@@ -228,12 +209,11 @@ internal static partial class Workbench
             var saved = Ago(daysAgo);
             var created = opened ?? InYear(saved.AddDays(-Math.Max(1, stageIndex) * random.Next(4, 9)));
             var expected = saved.AddDays(remaining * 9 + random.Next(10, 15));
-            var lead = converted ? Lead(client, owner, title, need, budget, expected, created.AddDays(-random.Next(3, 12))) : null;
             var project = new SalesProject {
                 Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id,
                 ContactIds = [.. contacts.Select(c => c.Id)], ContactNames = [.. contacts.Select(c => c.Name)],
                 ChannelIds = [.. channels.Select(c => c.Id)], ChannelNames = [.. channels.Select(c => c.FullName)],
-                LeadId = lead?.Id, OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)),
+                OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)),
                 ProjectStatus = projectStatus ?? (((client + owner) % 3) switch { 0 => "committed", 1 => "sprint", _ => "highRisk" }),
                 ProjectType = projectType, ExpectedSigningDate = expectedSigningDate ?? expected.AddDays(3)
             };
@@ -264,7 +244,7 @@ internal static partial class Workbench
                     selectedContacts, selectedChannels));
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
             }
-            Log(project.CreatedAt, "create", converted ? "从线索转换为项目" : "销售新建项目", stageChange: project);
+            Log(project.CreatedAt, "create", "销售新建项目", stageChange: project);
             if (project.IsSimplified || stageIndex > 0) {
                 var cost = decimal.Round(amount * 0.72m, 2);
                 content.CostSheet = new([new(title, solution, 1, "项", cost)], "厂商含税供货价", cost);

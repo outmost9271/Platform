@@ -22,7 +22,6 @@ public sealed class SalesProject
     public Guid[] ChannelIds { get; set; } = [];
     public string[] ChannelNames { get; set; } = [];
     public Guid OwnerId { get; set; }
-    public Guid? LeadId { get; set; }
     // Let the whole-yuan check see the original value, without rounding to a fixed scale first.
     public decimal OpportunityAmount { get; set; }
     public int Stage { get; set; } = 1;
@@ -59,19 +58,6 @@ public sealed class SalesProjectAnalysis
 
 internal sealed record ProjectAnalysisData(string UpdatedAt, string UpdatedByName, Dictionary<string, ProjectAnalysisItem> Items);
 internal sealed record ProjectAnalysisItem(string Text, bool Achieved, string UpdatedAt, string UpdatedByName);
-
-public sealed class SalesLead
-{
-    public Guid Id { get; set; } = Guid.CreateVersion7();
-    [MaxLength(40)] public string Code { get; set; } = "XS" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
-    [MaxLength(200)] public string Name { get; set; } = "";
-    public Guid CustomerId { get; set; }
-    public Guid OwnerId { get; set; }
-    [MaxLength(4000)] public string Requirement { get; set; } = "";
-    [MaxLength(2000)] public string Budget { get; set; } = "";
-    public DateOnly ExpectedDate { get; set; }
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-}
 
 public sealed class SalesApprovalConfiguration
 {

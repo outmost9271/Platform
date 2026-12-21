@@ -94,8 +94,6 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         ExpectedSigningDate = input.ExpectedSigningDate, Stage = stage, Result = result,
         CompletedDate = stage == 6 ? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)) : null
     };
-    private static SalesLeadInput Lead(Guid customerId, Guid ownerId) =>
-        new("线索登记", customerId, ownerId, "客户需要升级存储", "预算已明确", Expected);
     private static SalesStageInput FirstStage(long version) =>
         new(version, 1, SalesProjectRules.Stages[0].Fields.ToDictionary(f => f, f => $"已确认：{f}"),
             [.. SalesProjectRules.Stages[0].Tasks], "升级方案", "已落实");
@@ -351,7 +349,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task ConversionAndEditsKeepSubmittedOrderAndDistinguishOmittedChannelsFromClearing()
+    public async Task CreationAndEditsKeepSubmittedOrderAndDistinguishOmittedChannelsFromClearing()
     {
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
@@ -361,10 +359,6 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var channels = await LinkChannels(client, input.CustomerId, 2);
         var (first, second) = (channels[0], channels[1]);
         var selected = input with { ContactIds = [li, zhang], ChannelIds = [second.Id, first.Id] };
-        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
-        var converted = await Send(client, $"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert", selected);
-        var fromLead = await Detail(sales, converted.GetProperty("id").GetGuid());
-        AssertLinks(fromLead, [(li, "李工"), (zhang, "张工")], [second, first]);
 
         var omitted = JsonSerializer.SerializeToNode(selected, ProjectJson.Options)!.AsObject();
         Assert.True(omitted.Remove("channelIds"));
@@ -391,7 +385,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task InvalidLinksNeverCreateConvertOrEditProjects()
+    public async Task InvalidLinksNeverCreateOrEditProjects()
     {
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
@@ -403,12 +397,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         input = input with { ChannelIds = [channel.Id] };
         var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
         var version = Version(await Detail(sales, id));
-        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
-        var leadId = lead.GetProperty("id").GetGuid();
         async Task Reject(object invalid)
         {
             await BadRequest(client, root, invalid);
-            await BadRequest(client, $"{root}/leads/{leadId}/convert", invalid);
             await BadRequest(client, $"{root}/{id}/basic", new { version, input = invalid }, true);
         }
         var missing = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
@@ -433,8 +424,6 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(version, Version(saved));
         AssertLinks(saved, [(contactId, "张工")], [channel]);
         Assert.Equal(1, (await Read(client, $"{root}?customerId={input.CustomerId}")).GetProperty("total").GetInt32());
-        var leads = await Read(client, $"{root}/leads?leadId={leadId}");
-        Assert.Equal(JsonValueKind.Null, Assert.Single(leads.GetProperty("items").EnumerateArray()).GetProperty("projectId").ValueKind);
     }
 
     [Fact]
@@ -505,13 +494,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             Assert.True(JsonElement.DeepEquals(original.GetProperty("contacts"), entry.GetProperty("contacts")));
         });
         p = appended;
-        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
         var basic = $"{root}/{id}/basic";
         using var create = await client.PostAsJsonAsync(root, selected, Token);
-        using var convert = await client.PostAsJsonAsync($"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert", selected, Token);
         using var edit = await client.PutAsJsonAsync(basic, new SalesProjectEdit(Version(p), selected), Token);
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, convert.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
         foreach (var update in new[] { input with { Name = "更新名称" }, input with { Name = "再次更新", ChannelIds = [] } }) {
             p = await Send(client, basic, new SalesProjectEdit(Version(p), update), true);
@@ -526,7 +512,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task ProjectStatusTypeAndSigningDateAreRequiredOnCreateConversionAndEdit()
+    public async Task ProjectStatusTypeAndSigningDateAreRequiredOnCreateAndEdit()
     {
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
@@ -542,12 +528,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         }
 
         var path = $"{root}/{id}/basic";
-        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
-        var convert = $"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert";
         async Task Reject(object invalid)
         {
             await BadRequest(client, root, invalid);
-            await BadRequest(client, convert, invalid);
             await BadRequest(client, path, new { version = Version(p), input = invalid }, true);
         }
         foreach (var field in new[] { "projectStatus", "projectType", "expectedSigningDate" }) {
@@ -582,13 +565,11 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task OpportunityAmountRequiresPositiveWholeYuanOnCreateConversionAndEdit()
+    public async Task OpportunityAmountRequiresPositiveWholeYuanOnCreateAndEdit()
     {
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
         var input = await Input(sales);
-        var lead = await Send(client, root + "/leads", Lead(input.CustomerId, input.OwnerId));
-        var convert = $"{root}/leads/{lead.GetProperty("id").GetGuid()}/convert";
         const long maximum = 9_999_999_999;
         var id = (await Send(client, root, input with { OpportunityAmount = maximum })).GetProperty("id").GetGuid();
         var project = await Detail(sales, id);
@@ -600,7 +581,6 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         async Task Reject(object invalid)
         {
             await BadRequest(client, root, invalid);
-            await BadRequest(client, convert, invalid);
             await BadRequest(client, path, new { version = Version(project), input = invalid }, true);
         }
         await Reject(new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
@@ -612,8 +592,6 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var minimum = input with { OpportunityAmount = 1 };
         await Send(client, path, new SalesProjectEdit(Version(project), minimum), true);
         Assert.Equal(1m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
-        var converted = (await Send(client, convert, minimum)).GetProperty("id").GetGuid();
-        Assert.Equal(1m, (await Detail(sales, converted)).GetProperty("opportunityAmount").GetDecimal());
     }
 
     [Fact]
@@ -1483,8 +1461,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var sales = await Login(); var first = await Login(); var second = await Login();
         using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
         var input = (await Input(sales)) with { ProjectType = "renewal" };
-        var lead = await Send(client, "/api/sales-projects/leads", Lead(input.CustomerId, sales.UserId));
-        var created = await Send(client, $"/api/sales-projects/leads/{lead.GetProperty("id").GetGuid()}/convert", input);
+        var created = await Send(client, "/api/sales-projects", input);
         var id = created.GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}";
         var p = await Detail(sales, id);
@@ -2011,24 +1988,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task LeadConversionAndConcurrentStageUpdatesHaveSingleWinner()
+    public async Task ConcurrentStageUpdatesHaveSingleWinner()
     {
         var sales = await Login(); using var client = sales.Client;
-        var source = Lead(await Customer(sales), sales.UserId);
-        const string leads = "/api/sales-projects/leads";
-        await BadRequest(client, leads, source with { Budget = " " });
-        await BadRequest(client, leads, source with { ExpectedDate = default });
-        var lead = await Send(client, leads, source); var lid = lead.GetProperty("id").GetGuid();
-        var input = (await Input(sales, source.CustomerId)) with {
+        var input = (await Input(sales)) with {
             OpportunityAmount = 876, ProjectStatus = "highRisk", ProjectType = "renewal", ExpectedSigningDate = Expected.AddDays(14) };
-        var convert = $"{leads}/{lid}/convert";
-        await BadRequest(client, convert, input with { ProjectStatus = "lost" });
-        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.OwnerId, input.OpportunityAmount,
-            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
-        var conversions = await Task.WhenAll(Send(client, convert, input), Send(client, convert, input));
-        var id = conversions[0].GetProperty("id").GetGuid(); Assert.Equal(id, conversions[1].GetProperty("id").GetGuid());
+        var id = (await Send(client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
         var p = await Detail(sales, id);
-        AssertRequirements(p, source.Requirement, source.Budget);
+        AssertRequirements(p, "", "");
         AssertProjectFields(p, input);
         AssertStagePath(p, 1, 4);
         AssertLinks(p, [(input.ContactIds[0], "张工")], []);
@@ -2041,37 +2008,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var winner = updates[0].IsSuccessStatusCode ? update : alternative;
         Assert.Single(updates, r => r.IsSuccessStatusCode); Assert.Single(updates, r => r.StatusCode == HttpStatusCode.Conflict);
         foreach (var r in updates) r.Dispose();
-        var persisted = await Detail(sales, id); Assert.Equal(lid, persisted.GetProperty("leadId").GetGuid());
+        var persisted = await Detail(sales, id);
         Assert.Equal(1, persisted.GetProperty("stage").GetInt32());
         Assert.Equal(Version(p) + 1, Version(persisted));
         AssertRequirements(persisted, winner.Requirement!, winner.Budget!);
         AssertProjectFields(persisted, input);
         Assert.Equal(876m, persisted.GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(winner == update, persisted.GetProperty("stageReady").GetBoolean());
-        var original = Assert.Single((await Read(client, $"{leads}?leadId={lid}")).GetProperty("items").EnumerateArray());
-        Assert.Equal(source.Requirement, original.GetProperty("requirement").GetString());
-        Assert.Equal(source.Budget, original.GetProperty("budget").GetString());
-        Assert.Equal(source.ExpectedDate, original.GetProperty("expectedDate").Deserialize<DateOnly>());
-        Assert.Equal(id, original.GetProperty("projectId").GetGuid());
-    }
-
-    [Fact]
-    public async Task LeadConversionDoesNotDefaultSigningDateFromLead()
-    {
-        var sales = await Login(); using var client = sales.Client;
-        var input = await Input(sales);
-        var source = Lead(input.CustomerId, input.OwnerId);
-        const string leads = "/api/sales-projects/leads";
-        var lead = await Send(client, leads, source);
-        var convert = $"{leads}/{lead.GetProperty("id").GetGuid()}/convert";
-        await BadRequest(client, convert, new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
-            input.OpportunityAmount, input.ProjectStatus, input.ProjectType });
-        Assert.NotEqual(source.ExpectedDate, input.ExpectedSigningDate);
-        var created = await Send(client, convert, input);
-        var project = await Detail(sales, created.GetProperty("id").GetGuid());
-        AssertRequirements(project, source.Requirement, source.Budget);
-        AssertProjectFields(project, input);
-        AssertStagePath(project, 1, 2, 3, 4, 5);
     }
 
     [Fact]
@@ -2082,13 +2025,6 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var roleId = await GrantProjectAccess(admin, sales, other);
         var input = (await Input(admin)) with { OwnerId = sales.UserId };
         await BadRequest(s, "/api/sales-projects", input with { OwnerId = other.UserId });
-        var lead = await Send(s, "/api/sales-projects/leads", Lead(input.CustomerId, sales.UserId));
-        var leadId = lead.GetProperty("id").GetGuid();
-        var byId = $"/api/sales-projects/leads?leadId={leadId}";
-        var visible = await Read(s, byId);
-        Assert.Equal(leadId, Assert.Single(visible.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
-        Assert.Equal(0, (await Read(o, byId)).GetProperty("total").GetInt32());
-        Assert.Equal(0, (await Read(s, $"/api/sales-projects/leads?leadId={Guid.NewGuid()}")).GetProperty("total").GetInt32());
         var created = await Send(s, "/api/sales-projects", input); var id = created.GetProperty("id").GetGuid();
         var p = await Detail(sales, id);
         using var forbidden = await o.PutAsJsonAsync($"/api/sales-projects/{id}/basic", new { version = Version(p), input }, Token);

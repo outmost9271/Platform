@@ -49,12 +49,6 @@ public sealed record SalesFollowUpChannelInput(Guid ChannelId, [Required, MinLen
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesStageInput(long Version, int Stage, Dictionary<string, string> Fields, List<string> CompletedTasks,
     [StringLength(4000)] string? Requirement = null, [StringLength(2000)] string? Budget = null);
-public sealed record SalesLeadInput(
-    [Required, StringLength(200)] string Name,
-    Guid CustomerId, Guid OwnerId,
-    [Required, StringLength(4000, MinimumLength = 1)] string Requirement,
-    [Required, StringLength(2000, MinimumLength = 1)] string Budget,
-    DateOnly ExpectedDate);
 public sealed record SalesVersionInput(long Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesRollbackInput(long Version, int TargetStage);
