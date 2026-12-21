@@ -1,120 +1,89 @@
-import { needsInput, sumOpportunityAmounts, type Period, type Plan } from './plans'
+import type { Plan } from './plans'
 
 export type ReviewKind = 'opportunities' | 'projects' | 'breakthroughs'
-export type ReviewTab = 'overview' | ReviewKind | 'summary'
 export type Decision = {
-  kind: ReviewKind; index: number; projectIds: string[]; outcome: string; action: string; reason: string
+  kind: ReviewKind; index: number; projectId: string | null; action: string; reason: string
 }
-export type ReviewInput = {
-  version: number; evidenceKey: string; summary: string; reason: string; improvement: string; note: string; decisions: Decision[]
-}
+export type ReviewInput = { version: number; evidenceKey: string; decisions: Decision[] }
 type Deal = Plan['opportunities'][number] & { customerId: string; customerName: string }
-type Follow = { followUps: number; mine: number; lastDate: string | null }
-type ProjectEvidence = Follow & { stage: number | null; pathChanged: boolean; rolledBack: boolean; result: string | null }
-export type Evidence = {
-  plan: Plan
-  parentAmount: number | null
-  deals: Deal[]
-  wins: Plan['opportunities']
-  projects: ProjectEvidence[]
-  contacts: (Follow & { id: string; name: string })[][]
-  revisions?: { version: number; changedAt: number; performanceGoal: number; opportunityAmount: number;
-    opportunities: string[]; projects: string[]; breakthroughs: string[] }[]
-  children: (Period & { filled: boolean; closedAt: number | null; completedAmount: number | null; completedPerformance: number | null })[]
-}
-export type Review = {
-  evidence: Evidence; evidenceKey: string; userId: string; userName: string; closedAt: number | null; input: ReviewInput | null
-}
-export type ReviewResponse = { requestToken: string; review: Review; live: Evidence | null }
+export type Evidence = { plan: Plan; deals: Deal[] }
+export type Review = { evidence: Evidence; evidenceKey: string; input: ReviewInput | null }
+export type ReviewResponse = { requestToken: string; review: Review }
+export const reasonLimit = 1000
 
+// The server scopes deals to the plan owner. Never infer a match from the project name.
 export function candidates({ plan, deals }: Evidence, index: number) {
-  return deals.filter((item) => item.customerId === plan.opportunityItems[index].customerId)
+  const { customerId } = plan.opportunityItems[index]
+  return deals.filter((deal) => deal.customerId === customerId && deal.date >= plan.start && deal.date <= plan.end)
 }
 
-// Do not guess between two similar names or preselect one project for two planned items.
-function suggested(evidence: Evidence, index: number) {
-  const { opportunityItems } = evidence.plan
-  const target = opportunityItems[index]
-  const same = opportunityItems.filter((o) => o.customerId === target.customerId && o.name === target.name)
-  const matches = candidates(evidence, index).filter((o) => o.name === target.name)
-  return same.length === 1 && matches.length === 1 ? [matches[0].id] : []
+export function checkDecision(plan: Plan, row: Decision) {
+  const { kind, index, projectId, action, reason } = row
+  const completed = kind === 'opportunities' ? projectId !== null
+    : kind === 'projects' ? plan.projects[index].completed : !!plan.breakthroughs[index].followUpDate
+  const missingAction = !completed && kind === 'opportunities' && action !== 'adjust' && action !== 'stop'
+  const invalidReason = !completed && (!reason.trim() || reason.length > reasonLimit)
+  return { completed, missingAction, invalidReason, missing: missingAction || invalidReason }
 }
 
+function cleanDecision(evidence: Evidence, row: Decision, claimed: Set<string>): Decision {
+  const { kind, index, projectId, action, reason } = row
+  const opportunity = kind === 'opportunities'
+  const match = opportunity && projectId && !claimed.has(projectId) && candidates(evidence, index).some((deal) => deal.id === projectId)
+  const next = { kind, index, projectId: match ? projectId : null, action: '', reason: '' }
+  if (!checkDecision(evidence.plan, next).completed) {
+    if (opportunity && (action === 'adjust' || action === 'stop')) next.action = action
+    next.reason = reason
+  }
+  return next
+}
+
+// Indexes are local to a plan version. Rebuild the rows using today's evidence, even after a successful save.
 export function newReview({ evidence, evidenceKey, input }: Review): ReviewInput {
-  if (input) return input
   const { plan } = evidence
-  const make = (kind: ReviewKind, index: number): Decision => ({
-    kind, index, projectIds: kind === 'opportunities' ? suggested(evidence, index) : [], outcome: '', action: '', reason: '',
-  })
+  const saved = input?.version === plan.version ? input.decisions : []
+  const claimed = new Set<string>()
+  function make(kind: ReviewKind, index: number) {
+    const row = saved.find((item) => item.kind === kind && item.index === index)
+    const next = cleanDecision(evidence, row ?? { kind, index, projectId: null, action: '', reason: '' }, claimed)
+    if (next.projectId) claimed.add(next.projectId)
+    return next
+  }
   return {
-    version: plan.version, evidenceKey, summary: '', reason: '', improvement: '', note: '',
+    version: plan.version, evidenceKey,
     decisions: [
-      ...plan.opportunityItems.map((_, i) => make('opportunities', i)),
+      ...(plan.kind === 'week' ? plan.opportunityItems.map((_, i) => make('opportunities', i)) : []),
       ...plan.projects.map((_, i) => make('projects', i)),
       ...plan.breakthroughs.map((_, i) => make('breakthroughs', i)),
     ],
   }
 }
 
-export function projectCheck({ plan, projects }: Evidence, i: number) {
-  const { stage, pathChanged, mine, followUps, result } = projects[i]
-  const { stagePath, targetStage } = plan.projects[i]
-  const path = [...stagePath, 6]
-  const reached = !pathChanged && stage !== null && path.indexOf(stage) >= path.indexOf(targetStage)
-  const joint = !mine && followUps > 0
-  return { reached, joint, needsAction: !reached || !mine || result === 'lost' || result === 'invalid' }
-}
-
-export function checkDecision(evidence: Evidence, row: Decision) {
-  const { index, kind, outcome, action, reason } = row
-  const isContact = kind === 'breakthroughs'
-  const contacts = isContact ? evidence.contacts[index] : []
-  const covered = contacts.filter((c) => c.followUps > 0).length
-  const project = kind === 'projects' ? projectCheck(evidence, index) : null
-  const joint = project?.joint ?? contacts.some((c) => !c.mine && c.followUps > 0)
-  const needsAction = project?.needsAction ?? (isContact ? outcome !== 'achieved' || joint : !row.projectIds.length)
-  const effectMissing = isContact && (!outcome || (outcome === 'achieved' && covered !== contacts.length) || (outcome === 'contacted' && !covered))
-  const jointOnly = joint && outcome === 'achieved'
-  const missing = effectMissing || (needsAction && (!action || (jointOnly && action !== 'joint') || !reason.trim()))
-  return { needsAction, joint, jointOnly, covered, missing, effectMissing }
-}
-
-export function reviewStatus(evidence: Evidence, draft: ReviewInput) {
-  const { plan, deals } = evidence
-  const missed = needsInput(plan) || (plan.completedPerformance ?? 0) < plan.performanceGoal ||
-    sumOpportunityAmounts(deals) < plan.opportunityAmount || (plan.kind === 'week' && deals.length < plan.opportunityCount)
-  const pending: Decision[] = []
-  const claimed = new Set<string>()
-  let improve = missed
-  let matched = 0
-  for (const row of draft.decisions) {
-    const state = checkDecision(evidence, row)
-    const duplicate = row.projectIds.some((id) => claimed.has(id))
-    if (row.projectIds.length) matched++
-    for (const id of row.projectIds) claimed.add(id)
-    if (state.needsAction && !state.jointOnly) improve = true
-    if (state.missing || duplicate) pending.push(row)
-  }
-  const missingField = !draft.summary.trim() ? 'summary' : missed && !draft.reason.trim() ? 'reason'
-    : improve && !draft.improvement.trim() ? 'improvement' : null
-  return { missed, improve, pending, matched, claimed, missingField }
-}
-
 export function changeDecision(evidence: Evidence, draft: ReviewInput, next: Decision): ReviewInput {
-  const { needsAction, jointOnly } = checkDecision(evidence, next)
-  const clean = !needsAction ? { ...next, action: '', reason: '' } : jointOnly ? { ...next, action: 'joint' } : next
-  return { ...draft, decisions: draft.decisions.map((row) => row.kind === next.kind && row.index === next.index ? clean : row) }
+  const same = (row: Decision) => row.kind === next.kind && row.index === next.index
+  const claimed = new Set(draft.decisions.flatMap((row) => !same(row) && row.projectId ? [row.projectId] : []))
+  const clean = cleanDecision(evidence, next, claimed)
+  if (next.projectId && !clean.projectId) return draft
+  return { ...draft, decisions: draft.decisions.map((row) => same(row) ? clean : row) }
 }
 
-// Only reuse selections against the exact same evidence. Keep free text on a conflicting read.
-export function reconcile(review: Review, draft: ReviewInput): ReviewInput {
-  if (review.input) return review.input
-  const fresh = newReview(review)
-  if (draft.evidenceKey === review.evidenceKey && draft.version === fresh.version && Array.isArray(draft.decisions) &&
-    draft.decisions.length === fresh.decisions.length && fresh.decisions.every((item, i) => {
-      const saved = draft.decisions[i]
-      return item.kind === saved?.kind && item.index === saved.index && Array.isArray(saved.projectIds) &&
-        [saved.action, saved.outcome, saved.reason].every((value) => typeof value === 'string')
-    })) return draft
-  return { ...fresh, summary: draft.summary, reason: draft.reason, improvement: draft.improvement, note: draft.note }
+const equal = (a: Decision, b: Decision) => a.kind === b.kind && a.index === b.index &&
+  a.projectId === b.projectId && a.action === b.action && a.reason === b.reason
+
+export function hasChanges(base: ReviewInput, draft: ReviewInput) {
+  return base.decisions.length !== draft.decisions.length || base.decisions.some((row, i) => !equal(row, draft.decisions[i]))
+}
+
+// Keep independent edits, but never silently overwrite a concurrent edit or move text to another plan item.
+export function reconcile(latest: Review, base: ReviewInput, draft: ReviewInput): ReviewInput | null {
+  const fresh = newReview(latest)
+  if (!hasChanges(base, draft)) return fresh
+  if (fresh.version !== base.version || fresh.decisions.length !== base.decisions.length) return null
+  for (const [i, row] of draft.decisions.entries()) {
+    if (equal(row, base.decisions[i]) || equal(row, fresh.decisions[i])) continue
+    if (!equal(base.decisions[i], fresh.decisions[i])) return null
+    fresh.decisions[i] = row
+  }
+  // Changed completion or eligibility may invalidate a local reason or project choice.
+  return hasChanges(fresh, newReview({ ...latest, input: fresh })) ? null : fresh
 }
