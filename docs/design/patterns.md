@@ -8,8 +8,9 @@
 
 - 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
-- [AppNavbar](../../src/Platform.Web/ClientApp/src/app/layout/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤，从侧栏进入汇报，再由二级标签切换日报周报或工单；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
+- [AppNavbar](../../src/Platform.Web/ClientApp/src/app/layout/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
 - 公共一级导航依次为汇报、客户管理、渠道管理、市场工作、市场计划。渠道管理与市场工作分别按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
+- [汇报页壳](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)的主标题为「汇报」，右侧依次是「日报与周报」和「服务工单」两个二级标签。`/reports` 默认选中「日报与周报」，浏览器标题由标签名和平台名称组成（如 `日报与周报 - YIIXCRM`）。无论是否登录，该标签关联的面板都为空，不显示占位或登录提示，也不请求业务数据。[工单列表和详情](../business/service-tickets.md#工单与查询)均选中「服务工单」。
 - [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)是独立公共入口，默认打开「计划看板」（`/marketing`）。「计划管理」（`/marketing?tab=weekly-monthly`）只在此模块提供，见[市场计划](#市场计划)。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/app/navigation/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - 带侧栏的工作台只在侧栏顶部展示平台标志；浏览器标题、品牌链接的可访问名称仍使用平台名称。认证页保留完整图标和名称。业务主区不再重复品牌，不把模块图标放大作为第二个标志。后台平台配置中的名称输入和标志预览不属于页头。
@@ -101,7 +102,7 @@
 
 - [计划管理主页](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanList.tsx)用 `WorkspaceToolbar` 放状态筛选、「回到本期」、`RefreshButton` 和「新建年计划」。全部视图左侧是单列[计划目录](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanCalendar.tsx)：`AppSelect` 按年份倒序切换，年度、季度、月用 `NavLink` 各占一行。只列已建周期，季度和月按时间正序。选择季度时同步切换右侧并展开该季月份，其他季度收起；再点已选季度可单独开合，没有月份的季度不显示箭头。选月时保持所属季度展开，选择年度收起全部季度。仅选中行有浅底和侧边标记，本月所在季度收起时标注本季度。点击目录不进入详情。初始和「回到本期」优先定位本周所在的月份并标明本周；未建本周则依次定位本月、本季度、今年。跨年周归入周一所在年和月。没有当期计划时默认显示已建的最新年度。层级不完整时提示重试，不生成占位行。
 - [所选计划与直属下级](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanLedger.tsx)：右侧标题旁提供本期详情或复盘入口，摘要并排展示业绩和商机的完成金额、目标和达成率。下方 `BusinessTable` 只列直属下级，按周期正序，整行进入详情或复盘。季、月展示商机目标分解；周只显示实际商机金额和占月目标比例，不设置周商机金额目标和达成率。待填写不显示金额或假零。不同周期不相加。
-- [新建计划](../../src/Platform.Web/ClientApp/src/features/marketing/components/NewEntry.tsx)：没有计划时从空态新建年计划；有计划时从工具栏新建年度，或在日历选中上级后，从直属下级列表标题旁新建。按[周期与上级范围](../business/marketing-plans.md#创建和查看)优先预选可建的本期，否则选首个未建周期。列表、看板或未建周期统一进入 `DraggableModal`。`AppSelect` 选择年份、季度，`MonthField` 展示全年十二个月，`DateField` 沿用周报整周高亮但允许未来周。前后翻页和回本期也受父级范围限制。缺少上级时提示具体周期，并可切换到所缺层级；已有计划可直接定位。年、季、月创建时直接填写金额目标、项目推进和关键人突破。切换周期先确认放弃修改，明细表单同层替换新建弹窗，确认后回到原类别。周计划先建周期再点条目填写。底部用 `FormActions` 取消或创建。Escape 先收起选择器，取消后焦点回到新建按钮。创建后退出状态筛选并聚焦新计划入口，周计划定位到归属月的对应行。
+- [新建计划](../../src/Platform.Web/ClientApp/src/features/marketing/components/NewEntry.tsx)：没有计划时从空态新建年计划；有计划时从工具栏新建年度，或在日历选中上级后，从直属下级列表标题旁新建。按[周期与上级范围](../business/marketing-plans.md#创建和查看)优先预选可建的本期，否则选首个未建周期。列表、看板或未建周期统一进入 `DraggableModal`。`AppSelect` 选择年份、季度，`MonthField` 展示全年十二个月，`DateField` 按[整周](components.md#日历外观)高亮，允许选择上级范围内的未来周。前后翻页和回本期也受父级范围限制。缺少上级时提示具体周期，并可切换到所缺层级；已有计划可直接定位。年、季、月创建时直接填写金额目标、项目推进和关键人突破。切换周期先确认放弃修改，明细表单同层替换新建弹窗，确认后回到原类别。周计划先建周期再点条目填写。底部用 `FormActions` 取消或创建。Escape 先收起选择器，取消后焦点回到新建按钮。创建后退出状态筛选并聚焦新计划入口，周计划定位到归属月的对应行。
 - [计划详情](../../src/Platform.Web/ClientApp/src/features/marketing/Plans.tsx)：计划类型前提供「返回计划列表」图标，旁边显示日期范围，`useListReturn` 恢复原来的日历周期、状态筛选、详情入口焦点及滚动位置。工具栏右侧显示当前可用的编辑或保存操作。各周期查看和填写共用[工作类别分栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanGroup.tsx)：左侧用 Mantine 纵向 `Tabs` 切换金额目标（周为商机工作）、项目推进和关键人突破。类别平级，不使用带层级搜索的树，也不切换页面路由。支持点击与上下方向键，右侧只挂载当前类别。查看时左侧显示工作完成数量 / 目标数量。各周期独立展示赢单业绩及业绩目标。年、季、月另展示商机金额目标、实绩和对应项目，不展示商机数量。周计划展示商机数量达成率、实际商机金额及其占月商机目标的比例，分列计划商机和实际新增项目。项目明细整行链接至项目，展示计划时阶段、目标阶段、描述与跟进状态；关键人突破展示客户、联系人、描述和完成状态。长列表在右侧滚动，窄容器沿用响应式表格。编辑、取消和保存均保留当前类别。从项目点「返回计划」回到原周期、类别和记录。见[任务与统计口径](../business/marketing-plans.md#计划填写与统计)。
 - [计划表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanEditor.tsx)直接在页面内填写。待填写条目打开空表，清空只重置草稿；已填写条目点击编辑后原位切换，取消回到查看。`FormActions` 提供操作，`useWorkspaceGuard` 在返回列表等离开操作前保护未保存修改。[金额表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/AmountFields.tsx)复用主题 `TextInput`，年、季、月并排手填业绩金额和商机金额，不提供新增商机或数量输入。季、月注明上级商机金额和只读占比。周计划商机工作只输入业绩目标，旁列只读实际数量、金额和占月目标比例。[共用草稿](../../src/Platform.Web/ClientApp/src/features/marketing/hooks/usePlanForm.tsx)保持各类别输入，切换不提交；保存时金额无效则切回首栏，聚焦首个出错字段。
 - [计划明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItems.tsx)复用 `BusinessTable`，点击新增或整行打开[明细表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItemEditor.tsx)。`DraggableModal` 打开时隔离原表单，`AppSelect` 搜索客户或项目；选择客户后 `AppMultiSelect` 可多选联系人，选择项目后显示只读当前阶段并限定目标阶段。三类都填写描述。确认只更新当前周期草稿，移除需二次确认，离开保护未确认的修改；关闭回到原入口。见[保存与边界](../business/marketing-plans.md#保存与边界)。
@@ -124,23 +125,9 @@
 - 较窄桌面保留用户身份，其他字段可横滚；重置和删除确认使用能区分同名用户的账号信息。组织树长名称可查看完整路径，角色组区分直属与含下级的结果数。
 - 权限目录是只读列表，不加操作列；角色管理沿用组织工作台模式。角色继承、分组、保护账号等规则见[权限业务](../business/permissions.md)。
 
-## 阅读与编辑双栏
-
-参考 [Reports](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)、[DailyReportComposer](../../src/Platform.Web/ClientApp/src/features/reports/components/DailyReportComposer.tsx)、[DailyReports.module.css](../../src/Platform.Web/ClientApp/src/features/reports/DailyReports.module.css)。这是汇报页面模式，不自动适用于所有业务。
-
-- 默认字号下从最低桌面宽度起即为双栏，列表在左、编辑在右，间隔32px。阅读区用分段选择明确展示全部、日报、周报，编辑区切换按钮明确标出目标类型。阅读与编辑保持独立，单栏也不隐藏切换文案。
-- 作者筛选区在标题下通栏展开，使用色差，不描边、不吸顶，展开时列表和编辑区一起下移。收起时标识生效的条件，可清除；筛选不影响引用来源及编辑内容。日报标明必填目标，周报提示两项至少填一项。系统级跟进占位说明不在每条报告重复。
-- 条目铺在主表面，隔条约3%文字色混合，无外框/圆角。字段名右对齐、正文间隔32px；42×42px直角头像对齐正文。
-- 同作者连续记录的作者栏吸顶，换作者才替换；日期跟随当前记录。正文完整展开、保留换行。复制纯文本去掉选区首尾多余换行，保留段间换行，编辑框维持原生复制。
-- 内嵌编辑区以灰色分层，日期和目标框使用主表面，聚焦不换底；字段和按钮沿用全站圆角。操作集中顶部，目标框112px，长文内部滚动。内嵌和放大表单共享字段、校验和保存行为，不要求外观相同。放大表单采用[共享弹窗契约](components.md#弹窗与提交状态)：输入以浅底分层，操作区位于底部；保存和放弃等叠层确认使用紧凑外观。
-- 双栏时，右栏按实际视口位置吸顶，填到视口底部并留16px；内容少也不缩成内容高度。正常高度让跟进区滚动；低于44rem的矮视口让正文区滚动，标题及提交固定。底部留白确保最后一行可见，改变高度时已到底的视图保持底部、中途不强制跳动。
-- 阅读标题、筛选按钮及选择范围按中心对齐；内嵌编辑首排的放大、切换、提交按钮等高。混合列表中作者与首条日期同行，日期图标、日期文字和汇报类型共用中心线。
-- 双栏时，左侧随页面滚动，右侧内部滚动不带页面；弹窗锁滚动不改变两侧宽度或位置。
-- 日历整周选中连续底色，同周无缝、相邻周4px；今天实心主题底覆盖约七成格子，跨月今天不淡化。禁用周悬停中性，不变选中状态。日期计算、状态及允许操作见[汇报业务](../business/reports.md)。
-
 ## 服务工单
 
-- 列表与日报、周报共享汇报导航。当前标签标明页面，不重复显示带图标的大标题。工具栏与列表直接铺在主表面，不套卡片。左侧依次为搜索、状态、产品线、更多筛选和刷新；有生效条件时可清空筛选。右侧以「新增服务工单」为主操作，其左侧的「产品线管理」保留包装盒轮廓图标，点击打开页内弹窗，不切换路由或重置筛选。
+- 列表沿用[汇报页壳](#页面壳与导航)，不重复显示带图标的大标题。工具栏与列表直接铺在主表面，不套卡片。左侧依次为搜索、状态、产品线、更多筛选和刷新；有生效条件时可清空筛选。右侧以「新增服务工单」为主操作，其左侧的「产品线管理」保留包装盒轮廓图标，点击打开页内弹窗，不切换路由或重置筛选。
 - 「更多筛选」展开问题等级和「日期」范围，起始、截止日期可分别选择。收起后列出已生效的高级条件，可逐项移除，焦点回到展开按钮；清空全部后聚焦搜索框。列表和筛选的「日期」均指工单开始日期，详情、编辑表单及跟进的日期含义不变。
 - 宽列表依次展示客户、产品线、问题等级、日期、状态，整行进入工单详情。客户名称下方用次级文字展示工单编号。等级徽标与说明首行对齐，说明使用正文字号，过长时在列内换行，不横滚。用浅表头、隔行色差与悬停反馈区分记录，不画逐行线。单页只显示工单总数，多页再显示每页条数和分页。
 - [产品线管理](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/ProductLinesModal.tsx)始终从目录打开。没有记录或删除最后一条时显示「暂无产品线」，仅点击「新增产品线」后打开新增表单。搜索、刷新和新增位于可滚动目录上方，有记录时在下方展示分页和计数。无匹配时可清除搜索；搜索框有文字时 Escape 先清除搜索，不关闭弹窗。

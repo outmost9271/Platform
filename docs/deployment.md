@@ -71,8 +71,8 @@ fnm exec --using="$(<.node-version)" -- bash scripts/deploy.sh --env-dir "$TEST_
 
 两种冒烟都用管理员账号实际登录、核验身份，只读业务数据：
 
-- [接口](../scripts/deployment/api-smoke.ts)固定读取客户、渠道、产品线、工单、汇报、项目元数据、项目和线索，不受 `DEPLOY_SMOKE_SCOPE` 影响。报告标注 `mode: api-only`、`browserVerified: false`，`checked` 列出已检查的接口。
-- [浏览器](../src/Platform.Web/ClientApp/scripts/deployment-smoke.ts)默认 `all`，核对客户、渠道、工单、汇报、后台用户、项目、线索、报价审批的读取接口和页面标题，检查脚本及非预期接口错误。工单还查产品线接口和管理弹窗、列表读模型、详情深链接（无记录时查缺失响应和提示）。直接部署用 `DEPLOY_SMOKE_SCOPE`，独立验证用 `--smoke-scope`，可选 `customers`、`service-tickets` 或 `reports`；以报告的 `scope` 和 `checked` 为准。
+- [接口](../scripts/deployment/api-smoke.ts)固定读取客户、渠道、产品线、工单、项目元数据、项目和线索，不受 `DEPLOY_SMOKE_SCOPE` 影响。报告标注 `mode: api-only`、`browserVerified: false`，`checked` 列出已检查的接口。
+- [浏览器](../src/Platform.Web/ClientApp/scripts/deployment-smoke.ts)默认 `all`，核对客户、渠道、工单、后台用户、项目、线索、报价审批的读取接口和页面标题，检查脚本及非预期接口错误。工单还查产品线接口和管理弹窗、列表读模型、详情深链接（无记录时查缺失响应和提示）。直接部署用 `DEPLOY_SMOKE_SCOPE`，独立验证用 `--smoke-scope`，可将范围限定为 `customers` 或 `service-tickets`；以报告的 `scope` 和 `checked` 为准。
 
 ## 日常测试环境快速更新
 
@@ -88,7 +88,7 @@ RESET_SERVICE_TICKETS=1 fnm exec --using="$(<.node-version)" -- bash scripts/dep
 
 专项重建从数据库容器的 `POSTGRES_USER` 和 `POSTGRES_DB` 读取目标账号和库名。停止应用后先保存重建前数据库快照 `deployments/<部署编号>-before-ticket-reset.dump`；快照失败时不删除数据。随后在单一事务中仅清空 `ServiceTicketLifecycleEvents`、`ServiceTicketFollowUps`、`FaultHandlingTickets`、`ServiceTickets` 的记录，不删除表、不重置序列、不级联到其他表。
 
-保留独立编号序列 `ServiceTicketNumbers`、技术回执 `ServiceTicketOperations`、客户、联系人、产品线、日报周报、用户权限、缓存及文件卷。按[部署验收](#部署验收)核对保留项及四表处理结果。快照留在环境目录，不提交仓库，也不自动恢复旧工单。正式上线或需保留数据时先制定迁移与应用／数据库配套恢复方案。
+保留独立编号序列 `ServiceTicketNumbers`、技术回执 `ServiceTicketOperations`、客户、联系人、产品线、用户权限、缓存及文件卷。按[部署验收](#部署验收)核对保留项及四表处理结果。快照留在环境目录，不提交仓库，也不自动恢复旧工单。正式上线或需保留数据时先制定迁移与应用／数据库配套恢复方案。
 
 ## 部署验收
 

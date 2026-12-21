@@ -8,7 +8,6 @@ bash scripts/verify.sh browser
 # 按业务模块：前端检查、后端模块测试及浏览器回归
 bash scripts/verify.sh customers
 bash scripts/verify.sh service-tickets
-bash scripts/verify.sh reports
 ```
 
 需要与 `src/global.json` 匹配的SDK、锁定Node/pnpm及Docker。默认Debug，显式Release需有效ImageSharp许可证。运行器始终从自身工作树发布，不使用其他分支源码。

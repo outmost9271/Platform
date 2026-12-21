@@ -10,7 +10,7 @@ Use the versioned [repository instructions](../AGENTS.md) as the primary develop
 
 For frontend changes, choose an existing page pattern and inspect the component index and real usage before implementing. Reuse existing components instead of copying near-identical UI. Keep visual/interaction contracts separate from business rules.
 
-For business changes, consult the relevant guide: [customers](../docs/business/customers.md), [tickets and product lines](../docs/business/service-tickets.md), [reports](../docs/business/reports.md), or [permissions](../docs/business/permissions.md). Authentication alone does not imply fine-grained role authorization.
+For business changes, consult the relevant guide: [customers](../docs/business/customers.md), [tickets and product lines](../docs/business/service-tickets.md), or [permissions](../docs/business/permissions.md). Authentication alone does not imply fine-grained role authorization.
 
 Generated API output and hand-written module clients coexist; do not assume every endpoint is covered by the generated client. Follow the development guide for regeneration and verification.
 
