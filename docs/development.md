@@ -31,7 +31,7 @@ bash ../../../scripts/with-toolchain.sh pnpm dev
 
 ## 检查入口
 
-先按[验证阶段](verification.md#验证选择与执行时机)确定权限，再查[命令、示例与实际范围](verification.md#验证入口)。日常界面改动遵守[轻量检查上限](verification.md#日常界面改动的执行边界)：纯样式优先看现有工作台，有直接相关的单元用例才选 `quick --test-file`。后端定向检查也不得超出已授权范围。
+按[任务阶段和改动影响](verification.md#验证选择与执行时机)选择最小必要用例，再核对[命令实际执行范围](verification.md#验证入口)。[日常界面改动](verification.md#日常界面改动的执行边界)中，纯样式优先看现有工作台，有直接相关的单元用例才选 `quick --test-file`。后端用 `dotnet test --filter` 限定受影响的行为。
 
 `check:node` 分别检查仓库与客户端工具、工具测试及继承 DOM/别名的浏览器测试。另见[检查与修复分开](verification.md#只检查与修复分开)、[测试用例生命周期](verification.md#测试用例生命周期)。
 

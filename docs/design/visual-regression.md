@@ -6,7 +6,7 @@
 
 实时预览与固定场景均遵守[全站视口规则](foundations.md#全站视口规则)。视口宽度不足 `1366px` 时只显示统一提示，不能通过展示链接绕过限制；桌面组件对比和宽度提示的[交互验收](verification.md#全站视口验收)分开进行。
 
-**先按[验证阶段](../verification.md#验证选择与执行时机)确定范围。** 日常看界面只用已有工作台，不另起服务或构建。下列命令仅在相应阶段允许且确有需要，或获明确授权时使用。命令在 `src/Platform.Web/ClientApp` 下执行，Node.js 取根目录 [.node-version](../../.node-version)，pnpm 取 [package.json](../../src/Platform.Web/ClientApp/package.json) 的 `packageManager`。
+**先按[验证阶段](../verification.md#验证选择与执行时机)确定范围。** 日常看界面只用已有工作台，不另起服务或构建。只有验证独立展示入口或构建产物时才选用下列对应命令。命令在 `src/Platform.Web/ClientApp` 下执行，Node.js 取根目录 [.node-version](../../.node-version)，pnpm 取 [package.json](../../src/Platform.Web/ClientApp/package.json) 的 `packageManager`。
 
 ```bash
 pnpm dev:ui
@@ -90,10 +90,10 @@ pnpm preview:ui
 
 ## 日常比较与显式更新
 
-**固定镜像对比不属于日常轻量检查。** 先遵守[测试执行边界](../verification.md#日常界面改动的执行边界)，用户明确授权或对应阶段门禁要求时，才按受影响的环境和用例过滤。Linux/WSL 运行器挂载[仓库指定版本](../../.node-version)的受控 Node.js 二进制，不采用镜像内的默认版本。
+**按改动选择对比范围。** [日常界面核对](../verification.md#日常界面改动的执行边界)需要验证视觉基线时，按受影响的环境和用例过滤，不为局部改动运行整套视觉回归。Linux/WSL 运行器挂载[仓库指定版本](../../.node-version)的受控 Node.js 二进制，不采用镜像内的默认版本。
 
 ```bash
-# 获准后，例如只比较日间长选项
+# 只比较日间长选项
 pnpm test:ui:container --project=light-desktop -g long-options
 ```
 
