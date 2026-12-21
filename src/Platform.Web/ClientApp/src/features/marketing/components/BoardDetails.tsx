@@ -15,6 +15,7 @@ import type { BoardDetail, DetailKind, DetailResponse, DetailScope } from '../mo
 import type { Period } from '../model/plans'
 import { useBoardRead } from '../hooks/useBoardRead'
 import { usePlanLabels } from '../hooks/usePlanLabels'
+import { useBoardTaskNotes } from './BoardExecution'
 import { usePlanGroups } from './PlanGroup'
 
 const pageSize = 20
@@ -84,7 +85,7 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   if (!amounts && filter === 'all') items.sort((a, b) => Number(a.completed) - Number(b.completed))
   const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
   const breakthroughs = data.dimension === 'breakthroughs'
-  const showCoverageNote = breakthroughs || (data.dimension === 'execution' && data.items.some((item) => item.type === 'breakthroughs'))
+  const notes = useBoardTaskNotes()
   const searchLabel = breakthroughs ? text('搜索客户或成员', 'Search customer or member')
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
   const { boardMoney } = usePlanLabels()
@@ -97,10 +98,8 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   function changeSearch(next: string) { setPage(1); setSearch(next) }
   if (!data.items.length) return <Empty appearance="panel" title={text('本期暂无关联记录', 'No records for this period')} />
   return <Stack gap="sm">
-    {showCoverageNote && <Text size="sm" c="dimmed">
-      {text('同一客户本周的「关键人突破」跟进覆盖全部选定联系人后，才计为完成。',
-        'A breakthrough is complete when this week’s key person follow-ups cover all selected contacts for that customer.')}
-    </Text>}
+    {!amounts && (['projects', 'breakthroughs'] as const).map((type) => data.items.some((item) => item.type === type)
+      && <Text key={type} size="sm" c="dimmed">{notes[type]}</Text>)}
     <WorkspaceToolbar>
       <SearchInput w={330} maw="100%" value={search} onChange={(event) => changeSearch(event.currentTarget.value)}
         placeholder={searchLabel}

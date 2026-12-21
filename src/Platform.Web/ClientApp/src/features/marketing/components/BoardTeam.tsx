@@ -39,9 +39,8 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
     performance: [text('业绩', 'Sales'), text('业绩达成率', 'Sales rate')],
     opportunities: [text('商机金额', 'Opportunities'), weekly ? text('商机数量', 'Opportunity count') : text('商机达成率', 'Opportunity rate')],
   }
-  function noSubmission(plan: PlanState) {
-    if (plan.status === 'missing') return text('未创建', 'Not created')
-    return plan.closedAt ? text('已完结 · 未填报', 'Closed · Not submitted') : text('待填写', 'Pending')
+  function planPlaceholder(plan: PlanState) {
+    return plan.status === 'missing' ? text('未创建', 'Not created') : text('未制定', 'Not planned')
   }
   function opportunityCount({ opportunities }: Metrics) {
     return `${opportunities.count} / ${opportunities.goal}`
@@ -76,18 +75,18 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
         </Table.Tr></Table.Thead>
         <Table.Tbody>
           {others.slice((current - 1) * pageSize, current * pageSize).map((person) => {
-            const { metrics, closedAt } = person[kind]
+            const { metrics, reviewedAt } = person[kind]
             return <Table.Tr key={person.userId}>
               <Table.Td className={table.full}>
                 <Group gap="xs">
                   <TableTrigger onClick={(event) => openMember(person.userId, event.currentTarget)}>{person.name}</TableTrigger>
-                  {metrics && closedAt && <Badge variant="light" color="teal">{text('已完结', 'Closed')}</Badge>}
+                  {metrics && reviewedAt != null && <Badge variant="light" color="teal">{text('已复盘', 'Reviewed')}</Badge>}
                 </Group>
               </Table.Td>
-              {metrics ? memberAmounts(metrics) : <Table.Td colSpan={4} ta="center" c="dimmed">{noSubmission(person[kind])}</Table.Td>}
+              {metrics ? memberAmounts(metrics) : <Table.Td colSpan={4} ta="center" c="dimmed">{planPlaceholder(person[kind])}</Table.Td>}
               <Table.Td data-label={executionLabel} ta="right">
                 {person.week.metrics ? <BoardExecution tasks={execution(person.week.metrics)} label={`${person.name} · ${text('本周任务进度', 'Weekly task progress')}`} />
-                  : weekly ? '—' : noSubmission(person.week)}
+                  : weekly ? '—' : planPlaceholder(person.week)}
               </Table.Td>
             </Table.Tr>
           })}
@@ -127,7 +126,7 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
                 <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
               </Table.Td>
               <Table.Td ta="right">{boardRateText(boardMeasure(total, dimension).rate)}</Table.Td>
-            </Table.Tr>) : <Table.Tr><Table.Td colSpan={3}>{text('暂无填报', 'No submissions')}</Table.Td></Table.Tr>}
+            </Table.Tr>) : <Table.Tr><Table.Td colSpan={3}>{text('暂无已制定的计划', 'No plans set')}</Table.Td></Table.Tr>}
             {weekly && total && <Table.Tr>
               <Table.Th scope="row">{labels.opportunities[1]}</Table.Th>
               <Table.Td colSpan={2} ta="right"><span className={classes.pair}>{opportunityCount(total)}</span></Table.Td>

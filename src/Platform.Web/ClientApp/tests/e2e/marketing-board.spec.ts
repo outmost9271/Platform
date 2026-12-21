@@ -8,13 +8,14 @@ const periods = {
   month: { kind: 'month', start: '2030-02-01', end: '2030-02-28' },
   week: { kind: 'week', start: '2030-02-25', end: '2030-03-03' },
 }
-const blank = (status: 'missing' | 'pending') => ({ status, metrics: null })
+const reviewedAt = Date.parse('2030-03-01T04:00:00Z')
+const blank = (status: 'missing' | 'pending') => ({ status, metrics: null, reviewedAt: null })
 function person(name: string, userId: string, amount: number, amountGoal: number, weeklySalesGoal = 50000) {
-  const filled = { status: 'filled', metrics: {
+  const filled = { status: 'filled', reviewedAt: userId === 'peer' ? reviewedAt : null, metrics: {
     opportunities: { count: amount ? 6 : 0, goal: 0, amount, amountGoal }, performance: { amount: 30000.03, amountGoal: 50000 },
     projects: { count: 2, goal: 3 }, breakthroughs: userId === 'me' ? { count: 1, goal: 3 } : { count: 2, goal: 2 },
   } }
-  const week = { status: 'filled', metrics: { ...filled.metrics,
+  const week = { status: 'filled', reviewedAt: userId === 'me' ? reviewedAt : null, metrics: { ...filled.metrics,
     opportunities: { ...filled.metrics.opportunities, goal: 4, amountGoal: 600000 },
     performance: { ...filled.metrics.performance, amountGoal: weeklySalesGoal },
   } }
@@ -51,7 +52,7 @@ async function mockDetails(page: Page) {
         ...Array.from({ length: 3 }, (_, i) => ({ ...project(i), type: 'performance',
           amount: 10000.01, date: '2030-02-27', completed: true })),
         ...Array.from({ length: projects.goal }, (_, i) => ({ ...project(i), type: 'projects',
-          date: i < projects.count ? '2030-02-28' : null, completed: i < projects.count })),
+          date: '2030-02-28', completed: i < projects.count })),
         ...Array.from({ length: breakthroughs.goal }, (_, i) => ({ ...base, type: 'breakthroughs',
           id: `${userId}-customer-${i}`, name: `${name}的客户 ${i + 1}`, code: null, customerName: null,
           date: ['2030-02-28', '2030-03-01', null][i], completed: i < breakthroughs.count })),
@@ -143,6 +144,7 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(memberNames).toHaveText(['周明', '李文', '赵敏'])
   await expect(team.getByText('陈晓')).toHaveCount(0)
   await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('未创建')
+  await expect(team.getByRole('row').filter({ hasText: '周明' })).toContainText('已复盘')
   const members = group.getByRole('radiogroup', { name: '团队统计周期' })
   await expect(members.getByRole('radio', { name: '月度' })).toBeChecked()
   for (const label of ['年度', '季度']) {
@@ -156,7 +158,7 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(memberNames).toHaveText(['李文', '周明', '赵敏'])
   await expect(team.getByRole('row').filter({ hasText: '周明' }).getByRole('cell'))
     .toHaveText(['周明', '3.00 / 5.00 万元', '60.00%', '75.00 / 60.00 万元', '6 / 4', '80.00%'])
-  await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('待填写')
+  await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('未制定')
   await expect(total).toHaveCount(0)
   const weeklyTotal = summary.getByRole('button', { name: '查看全组周度目标商机金额明细' })
   await expect(weeklyTotal).toHaveText('150.00 / 180.00 万元')
@@ -170,7 +172,19 @@ test('overview', { tag: '@四周期联动展示本人和组内成员，按周业
   await expect(work.getByRole('progressbar', { name: '本周任务进度' })).toHaveAttribute('aria-valuenow', '50')
   await expect(work).not.toContainText(/达成率|待跟进|待突破/)
   await expect(work.getByText('已完成 3 / 6 项')).toBeVisible()
-  await expect(work.getByRole('link', { name: '查看周计划' })).toBeVisible()
+  const plan = work.getByRole('link', { name: '计划制定' })
+  const review = work.getByRole('link', { name: '计划完成' })
+  await expectCenteredRow(plan, review)
+  await expect(plan).toHaveAttribute('href', '/marketing?tab=weekly-monthly&kind=week&date=2030-02-25')
+  await expect(review).toHaveAttribute('href', '/marketing?tab=weekly-monthly&kind=week&date=2030-02-25&review=1')
+  await expect(targets.locator('[data-period="week"]')).toContainText('已复盘')
+  for (const kind of ['month', 'quarter', 'year'] as const) {
+    const row = targets.locator(`[data-period="${kind}"]`)
+    const path = `/marketing?tab=weekly-monthly&kind=${kind}&date=${periods[kind].start}`
+    await expect(row.getByRole('cell')).toHaveCount(3)
+    await expect(row.getByRole('link', { name: /^制定/ })).toHaveAttribute('href', path)
+    await expect(row.getByRole('link', { name: /^完成/ })).toHaveAttribute('href', `${path}&review=1`)
+  }
   await expect(team.getByRole('button', { name: '周明' })).toHaveCSS('font-size', '14px')
   await expect(targets.getByText('2030 年', { exact: true })).toBeVisible()
   const box = (await targets.boundingBox())!
@@ -258,6 +272,8 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   const progress = page.getByRole('dialog', { name: '项目推进明细' })
   await expect(progress.getByRole('columnheader')).toHaveText(['项目名称 / 编号', '关联客户', '计划成员', '最近跟进', '执行状态'])
   await expect(progress.getByText('已完成 2 / 3 项', { exact: true })).toBeVisible()
+  await expect(progress).toContainText('当前阶段达到或超过目标阶段，且本周有项目跟进')
+  await expect(progress.getByRole('row').nth(1)).toContainText('2030-02-28')
   await expect(progress.getByRole('row').nth(1)).toContainText('未完成')
   await expect(progress).not.toContainText('¥')
   await page.keyboard.press('Escape')
@@ -297,7 +313,7 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   await expect(button).toBeFocused()
   await table(page).getByRole('button', { name: '赵敏' }).click()
   const blankWeek = page.getByRole('dialog', { name: '赵敏 · 个人看板' })
-  await expect(blankWeek).toContainText('待填写')
+  await expect(blankWeek).toContainText('未制定')
   await expect(blankWeek.getByRole('link')).toHaveCount(0)
 })
 
@@ -311,6 +327,7 @@ test('breakthroughs', { tag: '@关键人突破按客户展示，部分跟进仍�
   await expect(details.getByRole('columnheader')).toHaveText(['客户名称', '计划成员', '最近跟进', '执行状态'])
   expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=personal&dimension=breakthroughs')
   await expect(details.getByText('已完成 1 / 3 项', { exact: true })).toBeVisible()
+  await expect(details).toContainText('本周标为「已达成」的关键人突破跟进须覆盖同一客户的全部指定联系人')
   const partial = details.getByRole('row').filter({ hasText: '陈晓的客户 2' })
   await expect(partial.getByRole('cell')).toHaveText(['陈晓的客户 2', '陈晓', '2030-03-01', '未完成'])
   await expect(details.getByRole('row').filter({ hasText: '陈晓的客户 3' })).toContainText('—')
@@ -323,6 +340,8 @@ test('breakthroughs', { tag: '@关键人突破按客户展示，部分跟进仍�
   await page.getByRole('button', { name: '查看全组任务执行率明细' }).click()
   const execution = page.getByRole('dialog', { name: '任务执行明细' })
   await expect(execution.getByText('已完成 11 / 16 项', { exact: true })).toBeVisible()
+  await expect(execution).toContainText('达到或超过目标阶段')
+  await expect(execution).toContainText('标为「已达成」')
   expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=team&dimension=execution&groupId=team')
   await expect(execution.getByRole('row').filter({ hasText: '周明的项目 1' })).toContainText('项目推进')
   await expect(execution.getByRole('row').filter({ hasText: '陈晓的客户 2' })).toContainText('关键人突破')

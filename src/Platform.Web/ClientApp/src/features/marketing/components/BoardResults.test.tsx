@@ -55,7 +55,10 @@ describe('统一看板展示契约', () => {
     expect(html).toContain('查看任务执行率明细')
     expect(visible(html)).toMatch(/商机工作3 \/ 5.*项目推进1 \/ 2.*关键人突破2 \/ 5/)
     expect(html.match(/查看(?:商机工作|项目推进|关键人突破)明细/g)).toEqual(['查看商机工作明细', '查看项目推进明细', '查看关键人突破明细'])
-    expect(html).toContain('查看周计划')
+    expect(html).toContain('计划制定')
+    expect(html).toContain('计划完成')
+    expect(html).toContain('当前阶段达到或超过目标阶段，且本周有项目跟进')
+    expect(html).toContain('标为「已达成」的关键人突破跟进')
   })
 
   it('周商机按本周金额目标显示进度，月目标为零或未建均不影响', () => {
@@ -91,18 +94,39 @@ describe('统一看板展示契约', () => {
     expect(progress(html, '周度目标业绩金额 · 达成率')).toContain('aria-valuenow="0"')
   })
 
-  it('无人填报时无团队明细和假零，周计划待填写时不展示空工作项', () => {
+  it('无人制定时无团队明细和假零，周计划未制定时不展示空工作项', () => {
     const team = render(<BoardTeam {...memberProps} data={{ ...data, personal: peer, members: [peer] }} kind="week" />)
     expect(team).toContain('团队统计周期')
-    expect(team).toContain('暂无填报')
+    expect(team).toContain('暂无已制定的计划')
     expect(team).not.toMatch(/查看全组|0 万/)
     const html = render(<BoardResults {...props} person={peer} personal />)
-    expect(html).toContain('周计划待填写')
+    expect(html).toContain('周计划未制定')
     expect(progress(html, '本周任务进度')).toBeUndefined()
     expect(html).not.toMatch(/查看任务执行率明细|项目推进|商机数量/)
   })
 
-  it('缺失与待填计划不隐藏其他周期；本人可直接补建或填写，成员只读', () => {
+  it('四周期预建后只能制定，复盘保存和周期结束均不锁定两个独立入口', () => {
+    const pending = { status: 'pending', metrics: null } as const
+    const draft = { ...person, year: pending, quarter: pending, month: pending, week: pending }
+    const reviewed = { ...filled, reviewedAt: Date.parse('2027-01-01T04:00:00Z') }
+    const saved = { ...person, year: reviewed, quarter: reviewed, month: reviewed, week: reviewed }
+    const mine = (person: BoardPerson) => render(<BoardResults {...props} personal person={person} today="2027-01-02" />)
+    const before = mine(draft)
+    const after = mine(saved)
+    for (const { kind, start } of Object.values(periods)) {
+      const path = `kind=${kind}&amp;date=${start}`
+      expect(before).toContain(`${path}"`)
+      expect(after).toContain(`${path}"`)
+      expect(after).toContain(`${path}&amp;review=1"`)
+    }
+    expect(before).not.toMatch(/review=1|计划完成|金额明细|role="progressbar"/)
+    expect(after.match(/已复盘/g)).toHaveLength(4)
+    const member = render(<BoardResults {...props} person={saved} />)
+    expect(member).toContain('已复盘')
+    expect(member).not.toContain('href=')
+  })
+
+  it('缺失与未制定计划不隐藏其他周期；本人可直接补建或制定，成员只读', () => {
     const partial: BoardPerson = { ...person, year: { status: 'missing', metrics: null }, month: { status: 'pending', metrics: null } }
     const shared = { ...props, person: partial }
     const personal = render(<BoardResults {...shared} personal />)
@@ -110,7 +134,7 @@ describe('统一看板展示契约', () => {
     expect(personal).toContain('kind=month&amp;date=2026-12-01')
     expect(personal).not.toMatch(/查看全组|查看月度目标|查看年度目标/)
     const html = render(<BoardResults {...shared} />)
-    for (const label of ['查看季度目标商机金额明细', '查看季度目标业绩金额明细', '未创建', '待填写', '查看关键人突破明细']) expect(html).toContain(label)
+    for (const label of ['查看季度目标商机金额明细', '查看季度目标业绩金额明细', '未创建', '未制定', '查看关键人突破明细']) expect(html).toContain(label)
     expect(html).not.toMatch(/href=|新建计划/)
   })
 
@@ -154,7 +178,7 @@ describe('统一看板展示契约', () => {
     expect(progress(html, '同事姓名 · 本周任务进度')).toBeUndefined()
     expect(progress(html, '全组本周任务进度')).toContain('aria-valuenow="42.86"')
     const week = render(<BoardTeam {...memberProps} kind="week" />)
-    expect(week).toContain('待填写')
+    expect(week).toContain('未制定')
     expect(week).not.toMatch(/查看全组月度|占月|数量达成率|商机达成率|计划填报/)
     expect(week).toContain('查看全组周度目标商机金额明细')
     expect(visible(week)).toContain('8.00 / 16.00 万元50.00%')
