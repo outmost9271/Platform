@@ -1,6 +1,5 @@
 import { Badge, Button, Group, Progress, Stack, Table, Text, Title } from '@mantine/core'
-import { mdiCalendarMonthOutline, mdiPlus } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { mdiCalendarMonthOutline } from '@mdi/js'
 import type { MouseEventHandler, Ref } from 'react'
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -10,9 +9,9 @@ import responsive from '@Shared/styles/ResponsiveTable.module.css'
 import table from '@Shared/styles/Table.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent, rateText } from '../model/board'
-import { monthlyShare, needsInput, opportunityTarget, planKinds, type Period, type PlanKind } from '../model/plans'
+import { monthlyShare, needsInput, opportunityTarget, planKinds, type PlanKind } from '../model/plans'
 import { deadline, planStatus } from '../model/planStatus'
-import { availableChild, type PlanNode } from '../model/planTree'
+import type { PlanNode } from '../model/planTree'
 import { entryPath } from '../public/planLinks'
 import classes from '../PlanCalendar.module.css'
 
@@ -121,14 +120,11 @@ export function PlanLedger({ rows, kind, today, link, fullDates = false }: Ledge
   </div>
 }
 
-export function PlanScope({ scope, today, link, create }: LedgerProps & {
-  scope: PlanNode; create: (initial: Period, button: HTMLButtonElement) => void
-}) {
+export function PlanScope({ scope, today, link }: LedgerProps & { scope: PlanNode }) {
   const text = useBilingualText()
   const { periodLabel, names, action } = usePlanLabels()
   const { entry, children } = scope
   const kind = planKinds[planKinds.indexOf(entry.kind) + 1]
-  const initial = availableChild(scope, today)
   const open = entry.closedAt ? text('查看完结记录', 'View archive') : entry.end < today ? text('完结复盘', 'Review and close')
     : action(entry.kind, '查看', 'View')
   return <section aria-label={text('所选计划', 'Selected plan')} className={classes.scope}>
@@ -144,13 +140,9 @@ export function PlanScope({ scope, today, link, create }: LedgerProps & {
       <Amount node={scope} sales summary />
       <Amount node={scope} summary />
     </div>
-    <Group justify="space-between" gap="sm" mb="sm" mih={36}>
-      <Group gap="xs">
-        <Title order={3} size="h4">{names[kind]}</Title>
-        <Text c="dimmed" size="sm">{text(`${children.length} 份`, String(children.length))}</Text>
-      </Group>
-      {initial && <Button variant="light" aria-haspopup="dialog" leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />}
-        onClick={(event) => create(initial, event.currentTarget)}>{action(kind, '新建', 'New')}</Button>}
+    <Group gap="xs" mb="sm">
+      <Title order={3} size="h4">{names[kind]}</Title>
+      <Text c="dimmed" size="sm">{text(`${children.length} 份`, String(children.length))}</Text>
     </Group>
     {children.length ? <PlanLedger rows={children} kind={kind} today={today} link={link} /> :
       <Empty appearance="panel" mdiPath={mdiCalendarMonthOutline}

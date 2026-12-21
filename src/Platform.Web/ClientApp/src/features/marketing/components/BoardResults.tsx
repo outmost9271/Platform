@@ -16,6 +16,7 @@ function WeeklyPlanLink({ person, periods, today }: BoardTargetsProps) {
   const text = useBilingualText()
   const { status, closedAt, metrics } = person.week
   const missing = status === 'missing'
+  if (missing && periods.week.start > today) return null
   const review = !missing && (!!closedAt || today > periods.week.end)
   function label() {
     if (missing) return text('新建周计划', 'New weekly plan')

@@ -97,7 +97,7 @@ export function BoardTargets({ person, periods, today, personal, open, returnTo 
             </Table.Td>) : <Table.Td colSpan={2}>
               <Group gap="sm">
                 <Text size="sm" c="dimmed">{create ? text('未创建', 'Not created') : closedAt ? text('未填报完结', 'Closed unfilled') : text('待填写', 'Pending')}</Text>
-                {personal && kind !== 'week' && !review && <Anchor component={Link} size="sm" to={entryPath(period, create)}>
+                {personal && kind !== 'week' && !review && (!create || period.start <= today) && <Anchor component={Link} size="sm" to={entryPath(period, create)}>
                   {create ? action(kind, '新建', 'New') : action(kind, '填写', 'Fill in')}
                 </Anchor>}
               </Group>

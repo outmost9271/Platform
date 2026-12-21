@@ -55,17 +55,17 @@ export function planGroups(roots: PlanNode[], filter: PlanFilter, today: string)
   }).filter(({ rows }) => rows.length)
 }
 
-/** Prefer this period if available, then the first gap in the selected parent. */
+/** Suggest the current child or the first historical gap, without restricting the picker. */
 export function availableChild({ entry: period, children }: PlanNode, today: string) {
   const kind = planKinds[planKinds.indexOf(period.kind) + 1]
   if (!kind) return
   const used = new Set(children.map((child) => child.entry.start))
   let candidate = periodFor(kind, period.start)
   let first: Period | undefined
-  while (candidate.start <= period.end) {
+  while (candidate.start <= period.end && candidate.start <= today) {
     // The week containing day one may belong to the previous month.
     if (withinParent(candidate, period) && !used.has(candidate.start)) {
-      if (candidate.start <= today && today <= candidate.end) return candidate
+      if (today <= candidate.end) return candidate
       first ??= candidate
     }
     candidate = periodFor(kind, shiftDate(kind, candidate.start, 1))

@@ -1,4 +1,4 @@
-import { Alert, Box, Stack, Text } from '@mantine/core'
+import { Alert, Box, Group, Input, SegmentedControl, Stack, Text } from '@mantine/core'
 import { useRef, useState, type FormEvent } from 'react'
 import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -9,35 +9,38 @@ import { getBusinessToday } from '@Shared/utils/businessDate'
 import { createEntry } from '../api/marketingPlansApi'
 import { usePlanForm } from '../hooks/usePlanForm'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import { periodFor, planHierarchy, withinParent, type Period, type PlanEntry, type PlanListResponse } from '../model/plans'
+import { periodFor, planHierarchy, planKinds, type Period, type PlanEntry, type PlanKind, type PlanListResponse } from '../model/plans'
 import { PeriodGoal } from './AmountFields'
 import type { Dimension } from './PlanGroup'
 import { PeriodTools } from './PeriodTools'
 
-export function NewEntry({ initial, userId, parent, data, close, show, refresh }: {
-  initial: Period; userId: string; parent?: Period; data: PlanListResponse
+export function NewEntry({ initial, userId, data, close, show, refresh }: {
+  initial: Period; userId: string; data: PlanListResponse
   close: () => void; show: (entry: PlanEntry, created: boolean) => void; refresh: () => void
 }) {
   const text = useBilingualText()
-  const { names, action, periodLabel } = usePlanLabels()
+  const { names, periodLabel } = usePlanLabels()
+  const today = getBusinessToday()
+  const typeLabel = text('计划类型', 'Plan type')
   const [period, setPeriod] = useState(initial)
   const [active, onSelect] = useState<Dimension>('opportunities')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locked = useRef(false)
-  const { existing, missing, parentAmount } = planHierarchy(period, data.items)
+  const { existing, missing, parent } = planHierarchy(period, data.items)
+  const parentAmount = parent?.opportunityAmount ?? null
   const form = usePlanForm({ userId, period, plan: null, parentAmount, active, onSelect })
   const { commit, confirmLeave } = useWorkspaceGuard(form.dirty, busy)
-  const submitBlocked = !withinParent(period, parent) || Boolean(parent && missing)
+  const submitBlocked = period.start > today
   const weekly = period.kind === 'week'
   const fill = !weekly && !existing && !missing
-  const title = action(period.kind, '新建', 'New')
+  const title = text('新建计划', 'New plan')
   const cancel = () => confirmLeave(close)
 
   function select(next: Period) {
     setPickerOpen(false)
-    if (!withinParent(next, parent) || (next.kind === period.kind && next.start === period.start)) return
+    if (next.start > today || (next.kind === period.kind && next.start === period.start)) return
     // A different period must never inherit another period's targets or contact selections.
     confirmLeave(() => {
       form.reset()
@@ -70,31 +73,40 @@ export function NewEntry({ initial, userId, parent, data, close, show, refresh }
 
   // Replace rather than nest the form: item editing may itself open a discard prompt.
   if (form.dialog) return form.dialog
-  return <DraggableModal opened title={title} size={fill ? 'min(68rem, 90vw)' : 'md'} busy={busy} onClose={cancel} returnFocus={false}
+  return <DraggableModal opened title={title} size={fill ? 'min(68rem, 90vw)' : '48rem'} busy={busy} onClose={cancel} returnFocus={false}
     withCloseButton={!busy} closeOnEscape={!busy && !pickerOpen} closeOnClickOutside={!busy && !pickerOpen}>
     <form noValidate onSubmit={submit} inert={busy || undefined} aria-busy={busy}>
       <Stack gap="md">
-        <Box maw={fill ? 440 : undefined}>
-          <PeriodTools kind={period.kind} date={period.start} parent={parent} today={getBusinessToday()} onPickerChange={setPickerOpen}
-            autoFocus={!fill || active === 'opportunities'}
-            change={(next) => select(periodFor(period.kind, next))} />
-        </Box>
-        {!existing && !missing && period.end < getBusinessToday() && <Alert color="orange">
+        <Group align="end" gap="md">
+          <Stack gap={4} flex="1 1 24rem">
+            <Input.Label labelElement="div">{typeLabel}</Input.Label>
+            <SegmentedControl<PlanKind> fullWidth aria-label={typeLabel} value={period.kind}
+              data={planKinds.map((kind) => ({ value: kind, label: names[kind] }))}
+              onChange={(kind) => select(periodFor(kind, period.end < today ? period.start : today))} />
+          </Stack>
+          <Box flex="1 1 17rem">
+            <PeriodTools kind={period.kind} date={period.start} today={today} maxDate={today} onPickerChange={setPickerOpen}
+              autoFocus={!fill || active === 'opportunities'} change={(next) => select(periodFor(period.kind, next))} />
+          </Box>
+        </Group>
+        {!existing && !missing && period.end < today && <Alert color="orange">
           {text('该周期已结束，将标记为期后补建。请在完结前核实补报内容。', 'This period has ended. The plan will be marked as a late entry.')}
         </Alert>}
-        {parent && parentAmount !== null && (weekly || existing) && <PeriodGoal period={parent} amount={parentAmount} />}
+        {parent && (weekly || existing) && <PeriodGoal period={parent} amount={parent.opportunityAmount} />}
         {existing ? <Text size="sm" c="dimmed" role="status">{text('该周期已有计划', 'A plan already exists for this period')}</Text>
           : missing ? <Alert color="orange" role="status">
             {text(`请先为 ${periodLabel(missing)} 创建${names[missing.kind]}，再逐级创建${names[period.kind]}。`,
               `Create the ${names[missing.kind].toLowerCase()} for ${periodLabel(missing)} first.`)}
           </Alert> : weekly ? <Text size="sm" c="dimmed">
-            {parent && text('周计划归入周一所在的月份。', 'A week belongs to the month it starts in. ')}
-            {text('创建后，点击列表中的周计划填写目标和工作安排。', 'Open the new week in the list to fill in goals and tasks.')}
+            {text('周计划归入周一所在的月份。', 'A week belongs to the month it starts in. ')}
+            {period.end < today
+              ? text('创建后，打开该周的复盘，点击「返回计划」补填目标和工作安排。', 'After creation, open the weekly review and select Back to plan to add goals and tasks.')
+              : text('创建后，点击列表中的周计划填写目标和工作安排。', 'Open the new week in the list to fill in goals and tasks.')}
           </Text> : form.fields}
         {error && !existing && <Alert color="red" role="alert">{error}</Alert>}
         <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel} saving={busy} submitDisabled={submitBlocked}
           submitLabel={existing ? text('定位已有计划', 'Locate existing plan')
-            : missing && !parent ? action(missing.kind, '新建', 'New') : text('创建', 'Create')} />
+            : missing ? text(`切换到${names[missing.kind]}`, `Switch to ${names[missing.kind].toLowerCase()}`) : text('创建', 'Create')} />
       </Stack>
     </form>
   </DraggableModal>

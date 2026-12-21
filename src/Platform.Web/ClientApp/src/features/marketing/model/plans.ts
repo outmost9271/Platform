@@ -56,9 +56,9 @@ export function ancestorsOf(period: Period) {
   return planKinds.slice(0, planKinds.indexOf(period.kind)).map((kind) => periodFor(kind, period.start))
 }
 
-export function withinParent(period: Period, parent?: Period) {
-  return !parent || (planKinds[planKinds.indexOf(parent.kind) + 1] === period.kind &&
-    period.start >= parent.start && period.start <= parent.end)
+export function withinParent(period: Period, parent: Period) {
+  return planKinds[planKinds.indexOf(parent.kind) + 1] === period.kind &&
+    period.start >= parent.start && period.start <= parent.end
 }
 
 export function planHierarchy(period: Period, items: PlanEntry[]) {
@@ -66,7 +66,7 @@ export function planHierarchy(period: Period, items: PlanEntry[]) {
   const ancestors = ancestorsOf(period)
   const missing = ancestors.find((p) => !find(p))
   const parent = ancestors.length ? find(ancestors[ancestors.length - 1]) : undefined
-  return { existing: find(period), missing, parentAmount: parent?.opportunityAmount ?? null }
+  return { existing: find(period), missing, parent }
 }
 
 export const maxPlanAmount = 9_999_999_999.99

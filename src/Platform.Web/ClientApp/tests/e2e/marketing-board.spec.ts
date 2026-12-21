@@ -330,8 +330,8 @@ test('breakthroughs', { tag: '@关键人突破按客户展示，部分跟进仍�
 
 test('new-links', { tag: '@跨年周只按周一确定四级计划，新建直接预选所属周期' }, async ({ page }) => {
   await loginAdmin(page)
-  await page.goto('/marketing?date=2043-01-01')
-  for (const [label, kind, start] of [['周', 'week', '2042-12-29'], ['月', 'month', '2042-12-01'], ['年', 'year', '2042-01-01'], ['季度', 'quarter', '2042-10-01']]) {
+  await page.goto('/marketing?date=2021-01-01')
+  for (const [label, kind, start] of [['周', 'week', '2020-12-28'], ['月', 'month', '2020-12-01'], ['年', 'year', '2020-01-01'], ['季度', 'quarter', '2020-10-01']]) {
     await expect(page.getByRole('link', { name: `新建${label}计划` })).toHaveAttribute('href', new RegExp(`create=${kind}&date=${start}$`))
   }
 })

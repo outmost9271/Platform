@@ -54,7 +54,9 @@ function PlanSection({ userId, period }: { userId: string; period: Period }) {
   const plan = data?.plan
   const phase = readPhase({ hasData: Boolean(data), empty: !plan, error: request.error, validating: request.isValidating })
   const pending = plan && needsInput(plan)
-  const ended = period.end < getBusinessToday()
+  const today = getBusinessToday()
+  const ended = period.end < today
+  const future = period.start > today
   const editable = plan && !plan.closedAt && (!ended || plan.lateEntry)
   const editing = data && (editor ?? (pending && editable ? data : undefined))
   const refresh = () => { void request.mutate() }
@@ -98,9 +100,9 @@ function PlanSection({ userId, period }: { userId: string; period: Period }) {
     {editing ? <PlanEditor initial={editing} period={period} userId={userId} toolbar={toolbar}
       active={active} onSelect={setActive} setEditor={setEditor} onSaved={saved} reload={reload} />
       : <WorkspaceToolbar actions={data && (!plan ? (
-        <Button component={Link} h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
+        !future && <Button component={Link} h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
           to={entryPath(period, true)}>
-          {action(period.kind, '新建', 'New')}
+          {text('新建计划', 'New plan')}
         </Button>
       ) : (
         <>{editable && <Button h="var(--app-toolbar-field-size)" onClick={() => setEditor(data)}
@@ -116,7 +118,8 @@ function PlanSection({ userId, period }: { userId: string; period: Period }) {
     {!editing && !pending && plan && <PlanProgress plan={plan} parentAmount={data.parentAmount}
       active={active} onSelect={setActive} />}
     {!editing && data && !plan && <Empty appearance="panel" iconSize={2.2} mdiPath={period.kind === 'week' ? mdiCalendarWeekOutline : mdiCalendarMonthOutline}
-      title={text(`本期还没有${names[period.kind]}`, `No ${names[period.kind].toLowerCase()} for this period`)} />}
+      title={future ? text('不能创建未来周期的计划', 'Future plans cannot be created')
+        : text(`本期还没有${names[period.kind]}`, `No ${names[period.kind].toLowerCase()} for this period`)} />}
   </Stack>
 }
 
@@ -128,9 +131,9 @@ function PlanWorkspace({ board, ...owner }: Owner & { board: boolean }) {
   const anchor = params.get('date')
   const date = validDate(anchor) ? anchor : today
   const prefill = isPlanKind(create) ? periodFor(create, date) : undefined
-  if (prefill || (!params.has('kind') && !validDate(anchor))) return <PlanList {...owner} prefill={prefill} />
+  if (prefill ? prefill.start <= today : !params.has('kind') && !validDate(anchor)) return <PlanList {...owner} prefill={prefill} />
   const kind = params.get('kind')
-  const period = periodFor(isPlanKind(kind) ? kind : 'week', date)
+  const period = prefill ?? periodFor(isPlanKind(kind) ? kind : 'week', date)
   return <PlanSection key={`${period.kind}/${period.start}`} {...owner} period={period} />
 }
 

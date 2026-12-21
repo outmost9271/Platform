@@ -65,7 +65,7 @@ describe('计划管理层级', () => {
     expect(buildPlanTree([year, year])).toBeNull()
   })
 
-  it('新建下级优先本期，否则取首个空缺；首个周一、第五周和已建满的父级均不越界', () => {
+  it('弹窗优先建议本期或历史空缺，跨月周按周一归属，不提前建议未来周期', () => {
     const year = entry('year', '2026-01-01')
     const q4 = entry('quarter', '2026-10-01')
     const month = entry('month', '2026-11-01')
@@ -81,7 +81,12 @@ describe('计划管理层级', () => {
     expect(withinParent(month, year)).toBe(false)
     expect(withinParent(month, q4)).toBe(true)
     expect(withinParent(periodFor('quarter', '2027-01-01'), year)).toBe(false)
-    expect(availableChild(november, '2026-11-01')?.start).toBe('2026-11-02')
+    expect(availableChild(november, '2026-11-01')).toBeUndefined()
+    expect(availableChild(november, '2026-11-02')?.start).toBe('2026-11-02')
+    const jan = '2026-01-01'
+    const current = buildPlanTree([year, entry('quarter', jan), entry('month', jan)])!
+    expect(availableChild(current.roots[0], jan)).toBeUndefined()
+    expect(availableChild(current.roots[0].children[0], jan)).toBeUndefined()
     expect(availableChild(november, today)).toEqual({ kind: 'week', start: '2026-11-30', end: '2026-12-06' })
     const weeks = ['02', '09', '16', '23', '30'].map((day) => entry('week', `2026-11-${day}`))
     const full = buildPlanTree([year, q4, month, ...weeks])!.nodes.get(periodKey(month))!
@@ -129,8 +134,8 @@ describe('市场计划管理', () => {
     expect(planHierarchy(period, [{ ...year, start: '2027-01-01' }]).missing?.kind).toBe('year')
     expect(planHierarchy(period, [year, { ...quarter, start: '2026-07-01' }]).missing).toMatchObject({ kind: 'quarter', start: '2026-10-01' })
     expect(planHierarchy(period, [year, quarter]).missing).toMatchObject({ kind: 'month', start: '2026-12-01' })
-    expect(planHierarchy(period, [year, quarter, month, week])).toEqual({ existing: week, missing: undefined, parentAmount: 0 })
-    expect(planHierarchy(month, [year, quarter]).parentAmount).toBe(25)
+    expect(planHierarchy(period, [year, quarter, month, week])).toEqual({ existing: week, missing: undefined, parent: month })
+    expect(planHierarchy(month, [year, quarter]).parent?.opportunityAmount).toBe(25)
   })
 
   it('按万元草稿和元单位上级目标计算占比，零基数不产生无效百分比', () => {

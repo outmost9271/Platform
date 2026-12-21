@@ -37,6 +37,7 @@ sql 'ALTER TABLE "MarketingPlans" DROP CONSTRAINT fail_at_end'
 seed
 # Samples are planned in-period, never pre-closed on behalf of their owner.
 [[ $(sql 'SELECT bool_and(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date = "Start"
+    AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ClosedAt" IS NULL AND "ReviewArchive" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
 [[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,

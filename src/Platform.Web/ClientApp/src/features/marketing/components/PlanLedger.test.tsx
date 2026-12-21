@@ -24,7 +24,7 @@ function render(selected: PlanEntry, weeks: PlanEntry[] = []) {
   const tree = buildPlanTree([year, quarter, month, ...weeks])!
   const scope = tree.nodes.get(periodKey(selected))!
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><LanguageProvider><MantineProvider><MemoryRouter>
-    <PlanScope scope={scope} today={today} link={() => ({ state: { listKey: 'source' }, onClick: () => {} })} create={() => {}} />
+    <PlanScope scope={scope} today={today} link={() => ({ state: { listKey: 'source' }, onClick: () => {} })} />
   </MemoryRouter></MantineProvider></LanguageProvider></I18nextProvider>)
 }
 
@@ -47,13 +47,13 @@ describe('单列计划目录', () => {
 })
 
 describe('所选计划与直属下级', () => {
-  it('只比较直接下级，保留超额比例、上级分解、完结和建档入口', () => {
+  it('只比较直属下级，保留超额比例、上级分解和完结入口，不再分级新建', () => {
     const html = render(year, [entry('week', today)])
     expect(html).toContain('kind=year&amp;date=2026-01-01&amp;review=1')
-    expect(html).toContain('新建季度计划')
+    expect(html).not.toContain('新建')
     expect(html).toContain('150%')
     expect(html).toContain('季度计划列表')
-    expect(html).toContain('2026 年 ¥500.00 × 100%')
+    expect(html).toContain('2026 年 0.05 万元 × 100%')
     expect(html).not.toMatch(/月计划列表|周计划列表|kind=week|kind=month/)
   })
 
@@ -61,17 +61,17 @@ describe('所选计划与直属下级', () => {
     const pending = { ...entry('week', today), version: 0, completedAmount: null, completedPerformance: null }
     const closed = { ...entry('week', '2026-12-14'), closedAt: 1, performanceGoal: 0 }
     const html = render(month, [pending, closed])
-    expect(html).toContain('新建周计划')
+    expect(html).not.toContain('新建')
     expect(html).toContain('实际商机金额')
     const [archived, current] = html.split('<tbody')[1].split('</tr>')
     expect(archived).toContain('kind=week&amp;date=2026-12-14&amp;review=1')
     expect(archived).toContain('已完结')
-    expect(archived).toContain('¥150.00')
-    expect(archived).toContain('¥0.00')
+    expect(archived).toContain('0.015 万元')
+    expect(archived).toContain('/ 0 万元')
     expect(archived).toContain('占月目标 25%')
-    expect(archived).not.toContain('商机金额达成率')
+    expect(archived).toContain('title="商机金额达成率">—</p>')
     expect(current).toContain('2026-12-28 – 2027-01-03')
     expect(current).toContain('待填写')
-    expect(current).not.toMatch(/¥|review=1|占月目标/)
+    expect(current).not.toMatch(/万元|review=1|占月目标/)
   })
 })

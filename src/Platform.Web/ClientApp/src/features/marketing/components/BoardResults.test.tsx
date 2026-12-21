@@ -114,6 +114,16 @@ describe('统一看板展示契约', () => {
     expect(html).not.toMatch(/href=|新建计划/)
   })
 
+  it('看板只为已开始的周期提供补建链接，不因选择未来周而隐藏当年入口', () => {
+    const missing = { status: 'missing', metrics: null } as const
+    const empty = { ...person, year: missing, quarter: missing, month: missing, week: missing }
+    const links = (date: string) => render(<BoardResults {...props} person={empty} personal today={date} />)
+    expect(links('2025-12-31')).not.toContain('create=')
+    expect(links('2026-01-01').match(/create=\w+/g)).toEqual(['create=year'])
+    expect(links('2026-12-13')).not.toContain('create=week')
+    expect(links('2026-12-14')).toContain('create=week')
+  })
+
   it('本人和成员表均区分没有计划项与已有计划但完成零项', () => {
     for (const goal of [0, 2]) {
       const week: PlanState = { status: 'filled', metrics: { ...weekly.metrics, projects: { count: 0, goal },

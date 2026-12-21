@@ -17,9 +17,9 @@ import { getBusinessToday } from '@Shared/utils/businessDate'
 import { readPhase } from '@Shared/utils/readPhase'
 import { entriesUrl, planUrl } from '../api/marketingPlansApi'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import { isPlanKind, needsInput, periodFor, shiftDate, type Period, type PlanEntry, type PlanListResponse } from '../model/plans'
+import { isPlanKind, needsInput, periodFor, type Period, type PlanEntry, type PlanListResponse } from '../model/plans'
 import { planCounts, planFilters, type PlanFilter } from '../model/planStatus'
-import { buildPlanTree, calendarScope, currentPlan, periodKey, planGroups } from '../model/planTree'
+import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, planGroups } from '../model/planTree'
 import { planListPath, validDate } from '../public/planLinks'
 import { NewEntry } from './NewEntry'
 import { PlanCalendar } from './PlanCalendar'
@@ -27,7 +27,6 @@ import { PlanLedger, PlanScope } from './PlanLedger'
 import classes from '../PlanCalendar.module.css'
 
 type Position = { scope?: string; focus?: string }
-type Creation = { initial: Period; parent?: Period }
 const filterPath = (filter: PlanFilter) => filter === 'all' ? planListPath : `${planListPath}&status=${filter}`
 
 export function PlanList({ userId, prefill }: { userId: string; prefill?: Period }) {
@@ -43,7 +42,7 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     scope: locate, focus: locate, filter: 'all',
   }, Infinity)
   const [position, setPosition] = useState<Position>(initial)
-  const [creating, setCreating] = useState<Creation | undefined>(() => prefill && { initial: prefill })
+  const [creating, setCreating] = useState(prefill)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const target = useRef<HTMLAnchorElement>(null)
   const requested = new URLSearchParams(search).get('status')
@@ -84,10 +83,6 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     if (prefill || filter !== 'all') void navigate(planListPath, { replace: true })
     setPosition({ scope: key, focus: key })
   }
-  function create(creation: Creation, button: HTMLButtonElement) {
-    trigger.current = button
-    setCreating(creation)
-  }
   function cancel() {
     setCreating(undefined)
     if (prefill) void navigate(planListPath, { replace: true })
@@ -112,29 +107,29 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     overdue: text('逾期', 'Overdue'), closed: text('已完结', 'Closed'),
   }
   const height = 'var(--app-toolbar-field-size)'
-  const year = periodFor('year', today)
-  const newYear = tree.nodes.has(periodKey(year)) ? periodFor('year', shiftDate('year', today, 1)) : year
-  const empty = items?.length === 0
-  const addYear = <Button h={height} disabled={!data} variant={empty ? 'filled' : 'light'} aria-haspopup="dialog"
-    leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}
-    onClick={(event) => create({ initial: newYear }, event.currentTarget)}>{text('新建年计划', 'New annual plan')}</Button>
+  const create = () => {
+    const suggested = scope && filter === 'all' ? availableChild(scope, today) : undefined
+    const year = periodFor('year', today)
+    setCreating(suggested ?? (tree.nodes.has(periodKey(year)) ? periodFor('week', today) : year))
+  }
   return <Stack gap="lg" miw={0}>
     <WorkspaceToolbar actions={<>
       <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
-      {!empty && addYear}
+      <Button ref={trigger} h={height} disabled={!data} aria-haspopup="dialog" onClick={create}
+        leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新建计划', 'New plan')}</Button>
     </>}>
       <SegmentedControl<PlanFilter> h={height} aria-label={text('计划状态', 'Plan status')} value={filter} onChange={changeFilter}
         data={planFilters.map((value) => ({ value, label: counts ? `${labels[value]} ${counts[value]}` : labels[value] }))} />
     </WorkspaceToolbar>
-    {creating && data && <NewEntry {...creating} userId={userId} data={data} close={cancel} show={show} refresh={refresh} />}
+    {creating && data && <NewEntry initial={creating} userId={userId} data={data} close={cancel} show={show} refresh={refresh} />}
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
     {phase === 'pending' && <WorkspacePending />}
-    {empty && <Empty appearance="panel" mdiPath={mdiCalendarMonthOutline} iconSize={2} action={addYear}
+    {items?.length === 0 && <Empty appearance="panel" mdiPath={mdiCalendarMonthOutline} iconSize={2}
       title={text('还没有计划', 'No plans yet')}
       description={text('先设定年度目标，再依次制定季度、月和周计划。', 'Set annual targets first, then plan quarters, months and weeks.')} />}
     {scope && filter === 'all' && <div className={classes.workspace}>
       <PlanCalendar roots={tree.roots} today={today} scope={scope} select={(key) => setPosition({ scope: key })} />
-      <PlanScope scope={scope} today={today} link={link} create={(initial, button) => create({ initial, parent: scope.entry }, button)} />
+      <PlanScope scope={scope} today={today} link={link} />
     </div>}
     {scope && filter !== 'all' && (counts?.[filter] ? planGroups(tree.roots, filter, today).map(({ kind, rows }) => (
       <Stack key={kind} gap="sm">
