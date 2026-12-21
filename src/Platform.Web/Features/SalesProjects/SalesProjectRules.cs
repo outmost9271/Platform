@@ -65,9 +65,12 @@ public static class SalesProjectRules
         return project.IsSimplified ? SimplifiedTypes : StandardTypes;
     }
 
+    // Only validated, persisted lines count. A note alone is not a completed cost sheet.
+    internal static bool CostSheetReady(ProjectContent content) => content.CostSheet.Lines.Length > 0;
+
     public static bool StageReady(int stage, ProjectContent content)
     {
-        if (stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
+        if (!CostSheetReady(content) || stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
         if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget))) return false;
         if (stage == QuoteStage && !QuoteApproved(content)) return false;
         var definition = Stages[stage - 1];

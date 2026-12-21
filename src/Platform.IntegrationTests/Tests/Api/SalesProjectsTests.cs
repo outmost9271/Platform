@@ -141,9 +141,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var stage = SalesProjectRules.Stages[number - 1];
         return new(version, number, stage.Fields.ToDictionary(f => f, _ => "已确认"), stage.Tasks.ToList());
     }
+    private static Task<JsonElement> FillCostSheet(HttpClient client, JsonElement p) =>
+        Send(client, $"/api/sales-projects/{p.GetProperty("id").GetGuid()}/cost-sheet",
+            new SalesCostSheetInput(Version(p), [new("产品", "", 1, "套", 8)], ""), true);
     private static async Task<JsonElement> MoveToProcurement(Session s, Guid id)
     {
-        var p = await Detail(s, id);
+        var p = await FillCostSheet(s.Client, await Detail(s, id));
         for (var stage = 1; stage <= 4; stage++) {
             if (stage > 1) p = await Send(s.Client, $"/api/sales-projects/{id}/advance", new SalesVersionInput(Version(p)));
             p = await Send(s.Client, $"/api/sales-projects/{id}/stage", FilledStage(Version(p), stage), true);
@@ -762,7 +765,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var id = (await Send(client, "/api/sales-projects", project)).GetProperty("id").GetGuid();
         var root = $"/api/sales-projects/{id}";
         var stage = await Send(client, root + "/stage", FirstStage(Version(await Detail(sales, id))), true);
-        var before = await Send(client, root + "/advance", new SalesVersionInput(Version(stage)));
+        var priced = await FillCostSheet(client, stage);
+        var before = await Send(client, root + "/advance", new SalesVersionInput(Version(priced)));
         Assert.Empty(FollowUps(before).EnumerateArray());
         var path = root + "/follow-ups";
         const string date = "2000-02-29";
@@ -1005,6 +1009,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(Version(p), Version(saved));
         AssertRequirements(saved, "升级方案", "");
         p = await Send(client, path + "/stage", full, true);
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
+        await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
+        p = await FillCostSheet(client, p);
         Assert.True(p.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/stage", new { version = Version(p), stage = 1, fields = new { }, full.CompletedTasks }, true);
         await BadRequest(client, path + "/stage", FirstStage(Version(p)) with { Requirement = null }, true);
@@ -1482,6 +1489,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var path = $"/api/sales-projects/{id}";
         var p = await Detail(sales, id);
         AssertJson(CostSheet(p), new { lines = Array.Empty<ProjectQuoteLine>(), note = "", total = 0 });
+        await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
         var initial = new SalesCostSheetInput(Version(p), [new("产品", "标准", 2, "套", 9)], "厂商成本");
         p = await Send(client, path + "/cost-sheet", initial, true);
         p = await Send(client, path + "/stage", FirstStage(Version(p)), true);
@@ -1501,6 +1509,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(c2, quote + "/decision", new SalesDecisionInput(Version(p), 1, true, ""));
         Assert.True(p.GetProperty("canComplete").GetBoolean());
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+        p = await Send(client, path + "/cost-sheet", new SalesCostSheetInput(Version(p), [], "仅说明"), true);
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(p), "won", today, "签约"));
+        p = await Send(client, path + "/cost-sheet", edit with { Version = Version(p) }, true);
         p = await Send(client, path + "/complete", new SalesCompletionInput(Version(p), "won", today, "签约"));
         await ExpectStatus(client, HttpMethod.Put, path + "/cost-sheet", new SalesCostSheetInput(Version(p), [], ""), HttpStatusCode.Conflict);
         AssertJson(CostSheet(await Detail(sales, id)), new { edit.Lines, edit.Note, total = 16 });
@@ -1531,6 +1543,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.True(JsonElement.DeepEquals(original, Quotes(p)[0]));
         var edited = Quotes(p)[1];
         p = await Send(o, root + "/stage", FirstStage(Version(p)), true);
+        p = await FillCostSheet(o, p);
         p = await Send(o, root + "/advance", new SalesVersionInput(Version(p)));
         p = await Send(a, path, new SalesQuoteInput(Version(p), [new("服务", "现场", 2, "天", 80)], "单独计费"), true);
         Assert.Equal(160m, Quotes(p)[0].GetProperty("total").GetDecimal());
@@ -1826,6 +1839,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertStagePath(p, 1, 4);
         await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
         await BadRequest(client, path + "/stage", FilledStage(Version(p), 4), true);
+        await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
+        p = await FillCostSheet(client, p);
         p = await Send(client, path + "/stage", FirstStage(Version(p)), true);
         p = await Send(client, path + "/advance", new SalesVersionInput(Version(p)));
         Assert.Equal(4, p.GetProperty("stage").GetInt32());
@@ -2018,6 +2033,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertStagePath(p, 1, 4);
         AssertLinks(p, [(input.ContactIds[0], "张工")], []);
         Assert.False(p.GetProperty("stageReady").GetBoolean());
+        p = await FillCostSheet(client, p);
         var update = FirstStage(Version(p));
         var alternative = update with { Requirement = "另一需求", Budget = "待定", CompletedTasks = [] };
         var stagePath = $"/api/sales-projects/{id}/stage";

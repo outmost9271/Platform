@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
 import {
-  mdiAccountNetworkOutline, mdiAccountSearchOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
+  mdiAccountNetworkOutline, mdiAccountSearchOutline, mdiAccountTieOutline, mdiCalculatorVariantOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
   mdiFlagOutline, mdiTagOutline, mdiTransitConnectionVariant,
 } from '@mdi/js'
@@ -18,6 +18,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import BidDesk from '../components/BidDesk'
+import CostSheet from '../components/CostSheet'
 import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
@@ -54,7 +55,7 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
       })
     }}>
       <Stack gap="lg">
-        <Alert color="orange">{text('确认完结后，项目资料、阶段、项目分析、跟进记录和报价将全部转为只读。', 'Closing this project permanently locks its details, stages, analysis, follow-ups and quotes.')}</Alert>
+        <Alert color="orange">{text('确认完结后，项目资料、阶段、项目分析、跟进记录、报价单和成本单将全部转为只读。', 'Closing this project permanently locks its details, stages, analysis, follow-ups, quotes and cost sheet.')}</Alert>
         <Radio.Group label={text('项目结果', 'Outcome')} value={result} onChange={setResult} required>
           <Group mt="sm" gap="xl"><Radio value="won" label={text('赢单', 'Won')} /><Radio value="lost" label={text('输单', 'Lost')} />
             <Radio value="invalid" label={text('无效', 'Invalid')} /></Group>
@@ -185,6 +186,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     { tabKey: 'analysis', label: text('项目分析(C631S)', 'Analysis (C631S)'), icon: mdiFileChartOutline },
     { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: mdiNoteTextOutline },
     { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: mdiFileDocumentOutline },
+    { tabKey: 'cost', label: text('成本单', 'Cost sheet'), icon: mdiCalculatorVariantOutline },
     { tabKey: 'history', label: text('操作记录', 'Activity'), icon: mdiHistory },
   ]
   const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
@@ -216,6 +218,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? <BidDesk {...props} quoteId={quoteId} onSelect={(selected) => changeView('quote', selected)}
           onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} /> :
+          view === 'cost' ? <CostSheet key={`${project.id}:${project.version}:${editable}`} {...props} editable={editable} /> :
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} canReadChannels={meta.canReadChannels && project.channels !== null}
             addAction={editable &&
               <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
@@ -224,7 +227,8 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             refreshId={refreshId} onLock={setLocked} onSaved={event => setProject(current => current && ({ ...current,
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :
-            <ProjectJourney {...props} key={project.version} onQuote={(selected) => changeView('quote', selected)} onCloseProject={() => setEditor('close')} />}
+            <ProjectJourney {...props} key={project.version} onQuote={(selected) => changeView('quote', selected)}
+              onCost={() => changeView('cost')} onCloseProject={() => setEditor('close')} />}
       </div>
     </IconTabs>
     {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}

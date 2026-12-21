@@ -265,6 +265,11 @@ internal static partial class Workbench
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）");
             }
             Log(project.CreatedAt, "create", converted ? "从线索转换为项目" : "销售新建项目", stageChange: project);
+            if (project.IsSimplified || stageIndex > 0) {
+                var cost = decimal.Round(amount * 0.72m, 2);
+                content.CostSheet = new([new(title, solution, 1, "项", cost)], "厂商含税供货价", cost);
+                Log(project.CreatedAt, "costSheet", $"保存成本单，合计 {cost:0.00} 元");
+            }
             var (flow, plan, method, papers, strategy) = (client % 3) switch {
                 0 => ("信息部提案，财务会签后报总经理。", "技术评审通过后提交采购申请。", "三方询价", "分项报价和服务承诺函", "区分必选和可选费用，说明实施边界。"),
                 1 => ("使用部门初审，采购委员会集体决策。", "纳入本批集中采购。", "邀请招标", "资质文件和技术偏离表", "按评分项逐条响应，附同类项目验收记录。"),

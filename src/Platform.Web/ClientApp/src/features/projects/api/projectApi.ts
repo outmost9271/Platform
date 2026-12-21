@@ -81,14 +81,17 @@ export interface ApprovalStep {
   decidedAt: number | null
 }
 
-export interface ProjectQuote {
+export interface PriceSheet {
+  note: string
+  lines: QuoteLine[]
+  total: number
+}
+
+export interface ProjectQuote extends PriceSheet {
   id: string
   code: string
   projectName: string
   status: QuoteStatus
-  note: string
-  lines: QuoteLine[]
-  total: number
   submittedBy: string | null
   submittedByName: string
   submittedAt: number | null
@@ -163,6 +166,7 @@ export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
     budget: string
     stages: Record<string, StageData>
     quotes: ProjectQuote[]
+    costSheet: PriceSheet
     followUps: ProjectFollowUp[]
     events: ProjectEvent[]
     completionNote: string

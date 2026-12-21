@@ -9,7 +9,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
 import { BidSheet } from './BidSheet'
-import { draftFromQuote, neighborAfterDelete, quoteStage, sameDraft, selectBid, validateBid, type BidDraft } from '../model/bidDraft'
+import { draftFromSheet, neighborAfterDelete, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
@@ -105,9 +105,9 @@ function BidWorkspace({
   const approvalVersion = useRef(preview.version)
   const paper = useRef<HTMLDivElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
-  const original = editing && quote ? draftFromQuote(quote) : null
+  const original = editing && quote ? draftFromSheet(quote) : null
   const draft = original && (changes ?? original)
-  const report = draft ? validateBid(draft, text) : null
+  const report = draft ? validateSheet(draft, text) : null
   const dirty = (editing && changes !== null) || opinion !== ''
   const locked = dirty || Boolean(busy || conflict || confirm)
   const { confirmLeave, commit } = useWorkspaceGuard(dirty, Boolean(busy))

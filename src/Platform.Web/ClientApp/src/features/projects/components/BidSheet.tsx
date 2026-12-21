@@ -1,7 +1,7 @@
 import { Button, Group, Stack, Table, Text, Textarea, TextInput } from '@mantine/core'
 import { mdiDeleteOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { BusinessTable, RecordDialog } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
@@ -12,7 +12,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { computeQuoteLineAmount } from '../model/quoteMath'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
-import type { ProjectDetail, ProjectQuote, QuoteLine } from '../api/projectApi'
+import type { PriceSheet, ProjectDetail, ProjectQuote, QuoteLine } from '../api/projectApi'
 import styles from './BidDesk.module.css'
 
 interface BidEditor {
@@ -62,7 +62,7 @@ function SheetHeader({ project, quote }: SheetProps) {
   )
 }
 
-function RemoveBidLine({ editor }: { editor: BidEditor }) {
+function RemoveBidLine({ editor, label: itemLabel }: { editor: BidEditor; label: string }) {
   const text = useBilingualText()
   const [opened, setOpened] = useState(false)
   const [key, setKey] = useState<string | null>(null)
@@ -74,7 +74,7 @@ function RemoveBidLine({ editor }: { editor: BidEditor }) {
     <Button type="button" variant="subtle" color="red" aria-haspopup="dialog" disabled={!lines.length}
       leftSection={<Icon path={mdiDeleteOutline} size={0.8} aria-hidden="true" />} onClick={() => setOpened(true)}>{label}</Button>
     {opened && <RecordDialog title={label} onClose={close} size="md">
-      <AppSelect searchable label={text('报价明细', 'Quote item')} value={key} onChange={setKey}
+      <AppSelect searchable label={itemLabel} value={key} onChange={setKey}
         data={lines.map((line, index) => ({ value: String(line.key), label: `${index + 1} · ${line.name || '—'}` }))} />
       {selected && <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{selected.specification || '—'}</Text>}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={label} submitColor="red"
@@ -87,10 +87,18 @@ function RemoveBidLine({ editor }: { editor: BidEditor }) {
   </>
 }
 
-function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
+interface PriceSheetProps {
+  sheet: PriceSheet
+  kind: 'quote' | 'cost'
+  editor?: BidEditor
+  children?: ReactNode
+}
+
+function BidItems({ sheet, kind, editor }: PriceSheetProps) {
   const text = useBilingualText()
   const body = useRef<HTMLTableSectionElement>(null)
-  const lines = editor?.draft.lines ?? quote.lines
+  const lines = editor?.draft.lines ?? sheet.lines
+  const cost = kind === 'cost'
   const columns = [
     { field: 'name', title: text('产品名称', 'Product') },
     { field: 'specification', title: text('规格说明', 'Specification') },
@@ -116,7 +124,7 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
 
   function cell(index: number, field: keyof QuoteLine, title: string) {
     if (!editor) {
-      const line = quote.lines[index]
+      const line = sheet.lines[index]
       if (field === 'unitPrice') return formatMoney(line.unitPrice)
       return line[field] === '' ? '—' : line[field]
     }
@@ -142,11 +150,11 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
   return (
     <Stack gap="xs">
       <div className={`${table.wide} ${styles.items}`}>
-        <BusinessTable aria-label={text('报价明细', 'Quote items')} layout="fixed" tabularNums className={styles.ledger}
+        <BusinessTable aria-label={cost ? text('成本明细', 'Cost items') : text('报价明细', 'Quote items')} layout="fixed" tabularNums className={styles.ledger}
           {...(editor && { horizontalSpacing: 6, verticalSpacing: 'xs' })}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th scope="col" w="2.5rem" aria-label={text('序号', 'Line')}>#</Table.Th>
+              <Table.Th scope="col" w="4rem" aria-label={text('序号', 'Line')}>#</Table.Th>
               {columns.map(({ field, title }) => (
                 <Table.Th scope="col" key={field} data-field={field}>
                   {title}{editor && field !== 'specification' && <span aria-hidden="true" className={styles.required}> *</span>}
@@ -157,7 +165,7 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
           </Table.Thead>
           <Table.Tbody ref={body}>
             {lines.map((_, index) => {
-              const saved = quote.lines[index]
+              const saved = sheet.lines[index]
               const amount = editor ? editor.report.rows[index].amount : computeQuoteLineAmount(saved.quantity, saved.unitPrice)
               return (
                 <Table.Tr key={editor?.draft.lines[index].key ?? index} data-editing={editor ? true : undefined}>
@@ -182,29 +190,37 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
             disabled={lines.length >= 100} onClick={addLine} data-bid-invalid={editor.attempted && !lines.length ? true : undefined}>
             {text('添加明细', 'Add item')}
           </Button>
-          <RemoveBidLine editor={editor} />
+          <RemoveBidLine editor={editor} label={cost ? text('成本明细', 'Cost item') : text('报价明细', 'Quote item')} />
           <Text size="xs" c="dimmed">{lines.length} / 100</Text>
           {editor.attempted && editor.report.countError && <Text size="sm" c="red" role="alert">{editor.report.countError}</Text>}
         </Group>
-      ) : !lines.length && <Empty appearance="compact" description={text('暂无报价明细', 'No items yet')} />}
+      ) : !lines.length && <Empty appearance="compact" description={cost ? text('暂无成本明细', 'No costs yet') : text('暂无报价明细', 'No items yet')} />}
     </Stack>
   )
 }
 
 export function BidSheet({ project, quote, editor }: SheetProps) {
+  return <PriceSheetBody sheet={quote} kind="quote" editor={editor}>
+    <SheetHeader project={project} quote={quote} />
+  </PriceSheetBody>
+}
+
+export function PriceSheetBody({ sheet, kind, editor, children }: PriceSheetProps) {
   const text = useBilingualText()
-  const total = editor ? editor.report.total : quote.total
+  const cost = kind === 'cost'
+  const total = editor ? editor.report.total : sheet.total
   const totalError = editor?.attempted && editor.report.totalError
   const noteError = editor?.attempted ? editor.report.noteError : undefined
-  const noteLabel = text('报价说明', 'Quote notes')
+  const noteLabel = cost ? text('成本说明', 'Cost notes') : text('报价说明', 'Quote notes')
   return (
     <div className={styles.sheet}>
-      <SheetHeader project={project} quote={quote} />
-      <BidItems quote={quote} editor={editor} />
+      {children}
+      <BidItems sheet={sheet} kind={kind} editor={editor} />
       <div className={styles.settlement}>
         <div className={styles.total} aria-live="polite" aria-atomic="true">
           <Text size="sm" fw={500}>
-            {editor ? text('本次草稿合计（含税）', 'Draft total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
+            {cost ? text('成本合计（含税）', 'Total cost incl. tax') :
+              editor ? text('本次草稿合计（含税）', 'Draft total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
           </Text>
           <Text component="output" fw={650} size="xl">{total === null ? '—' : formatMoney(total)}</Text>
           {totalError && <Text size="sm" c="red" tabIndex={-1} data-bid-invalid>{totalError}</Text>}
@@ -216,7 +232,7 @@ export function BidSheet({ project, quote, editor }: SheetProps) {
         ) : (
           <Stack gap={4}>
             <Text size="sm" c="dimmed">{noteLabel}</Text>
-            <Text size="sm" className={styles.prose}>{quote.note || '—'}</Text>
+            <Text size="sm" className={styles.prose}>{sheet.note || '—'}</Text>
           </Stack>
         )}
       </div>

@@ -351,6 +351,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPut("{id:guid}/stage")]
     public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return Task.FromResult<string?>("仅支持编辑当前阶段");
+        if (p.Stage == 1 && p.IsSimplified && !SalesProjectRules.CostSheetReady(content))
+            return Task.FromResult<string?>("简化流程开始需求识别前，请先完成成本单");
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
             return Task.FromResult<string?>("阶段字段或事项不正确");
@@ -372,6 +374,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var path = SalesProjectRules.StagePath(p.IsSimplified);
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
         if (next == 0) return Task.FromResult<string?>("请通过完结登记提交最终结果");
+        if (!SalesProjectRules.CostSheetReady(content)) return Task.FromResult<string?>("请先完成成本单再推进项目");
         if (!SalesProjectRules.StageReady(p.Stage, content))
             return Task.FromResult<string?>(p.Stage == SalesProjectRules.QuoteStage && !SalesProjectRules.QuoteApproved(content)
                 ? "当前报价须通过全部审批后才能进入制定投标策略阶段" : "请先保存并完成当前阶段信息与全部事项");
@@ -397,7 +400,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified)) return Task.FromResult<string?>("请先完成当前流程的所有阶段事项和报价审批");
+        if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified)) return Task.FromResult<string?>("请先完成成本单、当前流程的所有阶段事项和报价审批");
         if (input.Result is not ("won" or "lost" or "invalid") || string.IsNullOrWhiteSpace(input.Note) || input.Date < BusinessDate.FromInstant(p.CreatedAt) || input.Date > BusinessDate.Today)
             return Task.FromResult<string?>("请核对完结结果、说明与日期（创建日至今天）");
         p.Stage = 6; p.Result = input.Result; p.CompletedDate = input.Date;

@@ -236,9 +236,24 @@ public sealed class SalesProjectRulesTests
     public void UnknownTypesDoNotSelectAPath(string projectType) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => SalesProjectRules.IsSimplifiedType(projectType));
 
+    [Fact]
+    public void CostSheetRequiresSavedItemsToAdvanceOrCloseOnEitherPath()
+    {
+        var content = FilledStages(1, 2, 3, 4, 5);
+        content.Quotes.Add(ApprovedQuote());
+        content.CostSheet = new([], "仅有说明", 0);
+        foreach (var stage in SalesProjectRules.Stages) Assert.False(SalesProjectRules.StageReady(stage.Number, content));
+        Assert.False(SalesProjectRules.CanComplete(4, content, true));
+        Assert.False(SalesProjectRules.CanComplete(5, content, false));
+        content.CostSheet = new([new("赠品", "", 1, "套", 0)], "", 0);
+        Assert.True(SalesProjectRules.StageReady(1, content));
+        Assert.True(SalesProjectRules.CanComplete(4, content, true));
+        Assert.True(SalesProjectRules.CanComplete(5, content, false));
+    }
+
     private static ProjectContent FilledStages(params int[] path)
     {
-        var content = new ProjectContent { Requirement = "需求", Budget = "预算" };
+        var content = new ProjectContent { Requirement = "需求", Budget = "预算", CostSheet = new([new("产品", "", 1, "套", 10)], "", 10) };
         foreach (var number in path) {
             var stage = SalesProjectRules.Stages[number - 1];
             content.Stages[number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
