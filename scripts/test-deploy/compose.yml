@@ -10,6 +10,9 @@ services:
     env_file: ./allowed-clients.env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      PLATFORM_Kestrel__Endpoints__Https__Url: https://+:8443
+      PLATFORM_Kestrel__Endpoints__Https__Certificate__Path: /run/secrets/tls.crt
+      PLATFORM_Kestrel__Endpoints__Https__Certificate__KeyPath: /run/secrets/tls.key
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?Set PLATFORM_ADMIN_PASSWORD}
       PLATFORM_Identity__ApplicationCookieName: .${PLATFORM_INSTANCE_NAME:?Set PLATFORM_INSTANCE_NAME}
       PLATFORM_XorKey: ${PLATFORM_XOR_KEY:?Set PLATFORM_XOR_KEY}
@@ -19,6 +22,8 @@ services:
       PLATFORM_CaptchaConfig__Provider: None
     ports:
       - "${PLATFORM_LISTEN_HOST:?Set PLATFORM_LISTEN_HOST}:${PLATFORM_PORT:?Set PLATFORM_PORT}:8080"
+      - "${PLATFORM_LISTEN_HOST}:${PLATFORM_HTTPS_PORT:?Set PLATFORM_HTTPS_PORT}:8443"
+    secrets: [tls.crt, tls.key]
     volumes:
       - files:/app/files
     healthcheck:
@@ -62,6 +67,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+
+secrets:
+  tls.crt:
+    file: ./tls.crt
+  tls.key:
+    file: ./tls.key
 
 networks:
   default:

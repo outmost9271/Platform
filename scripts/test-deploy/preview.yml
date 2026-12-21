@@ -12,6 +12,11 @@ services:
       <<: *build
       target: api
     ports: !reset []
+    secrets: !reset []
+    environment:
+      PLATFORM_Kestrel__Endpoints__Https__Url: !reset null
+      PLATFORM_Kestrel__Endpoints__Https__Certificate__Path: !reset null
+      PLATFORM_Kestrel__Endpoints__Https__Certificate__KeyPath: !reset null
     # Only Vite sees the browser address. Its private API must accept the proxy connection.
     env_file: !reset []
     networks: [default, data]
@@ -31,6 +36,11 @@ services:
       PREVIEW_CLIENT: ${PLATFORM_PREVIEW_CLIENT:-}
     ports:
       - "${PLATFORM_LISTEN_HOST}:${PLATFORM_PORT}:63000"
+      - "${PLATFORM_LISTEN_HOST}:${PLATFORM_HTTPS_PORT}:8443"
+    secrets: [tls.crt, tls.key]
+    # Recreate just the entry on certificate renewal, even if the image is unchanged.
+    labels:
+      platform.tls.serial: ${PLATFORM_TLS_SERIAL:-}
     volumes:
       - type: bind
         source: ${PLATFORM_WORKTREE}/src/Platform.Web/ClientApp/src
