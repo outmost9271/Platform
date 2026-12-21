@@ -54,7 +54,7 @@ test('sidebar-groups', { tag: '@侧栏在公共导航与后台分组之间切换
 
 test('sidebar-history', { tag: '@管理切换保留两侧的最近页面，并复用侧栏' }, async ({ page }) => {
   await loginAdmin(page)
-  const publicPage = '/reports?tab=weekly#summary'
+  const publicPage = '/reports?section=service-tickets#summary'
   await page.goto(publicPage)
   const sidebar = page.locator('[data-modal-workspace-sidebar]')
   const manage = sidebar.getByRole('button', { name: '管理', exact: true })

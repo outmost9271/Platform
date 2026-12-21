@@ -100,48 +100,46 @@ test('contact-focus', { tag: '@矮屏联系人表单正反向 Tab 时焦点不�
   }
 })
 
-async function mockReports(page: Page) {
-  const userId = 'dialog-test'
+async function mockTickets(page: Page) {
   const today = '2026-12-03'
-  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
-  await page.route('**/api/reports', (route) => route.fulfill({
-    json: { today, userId, requestToken: 'test', followUp: '', dailyReports: [], weeklyReports: [] },
-  }))
-  await page.route('**/api/reports/calendar**', (route) => route.fulfill({
-    json: { serverTime: Date.parse(`${today}T15:00:00+08:00`), registrationDate: today, workdays: { [today]: true } },
-  }))
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'dialog-test' } }))
   await page.route('**/api/product-lines/options**', (route) => route.fulfill({ json: [] }))
   await page.route('**/api/service-tickets**', (route) => route.fulfill({
     json: route.request().url().includes('/options/') ? [] : { items: [], total: 0, page: 1, requestToken: 'test', businessToday: today },
   }))
 }
 
-test('daily-escape', { tag: '@日报一次 Escape 只打开放弃确认，继续编辑或再次 Escape 恢复原输入焦点' }, async ({ page }) => {
-  await mockReports(page)
-  await page.goto('/reports')
-  const composer = page.getByRole('region', { name: '新增日报' })
-  await expect(composer.locator('[data-dates-input]')).toHaveText('2026年12月03日')
-  await composer.getByRole('button', { name: '放大新增日报' }).click()
-  const editor = page.getByRole('dialog', { name: '新增日报' })
-  await expect(editor.getByLabel('今日目标')).toBeFocused()
-  const goal = editor.getByLabel('明日目标')
-  const confirm = page.getByRole('dialog', { name: '放弃未提交的修改？' })
-  const keep = confirm.getByRole('button', { name: '继续编辑' })
-  await goal.fill('继续编辑的目标')
-  for (const method of ['Escape', '继续编辑']) {
-    await page.keyboard.press('Escape')
-    await expect(keep).toBeFocused()
-    await expect(confirm.getByRole('button', { name: /^关闭/ })).toBeVisible()
-    if (method === 'Escape') await page.keyboard.press('Escape')
-    else await keep.click()
-    await expect(confirm).toBeHidden()
-    await expect(goal).toBeFocused()
-    await expect(goal).toHaveValue('继续编辑的目标')
-  }
+test('scroll-lock', { tag: '@表单和叠加确认框锁定背景滚动时，主页面和工具栏宽度保持稳定' }, async ({ page }) => {
+  await mockTickets(page)
+  await page.goto('/reports?section=service-tickets')
+  const add = page.getByRole('button', { name: '新增服务工单', exact: true })
+  await expect(add).toBeEnabled()
+  // 空工单列表也要覆盖背景出现纵向滚动条的情况。
+  await page.locator('main').evaluate((main) => { main.style.minHeight = '150vh' })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(page.viewportSize()!.height)
+  const body = page.locator('body')
+  const measure = () => page.locator('main, [data-workspace-toolbar]').evaluateAll((nodes) => nodes.flatMap((node) => {
+    const { left, width } = node.getBoundingClientRect()
+    return [left, width]
+  }))
+  const baseline = await measure()
+  await add.click()
+  await expect(body).toHaveAttribute('data-scroll-locked', '1')
+  expect(await measure()).toEqual(baseline)
+  const editor = page.getByRole('dialog', { name: '新增服务工单' })
+  await editor.getByLabel('工单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '故障处理' }).click()
+  await editor.getByRole('button', { name: '取消', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: '有未保存内容' })
+  await expect(body).toHaveAttribute('data-scroll-locked', '2')
+  expect(await measure()).toEqual(baseline)
+  await confirm.getByRole('button', { name: '放弃修改' }).click()
+  await expect(body).not.toHaveAttribute('data-scroll-locked', /.+/)
+  expect(await measure()).toEqual(baseline)
 })
 
 test('ticket-escape', { tag: '@新增工单按 Escape 依次关闭下拉、请求放弃、返回编辑，保留所选类型' }, async ({ page }) => {
-  await mockReports(page)
+  await mockTickets(page)
   await page.goto('/reports?section=service-tickets')
   await page.getByRole('button', { name: '新增服务工单', exact: true }).first().click()
   const editor = page.getByRole('dialog', { name: '新增服务工单' })
@@ -169,7 +167,7 @@ test('ticket-escape', { tag: '@新增工单按 Escape 依次关闭下拉、请�
 })
 
 test('product-line-escape', { tag: '@产品线保留专用关闭名称，删除确认替换详情且可逐层返回' }, async ({ page }) => {
-  await mockReports(page)
+  await mockTickets(page)
   await page.route('**/api/product-lines?*', (route) => route.fulfill({
     json: { items: [{ id: 'line', name: '测试产品线', description: '' }], total: 1, page: 1, requestToken: 'test' },
   }))
