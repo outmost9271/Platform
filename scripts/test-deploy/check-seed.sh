@@ -42,6 +42,9 @@ seed
 [[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,
     jsonb_array_elements(p."Content"::jsonb->$$events$$) event
     WHERE event->>$$type$$ IN ($$create$$, $$advance$$, $$complete$$)') == t ]]
+[[ $(sql 'SELECT bool_and((jsonb_typeof("Content"::jsonb->$$costSheet$$) = $$object$$
+    AND jsonb_typeof("Content"::jsonb->$$costSheet$$->$$lines$$) = $$array$$) IS TRUE)
+    FROM "SalesProjects"') == t ]]
 # Check each independent quote and its submission snapshot before the deliberate customer rename.
 [[ $(sql 'WITH quotes AS (
     SELECT p."Name" AS project, p."OwnerId" AS seller, u."RealName" AS submitter, c."FullName" AS customer,

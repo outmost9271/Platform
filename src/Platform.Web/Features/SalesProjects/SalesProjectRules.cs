@@ -147,9 +147,29 @@ public static class SalesProjectRules
         return new(normalized, defaultRouteId, assignments);
     }
 
+    private const int MaxLines = 100;
+    private const decimal MaxTotal = 1_000_000_000_000m;
+
+    internal static ProjectCostSheet CostSheet(SalesCostSheetInput input)
+    {
+        if (input.Lines.Length > MaxLines) throw new ArgumentException("成本明细不能超过 100 条");
+        var lines = Array.ConvertAll(input.Lines, line => new ProjectQuoteLine(
+            line.Name, line.Specification, line.Quantity, line.Unit, line.UnitPrice));
+        var total = LinesTotal(lines);
+        if (total > MaxTotal) throw new ArgumentException("成本总额不能超过一万亿元");
+        return new(lines, input.Note, total);
+    }
+
     public static decimal QuoteTotal(IReadOnlyList<ProjectQuoteLine> lines)
     {
-        if (lines.Count is < 1 or > 100) throw new ArgumentException("请填写 1 至 100 条报价明细");
+        if (lines.Count is < 1 or > MaxLines) throw new ArgumentException("请填写 1 至 100 条报价明细");
+        var total = LinesTotal(lines);
+        if (total <= 0 || total > MaxTotal) throw new ArgumentException("报价总额须大于零且不超过一万亿元");
+        return total;
+    }
+
+    private static decimal LinesTotal(IReadOnlyList<ProjectQuoteLine> lines)
+    {
         decimal total = 0;
         foreach (var line in lines)
         {
@@ -161,7 +181,6 @@ public static class SalesProjectRules
                 throw new ArgumentException("请核对产品名称、单位、数量（最多三位小数）与单价（最多两位小数）");
             total += decimal.Round(line.Quantity * line.UnitPrice, 2, MidpointRounding.AwayFromZero);
         }
-        if (total <= 0 || total > 1000000000000) throw new ArgumentException("报价总额须大于零且不超过一万亿元");
         return total;
     }
 }
