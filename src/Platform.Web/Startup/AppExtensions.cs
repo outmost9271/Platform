@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Admin;
@@ -21,6 +22,27 @@ internal static class AppExtensions
 
     private static readonly WebSocketOptions DefaultWebSocketOptions =
         new() { KeepAliveInterval = TimeSpan.FromMinutes(30) };
+
+    // Only the published test application receives this setting. Check the peer before
+    // forwarded headers, response caching, static files and WebSocket upgrades.
+    internal static void UseTestClientAllowlist(this IApplicationBuilder app, string? clients)
+    {
+        if (clients is null)
+            return;
+
+        var allowed = clients.Split(',').Select(IPAddress.Parse).ToHashSet();
+        app.Use((context, next) =>
+        {
+            var peer = context.Connection.RemoteIpAddress;
+            if (peer is { IsIPv4MappedToIPv6: true })
+                peer = peer.MapToIPv4();
+            if (peer is not null && (IPAddress.IsLoopback(peer) || allowed.Contains(peer)))
+                return next(context);
+
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        });
+    }
 
     extension(WebApplication app)
     {
@@ -51,6 +73,7 @@ internal static class AppExtensions
 
         internal void UseMiddlewares()
         {
+            app.UseTestClientAllowlist(Environment.GetEnvironmentVariable("PLATFORM_TEST_CLIENTS"));
             app.UseRequestLocalization();
 
             app.UseResponseCaching();

@@ -8,7 +8,9 @@ import webfontDownload from 'vite-plugin-webfont-dl'
 import { i18nVirtualManifest } from './plugins/vite-i18n-virtual-manifest.ts'
 
 function workbenchPlugin(): Plugin {
-  const clients = new Set(['127.0.0.1', process.env.PREVIEW_HOST, process.env.PREVIEW_CLIENT])
+  const policy = process.env.PLATFORM_TEST_CLIENTS
+  if (!policy) throw new Error('工作台缺少访问白名单 PLATFORM_TEST_CLIENTS。')
+  const clients = new Set(['127.0.0.1', ...policy.split(','), process.env.PREVIEW_CLIENT])
   return {
     name: 'isolated-workbench',
     configureServer(server) {

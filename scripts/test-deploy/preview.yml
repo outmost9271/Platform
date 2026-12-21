@@ -12,6 +12,8 @@ services:
       <<: *build
       target: api
     ports: !reset []
+    # Only Vite sees the browser address. Its private API must accept the proxy connection.
+    env_file: !reset []
     networks: [default, data]
   db:
     networks: [data]
@@ -24,9 +26,9 @@ services:
       <<: *build
       target: vite
     restart: unless-stopped
+    env_file: ./allowed-clients.env
     environment:
-      PREVIEW_HOST: ${PLATFORM_LISTEN_HOST}
-      PREVIEW_CLIENT: ${PLATFORM_PREVIEW_CLIENT:?Set PLATFORM_PREVIEW_CLIENT}
+      PREVIEW_CLIENT: ${PLATFORM_PREVIEW_CLIENT:-}
     ports:
       - "${PLATFORM_LISTEN_HOST}:${PLATFORM_PORT}:63000"
     volumes:

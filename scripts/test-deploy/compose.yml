@@ -7,6 +7,7 @@ services:
     build:
       context: ${APP_BUILD_CONTEXT:-.}
     restart: unless-stopped
+    env_file: ./allowed-clients.env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?Set PLATFORM_ADMIN_PASSWORD}

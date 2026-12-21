@@ -34,8 +34,8 @@ unset COMPOSE_PROJECT_NAME COMPOSE_FILE PLATFORM_INSTANCE_NAME PLATFORM_PROJECT_
 initialize() {
   [[ $listen =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $listen != 0.0.0.0 && $listen != 127.* ]] || fail '请指定本机专用 IPv4：PLATFORM_LISTEN_HOST。'
   ip -o -4 addr show | awk '{split($4,a,"/"); print a[1]}' | grep -Fxq "$listen" || fail '监听地址不在本机。'
-  if [[ $kind == preview ]]; then
-    [[ $client =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail '请指定浏览器 IPv4：PLATFORM_PREVIEW_CLIENT。'
+  if [[ $kind == preview && $client ]]; then
+    [[ $client =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail '工作台附加地址 PLATFORM_PREVIEW_CLIENT 必须为 IPv4。'
   fi
   [[ $admin ]] || read -rp '测试管理员用户名：' admin
   [[ $password ]] || read -rsp '测试管理员口令：' password
@@ -93,6 +93,7 @@ grep -Fxq "SMOKE_BASE_URL=$url" "$dir/smoke.env" || fail '冒烟地址与实例�
 printf '%s  %s  %s\n' "$name" "$url" "$dir"
 
 if [[ $action == up ]]; then
+  install -m 0600 scripts/test-deploy/allowed-clients.env "$dir/allowed-clients.env"
   install -m 0600 scripts/test-deploy/compose.yml "$dir/compose.yml"
   if [[ $kind == preview ]]; then install -m 0600 scripts/test-deploy/preview.yml "$dir/preview.yml"; fi
 fi
@@ -132,7 +133,7 @@ case $action in
       mv "$dir/deployments" "$history/"
       echo "保留部署记录和备份：$history"
     fi
-    rm -f -- "$dir"/{.env,smoke.env,worktree,branch,compose.yml,preview.yml,.deploy.lock,.lifecycle.lock}
+    rm -f -- "$dir"/{.env,smoke.env,allowed-clients.env,worktree,branch,compose.yml,preview.yml,.deploy.lock,.lifecycle.lock}
     rmdir -- "$dir"
     exit ;;
   up)

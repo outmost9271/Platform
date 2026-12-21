@@ -38,12 +38,16 @@ docker compose version
 bash scripts/test-deploy/check-branches.sh
 ```
 
-首次创建时，按本机约定设置专用宿主机 IPv4；工作台另需浏览器所在机器的 IPv4。以下用变量表示，实际地址和测试账号由仓库外的本机约定提供：
+首次创建时，按本机约定设置专用宿主机 IPv4。工作台如需允许额外的浏览器来源，可同时设置 `PLATFORM_PREVIEW_CLIENT`（单个 IPv4）：
 
 ```bash
 export PLATFORM_LISTEN_HOST="${HOST_IP:?请先设置宿主机地址}"
-export PLATFORM_PREVIEW_CLIENT="${BROWSER_IP:?请先设置浏览器所在机器地址}"
+export PLATFORM_PREVIEW_CLIENT="${BROWSER_IP:-}"
 ```
+
+**设计工作台和测试站**统一使用仓库的[入口白名单](../scripts/test-deploy/allowed-clients.env)：允许 `192.168.133.1`、`192.168.133.233`，另保留宿主机和容器回环访问以便冒烟和健康检查。工作台的附加地址不会替换上述地址。仅按实际连接来源匹配，不信任转发头，不放开整个网段。通过白名单后仍须正常登录。
+
+`preview up` 和 `test up` 均刷新实例内的白名单与模板，`start` 只重启原容器。工作台由 Vite 检查，拒绝时直接断开连接（可能提示 `ERR_EMPTY_RESPONSE`），其内部应用不重复检查代理地址；测试站由应用在静态文件和转发头处理前检查，拒绝时返回 `403`。正式部署不使用该测试配置。
 
 首次创建会询问内置测试管理员用户名及初始口令（输入口令不回显）。非交互操作通过外部环境注入 `PLATFORM_TEST_ADMIN_USERNAME`、`PLATFORM_TEST_ADMIN_PASSWORD`；用户名须与应用内置管理员一致，口令避开单引号、反斜杠和换行。不把凭据写进命令行、日志、仓库或 `VITE_*`。已有环境使用原配置，再次执行 `up` 不重置账号。
 

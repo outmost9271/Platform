@@ -10,7 +10,7 @@
 
 [scripts/deploy.sh](../scripts/deploy.sh) 用于**更新已配置的独立测试环境**，不是通用生产部署工具。每次通过 `--env-dir` 显式选择仓库外的环境目录，脚本没有默认部署目标。该目录须包含 `compose.yml` 和 `.env`；应用源码始终来自脚本所在工作树。
 
-下文 `TEST_ENV_DIR` 代表已核对的环境目录。执行前确认工作树、分支、目标实例和数据保留范围；更改 Compose 项目名时先确认数据卷仍指向预期数据。地址、账号及凭据由环境提供，不写入仓库。
+下文 `TEST_ENV_DIR` 代表已核对的环境目录。执行前确认工作树、分支、目标实例和数据保留范围；更改 Compose 项目名时先确认数据卷仍指向预期数据。测试入口的[访问白名单](branch-environments.md#2-首次部署)由仓库维护；实例监听地址、账号及凭据由环境提供，不写入仓库。
 
 本地测试部署脚本以 Debug 发布，不要求 ImageSharp 构建许可证；容器仍以 Production 运行。为每个实例配置独立的登录 Cookie 名称：浏览器 Cookie 不按端口隔离，避免同一主机的其他实例覆盖会话。
 
@@ -18,7 +18,7 @@
 
 本机分支环境由[分支脚本](../scripts/branch-env.sh)自动配置。以下是其他部署主机手动准备测试站的底层要求，不能用于把分支绑定到其他工作树的环境。
 
-1. 在仓库外创建专用环境目录。复制 [Compose 模板](../scripts/test-deploy/compose.yml)、[环境变量模板](../scripts/test-deploy/.env.example) 和[冒烟模板](../scripts/smoke.env.example)，分别保存为 `compose.yml`、`.env` 和 `smoke.env`。`.env` 与 `smoke.env` 设为权限 `0600`。
+1. 在仓库外创建专用环境目录。复制 [Compose 模板](../scripts/test-deploy/compose.yml)、[入口白名单](../scripts/test-deploy/allowed-clients.env)、[环境变量模板](../scripts/test-deploy/.env.example) 和[冒烟模板](../scripts/smoke.env.example)，分别保存为 `compose.yml`、`allowed-clients.env`、`.env` 和 `smoke.env`。`.env` 与 `smoke.env` 设为权限 `0600`。手动维护的旧站更新时须同步模板与白名单，保留原实例配置和数据卷。
 2. 填入环境独有的实例名、全小写 Compose 项目名、监听地址和可用端口。模板用实例名派生容器、网络、数据卷名称及登录 Cookie；应用之外的服务不发布端口。数据库口令和应用密钥另行生成，勿复用管理员口令。
 3. 配置初始管理员口令，并在 `smoke.env` 填写同一实例的根地址和实际管理员凭据。核对实例名、Compose 项目名和端口未被其他环境使用，然后按[常规更新](#常规更新)执行首次部署。首次启动会创建数据库与文件卷。
 
