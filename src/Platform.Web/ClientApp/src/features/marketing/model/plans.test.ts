@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { entryPath, planReturn, validDate } from '../public/planLinks'
-import { availableChild, buildPlanTree, currentPath, periodKey, planMoney, visiblePlans } from './planTree'
+import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, planGroups, planMoney } from './planTree'
 import { percent } from './board'
 import {
   validGoals, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
@@ -28,20 +28,24 @@ const plan: Plan = {
 describe('计划管理层级', () => {
   const entry = (kind: Plan['kind'], date: string) => ({ ...entryFromPlan(plan), ...periodFor(kind, date), id: `${kind}-${date}` })
 
-  it('无序记录按年倒序、年内正序；折叠隐藏整枝，不拆分同日起始的各级', () => {
+  it('按年度倒序、年内正序排列直属下级；定位优先本周，没有本周时逐级回退', () => {
     const today = '2024-01-15'
     const tree = buildPlanTree([
       entry('week', '2024-01-15'), entry('quarter', '2024-07-01'), entry('year', '2023-01-01'),
       entry('month', '2024-02-01'), entry('week', '2024-01-01'), entry('quarter', '2024-01-01'),
       entry('year', '2024-01-01'), entry('month', '2024-01-01'), entry('quarter', '2023-01-01'),
     ])!
-    const rows = (keys: string[]) => visiblePlans(tree.roots, new Set(keys)).map((n) => n.key)
-    const current = currentPath(today).slice(0, 3)
-    expect(rows([])).toEqual(['year:2024-01-01', 'year:2023-01-01'])
-    expect(rows(current)).toEqual(['year:2024-01-01', 'quarter:2024-01-01', 'month:2024-01-01',
-      'week:2024-01-01', 'week:2024-01-15', 'month:2024-02-01', 'quarter:2024-07-01', 'year:2023-01-01'])
-    expect(rows(tree.branches).at(-1)).toBe('quarter:2023-01-01')
-    expect(rows([current[0], current[2]])).toEqual(['year:2024-01-01', 'quarter:2024-01-01', 'quarter:2024-07-01', 'year:2023-01-01'])
+    expect(planGroups(tree.roots, 'all', today).map(({ rows }) => rows.map((n) => n.key))).toEqual([
+      ['year:2024-01-01', 'year:2023-01-01'], ['quarter:2024-01-01', 'quarter:2024-07-01', 'quarter:2023-01-01'],
+      ['month:2024-01-01', 'month:2024-02-01'], ['week:2024-01-01', 'week:2024-01-15'],
+    ])
+    const week = currentPlan(tree.nodes, today)!
+    expect(week.key).toBe('week:2024-01-15')
+    expect(calendarScope(week).children.map((n) => n.key)).toEqual(['week:2024-01-01', 'week:2024-01-15'])
+    expect(currentPlan(tree.nodes, '2024-02-01')?.key).toBe('month:2024-02-01')
+    expect(currentPlan(tree.nodes, '2024-03-31')?.key).toBe('quarter:2024-01-01')
+    expect(currentPlan(tree.nodes, '2024-04-01')?.key).toBe('year:2024-01-01')
+    expect(currentPlan(tree.nodes, '2025-01-01')).toBeUndefined()
   })
 
   it('跨年周归入周一所在月，只接受完整且不重复的已建计划层级', () => {
@@ -52,6 +56,8 @@ describe('计划管理层级', () => {
     const tree = buildPlanTree([week, month, year, quarter])!
     expect(tree.nodes.get(periodKey(week))?.ancestors.map((n) => n.entry)).toEqual([year, quarter, month])
     expect(tree.nodes.size).toBe(4)
+    const nextYear = buildPlanTree([week, month, year, quarter, entry('year', '2027-01-01')])!
+    expect(calendarScope(currentPlan(nextYear.nodes, '2027-01-01')!).entry).toBe(month)
     expect(buildPlanTree([week, year, quarter])).toBeNull()
     expect(buildPlanTree([year, month])).toBeNull()
     expect(buildPlanTree([year, year])).toBeNull()

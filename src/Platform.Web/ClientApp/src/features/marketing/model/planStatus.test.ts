@@ -3,7 +3,7 @@ import { toBusinessDate } from '@Shared/utils/businessDate'
 import { summarize, type PlanState } from './board'
 import { entryFromPlan, needsInput, periodFor, type Plan, type PlanEntry, type PlanKind } from './plans'
 import { deadline, planCounts, planStatus, type PlanFilter } from './planStatus'
-import { availableChild, buildPlanTree, periodKey, planRows } from './planTree'
+import { availableChild, buildPlanTree, periodKey, planGroups } from './planTree'
 
 function entry(kind: PlanKind, date: string, version = 1): PlanEntry {
   return {
@@ -59,21 +59,21 @@ describe('计划完结状态', () => {
     expect(summarize([closed, filled])).toMatchObject({ filled: 1, performance: { amount: 42, amountGoal: 20 } })
   })
 
-  it('待完结计数含逾期，筛选穿透折叠且不改变展开状态、上级链或已建周期', () => {
+  it('待完结含逾期，跨年度筛选按周期分组，不改变上级链或可建周期', () => {
     const today = '2027-01-26'
     const month = entry('month', today)
     const items = [entry('year', today), entry('quarter', today), month,
       { ...entry('week', '2027-01-04', 0), closedAt }, entry('week', '2027-01-11', 0),
       entry('week', '2027-01-18'), entry('week', '2027-01-25')]
+    items.push(entry('year', '2026-01-01'))
     const tree = buildPlanTree(items)!
-    const expanded = new Set<string>()
-    const rows = (filter: PlanFilter) => planRows(tree.roots, expanded, filter, today)
-    expect(planCounts(items, today)).toEqual({ all: 7, due: 2, overdue: 1, closed: 1 })
-    expect(rows('due').map(({ status }) => status)).toEqual(['overdue', 'due'])
-    expect(rows('overdue').map(({ node }) => node.entry.start)).toEqual(['2027-01-11'])
-    expect(rows('closed').map(({ node }) => node.entry.start)).toEqual(['2027-01-04'])
-    expect(rows('due')[0].node.ancestors.at(-1)?.entry).toBe(month)
+    const groups = (filter: PlanFilter) => planGroups(tree.roots, filter, today)
+    expect(planCounts(items, today)).toEqual({ all: 8, due: 3, overdue: 2, closed: 1 })
+    expect(groups('due').map(({ kind }) => kind)).toEqual(['year', 'week'])
+    expect(groups('due')[1].rows.map(({ entry }) => planStatus(entry, today))).toEqual(['overdue', 'due'])
+    expect(groups('overdue').flatMap(({ rows }) => rows.map((node) => node.entry.start))).toEqual(['2026-01-01', '2027-01-11'])
+    expect(groups('closed')[0].rows.map((node) => node.entry.start)).toEqual(['2027-01-04'])
+    expect(groups('due')[1].rows[0].ancestors.at(-1)?.entry).toBe(month)
     expect(availableChild(tree.nodes.get(periodKey(month))!, today)).toBeUndefined()
-    expect(rows('all').map(({ node }) => node.entry.kind)).toEqual(['year'])
   })
 })

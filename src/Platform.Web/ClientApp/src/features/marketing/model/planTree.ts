@@ -30,28 +30,30 @@ export function buildPlanTree(entries: readonly PlanEntry[]) {
     siblings.push(node)
   }
   roots.sort((a, b) => b.entry.start.localeCompare(a.entry.start))
-  const branches: string[] = []
-  for (const { key, children } of nodes.values()) {
-    if (!children.length) continue
-    branches.push(key)
+  for (const { children } of nodes.values()) {
     children.sort((a, b) => a.entry.start.localeCompare(b.entry.start))
   }
-  return { roots, nodes, branches }
+  return { roots, nodes }
 }
 
-export function visiblePlans(roots: PlanNode[], expanded?: ReadonlySet<string>): PlanNode[] {
-  return roots.flatMap((node) => !expanded || expanded.has(node.key) ? [node, ...visiblePlans(node.children, expanded)] : [node])
+export function currentPlan(nodes: ReadonlyMap<string, PlanNode>, today: string) {
+  const key = planKinds.map((kind) => periodKey(periodFor(kind, today))).findLast((value) => nodes.has(value))
+  return key ? nodes.get(key) : undefined
 }
 
-// Search the entire tree without changing disclosure state or pruning children used by creation.
-export function planRows(roots: PlanNode[], expanded: ReadonlySet<string>, filter: PlanFilter, today: string) {
-  return visiblePlans(roots, filter === 'all' ? expanded : undefined)
-    .map((node) => ({ node, status: planStatus(node.entry, today) }))
-    .filter(({ status }) => matchesPlanFilter(status, filter))
+// A week is a row in its Monday's month, which can be in the previous calendar year.
+export function calendarScope(node: PlanNode) {
+  return node.entry.kind === 'week' ? node.ancestors.at(-1)! : node
 }
 
-export function currentPath(today: string) {
-  return planKinds.map((kind) => periodKey(periodFor(kind, today)))
+// Traverse every level before filtering: a matching week need not have a matching parent.
+export function planGroups(roots: PlanNode[], filter: PlanFilter, today: string) {
+  let level = roots
+  return planKinds.map((kind) => {
+    const rows = level.filter(({ entry }) => matchesPlanFilter(planStatus(entry, today), filter))
+    level = level.flatMap((node) => node.children)
+    return { kind, rows }
+  }).filter(({ rows }) => rows.length)
 }
 
 /** Prefer this period if available, then the first gap in the selected parent. */

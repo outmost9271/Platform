@@ -1,15 +1,3 @@
-.planRow {
-  scroll-margin-block-start: 3.5rem;
-  &[data-plan-kind='year'] { font-weight: 600; }
-  &[data-plan-kind='week'] a { font-weight: 400; }
-  & a :global(.mantine-Badge-root) { vertical-align: middle; }
-  &[data-highlight] {
-    box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
-    background-color: var(--app-list-hover);
-  }
-  &[data-highlight] a { color: var(--mantine-color-anchor); }
-}
-
 .metric {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
