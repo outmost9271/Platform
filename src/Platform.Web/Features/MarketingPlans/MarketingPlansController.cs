@@ -143,6 +143,7 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
         if (input == null && kind != "week") return BadRequest(new { message = "只有周计划可以创建待填写条目。" });
+        if (id == null && period.Start > BusinessDate.Today) return BadRequest(new { message = "不能创建未来周期的计划。" });
 
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         MarketingPlan plan;

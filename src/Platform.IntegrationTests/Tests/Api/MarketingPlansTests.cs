@@ -25,6 +25,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private const string EntriesUrl = Url + "/entries";
     private const string Csrf = "X-CSRF-TOKEN";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+    private static DateOnly BeijingToday => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
     private static readonly int[] StandardPath = [1, 2, 3, 4, 5];
     private static readonly int[] SimplifiedPath = [1, 4];
     private static MarketingPlanInput Week => new("week", "2025-01-01", PerformanceGoal: 0,
@@ -337,6 +338,82 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
                 PerformanceGoal: 25, CompletedAmount: 7, CompletedPerformance: 0),
             new MarketingPlanEntry(month.Id, "month", start, new(2024, 1, 31), 1, 0, 10,
                 PerformanceGoal: 8, CompletedAmount: 3, CompletedPerformance: 0)], (await Entries(client)).Items);
+    }
+
+    [Fact]
+    public async Task BothCreateRoutesRejectFuturePeriodsBeforeCheckingParents()
+    {
+        using var owner = await Login();
+        var client = owner.Client;
+        async Task Reject(string url, object input)
+        {
+            using var response = await client.PostAsJsonAsync(url, input, Token);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+            Assert.Contains("未来周期", json.GetProperty("message").GetString());
+        }
+
+        // Keep all periods in the future even if the requests span Beijing midnight.
+        var tomorrow = BeijingToday.AddDays(1);
+        await Reject(Url, NonWeekly("year", $"{tomorrow.AddYears(1):yyyy-MM-dd}", 0, 0));
+        await Reject(Url, NonWeekly("quarter", $"{tomorrow.AddMonths(3):yyyy-MM-dd}", 0, 0));
+        await Reject(Url, NonWeekly("month", $"{tomorrow.AddMonths(1):yyyy-MM-dd}", 0, 0));
+        var week = Week with { Date = $"{tomorrow.AddDays(7):yyyy-MM-dd}" };
+        await Reject(Url, week);
+        await Reject(EntriesUrl, new { week.Kind, week.Date });
+        Assert.Empty((await Entries(client)).Items);
+    }
+
+    [Fact]
+    public async Task CreateUsesPeriodStartForCurrentAndHistoricalPlans()
+    {
+        using var owner = await Login();
+        var client = owner.Client;
+        var today = BeijingToday;
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var quarter = month.AddMonths(-((today.Month - 1) % 3));
+        await Save(client, NonWeekly("year", $"{today.Year}-12-31", 0, 0));
+        await Save(client, NonWeekly("quarter", $"{quarter.AddMonths(3).AddDays(-1):yyyy-MM-dd}", 0, 0));
+        await Save(client, NonWeekly("month", $"{month.AddMonths(1).AddDays(-1):yyyy-MM-dd}", 0, 0));
+        var historical = await Save(client, NonWeekly("year", "2000-12-31", 0, 0));
+        Assert.True(historical.LateEntry);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothCreateRoutesAcceptTheCurrentWeekThroughSunday(bool pending)
+    {
+        using var owner = await Login();
+        var client = owner.Client;
+        var today = BeijingToday;
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        foreach (var kind in new[] { "year", "quarter", "month" })
+            await Save(client, NonWeekly(kind, $"{monday:yyyy-MM-dd}", 0, 0));
+
+        var date = $"{monday.AddDays(6):yyyy-MM-dd}";
+        if (pending) await Expect(HttpStatusCode.Created, client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, date }, Token));
+        else await Save(client, Week with { Date = date });
+        var plan = (await Get(client, date: date)).Plan!;
+        Assert.Equal(monday, plan.Start);
+        Assert.Equal(pending ? 0 : 1, plan.Version);
+    }
+
+    [Fact]
+    public async Task ExistingFuturePlansRemainReadableAndEditable()
+    {
+        using var owner = await Login();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var start = new DateOnly(BeijingToday.Year + 1, 1, 1);
+        var plan = new MarketingPlan { UserId = owner.Id, Kind = "year", Start = start, Version = 1 };
+        db.MarketingPlans.Add(plan);
+        await db.SaveChangesAsync(Token);
+
+        var input = NonWeekly(plan.Kind, $"{start:yyyy-MM-dd}", 10, 20) with { Version = plan.Version };
+        Assert.Equal(plan.Id, (await Get(owner.Client, input.Kind, input.Date)).Plan!.Id);
+        Assert.Equal(2, (await Save(owner.Client, input, plan.Id)).Version);
+        await Expect(HttpStatusCode.Conflict, owner.Client.PutAsJsonAsync($"{Url}/{plan.Id}", input, Token));
     }
 
     [Fact]
