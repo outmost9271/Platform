@@ -35,7 +35,7 @@ function CarrySelection({ userId, period, dimension, source, draft, savedProject
     prefill = { id: live.id, name: live.name, code: live.code, currentStage: live.stage, stagePath: live.stagePath, targetStage: 0, description }
   } else if (!project && customer?.name.trim()) {
     const fields = { customerId: customer.id, customerName: customer.name, description }
-    prefill = 'contacts' in source ? { ...fields, contacts: source.contacts } : { ...fields, name: source.name }
+    prefill = 'contacts' in source ? { ...fields, contacts: source.contacts } : { ...fields, name: source.name, amount: source.amount }
   }
   const error = read.error && !isNotFoundError(read.error) && <ReadError error={read.error} loading={read.isValidating} retry={() => void read.mutate()} />
   if (!prefill) return <DraggableModal opened title={text('核实上期事项', 'Check previous item')} size="lg" returnFocus={false} onClose={onClose}>
@@ -49,7 +49,7 @@ function CarrySelection({ userId, period, dimension, source, draft, savedProject
   </DraggableModal>
 
   const items = planItems(draft, dimension)
-  return <PlanItemEditor userId={userId} period={period} dimension={dimension} index={items.length} projects={draft.projects}
+  return <PlanItemEditor userId={userId} period={period} dimension={dimension} index={items.length} work={draft}
     savedProjects={savedProjects} onClose={onClose} onConfirm={(item) => onConfirm(item, source)}
     carry={{ prefill, error, checking: read.isValidating, duplicate: (item) => items.some((other) => workKey(other) === workKey(item)) }} />
 }

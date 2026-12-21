@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import { getCalendarWeek } from '@Shared/utils/calendarWeek'
+import { wanNumber, wanToYuan } from '@Shared/utils/currency'
 
 export const planKinds = ['year', 'quarter', 'month', 'week'] as const
 export type PlanKind = typeof planKinds[number]
@@ -7,7 +8,7 @@ export const isPlanKind = (value: string | null): value is PlanKind => planKinds
 export type Period = { kind: PlanKind; start: string; end: string }
 export type NamedRecord = { id: string; name: string }
 type CustomerWork = { customerId: string; customerName: string; description: string }
-export type OpportunityItem = CustomerWork & { name: string }
+export type OpportunityItem = CustomerWork & { name: string; amount: number }
 export type ProjectChoice = NamedRecord & { code?: string; currentStage: number; stagePath: number[] }
 export type ProjectItem = ProjectChoice & { targetStage: number; description: string }
 export type BreakthroughItem = CustomerWork & { contacts: NamedRecord[] }
@@ -33,6 +34,7 @@ export type Plan = PlanBase & {
   breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
 }
 export type PlanResponse = { requestToken: string; plan: Plan | null; parentAmount: number | null }
+// Only text inputs use 万元. Confirmed items and all plan/API numbers are in yuan.
 export type Draft = PlanWork & { opportunityAmount: string; performanceGoal: string }
 
 const iso = 'YYYY-MM-DD'
@@ -67,9 +69,24 @@ export function planHierarchy(period: Period, items: PlanEntry[]) {
   return { existing: find(period), missing, parentAmount: parent?.opportunityAmount ?? null }
 }
 
-// Plan targets allow zero and cents, independently of the whole-yuan amount on a project.
+export const maxPlanAmount = 9_999_999_999.99
+
+// Six decimal places in 万元 preserve cents. Reject exponents and excess precision before conversion.
 export function validPlanAmount(raw: string) {
-  return /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && Number(raw) <= 9_999_999_999.99
+  const value = raw.trim()
+  return /^(?:\d+(?:\.\d{0,6})?|\.\d{1,6})$/.test(value) && Number(value) <= maxPlanAmount / 10_000
+}
+
+export function opportunityAmountError(raw: string, items: OpportunityItem[], index: number) {
+  if (!raw.trim()) return 'required'
+  if (!/^\d+$/.test(raw)) return 'integer'
+  const others = sumOpportunityAmounts(items) - (items[index]?.amount ?? 0)
+  if (!validPlanAmount(raw) || others + wanToYuan(raw) > maxPlanAmount) return 'total'
+}
+
+export function validWeeklyGoal(items: OpportunityItem[]) {
+  return items.every(({ amount }) => Number.isSafeInteger(amount) && amount >= 0 && amount % 10_000 === 0)
+    && sumOpportunityAmounts(items) <= maxPlanAmount
 }
 
 // Ratios are display-only. Round once, in integer cents.
@@ -77,9 +94,9 @@ const cents = (amount: number) => BigInt(Math.round(amount * 100))
 const rounded = (numerator: bigint, denominator: bigint) => (numerator + denominator / 2n) / denominator
 const hundredPercent = 1_000_000n // four decimal places in percentage points
 
-export function percentageOf(amount: string, parentAmount: number | null) {
-  if (!parentAmount || !validPlanAmount(amount)) return ''
-  return shareOfGoal(Number(amount), parentAmount)
+export function percentageOf(draftWan: string, parentAmount: number | null) {
+  if (!parentAmount || !validPlanAmount(draftWan)) return ''
+  return shareOfGoal(wanToYuan(draftWan.trim()), parentAmount)
 }
 
 // Actuals can exceed the maximum value allowed for an individual plan target.
@@ -97,11 +114,11 @@ export function monthlyShare(actual: number, parentAmount: number | null) {
 }
 
 export function validGoals(kind: PlanKind, draft: Draft) {
-  return validPlanAmount(draft.performanceGoal) && (kind === 'week' || validPlanAmount(draft.opportunityAmount))
+  return validPlanAmount(draft.performanceGoal) && (kind === 'week'
+    ? validWeeklyGoal(draft.opportunityItems) : validPlanAmount(draft.opportunityAmount))
 }
 
-// Weekly opportunities have a count target, not an amount target. The stored zero is a placeholder.
-export const opportunityTarget = (plan: PlanBase) => plan.kind === 'week' ? null : plan.opportunityAmount
+export const opportunityTarget = (plan: PlanBase) => plan.opportunityAmount
 
 // Version zero means no submission, even after closure. An explicitly saved zero goal is different.
 export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.version === 0
@@ -109,8 +126,8 @@ export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.ve
 export function initialDraft(plan: Plan | null): Draft {
   const filled = plan && !needsInput(plan)
   return {
-    performanceGoal: filled ? String(plan.performanceGoal) : '',
-    opportunityAmount: filled && plan.kind !== 'week' ? String(plan.opportunityAmount) : '',
+    performanceGoal: filled ? wanNumber(plan.performanceGoal) : '',
+    opportunityAmount: filled && plan.kind !== 'week' ? wanNumber(plan.opportunityAmount) : '',
     opportunityItems: plan?.opportunityItems ?? [], projects: plan?.projects ?? [], breakthroughs: plan?.breakthroughs ?? [],
   }
 }
@@ -148,11 +165,11 @@ export function changeWork(draft: Draft, item: WorkItem, index: number, remove =
 // Never send calculated metrics, labels or follow-up dates back as editable plan data.
 export function planCommand(period: Period, draft: Draft, version?: number) {
   const opportunity = period.kind === 'week'
-    ? { opportunityItems: draft.opportunityItems.map(({ customerId, name, description }) =>
-        ({ customerId, name: name.trim(), description: description.trim() })) }
-    : { opportunityAmount: Number(draft.opportunityAmount) }
+    ? { opportunityItems: draft.opportunityItems.map(({ customerId, name, amount, description }) =>
+        ({ customerId, name: name.trim(), amount, description: description.trim() })) }
+    : { opportunityAmount: wanToYuan(draft.opportunityAmount.trim()) }
   return {
-    kind: period.kind, date: period.start, version, performanceGoal: Number(draft.performanceGoal), ...opportunity,
+    kind: period.kind, date: period.start, version, performanceGoal: wanToYuan(draft.performanceGoal.trim()), ...opportunity,
     projects: draft.projects.map(({ id, currentStage, targetStage, description }) =>
       ({ id, currentStage, targetStage, description: description.trim() })),
     breakthroughs: draft.breakthroughs.map(({ customerId, contacts, description }) =>

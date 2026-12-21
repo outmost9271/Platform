@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest'
+import { formatWan, wanNumber, wanToYuan } from '@Shared/utils/currency'
 import { entryPath, planReturn, validDate } from '../public/planLinks'
-import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, planGroups, planMoney } from './planTree'
+import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, planGroups } from './planTree'
 import { percent } from './board'
 import {
-  validGoals, entryFromPlan, initialDraft, needsInput, percentageOf, periodFor, planCommand, planHierarchy,
-  changeWork, monthlyShare, planTotals, shareOfGoal, shiftDate, targetStages, validPlanAmount, withinParent, workErrors, type Plan,
+  changeWork, entryFromPlan, initialDraft, monthlyShare, needsInput, opportunityAmountError, opportunityTarget,
+  percentageOf, periodFor, planCommand, planHierarchy, planTotals, shareOfGoal, shiftDate, sumOpportunityAmounts,
+  targetStages, validGoals, validPlanAmount, withinParent, workErrors, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
-  ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 0, performanceGoal: 0.1, completedPerformance: 0.12,
+  ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 30_000, performanceGoal: 0.1, completedPerformance: 0.12,
   opportunities: [
     { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
     { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
   ],
-  opportunityItems: [{ customerId: 'x', customerName: '客户甲', name: ' 扩容 ', description: ' 调研 ' }],
+  opportunityItems: [{ customerId: 'x', customerName: '客户甲', name: ' 扩容 ', amount: 30_000, description: ' 调研 ' }],
   projects: [
     { id: 'a', name: '推进甲', followUpDate: '2027-01-01', currentStage: 1, targetStage: 4, stagePath: [1, 4], description: '评审' },
     { id: 'c', name: '推进丙', followUpDate: null, currentStage: 3, targetStage: 5, stagePath: [1, 2, 3, 4, 5], description: '报价' },
@@ -87,13 +89,20 @@ describe('计划管理层级', () => {
     expect(availableChild(full.children[0], today)).toBeUndefined()
   })
 
-  it('缓存只保存各期实绩摘要，待填写不显示假零；万元简写不丢分，未达标不进位到百分之百', () => {
+  it('按万元展示不分组、不补尾零，回填后仍精确到分', () => {
+    for (const [yuan, wan] of [[0, '0'], [0.01, '0.000001'], [0.29, '0.000029'], [12_000_000, '1200'],
+      [12_000_000.01, '1200.000001'], [9_999_999_999.99, '999999.999999']] as const) {
+      expect(wanNumber(yuan)).toBe(wan)
+      expect(formatWan(yuan)).toBe(`${wan} 万元`)
+      expect(wanToYuan(wan)).toBe(yuan)
+    }
+  })
+
+  it('缓存区分各期目标和实绩，待填写不显示假零，未达标不进位到百分之百', () => {
     const summary = entryFromPlan(plan)
-    expect(summary).toMatchObject({ completedAmount: 30, completedPerformance: 0.12 })
+    expect(summary).toMatchObject({ opportunityAmount: 30_000, completedAmount: 30, completedPerformance: 0.12 })
     expect(summary).not.toHaveProperty('opportunities')
     expect(entryFromPlan({ ...plan, version: 0 })).toMatchObject({ completedAmount: null, completedPerformance: null })
-    expect(planMoney(12000000, true)).toBe('1,200 万')
-    expect(planMoney(12000000.01, true)).toBe('¥12,000,000.01')
     expect(percent({ count: 860, goal: 1200 }, 2)).toBe(71.67)
     expect(percent({ count: 999999, goal: 1000000 }, 2)).toBe(99.99)
     expect(percent({ count: 110, goal: 100 }, 2)).toBe(110)
@@ -124,14 +133,14 @@ describe('市场计划管理', () => {
     expect(planHierarchy(month, [year, quarter]).parentAmount).toBe(25)
   })
 
-  it('只按已填写的商机金额计算上级占比，零基数不产生无效百分比', () => {
-    expect(percentageOf('25', 100)).toBe('25')
-    expect(percentageOf('1', 3)).toBe('33.3333')
+  it('按万元草稿和元单位上级目标计算占比，零基数不产生无效百分比', () => {
+    expect(percentageOf('25', 1_000_000)).toBe('25')
+    expect(percentageOf('0.000001', 0.03)).toBe('33.3333')
     expect(percentageOf('0', 100)).toBe('0')
     expect(percentageOf('1', 0)).toBe('')
-    expect(percentageOf('0.001', 1)).toBe('')
+    expect(percentageOf('0.0000001', 1)).toBe('')
     expect(percentageOf('0.01', null)).toBe('')
-    expect(percentageOf('2500000000.00', 9999999999.99)).toBe('25')
+    expect(percentageOf('250000.00', 9_999_999_999.99)).toBe('25')
   })
 
   it('年季月分别校验业绩与商机金额，提交两个工作类别，不提交商机条目和数量', () => {
@@ -139,10 +148,13 @@ describe('市场计划管理', () => {
       const p = periodFor(kind, period.start)
       const record = { ...plan, ...p, opportunityAmount: 235.12, performanceGoal: 80.5, opportunityCount: 0, opportunityItems: [] }
       const draft = initialDraft(record)
+      expect(draft).toMatchObject({ performanceGoal: '0.00805', opportunityAmount: '0.023512' })
       expect(validGoals(kind, draft)).toBe(true)
       expect(validGoals(kind, { ...draft, performanceGoal: '' })).toBe(false)
-      expect(validGoals(kind, { ...draft, opportunityAmount: '3.141' })).toBe(false)
+      expect(validGoals(kind, { ...draft, opportunityAmount: '3.1415926' })).toBe(false)
       expect(validGoals(kind, { ...draft, performanceGoal: '0', opportunityAmount: '0' })).toBe(true)
+      expect(planCommand(p, { ...draft, performanceGoal: '0.000001', opportunityAmount: '999999.999999' }))
+        .toMatchObject({ performanceGoal: 0.01, opportunityAmount: 9_999_999_999.99 })
       expect(planTotals(record).opportunities.amountGoal).toBe(235.12)
       expect(entryFromPlan(record)).toMatchObject({
         performanceGoal: 80.5, completedPerformance: 0.12, opportunityAmount: 235.12, completedAmount: 30,
@@ -185,13 +197,18 @@ describe('市场计划管理', () => {
     expect(entryFromPlan(saved)).toMatchObject({ completedAmount: 30, completedPerformance: 0 })
     expect(initialDraft(saved).performanceGoal).toBe('0')
     expect(validGoals('week', initialDraft(saved))).toBe(true)
-    expect(planCommand(period, initialDraft(saved), blank.version)).toMatchObject({ version: 0, performanceGoal: 0 })
+    expect(opportunityTarget(saved)).toBe(0)
+    expect(sumOpportunityAmounts(initialDraft(saved).opportunityItems)).toBe(0)
+    const command = planCommand(period, initialDraft(saved), blank.version)
+    expect(command).toMatchObject({ version: 0, performanceGoal: 0, opportunityItems: [] })
+    expect(command).not.toHaveProperty('opportunityAmount')
   })
 
-  it('周商机只比较数量，金额占月商机目标，独立的赢单业绩不参与商机计算', () => {
+  it('周商机数量、金额目标与实际分别统计，独立的赢单业绩不参与商机计算', () => {
     const totals = planTotals(plan)
+    expect(opportunityTarget(plan)).toBe(30_000)
     expect(totals).toEqual({
-      opportunities: { count: 2, goal: 1, amount: 30, amountGoal: null },
+      opportunities: { count: 2, goal: 1, amount: 30, amountGoal: 30_000 },
       projects: { count: 1, goal: 2 },
       breakthroughs: { count: 1, goal: 2 },
     })
@@ -201,8 +218,8 @@ describe('市场计划管理', () => {
   })
 
   it('业绩目标允许显式为零，实际金额可超出单项目上限，月目标为零时不计算占比', () => {
-    for (const amount of ['', '1.001', '-1', '1e2', '10000000000', ' ']) expect(validPlanAmount(amount)).toBe(false)
-    for (const amount of ['0', '9999999999.99']) expect(validPlanAmount(amount)).toBe(true)
+    for (const amount of ['', '1.0000001', '-1', '1e2', '1000000', ' ', '.']) expect(validPlanAmount(amount)).toBe(false)
+    for (const amount of ['0', '0.000001', '.5', '1.', '999999.999999']) expect(validPlanAmount(amount)).toBe(true)
     expect(shareOfGoal(10000000000, 5000000000)).toBe('200')
     expect(shareOfGoal(30, 0)).toBe('')
     expect(shareOfGoal(0, 30)).toBe('0')
@@ -237,10 +254,43 @@ describe('市场计划管理', () => {
     expect(plan.opportunityItems).toHaveLength(1)
   })
 
-  it('只提交业绩目标、工作安排和阶段校验值，不回传统计值、联系人姓名和跟进进度', () => {
-    expect(planCommand(period, initialDraft(plan), plan.version)).toEqual({
+  it('每项周商机必填非负整数万元，编辑替换原金额，新增和带入按新合计限制', () => {
+    const items = plan.opportunityItems
+    for (const raw of ['', ' ']) expect(opportunityAmountError(raw, items, 1)).toBe('required')
+    for (const raw of ['-1', '+1', '1.0', '.5', '1.', '1e2', '0x10', '1,000']) {
+      expect(opportunityAmountError(raw, items, 1)).toBe('integer')
+    }
+    expect(opportunityAmountError('0', items, 1)).toBeUndefined()
+    expect(opportunityAmountError('999999', items, 0)).toBeUndefined()
+    expect(opportunityAmountError('1000000', items, 0)).toBe('total')
+    expect(opportunityAmountError('999996', items, 1)).toBeUndefined()
+    expect(opportunityAmountError('999997', items, 1)).toBe('total')
+  })
+
+  it('周草稿增改删除只改变目标合计，零金额可提交；明细金额按元校验并防止合计越界', () => {
+    const draft = initialDraft(plan)
+    const [item] = draft.opportunityItems
+    expect(draft.performanceGoal).toBe('0.00001')
+    expect(validGoals('week', { ...draft, performanceGoal: '0.0000001' })).toBe(false)
+    const added = changeWork(draft, { ...item, name: '二期', amount: wanToYuan('4') }, 1)
+    expect(sumOpportunityAmounts(added.opportunityItems)).toBe(70_000)
+    const edited = changeWork(added, { ...item, amount: 0 }, 0)
+    expect(sumOpportunityAmounts(edited.opportunityItems)).toBe(40_000)
+    const removed = changeWork(edited, edited.opportunityItems[1], 1, true)
+    expect(sumOpportunityAmounts(removed.opportunityItems)).toBe(0)
+    expect(validGoals('week', removed)).toBe(true)
+    expect(planCommand(period, removed)).toMatchObject({ opportunityItems: [{ amount: 0 }] })
+    for (const amount of [-10_000, 1, 9_999_970_000]) {
+      expect(validGoals('week', changeWork(draft, { ...item, amount }, 1))).toBe(false)
+    }
+    expect(sumOpportunityAmounts(plan.opportunities)).toBe(30)
+    expect(item.amount).toBe(30_000)
+  })
+
+  it('周计划只提交元单位明细、业绩和工作安排，不回传目标合计、统计值和跟进进度', () => {
+    expect(planCommand(period, { ...initialDraft(plan), opportunityAmount: '123' }, plan.version)).toEqual({
       kind: 'week', date: period.start, version: 4, performanceGoal: 0.1,
-      opportunityItems: [{ customerId: 'x', name: '扩容', description: '调研' }],
+      opportunityItems: [{ customerId: 'x', name: '扩容', amount: 30_000, description: '调研' }],
       projects: [{ id: 'a', currentStage: 1, targetStage: 4, description: '评审' }, { id: 'c', currentStage: 3, targetStage: 5, description: '报价' }],
       breakthroughs: [{ customerId: 'x', contactIds: ['b', 'a'], description: '拜访' }, { customerId: 'y', contactIds: ['c'], description: '回访' }],
     })
