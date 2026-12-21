@@ -10,83 +10,95 @@ public sealed class PlanReviewRulesTests
     private static readonly Guid Customer = Guid.NewGuid();
     private static readonly Guid Project = Guid.NewGuid();
     private static readonly DateOnly Monday = new(2026, 4, 13);
-    private static readonly MarketingContact Contact = new(Guid.NewGuid(), "李经理");
     private static readonly MarketingOpportunityItem Target = new(Customer, "甲公司", "扩容", "需求沟通", 10_000);
 
     private static PlanEvidence Evidence() => new(new MarketingPlanModel(Guid.NewGuid(), "week", Monday,
-        Monday.AddDays(6), 1, 1, 10_000, 0, 0, [new(Project, "扩容", 10_000, Monday)], [Target],
-        [new(Project, "扩容", Monday, 1, 4, [1, 4], "采购")],
-        [new(Customer, "甲公司", [Contact], "引荐", Monday)]), 500,
-        [new(Project, "扩容", Customer, "甲公司", 10_000, Monday)], [],
-        [new(4, false, false, null, 1, 1, Monday)], [[new(Contact.Id, Contact.Name, 1, 1, Monday)]], []);
+        Monday.AddDays(6), 1, 1, 10_000, 20_000, 0, [new(Project, "扩容", 500, Monday)], [Target],
+        [new(Project, "扩容", FollowUpDate: Monday, CurrentStage: 1, TargetStage: 4, StagePath: [1, 4],
+            Description: "采购", ActualStage: 4, Completed: true)],
+        [new(Customer, "甲公司", [new(Guid.NewGuid(), "李经理")], "引荐", Monday)]),
+        [new(Project, "扩容", Customer, "甲公司", 500, Monday)]);
 
-    private static PlanReviewInput Input() => new(1, "key", "完成本期沟通", "", "", "", [
-        new("opportunities", 0, [Project], "", "", ""), new("projects", 0, [], "", "", ""),
-        new("breakthroughs", 0, [], "achieved", "", "")]);
+    private static PlanReviewInput Input() => new(1, "key", [
+        new("opportunities", 0, Project, "", ""), new("projects", 0, null, "", ""),
+        new("breakthroughs", 0, null, "", "")]);
 
     [Fact]
-    public void RequiresEveryOriginalRowAndRejectsDuplicateOrCrossCustomerLinks()
+    public void RequiresEachKindAndIndexOnceRegardlessOfDecisionOrderOrGoalShortfalls()
     {
         var evidence = Evidence();
         var input = Input();
+        Array.Reverse(input.Decisions);
         Assert.Null(PlanReviewRules.Validate(evidence, input));
         Assert.NotNull(PlanReviewRules.Validate(evidence, input with { Decisions = [] }));
-        Assert.NotNull(PlanReviewRules.Validate(evidence with { Deals = [evidence.Deals[0] with { CustomerId = Guid.NewGuid() }] }, input));
-        var other = input.Decisions[0] with { Index = 1 };
-        Assert.NotNull(PlanReviewRules.Validate(evidence with { Plan = evidence.Plan with { OpportunityItems = [Target, Target] } },
-            input with { Decisions = [.. input.Decisions, other] }));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EitherWeeklyOpportunityShortfallRequiresReasonAndImprovement(bool shortOnCount)
-    {
-        var evidence = Evidence();
-        var input = Input();
-        if (shortOnCount)
+        foreach (var invalid in new ReviewDecision[] { null!, input.Decisions[1], input.Decisions[0] with { Index = -1 },
+            input.Decisions[0] with { Index = 1 }, input.Decisions[0] with { Kind = "unknown" } })
         {
-            var plan = evidence.Plan with { OpportunityCount = 2, OpportunityItems = [Target, Target with { Amount = 0 }] };
-            evidence = evidence with { Plan = plan };
-            input = input with { Decisions = [.. input.Decisions, new("opportunities", 1, [], "", "carry", "下周继续")] };
+            input.Decisions[0] = invalid;
+            Assert.NotNull(PlanReviewRules.Validate(evidence, input));
         }
-        else
-        {
-            var plan = evidence.Plan with { OpportunityAmount = 20_000, OpportunityItems = [Target with { Amount = 20_000 }] };
-            evidence = evidence with { Plan = plan };
-        }
-        Assert.Equal("请说明目标未达成的原因。", PlanReviewRules.Validate(evidence, input));
-        input = input with { Reason = "客户调整预算" };
-        Assert.Equal("请填写下期改进措施。", PlanReviewRules.Validate(evidence, input));
-        Assert.Null(PlanReviewRules.Validate(evidence, input with { Improvement = "提前确认预算" }));
     }
 
     [Fact]
-    public void ContactEffectNeedsFullCoverageAndCollaboratorsMustExplainTheirRole()
+    public void OnlyOneSameCustomerCandidateCanBeClaimedAndCannotBeShared()
     {
         var evidence = Evidence();
         var input = Input();
-        evidence.Contacts[0][0] = evidence.Contacts[0][0] with { Mine = 0 };
-        Assert.NotNull(PlanReviewRules.Validate(evidence, input));
-        input.Decisions[2] = input.Decisions[2] with { Action = "joint", Reason = "联合拜访" };
         Assert.Null(PlanReviewRules.Validate(evidence, input));
-        evidence.Contacts[0][0] = evidence.Contacts[0][0] with { FollowUps = 0, LastDate = null };
-        Assert.NotNull(PlanReviewRules.Validate(evidence, input));
+        Assert.NotNull(PlanReviewRules.Validate(evidence with { Deals = [] }, input));
+        Assert.NotNull(PlanReviewRules.Validate(evidence with { Deals = [evidence.Deals[0] with { CustomerId = Guid.NewGuid() }] }, input));
+        var second = input.Decisions[0] with { Index = 1 };
+        Assert.NotNull(PlanReviewRules.Validate(evidence with { Plan = evidence.Plan with { OpportunityItems = [Target, Target] } },
+            input with { Decisions = [.. input.Decisions, second] }));
     }
 
     [Theory]
-    [InlineData(1, false, null)]
-    [InlineData(null, false, null)]
-    [InlineData(6, false, "lost")]
-    [InlineData(4, true, null)]
-    public void UnverifiedChangedAndLostProjectsNeedHandlingEvenWithFollowUps(int? stage, bool changed, string? result)
+    [InlineData("adjust", "预算调整", true)]
+    [InlineData("stop", "不再跟进", true)]
+    [InlineData("carry", "下周继续", false)]
+    [InlineData("", "未立项", false)]
+    [InlineData("adjust", " \t", false)]
+    [InlineData("stop", "\0", false)]
+    public void UnmatchedOpportunityNeedsAdjustOrStopAndAReason(string action, string reason, bool valid)
+    {
+        var input = Input();
+        input.Decisions[0] = new("opportunities", 0, null, action, reason);
+        Assert.Equal(valid, PlanReviewRules.Validate(Evidence(), input) == null);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CompletedWorkRejectsExplanationsAndActions(int index)
+    {
+        var input = Input();
+        var row = input.Decisions[index];
+        input.Decisions[index] = row with { Reason = "多余说明" };
+        Assert.NotNull(PlanReviewRules.Validate(Evidence(), input));
+        input.Decisions[index] = row with { Action = "adjust" };
+        Assert.NotNull(PlanReviewRules.Validate(Evidence(), input));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void IncompleteProjectOrBreakthroughNeedsOnlyAReasonUpToOneThousandCharacters(int index)
     {
         var evidence = Evidence();
-        evidence.Projects[0] = evidence.Projects[0] with { Stage = stage, PathChanged = changed, Result = result };
+        // A follow-up alone does not override the project completion computed by Details.
+        if (index == 1) evidence.Plan.Projects[0] = evidence.Plan.Projects[0] with { Completed = false };
+        else evidence.Plan.Breakthroughs[0] = evidence.Plan.Breakthroughs[0] with { FollowUpDate = null };
         var input = Input();
         Assert.NotNull(PlanReviewRules.Validate(evidence, input));
-        input.Decisions[1] = input.Decisions[1] with { Action = "adjust", Reason = "流程调整" };
-        Assert.NotNull(PlanReviewRules.Validate(evidence, input));
-        Assert.Null(PlanReviewRules.Validate(evidence, input with { Improvement = "提前确认预算" }));
+        var valid = input.Decisions[index] with { Reason = new string('甲', 1000) };
+        input.Decisions[index] = valid;
+        Assert.Null(PlanReviewRules.Validate(evidence, input));
+        foreach (var invalid in new[] { valid with { Reason = " " }, valid with { Reason = valid.Reason + "乙" },
+            valid with { Action = "stop" }, valid with { ProjectId = Project } })
+        {
+            input.Decisions[index] = invalid;
+            Assert.NotNull(PlanReviewRules.Validate(evidence, input));
+        }
     }
 }
