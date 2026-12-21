@@ -19,7 +19,7 @@
 本机分支环境由[分支脚本](../scripts/branch-env.sh)自动配置。以下是其他部署主机手动准备测试站的底层要求，不能用于把分支绑定到其他工作树的环境。
 
 1. 在仓库外创建专用环境目录。复制 [Compose 模板](../scripts/test-deploy/compose.yml)、[入口白名单](../scripts/test-deploy/allowed-clients.env)、[环境变量模板](../scripts/test-deploy/.env.example) 和[冒烟模板](../scripts/smoke.env.example)，分别保存为 `compose.yml`、`allowed-clients.env`、`.env` 和 `smoke.env`。`.env` 与 `smoke.env` 设为权限 `0600`。手动维护的旧站更新时须同步模板与白名单，保留原实例配置和数据卷。
-2. 填入环境独有的实例名、全小写 Compose 项目名、监听地址和可用端口。模板用实例名派生容器、网络、数据卷名称及登录 Cookie；应用之外的服务不发布端口。数据库口令和应用密钥另行生成，勿复用管理员口令。
+2. 填入环境独有的实例名、全小写 Compose 项目名、监听地址、HTTP 端口 `PLATFORM_PORT` 和 HTTPS 端口 `PLATFORM_HTTPS_PORT`。在该目录提供匹配监听地址的 PEM 证书 `tls.crt` 和私钥 `tls.key`，私钥权限 `0600`。模板只向应用挂载证书和私钥；HTTP 和 HTTPS 分别映射到应用的 `8080` 和 `8443` 端口。模板用实例名派生容器、网络、数据卷名称及登录 Cookie；应用之外的服务不发布端口。数据库口令和应用密钥另行生成，勿复用管理员口令。
 3. 配置初始管理员口令，并在 `smoke.env` 填写同一实例的根地址和实际管理员凭据。核对实例名、Compose 项目名和端口未被其他环境使用，然后按[常规更新](#常规更新)执行首次部署。首次启动会创建数据库与文件卷。
 
 ## 数据库与业务规则同步
@@ -54,6 +54,8 @@ fnm exec --using="$(<.node-version)" -- bash scripts/deploy.sh --env-dir "$TEST_
 ### 远程浏览器验收环境
 
 **接口通过不等于页面通过。** 改由远程浏览器验收时，在直接部署命令前加 `DEPLOY_SMOKE_MODE=api`。脚本不会驱动远程浏览器，须另行核对登录、受影响页面和操作，单独记录结果。未检查的页面标为未验证。
+
+[分支环境](branch-environments.md#3-分配和隔离规则)的首次配置和单端口升级用 `preview up` 或 `test up`，不要直接调用底层脚本分配端口。部署和启动时除下列冒烟外，分支脚本还会用实例证书验证 HTTPS 入口和 `/api/config`；测试站应用回退也执行此检查。自签证书只用于独立开发测试实例。
 
 直接调用 `deploy.sh` 默认读环境目录的 `smoke.env`，可用 `PLATFORM_SMOKE_ENV_FILE` 指定，进程同名变量优先，须核对实际目标。分支入口核对绑定文件的权限和实例地址，冒烟时不继承外部站点和凭据。
 

@@ -26,6 +26,11 @@ fi
 if [[ -f $root/branch ]]; then
   [[ -f $root/worktree && ${root##*/} == Platform-*-test-* && $(git -C "$repo_dir" symbolic-ref --short HEAD) == "$(<"$root/branch")" ]] || { echo '测试站分支不匹配。' >&2; exit 1; }
   source "$repo_dir/scripts/test-deploy/ports.sh"
+  source "$repo_dir/scripts/test-deploy/tls.sh"
+  unset PLATFORM_LISTEN_HOST PLATFORM_PORT PLATFORM_HTTPS_PORT
+  host=$(awk -F= '$1=="PLATFORM_LISTEN_HOST" {print $2}' "$root/.env")
+  https_port=$(https_port_of "$root")
+  [[ $https_port ]] || { echo '请先执行 test up 为原实例添加 HTTPS。' >&2; exit 1; }
 fi
 source_dir="$repo_dir/src/Platform.Web"
 recorder="$repo_dir/scripts/deployment/record.ts"
@@ -126,12 +131,13 @@ SQL
 fi
 if [[ -f $root/branch ]]; then
   [[ $(git -C "$repo_dir" symbolic-ref --short HEAD) == "$(<"$root/branch")" ]] || exit 1
-  check_binding "${root##*/}-app" "$(awk -F= '$1=="PLATFORM_LISTEN_HOST" {print $2}' "$root/.env")" "${root##*-}"
+  check_binding "${root##*/}-app" "$host" "${root##*-}" "$https_port"
 fi
 "${application[@]}" up -d --no-build --no-deps --wait app
 container=$("${application[@]}" ps -q app)
 [[ $(docker inspect "$container" --format '{{.Image}}') == "$DEPLOY_CANDIDATE_ID" ]] || exit 1
 "${application[@]}" ps
+if [[ -f $root/branch ]]; then check_https "$root" "https://$host:$https_port"; fi
 cd "$repo_dir"
 export VERIFY_ARTIFACT_DIR="$root/deployments/$id-smoke"
 # Retain the exact smoke result beside its deployment record.

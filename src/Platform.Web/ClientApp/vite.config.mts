@@ -1,4 +1,7 @@
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:https'
+import type { Socket } from 'node:net'
 import process from 'process'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import banner from 'vite-plugin-banner'
@@ -14,9 +17,22 @@ function workbenchPlugin(): Plugin {
   return {
     name: 'isolated-workbench',
     configureServer(server) {
-      server.httpServer?.prependListener('connection', (socket) => {
+      const http = server.httpServer
+      if (!http) throw new Error('工作台需要独立的 HTTP 服务。')
+      const checkClient = (socket: Socket) => {
         if (!socket.remoteAddress || !clients.has(socket.remoteAddress)) socket.destroy()
+      }
+      // Share Vite's request and upgrade handlers (including HMR and /hub) across both listeners.
+      const https = createServer({
+        cert: readFileSync('/run/secrets/tls.crt'),
+        key: readFileSync('/run/secrets/tls.key'),
       })
+      http.prependListener('connection', checkClient)
+      https.prependListener('connection', checkClient)
+      https.on('request', (req, res) => http.emit('request', req, res))
+      https.on('upgrade', (req, socket, head) => http.emit('upgrade', req, socket, head))
+      http.once('listening', () => https.listen(8443, '0.0.0.0'))
+      http.once('close', () => https.close())
     },
     transformIndexHtml(html, { path }) {
       if (path === '/ui-showcase.html') return html
