@@ -29,8 +29,12 @@ describe('HTTP deployment smoke', () => {
       return Response.json(String(url).endsWith('/Profile') ? { userId: 'user' } : { items: [] })
     })
     await apiSmoke()
-    expect(fetch).toHaveBeenCalledTimes(10)
-    expect(report().checked).toContain('/api/channels')
+    const checked = [
+      '/api/Account/Profile', '/api/customers', '/api/channels', '/api/product-lines', '/api/service-tickets',
+      '/api/sales-projects/metadata', '/api/sales-projects', '/api/sales-projects/leads',
+    ]
+    expect(fetch).toHaveBeenCalledTimes(checked.length + 1)
+    expect(report().checked).toEqual(checked)
     expect(report()).toMatchObject({ passed: true, mode: 'api-only', browserVerified: false })
     expect(JSON.stringify(report())).not.toContain('test-secret')
     expect(JSON.stringify(report())).not.toContain('session=fixture')

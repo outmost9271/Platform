@@ -30,9 +30,9 @@ if seed; then echo '未阻止向非空库导入。' >&2; exit 1; fi
 sql 'DELETE FROM "ProductLines" WHERE "Name" = $$数据归档$$'
 
 # Fail at the last SaveChanges. No identities, grants or earlier aggregates may survive.
-sql 'ALTER TABLE "WeeklyReports" ADD CONSTRAINT fail_at_end CHECK (false)'
+sql 'ALTER TABLE "MarketingPlans" ADD CONSTRAINT fail_at_end CHECK (false)'
 if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发预期的末批回滚。' >&2; exit 1; fi
-sql 'ALTER TABLE "WeeklyReports" DROP CONSTRAINT fail_at_end'
+sql 'ALTER TABLE "MarketingPlans" DROP CONSTRAINT fail_at_end'
 [[ $(sql 'SELECT count(*) FROM "AspNetUsers"') == 1 ]]
 seed
 # Samples are planned in-period, never pre-closed on behalf of their owner.
@@ -155,19 +155,6 @@ seed
     AND parent.period_kind = CASE p.period_kind WHEN $$week$$ THEN $$month$$ WHEN $$month$$ THEN $$quarter$$
         WHEN $$quarter$$ THEN $$year$$ END
     AND parent.first_day = date_trunc(parent.period_kind, p.first_day)::date') == t ]]
-# The latest reports cite the project, opportunity and key contacts in each author's own plan.
-[[ $(sql 'WITH latest AS (
-    SELECT "UserId", "Start", "Content"::jsonb AS targets FROM "MarketingPlans"
-    WHERE "Kind" = $$week$$ AND "Start" = (SELECT max("Start") FROM "MarketingPlans" WHERE "Kind" = $$week$$)
-  )
-  SELECT bool_and((EXISTS (SELECT 1 FROM jsonb_array_elements(targets->$$projects$$) item
-        JOIN "SalesProjects" p ON p."Id" = (item->>$$id$$)::uuid
-        WHERE p."OwnerId" = w."UserId" AND strpos(d."TomorrowGoal", p."Name") > 0)
-    AND strpos(r."NextWeekGoal", targets->$$opportunityItems$$->0->>$$name$$) > 0
-    AND (SELECT bool_and(strpos(r."NextWeekGoal", person->>$$name$$) > 0)
-        FROM jsonb_array_elements(targets->$$breakthroughs$$-> -1->$$contacts$$) person)) IS TRUE)
-  FROM latest w LEFT JOIN "DailyReports" d ON d."UserId" = w."UserId" AND d."Date" = (SELECT max("Date") FROM "DailyReports")
-    LEFT JOIN "WeeklyReports" r ON r."UserId" = w."UserId" AND r."WeekStart" = w."Start"') == t ]]
 sql 'UPDATE "Customers" SET "FullName" = "FullName" || $$（已更名）$$ WHERE "Id" = (SELECT "Id" FROM "Customers" LIMIT 1)'
 seed
 [[ $(sql 'SELECT count(*) FROM "Customers" WHERE "FullName" LIKE $$%（已更名）$$') == 1 ]]
@@ -315,8 +302,6 @@ seed
 [[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today)
   SELECT (SELECT count(DISTINCT ("Kind", "UserId")) = 4 * 8 FROM "MarketingPlans"
         WHERE "Version" > 0 AND "Start" = date_trunc("Kind", today)::date)
-    AND (SELECT count(*) >= 8 FROM "DailyReports" WHERE "Date" = today)
-    AND (SELECT count(*) >= 8 FROM "WeeklyReports")
     AND (SELECT count(*) = 22 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
         AND bool_and("ProjectStatus" IS NOT NULL AND "ProjectType" IS NOT NULL AND "ExpectedSigningDate" IS NOT NULL)
         AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
@@ -330,7 +315,7 @@ seed
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
     ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects SalesLeads \
-    SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
+    SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans; do
   case $table in
     SalesProjects|SalesProjectAnalyses|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
     *) text='to_jsonb(t)::text' ;;

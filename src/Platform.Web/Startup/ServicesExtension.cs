@@ -1,7 +1,6 @@
 using System.Net.Mime;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
-using Platform.Web.Features.Reports;
 using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Infrastructure.Configuration;
 using Platform.Web.Infrastructure.Logging;
@@ -51,12 +50,6 @@ internal static class ServicesExtension
             builder.Services.AddScoped<IBlobRepository, BlobRepository>();
             builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
 
-            builder.Services.AddHttpClient("report-calendar", client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(8);
-                client.MaxResponseContentBufferSize = 1024 * 1024;
-            });
-            builder.Services.AddSingleton<ReportCalendarService>();
             builder.Services.AddSingleton<CacheHelper>();
             builder.Services.AddSingleton<IMailSender, MailSender>();
         }

@@ -4,7 +4,7 @@ import type { Cache, Middleware, ScopedMutator } from 'swr'
 export const profileKey = '/api/account/profile'
 
 function isPrivateResource(key: string) {
-  // cache.keys() includes SWR's serialized tuple keys (reports and admin queries).
+  // cache.keys() includes SWR's serialized tuple keys (e.g. admin queries).
   if (key.startsWith('@"/api/')) return true
   if (key === profileKey || key === '/api/config' || key === '/api/captcha') return false
   return key.startsWith('/api/')

@@ -2,29 +2,17 @@ import { mdiClipboardListOutline, mdiTicketConfirmationOutline } from '@mdi/js'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { WorkspacePage } from '@App/layout/WorkspacePage'
-import { ReportsWorkspace, readReportListMode, type ReportListMode } from '@Features/reports'
 import { TicketSection, readTicketFilters, writeTicketFilters } from '@Features/serviceTickets'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 
 export default function Reports() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const listMode = readReportListMode(searchParams.get('tab'))
-  const composerMode = searchParams.get('compose') === 'weekly' ? 'weekly' : 'daily'
   const { ticketId } = useParams()
   const navigate = useNavigate()
   const serviceTickets = Boolean(ticketId) || searchParams.get('section') === 'service-tickets'
   const title = t('common.tab.reports')
   usePageTitle(serviceTickets ? t('common.tab.service_tickets') : title)
-
-  const setMode = (key: 'tab' | 'compose', mode: ReportListMode) => {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current)
-      if (mode === 'daily') next.delete(key)
-      else next.set(key, mode)
-      return next
-    })
-  }
 
   return (
     <WorkspacePage
@@ -37,28 +25,14 @@ export default function Reports() {
         ],
         onTabChange: (_, key) => {
           if (ticketId) {
-            if (key !== 'service-tickets') void navigate('/reports?tab=all')
+            if (key !== 'service-tickets') void navigate('/reports')
             return
           }
-          setSearchParams((current) => {
-            if (key === 'service-tickets') return writeTicketFilters(readTicketFilters(current), true)
-            const next = writeTicketFilters(readTicketFilters(current))
-            next.set('tab', 'all')
-            return next
-          })
+          setSearchParams(writeTicketFilters(readTicketFilters(searchParams), key === 'service-tickets'))
         },
       }}
     >
-      {serviceTickets ? (
-        <TicketSection ticketId={ticketId} />
-      ) : (
-        <ReportsWorkspace
-          listMode={listMode}
-          composerMode={composerMode}
-          onSelectListMode={(mode) => setMode('tab', mode)}
-          onSelectComposerMode={(mode) => setMode('compose', mode)}
-        />
-      )}
+      {serviceTickets && <TicketSection ticketId={ticketId} />}
     </WorkspacePage>
   )
 }

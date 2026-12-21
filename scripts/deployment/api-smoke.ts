@@ -31,7 +31,6 @@ export async function apiSmoke() {
       '/api/channels',
       '/api/product-lines',
       '/api/service-tickets',
-      '/api/reports',
       '/api/sales-projects/metadata',
       '/api/sales-projects',
       '/api/sales-projects/leads',

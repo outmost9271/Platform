@@ -102,7 +102,7 @@ internal static partial class Workbench
         for (int i = 0; i < people.Length; i++)
         {
             var owner = people[i];
-            // 每人单独生成上级计划，新增工作项不改变周计划和汇报的随机序列。
+            // 每人单独生成上级计划，新增工作项不改变周计划的随机序列。
             var parentRandom = new Random(random.Next());
             decimal Amount(int min, int max) => parentRandom.Next(min, max + 1) * 10_000m;
             var monthlyPerformance = periods.Where(p => p.Kind == "month").ToDictionary(p => p, _ => Amount(12, 20));

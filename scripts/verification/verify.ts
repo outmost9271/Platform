@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { smokeScopes } from '../deployment/smoke-config.ts'
 import { redactOutput, redactSummary, sourceIdentity, writeRecord } from '../lib/artifacts.ts'
 import { assertNodeVersion, clientRoot, repositoryRoot, toolchain } from '../lib/check-toolchain.ts'
 import {
@@ -42,7 +43,7 @@ export function parseVerificationArguments(args: string[], env: NodeJS.ProcessEn
   if (
     !['Debug', 'Release'].includes(options.configuration) ||
     !['local', 'rustfs'].includes(options.integrationMode) ||
-    !['all', 'customers', 'service-tickets', 'reports'].includes(options.smokeScope)
+    !smokeScopes.includes(options.smokeScope)
   )
     throw new Error('验证配置参数无效。')
   if (options.checkConfig && options.target !== 'smoke') throw new Error('--check-config只用于smoke。')

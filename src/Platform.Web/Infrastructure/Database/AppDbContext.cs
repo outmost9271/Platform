@@ -9,7 +9,6 @@ using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Features.ProductLines.Models;
-using Platform.Web.Features.Reports.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Features.ServiceTickets.Models;
 using Platform.Web.Infrastructure.Configuration;
@@ -45,8 +44,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<CustomerChannel> CustomerChannels { get; set; } = null!;
     public DbSet<CustomerContact> CustomerContacts { get; set; } = null!;
     public DbSet<CustomerFollowUp> CustomerFollowUps { get; set; } = null!;
-    public DbSet<DailyReport> DailyReports { get; set; } = null!;
-    public DbSet<WeeklyReport> WeeklyReports { get; set; } = null!;
     public DbSet<Config> Configs { get; set; } = null!;
     public DbSet<LogModel> Logs { get; set; } = null!;
     public DbSet<LocalFile> Files { get; set; } = null!;
@@ -352,34 +349,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.HasKey(o => new { o.ActorId, o.OperationId });
             entity.ToTable(table => table.HasCheckConstraint("CK_ServiceTicketOperations_Outcome", ServiceTicketSchema.OperationCheck));
-        });
-
-        builder.Entity<DailyReport>(entity =>
-        {
-            entity.ToTable(table =>
-            {
-                table.HasCheckConstraint("CK_DailyReports_Source", "\"SourceDate\" IS NULL OR \"SourceDate\" < \"Date\"");
-                table.HasCheckConstraint("CK_DailyReports_TomorrowGoal", "\"TomorrowGoal\" ~ '[^[:space:]]'");
-            });
-            entity.HasKey(report => new { report.UserId, report.Date });
-            entity.HasIndex(report => report.Date);
-            entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
-            entity.Property(report => report.TodayGoal).HasMaxLength(DailyReport.MaxGoalLength);
-            entity.Property(report => report.TomorrowGoal).HasMaxLength(DailyReport.MaxGoalLength);
-        });
-
-        builder.Entity<WeeklyReport>(entity =>
-        {
-            entity.ToTable(table =>
-            {
-                table.HasCheckConstraint("CK_WeeklyReports_Monday", WeeklyReport.MondayConstraint);
-                table.HasCheckConstraint("CK_WeeklyReports_Source", "\"SourceDate\" IS NULL OR (\"SourceDate\" < \"WeekStart\" AND EXTRACT(ISODOW FROM \"SourceDate\") = 1)");
-            });
-            entity.HasKey(report => new { report.UserId, report.WeekStart });
-            entity.HasIndex(report => report.WeekStart);
-            entity.HasOne(report => report.Author).WithMany().HasForeignKey(report => report.UserId);
-            entity.Property(report => report.ThisWeekGoal).HasMaxLength(WeeklyReport.MaxGoalLength);
-            entity.Property(report => report.NextWeekGoal).HasMaxLength(WeeklyReport.MaxGoalLength);
         });
 
         builder.Entity<ApiToken>(entity =>

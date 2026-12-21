@@ -29,7 +29,7 @@ it('在真实自定义提供器上退出工作区，拒绝旧写回且保留公�
   expect(workspace.cache).toBe(cache)
   const keys = ['/api/customers?page=1', '/api/passkey#one', '/api/product-lines', '/api/service-tickets',
     '/api/sales-projects/metadata', unstable_serialize(['/api/admin/users', { skip: 0 }]),
-    unstable_serialize(['/api/reports', 'one'])]
+    unstable_serialize(['/api/service-tickets', 'one'])]
   const keep = ['/api/config', '/api/captcha', 'unrelated']
   for (const key of [...keys, ...keep, profileKey]) await workspace.mutate(key, 'one', false)
   const old = Promise.withResolvers<string>()
