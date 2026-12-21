@@ -15,6 +15,7 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useQuoteLabels, useStageText } from '../model/projectLabels'
 import { formatMoney } from '@Shared/utils/currency'
 import { activeBid, quoteStage } from '../model/bidDraft'
+import { computeGrossProfit } from '../model/quoteMath'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
@@ -25,6 +26,13 @@ export type DetailActions = {
   meta: ProjectMetadata
   onChange: (next: ProjectDetail) => void
   onLock: (locked: boolean) => void
+}
+
+function AmountRow({ label, value }: { label: string; value: string }) {
+  return <Group gap="xs" justify="space-between">
+    <Text size="sm" c="dimmed">{label}</Text>
+    <Text size="sm" fw={600}>{value}</Text>
+  </Group>
 }
 
 function StageFields({ step, draft, edit }: {
@@ -137,6 +145,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
   const quote = activeBid(quotes) ?? quotes.findLast((item) => item.status === 'draft') ?? quotes.at(-1)
+  const profit = (view === quoteStage || view === 5) && quote?.status === 'approved' && costReady
+    ? computeGrossProfit(quote.total, costSheet.total) : null
   const quoteLabels = useQuoteLabels()
   const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
   const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
@@ -250,10 +260,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 {canManage && !costReady ? text('去填写成本单', 'Fill in costs') : text('查看成本单', 'View cost sheet')}
               </Button>
             </Group>
-            {costReady ? <Group gap="xs" justify="space-between">
-              <Text size="sm" c="dimmed">{text('含税成本', 'Cost incl. tax')}</Text>
-              <Text size="sm" fw={600}>{formatMoney(costSheet.total)}</Text>
-            </Group> : <Text size="sm">{beforeDiscovery
+            {costReady ? <AmountRow label={text('含税成本', 'Cost incl. tax')} value={formatMoney(costSheet.total)} /> : <Text size="sm">{beforeDiscovery
               ? text('请先完成成本单，再填写需求识别。', 'Complete the cost sheet before starting discovery.')
               : project.stage === 1 ? text('进入价值认可前须完成成本单。', 'Complete the cost sheet before value recognition.')
                 : text('完成成本单后才能继续推进。', 'Complete the cost sheet to proceed.')}</Text>}
@@ -266,10 +273,11 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 {editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}
               </Button>
             </Group>
-            {quote?.status === 'approved' && <Group gap="xs" justify="space-between">
-              <Text size="sm" c="dimmed">{quote.code}</Text>
-              <Text size="sm" fw={600}>{formatMoney(quote.total)}</Text>
-            </Group>}
+            {quote?.status === 'approved' && <AmountRow label={quote.code} value={formatMoney(quote.total)} />}
+          </Stack>}
+          {profit && <Stack className={css.document} gap={6} role="group" aria-label={text('项目毛利', 'Project gross profit')}>
+            <AmountRow label={text('毛利金额', 'Gross profit')} value={formatMoney(profit.amount)} />
+            <AmountRow label={text('毛利率', 'Gross margin')} value={profit.margin} />
           </Stack>}
         </aside>
       </div>

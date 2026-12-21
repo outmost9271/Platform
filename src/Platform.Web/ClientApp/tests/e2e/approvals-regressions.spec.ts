@@ -103,6 +103,12 @@ function quotePaper(page: Page) {
   return page.getByRole('region', { name: '报价单', exact: true })
 }
 
+async function expectGrossProfit(page: Page) {
+  const profit = page.getByRole('group', { name: '项目毛利' })
+  await expect(profit).toContainText(/毛利金额\s*[¥￥]70\.50/)
+  await expect(profit).toContainText(/毛利率\s*58\.51%/)
+}
+
 async function expectQuote(page: Page, quote: Pick<ProjectQuote, 'id' | 'code'>, status?: string) {
   await expect(page).toHaveURL(url => url.searchParams.get('view') === 'quote' && url.searchParams.get('quoteId') === quote.id)
   const paper = quotePaper(page)
@@ -193,11 +199,13 @@ test('short-procurement', { tag: '@简化流程的第二步等待审批，通过
   await expect(close).toBeDisabled()
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toHaveCount(0)
   await expect(page.getByText('报价审批通过后可登记完结')).toBeVisible()
+  await expect(page.getByRole('group', { name: '项目毛利' })).toHaveCount(0)
   approveQuote(quote)
   project.stageReady = project.canComplete = true
   project.version++
   await page.getByRole('button', { name: '刷新项目' }).click()
   await expect(close).toBeEnabled()
+  await expectGrossProfit(page)
   await close.click()
   await expect(page.getByRole('dialog', { name: '登记完结' })).toBeVisible()
 })
@@ -207,6 +215,7 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   const quote = submitQuote(project)
   approveQuote(quote)
   const draft = draftQuote(2)
+  draft.total = draft.lines[0].unitPrice = 200
   project.content.quotes.push(draft)
   project.stageReady = true
   await page.route(`**${api}/${project.id}/advance`, (route) => {
@@ -227,6 +236,7 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   const quoteSummary = page.getByRole('group', { name: '报价单', exact: true })
   await expect(quoteSummary.getByText('已通过', { exact: true })).toBeVisible()
   await expect(quoteSummary.getByText(quote.code, { exact: true })).toBeVisible()
+  await expectGrossProfit(page)
   await page.getByRole('button', { name: '查看报价' }).click()
   await expectQuote(page, quote, '已通过')
   await backToQuotes(page)
@@ -235,6 +245,9 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   await expect(page.getByRole('heading', { name: '制定投标策略' })).toBeVisible()
   await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
   await expect(page.getByRole('button', { name: /编制报价|查看报价/ })).toHaveCount(0)
+  await expectGrossProfit(page)
+  await page.getByRole('button', { name: /推动立项/ }).click()
+  await expect(page.getByRole('group', { name: '项目毛利' })).toHaveCount(0)
   await page.getByRole('tab', { name: '报价单' }).click()
   await openQuote(page, quote)
   await expectSubmitted(page)
@@ -634,6 +647,10 @@ for (const status of ['pending', 'approved'] as const) {
     await expect(history.getByRole('listitem').filter({ hasText: '初审人员' })).toContainText('初审核价无误')
     await expect(history.getByRole('listitem').filter({ hasText: '终审人员' })).toContainText(status === 'approved' ? '终审确认' : /未执行|已跳过/)
     await backToQuotes(page)
+    await page.getByRole('tab', { name: '项目进展' }).click()
+    await expect(page.getByRole('heading', { name: '引导采购' })).toBeVisible()
+    await expect(page.getByRole('group', { name: '项目毛利' })).toHaveCount(0)
+    await page.getByRole('tab', { name: '报价单' }).click()
     await openQuote(page, draft)
     await page.getByRole('button', { name: '编辑报价' }).click()
     await expect(page.getByRole('button', { name: '提交审批' })).toBeEnabled()
