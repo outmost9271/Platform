@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
@@ -224,7 +225,7 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
-    public async Task PerformanceUsesWonDatesAndFinalApprovedTotalsAcrossPlansBoardAndDetails()
+    public async Task PerformanceUsesWonDatesAndTheUniqueApprovedQuoteAcrossPlansBoardAndDetails()
     {
         using var sales = await Login();
         using var other = await Login();
@@ -243,13 +244,14 @@ public sealed partial class MarketingPlansTests
             return project;
         }
         var monday = Closed("跨年周周一", new(2024, 12, 30), 10.01m);
-        var january = Project(customer, sales.Id, "元旦重新报价", 999, opened);
-        january.Write(new() { Quotes = [ApprovedQuote(888)] });
+        var january = Project(customer, sales.Id, "元旦多张报价", 999, opened);
+        AddQuotes(january, Quote(888, "withdrawn"), Quote(666, "rejected"));
         Complete(january, new(2025, 1, 1), 20.02m);
         var content = january.Read();
         content.CompletedBy = other.Id;
-        content.Quotes[^1].SubmittedBy = other.Id;
+        content.Quotes.Single(q => q.Status == "approved").SubmittedBy = other.Id;
         january.Write(content);
+        AddQuotes(january, Quote(20.02m, "draft"), Quote(777, "draft"));
         var sunday = Closed("跨年周周日", new(2025, 1, 5), 30.03m);
         var monthEnd = Closed("月末", new(2025, 1, 31), 40.04m);
         var quarterEnd = Closed("季末", new(2025, 3, 31), 50.05m);
@@ -259,7 +261,7 @@ public sealed partial class MarketingPlansTests
         foreign.OwnerId = other.Id;
         var open = Project(customer, sales.Id, "已通过但未完结", 1000, opened);
         open.Stage = 5;
-        open.Write(new() { Quotes = [ApprovedQuote(100)] });
+        AddQuotes(open, Quote(100));
         await using var services = factory.Services.CreateAsyncScope();
         var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
         db.AddRange(customer, monday, january, sunday, monthEnd, quarterEnd, yearEnd, foreign, open,
@@ -290,13 +292,13 @@ public sealed partial class MarketingPlansTests
             var details = await Details(client, "personal", "performance", kind);
             Assert.Equal(wins.OrderByDescending(p => p.CompletedDate).Select(p => new MarketingBoardDetail(
                 "performance", sales.Id, crossYear.Name, p.Id, p.Name, p.Code, customer.FullName,
-                p.Read().Quotes[^1].Total, p.CompletedDate, true)), details);
+                p.Read().Quotes.Single(q => q.Status == "approved").Total, p.CompletedDate, true)), details);
             Assert.Equal(actual, details.Sum(d => d.Amount));
         }
     }
 
     [Fact]
-    public async Task PerformanceNeverFallsBackToAnOpportunityOrASupersededApproval()
+    public async Task PerformanceExcludesMissingWithdrawnInvalidAndAmbiguousApprovals()
     {
         using var sales = await Login();
         var client = sales.Client;
@@ -304,40 +306,51 @@ public sealed partial class MarketingPlansTests
         await using var services = factory.Services.CreateAsyncScope();
         var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Add(customer);
-        // Deliberately inconsistent snapshots: no valid final approval, even when an earlier round passed.
-        void Add(string name, params ProjectQuote[] quotes)
+        var opportunityAmount = 0m;
+        SalesProject Add(string name, params ProjectQuote[] quotes)
         {
             var project = Project(customer, sales.Id, name, 500, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
             project.Stage = 6;
             project.Result = "won";
             project.CompletedDate = new(2025, 1, 2);
-            project.Write(new() { Quotes = [.. quotes] });
+            AddQuotes(project, quotes);
             db.Add(project);
+            opportunityAmount += project.OpportunityAmount;
+            return project;
         }
         Add("缺失报价");
-        Add("重新起草", ApprovedQuote(400), new ProjectQuote { Revision = 2, Status = "draft", Total = 300 });
-        foreach (var (status, lastStep) in new[] { ("rejected", "rejected"), ("pending", "pending"),
-            ("approved", "pending"), ("pending", "approved") })
+        Add("仅有草稿或驳回", Quote(400, "draft"), Quote(300, "rejected"));
+        Add("审批中", Quote(300, "pending"));
+        Add("通过后撤回仍保留全部通过节点", Quote(400, "withdrawn"));
+        Add("多张已通过", Quote(400), Quote(300));
+        foreach (var (status, lastStep) in new[] { ("approved", "pending"), ("approved", "skipped"), ("pending", "approved") })
         {
-            var latest = ApprovedQuote(300, 2);
-            latest.Status = status;
-            latest.Steps[^1].Status = lastStep;
-            Add($"报价与末级状态-{status}-{lastStep}", ApprovedQuote(400), latest);
+            var quote = Quote(300, status);
+            quote.Steps[^1].Status = lastStep;
+            Add($"报价与末级状态-{status}-{lastStep}", quote);
         }
-        var incomplete = ApprovedQuote(300);
+        var incomplete = Quote(300);
         incomplete.Steps.RemoveAt(1);
         Add("审批层级不足", incomplete);
-        Add("零报价", ApprovedQuote(0));
-        Add("负报价", ApprovedQuote(-1));
+        var missingStep = Quote(300);
+        missingStep.Steps[0] = null!;
+        Add("审批节点缺失", missingStep);
+        Add("零报价", Quote(0));
+        Add("负报价", Quote(-1));
+        var malformed = Add("报价金额格式错误", Quote(300));
+        var snapshot = JsonNode.Parse(malformed.Content)!;
+        snapshot["quotes"]![0]!["total"] = "无效";
+        malformed.Content = snapshot.ToJsonString();
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales);
         var plan = await Save(client, Week);
         Assert.Equal(0m, plan.CompletedPerformance);
         Assert.Equal(0m, Assert.Single((await Entries(client)).Items, p => p.Id == plan.Id).CompletedPerformance);
         var metrics = (await Overview(client)).Personal.Week.Metrics!;
-        Assert.Equal(4500m, metrics.Opportunities.Amount);
+        Assert.Equal(opportunityAmount, metrics.Opportunities.Amount);
         Assert.Equal(0m, metrics.Performance.Amount);
         Assert.Empty(await Details(client, "personal", "performance"));
+        Assert.Empty((await Review(client, plan.Id)).Review.Evidence.Wins);
     }
 
     [Fact]

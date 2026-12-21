@@ -119,6 +119,41 @@ public sealed partial class MarketingPlansTests
     }
 
     [Fact]
+    public async Task DraftsLeaveReviewEvidenceUnchangedAndWithdrawalOnlyRemovesTheLiveWin()
+    {
+        using var owner = await Login();
+        var client = owner.Client;
+        await SeedWeekParents(owner);
+        var week = await Save(client, Week);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var customer = Customer();
+        var won = Project(customer, owner.Id, "独立报价复盘", 500, new(2024, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        Complete(won, week.Start, 12.34m);
+        db.AddRange(customer, won);
+        await db.SaveChangesAsync(Token);
+
+        var preview = (await Review(client, week.Id)).Review;
+        var win = new ReviewWin(won.Id, won.Name, 12.34m, week.Start);
+        Assert.Equal(win, Assert.Single(preview.Evidence.Wins));
+        AddQuotes(won, Quote(12.34m, "draft"), Quote(55, "draft"));
+        await db.SaveChangesAsync(Token);
+        var closed = await ClosePlan(client, week.Id, ReviewInput(preview));
+        Assert.Equal(win, Assert.Single(closed.Evidence.Wins));
+
+        var content = won.Read();
+        WithdrawQuote(content.Quotes.Single(q => q.Status == "approved"));
+        won.Write(content);
+        await db.SaveChangesAsync(Token);
+        var result = await Review(client, week.Id);
+        Assert.Equal(win, Assert.Single(result.Review.Evidence.Wins));
+        Assert.Equal(12.34m, result.Review.Evidence.Plan.CompletedPerformance);
+        Assert.Empty(result.Live!.Wins);
+        Assert.Equal(0m, result.Live.Plan.CompletedPerformance);
+        Assert.Equal(0m, (await Overview(client)).Personal.Week.Metrics!.Performance.Amount);
+    }
+
+    [Fact]
     public async Task ReviewRequiresCurrentProjectAccessOwnerAndAntiforgeryEvenWithTeamReadAccess()
     {
         using var admin = await Login();
