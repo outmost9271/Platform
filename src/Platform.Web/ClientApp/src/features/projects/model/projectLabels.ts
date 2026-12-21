@@ -5,7 +5,7 @@ import type { Choice, ProjectStatus, ProjectType, QuoteStatus, StageDefinition }
 export function useQuoteLabels(): Record<QuoteStatus, [string, string]> {
   const text = useBilingualText()
   return {
-    draft: [text('草稿', 'Draft'), 'gray'],
+    draft: [text('编制中', 'In preparation'), 'gray'],
     pending: [text('审批中', 'In review'), 'blue'],
     approved: [text('已通过', 'Approved'), 'teal'],
     rejected: [text('已驳回', 'Rejected'), 'red'],

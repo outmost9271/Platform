@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Table, Text, Textarea, TextInput } from '@mantine/core'
+import { Button, Group, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { mdiDeleteOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState } from 'react'
@@ -34,12 +34,12 @@ function SheetHeader({ project, quote }: SheetProps) {
   return (
     <dl className={styles.facts}>
       <div>
-        <dt>{text('客户', 'Customer')}</dt>
-        <dd>{submitted ? quote.customerName : project.customerName}</dd>
+        <dt>{submitted ? text('提交时项目名称', 'Project at submission') : text('项目名称', 'Project')}</dt>
+        <dd>{submitted ? quote.projectName : project.name}</dd>
       </div>
       <div>
-        <dt>{submitted ? text('提交时项目名称', 'Project at submission') : text('报价单号', 'Quote number')}</dt>
-        <dd>{submitted ? quote.projectName : quote.code}</dd>
+        <dt>{text('客户', 'Customer')}</dt>
+        <dd>{submitted ? quote.customerName : project.customerName}</dd>
       </div>
       {submitted ? (
         <>
@@ -141,6 +141,10 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
 
   return (
     <Stack gap="xs">
+      <Group gap="sm">
+        <Title order={2} fz="var(--app-section-title-size)">{text('报价明细', 'Quote items')}</Title>
+        <Text size="sm" c="dimmed">{editor ? `${lines.length} / 100` : text(`共 ${lines.length} 项`, `${lines.length} items`)}</Text>
+      </Group>
       <div className={`${table.wide} ${styles.items}`}>
         <BusinessTable aria-label={text('报价明细', 'Quote items')} layout="fixed" tabularNums className={styles.ledger}
           {...(editor && { horizontalSpacing: 6, verticalSpacing: 'xs' })}>
@@ -183,7 +187,6 @@ function BidItems({ quote, editor }: Pick<SheetProps, 'quote' | 'editor'>) {
             {text('添加明细', 'Add item')}
           </Button>
           <RemoveBidLine editor={editor} />
-          <Text size="xs" c="dimmed">{lines.length} / 100</Text>
           {editor.attempted && editor.report.countError && <Text size="sm" c="red" role="alert">{editor.report.countError}</Text>}
         </Group>
       ) : !lines.length && <Empty appearance="compact" description={text('暂无报价明细', 'No items yet')} />}
@@ -198,28 +201,25 @@ export function BidSheet({ project, quote, editor }: SheetProps) {
   const noteError = editor?.attempted ? editor.report.noteError : undefined
   const noteLabel = text('报价说明', 'Quote notes')
   return (
-    <div className={styles.sheet}>
+    <Stack gap="lg">
       <SheetHeader project={project} quote={quote} />
-      <BidItems quote={quote} editor={editor} />
-      <div className={styles.settlement}>
+      <Stack gap="xs">
+        <BidItems quote={quote} editor={editor} />
         <div className={styles.total} aria-live="polite" aria-atomic="true">
           <Text size="sm" fw={500}>
-            {editor ? text('本次草稿合计（含税）', 'Draft total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
+            {editor ? text('本次合计（含税）', 'Current total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
           </Text>
-          <Text component="output" fw={650} size="xl">{total === null ? '—' : formatMoney(total)}</Text>
-          {totalError && <Text size="sm" c="red" tabIndex={-1} data-bid-invalid>{totalError}</Text>}
+          <Text component="output" fw={650} fz="1.5rem">{total === null || (!editor && !quote.lines.length) ? '—' : formatMoney(total)}</Text>
+          {totalError && <Text size="sm" c="red" role="alert" tabIndex={-1} data-bid-invalid>{totalError}</Text>}
         </div>
-        {editor ? (
-          <Textarea label={noteLabel} autosize minRows={2} maxRows={10} value={editor.draft.note}
-            error={noteError} data-bid-invalid={noteError ? true : undefined}
-            onChange={(event) => editor.change({ ...editor.draft, note: event.currentTarget.value })} />
-        ) : (
-          <Stack gap={4}>
-            <Text size="sm" c="dimmed">{noteLabel}</Text>
-            <Text size="sm" className={styles.prose}>{quote.note || '—'}</Text>
-          </Stack>
-        )}
-      </div>
-    </div>
+      </Stack>
+      <Stack gap="xs">
+        <Title order={2} fz="var(--app-section-title-size)">{noteLabel}</Title>
+        {editor ? <Textarea aria-label={noteLabel} autosize minRows={2} maxRows={10} value={editor.draft.note}
+          error={noteError} data-bid-invalid={noteError ? true : undefined}
+          onChange={(event) => editor.change({ ...editor.draft, note: event.currentTarget.value })} />
+          : <Text size="sm" className={styles.prose}>{quote.note || '—'}</Text>}
+      </Stack>
+    </Stack>
   )
 }

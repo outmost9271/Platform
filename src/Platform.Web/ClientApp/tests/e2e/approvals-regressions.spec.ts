@@ -255,6 +255,7 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   await page.getByRole('tab', { name: '报价单' }).click()
   await expect(quoteList(page).getByRole('link')).toHaveCount(2)
   await expect(quoteRow(page, quote)).toContainText('已通过')
+  await expect(quoteRow(page, quote)).toContainText('已生效')
   await expect(quoteRow(page, draft)).toContainText('编制中')
 })
 
@@ -447,10 +448,19 @@ test('quote-list', { tag: '@报价单按创建倒序排列，点击整行进入�
   await page.goBack()
   await expect(page).toHaveURL(listUrl)
   await expect(page.getByRole('tab', { name: '报价单', selected: true })).toBeVisible()
-  await openQuote(page, quote)
+  await expect(quoteRow(page, quote).getByRole('link')).toBeFocused()
+  const search = page.getByPlaceholder('搜索单号、产品、状态或提交人')
+  await search.fill(quote.code)
+  await expect(rows).toHaveCount(1)
+  await quoteRow(page, quote).getByRole('link').press('Enter')
+  await expectQuote(page, quote)
   await expect(quotePaper(page).getByRole('link', { name: '返回报价单列表' })).toHaveAttribute('href', listUrl)
   await backToQuotes(page)
   await expect(page).toHaveURL(listUrl)
+  await expect(search).toHaveValue(quote.code)
+  await expect(rows).toHaveCount(1)
+  await search.press('Escape')
+  await expect(rows).toHaveCount(project.content.quotes.length)
 })
 
 test('missing-quote', { tag: '@不存在或无效的单据标识不得回退到其他报价单' }, async ({ page }) => {

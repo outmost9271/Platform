@@ -237,7 +237,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
           </Stack>
           {view === quoteStage && <Stack mt="md" gap={6}>
             <Text size="sm">{!quote ? text('尚未编制报价', 'No quote yet')
-              : quote.status === 'draft' ? text('报价草稿待提交', 'Quote awaiting submission')
+              : quote.status === 'draft' ? text('报价编制中', 'Quote in preparation')
               : quote.status === 'pending' ? text('报价审批中', 'Quote in review')
               : quote.status === 'withdrawn' ? text('报价已撤回', 'Quote withdrawn')
               : quote.status === 'rejected' ? text('报价已驳回', 'Quote rejected') : text('报价已通过审批', 'Quote approved')}</Text>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeBid, draftFromQuote, neighborAfterDelete, newBidLine, opinionError, sameDraft, selectBid, submissionIssue, validateBid } from './bidDraft'
+import { activeBid, draftFromQuote, newBidLine, opinionError, sameDraft, selectBid, submissionIssue, validateBid } from './bidDraft'
 import type { ApprovalStep, ProjectQuote } from '../api/projectApi'
 
 const text = (zh: string) => zh
@@ -15,7 +15,7 @@ function check(values: Partial<typeof line>) {
   return validateBid({ ...draft, lines: [{ ...line, ...values }] }, text)
 }
 
-describe('报价草稿', () => {
+describe('报价编制', () => {
   it('新增和清空的单价不得转换为零；显式零价行可与非零行一起保存', () => {
     expect(draftFromQuote(quote).lines[0].unitPrice).toBe('')
     for (const price of ['', '  ']) {
@@ -90,9 +90,10 @@ const approved: ProjectQuote = { ...current, status: 'approved', steps: current.
 const withQuotes = (...quotes: ProjectQuote[]) => ({ ...project, content: { quotes } })
 
 describe('独立报价单与审批权限', () => {
-  it('只在未指定时选择末单，失效链接不替用户选择或操作其他单据', () => {
+  it('无单号只展示列表，失效链接不替用户选择或操作其他单据', () => {
     const multiple = withQuotes(quote, another)
-    expect(selectBid(multiple, owner, null).quote).toBe(another)
+    expect(selectBid(multiple, owner, null)).toMatchObject({ ...readOnly, quote: undefined, missing: false, canCreate: true })
+    expect(selectBid(withQuotes(current), reviewer, null)).toMatchObject({ ...readOnly, quote: undefined, missing: false })
     expect(selectBid(multiple, owner, quote.id)).toMatchObject({ quote, canSubmit: true })
     for (const id of ['', 'BJ0001', '1', 'missing']) {
       expect(selectBid(multiple, owner, id)).toMatchObject({ ...readOnly, missing: true, quote: undefined })
@@ -101,14 +102,7 @@ describe('独立报价单与审批权限', () => {
     expect(selectBid(withQuotes(), owner, quote.id)).toMatchObject(readOnly)
   })
 
-  it('删除后选相邻下一单，删除末单选上一单，删除最后一单清空选择', () => {
-    expect(neighborAfterDelete([quote, another, current], another.id)).toBe(current.id)
-    expect(neighborAfterDelete([current, quote], quote.id)).toBe(current.id)
-    expect(neighborAfterDelete([quote], quote.id)).toBeNull()
-    expect(neighborAfterDelete([current], quote.id)).toBeNull()
-  })
-
-  it('仅负责人或管理员可跨阶段新建、复制及编辑非末尾草稿，仅引导采购可提交', () => {
+  it('仅负责人或管理员可跨阶段新建、复制及编辑非末尾的编制中报价，仅引导采购可提交', () => {
     for (const stage of [1, 2, 3, 4, 5]) {
       const multiple = { ...withQuotes(quote, another), stage }
       for (const actor of [owner, admin]) {
@@ -120,11 +114,14 @@ describe('独立报价单与审批权限', () => {
     }
     for (const item of [quote, current, approved]) {
       const closed = { ...withQuotes(item), stage: 6, result: 'won' as const }
-      for (const actor of [owner, admin, reviewer]) expect(selectBid(closed, actor, null)).toMatchObject(readOnly)
+      for (const actor of [owner, admin, reviewer]) {
+        expect(selectBid(closed, actor, null)).toMatchObject(readOnly)
+        expect(selectBid(closed, actor, item.id)).toMatchObject(readOnly)
+      }
     }
   })
 
-  it('审批中或通过的单据不因后续草稿失效，驳回和撤回释放提交资格但原单只可复制', () => {
+  it('审批中或通过的单据不因新建报价失效，驳回和撤回释放提交资格但原单只可复制', () => {
     for (const status of ['pending', 'approved', 'rejected', 'withdrawn'] as const) {
       const submitted = { ...current, status }
       const multiple = withQuotes(submitted, quote)

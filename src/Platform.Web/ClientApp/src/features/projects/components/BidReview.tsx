@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Loader, Stack, Text, Textarea, Timeline, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, Loader, Stack, Text, Textarea, Title } from '@mantine/core'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import useSWR from 'swr'
@@ -66,22 +66,23 @@ function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMet
       <Group gap="xs">
         <Text size="sm" fw={600}>{chain.route.name}</Text>
         <Badge variant="light">{chain.assigned ? text('用户指定', 'Assigned') : text('全局默认', 'Global default')}</Badge>
+        <Button type="button" variant="subtle" size="xs" onClick={chain.retry} loading={chain.retrying}>{retryLabel}</Button>
       </Group>
       {chain.status === 'refreshing' && <Text size="sm" role="status">{text('正在核对审批链…', 'Verifying reviewers…')}</Text>}
-      <Timeline bulletSize={24} lineWidth={1} active={-1} role="list" className={styles.timeline}>
+      <ol className={styles.timeline}>
         {chain.route.steps.map((step, index) => (
-          <Timeline.Item key={index} bullet={index + 1} lineVariant="dashed" role="listitem">
-            <Text size="sm" fw={600}>{step.label}</Text>
+          <li key={step.userId}>
+            <Group className={styles.step} gap="xs" wrap="nowrap">
+              <Badge circle size="lg" variant="light" color="gray">{index + 1}</Badge>
+              <Text size="sm" fw={600}>{step.label}</Text>
+            </Group>
             <Text size="sm" className={styles.secondary}>
               {resolveUserName(meta.users, step.userId, text('账号不可用', 'Unavailable'))}
             </Text>
-          </Timeline.Item>
+          </li>
         ))}
-      </Timeline>
+      </ol>
       {issue && <Alert color="orange" role="alert">{issue}</Alert>}
-      <Button type="button" variant="subtle" size="xs" onClick={chain.retry} loading={chain.retrying} w="fit-content">
-        {retryLabel}
-      </Button>
     </Stack>
   )
 }
@@ -96,13 +97,12 @@ function ApprovalHistory({ quote, userId }: { quote: ProjectQuote; userId: strin
     skipped: text('未执行', 'Skipped'),
   }
   const colors = { approved: 'teal', rejected: 'red', pending: 'blue', waiting: 'gray', skipped: 'gray' }
-  const active = quote.steps.findLastIndex((step) => step.status !== 'waiting' && step.status !== 'skipped')
   return (
-    <Timeline bulletSize={24} lineWidth={1} active={active} autoContrast role="list" className={styles.timeline}>
+    <ol className={styles.timeline}>
       {quote.steps.map((step, index) => (
-        <Timeline.Item key={index} bullet={index + 1} role="listitem" color={colors[step.status]}
-          lineVariant={step.status === 'approved' ? 'solid' : 'dashed'}>
-          <Group gap="xs" justify="space-between" align="start" wrap="nowrap">
+        <li key={step.userId}>
+          <Group className={styles.step} gap="xs" wrap="nowrap">
+            <Badge circle size="lg" variant="light" color={colors[step.status]}>{index + 1}</Badge>
             <Text size="sm" fw={600}>{step.label}</Text>
             <Badge color={colors[step.status]} variant="light" style={{ flexShrink: 0 }}>{labels[step.status]}</Badge>
           </Group>
@@ -115,9 +115,9 @@ function ApprovalHistory({ quote, userId }: { quote: ProjectQuote; userId: strin
               <Text size="sm" mt={6} className={styles.prose}>{step.opinion || text('未填写意见', 'No comment')}</Text>
             </>
           )}
-        </Timeline.Item>
+        </li>
       ))}
-    </Timeline>
+    </ol>
   )
 }
 
@@ -169,17 +169,16 @@ interface ReviewProps {
   quote: ProjectQuote
   preview: Preview
   decision?: DecisionProps
-  submission?: { run: () => void; pending: boolean; locked: boolean; editing: boolean }
 }
 
-export function BidReview({ meta, quote, preview, decision, submission }: ReviewProps) {
+export function BidReview({ meta, quote, preview, decision }: ReviewProps) {
   const text = useBilingualText()
   const draft = quote.status === 'draft'
   const title = draft ? text('审批预览', 'Reviewers') : text('审批轨迹', 'Approval history')
   return (
     <section className={styles.review} aria-label={title}>
       <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
-      <div className={styles.reviewBody}>
+      <Stack gap="md">
         {draft ? <ApprovalPreview preview={preview} meta={meta} /> : (
           <Stack gap="sm">
             {quote.approvalRouteName && <Text size="sm" fw={600}>{quote.approvalRouteName}</Text>}
@@ -191,16 +190,7 @@ export function BidReview({ meta, quote, preview, decision, submission }: Review
           </Stack>
         )}
         {decision && <Decision {...decision} />}
-        {submission && (
-          <Stack gap="sm" className={styles.actionArea}>
-            <Text size="sm">{submission.editing
-              ? text(`提交时先保存 ${quote.code}。提交后报价内容固定。`, `${quote.code} will be saved and locked on submission.`)
-              : text(`提交后 ${quote.code} 的报价内容固定。`, `Submitting ${quote.code} locks its contents.`)}</Text>
-            <Button type="button" aria-haspopup="dialog" onClick={submission.run} loading={submission.pending}
-              disabled={!preview.ready || submission.locked}>{text('提交审批', 'Submit for approval')}</Button>
-          </Stack>
-        )}
-      </div>
+      </Stack>
     </section>
   )
 }

@@ -453,7 +453,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public Task<IActionResult> SubmitQuote(Guid id, Guid quoteId, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
         if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error("仅在引导采购阶段提交报价审批"));
         var quote = content.Quotes.Find(q => q.Id == quoteId);
-        if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交未审批过的报价草稿"));
+        if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交编制中的报价单"));
         if (content.Quotes.Any(SalesProjectRules.BlocksSubmission))
             return BadRequest(Error("项目已有审批中或已通过的报价单，请先处理或撤回原单"));
         // Keep the preview check and route snapshot on the same configuration until the project commits.

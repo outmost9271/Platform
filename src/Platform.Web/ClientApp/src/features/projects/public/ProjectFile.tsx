@@ -6,7 +6,7 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
@@ -18,6 +18,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import BidDesk from '../components/BidDesk'
+import type { BidListPosition } from '../components/BidList'
 import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
@@ -129,8 +130,10 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   if (params.get('handled') === 'true') reviewQuery.set('handled', 'true')
   const reviewPage = Number(params.get('page'))
   if (Number.isInteger(reviewPage) && reviewPage > 1 && reviewPage <= 100000) reviewQuery.set('page', String(reviewPage))
-  const plan = planReturn(location.state?.marketPlan)
-  const state = approvals && !plan ? { listKey: location.state?.listKey } : location.state
+  const navigation = useNavigationType()
+  const { editQuoteId, ...origin } = location.state ?? {}
+  const plan = planReturn(origin.marketPlan)
+  const state = approvals && !plan ? { listKey: origin.listKey } : origin
   const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : from === 'leads' ? '/projects/leads' : '/projects')
   const requested = params.get('view')
   const [project, setProject] = useState<ProjectDetail>()
@@ -161,13 +164,15 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     setRefreshId(value => value + 1)
   }
   const quoteId = params.get('quoteId')
-  function changeView(next: string, selected = approvals ? quoteId : null) {
+  const [quoteListPosition, setQuoteListPosition] = useState<BidListPosition | null>(null)
+  function changeView(next: string, selected: string | null = null, created = false) {
     const query = new URLSearchParams()
     if (next !== 'stage') query.set('view', next)
     if (selected !== null) query.set('quoteId', selected)
     if (approvals || from === 'leads') query.set('from', from)
     if (approvals) reviewQuery.forEach((value, key) => query.set(key, value))
-    setParams(query, { replace: true, state })
+    if (next !== 'quote') setQuoteListPosition(null)
+    setParams(query, { replace: selected === null, state: created ? { ...state, editQuoteId: selected } : state })
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
     : from === 'leads' ? text('返回线索池', 'Back to leads') : text('返回项目列表', 'Back to projects')
@@ -198,6 +203,19 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     // Losing write access need not prevent a fresh read-only view.
     if (isForbiddenError(reason)) setRefreshing(true)
   }
+  const refreshAction = <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
+  const bid = view === 'quote' && <BidDesk key={quoteId ?? 'list'} {...props} quoteId={quoteId}
+    listPosition={quoteListPosition} rememberList={setQuoteListPosition}
+    startEditing={navigation === 'PUSH' && quoteId !== null && editQuoteId === quoteId}
+    backLink={approvals ? returned : <DetailBackLink label={text('返回报价单列表', 'Back to quotes')}
+      to={from === 'leads' ? '?view=quote&from=leads' : '?view=quote'} state={state} />}
+    refresh={refreshAction}
+    onSelect={(selected) => changeView('quote', selected, selected !== null)}
+    onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} />
+  if (bid && quoteId !== null) return <Stack gap="md">
+    {feedback}
+    <div inert={refreshing || undefined} aria-busy={refreshing}>{bid}</div>
+  </Stack>
   return <Stack gap="md" className={css.file}>
     <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active}
       aside={<div className={css.heading}>{returned}<Title order={1}>{project.name}</Title></div>}
@@ -205,7 +223,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       <WorkspaceToolbar className={css.summary} actions={
         <>
           {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
-          <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
+          {refreshAction}
           {editable && <Button variant="default" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
             disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
         </>
@@ -214,8 +232,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       </WorkspaceToolbar>
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
-        {view === 'quote' ? <BidDesk {...props} quoteId={quoteId} onSelect={(selected) => changeView('quote', selected)}
-          onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} /> :
+        {view === 'quote' ? bid :
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} canReadChannels={meta.canReadChannels && project.channels !== null}
             addAction={editable &&
               <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"

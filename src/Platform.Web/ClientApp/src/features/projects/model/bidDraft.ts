@@ -14,19 +14,14 @@ export function activeBid(quotes: readonly ProjectQuote[]) {
   return quotes.find(({ status }) => status === 'approved' || status === 'pending')
 }
 
-export function neighborAfterDelete(quotes: readonly ProjectQuote[], id: string) {
-  const index = quotes.findIndex((item) => item.id === id)
-  if (index < 0) return null
-  return quotes[index + 1]?.id ?? quotes[index - 1]?.id ?? null
-}
-
 export function selectBid(
   project: BidProject,
   meta: Pick<ProjectMetadata, 'userId' | 'isAdmin' | 'canApprove'>,
   quoteId: string | null
 ) {
   const { quotes } = project.content
-  const quote = quoteId === null ? quotes.at(-1) : quotes.find((item) => item.id === quoteId)
+  // No id means the list, never an implicit selection of the last quote.
+  const quote = quoteId === null ? undefined : quotes.find((item) => item.id === quoteId)
   const missing = quoteId !== null && !quote
   const open = project.result === 'open' && project.stage !== 6
   const procurement = open && project.stage === quoteStage

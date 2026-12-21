@@ -1,70 +1,36 @@
 .desk {
-  container: bid-desk / inline-size;
   min-inline-size: 0;
-  --bid-rule: color-mix(in srgb, var(--mantine-color-text) 16%, transparent);
-  --bid-tint: color-mix(in srgb, var(--mantine-color-text) 5%, transparent);
+  overflow-wrap: anywhere;
+  --bid-rule: color-mix(in srgb, var(--mantine-color-text) 14%, transparent);
   --bid-muted: var(--app-panel-dimmed, var(--mantine-color-dimmed));
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mantine-spacing-xl);
-  align-items: start;
-  overflow-wrap: anywhere;
-}
-
-.sheet {
-  border-block-start: 2px solid var(--mantine-color-text);
+.paper {
+  container: bid-paper / inline-size;
+  min-inline-size: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .facts {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(9rem, 1fr) minmax(0, 1fr);
-  gap: var(--mantine-spacing-md);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-md) var(--mantine-spacing-xl);
   margin: 0;
-  padding: var(--mantine-spacing-lg) 0;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  background: var(--app-page-field);
+  border-radius: var(--mantine-radius-md);
+
+  & > div { min-inline-size: 0; flex: 1 1 10rem; }
+  & > div:nth-child(-n + 2) { flex: 2 1 15rem; }
+  & dt { font-size: var(--mantine-font-size-sm); color: var(--bid-muted); }
+  & dd { margin: 5px 0 0; font-size: var(--mantine-font-size-md); font-weight: 600; }
 }
 
-.facts:has(> :nth-child(4)) {
-  grid-template-columns: minmax(0, 2fr) minmax(9rem, 1fr) minmax(0, 1fr) minmax(9.5rem, 1fr);
-}
-
-.facts dt {
-  font-size: var(--mantine-font-size-xs);
-  color: var(--bid-muted);
-}
-
-.facts dd {
-  margin: 4px 0 0;
-  font-size: var(--mantine-font-size-sm);
-  font-weight: 500;
-}
-
-.items {
-  border-block-end: 1px solid var(--bid-rule);
-}
-
-.ledger th[data-field='quantity'] {
-  inline-size: 7.5rem;
-}
-
-.ledger th[data-field='unit'] {
-  inline-size: 5rem;
-}
-
-.ledger th[data-field='unitPrice'] {
-  inline-size: 8.75rem;
-}
-
-.ledger th[data-field='amount'] {
-  inline-size: 9.75rem;
-}
-
-.required {
-  color: var(--mantine-color-error);
-}
+.ledger th[data-field='quantity'] { inline-size: 7.5rem; }
+.ledger th[data-field='unit'] { inline-size: 5rem; }
+.ledger th[data-field='unitPrice'] { inline-size: 8.75rem; }
+.ledger th[data-field='amount'] { inline-size: 10.5rem; }
+.required { color: var(--mantine-color-error); }
 
 .ledger td {
   vertical-align: top;
@@ -73,9 +39,7 @@
 
 .index,
 .ledger td[data-field='specification'],
-.secondary {
-  color: var(--bid-muted);
-}
+.secondary { color: var(--bid-muted); }
 
 .numeric,
 .ledger :is(th, td):is([data-field='amount'], [data-field='quantity'], [data-field='unitPrice']) {
@@ -83,125 +47,83 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ledger [data-editing] :is(.index, .amount) {
-  line-height: var(--app-form-field-size);
-}
-
-.amount {
-  font-weight: 550;
-}
-
-.settlement {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(15rem, 32%);
-  align-items: start;
-  gap: var(--mantine-spacing-xl);
-  margin-block-start: var(--mantine-spacing-md);
-}
+.ledger [data-editing] :is(.index, .amount) { line-height: var(--app-form-field-size); }
+.amount { font-weight: 600; }
 
 .total {
-  grid-area: 1 / 2;
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 4px var(--mantine-spacing-md);
   text-align: end;
-  padding-block: var(--mantine-spacing-sm);
-  border-block: 1px solid var(--bid-rule);
-  border-block-end: 3px double var(--mantine-color-text);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  & output { color: var(--app-tinted-text); }
+  & [role='alert'] { flex-basis: 100%; }
 }
 
 .prose {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  line-height: 1.8;
 }
 
 .review {
   min-inline-size: 0;
-  padding-block-start: var(--mantine-spacing-lg);
-  border-block-start: 1px solid var(--bid-rule);
-}
-
-.review > h2 {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--app-toolbar-field-size);
-  margin-block-end: var(--mantine-spacing-md);
-}
-
-.reviewBody {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mantine-spacing-lg);
-  align-items: start;
+  padding-block-start: var(--mantine-spacing-xs);
+  & > h2 { margin-block-end: var(--mantine-spacing-xs); }
 }
 
 .timeline {
-  padding-inline-start: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--mantine-spacing-md);
   font-variant-numeric: tabular-nums;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  & > li { min-inline-size: 0; }
+  & > li > p { padding-inline-start: calc(26px + var(--mantine-spacing-xs)); }
+  & > li:not(:last-child) .step::after {
+    content: '';
+    flex: 1 0 1rem;
+    border-block-start: 1px solid var(--bid-rule);
+  }
 }
 
-.timeline :global(.mantine-Timeline-itemBullet) {
-  font-size: var(--mantine-font-size-xs);
-  font-weight: 600;
+.step {
+  margin-block-end: 4px;
+  & > :global(.mantine-Badge-root) { flex: none; }
+  & > p { min-inline-size: 0; }
 }
 
-.actionArea {
-  padding: var(--mantine-spacing-md);
-  background: var(--bid-tint);
+.actionArea,
+.commands {
   min-inline-size: 0;
+  padding-block-start: var(--mantine-spacing-md);
+  border-block-start: 1px solid var(--bid-rule);
 }
 
-/* Preserve the single-line item grid while there is enough space for reviewers beside it. */
-@container bid-desk (width >= 73rem) {
-  .layout:has(> .review) {
-    grid-template-columns: minmax(0, 1fr) clamp(18rem, 25cqi, 22rem);
+/* Keep actions reachable on long quotes without covering the focused input. */
+@media (min-height: 38rem) {
+  .commands {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--app-page-surface);
+    padding-block-end: var(--mantine-spacing-md);
   }
-
-  .review {
-    padding-block-start: 0;
-    padding-inline-start: var(--mantine-spacing-lg);
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--bid-rule);
-  }
+  .desk:has(.commands) :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-end: 7rem; }
 }
 
-@container bid-desk (48rem <= width < 73rem) {
-  .reviewBody:has(> .actionArea) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--mantine-spacing-xl);
-  }
-}
-
-/* Match ResponsiveTable.wide when the surrounding desktop workspace is constrained. */
-@container bid-desk (width < 52rem) {
-  .facts,
-  .facts:has(> :nth-child(4)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .items {
-    --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .ledger .index {
-    grid-area: 2 / 1;
-  }
-
-  .ledger [data-editing] td[data-label] {
-    align-items: start;
-  }
-
+@container bid-paper (width < 52rem) {
+  .items { --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr); }
+  .ledger .index { grid-area: 2 / 1; }
+  .ledger [data-editing] td[data-label] { align-items: start; }
   .ledger td[data-field='name'],
-  .ledger td[data-field='specification'] {
-    grid-column: 2 / 4;
-  }
-
+  .ledger td[data-field='specification'] { grid-column: 2 / 4; }
   .ledger td[data-field='quantity'],
-  .ledger td[data-field='unitPrice'] {
-    grid-column: 2 / 3;
-  }
-
+  .ledger td[data-field='unitPrice'] { grid-column: 2 / 3; }
   .ledger td[data-field='unit'],
-  .ledger td[data-field='amount'] {
-    grid-column: 3 / 4;
-  }
+  .ledger td[data-field='amount'] { grid-column: 3 / 4; }
 }

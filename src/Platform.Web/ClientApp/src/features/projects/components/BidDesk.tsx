@@ -1,15 +1,15 @@
-import { Alert, Badge, Button, Group, Stack, Text } from '@mantine/core'
+import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiCheck, mdiContentCopy, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
-import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
 import { BidSheet } from './BidSheet'
-import { draftFromQuote, neighborAfterDelete, quoteStage, sameDraft, selectBid, validateBid, type BidDraft } from '../model/bidDraft'
+import { BidList, type BidListPosition } from './BidList'
+import { draftFromQuote, quoteStage, sameDraft, selectBid, validateBid, type BidDraft } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
@@ -24,6 +24,11 @@ interface BidDeskProps {
   meta: ProjectMetadata
   project: ProjectDetail
   quoteId: string | null
+  listPosition: BidListPosition | null
+  rememberList: (position: BidListPosition) => void
+  startEditing: boolean
+  backLink: ReactNode
+  refresh: ReactNode
   onSelect: (id: string | null) => void
   onChange: (next: ProjectDetail) => void
   onHandled: () => void
@@ -34,65 +39,15 @@ type Confirmation = 'delete' | 'withdraw' | 'submit'
 type Command = Confirmation | 'create' | 'copy' | 'save' | 'approve' | 'reject'
 type Conflict = { version: number; saved: boolean; reloadFailed: boolean }
 
-export default function BidDesk(props: BidDeskProps) {
-  return <BidSession key={`${props.meta.userId}:${props.project.id}`} {...props} />
-}
-
-// Pin an implicit selection across refreshes. Another user's new quote must not take over this editor.
-function BidSession(props: BidDeskProps) {
-  const [implicitId, setImplicitId] = useState(() => props.project.content.quotes.at(-1)?.id ?? null)
-  const view = selectBid(props.project, props.meta, props.quoteId ?? implicitId)
-  const [editing, setEditing] = useState<string | null>(null)
-  const [conflict, setConflict] = useState<Conflict | null>(null)
-  return (
-    <BidWorkspace key={view.quote?.id ?? 'empty'} {...props} view={view}
-      onSelect={(id) => { setImplicitId(id); props.onSelect(id) }}
-      editing={view.canEdit && editing === view.quote?.id} setEditing={setEditing}
-      conflict={conflict} setConflict={setConflict} />
-  )
-}
-
-// Search text is not a selection: a cancelled discard prompt must still show the original quote.
-function BidPicker({ quotes, quote, select }: {
-  quotes: ProjectQuote[]; quote?: ProjectQuote; select: (id: string) => void
-}) {
+export default function BidDesk({
+  meta, project, quoteId, listPosition, rememberList, startEditing, backLink, refresh, onChange, onSelect, onHandled, onLock,
+}: BidDeskProps) {
   const text = useBilingualText()
   const statuses = useQuoteLabels()
-  const [search, setSearch] = useState<string | null>(null)
-  const label = (item: ProjectQuote) => `${item.code} · ${statuses[item.status][0]}`
-  const options = quotes.slice().reverse().map((item) => ({ value: item.id, label: label(item) }))
-  const amounts = new Map(quotes.map((item) => [item.id, item.total]))
-  const query = search?.trim().toLowerCase()
-  return <>
-    <AppSelect appearance="toolbar" aria-label={text('选择报价单', 'Select quote')} w="15rem" searchable
-      value={quote?.id ?? null} allowDeselect={false} placeholder={text('选择报价单', 'Select quote')}
-      nothingFoundMessage={text('未找到报价单', 'No matching quote')} data={options}
-      searchValue={search ?? (quote ? label(quote) : '')} onSearchInput={setSearch} onDropdownClose={() => setSearch(null)}
-      onFocus={(event) => event.currentTarget.select()}
-      filter={() => query ? options.filter((item) => item.label.toLowerCase().includes(query)) : options}
-      renderOption={({ option }) => <Stack gap={2}>
-        <Text size="sm">{option.label}</Text>
-        <Text size="xs" c="dimmed">{formatMoney(amounts.get(option.value)!)}</Text>
-      </Stack>}
-      onChange={(value) => { if (value && value !== quote?.id) select(value) }} />
-    {quote && <Badge variant="light" color={statuses[quote.status][1]}>{statuses[quote.status][0]}</Badge>}
-    <Text size="sm" c="dimmed">{text(`共 ${quotes.length} 单`, `${quotes.length} total`)}</Text>
-  </>
-}
-
-interface WorkspaceProps extends BidDeskProps {
-  view: ReturnType<typeof selectBid>
-  editing: boolean
-  setEditing: (id: string | null) => void
-  conflict: Conflict | null
-  setConflict: (conflict: Conflict | null) => void
-}
-
-function BidWorkspace({
-  meta, project, onChange, onSelect, onHandled, onLock, view, editing, setEditing, conflict, setConflict,
-}: WorkspaceProps) {
-  const text = useBilingualText()
-  const { quote, active, canEdit, canCreate, canCopy, canWithdraw, canSubmit, decisionStep, missing } = view
+  const { quote, active, canEdit, canCreate, canCopy, canWithdraw, canSubmit, decisionStep, missing } = selectBid(project, meta, quoteId)
+  const [editorOpen, setEditing] = useState(startEditing)
+  const editing = canEdit && editorOpen
+  const [conflict, setConflict] = useState<Conflict | null>(null)
   const preview = useBidChain(canEdit, meta)
   const [changes, setChanges] = useState<BidDraft | null>(null)
   const [attempted, setAttempted] = useState(false)
@@ -105,6 +60,9 @@ function BidWorkspace({
   const approvalVersion = useRef(preview.version)
   const paper = useRef<HTMLDivElement>(null)
   const feedback = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (quoteId !== null) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [quoteId])
   const original = editing && quote ? draftFromQuote(quote) : null
   const draft = original && (changes ?? original)
   const report = draft ? validateBid(draft, text) : null
@@ -146,12 +104,10 @@ function BidWorkspace({
     notifications.show({ color: 'teal', message, icon: <Icon path={mdiCheck} size={0.85} aria-hidden="true" /> })
   }
 
-  function leaveEditor(next?: string | null) {
-    if (inFlight.current) return
+  function leaveEditor() {
     confirmLeave(() => {
       resetInput()
-      setEditing(null)
-      if (next !== undefined) onSelect(next)
+      setEditing(false)
     })
   }
 
@@ -223,7 +179,6 @@ function BidWorkspace({
           throw new Error('Invalid new quote')
         }
         commit(() => {
-          setEditing(created.id)
           onChange(next)
           onSelect(created.id)
         })
@@ -237,9 +192,9 @@ function BidWorkspace({
         if (deleting ? !!result : result?.status !== 'withdrawn') throw new Error('Invalid quote status')
         commit(() => {
           resetInput()
-          setEditing(null)
+          setEditing(false)
           onChange(next)
-          if (deleting) onSelect(neighborAfterDelete(quotes, quote.id))
+          if (deleting) onSelect(null)
         })
         success(deleting ? text('报价单已删除', 'Quote deleted') : text('报价单已撤回', 'Quote withdrawn'))
         return
@@ -254,19 +209,19 @@ function BidWorkspace({
           resetInput()
           onChange(saved)
           if (command === 'save') {
-            success(text('报价草稿已保存', 'Draft saved'))
+            success(text('报价已保存', 'Quote saved'))
             return
           }
           // Do not silently submit after a settings refresh or a change in the confirmed amount.
           if (approvalVersion.current !== preview.version || savedQuote.total !== report.total ||
             !selectBid(saved, meta, quote.id).canSubmit) {
-            setFailure(text('草稿已保存。请核对报价和审批链后重新提交。', 'Draft saved. Check the quote and reviewers before submitting again.'))
+            setFailure(text('报价已保存。请核对报价和审批链后重新提交。', 'Quote saved. Check the quote and reviewers before submitting again.'))
             return
           }
         }
         const submitted = await write(`${path}/submit`, { approvalVersion: preview.version })
         commit(() => {
-          setEditing(null)
+          setEditing(false)
           onChange(submitted)
         })
         success(text('报价已提交审批', 'Quote submitted for approval'))
@@ -284,12 +239,12 @@ function BidWorkspace({
       const saved = command === 'submit' && version !== baseVersion
       if (command === 'submit' && (saved || !editing) && isApprovalSettingsChanged(error)) {
         preview.chain.retry()
-        setFailure(text('草稿已保存，审批路线已更新。请核对最新审批预览后重新提交。',
-          'Draft saved. The approval route changed. Check the latest preview and submit again.'))
+        setFailure(text('报价已保存，审批路线已更新。请核对最新审批预览后重新提交。',
+          'Quote saved. The approval route changed. Check the latest preview and submit again.'))
       } else if (isConflictError(error)) {
         setConflict({ version, saved, reloadFailed: false })
       } else {
-        const prefix = saved ? text('草稿已保存，提交审批未完成。', 'Draft saved. Submission not confirmed. ') : ''
+        const prefix = saved ? text('报价已保存，提交审批未完成。', 'Quote saved. Submission not confirmed. ') : ''
         setFailure(prefix + failureMessage(error))
       }
     } finally {
@@ -314,7 +269,10 @@ function BidWorkspace({
   }
 
   const hint = guidance()
-  const create = canCreate && <Button type="button" h="var(--app-toolbar-field-size)" variant={quote ? 'default' : 'filled'}
+  const showSubmit = canSubmit && quote && (editing || quote.lines.length > 0)
+  const submitLabel = text('提交审批', 'Submit for approval')
+  const saveLabel = text('保存报价', 'Save quote')
+  const create = canCreate && <Button type="button" h="var(--app-toolbar-field-size)"
     disabled={Boolean(conflict) || dirty} loading={busy === 'create'} onClick={() => { void run('create') }}
     leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}>{text('新建报价', 'Create quote')}</Button>
 
@@ -327,7 +285,7 @@ function BidWorkspace({
               <Alert color="orange" role="alert" title={text('项目已更新', 'Project changed')}>
                 <Group justify="space-between">
                   <Stack gap={4}>
-                    {conflict.saved && <Text size="sm">{text('草稿已保存，提交审批未完成。', 'Draft saved. Submission not completed.')}</Text>}
+                    {conflict.saved && <Text size="sm">{text('报价已保存，提交审批未完成。', 'Quote saved. Submission not completed.')}</Text>}
                     <Text size="sm">{text('当前输入已保留。刷新成功后将替换本地输入，请核对后重新提交。',
                       'Your input is preserved until a successful reload. Review the new data before resubmitting.')}</Text>
                     {conflict.reloadFailed && <Text size="sm" c="red">{text('未能读取更新后的项目，请重试。',
@@ -341,54 +299,50 @@ function BidWorkspace({
             ) : <Alert color="red" role="alert">{failure}</Alert>}
           </div>
         )}
-        <div className={styles.layout}>
-          <Stack gap="md" ref={paper} miw={0} role="region" aria-label={text('报价单', 'Quotation')}>
-            {!!quotes.length && <WorkspaceToolbar actions={<>
-              {canEdit && <Button type="button" variant="subtle" color="red" aria-haspopup="dialog" h="var(--app-toolbar-field-size)"
+        {!quote && !missing ? <BidList quotes={quotes} create={create} position={listPosition} remember={rememberList} /> : <>
+          <Stack gap="lg" ref={paper} className={styles.paper} role="region" aria-label={text('报价单', 'Quotation')}>
+            <WorkspaceToolbar actions={<>
+              {refresh}
+              {!editing && canEdit && <Button type="button" variant="subtle" color="red" aria-haspopup="dialog" h="var(--app-toolbar-field-size)"
                 disabled={Boolean(conflict)} onClick={() => ask('delete')}>{text('删除报价', 'Delete quote')}</Button>}
               {canWithdraw && <Button type="button" variant="outline" color="orange" aria-haspopup="dialog" h="var(--app-toolbar-field-size)"
                 disabled={Boolean(conflict)} onClick={() => ask('withdraw')}>{text('撤回报价', 'Withdraw quote')}</Button>}
-              {canCopy && <Button type="button" variant="default" h="var(--app-toolbar-field-size)" loading={busy === 'copy'}
+              {!editing && canCopy && <Button type="button" variant="default" h="var(--app-toolbar-field-size)" loading={busy === 'copy'}
                 leftSection={<Icon path={mdiContentCopy} size={0.8} aria-hidden />} disabled={Boolean(conflict) || dirty}
                 onClick={() => { void run('copy') }}>{text('复制报价', 'Copy quote')}</Button>}
-              {create}
-              {canEdit && quote && !editing && <Button type="button" h="var(--app-toolbar-field-size)"
+              {!editing && canEdit && <Button type="button" h="var(--app-toolbar-field-size)"
                 leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden />} disabled={Boolean(conflict)}
-                onClick={() => setEditing(quote.id)}>{text('编辑报价', 'Edit quote')}</Button>}
+                onClick={() => setEditing(true)}>{text('编辑报价', 'Edit quote')}</Button>}
             </>}>
-              <BidPicker quotes={quotes} quote={quote} select={leaveEditor} />
+              {backLink}
+              <Title order={1} fz="1.5rem">{text('报价单', 'Quote')}{quote && ` ${quote.code}`}</Title>
+              {quote && <Badge size="lg" variant="light" color={statuses[quote.status][1]}>{statuses[quote.status][0]}</Badge>}
               {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
-            </WorkspaceToolbar>}
-            {quote ? (
-              <>
-                {hint && <Text size="sm" c="dimmed">{hint}</Text>}
-                <BidSheet project={project} quote={quote}
-                  editor={draft && report ? { draft, report, attempted, change: updateDraft } : undefined} />
-                {editing && (
-                  <FormActions cancelLabel={text('退出编辑', 'Exit editor')} onCancel={() => leaveEditor()}
-                    submitLabel={text('保存草稿', 'Save draft')} submitDisabled={Boolean(conflict)}
-                    onSubmitClick={() => { void run('save') }} saving={busy === 'save'} />
-                )}
-              </>
-            ) : missing ? (
-              <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')}
-                action={!quotes.length && <Button variant="default" onClick={() => leaveEditor(null)}>{text('返回报价单', 'Back to quotes')}</Button>} />
-            ) : (
-              <Empty appearance="panel" title={text('暂无报价', 'No quote yet')} action={create} />
-            )}
+            </WorkspaceToolbar>
+            {quote ? <BidSheet project={project} quote={quote}
+              editor={draft && report ? { draft, report, attempted, change: updateDraft } : undefined} />
+              : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
           </Stack>
-          {quote && (quote.status !== 'draft' || canEdit) && (
-            <BidReview key={project.version} meta={meta} quote={quote} preview={preview}
-              submission={canSubmit && (editing || quote.lines.length > 0) ? {
-                run: () => ask('submit'), pending: busy === 'submit', locked: Boolean(conflict), editing,
-              } : undefined}
-              decision={decisionStep !== null ? {
-                step: decisionStep, opinion, change: updateOpinion, locked: Boolean(conflict),
-                decide: (approve) => { void run(approve ? 'approve' : 'reject') },
-                pending: busy === 'approve' || busy === 'reject' ? busy : null,
-              } : undefined} />
-          )}
-        </div>
+          {hint && <Text size="sm" c="dimmed">{hint}</Text>}
+          {quote && (quote.status !== 'draft' || canEdit) && <BidReview key={project.version} meta={meta} quote={quote} preview={preview}
+            decision={decisionStep !== null ? {
+              step: decisionStep, opinion, change: updateOpinion, locked: Boolean(conflict),
+              decide: (approve) => { void run(approve ? 'approve' : 'reject') },
+              pending: busy === 'approve' || busy === 'reject' ? busy : null,
+            } : undefined} />}
+          {(editing || showSubmit) && <Group className={styles.commands} justify="flex-end">
+            {showSubmit && <Text size="sm" c="dimmed" me="auto">{editing
+              ? text('提交时先保存报价，提交后不能再编辑。', 'Submitting saves and locks this quote.')
+              : text('提交后不能再编辑。', 'Submitting locks this quote.')}</Text>}
+            {editing ? <FormActions cancelLabel={text('退出编辑', 'Exit editor')} onCancel={leaveEditor}
+              secondaryAction={showSubmit && <Button type="button" variant="default" disabled={Boolean(conflict)}
+                onClick={() => { void run('save') }} loading={busy === 'save'}>{saveLabel}</Button>}
+              submitLabel={showSubmit ? submitLabel : saveLabel} submitDisabled={Boolean(conflict) || Boolean(showSubmit && !preview.ready)}
+              onSubmitClick={() => { if (showSubmit) ask('submit'); else void run('save') }} saving={busy === (showSubmit ? 'submit' : 'save')} />
+              : <Button type="button" aria-haspopup="dialog" onClick={() => ask('submit')} loading={busy === 'submit'}
+                disabled={!preview.ready || Boolean(conflict)}>{submitLabel}</Button>}
+          </Group>}
+        </>}
       </Stack>
       {confirm && quote && <BidConfirmation command={confirm.command} quote={quote} draftTotal={report?.total}
         route={preview.version === confirm.approvalVersion && preview.ready ? preview.chain.route?.name : undefined}

@@ -38,7 +38,9 @@ export default function MarketWorkspace({ section, children }: {
   ]
   const current = tabs.findIndex((item) => item.tabKey === section)
   const title = t('common.tab.projects')
-  usePageTitle(section === 'detail' ? text('项目详情', 'Project details') : tabs[current]?.label ?? title)
+  const params = new URLSearchParams(location.search)
+  const quoteDetail = section === 'detail' && params.get('view') === 'quote' && params.has('quoteId')
+  usePageTitle(quoteDetail ? text('报价单', 'Quote') : section === 'detail' ? text('项目详情', 'Project details') : tabs[current]?.label ?? title)
 
   function content() {
     if (session.status === 'anonymous') return <Alert>
