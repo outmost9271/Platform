@@ -27,8 +27,6 @@
   display: grid;
   gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  /* Only the customer, contact and owner have unbounded names. */
-  --single-row: max-content repeat(3, auto) repeat(4, max-content);
   & > div:not(.channels) {
     display: grid;
     grid-row: span 2;
@@ -228,20 +226,11 @@
 }
 @container facts (width >= 55rem) {
   .data { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  /* With a lead code the customer and amount share the wider third column. */
-  .data[data-with-lead='true'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
-  }
 }
 @container facts (width >= 66rem) {
-  .data:lang(zh)[data-with-lead='false'] {
-    grid-template-columns: var(--single-row);
-    justify-content: space-between;
-  }
-}
-@container facts (width >= 76rem) {
-  .data:lang(zh)[data-with-lead='true'] {
-    grid-template-columns: max-content var(--single-row);
+  .data:lang(zh) {
+    /* Only the customer, contact and owner have unbounded names. */
+    grid-template-columns: max-content repeat(3, auto) repeat(4, max-content);
     justify-content: space-between;
   }
 }

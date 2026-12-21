@@ -1,20 +1,19 @@
 import type { ChannelOption } from '@Features/channels/public/options'
 import type {
-  Choice, ContactChoice, Discovery, ProjectAttributes, ProjectDetail, ProjectIdentity, ProjectMetadata, SalesLead, StageData, StageDefinition,
+  Choice, ContactChoice, Discovery, ProjectAttributes, ProjectDetail, ProjectIdentity, ProjectMetadata, StageData, StageDefinition,
 } from '../api/projectApi'
 
 type IdentityDraft = Pick<ProjectIdentity, 'name' | 'customerId' | 'ownerId'> & Pick<ProjectDetail, 'contacts' | 'channels'> & {
   [K in keyof ProjectAttributes]: ProjectAttributes[K] | null
 } & { opportunityAmount: string }
 
-export function initialIdentity(meta: ProjectMetadata, source?: ProjectDetail | SalesLead): IdentityDraft {
-  const project = source && 'stage' in source ? source : undefined
+export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail): IdentityDraft {
   return {
-    name: source?.name ?? '',
-    customerId: source?.customerId ?? '',
+    name: project?.name ?? '',
+    customerId: project?.customerId ?? '',
     contacts: project?.contacts ?? [],
     channels: meta.canReadChannels ? (project ? project.channels : []) : null,
-    ownerId: meta.isAdmin && source ? source.ownerId : meta.userId,
+    ownerId: meta.isAdmin && project ? project.ownerId : meta.userId,
     projectStatus: project ? project.projectStatus : null,
     projectType: project ? project.projectType : null,
     expectedSigningDate: project ? project.expectedSigningDate : null,

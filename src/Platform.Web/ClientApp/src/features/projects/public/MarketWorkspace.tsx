@@ -1,5 +1,5 @@
 import { Alert, Anchor, Stack } from '@mantine/core'
-import { mdiAccountSearchOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
+import { mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
@@ -15,7 +15,7 @@ import { isResourceUnavailable } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, type ProjectMetadata } from '../api/projectApi'
 
 export default function MarketWorkspace({ section, children }: {
-  section: 'projects' | 'leads' | 'approvals' | 'settings' | 'detail'
+  section: 'projects' | 'approvals' | 'settings' | 'detail'
   children: (meta: ProjectMetadata) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -32,7 +32,6 @@ export default function MarketWorkspace({ section, children }: {
   const approval = meta?.canApprove
   const tabs = [
     { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: mdiFolderMultipleOutline },
-    { tabKey: 'leads', label: text('线索池', 'Leads'), icon: mdiAccountSearchOutline },
     ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: mdiClipboardCheckOutline }] : []),
     { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: mdiTuneVariant },
   ]
