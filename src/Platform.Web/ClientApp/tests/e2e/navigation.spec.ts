@@ -29,21 +29,23 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   await expect(page.getByRole('menu')).toHaveCount(0)
 
   const list = page.getByRole('tablist', { name: '汇报', exact: true })
-  const reports = list.getByRole('tab', { name: '日报与周报' })
+  const daily = list.getByRole('tab', { name: '日报', exact: true })
+  const weekly = list.getByRole('tab', { name: '周报', exact: true })
   const tickets = list.getByRole('tab', { name: '服务工单' })
-  const centers = await reports.evaluate((tab) => {
+  const centers = await daily.evaluate((tab) => {
     const icon = tab.querySelector('svg')!.getBoundingClientRect()
     const label = tab.querySelector('span:last-child:not(:only-child)')!.getBoundingClientRect()
     return [icon.y + icon.height / 2, label.y + label.height / 2]
   })
   expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1)
-  await reports.focus()
+  await daily.focus()
   for (const [key, selected, other] of [
-    ['ArrowRight', tickets, reports],
-    ['Home', reports, tickets],
-    ['ArrowLeft', tickets, reports],
-    ['ArrowRight', reports, tickets],
-    ['End', tickets, reports],
+    ['ArrowRight', weekly, daily],
+    ['ArrowRight', tickets, weekly],
+    ['Home', daily, tickets],
+    ['ArrowLeft', tickets, daily],
+    ['ArrowRight', daily, tickets],
+    ['End', tickets, daily],
   ] as const) {
     await page.keyboard.press(key)
     await expect(selected).toBeFocused()
@@ -52,9 +54,9 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
     await expect(other).toHaveAttribute('aria-selected', 'false')
     await expect(other).toHaveAttribute('tabindex', '-1')
     const panel = page.getByRole('tabpanel', { name: (await selected.innerText()).trim(), exact: true })
-    if (selected === reports) {
-      await expect(page).toHaveURL('/reports')
-      await expectEmptyReportPanel(page)
+    if (selected !== tickets) {
+      await expect(page).toHaveURL(selected === daily ? '/reports' : '/reports?section=weekly')
+      await expectEmptyReportPanel(page, selected === daily ? '日报' : '周报')
     } else await expect(panel).toBeVisible()
     await expect(panel.getByRole('tablist', { name: '汇报' })).toHaveCount(0)
     await expect(selected).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!)
@@ -114,13 +116,13 @@ test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签�
 test('icon-alignment', { tag: '@桌面二级导航只有一项文字折行时，图标仍在同一排' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/reports')
-  const reports = page.getByRole('tab', { name: '日报与周报' })
+  const daily = page.getByRole('tab', { name: '日报', exact: true })
   const tickets = page.getByRole('tab', { name: '服务工单' })
-  const label = reports.getByText('日报与周报', { exact: true })
+  const label = tickets.getByText('服务工单', { exact: true })
   // 仅限制一项的文字宽度，稳定覆盖长译文，不依赖浏览器的回退字体。
   await label.evaluate((el) => { el.style.maxInlineSize = '3em' })
-  expect((await label.boundingBox())!.height).toBeGreaterThan((await tickets.getByText('服务工单').boundingBox())!.height)
-  const first = (await reports.locator('svg').boundingBox())!
+  expect((await label.boundingBox())!.height).toBeGreaterThan((await daily.getByText('日报').boundingBox())!.height)
+  const first = (await daily.locator('svg').boundingBox())!
   const second = (await tickets.locator('svg').boundingBox())!
   expect(Math.abs(first.y + first.height / 2 - (second.y + second.height / 2))).toBeLessThan(1)
 })
@@ -250,7 +252,7 @@ for (const scheme of schemeCases) {
       await loginAdmin(page)
       const main = page.getByRole('main')
       const routes = [
-        ['/reports', '汇报', '日报与周报'],
+        ['/reports', '汇报', '日报'],
         ['/reports?section=service-tickets', '汇报', '服务工单'],
         ['/customers', '往来单位', '客户'],
         ['/channels', '往来单位', '渠道'],

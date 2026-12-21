@@ -1007,7 +1007,7 @@ test('list-layout', { tag: '@工单列表的产品线、日期与状态同排，
     await expect(button(page, '新增工作记录')).toBeEnabled()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   }
-  await page.getByRole('tab', { name: '日报与周报' }).click()
+  await page.getByRole('tab', { name: '日报', exact: true }).click()
   await expect(page).toHaveURL('/reports')
   await expectEmptyReportPanel(page)
 })

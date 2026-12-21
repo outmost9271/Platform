@@ -8,11 +8,10 @@ export async function loginAdmin(page: Page) {
   await page.locator('#your-password').fill(adminPassword)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL('/reports')
-  await expect(page).toHaveTitle('日报与周报 - YIIXCRM')
+  await expect(page).toHaveTitle('日报 - YIIXCRM')
 }
 
-export async function expectEmptyReportPanel(page: Page) {
-  const name = '日报与周报'
+export async function expectEmptyReportPanel(page: Page, name: '日报' | '周报' = '日报') {
   await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
   const panel = page.getByRole('tabpanel', { name, exact: true })
   // 空面板可以没有高度；同时排除无文字的图标、输入框等子元素。

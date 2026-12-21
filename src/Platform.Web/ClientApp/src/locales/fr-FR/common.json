@@ -108,7 +108,8 @@
       "profile": "Profil"
     },
     "admin": "Admin",
-    "reports": "Rapports quotidiens et hebdomadaires",
+    "daily_reports": "Rapports quotidiens",
+    "weekly_reports": "Rapports hebdomadaires",
     "marketing": "Plans marketing",
     "planning_board": "Tableau de planification",
     "plan_management": "Gestion des plans",

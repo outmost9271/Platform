@@ -41,6 +41,7 @@ describe('navigation history', () => {
 
   it.each([
     ['/customers', '?customer=company&tab=contacts'],
+    ['/reports', '?section=weekly'],
     ['/reports', '?section=service-tickets'],
     ['/marketing', '?tab=weekly-monthly'],
   ])('退出管理模式时恢复 %s 的选中标签', (pathname, search) => {
