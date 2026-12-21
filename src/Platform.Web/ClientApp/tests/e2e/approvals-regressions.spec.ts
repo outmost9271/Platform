@@ -24,11 +24,19 @@ function standardSettings(levels = steps, version = 1): ApprovalConfiguration {
   return { version, routes: [{ id: 'standard', name: '标准审批', steps: levels }], defaultRouteId: 'standard', assignments: [] }
 }
 
-function projectFixture(): ProjectDetail {
-  const quote: ProjectQuote = {
-    revision: 1, status: 'draft', lines: [line], note: '', total: line.unitPrice,
-    customerName: '', submittedBy: null, submittedAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
+function quoteIdentity(number: number) {
+  return { id: `01900000-0000-7000-8001-${String(number).padStart(12, '0')}`, code: `BJ${String(number).padStart(4, '0')}` }
+}
+
+function draftQuote(number: number): ProjectQuote {
+  return {
+    ...quoteIdentity(number), status: 'draft', lines: [{ ...line }], note: '', total: line.unitPrice,
+    projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
+    withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
   }
+}
+
+function projectFixture(): ProjectDetail {
   return {
     id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 4, result: 'open', opportunityAmount: 50000,
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
@@ -37,21 +45,77 @@ function projectFixture(): ProjectDetail {
     customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
     leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [quote], followUps: [], events: [], completionNote: '', completedBy: null },
+    content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)], followUps: [], events: [], completionNote: '', completedBy: null },
   }
 }
 
-function submitQuote(project: ProjectDetail) {
-  const quote = project.content.quotes[0]
+function submitQuote(project: ProjectDetail, quote = project.content.quotes[0]) {
   quote.status = 'pending'
+  quote.projectName = project.name
   quote.customerName = project.customerName
   quote.submittedBy = project.ownerId
+  quote.submittedByName = project.ownerName
   quote.submittedAt = timestamp
   quote.approvalRouteId = 'standard'
   quote.approvalRouteName = '标准审批'
   quote.steps = steps.map((step, index) => ({
     ...step, userName: users[index + 1].name, status: index ? 'waiting' : 'pending', opinion: '', decidedAt: null,
   }))
+  return quote
+}
+
+function approveFirstStep(quote: ProjectQuote) {
+  Object.assign(quote.steps[0], { status: 'approved', decidedAt: timestamp })
+  quote.steps[1].status = 'pending'
+}
+
+function approveQuote(quote: ProjectQuote) {
+  quote.status = 'approved'
+  for (const step of quote.steps) Object.assign(step, { status: 'approved', decidedAt: timestamp })
+}
+
+function rejectQuote(quote: ProjectQuote) {
+  quote.status = 'rejected'
+  Object.assign(quote.steps[0], { status: 'rejected', opinion: '请补充说明', decidedAt: timestamp })
+  quote.steps[1].status = 'skipped'
+}
+
+function withdrawQuote(quote: ProjectQuote) {
+  quote.status = 'withdrawn'
+  quote.withdrawnBy = quote.submittedBy
+  quote.withdrawnByName = quote.submittedByName
+  quote.withdrawnAt = timestamp + 60000
+  for (const step of quote.steps) {
+    if (step.status === 'pending' || step.status === 'waiting') step.status = 'skipped'
+  }
+}
+
+function quotePicker(page: Page) {
+  return page.getByRole('combobox', { name: /报价单/ })
+}
+
+async function selectQuote(page: Page, quote: ProjectQuote) {
+  await quotePicker(page).click()
+  await page.getByRole('option', { name: new RegExp(`^${quote.code}`) }).click()
+  await expect(quotePicker(page)).toHaveValue(new RegExp(`^${quote.code}`))
+  await expect(page).toHaveURL(new RegExp(`[?&]quoteId=${quote.id}(&|$)`))
+}
+
+async function expectSubmitted(page: Page) {
+  await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /编辑报价|删除报价|删除草稿|保存草稿|提交审批|重新提交/ })).toHaveCount(0)
+  await expect(page.getByLabel(/行含税单价/)).toHaveCount(0)
+}
+
+async function mockQuoteAction(page: Page, project: ProjectDetail, method: 'POST' | 'DELETE', suffix: string, update: () => void) {
+  await page.route(`**${api}/${project.id}/quotes${suffix}`, (route) => {
+    expect(route.request().method()).toBe(method)
+    expect(route.request().headers()['x-csrf-token']).toBe('approval-test')
+    expect(route.request().postDataJSON()).toEqual({ version: project.version })
+    update()
+    project.version++
+    return route.fulfill({ json: project })
+  }, { times: 1 })
 }
 
 async function setup(page: Page, userId: string, isAdmin = false) {
@@ -84,7 +148,8 @@ async function setup(page: Page, userId: string, isAdmin = false) {
 
 test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批，待审批报价不能推进到投标策略' }, async ({ page }) => {
   const project = await setup(page, 'owner', true)
-  submitQuote(project)
+  const quote = submitQuote(project)
+  project.content.quotes.push(draftQuote(2))
   project.leadCode = 'XS21'
   await page.goto(`/projects/${project.id}`)
   await expect(page.getByLabel('项目基本信息')).toContainText(/XM21.*XS21/)
@@ -93,7 +158,8 @@ test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批�
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   await expectCenteredRow(page.getByRole('button', { name: '刷新项目' }), page.getByRole('button', { name: '编辑项目资料' }))
   await page.getByRole('tab', { name: '报价单' }).click()
-  await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
+  await selectQuote(page, quote)
+  await expectSubmitted(page)
   await expect(page.getByRole('button', { name: /^(驳回|通过)$/ })).toHaveCount(0)
 })
 
@@ -102,15 +168,14 @@ test('short-procurement', { tag: '@简化流程的第二步等待审批，通过
   project.projectType = 'renewal'
   project.stagePath = [1, 4]
   project.allowedProjectTypes = ['under100k', 'renewal']
-  submitQuote(project)
+  const quote = submitQuote(project)
+  project.content.quotes.push(draftQuote(2))
   await page.goto(`/projects/${project.id}`)
   const close = page.getByRole('button', { name: '登记完结' })
   await expect(close).toBeDisabled()
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toHaveCount(0)
   await expect(page.getByText('报价审批通过后可登记完结')).toBeVisible()
-  const quote = project.content.quotes[0]
-  quote.status = 'approved'
-  for (const step of quote.steps) Object.assign(step, { status: 'approved', decidedAt: date })
+  approveQuote(quote)
   project.stageReady = project.canComplete = true
   project.version++
   await page.getByRole('button', { name: '刷新项目' }).click()
@@ -119,17 +184,24 @@ test('short-procurement', { tag: '@简化流程的第二步等待审批，通过
   await expect(page.getByRole('dialog', { name: '登记完结' })).toBeVisible()
 })
 
-test('procurement-gate', { tag: '@引导采购审批通过后单独推进，投标策略阶段报价只读' }, async ({ page }) => {
+test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶段仍可管理草稿，回退不生成新草稿' }, async ({ page }) => {
   const project = await setup(page, 'owner')
-  submitQuote(project)
-  const quote = project.content.quotes[0]
-  quote.status = 'approved'
-  for (const step of quote.steps) Object.assign(step, { status: 'approved', decidedAt: date })
+  const quote = submitQuote(project)
+  approveQuote(quote)
+  const draft = draftQuote(2)
+  project.content.quotes.push(draft)
   project.stageReady = true
   await page.route(`**${api}/${project.id}/advance`, (route) => {
     expect(route.request().postDataJSON()).toEqual({ version: project.version })
     project.stage = 5
     project.stageReady = false
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await page.route(`**${api}/${project.id}/rollback`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ version: project.version, targetStage: 4 })
+    project.stage = 4
+    project.stageReady = true
     project.version++
     return route.fulfill({ json: project })
   })
@@ -140,24 +212,42 @@ test('procurement-gate', { tag: '@引导采购审批通过后单独推进，投�
   await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
   await expect(page.getByRole('button', { name: /编制报价|查看报价/ })).toHaveCount(0)
   await page.getByRole('tab', { name: '报价单' }).click()
-  await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /修订报价|编辑报价|提交审批/ })).toHaveCount(0)
+  await selectQuote(page, quote)
+  await expectSubmitted(page)
+  await selectQuote(page, draft)
+  await page.getByRole('button', { name: '编辑报价' }).click()
+  await expect(page.getByRole('button', { name: '保存草稿' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '提交审批', disabled: false })).toHaveCount(0)
+  await page.getByRole('button', { name: '退出编辑' }).click()
+  await page.getByRole('tab', { name: '项目进展' }).click()
+  await page.getByRole('button', { name: '回退项目阶段' }).click()
+  const dialog = page.getByRole('dialog', { name: '回退项目阶段' })
+  await expect(dialog.getByRole('combobox', { name: '退回到' })).toHaveValue('引导采购')
+  await expect(dialog).not.toContainText('并生成新草稿')
+  await dialog.getByRole('button', { name: '确认回退' }).click()
+  await expect(page.getByRole('heading', { name: '引导采购' })).toBeVisible()
+  await expect(page.getByText('报价已通过审批')).toBeVisible()
+  await page.getByRole('tab', { name: '报价单' }).click()
+  await quotePicker(page).click()
+  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(page.getByRole('option', { name: /^BJ0001.*已通过/ })).toBeVisible()
+  await expect(page.getByRole('option', { name: /^BJ0002.*草稿/ })).toBeVisible()
 })
 
-test('review-comments', { tag: '@评审页长客户名和环节名可折行；驳回时定位意见，历史轮次保留意见并只读' }, async ({ page }) => {
+test('review-comments', { tag: '@评审页长客户名和环节名可折行；驳回时定位意见，原单只读并保留意见和跳过的环节' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
   project.customerName = 'Customer'.repeat(20)
-  submitQuote(project)
-  project.content.quotes[0].steps[1].label = '跨部门联合报价终审'.repeat(8)
+  const quote = submitQuote(project)
+  quote.steps[1].label = '跨部门联合报价终审'.repeat(8)
+  project.content.quotes.push(draftQuote(2))
   await page.setViewportSize({ width: desktopMinWidth, height: 600 })
-  const url = `/projects/${project.id}?view=quote&revision=1`
+  const url = `/projects/${project.id}?view=quote&quoteId=${quote.id}`
   let writes = 0
-  await page.route(`**${api}/${project.id}/quote/decision`, (route) => {
+  await page.route(`**${api}/${project.id}/quotes/${quote.id}/decision`, (route) => {
     writes++
-    expect(route.request().postDataJSON()).toEqual({ version: 1, revision: 1, step: 0, approve: false, opinion: '请补充说明' })
-    const quote = project.content.quotes[0]
-    quote.status = 'rejected'
-    Object.assign(quote.steps[0], { status: 'rejected', opinion: '请补充说明', decidedAt: timestamp })
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toEqual({ version: 1, step: 0, approve: false, opinion: '请补充说明' })
+    rejectQuote(quote)
     project.version++
     return route.fulfill({ json: project })
   })
@@ -175,9 +265,10 @@ test('review-comments', { tag: '@评审页长客户名和环节名可折行；�
   await reject.click()
   await expect(page.getByRole('tab', { name: '操作记录' })).toHaveAttribute('aria-selected', 'true')
   expect(writes).toBe(1)
-  project.content.quotes.push({ ...project.content.quotes[0], revision: 2, status: 'draft', steps: [] })
   await page.goto(url)
+  await expectSubmitted(page)
   await expect(page.getByText('请补充说明')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: quote.steps[1].label })).toContainText(/未执行|已跳过/)
   await expect(reject).toHaveCount(0)
 })
 
@@ -186,27 +277,34 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
   const quote = project.content.quotes[0]
   quote.lines = [{ ...line, unitPrice: 100 }]
   quote.total = 100
+  const other = draftQuote(2)
+  project.content.quotes.push(other)
   const writes: string[] = []
-  await page.route(`**${api}/${project.id}/quote**`, (route) => {
+  const path = `${api}/${project.id}/quotes/${quote.id}`
+  await page.route(`**${path}`, (route) => {
     const request = route.request()
     const body = request.postDataJSON()
-    expect(request.headers()['x-csrf-token']).toBe('approval-test')
-    expect(body.version).toBe(project.version)
     writes.push(request.method())
-    if (request.method() === 'PUT') {
-      expect(body.lines).toEqual([line, { ...line, name: '赠送服务', unitPrice: 0 }])
-      quote.lines = body.lines
-      quote.total = line.unitPrice
-    } else {
-      expect(request.url()).toMatch(/\/quote\/submit$/)
-      expect(body).toEqual({ version: project.version, approvalVersion: 1 })
-      submitQuote(project)
-    }
+    expect(request.method()).toBe('PUT')
+    expect(request.headers()['x-csrf-token']).toBe('approval-test')
+    expect(body).toEqual({ version: project.version, lines: [line, { ...line, name: '赠送服务', unitPrice: 0 }], note: '' })
+    quote.lines = body.lines
+    quote.total = line.unitPrice
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await page.route(`**${path}/submit`, (route) => {
+    const request = route.request()
+    writes.push(request.method())
+    expect(request.method()).toBe('POST')
+    expect(request.headers()['x-csrf-token']).toBe('approval-test')
+    expect(request.postDataJSON()).toEqual({ version: project.version, approvalVersion: 1 })
+    submitQuote(project, quote)
     project.version++
     return route.fulfill({ json: project })
   })
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
-  await page.goto(`/projects/${project.id}?view=quote`)
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
   await page.getByRole('button', { name: '编辑报价' }).click()
   const draftTotal = page.getByRole('region', { name: '报价单' }).locator('output')
   await expect(draftTotal).toHaveText(/100\.00$/)
@@ -248,12 +346,16 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
   await expect(page.getByText('报价草稿已保存', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '退出编辑' }).click()
   await expect(page.getByText('报价合计（含税）')).toBeVisible()
+  await selectQuote(page, other)
+  await expect(page.getByRole('table', { name: '报价明细' })).not.toContainText('赠送服务')
+  await selectQuote(page, quote)
+  await expect(page.getByRole('table', { name: '报价明细' })).toContainText('赠送服务')
   await page.getByRole('button', { name: '编辑报价' }).click()
   await expect(draftTotal).toHaveText(/120\.50$/)
   await expect(price).toHaveValue('0')
   await submit.click()
-  await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
-  await expect(prices).toHaveCount(0)
+  await expectSubmitted(page)
+  await expect(quotePicker(page)).toHaveValue(/^BJ0001.*审批中/)
   expect(writes).toEqual(['PUT', 'PUT', 'POST'])
 })
 
@@ -262,11 +364,14 @@ test('route-recheck', { tag: '@审批设置在保存草稿后变化时重新核�
   const settings = standardSettings()
   const submissions: number[] = []
   await page.route(`**${api}/approval-settings`, (route) => route.fulfill({ json: settings }))
-  await page.route(`**${api}/${project.id}/quote**`, (route) => {
-    if (route.request().method() === 'PUT') {
-      project.version++
-      return route.fulfill({ json: project })
-    }
+  const path = `${api}/${project.id}/quotes/${project.content.quotes[0].id}`
+  await page.route(`**${path}`, (route) => {
+    expect(route.request().method()).toBe('PUT')
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await page.route(`**${path}/submit`, (route) => {
+    expect(route.request().method()).toBe('POST')
     submissions.push(route.request().postDataJSON().approvalVersion)
     settings.version++
     settings.routes[0].name = '新审批路线'
@@ -282,38 +387,41 @@ test('route-recheck', { tag: '@审批设置在保存草稿后变化时重新核�
   expect(submissions).toEqual([1])
 })
 
-test('missing-round', { tag: '@不存在的报价轮次不回退到当前可编辑或可审批版本，超过三轮使用选择器' }, async ({ page }) => {
+test('missing-quote', { tag: '@多单按单号选择，不存在或无效的单据标识不得回退到其他报价单' }, async ({ page }) => {
   const project = await setup(page, 'owner')
-  const draft = project.content.quotes[0]
-  project.content.quotes = Array.from({ length: 6 }, (_, i) => ({ ...draft, revision: i + 1, status: i === 5 ? 'draft' : 'rejected' }))
+  project.content.quotes = Array.from({ length: 6 }, (_, i) => draftQuote(i + 1))
   await page.setViewportSize({ width: desktopMinWidth, height: 640 })
   await page.goto(`/projects/${project.id}?view=quote`)
-  await expect(page.getByRole('combobox', { name: '报价轮次' })).toHaveValue(/R6/)
+  await expect(quotePicker(page)).toHaveValue(/^BJ0006/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  for (const query of ['view=quote&revision=7', 'view=quote&revision=bad&from=approvals']) {
+  for (const query of [`view=quote&quoteId=${quoteIdentity(7).id}`, 'view=quote&quoteId=bad&from=approvals']) {
     await page.goto(`/projects/${project.id}?${query}`)
-    await expect(page.getByText('未找到指定报价轮次')).toBeVisible()
-    await expect(page.getByRole('button', { name: /保存草稿|编辑报价|通过|驳回/ })).toHaveCount(0)
+    await expect(page.getByText('未找到指定报价单')).toBeVisible()
+    await expect(page.getByRole('button', { name: /保存草稿|编辑报价|删除报价|删除草稿|复制|撤回|提交审批|通过|驳回/ })).toHaveCount(0)
     await expect(page.getByText('报价合计（含税）')).toHaveCount(0)
   }
 })
 
-test('historical-round', { tag: '@带历史轮次的地址只读，编辑入口只对应最新草稿' }, async ({ page }) => {
+test('quote-snapshot', { tag: '@驳回单保留提交快照，切换至独立草稿后显示当前资料且可编辑' }, async ({ page }) => {
   const project = await setup(page, 'owner')
-  const draft = project.content.quotes[0]
-  project.content.quotes = [
-    { ...draft, status: 'rejected', submittedAt: timestamp, submittedBy: project.ownerId, customerName: project.customerName,
-      approvalRouteId: 'standard', approvalRouteName: '标准审批', lines: [{ ...line, unitPrice: 80 }], total: 80 },
-    { ...draft, revision: 2 },
-  ]
-  await page.goto(`/projects/${project.id}?view=quote&revision=1`)
-  await expect(page.getByText('历史轮次 · 只读')).toBeVisible()
+  const quote = submitQuote(project)
+  rejectQuote(quote)
+  quote.lines = [{ ...line, unitPrice: 80 }]
+  quote.total = 80
+  quote.submittedByName = '提交时的销售姓名'
+  project.name = '更名后的项目'
+  project.customerName = '更名后的客户'
+  const draft = draftQuote(2)
+  project.content.quotes.push(draft)
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  await expectSubmitted(page)
+  const paper = page.getByRole('region', { name: '报价单' })
+  for (const value of [quote.projectName, quote.customerName, quote.submittedByName]) await expect(paper).toContainText(value)
   await expect(page.locator('output')).toHaveText(/80\.00/)
   await expect(page.getByText(/120\.50|本次草稿合计/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '编辑报价' })).toHaveCount(0)
-  await expect(page.getByLabel(/行含税单价/)).toHaveCount(0)
-  await page.getByRole('combobox', { name: '报价轮次' }).click()
-  await page.getByRole('option', { name: /^R2/ }).click()
+  await selectQuote(page, draft)
+  await expect(paper).toContainText(project.customerName)
+  await expect(paper).not.toContainText(quote.customerName)
   await expect(page.locator('output')).toHaveText(/120\.50/)
   await expect(page.getByText(/80\.00/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: '编辑报价' })).toBeVisible()
@@ -321,28 +429,168 @@ test('historical-round', { tag: '@带历史轮次的地址只读，编辑入口�
   await expect(page.getByText(/120\.50/)).toHaveCount(0)
 })
 
-test('decision-status', { tag: '@已处理行与报价单区分本人决定和整单状态，点击末列直达同一项目的指定轮次' }, async ({ page }) => {
+test('draft-management', { tag: '@引导采购前可新建及删除指定草稿但不能提交，完结后不能再管理草稿' }, async ({ page }) => {
+  const project = await setup(page, 'owner')
+  project.stage = 3
+  const first = project.content.quotes[0]
+  const created = { ...draftQuote(2), lines: [], total: 0 }
+  await mockQuoteAction(page, project, 'POST', '', () => project.content.quotes.push(created))
+  await mockQuoteAction(page, project, 'DELETE', `/${first.id}`, () => {
+    project.content.quotes = project.content.quotes.filter(item => item.id !== first.id)
+  })
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${first.id}`)
+  await page.getByRole('button', { name: /新建报价/ }).click()
+  await expect(quotePicker(page)).toHaveValue(/^BJ0002.*草稿/)
+  await expect(page.getByLabel('第 1 行产品名称')).toHaveValue('')
+  await expect(page.getByLabel('报价说明')).toHaveValue('')
+  await page.getByRole('button', { name: '退出编辑' }).click()
+  await selectQuote(page, first)
+  await expect(page.getByRole('button', { name: /复制/ })).toBeEnabled()
+  await page.getByRole('button', { name: '编辑报价' }).click()
+  await expect(page.getByLabel('第 1 行产品名称')).toHaveValue(line.name)
+  await expect(page.getByRole('button', { name: '保存草稿' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '提交审批', disabled: false })).toHaveCount(0)
+  await page.getByRole('button', { name: '退出编辑' }).click()
+  await page.getByRole('button', { name: /删除草稿|删除报价/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /删除/ }).click()
+  await expect(quotePicker(page)).toHaveValue(/^BJ0002.*草稿/)
+  await quotePicker(page).click()
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(page.getByRole('option', { name: /^BJ0002/ })).toBeVisible()
+  const approved = submitQuote(project, draftQuote(3))
+  approveQuote(approved)
+  project.content.quotes.push(approved)
+  project.stage = 6
+  project.result = 'won'
+  project.completedDate = date
+  project.content.completedBy = project.ownerId
+  project.content.completionNote = '已签约'
+  project.version++
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${created.id}`)
+  await expect(quotePicker(page)).toHaveValue(/^BJ0002.*草稿/)
+  await expect(page.getByRole('button', { name: /新建报价|复制|编辑报价|删除报价|删除草稿|提交审批/ })).toHaveCount(0)
+})
+
+test('copy-quote', { tag: '@复制指定报价单仅预填明细、金额与说明，不展示来源、提交快照或审批记录' }, async ({ page }) => {
+  const project = await setup(page, 'owner')
+  const source = submitQuote(project)
+  rejectQuote(source)
+  source.lines = [{ ...line, name: '驻场支持', specification: '工作日', quantity: 3, unit: '天', unitPrice: 88.5 }]
+  source.total = 265.5
+  source.note = '含差旅费用'
+  source.approvalRouteName = '原单专属路线'
+  source.submittedByName = '原单提交人'
+  project.name = '新项目名称'
+  project.customerName = '新客户名称'
+  project.content.quotes.push(draftQuote(2))
+  await mockQuoteAction(page, project, 'POST', `/${source.id}/copy`, () => {
+    project.content.quotes.push({ ...draftQuote(3), lines: structuredClone(source.lines), total: source.total, note: source.note })
+  })
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${source.id}`)
+  await expect(page.getByText('请补充说明')).toBeVisible()
+  await page.getByRole('button', { name: /复制/ }).click()
+  await expect(quotePicker(page)).toHaveValue(/^BJ0003.*草稿/)
+  await expect(page.getByLabel('第 1 行产品名称')).toHaveValue('驻场支持')
+  await expect(page.getByLabel('第 1 行规格说明')).toHaveValue('工作日')
+  await expect(page.getByLabel('第 1 行数量')).toHaveValue('3')
+  await expect(page.getByLabel('第 1 行单位')).toHaveValue('天')
+  await expect(page.getByLabel('第 1 行含税单价')).toHaveValue('88.5')
+  await expect(page.getByLabel('报价说明')).toHaveValue(source.note)
+  const paper = page.getByRole('region', { name: '报价单' })
+  await expect(paper.locator('output')).toHaveText(/265\.50$/)
+  await expect(paper).toContainText(project.customerName)
+  await expect(page.getByRole('region', { name: '审批轨迹' })).toHaveCount(0)
+  await expect(page.getByText(/复制自|来源|BJ0001|原单专属路线|原单提交人|请补充说明|报价测试客户|末页报价项目/)).toHaveCount(0)
+  await page.getByRole('button', { name: '退出编辑' }).click()
+  await selectQuote(page, source)
+  await expectSubmitted(page)
+  await expect(page.getByText('请补充说明')).toBeVisible()
+})
+
+for (const status of ['pending', 'approved'] as const) {
+  test(`withdraw-${status}`, { tag: `@${status === 'pending' ? '审批中' : '已通过'}的单据阻止其他草稿提交，撤回后解锁并保留原审批轨迹` }, async ({ page }) => {
+    const project = await setup(page, 'owner')
+    const quote = submitQuote(project)
+    if (status === 'approved') {
+      approveQuote(quote)
+      quote.steps[1].opinion = '终审确认'
+      project.stageReady = true
+    } else approveFirstStep(quote)
+    quote.steps[0].opinion = '初审核价无误'
+    const draft = draftQuote(2)
+    project.content.quotes.push(draft)
+    await mockQuoteAction(page, project, 'POST', `/${quote.id}/withdraw`, () => {
+      withdrawQuote(quote)
+      project.stageReady = false
+    })
+    await page.goto(`/projects/${project.id}?view=quote&quoteId=${draft.id}`)
+    await page.getByRole('button', { name: '编辑报价' }).click()
+    await expect(page.getByRole('region', { name: '审批预览' })).toContainText('标准审批')
+    await expect(page.getByRole('button', { name: '保存草稿' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: '提交审批', disabled: false })).toHaveCount(0)
+    await page.getByRole('button', { name: '退出编辑' }).click()
+    await selectQuote(page, quote)
+    await expectSubmitted(page)
+    await expect(page.getByRole('button', { name: /复制/ })).toBeEnabled()
+    await page.getByRole('button', { name: /撤回/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /撤回/ }).click()
+    await expect(quotePicker(page)).toHaveValue(/^BJ0001.*已撤回/)
+    await expectSubmitted(page)
+    await expect(page.getByRole('button', { name: /撤回/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /复制/ })).toBeEnabled()
+    const history = page.getByRole('region', { name: '审批轨迹' })
+    await expect(history).toContainText('标准审批')
+    await expect(history.getByRole('listitem').filter({ hasText: '初审人员' })).toContainText('初审核价无误')
+    await expect(history.getByRole('listitem').filter({ hasText: '终审人员' })).toContainText(status === 'approved' ? '终审确认' : /未执行|已跳过/)
+    await selectQuote(page, draft)
+    await page.getByRole('button', { name: '编辑报价' }).click()
+    await expect(page.getByRole('button', { name: '提交审批' })).toBeEnabled()
+  })
+}
+
+test('withdraw-access', { tag: '@管理员兼项目负责人不是原提交人时也不能撤回已通过报价' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  const quote = submitQuote(project)
+  approveQuote(quote)
+  quote.submittedBy = users[3].id
+  quote.submittedByName = users[3].name
+  project.stageReady = true
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  await expectSubmitted(page)
+  await expect(page.getByRole('region', { name: '报价单' })).toContainText(quote.submittedByName)
+  await expect(page.getByRole('button', { name: /撤回/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /复制/ })).toBeEnabled()
+})
+
+test('decision-status', { tag: '@已处理行与报价单区分本人决定和整单状态，点击末列直达同一项目的指定单据' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
-  submitQuote(project)
+  const other = { ...projectFixture(), id: '01900000-0000-7000-8000-000000000022', name: '另一审批项目', code: 'XM22' }
+  await page.route(`**${api}/${other.id}`, (route) => route.fulfill({ json: other }))
   const cases = [
     ['approved', 'rejected', '通过', '已驳回'],
     ['approved', 'approved', '通过', '已通过'],
     ['rejected', 'rejected', '驳回', '已驳回'],
+    ['approved', 'withdrawn', '通过', '已撤回'],
     ['approved', 'pending', '通过', '审批中'],
   ] as const
+  project.content.quotes = []
+  other.content.quotes = []
   const items = cases.map(([decision, status], index) => {
-    const quote = structuredClone(project.content.quotes[0])
-    quote.revision = index + 1
-    quote.status = status
-    quote.steps[0].status = decision
-    quote.steps[0].decidedAt = timestamp
-    if (decision === 'approved') {
-      quote.steps[1].status = status
-      quote.steps[1].decidedAt = status === 'pending' ? null : timestamp
+    const target = status === 'approved' ? other : project
+    const quote = submitQuote(target, draftQuote(index + 1))
+    if (decision === 'rejected') rejectQuote(quote)
+    else {
+      approveFirstStep(quote)
+      if (status === 'withdrawn') withdrawQuote(quote)
+      else if (status !== 'pending') {
+        quote.status = status
+        Object.assign(quote.steps[1], { status, decidedAt: timestamp, opinion: status === 'rejected' ? '终审驳回' : '' })
+      }
     }
-    return { id: project.id, name: project.name, code: project.code, version: project.version, quote }
+    target.content.quotes.push(quote)
+    return { id: target.id, name: target.name, code: target.code, version: target.version, quote }
   })
-  project.content.quotes = items.map(({ quote }) => quote)
+  project.content.quotes.push(draftQuote(6))
   await page.route(`**${api}/approvals?*`, (route) => {
     expect(new URL(route.request().url()).searchParams.get('handled')).toBe('true')
     return route.fulfill({ json: { items, total: items.length } })
@@ -357,17 +605,18 @@ test('decision-status', { tag: '@已处理行与报价单区分本人决定和�
   await expect(inbox.getByRole('link')).toHaveCount(items.length)
   for (const [index, [, , mine, overall]] of cases.entries()) {
     const { id, name, quote } = items[index]
-    const trigger = page.getByRole('link', { name: `查看 ${name} R${quote.revision}`, exact: true })
+    const trigger = page.getByRole('link', { name: `查看 ${name} ${quote.code}`, exact: true })
     const row = inbox.getByRole('row').filter({ has: trigger })
     await expect(row.getByRole('cell')).toHaveCount(6)
     await expect(row.getByText(`我已${mine}`, { exact: true })).toBeVisible()
     await expect(row.getByText(overall, { exact: true })).toBeVisible()
-    await expect(trigger).toHaveAttribute('href', `/projects/${id}?view=quote&revision=${quote.revision}&from=approvals&handled=true`)
+    await expect(trigger).toHaveAttribute('href', `/projects/${id}?view=quote&quoteId=${quote.id}&from=approvals&handled=true`)
     const bounds = (await row.boundingBox())!
     await row.click({ position: { x: bounds.width - 8, y: bounds.height / 2 } })
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('combobox', { name: '报价轮次' })).toHaveValue(new RegExp(`^R${quote.revision} · ${overall}`))
+    await expect(quotePicker(page)).toHaveValue(new RegExp(`^${quote.code}.*${overall}`))
+    await expectSubmitted(page)
     const mineStep = page.getByRole('region', { name: '审批轨迹' }).getByRole('listitem').filter({ hasText: '初审人员（我）' })
     await expect(mineStep.getByText(`已${mine}`, { exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: '报价单' }).getByText(overall, { exact: true })).toBeVisible()
@@ -381,12 +630,9 @@ test('decision-status', { tag: '@已处理行与报价单区分本人决定和�
 
 test('return-position', { tag: '@已办第二页显式返回和后退均恢复滚动，刷新和直达仅使用有效审批来源参数' }, async ({ page }) => {
   const project = await setup(page, 'reviewer')
-  submitQuote(project)
   project.content.quotes = Array.from({ length: 40 }, (_, index) => {
-    const quote = structuredClone(project.content.quotes[0])
-    quote.revision = index + 1
-    quote.status = 'rejected'
-    Object.assign(quote.steps[0], { status: 'rejected', decidedAt: timestamp })
+    const quote = submitQuote(project, draftQuote(index + 1))
+    rejectQuote(quote)
     return quote
   })
   const items = project.content.quotes.slice(0, 20).reverse().map((quote) => ({
@@ -400,22 +646,23 @@ test('return-position', { tag: '@已办第二页显式返回和后退均恢复�
   })
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const inbox = '/projects/approvals?handled=true&page=2'
-  const detail = `/projects/${project.id}?view=quote&revision=10&from=approvals&handled=true&page=2`
+  const quote = project.content.quotes[9]
+  const detail = `/projects/${project.id}?view=quote&quoteId=${quote.id}&from=approvals&handled=true&page=2`
   await page.goto(inbox)
-  const trigger = page.getByRole('link', { name: `查看 ${project.name} R10`, exact: true })
+  const trigger = page.getByRole('link', { name: `查看 ${project.name} ${quote.code}`, exact: true })
   const back = page.getByRole('link', { name: '返回报价审批' })
-  const round = page.getByRole('combobox', { name: '报价轮次' })
+  const selected = quotePicker(page)
   await expect(trigger).toHaveAttribute('href', detail)
   await trigger.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   const top = await page.evaluate(() => scrollY)
   expect(top).toBeGreaterThan(0)
   for (const explicit of [true, false]) {
     await trigger.press('Enter')
-    await expect(round).toHaveValue(/^R10 · 已驳回/)
-    await expect(page.getByText('历史轮次 · 只读')).toBeVisible()
+    await expect(selected).toHaveValue(/^BJ0010.*已驳回/)
+    await expectSubmitted(page)
     await page.getByRole('tab', { name: '操作记录' }).click()
     await page.getByRole('tab', { name: '报价单' }).click()
-    await expect(round).toHaveValue(/^R10 · 已驳回/)
+    await expect(selected).toHaveValue(/^BJ0010.*已驳回/)
     await expect(back).toHaveAttribute('href', inbox)
     if (explicit) await back.click()
     else await page.goBack()
@@ -424,26 +671,26 @@ test('return-position', { tag: '@已办第二页显式返回和后退均恢复�
     await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(top, 0)
   }
   await trigger.click()
-  await expect(round).toHaveValue(/^R10 · 已驳回/)
+  await expect(selected).toHaveValue(/^BJ0010.*已驳回/)
   await page.reload()
-  await expect(round).toHaveValue(/^R10 · 已驳回/)
+  await expect(selected).toHaveValue(/^BJ0010.*已驳回/)
   await expect(back).toHaveAttribute('href', inbox)
   await page.goto(`${detail}&returnTo=https://example.org/`)
-  await expect(round).toHaveValue(/^R10 · 已驳回/)
+  await expect(selected).toHaveValue(/^BJ0010.*已驳回/)
   await expect(back).toHaveAttribute('href', inbox)
   await back.click()
   await expect(page).toHaveURL(inbox)
   await expect(trigger).toBeVisible()
   await expect(page.getByRole('region', { name: '审批记录' })).toHaveAttribute('aria-busy', 'false')
   expect(await page.evaluate(() => scrollY)).toBe(0)
-  await page.goto(`/projects/${project.id}?view=quote&revision=10&from=approvals&handled=true&page=100001`)
-  await expect(round).toHaveValue(/^R10 · 已驳回/)
+  await page.goto(detail.replace('page=2', 'page=100001'))
+  await expect(selected).toHaveValue(/^BJ0010.*已驳回/)
   await expect(back).toHaveAttribute('href', '/projects/approvals?handled=true')
 })
 
 async function mockPending(page: Page, project: ProjectDetail, getTotal: (pageNumber: number) => number) {
-  submitQuote(project)
-  const quote = structuredClone(project.content.quotes[0])
+  const quote = structuredClone(submitQuote(project))
+  project.content.quotes.push(draftQuote(2))
   const requests: number[] = []
   await page.route(`**${api}/approvals?*`, (route) => {
     const params = new URL(route.request().url()).searchParams
@@ -454,9 +701,10 @@ async function mockPending(page: Page, project: ProjectDetail, getTotal: (pageNu
     const start = (pageNumber - 1) * 20
     const items = Array.from({ length: total }, (_, index) => {
       const n = index + 1
+      const name = n === 21 ? project.name : `待审批项目 ${n}`
       return {
-        id: n === 21 ? project.id : `project-${n}`, name: n === 21 ? project.name : `待审批项目 ${n}`,
-        code: `XM${n}`, version: 1, quote,
+        id: n === 21 ? project.id : `project-${n}`, name, code: `XM${n}`, version: 1,
+        quote: n === 21 ? quote : { ...quote, ...quoteIdentity(100 + n), projectName: name },
       }
     }).slice(start, start + 20)
     return route.fulfill({ json: { items, total } })
@@ -541,22 +789,22 @@ test('last-page-review', { tag: '@审批第 21 项后重读第一页，仍显示
   const project = await setup(page, 'reviewer')
   let total = 21
   const requests = await mockPending(page, project, () => total)
-  await page.route(`**${api}/${project.id}/quote/decision`, (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({ version: 1, revision: 1, step: 0, approve: true })
-    const quote = project.content.quotes[0]
-    quote.steps[0].status = 'approved'
-    quote.steps[0].decidedAt = timestamp
-    quote.steps[1].status = 'pending'
+  const quote = project.content.quotes[0]
+  await page.route(`**${api}/${project.id}/quotes/${quote.id}/decision`, (route) => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toEqual({ version: 1, step: 0, approve: true, opinion: '' })
+    approveFirstStep(quote)
     project.version++
     total--
     return route.fulfill({ json: project })
   })
   await page.getByRole('button', { name: '2', exact: true }).click()
-  const review = page.getByRole('link', { name: `去审批 ${project.name} R1`, exact: true })
+  const review = page.getByRole('link', { name: `去审批 ${project.name} ${quote.code}`, exact: true })
   await expect(review).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: '审批范围' })).toBeInViewport({ ratio: 1 })
-  await expect(review).toHaveAttribute('href', `/projects/${project.id}?view=quote&revision=1&from=approvals&page=2`)
+  await expect(review).toHaveAttribute('href', `/projects/${project.id}?view=quote&quoteId=${quote.id}&from=approvals&page=2`)
   await review.click()
+  await expect(quotePicker(page)).toHaveValue(/^BJ0001.*审批中/)
   await expect(page.getByRole('region', { name: '报价单' })).toContainText(project.customerName)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const history = page.getByRole('region', { name: '审批轨迹' })
@@ -577,7 +825,7 @@ test('return-page', { tag: '@审批详情停留期间末页被其他会话处理
   let total = 21
   const requests = await mockPending(page, project, () => total)
   await page.getByRole('button', { name: '2', exact: true }).click()
-  const trigger = page.getByRole('link', { name: `去审批 ${project.name} R1`, exact: true })
+  const trigger = page.getByRole('link', { name: `去审批 ${project.name} BJ0001`, exact: true })
   await trigger.press('Enter')
   await expect(page.getByLabel('审批意见')).toBeVisible()
   const back = page.getByRole('link', { name: '返回报价审批' })
@@ -594,7 +842,7 @@ test('return-denied', { tag: '@返回时审批权限已被撤销，不再显示�
   const project = await setup(page, 'reviewer')
   await mockPending(page, project, () => 21)
   await page.getByRole('button', { name: '2', exact: true }).click()
-  await page.getByRole('link', { name: `去审批 ${project.name} R1`, exact: true }).click()
+  await page.getByRole('link', { name: `去审批 ${project.name} BJ0001`, exact: true }).click()
   await expect(page.getByLabel('审批意见')).toBeVisible()
   await page.route(`**${api}/approvals?*`, (route) => route.fulfill({ status: 403, json: {} }))
   await page.goBack()
@@ -612,12 +860,12 @@ test('concurrent-pagination', { tag: '@并发处理使 41 条待办连续缩页�
     return total
   })
   await page.getByRole('button', { name: '3', exact: true }).click()
-  await expect(page.getByRole('link', { name: '去审批 待审批项目 41 R1' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '去审批 待审批项目 41 BJ0141' })).toBeVisible()
   const refresh = page.getByRole('button', { name: '刷新报价审批', exact: true })
   total = 40
   await refresh.click()
   await expect(page.getByText('共 1 条待审批记录')).toBeVisible()
-  await expect(page.getByRole('link', { name: '去审批 待审批项目 1 R1', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '去审批 待审批项目 1 BJ0101', exact: true })).toBeVisible()
   expect(requests.slice(-3)).toEqual([3, 2, 1])
 
   // A missing slice on a valid page is not proof that the queue is empty.

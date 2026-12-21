@@ -5,6 +5,8 @@ import { expectCenteredRow, loginAdmin } from './helpers'
 
 const api = '/api/sales-projects'
 const id = '01900000-0000-7000-8000-000000000050'
+const quoteId = '01900000-0000-7000-8001-000000000001'
+const projectName = '安装项目'.repeat(45)
 const date = '2026-12-10'
 const timestamp = Date.parse(date)
 const base = { customerName: '客户资料'.repeat(30), ownerName: '销售代表', customerId: 'customer', ownerId: 'owner' }
@@ -25,7 +27,7 @@ async function setup(page: Page, reviewer = false) {
   }
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
-    ...base, id, code: 'XM001', name: '安装项目'.repeat(45), stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
+    ...base, id, code: 'XM001', name: projectName, stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
     opportunityAmount: 9999999999, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
     contacts: [{ id: 'contact', name: '联系人' }], channels: [],
@@ -33,10 +35,14 @@ async function setup(page: Page, reviewer = false) {
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '', completedBy: null,
       quotes: [{
-        revision: 1, status: reviewer ? 'pending' : 'draft', customerName: base.customerName, submittedAt: reviewer ? timestamp : null,
+        id: quoteId, code: 'BJ0001', status: reviewer ? 'pending' : 'draft',
+        customerName: reviewer ? base.customerName : '', projectName: reviewer ? projectName : '',
         approvalRouteId: reviewer ? 'standard' : null, approvalRouteName: reviewer ? '通用路线' : null,
-        submittedBy: reviewer ? 'owner' : null, note: '', total: 240,
-        steps: reviewer ? steps.map((item, i) => ({ ...item, userName: item.userId, status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '' })) : [],
+        submittedBy: reviewer ? base.ownerId : null, submittedByName: reviewer ? base.ownerName : '', submittedAt: reviewer ? timestamp : null,
+        withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, note: '', total: 240,
+        steps: reviewer ? steps.map((item, i) => ({
+          ...item, userName: i ? '销售主管' : '复核人员', status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '',
+        })) : [],
         lines: [{ name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次', unitPrice: 120 }],
       }],
       followUps: [{
@@ -51,7 +57,8 @@ async function setup(page: Page, reviewer = false) {
     '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0] },
     '/metadata': metadata, '/leads': { items: leads, total: leads.length },
     '/customers': [{ id: 'customer', name: base.customerName }], '/contacts': [{ id: 'contact', name: '联系人', position: null }], '/channels': [],
-    '/approvals': { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 },
+    '/approvals': reviewer ? { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 }
+      : { items: [], total: 0 },
     '/approval-settings': { version: 1, routes: [{ id: 'standard', name: '通用路线', steps }], defaultRouteId: 'standard', assignments: [] }, [`/${id}`]: project,
   }
   await page.route(`**${api}**`, (route) => {
@@ -168,10 +175,10 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await page.goto('/projects/approvals')
   await expect(title).toHaveText('市场工作')
   await expectCenteredRow(page.getByRole('radiogroup', { name: '审批范围' }), page.getByRole('button', { name: '刷新报价审批' }))
-  const trigger = page.getByRole('link', { name: `去审批 ${project.name} R1`, exact: true })
+  const trigger = page.getByRole('link', { name: `去审批 ${project.name} BJ0001`, exact: true })
   await expect(trigger).toBeVisible()
   await expect(trigger).toBeInViewport()
-  await expect(trigger).toHaveAttribute('href', `/projects/${id}?view=quote&revision=1&from=approvals`)
+  await expect(trigger).toHaveAttribute('href', `/projects/${id}?view=quote&quoteId=${quoteId}&from=approvals`)
   await fits(page)
   await trigger.press('Enter')
   await expect(title).toHaveText(project.name)
@@ -271,13 +278,22 @@ test('quote-reflow', { tag: '@报价明细窄容器重排不丢失原始输入�
 for (const reviewer of [true, false]) {
   test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '报价草稿'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
     const project = await setup(page, reviewer)
-    await page.goto(`/projects/${id}?view=quote`)
+    project.content.quotes.push({
+      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, note: '另一张草稿',
+      projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
+      withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, approvalRouteId: null, approvalRouteName: null, steps: [],
+    })
+    await page.goto(`/projects/${id}?view=quote&quoteId=${quoteId}`)
     if (!reviewer) await page.getByRole('button', { name: '编辑报价' }).click()
     const field = page.getByLabel(reviewer ? '审批意见' : '报价说明')
     const submit = page.getByRole('button', { name: reviewer ? '驳回' : '保存草稿', exact: true })
     await field.fill('本地修改')
     const stale = structuredClone(project)
-    await page.route(`**${api}/${id}/quote${reviewer ? '/decision' : ''}`, (route) => {
+    await page.route(`**${api}/${id}/quotes/${quoteId}${reviewer ? '/decision' : ''}`, (route) => {
+      expect(route.request().method()).toBe(reviewer ? 'POST' : 'PUT')
+      expect(route.request().postDataJSON()).toEqual(reviewer
+        ? { version: 1, step: 0, approve: false, opinion: '本地修改' }
+        : { version: 1, lines: project.content.quotes[0].lines, note: '本地修改' })
       project.version++
       return route.fulfill({ status: 409, json: {} })
     })
@@ -294,6 +310,7 @@ for (const reviewer of [true, false]) {
     }
     await reload.click()
     await expect(reload).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: /报价单/ })).toHaveValue(/^BJ0001/)
     await expect(field).toHaveValue('')
     await expect(submit).toBeEnabled()
   })
