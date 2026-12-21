@@ -21,7 +21,7 @@ export function entryPath({ kind, start }: Pick<Period, 'kind' | 'start'>, creat
 }
 
 // Only restore a validated period in the marketing workspace, never an arbitrary return URL.
-export function planReturn(source?: { workspace: string; kind: string; start: string }) {
+export function planReturn(source?: { workspace: string; kind: string; start: string; review?: boolean }) {
   if (source?.workspace !== planWorkspace || !validDate(source.start) || !isPlanKind(source.kind)) return
-  return entryPath({ kind: source.kind, start: source.start })
+  return entryPath({ kind: source.kind, start: source.start }) + (source.review === true ? '&review=1' : '')
 }

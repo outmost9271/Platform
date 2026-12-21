@@ -35,10 +35,10 @@ if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发
 sql 'ALTER TABLE "MarketingPlans" DROP CONSTRAINT fail_at_end'
 [[ $(sql 'SELECT count(*) FROM "AspNetUsers"') == 1 ]]
 seed
-# Samples are planned in-period, never pre-closed on behalf of their owner.
+# Samples are planned in-period, never reviewed on behalf of their owner.
 [[ $(sql 'SELECT bool_and(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date = "Start"
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
-    AND "ClosedAt" IS NULL AND "ReviewArchive" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
+    AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
 [[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,
     jsonb_array_elements(p."Content"::jsonb->$$events$$) event
@@ -115,8 +115,8 @@ seed
     FROM items i CROSS JOIN LATERAL (
         SELECT count(DISTINCT c."Id") AS valid, bool_and(EXISTS (
             SELECT 1 FROM "CustomerFollowUps" f WHERE f."CustomerId" = c."CustomerId"
-                AND f."FollowUpType" = $$keyContactBreakthrough$$ AND f."Date" BETWEEN first_day AND last_day
-                AND c."Id" = ANY(f."ContactIds")
+                AND f."FollowUpType" = $$keyContactBreakthrough$$ AND f."BreakthroughAchieved" IS TRUE
+                AND f."Date" BETWEEN first_day AND last_day AND c."Id" = ANY(f."ContactIds")
         )) AS covered
         FROM jsonb_array_elements(item->$$contacts$$) person
             JOIN "CustomerContacts" c ON c."Id" = (person->>$$id$$)::uuid AND c."CustomerId" = (item->>$$customerId$$)::uuid
@@ -149,9 +149,9 @@ seed
                 = jsonb_build_object($$customerId$$, c."Id", $$customerName$$, c."FullName")))) IS TRUE)
         FROM items LEFT JOIN "Customers" c ON c."Id" = (item->>$$customerId$$)::uuid)
     AND (SELECT count(*) = count(DISTINCT (plan, project_id))
-        AND count(DISTINCT period_kind) FILTER (WHERE followed) = 4
+        AND count(DISTINCT period_kind) FILTER (WHERE followed AND target = stage) = 4
         AND count(DISTINCT period_kind) FILTER (WHERE target = 6) = 4
-        AND bool_and((stage = ANY(path) AND target > stage AND (target = 6 OR target = ANY(path))
+        AND bool_and((stage = ANY(path) AND target >= stage AND (target = 6 OR target = ANY(path))
             AND item - $$description$$ = jsonb_build_object($$id$$, project_id, $$currentStage$$, stage,
                 $$targetStage$$, target, $$stagePath$$, path)) IS TRUE) FROM projects)
     AND (SELECT bool_and((members BETWEEN 1 AND 100 AND members = valid) IS TRUE)

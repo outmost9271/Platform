@@ -352,7 +352,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(opportunityAmount, metrics.Opportunities.Amount);
         Assert.Equal(0m, metrics.Performance.Amount);
         Assert.Empty(await Details(client, "personal", "performance"));
-        Assert.Empty((await Review(client, plan.Id)).Review.Evidence.Wins);
+        Assert.Equal(0m, (await Review(client, plan.Id)).Review.Evidence.Plan.CompletedPerformance);
     }
 
     [Fact]

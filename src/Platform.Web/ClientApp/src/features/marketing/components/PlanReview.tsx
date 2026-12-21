@@ -1,6 +1,7 @@
 import { Alert, Button, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { useSWRConfig } from 'swr'
 import { getApiErrorMessage, isConflictError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadModule } from '@Shared/api/moduleApi'
@@ -9,21 +10,16 @@ import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
-import { entriesUrl, planUrl, reviewUrl, saveReview } from '../api/marketingPlansApi'
+import { entriesUrl, reviewUrl, saveReview } from '../api/marketingPlansApi'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import { entryFromPlan, type Plan, type PlanListResponse, type PlanResponse } from '../model/plans'
+import { entryFromPlan, type Plan, type PlanListResponse } from '../model/plans'
 import { changeDecision, checkDecision, hasChanges, newReview, reconcile, type ReviewKind, type ReviewResponse } from '../model/review'
 import { dimensions, PlanPanels, usePlanGroups } from './PlanGroup'
 import { ReviewWork } from './ReviewWork'
 
 type Props = { plan: Plan; userId: string; back: ReactNode }
 
-export function PlanReview(props: Props) {
-  return <ReviewSession key={`${props.userId}/${props.plan.id}`} {...props} />
-}
-
-// Read once per visit. A background update of the parent plan must not replace unsaved input.
-function ReviewSession({ plan, userId, back }: Props) {
+export function PlanReview({ plan, userId, back }: Props) {
   const text = useBilingualText()
   const { names, periodLabel } = usePlanLabels()
   const [initial, setInitial] = useState<ReviewResponse>()
@@ -67,7 +63,9 @@ function ReviewForm({ initial, userId, heading, unavailable }: {
   const { plan } = evidence
   const saved = useMemo(() => newReview(snapshot.review), [snapshot.review])
   const [draft, setDraft] = useState(saved)
-  const [active, select] = useState<ReviewKind>(saved.decisions[0]?.kind ?? (plan.kind === 'week' ? 'opportunities' : 'projects'))
+  const { state } = useLocation()
+  const [active, select] = useState<ReviewKind>(() => state?.marketPlan?.review ? 'projects'
+    : saved.decisions[0]?.kind ?? (plan.kind === 'week' ? 'opportunities' : 'projects'))
   const [validate, setValidate] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -89,7 +87,6 @@ function ReviewForm({ initial, userId, heading, unavailable }: {
     setReplacement(undefined)
     setError('')
     const updated = next.review.evidence.plan
-    void mutate<PlanResponse>([planUrl(updated), userId], (current) => current && ({ ...current, plan: updated }), { revalidate: false })
     void mutate<PlanListResponse>([entriesUrl, userId], (list) => list && ({
       ...list, items: list.items.map((entry) => entry.id === updated.id ? entryFromPlan(updated) : entry),
     }), { revalidate: false })
@@ -147,7 +144,7 @@ function ReviewForm({ initial, userId, heading, unavailable }: {
     })
   }
 
-  return <form noValidate onSubmit={submit} aria-busy={busy}>
+  return <form noValidate onSubmit={submit} aria-label={text('计划完成', 'Plan completion')} aria-busy={busy}>
     <Stack miw={0}>
       <WorkspaceToolbar actions={<Button type="submit" h="var(--app-toolbar-field-size)" disabled={stale} loading={busy && !stale}>
         {text('保存', 'Save')}

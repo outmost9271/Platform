@@ -31,7 +31,7 @@ internal static class PlanReviewRules
             case "opportunities" when row.Index < plan.OpportunityItems.Length:
                 if (row.ProjectId is not Guid id)
                     return row.Action is ("adjust" or "stop") && !string.IsNullOrWhiteSpace(row.Reason)
-                        ? null : "未匹配项目的商机请选择调整或停止，并填写说明。";
+                        ? null : "未匹配项目的商机请选择未完成原因并填写原因说明。";
                 var customerId = plan.OpportunityItems[row.Index].CustomerId;
                 if (!evidence.Deals.Any(d => d.Id == id && d.CustomerId == customerId))
                     return "只能匹配本期本人负责的同一客户新增项目。";
@@ -46,7 +46,7 @@ internal static class PlanReviewRules
             default:
                 return "计划明细已变化，请重新核对。";
         }
-        if (row.Action != "" || row.Kind != "opportunities" && row.ProjectId != null) return "请核对工作项的类型和处理方式。";
+        if (row.Action != "" || row.Kind != "opportunities" && row.ProjectId != null) return "请核对工作项的类型和未完成原因。";
         if (completed) return row.Reason == "" ? null : "已完成的工作不需要填写说明。";
         return string.IsNullOrWhiteSpace(row.Reason) ? "请填写未完成工作的说明。" : null;
     }
@@ -63,7 +63,7 @@ internal static class PlanReviewRules
         var claims = input.Decisions.Where(r => r.ProjectId != null).ToLookup(r => r.ProjectId);
         var result = new List<ReviewDecision>();
         Restore("opportunities", old.OpportunityItems, plan.OpportunityItems,
-            o => (o.CustomerId, o.Name, o.Description, o.Amount));
+            o => (o.CustomerId, o.Name, o.Description));
         Restore("projects", old.Projects, plan.Projects,
             p => (p.Id, p.CurrentStage, p.TargetStage, string.Join(',', p.StagePath), p.Description));
         Restore("breakthroughs", old.Breakthroughs, plan.Breakthroughs,

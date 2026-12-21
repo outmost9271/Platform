@@ -47,9 +47,12 @@ describe('单列计划目录', () => {
 })
 
 describe('所选计划与直属下级', () => {
-  it('只比较直属下级，保留超额比例、上级分解和完结入口，不再分级新建', () => {
+  it('所选计划与直属下级分开进入制定和完成，不再分级新建', () => {
     const html = render(year, [entry('week', today)])
+    expect(html).toContain('kind=year&amp;date=2026-01-01"')
     expect(html).toContain('kind=year&amp;date=2026-01-01&amp;review=1')
+    expect(html.match(/计划制定/g)).toHaveLength(2)
+    expect(html.match(/计划完成/g)).toHaveLength(2)
     expect(html).not.toContain('新建')
     expect(html).toContain('150%')
     expect(html).toContain('季度计划列表')
@@ -57,21 +60,23 @@ describe('所选计划与直属下级', () => {
     expect(html).not.toMatch(/月计划列表|周计划列表|kind=week|kind=month/)
   })
 
-  it('跨年周直达填写，已结束周直达复盘；待填写不显示金额，已填零目标仍显示实绩', () => {
+  it('跨年空计划只可制定；已复盘的历史计划仍可制定和复盘，已填零目标仍显示实绩', () => {
     const pending = { ...entry('week', today), version: 0, completedAmount: null, completedPerformance: null }
-    const closed = { ...entry('week', '2026-12-14'), closedAt: 1, performanceGoal: 0 }
-    const html = render(month, [pending, closed])
+    const reviewed = { ...entry('week', '2026-12-14'), reviewedAt: 1, performanceGoal: 0 }
+    const html = render(month, [pending, reviewed])
     expect(html).not.toContain('新建')
     expect(html).toContain('实际商机金额')
-    const [archived, current] = html.split('<tbody')[1].split('</tr>')
-    expect(archived).toContain('kind=week&amp;date=2026-12-14&amp;review=1')
-    expect(archived).toContain('已完结')
-    expect(archived).toContain('0.015 万元')
-    expect(archived).toContain('/ 0 万元')
-    expect(archived).toContain('占月目标 25%')
-    expect(archived).toContain('title="商机金额达成率">—</p>')
+    const [past, current] = html.split('<tbody')[1].split('</tr>')
+    expect(past).toContain('kind=week&amp;date=2026-12-14"')
+    expect(past).toContain('kind=week&amp;date=2026-12-14&amp;review=1')
+    expect(past).toContain('已复盘')
+    expect(past).toContain('0.015 万元')
+    expect(past).toContain('/ 0 万元')
+    expect(past).toContain('占月目标 25%')
+    expect(past).toContain('title="商机金额达成率">—</p>')
     expect(current).toContain('2026-12-28 – 2027-01-03')
-    expect(current).toContain('待填写')
+    expect(current).toContain('待制定')
+    expect(current).toContain('kind=week&amp;date=2026-12-28"')
     expect(current).not.toMatch(/万元|review=1|占月目标/)
   })
 })

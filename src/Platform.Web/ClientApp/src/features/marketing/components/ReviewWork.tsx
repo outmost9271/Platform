@@ -5,7 +5,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { candidates, checkDecision, reasonLimit, type Decision, type Evidence, type ReviewInput, type ReviewKind } from '../model/review'
 import { usePlanGroups } from './PlanGroup'
-import { usePlanStages } from './PlanItems'
+import { PlanProjectLink, usePlanStages } from './PlanItems'
 import classes from '../Plans.module.css'
 
 type Props = { kind: ReviewKind; data: Evidence; draft: ReviewInput; validate: boolean; change: (row: Decision) => void }
@@ -58,7 +58,8 @@ export function ReviewWork({ kind, data, draft, validate, change }: Props) {
           : validate && status.invalidReason && text('请填写原因说明', 'Explain why this was not completed')
         return <Stack key={index} className={classes.reviewItem} gap="xs">
           <Group justify="space-between" align="flex-start" wrap="nowrap">
-            <Text fw={600} miw={0}>{index + 1}. {'name' in target ? target.name : target.customerName}
+            <Text fw={600} miw={0}>{index + 1}. {'id' in target ? <PlanProjectLink period={plan} id={target.id} name={target.name} />
+              : 'name' in target ? target.name : target.customerName}
               {'amount' in target && ` · ${target.customerName} · ${money(target.amount)}`}
             </Text>
             <Badge variant="light" color={status.completed ? 'teal' : status.missing ? 'orange' : 'gray'}>
@@ -83,7 +84,7 @@ export function ReviewWork({ kind, data, draft, validate, change }: Props) {
               error={actionError && text('请选择未完成原因', 'Select a reason')}>
               <Group gap="md" mt="xs">
                 <Radio required aria-invalid={actionError} value="adjust" label={text('调整计划', 'Adjust plan')} />
-                <Radio required aria-invalid={actionError} value="stop" label={text('不再跟进', 'Stop following up')} />
+                <Radio required aria-invalid={actionError} value="stop" label={text('不在跟进', 'Stop following up')} />
               </Group>
             </Radio.Group>}
             <Textarea required flex="1 1 18rem" label={text('原因说明', 'Explanation')} autosize minRows={1} maxRows={6}

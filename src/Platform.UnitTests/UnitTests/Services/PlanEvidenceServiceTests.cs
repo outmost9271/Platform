@@ -57,7 +57,7 @@ public sealed class PlanEvidenceServiceTests
         Assert.Equal(plan.Version, latest.Input!.Version);
         Assert.Equal(latest.EvidenceKey, latest.Input.EvidenceKey);
         Assert.Equal([new ReviewDecision("opportunities", 0, null, "stop", "暂不续约"),
-            new("opportunities", 1, null, "", ""), new("projects", 0, null, "", ""),
+            new("opportunities", 1, Project, "", ""), new("projects", 0, null, "", ""),
             new("breakthroughs", 0, null, "", "")], latest.Input.Decisions);
         var ambiguous = plan with { OpportunityItems = [Second, Second] };
         var rows = PlanEvidenceService.Preview(saved.Evidence with { Plan = ambiguous }, saved).Input!.Decisions;

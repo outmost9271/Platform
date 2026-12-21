@@ -29,7 +29,9 @@ export default function Marketing() {
     <WorkspacePage title={title} navigation={{
       tabs,
       active,
-      onTabChange: (_, key) => setSearchParams(key === 'board' ? {} : { tab: key }),
+      onTabChange: (index, key) => {
+        if (index !== active) setSearchParams(key === 'board' ? {} : { tab: key })
+      },
     }}>
       <Plans board={active === 0} />
     </WorkspacePage>

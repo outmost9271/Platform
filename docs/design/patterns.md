@@ -25,7 +25,8 @@
 
 | 场景 | 点击后的目的地 |
 | --- | --- |
-| 客户、项目、服务工单、市场计划 | 整行链接直接打开嵌入式详情，保留侧栏和当前工作区，标题前提供返回入口 |
+| 客户、项目、服务工单 | 整行链接直接打开嵌入式详情，保留侧栏和当前工作区，标题前提供返回入口 |
+| 市场计划 | 制定与复盘是两个独立任务，从主页分别进入，不使用整行覆盖链接；各自用标题前的左箭头返回 |
 | 项目报价单、报价审批 | 整行链接直达独立报价单详情，保留网站侧栏，隐藏项目标签和摘要，不经摘要弹窗 |
 | 联系人、渠道、产品线、用户、角色、系统日志 | 整行打开记录弹窗，信息和可用操作在窗内展示 |
 | 市场计划指标 | 有查看权限时打开明细弹窗，保留看板选周、用户组和成员列表页码 |
@@ -92,8 +93,8 @@
 
 - [看板工具栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanBoard.tsx)左侧仅放 `PeriodTools` 的整周日历和刷新按钮，右侧只放「新增跟进」。切周联动年、季、月、周，保留用户组。看板不再为提醒读取全部计划。
 - 上方按约 64:36 并排对照个人目标与本周工作，下方通栏比较团队。本人和成员只读看板共用个人区，窄容器改为上下排列。区块标题 `18px`。个人、全组和成员的金额以及工作计数统一使用 `16px` 等宽数字，完成值稍粗，目标值同字号弱化。中文每对金额共用末尾单位「万元」。看板各周期、团队、成员和明细中的金额与百分比固定显示两位小数，数量仍为整数。先按原值汇总、计算达成率和排序，最后格式化；不改变计划管理的金额精度。
-- [我的目标](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTargets.tsx)用 `BusinessTable` 按周、月、季、年排四行，业绩和商机金额分列，各自打开明细。完成值和目标值用斜线分隔，标题旁不重复标注。达成率配单色细条，不显示时间标尺或差额说明。周商机显示实际金额 / 计划明细金额之和，达成率与其他周期同口径。目标为零时显示实际金额和零目标，达成率显示「—」，不画进度条。月、季、年的补建、填写和完结入口放在对应行。
-- [本周工作](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.tsx)用 `RingProgress` 对照任务执行率与已完成项数。自上而下依次为「商机工作」「项目推进」「关键人突破」，各用一行短进度条与完成数 / 计划数，可查看明细。商机工作不计入任务执行率。本人周计划的查看或完结入口放在本区标题旁；未建、待填写或未填报完结时用 `Empty` 提示状态并提供对应操作，不画假零。
+- [我的目标](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTargets.tsx)用 `BusinessTable` 按周、月、季、年排四行，业绩和商机金额分列，各自打开明细。完成值和目标值用斜线分隔，标题旁不重复标注。达成率配单色细条，不显示时间标尺或差额说明。周商机显示实际金额 / 计划明细金额之和，达成率与其他周期同口径。目标为零时显示实际金额和零目标，达成率显示「—」，不画进度条。月、季、年的补建、制定和完成入口放在对应行。
+- [本周工作](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.tsx)用 `RingProgress` 对照任务执行率与已完成项数。自上而下依次为「商机工作」「项目推进」「关键人突破」，各用一行短进度条与完成数 / 计划数，可查看明细。商机工作不计入任务执行率。本人周计划的制定和完成入口放在本区标题旁；未建、待制定时用 `Empty` 提示状态并提供对应操作，不画假零。
 - [团队概览](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTeam.tsx)用 `AppSelect` 切组，单组只显示名称。`SegmentedControl` 选周、月（默认）、季、年，联动金额、成员排序和金额明细。左侧「全组」独立纵向排列业绩、商机金额和本周任务，周度另列商机数量，可分别打开金额和任务明细。全组与右侧成员表各用一份 `BusinessTable` 指标表，共用表头、行高和隔行底色，不加分隔线。右侧只列其他成员，分页不影响全组汇总。窄容器将成员表移到汇总下方。周度按业绩达成率、其他周期按商机金额达成率降序，周度将商机达成率列换为商机数量。末列始终是本周任务进度。无计划项显示「—」且不画进度条，零完成保留空轨道和 `0%`。见[统计与查看范围](../business/marketing-plans.md#计划看板与查看范围)。
 - 整行打开成员只读看板，同时展示四个周期，附本周工作明细，不提供新建、填写或编辑。本人、成员及全组合计的指标可打开[看板明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardDetails.tsx)，从成员弹窗打开第二层 `DraggableModal` 时隔离下层。商机数量与金额共用明细，业绩明细列赢单项目、完结日期和含税金额，项目推进看项目与跟进状态，关键人突破只展示客户、计划成员和进度，不展示联系人或描述。用 `SearchInput`、响应式表格和 `ListFooter`，工作任务明细另用 `SegmentedControl` 筛选执行状态，合计覆盖全部命中记录。搜索框内 Escape 先清空非空搜索，再逐层关闭并恢复原入口焦点。
 - [新增跟进](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)用宽 `45rem` 的单栏 `DraggableModal`，不设左右分栏、周次标题、计划内外列表或历史摘要。首行客户 `AppSelect` 和日期 `WorkDatePickerInput` 按 7:3 排列，打开聚焦客户。选定客户后，下一行用等宽 `SegmentedControl` 选择商机来源、关键人突破或项目跟进。客户和关联项目都在[下拉内搜索及滚动加载](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpTargets.tsx)。
@@ -102,18 +103,17 @@
 ### 计划管理
 
 - [计划管理主页](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanList.tsx)用 `WorkspaceToolbar` 放状态筛选、`RefreshButton` 和唯一的「新建计划」按钮。空态、状态筛选和日历视图均保留此按钮，直属下级列表不再提供新建入口。全部视图左侧是单列[计划目录](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanCalendar.tsx)：`YearField` 切换计划年度，未建年份不可选，年度、季度、月用 `NavLink` 各占一行。只列已建周期，季度和月按时间正序。选择季度时同步切换右侧并展开该季月份，其他季度收起；再点已选季度可单独开合，没有月份的季度不显示箭头。选月时保持所属季度展开，选择年度收起全部季度。仅选中行有浅底和侧边标记，本月所在季度收起时标注本季度。点击目录不进入详情。首次进入默认定位本周所在的月份并标明本周；未建本周则依次定位本月、本季度、今年。跨年周归入周一所在年和月。没有当期计划时默认显示已建的最新年度。层级不完整时提示重试，不生成占位行。
-- [所选计划与直属下级](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanLedger.tsx)：右侧标题旁提供本期详情或复盘入口，摘要并排展示业绩和商机的完成金额、目标和达成率。下方 `BusinessTable` 只列直属下级，按周期正序，整行进入详情或复盘。季、月展示商机目标分解；周商机对照本周金额目标并显示达成率，另列实际金额占月目标比例。待填写不显示金额或假零。不同周期不相加。
-- [新建计划](../../src/Platform.Web/ClientApp/src/features/marketing/components/NewEntry.tsx)：列表、看板或未建周期统一进入 `DraggableModal`。首行用 `SegmentedControl` 选择计划类型，年、季、月、周分别用 `YearField`、`QuarterField`、`MonthField` 和整周高亮的 `DateField` 选择周期。无计划时默认今年；目录选中上级时优先建议本期或首个未建的历史下级，可改选其他类型和周期。按[创建规则](../business/marketing-plans.md#创建和查看)禁选未来日期；看板仍可浏览未来周，但未开始的周期不提供新建入口。看板与新建弹窗均只用日历选期，不设额外的上下期或回到当前周期按钮。缺少上级时提示具体周期，并可切换到所缺层级；已有计划可直接定位。年、季、月创建时直接填写金额目标、项目推进和关键人突破。切换类型或周期前先确认放弃未保存的修改，明细表单同层替换新建弹窗，确认后回到原类别。周计划先建周期再点条目填写。底部用 `FormActions` 取消或创建。Escape 先收起选择器，取消后焦点回到新建按钮。创建后退出状态筛选并聚焦新计划入口，周计划定位到归属月的对应行。
-- [计划详情](../../src/Platform.Web/ClientApp/src/features/marketing/Plans.tsx)：计划类型前提供「返回计划列表」图标，旁边显示日期范围，`useListReturn` 恢复原来的日历周期、状态筛选、详情入口焦点及滚动位置。工具栏右侧显示当前可用的编辑或保存操作。各周期查看和填写共用[工作类别分栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanGroup.tsx)：左侧用 Mantine 纵向 `Tabs` 切换金额目标（周为商机工作）、项目推进和关键人突破。类别平级，不使用带层级搜索的树，也不切换页面路由。支持点击与上下方向键，右侧只挂载当前类别。查看时左侧显示工作完成数量 / 目标数量。各周期独立展示赢单业绩及业绩目标。年、季、月另展示商机金额目标、实绩和对应项目，不展示商机数量。周计划的商机数量与金额分别展示目标、实际和达成率，另列实际金额占月目标比例，分列计划商机和实际新增项目。项目明细整行链接至项目，展示计划时阶段、目标阶段、描述与跟进状态；关键人突破展示客户、联系人、描述和完成状态。长列表在右侧滚动，窄容器沿用响应式表格。编辑、取消和保存均保留当前类别。从项目点「返回计划」回到原周期、类别和记录。见[任务与统计口径](../business/marketing-plans.md#计划填写与统计)。
-- [计划表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanEditor.tsx)直接在页面内填写。待填写条目打开空表，清空只重置草稿；已填写条目点击编辑后原位切换，取消回到查看。`FormActions` 提供操作，`useWorkspaceGuard` 在返回列表等离开操作前保护未保存修改。[金额表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/AmountFields.tsx)复用主题 `TextInput`，年、季、月并排手填业绩金额和商机金额，不提供新增商机或数量输入。季、月注明上级商机金额和只读占比。各周期金额输入、明细和实绩以万元为单位。周计划商机工作填写业绩目标，旁列由商机明细汇总的只读金额目标、实际数量、金额和占月目标比例。[共用草稿](../../src/Platform.Web/ClientApp/src/features/marketing/hooks/usePlanForm.tsx)保持各类别输入，切换不提交；保存时金额无效则切回首栏，聚焦首个出错字段。
-- [计划明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItems.tsx)复用 `BusinessTable`，点击新增或整行打开[明细表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItemEditor.tsx)。`DraggableModal` 打开时隔离原表单，`AppSelect` 搜索客户或项目；选择客户后 `AppMultiSelect` 可多选联系人，选择项目后显示只读当前阶段并限定目标阶段。商机必填商机名称和商机金额（非负整数万元），空值不可提交。三类都填写描述。确认只更新当前周期草稿，移除需二次确认，离开保护未确认的修改；关闭回到原入口。见[保存与边界](../business/marketing-plans.md#保存与边界)。
+- [所选计划与直属下级](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanLedger.tsx)：右侧标题旁和直属下级 `BusinessTable` 的周期列分别提供「计划制定」和「计划完成」，前者直接编辑，后者进入复盘。两项任务独立，不用整行点击替用户选择。待制定时禁用「计划完成」，不显示假零。已制定计划并排展示业绩和商机的完成金额、目标和达成率。季、月展示商机目标分解；周另列实际金额占月目标比例。按周期正序，不跨期相加。
+- [新建计划](../../src/Platform.Web/ClientApp/src/features/marketing/components/NewEntry.tsx)：列表、看板或未建周期统一进入 `DraggableModal`。首行用 `SegmentedControl` 选择计划类型，年、季、月、周分别用 `YearField`、`QuarterField`、`MonthField` 和整周高亮的 `DateField` 选择周期。无计划时默认今年；目录选中上级时优先建议本期或首个未建的历史下级，可改选其他类型和周期。按[创建规则](../business/marketing-plans.md#创建和查看)禁选未来日期；看板仍可浏览未来周，但未开始的周期不提供新建入口。看板与新建弹窗均只用日历选期，不设额外的上下期或回到当前周期按钮。只选择类型和周期，不填写目标或工作项。底部 `FormActions` 只有「取消」和「创建」。缺少上级或周期已建时提示原因并禁用「创建」，不提供定位或另建上级按钮。Escape 先收起选择器，取消后焦点回到新建按钮。创建成功直接进入制定页，返回时清除筛选并定位新计划，周计划定位到归属月的对应行。
+- [计划制定与计划完成](../../src/Platform.Web/ClientApp/src/features/marketing/Plans.tsx)是两个独立工作区，不能互相切换。`WorkspaceToolbar` 左侧为唯一的返回入口 `DetailBackLink`、页面标题、计划类型和周期，右侧只有「保存」。保存后留在当前页面和类别，允许继续修改。`useListReturn` 恢复日历周期、筛选、对应的入口焦点和滚动位置；`useWorkspaceGuard` 保护未保存的输入。共享[工作类别分栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanGroup.tsx)，左侧纵向 `Tabs` 支持键盘切换，右侧只挂载当前类别，长列表在右侧滚动。
+- [计划表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanEditor.tsx)直接在页面内填写。待制定条目打开空表，已有计划直接回填，历史计划同样允许编辑。[金额表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/AmountFields.tsx)复用主题 `TextInput`，年、季、月并排手填业绩金额和商机金额，不提供新增商机或数量输入。季、月注明上级商机金额和只读占比。各周期金额输入、明细和实绩以万元为单位。周计划商机工作填写业绩目标，旁列由商机明细汇总的只读金额目标、实际数量、金额和占月目标比例。[共用草稿](../../src/Platform.Web/ClientApp/src/features/marketing/hooks/usePlanForm.tsx)保持各类别输入，切换不提交；保存时金额无效则切回首栏，聚焦首个出错字段。
+- [计划明细](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItems.tsx)复用 `BusinessTable`，点击新增或整行打开[明细表单](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanItemEditor.tsx)。`DraggableModal` 打开时隔离原表单，`AppSelect` 搜索客户或项目；选择客户后 `AppMultiSelect` 可多选联系人，选择项目后提示阶段在保存计划时记录，目标可选当前阶段或后续阶段。编辑保留原项目时显示首次保存时的阶段。商机必填商机名称和商机金额（非负整数万元），空值不可提交。三类都填写描述。确认只更新当前周期草稿，移除需二次确认，离开保护未确认的修改；关闭回到原入口。见[保存与边界](../business/marketing-plans.md#保存与边界)。
 
-### 市场计划完结与复盘
+### 计划完成与复盘
 
-- 未完结、已完结的看板数据均取实时实绩。成员只展示状态，不提供代办入口。
-- 计划管理用 `SegmentedControl` 筛选全部、待完结（含逾期）、逾期、已完结。状态计数覆盖全部已建计划。非「全部」时切换为跨年度结果，按年、季、月、周分组，列出完整周期和完结截止日期；清除筛选后恢复原日历周期，无命中时可直接回到全部计划。已到期或已完结的计划整行直达[完结复盘](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanReview.tsx)，保留列表返回位置；计划详情可预览、进入完结或回看归档。期后补建单独标记。
-- 复用计划类别分栏、工作区工具栏、`BusinessTable`、`AppSelect`、`AppMultiSelect`、`FormActions`、离开保护和紧凑确认弹窗。目标达成单独列实绩、差额、项目阶段与关键人覆盖，切换下级计划、实际商机和赢单来源。工作核对按类别列出待处理项，主按钮定位第一个问题；未涉及的工作类别不占位。暂存仅限本标签页、当前用户和计划；依据变化需重新核对工作项，保留总结文字。最终确认后展示本人归档、逾期状态、业务变化和对照，不再显示写入操作。
-- 仅有上期延续候选时在计划编辑区提供「从上期带入」。选择后同层替换为明细编辑器并核对当前对象，确认后仅修改本期草稿。规则见[完结复盘](../business/marketing-plans.md#完结复盘)。
+- 计划管理用 `SegmentedControl` 筛选全部、待制定、待复盘（含逾期）、逾期、已复盘。非「全部」时按年、季、月、周分组，保留完整周期和复盘截止日期。清除筛选后恢复原日历周期。提醒不限制编辑。
+- [计划完成](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanReview.tsx)只核对商机工作（仅周）、项目推进和关键人突破。类别摘要显示已完成数和计划数。无目标达成看板、完结总结、暂存或归档操作。项目名可进入跟进记录，从项目返回原复盘。
+- [工作核对](../../src/Platform.Web/ClientApp/src/features/marketing/components/ReviewWork.tsx)用 `AppSelect` 为一项商机单选对应项目。不匹配时用 `Radio.Group` 选未完成原因，并填原因说明。项目推进和关键人突破自动判断，未完成只填原因说明。已完成项没有原因输入；保存时定位首个无效字段。规则见[计划完成](../business/marketing-plans.md#计划完成)。
 
 ## 组织树加列表
 

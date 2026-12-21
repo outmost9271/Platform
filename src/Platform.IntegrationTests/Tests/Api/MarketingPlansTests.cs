@@ -111,7 +111,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             $"{response.StatusCode}: {await response.Content.ReadAsStringAsync(Token)}");
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
         AssertPlanShape(json);
-        return json.Deserialize<MarketingPlanModel>(JsonSerializerOptions.Web)!;
+        return json.Deserialize<MarketingPlanModel>(IntegrationTestClient.JsonOptions)!;
     }
 
     private static void AssertPlanShape(JsonElement plan)
@@ -914,10 +914,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var input = Week with { OpportunityItems = [Opportunity(customer)], Projects = [Promotion(project, 2)],
             Breakthroughs = [Breakthrough(customer, buyer)] };
         var saved = await Save(client, input);
+        var review = ReviewInput((await Review(client, saved.Id)).Review,
+            new("opportunities", 0, project.Id, "", ""), new("projects", 0, null, "", "等待采购"),
+            new("breakthroughs", 0, null, "", "待联系"));
+        await SaveReview(client, saved.Id, review);
         var stored = await db.MarketingPlans.SingleAsync(p => p.Id == saved.Id, Token);
+        var reviewJson = stored.ReviewJson;
         stored.CreatedAt = project.CreatedAt;
-        stored.ReviewedAt = project.CreatedAt.AddDays(6);
-        stored.ReviewJson = "{}"; // The target writer must preserve this opaque payload, not parse or replace it.
         project.OpportunityAmount = 42;
         project.Stage = 2;
         buyer.Name = "更新姓名";
@@ -936,12 +939,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             OpportunityItems = [Opportunity(customer, amount: 20_000)] };
         var edited = await Save(client, amounts, saved.Id);
         Assert.Equal(stored.ReviewedAt, edited.ReviewedAt);
+        Assert.Equal(review.Decisions, (await Review(client, saved.Id)).Review.Input!.Decisions);
         Assert.Equal(1, Assert.Single(edited.Projects).CurrentStage);
         var changed = await Save(client, amounts with { Version = edited.Version, Projects = [Promotion(project, 3)] }, saved.Id);
         Assert.Null(changed.ReviewedAt);
         await db.Entry(stored).ReloadAsync(Token);
         Assert.Null(stored.ReviewedAt);
-        Assert.Equal("{}", stored.ReviewJson);
+        Assert.Equal(reviewJson, stored.ReviewJson);
         Assert.Equal([1L, 2L, 3L], JsonNode.Parse(stored.Revisions)!.AsArray().Select(r => r!["version"]!.GetValue<long>()));
     }
 
