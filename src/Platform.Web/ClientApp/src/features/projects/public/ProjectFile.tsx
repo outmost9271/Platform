@@ -190,8 +190,8 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: mdiTransitConnectionVariant },
     { tabKey: 'analysis', label: text('项目分析(C631S)', 'Analysis (C631S)'), icon: mdiFileChartOutline },
     { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: mdiNoteTextOutline },
-    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: mdiFileDocumentOutline },
     { tabKey: 'cost', label: text('成本单', 'Cost sheet'), icon: mdiCalculatorVariantOutline },
+    { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: mdiFileDocumentOutline },
     { tabKey: 'history', label: text('操作记录', 'Activity'), icon: mdiHistory },
   ]
   const active = Math.max(0, tabs.findIndex((item) => item.tabKey === requested))
