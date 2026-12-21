@@ -1,4 +1,3 @@
-import { formatMoney } from '@Shared/utils/currency'
 import { matchesPlanFilter, planStatus, type PlanFilter } from './planStatus'
 import { ancestorsOf, periodFor, planKinds, shiftDate, withinParent, type Period, type PlanEntry } from './plans'
 
@@ -72,12 +71,4 @@ export function availableChild({ entry: period, children }: PlanNode, today: str
     candidate = periodFor(kind, shiftDate(kind, candidate.start, 1))
   }
   return first
-}
-
-const tenThousands = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
-
-// Use 万 only when the shortened value preserves the exact amount, including cents.
-export function planMoney(amount: number, compact: boolean) {
-  return compact && amount >= 10000 && amount % 100 === 0
-    ? `${tenThousands.format(amount / 10000)} 万` : formatMoney(amount)
 }

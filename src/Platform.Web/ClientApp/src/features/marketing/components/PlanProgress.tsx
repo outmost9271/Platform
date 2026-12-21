@@ -2,30 +2,30 @@ import { Group, Progress, ScrollArea, Stack, Table, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { formatMoney } from '@Shared/utils/currency'
+import { formatWan } from '@Shared/utils/currency'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { PerformanceNote } from './AmountFields'
 import { PlanTabs, usePlanGroups, type Dimension, type PlanSelection } from './PlanGroup'
 import { PlanProjectLink, PlanItems } from './PlanItems'
-import { percent } from '../model/board'
+import { percent, rateText } from '../model/board'
 import { monthlyShare, periodFor, planTotals, type Plan } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
 
 function Metric({ actual, goal, money, label, children }: {
-  actual: number | null; goal: number | null; money?: boolean; label: string; children?: ReactNode
+  actual: number | null; goal: number; money?: boolean; label: string; children?: ReactNode
 }) {
   const text = useBilingualText()
-  const format = money ? formatMoney : String
-  const rate = actual === null || goal === null ? null : percent({ count: actual, goal }, 2)
+  const format = money ? formatWan : String
+  const rate = actual === null ? null : percent({ count: actual, goal }, 2)
   return <Stack role="group" aria-label={label} gap={6} className={classes.metric}>
     <Group justify="space-between" gap="xs" align="baseline">
       <Text size="sm" c="dimmed">{label}</Text>
-      {goal !== null && <Text size="sm">{text('达成率', 'Attainment')} {rate === null ? '—' : `${rate}%`}</Text>}
+      <Text size="sm">{text('达成率', 'Attainment')} {rateText(rate)}</Text>
     </Group>
     <Text size="sm" fw={600}>
-      {actual === null ? '—' : format(actual)} {goal !== null && <Text span inherit c="dimmed" fw={400}>/ {format(goal)}</Text>}
+      {actual === null ? '—' : format(actual)} <Text span inherit c="dimmed" fw={400}>/ {format(goal)}</Text>
     </Text>
     {rate !== null && <Progress aria-label={label} size={5} value={Math.min(100, rate)} />}
     {children}
@@ -48,7 +48,7 @@ function ActualOpportunities({ plan }: { plan: Plan }) {
       </Table.Tr></Table.Thead>
       <Table.Tbody>{plan.opportunities.map((target) => <Table.Tr key={target.id}>
         <Table.Td className={table.full}><PlanProjectLink period={plan} dimension="opportunities" id={target.id} name={target.name} /></Table.Td>
-        <Table.Td data-label={amount} ta="right">{formatMoney(target.amount)}</Table.Td>
+        <Table.Td data-label={amount} ta="right">{formatWan(target.amount)}</Table.Td>
         <Table.Td data-label={date}>{target.date}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>
@@ -85,9 +85,8 @@ export function PlanProgress({ active, onSelect, plan, parentAmount }: PlanSelec
           label={opportunities ? text('商机数量（实际 / 计划）', 'Opportunity count (actual / planned)')
             : text(`${groups[active].label}（已完成 / 计划）`, `${groups[active].label} (done / planned)`)} />}
         {opportunities && <>
-          <Metric actual={amount} goal={amountGoal} money label={weekly ? text('实际商机金额', 'Actual opportunity amount')
-            : text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')}>
-            {amountGoal === null ? <Text size="sm" c="dimmed">
+          <Metric actual={amount} goal={amountGoal} money label={text('商机金额（已完成 / 目标）', 'Opportunity amount (actual / goal)')}>
+            {weekly ? <Text size="sm" c="dimmed">
               {text(`占 ${month}商机目标：`, `Share of ${month} opportunity target: `)}{monthlyShare(amount, parentAmount).text}
             </Text> : plan.kind !== 'year' && <Text size="sm" c="dimmed">
               {text('商机目标分解：', 'Opportunity target breakdown: ')}{breakdown(plan, amountGoal, parentAmount)}

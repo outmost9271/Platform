@@ -2,7 +2,7 @@ import { Badge, Button, Group, ScrollArea, Stack, Table, Text, Textarea } from '
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { formatMoney } from '@Shared/utils/currency'
+import { formatWan } from '@Shared/utils/currency'
 import { candidates, checkDecision, projectCheck, type Decision, type Evidence, type ReviewInput, type ReviewKind } from '../model/review'
 import { usePlanGroups } from './PlanGroup'
 import { usePlanStages } from './PlanItems'
@@ -14,7 +14,7 @@ function Matching({ data, row, readOnly, change, draft }: RowProps & { draft: Re
   const text = useBilingualText()
   const taken = new Set(draft.decisions.filter((item) => item !== row).flatMap((item) => item.projectIds))
   const options = candidates(data, row.index).map((d) => {
-    const label = `${d.name} · ${d.date} · ${formatMoney(d.amount)}`
+    const label = `${d.name} · ${d.date} · ${formatWan(d.amount)}`
     return { value: d.id, label: label + (taken.has(d.id) ? text('（已匹配）', ' (in use)') : ''), disabled: taken.has(d.id) }
   })
   const hint = text('同客户、本期本人负责的新增项目，可多选', 'New projects for this customer owned by you; multiple allowed')
@@ -123,7 +123,9 @@ export function ReviewWork({ data, kind, draft, readOnly, change }: Omit<RowProp
       const props = { data, row, change, readOnly }
       return <Stack className={classes.reviewItem} key={index} gap="sm" data-review-row={index} tabIndex={-1}>
         <Group justify="space-between" wrap="nowrap">
-          <Text size="sm" fw={600}>{index + 1}. {name}{'customerName' in target && kind === 'opportunities' && ` · ${target.customerName}`}</Text>
+          <Text size="sm" fw={600}>{index + 1}. {name}
+            {'amount' in target && ` · ${target.customerName} · ${text('计划金额', 'Planned amount')} ${formatWan(target.amount)}`}
+          </Text>
           <Group gap="xs" wrap="nowrap">
             {kind === 'breakthroughs' && <Text size="sm" c="dimmed" textWrap="nowrap">{text('覆盖', 'Covered')} {state.covered}/{data.contacts[index].length}</Text>}
             {kind === 'opportunities' && !!row.projectIds.length && <Badge variant="light">{text(`匹配 ${row.projectIds.length} 个`, `${row.projectIds.length} matched`)}</Badge>}

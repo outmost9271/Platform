@@ -2,7 +2,7 @@ import { Accordion, Alert, Badge, Group, Progress, ScrollArea, SegmentedControl,
 import { useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { formatMoney } from '@Shared/utils/currency'
+import { formatWan } from '@Shared/utils/currency'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent } from '../model/board'
@@ -10,7 +10,7 @@ import { monthlyShare, needsInput, sumOpportunityAmounts } from '../model/plans'
 import { projectCheck, type Evidence, type ReviewInput, type reviewStatus } from '../model/review'
 import { PlanProjectLink } from './PlanItems'
 
-type Metric = { name: string; actual: number; goal: number | null; hint?: string; manual?: boolean; money?: boolean }
+type Metric = { name: string; actual: number; goal: number; hint?: string; manual?: boolean; money?: boolean }
 
 function Sources({ data, claimed }: { data: Evidence; claimed: Set<string> }) {
   const text = useBilingualText()
@@ -41,8 +41,8 @@ function Sources({ data, claimed }: { data: Evidence; claimed: Set<string> }) {
           <Table.Tbody>{data.children.map((row) => <Table.Tr key={row.start}>
             <Table.Td>{periodLabel(row)}</Table.Td><Table.Td>{row.closedAt ? row.filled ? text('已完结', 'Closed') : text('未填报完结', 'Closed unfilled')
               : row.filled ? text('未完结', 'Open') : text('待填写', 'Not filled')}</Table.Td>
-            <Table.Td ta="right">{row.completedAmount === null ? '—' : formatMoney(row.completedAmount)}</Table.Td>
-            <Table.Td ta="right">{row.completedPerformance === null ? '—' : formatMoney(row.completedPerformance)}</Table.Td>
+            <Table.Td ta="right">{row.completedAmount === null ? '—' : formatWan(row.completedAmount)}</Table.Td>
+            <Table.Td ta="right">{row.completedPerformance === null ? '—' : formatWan(row.completedPerformance)}</Table.Td>
           </Table.Tr>)}</Table.Tbody>
         </BusinessTable> : <BusinessTable layout="fixed" variant="clickable" stickyHeader tabularNums>
           <Table.Thead><Table.Tr><Table.Th>{text('项目名称', 'Project')}</Table.Th>
@@ -54,7 +54,7 @@ function Sources({ data, claimed }: { data: Evidence; claimed: Set<string> }) {
             <Table.Td><PlanProjectLink period={data.plan} dimension="opportunities" id={item.id} name={item.name} />
               {week && deals && !claimed.has(item.id) && <Badge ml="xs" variant="light" color="gray">{text('计划外', 'Unplanned')}</Badge>}
             </Table.Td>{deals && <Table.Td>{data.deals[i].customerName}</Table.Td>}
-            <Table.Td>{item.date}</Table.Td><Table.Td ta="right">{formatMoney(item.amount)}</Table.Td>
+            <Table.Td>{item.date}</Table.Td><Table.Td ta="right">{formatWan(item.amount)}</Table.Td>
           </Table.Tr>)}</Table.Tbody>
         </BusinessTable>}
       </ScrollArea.Autosize>}
@@ -78,7 +78,7 @@ export function ReviewOverview({ data, status, input, live }: {
     const achieved = input.decisions.filter((item) => item.kind === 'breakthroughs' && item.outcome === 'achieved').length
     return [
       { name: text('业绩金额', 'Sales'), actual: source.plan.completedPerformance ?? 0, goal: plan.performanceGoal, money: true },
-      { name: text('商机金额', 'Opportunities'), actual: amount, goal: weekly ? null : plan.opportunityAmount, money: true,
+      { name: text('商机金额', 'Opportunities'), actual: amount, goal: plan.opportunityAmount, money: true,
         hint: weekly ? text('占月目标 ', 'Of month: ') + monthlyShare(amount, source.parentAmount).text : '' },
       ...weekly ? [
         { name: text('新增商机数量', 'New projects'), actual: source.deals.length, goal: count },
@@ -102,7 +102,7 @@ export function ReviewOverview({ data, status, input, live }: {
   return <Stack gap="sm">
     <Group justify="space-between" align="baseline">
       <Text fw={600}>{text('目标达成情况', 'Target attainment')}</Text>
-      <Text size="sm" c="dimmed">{weekly ? text('新增数量与原计划落实分别核算', 'Volume and matching are independent')
+      <Text size="sm" c="dimmed">{weekly ? text('商机金额、新增数量与原计划落实分别核算', 'Opportunity amount, count and matching are measured separately')
         : text('按完整周期统计，不累加下级计划', 'Measured across the entire period, not summed from subperiods')}</Text>
     </Group>
     {changed && <Alert color="orange">{text(`完结后有变化：${changed}。`, `Changed since closing: ${changed}. `)}
@@ -116,15 +116,15 @@ export function ReviewOverview({ data, status, input, live }: {
       </Table.Tr></Table.Thead>
       <Table.Tbody>{metrics.map((item, i) => {
         const { actual, goal } = item
-        const format = item.money ? formatMoney : String
-        const rate = goal ? percent({ count: actual, goal }, 2) : null
-        const difference = goal === null ? 0 : actual - goal
+        const format = item.money ? formatWan : String
+        const rate = percent({ count: actual, goal }, 2)
+        const difference = actual - goal
         return <Table.Tr key={item.name}>
           <Table.Td>{item.name}{item.hint && <Text size="xs" c="dimmed">{item.hint}</Text>}</Table.Td>
-          <Table.Td ta="right">{goal === null ? '—' : format(goal)}</Table.Td>
+          <Table.Td ta="right">{format(goal)}</Table.Td>
           <Table.Td ta="right" fw={600}>{format(actual)}</Table.Td>
           {differs && <Table.Td ta="right">{item.manual ? '—' : format(current[i].actual)}</Table.Td>}
-          <Table.Td ta="right" c={difference < 0 ? 'orange' : undefined}>{goal === null ? '—' : `${difference > 0 ? '+' : ''}${format(difference)}`}</Table.Td>
+          <Table.Td ta="right" c={difference < 0 ? 'orange' : undefined}>{difference > 0 ? '+' : ''}{format(difference)}</Table.Td>
           <Table.Td ta="right">{rate === null ? '—' : <Group gap="sm" wrap="nowrap">
             <Progress flex={1} aria-label={item.name} size={6} value={Math.min(rate, 100)} />
             <Text size="sm" miw={62}>{rate}%</Text>
@@ -136,8 +136,8 @@ export function ReviewOverview({ data, status, input, live }: {
       <Accordion.Item value="history">
         <Accordion.Control>{text(`目标调整记录（${data.revisions.length}）`, `Previous targets (${data.revisions.length})`)}</Accordion.Control>
         <Accordion.Panel><Stack gap="md">{data.revisions.map((revision) => <Stack key={revision.version} gap={4}>
-          <Text size="sm" fw={600}>{text('调整前', 'Before change')} · {formatDateTime(revision.changedAt)} · {text('业绩', 'Sales')} {formatMoney(revision.performanceGoal)}
-            {!weekly && ` · ${text('商机', 'Opportunities')} ${formatMoney(revision.opportunityAmount)}`}</Text>
+          <Text size="sm" fw={600}>{text('调整前', 'Before change')} · {formatDateTime(revision.changedAt)} · {text('业绩', 'Sales')} {formatWan(revision.performanceGoal)}
+            {' · '}{text('商机金额', 'Opportunity amount')} {formatWan(revision.opportunityAmount)}</Text>
           {[...revision.opportunities, ...revision.projects, ...revision.breakthroughs].map((line, i) => <Text key={i} size="sm">{line}</Text>)}
         </Stack>)}</Stack></Accordion.Panel>
       </Accordion.Item>

@@ -82,7 +82,7 @@ export function checkDecision(evidence: Evidence, row: Decision) {
 export function reviewStatus(evidence: Evidence, draft: ReviewInput) {
   const { plan, deals } = evidence
   const missed = needsInput(plan) || (plan.completedPerformance ?? 0) < plan.performanceGoal ||
-    (plan.kind === 'week' ? deals.length < plan.opportunityCount : sumOpportunityAmounts(deals) < plan.opportunityAmount)
+    sumOpportunityAmounts(deals) < plan.opportunityAmount || (plan.kind === 'week' && deals.length < plan.opportunityCount)
   const pending: Decision[] = []
   const claimed = new Set<string>()
   let improve = missed
