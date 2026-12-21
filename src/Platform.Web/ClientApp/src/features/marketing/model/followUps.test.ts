@@ -6,7 +6,8 @@ import { changeFollowUpType, followUpDraft, hasFollowUpChanges, moreTargets, onl
 import { periodFor } from './plans'
 
 const week = periodFor('week', '2027-01-02')
-const draft = { ...followUpDraft(), date: '2027-01-02', content: ' 现场沟通 ', nextPlan: ' 确认配置 ', contactIds: ['c'], followUpType: 'keyContactBreakthrough' as const }
+const draft = { ...followUpDraft(), date: '2027-01-02', content: ' 现场沟通 ', nextPlan: ' 确认配置 ',
+  contactIds: ['c'], followUpType: 'keyContactBreakthrough' as const, breakthroughAchieved: false }
 const customer = {
   customerId: 'customer', contacts: [{ id: 'c', name: '刘经理', position: '经理' }],
   channels: [
@@ -56,7 +57,7 @@ describe('计划看板快捷跟进', () => {
 
   it('切换类型只保留公共输入，不跨对象带入客户、项目或渠道的联系人', () => {
     const { date, content, nextPlan } = draft
-    const common = { date, content, nextPlan, contactIds: [], channelIds: [], channelContacts: {} }
+    const common = { date, content, nextPlan, breakthroughAchieved: null, contactIds: [], channelIds: [], channelContacts: {} }
     const source = { ...draft, channelIds: ['a'], channelContacts: { a: ['a1'] } }
     expect(changeFollowUpType('project', source)).toEqual({ ...common, followUpType: null })
     expect(changeFollowUpType('opportunitySource', projectDraft)).toEqual({ ...common, followUpType: 'opportunitySource' })
@@ -69,7 +70,7 @@ describe('计划看板快捷跟进', () => {
     expect(hasFollowUpChanges(initial, draft.date)).toBe(false)
     expect(hasFollowUpChanges({ ...initial, channelIds: ['a'] }, draft.date)).toBe(true)
     expect(hasFollowUpChanges({ ...initial, channelContacts: { a: ['a2', 'a1'] } }, draft.date)).toBe(true)
-    for (const field of ['contactIds', 'followUpType', 'content', 'nextPlan'] as const) {
+    for (const field of ['contactIds', 'followUpType', 'breakthroughAchieved', 'content', 'nextPlan'] as const) {
       expect(hasFollowUpChanges({ ...initial, [field]: draft[field] }, draft.date)).toBe(true)
     }
     expect(hasFollowUpChanges(initial, '2027-01-01')).toBe(true)
@@ -79,7 +80,7 @@ describe('计划看板快捷跟进', () => {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
     await saveFollowUp('customer', 'customer', draft, context, 'test-token')
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/customers/customer/follow-ups', {
-      date: draft.date, content: '现场沟通', contactIds: ['c'], followUpType: 'keyContactBreakthrough', nextPlan: '确认配置',
+      date: draft.date, content: '现场沟通', contactIds: ['c'], followUpType: 'keyContactBreakthrough', breakthroughAchieved: false, nextPlan: '确认配置',
     }, headers)
     await saveFollowUp('project', 'p', projectDraft, projectContext, 'test-token')
     expect(post).toHaveBeenLastCalledWith('/api/sales-projects/p/follow-ups', {

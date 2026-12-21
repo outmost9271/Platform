@@ -270,13 +270,17 @@ test('single-project', { tag: '@成员选项目跟进后自动关联唯一在办
   await expect(content).toHaveValue('已联系负责人')
   await expect(plan).toHaveValue('安排现场交流')
   await selectMany(contacts, '张经理')
+  const result = dialog.getByRole('radiogroup', { name: /突破结果/ })
+  await expect(result.getByRole('radio', { checked: false })).toHaveCount(2)
+  await result.getByRole('radio', { name: '已达成' }).check()
   await submit.click()
   await expect(type.getByRole('radio', { checked: false })).toHaveCount(3)
+  await expect(result).toHaveCount(0)
   await expect(customer).toHaveValue('客户甲')
   await expect(date).toHaveText('2026年01月07日')
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(dialog).toHaveCount(0)
   expect(posts).toEqual([{ path: '/api/customers/client/follow-ups', body: {
-    date: '2026-01-07', followUpType: 'keyContactBreakthrough', contactIds: ['c1'], content: '已联系负责人', nextPlan: '安排现场交流',
+    date: '2026-01-07', followUpType: 'keyContactBreakthrough', breakthroughAchieved: true, contactIds: ['c1'], content: '已联系负责人', nextPlan: '安排现场交流',
   } }])
 })

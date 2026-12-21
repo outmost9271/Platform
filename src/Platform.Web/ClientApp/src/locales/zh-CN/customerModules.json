@@ -77,6 +77,10 @@
       "opportunitySource": "商机来源",
       "keyContactBreakthrough": "关键人突破"
     },
+    "result": "突破结果",
+    "achieved": "已达成",
+    "not_achieved": "未达成",
+    "required_result": "请选择突破结果。",
     "content": "跟进内容",
     "next_plan": "下一步计划",
     "optional": "选填",

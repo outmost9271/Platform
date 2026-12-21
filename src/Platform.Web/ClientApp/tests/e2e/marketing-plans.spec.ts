@@ -288,7 +288,7 @@ test('category-drafts', { tag: '@周计划按类别保留草稿，商机只读�
   await expect(page.getByText('关键人突破安排')).toBeVisible()
   for (const [i, day] of ['2030-02-28', '2030-03-01'].entries()) {
     const follow = await page.request.post(`${customerUrl}/follow-ups`, {
-      headers, data: { date: day, followUpType: 'keyContactBreakthrough', contactIds: [contactIds[i]], content: '确认需求' },
+      headers, data: { date: day, followUpType: 'keyContactBreakthrough', breakthroughAchieved: i === 1, contactIds: [contactIds[i]], content: '确认需求' },
     })
     expect(follow.status()).toBe(201)
     await page.reload()

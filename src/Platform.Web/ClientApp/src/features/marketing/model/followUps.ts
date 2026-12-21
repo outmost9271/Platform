@@ -57,7 +57,7 @@ export function outsideWeek(date: string | null, week: Period) {
 
 export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {
   return Boolean(draft.date !== initialDate || draft.content || draft.nextPlan || draft.followUpType ||
-    draft.contactIds.length || draft.channelIds.length || Object.keys(draft.channelContacts).length)
+    draft.breakthroughAchieved !== null || draft.contactIds.length || draft.channelIds.length || Object.keys(draft.channelContacts).length)
 }
 
 /** Only the common text and date may travel between customer and project forms. */

@@ -176,9 +176,9 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
     expect(request.headers()['x-csrf-token']).toBe('csrf')
     const input = request.postDataJSON()
     expect(input).toEqual({ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), contactIds: ['contact', 'second'],
-      followUpType: 'keyContactBreakthrough', content: '确认需求', nextPlan: '发送报价' })
-    const { date, followUpType, content, nextPlan } = input
-    entries.unshift({ id: 'entry', date, followUpType, content, nextPlan, contacts: contacts.map(({ id, name }) => ({ id, name })),
+      followUpType: 'keyContactBreakthrough', breakthroughAchieved: false, content: '确认需求', nextPlan: '发送报价' })
+    const { date, followUpType, breakthroughAchieved, content, nextPlan } = input
+    entries.unshift({ id: 'entry', date, followUpType, breakthroughAchieved, content, nextPlan, contacts: contacts.map(({ id, name }) => ({ id, name })),
       channels: [], authorName: '记录人', createdAt: Date.now() })
     return route.fulfill({ status: 201, json: entries[0] })
   })
@@ -204,6 +204,8 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
   await type.click()
   await page.getByRole('option', { name: '商机来源' }).click()
   await expect(customerContacts).toBeEnabled()
+  const result = dialog.getByRole('radiogroup', { name: /突破结果/ })
+  await expect(result).toHaveCount(0)
   await expect(partner).toHaveCount(0)
   await dialog.getByLabel('跟进内容').fill(' 确认需求 ')
   await dialog.getByRole('button', { name: '保存' }).click()
@@ -240,11 +242,17 @@ test('customer-history', { tag: '@商机来源须有客户联系人或配对渠�
   await page.getByRole('option', { name: '张华' }).click()
   await people.press('Escape')
   await dialog.getByLabel('下一步计划').fill('发送报价')
+  await expect(result.getByRole('radio', { checked: false })).toHaveCount(2)
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog.getByText('请选择突破结果。')).toBeVisible()
+  await expect(result.getByRole('radio', { name: '已达成' })).toBeFocused()
+  expect(entries).toHaveLength(0)
+  await result.getByRole('radio', { name: '未达成' }).check()
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(dialog).toBeHidden()
   await expect(history).toContainText('1')
   const panel = page.getByRole('tabpanel')
-  for (const value of ['周宁、张华', '关键人突破', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
+  for (const value of ['周宁、张华', '关键人突破 · 未达成', '确认需求', '发送报价', '记录人']) await expect(panel).toContainText(value)
   expect(entries).toHaveLength(1)
 })
 

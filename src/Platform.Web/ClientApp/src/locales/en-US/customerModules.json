@@ -77,6 +77,10 @@
       "opportunitySource": "Opportunity source",
       "keyContactBreakthrough": "Key person breakthrough"
     },
+    "result": "Breakthrough outcome",
+    "achieved": "Achieved",
+    "not_achieved": "Not achieved",
+    "required_result": "Select a breakthrough outcome.",
     "content": "Follow-up details",
     "next_plan": "Next steps",
     "optional": "Optional",

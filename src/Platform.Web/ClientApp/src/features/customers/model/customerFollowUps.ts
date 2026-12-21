@@ -17,13 +17,15 @@ export interface FollowUpOptions {
 }
 
 type ContactSnapshot = Pick<FollowUpContact, 'id' | 'name'>
-export interface FollowUpDetails {
-  followUpType: FollowUpType
+export type FollowUpDetails = {
   contacts: ContactSnapshot[]
   channels: (ChannelOption & { contacts: ContactSnapshot[] })[] | null
-}
+} & (
+  | { followUpType: 'opportunitySource'; breakthroughAchieved: null }
+  | { followUpType: 'keyContactBreakthrough'; breakthroughAchieved: boolean }
+)
 
-export interface CustomerFollowUp extends FollowUpDetails {
+export type CustomerFollowUp = FollowUpDetails & {
   id: string
   date: string
   content: string
@@ -54,7 +56,8 @@ export function followUpSummary(item: FollowUpDetails, t: TFunction, channelsAll
   const contactNames = (contacts: ContactSnapshot[]) => contacts.map(({ name }) => name).join(separator)
   const name = contactNames(item.contacts)
   if (item.followUpType === 'keyContactBreakthrough') {
-    return { type, related: t('customerModules.follow_up.with_contact', { name }) }
+    const result = t(item.breakthroughAchieved ? 'customerModules.follow_up.achieved' : 'customerModules.follow_up.not_achieved')
+    return { type: `${type} · ${result}`, related: t('customerModules.follow_up.with_contact', { name }) }
   }
   const channels = channelsAllowed && item.channels?.map(({ fullName, contacts }) =>
     t('customerModules.follow_up.channel_group', { channel: fullName, contacts: contactNames(contacts) })).join(separator)
@@ -67,6 +70,7 @@ export function followUpSummary(item: FollowUpDetails, t: TFunction, channelsAll
 
 interface FollowUpSelection {
   followUpType: FollowUpType | null
+  breakthroughAchieved: boolean | null
   contactIds: string[]
   channelIds: string[]
   channelContacts: Record<string, string[]>
@@ -79,7 +83,7 @@ interface FollowUpDraft extends FollowUpSelection {
 }
 
 export function followUpSelection(followUpType: FollowUpType | null): FollowUpSelection {
-  return { followUpType, contactIds: [], channelIds: [], channelContacts: {} }
+  return { followUpType, breakthroughAchieved: null, contactIds: [], channelIds: [], channelContacts: {} }
 }
 
 export function followUpDraft(): FollowUpDraft {
@@ -138,6 +142,7 @@ function selectionErrors(values: FollowUpSelection, options?: FollowUpOptions): 
   if (contactIds.length !== current.contactIds.length) errors.contactIds = 'invalid_contact'
   if (followUpType === 'keyContactBreakthrough') {
     if (!contactIds.length) errors.contactIds = 'required_contact'
+    if (typeof values.breakthroughAchieved !== 'boolean') errors.breakthroughAchieved = 'required_result'
     return errors
   }
   if (!contactIds.length && !channelIds.length) {
@@ -177,8 +182,8 @@ export function followUpPayload(values: FollowUpDraft, options: FollowUpOptions)
   return {
     date: date ?? '', followUpType, content: content.trim(), nextPlan: nextPlan.trim() || null,
     contactIds,
-    ...(followUpType === 'opportunitySource' && {
-      channels: channelIds.map((channelId) => ({ channelId, contactIds: values.channelContacts[channelId] })),
-    }),
+    ...(followUpType === 'keyContactBreakthrough'
+      ? { breakthroughAchieved: values.breakthroughAchieved }
+      : { channels: channelIds.map((channelId) => ({ channelId, contactIds: values.channelContacts[channelId] })) }),
   }
 }

@@ -1,4 +1,4 @@
-import { Grid, SimpleGrid, Textarea } from '@mantine/core'
+import { Grid, Group, Radio, SimpleGrid, Textarea } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -95,10 +95,12 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
             const next = followUpTypes.find((entry) => entry === value)
             if (!next || next === type) return
             form.setValues(followUpSelection(next))
+            form.clearFieldError('breakthroughAchieved')
           }} />
       </Grid.Col>
     </Grid>
   )
+  const breakthrough = type === 'keyContactBreakthrough'
   const showChannels = source && (!embedded || !!options?.channels)
   const contactRequired = !source || (embedded && options?.channels === null)
   const targets = <>
@@ -115,6 +117,19 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
         form.setFieldValue('contactIds', ids)
         if (ids.length && !selected?.channelIds.length) form.clearFieldError('channelIds')
       }} />}
+    {breakthrough && (
+      <Radio.Group required label={t('customerModules.follow_up.result')} error={form.errors.breakthroughAchieved}
+        value={form.values.breakthroughAchieved?.toString() ?? ''}>
+        <Group gap="lg" mt="xs">
+          {[true, false].map((achieved) => (
+            <Radio key={String(achieved)} required aria-invalid={!!form.errors.breakthroughAchieved}
+              {...form.getInputProps('breakthroughAchieved', { withError: false })}
+              value={String(achieved)} onChange={() => form.setFieldValue('breakthroughAchieved', achieved)}
+              label={t(achieved ? 'customerModules.follow_up.achieved' : 'customerModules.follow_up.not_achieved')} />
+          ))}
+        </Group>
+      </Radio.Group>
+    )}
     {showChannels && <AppMultiSelect key={options?.channels ? 'linked' : 'unavailable'} searchable clearable openOnFocus={false}
       label={t('customerModules.channels')}
       data={Array.from(channels, ([value, { fullName }]) => ({ value, label: fullName }))}
@@ -129,7 +144,7 @@ export function CustomerFollowUpFields({ form, options, loadingContacts, notice,
   </>
   return <>
     {header}
-    {embedded && showChannels ? <SimpleGrid cols={2}>{targets}</SimpleGrid> : targets}
+    {breakthrough || (embedded && showChannels) ? <SimpleGrid cols={2}>{targets}</SimpleGrid> : targets}
     {showChannels && selected?.channelIds.map((id) => {
       const channel = channels.get(id)!
       const field = `channelContacts.${id}` as const

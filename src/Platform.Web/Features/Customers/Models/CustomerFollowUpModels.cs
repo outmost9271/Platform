@@ -33,7 +33,7 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
         {
             case CustomerFollowUp.OpportunitySource:
                 if (_breakthroughAchievedSet)
-                    yield return new ValidationResult("商机来源不能填写突破结果。", [nameof(BreakthroughAchieved)]);
+                    yield return new ValidationResult("Do not specify a breakthrough outcome for an opportunity source.", [nameof(BreakthroughAchieved)]);
                 if (ContactIds is not { Length: > 0 } && Channels is not { Length: > 0 })
                     yield return new ValidationResult("Select at least one customer contact or channel.", [nameof(ContactIds), nameof(Channels)]);
                 if ((_channelsSet && Channels is null) || Channels is { } channels &&
@@ -44,7 +44,7 @@ public sealed record CustomerFollowUpInput(DateOnly Date,
                 break;
             case CustomerFollowUp.KeyContactBreakthrough:
                 if (BreakthroughAchieved is null)
-                    yield return new ValidationResult("请选择突破结果：已达成或未达成。", [nameof(BreakthroughAchieved)]);
+                    yield return new ValidationResult("Select a breakthrough outcome.", [nameof(BreakthroughAchieved)]);
                 if (_channelsSet || ContactIds is not { Length: > 0 })
                     yield return new ValidationResult("Select at least one contact and no channels.", [nameof(ContactIds)]);
                 break;
