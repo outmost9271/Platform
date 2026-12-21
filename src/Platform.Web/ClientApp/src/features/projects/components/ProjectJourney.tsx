@@ -106,8 +106,8 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
   </DraggableModal>
 }
 
-export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCloseProject }: DetailActions & {
-  onQuote: (id: string | null) => void; onCloseProject: () => void
+export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCost, onCloseProject }: DetailActions & {
+  onQuote: (id: string | null) => void; onCost: () => void; onCloseProject: () => void
 }) {
   const text = useBilingualText()
   const stageText = useStageText()
@@ -127,14 +127,17 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   useLayoutEffect(() => { onLock(locked); return () => onLock(false) }, [locked, onLock])
   const viewingCurrent = view === project.stage
   const step = stages.find((item) => item.number === view) ?? current
-  const editing = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
+  const { quotes, costSheet } = project.content
+  const costReady = costSheet.lines.length > 0
+  const beforeDiscovery = !costReady && project.stage === 1 && project.stagePath[1] === quoteStage
+  const canManage = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
+  const editing = canManage && !beforeDiscovery
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
-  const { quotes } = project.content
   const quote = activeBid(quotes) ?? quotes.findLast((item) => item.status === 'draft') ?? quotes.at(-1)
   const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
-  const ready = (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
+  const ready = costReady && (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const confirmed = step.tasks.length - gaps.tasks
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
@@ -148,6 +151,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     if (gaps.fields) return text(`还需填写 ${gaps.fields} 项信息`, `Fields remaining: ${gaps.fields}`)
     if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
     if (dirty) return text('请先保存阶段信息', 'Save progress first')
+    if (!costReady) return text('请先完成成本单', 'Complete the cost sheet first')
     if (ready) return finalStage ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
     if (needsApproval) return finalStage ? text('报价审批通过后可登记完结', 'Quote approval is required to close')
       : text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
@@ -235,6 +239,17 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 }} />)}
             </Stack>
           </Stack>
+          <Stack mt="md" gap={6}>
+            <Group gap="xs" justify="space-between">
+              <Text fw={600}>{text('成本单', 'Cost sheet')}</Text>
+              <Badge color={costReady ? 'teal' : 'orange'}>{costReady ? text('已完成', 'Complete') : text('未完成', 'Incomplete')}</Badge>
+            </Group>
+            {costReady ? <Text size="sm">{text('含税成本', 'Cost incl. tax')} · {formatMoney(costSheet.total)}</Text> : <Text size="sm">{beforeDiscovery
+              ? text('请先完成成本单，再填写需求识别。', 'Complete the cost sheet before starting discovery.')
+              : project.stage === 1 ? text('进入价值认可前须完成成本单。', 'Complete the cost sheet before value recognition.')
+                : text('完成成本单后才能继续推进。', 'Complete the cost sheet to proceed.')}</Text>}
+            <Button variant="default" onClick={onCost}>{canManage && !costReady ? text('去填写成本单', 'Fill in costs') : text('查看成本单', 'View cost sheet')}</Button>
+          </Stack>
           {view === quoteStage && <Stack mt="md" gap={6}>
             <Text size="sm">{!quote ? text('尚未编制报价', 'No quote yet')
               : quote.status === 'draft' ? text('报价编制中', 'Quote in preparation')
@@ -252,15 +267,15 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         </aside>
       </div>
       {feedback}
-      {editing && <Group justify="space-between" className={css.commands}>
+      {canManage && <Group justify="space-between" className={css.commands}>
         {hint && <Group gap={8} role="status" wrap="nowrap" className={css.hint} data-ready={ready}>
           <Icon path={ready ? mdiCheckCircleOutline : mdiInformationOutline} size={0.8} aria-hidden />
           <Text size="sm">{hint}</Text>
         </Group>}
         <Group gap="xs" className={css.stageButtons}>
-          <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
+          {editing && <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
             onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
-            {text('保存阶段', 'Save progress')}</Button>
+            {text('保存阶段', 'Save progress')}</Button>}
           <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
             loading={busy && !dirty} onClick={() => finalStage ? onCloseProject() : update(true)}>
             {finalStage ? text('登记完结', 'Close project') : text('进入下一阶段', 'Next stage')}</Button>

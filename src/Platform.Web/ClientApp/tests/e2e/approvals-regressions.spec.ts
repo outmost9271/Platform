@@ -45,7 +45,9 @@ function projectFixture(): ProjectDetail {
     customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
     leadId: null, leadCode: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
-    content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)], followUps: [], events: [], completionNote: '', completedBy: null },
+    content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)],
+      costSheet: { lines: [{ name: '设备', specification: '', quantity: 1, unit: '套', unitPrice: 50 }], note: '', total: 50 },
+      followUps: [], events: [], completionNote: '', completedBy: null },
   }
 }
 

@@ -21,7 +21,8 @@ const project: ProjectDetail = {
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, leadId: null, leadCode: null, stageReady: false, canComplete: false,
-  content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completionNote: '', completedBy: null },
+  content: { requirement: '', budget: '', stages: {}, quotes: [], costSheet: { lines: [], note: '', total: 0 },
+    followUps: [], events: [], completionNote: '', completedBy: null },
 }
 
 const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'] }

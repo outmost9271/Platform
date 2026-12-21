@@ -34,6 +34,7 @@ async function setup(page: Page, reviewer = false) {
     leadId: null, leadCode: null, completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completionNote: '', completedBy: null,
+      costSheet: { lines: [{ name: '安装服务', specification: '', quantity: 1, unit: '次', unitPrice: 120 }], note: '', total: 120 },
       quotes: [{
         id: quoteId, code: 'BJ0001', status: reviewer ? 'pending' : 'draft',
         customerName: reviewer ? base.customerName : '', projectName: reviewer ? projectName : '',

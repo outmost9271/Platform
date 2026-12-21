@@ -42,9 +42,14 @@ seed
 [[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,
     jsonb_array_elements(p."Content"::jsonb->$$events$$) event
     WHERE event->>$$type$$ IN ($$create$$, $$advance$$, $$complete$$)') == t ]]
-[[ $(sql 'SELECT bool_and((jsonb_typeof("Content"::jsonb->$$costSheet$$) = $$object$$
-    AND jsonb_typeof("Content"::jsonb->$$costSheet$$->$$lines$$) = $$array$$) IS TRUE)
-    FROM "SalesProjects"') == t ]]
+# Short projects need costs before discovery; standard projects may start with an empty sheet.
+[[ $(sql 'WITH costs AS (
+    SELECT "Stage", "ProjectType", "Content"::jsonb->$$costSheet$$ AS sheet FROM "SalesProjects"
+  ) SELECT bool_and((jsonb_typeof(sheet->$$lines$$) = $$array$$
+      AND CASE WHEN "Stage" = 1 AND "ProjectType" = $$initialContact$$
+        THEN sheet->$$lines$$ = $$[]$$::jsonb AND (sheet->>$$total$$)::numeric = 0
+        ELSE jsonb_array_length(sheet->$$lines$$) > 0 AND (sheet->>$$total$$)::numeric > 0 END) IS TRUE)
+    FROM costs') == t ]]
 # Check each independent quote and its submission snapshot before the deliberate customer rename.
 [[ $(sql 'WITH quotes AS (
     SELECT p."Name" AS project, p."OwnerId" AS seller, u."RealName" AS submitter, c."FullName" AS customer,

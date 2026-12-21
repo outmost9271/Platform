@@ -1,5 +1,5 @@
 import { computeQuoteLineCents } from './quoteMath'
-import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from '../api/projectApi'
+import type { ApprovalStepConfig, PriceSheet, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine } from '../api/projectApi'
 
 export const quoteStage = 4
 
@@ -83,12 +83,12 @@ export const newBidLine = (key: number): BidLine => ({
   key, name: '', specification: '', quantity: '1', unit: '', unitPrice: '',
 })
 
-export function draftFromQuote(quote: ProjectQuote): BidDraft {
+export function draftFromSheet(sheet: PriceSheet): BidDraft {
   return {
-    lines: quote.lines.length ? quote.lines.map((line, key) => ({
+    lines: sheet.lines.length ? sheet.lines.map((line, key) => ({
       ...line, key, quantity: String(line.quantity), unitPrice: String(line.unitPrice),
     })) : [newBidLine(0)],
-    note: quote.note,
+    note: sheet.note,
   }
 }
 
@@ -108,7 +108,8 @@ function decimal(raw: string, places: number) {
   return Number.isFinite(number) ? number : null
 }
 
-export function validateBid(draft: BidDraft, text: BidText) {
+export function validateSheet(draft: BidDraft, text: BidText, kind: 'quote' | 'cost' = 'quote') {
+  const cost = kind === 'cost'
   const lines: QuoteLine[] = []
   let totalCents = 0n
   const rows = draft.lines.map(({ name, specification, quantity, unit, unitPrice }, index) => {
@@ -137,14 +138,18 @@ export function validateBid(draft: BidDraft, text: BidText) {
     return { errors, amount: Number(cents) / 100 }
   })
 
-  const total = lines.length && lines.length === draft.lines.length ? Number(totalCents) / 100 : null
-  const countError = draft.lines.length < 1 || draft.lines.length > 100
-    ? text('请填写 1 至 100 条报价明细', 'Enter 1 to 100 items.') : undefined
-  const totalError = total !== null && (totalCents <= 0n || totalCents > 100_000_000_000_000n)
-    ? text('报价总额须大于零且不超过一万亿元', 'The total must be above zero and at most CNY 1 trillion.') : undefined
-  const noteError = draft.note.length > 4000 ? text('报价说明不能超过 4000 字', 'Use at most 4,000 characters.') : undefined
+  const total = (cost || lines.length) && lines.length === draft.lines.length ? Number(totalCents) / 100 : null
+  const countError = draft.lines.length > 100 || (!cost && !draft.lines.length)
+    ? cost ? text('成本明细不能超过 100 条', 'Enter at most 100 items.') : text('请填写 1 至 100 条报价明细', 'Enter 1 to 100 items.')
+    : undefined
+  const totalError = total !== null && (totalCents > 100_000_000_000_000n || (!cost && totalCents <= 0n))
+    ? cost ? text('成本总额不能超过一万亿元', 'The cost must not exceed CNY 1 trillion.')
+      : text('报价总额须大于零且不超过一万亿元', 'The total must be above zero and at most CNY 1 trillion.')
+    : undefined
+  const noteError = draft.note.length > 4000
+    ? text(cost ? '成本说明不能超过 4000 字' : '报价说明不能超过 4000 字', 'Use at most 4,000 characters.') : undefined
   const valid = !countError && !totalError && !noteError && rows.every((row) => !Object.keys(row.errors).length)
   return { rows, total, countError, totalError, noteError, input: valid ? { lines, note: draft.note } : null }
 }
 
-export type BidReport = ReturnType<typeof validateBid>
+export type BidReport = ReturnType<typeof validateSheet>
