@@ -19,22 +19,22 @@ type Selection<T extends FollowUpTarget> = {
 export function FollowUpTargetSelect({ scope, ...props }: Selection<FollowUpTarget> & { scope: TargetScope; initial?: TargetPage }) {
   const text = useBilingualText()
   const customer = 'period' in scope
-  return <PagedTargetSelect<FollowUpTarget, TargetPage> {...props} customer={customer} autoFocus={customer}
+  return <PagedTargetSelect<FollowUpTarget, TargetPage> {...props} mode={customer ? 'customer' : 'project'}
     label={customer ? text('客户', 'Customer') : text('关联项目', 'Project')}
     urlFor={(query, page) => targetsUrl(scope, query, page)} more={(page) => moreTargets(scope, page)} />
 }
 
 export function PlanProjectSelect(props: Selection<ProjectChoice>) {
   const text = useBilingualText()
-  return <PagedTargetSelect<ProjectChoice, TargetOptions<ProjectChoice>> {...props} autoFocus customer={false}
+  return <PagedTargetSelect<ProjectChoice, TargetOptions<ProjectChoice>> {...props} mode="planProject"
     label={text('项目', 'Project')} more={(page, number) => number * 30 < page.total}
     urlFor={(search, page) => `${plansUrl}/options?` + new URLSearchParams({ type: 'project', search, offset: String((page - 1) * 30) })} />
 }
 
 /** Keep paging inside the dropdown. Never add a selected label to unrelated search results. */
-function PagedTargetSelect<T extends FollowUpTarget, Page extends TargetOptions<T>>({ customer, autoFocus, label, urlFor, more,
+function PagedTargetSelect<T extends FollowUpTarget, Page extends TargetOptions<T>>({ mode, label, urlFor, more,
   userId, initial, selected, select, onPickerChange, error }: Selection<T> & {
-  customer: boolean; autoFocus: boolean; label: string; initial?: Page
+  mode: 'customer' | 'project' | 'planProject'; label: string; initial?: Page
   urlFor: (query: string, page: number) => string; more: (page: Page, number: number) => boolean
 }) {
   const text = useBilingualText()
@@ -48,7 +48,9 @@ function PagedTargetSelect<T extends FollowUpTarget, Page extends TargetOptions<
   const number = previous.length + 1
   const url = open && !waiting && !firstPage ? urlFor(query, number) : null
   const request = useBoardRead<Page>(url, userId, false)
-  const page = firstPage ?? request.data
+  const customer = mode === 'customer'
+  // A re-added project must not pick up a stale stage while the options are being revalidated.
+  const page = mode === 'planProject' && (request.isValidating || request.error) ? undefined : firstPage ?? request.data
   const loading = open && (waiting || (!page && !request.error))
   const items = !open || waiting || isResourceUnavailable(request.error) ? [] : targetChoices<T>(page ? [...previous, page] : previous)
   const choices = items.map(option)
@@ -60,9 +62,11 @@ function PagedTargetSelect<T extends FollowUpTarget, Page extends TargetOptions<
   }
 
   return <Stack gap={4} miw={0}>
-    <AppSelect required searchable allowDeselect={false} data-autofocus={autoFocus || undefined} openOnFocus={false}
+    <AppSelect required searchable allowDeselect={false} data-autofocus={mode !== 'project' || undefined} openOnFocus={false}
       label={label} error={error}
-      placeholder={customer ? text('搜索客户全称或简称', 'Search customer name or alias') : text('搜索项目名称或编号', 'Search project name or code')}
+      placeholder={customer ? text('搜索客户全称或简称', 'Search customer name or alias')
+        : mode === 'planProject' ? text('搜索未完结项目名称或编号', 'Search open projects by name or code')
+        : text('搜索项目名称或编号', 'Search project name or code')}
       maxLength={200} autoComplete="off" value={selected?.id ?? null} searchValue={search ?? echo?.label ?? ''}
       data={echo && !items.some(({ id }) => id === echo.value) ? [echo, ...choices] : choices}
       filter={() => choices} onSearchInput={changeSearch} onChange={(id) => {
