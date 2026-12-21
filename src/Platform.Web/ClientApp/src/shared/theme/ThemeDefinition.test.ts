@@ -9,7 +9,7 @@ import {
 } from '@mantine/core'
 import { expect, it } from 'vitest'
 import { appCssVariables, baseTheme, createAppTheme, primaryButtonText } from './ThemeDefinition'
-import { commonBreakpoints, layoutBreakpoints, postcssBreakpoints } from './breakpoints'
+import { commonBreakpoints, postcssBreakpoints } from './breakpoints'
 
 it('展示页与生产代码共用同一个默认主题，不复制色板和默认控件', () => {
   expect(createAppTheme()).toBe(baseTheme)
@@ -122,7 +122,7 @@ it('只为当前品牌的浅底和低强调按钮接入悬停前景，保留语�
   }
 })
 
-it('通用断点共用一份来源，汇报宽屏布局单独命名', async () => {
+it('主题与样式共用一份通用断点', async () => {
   const { default: config } = await import(new URL('../../../postcss.config.mjs', import.meta.url).href)
   const actualVariables = config.plugins['postcss-simple-vars'].variables
   for (const [name, value] of Object.entries(commonBreakpoints)) {
@@ -130,5 +130,4 @@ it('通用断点共用一份来源，汇报宽屏布局单独命名', async () =
     expect(postcssBreakpoints[`mantine-breakpoint-${name}`]).toBe(value)
     expect(actualVariables[`mantine-breakpoint-${name}`]).toBe(value)
   }
-  expect(layoutBreakpoints['reports-workspace-wide']).toBe('75em')
 })

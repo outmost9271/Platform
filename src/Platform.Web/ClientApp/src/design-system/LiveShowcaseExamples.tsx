@@ -1,11 +1,12 @@
 import { Alert, Button, Group, Loader, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, MemoryRouter, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { CustomerStatus, loadContacts, customersUrl, loadCustomers } from '@Features/customers/public/showcase'
-import { shiftDate } from '@Features/reports/public/calendar'
+import { getBusinessToday } from '@Shared/utils/businessDate'
 import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { CalendarDay, type CalendarDayStatus } from '@Shared/ui/CalendarDay'
 import { ListFooter } from '@Shared/ui/ListFooter'
@@ -76,20 +77,20 @@ export function SelectStatesPreview() {
   )
 }
 
-export function CalendarStatesPreview({ today }: { today: string }) {
+export function CalendarStatesPreview() {
+  const today = dayjs(getBusinessToday())
   const [selected, setSelected] = useState<string | null>(null)
   const examples: { label: string; status?: CalendarDayStatus; highlighted?: boolean }[] = [
     { label: '今天高亮', highlighted: true },
     { label: '普通日期' },
     { label: '已提交', status: 'submitted' },
-    { label: '缺报', status: 'missing' },
   ]
   return (
     <Stack gap="xs">
       <Title order={3}>日期格状态</Title>
       <div className="specimen-calendar" aria-label="日期格状态演示">
         {examples.map(({ label, status, highlighted }, index) => {
-          const day = shiftDate(today, -index)
+          const day = today.subtract(index, 'day').format('YYYY-MM-DD')
           return (
             <button
               key={label}
@@ -106,7 +107,7 @@ export function CalendarStatesPreview({ today }: { today: string }) {
           )
         })}
       </div>
-      <Text c="dimmed" size="sm">这一排可点选查看样式；角标只是状态演示，上面的日报日历才显示实际记录。</Text>
+      <Text c="dimmed" size="sm">点选日期可查看选中样式。角标仅用于演示，不代表实际记录。</Text>
     </Stack>
   )
 }

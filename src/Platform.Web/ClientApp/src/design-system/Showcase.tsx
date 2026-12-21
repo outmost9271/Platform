@@ -25,7 +25,6 @@ import { DraggableModal, useModalDrag } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { CustomerStatus } from '@Features/customers/public/showcase'
-import { DailyReportPicker, WeeklyReportPicker, type ReportEntry } from '@Features/reports/public/showcase'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { CalendarDay } from '@Shared/ui/CalendarDay'
 import { DateField, MonthField } from '@Shared/ui/DateField'
@@ -173,21 +172,6 @@ function SelectSample() {
 }
 
 const sampleToday = '2026-12-11'
-const sampleReportCalendar = {
-  serverTime: Date.UTC(2026, 11, 11, 11),
-  registrationDate: '2026-12-04',
-  workdays: { '2026-12-04': true, '2026-12-07': true, '2026-12-08': true, '2026-12-09': true },
-}
-const sampleReports: ReportEntry[] = [
-  {
-    mode: 'daily',
-    date: '2026-12-04',
-    endDate: '2026-12-04',
-    currentGoal: '示例日报',
-    nextGoal: '',
-    author: { id: 'example', name: '示例用户', position: '', avatarUrl: null },
-  },
-]
 
 function DateFieldSample() {
   const [date, setDate] = useState<string | null>('2026-12-08')
@@ -215,8 +199,6 @@ function CalendarSample() {
 
 function BusinessCalendarSample() {
   const [date, setDate] = useState<string | null>('2026-12-07')
-  const [reportDate, setReportDate] = useState('2026-12-07')
-  const [week, setWeek] = useState('2026-11-30')
   return (
     <div className="specimen-grid">
       <div className="specimen-stack">
@@ -242,29 +224,11 @@ function BusinessCalendarSample() {
         </Text>
       </div>
       <div className="specimen-stack">
-        <Title order={3}>日报与周报</Title>
-        <DailyReportPicker
-          label="选择日报日期"
-          date={reportDate}
-          today={sampleToday}
-          calendar={sampleReportCalendar}
-          reports={sampleReports}
-          hour={19}
-          onChange={setReportDate}
-        />
-        <WeeklyReportPicker
-          label="周报周期"
-          date={week}
-          today="2026-12-07"
-          disabled={false}
-          inDialog={false}
-          onChange={setWeek}
-        />
+        <Title order={3}>日期格状态</Title>
         <div className="specimen-calendar" aria-label="日期呈现状态">
           {(
             [
               { day: '2026-12-04', status: 'submitted' },
-              { day: '2026-12-07', status: 'missing' },
               { day: '2026-12-08' },
               { day: '2026-12-09', status: 'submitted', selected: true },
               { day: '2026-12-10', highlighted: true },
@@ -286,7 +250,7 @@ function BusinessCalendarSample() {
           ))}
         </div>
         <Text size="sm" c="dimmed">
-          整周底色、今天强调与状态角标保留各自语义；日期固定，不读取设备当前时间。
+          依次展示已提交、普通、选中和今天高亮。示例日期固定，不读取设备当前时间。
         </Text>
       </div>
     </div>
@@ -514,7 +478,7 @@ function FormSample() {
           打开表单弹窗
         </Button>
         <Text size="sm" c="dimmed">
-          只演示生产组件。关闭限制和保存结果仍由业务拥有，不合并独立授权或日报确认流程。
+          只演示生产组件。关闭限制和保存结果仍由业务拥有，不合并独立授权或二次确认流程。
         </Text>
       </div>
       <form
@@ -577,7 +541,7 @@ function FeedbackSample() {
         <Title order={3}>普通列表空态</Title>
         <Empty description="暂无示例记录" />
         <Text size="sm" c="dimmed">
-          空态不是加载失败或未登录。日报区域填充空态、后台紧凑空态仍保留各自设计。
+          空态不是加载失败或未登录。客户区域填充空态、后台紧凑空态仍保留各自设计。
         </Text>
       </div>
       <div className="specimen-stack">
