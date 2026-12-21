@@ -1,227 +1,166 @@
-import { Alert, Badge, Button, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Alert, Button, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiChartBoxOutline, mdiClipboardCheckOutline } from '@mdi/js'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { useSWRConfig } from 'swr'
-import { getApiErrorMessage, isConflictError, isResourceUnavailable } from '@Shared/api/httpError'
+import { getApiErrorMessage, isConflictError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadModule } from '@Shared/api/moduleApi'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { DraggableModal } from '@Shared/ui/DraggableModal'
-import { FormActions } from '@Shared/ui/FormActions'
-import { RefreshButton } from '@Shared/ui/RefreshButton'
-import { formatDateTime, getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
-import { boardUrl, closePlan, entriesUrl, planUrl, reviewUrl } from '../api/marketingPlansApi'
+import { Empty } from '@Shared/ui/Empty'
+import { entriesUrl, reviewUrl, saveReview } from '../api/marketingPlansApi'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import { deadline } from '../model/planStatus'
-import { entryFromPlan, needsInput, type Plan, type PlanListResponse, type PlanResponse } from '../model/plans'
-import { changeDecision, newReview, reconcile, reviewStatus, type Decision, type Review, type ReviewInput, type ReviewResponse, type ReviewTab } from '../model/review'
+import { entryFromPlan, type Plan, type PlanListResponse } from '../model/plans'
+import { changeDecision, checkDecision, hasChanges, newReview, reconcile, type ReviewKind, type ReviewResponse } from '../model/review'
 import { dimensions, PlanPanels, usePlanGroups } from './PlanGroup'
-import { ReviewOverview } from './ReviewOverview'
 import { ReviewWork } from './ReviewWork'
-import classes from '../Plans.module.css'
 
-type Props = { plan: Plan; userId: string; back: ReactNode; exit: () => void }
+type Props = { plan: Plan; userId: string; back: ReactNode }
 
-// Each visit starts with an authenticated read. Avoid replacing an open review when a tab regains focus.
-export function PlanReview(props: Props) {
-  const [state, setState] = useState<ReviewResponse>()
+export function PlanReview({ plan, userId, back }: Props) {
+  const text = useBilingualText()
+  const { names, periodLabel } = usePlanLabels()
+  const [initial, setInitial] = useState<ReviewResponse>()
   const [error, setError] = useState<unknown>()
   const [attempt, setAttempt] = useState(0)
-  const url = reviewUrl(props.plan.id)
+  const url = plan.version ? reviewUrl(plan.id) : null
   useEffect(() => {
+    if (!url) return
     let active = true
     loadModule<ReviewResponse>(url).then((result) => {
-      if (active) setState(result)
+      if (active) setInitial(result)
     }).catch((reason) => { if (active) setError(reason) })
     return () => { active = false }
   }, [url, attempt])
-  if (state) return <ReviewForm {...props} initial={state} />
-  return <Stack><Group>{props.back}</Group>{error ? <ReadError error={error} retry={() => {
-    setError(undefined)
-    setAttempt(attempt + 1)
-  }} /> : <WorkspacePending />}</Stack>
+  const heading = <>
+    {back}<Title order={2} fz="var(--app-section-title-size)">{text('计划完成', 'Plan completion')}</Title>
+    <Text size="sm" c="dimmed">{names[plan.kind]} · {periodLabel(plan)}</Text>
+  </>
+  function unavailable(reason: unknown) {
+    setInitial(undefined)
+    setError(reason)
+  }
+  if (url && initial?.review.evidence.plan.version) {
+    return <ReviewForm initial={initial} userId={userId} heading={heading} unavailable={unavailable} />
+  }
+  return <Stack>
+    <WorkspaceToolbar>{heading}</WorkspaceToolbar>
+    {!url || initial ? <Empty appearance="panel" title={text('本期计划尚未制定，暂无可核对的工作。', 'This plan has not been prepared yet.')} />
+      : error ? <ReadError error={error} retry={() => { setError(undefined); setAttempt(attempt + 1) }} /> : <WorkspacePending />}
+  </Stack>
 }
 
-function storedInput(key: string, review: Review) {
-  if (review.closedAt) return
-  try {
-    const stored = JSON.parse(sessionStorage.getItem(key) ?? 'null') as ReviewInput | null
-    if (stored && [stored.summary, stored.reason, stored.improvement, stored.note].every((value) => typeof value === 'string')) return stored
-  } catch { /* Private browsing can restrict storage. */ }
-}
-
-function ReviewForm({ userId, back, exit, initial }: Props & { initial: ReviewResponse }) {
+function ReviewForm({ initial, userId, heading, unavailable }: {
+  initial: ReviewResponse; userId: string; heading: ReactNode; unavailable: (reason: unknown) => void
+}) {
   const text = useBilingualText()
-  const labels = usePlanLabels()
   const groups = usePlanGroups()
   const { mutate } = useSWRConfig()
-  const [state, setState] = useState(initial)
-  const { review } = state
-  const { evidence, closedAt } = review
+  const [snapshot, setSnapshot] = useState(initial)
+  const { evidence } = snapshot.review
   const { plan } = evidence
-  const period = labels.periodLabel(plan)
-  const key = `marketing-review:${userId}:${plan.id}`
-  const [saved, setSaved] = useState(() => storedInput(key, review))
-  const [draft, setDraft] = useState(() => saved ? reconcile(review, saved) : newReview(review))
-  const [active, select] = useState<ReviewTab>('overview')
-  const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [error, setError] = useState('')
-  const [denied, setDenied] = useState<unknown>()
-  const [stale, setStale] = useState(false)
+  const saved = useMemo(() => newReview(snapshot.review), [snapshot.review])
+  const [draft, setDraft] = useState(saved)
+  const { state } = useLocation()
+  const [active, select] = useState<ReviewKind>(() => state?.marketPlan?.review ? 'projects'
+    : saved.decisions[0]?.kind ?? (plan.kind === 'week' ? 'opportunities' : 'projects'))
   const [validate, setValidate] = useState(false)
-  const [changed, setChanged] = useState(saved !== undefined && saved.evidenceKey !== review.evidenceKey)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [stale, setStale] = useState(false)
+  const [replacement, setReplacement] = useState<ReviewResponse>()
   const locked = useRef(false)
-  const workspace = useRef<HTMLDivElement>(null)
-  const readOnly = !!closedAt
-  const preview = !readOnly && plan.end >= getBusinessToday()
-  const overdue = (closedAt ? toBusinessDate(closedAt) : getBusinessToday()) > deadline(plan)
-  const dirty = !denied && !readOnly && JSON.stringify(saved ?? newReview(review)) !== JSON.stringify(draft)
-  const { confirmLeave } = useWorkspaceGuard(dirty, busy)
-  const status = reviewStatus(evidence, draft)
-  const { pending, missingField, missed, improve } = status
-  const first = pending[0]
-  const unfilled = needsInput(plan)
-  const title = readOnly ? text('完结记录', 'Archive') : preview ? text('完结预览', 'Preview')
-    : unfilled ? text('未填报完结', 'Close unfilled') : text('完结复盘', 'Review')
-  const changedHint = text('数据已更新，已保留总结文字，请重新核对工作项。', 'Evidence changed. Summary text was retained. Review the work items again.')
+  const { confirmLeave } = useWorkspaceGuard(hasChanges(saved, draft), busy)
+  const tabs = dimensions.filter((kind) => kind !== 'opportunities' || plan.kind === 'week').map((key) => {
+    const rows = draft.decisions.filter((row) => row.kind === key)
+    const done = rows.filter((row) => checkDecision(plan, row).completed).length
+    return { key, ...groups[key], summary: rows.length ? `${done} / ${rows.length}` : text('未安排', 'None') }
+  })
 
-  function stash() {
-    try {
-      sessionStorage.setItem(key, JSON.stringify(draft))
-      setSaved(draft)
-      notifications.show({ color: 'teal', message: text('复盘已暂存，关闭此标签页后失效。', 'Saved for this tab session.') })
-    } catch { notifications.show({ color: 'red', message: text('无法暂存，请勿关闭页面。', 'Cannot save. Keep this page open.') }) }
-  }
-  function archived(result: Review) {
-    const next = { ...result.evidence.plan, closedAt: result.closedAt }
-    try { sessionStorage.removeItem(key) } catch { /* The closed record always takes precedence. */ }
-    setState({ review: result, requestToken: state.requestToken, live: null })
-    setDraft(newReview(result))
-    select('overview')
-    setSaved(undefined)
+  function apply(next: ReviewResponse, input = newReview(next.review)) {
+    setSnapshot(next)
+    setDraft(input)
+    setValidate(false)
     setStale(false)
-    setChanged(false)
-    void mutate<PlanResponse>([planUrl(plan), userId], { plan: next, parentAmount: result.evidence.parentAmount, requestToken: state.requestToken }, { revalidate: false })
+    setReplacement(undefined)
+    setError('')
+    const updated = next.review.evidence.plan
     void mutate<PlanListResponse>([entriesUrl, userId], (list) => list && ({
-      ...list, items: list.items.map((entry) => entry.id === next.id ? entryFromPlan(next) : entry),
+      ...list, items: list.items.map((entry) => entry.id === updated.id ? entryFromPlan(updated) : entry),
     }), { revalidate: false })
-    void mutate((cacheKey) => Array.isArray(cacheKey) && String(cacheKey[0]).startsWith(`${boardUrl}/overview`))
   }
-  async function request(close: boolean) {
-    if (locked.current || (close && (readOnly || preview || stale || first || missingField))) return
-    setConfirm(false)
+
+  async function request(operation: 'save' | 'refresh') {
+    if (locked.current || (operation === 'save' && stale)) return
     locked.current = true
     setBusy(true)
-    setError('')
     try {
-      if (close) {
-        archived(await closePlan(plan.id, draft, state.requestToken))
-        notifications.show({ message: text('计划已完结，复盘结果已归档。', 'Plan closed and archived.'), color: 'teal' })
+      if (operation === 'save') {
+        const review = await saveReview(plan.id, draft, snapshot.requestToken)
+        apply({ review, requestToken: snapshot.requestToken })
+        notifications.show({ color: 'teal', message: text('计划完成情况已保存', 'Plan completion saved') })
       } else {
         const latest = await loadModule<ReviewResponse>(reviewUrl(plan.id))
-        if (latest.review.closedAt) archived(latest.review)
-        else {
-          setChanged(draft.evidenceKey !== latest.review.evidenceKey)
-          setDraft(reconcile(latest.review, draft))
-          setStale(false)
+        const merged = reconcile(latest.review, saved, draft)
+        if (merged) {
+          apply(latest, merged)
+          notifications.show({ message: text('已加载最新记录，请核对完成情况。', 'Latest records loaded. Check the work items.') })
+        } else {
+          setReplacement(latest)
+          setError(text('部分修改无法合并。当前输入已保留，重新加载会放弃未保存的修改。',
+            'Some changes conflict. Your input is still here. Reloading will discard unsaved edits.'))
         }
-        setState(latest)
-        select('overview')
       }
     } catch (reason) {
-      if (isResourceUnavailable(reason)) setDenied(reason)
-      else {
-        if (close) setStale(true)
-        setError(isConflictError(reason) ? text('计划或业务记录已变化，请刷新核对后再提交。', 'Records changed. Refresh and check before submitting again.')
-          : getApiErrorMessage(reason, close ? text('提交结果未确认，请先刷新核对。', 'Result unknown. Refresh to check.') : text('读取失败，请重试。', 'Could not refresh. Retry.')))
+      if (isResourceUnavailable(reason)) unavailable(reason)
+      else if (operation === 'refresh') setError(text('无法读取最新记录，请重试。', 'Could not load the latest records. Try again.'))
+      else if (isHttpStatus(reason, 400) || isHttpStatus(reason, 422)) {
+        setError(getApiErrorMessage(reason, text('保存失败，请检查输入。', 'Could not save. Check your input.')))
+      } else {
+        setStale(true)
+        setError(isConflictError(reason) ? text('计划或完成情况已变化，请刷新核对后再保存。', 'Records changed. Refresh and check before saving again.')
+          : text('保存结果未确认，请先刷新核对。', 'Save not confirmed. Refresh to check the latest records.'))
       }
     } finally {
       locked.current = false
       setBusy(false)
     }
   }
-  function go(item?: Decision) {
-    select(item?.kind ?? 'summary')
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (locked.current || stale) return
+    const first = draft.decisions.find((row) => checkDecision(plan, row).missing)
+    if (!first) return void request('save')
+    setValidate(true)
+    select(first.kind)
+    const form = event.currentTarget
     requestAnimationFrame(() => {
-      const target = item ? `[data-review-row="${item.index}"]` : 'textarea[aria-invalid="true"]'
-      const el = workspace.current?.querySelector<HTMLElement>(target)
-      el?.focus({ preventScroll: true })
-      el?.scrollIntoView({ block: 'nearest' })
+      const field = form.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, textarea)')
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: 'center' })
     })
   }
-  function next() {
-    if (first) go(first)
-    else if (active !== 'summary' || missingField) {
-      setValidate(active === 'summary')
-      go()
-    } else setConfirm(true)
-  }
-  const tabs: { key: ReviewTab; label: string; summary: string; icon: string }[] = [
-    { key: 'overview', label: text('目标达成', 'Targets'), summary: '', icon: mdiChartBoxOutline },
-    ...dimensions.flatMap((kind) => {
-      const total = draft.decisions.filter((row) => row.kind === kind).length
-      const done = total - pending.filter((row) => row.kind === kind).length
-      return total ? [{ key: kind, ...groups[kind], summary: `${done} / ${total}` }] : []
-    }),
-    { key: 'summary', label: text('完结总结', 'Summary'), summary: missingField ? '' : '✓', icon: mdiClipboardCheckOutline },
-  ]
-  const fields = [
-    { field: 'summary', label: text('本期工作总结', 'Summary'), required: true, hint: text('本期主要成果、过程和经验', 'Results, process and lessons') },
-    { field: 'reason', label: unfilled ? text('未填报原因', 'Missing submission') : text('目标未达成原因', 'Reason for shortfall'), required: missed, hint: text('说明偏差及影响因素', 'Explain the gap') },
-    { field: 'improvement', label: text('下期改进措施', 'Next steps'), required: improve, hint: text('下期准备采取哪些行动？', 'What will you do next?') },
-    { field: 'note', label: text('补充说明', 'Notes'), required: false, hint: text('其他需要保留的信息', 'Additional information') },
-  ] as const
-  if (denied) return <Stack><Group>{back}</Group><ReadError error={denied} retry={exit} /></Stack>
-  return <Stack gap="md" ref={workspace} miw={0} aria-busy={busy}>
-    <WorkspaceToolbar actions={readOnly ? <Button variant="default" onClick={exit}>{text('查看计划', 'View plan')}</Button>
-      : <FormActions className={classes.actions} gap="sm" saving={busy} cancelDisabled={busy} onCancel={() => confirmLeave(exit)}
-        cancelLabel={text('返回计划', 'Back to plan')} submitDisabled={stale || (preview && !first && active === 'summary')}
-        secondaryAction={<Button type="button" disabled={busy || !dirty} variant="light" onClick={stash}>{text('暂存复盘', 'Save in tab')}</Button>}
-        onSubmitClick={next} submitLabel={first ? text(`前往核对（${pending.length}）`, `Review ${pending.length} items`)
-          : active !== 'summary' ? text('填写总结', 'Write summary') : preview ? text('周期结束后可完结', 'Available after period') : text('确认完结', 'Close plan')} />}>
-      {back}<Title order={2} fz="var(--app-section-title-size)">{labels.names[plan.kind]} · {title}</Title>
-      <Text c="dimmed" size="sm">{period}</Text>
-      <Badge variant="light" color={readOnly ? 'teal' : overdue ? 'red' : 'orange'}>{readOnly ? text('已完结', 'Closed')
-        : preview ? text('预览', 'Preview') : overdue ? text('逾期未完结', 'Overdue') : text('待完结', 'Due')}</Badge>
-      {plan.lateEntry && <Badge color="orange" variant="light">{text('期后补建', 'Added late')}</Badge>}
-      <RefreshButton label={text('刷新核对依据', 'Refresh evidence')} onClick={() => void request(false)} loading={busy} />
-    </WorkspaceToolbar>
-    <Group gap="sm" c="dimmed" fz="sm">
-      {readOnly ? <span>{text('完结人', 'Closed by')}：{review.userName}　{formatDateTime(closedAt)}{overdue && text(' · 逾期完结', ' · Late')}</span>
-        : <span>{preview ? text('本期结束后才能正式完结。', 'Close after the period ends. ') : ''}{text('完结期限', 'Due')}：{deadline(plan)}</span>}
-      <span>·</span><span>{readOnly ? text('以下为完结时的记录，业务变化不会改写归档。', 'Archived values do not change.')
-        : text('未达标也可完结，请核对异常并说明后续安排。', 'You can close below target. Explain exceptions and next steps.')}</span>
-      {saved && !readOnly && <span>· {dirty ? text('有未暂存的修改', 'Unsaved changes') : text('本标签页已暂存', 'Draft in this tab')}</span>}
-    </Group>
-    {error && <Alert color="red" role="alert">{error} <Button size="compact-sm" variant="light" disabled={busy} onClick={() => void request(false)}>{text('刷新核对', 'Refresh')}</Button></Alert>}
-    {changed && <Alert color="orange">{changedHint}</Alert>}
-    <div inert={busy || undefined}>
-      <PlanPanels title={text('复盘内容', 'Review')} active={active} onSelect={select} caption={text('已核对', 'Checked')} items={tabs}>
-        {active === 'overview' ? <ReviewOverview data={evidence} input={draft} status={status} live={state.live} />
-          : active === 'summary' ? <Stack gap="sm">
-            <Text fw={600}>{text('完结总结', 'Summary')}</Text>
-            {!!first && <Alert color="orange">{text(`还有 ${pending.length} 项需要核对。`, `${pending.length} items still to check.`)}
-              <Button variant="subtle" size="compact-sm" onClick={() => go(first)}>{text('前往核对', 'Review now')}</Button></Alert>}
-            {fields.map(({ field, label, required, hint }) => readOnly ? draft[field] && <Stack gap={4} key={field}>
-              <Text size="sm" c="dimmed">{label}</Text><Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{draft[field]}</Text>
-            </Stack> : <Textarea key={field} label={label} required={required} autosize minRows={field === 'summary' ? 3 : 2} maxRows={8}
-              maxLength={2000} placeholder={hint} value={draft[field]} error={validate && required && !draft[field].trim() && text('请填写此项', 'Required')}
-              onChange={(event) => setDraft({ ...draft, [field]: event.currentTarget.value })} />)}
-          </Stack> : <ReviewWork kind={active} data={evidence} draft={draft} readOnly={readOnly} change={(row) => setDraft(changeDecision(evidence, draft, row))} />}
-      </PlanPanels>
-    </div>
-    {confirm && <DraggableModal opened appearance="compact" title={text('确认完结这份计划？', 'Close this plan?')} size="md" onClose={() => setConfirm(false)}>
-      <Stack><Text size="sm" fw={600}>{labels.names[plan.kind]} · {period}</Text>
-        {!!evidence.children.filter((item) => !item.closedAt).length && <Text size="sm" c="orange">
-          {text(`还有 ${evidence.children.filter((item) => !item.closedAt).length} 份下级计划需要单独完结。`, 'Some subperiods still need their own review.')}
-        </Text>}
-        <Text size="sm">{text('完结后计划及复盘将只读，不能再修改。此操作不会完结关联项目或其他周期计划。', 'The plan and review will be read-only. Other periods and projects stay unchanged.')}</Text>
-        <FormActions onCancel={() => setConfirm(false)} cancelLabel={text('再核对一下', 'Go back')} submitLabel={text('完结并归档', 'Close and archive')} onSubmitClick={() => void request(true)} />
-      </Stack>
-    </DraggableModal>}
-  </Stack>
+
+  return <form noValidate onSubmit={submit} aria-label={text('计划完成', 'Plan completion')} aria-busy={busy}>
+    <Stack miw={0}>
+      <WorkspaceToolbar actions={<Button type="submit" h="var(--app-toolbar-field-size)" disabled={stale} loading={busy && !stale}>
+        {text('保存', 'Save')}
+      </Button>}>{heading}</WorkspaceToolbar>
+      {error && <Alert color={stale ? 'orange' : 'red'} role="alert">
+        {error}{stale && <Button type="button" size="compact-sm" variant="subtle" loading={busy}
+          onClick={() => replacement ? confirmLeave(() => apply(replacement)) : void request('refresh')}>
+          {replacement ? text('重新加载', 'Reload') : text('刷新核对', 'Refresh')}
+        </Button>}
+      </Alert>}
+      <div inert={busy || undefined}>
+        <PlanPanels title={text('工作类别', 'Work category')} active={active} onSelect={select} caption={text('已完成 / 计划', 'Done / Planned')} items={tabs}>
+          <ReviewWork kind={active} data={evidence} draft={draft} validate={validate}
+            change={(row) => setDraft(changeDecision(evidence, draft, row))} />
+        </PlanPanels>
+      </div>
+    </Stack>
+  </form>
 }

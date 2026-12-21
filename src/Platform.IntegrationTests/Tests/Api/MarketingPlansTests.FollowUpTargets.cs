@@ -148,7 +148,7 @@ public sealed partial class MarketingPlansTests
         Assert.Contains(missing.Items, t => t.Id == outside.Id && !t.Completed && t.LastDate == null);
         Assert.DoesNotContain(missing.Items, t => t.Id == foreign.Id);
         client.DefaultRequestHeaders.Add(Csrf, missing.RequestToken);
-        await Save(client, Week with { Projects = [Promotion(done), Promotion(waiting), Promotion(closed), Promotion(foreign)] });
+        await Save(client, Week with { Projects = [Promotion(done, 1), Promotion(waiting, 1), Promotion(closed), Promotion(foreign)] });
         Complete(closed, sunday, 95);
         await db.SaveChangesAsync(Token);
 
@@ -167,7 +167,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(0, byCode.Total);
 
         var own = await Targets(admin.Client, "project", prefix);
-        Assert.Equal(matches.Items[0] with { Completed = true, LastDate = monday }, Assert.Single(own.Planned));
+        Assert.Equal(matches.Items[0] with { Completed = false, LastDate = monday }, Assert.Single(own.Planned));
         Assert.Equal(3, own.Total);
         Assert.Equal(new[] { done.Id, waiting.Id, foreign.Id }.Order(), own.Items.Select(t => t.Id).Order());
     }

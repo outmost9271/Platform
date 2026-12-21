@@ -22,7 +22,6 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
     private BadRequestObjectResult InvalidPeriod() => BadRequest(new { message = "请选择有效的自然年、季度、月或周。" });
     private ConflictObjectResult Duplicate() => Conflict(new { message = "本周期已有计划，请刷新后编辑。" });
     private ConflictObjectResult Stale() => Conflict(new { message = "计划已更新，请刷新后重试。" });
-    private ConflictObjectResult Closed() => Conflict(new { message = "计划已完结，仅支持查看。" });
 
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string kind, [FromQuery] string date, CancellationToken token)
@@ -31,10 +30,8 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var plan = await db.MarketingPlans.AsNoTracking().SingleOrDefaultAsync(
             p => p.UserId == ActorId && p.Kind == kind && p.Start == period.Start, token);
-        var archive = plan?.ReadReview()?.Evidence;
-        var details = archive != null ? archive.Plan with { ClosedAt = plan!.ClosedAt } :
-            plan == null ? null : await plans.Details(plan, period.End, token);
-        var parentAmount = archive != null ? archive.ParentAmount : await plans.ParentAmount(ActorId, period, token);
+        var details = plan == null ? null : await plans.Details(plan, period.End, token);
+        var parentAmount = await plans.ParentAmount(ActorId, period, token);
         await snapshot.CommitAsync(token);
         return Ok(new { requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken, plan = details, parentAmount });
     }
@@ -127,7 +124,7 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
 
     private async Task<ObjectResult?> CheckHierarchy(MarketingPeriod period, bool creating, CancellationToken token)
     {
-        if (period.Parent == null) return null;
+        if (!creating && period.Parent == null) return null;
         // One snapshot of at most four start dates. A shared start alone does not identify a level.
         var chain = period.Hierarchy().Reverse().ToArray();
         var starts = chain.Select(p => p.Start).Distinct().ToArray();
@@ -142,7 +139,7 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
     private async Task<IActionResult> Save(string kind, string date, MarketingPlanInput? input, Guid? id, CancellationToken token)
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
-        if (input == null && kind != "week") return BadRequest(new { message = "只有周计划可以创建待填写条目。" });
+        if (id == null && period.Start > BusinessDate.Today) return BadRequest(new { message = "不能创建未来周期的计划。" });
 
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         MarketingPlan plan;
@@ -151,12 +148,9 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
             if (input?.Version == null) return BadRequest(new { message = "请提交计划版本。" });
             var existing = await db.MarketingPlans.SingleOrDefaultAsync(p => p.Id == planId && p.UserId == ActorId, token);
             if (existing == null) return NotFound();
-            if (existing.ClosedAt != null) return Closed();
             if (existing.Version != input.Version) return Stale();
             if (existing.Kind != input.Kind || existing.Start != period.Start)
                 return BadRequest(new { message = "不能更改计划所属周期。" });
-            if (BusinessDate.Today > period.End && BusinessDate.FromInstant(existing.CreatedAt) <= period.End)
-                return Conflict(new { message = "本周期已结束，原计划已锁定，请前往完结复盘。" });
             PlanRevisionHistory.BeforeEdit(existing);
             plan = existing;
         }

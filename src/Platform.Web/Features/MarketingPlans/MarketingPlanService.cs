@@ -60,6 +60,15 @@ internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
 
 internal readonly record struct PerformanceRange(Guid PlanId, Guid OwnerId, DateOnly Start, DateOnly End);
 
+internal readonly record struct ProjectProgress(int? ActualStage, DateOnly? FollowUpDate)
+{
+    public static ProjectProgress From(SalesProject project, DateOnly start, DateOnly end) => new(project.Stage,
+        project.Read().FollowUps.Where(f => f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date));
+
+    public bool Completed(ProjectTarget target) => FollowUpDate != null &&
+        ActualStage >= target.CurrentStage && ActualStage >= target.TargetStage;
+}
+
 internal sealed class MarketingPlanService(AppDbContext db)
 {
     internal sealed record WonProject(Guid Id, Guid OwnerId, Guid CustomerId, string Name, string Code,
@@ -116,7 +125,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
     public async Task<decimal?> ParentAmount(Guid userId, MarketingPeriod period, CancellationToken token)
     {
         if (period.Parent is not { } parent) return null;
-        return await db.MarketingPlans.Where(p => p.UserId == userId && p.Kind == parent.Kind && p.Start == parent.Start)
+        return await db.MarketingPlans.Where(p => p.UserId == userId && p.Kind == parent.Kind && p.Start == parent.Start && p.Version != 0)
             .Select(p => (decimal?)p.OpportunityAmount).SingleOrDefaultAsync(token);
     }
 
@@ -128,10 +137,9 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
                 p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal,
-                p.ArchivedAmount, p.ArchivedPerformance, p.ClosedAt))
+                null, null, p.ReviewedAt))
             .ToArrayAsync(token);
-        static bool NeedsLiveTotals(MarketingPlanEntry entry) => entry.Version != 0 && entry.ClosedAt == null;
-        var live = entries.Where(NeedsLiveTotals).ToArray();
+        var live = entries.Where(e => e.Version != 0).ToArray();
         if (live.Length == 0) return entries;
 
         // Join each full period independently: a week can extend beyond its parent month or year.
@@ -147,7 +155,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
         var performance = await PerformanceTotals(
             live.Select(e => new PerformanceRange(e.Id, userId, e.Start, e.End)).ToArray(), token);
-        return entries.Select(e => !NeedsLiveTotals(e) ? e : e with
+        return entries.Select(e => e.Version == 0 ? e : e with
         {
             CompletedAmount = amounts.GetValueOrDefault(e.Id),
             CompletedPerformance = performance[e.Id]
@@ -177,8 +185,9 @@ internal sealed class MarketingPlanService(AppDbContext db)
         if (input.TargetError() is { } error) return error;
 
         // Match project edits' lock order: projects first, then customers and their contacts.
-        var projects = await ProjectTargets(input.Projects!, plan.Version == 0 ? [] : plan.Read().Projects, token);
-        if (projects == null) return "项目或阶段已失效，请核对原阶段并选择该流程的后续阶段。";
+        var previous = plan.Read();
+        var projects = await ProjectTargets(input.Projects!, previous.Projects, token);
+        if (projects == null) return "项目或阶段已失效，请核对项目并选择记录阶段或该流程的后续阶段。";
         var opportunities = input.OpportunityItems ?? [];
         var breakthroughs = input.Breakthroughs!;
         var customerIds = opportunities.Select(o => o.CustomerId).Union(breakthroughs.Select(b => b.CustomerId)).ToArray();
@@ -210,8 +219,24 @@ internal sealed class MarketingPlanService(AppDbContext db)
         plan.OpportunityCount = items.Length;
         plan.OpportunityAmount = input.OpportunityAmount ?? items.Sum(o => o.Amount);
         plan.PerformanceGoal = input.PerformanceGoal!.Value;
-        plan.Write(new(items, projects, targets.ToArray()));
+        var next = new MarketingTargets(items, projects, targets.ToArray());
+        if (plan.ReviewedAt != null && !SameWork(previous, next)) plan.ReviewedAt = null;
+        plan.Write(next);
         return null;
+    }
+
+    // Compare the ordered work, not amounts, refreshed display names or the form's selection-time stage.
+    private static bool SameWork(MarketingTargets previous, MarketingTargets next)
+    {
+        static bool Same<T>(T[] before, T[] after, Func<T, T, bool> equal) =>
+            before.Length == after.Length && before.Zip(after, equal).All(match => match);
+
+        return Same(previous.OpportunityItems, next.OpportunityItems, (a, b) =>
+                a.CustomerId == b.CustomerId && a.Name == b.Name && a.Description == b.Description) &&
+            Same(previous.Projects, next.Projects, (a, b) => a.Id == b.Id && a.CurrentStage == b.CurrentStage &&
+                a.TargetStage == b.TargetStage && a.StagePath.SequenceEqual(b.StagePath) && a.Description == b.Description) &&
+            Same(previous.Breakthroughs, next.Breakthroughs, (a, b) => a.CustomerId == b.CustomerId &&
+                a.Description == b.Description && a.Contacts.Select(c => c.Id).Order().SequenceEqual(b.Contacts.Select(c => c.Id).Order()));
     }
 
     private async Task<ProjectTarget[]?> ProjectTargets(MarketingProjectInput[] requested, ProjectTarget[] previous, CancellationToken token)
@@ -226,12 +251,18 @@ internal sealed class MarketingPlanService(AppDbContext db)
         foreach (var item in requested)
         {
             if (!selected.TryGetValue(item.Id, out var project)) return null;
-            // A retained target stays on the original path even if the live project changed type or closed.
+            // Only retained rows use their original snapshot. New or re-added rows use the locked project,
+            // not the stage displayed when the user selected it.
             var snapshot = saved.GetValueOrDefault(item.Id);
+            if (item.Restart)
+            {
+                if (snapshot == null) return null;
+                snapshot = null;
+            }
             var current = snapshot?.CurrentStage ?? project.Stage;
             var path = snapshot?.StagePath ?? StagePath(project.ProjectType);
             var index = Array.IndexOf(path, current);
-            if (item.CurrentStage != current || index < 0 || (item.TargetStage != 6 && Array.IndexOf(path, item.TargetStage) <= index))
+            if (index < 0 || (item.TargetStage != 6 && Array.IndexOf(path, item.TargetStage) < index))
                 return null;
             targets.Add(new(item.Id, current, item.TargetStage, path, item.Description.Trim()));
         }
@@ -256,24 +287,23 @@ internal sealed class MarketingPlanService(AppDbContext db)
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
             plan.PerformanceGoal, performance, opportunities, targets.OpportunityItems, projects,
             [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
-                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))], plan.ClosedAt,
+                b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))], plan.ReviewedAt,
             BusinessDate.FromInstant(plan.CreatedAt) > end);
     }
-
-    internal static DateOnly? LatestFollowUp(SalesProject project, DateOnly start, DateOnly end) =>
-        project.Read().FollowUps.Where(f => f.Date >= start && f.Date <= end).Max(f => (DateOnly?)f.Date);
 
     private async Task<MarketingProject[]> Projects(ProjectTarget[] targets, DateOnly start, DateOnly end, CancellationToken token)
     {
         if (targets.Length == 0) return [];
         var ids = targets.Select(p => p.Id).ToArray();
-        var projects = await db.SalesProjects.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, token);
+        var projects = await db.SalesProjects.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => new { p.Name, Progress = ProjectProgress.From(p, start, end) }, token);
         return targets.Select(target =>
         {
             var project = projects.GetValueOrDefault(target.Id);
-            var latest = project == null ? null : LatestFollowUp(project, start, end);
-            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", latest,
-                target.CurrentStage, target.TargetStage, target.StagePath, target.Description);
+            var progress = project?.Progress ?? default;
+            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", progress.FollowUpDate,
+                target.CurrentStage, target.TargetStage, target.StagePath, target.Description,
+                progress.ActualStage, progress.Completed(target));
         }).ToArray();
     }
 }

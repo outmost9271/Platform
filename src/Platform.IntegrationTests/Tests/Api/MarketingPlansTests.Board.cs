@@ -38,7 +38,7 @@ public sealed partial class MarketingPlansTests
             foreach (var period in periods.EnumerateObject())
             {
                 var summary = member.GetProperty(period.Name);
-                Only(summary, "status", "metrics", "closedAt");
+                Only(summary, "status", "metrics", "reviewedAt");
                 var metrics = summary.GetProperty("metrics");
                 if (metrics.ValueKind == JsonValueKind.Null) continue;
                 Only(metrics, "opportunities", "performance", "projects", "breakthroughs");
@@ -352,7 +352,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(opportunityAmount, metrics.Opportunities.Amount);
         Assert.Equal(0m, metrics.Performance.Amount);
         Assert.Empty(await Details(client, "personal", "performance"));
-        Assert.Empty((await Review(client, plan.Id)).Review.Evidence.Wins);
+        Assert.Equal(0m, (await Review(client, plan.Id)).Review.Evidence.Plan.CompletedPerformance);
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public sealed partial class MarketingPlansTests
 
         var input = Week with { PerformanceGoal = 90.99m,
             OpportunityItems = [Opportunity(customer, "甲", 0), Opportunity(customer, "乙", 30_000), Opportunity(customer, "丙")],
-            Projects = [Promotion(shared), Promotion(next)],
+            Projects = [Promotion(shared, 1), Promotion(next, 1)],
             Breakthroughs = [Breakthrough(customer, primary, director), Breakthrough(customer, buyer)] };
         await SeedWeekParents(sales, colleague, viewer);
         await Save(sales.Client, input);
@@ -416,6 +416,7 @@ public sealed partial class MarketingPlansTests
         await FollowProject(colleague.Client, shared, 2, "2024-12-31");
         await FollowProject(colleague.Client, next, 1, "2025-01-06");
         await RecordBreakthrough(colleague.Client, customer, "2024-12-30", primary);
+        await RecordBreakthroughResult(colleague.Client, customer, "2025-01-05", false, director, buyer);
         await RecordBreakthrough(colleague.Client, customer, "2025-01-06", buyer);
         await Expect(HttpStatusCode.OK, colleague.Client.PostAsJsonAsync($"/api/sales-projects/{shared.Id}/follow-ups",
             new SalesFollowUpInput(3, new(2025, 1, 5), "联合评审", ContactIds: shared.ContactIds,
@@ -446,7 +447,7 @@ public sealed partial class MarketingPlansTests
         var expected = new MarketingBoardMetrics(new(2, 3, 60, 40_000), new(17.85m, 90.99m), new(1, 2), new(1, 2));
         Assert.Equal(new MarketingBoardSummary("filled", expected), seller.Week);
         Assert.Equal(seller, (await Overview(sales.Client, date: "2024-12-30")).Personal);
-        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(0, 0), new(1, 1), new(1, 1)),
+        Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(0, 0), new(0, 1), new(1, 1)),
             Assert.Single(overview.Members, item => item.UserId == colleague.Id).Week.Metrics);
         Assert.Equal(540m, seller.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(640m, seller.Quarter.Metrics!.Opportunities.Amount);

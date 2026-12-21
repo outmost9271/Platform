@@ -19,7 +19,7 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         var pattern = MarketingPlanService.SearchPattern(search);
         return type switch
         {
-            "project" => await Projects(targets.Projects.Select(p => p.Id).ToArray(), access.IsAdmin, pattern, page, token),
+            "project" => await Projects(targets.Projects, access.IsAdmin, pattern, page, token),
             "customer" => await Customers(targets, pattern, page, token),
             _ => throw new ArgumentOutOfRangeException(nameof(type))
         };
@@ -35,8 +35,10 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
             items, total);
     }
 
-    private async Task<MarketingFollowUpPage> Projects(Guid[] ids, bool isAdmin, string? pattern, int page, CancellationToken token)
+    private async Task<MarketingFollowUpPage> Projects(ProjectTarget[] targets, bool isAdmin, string? pattern, int page, CancellationToken token)
     {
+        var byId = targets.ToDictionary(t => t.Id);
+        var ids = byId.Keys.ToArray();
         var matches = from p in db.SalesProjects.AsNoTracking()
             join c in db.Customers on p.CustomerId equals c.Id
             where p.Stage != 6 && (isAdmin || p.OwnerId == actorId)
@@ -50,8 +52,8 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         await foreach (var row in selected.AsAsyncEnumerable().WithCancellation(token))
         {
             var p = row.Project;
-            var latest = MarketingPlanService.LatestFollowUp(p, period.Start, period.End);
-            planned.Add(new(p.Id, p.Name, p.Code, row.CustomerName, latest != null, latest));
+            var progress = ProjectProgress.From(p, period.Start, period.End);
+            planned.Add(new(p.Id, p.Name, p.Code, row.CustomerName, progress.Completed(byId[p.Id]), progress.FollowUpDate));
         }
         var others = matches.Where(r => !ids.Contains(r.Project.Id))
             .OrderByDescending(r => r.Project.UpdatedAt).ThenBy(r => r.Project.Id)

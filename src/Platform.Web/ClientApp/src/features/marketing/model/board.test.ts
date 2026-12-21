@@ -45,8 +45,8 @@ describe('统一市场计划看板', () => {
     expect(percent({ count: 99999, goal: 100000 })).toBeLessThan(100)
   })
 
-  it('成员汇总先求和再算比例，目标按分相加，未建和待填写不冒充零目标', () => {
-    const second: PlanState = { status: 'filled', metrics: {
+  it('成员汇总包含已复盘的实时指标，先按分求和再算比例，未建和未制定不冒充零目标', () => {
+    const second: PlanState = { status: 'filled', reviewedAt: Date.parse('2027-01-01T04:00:00Z'), metrics: {
       opportunities: { count: 0, goal: 1, amount: 0, amountGoal: 0.2 },
       performance: { amount: 0.2, amountGoal: 5 },
       projects: { count: 0, goal: 0 },
@@ -95,7 +95,7 @@ describe('统一市场计划看板', () => {
 
   it('周商机独立比较金额和数量，全组汇总各自目标，不借月目标或周业绩目标', () => {
     const peer = { ...person('同事', 40, 80), week: week(12, 20, 10000) }
-    const members = [me, peer, person('待填周计划', 10, 1000)]
+    const members = [me, peer, person('周计划未制定', 10, 1000)]
     const { total } = groupSummary({ ...overview, members }, 'week')
     expect(boardMeasure(me.week.metrics!, 'opportunities')).toEqual({ actual: 60, goal: 0, rate: null })
     expect(boardMeasure(peer.week.metrics!, 'opportunities')).toEqual({ actual: 60, goal: 10000, rate: 0.6 })
@@ -104,15 +104,15 @@ describe('统一市场计划看板', () => {
     expect(boardMeasure(total!, 'performance')).toEqual({ actual: 32, goal: 70, rate: 45.71 })
   })
 
-  it('周按业绩排序，月季年按商机排序；未建、待填写和零目标均排在实际 0% 之后', () => {
+  it('周按业绩排序，月季年按商机排序；未建、未制定和零目标均排在实际 0% 之后', () => {
     const high = { ...person('周第一', 1, 10), week: week(1, 1) }
     const low = { ...person('月第一', 10, 10), week: week(0, 1) }
-    const members = [person('待填', 1, 2), { ...person('未建', 1, 2), week: missing },
+    const members = [person('未制定', 1, 2), { ...person('未建', 1, 2), week: missing },
       { ...person('零目标', 1, 2), week: week(60, 0) }, low, high]
     const data = { ...overview, members }
     const weekly = groupSummary(data, 'week')
     expect(weekly.sortedBy).toBe('performance')
-    expect(weekly.others.map((p) => p.name)).toEqual(['周第一', '月第一', '待填', '未建', '零目标'])
+    expect(weekly.others.map((p) => p.name)).toEqual(['周第一', '月第一', '未制定', '未建', '零目标'])
     for (const kind of ['month', 'quarter', 'year'] as const) {
       const selected = groupSummary({ ...overview, members: members.map((p) => ({ ...p, [kind]: p.month })) }, kind)
       expect(selected.sortedBy).toBe('opportunities')

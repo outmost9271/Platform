@@ -87,7 +87,6 @@
 .row {
   scroll-margin-block-start: 4rem;
   &[data-current] { box-shadow: inset 3px 0 var(--mantine-color-anchor); }
-  &[data-located] a { color: var(--mantine-color-anchor); }
 }
 
 @container (width < 44rem) {

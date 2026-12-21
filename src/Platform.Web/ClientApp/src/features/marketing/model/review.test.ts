@@ -1,115 +1,106 @@
 import { describe, expect, it } from 'vitest'
-import { carryCandidates, previousEntry } from './carryWork'
-import { entryFromPlan, periodFor } from './plans'
-import { changeDecision, checkDecision, newReview, projectCheck, reconcile, reviewStatus, type Review } from './review'
+import { candidates, changeDecision, checkDecision, hasChanges, newReview, reconcile, type Review } from './review'
 
 function fixture(): Review {
   const customer = { customerId: 'a', customerName: '甲', description: '拜访' }
-  const follow = { followUps: 1, mine: 1, lastDate: '2026-04-13' }
   const deal = { ...customer, id: 'one', name: '扩容', amount: 100, date: '2026-04-15' }
-  return { evidenceKey: 'key', closedAt: null, userId: 'me', userName: '用户', input: null, evidence: {
+  return { evidenceKey: 'key', input: null, evidence: {
     plan: {
       id: 'week', version: 1, kind: 'week', start: '2026-04-13', end: '2026-04-19', opportunityAmount: 0,
       performanceGoal: 0, completedPerformance: 0, opportunityCount: 1, opportunityItems: [{ ...customer, name: deal.name, amount: 0 }],
-      opportunities: [deal], projects: [{ id: 'other', name: '立项', currentStage: 1, targetStage: 4, stagePath: [1, 4], followUpDate: follow.lastDate, description: '跟进' }],
-      breakthroughs: [{ ...customer, contacts: [{ id: 'x', name: '经理' }], followUpDate: follow.lastDate }],
-    }, parentAmount: 1000, deals: [deal], wins: [], children: [],
-    projects: [{ ...follow, stage: 4, pathChanged: false, result: null, rolledBack: false }],
-    contacts: [[{ ...follow, id: 'x', name: '经理' }]],
+      opportunities: [deal], projects: [{ id: 'other', name: '立项', currentStage: 1, targetStage: 4, stagePath: [1, 4],
+        actualStage: 4, completed: true, followUpDate: deal.date, description: '跟进' }],
+      breakthroughs: [{ ...customer, contacts: [{ id: 'x', name: '经理' }], followUpDate: deal.date }],
+    }, deals: [deal],
   } }
 }
 
-describe('完结核对', () => {
-  it('按客户及唯一同名预选；数量达标不等于计划落实，跨客户和重名不自动认领', () => {
-    const review = fixture()
-    const e = review.evidence
-    expect(newReview(review).decisions[0].projectIds).toEqual(['one'])
-    e.deals[0].customerId = 'another'
-    const result = reviewStatus(e, newReview(review))
-    expect(result).toMatchObject({ missed: false, matched: 0, improve: true })
-    expect(result.pending[0].kind).toBe('opportunities')
-    e.deals[0].customerId = 'a'
-    e.deals.push({ ...e.deals[0], id: 'two' })
-    expect(newReview(review).decisions[0].projectIds).toEqual([])
-    e.deals.pop()
-    e.plan.opportunityItems.push(e.plan.opportunityItems[0])
-    const duplicate = newReview(review)
-    expect(duplicate.decisions[1].projectIds).toEqual([])
-    duplicate.decisions[0].projectIds = ['one']
-    duplicate.decisions[1].projectIds = ['one']
-    expect(reviewStatus(e, duplicate).pending[0].index).toBe(1)
-  })
-
-  it('周商机数量已达标但金额不足，仍需说明未达原因与改进措施', () => {
+describe('计划完成', () => {
+  it('同客户唯一同名也不自动匹配，排除跨客户、跨期和重复项目，清空后才能分配给其他商机', () => {
     const review = fixture()
     const { plan, deals } = review.evidence
-    plan.opportunityAmount = 10_000
-    plan.opportunityItems[0].amount = plan.opportunityAmount
-    const input = { ...newReview(review), summary: '本周复盘' }
-    expect(reviewStatus(review.evidence, input)).toMatchObject({ missed: true, improve: true, missingField: 'reason' })
-    deals[0].amount = 10_000
-    expect(reviewStatus(review.evidence, input).missed).toBe(false)
+    plan.opportunityItems.push(plan.opportunityItems[0])
+    deals.push({ ...deals[0], id: 'two', customerId: 'b' }, { ...deals[0], id: 'three', date: '2026-04-20' })
+    expect(candidates(review.evidence, 0)).toEqual([deals[0]])
+    const draft = newReview(review)
+    const [first, second] = draft.decisions
+    expect(first).toEqual({ kind: 'opportunities', index: 0, projectId: null, action: '', reason: '' })
+    expect(changeDecision(review.evidence, draft, { ...first, projectId: 'two' })).toBe(draft)
+    const matched = changeDecision(review.evidence, draft, { ...first, projectId: 'one', action: 'adjust', reason: '变更' })
+    expect(matched.decisions[0]).toEqual({ ...first, projectId: 'one' })
+    expect(checkDecision(plan, matched.decisions[0])).toMatchObject({ completed: true, missing: false })
+    const duplicate = { ...second, projectId: 'one' }
+    expect(changeDecision(review.evidence, matched, duplicate)).toBe(matched)
+    const cleared = changeDecision(review.evidence, matched, first)
+    expect(changeDecision(review.evidence, cleared, duplicate).decisions[1]).toEqual(duplicate)
   })
 
-  it('目标阶段、执行人、变更路径和输单分别核对，无法还原的阶段不是达成', () => {
-    const e = fixture().evidence
-    const project = e.projects[0]
-    expect(projectCheck(e, 0)).toMatchObject({ reached: true, needsAction: false })
-    project.mine = 0
-    expect(projectCheck(e, 0)).toMatchObject({ joint: true, needsAction: true })
-    project.mine = 1
-    project.stage = null
-    expect(projectCheck(e, 0).reached).toBe(false)
-    Object.assign(project, { stage: 6, pathChanged: true })
-    expect(projectCheck(e, 0).reached).toBe(false)
-    Object.assign(project, { result: 'lost', pathChanged: false })
-    expect(projectCheck(e, 0)).toMatchObject({ reached: true, needsAction: true })
-  })
-
-  it('仅他人覆盖时需要协作说明；本人全覆盖仍要确认突破效果', () => {
-    const review = fixture()
-    const e = review.evidence
-    const input = newReview(review)
-    const row = input.decisions[2]
-    expect(reviewStatus(e, input).pending).toEqual([row])
-    const done = { ...row, outcome: 'achieved' }
-    expect(checkDecision(e, done).missing).toBe(false)
-    e.contacts[0][0].mine = 0
-    const joint = changeDecision(e, input, done).decisions[2]
-    expect(joint.action).toBe('joint')
-    expect(checkDecision(e, joint).missing).toBe(true)
-    expect(checkDecision(e, { ...joint, reason: '共同拜访' }).missing).toBe(false)
-    e.contacts[0][0].followUps = 0
-    expect(checkDecision(e, done).effectMissing).toBe(true)
-  })
-
-  it('仅从相邻已完结周期带入明确延续且不与本期重复的工作', () => {
+  it('无项目时仅接受调整计划或不再跟进，原因说明必填且最多 1000 字，已说明不计为完成', () => {
     const review = fixture()
     const { plan } = review.evidence
-    review.closedAt = Date.parse('2026-04-20T01:00:00Z')
-    review.input = newReview(review)
-    review.input.decisions[1].action = 'carry'
-    const source = { ...entryFromPlan(plan), closedAt: review.closedAt }
-    const list = { items: [source], requestToken: '' }
-    const next = periodFor('week', '2026-04-20')
-    expect(previousEntry(list, next, null)).toBe(source)
-    expect(previousEntry(list, periodFor('week', '2026-04-27'), null)).toBeUndefined()
-    const empty = { opportunityItems: [], projects: [], breakthroughs: [] }
-    const response = { review, requestToken: '', live: null }
-    expect(carryCandidates(source, response, empty, [], new Map())).toEqual({ ...empty, projects: plan.projects })
-    expect(carryCandidates(source, response, plan, [], new Map())).toEqual(empty)
+    const [row] = newReview(review).decisions
+    for (const action of ['', 'other']) expect(checkDecision(plan, { ...row, action, reason: '变更' }).missing).toBe(true)
+    for (const action of ['adjust', 'stop']) {
+      for (const reason of ['  ', '字'.repeat(1001)]) expect(checkDecision(plan, { ...row, action, reason }).missing).toBe(true)
+      expect(checkDecision(plan, { ...row, action, reason: '字'.repeat(1000) })).toMatchObject({ completed: false, missing: false })
+    }
   })
 
-  it('重读后只沿用同一依据的标记，变动后保留文字但重新匹配；未填报不能当作已达标', () => {
+  it.each(['year', 'quarter', 'month', 'week'] as const)('%s 按项目完成标志和关键人成功跟进日期判断，未完成只填说明', (kind) => {
     const review = fixture()
-    const draft = { ...newReview(review), summary: '复盘' }
-    draft.decisions[0].projectIds = []
-    expect(reconcile(review, draft)).toBe(draft)
-    review.evidenceKey = 'changed'
-    const result = reconcile(review, draft)
-    expect(result.summary).toBe('复盘')
-    expect(result.decisions[0].projectIds).toEqual(['one'])
-    review.evidence.plan.version = 0
-    expect(reviewStatus(review.evidence, result)).toMatchObject({ missed: true, improve: true, missingField: 'reason' })
+    const { plan } = review.evidence
+    plan.kind = kind
+    const draft = newReview(review)
+    expect(draft.decisions.some((row) => row.kind === 'opportunities')).toBe(kind === 'week')
+    const work = draft.decisions.filter((row) => row.kind !== 'opportunities')
+    expect(work.map((row) => row.kind)).toEqual(['projects', 'breakthroughs'])
+    for (const row of work) expect(checkDecision(plan, row)).toMatchObject({ completed: true, missing: false })
+    plan.projects[0].completed = false
+    plan.breakthroughs[0].followUpDate = null
+    for (const row of work) {
+      expect(checkDecision(plan, row)).toMatchObject({ completed: false, missing: true, missingAction: false })
+      expect(checkDecision(plan, { ...row, reason: '待约时间' })).toMatchObject({ completed: false, missing: false })
+    }
+  })
+
+  it('回显保存结果使用最新依据，清除失效匹配和已自动完成项的原因，不跨计划版本套用', () => {
+    const review = fixture()
+    const { plan } = review.evidence
+    plan.projects[0].completed = false
+    review.input = newReview(review)
+    review.input.decisions[0].projectId = 'one'
+    review.input.decisions[1].reason = '未达到目标'
+    review.evidenceKey = 'latest'
+    expect(newReview(review)).toEqual({ ...review.input, evidenceKey: 'latest' })
+    plan.projects[0].completed = true
+    review.evidence.deals = []
+    const next = newReview(review)
+    expect(next.decisions[0].projectId).toBeNull()
+    expect(next.decisions[1].reason).toBe('')
+    plan.version++
+    review.input.decisions[0].reason = '旧说明'
+    expect(newReview(review).decisions[0].reason).toBe('')
+  })
+
+  it('刷新合并互不影响的修改，同项冲突、匹配失效和版本变化不能覆盖输入', () => {
+    const review = fixture()
+    review.evidence.plan.projects[0].completed = false
+    const base = newReview(review)
+    const draft = changeDecision(review.evidence, base, { ...base.decisions[0], projectId: 'one' })
+    review.input = changeDecision(review.evidence, base, { ...base.decisions[1], reason: '延期' })
+    review.evidenceKey = 'latest'
+    const merged = reconcile(review, base, draft)
+    expect(merged?.evidenceKey).toBe('latest')
+    expect(merged?.decisions[0].projectId).toBe('one')
+    expect(merged?.decisions[1].reason).toBe('延期')
+    expect(hasChanges(base, draft)).toBe(true)
+    expect(hasChanges(base, newReview({ ...review, input: null }))).toBe(false)
+    review.input = changeDecision(review.evidence, base, { ...base.decisions[0], action: 'stop', reason: '已取消' })
+    expect(reconcile(review, base, draft)).toBeNull()
+    review.input = null
+    review.evidence.deals = []
+    expect(reconcile(review, base, draft)).toBeNull()
+    review.evidence.plan.version++
+    expect(reconcile(review, base, { ...draft, decisions: [{ ...base.decisions[0], reason: '延期' }, ...base.decisions.slice(1)] })).toBeNull()
   })
 })

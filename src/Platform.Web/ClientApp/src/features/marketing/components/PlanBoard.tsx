@@ -64,8 +64,6 @@ function BoardContent({ data, today, display, changeGroup, onDenied }: {
       closeOnClickOutside={!detail} closeOnEscape={!detail} attributes={{ content: { inert: !!detail || undefined } }}>
       <Stack gap="md" miw={0}>
         <Text size="sm" c="dimmed">{group.name} · {periods.week.start} – {periods.week.end} · {text('只读', 'Read only')}
-          {member.week.closedAt && (member.week.metrics ? text(' · 周计划已完结', ' · Weekly plan closed')
-            : text(' · 周计划已完结，未填报', ' · Weekly plan closed without submission'))}
         </Text>
         <BoardResults {...common} person={member} returnTo={selection.returnTo}
           open={(period, dimension, trigger, source) => {

@@ -71,8 +71,8 @@
 | --- | --- |
 | 计划看板快捷跟进：客户优先的三种类型、零个或唯一及多个可跟进项目、切换保留文本、离开保护、连续录入、冲突核对和只读限制 | [marketing-follow-ups.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts) |
 | 看板选周联动四周期、个人目标与团队周期独立切换、商机与赢单业绩、周按业绩及其他周期按商机排序、含本人合计与填报人数、执行率进度、切组、只读明细叠层、焦点恢复和授权变化 | [marketing-board.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-board.spec.ts) |
-| 计划完结：从状态筛选进入、返回筛选、预览、本人完结、未填报归档、跨月逾期、多人覆盖、未匹配与重复认领、跳至首个待核对项、失权及依据变化、只读归档、下期带入 | [状态](../../src/Platform.Web/ClientApp/src/features/marketing/model/planStatus.test.ts)、[匹配和延续规则](../../src/Platform.Web/ClientApp/src/features/marketing/model/review.test.ts)；工作台核对上述界面交互 |
-| 左侧年度日历与单列计划目录切换、季度开合、直属下级排序、状态筛选、初始定位及返回恢复、用年季月周日历在父级限定范围内新建、目标分解与实绩、年季月独立双金额及只读占比、各周期左右分栏与长表、跨类别填报及校验、离开保护、商机与赢单业绩分别核算、周商机必填整数万元、数量与金额独立达成率及实际金额占月目标、项目阶段快照与后续阶段选择、跨月关键人跟进的多人覆盖 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
+| 计划完成：从主页独立进入、左箭头返回、当期及历史多次保存、商机单选和未匹配原因、阶段与跟进、关键人成功覆盖、失权及依据变化 | [状态](../../src/Platform.Web/ClientApp/src/features/marketing/model/planStatus.test.ts)、[匹配、必填及冲突规则](../../src/Platform.Web/ClientApp/src/features/marketing/model/review.test.ts) |
+| 左侧年度日历与单列计划目录切换、季度开合、直属下级排序、状态筛选、初始定位及返回恢复、统一新建入口、只选类型和周期、允许补建并禁选未来周期、禁止重复创建、创建直达制定、目标分解与实绩、年季月独立双金额及只读占比、长表与跨类别编辑、离开保护、周商机必填整数万元、实际金额占月目标、项目原阶段和目标阶段选择、跨月多人成功跟进 | [marketing-plans.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/marketing-plans.spec.ts) |
 | 项目表单、阶段切换及审批 | [projects.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects.spec.ts)、[projects-responsive.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/projects-responsive.spec.ts)、[approvals-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/approvals-regressions.spec.ts) |
 | 设置保存、日志与分页 | [admin-settings.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-settings.spec.ts)、[admin-pagination.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-pagination.spec.ts) |
 | 汇报页标题与品牌、键盘操作名、最小桌面宽度下的工具栏、工单空态 | [platform.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/platform.spec.ts) |

@@ -1,8 +1,8 @@
 import dayjs from 'dayjs'
 import { needsInput, type Period, type Plan, type PlanEntry } from './plans'
 
-export type PlanStatus = 'pending' | 'future' | 'active' | 'due' | 'overdue' | 'closed'
-export const planFilters = ['all', 'due', 'overdue', 'closed'] as const
+export type PlanStatus = 'pending' | 'future' | 'active' | 'due' | 'overdue' | 'reviewed'
+export const planFilters = ['all', 'pending', 'due', 'overdue', 'reviewed'] as const
 export type PlanFilter = typeof planFilters[number]
 
 const graceDays = { week: 2, month: 5, quarter: 7, year: 15 }
@@ -13,9 +13,9 @@ export function deadline({ kind, end }: Period): string {
 }
 
 export function planStatus(plan: PlanEntry | Plan, today: string): PlanStatus {
-  if (plan.closedAt) return 'closed'
-  if (today > plan.end) return today > deadline(plan) ? 'overdue' : 'due'
   if (needsInput(plan)) return 'pending'
+  if (plan.reviewedAt) return 'reviewed'
+  if (today > plan.end) return today > deadline(plan) ? 'overdue' : 'due'
   return today < plan.start ? 'future' : 'active'
 }
 
@@ -24,11 +24,11 @@ export function matchesPlanFilter(status: PlanStatus, filter: PlanFilter) {
 }
 
 export function planCounts(items: readonly PlanEntry[], today: string) {
-  const counts = { all: items.length, due: 0, overdue: 0, closed: 0 }
+  const counts = { all: items.length, pending: 0, due: 0, overdue: 0, reviewed: 0 }
   for (const item of items) {
     const status = planStatus(item, today)
     if (matchesPlanFilter(status, 'due')) counts.due++
-    if (status === 'overdue' || status === 'closed') counts[status]++
+    if (status === 'overdue' || status === 'reviewed' || status === 'pending') counts[status]++
   }
   return counts
 }

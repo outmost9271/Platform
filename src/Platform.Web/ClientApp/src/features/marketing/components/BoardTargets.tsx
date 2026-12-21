@@ -74,31 +74,38 @@ export function BoardTargets({ person, periods, today, personal, open, returnTo 
     <div className={table.regular}>
       <BusinessTable variant="metrics" className={classes.matrix} layout="fixed" verticalSpacing="xs" horizontalSpacing="md" aria-label={title}>
         <Table.Thead><Table.Tr>
-          <Table.Th scope="col" w="8.5rem">{text('周期', 'Period')}</Table.Th>
+          <Table.Th scope="col" w="9.75rem">{text('周期', 'Period')}</Table.Th>
           {amountColumns.map((key) => <Table.Th scope="col" key={key}>{headings[key]}</Table.Th>)}
         </Table.Tr></Table.Thead>
         <Table.Tbody>{periodsInOrder.map((kind) => {
           const period = periods[kind]
-          const { status, metrics, closedAt } = person[kind]
-          const create = status === 'missing'
-          const review = !create && (closedAt || period.end < today)
+          const { status, metrics, reviewedAt } = person[kind]
+          const missing = status === 'missing'
+          const shortcut = personal && kind !== 'week'
           return <Table.Tr key={kind} data-period={kind}>
             <Table.Td className={table.full}>
               <div className={classes.period}>
-                <span title={`${targets[kind]} · ${periodLabel(period)}`}>{treeLabel(period)}</span>
-                {closedAt && <span className={classes.muted}>{text('已完结', 'Closed')}</span>}
-                {personal && kind !== 'week' && review && <Anchor component={Link} size="sm" to={`${entryPath(period)}&review=1`}>
-                  {closedAt ? text('查看完结记录', 'View archive') : text('完结计划', 'Review and close')}
-                </Anchor>}
+                <Group gap={4}>
+                  <span title={`${targets[kind]} · ${periodLabel(period)}`}>{treeLabel(period)}</span>
+                  {metrics && reviewedAt != null && <Text span size="xs" c="dimmed">{text('已复盘', 'Reviewed')}</Text>}
+                </Group>
+                {shortcut && !missing && <Group gap="sm">
+                  <Anchor component={Link} size="sm" to={entryPath(period)} aria-label={action(kind, '制定', 'Edit')}>
+                    {text('制定', 'Edit')}
+                  </Anchor>
+                  {metrics && <Anchor component={Link} size="sm" to={`${entryPath(period)}&review=1`} aria-label={action(kind, '完成', 'Review')}>
+                    {text('完成', 'Review')}
+                  </Anchor>}
+                </Group>}
               </div>
             </Table.Td>
             {metrics ? amountColumns.map((dimension) => <Table.Td key={dimension} data-label={headings[dimension]}>
               <BoardAmount period={period} dimension={dimension} metrics={metrics} open={open} returnTo={returnTo} />
             </Table.Td>) : <Table.Td colSpan={2}>
               <Group gap="sm">
-                <Text size="sm" c="dimmed">{create ? text('未创建', 'Not created') : closedAt ? text('未填报完结', 'Closed unfilled') : text('待填写', 'Pending')}</Text>
-                {personal && kind !== 'week' && !review && <Anchor component={Link} size="sm" to={entryPath(period, create)}>
-                  {create ? action(kind, '新建', 'New') : action(kind, '填写', 'Fill in')}
+                <Text size="sm" c="dimmed">{missing ? text('未创建', 'Not created') : text('未制定', 'Not planned')}</Text>
+                {shortcut && missing && period.start <= today && <Anchor component={Link} size="sm" to={entryPath(period, true)}>
+                  {action(kind, '新建', 'New')}
                 </Anchor>}
               </Group>
             </Table.Td>}

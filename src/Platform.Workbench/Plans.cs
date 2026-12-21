@@ -43,7 +43,8 @@ internal static partial class Workbench
             p.OwnerId, Target = NextStep(p), Created = BusinessDate.FromInstant(p.CreatedAt),
             Dates = p.Read().FollowUps.Select(f => f.Date).ToArray()
         }).ToArray();
-        var visits = db.CustomerFollowUps.Local.Where(f => f.FollowUpType == CustomerFollowUp.KeyContactBreakthrough)
+        var visits = db.CustomerFollowUps.Local
+            .Where(f => f.FollowUpType == CustomerFollowUp.KeyContactBreakthrough && f.BreakthroughAchieved == true)
             .ToLookup(f => f.CustomerId);
         string[] outreach = [
             "确认客户方的评审负责人，约定联合评审时间。", "了解预算批次，争取安排与分管负责人的会面。",
@@ -78,7 +79,7 @@ internal static partial class Workbench
             if (selected.Length == 0 || (period == week && !selected.Any(p => p.OwnerId == owner.Id)))
                 throw new InvalidOperationException($"{Display(owner)} 的{period.Label}缺少可推进的项目。");
 
-            // 合并本期同客户的关键人突破跟进。首项优先选已覆盖的人，末项优先选待联系的人。
+            // 只合并已达成的关键人突破跟进，未达成记录不能替代成功覆盖。
             var targets = customers.Select(client => {
                 var id = client.Customer.Id;
                 var reached = visits[id].Where(f => Within(f.Date)).SelectMany(f => f.ContactIds).ToHashSet();
@@ -92,7 +93,10 @@ internal static partial class Workbench
             var multi = person % 2 == 0;
             return input with {
                 OpportunityItems = opportunities?.ToArray(),
-                Projects = [.. selected.Select(p => p.Target)],
+                // 部分跟进只要求维持当前阶段，其余项目仍需推进到下一阶段。
+                Projects = [.. selected.Select(p => person % 2 == 0 && p == followed
+                    ? p.Target with { TargetStage = p.Target.CurrentStage, Description = "核对本期需求和风险，维持当前阶段。" }
+                    : p.Target)],
                 Breakthroughs = [
                     new(first.Id, multi ? first.Contacts[..2] : [first.Contacts[0]], "核实使用部门的优先需求，争取安排现场评审。"),
                     new(last.Id, multi ? [last.Contacts[^1]] : last.Contacts[^2..], outreach[person])

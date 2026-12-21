@@ -11,14 +11,15 @@ type CustomerWork = { customerId: string; customerName: string; description: str
 export type OpportunityItem = CustomerWork & { name: string; amount: number }
 export type ProjectChoice = NamedRecord & { code?: string; currentStage: number; stagePath: number[] }
 export type ProjectItem = ProjectChoice & { targetStage: number; description: string }
+type ProjectDraft = ProjectItem & { restart?: true }
 export type BreakthroughItem = CustomerWork & { contacts: NamedRecord[] }
-export type WorkItem = OpportunityItem | ProjectItem | BreakthroughItem
-export type PlanWork = { opportunityItems: OpportunityItem[]; projects: ProjectItem[]; breakthroughs: BreakthroughItem[] }
+export type WorkItem = OpportunityItem | ProjectDraft | BreakthroughItem
+export type PlanWork = { opportunityItems: OpportunityItem[]; projects: ProjectDraft[]; breakthroughs: BreakthroughItem[] }
 export const workLimit = 100
 type PlanBase = Period & {
   id: string
   version: number
-  closedAt?: number | null
+  reviewedAt?: number | null
   opportunityCount: number
   opportunityAmount: number
   performanceGoal: number
@@ -30,7 +31,7 @@ export type Plan = PlanBase & {
   lateEntry?: boolean
   opportunities: { id: string; name: string; amount: number; date: string }[]
   opportunityItems: OpportunityItem[]
-  projects: (ProjectItem & { followUpDate: string | null })[]
+  projects: (ProjectItem & { followUpDate: string | null; actualStage: number | null; completed: boolean })[]
   breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
 }
 export type PlanResponse = { requestToken: string; plan: Plan | null; parentAmount: number | null }
@@ -56,9 +57,9 @@ export function ancestorsOf(period: Period) {
   return planKinds.slice(0, planKinds.indexOf(period.kind)).map((kind) => periodFor(kind, period.start))
 }
 
-export function withinParent(period: Period, parent?: Period) {
-  return !parent || (planKinds[planKinds.indexOf(parent.kind) + 1] === period.kind &&
-    period.start >= parent.start && period.start <= parent.end)
+export function withinParent(period: Period, parent: Period) {
+  return planKinds[planKinds.indexOf(parent.kind) + 1] === period.kind &&
+    period.start >= parent.start && period.start <= parent.end
 }
 
 export function planHierarchy(period: Period, items: PlanEntry[]) {
@@ -66,7 +67,7 @@ export function planHierarchy(period: Period, items: PlanEntry[]) {
   const ancestors = ancestorsOf(period)
   const missing = ancestors.find((p) => !find(p))
   const parent = ancestors.length ? find(ancestors[ancestors.length - 1]) : undefined
-  return { existing: find(period), missing, parentAmount: parent?.opportunityAmount ?? null }
+  return { existing: find(period), missing, parent }
 }
 
 export const maxPlanAmount = 9_999_999_999.99
@@ -120,21 +121,38 @@ export function validGoals(kind: PlanKind, draft: Draft) {
 
 export const opportunityTarget = (plan: PlanBase) => plan.opportunityAmount
 
-// Version zero means no submission, even after closure. An explicitly saved zero goal is different.
-export const needsInput = (entry: PlanBase) => entry.kind === 'week' && entry.version === 0
+// Every period starts at version zero. A saved zero goal is an explicit choice.
+export const needsInput = (entry: PlanBase) => entry.version === 0
 
 export function initialDraft(plan: Plan | null): Draft {
-  const filled = plan && !needsInput(plan)
+  if (!plan || needsInput(plan)) {
+    return { performanceGoal: '', opportunityAmount: '', opportunityItems: [], projects: [], breakthroughs: [] }
+  }
   return {
-    performanceGoal: filled ? wanNumber(plan.performanceGoal) : '',
-    opportunityAmount: filled && plan.kind !== 'week' ? wanNumber(plan.opportunityAmount) : '',
-    opportunityItems: plan?.opportunityItems ?? [], projects: plan?.projects ?? [], breakthroughs: plan?.breakthroughs ?? [],
+    performanceGoal: wanNumber(plan.performanceGoal),
+    opportunityAmount: plan.kind === 'week' ? '' : wanNumber(plan.opportunityAmount),
+    opportunityItems: plan.opportunityItems,
+    projects: plan.projects.map(({ id, name, code, currentStage, stagePath, targetStage, description }) =>
+      ({ id, name, code, currentStage, stagePath, targetStage, description })),
+    breakthroughs: plan.breakthroughs.map(({ customerId, customerName, contacts, description }) =>
+      ({ customerId, customerName, contacts, description })),
   }
 }
 
 export function targetStages({ currentStage, stagePath }: ProjectChoice) {
   const index = stagePath.indexOf(currentStage)
-  return index < 0 ? [] : [...stagePath.slice(index + 1), 6]
+  return index < 0 || currentStage === 6 ? [] : [...stagePath.slice(index), 6]
+}
+
+// Only a removal confirmed in the outer draft releases the saved stage snapshot.
+export function chooseProject(choice: ProjectChoice, item: ProjectDraft, projects: ProjectDraft[], savedProjects: ProjectItem[]): ProjectDraft {
+  const saved = savedProjects.find(({ id }) => id === choice.id)
+  const retained = projects.find(({ id }) => id === choice.id)
+  const restart = saved && (!retained || retained.restart)
+  const { id, name, code, currentStage, stagePath } = saved && !restart ? saved : choice
+  const keepGoal = id === item.id && currentStage === item.currentStage && targetStages({ id, name, currentStage, stagePath }).includes(item.targetStage)
+  return { id, name, code, currentStage, stagePath, targetStage: keepGoal ? item.targetStage : 0,
+    description: item.description, ...(restart ? { restart: true } : {}) }
 }
 
 export function workErrors(item: WorkItem, projects: ProjectItem[], index: number) {
@@ -163,15 +181,15 @@ export function changeWork(draft: Draft, item: WorkItem, index: number, remove =
 }
 
 // Never send calculated metrics, labels or follow-up dates back as editable plan data.
-export function planCommand(period: Period, draft: Draft, version?: number) {
+export function planCommand(period: Period, draft: Draft, version: number) {
   const opportunity = period.kind === 'week'
     ? { opportunityItems: draft.opportunityItems.map(({ customerId, name, amount, description }) =>
         ({ customerId, name: name.trim(), amount, description: description.trim() })) }
     : { opportunityAmount: wanToYuan(draft.opportunityAmount.trim()) }
   return {
     kind: period.kind, date: period.start, version, performanceGoal: wanToYuan(draft.performanceGoal.trim()), ...opportunity,
-    projects: draft.projects.map(({ id, currentStage, targetStage, description }) =>
-      ({ id, currentStage, targetStage, description: description.trim() })),
+    projects: draft.projects.map(({ id, currentStage, targetStage, description, restart }) =>
+      ({ id, currentStage, targetStage, description: description.trim(), ...(restart ? { restart: true } : {}) })),
     breakthroughs: draft.breakthroughs.map(({ customerId, contacts, description }) =>
       ({ customerId, contactIds: contacts.map(({ id }) => id), description: description.trim() })),
   }
@@ -181,9 +199,9 @@ export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
   items.reduce((total, item) => total + item.amount, 0)
 
 export function entryFromPlan(plan: Plan): PlanEntry {
-  const { id, kind, start, end, version, closedAt, opportunityCount, opportunityAmount, performanceGoal } = plan
+  const { id, kind, start, end, version, reviewedAt, opportunityCount, opportunityAmount, performanceGoal } = plan
   const pending = needsInput(plan)
-  return { id, kind, start, end, version, closedAt, opportunityCount, opportunityAmount, performanceGoal,
+  return { id, kind, start, end, version, reviewedAt, opportunityCount, opportunityAmount, performanceGoal,
     completedAmount: pending ? null : sumOpportunityAmounts(plan.opportunities),
     completedPerformance: pending ? null : plan.completedPerformance }
 }
@@ -192,7 +210,7 @@ export function planTotals(plan: Plan) {
   return {
     opportunities: { count: plan.opportunities.length, goal: plan.opportunityCount,
       amount: sumOpportunityAmounts(plan.opportunities), amountGoal: opportunityTarget(plan) },
-    projects: { count: plan.projects.filter((project) => project.followUpDate).length, goal: plan.projects.length },
-    breakthroughs: { count: plan.breakthroughs.filter((item) => item.followUpDate).length, goal: plan.breakthroughs.length },
+    projects: { count: plan.projects.filter((project) => project.completed).length, goal: plan.projects.length },
+    breakthroughs: { count: plan.breakthroughs.filter((item) => item.followUpDate != null).length, goal: plan.breakthroughs.length },
   }
 }

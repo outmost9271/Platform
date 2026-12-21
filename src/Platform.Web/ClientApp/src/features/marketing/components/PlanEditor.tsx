@@ -5,17 +5,13 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { getApiErrorMessage, isConflictError } from '@Shared/api/httpError'
-import { FormActions } from '@Shared/ui/FormActions'
 import { savePlan } from '../api/marketingPlansApi'
-import { needsInput, type Period, type Plan, type PlanResponse } from '../model/plans'
+import type { Period, Plan, PlanResponse } from '../model/plans'
 import type { PlanSelection } from './PlanGroup'
 import { usePlanForm } from '../hooks/usePlanForm'
-import { usePlanLabels } from '../hooks/usePlanLabels'
-import classes from '../Plans.module.css'
 
-export function PlanEditor({ userId, period, initial, toolbar, active, onSelect, setEditor, onSaved, reload }: PlanSelection & {
-  userId: string; period: Period; initial: PlanResponse
-  toolbar: ReactNode; setEditor: (snapshot: PlanResponse | undefined) => void
+export function PlanEditor({ userId, period, initial, toolbar, active, onSelect, onSaved, reload }: PlanSelection & {
+  userId: string; period: Period; initial: PlanResponse; toolbar: ReactNode
   onSaved: (plan: Plan) => void; reload: () => Promise<void>
 }) {
   const text = useBilingualText()
@@ -26,26 +22,9 @@ export function PlanEditor({ userId, period, initial, toolbar, active, onSelect,
   const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
-  const pending = initial.plan && needsInput(initial.plan)
-  const { action } = usePlanLabels()
-  const title = pending ? action(period.kind, '填写', 'Fill') : action(period.kind, '编辑', 'Edit')
   const editingItem = !!form.dialog
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   useLayoutEffect(() => { firstField.current?.focus() }, [firstField])
-  // Keep a draft tied to its original version, including while a work item is open.
-  useLayoutEffect(() => {
-    if (pending) setEditor(dirty || editingItem || busy || conflict ? initial : undefined)
-  }, [pending, initial, dirty, editingItem, busy, conflict, setEditor])
-
-  function cancel() {
-    if (editingItem) return
-    confirmLeave(() => {
-      form.reset()
-      setError('')
-      setConflict(false)
-      setEditor(undefined)
-    })
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -74,7 +53,6 @@ export function PlanEditor({ userId, period, initial, toolbar, active, onSelect,
     setBusy(true)
     try {
       await reload()
-      setEditor(undefined)
     } catch {
       setError(text('无法获取最新计划，请重试。', 'Could not load the latest plan. Please retry.'))
     } finally {
@@ -84,21 +62,14 @@ export function PlanEditor({ userId, period, initial, toolbar, active, onSelect,
   }
 
   return <>
-    <form noValidate onSubmit={submit} aria-label={title} aria-busy={busy} inert={busy || editingItem || undefined}>
+    <form noValidate onSubmit={submit} aria-label={text('计划制定', 'Plan editor')} aria-busy={busy} inert={busy || editingItem || undefined}>
       <Stack gap="md">
         <WorkspaceToolbar actions={
-          <FormActions className={classes.actions} gap="sm" cancelLabel={pending ? text('清空', 'Clear') : text('取消', 'Cancel')}
-            cancelDisabled={Boolean(pending && !dirty && !form.submitted)} onCancel={cancel}
-            submitLabel={action(period.kind, '保存', 'Save')}
-            saving={busy} submitDisabled={conflict} />
+          <Button type="submit" h="var(--app-toolbar-field-size)" loading={busy} disabled={conflict}>{text('保存', 'Save')}</Button>
         }>
           {toolbar}
         </WorkspaceToolbar>
-        <div onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.repeat && !event.defaultPrevented) cancel()
-        }}>
-          {form.fields}
-        </div>
+        {form.fields}
         {(error || conflict) && <Stack gap="xs" ref={feedback} tabIndex={-1}>
           {conflict && <Alert color="orange" role="alert">
             {text('计划已被修改。请核对最新版本后再编辑。', 'This plan has changed. Review the latest version before editing.')}

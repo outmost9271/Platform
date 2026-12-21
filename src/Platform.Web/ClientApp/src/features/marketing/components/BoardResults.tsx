@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Group, Progress, Title, Tooltip } from '@mantine/core'
-import { mdiArrowRight, mdiCalendarWeekOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
+import { mdiCalendarWeekOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -7,29 +7,27 @@ import { TableTrigger } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { execution, percent, type Counts } from '../model/board'
 import { entryPath } from '../public/planLinks'
-import { BoardExecution } from './BoardExecution'
+import { BoardExecution, useBoardTaskNotes } from './BoardExecution'
 import { BoardTargets, type BoardTargetsProps } from './BoardTargets'
 import { dimensions, usePlanGroups, type Dimension } from './PlanGroup'
 import classes from '../Board.module.css'
 
-function WeeklyPlanLink({ person, periods, today }: BoardTargetsProps) {
+function WeeklyPlanLinks({ person, periods, today }: BoardTargetsProps) {
   const text = useBilingualText()
-  const { status, closedAt, metrics } = person.week
-  const missing = status === 'missing'
-  const review = !missing && (!!closedAt || today > periods.week.end)
-  function label() {
-    if (missing) return text('新建周计划', 'New weekly plan')
-    if (closedAt) return metrics ? text('查看已完结周计划', 'View closed weekly plan')
-      : text('周计划已完结 · 未填报', 'Weekly plan closed · Not submitted')
-    if (review) return text('完结周计划', 'Close weekly plan')
-    return status === 'pending' ? text('填写周计划', 'Fill weekly plan') : text('查看周计划', 'View weekly plan')
-  }
-  return <Button component={Link} size={metrics ? 'compact-sm' : 'sm'} variant={metrics ? 'subtle' : 'light'}
-    to={entryPath(periods.week, missing) + (review ? '&review=1' : '')}
-    leftSection={missing && <Icon path={mdiPlus} size={0.8} aria-hidden />}
-    rightSection={!missing && <Icon path={mdiArrowRight} size={0.8} aria-hidden />}>
-    {label()}
-  </Button>
+  const { status } = person.week
+  if (status === 'missing') return periods.week.start > today ? null :
+    <Button component={Link} variant="light" to={entryPath(periods.week, true)}
+      leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden />}>{text('新建周计划', 'New weekly plan')}</Button>
+  const path = entryPath(periods.week)
+  const filled = status === 'filled'
+  return <>
+    <Button component={Link} size={filled ? 'compact-sm' : 'sm'} variant={filled ? 'subtle' : 'light'} to={path}>
+      {text('计划制定', 'Weekly plan')}
+    </Button>
+    {filled && <Button component={Link} size="compact-sm" variant="subtle" to={`${path}&review=1`}>
+      {text('计划完成', 'Plan review')}
+    </Button>}
+  </>
 }
 
 function WeeklyWork(props: BoardTargetsProps) {
@@ -40,9 +38,11 @@ function WeeklyWork(props: BoardTargetsProps) {
   const taskLabel = text('任务执行率', 'Task execution')
   const metrics = person.week.metrics
   const tasks = metrics && execution(metrics)
-  const action = personal && <WeeklyPlanLink {...props} />
-  const note = text('任务执行率只统计项目推进和关键人突破，不计商机数量和金额。',
-    'Only project progress and key person breakthroughs count toward task execution, not opportunity counts or amounts.')
+  const action = personal && <WeeklyPlanLinks {...props} />
+  const notes = useBoardTaskNotes()
+  const note = [text('任务执行率只统计项目推进和关键人突破，不计商机数量和金额。',
+    'Only project progress and key person breakthroughs count toward task execution, not opportunity counts or amounts.'),
+    notes.projects, notes.breakthroughs].join(' ')
 
   function workRow(dimension: Dimension, metric: Counts) {
     const { label, icon } = groups[dimension]
@@ -70,7 +70,7 @@ function WeeklyWork(props: BoardTargetsProps) {
           <Icon path={mdiInformationOutline} size={0.8} aria-hidden />
         </ActionIcon>
       </Tooltip>}
-      {tasks && action && <Group ms="auto">{action}</Group>}
+      {tasks && action && <Group ms="auto" gap={4}>{action}</Group>}
     </Group>
     {metrics && tasks ? <>
       <Group className={classes.execution} gap="lg" role="group" aria-label={taskLabel}>
@@ -85,8 +85,7 @@ function WeeklyWork(props: BoardTargetsProps) {
       </Group>
       {dimensions.map((dimension) => workRow(dimension, metrics[dimension]))}
     </> : <Empty appearance="panel" className={classes.emptyWork} mdiPath={mdiCalendarWeekOutline} action={action}
-      title={person.week.status === 'missing' ? text('周计划未创建', 'No weekly plan') : person.week.closedAt
-        ? text('周计划未填报完结', 'Weekly plan closed unfilled') : text('周计划待填写', 'Weekly plan not filled in')} />}
+      title={person.week.status === 'missing' ? text('周计划未创建', 'No weekly plan') : text('周计划未制定', 'Weekly plan not set')} />}
   </section>
 }
 

@@ -13,10 +13,8 @@ public sealed class MarketingPlan
     public long Version { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     [JsonIgnore] public string Revisions { get; set; } = "[]";
-    public DateTimeOffset? ClosedAt { get; set; }
-    [JsonIgnore] public string? ReviewArchive { get; set; }
-    [JsonIgnore] public decimal? ArchivedAmount { get; set; }
-    [JsonIgnore] public decimal? ArchivedPerformance { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    [JsonIgnore] public string? ReviewJson { get; set; }
     internal const int MaxOpportunityItems = 100;
     public int OpportunityCount { get; set; }
     // A fixed-scale column would round invalid amounts before the check constraint runs.
@@ -25,23 +23,20 @@ public sealed class MarketingPlan
     internal const string EmptyContent = """{"opportunityItems":[],"projects":[],"breakthroughs":[]}""";
     public string Content { get; set; } = EmptyContent;
 
-    // The ordered targets change together under one version, independently of the final review.
+    // Only editing the plan advances its version. Reviews have a separate concurrency token.
     internal MarketingTargets Read() => ReadTargets(Content);
     internal static MarketingTargets ReadTargets(string content) =>
         JsonSerializer.Deserialize<MarketingTargets>(content, JsonSerializerOptions.Web)!;
     internal void Write(MarketingTargets targets) => Content = JsonSerializer.Serialize(targets, JsonSerializerOptions.Web);
 
-    internal PlanReview? ReadReview() => ClosedAt == null ? null :
-        JsonSerializer.Deserialize<PlanReview>(ReviewArchive!, JsonSerializerOptions.Web) ?? throw new JsonException();
+    // Editing work clears ReviewedAt but retains the last decisions for unchanged tasks.
+    internal PlanReview? ReadReview() => ReviewJson == null ? null :
+        JsonSerializer.Deserialize<PlanReview>(ReviewJson, JsonSerializerOptions.Web);
 
-    internal void Close(PlanReview review)
+    internal void WriteReview(PlanReview review)
     {
-        ClosedAt = review.ClosedAt;
-        ReviewArchive = JsonSerializer.Serialize(review, JsonSerializerOptions.Web);
-        // Keep the list projection small. An unfilled week never has reported totals, even after closure.
-        var plan = review.Evidence.Plan;
-        ArchivedAmount = plan.Version == 0 ? null : plan.Opportunities.Sum(p => p.Amount);
-        ArchivedPerformance = plan.Version == 0 ? null : plan.CompletedPerformance;
+        ReviewedAt = review.Evidence.Plan.ReviewedAt;
+        ReviewJson = JsonSerializer.Serialize(review, JsonSerializerOptions.Web);
     }
 }
 
