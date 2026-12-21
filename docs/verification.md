@@ -74,7 +74,7 @@
 ```bash
 fnm exec --using="$(<.node-version)" -- bash scripts/with-toolchain.sh bash scripts/test-browser.sh \
   admin-organization.spec.ts projects-responsive.spec.ts service-tickets.spec.ts \
-  --grep 'user-table-scroll|lead-details|list-layout'
+  --grep 'user-table-scroll|linked-facts|list-layout'
 ```
 
 [浏览器脚本](../scripts/test-browser.sh)会构建应用并启动临时环境，执行前须计入这两项耗时。`--test-file` 只适用于 `quick`；`frontend`、`backend`、`browser`、`ui` 和模块目标的[实际范围](#验证入口)不会因改动较小而自动缩减。不得拆批拼成全量回归。

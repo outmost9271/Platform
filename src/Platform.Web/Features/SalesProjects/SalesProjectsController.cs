@@ -100,7 +100,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
                 contacts = ContactsFrom(p.ContactIds, p.ContactNames),
                 channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
                 stagePath = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(p.ProjectType)),
-                customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName, source = p.LeadId == null ? "销售新建" : "线索转换" })
+                customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName })
             .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
         return Ok(new { items, total, page, stageCounts });
     }
@@ -112,13 +112,12 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         // Redact only this response, never the aggregate used by a write.
         content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
         if (!canReadChannels) content.FollowUps = [.. content.FollowUps.Select(f => f with { Channels = null })];
-        return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.LeadId, p.Stage, p.Result,
+        return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
             channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
             p.OpportunityAmount, p.ProjectStatus, p.ProjectType, p.ExpectedSigningDate, p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
-            leadCode = p.LeadId == null ? null : await db.SalesLeads.Where(l => l.Id == p.LeadId).Select(l => l.Code).SingleAsync(token),
             stagePath = SalesProjectRules.StagePath(p.IsSimplified),
             allowedProjectTypes = SalesProjectRules.AllowedProjectTypes(p, content),
             stageReady = SalesProjectRules.StageReady(p.Stage, content),
@@ -172,25 +171,14 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         content.Record(new(DateTimeOffset.UtcNow, actor.Id, UserName(actor), type, description), stageChange);
 
     [HttpPost]
-    public async Task<IActionResult> Create(SalesProjectInput input, CancellationToken token) => await CreateProject(input, null, token);
-
-    private async Task<IActionResult> CreateProject(SalesProjectInput input, Guid? leadId, CancellationToken token)
+    public async Task<IActionResult> Create(SalesProjectInput input, CancellationToken token)
     {
         var actor = await Actor(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
-        var p = new SalesProject { LeadId = leadId };
+        var p = new SalesProject();
         var content = new ProjectContent();
         if (await ApplyBasic(p, content, input, actor, token) is { } error) return error;
-        if (leadId is { } lid) {
-            var lead = await db.SalesLeads.FromSql($"SELECT * FROM \"SalesLeads\" WHERE \"Id\" = {lid} FOR UPDATE").SingleOrDefaultAsync(token);
-            if (lead == null) return NotFound();
-            if (lead.OwnerId != actor.Id && actor.Role != Role.Admin) return Forbid();
-            var existing = await db.SalesProjects.SingleOrDefaultAsync(p => p.LeadId == lid, token);
-            if (existing != null) return Ok(new { existing.Id });
-            content.Requirement = lead.Requirement;
-            content.Budget = lead.Budget;
-        }
-        Audit(content, actor, "create", leadId == null ? "销售新建项目" : "从线索转换为项目", p);
+        Audit(content, actor, "create", "销售新建项目", p);
         p.Write(content); db.SalesProjects.Add(p);
         await db.SaveChangesAsync(token); await tx.CommitAsync(token);
         return StatusCode(201, new { p.Id });
@@ -579,36 +567,4 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         await tx.CommitAsync(token);
         return Ok(new SalesConfigurationInput(c.Version, settings.Routes, settings.DefaultRouteId, settings.Assignments));
     }
-
-    [HttpGet("leads")]
-    public async Task<IActionResult> Leads(CancellationToken token, [Range(1,100000)] int page = 1,
-        [StringLength(200)] string? search = null, Guid? leadId = null)
-    {
-        var actor = await Actor(token);
-        var q = db.SalesLeads.AsNoTracking().Where(l => actor.Role == Role.Admin || l.OwnerId == actor.Id);
-        if (leadId is { } id) q = q.Where(l => l.Id == id);
-        if (!string.IsNullOrWhiteSpace(search)) q = q.Where(l => l.Name.Contains(search.Trim()) || l.Code.Contains(search.Trim()));
-        var total = await q.CountAsync(token);
-        var items = await (from l in q orderby l.CreatedAt descending
-            join c in db.Customers on l.CustomerId equals c.Id
-            join u in db.Users on l.OwnerId equals u.Id
-            select new { l.Id, l.Code, l.Name, l.CustomerId, l.OwnerId, l.Requirement, l.Budget, l.ExpectedDate,
-                customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName,
-                projectId = db.SalesProjects.Where(p => p.LeadId == l.Id).Select(p => (Guid?)p.Id).FirstOrDefault() })
-            .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
-        return Ok(new { items, total });
-    }
-    [HttpPost("leads")]
-    public async Task<IActionResult> CreateLead(SalesLeadInput input, CancellationToken token)
-    {
-        var actor = await Actor(token);
-        if (input.ExpectedDate == default) return BadRequest(Error("请填写有效预计推进时间"));
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        if (await ValidateAssignment(input.CustomerId, input.OwnerId, actor, token) is { } error) return BadRequest(Error(error));
-        var lead = new SalesLead { Name = input.Name.Trim(), CustomerId = input.CustomerId, OwnerId = input.OwnerId, Requirement = input.Requirement.Trim(), Budget = input.Budget.Trim(), ExpectedDate = input.ExpectedDate };
-        db.SalesLeads.Add(lead); await db.SaveChangesAsync(token); await tx.CommitAsync(token);
-        return StatusCode(201, new { lead.Id });
-    }
-    [HttpPost("leads/{id:guid}/convert")]
-    public Task<IActionResult> ConvertLead(Guid id, SalesProjectInput input, CancellationToken token) => CreateProject(input, id, token);
 }

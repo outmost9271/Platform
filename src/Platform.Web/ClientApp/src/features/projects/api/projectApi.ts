@@ -148,13 +148,10 @@ export interface ProjectSummary extends ProjectAttributes {
   ownerId: string
   customerName: string
   ownerName: string
-  source: string
 }
 
-export interface ProjectDetail extends Omit<ProjectSummary, 'source'> {
+export interface ProjectDetail extends ProjectSummary {
   customerId: string
-  leadId: string | null
-  leadCode: string | null
   completedDate: string | null
   createdAt: number
   version: number
@@ -179,15 +176,6 @@ export interface ProjectListResponse {
   stageCounts: number[]
   total: number
   page: number
-}
-
-export interface SalesLead extends Pick<ProjectIdentity, 'name' | 'customerId' | 'ownerId'>, Discovery {
-  expectedDate: string | null
-  id: string
-  code: string
-  customerName: string
-  ownerName: string
-  projectId: string | null
 }
 
 export interface ApprovalRow {

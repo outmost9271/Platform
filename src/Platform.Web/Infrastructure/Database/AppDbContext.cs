@@ -25,7 +25,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 {
     public DbSet<SalesProject> SalesProjects { get; set; } = null!;
     public DbSet<SalesProjectAnalysis> SalesProjectAnalyses { get; set; } = null!;
-    public DbSet<SalesLead> SalesLeads { get; set; } = null!;
     public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
     public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
     public DbSet<Department> Departments { get; set; } = null!;
@@ -94,13 +93,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         {
             entity.Property(p => p.Version).IsConcurrencyToken();
             entity.HasIndex(p => p.Code).IsUnique();
-            entity.HasIndex(p => p.LeadId).IsUnique();
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
             entity.HasIndex(p => new { p.OwnerId, p.CreatedAt });
             entity.HasIndex(p => new { p.OwnerId, p.CompletedDate }).HasFilter("\"Result\" = 'won'");
             entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<SalesLead>().WithMany().HasForeignKey(p => p.LeadId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
@@ -119,12 +116,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(a => a.Version).IsConcurrencyToken();
             entity.HasOne<SalesProject>().WithOne().HasForeignKey<SalesProjectAnalysis>(a => a.ProjectId).OnDelete(DeleteBehavior.Cascade);
             entity.ToTable(table => table.HasCheckConstraint("CK_SalesProjectAnalyses_Version", SalesProjectSchema.AnalysisVersionCheck));
-        });
-        builder.Entity<SalesLead>(entity =>
-        {
-            entity.HasIndex(p => p.Code).IsUnique();
-            entity.HasOne<Customer>().WithMany().HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<SalesApprovalConfiguration>(entity =>
         {

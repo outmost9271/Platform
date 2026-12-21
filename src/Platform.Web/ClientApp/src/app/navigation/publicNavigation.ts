@@ -40,7 +40,7 @@ function matchesPublicPage(pathname: string, link: string) {
   if (path === link) return true
   if (link === '/projects' && path.startsWith('/projects/')) {
     const page = path.slice('/projects/'.length)
-    return ['new', 'leads', 'approvals', 'settings'].includes(page) || isUuid(page)
+    return ['new', 'approvals', 'settings'].includes(page) || isUuid(page)
   }
   return link === '/reports' && path.startsWith('/reports/service-tickets/') && isUuid(path.slice('/reports/service-tickets/'.length))
 }

@@ -48,9 +48,9 @@
 .phaseLabel { font-size: var(--mantine-font-size-sm); }
 .empty { min-height: clamp(230px, 38vh, 430px); justify-content: center; }
 
-.line,
-.leadLine {
+.line {
   display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(108px, 0.7fr) repeat(3, minmax(80px, 0.52fr)) minmax(105px, 0.67fr) 145px;
   column-gap: var(--mantine-spacing-md);
   font-variant-numeric: tabular-nums;
   align-items: center;
@@ -58,17 +58,8 @@
   & > * { min-width: 0; }
 }
 
-.line {
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(108px, 0.7fr) repeat(3, minmax(80px, 0.52fr)) minmax(105px, 0.67fr) 145px;
-}
-
-.leadLine {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(96px, .6fr) minmax(115px, .5fr);
-}
-
 .columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
 .record { composes: link from '../../../shared/styles/RecordList.module.css'; }
-.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .meter {
   display: flex;
@@ -82,5 +73,4 @@
   .pipeline { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   .columns { display: none; }
   .record { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .leadLine { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

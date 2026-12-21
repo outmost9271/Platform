@@ -34,7 +34,6 @@ export async function apiSmoke() {
       '/api/reports',
       '/api/sales-projects/metadata',
       '/api/sales-projects',
-      '/api/sales-projects/leads',
     ]) {
       const response = await fetch(config.baseUrl + path, {
         headers: { Cookie: cookie },

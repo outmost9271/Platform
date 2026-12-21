@@ -19,7 +19,7 @@ export function useListReturn<T>(defaults: T, pageSize: number) {
   const [page, setPage] = useState(saved?.page ?? 1)
   const [ready, setReady] = useState(false)
   const restored = useRef(false)
-  // Creating a project or converting a lead can navigate without a link click.
+  // Project creation navigates to the detail without a link click.
   const remember = (filters: T) => {
     entries.delete(key)
     entries.set(key, { path, page, filters, top: window.scrollY })

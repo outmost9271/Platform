@@ -44,7 +44,7 @@ internal static partial class Workbench
         // Keep normal reads available, but do not mix concurrent edits with initial population.
         await db.Database.ExecuteSqlRawAsync("""
             LOCK TABLE "AspNetUsers", "Departments", "RoleGroups", "AspNetRoles", "SalesApprovalConfigurations",
-                "Customers", "Channels", "ProductLines", "SalesProjects", "SalesLeads", "ServiceTickets",
+                "Customers", "Channels", "ProductLines", "SalesProjects", "ServiceTickets",
                 "DailyReports", "WeeklyReports", "MarketingPlans" IN SHARE ROW EXCLUSIVE MODE NOWAIT
             """);
         if (await db.RoleGroups.AnyAsync(g => g.Id == MarketRolesId))
@@ -60,7 +60,7 @@ internal static partial class Workbench
             await db.RoleGroups.AnyAsync(g => g.Id != RoleGroup.RootId) ||
             await db.Departments.AnyAsync(d => d.Id != Department.HeadquartersId) ||
             await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.ProductLines.AnyAsync() ||
-            await db.SalesProjects.AnyAsync() || await db.SalesLeads.AnyAsync() || await db.ServiceTickets.AnyAsync() ||
+            await db.SalesProjects.AnyAsync() || await db.ServiceTickets.AnyAsync() ||
             await db.DailyReports.AnyAsync() || await db.WeeklyReports.AnyAsync() || await db.MarketingPlans.AnyAsync() ||
             configurations is not [{ Id: 1, Version: 1 } config] || config.Content != new SalesApprovalConfiguration().Content)
         {
@@ -85,7 +85,7 @@ internal static partial class Workbench
         Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
             $"{db.CustomerContacts.Local.Count} 位客户联系人，{db.ChannelContacts.Local.Count} 位渠道联系人，{db.CustomerChannels.Local.Count} 条客户渠道关联，" +
             $"{db.CustomerFollowUps.Local.Count} 条客户跟进，" +
-            $"{db.SalesLeads.Local.Count} 条线索，{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，" +
+            $"{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，" +
             $"{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
             $"{db.ServiceTickets.Local.Count} 张工单，{db.ServiceTicketFollowUps.Local.Count} 条工单跟进，{db.MarketingPlans.Local.Count} 份计划，" +
             $"{db.DailyReports.Local.Count} 份日报，{db.WeeklyReports.Local.Count} 份周报。");

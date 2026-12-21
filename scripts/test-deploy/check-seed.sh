@@ -331,7 +331,7 @@ seed
   FROM calendar') == t ]]
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
-    ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects SalesLeads \
+    ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
     SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans DailyReports WeeklyReports; do
   case $table in
     SalesProjects|SalesProjectAnalyses|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;

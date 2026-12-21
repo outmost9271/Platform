@@ -487,7 +487,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     }
 
     [Fact]
-    public async Task OpportunitiesUseChinaMidnightsCurrentOwnerAndAmountIncludingConvertedAndCompletedProjects()
+    public async Task OpportunitiesUseChinaMidnightsCurrentOwnerAndAmountIncludingCompletedProjects()
     {
         using var sales = await Login();
         using var other = await Login();
@@ -495,9 +495,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var start = new DateTimeOffset(2024, 12, 29, 16, 0, 0, TimeSpan.Zero);
         var until = start.AddDays(7);
         var customer = Customer();
-        var lead = new SalesLead { CustomerId = customer.Id, OwnerId = other.Id, Name = "线索" };
-        var converted = Project(customer, sales.Id, "线索转入", 12, start);
-        converted.LeadId = lead.Id;
+        var first = Project(customer, sales.Id, "周一零点建档", 12, start);
         var closed = Project(customer, sales.Id, "已完结", 9_999_999_999L, until.AddTicks(-10));
         Complete(closed, new(2025, 1, 5), 543.21m);
         var before = Project(customer, sales.Id, "上周日", 1, start.AddTicks(-10));
@@ -505,7 +503,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var team = Project(customer, other.Id, "同事项目", 3, start);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.AddRange(customer, lead, converted, closed, before, after, team);
+        db.AddRange(customer, first, closed, before, after, team);
         await db.SaveChangesAsync(Token);
 
         await SeedWeekParents(sales);
@@ -516,7 +514,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(new DateOnly(2025, 1, 5), plan.End);
         Assert.Equal(1, plan.Version);
         Assert.Equal([new MarketingOpportunity(closed.Id, closed.Name, closed.OpportunityAmount, plan.End),
-            new MarketingOpportunity(converted.Id, converted.Name, 12m, plan.Start)], plan.Opportunities);
+            new MarketingOpportunity(first.Id, first.Name, 12m, plan.Start)], plan.Opportunities);
         var raw = await client.GetFromJsonAsync<JsonElement>($"{Url}?kind=week&date=2024-12-30", Token);
         Assert.NotEmpty(raw.GetProperty("requestToken").GetString()!);
         var json = raw.GetProperty("plan");
@@ -549,7 +547,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var leap = await Save(client, NonWeekly("month", "2024-02-29", 0, 0));
         Assert.Equal(new DateOnly(2024, 2, 29), leap.End);
 
-        converted.OpportunityAmount = 45;
+        first.OpportunityAmount = 45;
         closed.OwnerId = other.Id;
         team.OwnerId = sales.Id;
         await db.SaveChangesAsync(Token);
