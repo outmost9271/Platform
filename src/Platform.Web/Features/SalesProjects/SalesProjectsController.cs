@@ -406,6 +406,15 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Task.FromResult<string?>(null);
     });
 
+    [HttpPut("{id:guid}/cost-sheet")]
+    public Task<IActionResult> SaveCostSheet(Guid id, SalesCostSheetInput input, CancellationToken token) =>
+        Change(id, input.Version, token, (_, content, actor) => {
+            try { content.CostSheet = SalesProjectRules.CostSheet(input); }
+            catch (ArgumentException e) { return Task.FromResult<string?>(e.Message); }
+            Audit(content, actor, "costSheet", $"保存成本单，合计 {content.CostSheet.Total:0.00} 元");
+            return Task.FromResult<string?>(null);
+        });
+
     [HttpPost("{id:guid}/quotes")]
     public Task<IActionResult> CreateQuote(Guid id, SalesVersionInput input, CancellationToken token) =>
         AddQuote(id, null, input.Version, token);

@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
-// A project is a transaction boundary: stages, independent quotes and audit events are
+// A project is a transaction boundary: stages, the cost sheet, independent quotes and audit events are
 // persisted together. Queryable identity/ownership/state fields remain relational.
 public sealed class SalesProject
 {
@@ -106,6 +106,7 @@ public sealed class ProjectContent
     public string Budget { get; set; } = "";
     public Dictionary<int, ProjectStageData> Stages { get; set; } = new();
     public List<ProjectFollowUp> FollowUps { get; set; } = [];
+    public ProjectCostSheet CostSheet { get; set; } = new([], "", 0);
     public List<ProjectQuote> Quotes { get; set; } = [];
     public int NextQuoteNumber { get; set; } = 1;
 
@@ -137,6 +138,8 @@ public sealed class ProjectStageData
     public Dictionary<string, string> Fields { get; set; } = new();
     public List<string> CompletedTasks { get; set; } = [];
 }
+
+public sealed record ProjectCostSheet(ProjectQuoteLine[] Lines, string Note, decimal Total);
 
 public sealed class ProjectQuote
 {

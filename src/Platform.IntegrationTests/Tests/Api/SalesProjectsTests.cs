@@ -190,6 +190,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var id = (await Send(admin.Client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
         return (id, await Draft(owner, id, await MoveToProcurement(owner, id)));
     }
+    private static JsonElement CostSheet(JsonElement p) => p.GetProperty("content").GetProperty("costSheet");
     private static JsonElement Quotes(JsonElement p) => p.GetProperty("content").GetProperty("quotes");
     private static string QuotePath(JsonElement project, int index = 0) =>
         $"/api/sales-projects/{project.GetProperty("id").GetGuid()}/quotes/{Quotes(project)[index].GetProperty("id").GetGuid()}";
@@ -1400,6 +1401,109 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var p = await Send(client, path, submit);
         AssertRoute(Quotes(p)[0], sales, assigned);
         Assert.Equal("pending", Quotes(p)[0].GetProperty("steps")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task CostSheetIsReadableWithTheProjectAndReplaceableOnlyByOwnerOrAdmin()
+    {
+        var admin = await Login(); var owner = await Login(Role.User); var viewer = await Login(Role.User);
+        using var a = admin.Client; using var client = owner.Client; using var other = viewer.Client;
+        var input = (await Input(admin)) with { OwnerId = owner.UserId };
+        var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        var root = $"/api/sales-projects/{id}";
+        var path = root + "/cost-sheet";
+        using var denied = await other.GetAsync(root, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await GrantProjectAccess(admin, owner, viewer);
+        var initial = await Detail(owner, id);
+        AssertJson(CostSheet(initial), new { lines = Array.Empty<ProjectQuoteLine>(), note = "", total = 0 });
+        var edit = new SalesCostSheetInput(Version(initial), [new("产品", "标准", 2, "套", 12.35m),
+            new("服务", "", 0.5m, "天", 0.01m)], new string('注', 4000));
+        await ExpectStatus(other, HttpMethod.Put, path, edit, HttpStatusCode.Forbidden);
+        var saved = await Send(client, path, edit, true);
+        Assert.Equal(Version(initial) + 1, Version(saved));
+        AssertJson(CostSheet(saved), new { edit.Lines, edit.Note, total = 24.71m });
+        Assert.True(JsonElement.DeepEquals(CostSheet(saved), CostSheet(await Detail(viewer, id))));
+        Assert.Empty(Quotes(saved).EnumerateArray());
+        Assert.Equal(1, saved.GetProperty("content").GetProperty("nextQuoteNumber").GetInt32());
+        var entry = Assert.Single(saved.GetProperty("content").GetProperty("events").EnumerateArray().Skip(1));
+        Assert.Equal("costSheet", entry.GetProperty("type").GetString());
+        Assert.Equal(owner.UserId, entry.GetProperty("userId").GetGuid());
+        await ExpectStatus(a, HttpMethod.Put, path, edit, HttpStatusCode.Conflict);
+
+        var free = new SalesCostSheetInput(Version(saved), [new("赠品", "", 1, "件", 0)], "免费");
+        var revised = await Send(a, path, free, true);
+        AssertJson(CostSheet(revised), new { free.Lines, free.Note, total = 0 });
+        var cleared = await Send(client, path, new SalesCostSheetInput(Version(revised), [], ""), true);
+        Assert.True(JsonElement.DeepEquals(CostSheet(initial), CostSheet(cleared)));
+        Assert.True(JsonElement.DeepEquals(CostSheet(initial), CostSheet(await Detail(owner, id))));
+    }
+
+    [Fact]
+    public async Task CostSheetRejectsInvalidReplacementsAndSharesTheStageVersion()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
+        var root = $"/api/sales-projects/{id}";
+        var path = root + "/cost-sheet";
+        var initial = await Detail(sales, id);
+        var edit = new SalesCostSheetInput(Version(initial), [new("产品", "标准", 1, "套", 10)], "成本说明");
+        await BadRequest(client, path, new { edit.Lines, edit.Note }, true);
+        await BadRequest(client, path, new { edit.Version, edit.Note }, true);
+        await BadRequest(client, path, new { edit.Version, edit.Lines }, true);
+        await BadRequest(client, path, new { edit.Version, edit.Lines, edit.Note, total = 1 }, true);
+        await BadRequest(client, path, new { edit.Version, edit.Note, lines = new object?[] { null } }, true);
+        await BadRequest(client, path, new { edit.Version, edit.Note,
+            lines = new[] { new { name = "漏填单价", specification = "", quantity = 1, unit = "套" } } }, true);
+        await BadRequest(client, path, edit with { Note = new string('注', 4001) }, true);
+        await BadRequest(client, path, edit with { Lines = [edit.Lines[0], edit.Lines[0] with { Quantity = 0 }] }, true);
+        Assert.True(JsonElement.DeepEquals(initial, await Detail(sales, id)));
+
+        var writes = await Task.WhenAll(client.PutAsJsonAsync(path, edit, Token),
+            client.PutAsJsonAsync(root + "/stage", FirstStage(edit.Version), Token));
+        using var accepted = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
+        using var conflict = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
+        var latest = await Detail(sales, id);
+        Assert.Equal(edit.Version + 1, Version(latest));
+        Assert.True(JsonElement.DeepEquals(await accepted.Content.ReadFromJsonAsync<JsonElement>(Token), latest));
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        await BadRequest(client, path, edit with { Version = Version(latest) }, true);
+    }
+
+    [Fact]
+    public async Task CostSheetIsIndependentOfQuoteApprovalAndReadOnlyAfterCompletion()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var input = (await Input(sales)) with { ProjectType = "renewal" };
+        var lead = await Send(client, "/api/sales-projects/leads", Lead(input.CustomerId, sales.UserId));
+        var created = await Send(client, $"/api/sales-projects/leads/{lead.GetProperty("id").GetGuid()}/convert", input);
+        var id = created.GetProperty("id").GetGuid();
+        var path = $"/api/sales-projects/{id}";
+        var p = await Detail(sales, id);
+        AssertJson(CostSheet(p), new { lines = Array.Empty<ProjectQuoteLine>(), note = "", total = 0 });
+        var initial = new SalesCostSheetInput(Version(p), [new("产品", "标准", 2, "套", 9)], "厂商成本");
+        p = await Send(client, path + "/cost-sheet", initial, true);
+        p = await Send(client, path + "/stage", FirstStage(Version(p)), true);
+        p = await Send(client, path + "/advance", new SalesVersionInput(Version(p)));
+        p = await Send(client, path + "/stage", FilledStage(Version(p), 4), true);
+        p = await Draft(sales, id, p);
+        var quote = QuotePath(p);
+        var approvalVersion = await Configure(sales, first, second);
+        var pending = await Send(client, quote + "/submit", new SalesQuoteSubmitInput(Version(p), approvalVersion));
+        AssertJson(CostSheet(pending), new { initial.Lines, initial.Note, total = 18 });
+        var edit = initial with { Version = Version(pending), Lines = [initial.Lines[0] with { UnitPrice = 8 }] };
+        p = await Send(client, path + "/cost-sheet", edit, true);
+        Assert.True(JsonElement.DeepEquals(Quotes(pending), Quotes(p)));
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
+        Assert.False(p.GetProperty("canComplete").GetBoolean());
+        p = await Send(c1, quote + "/decision", new SalesDecisionInput(Version(p), 0, true, ""));
+        p = await Send(c2, quote + "/decision", new SalesDecisionInput(Version(p), 1, true, ""));
+        Assert.True(p.GetProperty("canComplete").GetBoolean());
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+        p = await Send(client, path + "/complete", new SalesCompletionInput(Version(p), "won", today, "签约"));
+        await ExpectStatus(client, HttpMethod.Put, path + "/cost-sheet", new SalesCostSheetInput(Version(p), [], ""), HttpStatusCode.Conflict);
+        AssertJson(CostSheet(await Detail(sales, id)), new { edit.Lines, edit.Note, total = 16 });
     }
 
     [Fact]

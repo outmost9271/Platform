@@ -23,6 +23,41 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void CostSheetAllowsEmptyAndZeroTotalsAndRoundsEachLineLikeAQuote()
+    {
+        var empty = SalesProjectRules.CostSheet(new(1, [], "待确认"));
+        Assert.Empty(empty.Lines);
+        Assert.Equal("待确认", empty.Note);
+        Assert.Equal(0m, empty.Total);
+        var free = new SalesCostLineInput("服务", "", 1, "项", 0);
+        var sheet = SalesProjectRules.CostSheet(new(1, [.. Enumerable.Repeat(free, 100)], ""));
+        Assert.Equal(0m, sheet.Total);
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotal(sheet.Lines));
+
+        var halfCent = free with { Quantity = 0.5m, UnitPrice = 0.01m };
+        sheet = SalesProjectRules.CostSheet(new(1, [free, halfCent, halfCent], ""));
+        Assert.Equal(0.02m, sheet.Total);
+        Assert.Equal(SalesProjectRules.QuoteTotal(sheet.Lines), sheet.Total);
+    }
+
+    [Fact]
+    public void CostSheetEnforcesQuoteLineLimitsAndTheSameInclusiveTotalCeiling()
+    {
+        var line = new SalesCostLineInput("产品", "标准", 10_000, "套", 100_000_000);
+        var sheet = SalesProjectRules.CostSheet(new(1, [line], ""));
+        Assert.Equal(1_000_000_000_000m, sheet.Total);
+        Assert.Equal(SalesProjectRules.QuoteTotal(sheet.Lines), sheet.Total);
+        var cent = line with { Quantity = 1, UnitPrice = 0.01m };
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.CostSheet(new(1, [line, cent], "")));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.CostSheet(new(1, [.. Enumerable.Repeat(cent, 101)], "")));
+        foreach (var invalid in new[] { cent with { Name = " " }, cent with { Name = new string('名', 201) },
+            cent with { Specification = new string('规', 1001) }, cent with { Unit = "" }, cent with { Unit = new string('件', 21) },
+            cent with { Quantity = 0 }, cent with { Quantity = 0.0001m }, cent with { Quantity = 1_000_001 },
+            cent with { UnitPrice = -1 }, cent with { UnitPrice = 0.001m }, cent with { UnitPrice = 100_000_001 } })
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.CostSheet(new(1, [cent, invalid], "")));
+    }
+
+    [Fact]
     public void InitialApprovalSettingsHaveNoRoutesOrAssignments()
     {
         var config = new SalesApprovalConfiguration();
