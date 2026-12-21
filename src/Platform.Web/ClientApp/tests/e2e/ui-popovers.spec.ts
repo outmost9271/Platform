@@ -103,61 +103,35 @@ for (const { scheme, width, height } of cases) {
   })
 }
 
-for (const [width, height] of [[desktopMinWidth, 640], [desktopMinWidth, 560], [desktopMinWidth, 480], [1440, 844]]) {
-  test(`calendar-${width}x${height}`, { tag: `@放大汇报日历七列均可命中，周日支持鼠标与键盘：${width}×${height}` }, async ({ page }) => {
-    await page.setViewportSize({ width, height })
-    // August 2026 spans six rows. Today is Wednesday: this Sunday belongs to the current week.
-    const today = '2026-08-26'
-    const userId = 'calendar-user'
-    await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId } }))
-    await page.route('**/api/reports', (route) => route.fulfill({
-      json: { today, userId, requestToken: 'token', followUp: '', dailyReports: [], weeklyReports: [] },
-    }))
-    await page.route('**/api/reports/calendar**', (route) => route.fulfill({
-      json: {
-        serverTime: Date.parse(`${today}T12:00:00+08:00`),
-        registrationDate: '2026-08-17',
-        workdays: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`2026-08-${17 + i}`, i % 7 < 5])),
-      },
-    }))
-    await page.goto('/reports')
-    for (const mode of ['daily', 'weekly']) {
-      const weekly = mode === 'weekly'
-      const name = weekly ? '新增周报' : '新增日报'
-      if (weekly) await page.getByRole('button', { name: '切换到周报', exact: true }).click()
-      const composer = page.getByRole('region', { name, exact: true })
-      await expect(composer.locator('[data-dates-input]')).toContainText('2026年08月')
-      await composer.getByRole('button', { name: `放大${name}`, exact: true }).click()
-      const modal = page.getByRole('dialog', { name, exact: true })
-      await expect(modal.getByText(weekly ? '以下目标至少填写一项。' : '明日目标（必填）')).toBeVisible()
-      const field = modal.locator('[data-dates-input]')
-      const calendar = modal.locator('[data-dates-dropdown]')
-      const day = (date: number) => calendar.getByRole('button', { name: `2026年08月${date}日`, exact: true })
-      await field.click()
-      await expect(calendar.locator('tbody tr')).toHaveCount(6)
-      await expectCalendarFits(calendar)
-      expect(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
-      await expect(day(17).locator('[data-status="missing"] svg')).toHaveCSS('width', '16px')
-      await expect(day(17)).toHaveCSS('width', '40px')
-      await expect(day(17)).toHaveCSS('height', '40px')
-      await expect(day(31)).toBeDisabled()
-      if (weekly) await expect(day(30)).toBeEnabled()
-      else await expect(day(30)).toBeDisabled()
-      await day(23).click()
-      await expect(field).toHaveText(weekly ? '2026年08月17日 – 08月23日' : '2026年08月23日')
-      await expect(calendar).toBeHidden()
-      await field.press('Enter')
-      await expect(calendar.locator('button[data-selected]')).toHaveCount(weekly ? 7 : 1)
-      await day(15).press('ArrowRight')
-      await expect(day(16)).toBeFocused()
-      await page.keyboard.press('Enter')
-      await expect(field).toHaveText(weekly ? '2026年08月10日 – 08月16日' : '2026年08月16日')
-      await expect(modal).toBeVisible()
-      await modal.getByRole('button', { name: '取消', exact: true }).click()
-      await expect(modal).toBeHidden()
-    }
-  })
-}
+test('showcase-calendar', { tag: '@实时展示的通用日历保留日期格状态、禁用日期和周日鼠标与键盘选择' }, async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))
+  await page.setViewportSize({ width: desktopMinWidth, height: 560 })
+  await page.route('**/api/service-tickets', (route) => route.fulfill({
+    json: { items: [], total: 0, page: 1, businessToday: '2026-08-26' },
+  }))
+  await page.goto('/ui-showcase.html?case=calendars')
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '禁用日期输入' })).toBeDisabled()
+  const today = page.getByRole('button', { name: /^今天高亮 / })
+  await today.click()
+  await expect(today).toHaveAttribute('aria-pressed', 'true')
+  const field = page.getByLabel('开始日期')
+  await expect(field).toHaveText('2026年08月26日')
+  await field.click()
+  const calendar = page.locator('[data-dates-dropdown]')
+  const day = (date: number) => calendar.getByRole('button', { name: `2026-08-${date}`, exact: true })
+  await expect(calendar.locator('tbody tr')).toHaveCount(6)
+  await expectCalendarFits(calendar)
+  await expect(day(27)).toBeDisabled()
+  await day(23).click()
+  await expect(field).toHaveText('2026年08月23日')
+  await expect(calendar).toBeHidden()
+  await field.press('Enter')
+  await day(15).press('ArrowRight')
+  await expect(day(16)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(field).toHaveText('2026年08月16日')
+})
 
 test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度变化后可直接选择末行' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-26T04:00:00Z'))

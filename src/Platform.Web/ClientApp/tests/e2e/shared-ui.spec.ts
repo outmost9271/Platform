@@ -1,5 +1,85 @@
 import { expect, test } from '@playwright/test'
+import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { customerOverview } from './helpers'
+
+test('showcase-readonly', { tag: '@展示页只渲染组件，读取业务选项和列表，表单不会写入' }, async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/') && request.method() !== 'GET') writes.push(`${request.method()} ${path}`)
+  })
+  await page.route('**/api/service-tickets/options/customers**', (route) =>
+    route.fulfill({ json: [{ id: 'customer', name: '接口返回的客户' }] })
+  )
+  await page.route('**/api/customers?*', (route) => route.fulfill({ json: {
+    items: [{ id: 'customer', fullName: '客户列表接口数据', registrationStatus: 'revoked' }], total: 1, page: 1,
+  } }))
+  await page.route('**/api/customers/customer/contacts', (route) => route.fulfill({ json: {
+    items: [{ id: 'contact', customerId: 'customer', name: '联系人接口数据', phones: ['13800138000'], emails: [],
+      position: null, salutation: null, gender: null, isEmployed: null, attitude: null, notes: null }], total: 1, page: 1,
+  } }))
+  await page.goto('/ui-showcase.html?theme=dark')
+  await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark')
+  await expect(page.getByRole('combobox', { name: '工具栏筛选', exact: true })).toBeVisible()
+  const longLabel = '用于检查长选项是否换行并且保留右侧图标空间的一条自定义展示文本'
+  await page.getByRole('textbox', { name: '自填长选项（仅演示）', exact: true }).fill(longLabel)
+  await page.getByRole('combobox', { name: '长选项与换行', exact: true }).click()
+  await expect(page.getByRole('option', { name: longLabel, exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByLabel('客户名称', { exact: true }).click()
+  await expect(page.getByRole('option', { name: '接口返回的客户' })).toBeVisible()
+  const categories = page.getByRole('navigation', { name: '组件分类' })
+  await categories.getByRole('link', { name: '列表与分页', exact: true }).click()
+  await expect(page.getByRole('list', { name: '客户记录' })).toBeVisible()
+  const customer = page.getByRole('listitem').filter({ hasText: '客户列表接口数据' })
+  await expect(customer).toContainText('吊销')
+  await customer.getByRole('link', { name: '客户列表接口数据' }).click()
+  await expect(page.getByRole('heading', { name: '客户列表接口数据' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: '联系人接口数据' }).click()
+  const contact = page.getByRole('dialog', { name: '联系人接口数据' })
+  await expect(contact).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(contact).toBeHidden()
+  await page.getByRole('link', { name: '返回客户列表' }).click()
+  await expect(customer).toBeVisible()
+  await categories.getByRole('link', { name: '表单与弹窗', exact: true }).click()
+  await page.getByRole('button', { name: '打开表单弹窗' }).click()
+  const calendarDialog = page.getByRole('dialog', { name: '表单日期浮层' })
+  await calendarDialog.getByLabel('弹窗表单日期').click()
+  await expect(page.locator('[data-dates-dropdown]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(calendarDialog).toBeVisible()
+  await expect(page.locator('[data-dates-dropdown]')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(calendarDialog).toBeHidden()
+  await page.getByRole('button', { name: '打开演示表单' }).click()
+  const dialog = page.getByRole('dialog', { name: '通用表单演示' })
+  const title = dialog.getByRole('textbox', { name: /示例标题/ })
+  await title.fill('只供演示')
+  await page.setViewportSize({ width: desktopMinWidth - 1, height: 720 })
+  await expect(page.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+  await expect(title).toHaveValue('只供演示')
+  await expect(title).toBeFocused()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('表单校验通过，未保存业务数据。')
+  await page.getByRole('combobox', { name: '表单演示状态', exact: true }).click()
+  await page.getByRole('option', { name: '保存失败', exact: true }).click()
+  const inlineForm = page.getByRole('form', { name: '通用表单演示' })
+  await inlineForm.getByRole('textbox', { name: /示例标题/ }).fill('失败时保留的标题')
+  await inlineForm.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(inlineForm.getByRole('alert')).toContainText('保留已填写内容')
+  await expect(inlineForm.getByRole('textbox', { name: /示例标题/ })).toHaveValue('失败时保留的标题')
+  await categories.getByRole('link', { name: '加载、空态与错误', exact: true }).click()
+  await page.getByRole('button', { name: '查看加载失败' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByRole('status')).toBeVisible()
+  expect(writes).toEqual([])
+  await expect(page.locator('iframe')).toHaveCount(0)
+})
 
 for (const theme of ['light', 'dark', 'custom'] as const) {
   test(`shared-controls-${theme}`, { tag: `@共享下拉和客户状态跨页面一致：${theme}` }, async ({ page }) => {

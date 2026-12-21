@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { loginAdmin } from './helpers'
+import { expectEmptyReportPanel, loginAdmin } from './helpers'
 
 const sidebarSelector = '[data-modal-workspace-sidebar]'
 const overlaySelector = '.mantine-LoadingOverlay-root'
@@ -52,12 +52,15 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
     await expect(other).toHaveAttribute('aria-selected', 'false')
     await expect(other).toHaveAttribute('tabindex', '-1')
     const panel = page.getByRole('tabpanel', { name: (await selected.innerText()).trim(), exact: true })
-    await expect(panel).toBeVisible()
+    if (selected === reports) {
+      await expect(page).toHaveURL('/reports')
+      await expectEmptyReportPanel(page)
+    } else await expect(panel).toBeVisible()
     await expect(panel.getByRole('tablist', { name: '汇报' })).toHaveCount(0)
     await expect(selected).toHaveAttribute('aria-controls', (await panel.getAttribute('id'))!)
     await expect(panel).toHaveAttribute('aria-labelledby', (await selected.getAttribute('id'))!)
   }
-  await expect(page).toHaveURL(/section=service-tickets/)
+  await expect(page).toHaveURL('/reports?section=service-tickets')
   await expect(page.getByRole('tabpanel', { name: '服务工单' }).getByRole('button', { name: '新增服务工单' }).first()).toBeVisible()
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
 })
@@ -112,23 +115,6 @@ test('brand-palette', { tag: '@个人主题的色盘始终匹配当前实际生�
   await expect(sample).toHaveCSS('background-color', 'rgb(84, 66, 199)')
 })
 
-test('arrow-key-guard', { tag: '@方向键切换受离开确认保护，继续编辑保留日报和原面板' }, async ({ page }) => {
-  await loginAdmin(page)
-  await page.goto('/reports')
-  const panel = page.getByRole('tabpanel', { name: '日报与周报' })
-  const target = panel.getByLabel('明日目标')
-  await target.fill('保留我的键盘输入')
-  const reports = page.getByRole('tab', { name: '日报与周报' })
-  await reports.press('ArrowRight')
-  const confirm = page.getByRole('dialog', { name: '放弃未提交的修改？' })
-  await expect(confirm).toBeVisible()
-  await confirm.getByRole('button', { name: '继续编辑' }).click()
-  await expect(confirm).toHaveCount(0)
-  await expect(reports).toHaveAttribute('aria-selected', 'true')
-  await expect(target).toHaveValue('保留我的键盘输入')
-  await expect(page).toHaveURL(/\/reports$/)
-})
-
 test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活的二级标签' }, async ({ page }) => {
   await loginAdmin(page)
   for (const [start, from, key, to, destination] of [
@@ -153,9 +139,9 @@ for (const signedIn of [false, true]) {
     const before = await page.evaluate(() => history.length)
     await page.goto('/')
     await expect(page).toHaveURL('/reports')
-    await expect(page.getByRole('tab', { name: '日报与周报' })).toHaveAttribute('aria-selected', 'true')
-    if (signedIn) await expect(page.getByRole('button', { name: '管理', exact: true })).toBeVisible()
-    else await expect(page.getByText('请登录后查看和提交日报与周报。')).toBeVisible()
+    await expect(page.getByRole('button', { name: '账号菜单' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: '管理', exact: true })).toHaveCount(signedIn ? 1 : 0)
+    await expectEmptyReportPanel(page)
     expect(await page.evaluate(() => history.length)).toBe(before + 1)
     await page.goBack()
     await expect(page).toHaveURL('/customers')
@@ -259,7 +245,8 @@ for (const scheme of schemeCases) {
           if (tab) {
             const list = header.getByRole('tablist', { name: title, exact: true })
             await expect(list.getByRole('tab', { selected: true })).toHaveText(tab)
-            await expect(main.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible()
+            if (path === '/reports') await expectEmptyReportPanel(page)
+            else await expect(main.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible()
           } else await expect(header.getByRole('tablist')).toHaveCount(0)
           const bounds = (await header.boundingBox())!
           const shell = (await main.locator('[data-field-surface="page"]').boundingBox())!
@@ -269,7 +256,9 @@ for (const scheme of schemeCases) {
           expect(bounds.y).toBeCloseTo(24, 0)
           expect(bounds.height).toBeCloseTo(40, 0)
           expect((await heading.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
-          if (['汇报', '客户管理', '渠道管理', '市场工作', '市场计划'].includes(title)) {
+          if (path === '/reports') {
+            await expect(main.locator('[data-workspace-toolbar]')).toHaveCount(0)
+          } else if (['汇报', '客户管理', '渠道管理', '市场工作', '市场计划'].includes(title)) {
             const toolbar = main.locator('[data-workspace-toolbar]').first()
             await expect(toolbar).toBeVisible()
             const box = (await toolbar.boundingBox())!
@@ -311,28 +300,8 @@ for (const scheme of schemeCases) {
         ['/admin/logs', () => expect(main.locator('thead').getByText('信息', { exact: true })).toBeVisible()],
         ['/admin/settings', () => expect(main.getByLabel('平台名称')).toBeVisible()],
         ['/customers', () => expect(main.getByRole('heading', { name: '客户管理', level: 1, exact: true })).toBeVisible()],
-        [
-          '/reports',
-          async () => {
-            await expect(main.getByRole('heading', { name: '日报', exact: true })).toBeVisible()
-            const composer = main.getByRole('region', { name: /^(新增|编辑)日报$/ })
-            // On a non-working day the label also contains the date reminder button.
-            await expect(composer.getByRole('button', { name: /^日期(?: 日期提醒)?$/ })).toHaveText(
-              /^\d{4}年\d{2}月\d{2}日$/
-            )
-            await expect(main.getByRole('radiogroup', { name: '阅读范围' }).getByRole('radio', { name: '日报' })).toBeChecked()
-            await expect(main.getByRole('note')).toHaveText('跟进内容将在相关业务模块接入后自动引用。')
-            await expect(composer.getByRole('region', { name: '跟进内容' })).toHaveCount(0)
-          },
-        ],
-        [
-          '/reports?tab=weekly',
-          async () => {
-            await expect(main.getByRole('heading', { name: '周报', exact: true })).toBeVisible()
-            await expect(main.getByRole('radiogroup', { name: '阅读范围' }).getByRole('radio', { name: '周报' })).toBeChecked()
-            await expect(main.getByText('跟进内容将在相关业务模块接入后自动引用。')).toBeVisible()
-          },
-        ],
+        ['/reports', () => expectEmptyReportPanel(page)],
+        ['/reports?section=service-tickets', () => expect(main.getByRole('region', { name: '筛选工单' })).toBeVisible()],
         ['/account/profile', () => expect(main.getByRole('button', { name: '保存个人信息' })).toBeVisible()],
         ['/404', () => expect(main.getByRole('heading', { name: '页面不存在' })).toBeVisible()],
       ]
