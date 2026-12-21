@@ -33,18 +33,17 @@ test('localized-actions', { tag: '@密码可见性与翻页图标提供本地化
   await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeVisible()
 })
 
-test('compact-toolbar', { tag: '@最小桌面宽度下项目和线索的刷新与搜索框同行，工单空态不重复新增操作' }, async ({ page }) => {
+test('compact-toolbar', { tag: '@最小桌面宽度下项目的刷新与搜索框同行，工单空态不重复新增操作' }, async ({ page }) => {
   await loginAdmin(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 640 })
-  for (const path of ['/projects', '/projects/leads']) {
-    await page.goto(path)
-    const search = page.getByRole('textbox', { name: /^搜索/ })
-    const refresh = page.getByRole('button', { name: '刷新', exact: true })
-    await expect(search).toBeVisible()
-    await expect(refresh).toBeVisible()
-    expect(Math.abs((await search.boundingBox())!.y - (await refresh.boundingBox())!.y)).toBeLessThan(2)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(desktopMinWidth)
-  }
+  await page.goto('/projects')
+  const search = page.getByRole('textbox', { name: /^搜索/ })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  await expect(search).toBeVisible()
+  await expect(refresh).toBeVisible()
+  expect(Math.abs((await search.boundingBox())!.y - (await refresh.boundingBox())!.y)).toBeLessThan(2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(desktopMinWidth)
+
   await page.route(/\/api\/service-tickets(?:\?.*)?$/, (route) => route.fulfill({
     json: { items: [], total: 0, page: 1, requestToken: 'example', businessToday: '2026-12-11' },
   }))

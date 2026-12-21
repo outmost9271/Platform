@@ -133,9 +133,13 @@ test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活�
   await loginAdmin(page)
   for (const [start, from, key, to, destination] of [
     ['/admin/users', '用户管理', 'End', '权限目录', '/admin/permissions'],
-    ['/projects', '项目管理', 'ArrowRight', '线索池', '/projects/leads'],
+    ['/projects', '项目管理', 'ArrowRight', '报价审批', '/projects/approvals'],
   ]) {
     await page.goto(start)
+    if (start === '/projects') {
+      const tabs = page.getByRole('tablist', { name: '市场工作' })
+      await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '报价审批', '审批设置'])
+    }
     await page.getByRole('tab', { name: from, exact: true }).press(key)
     await expect(page).toHaveURL(destination)
     const current = page.getByRole('tab', { name: to, exact: true })
