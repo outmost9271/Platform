@@ -89,10 +89,11 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var owners = ranges.Select(r => r.OwnerId).ToArray();
         var starts = ranges.Select(r => r.Start).ToArray();
         var ends = ranges.Select(r => r.End).ToArray();
-        // Fetch the entire quote set once per win, even when several plan periods overlap.
+        // Read only active candidates, never a positional quote. Preserve duplicates for ambiguity checks.
         return db.Database.SqlQuery<WonProject>($"""
             SELECT p."Id", p."OwnerId", p."CustomerId", p."Name", p."Code", p."CompletedDate",
-                array_agg(r.id) AS "PlanIds", (p."Content"::jsonb -> 'quotes')::text AS "QuotesJson"
+                array_agg(r.id) AS "PlanIds", jsonb_path_query_array(p."Content"::jsonb,
+                    '$.quotes[*] ? (@.status == "approved" || @.status == "pending")')::text AS "QuotesJson"
             FROM unnest({ids}, {owners}, {starts}, {ends}) AS r(id, owner_id, start_date, end_date)
             JOIN "SalesProjects" p ON p."OwnerId" = r.owner_id AND p."CompletedDate" BETWEEN r.start_date AND r.end_date
             WHERE p."Result" = 'won'

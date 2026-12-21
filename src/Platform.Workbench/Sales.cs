@@ -320,13 +320,13 @@ internal static partial class Workbench
 
             void AddOffer(SalesOffer offer, DateOnly start, DateOnly end, int slot)
             {
-                if (offer.Status != "draft" && content.Quotes.Any(q => q.Status is "pending" or "approved"))
+                if (offer.Status != "draft" && content.Quotes.Any(SalesProjectRules.BlocksSubmission))
                     throw new InvalidOperationException($"{project.Name} 已有审批中或已通过的报价。");
-                var quote = new ProjectQuote {
-                    Code = $"BJ{content.NextQuoteNumber++:D4}", Status = offer.Status, Lines = offer.Lines,
-                    Total = SalesProjectRules.QuoteTotal(offer.Lines), Note = offer.Note
-                };
-                content.Quotes.Add(quote);
+                var quote = content.CreateQuote();
+                quote.Status = offer.Status;
+                quote.Lines = offer.Lines;
+                quote.Total = SalesProjectRules.QuoteTotal(offer.Lines);
+                quote.Note = offer.Note;
                 // 日期不足时用 14、15 点两个时段，确保审批或撤回早于下一张报价的提交。
                 DateTimeOffset Stamp(int offset, int minute)
                 {

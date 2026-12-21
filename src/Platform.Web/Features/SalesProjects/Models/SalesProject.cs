@@ -110,7 +110,7 @@ public sealed class ProjectContent
     public int NextQuoteNumber { get; set; } = 1;
 
     // A display number is never reused after deletion. Decisions and links use the immutable ID.
-    internal ProjectQuote CreateQuote(ProjectQuote? source = null)
+    public ProjectQuote CreateQuote(ProjectQuote? source = null)
     {
         var draft = new ProjectQuote {
             Code = $"BJ{NextQuoteNumber++:D4}", Lines = source?.Lines.ToList() ?? [],

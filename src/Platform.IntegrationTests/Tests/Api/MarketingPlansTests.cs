@@ -203,18 +203,17 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static void AddQuotes(SalesProject project, params ProjectQuote[] quotes)
     {
         var content = project.Read();
-        foreach (var quote in quotes)
+        foreach (var input in quotes)
         {
-            quote.Code = $"BJ{content.NextQuoteNumber++:D4}";
+            var quote = content.CreateQuote(input);
+            if (input.Status == "draft") continue;
+            quote.Status = input.Status;
+            quote.Steps = input.Steps;
             quote.ProjectName = project.Name;
-            if (quote.Status != "draft")
-            {
-                quote.SubmittedBy ??= project.OwnerId;
-                quote.SubmittedByName = "报价提交人";
-                quote.SubmittedAt = project.CreatedAt;
-                if (quote.Status == "withdrawn") WithdrawQuote(quote);
-            }
-            content.Quotes.Add(quote);
+            quote.SubmittedBy = project.OwnerId;
+            quote.SubmittedByName = "报价提交人";
+            quote.SubmittedAt = project.CreatedAt;
+            if (quote.Status == "withdrawn") WithdrawQuote(quote);
         }
         project.Write(content);
     }
