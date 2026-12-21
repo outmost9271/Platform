@@ -42,6 +42,44 @@ seed
 [[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,
     jsonb_array_elements(p."Content"::jsonb->$$events$$) event
     WHERE event->>$$type$$ IN ($$create$$, $$advance$$, $$complete$$)') == t ]]
+# Check each independent quote and its submission snapshot before the deliberate customer rename.
+[[ $(sql 'WITH quotes AS (
+    SELECT p."Name" AS project, p."OwnerId" AS seller, u."RealName" AS submitter, c."FullName" AS customer,
+        q, n, q->>$$status$$ AS status, q->$$steps$$ AS steps, (q->>$$submittedAt$$)::timestamptz AS submitted,
+        (q->>$$withdrawnAt$$)::timestamptz AS withdrawn, r.route
+    FROM "SalesProjects" p JOIN "Customers" c ON c."Id" = p."CustomerId"
+        JOIN "AspNetUsers" u ON u."Id" = p."OwnerId"
+        CROSS JOIN LATERAL jsonb_array_elements(p."Content"::jsonb->$$quotes$$) WITH ORDINALITY AS t(q, n)
+        LEFT JOIN LATERAL jsonb_array_elements((SELECT "Content"::jsonb->$$routes$$ FROM "SalesApprovalConfigurations")) AS r(route)
+            ON route->>$$id$$ = q->>$$approvalRouteId$$
+  ), nodes AS (
+    SELECT s, s->>$$status$$ AS state, (s->>$$decidedAt$$)::timestamptz AS decided,
+        submitted, withdrawn, u."RealName" AS reviewer, seller, route->$$steps$$->(pos::int - 1) AS expected
+    FROM quotes CROSS JOIN LATERAL jsonb_array_elements(steps) WITH ORDINALITY AS t(s, pos)
+        LEFT JOIN "AspNetUsers" u ON u."Id" = (s->>$$userId$$)::uuid
+  )
+  SELECT count(*) = count(DISTINCT (q->>$$id$$)::uuid)
+    AND bool_and((q->>$$code$$ = $$BJ$$ || lpad(n::text, 4, $$0$$) AND (q->>$$total$$)::numeric > 0
+        AND CASE WHEN status = $$draft$$ THEN submitted IS NULL AND q->>$$submittedBy$$ IS NULL
+            AND q->>$$submittedByName$$ = $$$$ AND q->>$$projectName$$ = $$$$ AND q->>$$customerName$$ = $$$$
+            AND q->>$$approvalRouteId$$ IS NULL AND q->>$$approvalRouteName$$ IS NULL AND steps = $$[]$$::jsonb
+        ELSE submitted IS NOT NULL AND (q->>$$submittedBy$$)::uuid = seller AND q->>$$submittedByName$$ = submitter
+            AND q->>$$projectName$$ = project AND q->>$$customerName$$ = customer AND q->>$$approvalRouteName$$ = route->>$$name$$
+            AND jsonb_array_length(steps) = 2 AND (status, steps->0->>$$status$$, steps->1->>$$status$$) IN (
+                ($$pending$$, $$pending$$, $$waiting$$), ($$pending$$, $$approved$$, $$pending$$),
+                ($$rejected$$, $$rejected$$, $$skipped$$), ($$rejected$$, $$approved$$, $$rejected$$),
+                ($$withdrawn$$, $$approved$$, $$skipped$$), ($$withdrawn$$, $$approved$$, $$approved$$),
+                ($$approved$$, $$approved$$, $$approved$$)) END
+        AND CASE WHEN status = $$withdrawn$$ THEN withdrawn >= submitted AND (q->>$$withdrawnBy$$)::uuid = seller
+            AND q->>$$withdrawnByName$$ = submitter
+        ELSE withdrawn IS NULL AND q->>$$withdrawnBy$$ IS NULL AND q->>$$withdrawnByName$$ = $$$$ END) IS TRUE)
+    -- Require all seven combinations above, including both withdrawal points.
+    AND count(DISTINCT (status, steps->1->>$$status$$)) FILTER (WHERE status <> $$draft$$) = 7
+    AND (SELECT bool_and((s->>$$userId$$ = expected->>$$userId$$ AND s->>$$label$$ = expected->>$$label$$
+        AND (s->>$$userId$$)::uuid <> seller AND s->>$$userName$$ = reviewer
+        AND CASE WHEN state IN ($$approved$$, $$rejected$$) THEN decided >= submitted AND (withdrawn IS NULL OR decided <= withdrawn)
+            AND length(s->>$$opinion$$) > 0 ELSE decided IS NULL AND s->>$$opinion$$ = $$$$ END) IS TRUE) FROM nodes)
+  FROM quotes') == t ]]
 # Compare snapshots before the deliberate customer rename. Weekly goals use the month containing Monday.
 [[ $(sql 'WITH plans AS (
     SELECT "Id", "UserId", "Version", "Kind" AS period_kind, "Start" AS first_day,
@@ -220,8 +258,16 @@ seed
         "ProjectType" AS project_type, "OpportunityAmount" AS amount,
         "ProjectType" IN ($$under100k$$, $$renewal$$) AS simplified,
         ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
-        "Content"::jsonb->$$quotes$$-> -1 AS latest, "Content"::jsonb->$$events$$ AS events
-    FROM "SalesProjects"
+        ("Content"::jsonb->>$$nextQuoteNumber$$)::int AS next_number, "Content"::jsonb->$$events$$ AS events, offers.*
+    FROM "SalesProjects" CROSS JOIN LATERAL (
+        SELECT count(*) AS quote_count, count(*) FILTER (WHERE q->>$$status$$ IN ($$pending$$, $$approved$$)) AS active,
+            count(*) FILTER (WHERE q->>$$status$$ = $$draft$$) AS drafts,
+            bool_or(q->>$$status$$ = $$rejected$$) AS rejected, bool_or(q->>$$status$$ = $$pending$$) AS pending,
+            max((q->>$$total$$)::numeric) FILTER (WHERE q->>$$status$$ = $$approved$$) AS approved_total,
+            max((q->>$$total$$)::numeric) FILTER (WHERE q->>$$status$$ = $$draft$$) AS draft_total,
+            max(n) FILTER (WHERE q->>$$status$$ = $$draft$$) > max(n) FILTER (WHERE q->>$$status$$ = $$approved$$) AS later_draft
+        FROM jsonb_array_elements("Content"::jsonb->$$quotes$$) WITH ORDINALITY AS t(q, n)
+    ) offers
   ), history AS (
     SELECT stage, simplified, saved, n, jsonb_array_length(events) AS last_event,
         item->>$$type$$ AS kind, item->>$$description$$ AS description,
@@ -240,18 +286,20 @@ seed
     AND NOT EXISTS (SELECT 1 FROM projects WHERE saved IS DISTINCT FROM CASE
         WHEN simplified AND stage <> 1 THEN ARRAY[1, 4]
         ELSE ARRAY(SELECT generate_series(1, least(stage, 5))) END)
-    AND bool_or(stage = 4 AND latest IS NULL)
-    AND bool_or(result = $$won$$ AND completed IS NOT NULL AND (latest->>$$total$$)::numeric <> amount)
-    AND bool_and(((latest->>$$total$$)::numeric > 0) IS TRUE) FILTER (WHERE result = $$won$$)
-    AND count(DISTINCT latest->>$$status$$) FILTER (WHERE stage = 4 AND latest->>$$status$$ IN ($$draft$$, $$pending$$, $$rejected$$)) = 3
-    AND NOT EXISTS (SELECT 1 FROM projects WHERE stage >= 5 AND (latest->>$$status$$ IS DISTINCT FROM $$approved$$
-        OR coalesce(jsonb_array_length(latest->$$steps$$), 0) < 2
-        OR EXISTS (SELECT 1 FROM jsonb_array_elements(latest->$$steps$$) s WHERE s->>$$status$$ IS DISTINCT FROM $$approved$$)))
+    AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
+    AND bool_and(stage >= 4 OR quote_count = 0)
+    AND bool_or(stage = 4 AND quote_count = 0)
+    AND bool_or(stage = 4 AND drafts >= 2 AND active = 0)
+    AND bool_or(stage = 4 AND rejected AND drafts > 0 AND active = 0)
+    AND bool_or(stage = 4 AND pending) AND bool_or(stage = 4 AND later_draft)
+    AND bool_and(stage < 5 OR approved_total IS NOT NULL)
+    AND bool_or(result = $$won$$ AND completed IS NOT NULL AND later_draft
+        AND approved_total <> amount AND approved_total <> draft_total)
     AND bool_and(events->0->>$$type$$ IS NOT DISTINCT FROM $$create$$)
     AND NOT EXISTS (SELECT 1 FROM history WHERE out_of_order
         OR (kind = $$stage$$ AND saves <> advances + 1)
         OR (kind = $$advance$$ AND (saves <> advances OR (simplified AND description IS DISTINCT FROM $$需求识别 → 引导采购$$)))
-        OR (kind IN ($$quote$$, $$submit$$, $$approval$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
+        OR (kind IN ($$quote$$, $$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
         OR (kind = $$complete$$ AND n <> last_event)
         OR (n = last_event AND (saves <> cardinality(saved) OR advances <> saves - 1 OR (kind = $$complete$$) <> (stage = 6))))
   FROM projects') == t ]]
