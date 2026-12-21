@@ -17,13 +17,13 @@ internal sealed class BreakthroughProgress(Dictionary<(Guid CustomerId, Guid Con
             SELECT f."CustomerId", contact.id AS "ContactId", MAX(f."Date") AS "Date"
             FROM "CustomerFollowUps" f CROSS JOIN LATERAL unnest(f."ContactIds") AS contact(id)
             WHERE f."CustomerId" = ANY({customers}) AND f."FollowUpType" = {CustomerFollowUp.KeyContactBreakthrough}
-                AND f."Date" BETWEEN {start} AND {end}
+                AND f."BreakthroughAchieved" IS TRUE AND f."Date" BETWEEN {start} AND {end}
             GROUP BY f."CustomerId", contact.id
             """).ToDictionaryAsync(row => (row.CustomerId, row.ContactId), row => row.Date, token);
         return new(latest);
     }
 
-    // Contacts may be covered by different follow-ups. A partial match has no completion date.
+    // Different successful visits can cover different contacts. A partial match has no completion date.
     public DateOnly? Latest(BreakthroughTarget target)
     {
         DateOnly? latest = null;

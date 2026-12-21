@@ -26,7 +26,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         .OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ThenBy(d => d.Id);
 
     private sealed record BoardPerson(Guid Id, string Name);
-    private sealed record BoardPlan(Guid Id, Guid UserId, string Kind, DateOnly Start, long Version, DateTimeOffset? ClosedAt,
+    private sealed record BoardPlan(Guid Id, Guid UserId, string Kind, DateOnly Start, long Version, DateTimeOffset? ReviewedAt,
         int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, string Content);
 
     private static string DisplayName(string realName, string? userName)
@@ -90,7 +90,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var month = periods["month"];
         // The board always computes live results. Do not load members' private reviews or revision histories.
         var plans = await range.At(year).Concat(range.At(quarter)).Concat(range.At(month)).Concat(range.At(week))
-            .Select(p => new BoardPlan(p.Id, p.UserId, p.Kind, p.Start, p.Version, p.ClosedAt,
+            .Select(p => new BoardPlan(p.Id, p.UserId, p.Kind, p.Start, p.Version, p.ReviewedAt,
                 p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, p.Kind == "week" ? p.Content : MarketingPlan.EmptyContent))
             .ToArrayAsync(token);
         var performance = await planService.PerformanceTotals(plans.Where(p => p.Version != 0)
@@ -102,7 +102,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             var metrics = await Metrics(filled, periods[batch.Key], performance, token);
             foreach (var plan in batch)
                 summaries[(plan.UserId, plan.Kind)] = plan.Version == 0
-                    ? new("pending", null, plan.ClosedAt) : new("filled", metrics[plan.UserId], plan.ClosedAt);
+                    ? new("pending", null, plan.ReviewedAt) : new("filled", metrics[plan.UserId], plan.ReviewedAt);
         }
 
         static MarketingBoardPeriod Describe(MarketingPeriod p) => new(p.Kind, p.Start, p.End);
@@ -144,9 +144,10 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             .GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount) })
             .ToDictionaryAsync(g => g.OwnerId, token);
 
-        // Look up each project once, but count its follow-up separately for each plan.
+        // Read each history once, but compare the live stage with each member's own target.
         var projectIds = targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray();
-        var projects = await FollowedProjects(projectIds, period.Start, period.End, token);
+        var projects = projectIds.Length == 0 ? [] : await db.SalesProjects.AsNoTracking().Where(p => projectIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => ProjectProgress.From(p, period.Start, period.End), token);
         var breakthroughs = await SelectedBreakthroughs(targets.Values, period, token);
 
         return plans.ToDictionary(plan => plan.UserId, plan =>
@@ -155,20 +156,9 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             var target = targets[plan.UserId];
             return new MarketingBoardMetrics(
                 new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount), Performance(plan),
-                new(target.Projects.Count(p => projects.Contains(p.Id)), target.Projects.Length),
+                new(target.Projects.Count(p => projects.GetValueOrDefault(p.Id).Completed(p)), target.Projects.Length),
                 new(target.Breakthroughs.Count(b => breakthroughs.Latest(b) != null), target.Breakthroughs.Length));
         });
-    }
-
-    private async Task<HashSet<Guid>> FollowedProjects(Guid[] ids, DateOnly start, DateOnly end, CancellationToken token)
-    {
-        var followed = new HashSet<Guid>();
-        if (ids.Length == 0) return followed;
-        // Follow-ups are embedded in project content. Stream the batch instead of retaining all project histories.
-        var projects = db.SalesProjects.AsNoTracking().Where(p => ids.Contains(p.Id)).AsAsyncEnumerable();
-        await foreach (var project in projects.WithCancellation(token))
-            if (MarketingPlanService.LatestFollowUp(project, start, end) != null) followed.Add(project.Id);
-        return followed;
     }
 
     public async Task<MarketingBoardDetails?> Details(MarketingPeriod period, MarketingBoardSelection selection,
@@ -222,17 +212,17 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         return items.ToArray();
     }
 
-    private sealed record ProjectProgress(string Name, string Code, string CustomerName, DateOnly? Date);
+    private sealed record BoardProject(string Name, string Code, string CustomerName, ProjectProgress Progress);
 
-    private async Task<Dictionary<Guid, ProjectProgress>> SelectedProjects(Guid[] ids, MarketingPeriod period, CancellationToken token)
+    private async Task<Dictionary<Guid, BoardProject>> SelectedProjects(Guid[] ids, MarketingPeriod period, CancellationToken token)
     {
         if (ids.Length == 0) return [];
         var selected = from p in db.SalesProjects.AsNoTracking()
             join c in db.Customers on p.CustomerId equals c.Id
             where ids.Contains(p.Id)
             select new { Project = p, c.FullName };
-        return await selected.ToDictionaryAsync(row => row.Project.Id, row => new ProjectProgress(row.Project.Name,
-            row.Project.Code, row.FullName, MarketingPlanService.LatestFollowUp(row.Project, period.Start, period.End)), token);
+        return await selected.ToDictionaryAsync(row => row.Project.Id, row => new BoardProject(row.Project.Name,
+            row.Project.Code, row.FullName, ProjectProgress.From(row.Project, period.Start, period.End)), token);
     }
 
     private Task<BreakthroughProgress> SelectedBreakthroughs(IEnumerable<MarketingTargets> targets,
@@ -261,8 +251,9 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
                 foreach (var p in target.Projects)
                 {
                     var current = projects.GetValueOrDefault(p.Id);
+                    var progress = current?.Progress ?? default;
                     items.Add(new("projects", user.Id, user.Name, p.Id, current?.Name ?? "项目已失效", current?.Code,
-                        current?.CustomerName, null, current?.Date, current?.Date != null));
+                        current?.CustomerName, null, progress.FollowUpDate, progress.Completed(p)));
                 }
             if (breakthroughs != null)
                 foreach (var b in target.Breakthroughs)

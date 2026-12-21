@@ -207,7 +207,7 @@ public sealed partial class MarketingPlansTests
         await db.SaveChangesAsync(Token);
         await SeedWeekParents(sales, colleague);
         var jointVisit = Breakthrough(customer, buyer, manager);
-        await Save(sales.Client, Week with { Projects = [Promotion(shared), Promotion(next)],
+        await Save(sales.Client, Week with { Projects = [Promotion(shared, 1), Promotion(next, 1)],
             OpportunityItems = [Opportunity(customer, "不应披露的计划商机"), Opportunity(customer, "尚未落地")],
             Breakthroughs = [jointVisit, Breakthrough(waitingCustomer, waitingContact)] });
         shared.OpportunityAmount = 45;
@@ -262,8 +262,12 @@ public sealed partial class MarketingPlansTests
         var waiting = new MarketingBoardDetail("projects", sales.Id, seller.Name, next.Id, next.Name, next.Code,
             customer.FullName, null, null, false);
         Assert.Equal([selected, waiting], await Details(sales.Client, "personal", "projects"));
-        Assert.Equal(selected with { UserId = colleague.Id, UserName = peer.Name },
+        Assert.Equal(selected with { UserId = colleague.Id, UserName = peer.Name, Completed = false },
             Assert.Single(projects, p => p.UserId == colleague.Id));
+        var pending = Assert.Single((await Get(colleague.Client)).Plan!.Projects);
+        Assert.False(pending.Completed);
+        Assert.Equal(latest, pending.FollowUpDate);
+        Assert.Equal(1, pending.ActualStage);
         Assert.Equal(2, seller.Week.Metrics!.Opportunities.Goal);
         Assert.Equal(board.Members.SelectMany(m => m.UserId == sales.Id ? new[] { sales.Id, sales.Id } : new[] { colleague.Id }),
             breakthroughs.Select(b => b.UserId));
@@ -316,5 +320,16 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(performance, await Details(client, team, "performance"));
         Assert.Equal(execution, await Details(client, team, "execution"));
         Assert.Equal(breakthroughs, await Details(client, team, "breakthroughs"));
+
+        // A later loss still reaches stage 6. Keep the original in-period follow-up date.
+        Complete(shared, latest.AddDays(1), 45, "lost");
+        await db.SaveChangesAsync(Token);
+        var reached = Assert.Single((await Get(colleague.Client)).Plan!.Projects);
+        Assert.True(reached.Completed);
+        Assert.Equal(6, reached.ActualStage);
+        Assert.Equal(latest, reached.FollowUpDate);
+        Assert.Equal(new MarketingBoardCounts(1, 1), (await Overview(colleague.Client)).Personal.Week.Metrics!.Projects);
+        Assert.Equal(selected with { UserId = colleague.Id, UserName = peer.Name },
+            Assert.Single(await Details(client, $"{team}&memberId={colleague.Id}", "projects")));
     }
 }
