@@ -44,7 +44,9 @@ public sealed partial class MarketingPlansTests
                 Only(metrics, "opportunities", "performance", "projects", "breakthroughs");
                 var opportunities = metrics.GetProperty("opportunities");
                 Only(opportunities, "count", "goal", "amount", "amountGoal");
-                if (period.Name == "week") Assert.Equal(0m, opportunities.GetProperty("amountGoal").GetDecimal());
+                var goal = opportunities.GetProperty("amountGoal").GetDecimal();
+                Assert.InRange(goal, 0m, 9_999_999_999.99m);
+                if (period.Name == "week") Assert.Equal(0m, goal % 10_000);
                 var performance = metrics.GetProperty("performance");
                 Only(performance, "amount", "amountGoal");
                 Assert.Equal(JsonValueKind.Number, performance.GetProperty("amount").ValueKind);
@@ -400,7 +402,7 @@ public sealed partial class MarketingPlansTests
         await db.SaveChangesAsync(Token);
 
         var input = Week with { PerformanceGoal = 90.99m,
-            OpportunityItems = [Opportunity(customer, "甲"), Opportunity(customer, "乙"), Opportunity(customer, "丙")],
+            OpportunityItems = [Opportunity(customer, "甲", 0), Opportunity(customer, "乙", 30_000), Opportunity(customer, "丙")],
             Projects = [Promotion(shared), Promotion(next)],
             Breakthroughs = [Breakthrough(customer, primary, director), Breakthrough(customer, buyer)] };
         await SeedWeekParents(sales, colleague, viewer);
@@ -441,7 +443,7 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(888m, overview.Personal.Month.Metrics!.Opportunities.Amount);
         Assert.Equal(new[] { sales.Id, colleague.Id }.Order(), overview.Members.Select(p => p.UserId).Order());
         var seller = Assert.Single(overview.Members, p => p.UserId == sales.Id);
-        var expected = new MarketingBoardMetrics(new(2, 3, 60, 0), new(17.85m, 90.99m), new(1, 2), new(1, 2));
+        var expected = new MarketingBoardMetrics(new(2, 3, 60, 40_000), new(17.85m, 90.99m), new(1, 2), new(1, 2));
         Assert.Equal(new MarketingBoardSummary("filled", expected), seller.Week);
         Assert.Equal(seller, (await Overview(sales.Client, date: "2024-12-30")).Personal);
         Assert.Equal(new MarketingBoardMetrics(new(1, 0, 77, 0), new(0, 0), new(1, 1), new(1, 1)),
