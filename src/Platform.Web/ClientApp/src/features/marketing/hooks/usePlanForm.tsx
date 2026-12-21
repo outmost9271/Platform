@@ -118,6 +118,6 @@ export function usePlanForm({ userId, period, plan, parentAmount, active, onSele
   const dialog = row === 'carry' ? <CarryWork key={previous?.id} userId={userId} period={period} dimension={active} draft={draft} savedProjects={original.projects}
     previous={previous} work={candidates} feedback={feedback} onClose={closeItem} onConfirm={(item, source) => confirmItem(item, false, source)} />
     : row !== undefined && <PlanItemEditor userId={userId} period={period} dimension={active} original={items[row]} index={row}
-      projects={draft.projects} savedProjects={original.projects} onClose={closeItem} onConfirm={confirmItem} />
+      work={draft} savedProjects={original.projects} onClose={closeItem} onConfirm={confirmItem} />
   return { draft, dirty, submitted, firstField, validate, reset, fields, dialog }
 }

@@ -10,7 +10,7 @@ function fixture(): Review {
   return { evidenceKey: 'key', closedAt: null, userId: 'me', userName: '用户', input: null, evidence: {
     plan: {
       id: 'week', version: 1, kind: 'week', start: '2026-04-13', end: '2026-04-19', opportunityAmount: 0,
-      performanceGoal: 0, completedPerformance: 0, opportunityCount: 1, opportunityItems: [{ ...customer, name: deal.name }],
+      performanceGoal: 0, completedPerformance: 0, opportunityCount: 1, opportunityItems: [{ ...customer, name: deal.name, amount: 0 }],
       opportunities: [deal], projects: [{ id: 'other', name: '立项', currentStage: 1, targetStage: 4, stagePath: [1, 4], followUpDate: follow.lastDate, description: '跟进' }],
       breakthroughs: [{ ...customer, contacts: [{ id: 'x', name: '经理' }], followUpDate: follow.lastDate }],
     }, parentAmount: 1000, deals: [deal], wins: [], children: [],

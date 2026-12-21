@@ -9,6 +9,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError } from '@Shared/layout/ReadFeedback'
 import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
+import { formatWan } from '@Shared/utils/currency'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import type { Period, Plan, PlanWork, WorkItem } from '../model/plans'
 import { planWorkspace } from '../public/planLinks'
@@ -57,6 +58,7 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
   const { label, icon } = usePlanGroups()[dimension]
   const title = project ? text('项目名称', 'Project') : opportunity ? text('商机名称', 'Opportunity') : text('客户', 'Customer')
   const related = opportunity ? text('客户', 'Customer') : text('联系人', 'Contacts')
+  const amount = text('商机金额', 'Opportunity amount')
   const current = text('当前阶段', 'Starting stage')
   const goal = text('目标阶段', 'Target stage')
   const description = text('描述', 'Description')
@@ -65,11 +67,12 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
   return <>
     {stages.feedback}
     <div className={table.wide}>
-      <BusinessTable variant={props.edit || project ? 'clickable' : 'plain'} layout="fixed" stickyHeader aria-label={label}>
+      <BusinessTable variant={props.edit || project ? 'clickable' : 'plain'} layout="fixed" stickyHeader tabularNums={opportunity} aria-label={label}>
         <Table.Thead><Table.Tr>
           <Table.Th scope="col" w="25%">{title}</Table.Th>
           {project ? <><Table.Th scope="col" w="15%">{current}</Table.Th><Table.Th scope="col" w="15%">{goal}</Table.Th></>
             : <Table.Th scope="col" w="25%">{related}</Table.Th>}
+          {opportunity && <Table.Th scope="col" w="20%" ta="right">{amount}</Table.Th>}
           <Table.Th scope="col">{description}</Table.Th>
           {status && <Table.Th scope="col" w={195}>{status}</Table.Th>}
         </Table.Tr></Table.Thead>
@@ -85,6 +88,7 @@ export function PlanItems({ dimension, ...props }: { dimension: Dimension } & (
               <Table.Td data-label={current}>{stages.label(item.currentStage)}</Table.Td>
               <Table.Td data-label={goal}>{stages.label(item.targetStage)}</Table.Td>
             </> : <Table.Td data-label={related}>{'contacts' in item ? item.contacts.map((c) => c.name).join('、') : item.customerName}</Table.Td>}
+            {'amount' in item && <Table.Td data-label={amount} ta="right">{formatWan(item.amount)}</Table.Td>}
             <Table.Td data-label={description} className={table.full}>
               <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>
             </Table.Td>
