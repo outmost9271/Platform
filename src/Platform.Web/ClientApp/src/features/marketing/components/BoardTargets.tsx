@@ -70,9 +70,8 @@ export function BoardTargets({ person, periods, today, personal, open, returnTo 
   const title = personal ? text('我的目标', 'My targets') : text('目标概览', 'Target overview')
   const headings = { performance: text('业绩', 'Sales'), opportunities: text('商机金额', 'Opportunities') }
   return <section aria-label={title} className={classes.targets}>
-    <Group justify="space-between" className={classes.heading}>
+    <Group className={classes.heading}>
       <Title order={personal ? 2 : 3} fz="lg" fw={600}>{title}</Title>
-      <Text size="sm" c="dimmed">{text('完成 / 目标', 'Actual / target')}</Text>
     </Group>
     <div className={table.regular}>
       <BusinessTable variant="metrics" className={classes.matrix} layout="fixed" verticalSpacing="xs" horizontalSpacing="md" aria-label={title}>

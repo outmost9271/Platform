@@ -45,7 +45,7 @@ describe('统一看板展示契约', () => {
   it('周月季年同屏，金额只标一次单位，不显示时间、差额文案与商机数量达成率', () => {
     const html = render(<BoardResults {...props} personal />)
     expect(html.match(/data-period="\w+"/g)).toEqual(['week', 'month', 'quarter', 'year'].map((key) => `data-period="${key}"`))
-    expect(visible(html)).not.toMatch(/时间进度|还差|超出|待突破|待跟进|达成率|占月|已达标/)
+    expect(visible(html)).not.toMatch(/完成 \/ 目标|时间进度|还差|超出|待突破|待跟进|达成率|占月|已达标/)
     expect(visible(html)).toContain('8 / 10 万')
     expect(visible(html)).toContain('3 / 5 万')
     expect(html.match(/金额明细"/g)).toHaveLength(8)
@@ -123,15 +123,18 @@ describe('统一看板展示契约', () => {
     }
   })
 
-  it('全组汇总与其他成员共用一组列，周商机列用数量对照而非月目标百分比', () => {
+  it('全组指标独立于成员表，周商机用数量对照而非月目标百分比', () => {
     const html = render(<BoardTeam {...memberProps} kind="month" />)
     expect(html).not.toMatch(/本人姓名|含本人|计划填报|时间进度|查看全组周度/)
-    expect(visible(html)).toContain('全组')
-    expect(visible(html)).toContain('16 / 20 万')
-    expect(visible(html)).toContain('6 / 10 万')
-    expect(html).toContain('查看全组月度目标商机金额明细')
-    expect(html).toContain('查看全组月度目标业绩金额明细')
-    expect(html).toContain('同事姓名')
+    const summary = html.match(/<section aria-label="全组"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? ''
+    expect(visible(summary)).toContain('16 / 20 万')
+    expect(visible(summary)).toContain('6 / 10 万')
+    expect(summary).toContain('查看全组月度目标商机金额明细')
+    expect(summary).toContain('查看全组月度目标业绩金额明细')
+    expect(summary).toContain('查看全组任务执行率明细')
+    const members = html.slice(html.indexOf('<table'))
+    expect(members).toContain('同事姓名')
+    expect(members).not.toContain('全组')
     expect(html).toContain('aria-sort="descending"')
     expect(progress(html, '同事姓名 · 本周任务进度')).toBeUndefined()
     expect(progress(html, '全组本周任务进度')).toContain('aria-valuenow="42.86"')
@@ -140,7 +143,17 @@ describe('统一看板展示契约', () => {
     expect(week).not.toMatch(/查看全组月度|占月|数量达成率|商机达成率|计划填报/)
     expect(week).toContain('查看全组本周商机金额明细')
     expect(visible(week)).toContain('8 万 / —')
-    expect(visible(week)).toContain('3 / 5')
+    expect(visible(week)).toContain('商机数量3 / 5')
     expect(week).toContain('查看全组任务执行率明细')
+  })
+
+  it('仅本人时仍有全组明细，没有空成员表；空组不显示汇总', () => {
+    const solo = render(<BoardTeam {...memberProps} kind="month" data={{ ...data, members: [person] }} />)
+    expect(solo).toContain('查看全组月度目标业绩金额明细')
+    expect(solo).toContain('组内暂无其他成员')
+    expect(solo).not.toContain('<table')
+    const empty = render(<BoardTeam {...memberProps} kind="month" data={{ ...data, members: [] }} />)
+    expect(empty).toContain('当前组暂无成员')
+    expect(empty).not.toMatch(/全组|<table/)
   })
 })

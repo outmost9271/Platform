@@ -33,6 +33,7 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
   const period = data.periods[kind]
   const current = Math.min(page, Math.max(1, Math.ceil(others.length / pageSize)))
   const title = text('团队概览', 'Team overview')
+  const summaryTitle = text('全组', 'Group total')
   const executionLabel = text('本周任务', 'Weekly tasks')
   const labels = {
     performance: [text('业绩', 'Sales'), text('业绩达成率', 'Sales rate')],
@@ -42,20 +43,63 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
     if (plan.status === 'missing') return text('未创建', 'Not created')
     return plan.closedAt ? text('已完结 · 未填报', 'Closed · Not submitted') : text('待填写', 'Pending')
   }
-  function amounts(metrics: Metrics, summary = false) {
+  function comparison(metrics: Metrics, dimension: AmountKind) {
+    return weekly && dimension === 'opportunities' ? `${metrics.opportunities.count} / ${metrics.opportunities.goal}`
+      : rateText(boardMeasure(metrics, kind, dimension).rate)
+  }
+  function memberAmounts(metrics: Metrics) {
     return amountColumns.map((dimension) => {
-      const [amount, comparison] = labels[dimension]
+      const [amount, label] = labels[dimension]
       return [
         <Table.Td key={amount} data-label={amount} ta="right">
-          <BoardAmount period={period} dimension={dimension} metrics={metrics} team open={summary ? openTotal : undefined} />
+          <BoardAmount period={period} dimension={dimension} metrics={metrics} />
         </Table.Td>,
-        <Table.Td key={comparison} data-label={comparison} ta="right" fw={dimension === sortedBy ? 600 : undefined}>
-          {weekly && dimension === 'opportunities' ? `${metrics.opportunities.count} / ${metrics.opportunities.goal}`
-            : rateText(boardMeasure(metrics, kind, dimension).rate)}
+        <Table.Td key={label} data-label={label} ta="right" fw={dimension === sortedBy ? 600 : undefined}>
+          {comparison(metrics, dimension)}
         </Table.Td>,
       ]
     })
   }
+
+  const members = others.length ? <Stack gap="xs" miw={0}>
+    <div className={table.wide}>
+      <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="xs" aria-label={text('组内成员', 'Group members')}>
+        <Table.Thead><Table.Tr>
+          <Table.Th scope="col" w="17%">{text('成员', 'Member')}</Table.Th>
+          {amountColumns.map((dimension) => labels[dimension].map((label, index) => {
+            const sorted = dimension === sortedBy && index === 1
+            return <Table.Th key={label} scope="col" ta="right" aria-sort={sorted ? 'descending' : undefined}
+              w={index === 0 ? undefined : '7rem'}>
+              {label}{sorted && <Icon path={mdiArrowDown} size={0.65} aria-hidden style={{ verticalAlign: 'middle' }} />}
+            </Table.Th>
+          }))}
+          <Table.Th scope="col" ta="right" w="17%">{executionLabel}</Table.Th>
+        </Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {others.slice((current - 1) * pageSize, current * pageSize).map((person) => {
+            const { metrics, closedAt } = person[kind]
+            return <Table.Tr key={person.userId}>
+              <Table.Td className={table.full}>
+                <Group gap="xs">
+                  <TableTrigger onClick={(event) => openMember(person.userId, event.currentTarget)}>{person.name}</TableTrigger>
+                  {metrics && closedAt && <Badge variant="light" color="teal">{text('已完结', 'Closed')}</Badge>}
+                </Group>
+              </Table.Td>
+              {metrics ? memberAmounts(metrics) : <Table.Td colSpan={4} ta="center" c="dimmed">{noSubmission(person[kind])}</Table.Td>}
+              <Table.Td data-label={executionLabel} ta="right">
+                {person.week.metrics ? <BoardExecution tasks={execution(person.week.metrics)} label={`${person.name} · ${text('本周任务进度', 'Weekly task progress')}`} />
+                  : weekly ? '—' : noSubmission(person.week)}
+              </Table.Td>
+            </Table.Tr>
+          })}
+        </Table.Tbody>
+      </BusinessTable>
+    </div>
+    {others.length > pageSize && <ListFooter page={current} pageSize={pageSize} total={others.length} onPageChange={setPage}>
+      {text(`其他成员 ${others.length} 人`, `${others.length} other members`)}
+    </ListFooter>}
+  </Stack> : <Empty appearance="compact" title={size ? text('组内暂无其他成员', 'No other members in this group')
+    : text('当前组暂无成员', 'No members in this group')} />
 
   return <Stack component="section" aria-label={title} gap="sm" className={classes.board}>
     <Group gap="sm">
@@ -70,51 +114,25 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
           { value: 'quarter', label: text('季度', 'Quarter') }, { value: 'year', label: text('年度', 'Year') },
         ]} />}
     </Group>
-    {size > 0 && <div className={table.wide}>
-      <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="sm" aria-label={text('组内成员', 'Group members')}>
-        <Table.Thead><Table.Tr>
-          <Table.Th scope="col" w="17%">{text('成员', 'Member')}</Table.Th>
-          {amountColumns.map((dimension) => labels[dimension].map((label, index) => {
-            const sorted = dimension === sortedBy && index === 1
-            return <Table.Th key={label} scope="col" ta="right" aria-sort={sorted ? 'descending' : undefined}
-              w={index === 0 ? undefined : '12%'}>
-              {label}{sorted && <Icon path={mdiArrowDown} size={0.65} aria-hidden style={{ verticalAlign: 'middle' }} />}
-            </Table.Th>
-          }))}
-          <Table.Th scope="col" ta="right" w="17%">{executionLabel}</Table.Th>
-        </Table.Tr></Table.Thead>
-        <Table.Tbody>
-          <Table.Tr className={classes.summary}>
-            <Table.Td className={table.full}>{text('全组', 'Group total')}</Table.Td>
-            {total ? amounts(total, true) : <Table.Td colSpan={4} ta="center" c="dimmed">{text('暂无填报', 'No submissions')}</Table.Td>}
-            <Table.Td data-label={executionLabel} ta="right">
-              {weeklyTasks ? <BoardExecution tasks={weeklyTasks} label={text('全组本周任务进度', 'Group task progress this week')}
-                open={(trigger) => openTotal(data.periods.week, 'execution', trigger)} /> : '—'}
-            </Table.Td>
-          </Table.Tr>
-          {others.slice((current - 1) * pageSize, current * pageSize).map((person) => {
-            const { metrics, closedAt } = person[kind]
-            return <Table.Tr key={person.userId}>
-              <Table.Td className={table.full}>
-                <Group gap="xs">
-                  <TableTrigger onClick={(event) => openMember(person.userId, event.currentTarget)}>{person.name}</TableTrigger>
-                  {metrics && closedAt && <Badge variant="light" color="teal">{text('已完结', 'Closed')}</Badge>}
-                </Group>
-              </Table.Td>
-              {metrics ? amounts(metrics) : <Table.Td colSpan={4} ta="center" c="dimmed">{noSubmission(person[kind])}</Table.Td>}
-              <Table.Td data-label={executionLabel} ta="right">
-                {person.week.metrics ? <BoardExecution tasks={execution(person.week.metrics)} label={`${person.name} · ${text('本周任务进度', 'Weekly task progress')}`} />
-                  : weekly ? '—' : noSubmission(person.week)}
-              </Table.Td>
-            </Table.Tr>
-          })}
-        </Table.Tbody>
-      </BusinessTable>
-    </div>}
-    {!others.length && <Empty appearance="compact" title={size ? text('组内暂无其他成员', 'No other members in this group')
-      : text('当前组暂无成员', 'No members in this group')} />}
-    {others.length > pageSize && <ListFooter page={current} pageSize={pageSize} total={others.length} onPageChange={setPage}>
-      {text(`其他成员 ${others.length} 人`, `${others.length} other members`)}
-    </ListFooter>}
+    {size ? <div className={classes.teamLayout}>
+      <section aria-label={summaryTitle} className={classes.summary}>
+        <Title order={3} fz="sm" fw={600}>{summaryTitle}</Title>
+        {total ? amountColumns.map((dimension) => <div className={classes.summaryRow} key={dimension}>
+          <span>{labels[dimension][0]}</span>
+          <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
+          {(!weekly || dimension !== 'opportunities') && <span className={classes.summaryRate}>{comparison(total, dimension)}</span>}
+        </div>) : <div className={classes.summaryRow}>{text('暂无填报', 'No submissions')}</div>}
+        {weekly && total && <div className={classes.summaryRow}>
+          <span>{labels.opportunities[1]}</span>
+          <span className={classes.pair}>{comparison(total, 'opportunities')}</span>
+        </div>}
+        <div className={classes.summaryRow}>
+          <span>{executionLabel}</span>
+          {weeklyTasks ? <BoardExecution tasks={weeklyTasks} label={text('全组本周任务进度', 'Group task progress this week')}
+            open={(trigger) => openTotal(data.periods.week, 'execution', trigger)} /> : <span>—</span>}
+        </div>
+      </section>
+      {members}
+    </div> : members}
   </Stack>
 }

@@ -19,6 +19,7 @@
 }
 
 .targets,
+.summary,
 .work {
   min-inline-size: 0;
   background: var(--app-page-field);
@@ -71,10 +72,39 @@ table.matrix {
 }
 
 .rate { font-size: var(--mantine-font-size-sm); font-weight: 400; }
-.board tr.summary { background: var(--board-surface); font-weight: 600; }
-.summary .amount { justify-content: flex-end; text-align: end; }
-.summary .teamTasks { min-inline-size: 4rem; min-block-size: 1.75rem; text-align: end; font-size: inherit; }
-.summary :is(.amount, .teamTasks) { color: var(--mantine-color-anchor); }
+
+.teamLayout {
+  display: grid;
+  grid-template-columns: clamp(18.75rem, 26%, 23rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--mantine-spacing-lg);
+}
+
+.summary {
+  padding-inline: var(--mantine-spacing-md);
+
+  & > h3 {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--app-toolbar-field-size);
+  }
+  & .amount { justify-content: flex-end; text-align: end; }
+  & .teamTasks { min-block-size: 1.75rem; font-size: inherit; }
+}
+
+.summaryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 4rem) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--mantine-spacing-xs);
+  min-block-size: var(--app-list-row-height);
+  padding-block: 4px;
+
+  & > :nth-child(2):last-child { grid-column: 2 / -1; text-align: end; }
+}
+
+.summaryRate,
+.summary .teamTasks { min-inline-size: 4rem; text-align: end; }
 
 .board :is(.amount, .teamTasks) {
   border-radius: var(--mantine-radius-sm);
@@ -115,6 +145,10 @@ table.matrix {
     & button { color: var(--mantine-color-anchor); }
   }
   &:has(button:active) { background-color: var(--app-list-pressed); }
+}
+
+@container (width < 72rem) {
+  .teamLayout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @container (width < 66rem) {
