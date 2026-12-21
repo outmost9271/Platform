@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { LanguageProvider } from '@Shared/i18n/I18n'
 import { buildPlanTree, periodKey } from '../model/planTree'
 import { periodFor, type PlanEntry, type PlanKind } from '../model/plans'
+import { PlanCalendar } from './PlanCalendar'
 import { PlanScope } from './PlanLedger'
 
 const i18n = createInstance()
@@ -26,6 +27,24 @@ function render(selected: PlanEntry, weeks: PlanEntry[] = []) {
     <PlanScope scope={scope} today={today} link={() => ({ state: { listKey: 'source' }, onClick: () => {} })} create={() => {}} />
   </MemoryRouter></MantineProvider></LanguageProvider></I18nextProvider>)
 }
+
+describe('单列计划目录', () => {
+  it('只展开所选月份的季度，缺月不占位，未建月份的季度仍可选择', () => {
+    const spring = entry('quarter', '2026-04-01')
+    const may = entry('month', '2026-05-01')
+    const tree = buildPlanTree([year, spring, may, entry('quarter', '2026-07-01'), quarter, month])!
+    const scope = tree.nodes.get(periodKey(may))!
+    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><LanguageProvider><MantineProvider>
+      <PlanCalendar roots={tree.roots} scope={scope} today="2026-12-12" select={() => {}} />
+    </MantineProvider></LanguageProvider></I18nextProvider>)
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="2026 年 5 月"')
+    expect(html).not.toMatch(/aria-label="2026 年 (4|6|12) 月"/)
+    expect(html).toContain('第三季度')
+    expect(html).toContain('本季度')
+  })
+})
 
 describe('所选计划与直属下级', () => {
   it('只比较直接下级，保留超额比例、上级分解、完结和建档入口', () => {

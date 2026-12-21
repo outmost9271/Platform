@@ -10,6 +10,20 @@ function planRow(page: Page, kind: string, start: string) {
     .filter({ has: page.locator(`a[href*="kind=${kind}&date=${start}"]`) })
 }
 
+async function revealMonth(page: Page, date: string) {
+  const nav = page.getByRole('navigation', { name: '计划日历' })
+  const year = `${date.slice(0, 4)} 年`
+  const picker = nav.getByRole('combobox', { name: '计划年度' })
+  if (await picker.inputValue() !== year) {
+    await picker.click()
+    await page.getByRole('option', { name: year, exact: true }).click()
+  }
+  const month = Number(date.slice(5, 7))
+  const quarter = nav.getByRole('button', { name: `第${'一二三四'[Math.floor((month - 1) / 3)]}季度` })
+  if (await quarter.getAttribute('aria-expanded') === 'false') await quarter.press('Enter')
+  return nav.getByRole('button', { name: `${year} ${month} 月` })
+}
+
 async function createParents(page: Page, monday: string) {
   const url = '/api/marketing-plans'
   const { requestToken } = await (await page.request.get(`${url}/entries`)).json()
@@ -136,7 +150,7 @@ test('plan-results', { tag: '@列表与详情独立比较商机和赢单业绩�
   await expect(sales.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
   await page.getByRole('link', { name: '返回计划列表' }).click()
   await expect(scope.getByRole('link', { name: '查看年计划' })).toBeFocused()
-  await page.getByRole('button', { name: '2026 年 12 月' }).click()
+  await (await revealMonth(page, week.start)).click()
   const weekRow = planRow(page, week.kind, week.start)
   await expect(weekRow.getByRole('cell')).toHaveText([
     /2026-12-28 – 2027-01-03/, '执行中', /¥45\.25 \/ ¥90\.50\s*50%/, /¥150\.00\s*占月目标 25%/,
@@ -195,7 +209,7 @@ test('category-drafts', { tag: '@周计划按类别保留草稿，商机只读�
     await expect(row).toContainText('待填写')
     await expect(page.getByLabel('商机数量')).toHaveCount(0)
     await page.reload()
-    await page.getByRole('button', { name: '2030 年 2 月' }).click()
+    await (await revealMonth(page, start)).click()
     await row.click()
     const form = page.getByRole('form', { name: `填写${kind}` })
     for (const field of ['商机数量', '商机金额（元）', '占月目标']) await expect(form.getByLabel(field)).not.toBeEditable()
@@ -408,13 +422,13 @@ test('board-creation', { tag: '@看板新建后留在列表，待填写不计为
   await expect(page.getByRole('link', { name: '查看周计划' })).toBeVisible()
 })
 
-test('period-list', { tag: '@年历选择直属下级、限定月份新建周计划，回到本期和详情返回恢复焦点' }, async ({ page }, testInfo) => {
+test('period-list', { tag: '@单列目录按季度开合、限定月份新建周计划，回到本期和详情返回恢复焦点' }, async ({ page }, testInfo) => {
   await loginAdmin(page)
   const monday = getCalendarWeek(getBusinessToday()).start
   await createParents(page, monday)
   await page.goto(plansUrl)
   const calendar = page.getByRole('navigation', { name: '计划日历' })
-  const month = calendar.getByRole('button', { name: `${monday.slice(0, 4)} 年 ${Number(monday.slice(5, 7))} 月` })
+  const month = await revealMonth(page, monday)
   const weekly = page.getByRole('button', { name: '新建周计划' })
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('市场计划')
   await expectCenteredRow(page.getByRole('button', { name: '回到本期' }), page.getByRole('button', { name: '刷新计划列表' }),
@@ -442,6 +456,13 @@ test('period-list', { tag: '@年历选择直属下级、限定月份新建周计
   await calendar.getByRole('button', { name: /年度计划/ }).press('Enter')
   await expect(row).toHaveCount(0)
   await expect(page.getByRole('table', { name: '季度计划列表' })).toBeVisible()
+  await expect(month).toHaveCount(0)
+  await revealMonth(page, monday)
+  await expect(month).toBeVisible()
+  const quarter = calendar.locator('button[aria-expanded="true"]')
+  await quarter.press('Space')
+  await expect(month).toHaveCount(0)
+  await revealMonth(page, monday)
   await month.press('Space')
   await expect(row).toBeVisible()
   await page.getByText('已完结 0', { exact: true }).click()

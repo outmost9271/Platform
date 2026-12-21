@@ -1,7 +1,7 @@
 .workspace {
   --separator: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
   display: grid;
-  grid-template-columns: clamp(15rem, 21%, 18rem) minmax(0, 1fr);
+  grid-template-columns: clamp(13.5rem, 18%, 15rem) minmax(0, 1fr);
   gap: var(--mantine-spacing-xl);
   align-items: start;
   padding-block-start: var(--mantine-spacing-lg);
@@ -10,41 +10,51 @@
 }
 
 .calendar {
-  display: grid;
-  gap: var(--mantine-spacing-sm);
+  align-self: stretch;
   border-inline-end: var(--separator);
   padding-inline-end: var(--mantine-spacing-lg);
-  padding-block-end: var(--mantine-spacing-md);
   min-inline-size: 0;
 }
 
-.period {
-  border-radius: var(--mantine-radius-md);
-  padding: var(--mantine-spacing-xs);
-  &:not([data-active]):hover { background: var(--app-list-hover); color: var(--mantine-color-anchor); }
-  &[data-active] {
-    background: var(--app-tree-active-bg);
-    color: var(--app-tree-active-color);
-  }
+.annual {
+  margin-block: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+  padding-block-end: var(--mantine-spacing-xs);
+  border-block-end: var(--separator);
+  &:last-child { border-block-end: 0; }
 }
 
-.months {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+.period,
+.month {
+  min-block-size: 2.625rem;
+  padding-inline: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  font-weight: 600;
+  &:not([data-active]):hover { background: var(--app-list-hover); }
+  &[data-active] {
+    color: var(--app-tree-active-color);
+    background: var(--app-tree-active-bg);
+    box-shadow: inset 3px 0 currentColor;
+  }
+  &:focus-visible { outline-offset: -2px; }
+}
+
+.chevron { color: var(--mantine-color-dimmed); }
+.period[aria-expanded='true'] .chevron { transform: rotate(90deg); color: inherit; }
+
+.calendar .months {
+  margin-inline-start: calc(var(--mantine-spacing-xs) + 0.6rem);
+  padding-inline-start: 0;
+  margin-block: 2px var(--mantine-spacing-xs);
+  border-inline-start: var(--separator);
 }
 
 .month {
-  border-color: transparent;
-  &[aria-pressed='false'] {
-    background: var(--app-page-field);
-    font-weight: 500;
-    &:hover { background: var(--app-list-hover); }
-  }
-  &[aria-current='date'][aria-pressed='false'] {
-    color: var(--mantine-color-anchor);
-    box-shadow: inset 0 0 0 1px currentColor;
-  }
+  margin-inline-start: -1px;
+  padding-inline-start: var(--mantine-spacing-lg);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  min-block-size: 2.375rem;
+  &:not([data-active]) { font-weight: 400; }
 }
 
 .scope {
@@ -96,13 +106,8 @@
 
 @container (width < 62rem) {
   .workspace {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: min(12rem, 32%) minmax(0, 1fr);
     gap: var(--mantine-spacing-md);
   }
-  .calendar {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-    border-inline-end: 0;
-    padding-inline-end: 0;
-    border-block-end: var(--separator);
-  }
+  .calendar { padding-inline-end: var(--mantine-spacing-xs); }
 }
