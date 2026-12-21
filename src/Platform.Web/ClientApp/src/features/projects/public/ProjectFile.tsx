@@ -71,34 +71,30 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
   </DraggableModal>
 }
 
-function ProjectFacts({ project, codesOnly, canReadChannels }: { project: ProjectDetail; codesOnly: boolean; canReadChannels: boolean }) {
+function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; canReadChannels: boolean }) {
   const text = useBilingualText()
   const separator = text('、', ', ')
-  const channels = !codesOnly && canReadChannels && project.channels?.map(({ fullName }) => fullName).join(separator)
+  const channels = canReadChannels && project.channels?.map(({ fullName }) => fullName).join(separator)
   const { statuses, types } = useProjectLabels()
   function fact(icon: string, label: string, value: string, className?: string) {
-    return <div>
+    return <div className={className}>
       <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
-      <dd className={className}>{value}</dd>
+      <dd>{value}</dd>
     </div>
   }
   return <div className={css.facts} role="group" aria-label={text('项目基本信息', 'Project information')}>
-    <dl className={css.data}>
+    <dl className={css.data} data-with-lead={Boolean(project.leadCode)}>
       {fact(mdiPound, text('项目编号', 'Project code'), project.code, css.code)}
       {project.leadCode && fact(mdiAccountSearchOutline, text('线索编号', 'Lead code'), project.leadCode, css.code)}
-      {!codesOnly && <>
-        {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
-        {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator))}
-        {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
-        {fact(mdiFlagOutline, text('项目状态', 'Project status'), statuses[project.projectStatus])}
-        {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
-        {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
-        {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
-      </>}
+      {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
+      {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator))}
+      {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
+      {fact(mdiFlagOutline, text('项目状态', 'Project status'), statuses[project.projectStatus])}
+      {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
+      {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
+      {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
+      {channels && fact(mdiAccountNetworkOutline, text('关联渠道', 'Linked channels'), channels, css.channels)}
     </dl>
-    {channels && <dl className={css.data}>
-      {fact(mdiAccountNetworkOutline, text('关联渠道', 'Linked channels'), channels)}
-    </dl>}
   </div>
 }
 
@@ -230,7 +226,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
         </>
       }>
-        <ProjectFacts project={project} codesOnly={view === 'quote'} canReadChannels={meta.canReadChannels} />
+        <ProjectFacts project={project} canReadChannels={meta.canReadChannels} />
       </WorkspaceToolbar>
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>

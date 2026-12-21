@@ -46,7 +46,7 @@ export function FollowUpList({ records, canReadChannels, addAction }: {
           </div>
           <span className={css.marker} aria-hidden />
           <Stack gap="sm" className={css.details}>
-            <Group gap="xs" justify="space-between">
+            <Group gap="md">
               <Group gap="xs" wrap="nowrap" miw={0}>
                 <Avatar size={32} aria-hidden>{Array.from(item.userName)[0]}</Avatar>
                 <Text fw={600}>{item.userName}</Text>

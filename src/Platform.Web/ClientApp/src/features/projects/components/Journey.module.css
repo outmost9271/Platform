@@ -25,13 +25,11 @@
 .data {
   margin: 0;
   display: grid;
-  gap: var(--mantine-spacing-md);
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   /* Only the customer, contact and owner have unbounded names. */
   --single-row: max-content repeat(3, auto) repeat(4, max-content);
-  &:not(:has(> :nth-child(3))) { display: flex; flex-wrap: wrap; }
-  & + & { margin-block-start: var(--mantine-spacing-md); }
-  & > div {
+  & > div:not(.channels) {
     display: grid;
     grid-row: span 2;
     grid-template-rows: subgrid;
@@ -55,13 +53,21 @@
     line-height: 1.5rem;
     font-variant-numeric: tabular-nums;
   }
-  & .code { font-family: var(--mantine-font-family-monospace); font-size: 0.9375rem; }
-  & .amount { font-size: var(--mantine-font-size-lg); color: var(--app-tinted-text); }
+  & .code dd { font-family: var(--mantine-font-family-monospace); font-size: 0.9375rem; }
+  & .amount dd { font-size: var(--mantine-font-size-lg); color: var(--app-tinted-text); }
+  & .channels {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: var(--mantine-spacing-sm);
+    & dt { flex: none; }
+    & dd { min-width: 0; }
+  }
 }
 .journey {
   display: grid;
-  grid-template-columns: clamp(205px, 19cqw, 255px) minmax(0, 1fr);
-  gap: clamp(24px, 3cqw, 52px);
+  grid-template-columns: clamp(205px, 17cqw, 232px) minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
   padding-top: 6px;
 }
 .timeline { display: grid; align-self: start; }
@@ -117,7 +123,7 @@
   border-radius: 50%;
   border: 1px solid var(--line);
 }
-.work, .outcome { border-left: 1px solid var(--line); padding-left: clamp(24px, 3cqw, 48px); min-width: 0; }
+.work, .outcome { border-left: 1px solid var(--line); padding-left: clamp(20px, 2cqw, 32px); min-width: 0; }
 .work { --checklist-width: clamp(304px, 24cqw, 345px); }
 .stageActions {
   margin-inline-start: auto;
@@ -131,8 +137,7 @@
   display: grid;
   grid-template-columns: minmax(0,1fr) var(--checklist-width);
   align-items: start;
-  gap: clamp(24px, 3cqw, 48px);
-  &[data-editing='true'] { column-gap: var(--mantine-spacing-lg); }
+  gap: var(--mantine-spacing-lg);
   & > * { min-width: 0; }
 }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -172,14 +177,20 @@
     color: color-mix(in srgb, var(--mantine-color-text) 86%, var(--app-page-surface));
   }
 }
-.checklist {
+.conditions {
   --mantine-color-disabled-color: var(--project-muted);
   --mantine-color-dimmed: var(--project-muted);
   background: var(--app-page-field);
-  padding: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
   border-radius: var(--mantine-radius-md);
-  &[data-editing='true'] { padding-block-end: var(--mantine-spacing-xs); }
 }
+.document {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--mantine-spacing-sm);
+  margin-block-start: var(--mantine-spacing-sm);
+  font-variant-numeric: tabular-nums;
+}
+.task:last-child .taskLabel { padding-block-end: 0; }
 .task {
   & + & { border-block-start: 1px solid var(--line); }
   &:hover .taskLabel { color: var(--mantine-color-anchor); }
@@ -218,18 +229,18 @@
 @container facts (width >= 55rem) {
   .data { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   /* With a lead code the customer and amount share the wider third column. */
-  .data:has(> :nth-child(9)) {
+  .data[data-with-lead='true'] {
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
   }
 }
 @container facts (width >= 66rem) {
-  .data:lang(zh):has(> :nth-child(8):last-child) {
+  .data:lang(zh)[data-with-lead='false'] {
     grid-template-columns: var(--single-row);
     justify-content: space-between;
   }
 }
 @container facts (width >= 76rem) {
-  .data:lang(zh):has(> :nth-child(9)) {
+  .data:lang(zh)[data-with-lead='true'] {
     grid-template-columns: max-content var(--single-row);
     justify-content: space-between;
   }

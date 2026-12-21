@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Checkbox, Group, Indicator, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import {
-  mdiArrowRight, mdiCheckBold, mdiCheckCircleOutline, mdiClipboardListOutline, mdiContentSaveOutline, mdiEyeOutline,
+  mdiArrowRight, mdiCheckBold, mdiCheckCircleOutline, mdiChevronRight, mdiClipboardListOutline, mdiContentSaveOutline, mdiEyeOutline,
   mdiFlagOutline, mdiInformationOutline, mdiLockOutline, mdiPencilOutline, mdiUndoVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -12,7 +12,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
-import { useStageText } from '../model/projectLabels'
+import { useQuoteLabels, useStageText } from '../model/projectLabels'
 import { formatMoney } from '@Shared/utils/currency'
 import { activeBid, quoteStage } from '../model/bidDraft'
 import { useProjectMutation } from '../hooks/useProjectMutation'
@@ -33,8 +33,9 @@ function StageFields({ step, draft, edit }: {
   const text = useBilingualText()
   const stageText = useStageText()
   const { t } = useTranslation()
+  const minRows = step.number === quoteStage ? 1 : step.fields.length > 3 ? 2 : 3
   const fields = step.fields.map((name) => ({
-    label: stageText(name), value: draft.fields[name], minRows: step.fields.length > 3 ? 2 : 3, maxLength: 4000,
+    label: stageText(name), value: draft.fields[name], minRows, maxLength: 4000,
     placeholder: t(`projects.hints.${name}`, { defaultValue: '' }),
     update: (value: string) => edit?.({ fields: { ...draft.fields, [name]: value } }),
   }))
@@ -136,6 +137,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
   const quote = activeBid(quotes) ?? quotes.findLast((item) => item.status === 'draft') ?? quotes.at(-1)
+  const quoteLabels = useQuoteLabels()
+  const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
   const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
   const ready = costReady && (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const confirmed = step.tasks.length - gaps.tasks
@@ -216,10 +219,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       </Group>
       {rollbackOpen && rollback && <RollbackDialog project={project} meta={meta} onChange={onChange} current={current}
         selected={viewingCurrent ? undefined : step} options={rollback} dismiss={() => setRollbackOpen(false)} />}
-      <div className={css.main} data-editing={editing} inert={busy || undefined} aria-busy={busy}>
+      <div className={css.main} inert={busy || undefined} aria-busy={busy}>
         <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />
-        <aside>
-          <Stack gap={editing ? 'sm' : 'md'} className={css.checklist} data-editing={editing}>
+        <aside className={css.conditions}>
+          <Stack gap={editing ? 'sm' : 'md'}>
             <Group justify="space-between" wrap="nowrap">
               <Group gap={8} wrap="nowrap">
                 {editing && <Icon path={mdiClipboardListOutline} size={0.88} aria-hidden />}
@@ -239,30 +242,34 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 }} />)}
             </Stack>
           </Stack>
-          <Stack mt="md" gap={6}>
-            <Group gap="xs" justify="space-between">
+          <Stack className={css.document} gap={6} role="group" aria-label={text('成本单', 'Cost sheet')}>
+            <Group gap="xs">
               <Text fw={600}>{text('成本单', 'Cost sheet')}</Text>
-              <Badge color={costReady ? 'teal' : 'orange'}>{costReady ? text('已完成', 'Complete') : text('未完成', 'Incomplete')}</Badge>
+              <Badge variant="light" color={costReady ? 'teal' : 'orange'}>{costReady ? text('已完成', 'Complete') : text('未完成', 'Incomplete')}</Badge>
+              <Button ms="auto" variant="subtle" size="compact-sm" onClick={onCost} rightSection={<Icon path={mdiChevronRight} size={0.72} aria-hidden />}>
+                {canManage && !costReady ? text('去填写成本单', 'Fill in costs') : text('查看成本单', 'View cost sheet')}
+              </Button>
             </Group>
-            {costReady ? <Text size="sm">{text('含税成本', 'Cost incl. tax')} · {formatMoney(costSheet.total)}</Text> : <Text size="sm">{beforeDiscovery
+            {costReady ? <Group gap="xs" justify="space-between">
+              <Text size="sm" c="dimmed">{text('含税成本', 'Cost incl. tax')}</Text>
+              <Text size="sm" fw={600}>{formatMoney(costSheet.total)}</Text>
+            </Group> : <Text size="sm">{beforeDiscovery
               ? text('请先完成成本单，再填写需求识别。', 'Complete the cost sheet before starting discovery.')
               : project.stage === 1 ? text('进入价值认可前须完成成本单。', 'Complete the cost sheet before value recognition.')
                 : text('完成成本单后才能继续推进。', 'Complete the cost sheet to proceed.')}</Text>}
-            <Button variant="default" onClick={onCost}>{canManage && !costReady ? text('去填写成本单', 'Fill in costs') : text('查看成本单', 'View cost sheet')}</Button>
           </Stack>
-          {view === quoteStage && <Stack mt="md" gap={6}>
-            <Text size="sm">{!quote ? text('尚未编制报价', 'No quote yet')
-              : quote.status === 'draft' ? text('报价编制中', 'Quote in preparation')
-              : quote.status === 'pending' ? text('报价审批中', 'Quote in review')
-              : quote.status === 'withdrawn' ? text('报价已撤回', 'Quote withdrawn')
-              : quote.status === 'rejected' ? text('报价已驳回', 'Quote rejected') : text('报价已通过审批', 'Quote approved')}</Text>
+          {view === quoteStage && <Stack className={css.document} gap={6} role="group" aria-label={text('报价单', 'Quotation')}>
+            <Group gap="xs">
+              <Text fw={600}>{text('报价单', 'Quotation')}</Text>
+              <Badge variant="light" color={quoteColor}>{quoteLabel}</Badge>
+              <Button ms="auto" variant="subtle" size="compact-sm" onClick={() => onQuote(quote?.id ?? null)} rightSection={<Icon path={mdiChevronRight} size={0.72} aria-hidden />}>
+                {editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}
+              </Button>
+            </Group>
             {quote?.status === 'approved' && <Group gap="xs" justify="space-between">
-              <Text fw={600}>{quote.code}</Text>
-              <Text fw={600}>{formatMoney(quote.total)}</Text>
+              <Text size="sm" c="dimmed">{quote.code}</Text>
+              <Text size="sm" fw={600}>{formatMoney(quote.total)}</Text>
             </Group>}
-            <Button variant="default" onClick={() => onQuote(quote?.id ?? null)}>
-              {editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}
-            </Button>
           </Stack>}
         </aside>
       </div>
