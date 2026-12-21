@@ -13,7 +13,8 @@ public sealed record MarketingOpportunityInput(Guid CustomerId, [Required] strin
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 [JsonNumberHandling(JsonNumberHandling.Strict)]
-public sealed record MarketingProjectInput(Guid Id, int CurrentStage, int TargetStage, [Required] string Description);
+public sealed record MarketingProjectInput(Guid Id, int CurrentStage, int TargetStage, [Required] string Description,
+    bool Restart = false);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record MarketingBreakthroughInput(Guid CustomerId, [Required] Guid[] ContactIds, [Required] string Description);
@@ -87,9 +88,9 @@ public sealed record MarketingPlanInput(
         if (Projects == null || Breakthroughs == null) return "请完整提交项目推进和关键人突破。";
         if (Projects.Length > 100 || Breakthroughs.Length > 100) return "项目推进和关键人突破各最多 100 项。";
         if (Projects.Any(p => p == null || p.Id == Guid.Empty || p.CurrentStage is < 1 or > 5 ||
-                p.TargetStage <= p.CurrentStage || p.TargetStage > 6 || !ValidText(p.Description, 1000)) ||
+                p.TargetStage is < 1 or > 6 || !ValidText(p.Description, 1000)) ||
             Projects.DistinctBy(p => p.Id).Count() != Projects.Length)
-            return "请选择不同的项目和有效的后续阶段，填写 1 至 1000 字的描述。";
+            return "请选择不同的项目和有效的目标阶段，填写 1 至 1000 字的描述。";
         if (Breakthroughs.Any(b => b == null || b.CustomerId == Guid.Empty || !ValidText(b.Description, 1000) ||
                 b.ContactIds is not { Length: >= 1 and <= 100 } || b.ContactIds.Contains(Guid.Empty) ||
                 b.ContactIds.Distinct().Count() != b.ContactIds.Length))
@@ -100,17 +101,17 @@ public sealed record MarketingPlanInput(
 
 public sealed record MarketingPlanEntry(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
     int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedAmount, decimal? CompletedPerformance,
-    DateTimeOffset? ClosedAt = null);
+    DateTimeOffset? ReviewedAt = null);
 public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
     int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedPerformance,
     MarketingOpportunity[] Opportunities,
     MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs,
-    DateTimeOffset? ClosedAt = null, bool LateEntry = false);
+    DateTimeOffset? ReviewedAt = null, bool LateEntry = false);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
 public sealed record MarketingOpportunityItem(Guid CustomerId, string CustomerName, string Name, string Description,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Amount);
 public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDate, int CurrentStage, int TargetStage,
-    int[] StagePath, string Description);
+    int[] StagePath, string Description, int? ActualStage, bool Completed);
 public sealed record MarketingContact(Guid Id, string Name);
 public sealed record MarketingBreakthrough(Guid CustomerId, string CustomerName, MarketingContact[] Contacts,
     string Description, DateOnly? FollowUpDate);
