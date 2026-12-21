@@ -46,6 +46,7 @@ export function percent({ count, goal }: Counts, decimals: 1 | 2 = 1) {
 }
 
 export const rateText = (rate: number | null) => rate === null ? '—' : `${rate}%`
+export const boardRateText = (rate: number | null) => rate === null ? '—' : `${rate.toFixed(2)}%`
 
 export function boardMeasure(metrics: Metrics, dimension: AmountKind) {
   const amounts = amountOf(metrics[dimension])

@@ -2,11 +2,10 @@ import { Anchor, Group, Progress, Table, Text, Title, UnstyledButton } from '@ma
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { wanNumber } from '@Shared/utils/currency'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import {
-  boardMeasure, rateText, type AmountKind, type BoardPeriods, type BoardPerson, type DetailKind, type Metrics,
+  boardMeasure, boardRateText, type AmountKind, type BoardPeriods, type BoardPerson, type DetailKind, type Metrics,
 } from '../model/board'
 import type { Period } from '../model/plans'
 import { entryPath } from '../public/planLinks'
@@ -29,10 +28,11 @@ export function BoardAmount({ period, dimension, metrics, team, open, returnTo }
   open?: (period: Period, dimension: AmountKind, trigger: HTMLButtonElement, source: string) => void
 }) {
   const text = useBilingualText()
-  const { money, targets } = usePlanLabels()
+  const { boardMoney, targets } = usePlanLabels()
   const { actual, goal, rate } = boardMeasure(metrics, dimension)
+  const goalText = boardMoney(goal)
   const pair = <span className={classes.pair}>
-    <span>{wanNumber(actual)}</span><span className={classes.muted}> / {money(goal)}</span>
+    <span>{boardMoney(actual, false)}</span><span className={classes.muted}> / {goalText}</span>
   </span>
   // Member rows already have one stretched trigger. Only individual and group totals drill down by cell.
   if (!open) return pair
@@ -41,20 +41,22 @@ export function BoardAmount({ period, dimension, metrics, team, open, returnTo }
   const metric = dimension === 'opportunities' ? text('商机', 'Opportunity') : text('业绩', 'Sales')
   const label = targets[period.kind]
   const subject = text(`${team ? '全组' : ''}${label}${metric}金额`, `${team ? 'Group ' : ''}${label} · ${metric} amount`)
-  const description = text(`已完成 ${money(actual)}，目标 ${money(goal)}，达成率 ${rateText(rate)}`,
-    `Completed ${money(actual)}, target ${money(goal)}, attainment ${rateText(rate)}`)
+  const actualText = boardMoney(actual)
+  const attainment = boardRateText(rate)
+  const description = text(`已完成 ${actualText}，目标 ${goalText}，达成率 ${attainment}`,
+    `Completed ${actualText}, target ${goalText}, attainment ${attainment}`)
   const trigger = <UnstyledButton className={classes.amount} aria-haspopup="dialog" aria-label={text(`查看${subject}明细`, `View details: ${subject}`)}
     aria-description={description} data-autofocus={returnTo === source || undefined}
     onClick={(event) => open(period, dimension, event.currentTarget, source)}>
     {pair}
-    {!team && <span className={classes.rate}>{rateText(rate)}</span>}
+    {!team && <span className={classes.rate}>{attainment}</span>}
   </UnstyledButton>
   if (team) return trigger
   return <div className={classes.indicator}>
     {trigger}
     {rate !== null && <Progress.Root size={4} bg="var(--app-list-pressed)">
       <Progress.Section value={Math.min(100, rate)} color="var(--mantine-color-anchor)" withAria={false}
-        role="progressbar" aria-valuenow={Math.min(100, rate)} aria-valuetext={rateText(rate)}
+        role="progressbar" aria-valuenow={Math.min(100, rate)} aria-valuetext={attainment}
         aria-label={text(`${subject} · 达成率`, `${subject} · Attainment`)} />
     </Progress.Root>}
   </div>

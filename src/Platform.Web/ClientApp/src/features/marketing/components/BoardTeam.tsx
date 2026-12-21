@@ -9,7 +9,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import {
-  boardMeasure, execution, groupSummary, rateText, type AmountKind, type BoardOverview, type Metrics, type PlanState,
+  boardMeasure, boardRateText, execution, groupSummary, type AmountKind, type BoardOverview, type Metrics, type PlanState,
 } from '../model/board'
 import type { Period, PlanKind } from '../model/plans'
 import { BoardExecution } from './BoardExecution'
@@ -54,7 +54,7 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
           <BoardAmount period={period} dimension={dimension} metrics={metrics} />
         </Table.Td>,
         <Table.Td key={label} data-label={label} ta="right" fw={dimension === sortedBy ? 600 : undefined}>
-          {weekly && dimension === 'opportunities' ? opportunityCount(metrics) : rateText(boardMeasure(metrics, dimension).rate)}
+          {weekly && dimension === 'opportunities' ? opportunityCount(metrics) : boardRateText(boardMeasure(metrics, dimension).rate)}
         </Table.Td>,
       ]
     })
@@ -126,7 +126,7 @@ export function BoardTeam({ data, kind, changeKind, changeGroup, openTotal, open
               <Table.Td ta="right">
                 <BoardAmount period={period} dimension={dimension} metrics={total} team open={openTotal} />
               </Table.Td>
-              <Table.Td ta="right">{rateText(boardMeasure(total, dimension).rate)}</Table.Td>
+              <Table.Td ta="right">{boardRateText(boardMeasure(total, dimension).rate)}</Table.Td>
             </Table.Tr>) : <Table.Tr><Table.Td colSpan={3}>{text('暂无填报', 'No submissions')}</Table.Td></Table.Tr>}
             {weekly && total && <Table.Tr>
               <Table.Th scope="row">{labels.opportunities[1]}</Table.Th>

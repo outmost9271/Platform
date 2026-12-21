@@ -21,7 +21,7 @@ const pageSize = 20
 
 function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimension: DetailKind; title: string }) {
   const text = useBilingualText()
-  const { money: formatAmount } = usePlanLabels()
+  const { boardMoney } = usePlanLabels()
   const amounts = dimension === 'opportunities' || dimension === 'performance'
   const project = amounts || dimension === 'projects'
   const execution = dimension === 'execution'
@@ -56,7 +56,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Td data-label={customer}>{item.customerName || '—'}</Table.Td>}
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>
-        {'amount' in item ? <Table.Td data-label={money} ta="right">{formatAmount(item.amount)}</Table.Td>
+        {'amount' in item ? <Table.Td data-label={money} ta="right">{boardMoney(item.amount)}</Table.Td>
           : <Table.Td data-label={status}>
             <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
               {item.completed ? text('已完成', 'Done') : text('未完成', 'Open')}
@@ -87,8 +87,8 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const showCoverageNote = breakthroughs || (data.dimension === 'execution' && data.items.some((item) => item.type === 'breakthroughs'))
   const searchLabel = breakthroughs ? text('搜索客户或成员', 'Search customer or member')
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
-  const { money } = usePlanLabels()
-  const amount = amounts ? money(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
+  const { boardMoney } = usePlanLabels()
+  const amount = amounts ? boardMoney(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
   const completed = amounts ? 0 : items.filter((item) => item.completed).length
   const total = !amounts ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
     : data.dimension === 'performance' ? text(`赢单 ${items.length} 个 · 业绩合计 ${amount}`, `${items.length} wins · Sales ${amount}`)
