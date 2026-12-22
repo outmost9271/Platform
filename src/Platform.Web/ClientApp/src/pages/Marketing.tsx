@@ -25,8 +25,8 @@ export default function Marketing() {
       active,
       onTabChange: (index) => {
         if (index === active) return
-        const date = current.tabKey === 'weekly-monthly' ? null : searchParams.get('date')
-        setSearchParams(planTabParams(tabs[index].tabKey, date))
+        const board = current.tabKey === 'weekly-monthly' ? null : searchParams
+        setSearchParams(planTabParams(tabs[index].tabKey, board?.get('date') ?? null, board?.get('kind') ?? null))
       },
     }}>
       <Plans tab={current.tabKey} />

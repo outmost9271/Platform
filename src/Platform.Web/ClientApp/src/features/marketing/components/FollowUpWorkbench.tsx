@@ -16,7 +16,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { affectedByFollowUp, ProjectFollowUpUnavailableError, ProjectFollowUpVersionError, readFollowUp, saveFollowUp } from '../api/followUpRecords'
 import {
-  changeFollowUpType, followUpDraft, followUpErrors, hasFollowUpChanges, hasFollowUpChoices, outsideWeek,
+  changeFollowUpType, followUpDraft, followUpErrors, hasFollowUpChanges, hasFollowUpChoices, outsidePeriod,
   type BoardFollowUpType, type CustomerSelection, type FollowUpContext, type FollowUpTarget,
 } from '../model/followUps'
 import type { Period } from '../model/plans'
@@ -25,8 +25,8 @@ import { FollowUpFields } from './FollowUpFields'
 type Selection = { customer: CustomerSelection; project?: FollowUpTarget; staleVersion?: number }
 type Load = { data?: FollowUpContext; error?: unknown; access?: string }
 
-export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSaved }: {
-  userId: string; week: Period; channelsAllowed: boolean; onClose: () => void; onSaved: () => void
+export function FollowUpWorkbench({ userId, period, channelsAllowed, onClose, onSaved }: {
+  userId: string; period: Period; channelsAllowed: boolean; onClose: () => void; onSaved: () => void
 }) {
   const text = useBilingualText()
   const { t } = useTranslation()
@@ -164,12 +164,12 @@ export function FollowUpWorkbench({ userId, week, channelsAllowed, onClose, onSa
     onClose={close} closeOnEscape={!busy && !picker} closeOnClickOutside={!busy && !picker} withCloseButton={!busy}>
     <form ref={editor} noValidate onSubmit={(event) => { event.preventDefault(); void submit('save') }}>
       <Stack gap="sm" miw={0}>
-        <FollowUpFields userId={userId} admin={admin} week={week} customer={selection?.customer} project={selection?.project}
+        <FollowUpFields userId={userId} admin={admin} period={period} customer={selection?.customer} project={selection?.project}
           type={type} date={draft.date} dateError={isProject ? projectForm.submitted && !draft.date && t('customerModules.follow_up.required_date') : form.errors.date}
           selectCustomer={selectCustomer} selectType={selectType} selectProject={selectProject} onPickerChange={setPicker}
           changeDate={(date) => isProject ? projectForm.change({ date }) : form.setFieldValue('date', date)} />
-        {outsideWeek(draft.date, week) && <Alert color="orange" role="status">
-          {text('本次跟进不计入当前查看周期。', 'This follow-up falls outside the selected week.')}
+        {outsidePeriod(draft.date, period) && <Alert color="orange" role="status">
+          {text('本次跟进不计入当前查看周期。', 'This follow-up falls outside the selected period.')}
         </Alert>}
         {read.error ? <RetryNotice onRetry={reload} retryLabel={text('重新读取', 'Reload')}>
           {unavailable ? text('该对象已不允许跟进或已被删除，请重新选择。', 'This record was removed or is no longer writable.')

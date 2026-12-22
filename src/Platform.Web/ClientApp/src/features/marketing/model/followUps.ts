@@ -51,8 +51,8 @@ export function onlyProject(first?: TargetPage) {
   return first?.total === 1 && first.items.length === 1 ? first.items[0] : undefined
 }
 
-export function outsideWeek(date: string | null, week: Period) {
-  return !!date && (date < week.start || date > week.end)
+export function outsidePeriod(date: string | null, period: Period) {
+  return !!date && (date < period.start || date > period.end)
 }
 
 export function hasFollowUpChanges(draft: FollowUpDraft, initialDate: string) {

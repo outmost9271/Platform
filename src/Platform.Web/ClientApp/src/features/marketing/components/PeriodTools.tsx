@@ -15,12 +15,12 @@ export function PeriodTools({ kind, date, today, maxDate, change, onPickerChange
   }
   const field = {
     label: toolbar ? undefined : text('计划周期', 'Plan period'), 'data-autofocus': autoFocus || undefined,
+    w: toolbar ? 288 : undefined, maw: '100%',
     appearance: toolbar ? 'toolbar' as const : undefined, popoverProps, allowDeselect: false, value: start,
     minDate: '1000-01-01', maxDate,
     onChange: (value: string | null) => { if (value) change(value) },
   }
-  if (kind === 'week') return <DateField {...field} w={toolbar ? 288 : undefined} maw="100%"
-    dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
+  if (kind === 'week') return <DateField {...field} dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
     firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false}
     valueFormatter={() => `${start} – ${end}`} getDayAriaLabel={(day) => day}
     getDayAppearance={(day) => ({ highlighted: day === today })}

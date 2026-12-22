@@ -4,7 +4,6 @@
   font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  --board-surface: color-mix(in srgb, var(--mantine-color-anchor) 4%, var(--app-page-field));
   --mantine-color-dimmed: color-mix(in srgb, var(--mantine-color-text) 70%, var(--app-page-field));
 }
 
@@ -12,137 +11,88 @@
   --mantine-color-dimmed: color-mix(in srgb, var(--mantine-color-text) 82%, var(--app-page-field));
 }
 
-.personal {
+.summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
-  gap: var(--mantine-spacing-lg);
-}
-
-.targets,
-.work {
-  min-inline-size: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--app-page-field);
   border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+
+  &[data-weekly] { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(18rem, 0.72fr); }
 }
 
-.targets { background: var(--app-page-field); }
+.metric,
+.workRow {
+  position: relative;
+  min-inline-size: 0;
 
-.heading {
-  min-block-size: 3.5rem;
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-}
-
-table.matrix {
-  & > thead > tr > th {
-    padding-block: 7px;
-    background: var(--app-list-stripe);
+  &:has(button:is(:hover, :focus-visible)) {
+    background: var(--app-list-hover);
+    & button, & svg { color: var(--mantine-color-anchor); }
   }
-  & > tbody > tr:nth-child(odd) { background: transparent; }
-  & > tbody > tr { height: 4.25rem; }
-  & > tbody > tr + tr > td { border-block-start: 1px solid var(--app-list-stripe); }
-  & > tbody > tr > td { vertical-align: middle; }
+  &:has(button:active) { background: var(--app-list-pressed); }
 }
 
-.period { display: grid; gap: 3px; }
-.indicator { display: grid; gap: 4px; }
+.metric {
+  padding: var(--mantine-spacing-lg) var(--mantine-spacing-xl);
 
-/* Actual, target and unit share the same type scale in all four periods and the group table. */
-.board .amount,
+  &:not(:first-child)::before {
+    content: '';
+    position: absolute;
+    inset-block: var(--mantine-spacing-lg);
+    inset-inline-start: 0;
+    inline-size: 1px;
+    background: var(--app-list-pressed);
+  }
+  &:has(.amount) {
+    display: grid;
+    grid-template-rows: auto 1fr 6px;
+    align-items: center;
+    gap: var(--mantine-spacing-sm);
+  }
+}
+
+.caption { font-weight: 600; }
+.caption svg,
+.workRow svg,
+.muted { color: var(--mantine-color-dimmed); }
+
 .pair,
-.execution .taskSummary {
-  font-family: inherit;
+.metric .taskSummary {
   font-size: var(--mantine-font-size-md);
-  font-variant-numeric: tabular-nums;
   font-weight: 500;
   line-height: 1.4;
 }
-
-.muted,
-.workRow svg { color: var(--mantine-color-dimmed); }
 .muted { font-weight: 400; }
-
-.board .amount {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px var(--mantine-spacing-xs);
-  inline-size: 100%;
-  min-block-size: 1.75rem;
-  padding-block: 3px;
+.metric .amount .pair > :first-child {
+  font-size: var(--mantine-font-size-xl);
+  font-weight: 650;
 }
-
-.rate { font-size: var(--mantine-font-size-sm); font-weight: 400; }
-
-.teamLayout {
-  display: grid;
-  grid-template-columns: clamp(18.75rem, 26%, 23rem) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--mantine-spacing-lg);
-}
-
-.summary {
-  min-inline-size: 0;
-
-  & .amount { justify-content: flex-end; text-align: end; }
-  & .teamTasks { min-block-size: 1.75rem; min-inline-size: 4rem; text-align: end; font-size: inherit; }
-}
-
-.board :is(.amount, .teamTasks) {
-  border-radius: var(--mantine-radius-sm);
-  &:is(:hover, :focus-visible) { background-color: var(--app-list-hover); color: var(--mantine-color-anchor); }
-  &:active { background-color: var(--app-list-pressed); }
-}
-
-.work {
-  display: flex;
-  flex-direction: column;
-  background: var(--board-surface);
-}
-.emptyWork { flex: 1; }
-.execution { padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-xs); }
+.metric .taskSummary { margin-block-start: var(--mantine-spacing-xs); }
 
 .workRow {
   display: grid;
-  grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 1.35fr) minmax(4rem, auto);
+  grid-template-columns: minmax(10rem, 18%) minmax(0, 1fr) minmax(5rem, auto) auto;
   align-items: center;
-  gap: var(--mantine-spacing-md);
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  border-block-start: 1px solid var(--app-list-stripe);
+  gap: var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-sm);
+
+  &:nth-of-type(even) { background-color: var(--app-list-stripe); }
   & .pair { text-align: end; }
-  & button { font-weight: 500; }
-  &:last-child {
-    background: var(--app-page-field);
-    border-radius: 0 0 var(--mantine-radius-md) var(--mantine-radius-md);
+}
+
+@container (width < 61rem) {
+  .summary[data-weekly] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric:last-child:nth-child(3) {
+    grid-column: 1 / -1;
+    &::before { display: none; }
   }
 }
 
-.executionTrack { pointer-events: none; }
-.workRow,
-.execution {
-  position: relative;
-  flex: 1 0 auto;
-  &:has(button:is(:hover, :focus-visible)) {
-    background-color: var(--app-list-hover);
-    & button { color: var(--mantine-color-anchor); }
-  }
-  &:has(button:active) { background-color: var(--app-list-pressed); }
-}
-
-@container (width < 72rem) {
-  .teamLayout { grid-template-columns: minmax(0, 1fr); }
-}
-
-@container (width < 66rem) {
-  .personal { grid-template-columns: minmax(0, 1fr); }
-}
-
-@container (width < 40rem) {
-  .period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mantine-spacing-xs); }
-  .matrix > tbody > tr { height: auto; }
-}
-
-@container (width < 30rem) {
-  .targets { --stacked-columns: minmax(0, 1fr); }
-  .workRow { grid-template-columns: minmax(0, 1fr) auto; }
+@container (width < 42rem) {
+  .summary, .summary[data-weekly] { grid-template-columns: minmax(0, 1fr); }
+  .metric:not(:first-child)::before { display: none; }
+  .workRow { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--mantine-spacing-sm); }
   .workRow > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
 }

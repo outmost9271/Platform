@@ -8,9 +8,9 @@ import { onlyProject, targetsUrl, type BoardFollowUpType, type CustomerSelection
 import type { Period } from '../model/plans'
 import { FollowUpTargetSelect } from './FollowUpTargets'
 
-export function FollowUpFields({ userId, admin, week, customer, project, type, date, dateError, selectCustomer, selectType,
+export function FollowUpFields({ userId, admin, period, customer, project, type, date, dateError, selectCustomer, selectType,
   selectProject, changeDate, onPickerChange }: {
-  userId: string; admin: boolean; week: Period; customer?: CustomerSelection; project?: FollowUpTarget
+  userId: string; admin: boolean; period: Period; customer?: CustomerSelection; project?: FollowUpTarget
   type: BoardFollowUpType; date: string | null; dateError?: React.ReactNode
   selectCustomer: (customer: CustomerSelection) => void
   selectType: (type: BoardFollowUpType, project?: FollowUpTarget) => void
@@ -28,7 +28,7 @@ export function FollowUpFields({ userId, admin, week, customer, project, type, d
   return <>
     <Grid columns={10}>
       <Grid.Col span={7}>
-        <FollowUpTargetSelect {...picker} scope={{ period: week }} selected={customer}
+        <FollowUpTargetSelect {...picker} scope={{ period }} selected={customer}
           select={({ id, name }, token) => selectCustomer({ id, name, token })} />
       </Grid.Col>
       <Grid.Col span={3}>

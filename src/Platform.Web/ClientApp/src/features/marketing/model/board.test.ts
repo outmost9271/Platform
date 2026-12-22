@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { boardQuery, detailQuery } from '../api/marketingPlansApi'
 import {
-  amountOf, boardMeasure, execution, groupSummary, percent, summarize,
+  amountOf, boardMeasure, boardWeek, execution, groupSummary, percent, summarize,
   type BoardOverview, type BoardPerson, type Metrics, type PlanState,
 } from './board'
 import { periodFor } from './plans'
@@ -63,16 +63,16 @@ describe('统一市场计划看板', () => {
     expect(summarize([missing, pending])).toBeNull()
   })
 
-  it('本人只在上方显示，但所属组的所有周期都计入本人，不平均百分比', () => {
+  it('默认统计周度，组员行不重复本人，按当前周期合计而不平均百分比', () => {
     const members = [person('a', 10, 20), me, person('b', 5, 5)]
     const data = { ...overview, members }
-    const { others, total } = groupSummary(data)
+    const { others, total } = groupSummary(data, 'month')
     expect(others.map((p) => p.userId)).toEqual(['b', 'a'])
     expect(members.map((p) => p.userId)).toEqual(['a', 'me', 'b'])
     const annual = groupSummary(data, 'year')
     expect(annual.total).toBeNull()
-    expect(annual.weeklyTasks).toEqual({ count: 2, goal: 5 })
-    expect(groupSummary({ ...data, members: members.filter((member) => member !== me) }).weeklyTasks).toBeNull()
+    expect(groupSummary(data)).toEqual(groupSummary(data, 'week'))
+    expect(groupSummary({ ...data, members: members.filter((member) => member !== me) }).total).toBeNull()
     expect(amountOf(groupSummary(data, 'quarter').total!.opportunities)).toEqual({ count: 180, goal: 0.3 })
     expect(total?.filled).toBe(3)
     expect(percent(amountOf(total!.opportunities))).toBe(76)
@@ -85,7 +85,7 @@ describe('统一市场计划看板', () => {
   it('切换到本人不隶属的组不额外加本人；月度原始比例降序，零达成率排在无目标之前', () => {
     const members = [person('无目标', 1, 0), person('零', 0, 1), person('甲', 5000, 10000),
       person('乙', 5000, 9999.99), { ...person('未创建', 0, 1), month: missing }]
-    const { others, total } = groupSummary({ ...overview, members })
+    const { others, total } = groupSummary({ ...overview, members }, 'month')
     expect(others.map((p) => p.userId)).toEqual(['乙', '甲', '零', '无目标', '未创建'])
     expect(groupSummary({ ...overview, members }, 'week').total).toBeNull()
     expect(total?.filled).toBe(4)
@@ -118,6 +118,15 @@ describe('统一市场计划看板', () => {
       expect(selected.sortedBy).toBe('opportunities')
       expect(selected.others[0].name).toBe('月第一')
     }
+  })
+
+  it('周度沿用跨年周一，直接选择月季年时不落到上一期，切换维度保留原周一', () => {
+    expect(boardWeek('week', '2027-01-01').start).toBe('2026-12-28')
+    for (const kind of ['month', 'quarter', 'year'] as const) {
+      expect(boardWeek(kind, '2027-01-01').start).toBe('2027-01-04')
+      expect(boardWeek(kind, '2026-12-28').start).toBe('2026-12-28')
+    }
+    expect(boardWeek('month', '2026-08-01').start).toBe('2026-08-03')
   })
 
   it('看板只传周一起点与可选组，商机及业绩明细按各自周期首日查询', () => {

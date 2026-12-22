@@ -11,10 +11,12 @@ export type PlanTab = 'personal' | 'team' | 'weekly-monthly'
 export const planWorkspace = '/marketing'
 export const planListPath = `${planWorkspace}?tab=weekly-monthly`
 
-export function planTabParams(tab: PlanTab, date: string | null) {
+export function planTabParams(tab: PlanTab, date: string | null, kind: string | null = null) {
   const params = new URLSearchParams()
   if (tab !== 'personal') params.set('tab', tab)
-  if (tab !== 'weekly-monthly' && validDate(date)) params.set('date', date)
+  if (tab === 'weekly-monthly') return params
+  if (isPlanKind(kind) && kind !== 'week') params.set('kind', kind)
+  if (validDate(date)) params.set('date', date)
   return params
 }
 
