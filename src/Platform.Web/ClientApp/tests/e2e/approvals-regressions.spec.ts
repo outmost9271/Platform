@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { utils, write } from 'xlsx'
 import type {
   ApprovalConfiguration,
   ProjectDetail,
@@ -128,7 +129,7 @@ async function backToQuotes(page: Page) {
 
 async function expectSubmitted(page: Page) {
   await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /编辑报价|删除报价|保存报价|提交审批|重新提交/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /编辑报价|导入报价单|删除报价|保存报价|提交审批|重新提交/ })).toHaveCount(0)
   await expect(page.getByLabel(/行含税单价/)).toHaveCount(0)
 }
 
@@ -309,6 +310,49 @@ test('review-comments', { tag: '@评审页长客户名和环节名可折行；�
   await expect(page.getByText('请补充说明')).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: quote.steps[1].label })).toContainText(/未执行|已跳过/)
   await expect(reject).toHaveCount(0)
+})
+
+test('import-quote', { tag: '@报价表预览、失败和取消不写入，确认后只替换草稿明细，缺价阻止提交' }, async ({ page }) => {
+  const project = await setup(page, 'owner')
+  const quote = project.content.quotes[0]
+  const sheet = utils.aoa_to_sheet([
+    ['序号', '产品名称', '产品型号', '开票名称', '物料说明', '购买数量', '自带数量', '单位', '增值税税率', '含税单价(元)', '分项含税总价(元)', '产品含税总价(元)'],
+    ['1-1', '设备', 'A-1', '主机', '硬件', 2, '-', '台', '13%', 250],
+    ['1-2', null, null, '网络服务费', '升级', 5, '-', '年', '6%'],
+  ])
+  sheet['!merges'] = ['B2:B3', 'C2:C3'].map(range => utils.decode_range(range))
+  const file = { name: '产品报价单.xls', mimeType: 'application/vnd.ms-excel',
+    buffer: write(utils.book_new(sheet, '产品报价单'), { type: 'buffer', bookType: 'xls' }) }
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  const open = page.getByRole('button', { name: '导入报价单' })
+  const dialog = page.getByRole('dialog', { name: '导入报价单' })
+  const input = dialog.locator('input[type=file]')
+  const replace = dialog.getByRole('button', { name: '确认替换明细' })
+  await open.click()
+  await input.setInputFiles(file)
+  await expect(dialog.getByRole('table')).toContainText('网络服务费')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(quotePaper(page).getByRole('table')).toContainText(line.name)
+  await page.getByRole('button', { name: '编辑报价' }).click()
+  await page.getByLabel('报价说明').fill('保留说明')
+  await open.click()
+  await input.setInputFiles({ ...file, buffer: Buffer.from('invalid') })
+  await expect(dialog).toContainText('无法读取报价单')
+  await expect(replace).toBeDisabled()
+  await input.setInputFiles(file)
+  await expect(dialog).toContainText('1 条待补含税单价')
+  await replace.click()
+  await expect(page.getByLabel('第 2 行产品名称')).toHaveValue('设备')
+  await expect(page.getByLabel('第 2 行规格说明')).toHaveValue(/网络服务费[\s\S]*A-1/)
+  await expect(page.getByLabel('报价说明')).toHaveValue('保留说明')
+  const price = page.getByLabel('第 2 行含税单价')
+  await expect(price).toHaveValue('')
+  await page.getByRole('button', { name: '提交审批' }).click()
+  await expect(price).toBeFocused()
+  await price.fill('12.30')
+  await expect(quotePaper(page).locator('output')).toHaveText(/561\.50$/)
+  await page.getByRole('button', { name: '提交审批' }).click()
+  await expect(page.getByRole('dialog', { name: '提交报价审批？' })).toContainText('561.50')
 })
 
 test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交' }, async ({ page }) => {

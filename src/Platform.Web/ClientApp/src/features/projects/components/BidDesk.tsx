@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiCheck, mdiContentCopy, mdiPencilOutline, mdiPlus } from '@mdi/js'
+import { mdiCheck, mdiContentCopy, mdiPencilOutline, mdiPlus, mdiUploadOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
@@ -8,6 +8,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
 import { BidSheet } from './BidSheet'
+import { ImportQuote } from './ImportQuote'
 import { BidList, type BidListPosition } from './BidList'
 import { draftFromSheet, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
@@ -51,6 +52,7 @@ export default function BidDesk({
   const preview = useBidChain(canEdit, meta)
   const [changes, setChanges] = useState<BidDraft | null>(null)
   const [attempted, setAttempted] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [opinion, setOpinion] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState<Command | 'reload' | null>(null)
@@ -63,12 +65,12 @@ export default function BidDesk({
   useLayoutEffect(() => {
     if (quoteId !== null) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [quoteId])
-  const original = editing && quote ? draftFromSheet(quote) : null
-  const draft = original && (changes ?? original)
+  const original = (editing || importing) && quote ? draftFromSheet(quote) : null
+  const draft = editing && original ? changes ?? original : null
   const report = draft ? validateSheet(draft, text) : null
   const dirty = (editing && changes !== null) || opinion !== ''
-  const locked = dirty || Boolean(busy || conflict || confirm)
-  const { confirmLeave, commit } = useWorkspaceGuard(dirty, Boolean(busy))
+  const locked = dirty || importing || Boolean(busy || conflict || confirm)
+  const { confirmLeave, commit } = useWorkspaceGuard(dirty, importing || Boolean(busy))
   const notifyLock = useEffectEvent((value: boolean) => onLock(value))
   useLayoutEffect(() => { approvalVersion.current = preview.version }, [preview.version])
   useLayoutEffect(() => { notifyLock(locked) }, [locked])
@@ -310,6 +312,9 @@ export default function BidDesk({
               {!editing && canCopy && <Button type="button" variant="default" h="var(--app-toolbar-field-size)" loading={busy === 'copy'}
                 leftSection={<Icon path={mdiContentCopy} size={0.8} aria-hidden />} disabled={Boolean(conflict) || dirty}
                 onClick={() => { void run('copy') }}>{text('复制报价', 'Copy quote')}</Button>}
+              {canEdit && <Button type="button" variant="default" aria-haspopup="dialog" h="var(--app-toolbar-field-size)"
+                leftSection={<Icon path={mdiUploadOutline} size={0.85} aria-hidden />} disabled={Boolean(conflict)}
+                onClick={() => setImporting(true)}>{text('导入报价单', 'Import quote')}</Button>}
               {!editing && canEdit && <Button type="button" h="var(--app-toolbar-field-size)"
                 leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden />} disabled={Boolean(conflict)}
                 onClick={() => setEditing(true)}>{text('编辑报价', 'Edit quote')}</Button>}
@@ -344,6 +349,14 @@ export default function BidDesk({
           </Group>}
         </>}
       </Stack>
+      {importing && canEdit && quote && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
+        onImport={lines => {
+          updateDraft({ lines, note: draft?.note ?? quote.note })
+          setAttempted(false)
+          setFailure(null)
+          setEditing(true)
+          setImporting(false)
+        }} />}
       {confirm && quote && <BidConfirmation command={confirm.command} quote={quote} draftTotal={report?.total}
         route={preview.version === confirm.approvalVersion && preview.ready ? preview.chain.route?.name : undefined}
         dirty={dirty} busy={Boolean(busy)} cancel={() => setConfirm(null)} proceed={() => { void run(confirm.command) }} />}
