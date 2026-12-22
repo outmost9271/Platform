@@ -19,7 +19,7 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
   await expect(item('汇报')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(item('汇报')).toHaveAttribute('href', '/reports')
-  await expect(item('市场工作')).toHaveAttribute('href', '/projects')
+  await expect(item('项目管理')).toHaveAttribute('href', '/projects')
   await expect(item('市场计划')).toHaveAttribute('href', '/marketing')
   await expect(sidebar.getByRole('link', { name: /^(主页|文章|关于)$/ })).toHaveCount(0)
   await item('往来单位').click()
@@ -150,7 +150,7 @@ test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活�
   ]) {
     await page.goto(start)
     if (start === '/projects') {
-      const tabs = page.getByRole('tablist', { name: '市场工作' })
+      const tabs = page.getByRole('tablist', { name: '项目管理' })
       await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '报价审批', '审批设置'])
     }
     await page.getByRole('tab', { name: from, exact: true }).press(key)
@@ -199,7 +199,7 @@ test('brand-links', { tag: '@认证页和侧栏品牌均可用键盘通过原生
 test('removed-routes', { tag: '@已移除的入口对管理员也只显示 404' }, async ({ page }) => {
   await loginAdmin(page)
   await page.goto('/projects')
-  const tabs = page.getByRole('tablist', { name: '市场工作' })
+  const tabs = page.getByRole('tablist', { name: '项目管理' })
   await expect(tabs.getByRole('tab', { name: '项目管理' })).toBeVisible()
   await expect(tabs.getByRole('tab', { name: /周与月计划|计划管理/ })).toHaveCount(0)
   for (const path of ['/posts', '/posts/ab12cd34', '/posts/ab12cd34/edit', '/posts/new/edit', '/about', '/projects/plans']) {
@@ -256,7 +256,7 @@ for (const scheme of schemeCases) {
         ['/reports?section=service-tickets', '汇报', '服务工单'],
         ['/customers', '往来单位', '客户'],
         ['/channels', '往来单位', '渠道'],
-        ['/projects', '市场工作', '项目管理'],
+        ['/projects', '项目管理', '项目管理'],
         ['/marketing', '市场计划', '计划看板'],
         ['/admin/users', '用户与组织', '用户管理'],
         ['/admin/settings', '系统管理', '系统设置'],
@@ -287,7 +287,7 @@ for (const scheme of schemeCases) {
           expect(bounds.y).toBeCloseTo(24, 0)
           expect(bounds.height).toBeCloseTo(40, 0)
           expect((await heading.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
-          if (['汇报', '往来单位', '市场工作', '市场计划'].includes(title)) {
+          if (['汇报', '往来单位', '项目管理', '市场计划'].includes(title)) {
             const toolbar = main.locator('[data-workspace-toolbar]').first()
             await expect(toolbar).toBeVisible()
             const box = (await toolbar.boundingBox())!

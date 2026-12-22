@@ -56,7 +56,7 @@ for (const status of [401, 403]) {
     await page.goto('/reports?section=service-tickets')
     const create = page.getByRole('button', { name: '新增服务工单', exact: true })
     await expect(create).toBeEnabled()
-    await expect(sidebar(page).getByRole('link', { name: '市场工作' })).toBeVisible()
+    await expect(sidebar(page).getByRole('link', { name: '项目管理' })).toBeVisible()
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))).toContain('/reports')
     await page.evaluate(() => sessionStorage.setItem('service-ticket:pending', JSON.stringify({ owner: 'admin-a', items: [] })))
     expired = true

@@ -9,7 +9,7 @@
 - 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/app/layout/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
-- 公共一级导航依次为汇报、往来单位、市场工作、市场计划。市场工作按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
+- 公共一级导航依次为汇报、往来单位、项目管理、市场计划。项目管理按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - [汇报页壳](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)的主标题为「汇报」，右上角依次是「日报」「周报」「服务工单」三个二级标签。`/reports` 默认选中「日报」，`/reports?section=weekly` 选中「周报」。浏览器标题由当前标签名和平台名称组成（如 `周报 - YIIXCRM`）。周报仍留空，不请求业务数据。[工单列表和详情](../business/service-tickets.md#工单与查询)均选中「服务工单」。
 - [往来单位](../../src/Platform.Web/ClientApp/src/app/layout/PartnerWorkspace.tsx)使用办公楼图标，默认进入「客户」（`/customers`）。右上角依次为「客户」「渠道」（`/channels`），渠道按[权限](../business/permissions.md)显示，只有客户可用时不显示单项标签。切换标签、刷新和后退按地址选中对应目录；客户详情保留自己的档案页头，侧栏仍选中「往来单位」。
 - [日报](../business/daily-reports.md)未登录时提供登录入口。登录后工具栏左侧为日期前后切换、日历、今天、填报人和刷新，右侧为保存状态与提交或编辑操作。下方左栏展示跟进时间线，右栏依次为其他工作、当日复盘及明日目标。已提交的日报默认显示只读正文，保留换行；周报、服务工单与日报不共用表单。
@@ -67,9 +67,9 @@
 
 客户、联系人与工单共用 `RecordList`，前两者沿用共享行样式，[工单](#服务工单)保留专用网格行与跟进时间轴。普通计数与分页用 `ListFooter`，用户管理保留后台表格和 `appearance="compact"` 页脚。业务行内容、操作和请求保持独立，不引入管理全套请求和表单的万能工作台。
 
-## 市场工作
+## 项目管理
 
-[市场工作区](../../src/Platform.Web/ClientApp/src/features/projects/public/MarketWorkspace.tsx) 使用 `WorkspacePage` 和 `IconTabs`，项目管理、报价审批和审批设置共享同一内容宽度；审批资格未确认时不假选其他工作区。进入项目详情后，左侧依次为返回图标和项目名，右侧为项目内标签，不重复排列两层导航。项目编号放在下一行摘要中，刷新与编辑等操作靠右。返回目的地随项目列表、报价审批、客户档案或计划来源变化。
+[项目工作区](../../src/Platform.Web/ClientApp/src/features/projects/public/MarketWorkspace.tsx) 使用 `WorkspacePage` 和 `IconTabs`，项目管理、报价审批和审批设置共享同一内容宽度；审批资格未确认时不假选其他工作区。进入项目详情后，左侧依次为返回图标和项目名，右侧为项目内标签，不重复排列两层导航。项目编号放在下一行摘要中，刷新与编辑等操作靠右。返回目的地随项目列表、报价审批、客户档案或计划来源变化。
 
 - [项目列表](../../src/Platform.Web/ClientApp/src/features/projects/public/Portfolio.tsx)：团队范围、结果、搜索、刷新与主操作位于列表上方。紧凑阶段条从总数到完结横向排列，按钮同时呈现阶段、计数和按下状态。项目整行是可键盘操作的详情链接。当前阶段、项目状态、项目类型分列显示，项目状态仅「高风险」使用浅红色文字徽标，预签时间放在负责销售与最近更新之间。列表的阶段筛选按业务阶段汇总，行内进度只显示该项目实际路径的阶段数。
 - [建档弹窗](../../src/Platform.Web/ClientApp/src/features/projects/components/ProjectEntry.tsx)：列表新建、`/projects/new` 和编辑资料共用 `DraggableModal`。用 `AppSelect` 选择客户和负责销售，联系人和渠道使用可搜索、可逐项移除或清空的 `AppMultiSelect`，底部用 `FormActions`。联系人至少选一位，缺少资料时可另开客户页面补充。渠道选填，仅展示该客户的关联渠道，无渠道权限不显示该字段。更换客户清空两类选择，编辑时保留原顺序，失效项须先移除或重选。状态和类型用单选 `AppSelect`，预签时间用 `WorkDatePickerInput`，矮窗口内日历末行仍可选。

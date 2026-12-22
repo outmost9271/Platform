@@ -128,7 +128,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   const project = await setup(page, true)
   await page.goto('/projects')
   const title = page.getByRole('heading', { level: 1 })
-  await expect(title).toHaveText('市场工作')
+  await expect(title).toHaveText('项目管理')
   await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或编号'), page.getByRole('button', { name: '刷新', exact: true }),
     page.getByRole('button', { name: '新建项目' }))
   const row = page.getByRole('link', { name: /安装项目/ })
@@ -168,7 +168,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await expect(events.getByRole('button')).toHaveCount(0)
   await fits(page)
   await page.goto('/projects/approvals')
-  await expect(title).toHaveText('市场工作')
+  await expect(title).toHaveText('项目管理')
   await expectCenteredRow(page.getByRole('radiogroup', { name: '审批范围' }), page.getByRole('button', { name: '刷新报价审批' }))
   const trigger = page.getByRole('link', { name: `去审批 ${project.name} BJ0001`, exact: true })
   await expect(trigger).toBeVisible()

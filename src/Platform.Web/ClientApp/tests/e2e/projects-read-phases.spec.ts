@@ -63,7 +63,7 @@ test('approval-tabs', { tag: '@从待我审批切到我已处理时不沿用待�
     return route.fulfill({ json: { total: 0, items: [] } })
   })
   await page.goto('/projects/approvals')
-  const tabs = page.getByRole('tablist', { name: '市场工作' })
+  const tabs = page.getByRole('tablist', { name: '项目管理' })
   await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '报价审批', '审批设置'])
   await expect(tabs.getByRole('tab', { selected: true })).toHaveAccessibleName('报价审批')
   const pending = page.getByText('暂无待我审批的报价')

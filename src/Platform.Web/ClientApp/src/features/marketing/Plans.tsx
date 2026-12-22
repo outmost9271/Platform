@@ -101,7 +101,7 @@ export function Plans({ board }: { board: boolean }) {
     <Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>{text('登录', 'Sign in')}</Anchor>
   </Alert>
   if (!session.allows('projects.access') || !session.user?.userId) return <Alert color="orange">
-    {text('当前账号没有市场工作权限，请联系管理员。', 'Ask an administrator for access to the sales workspace.')}
+    {text('当前账号没有项目管理权限，请联系管理员。', 'Ask an administrator for access to projects.')}
   </Alert>
   const canUseChannels = session.allows('channels.access')
   return <WorkspaceGuardProvider>

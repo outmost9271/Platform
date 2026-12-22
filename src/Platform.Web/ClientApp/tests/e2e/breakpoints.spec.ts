@@ -79,7 +79,7 @@ for (const role of ['User', 'Admin']) {
     await expect(sidebar.getByRole('button', { name: '管理', exact: true })).toHaveCount(role === 'Admin' ? 1 : 0)
     await expect(sidebar.getByRole('link', { name: '往来单位' })).toHaveCount(1)
     await expect(sidebar.locator('a[href="/channels"]')).toHaveCount(0)
-    await expect(sidebar.getByRole('link', { name: '市场工作' })).toHaveCount(role === 'Admin' ? 1 : 0)
+    await expect(sidebar.getByRole('link', { name: '项目管理' })).toHaveCount(role === 'Admin' ? 1 : 0)
     await expect(sidebar.getByRole('link', { name: '市场计划' })).toHaveCount(1)
     for (const [width, height] of [[1366, 390], [1366, 480], [1366, 560]]) {
       await page.setViewportSize({ width, height })

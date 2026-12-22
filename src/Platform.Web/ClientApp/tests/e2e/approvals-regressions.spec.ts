@@ -454,7 +454,7 @@ test('quote-list', { tag: '@报价单按创建倒序排列，点击整行进入�
   const bounds = (await cell.boundingBox())!
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
   await expectQuote(page, quote, '编制中')
-  await expect(page.getByRole('link', { name: '市场工作', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '项目管理', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: project.name, exact: true })).toHaveCount(0)
   await expect(page.getByRole('tablist', { name: '项目详情' })).toHaveCount(0)
   await expect(page.getByLabel('项目基本信息')).toHaveCount(0)
@@ -827,7 +827,7 @@ test('direct-access', { tag: '@直达审批等待权限时不假选项目，未�
     await route.fallback()
   })
   await page.goto('/projects/approvals')
-  const tabs = page.getByRole('tablist', { name: '市场工作' })
+  const tabs = page.getByRole('tablist', { name: '项目管理' })
   const selected = tabs.getByRole('tab', { selected: true })
   try {
     await expect(page.locator('[aria-busy="true"] .mantine-Loader-root').first()).toBeVisible()

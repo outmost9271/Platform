@@ -43,7 +43,7 @@ export default function MarketWorkspace({ section, children }: {
 
   function content() {
     if (session.status === 'anonymous') return <Alert>
-      {text('请先登录，再进入市场工作。', 'Sign in to access the sales workspace.')} {' '}
+      {text('请先登录，再进入项目管理。', 'Sign in to access projects.')} {' '}
       <Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>{text('登录', 'Sign in')}</Anchor>
     </Alert>
     if (session.status === 'pending') return <WorkspacePending />

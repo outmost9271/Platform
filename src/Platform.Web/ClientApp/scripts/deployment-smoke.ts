@@ -15,7 +15,7 @@ export const smokePages = [
   },
   { scope: 'all', path: '/admin/users', api: '/api/admin/users', heading: '用户管理' },
   { scope: 'all', path: '/projects', api: '/api/sales-projects', heading: '全部项目' },
-  { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '市场工作', tab: '报价审批' },
+  { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '项目管理', tab: '报价审批' },
 ] as const
 
 export async function deploymentSmoke(config: SmokeConfig, output: string) {
