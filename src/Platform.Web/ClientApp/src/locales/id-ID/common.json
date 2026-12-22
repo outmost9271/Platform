@@ -111,7 +111,8 @@
     "daily_reports": "Laporan Harian",
     "weekly_reports": "Laporan Mingguan",
     "marketing": "Rencana pemasaran",
-    "planning_board": "Papan Perencanaan",
+    "personal_board": "Papan Pribadi",
+    "team_board": "Papan Tim",
     "plan_management": "Manajemen Rencana",
     "theme": {
       "dark": "mode gelap",

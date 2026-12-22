@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatWan, wanNumber, wanToYuan } from '@Shared/utils/currency'
-import { entryPath, planReturn, validDate } from '../public/planLinks'
+import { entryPath, planReturn, planTabParams, validDate } from '../public/planLinks'
 import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, planGroups } from './planTree'
 import { percent } from './board'
 import {
@@ -182,6 +182,14 @@ describe('市场计划管理', () => {
     expect(periodFor('month', shiftDate('month', '2028-01-31', 1))).toEqual({ kind: 'month', start: '2028-02-01', end: '2028-02-29' })
     expect(validDate('2027-02-29')).toBe(false)
     expect(validDate('2028-02-29')).toBe(true)
+  })
+
+  it('个人看板为默认入口，两个看板只传递有效选周，计划管理不带入看板日期', () => {
+    expect(planTabParams('personal', null).toString()).toBe('')
+    expect(planTabParams('team', '2027-02-29').toString()).toBe('tab=team')
+    expect(planTabParams('team', period.start).toString()).toBe('tab=team&date=2026-12-28')
+    expect(planTabParams('personal', period.start).toString()).toBe('date=2026-12-28')
+    expect(planTabParams('weekly-monthly', period.start).toString()).toBe('tab=weekly-monthly')
   })
 
   it('明细只返回市场计划的有效周期，拒绝旧入口和任意目标地址', () => {

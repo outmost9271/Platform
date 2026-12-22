@@ -99,18 +99,30 @@ test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签�
   await expect(page).toHaveURL('/marketing')
   await expect(marketing).toHaveAttribute('aria-current', 'location')
   const tabs = page.getByRole('tablist', { name: '市场计划' })
-  const board = tabs.getByRole('tab', { name: '计划看板' })
+  await expect(tabs.getByRole('tab')).toHaveText(['个人看板', '团队看板', '计划管理'])
+  const personal = tabs.getByRole('tab', { name: '个人看板' })
+  const team = tabs.getByRole('tab', { name: '团队看板' })
   const plans = tabs.getByRole('tab', { name: '计划管理' })
-  await expect(board).toHaveAttribute('aria-selected', 'true')
-  await board.press('ArrowRight')
+  await expect(personal).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveTitle('个人看板 - YIIXCRM')
+  await personal.press('ArrowRight')
+  await expect(team).toBeFocused()
+  await expect(page).toHaveURL('/marketing?tab=team')
+  await page.reload()
+  await expect(team).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveTitle('团队看板 - YIIXCRM')
+  await team.press('ArrowRight')
   await expect(plans).toBeFocused()
   await expect(page).toHaveURL('/marketing?tab=weekly-monthly')
   await page.reload()
   await expect(plans).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tabpanel', { name: '计划管理' })).toBeAttached()
   await page.goBack()
-  await expect(board).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('tabpanel', { name: '计划看板' })).toBeAttached()
+  await expect(team).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: '团队看板' })).toBeAttached()
+  await page.goBack()
+  await expect(personal).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: '个人看板' })).toBeAttached()
 })
 
 test('icon-alignment', { tag: '@桌面二级导航只有一项文字折行时，图标仍在同一排' }, async ({ page }) => {
@@ -257,7 +269,7 @@ for (const scheme of schemeCases) {
         ['/customers', '往来单位', '客户'],
         ['/channels', '往来单位', '渠道'],
         ['/projects', '项目管理', '项目管理'],
-        ['/marketing', '市场计划', '计划看板'],
+        ['/marketing', '市场计划', '个人看板'],
         ['/admin/users', '用户与组织', '用户管理'],
         ['/admin/settings', '系统管理', '系统设置'],
         ['/account/profile', '个人资料', ''],

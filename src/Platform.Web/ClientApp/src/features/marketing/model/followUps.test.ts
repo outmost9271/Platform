@@ -2,7 +2,7 @@ import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { affectedByFollowUp, ProjectFollowUpUnavailableError, ProjectFollowUpVersionError, readFollowUp, saveFollowUp } from '../api/followUpRecords'
 import { boardQuery, detailQuery, planUrl } from '../api/marketingPlansApi'
-import { changeFollowUpType, followUpDraft, hasFollowUpChanges, moreTargets, onlyProject, outsideWeek, targetChoices, targetsUrl } from './followUps'
+import { changeFollowUpType, followUpDraft, hasFollowUpChanges, moreTargets, onlyProject, outsidePeriod, targetChoices, targetsUrl } from './followUps'
 import { periodFor } from './plans'
 
 const week = periodFor('week', '2027-01-02')
@@ -29,16 +29,18 @@ const headers = { headers: { 'X-CSRF-TOKEN': 'test-token' } }
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('计划看板快捷跟进', () => {
-  it('客户按所选周搜索，未完结项目按客户编号和当前账号范围查询', () => {
+  it('客户和跟进日期提示按所选周期，未完结项目按客户编号和当前账号范围查询', () => {
     expect(targetsUrl({ period: week })).toBe('/api/marketing-plans/follow-up-targets?page=1&type=customer&date=2026-12-28')
     expect(targetsUrl({ period: periodFor('quarter', week.start) })).toContain('date=2026-10-01&kind=quarter')
     expect(targetsUrl({ period: week }, ' 甲&乙 ', 2)).toContain('page=2&search=%E7%94%B2%26%E4%B9%99')
     const scope = { customerId: 'c&1', admin: false }
     expect(targetsUrl(scope, ' P1 ', 2)).toBe('/api/sales-projects?page=2&search=P1&customerId=c%261&result=open&mine=true')
     expect(targetsUrl({ ...scope, admin: true })).toBe('/api/sales-projects?page=1&customerId=c%261&result=open')
-    expect(outsideWeek('2026-12-28', week)).toBe(false)
-    expect(outsideWeek('2027-01-03', week)).toBe(false)
-    expect(outsideWeek('2027-01-04', week)).toBe(true)
+    expect(outsidePeriod('2026-12-28', week)).toBe(false)
+    expect(outsidePeriod('2027-01-03', week)).toBe(false)
+    expect(outsidePeriod('2027-01-04', week)).toBe(true)
+    expect(outsidePeriod('2026-12-01', periodFor('month', week.start))).toBe(false)
+    expect(outsidePeriod('2027-01-01', periodFor('year', week.start))).toBe(true)
   })
 
   it('下拉追加时按编号去重并保留同名客户，项目只有全量唯一才代选', () => {

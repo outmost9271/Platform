@@ -111,7 +111,8 @@
     "daily_reports": "Báo cáo hằng ngày",
     "weekly_reports": "Báo cáo hằng tuần",
     "marketing": "Kế hoạch tiếp thị",
-    "planning_board": "Bảng kế hoạch",
+    "personal_board": "Bảng cá nhân",
+    "team_board": "Bảng nhóm",
     "plan_management": "Quản lý kế hoạch",
     "theme": {
       "dark": "chế độ tối",

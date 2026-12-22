@@ -1,4 +1,4 @@
-import type { Period, PlanKind } from './plans'
+import { periodFor, shiftDate, type Period, type PlanKind } from './plans'
 
 export type Counts = { count: number; goal: number }
 type Amounts = { amount: number; amountGoal: number }
@@ -85,7 +85,14 @@ export function summarize(items: readonly PlanState[]) {
   return filled ? { ...totals, filled } : null
 }
 
-export function groupSummary({ members, personal }: BoardOverview, kind: PlanKind = 'month') {
+// The overview API derives all larger periods from Monday. A calendar may return a first day in the previous week's tail.
+export function boardWeek(kind: PlanKind, date: string) {
+  const week = periodFor('week', date)
+  return kind !== 'week' && week.start < periodFor(kind, date).start
+    ? periodFor('week', shiftDate('week', week.start, 1)) : week
+}
+
+export function groupSummary({ members, personal }: BoardOverview, kind: PlanKind = 'week') {
   const sortedBy: AmountKind = kind === 'week' ? 'performance' : 'opportunities'
   function rank(person: BoardPerson) {
     const goal = person[kind].metrics?.[sortedBy]
@@ -95,7 +102,5 @@ export function groupSummary({ members, personal }: BoardOverview, kind: PlanKin
   const others = members.filter((person) => person.userId !== personal.userId)
   others.sort((a, b) => rank(b) - rank(a))
   const total = summarize(members.map((person) => person[kind]))
-  // Weekly work always follows the selected week, even when the amount columns show a longer period.
-  const week = kind === 'week' ? total : summarize(members.map((person) => person.week))
-  return { others, sortedBy, total, size: members.length, weeklyTasks: week && execution(week) }
+  return { others, sortedBy, total, size: members.length }
 }

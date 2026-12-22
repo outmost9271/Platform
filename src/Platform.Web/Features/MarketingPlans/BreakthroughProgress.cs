@@ -23,6 +23,9 @@ internal sealed class BreakthroughProgress(Dictionary<(Guid CustomerId, Guid Con
         return new(latest);
     }
 
+    public bool HasCoverage(BreakthroughTarget target) =>
+        target.Contacts.Any(contact => dates.ContainsKey((target.CustomerId, contact.Id)));
+
     // Different successful visits can cover different contacts. A partial match has no completion date.
     public DateOnly? Latest(BreakthroughTarget target)
     {

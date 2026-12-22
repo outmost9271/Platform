@@ -138,7 +138,8 @@
     "channels": "Channels",
     "projects": "Projects",
     "marketing": "Marketing Plans",
-    "planning_board": "Planning Board",
+    "personal_board": "Personal Board",
+    "team_board": "Team Board",
     "plan_management": "Plan Management",
     "theme": {
       "dark": "dark mode",

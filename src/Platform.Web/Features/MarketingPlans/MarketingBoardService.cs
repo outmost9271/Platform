@@ -229,6 +229,76 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         MarketingPeriod period, CancellationToken token) =>
         BreakthroughProgress.Load(db, targets.SelectMany(t => t.Breakthroughs), period.Start, period.End, token);
 
+    // Read only this period's plans and batch the live evidence across all authorized owners.
+    public async Task<MarketingBoardCompletion?> Completion(MarketingPeriod period, MarketingBoardSelection selection,
+        CancellationToken token)
+    {
+        var range = await Resolve(selection, token);
+        if (range == null) return null;
+        var plans = await range.FilledPlans(period).Select(p => new MarketingPlan
+        {
+            Id = p.Id, UserId = p.UserId, Kind = p.Kind, Start = p.Start, Version = p.Version,
+            Content = p.Content, ReviewJson = p.ReviewJson, OpportunityCount = p.OpportunityCount,
+            OpportunityAmount = p.OpportunityAmount, PerformanceGoal = p.PerformanceGoal
+        }).ToDictionaryAsync(p => p.UserId, token);
+        var targets = plans.ToDictionary(pair => pair.Key, pair => pair.Value.Read());
+        var projects = await SelectedProjects(targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray(), period, token);
+        var breakthroughs = await SelectedBreakthroughs(targets.Values, period, token);
+        var owners = plans.Values.Where(p => p.OpportunityCount > 0 && p.ReviewJson != null).Select(p => p.UserId).ToArray();
+        var deals = owners.Length == 0 ? [] : await Opportunities(owners, period)
+            .Select(p => new { p.OwnerId, p.Id, p.Name, p.CustomerId, p.OpportunityAmount, p.CreatedAt }).ToArrayAsync(token);
+        var byOwner = deals.ToLookup(p => p.OwnerId, p => new ReviewDeal(p.Id, p.Name, p.CustomerId, "",
+            p.OpportunityAmount, BusinessDate.FromInstant(p.CreatedAt)));
+        var items = new List<MarketingBoardWork>();
+        foreach (var user in range.People)
+        {
+            if (!plans.TryGetValue(user.Id, out var plan)) continue;
+            var target = targets[user.Id];
+            var promotions = target.Projects.Select(p =>
+            {
+                var current = projects.GetValueOrDefault(p.Id);
+                var progress = current?.Progress ?? default;
+                return new MarketingProject(p.Id, current?.Name ?? "项目已失效", progress.FollowUpDate, p.CurrentStage,
+                    p.TargetStage, p.StagePath, p.Description, progress.ActualStage, progress.Completed(p));
+            }).ToArray();
+            var visits = target.Breakthroughs.Select(b => new MarketingBreakthrough(b.CustomerId, b.CustomerName,
+                b.Contacts, b.Description, breakthroughs.Latest(b))).ToArray();
+            // Reuse the editor's version, identity, unique-claim and eligibility checks. Neither the review
+            // nor its free text, contact list or private opportunity titles belong in the response.
+            var evidence = new PlanEvidence(new(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
+                plan.OpportunityCount, plan.OpportunityAmount, plan.PerformanceGoal, null, [], target.OpportunityItems,
+                promotions, visits), byOwner[user.Id].ToArray());
+            var decisions = PlanReviewRules.Reuse(evidence, plan.ReadReview())?.ToDictionary(d => (d.Kind, d.Index));
+            void Add(string type, int index, string name, string? customer, DateOnly? date, string? category)
+            {
+                var decision = decisions?.GetValueOrDefault((type, index));
+                items.Add(new(user.Id, user.Name, type, index, name, customer, date, category,
+                    category != null && !string.IsNullOrWhiteSpace(decision?.Reason)));
+            }
+            foreach (var (index, opportunity) in target.OpportunityItems.Index())
+            {
+                var decision = decisions?.GetValueOrDefault(("opportunities", index));
+                var deal = decision?.ProjectId is Guid id ? evidence.Deals.First(d => d.Id == id) : null;
+                var category = deal != null ? null : decision?.Action is "adjust" or "stop" ? decision.Action : "unmatched";
+                Add("opportunities", index, deal?.Name ?? opportunity.CustomerName, deal == null ? null : opportunity.CustomerName,
+                    deal?.Date, category);
+            }
+            foreach (var (index, p) in promotions.Index())
+            {
+                var category = p.Completed ? null : p.ActualStage == null ? "missingProject" :
+                    p.FollowUpDate == null ? "noFollowUp" : "stageBehind";
+                Add("projects", index, p.Name, projects.GetValueOrDefault(p.Id)?.CustomerName, p.FollowUpDate, category);
+            }
+            foreach (var (index, visit) in visits.Index())
+            {
+                var category = visit.FollowUpDate != null ? null : breakthroughs.HasCoverage(target.Breakthroughs[index])
+                    ? "partialBreakthrough" : "noBreakthrough";
+                Add("breakthroughs", index, visit.CustomerName, null, visit.FollowUpDate, category);
+            }
+        }
+        return new(period.Kind, period.Start, period.End, items.ToArray());
+    }
+
     private async Task<MarketingBoardDetail[]> WorkDetails(BoardRange range, MarketingPeriod period, string dimension,
         CancellationToken token)
     {

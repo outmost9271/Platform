@@ -13,8 +13,11 @@ export function deadline({ kind, end }: Period): string {
 }
 
 export function planStatus(plan: PlanEntry | Plan, today: string): PlanStatus {
-  if (needsInput(plan)) return 'pending'
-  if (plan.reviewedAt) return 'reviewed'
+  return needsInput(plan) ? 'pending' : reviewStatus(plan, today)
+}
+
+export function reviewStatus(plan: Period & { reviewedAt?: number | null }, today: string): Exclude<PlanStatus, 'pending'> {
+  if (plan.reviewedAt != null) return 'reviewed'
   if (today > plan.end) return today > deadline(plan) ? 'overdue' : 'due'
   return today < plan.start ? 'future' : 'active'
 }
