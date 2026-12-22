@@ -1154,13 +1154,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var second = await Read(client, query + "&page=2");
         Assert.Equal(21, second.GetProperty("total").GetInt32());
         Assert.Equal(last.Id, Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
-        Assert.Equal([20, 1, 0, 0, 0, 2], second.GetProperty("stageCounts").Deserialize<int[]>());
+        Assert.Equal(new[] { 20, 1, 0, 0, 0, 2 }, second.GetProperty("stageCounts").Deserialize<int[]>());
 
         var mine = await Read(client, query + "&mine=true");
         Assert.Equal(20, mine.GetProperty("total").GetInt32());
-        Assert.Equal([20, 1, 0, 0, 0, 1], mine.GetProperty("stageCounts").Deserialize<int[]>());
+        Assert.Equal(new[] { 20, 1, 0, 0, 0, 1 }, mine.GetProperty("stageCounts").Deserialize<int[]>());
         var assigned = await Read(client, $"{path}&ownerId={other.UserId}");
-        Assert.Equal([0, 0, 0, 0, 0, 1], assigned.GetProperty("stageCounts").Deserialize<int[]>());
+        Assert.Equal(new[] { 0, 0, 0, 0, 0, 1 }, assigned.GetProperty("stageCounts").Deserialize<int[]>());
         Assert.Equal(last.Id, Assert.Single(assigned.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         var intersection = await Read(client, $"{path}&ownerId={other.UserId}&mine=true");
         Assert.Equal(0, intersection.GetProperty("total").GetInt32());

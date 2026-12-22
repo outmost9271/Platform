@@ -115,12 +115,3 @@ export function stageGaps(stage: StageDefinition, draft: StageDraft) {
     tasks: stage.tasks.filter((task) => !draft.completedTasks.includes(task)).length,
   }
 }
-
-export function projectQuery(page: number, search: string, mine: boolean, stage: number, result: string) {
-  const params = new URLSearchParams({ page: String(page) })
-  if (search) params.set('search', search)
-  if (mine) params.set('mine', 'true')
-  if (stage) params.set('stage', String(stage))
-  if (result) params.set('result', result)
-  return params.toString()
-}

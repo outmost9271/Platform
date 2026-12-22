@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { chooseCustomer, initialIdentity, projectChoices, projectInput, projectQuery, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
+import { chooseCustomer, initialIdentity, projectChoices, projectInput, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
+import { emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['预算已确认'] }
@@ -169,8 +170,43 @@ describe('项目建档与阶段边界', () => {
     expect(stageRollback(withQuote('pending'), meta)).toMatchObject({ pending: true, approved: false })
     expect(stageRollback(withQuote('withdrawn'), meta)).toMatchObject({ pending: false, approved: false })
   })
-  it('项目筛选保留页码及团队范围，正确编码搜索条件', () => {
-    expect(Object.fromEntries(new URLSearchParams(projectQuery(2, 'A & B', true, 6, 'won'))))
-      .toEqual({ page: '2', search: 'A & B', mine: 'true', stage: '6', result: 'won' })
+})
+
+describe('项目组合筛选', () => {
+  const filters = { ...emptyFilters, ownerId: ['u2', 'u1'], stage: ['4', '6'], projectStatus: ['highRisk', 'sprint'],
+    projectType: ['renewal'], result: ['open', 'won'], from: '2026-12-01', to: '2026-12-31', minAmount: '10', maxAmount: '50000' }
+  const text = (zh: string) => zh
+  it('对多选参数按值排序并重复编码，保留页码、日期字段与金额边界', () => {
+    expect(projectQuery(1, '', emptyFilters)).toBe('page=1')
+    const params = new URLSearchParams(projectQuery(2, 'A & B', filters))
+    expect(params.getAll('ownerId')).toEqual(['u1', 'u2'])
+    expect(params.getAll('stage')).toEqual(['4', '6'])
+    expect(params.getAll('projectStatus')).toEqual(['highRisk', 'sprint'])
+    expect(params.getAll('result')).toEqual(['open', 'won'])
+    expect(Object.fromEntries(params)).toMatchObject({ page: '2', search: 'A & B', projectType: 'renewal',
+      dateField: 'expectedSigningDate', from: filters.from, to: filters.to, minAmount: '10', maxAmount: '50000' })
+    expect(projectQuery(2, 'A & B', { ...filters, ownerId: ['u1', 'u2'] })).toBe(params.toString())
+    expect(filters.ownerId).toEqual(['u2', 'u1'])
+    expect(projectQuery(1, '', { ...emptyFilters, mine: true, ownerId: ['other'] })).toBe('page=1&mine=true')
+  })
+  it('按完整自然周月季年筛选，处理跨年和闰月', () => {
+    expect(projectPeriods('2026-12-31')).toMatchObject({ week: { from: '2026-12-28', to: '2027-01-03' },
+      nextMonth: { from: '2027-01-01', to: '2027-01-31' }, quarter: { from: '2026-10-01', to: '2026-12-31' },
+      year: { from: '2026-01-01', to: '2026-12-31' } })
+    expect(projectPeriods('2028-02-27').month).toEqual({ from: '2028-02-01', to: '2028-02-29' })
+  })
+  it('日期必须成对且有序，金额可只给一端，阶段与结果不能全不匹配', () => {
+    expect(filterErrors({ ...filters, minAmount: '', to: filters.from }, text)).toEqual({})
+    expect(filterErrors({ ...filters, from: '' }, text).from).toBeTruthy()
+    expect(filterErrors({ ...filters, to: '2026-11-30' }, text).to).toBeTruthy()
+    expect(filterErrors({ ...filters, maxAmount: '9' }, text).maxAmount).toBeTruthy()
+    expect(filterErrors({ ...filters, minAmount: '1.2' }, text).minAmount).toBeTruthy()
+    expect(filterErrors({ ...filters, maxAmount: '10000000000' }, text).maxAmount).toBeTruthy()
+    expect(filterErrors({ ...filters, stage: ['2'], result: ['lost'] }, text).result).toBeTruthy()
+  })
+  it('切换阶段保留其他筛选维度，项目总数只清除阶段和结果', () => {
+    expect(selectStage(filters, 2)).toEqual({ ...filters, stage: ['2'], result: ['open'] })
+    expect(selectStage(filters, 6).stage).toEqual(['4'])
+    expect(selectStage(filters, 0)).toEqual({ ...filters, stage: [], result: [] })
   })
 })
