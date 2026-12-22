@@ -1,5 +1,5 @@
 import { Button, Group, Input, Pill, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
-import { mdiFilterVariant, mdiPlus } from '@mdi/js'
+import { mdiChartBoxOutline, mdiFilterVariant, mdiFormatListBulleted, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -26,6 +26,8 @@ interface Props {
   total?: number
   reset: () => void
   create: () => void
+  board: boolean
+  toggleBoard: () => void
   search: ReactNode
   refresh: ReactNode
 }
@@ -146,9 +148,15 @@ export function PortfolioToolbar(props: Props) {
   const thisMonth = filters.dateField === 'expectedSigningDate' && filters.from === month.from && filters.to === month.to
   const highRisk = filters.projectStatus.length === 1 && filters.projectStatus[0] === 'highRisk'
   return <Stack gap="xs">
-    <WorkspaceToolbar actions={<Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
-      {text('新建项目', 'New project')}
-    </Button>}>
+    <WorkspaceToolbar actions={<>
+      <Button h="var(--app-toolbar-field-size)" variant="light" onClick={props.toggleBoard}
+        leftSection={<Icon path={props.board ? mdiFormatListBulleted : mdiChartBoxOutline} size={0.85} aria-hidden />}>
+        {props.board ? text('项目列表', 'Project list') : text('项目看板', 'Dashboard')}
+      </Button>
+      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
+        {text('新建项目', 'New project')}
+      </Button>
+    </>}>
       <SegmentedControl h="var(--app-toolbar-field-size)" aria-label={text('项目范围', 'Project scope')}
         value={filters.mine ? 'mine' : 'all'} onChange={value => apply({ ...filters, mine: value === 'mine', ownerId: [] })}
         data={[{ value: 'all', label: text('全团队', 'Team') }, { value: 'mine', label: text('我负责的', 'Mine') }]} />

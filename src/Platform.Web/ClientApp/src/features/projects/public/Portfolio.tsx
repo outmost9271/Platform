@@ -2,7 +2,7 @@ import { Badge, Stack, Text, UnstyledButton } from '@mantine/core'
 import { mdiBriefcaseOutline, mdiChevronRight, mdiTextSearch } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
@@ -15,6 +15,8 @@ import { readPhase } from '@Shared/utils/readPhase'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { PortfolioToolbar } from '../components/PortfolioToolbar'
+import { ProjectBoard } from '../components/ProjectBoard'
+import { defaultBoardOptions, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
@@ -27,23 +29,27 @@ import css from './Portfolio.module.css'
 
 const defaults = { search: '', filters: emptyFilters }
 
-function usePortfolio() {
+function usePortfolio(board: boolean) {
   const { initial, detailLink, remember, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
   const [filters, setFilters] = useState(initial.filters)
   const search = usePagedSearch(initial.search, setPage)
   const position = { filters, search: search.query }
-  const query = projectQuery(page, search.query, filters)
-  const key = `${projectsBaseUrl}?${query}`
-  const request = useSWR<ProjectListResponse>(search.pending ? null : key, loadProjectsData, {
-    keepPreviousData: false, shouldRetryOnError: false, onSuccess: onPageLoaded, dedupingInterval: 0,
+  const query = projectQuery(board ? null : page, search.query, filters)
+  const key = `${projectsBaseUrl}${board ? '/board' : ''}${query ? `?${query}` : ''}`
+  const request = useSWR<ProjectListResponse | ProjectBoardData>(search.pending ? null : key, loadProjectsData, {
+    keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
+    onSuccess: response => { if ('items' in response) onPageLoaded(response) },
   })
-  const data = !search.pending && !isResourceUnavailable(request.error) ? request.data : undefined
-  const phase = readPhase({ hasData: Boolean(data), empty: data?.total === 0, error: request.error, validating: request.isValidating })
+  const response = !search.pending && !isResourceUnavailable(request.error) ? request.data : undefined
+  const data = response && 'items' in response ? response : undefined
+  const overview = response && 'summary' in response ? response : undefined
+  const total = overview?.summary.count ?? data?.total
+  const phase = readPhase({ hasData: Boolean(response), empty: total === 0, error: request.error, validating: request.isValidating })
   const text = useBilingualText()
   const refresh = () => void request.mutate()
   const apply = (next: ProjectFilters) => { search.apply(); setFilters(next) }
   const reset = () => { setFilters(emptyFilters); setPage(1); search.setInput('') }
-  const filtered = Boolean(search.input) || query !== `page=${page}`
+  const filtered = Boolean(search.input) || query !== (board ? '' : `page=${page}`)
   const searchBox = <SearchInput w="clamp(225px,20vw,320px)" miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
     placeholder={text('搜索项目、客户或编号', 'Search name, customer or code')}
     onChange={(event) => search.setInput(event.currentTarget.value)}
@@ -56,7 +62,7 @@ function usePortfolio() {
   const feedback = <>
     {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
     {phase === 'pending' && <WorkspacePending />}
-    {data?.total === 0 && <Empty appearance="panel" className={css.empty} iconSize={2.2}
+    {total === 0 && <Empty appearance="panel" className={css.empty} iconSize={2.2}
       mdiPath={filtered ? mdiTextSearch : mdiBriefcaseOutline}
       title={filtered ? text('没有符合条件的记录', 'No matching records') : text('还没有项目', 'No projects yet')}
       description={filtered ? text('请调整或清空筛选条件。', 'Adjust or clear the filters.') : text('新建项目，开始记录客户需求。', 'Create a project to start discovery.')} />}
@@ -66,7 +72,7 @@ function usePortfolio() {
     {text(`共 ${data.total} 条`, `${data.total} records`)}
   </ListFooter>
   return {
-    data, filters, feedback, footer, apply, reset, filtered, searchBox, refreshButton,
+    data, overview, total, filters, feedback, footer, apply, reset, filtered, searchBox, refreshButton,
     link: detailLink(position),
     remember: () => remember(position),
   }
@@ -77,7 +83,11 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const navigate = useNavigate()
   const [adding, setAdding] = useState(false)
   const close = () => direct ? void navigate('/projects', { replace: true }) : setAdding(false)
-  const list = usePortfolio()
+  const [params, setParams] = useSearchParams()
+  const board = !direct && params.get('view') === 'board'
+  const [options, setOptions] = useState(defaultBoardOptions)
+  const list = usePortfolio(board)
+  const switchView = (showBoard: boolean) => setParams(showBoard ? { view: 'board' } : {}, { replace: true })
   const results = { open: text('进行中', 'Open'), won: text('赢单', 'Won'), lost: text('输单', 'Lost'), invalid: text('无效', 'Invalid') }
   const stageText = useStageText()
   const { statuses, types } = useProjectLabels()
@@ -88,9 +98,10 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const counts = list.data?.stageCounts
   const total = counts?.reduce((sum, count) => sum + count, 0)
   return <Stack gap="md" className={css.workspace}>
-    <PortfolioToolbar meta={meta} steps={steps} results={results} filters={list.filters} apply={list.apply} filtered={list.filtered} total={list.data?.total}
-      reset={list.reset} create={() => setAdding(true)} search={list.searchBox} refresh={list.refreshButton} />
-    <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
+    <PortfolioToolbar meta={meta} steps={steps} results={results} filters={list.filters} apply={list.apply} filtered={list.filtered} total={list.total}
+      board={board} toggleBoard={() => switchView(!board)} reset={list.reset} create={() => setAdding(true)}
+      search={list.searchBox} refresh={list.refreshButton} />
+    {!board && <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
       {steps.map((label, index) => <UnstyledButton key={index} className={css.phase}
         aria-pressed={index ? list.filters.stage.includes(String(index)) : !list.filters.stage.length}
         onClick={() => list.apply(selectStage(list.filters, index))}>
@@ -98,8 +109,10 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
         <strong>{(index ? counts?.[index - 1] : total) ?? '—'}</strong>
         {index > 0 && index < steps.length - 1 && <Icon path={mdiChevronRight} size={0.72} aria-hidden="true" />}
       </UnstyledButton>)}
-    </div>
+    </div>}
     {list.feedback}
+    {list.overview && list.overview.summary.count > 0 && <ProjectBoard data={list.overview} steps={steps} results={results}
+      options={options} setOptions={setOptions} filters={list.filters} showList={next => { list.apply(next); switchView(false) }} />}
     {Boolean(list.data?.items.length) && <div>
       <div className={`${css.line} ${css.columns}`} aria-hidden="true">
         <span>{text('项目 / 编号', 'Project / Code')}</span><span>{text('客户 / 联系人', 'Customer / Contacts')}</span>

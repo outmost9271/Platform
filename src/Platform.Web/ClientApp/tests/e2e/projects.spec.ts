@@ -225,6 +225,43 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
   await expect(row).toBeVisible()
 })
 
+test('project-board', { tag: '@列表看板共用筛选，看板不限页，切换毛利口径并按销售回查项目' }, async ({ page }) => {
+  await setup(page)
+  const metrics = {
+    count: 25, customerCount: 10, opportunityAmount: 3100000, open: 10, openAmount: 900000,
+    won: 9, lost: 6, invalid: 0, winRate: 60, quotedCount: 20, pending: 1, approvedCount: 15, approvedAmount: 1800000,
+    contractCount: 9, contractAmount: 990000, pairedCount: 8, pairedAmount: 900000, costAmount: 720000,
+    grossProfit: 180000, grossMargin: 20, negativeProfitCount: 0,
+    quotePairedCount: 14, quotePairedAmount: 1710000, quoteCostAmount: 1197000, quoteProfit: 513000, quoteMargin: 30,
+    highRisk: 10, highRiskAmount: 900000, overdue: 3, overdueAmount: 240000, unfollowed: 2,
+  }
+  await page.route((url) => url.pathname === `${api}/board`, route => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get('projectStatus')).toBe('highRisk')
+    expect(query.has('page')).toBe(false)
+    return route.fulfill({ json: { today: date, summary: metrics, owners: [{ key: ownerId, label: '王晓', metrics }],
+      stages: [], results: [], types: [], months: [], statuses: [] } })
+  })
+  await page.goto('/projects')
+  await page.getByRole('button', { name: '高风险', exact: true }).click()
+  await page.getByRole('button', { name: '项目看板', exact: true }).click()
+  const board = page.getByRole('region', { name: '项目看板' })
+  await expect(board).toContainText('25 个项目')
+  await expect(board).toContainText('1 个项目缺少成本明细')
+  const total = board.getByRole('table').locator('tfoot')
+  await expect(total).toContainText('20.00%')
+  await board.getByText('报价毛利', { exact: true }).click()
+  await expect(total).toContainText('30.00%')
+  const request = page.waitForRequest(r => {
+    const url = new URL(r.url())
+    return url.pathname === api && url.searchParams.get('ownerId') === ownerId
+  })
+  await board.getByRole('button', { name: '查看王晓的项目' }).click()
+  expect(new URL((await request).url()).searchParams.get('projectStatus')).toBe('highRisk')
+  await expect(page.getByRole('group', { name: '已选条件' })).toContainText('王晓')
+  await expect(page.getByRole('list', { name: '项目列表' })).toBeVisible()
+})
+
 test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、快捷日期、移除和详情返回' }, async ({ page }) => {
   const { project } = await setup(page)
   await page.clock.setFixedTime(new Date('2026-12-10T02:00:00Z'))

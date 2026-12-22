@@ -62,8 +62,9 @@ export function filterErrors(filters: ProjectFilters, text: (zh: string, en: str
   return errors
 }
 
-export function projectQuery(page: number, search: string, filters: ProjectFilters) {
-  const params = new URLSearchParams({ page: String(page) })
+export function projectQuery(page: number | null, search: string, filters: ProjectFilters) {
+  const params = new URLSearchParams()
+  if (page !== null) params.set('page', String(page))
   if (search) params.set('search', search)
   if (filters.mine) params.set('mine', 'true')
   for (const key of selectionKeys) {
