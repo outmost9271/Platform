@@ -1173,6 +1173,162 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(largest.Id, Assert.Single(high.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
     }
 
+    private static ProjectQuote BoardQuote(decimal total, string status = "approved") => new() {
+        Code = "BJ0001", Status = status, Total = total, Lines = [new("报价产品", "", 1, "套", total)],
+        WithdrawnAt = status == "withdrawn" ? DateTimeOffset.UtcNow : null,
+        Steps = status == "draft" ? [] : [new() { Status = "approved" }, new() {
+            Status = status is "pending" or "rejected" ? status : "approved", Opinion = "审批意见" }]
+    };
+
+    private static SalesProject BoardRow(SalesProjectInput input, string result, decimal? cost, params ProjectQuote[] quotes)
+    {
+        var row = ProjectRow(input, result == "open" ? 4 : 6, result);
+        row.Write(new ProjectContent {
+            Quotes = [.. quotes], CostSheet = cost is decimal amount
+                ? new([new("成本产品", "", 1, "套", amount)], "", amount) : new([], "仅说明", 0)
+        });
+        return row;
+    }
+
+    private async Task SaveBoardRows(params SalesProject[] projects)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.SalesProjects.AddRange(projects);
+        await db.SaveChangesAsync(Token);
+    }
+
+    private static JsonElement BoardMetrics(JsonElement board, string dimension, string key) =>
+        Assert.Single(board.GetProperty(dimension).EnumerateArray(), g => g.GetProperty("key").GetString() == key).GetProperty("metrics");
+
+    [Fact]
+    public async Task ProjectBoardSeparatesWonContractsFromApprovalsAndWeightsOnlyPairedAmounts()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+        var input = (await Input(sales)) with { ProjectStatus = "highRisk", ExpectedSigningDate = today.AddDays(-1) };
+        await SaveBoardRows(
+            BoardRow(input with { ProjectType = "under100k" }, "won", 0,
+                BoardQuote(900, "rejected"), BoardQuote(100), BoardQuote(800, "withdrawn"), BoardQuote(700, "draft")),
+            BoardRow(input with { ProjectType = "renewal" }, "won", 350.02m, BoardQuote(300)),
+            BoardRow(input, "won", null, BoardQuote(500)),
+            BoardRow(input, "lost", 200, BoardQuote(50)),
+            BoardRow(input, "invalid", null, BoardQuote(75)),
+            BoardRow(input with { OpportunityAmount = 1000 }, "open", 250, BoardQuote(150)));
+
+        var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}");
+        Assert.InRange(board.GetProperty("today").Deserialize<DateOnly>(), today, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)));
+        Assert.Equal(["months", "owners", "results", "stages", "statuses", "summary", "today", "types"],
+            board.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        var summary = board.GetProperty("summary");
+        AssertJson(summary, new {
+            count = 6, opportunityAmount = 251000, approvedCount = 6, approvedAmount = 1175, contractCount = 3, contractAmount = 900,
+            pairedCount = 2, pairedAmount = 400, costAmount = 350.02m, grossProfit = 49.98m, grossMargin = 12.50m,
+            open = 1, won = 3, lost = 1, invalid = 1, winRate = 75, highRisk = 1, overdue = 1, pending = 0, unfollowed = 1,
+            customerCount = 1, openAmount = 1000, highRiskAmount = 1000, overdueAmount = 1000, negativeProfitCount = 1,
+            quotedCount = 6, quotePairedCount = 4, quotePairedAmount = 600, quoteCostAmount = 800.02m, quoteProfit = -200.02m, quoteMargin = -33.34m
+        });
+        AssertJson(BoardMetrics(board, "owners", sales.UserId.ToString()), summary);
+        AssertJson(BoardMetrics(board, "statuses", "highRisk"), summary);
+        Assert.Equal(100m, BoardMetrics(board, "types", "under100k").GetProperty("grossMargin").GetDecimal());
+        Assert.Equal(-16.67m, BoardMetrics(board, "types", "renewal").GetProperty("grossMargin").GetDecimal());
+        Assert.Equal(-300m, BoardMetrics(board, "results", "lost").GetProperty("quoteMargin").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, BoardMetrics(board, "results", "invalid").GetProperty("quoteMargin").ValueKind);
+        Assert.Equal(JsonValueKind.Null, BoardMetrics(board, "stages", "4").GetProperty("grossMargin").ValueKind);
+    }
+
+    [Fact]
+    public async Task ProjectBoardCountsQuotedAndPendingProjectsButExcludesAmbiguousOrIneffectiveQuotes()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
+        var input = (await Input(sales)) with { ExpectedSigningDate = today };
+        SalesProject Row(params ProjectQuote[] quotes) => BoardRow(input, "open", 5, quotes);
+        var withdrawn = BoardQuote(100);
+        withdrawn.WithdrawnAt = DateTimeOffset.UtcNow;
+        var incomplete = BoardQuote(100);
+        incomplete.Steps[^1].Status = "waiting";
+        await SaveBoardRows(Row(), Row(BoardQuote(100, "draft"), BoardQuote(200, "rejected"), BoardQuote(300, "withdrawn")),
+            Row(BoardQuote(100, "pending")), Row(BoardQuote(100, "pending"), BoardQuote(200)),
+            Row(BoardQuote(100), BoardQuote(200)), Row(withdrawn), Row(incomplete), Row(BoardQuote(0)), Row(BoardQuote(-1)));
+
+        var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}");
+        var summary = board.GetProperty("summary");
+        Assert.Equal(9, summary.GetProperty("count").GetInt32());
+        Assert.Equal(8, summary.GetProperty("quotedCount").GetInt32());
+        Assert.Equal(2, summary.GetProperty("pending").GetInt32());
+        Assert.Equal(0, summary.GetProperty("approvedCount").GetInt32());
+        Assert.Equal(0m, summary.GetProperty("quotePairedAmount").GetDecimal());
+        Assert.Equal(today == board.GetProperty("today").Deserialize<DateOnly>() ? 0 : 9, summary.GetProperty("overdue").GetInt32());
+        foreach (var field in new[] { "grossMargin", "quoteMargin", "winRate" })
+            Assert.Equal(JsonValueKind.Null, summary.GetProperty(field).ValueKind);
+    }
+
+    [Fact]
+    public async Task ProjectBoardAppliesAllListFiltersAcrossPagesAndGroupsOnlyMatchingProjects()
+    {
+        var admin = await Login(); using var client = admin.Client;
+        var sales = await Login(Role.User); using var other = sales.Client;
+        const string path = "/api/sales-projects/board";
+        using var denied = await other.GetAsync(path, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await GrantProjectAccess(admin, sales);
+        var key = Guid.NewGuid().ToString("N");
+        var input = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, OpportunityAmount = 100 };
+        var first = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
+        first[0].Write(new ProjectContent { FollowUps = [new(Guid.NewGuid(), Expected, "跟进正文", "", admin.UserId, "销售",
+            DateTimeOffset.UtcNow, [new(input.ContactIds[0], "张工")], [])] });
+        var won = ProjectRow(input with { OwnerId = sales.UserId, ProjectType = "renewal", ProjectStatus = "highRisk",
+            ExpectedSigningDate = Expected.AddMonths(1), OpportunityAmount = 200 }, 6, "won");
+        var secondCustomer = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, OpportunityAmount = 100 };
+        await SaveBoardRows([.. first, won, ProjectRow(input, 2), ProjectRow(input, 6, "lost"), ProjectRow(secondCustomer),
+            ProjectRow(input with { Name = "其他项目" }), ProjectRow(input with { ProjectStatus = "committed" }),
+            ProjectRow(input with { ProjectType = "under100k" }), ProjectRow(input with { OpportunityAmount = 99 }),
+            ProjectRow(input with { OpportunityAmount = 201 }), ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(-1) })]);
+
+        var query = $"?search={key}&ownerId={admin.UserId}&ownerId={sales.UserId}&stage=1&stage=6&result=open&result=won" +
+            "&projectType=initialContact&projectType=renewal&projectStatus=highRisk&projectStatus=sprint&minAmount=100&maxAmount=200" +
+            $"&dateField=expectedSigningDate&from={Expected:yyyy-MM-dd}&to={Expected.AddMonths(1):yyyy-MM-dd}&page=2";
+        var scoped = query + $"&customerId={input.CustomerId}";
+        var list = await Read(other, "/api/sales-projects" + scoped);
+        Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(new[] { 20, 1, 0, 0, 0, 2 }, list.GetProperty("stageCounts").Deserialize<int[]>());
+        var board = await Read(other, path + scoped);
+        var summary = board.GetProperty("summary");
+        Assert.Equal(21, summary.GetProperty("count").GetInt32());
+        Assert.Equal(2200m, summary.GetProperty("opportunityAmount").GetDecimal());
+        Assert.Equal(19, summary.GetProperty("unfollowed").GetInt32());
+        Assert.Equal(1, summary.GetProperty("customerCount").GetInt32());
+        Assert.Equal(0, summary.GetProperty("contractCount").GetInt32());
+        Assert.Equal(2, (await Read(other, path + query)).GetProperty("summary").GetProperty("customerCount").GetInt32());
+        IEnumerable<string> Keys(string dimension) => board.GetProperty(dimension).EnumerateArray().Select(g => g.GetProperty("key").GetString()!);
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], Keys("stages"));
+        Assert.Equal(["committed", "sprint", "highRisk"], Keys("statuses"));
+        Assert.Equal(["initialContact", "under100k", "renewal"], Keys("types"));
+        Assert.Equal(["open", "won", "lost", "invalid"], Keys("results"));
+        Assert.Equal(["2027-03", "2027-04"], Keys("months"));
+        Assert.Equal(2, board.GetProperty("owners").GetArrayLength());
+        foreach (var dimension in new[] { "stages", "statuses", "types", "results", "months", "owners" })
+            Assert.All(board.GetProperty(dimension).EnumerateArray(), group => {
+                Assert.Equal(["key", "label", "metrics"], group.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+                if (dimension != "owners") Assert.Equal(group.GetProperty("key").GetString(), group.GetProperty("label").GetString());
+            });
+        Assert.Equal(0, BoardMetrics(board, "stages", "2").GetProperty("count").GetInt32());
+        Assert.Equal(1, BoardMetrics(board, "stages", "6").GetProperty("count").GetInt32());
+        Assert.Equal(0, BoardMetrics(board, "results", "lost").GetProperty("count").GetInt32());
+        var mine = await Read(other, path + scoped + "&mine=true");
+        var owner = Assert.Single(mine.GetProperty("owners").EnumerateArray());
+        Assert.Equal(sales.UserId, owner.GetProperty("key").GetGuid());
+        Assert.Equal((await Detail(sales, won.Id)).GetProperty("ownerName").GetString(), owner.GetProperty("label").GetString());
+        AssertJson(mine.GetProperty("summary"), BoardMetrics(board, "months", "2027-04"));
+        var empty = await Read(other, $"{path}?mine=true&ownerId={admin.UserId}");
+        Assert.Equal(0, empty.GetProperty("summary").GetProperty("count").GetInt32());
+        Assert.Empty(empty.GetProperty("months").EnumerateArray());
+        Assert.Empty(empty.GetProperty("owners").EnumerateArray());
+        using var invalid = await other.GetAsync(path + "?minAmount=2&maxAmount=1", Token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
     [Fact]
     public async Task ProjectListUsesInclusiveBeijingDatesForTheSelectedField()
     {

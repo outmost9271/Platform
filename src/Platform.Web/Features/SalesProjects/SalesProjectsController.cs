@@ -72,13 +72,13 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             .Select(link => new ChannelOptionModel(link.ChannelId, link.Channel.FullName)).ToArrayAsync(token));
     }
 
-    [HttpGet]
-    public async Task<IActionResult> List([FromQuery] SalesProjectListQuery filter, CancellationToken token)
+    private BadRequestObjectResult? FilterProjects(SalesProjectListQuery filter, out IQueryable<SalesProject> q,
+        out IQueryable<SalesProject> stageDistribution)
     {
+        q = stageDistribution = db.SalesProjects.AsNoTracking();
         if (filter.Validate(Request.Query) is { } error) return BadRequest(Error(error));
         if (!CustomerRecordRange.TryParse(filter.From, filter.To, out var range)) return BadRequest(Error("请选择有效的起止日期"));
 
-        var q = db.SalesProjects.AsNoTracking();
         switch (filter.DateField)
         {
             case "createdAt":
@@ -106,14 +106,29 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (filter.MinAmount is { } min) q = q.Where(p => p.OpportunityAmount >= min);
         if (filter.MaxAmount is { } max) q = q.Where(p => p.OpportunityAmount <= max);
 
-        // Stage and result narrow the page, not the stage distribution.
-        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var stageCounts = new int[6];
-        var counts = await q.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);
-        foreach (var group in counts) stageCounts[group.Stage - 1] = group.Count;
-
+        // Only the list's stage distribution excludes the stage and result filters.
+        stageDistribution = q;
         if (filter.Stage.Length > 0) q = q.Where(p => filter.Stage.Contains(p.Stage));
         if (filter.Result.Length > 0) q = q.Where(p => filter.Result.Contains(p.Result));
+        return null;
+    }
+
+    [HttpGet("board")]
+    public async Task<IActionResult> Board([FromQuery] SalesProjectListQuery filter, CancellationToken token)
+    {
+        if (FilterProjects(filter, out var projects, out _) is { } error) return error;
+        return Ok(await SalesProjectBoard.Load(db, projects, BusinessDate.Today, token));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List([FromQuery] SalesProjectListQuery filter, CancellationToken token)
+    {
+        if (FilterProjects(filter, out var q, out var distribution) is { } error) return error;
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var stageCounts = new int[6];
+        var counts = await distribution.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);
+        foreach (var group in counts) stageCounts[group.Stage - 1] = group.Count;
+
         var page = filter.Page;
         var total = await q.CountAsync(token);
         var canReadChannels = await CanReadChannels(token);
