@@ -9,6 +9,8 @@ import { LanguageProvider } from '@Shared/i18n/I18n'
 import type { BoardPerson, PlanState } from '../model/board'
 import { periodFor, planKinds, type PlanKind } from '../model/plans'
 import { planTabParams } from '../public/planLinks'
+import { BoardCompletion } from './BoardCompletion'
+import { completionByOwner, filterWork, groupProgress, workTotals, type WorkItem } from '../model/completion'
 import { BoardResults } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
 
@@ -41,12 +43,48 @@ const data = { groups: [group], groupId: group.id, canUseChannels: true, periods
 const individual = (kind: PlanKind, owner = person, personal = true, date = today) =>
   render(<BoardResults period={periods[kind]} person={owner} today={date} personal={personal} open={() => {}} />)
 const team = (kind: PlanKind, members = data.members) =>
-  render(<BoardTeam data={{ ...data, members }} period={periods[kind]} openTotal={() => {}} openMember={() => {}} />)
+  render(<BoardTeam data={{ ...data, members }} period={periods[kind]} today={today} openTotal={() => {}} openMember={() => {}} />)
 const progress = (html: string, label: string) => html.match(/<[^>]*role="progressbar"[^>]*>/g)
   ?.find((bar) => bar.includes(`aria-label="${label}"`))
 const visible = (html: string) => html.replace(/<[^>]+>/g, '')
 
 describe('单周期计划看板', () => {
+  it('按工作项判定完成，未完成分类与说明状态可独立核对，筛选覆盖所有成员', () => {
+    const base: WorkItem = { type: 'projects', userId: 'me', userName: '本人', index: 0, name: '一期', customerName: '客户甲',
+      date: null, category: 'noFollowUp', completed: false, explained: false }
+    const items: WorkItem[] = [base, { ...base, index: 1, category: null, completed: true },
+      { ...base, type: 'opportunities', category: 'adjust', explained: true },
+      { ...base, type: 'opportunities', index: 1, category: 'unmatched' },
+      { ...base, type: 'breakthroughs', category: 'partialBreakthrough', userId: 'other', userName: '同事' }]
+    expect(workTotals(items)).toMatchObject({ all: 5, done: 1, open: 4, explained: 1, needed: 3, rate: 20 })
+    expect(workTotals([]).rate).toBeNull()
+    expect(filterWork(items, { status: 'open', type: 'opportunities' }, null, '')).toEqual([items[3], items[2]])
+    expect(filterWork(items, { status: 'open' }, 'adjust', '客户甲')).toEqual([items[2]])
+    expect(filterWork(items, { status: 'needed' }, null, '同事')).toEqual([items[4]])
+    expect(filterWork(items, { status: 'explained' }, null, '')).toEqual([items[2]])
+    expect(filterWork(items, { status: 'done' }, null, '')).toEqual([items[1]])
+    const members = [person, { ...person, userId: 'other' }, { ...person, userId: 'empty' }, peer]
+    const split = completionByOwner(items, members, periods.week)
+    expect(split.plans).toEqual({ complete: 0, partial: 1, unfinished: 1, empty: 1 })
+    expect(split.progress.get('me')).toMatchObject({ done: 1, open: 3 })
+    expect(split.progress.has('peer')).toBe(false)
+    const html = render(<BoardCompletion items={items} period={periods.week} open={() => {}} />)
+    expect(html).toContain('查看未完成明细，4 项')
+    expect(visible(html)).toContain('完成率20.00%')
+    for (const label of ['未匹配项目 1', '调整计划 1', '本期未跟进 1', '部分突破 1']) expect(visible(html)).toContain(label)
+    const month = render(<BoardCompletion items={[base]} period={periods.month} open={() => {}} />)
+    expect(month).toContain('项目推进')
+    expect(month).not.toMatch(/商机工作|本周/)
+  })
+
+  it('团队已制定与已复盘分开计数，待复盘和逾期按截止日区分', () => {
+    const members = [person, peer, { ...peer, week: missing }, { ...peer, week: { ...weekly, reviewedAt: 1 } }]
+    expect(groupProgress(members, periods.week, '2026-12-22')).toMatchObject({
+      created: 3, filled: 2, missing: 1, pending: 1, due: 1, overdue: 0, reviewed: 1,
+    })
+    expect(groupProgress(members, periods.week, '2026-12-23')).toMatchObject({ due: 0, overdue: 1, reviewed: 1 })
+  })
+
   it('个人、团队和只读成员只展示当前周期，切换看板保留维度，计划管理不接收筛选', () => {
     for (const kind of planKinds) {
       const params = planTabParams('team', today, kind)

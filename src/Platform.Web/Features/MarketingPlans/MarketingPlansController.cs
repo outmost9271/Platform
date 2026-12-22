@@ -57,7 +57,7 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
         [FromQuery] string dimension, [FromQuery] Guid? groupId, [FromQuery] Guid? memberId, CancellationToken token)
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
-        var validDimension = dimension is "opportunities" or "performance" ||
+        var validDimension = dimension is "opportunities" or "performance" or "completion" ||
             (period.Kind == "week" && dimension is ("projects" or "breakthroughs" or "execution"));
         if (!validDimension || Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "dimension" or "groupId" or "memberId") ||
                 p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
@@ -65,7 +65,9 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
             return BadRequest(new { message = "请选择有效的看板范围和指标。" });
 
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var result = await new MarketingBoardService(db, ActorId).Details(period, selection, dimension, token);
+        var service = new MarketingBoardService(db, ActorId);
+        object? result = dimension == "completion" ? await service.Completion(period, selection, token)
+            : await service.Details(period, selection, dimension, token);
         await snapshot.CommitAsync(token);
         return result == null ? Forbid() : Ok(result);
     }

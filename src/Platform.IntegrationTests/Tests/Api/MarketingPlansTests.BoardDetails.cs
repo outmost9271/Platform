@@ -39,6 +39,18 @@ public sealed partial class MarketingPlansTests
         return details.Items;
     }
 
+    private static async Task<MarketingBoardWork[]> Completion(HttpClient client, string selection, string kind = "week")
+    {
+        var url = $"{DetailsUrl}?kind={kind}&date=2025-01-01&scope={selection}&dimension=completion";
+        var json = await client.GetFromJsonAsync<JsonElement>(url, Token);
+        Only(json, "kind", "start", "end", "items");
+        foreach (var item in json.GetProperty("items").EnumerateArray())
+            Only(item, "userId", "userName", "type", "index", "name", "customerName", "date", "category", "explained", "completed");
+        var result = json.Deserialize<MarketingBoardCompletion>(JsonSerializerOptions.Web)!;
+        Assert.Equal(kind, result.Kind);
+        return result.Items;
+    }
+
     [Fact]
     public async Task BoardDetailsRejectMixedScopesAndRecheckDirectMembershipEvenForAdmins()
     {
@@ -230,6 +242,16 @@ public sealed partial class MarketingPlansTests
 
         var team = $"team&groupId={group.Id}";
         var direct = $"{team}&memberId={sales.Id}";
+        var completion = await Completion(client, team);
+        Assert.Equal(8, completion.Length);
+        Assert.Equal(3, completion.Count(item => item.Completed));
+        Assert.Equal(2, completion.Count(item => item.Category == "unmatched"));
+        Assert.Single(completion, item => item.Category == "noFollowUp");
+        Assert.Single(completion, item => item.Category == "stageBehind");
+        Assert.Single(completion, item => item.Category == "noBreakthrough");
+        Assert.DoesNotContain("不应披露", string.Join(" ", completion.Select(item => item.Name)));
+        Assert.Equal(completion.Where(item => item.UserId == sales.Id), await Completion(client, direct));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(DetailsWeek + team + $"&memberId={leader.Id}&dimension=completion", Token));
         var board = await Overview(client, group.Id);
         var seller = Assert.Single(board.Members, item => item.UserId == sales.Id);
         var peer = Assert.Single(board.Members, item => item.UserId == colleague.Id);

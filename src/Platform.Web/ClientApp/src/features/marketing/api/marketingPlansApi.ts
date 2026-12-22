@@ -24,7 +24,7 @@ export async function saveReview(id: string, input: ReviewInput, token: string) 
   return (await axios.post<Review>(reviewUrl(id), input, moduleMutationOptions(token))).data
 }
 
-export function detailQuery(period: Period, target: DetailScope, dimension: DetailKind) {
+export function detailQuery(period: Period, target: DetailScope, dimension: DetailKind | 'completion') {
   const params = new URLSearchParams({ kind: period.kind, date: period.start, scope: target.scope, dimension })
   if (target.scope === 'team') {
     params.set('groupId', target.groupId)

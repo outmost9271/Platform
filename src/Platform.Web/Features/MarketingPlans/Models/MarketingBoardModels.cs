@@ -19,6 +19,13 @@ public sealed record MarketingBoardAmounts(int Count, int Goal, decimal Amount, 
 public sealed record MarketingBoardPerformance(decimal Amount, decimal AmountGoal);
 public sealed record MarketingBoardCounts(int Count, int Goal);
 
+public sealed record MarketingBoardCompletion(string Kind, DateOnly Start, DateOnly End, MarketingBoardWork[] Items);
+public sealed record MarketingBoardWork(Guid UserId, string UserName, string Type, int Index, string Name,
+    string? CustomerName, DateOnly? Date, string? Category, bool Explained)
+{
+    public bool Completed => Category == null;
+}
+
 public sealed record MarketingBoardDetails(string Kind, DateOnly Start, DateOnly End, string Dimension, MarketingBoardDetail[] Items);
 public sealed record MarketingBoardDetail(string Type, Guid UserId, string UserName, Guid? Id, string Name,
     string? Code, string? CustomerName, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Amount,

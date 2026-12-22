@@ -29,6 +29,28 @@ const overview = { groups, groupId: 'team', canUseChannels: true, periods, perso
 const boardUrl = '/marketing?date=2030-03-01'
 const endpoint = '**/api/marketing-plans/board/overview?**'
 const table = (page: Page) => page.getByRole('table', { name: '组内成员' })
+const completion = '**/api/marketing-plans/board/details?*dimension=completion*'
+test.beforeEach(async ({ page }) => {
+  await page.route(completion, (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const kind = query.get('kind') as keyof typeof periods
+    const owners = query.get('scope') === 'personal' ? [me] : query.get('groupId') === 'other' ? [] : [me, third, peer]
+    const items = owners.flatMap((owner) => {
+      const base = { userId: owner.userId, userName: owner.name, date: null, customerName: null, explained: false }
+      const metrics = owner[kind].metrics
+      return (['opportunities', 'projects', 'breakthroughs'] as const).flatMap((type) => {
+        const planned = type === 'opportunities' ? (kind === 'week' ? 4 : 0) : metrics[type].goal
+        return Array.from({ length: planned }, (_, index) => {
+          const completed = index < (type === 'opportunities' ? 1 : metrics[type].count)
+          const category = type === 'projects' ? 'noFollowUp' : type === 'breakthroughs' ? 'noBreakthrough' : index === 1 ? 'stop' : 'unmatched'
+          return { ...base, type, index, name: `${owner.name} · ${index + 1}`, completed,
+            category: completed ? null : category, explained: !completed && category === 'stop' }
+        })
+      })
+    })
+    return route.fulfill({ json: { ...periods[kind], items } })
+  })
+})
 const cycle = (page: Page) => page.getByRole('radiogroup', { name: '统计周期' })
 const choose = (page: Page, label: string) => cycle(page).getByText(label, { exact: true }).click()
 
@@ -37,6 +59,7 @@ async function mockDetails(page: Page) {
   await page.route(endpoint, (route) => route.fulfill({ json: overview }))
   await page.route('**/api/marketing-plans/board/details?**', async (route) => {
     const query = new URL(route.request().url()).searchParams
+    if (query.get('dimension') === 'completion') return route.fallback()
     queries.push(query)
     const dimension = query.get('dimension')
     const kind = query.get('kind') as keyof typeof periods
@@ -127,6 +150,16 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(targets.getByRole('button', { name: '查看周度目标业绩金额明细' }))
     .toHaveAccessibleDescription('已完成 3.00 万元，目标 5.00 万元，达成率 60.00%')
   await expect(group).toHaveCount(0)
+  const stats = page.getByRole('region', { name: '计划完成统计' })
+  await expect(stats.getByRole('button', { name: '查看总数明细，10 项' })).toBeVisible()
+  await expect(stats).toContainText('未匹配项目 2')
+  await stats.getByRole('button', { name: '查看未完成明细，6 项' }).click()
+  const records = page.getByRole('dialog', { name: '计划完成明细' })
+  await expect(records.getByRole('row')).toHaveCount(7)
+  await records.getByText('待说明 5', { exact: true }).click()
+  await expect(records.getByRole('row')).toHaveCount(6)
+  await page.keyboard.press('Escape')
+  await expect(records).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '本周工作' })).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: /看板视角|看板周期|明细显示方式/ })).toHaveCount(0)
   await expectCenteredRow(page.getByLabel('选择计划周'), page.getByRole('button', { name: '刷新个人看板' }),
@@ -205,7 +238,7 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(team.getByRole('columnheader', { name: '业绩达成率' })).toHaveAttribute('aria-sort', 'descending')
   await expect(memberNames).toHaveText(['李文', '周明', '赵敏'])
   await expect(team.getByRole('row').filter({ hasText: '周明' }).getByRole('cell'))
-    .toHaveText(['周明', '3.00 / 5.00 万元', '60.00%', '75.00 / 60.00 万元', '6 / 4', '80.00%'])
+    .toHaveText([/周明.*计划项 5\/9/, '3.00 / 5.00 万元', '60.00%', '75.00 / 60.00 万元', '6 / 4', '80.00%'])
   await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('未制定')
   await expect(total).toHaveCount(0)
   const weeklyTotal = summary.getByRole('button', { name: '查看全组周度目标商机金额明细' })
@@ -416,6 +449,7 @@ test('permissions', { tag: '@同组互看不要求组长身份，撤权移除他
     members: removed ? [personal] : [personal, person('周明', 'peer', 20, 100)],
   } }))
   await page.route('**/api/marketing-plans/board/details?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('dimension') === 'completion') return route.fallback()
     removed = true
     return route.fulfill({ status: 403, json: {} })
   })

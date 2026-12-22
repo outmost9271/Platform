@@ -186,7 +186,14 @@ public sealed partial class MarketingPlansTests
             input.Version, input.EvidenceKey,
             decisions = new object[] { match, stop, project, new { visit.Kind, visit.Index, visit.ProjectId, visit.Action, visit.Reason, outcome = "other" } }
         }, Token));
+        var before = await Completion(client, "personal");
+        Assert.Equal(4, before.Length);
+        Assert.All(before, item => Assert.False(item.Completed || item.Explained));
         var saved = await SaveReview(client, plan.Id, input);
+        var completion = await Completion(client, "personal");
+        Assert.Equal(deal.Name, Assert.Single(completion, item => item.Completed).Name);
+        Assert.Equal("stop", completion[1].Category);
+        Assert.Equal(3, completion.Count(item => item.Explained));
         await RecordBreakthrough(colleague.Client, customer, Week.Date, contact);
         await Expect(HttpStatusCode.Conflict, client.PostAsJsonAsync(url, saved.Input, Token));
         var covered = (await Review(client, plan.Id)).Review;
@@ -202,8 +209,23 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(stop, rows[1]);
         Assert.Equal(project, rows[2]);
         await Expect(HttpStatusCode.BadRequest, client.PostAsJsonAsync(url, latest.Input, Token));
+        var updated = await Completion(client, "personal");
+        Assert.Equal("unmatched", updated[0].Category);
+        Assert.False(updated[0].Explained);
+        Assert.True(updated[3].Completed);
+        Assert.False(updated[3].Explained);
         rows[0] = new("opportunities", 0, null, "adjust", "变更负责人");
         await SaveReview(client, plan.Id, latest.Input);
+        Assert.Equal("adjust", (await Completion(client, "personal"))[0].Category);
+
+        await Save(client, NonWeekly("year", "2025-01-01", 50, 20) with
+        {
+            Projects = [Promotion(earlier)], Breakthroughs = [Breakthrough(customer, contact)]
+        });
+        var annual = await Completion(client, "personal", "year");
+        Assert.Equal(2, annual.Length);
+        Assert.Equal("noFollowUp", annual[0].Category);
+        Assert.True(annual[1].Completed);
     }
 
     [Fact]

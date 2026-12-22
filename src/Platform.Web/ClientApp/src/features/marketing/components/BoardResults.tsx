@@ -1,6 +1,7 @@
-import { ActionIcon, Badge, Button, Group, Progress, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Progress, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { mdiCalendarBlankOutline, mdiChevronRight, mdiInformationOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { TableTrigger } from '@Shared/ui/BusinessTable'
@@ -9,13 +10,14 @@ import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent, type BoardPerson, type DetailKind, type Metrics } from '../model/board'
 import type { Period } from '../model/plans'
 import { entryPath } from '../public/planLinks'
+import { BoardStatus } from './BoardCompletion'
 import { useBoardTaskNotes } from './BoardExecution'
 import { BoardTargets } from './BoardTargets'
 import { dimensions, usePlanGroups } from './PlanGroup'
 import classes from '../Board.module.css'
 
 type ResultsProps = {
-  person: BoardPerson; period: Period; today: string; personal?: boolean; returnTo?: string
+  person: BoardPerson; period: Period; today: string; personal?: boolean; returnTo?: string; completion?: ReactNode
   open: (period: Period, dimension: DetailKind, trigger: HTMLButtonElement, source: string) => void
 }
 
@@ -35,9 +37,9 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
           <Icon path={mdiInformationOutline} size={0.8} aria-hidden />
         </ActionIcon>
       </Tooltip>
-      <Text ms="auto" size="sm" c="dimmed" pe="md">{text('完成 / 计划', 'Completed / Planned')}</Text>
+      <Text size="sm" c="dimmed">{text('实际 / 计划 · 商机按新增项目统计', 'Actual / planned · Opportunities count new projects')}</Text>
     </Group>
-    {dimensions.map((dimension) => {
+    <div className={classes.workGrid}>{dimensions.map((dimension) => {
       const { label, icon } = groups[dimension]
       const metric = metrics[dimension]
       const source = `week-${dimension}`
@@ -54,7 +56,7 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
         <span className={classes.pair}>{metric.count}<span className={classes.muted}> / {metric.goal}</span></span>
         <Icon path={mdiChevronRight} size={0.85} aria-hidden />
       </div>
-    })}
+    })}</div>
   </section>
 }
 
@@ -63,15 +65,15 @@ export function BoardResults(props: ResultsProps) {
   const text = useBilingualText()
   const { names, action } = usePlanLabels()
   const { kind } = period
-  const { status, metrics, reviewedAt } = person[kind]
+  const { status, metrics } = person[kind]
   const title = personal ? text('我的目标', 'My targets') : text('目标概览', 'Target overview')
   const missing = status === 'missing'
   const path = entryPath(period)
-  return <Stack gap="xl" className={classes.board}>
+  return <Stack gap="lg" className={classes.board}>
     <section aria-label={title} data-period={kind}>
       <Group gap="sm" mb="sm" mih={32}>
         <Title order={personal ? 2 : 3} fz="lg" fw={600}>{title}</Title>
-        {metrics && reviewedAt != null && <Badge variant="light" color="teal">{text('已复盘', 'Reviewed')}</Badge>}
+        {metrics && <BoardStatus plan={person[kind]} period={period} today={today} />}
         {personal && metrics && <Group gap="xs" ms="auto">
           <Button component={Link} variant="subtle" size="compact-sm" to={path}>{text('计划制定', 'Edit plan')}</Button>
           <Button component={Link} variant="light" size="compact-sm" to={`${path}&review=1`}>{text('计划完成', 'Plan review')}</Button>
@@ -85,6 +87,7 @@ export function BoardResults(props: ResultsProps) {
             {missing ? action(kind, '新建', 'New') : text('计划制定', 'Edit plan')}
           </Button>} />}
     </section>
+    {metrics && props.completion}
     {kind === 'week' && metrics && <WeeklyWork {...props} metrics={metrics} />}
   </Stack>
 }
