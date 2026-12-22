@@ -111,7 +111,8 @@
     "daily_reports": "Rapports quotidiens",
     "weekly_reports": "Rapports hebdomadaires",
     "marketing": "Plans marketing",
-    "planning_board": "Tableau de planification",
+    "personal_board": "Tableau personnel",
+    "team_board": "Tableau d’équipe",
     "plan_management": "Gestion des plans",
     "theme": {
       "dark": "mode sombre",

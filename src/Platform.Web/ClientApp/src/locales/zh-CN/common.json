@@ -138,7 +138,8 @@
     "channels": "渠道",
     "projects": "市场工作",
     "marketing": "市场计划",
-    "planning_board": "计划看板",
+    "personal_board": "个人看板",
+    "team_board": "团队看板",
     "plan_management": "计划管理",
     "theme": {
       "dark": "深色",

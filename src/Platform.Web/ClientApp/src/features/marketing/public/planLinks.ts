@@ -7,8 +7,16 @@ export function validDate(date: string | null): date is string {
   return Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && dayjs(date).format(iso) === date)
 }
 
+export type PlanTab = 'personal' | 'team' | 'weekly-monthly'
 export const planWorkspace = '/marketing'
 export const planListPath = `${planWorkspace}?tab=weekly-monthly`
+
+export function planTabParams(tab: PlanTab, date: string | null) {
+  const params = new URLSearchParams()
+  if (tab !== 'personal') params.set('tab', tab)
+  if (tab !== 'weekly-monthly' && validDate(date)) params.set('date', date)
+  return params
+}
 
 /** Follow-ups can change progress for any period and the board details. The open board refreshes itself. */
 export function affectedPlanProgress(key: unknown) {

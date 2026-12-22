@@ -111,7 +111,8 @@
     "daily_reports": "Tagesberichte",
     "weekly_reports": "Wochenberichte",
     "marketing": "Marketingplanung",
-    "planning_board": "Planungstafel",
+    "personal_board": "Persönliches Board",
+    "team_board": "Teamboard",
     "plan_management": "Planverwaltung",
     "theme": {
       "dark": "dark mode",

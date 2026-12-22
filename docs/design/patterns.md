@@ -13,7 +13,7 @@
 - [汇报页壳](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)的主标题为「汇报」，右上角依次是「日报」「周报」「服务工单」三个二级标签。`/reports` 默认选中「日报」，`/reports?section=weekly` 选中「周报」。浏览器标题由当前标签名和平台名称组成（如 `周报 - YIIXCRM`）。周报仍留空，不请求业务数据。[工单列表和详情](../business/service-tickets.md#工单与查询)均选中「服务工单」。
 - [往来单位](../../src/Platform.Web/ClientApp/src/app/layout/PartnerWorkspace.tsx)使用办公楼图标，默认进入「客户」（`/customers`）。右上角依次为「客户」「渠道」（`/channels`），渠道按[权限](../business/permissions.md)显示，只有客户可用时不显示单项标签。切换标签、刷新和后退按地址选中对应目录；客户详情保留自己的档案页头，侧栏仍选中「往来单位」。
 - [日报](../business/daily-reports.md)未登录时提供登录入口。登录后工具栏左侧为日期前后切换、日历、今天、填报人和刷新，右侧为保存状态与提交或编辑操作。下方左栏展示跟进时间线，右栏依次为其他工作、当日复盘及明日目标。已提交的日报默认显示只读正文，保留换行；周报、服务工单与日报不共用表单。
-- [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)是独立公共入口，默认打开「计划看板」（`/marketing`）。「计划管理」（`/marketing?tab=weekly-monthly`）只在此模块提供，见[市场计划](#市场计划)。
+- [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)的二级标签依次为「个人看板」（默认，`/marketing`）、「团队看板」（`/marketing?tab=team`）和「计划管理」（`/marketing?tab=weekly-monthly`）。两个看板之间切换保留所选周，进入计划管理时不带入看板日期，见[市场计划](#市场计划)。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/app/navigation/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - 带侧栏的工作台只在侧栏顶部展示平台标志；浏览器标题、品牌链接的可访问名称仍使用平台名称。认证页保留完整图标和名称。业务主区不再重复品牌，不把模块图标放大作为第二个标志。后台平台配置中的名称输入和标志预览不属于页头。
 - [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) 统一公共、后台及个人资料页面：标题行左侧显示当前一级栏目，右侧按需显示二级标签；无二级页面时仅保留同位置、同高度的标题，不造单项标签。标题为唯一一级标题，默认 24px；标签图标 20px。正文不再重复已选标签作为独立大标题，保留有业务含义的范围、分组和记录标题。
@@ -92,8 +92,8 @@
 
 ### 计划看板
 
-- [看板工具栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanBoard.tsx)左侧仅放 `PeriodTools` 的整周日历和刷新按钮，右侧只放「新增跟进」。切周联动年、季、月、周，保留用户组。看板不再为提醒读取全部计划。
-- 上方按约 64:36 并排对照个人目标与本周工作，下方通栏比较团队。本人和成员只读看板共用个人区，窄容器改为上下排列。区块标题 `18px`。个人、全组和成员的金额以及工作计数统一使用 `16px` 等宽数字，完成值稍粗，目标值同字号弱化。中文每对金额共用末尾单位「万元」。看板各周期、团队、成员和明细中的金额与百分比固定显示两位小数，数量仍为整数。先按原值汇总、计算达成率和排序，最后格式化；不改变计划管理的金额精度。
+- 两个[看板工具栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanBoard.tsx)左侧均放 `PeriodTools` 的整周日历和刷新按钮，仅个人看板右侧提供「新增跟进」。切周联动年、季、月、周，团队看板保留所选用户组。看板不为提醒读取全部计划。
+- 个人看板按约 64:36 并排对照「我的目标」与「本周工作」，团队概览仅在团队看板展示。本人和成员只读看板共用个人区，窄容器改为上下排列。区块标题 `18px`。个人、全组和成员的金额以及工作计数统一使用 `16px` 等宽数字，完成值稍粗，目标值同字号弱化。中文每对金额共用末尾单位「万元」。看板各周期、团队、成员和明细中的金额与百分比固定显示两位小数，数量仍为整数。先按原值汇总、计算达成率和排序，最后格式化；不改变计划管理的金额精度。
 - [我的目标](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTargets.tsx)用 `BusinessTable` 按周、月、季、年排四行，业绩和商机金额分列，各自打开明细。完成值和目标值用斜线分隔，标题旁不重复标注。达成率配单色细条，不显示时间标尺或差额说明。周商机显示实际金额 / 计划明细金额之和，达成率与其他周期同口径。目标为零时显示实际金额和零目标，达成率显示「—」，不画进度条。月、季、年的补建、制定和完成入口放在对应行。
 - [本周工作](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.tsx)用 `RingProgress` 对照任务执行率与已完成项数。自上而下依次为「商机工作」「项目推进」「关键人突破」，各用一行短进度条与完成数 / 计划数，可查看明细。商机工作不计入任务执行率。本人周计划的制定和完成入口放在本区标题旁；未建、待制定时用 `Empty` 提示状态并提供对应操作，不画假零。
 - [团队概览](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTeam.tsx)用 `AppSelect` 切组，单组只显示名称。`SegmentedControl` 选周、月（默认）、季、年，联动金额、成员排序和金额明细。左侧「全组」独立纵向排列业绩、商机金额和本周任务，周度另列商机数量，可分别打开金额和任务明细。全组与右侧成员表各用一份 `BusinessTable` 指标表，共用表头、行高和隔行底色，不加分隔线。右侧只列其他成员，分页不影响全组汇总。窄容器将成员表移到汇总下方。周度按业绩达成率、其他周期按商机金额达成率降序，周度将商机达成率列换为商机数量。末列始终是本周任务进度。无计划项显示「—」且不画进度条，零完成保留空轨道和 `0%`。见[统计与查看范围](../business/marketing-plans.md#计划看板与查看范围)。

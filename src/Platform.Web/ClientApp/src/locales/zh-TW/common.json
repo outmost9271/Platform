@@ -128,7 +128,8 @@
     "customers": "客戶",
     "channels": "渠道",
     "marketing": "市場計畫",
-    "planning_board": "計畫看板",
+    "personal_board": "個人看板",
+    "team_board": "團隊看板",
     "plan_management": "計畫管理",
     "theme": {
       "dark": "深色",

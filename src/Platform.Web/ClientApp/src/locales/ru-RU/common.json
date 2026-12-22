@@ -111,7 +111,8 @@
     "daily_reports": "Ежедневные отчёты",
     "weekly_reports": "Еженедельные отчёты",
     "marketing": "Маркетинговые планы",
-    "planning_board": "Доска планирования",
+    "personal_board": "Личная доска",
+    "team_board": "Доска команды",
     "plan_management": "Управление планами",
     "theme": {
       "dark": "темный режим",

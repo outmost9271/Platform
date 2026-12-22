@@ -19,7 +19,7 @@ import { PlanList } from './components/PlanList'
 import { PlanReview } from './components/PlanReview'
 import { usePlanLabels } from './hooks/usePlanLabels'
 import { entryFromPlan, isPlanKind, periodFor, type Period, type Plan, type PlanListResponse, type PlanResponse } from './model/plans'
-import { planListPath, validDate } from './public/planLinks'
+import { planListPath, validDate, type PlanTab } from './public/planLinks'
 
 type Owner = { userId: string; canUseChannels: boolean }
 
@@ -75,10 +75,10 @@ function PlanSection({ userId, period, review }: { userId: string; period: Perio
     active={active} onSelect={setActive} onSaved={saved} reload={reload} />
 }
 
-function PlanWorkspace({ board, ...owner }: Owner & { board: boolean }) {
+function PlanWorkspace({ tab, ...owner }: Owner & { tab: PlanTab }) {
   const [params] = useSearchParams()
+  if (tab !== 'weekly-monthly') return <PlanBoard {...owner} scope={tab} />
   const today = getBusinessToday()
-  if (board) return <PlanBoard {...owner} />
   const create = params.get('create')
   const anchor = params.get('date')
   const date = validDate(anchor) ? anchor : today
@@ -90,7 +90,7 @@ function PlanWorkspace({ board, ...owner }: Owner & { board: boolean }) {
   return <PlanSection key={`${period.kind}/${period.start}/${review}`} {...owner} period={period} review={review} />
 }
 
-export function Plans({ board }: { board: boolean }) {
+export function Plans({ tab }: { tab: PlanTab }) {
   const text = useBilingualText()
   const location = useLocation()
   const session = usePermission()
@@ -105,7 +105,7 @@ export function Plans({ board }: { board: boolean }) {
   </Alert>
   const canUseChannels = session.allows('channels.access')
   return <WorkspaceGuardProvider>
-    <PlanWorkspace key={`${session.user.userId}/${canUseChannels}`} board={board}
+    <PlanWorkspace key={`${session.user.userId}/${canUseChannels}`} tab={tab}
       userId={session.user.userId} canUseChannels={canUseChannels} />
   </WorkspaceGuardProvider>
 }

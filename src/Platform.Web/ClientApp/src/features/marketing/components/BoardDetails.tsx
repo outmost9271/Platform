@@ -129,7 +129,7 @@ type DetailProps = {
 /** The same read-only records are used by a member's work list and by metric drill-downs. */
 export function BoardRecords({ period, target, dimension, userId, canUseChannels, onDenied, title }: DetailProps & { title: string }) {
   const url = detailQuery(period, target, dimension)
-  const { data, error, mutate, isValidating } = useBoardRead<DetailResponse>(url, userId, canUseChannels, onDenied)
+  const { data, error, mutate, isValidating } = useBoardRead<DetailResponse>(url, userId, canUseChannels, { onDenied })
   const phase = readPhase({ hasData: !!data, empty: data?.items.length === 0, error, validating: isValidating })
   return <>
     {error && <ReadError error={error} retry={() => void mutate()} loading={isValidating} />}

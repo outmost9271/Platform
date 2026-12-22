@@ -111,7 +111,8 @@
     "daily_reports": "日報",
     "weekly_reports": "週報",
     "marketing": "マーケティング計画",
-    "planning_board": "計画ボード",
+    "personal_board": "個人ボード",
+    "team_board": "チームボード",
     "plan_management": "計画管理",
     "theme": {
       "dark": "ダーク",
