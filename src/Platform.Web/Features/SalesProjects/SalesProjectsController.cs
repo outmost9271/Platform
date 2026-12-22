@@ -73,23 +73,48 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     }
 
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken token, [FromQuery, Range(1, 100000)] int page = 1,
-        [FromQuery, StringLength(200)] string? search = null, int? stage = null, string? result = null, bool mine = false,
-        [FromQuery] Guid? customerId = null, [FromQuery] string? from = null, [FromQuery] string? to = null)
+    public async Task<IActionResult> List([FromQuery] SalesProjectListQuery filter, CancellationToken token)
     {
-        if (customerId == Guid.Empty) return BadRequest(Error("请选择客户"));
-        if (!CustomerRecordRange.TryParse(from, to, out var range)) return BadRequest(Error("请选择有效的起止日期"));
-        var q = db.SalesProjects.AsNoTracking().InRange(range);
-        if (customerId is { } customer) q = q.Where(p => p.CustomerId == customer);
-        if (!string.IsNullOrWhiteSpace(search)) q = q.Where(p => p.Name.Contains(search.Trim()) || p.Code.Contains(search.Trim()) || db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search.Trim())));
-        if (mine) q = q.Where(p => p.OwnerId == ActorId);
+        if (filter.Validate(Request.Query) is { } error) return BadRequest(Error(error));
+        if (!CustomerRecordRange.TryParse(filter.From, filter.To, out var range)) return BadRequest(Error("请选择有效的起止日期"));
+
+        var q = db.SalesProjects.AsNoTracking();
+        switch (filter.DateField)
+        {
+            case "createdAt":
+                q = q.InRange(range);
+                break;
+            case "updatedAt":
+                if (range != null) q = q.Where(p => p.UpdatedAt >= range.StartUtc && p.UpdatedAt < range.UntilUtc);
+                break;
+            case "expectedSigningDate":
+                if (range != null) q = q.Where(p => p.ExpectedSigningDate >= range.From && p.ExpectedSigningDate <= range.To);
+                break;
+            case "completedDate":
+                if (range != null) q = q.Where(p => p.CompletedDate >= range.From && p.CompletedDate <= range.To);
+                break;
+            default:
+                return BadRequest(Error("请选择有效的日期字段"));
+        }
+        if (filter.CustomerId is { } customer) q = q.Where(p => p.CustomerId == customer);
+        if (filter.Search?.Trim() is { Length: > 0 } search)
+            q = q.Where(p => p.Name.Contains(search) || p.Code.Contains(search) || db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search)));
+        if (filter.Mine) q = q.Where(p => p.OwnerId == ActorId);
+        if (filter.OwnerId.Length > 0) q = q.Where(p => filter.OwnerId.Contains(p.OwnerId));
+        if (filter.ProjectStatus.Length > 0) q = q.Where(p => filter.ProjectStatus.Contains(p.ProjectStatus));
+        if (filter.ProjectType.Length > 0) q = q.Where(p => filter.ProjectType.Contains(p.ProjectType));
+        if (filter.MinAmount is { } min) q = q.Where(p => p.OpportunityAmount >= min);
+        if (filter.MaxAmount is { } max) q = q.Where(p => p.OpportunityAmount <= max);
+
+        // Stage and result narrow the page, not the stage distribution.
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var stageCounts = new int[6];
         var counts = await q.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);
         foreach (var group in counts) stageCounts[group.Stage - 1] = group.Count;
 
-        if (stage != null) q = q.Where(p => p.Stage == stage);
-        if (!string.IsNullOrEmpty(result)) q = q.Where(p => p.Result == result);
+        if (filter.Stage.Length > 0) q = q.Where(p => filter.Stage.Contains(p.Stage));
+        if (filter.Result.Length > 0) q = q.Where(p => filter.Result.Contains(p.Result));
+        var page = filter.Page;
         var total = await q.CountAsync(token);
         var canReadChannels = await CanReadChannels(token);
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
@@ -146,9 +171,9 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     private async Task<IActionResult?> ApplyBasic(SalesProject p, ProjectContent content, SalesProjectInput input, UserInfo actor, CancellationToken token)
     {
-        if (input.OpportunityAmount is < 1 or > 9_999_999_999L)
+        if (!SalesProjectRules.ValidOpportunityAmount(input.OpportunityAmount))
             return BadRequest(Error("商机金额必须是大于 0 的整数，最高 9,999,999,999 元"));
-        if (input.ProjectStatus is not ("committed" or "sprint" or "highRisk")) return BadRequest(Error("请选择有效的项目状态"));
+        if (!SalesProjectRules.ValidProjectStatus(input.ProjectStatus)) return BadRequest(Error("请选择有效的项目状态"));
         if (!SalesProjectRules.AllowedProjectTypes(p, content).Contains(input.ProjectType))
             return BadRequest(Error("请选择有效的项目类型，项目推进后不能切换流程"));
         if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return BadRequest(Error("请填写有效的预签时间"));
@@ -389,7 +414,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified)) return Task.FromResult<string?>("请先完成成本单、当前流程的所有阶段事项和报价审批");
-        if (input.Result is not ("won" or "lost" or "invalid") || string.IsNullOrWhiteSpace(input.Note) || input.Date < BusinessDate.FromInstant(p.CreatedAt) || input.Date > BusinessDate.Today)
+        if (!SalesProjectRules.IsCompletionResult(input.Result) || string.IsNullOrWhiteSpace(input.Note) || input.Date < BusinessDate.FromInstant(p.CreatedAt) || input.Date > BusinessDate.Today)
             return Task.FromResult<string?>("请核对完结结果、说明与日期（创建日至今天）");
         p.Stage = 6; p.Result = input.Result; p.CompletedDate = input.Date;
         content.CompletionNote = input.Note.Trim(); content.CompletedBy = actor.Id;

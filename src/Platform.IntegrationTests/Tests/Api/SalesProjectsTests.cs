@@ -1121,6 +1121,117 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task ProjectListCombinesRepeatedFiltersBeforeCountingAndPaging()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var other = await Login(Role.User); using var otherClient = other.Client;
+        var input = (await Input(sales)) with { ExpectedSigningDate = Expected };
+        var firstPage = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
+        var last = ProjectRow(input with {
+            OwnerId = other.UserId, ProjectStatus = "highRisk", ProjectType = "renewal",
+            OpportunityAmount = 100000, ExpectedSigningDate = Expected.AddDays(1)
+        }, 6, "won");
+        last.CreatedAt = last.UpdatedAt = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        last.CompletedDate = new DateOnly(2024, 1, 1);
+        var smallest = ProjectRow(input with { OpportunityAmount = 1 });
+        var largest = ProjectRow(input with { OpportunityAmount = 9_999_999_999 });
+        await using (var scope = factory.Services.CreateAsyncScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.SalesProjects.AddRange(firstPage);
+            db.SalesProjects.AddRange(last, ProjectRow(input, 2), ProjectRow(input, 6, "lost"), smallest, largest,
+                ProjectRow(input with { ProjectStatus = "committed" }), ProjectRow(input with { ProjectType = "under100k" }),
+                ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(-1) }),
+                ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(2) }));
+            await db.SaveChangesAsync(Token);
+        }
+
+        var path = $"/api/sales-projects?customerId={input.CustomerId}";
+        var query = $"{path}&ownerId={sales.UserId}&ownerId={other.UserId}&projectStatus=sprint&projectStatus=highRisk" +
+            "&projectType=initialContact&projectType=renewal&stage=1&stage=6&result=open&result=won" +
+            $"&dateField=expectedSigningDate&from={Expected:yyyy-MM-dd}&to={Expected.AddDays(1):yyyy-MM-dd}&minAmount=50000&maxAmount=100000";
+        var first = await Read(client, query);
+        Assert.Equal(firstPage.Select(p => p.Id).Order(), OptionIds(first.GetProperty("items")));
+        var second = await Read(client, query + "&page=2");
+        Assert.Equal(21, second.GetProperty("total").GetInt32());
+        Assert.Equal(last.Id, Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal([20, 1, 0, 0, 0, 2], second.GetProperty("stageCounts").Deserialize<int[]>());
+
+        var mine = await Read(client, query + "&mine=true");
+        Assert.Equal(20, mine.GetProperty("total").GetInt32());
+        Assert.Equal([20, 1, 0, 0, 0, 1], mine.GetProperty("stageCounts").Deserialize<int[]>());
+        var assigned = await Read(client, $"{path}&ownerId={other.UserId}");
+        Assert.Equal([0, 0, 0, 0, 0, 1], assigned.GetProperty("stageCounts").Deserialize<int[]>());
+        Assert.Equal(last.Id, Assert.Single(assigned.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        var intersection = await Read(client, $"{path}&ownerId={other.UserId}&mine=true");
+        Assert.Equal(0, intersection.GetProperty("total").GetInt32());
+
+        var exact = await Read(client, path + "&minAmount=100000&maxAmount=100000");
+        Assert.Equal(last.Id, Assert.Single(exact.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        var low = await Read(client, path + "&maxAmount=1");
+        var high = await Read(client, path + "&minAmount=9999999999");
+        Assert.Equal(smallest.Id, Assert.Single(low.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(largest.Id, Assert.Single(high.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task ProjectListUsesInclusiveBeijingDatesForTheSelectedField()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var input = await Input(sales);
+        var start = new DateTimeOffset(2024, 2, 28, 16, 0, 0, TimeSpan.Zero);
+        var until = start.AddDays(2);
+        SalesProject Row(DateTimeOffset created, DateTimeOffset updated, DateOnly? completed)
+        {
+            var row = completed == null ? ProjectRow(input) : ProjectRow(input, 6, "won");
+            row.CreatedAt = created;
+            row.UpdatedAt = updated;
+            row.CompletedDate = completed;
+            return row;
+        }
+        var before = Row(start.AddDays(-1), start.AddMicroseconds(-1), new(2024, 2, 28));
+        var updatedFirst = Row(start.AddMicroseconds(-1), start, new(2024, 2, 29));
+        var open = Row(start, until.AddMicroseconds(-1), null);
+        var createdLast = Row(until.AddMicroseconds(-1), until, new(2024, 3, 1));
+        var after = Row(until, until.AddDays(1), new(2024, 3, 2));
+        await using (var scope = factory.Services.CreateAsyncScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.SalesProjects.AddRange(before, updatedFirst, open, createdLast, after);
+            await db.SaveChangesAsync(Token);
+        }
+
+        var path = $"/api/sales-projects?customerId={input.CustomerId}&from=2024-02-29&to=2024-03-01";
+        async Task Check(string suffix, params SalesProject[] expected)
+        {
+            var list = await Read(client, path + suffix);
+            Assert.Equal(expected.Length, list.GetProperty("total").GetInt32());
+            Assert.Equal(expected.Select(p => p.Id).Order(), OptionIds(list.GetProperty("items")));
+            Assert.Equal(Enumerable.Range(1, 6).Select(stage => expected.Count(p => p.Stage == stage)),
+                list.GetProperty("stageCounts").Deserialize<int[]>());
+        }
+        await Check("", open, createdLast);
+        await Check("&dateField=createdAt", open, createdLast);
+        await Check("&dateField=updatedAt", updatedFirst, open);
+        await Check("&dateField=completedDate", updatedFirst, createdLast);
+    }
+
+    [Fact]
+    public async Task ProjectListRejectsInvalidFilters()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        foreach (var query in new[] {
+            $"ownerId={sales.UserId}&ownerId={Guid.Empty}", "ownerId=bad", "stage=0", "stage=1&stage=7", "stage=abc",
+            "result=open&result=closed", "projectStatus=committed&projectStatus=risk", "projectType=unknown", "projectType=",
+            "dateField=unknown", "dateField=", "dateField=updatedAt&from=2024-01-01", "from=&to=",
+            "from=2024-01-02&to=2024-01-01", "from=2024-2-01&to=2024-02-29",
+            "minAmount=0", "maxAmount=-1", "minAmount=1.5", "maxAmount=10000000000", "minAmount=2&maxAmount=1",
+            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "page=0", "mine=true&mine=false"
+        }) {
+            using var response = await client.GetAsync("/api/sales-projects?" + query, Token);
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{query}: {response.StatusCode}");
+        }
+    }
+
+    [Fact]
     public async Task AnalysisRequiresAnExistingProjectAndPositiveVersion()
     {
         var sales = await Login(); using var client = sales.Client;

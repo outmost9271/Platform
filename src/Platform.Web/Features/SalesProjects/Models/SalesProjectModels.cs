@@ -3,6 +3,49 @@ using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
+public sealed class SalesProjectListQuery
+{
+    [Range(1, 100000)] public int Page { get; init; } = 1;
+    [StringLength(200)] public string? Search { get; init; }
+    public bool Mine { get; init; }
+    public Guid? CustomerId { get; init; }
+    public Guid[] OwnerId { get; init; } = [];
+    public string[] ProjectStatus { get; init; } = [];
+    public string[] ProjectType { get; init; } = [];
+    public int[] Stage { get; init; } = [];
+    public string[] Result { get; init; } = [];
+    public string DateField { get; init; } = "createdAt";
+    public string? From { get; init; }
+    public string? To { get; init; }
+    public long? MinAmount { get; init; }
+    public long? MaxAmount { get; init; }
+
+    internal string? Validate(IQueryCollection query)
+    {
+        // Scalar binding can turn blanks into null, take just the first value or accept non-decimal numbers.
+        bool InvalidSingle(string key) => query.TryGetValue(key, out var values) &&
+            (values.Count != 1 || string.IsNullOrWhiteSpace(values[0]));
+        bool InvalidNumber(string key, bool multiple = false) => query.TryGetValue(key, out var values) &&
+            (!multiple && values.Count != 1 || values.Any(v => string.IsNullOrEmpty(v) || !v.All(char.IsAsciiDigit)));
+
+        if (InvalidSingle("mine") || InvalidSingle("page") || query["search"].Count > 1 || Search?.Contains('\0') == true)
+            return "请检查项目筛选条件";
+        if (InvalidSingle("dateField") || InvalidSingle("from") || InvalidSingle("to")) return "请选择有效的日期条件";
+        if (InvalidSingle("customerId") || CustomerId == Guid.Empty) return "请选择客户";
+        if (OwnerId.Contains(Guid.Empty)) return "请选择有效的负责销售";
+        if (ProjectStatus.Any(s => !SalesProjectRules.ValidProjectStatus(s))) return "请选择有效的项目状态";
+        if (ProjectType.Any(t => !SalesProjectRules.ValidProjectType(t))) return "请选择有效的项目类型";
+        if (InvalidNumber("stage", multiple: true) || Stage.Any(s => s is < 1 or > 6)) return "请选择有效的项目阶段";
+        if (Result.Any(r => r != "open" && !SalesProjectRules.IsCompletionResult(r))) return "请选择有效的项目结果";
+        if (InvalidNumber("minAmount") || InvalidNumber("maxAmount") ||
+            MinAmount is { } min && !SalesProjectRules.ValidOpportunityAmount(min) ||
+            MaxAmount is { } max && !SalesProjectRules.ValidOpportunityAmount(max))
+            return "商机金额必须是 1 至 9,999,999,999 元的整数";
+        if (MinAmount > MaxAmount) return "商机金额下限不能超过上限";
+        return null;
+    }
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectInput(
     [Required, StringLength(200)] string Name,

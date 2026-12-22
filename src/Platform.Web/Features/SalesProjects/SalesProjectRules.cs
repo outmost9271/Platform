@@ -50,6 +50,11 @@ public static class SalesProjectRules
     private static readonly IReadOnlyList<string> SimplifiedTypes = ["under100k", "renewal"];
     private static readonly IReadOnlyList<string> AllTypes = [.. StandardTypes, .. SimplifiedTypes];
 
+    internal static bool ValidOpportunityAmount(long amount) => amount is >= 1 and <= 9_999_999_999L;
+    internal static bool ValidProjectStatus(string status) => status is "committed" or "sprint" or "highRisk";
+    internal static bool ValidProjectType(string type) => AllTypes.Contains(type);
+    internal static bool IsCompletionResult(string result) => result is "won" or "lost" or "invalid";
+
     public static bool IsSimplifiedType(string projectType)
     {
         if (SimplifiedTypes.Contains(projectType)) return true;
