@@ -1,4 +1,4 @@
-import { Alert, Loader, ScrollArea, Stack, Switch, Text } from '@mantine/core'
+import { Alert, Group, Loader, ScrollArea, Stack, Switch, Text } from '@mantine/core'
 import { FC, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { firstLineSwitchStyles } from './SwitchLabel'
@@ -8,6 +8,7 @@ import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 import { namedTreePaths } from '../model/Organization'
 import api, { RoleAssignmentTarget } from '@Api'
+import classes from '../Users.module.css'
 
 interface RoleAssignmentSectionProps {
   target: RoleAssignmentTarget
@@ -70,21 +71,24 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
     <Stack
       component="section"
       aria-labelledby={heading}
-      bg="var(--mantine-color-default-hover)"
-      p="sm"
-      bdrs="md"
-      gap="xs"
+      bg="var(--app-page-field)"
+      p="md"
+      bdrs="var(--app-field-radius)"
+      gap="sm"
+      style={{ overflowWrap: 'anywhere' }}
     >
-      <Text id={heading} size="sm" fw={600}>
-        {t('admin.roleAssignment.title')}
-      </Text>
-      <Text size="xs" c="dimmed">
-        {t(
-          target === 'departments' ? 'admin.roleAssignment.department_description' : 'admin.roleAssignment.description',
-          { name }
-        )}{' '}
-        {t('admin.roleAssignment.auto_save')}
-      </Text>
+      <Stack gap={4}>
+        <Group align="baseline" gap="xs">
+          <Text id={heading} fw={600}>{t('admin.roleAssignment.title')}</Text>
+          <Text size="xs" fw={500}>{t('admin.roleAssignment.auto_save')}</Text>
+        </Group>
+        <Text size="xs" c="dimmed">
+          {t(
+            target === 'departments' ? 'admin.roleAssignment.department_description' : 'admin.roleAssignment.description',
+            { name }
+          )}
+        </Text>
+      </Stack>
       {display.failed ? (
         <RetryNotice loading={roles.isValidating || grants.isValidating || groups.isValidating}
           onRetry={() => void Promise.allSettled([roles.mutate(), grants.mutate(), groups.mutate()])}
@@ -98,8 +102,9 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
           {t('admin.roleAssignment.empty')}
         </Text>
       ) : (
-        <ScrollArea.Autosize mah="min(220px, 28dvh)" scrollbarSize={5} offsetScrollbars="present">
-          <Stack gap="sm" p={2}>
+        <ScrollArea.Autosize mah="min(220px, 28dvh)" scrollbarSize={5} offsetScrollbars="present"
+          classNames={{ content: classes.choiceContent }}>
+          <Stack gap="sm" p={4}>
             {display.roles.map((role) => (
               <Switch
                 key={role.id}
@@ -121,15 +126,14 @@ export const RoleAssignmentSection: FC<RoleAssignmentSectionProps> = ({ target, 
         <PendingRegion minHeight="min(175px, 25dvh)">{opened && !loadingRoles && <Loader size="sm" />}</PendingRegion>
       )}
       {target === 'users' && assignment && !display.groupsBlocked && groupPaths.length > 0 && (
-        <Stack gap="xs" mt="xs">
-          <Text size="sm" fw={600}>
-            {t('admin.roleGroups.assigned')}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {t('admin.roleGroups.assignment_hint')}
-          </Text>
-          <ScrollArea.Autosize mah="min(175px, 25dvh)" scrollbarSize={5} offsetScrollbars="present">
-            <Stack gap="sm" p={2}>
+        <Stack gap="sm" className={classes.assignmentGroups}>
+          <Stack gap={4}>
+            <Text fw={600}>{t('admin.roleGroups.assigned')}</Text>
+            <Text size="xs" c="dimmed">{t('admin.roleGroups.assignment_hint')}</Text>
+          </Stack>
+          <ScrollArea.Autosize mah="min(175px, 25dvh)" scrollbarSize={5} offsetScrollbars="present"
+            classNames={{ content: classes.choiceContent }}>
+            <Stack gap="sm" p={4}>
               {groupPaths.map(({ id: groupId, label }) => (
                 <Switch
                   key={groupId}

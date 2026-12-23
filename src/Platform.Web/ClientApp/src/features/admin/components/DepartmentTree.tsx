@@ -1,4 +1,4 @@
-import { Badge } from '@mantine/core'
+import { Text } from '@mantine/core'
 import { mdiAccountGroupOutline, mdiAccountQuestionOutline, mdiDomain } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useMemo } from 'react'
@@ -68,7 +68,11 @@ export function DepartmentTree<T extends OrganizationDepartment>({
         const count = byId.get(id)?.memberCount
         if (roles && count == null) return null
         const label = roles ? t('admin.roleGroups.direct_count', { count }) : undefined
-        return <Badge variant="light" aria-label={label} title={label}>{count ?? 0}</Badge>
+        return (
+          <Text span size="xs" fw={500} c={id === selectedId ? 'inherit' : 'dimmed'} px={4} aria-label={label} title={label}>
+            {count ?? 0}
+          </Text>
+        )
       }}
       renderNodeActions={(id) => {
         const department = byId.get(id)

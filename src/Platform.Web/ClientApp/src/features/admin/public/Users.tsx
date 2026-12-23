@@ -3,7 +3,6 @@ import {
   Badge,
   Box,
   Button,
-  Center,
   Group,
   Loader,
   ScrollArea,
@@ -26,6 +25,7 @@ import {
 import { Icon } from '@mdi/react'
 import { FC, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { BusinessTable, RecordDialog, TableTrigger } from '@Shared/ui/BusinessTable'
 import { ConfirmRowAction, useActionConfirmation } from '@Shared/ui/ConfirmRowAction'
 import { RowAction } from '@Shared/ui/RowAction'
@@ -288,7 +288,7 @@ const Users: FC = () => {
           </Box>
 
           <Box className={classes.employeeList}>
-            <Group className={classes.toolbar} justify="space-between" wrap="nowrap">
+            <WorkspaceToolbar className={classes.toolbar} justify="space-between" wrap="nowrap">
               <SearchInput
                 className={classes.employeeSearch}
                 maw={440}
@@ -320,7 +320,7 @@ const Users: FC = () => {
                 <RefreshButton label={t('common.button.refresh')} loading={refreshing} disabled={search.pending}
                   onClick={() => void refreshManually()} />
               </Group>
-            </Group>
+            </WorkspaceToolbar>
 
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
               classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
@@ -328,12 +328,12 @@ const Users: FC = () => {
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th scope="col" w={196}>{t('admin.label.users.employee')}</Table.Th>
-                    <Table.Th scope="col" w={128}>{t('account.label.phone')}</Table.Th>
+                    <Table.Th scope="col" w={132}>{t('account.label.phone')}</Table.Th>
                     <Table.Th scope="col">{t('account.label.email')}</Table.Th>
                     <Table.Th scope="col" w="13%">{t('admin.label.users.primary_department')}</Table.Th>
                     <Table.Th scope="col" w="11%">{t('admin.label.users.position')}</Table.Th>
                     <Table.Th scope="col" w={104}>{t('admin.label.users.role')}</Table.Th>
-                    <Table.Th scope="col" w={112}>{t('admin.label.users.active')}</Table.Th>
+                    <Table.Th scope="col" w={96}>{t('admin.label.users.active')}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody inert={search.pending || undefined} aria-busy={search.pending || undefined}>
@@ -351,30 +351,33 @@ const Users: FC = () => {
                     <Table.Tr key={user.id} aria-busy={pendingUsers.has(user.id ?? '') || undefined}>
                       <Table.Td>
                         <Group wrap="nowrap" gap="xs">
-                          <Avatar aria-hidden="true" src={user.avatar} radius="md" size="sm">
+                          <Avatar aria-hidden="true" src={user.avatar} radius="xl" size={32}>
                             {name.slice(0, 1)}
                           </Avatar>
                           <TableTrigger aria-label={identity} title={identity} style={{ minWidth: 0 }}
                             disabled={!user.id} onClick={() => setSelectedUserId(user.id ?? undefined)}>
                             <Text span display="block" inherit truncate>{name}</Text>
-                            {suffix && <Text span display="block" size="xs" c="dimmed" ff="monospace" truncate>{suffix}</Text>}
+                            {suffix && <Text span display="block" size="xs" c="dimmed" fw={400} ff="monospace" truncate>{suffix}</Text>}
                           </TableTrigger>
                         </Group>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" truncate title={user.phone ?? undefined}>{user.phone || '—'}</Text>
+                        <Text size="sm" c="dimmed" truncate title={user.phone ?? undefined}>{user.phone || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" truncate title={user.email ?? undefined}>{user.email || '—'}</Text>
+                        <Text size="sm" c="dimmed" truncate title={user.email ?? undefined}>{user.email || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" truncate title={department}>{department}</Text>
+                        <Text size="sm" c={user.primaryDepartmentId ? undefined : 'dimmed'} truncate title={department}>
+                          {department}
+                        </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" truncate title={user.position ?? undefined}>{user.position || '—'}</Text>
+                        <Text size="sm" c="dimmed" truncate title={user.position ?? undefined}>{user.position || '—'}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <Badge display="grid" color={RoleColorMap.get(user.role ?? Role.User)}>
+                        <Badge display="grid" variant="light" tt="none"
+                          color={RoleColorMap.get(user.role ?? Role.User)} c="var(--mantine-color-text)">
                           {user.role}
                         </Badge>
                       </Table.Td>
@@ -394,13 +397,8 @@ const Users: FC = () => {
                   )}
                   {users?.length === 0 && total === 0 && (
                     <Table.Tr>
-                      <Table.Td colSpan={7} className={classes.emptyCell}>
-                        <Center h="100%">
-                          <Empty gap="xs" fontSize="sm" description={t('admin.content.users.empty')}
-                            illustration={<ThemeIcon size={46} radius="xl" variant="light" color="gray" aria-hidden="true">
-                              <Icon path={mdiAccountGroupOutline} size={1.1} />
-                            </ThemeIcon>} />
-                        </Center>
+                      <Table.Td colSpan={7} py={0}>
+                        <Empty appearance="panel" mdiPath={mdiAccountGroupOutline} description={t('admin.content.users.empty')} />
                       </Table.Td>
                     </Table.Tr>
                   )}
