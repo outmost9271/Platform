@@ -21,6 +21,17 @@ test('showcase-readonly', { tag: '@展示页只渲染组件，读取业务选项
   await page.goto('/ui-showcase.html?theme=dark')
   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark')
   await expect(page.getByRole('combobox', { name: '工具栏筛选', exact: true })).toBeVisible()
+  const multi = page.getByRole('combobox', { name: '表单多选', exact: true })
+  await multi.fill('列表接口')
+  const match = page.getByRole('option', { name: '客户列表接口数据', exact: true })
+  await match.click()
+  await expect(match).toHaveAttribute('data-checked', 'true')
+  await expect(match.locator('svg')).toBeVisible()
+  await multi.press('Escape')
+  const remove = page.getByRole('button', { name: '移除「客户列表接口数据」' })
+  await expect(remove).toBeVisible()
+  await page.getByRole('button', { name: '清除选择', exact: true }).press('Enter')
+  await expect(remove).toHaveCount(0)
   const longLabel = '用于检查长选项是否换行并且保留右侧图标空间的一条自定义展示文本'
   await page.getByRole('textbox', { name: '自填长选项（仅演示）', exact: true }).fill(longLabel)
   await page.getByRole('combobox', { name: '长选项与换行', exact: true }).click()
@@ -120,11 +131,15 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
     await status.click()
     const option = page.getByRole('option', { name: '正常', exact: true })
     const layout = await option.evaluate((node) => {
-      const last = node.lastElementChild!
-      return { width: last.getBoundingClientRect().width, columns: getComputedStyle(node).gridTemplateColumns }
+      const label = node.firstElementChild!.getBoundingClientRect()
+      const slot = node.lastElementChild!.getBoundingClientRect()
+      return { width: slot.width, gap: slot.left - label.right, right: slot.right }
     })
     expect(layout.width).toBeCloseTo(16)
-    expect(layout.columns.split(' ')).toHaveLength(2)
+    expect(layout.gap).toBeGreaterThanOrEqual(8)
+    const check = page.getByRole('option', { name: '经营异常', exact: true }).locator(':scope > svg')
+    await expect(check).toBeVisible()
+    expect(await check.evaluate((node) => node.getBoundingClientRect().right)).toBeCloseTo(layout.right, 0)
     await option.click()
     await expect(status).toHaveValue('正常')
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
@@ -135,6 +150,25 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
     await expect(basic.locator('.mantine-Badge-root')).toHaveCSS('color', listColor)
   })
 }
+
+test('calendar-levels', { tag: '@日历内切换层级不提交，普通日期没有预设栏或外置翻页' }, async ({ page }) => {
+  await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
+  const date = page.getByRole('button', { name: '示例日期', exact: true })
+  const popup = page.locator('[data-dates-dropdown]')
+  const status = page.getByRole('status')
+  await expect(date).toBeVisible()
+  await expect(page.getByRole('button', { name: /上个月|下个月|上一年|下一年/ })).toHaveCount(0)
+  await date.press('Enter')
+  await expect(popup).toBeVisible()
+  await expect(popup.locator('[data-preset]')).toHaveCount(0)
+  await popup.locator('[data-level-control]').press('Enter')
+  await expect(status).toHaveText('2026-12-08')
+  await popup.getByRole('button', { name: '12月', exact: true }).click()
+  await popup.getByRole('button', { name: '2026-12-07', exact: true }).press('Enter')
+  await expect(popup).toBeHidden()
+  await expect(status).toHaveText('2026-12-07')
+  await expect(date).toBeFocused()
+})
 
 test('long-priority', { tag: '@长问题等级选项单行展示，保留等级徽标和右侧对勾' }, async ({ page }) => {
   const label = 'P1-产品关键功能不可用，但无业务影响，长选项仍需完整单行展示'

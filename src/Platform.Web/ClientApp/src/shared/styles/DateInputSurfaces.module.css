@@ -1,20 +1,72 @@
-.square {
-  border: 0;
-  border-radius: 0;
+.header {
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+
+  & [data-level-control] {
+    justify-content: flex-start;
+    padding-inline-start: 8px;
+    font-weight: 600;
+  }
+
+  & button {
+    background-color: var(--app-page-field);
+    border-radius: var(--app-field-radius);
+  }
+
+  & button:not(:disabled):hover {
+    background-color: var(--app-control-hover);
+  }
 }
 
 .periodCell[data-picker-control] {
-  border-radius: var(--mantine-radius-default);
+  border-radius: var(--app-field-radius);
+  font-variant-numeric: tabular-nums;
+
+  &:hover:not(:disabled, [data-selected]) {
+    background-color: var(--app-control-hover);
+  }
 
   &[data-selected] {
-    background: var(--mantine-primary-color-filled);
+    background-color: var(--mantine-primary-color-filled);
     color: var(--app-filled-foreground);
     font-weight: 600;
   }
 
   &[aria-current='date']:not([data-selected], :disabled) {
-    box-shadow: inset 0 0 0 1px var(--mantine-color-anchor);
-    color: var(--mantine-color-anchor);
+    background-color: var(--app-option-selected);
+    color: var(--app-option-check);
+    font-weight: 600;
+  }
+}
+
+/* Mantine renders PresetsList before Calendar. Only a picker with presets gets this wrapper. */
+.withPresets {
+  --calendar-presets-height: calc(var(--app-form-field-size) + 8px);
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.withPresets .presetsList {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.presetsList .presetButton {
+  min-height: var(--app-form-field-size);
+  padding: 0 var(--mantine-spacing-md);
+  border-radius: var(--app-field-radius);
+  background-color: var(--app-option-selected);
+  color: var(--app-option-check);
+  font-weight: 600;
+
+  &:is(:hover, :active) {
+    background-color: var(--mantine-primary-color-filled);
+    color: var(--app-filled-foreground);
   }
 }
 
@@ -27,25 +79,27 @@
 
   max-inline-size: var(--calendar-width);
   max-block-size: var(--calendar-height);
-  padding-inline: var(--calendar-padding);
+  padding: var(--mantine-spacing-xs) var(--calendar-padding);
   overflow: auto;
   overscroll-behavior: contain;
+  background-color: var(--app-picker-surface);
+  border: 0;
 
-  /* Keep the native day, month and year sizes until the grid stops fitting. */
-  & [data-month-level] {
-    --calendar-columns: 7;
+  & button:focus-visible {
+    outline: 2px solid var(--app-picker-focus-edge);
+    outline-offset: -2px;
   }
 
-  & [data-quarter-level] {
-    --calendar-columns: 4;
-  }
+  & [data-month-level] { --calendar-columns: 7; }
+  & [data-month-level]:has([data-week-control]) { --calendar-columns: 8; }
+  & [data-quarter-level] { --calendar-columns: 4; }
 
   & td > button {
     max-inline-size: calc(var(--calendar-grid-width) / var(--calendar-columns, 3) - 1px);
   }
 
-  /* Leave room for the header, weekday labels and six rows including weekly gaps. */
+  /* Header, weekday labels, six rows including weekly gaps and an optional preset bar. */
   & [data-month-level] td > button {
-    max-block-size: max(2rem, (var(--calendar-height) - 8.5rem) / 6);
+    max-block-size: max(2rem, (var(--calendar-height) - 8.5rem - var(--calendar-presets-height, 0px)) / 6);
   }
 }

@@ -1,22 +1,23 @@
 import {
+  AccordionChevron,
   Button,
+  CheckIcon,
+  Combobox,
   getTreeExpandedState,
   Group,
+  Input,
   InputBase,
+  NavLink,
   Popover,
   ScrollArea,
   Text,
   Tree,
   type TreeNodeData,
-  UnstyledButton,
   useTree,
 } from '@mantine/core'
-import { mdiCheck, mdiChevronDown, mdiChevronRight, mdiChevronUp } from '@mdi/js'
-import { Icon } from '@mdi/react'
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react'
 import { SearchInput } from './SearchInput'
 import classes from './TreeSelect.module.css'
-
 import { filterTree, openTreePath, type UiTreeNode } from './treeModel'
 
 interface TreeSelectProps {
@@ -113,7 +114,7 @@ export function TreeSelect({
       }}
       trapFocus
       closeOnEscape={false}
-      classNames={{ dropdown: `${classes.dropdown} ${classes.treeDropdown}` }}
+      classNames={{ dropdown: classes.treeDropdown }}
     >
       <Popover.Target>
         <InputBase
@@ -123,15 +124,16 @@ export function TreeSelect({
           label={label}
           aria-label={label}
           pointer
+          variant="filled"
           rightSectionPointerEvents="none"
-          rightSection={<Icon path={opened ? mdiChevronUp : mdiChevronDown} size={0.85} />}
+          rightSection={<Combobox.Chevron aria-hidden />}
           onClick={toggle}
           data-mantine-stop-propagation={opened ? 'true' : undefined}
           onKeyDown={handleEscape}
         >
-          <span className={classes.treeValue} data-placeholder={!selected || undefined}>
-            {selected?.label ?? placeholder}
-          </span>
+          <Text span inherit truncate display="block" ta="start">
+            {selected?.label ?? <Input.Placeholder>{placeholder}</Input.Placeholder>}
+          </Text>
         </InputBase>
       </Popover.Target>
       <Popover.Dropdown
@@ -167,6 +169,7 @@ export function TreeSelect({
           >
             <Tree
               attributes={{ node: { 'data-mantine-stop-propagation': 'true' } }}
+              classNames={{ label: classes.treeOption }}
               aria-label={label}
               data={treeData}
               tree={tree}
@@ -181,25 +184,20 @@ export function TreeSelect({
                 event.preventDefault()
                 choose(item.dataset.value, item.hasAttribute('aria-expanded'))
               }}
-              renderNode={({ node, expanded: nodeExpanded, hasChildren, selected: nodeSelected, elementProps }) => (
+              renderNode={({ node, hasChildren, selected: nodeSelected, elementProps }) => (
                 <div
                   {...elementProps}
-                  className={classes.treeOption}
                   onClick={(event) => {
                     elementProps.onClick(event)
                     choose(node.value, hasChildren)
                   }}
                 >
-                  {hasChildren ? (
-                    <Icon aria-hidden="true" path={nodeExpanded ? mdiChevronDown : mdiChevronRight} size={0.85} />
-                  ) : (
-                    <span aria-hidden="true" />
-                  )}
-                  <Text span size="sm" truncate title={typeof node.label === 'string' ? node.label : undefined}>
-                    {renderNodeIcon && <span className={classes.treeLabelIcon}>{renderNodeIcon(node)}</span>}
+                  <AccordionChevron size={16} className={classes.chevron} aria-hidden />
+                  {renderNodeIcon?.(node)}
+                  <Text span flex={1} size="sm" truncate title={typeof node.label === 'string' ? node.label : undefined}>
                     {node.label}
                   </Text>
-                  {nodeSelected && <Icon className={classes.treeCheck} path={mdiCheck} size="16px" />}
+                  {nodeSelected && <CheckIcon size={16} />}
                 </div>
               )}
             />
@@ -210,24 +208,26 @@ export function TreeSelect({
           </Text>
         )}
         {clearOption && (
-          <UnstyledButton
+          <NavLink
+            component="button"
             type="button"
             data-mantine-stop-propagation="true"
             className={classes.treeClear}
+            active={draft === null}
             aria-pressed={draft === null}
+            leftSection={clearOption.icon}
+            label={clearOption.label}
+            rightSection={draft === null ? <CheckIcon size={16} /> : undefined}
             onClick={() => setDraft(null)}
-          >
-            <span className={classes.treeClearIcon}>{clearOption.icon}</span>
-            <span>{clearOption.label}</span>
-            {draft === null && <Icon className={classes.treeCheck} path={mdiCheck} size="16px" />}
-          </UnstyledButton>
+          />
         )}
         <Group justify="flex-end" gap="xs" mt="xs" wrap="nowrap">
           <Button
             type="button"
             data-mantine-stop-propagation="true"
             size="xs"
-            variant="default"
+            variant="light"
+            color="gray"
             onClick={closeAndFocus}
           >
             {cancelLabel}
@@ -236,6 +236,7 @@ export function TreeSelect({
             type="button"
             data-mantine-stop-propagation="true"
             size="xs"
+            leftSection={<CheckIcon size={13} />}
             onClick={confirm}
             disabled={draft === null && !clearOption}
           >

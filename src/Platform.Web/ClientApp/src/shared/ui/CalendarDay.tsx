@@ -15,8 +15,8 @@ export function CalendarDay({
   highlighted?: boolean
 }) {
   return (
-    <span className={classes.day}>
-      <span data-calendar-number className={[classes.number, highlighted && classes.today].filter(Boolean).join(' ')}>
+    <>
+      <span data-calendar-number className={highlighted ? classes.today : undefined}>
         {Number(day.slice(-2))}
       </span>
       {status && (
@@ -24,6 +24,6 @@ export function CalendarDay({
           <Icon path={status === 'draft' ? mdiPencilCircleOutline : mdiCheckCircleOutline} size="1rem" />
         </span>
       )}
-    </span>
+    </>
   )
 }

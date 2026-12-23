@@ -3,35 +3,29 @@
   border-spacing: 0 4px;
 }
 
-.weekPickerRow > td:first-child {
-  border-start-start-radius: var(--mantine-radius-default);
-  border-end-start-radius: var(--mantine-radius-default);
-}
+/* WeekPicker supplies the row geometry, hover tracking and keyboard week controls. */
+.weekPickerMonth .weekPickerRow {
+  & [data-week-control] {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
 
-.weekPickerRow > td:last-child {
-  border-start-end-radius: var(--mantine-radius-default);
-  border-end-end-radius: var(--mantine-radius-default);
-}
+  &:has([data-week-hovered], [data-week-control]:focus-visible):not(:has([data-selected], [data-week-control]:disabled)) > td {
+    background-color: var(--app-control-hover);
+  }
 
-.weekPickerRow:has([data-selected]) {
-  & > td,
-  &:hover > td {
+  &:has([data-selected]) > td,
+  &:has([data-selected]):hover > td {
     background-color: var(--app-option-selected);
+    color: var(--app-option-check);
   }
 }
 
-.weekPickerDay,
 .weekPickerDay[data-selected] {
-  color: var(--mantine-color-text);
-  background-color: transparent;
+  color: var(--app-option-check);
+  font-weight: 600;
 }
 
 .weekPickerDay[aria-current='date'] {
   opacity: 1;
-}
-
-@media (hover: hover) {
-  .weekPickerRow:not(:has([data-selected])):hover > td {
-    background-color: var(--app-control-hover);
-  }
 }

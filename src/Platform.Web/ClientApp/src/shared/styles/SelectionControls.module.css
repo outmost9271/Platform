@@ -1,101 +1,84 @@
 .input {
   composes: toolbar from './FieldGeometry.module.css';
-}
 
-.toolbarIcon {
-  composes: toolbar from './FieldGeometry.module.css';
-}
-
-.input,
-.section,
-.dropdown,
-.toolbarIcon {
-  --org-control-background: var(--app-page-field);
-  --org-control-dropdown: var(--app-picker-surface);
-  --org-control-dropdown-shadow: light-dark(#203b4424, #0006);
-  --org-control-color: var(--mantine-color-text);
-  --org-control-icon-color: var(--mantine-color-dimmed);
-  --org-control-focus: var(--app-option-check);
-  --org-control-hover: var(--app-control-hover);
-  --org-control-selected: var(--app-option-selected);
-}
-
-input.input,
-:is(button, a).toolbarIcon {
-  color: var(--org-control-color);
-  background-color: var(--org-control-background);
-  border: 1px solid transparent;
-
-  &:is(:focus-visible, [aria-expanded='true']) {
-    border-color: var(--org-control-focus);
-  }
-}
-
-:is(button, a).toolbarIcon:focus-visible {
-  outline: 2px solid var(--mantine-color-anchor);
-  outline-offset: 2px;
-}
-
-.input {
   &.filtered:not(:disabled, [data-disabled], [data-error]) {
     color: var(--mantine-color-anchor);
     font-weight: 600;
   }
-
-  &:disabled {
-    color: var(--mantine-color-dimmed);
-    background-color: var(--org-control-hover);
-  }
 }
 
 .section {
-  color: var(--org-control-icon-color);
+  color: var(--mantine-color-dimmed);
 }
 
 .toolbarIcon {
+  composes: toolbar from './FieldGeometry.module.css';
   width: var(--app-toolbar-field-size);
   min-width: var(--app-toolbar-field-size);
   flex-shrink: 0;
   transition: background-color var(--app-hover-transition);
+}
+
+:is(button, a).toolbarIcon {
+  color: var(--mantine-color-text);
+  background-color: var(--app-page-field);
+  border: 1px solid transparent;
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-color-anchor);
+    outline-offset: 2px;
+  }
 
   &:not(:disabled, [aria-disabled='true']):hover {
-    background-color: var(--org-control-hover);
+    background-color: var(--app-control-hover);
   }
 }
 
-a.toolbarIcon {
-  &:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
+a.toolbarIcon:is(:hover, :focus-visible) {
+  color: var(--mantine-color-anchor);
 }
 
 div.dropdown {
-  color: var(--org-control-color);
-  background-color: var(--org-control-dropdown);
-  border-color: transparent;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px var(--org-control-dropdown-shadow);
+  color: var(--mantine-color-text);
+  background-color: var(--app-picker-surface);
+  border: 0;
 }
 
+.groupLabel::after {
+  display: none;
+}
+
+/* OptionsDropdown already aligns a trailing check or placeholder in its flex row. */
 div.option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px;
-  align-items: center;
-  gap: 8px;
+  min-height: var(--app-form-field-size);
+  border-radius: var(--app-field-radius);
+  overflow-wrap: anywhere;
+
+  > :first-child {
+    min-width: 0;
+    white-space: normal;
+  }
 
   > :last-child {
+    flex: 0 0 16px;
     width: 16px;
-    min-width: 16px;
     height: 16px;
-    color: var(--org-control-focus);
+    color: var(--app-option-check);
     opacity: 1;
   }
 
-  &:is(:hover, [data-combobox-selected]):not([data-checked]) {
-    color: var(--org-control-color);
-    background-color: var(--org-control-hover);
+  &:is(:hover, [data-combobox-selected]):not([data-combobox-disabled], [data-checked]) {
+    color: var(--mantine-color-text);
+    background-color: var(--app-control-hover);
   }
 
   &[data-checked] {
-    color: var(--org-control-color);
-    background-color: var(--org-control-selected);
+    color: var(--app-option-check);
+    background-color: var(--app-option-selected);
+  }
+
+  &[data-combobox-selected]:not(:hover) {
+    outline: 2px solid var(--app-picker-focus-edge);
+    outline-offset: -2px;
   }
 }
