@@ -55,11 +55,11 @@ it('默认主题以浅色选中项区分导航和实心主操作，自定义品�
   for (const scheme of ['light', 'dark'] as const) {
     const day = scheme === 'light'
     const tokens = defaults[scheme]
-    expect(tokens['--app-page-surface']).toBe(day ? '#FFFFFF' : '#1D1E20')
-    expect(tokens['--app-nav-surface']).toBe(day ? '#F4F5F6' : '#161719')
-    expect(tokens['--app-page-field']).toBe(day ? '#F1F2F3' : '#303235')
-    expect(tokens['--app-list-header-bg']).toBe(day ? '#ECEEF0' : '#2B2D30')
-    expect(tokens['--app-nav-active-bg']).toBe(day ? 'rgb(219, 237, 235)' : 'rgb(35, 60, 58)')
+    expect(tokens['--app-page-surface']).toBe(day ? '#FFFFFF' : '#131619')
+    expect(tokens['--app-nav-surface']).toBe(day ? '#F4F5F6' : '#0D1012')
+    expect(tokens['--app-page-field']).toBe(day ? '#F1F2F3' : '#22272C')
+    expect(tokens['--app-list-header-bg']).toBe(day ? '#ECEEF0' : '#1E2328')
+    expect(tokens['--app-nav-active-bg']).toBe(day ? 'rgb(219, 237, 235)' : 'rgb(28, 57, 55)')
     expect(tokens['--app-nav-active-color']).toBe(day ? '#006456' : '#41C3AE')
     expect(tokens['--mantine-color-default']).not.toBe(tokens['--app-page-surface'])
     expect(tokens['--mantine-color-default-border']).toBe('transparent')
@@ -71,6 +71,19 @@ it('默认主题以浅色选中项区分导航和实心主操作，自定义品�
       expect(custom[scheme][key]).toBe(tokens[key])
     }
   }
+})
+
+it('默认夜间实心操作用深青底白字，链接和焦点保留亮色，输入提示弱于辅助文字', () => {
+  const { dark } = appCssVariables(mergeMantineTheme(DEFAULT_THEME, baseTheme))
+  const fill = dark['--mantine-color-brand-filled']
+  const hover = dark['--mantine-color-brand-filled-hover']
+  expect(fill).toBe('#007F6E')
+  expect(dark['--app-filled-foreground']).toBe('#FFFFFF')
+  expect(dark['--app-filled-hover-foreground']).toBe('#FFFFFF')
+  expect(luminance(hover)).toBeGreaterThan(luminance(fill))
+  expect(luminance(hover)).toBeLessThan(luminance(dark['--mantine-color-anchor']))
+  expect(dark['--app-field-focus']).toBe('#41C3AE')
+  expect(luminance(dark['--mantine-color-placeholder'])).toBeLessThan(luminance(dark['--mantine-color-dimmed']))
 })
 
 it('正常状态使用比选中项更轻的青绿底，不跟随个人品牌变色', () => {
@@ -147,8 +160,18 @@ it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、
     const card = composite(page, theme.white, day ? 0.55 : 0.04)
     check('--app-tinted-text', composite(card, theme.colors[color][5], 0.1))
     const shade = getPrimaryShade(theme, scheme)
-    check('--app-filled-foreground', theme.colors[color][shade])
-    check('--app-filled-hover-foreground', theme.colors[color][shade + 1])
+    expect(css['--app-field-focus']).toBe(theme.colors[color][shade])
+    if (day || brand) {
+      expect(css[`${prefix}-filled`]).toBe(theme.colors[color][shade])
+      expect(css[`${prefix}-filled-hover`]).toBe(theme.colors[color][shade + 1])
+    } else {
+      check(`${prefix}-filled`, page, 3)
+      check(`${prefix}-filled`, css['--app-page-field'], 3)
+    }
+    check('--app-filled-foreground', css[`${prefix}-filled`])
+    check('--app-filled-hover-foreground', css[`${prefix}-filled-hover`])
+    check('--mantine-color-placeholder', css['--app-page-field'])
+    check('--mantine-color-placeholder', css['--app-control-hover'])
     check('--app-tab-active-color', css['--app-tab-active-bg'])
     check('--app-tree-active-color', css['--app-tree-active-bg'])
     check('--app-nav-active-color', css['--app-nav-active-bg'])

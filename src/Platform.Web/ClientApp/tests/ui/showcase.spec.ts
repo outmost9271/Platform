@@ -110,14 +110,14 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
   await open(page, info, 'forms')
   const dark = info.project.metadata.scheme === 'dark'
   const defaultFocus = dark ? 'rgb(65, 195, 174)' : 'rgb(0, 127, 110)'
-  const normalFocus = await page.evaluate(() => {
+  const normalFocus = await page.evaluate((shade) => {
     const comparison = document.createElement('span')
-    comparison.style.color = 'var(--mantine-primary-color-filled)'
+    comparison.style.color = `var(--mantine-primary-color-${shade})`
     document.body.append(comparison)
     const color = getComputedStyle(comparison).color
     comparison.remove()
     return color
-  })
+  }, dark ? 6 : 8)
   if (info.project.metadata.brand === 'custom') expect(normalFocus).not.toBe(defaultFocus)
   else expect(normalFocus).toBe(defaultFocus)
   const luminance = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).reduce((sum, channel, index) => {
@@ -132,8 +132,8 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
   }
   const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
-  const field = dark ? 'rgb(48, 50, 53)' : 'rgb(241, 242, 243)'
-  const surface = dark ? 'rgb(29, 30, 32)' : 'rgb(255, 255, 255)'
+  const field = dark ? 'rgb(34, 39, 44)' : 'rgb(241, 242, 243)'
+  const surface = dark ? 'rgb(19, 22, 25)' : 'rgb(255, 255, 255)'
   await expect(page.getByTestId('specimen')).toHaveCSS('background-color', surface)
   await expect(pageField).toHaveCSS('background-color', field)
   await pageField.click()
@@ -388,7 +388,7 @@ test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }, info
   expect(widths[0]).toBeGreaterThan(80)
   expect(widths[1]).toBeCloseTo(16)
   const selectedColor = await long.evaluate((el) => getComputedStyle(el).backgroundColor)
-  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(35, 60, 58)' : 'rgb(219, 237, 235)'
+  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(28, 57, 55)' : 'rgb(219, 237, 235)'
   if (info.project.metadata.brand === 'custom') expect(selectedColor).not.toBe(defaultColor)
   else expect(selectedColor).toBe(defaultColor)
   await expect(page).toHaveScreenshot('select-open.png')

@@ -68,8 +68,8 @@ const surfaces = {
     header: '#ECEEF0', heading: '#393E44', text: '#202326', muted: '#5C6269', border: '#797F84',
   },
   dark: {
-    page: '#1D1E20', nav: '#161719', field: '#303235', hover: '#3C3E42', picker: '#27292C',
-    header: '#2B2D30', heading: '#D9DCDF', text: '#EDEEF0', muted: '#B1B5BB', border: '#8D929A',
+    page: '#131619', nav: '#0D1012', field: '#22272C', hover: '#2D343A', picker: '#1B2025',
+    header: '#1E2328', heading: '#CCD3DA', text: '#DCE1E6', muted: '#A1ABB4', border: '#808D96',
   },
 }
 
@@ -87,20 +87,23 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const link = foreground(backgrounds, shades)
   // Tint with the accent, not the darker text shade, unless it disappears on this surface.
   const tintBase = foreground(colors.page, [accent, link], 3)
-  const softFill = (color: string) => tintSurface(colors.page, color, day ? 0.08 : 0.12)
-  const activeFill = (color: string) => tintSurface(colors.page, color, day ? 0.14 : 0.18)
+  const softFill = (color: string) => tintSurface(colors.page, color, day ? 0.08 : 0.10)
+  const activeFill = (color: string) => tintSurface(colors.page, color, day ? 0.14 : 0.20)
   const tint = softFill(tintBase)
   const selected = activeFill(tintBase)
   const selectedText = foreground(selected, [link, ...shades])
   const tintInk = foreground([...backgrounds, tint], [link, ...shades])
-  const hoverAccent = palette[Math.min(shade + 1, 9)]
+  // Large solid fills need less light than text and focus rings on the dark canvas.
+  const darkBrand = !day && theme.primaryColor === 'brand'
+  const filled = darkBrand ? palette[8] : accent
+  const filledHover = darkBrand ? tintSurface(filled, accent, 0.08) : palette[Math.min(shade + 1, 9)]
   // Explicit teal states keep the default hue even when the user changes the primary color.
   const teal = theme.colors.brand
   return {
     '--mantine-color-body': colors.page,
     '--mantine-color-text': colors.text,
     '--mantine-color-dimmed': colors.muted,
-    '--mantine-color-placeholder': colors.muted,
+    '--mantine-color-placeholder': day ? colors.muted : '#929DA6',
     '--mantine-color-default': colors.field,
     '--mantine-color-default-hover': colors.hover,
     '--mantine-color-disabled': tintSurface(colors.page, colors.text, 0.08),
@@ -116,12 +119,15 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-panel-dimmed': colors.muted,
     '--app-list-header-bg': colors.header,
     '--app-list-header-color': colors.heading,
+    '--app-field-focus': accent,
     '--app-page-focus-edge': focusEdgeColor(accent, colors.page),
     '--app-picker-focus-edge': focusEdgeColor(accent, colors.picker),
     '--mantine-color-anchor': link,
     '--mantine-color-teal-light': softFill(teal[shade]),
     '--mantine-color-teal-light-hover': activeFill(teal[shade]),
     '--mantine-color-teal-light-color': teal[day ? 9 : 4],
+    [`${prefix}-filled`]: filled,
+    [`${prefix}-filled-hover`]: filledHover,
     [`${prefix}-text`]: link,
     [`${prefix}-outline`]: foreground([rowHover, colors.hover, outlineHover], shades),
     [`${prefix}-light`]: tint,
@@ -139,8 +145,8 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-option-check': selectedText,
     '--app-nav-tooltip-bg': colors.text,
     '--app-nav-tooltip-color': colors.page,
-    '--app-filled-foreground': primaryButtonText(accent),
-    '--app-filled-hover-foreground': primaryButtonText(hoverAccent),
+    '--app-filled-foreground': primaryButtonText(filled),
+    '--app-filled-hover-foreground': primaryButtonText(filledHover),
   }
 }
 
@@ -156,7 +162,6 @@ export const appCssVariables: CSSVariablesResolver = (theme) => ({
     '--app-field-radius': 'var(--mantine-radius-default)',
     '--app-field-focus-width': '2px',
     '--app-field-focus-offset': '-1px',
-    '--app-field-focus': 'var(--mantine-primary-color-filled)',
   },
   light: schemeVariables(theme, 'light'),
   dark: schemeVariables(theme, 'dark'),
