@@ -104,13 +104,13 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     const year = periodFor('year', today)
     setCreating(suggested ?? (tree.nodes.has(periodKey(year)) ? periodFor('week', today) : year))
   }
-  return <Stack gap="lg" miw={0}>
+  return <Stack gap="lg" miw={0} className={classes.list}>
     <WorkspaceToolbar actions={<>
       <RefreshButton label={text('刷新计划列表', 'Refresh plans')} loading={request.isValidating} onClick={refresh} />
       <Button ref={trigger} h={height} disabled={!data} aria-haspopup="dialog" onClick={create}
         leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新建计划', 'New plan')}</Button>
     </>}>
-      <SegmentedControl<PlanFilter> h={height} aria-label={text('计划状态', 'Plan status')} value={filter} onChange={changeFilter}
+      <SegmentedControl<PlanFilter> className={classes.filters} h={height} aria-label={text('计划状态', 'Plan status')} value={filter} onChange={changeFilter}
         data={planFilters.map((value) => ({ value, label: counts ? `${labels[value]} ${counts[value]}` : labels[value] }))} />
     </WorkspaceToolbar>
     {creating && data && <NewEntry initial={creating} data={data} close={cancel} onCreated={onCreated} refresh={refresh} />}
@@ -126,7 +126,7 @@ export function PlanList({ userId, prefill }: { userId: string; prefill?: Period
     {scope && filter !== 'all' && (counts?.[filter] ? planGroups(tree.roots, filter, today).map(({ kind, rows }) => (
       <Stack key={kind} gap="sm">
         <Group gap="xs">
-          <Title order={2} size="h4">{names[kind]}</Title>
+          <Title order={2} fz="var(--app-section-title-size)" fw={600}>{names[kind]}</Title>
           <Text c="dimmed" size="sm">{text(`${rows.length} 份`, String(rows.length))}</Text>
         </Group>
         <PlanLedger kind={kind} rows={rows} today={today} link={link} fullDates />

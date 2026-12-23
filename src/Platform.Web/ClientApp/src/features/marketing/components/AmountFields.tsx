@@ -6,6 +6,7 @@ import {
   type Draft, type Period, type Plan,
 } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
+import classes from '../Plans.module.css'
 
 export function PeriodGoal({ period, amount }: { period: Period; amount: number }) {
   const text = useBilingualText()
@@ -37,26 +38,28 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
   if (!weekly) {
     const parent = ancestorsOf(period).at(-1)
     const share = percentageOf(draft.opportunityAmount, parentAmount)
-    return <Stack gap="sm" maw={720}>
-      <SimpleGrid cols={2} spacing="md">
+    return <SimpleGrid type="container" cols={{ base: 1, '34em': 2 }} spacing="lg" maw={800}>
+      <Stack gap="xs">
         {performance}
+        <PerformanceNote />
+      </Stack>
+      <Stack gap="xs">
         <TextInput required inputMode="decimal" label={text('商机金额（万元）', 'Opportunity amount (CNY 10,000)')}
           placeholder={text('填写商机金额', 'Enter opportunity amount')} value={draft.opportunityAmount}
           onChange={(event) => change({ ...draft, opportunityAmount: event.currentTarget.value })} error={error(draft.opportunityAmount)} />
-      </SimpleGrid>
-      <PerformanceNote />
-      {parent && parentAmount !== null && <Stack gap={4}>
-        <PeriodGoal period={parent} amount={parentAmount} />
-        {share && <Text size="sm" c="dimmed">{period.kind === 'quarter' ? text('占年目标', 'Share of annual goal')
-          : text('占季度目标', 'Share of quarterly goal')}：{share}%</Text>}
-      </Stack>}
-    </Stack>
+        {parent && parentAmount !== null && <Stack gap={4}>
+          <PeriodGoal period={parent} amount={parentAmount} />
+          {share && <Text size="sm" c="dimmed">{period.kind === 'quarter' ? text('占年目标', 'Share of annual goal')
+            : text('占季度目标', 'Share of quarterly goal')}：<Text span inherit fw={600} c="var(--mantine-color-text)">{share}%</Text></Text>}
+        </Stack>}
+      </Stack>
+    </SimpleGrid>
   }
   const pendingTotal = (!plan || needsInput(plan)) && !draft.opportunityItems.length
   const actual = plan?.opportunities ?? []
   const actualAmount = sumOpportunityAmounts(actual)
   return <Stack gap="xs">
-    <SimpleGrid type="container" cols={{ base: 3, '48em': 5 }} spacing="sm">
+    <div className={classes.weeklyFields}>
       {performance}
       <TextInput readOnly variant="unstyled" label={text('商机金额目标合计', 'Planned opportunity total')}
         value={pendingTotal ? '—' : money(sumOpportunityAmounts(draft.opportunityItems))}
@@ -64,7 +67,7 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
       <TextInput readOnly variant="unstyled" label={text('实际商机数量', 'Actual opportunity count')} value={actual.length} />
       <TextInput readOnly variant="unstyled" label={text('实际商机金额', 'Actual opportunity amount')} value={money(actualAmount)} />
       <TextInput readOnly variant="unstyled" label={text('占月目标', 'Share of monthly goal')} value={monthlyShare(actualAmount, parentAmount).text} />
-    </SimpleGrid>
+    </div>
     <Text size="sm" c="dimmed">{text('商机金额目标为计划明细合计，实际数量和金额按本周新建且由我负责的项目统计。',
       'The goal sums planned amounts. Actuals count projects created this week that you own.')}
       {parentAmount !== null && text(`周一所在月的商机目标：${money(parentAmount)}`,
