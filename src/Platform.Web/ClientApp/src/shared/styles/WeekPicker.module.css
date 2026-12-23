@@ -5,10 +5,12 @@
   & tbody td:first-child { border-radius: var(--app-field-radius) 0 0 var(--app-field-radius); }
   & tbody td:last-child { border-radius: 0 var(--app-field-radius) var(--app-field-radius) 0; }
 
-  /* Show one continuous week, never a separate tile for the pointer or today. */
-  & tbody:not(:has(tr:hover button:enabled)) tr:has([data-selected]) > td,
-  & tbody tr:hover:has(button:enabled) > td {
+  & tbody tr:has([data-selected]) > td {
     background-color: var(--app-option-selected);
+  }
+
+  & tbody tr:hover:has(button:enabled):not(:has([data-selected])) > td {
+    background-color: var(--app-control-hover);
   }
 }
 

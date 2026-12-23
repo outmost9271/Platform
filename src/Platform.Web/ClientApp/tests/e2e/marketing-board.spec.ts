@@ -282,14 +282,24 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await calendar.getByRole('button', { name: '下个月' }).click()
   await expect(calendar.locator('thead th')).toHaveCount(7)
   await expect(calendar.locator('[data-week-control]')).toHaveCount(0)
+  const selected = calendar.locator('tbody tr:has([data-selected]) > td')
+  const hovered = calendar.locator('tbody tr:hover > td')
+  const transparent = 'rgba(0, 0, 0, 0)'
+  await expect(selected).toHaveCount(7)
+  const selectedColor = await selected.first().evaluate((cell) => getComputedStyle(cell).backgroundColor)
+  expect(selectedColor).not.toBe(transparent)
   const day = calendar.getByRole('button', { name: '2030-03-06', exact: true })
   await day.hover()
-  const painted = await calendar.locator('tbody tr').evaluateAll((rows) => rows.map((row) => {
-    const filled = (el: Element) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
-    return { hover: row.matches(':hover'), cells: [...row.querySelectorAll('td')].filter(filled).length,
-      days: [...row.querySelectorAll('button')].filter(filled).length }
-  }))
-  expect(painted.filter((row) => row.cells || row.days)).toEqual([{ hover: true, cells: 7, days: 0 }])
+  const hoverColor = await hovered.first().evaluate((cell) => getComputedStyle(cell).backgroundColor)
+  expect([transparent, selectedColor]).not.toContain(hoverColor)
+  const backgrounds = (elements: Element[]) => elements.map((el) => getComputedStyle(el).backgroundColor)
+  expect(await selected.evaluateAll(backgrounds)).toEqual(Array(7).fill(selectedColor))
+  expect(await hovered.evaluateAll(backgrounds)).toEqual(Array(7).fill(hoverColor))
+  expect(new Set(await calendar.locator('tbody button').evaluateAll(backgrounds))).toEqual(new Set([transparent]))
+  await calendar.locator('[data-level-control]').hover()
+  await expect(calendar.locator('tbody tr:hover')).toHaveCount(0)
+  expect((await calendar.locator('tbody td').evaluateAll(backgrounds)).filter((color) => color !== transparent))
+    .toEqual(Array(7).fill(selectedColor))
   await day.click()
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-03-04 – 2030-03-10')
   await expect(team.getByRole('button', { name: '王清' })).toBeVisible()
