@@ -60,8 +60,8 @@
     display: grid;
     height: auto;
     grid-template-columns: var(--stacked-columns, repeat(2, minmax(0, 1fr)));
-    gap: var(--mantine-spacing-xs);
-    padding: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
+    gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+    padding: var(--mantine-spacing-sm);
   }
 
   & > table > :is(tbody, tfoot) > tr > td,
@@ -84,6 +84,7 @@
     display: block;
     margin-block-end: 2px;
     font-size: var(--mantine-font-size-xs);
+    font-weight: 500;
     color: var(--mantine-color-dimmed);
   }
 

@@ -7,6 +7,18 @@ const overlaySelector = '.mantine-LoadingOverlay-root'
 
 const schemeCases = ['light', 'dark'] as const
 
+function themeColor(page: Page, token: string) {
+  return page.evaluate((name) => {
+    const sample = document.createElement('span')
+    sample.hidden = true
+    sample.style.color = `var(${name})`
+    document.body.append(sample)
+    const color = getComputedStyle(sample).color
+    sample.remove()
+    return color
+  }, token)
+}
+
 test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并关联当前面板' }, async ({ page }) => {
   await loginAdmin(page)
   const sidebar = page.locator(sidebarSelector)
@@ -149,7 +161,7 @@ test('brand-palette', { tag: '@个人主题的色盘始终匹配当前实际生�
   const sample = dialog.locator('.mantine-ColorSwatch-colorOverlay').nth(6)
   await expect(sample).toHaveCSS('background-color', 'rgb(84, 66, 199)')
   await dialog.getByRole('radio', { name: '默认', exact: true }).click()
-  await expect(sample).toHaveCSS('background-color', 'rgb(24, 203, 158)')
+  await expect(sample).toHaveCSS('background-color', await themeColor(page, '--mantine-color-brand-6'))
   await dialog.getByRole('radio', { name: '管理员提供' }).click()
   await expect(sample).toHaveCSS('background-color', 'rgb(84, 66, 199)')
 })
@@ -263,6 +275,18 @@ for (const scheme of schemeCases) {
     test('workspace-frame', { tag: '@侧栏保留唯一品牌，单页和多标签工作台共用标题、正文与工具栏起点' }, async ({ page }) => {
       await loginAdmin(page)
       const main = page.getByRole('main')
+      const sidebar = page.locator(sidebarSelector)
+      const current = sidebar.getByRole('link', { name: '汇报', exact: true })
+      const daily = main.getByRole('tab', { name: '日报', exact: true })
+      const weekly = main.getByRole('tab', { name: '周报', exact: true })
+      await expect(sidebar).toHaveCSS('border-inline-end-width', '0px')
+      await expect(sidebar).toHaveCSS('background-color', await themeColor(page, '--app-nav-surface'))
+      await expect(current).toHaveCSS('background-color', await themeColor(page, '--app-nav-active-bg'))
+      await expect(current).toHaveCSS('color', await themeColor(page, '--app-nav-active-color'))
+      await expect(daily).toHaveCSS('background-color', await themeColor(page, '--app-tab-active-bg'))
+      await expect(daily).toHaveCSS('color', await themeColor(page, '--app-tab-active-color'))
+      await expect(weekly).toHaveCSS('background-color', await themeColor(page, '--app-page-field'))
+      await expect(weekly).not.toHaveCSS('background-color', await themeColor(page, '--app-tab-active-bg'))
       const routes = [
         ['/reports', '汇报', '日报'],
         ['/reports?section=service-tickets', '汇报', '服务工单'],
@@ -280,7 +304,7 @@ for (const scheme of schemeCases) {
           await switchRoute(page, path)
           const heading = main.getByRole('heading', { level: 1 })
           await expect(heading).toHaveText(title)
-          await expect(page.locator(sidebarSelector).getByRole('link', { name: 'YIIXCRM · 汇报' })).toBeVisible()
+          await expect(sidebar.getByRole('link', { name: 'YIIXCRM · 汇报' })).toBeVisible()
           const header = main.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) })
           // Settings may legitimately show platform logo previews in the form, never in this header.
           await expect(header.getByText('YIIXCRM', { exact: true })).toHaveCount(0)

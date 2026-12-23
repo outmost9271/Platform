@@ -6,7 +6,7 @@
 
 以下模式用于视口宽度 `≥1366px` 的桌面；不足时只显示[全站宽度提示](foundations.md#全站视口规则)，不切换到另一套导航。
 
-- 带导航的页面由 [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx) 提供固定 `65px` 图标侧栏，入口常为 `40×40px`；底部是管理模式、语言、主题和账号工具。矮窗口可滚动访问全部入口。
+- [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx) 提供固定 `65px` 图标侧栏，以独立底色和留白区分主区，不加分隔线。品牌居上，一级导航项在可用空间内居中，底部依次为管理模式、语言、主题和账号工具。一级入口为 `40×40px`，悬停或键盘聚焦时提示名称。当前栏目使用主题选中底色，管理模式用中性反色单独标明。矮窗可滚动主导航区；放不下品牌和工具时，整栏也可滚动。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/app/layout/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
 - 公共一级导航依次为汇报、往来单位、项目管理、市场计划。项目管理按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
@@ -16,7 +16,7 @@
 - [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)的二级标签依次为「个人看板」（默认，`/marketing`）、「团队看板」（`/marketing?tab=team`）和「计划管理」（`/marketing?tab=weekly-monthly`）。两个看板之间切换保留所选维度和日期，进入计划管理时不带入看板筛选，见[市场计划](#市场计划)。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/app/navigation/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - 带侧栏的工作台只在侧栏顶部展示平台标志；浏览器标题、品牌链接的可访问名称仍使用平台名称。认证页保留完整图标和名称。业务主区不再重复品牌，不把模块图标放大作为第二个标志。后台平台配置中的名称输入和标志预览不属于页头。
-- [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) 统一公共、后台及个人资料页面：标题行左侧显示当前一级栏目，右侧按需显示二级标签；无二级页面时仅保留同位置、同高度的标题，不造单项标签。标题为唯一一级标题，默认 24px；标签图标 20px。正文不再重复已选标签作为独立大标题，保留有业务含义的范围、分组和记录标题。
+- [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) 统一公共、后台及个人资料页面：标题行左侧显示当前一级栏目，右侧按需显示二级标签；无二级页面时仅保留同位置、同高度的标题，不造单项标签。标题为唯一一级标题，默认 24px。二级标签用 [IconTabs](../../src/Platform.Web/ClientApp/src/app/layout/IconTabs.tsx)，20px 图标配文字，常态用字段底色，选中时用主题色，不加下划线或分隔线。选中项和面板随路由同步切换，空间不足时标签可换行。正文不再重复已选标签作为独立大标题，保留有业务含义的范围、分组和记录标题。
 - [WithNavBar](../../src/Platform.Web/ClientApp/src/app/layout/WithNavbar.tsx) 统一主区可用宽度的 90%，上限 1520px。顶部留白 24px，标题行至少 40px，至正文 20px，正文区域间距默认 16px，底部留白 32px。局部容器变窄时调整内容排布，不触发全站宽度提示。长译文可增高标题行。详情页的 [DetailBackLink](components.md#按用途选型) 与记录标题间隔 12px，不独占一行或混入右侧操作。工单和市场计划保留所属模块标签，记录名作为下一级标题。全高错误提示自行控制垂直居中。
 - 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/features/account/components/AccountView.tsx)，默认表单宽 320px，完整品牌与标题分区，登录主操作通栏，注册链接与标题同排，通行密钥单独作为次操作。正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。
 

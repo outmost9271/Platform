@@ -1,7 +1,8 @@
-import { ActionIcon, AppShell, Avatar, Box, Menu, MenuDivider, Stack, Tooltip, useMantineColorScheme } from '@mantine/core'
+import { AppShell, Avatar, Center, Menu, Stack, Tooltip, UnstyledButton, useMantineColorScheme } from '@mantine/core'
 import {
   mdiAccountCircleOutline,
   mdiCached,
+  mdiCheck,
   mdiLogin,
   mdiLogout,
   mdiPalette,
@@ -26,17 +27,24 @@ import { useLogOut, usePermission } from '@App/session/useUser'
 import { Role } from '@Api'
 import classes from './AppNavbar.module.css'
 
-const tooltipEvents = { hover: true, focus: true, touch: false }
+// Mantine UI · NavbarMinimal. The router owns selection; placeholders reserve the same space as links.
+const navTooltip = {
+  position: 'right',
+  offset: 20,
+  transitionProps: { duration: 0 },
+  events: { hover: true, focus: true, touch: false },
+  classNames: { tooltip: classes.tooltip },
+} as const
 
-const NavSlot = () => <Box aria-hidden="true" w={40} h={40} style={{ flexShrink: 0 }} />
+const NavSlot = () => <span aria-hidden="true" className={classes.slot} />
 
 const NavbarLink: FC<NavbarItem & { isActive: boolean }> = ({ icon, label, link, isActive }) => {
   const { t } = useTranslation()
   const title = t(label)
 
   return (
-    <Tooltip label={title} classNames={classes} position="right" events={tooltipEvents}>
-      <ActionIcon
+    <Tooltip label={title} {...navTooltip}>
+      <UnstyledButton
         component={Link}
         to={link}
         aria-label={title}
@@ -44,8 +52,8 @@ const NavbarLink: FC<NavbarItem & { isActive: boolean }> = ({ icon, label, link,
         data-active={isActive || undefined}
         className={classes.link}
       >
-        <Icon path={icon} size={1} />
-      </ActionIcon>
+        <Icon path={icon} size={1} aria-hidden />
+      </UnstyledButton>
     </Tooltip>
   )
 }
@@ -62,7 +70,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
   const { config } = useConfig()
   const publicItems = usePublicNavigation(session)
   const { t } = useTranslation()
-  const { setLanguage, supportedLanguages } = useLanguage()
+  const { language, setLanguage, supportedLanguages } = useLanguage()
 
   const user = status === 'authenticated' ? session.user : undefined
   const unresolved = status === 'pending' || status === 'unavailable'
@@ -107,24 +115,26 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
         )
 
   return (
-    <AppShell.Navbar className={classes.navbar} data-modal-workspace-sidebar>
-      <LogoBox
-        size={40}
-        className={classes.logo}
-        component={Link}
-        to={defaultDestination.link}
-        aria-label={`${config.title || 'YIIXCRM'} · ${t(defaultDestination.label)}`}
-      />
-      <AppShell.Section className={classes.section} aria-busy={status === 'pending' || undefined}>
-        {links}
+    <AppShell.Navbar withBorder={false} className={classes.navbar} data-modal-workspace-sidebar>
+      <Center>
+        <LogoBox
+          size={40}
+          className={classes.logo}
+          component={Link}
+          to={defaultDestination.link}
+          aria-label={`${config.title || 'YIIXCRM'} · ${t(defaultDestination.label)}`}
+        />
+      </Center>
+      <AppShell.Section className={classes.navbarMain} aria-busy={status === 'pending' || undefined}>
+        <Stack align="center" justify="center" gap="var(--nav-gap)">{links}</Stack>
       </AppShell.Section>
 
       <AppShell.Section>
-        <Stack w="100%" align="center" justify="center" gap={5}>
+        <Stack align="center" justify="center" gap={6}>
           {unresolved && <NavSlot />}
           {adminId && (
-            <Tooltip label={adminLabel} classNames={classes} position="right" events={tooltipEvents}>
-              <ActionIcon
+            <Tooltip label={adminLabel} {...navTooltip}>
+              <UnstyledButton
                 className={classes.link}
                 aria-label={adminLabel}
                 aria-pressed={adminMode}
@@ -132,30 +142,29 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
                 data-admin-toggle
                 onClick={switchMode}
               >
-                <Icon path={mdiWrenchOutline} size={1} />
-              </ActionIcon>
+                <Icon path={mdiWrenchOutline} size={0.9} aria-hidden />
+              </UnstyledButton>
             </Tooltip>
           )}
 
           {/* Language */}
           <Menu position="right" offset={24} width={160} onChange={setLanguageOpened}>
-            <Tooltip
-              label={languageLabel}
-              classNames={classes}
-              position="right"
-              events={tooltipEvents}
-              disabled={languageOpened}
-            >
+            <Tooltip label={languageLabel} {...navTooltip} disabled={languageOpened}>
               <Menu.Target>
-                <ActionIcon className={classes.link} aria-label={languageLabel}>
-                  <Icon path={mdiTranslate} size={1} />
-                </ActionIcon>
+                <UnstyledButton className={classes.link} aria-label={languageLabel}>
+                  <Icon path={mdiTranslate} size={0.9} aria-hidden />
+                </UnstyledButton>
               </Menu.Target>
             </Tooltip>
 
             <Menu.Dropdown className={classes.dropdown}>
               {supportedLanguages.map((lang: SupportedLanguages) => (
-                <Menu.Item key={lang} fw={500} onClick={() => setLanguage(lang)}>
+                <Menu.Item
+                  key={lang}
+                  onClick={() => setLanguage(lang)}
+                  aria-current={lang === language || undefined}
+                  rightSection={lang === language && <Icon path={mdiCheck} size={0.7} aria-hidden />}
+                >
                   {LanguageMap[lang] ?? lang}
                 </Menu.Item>
               ))}
@@ -163,20 +172,16 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
           </Menu>
 
           {/* Color Mode */}
-          <Tooltip label={themeLabel} classNames={classes} position="right" events={tooltipEvents}>
-            <ActionIcon aria-label={themeLabel} onClick={() => toggleColorScheme()} className={classes.link}>
-              {colorScheme === 'dark' ? (
-                <Icon path={mdiWeatherSunny} size={1} />
-              ) : (
-                <Icon path={mdiWeatherNight} size={1} />
-              )}
-            </ActionIcon>
+          <Tooltip label={themeLabel} {...navTooltip}>
+            <UnstyledButton aria-label={themeLabel} onClick={() => toggleColorScheme()} className={classes.link}>
+              <Icon path={colorScheme === 'dark' ? mdiWeatherSunny : mdiWeatherNight} size={0.9} aria-hidden />
+            </UnstyledButton>
           </Tooltip>
 
           {/* User Info */}
           <Menu position="right-end" offset={24}>
             <Menu.Target>
-              <ActionIcon
+              <UnstyledButton
                 className={classes.link}
                 aria-label={t('common.tab.account.menu', { defaultValue: '账号菜单' })}
                 disabled={status === 'pending'}
@@ -186,9 +191,9 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
                     {user.userName?.slice(0, 1) ?? 'U'}
                   </Avatar>
                 ) : (
-                  <Icon path={mdiAccountCircleOutline} size={1} />
+                  <Icon path={mdiAccountCircleOutline} size={1} aria-hidden />
                 )}
-              </ActionIcon>
+              </UnstyledButton>
             </Menu.Target>
             <Menu.Dropdown className={classes.dropdown}>
               {user && (
@@ -209,13 +214,12 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
               <Menu.Item onClick={openColorModal} leftSection={<Icon path={mdiPalette} size={1} />}>
                 {t('common.content.color.title')}
               </Menu.Item>
-              <MenuDivider />
               {unresolved ? (
                 <Menu.Item disabled={isValidating} onClick={() => void mutate()} leftSection={<Icon path={mdiCached} size={1} />}>
                   {t('common.button.retry')}
                 </Menu.Item>
               ) : user ? (
-                <Menu.Item color="red" onClick={() => void logout()} leftSection={<Icon path={mdiLogout} size={1} />}>
+                <Menu.Item mt="xs" color="red" onClick={() => void logout()} leftSection={<Icon path={mdiLogout} size={1} />}>
                   {t('common.tab.account.logout')}
                 </Menu.Item>
               ) : (
