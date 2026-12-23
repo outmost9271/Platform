@@ -1,7 +1,5 @@
 .period {
-  background-color: var(--app-page-field);
   & :global(.mantine-SegmentedControl-label) { padding-inline: var(--mantine-spacing-md); }
-  & :global(.mantine-SegmentedControl-label)[data-active] { color: var(--mantine-color-anchor); }
 }
 
 .board {
@@ -10,29 +8,14 @@
   font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  --rule: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
-  --measure: color-mix(in srgb, var(--mantine-color-anchor) 52%, var(--mantine-primary-color-filled));
   --contours: repeating-radial-gradient(ellipse 92% 170% at 122% 145%, transparent 0 10px,
     color-mix(in srgb, currentColor 5%, transparent) 10.5px 11px, transparent 11.5px 15px);
 }
 
-.symbol {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  inline-size: 28px;
-  block-size: 28px;
-  border-radius: var(--app-field-radius);
-  color: var(--mantine-color-anchor);
-  background-color: color-mix(in srgb, var(--measure) 9%, transparent);
-}
-
 /* Keep one continuous financial summary, not a row of separate cards. */
 .summary {
-  display: grid;
+  composes: strip from '../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  background-color: var(--app-page-field);
-  border-radius: var(--mantine-radius-lg);
   overflow: hidden;
 
   &[data-weekly] { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(20rem, 0.8fr); }
@@ -85,7 +68,7 @@
   inset-block: 22px;
   inset-inline-start: 0;
   inline-size: 1px;
-  background: var(--rule);
+  background: var(--app-hairline);
 }
 
 .caption { font-weight: 600; }
@@ -199,7 +182,7 @@
   font-size: 0.8125rem;
   row-gap: 4px;
   & b { color: var(--mantine-color-text); font-weight: 650; }
-  & > span:first-child:not([data-state]) { padding-inline-end: var(--mantine-spacing-md); border-inline-end: 1px solid var(--rule); }
+  & > span:first-child:not([data-state]) { padding-inline-end: var(--mantine-spacing-md); border-inline-end: 1px solid var(--app-hairline); }
   & [data-state]::before {
     content: '';
     display: inline-block;
@@ -209,8 +192,8 @@
     border-radius: 50%;
     background: var(--app-list-pressed);
   }
-  & [data-state='complete']::before { background: var(--measure); }
-  & [data-state='partial']::before { background: linear-gradient(to right, var(--measure) 50%, var(--app-list-pressed) 50%); }
+  & [data-state='complete']::before { background: var(--app-measure); }
+  & [data-state='partial']::before { background: linear-gradient(to right, var(--app-measure) 50%, var(--app-list-pressed) 50%); }
   & [data-state='unfinished']::before { background: transparent; border: 1px solid currentColor; }
 }
 .identity { min-inline-size: 0; }

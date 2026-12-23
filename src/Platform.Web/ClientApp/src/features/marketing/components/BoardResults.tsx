@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { TableTrigger } from '@Shared/ui/BusinessTable'
+import { MetricSymbol } from '@Shared/ui/MetricDisplay'
 import { Empty } from '@Shared/ui/Empty'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent, type BoardPerson, type DetailKind, type Metrics } from '../model/board'
@@ -46,7 +47,7 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
       const rate = percent(metric, 2)
       return <div key={dimension} className={classes.workRow}>
         <Group gap="xs" wrap="nowrap">
-          <span className={classes.symbol}><Icon path={icon} size={0.8} aria-hidden /></span>
+          <MetricSymbol icon={icon} />
           <TableTrigger aria-label={text(`查看${label}明细`, `View details: ${label}`)}
             aria-description={text(`已完成 ${metric.count}，目标 ${metric.goal}`, `Completed ${metric.count}, target ${metric.goal}`)}
             data-autofocus={returnTo === source || undefined}
@@ -55,7 +56,7 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
         <span className={classes.pair}>{metric.count}<span className={classes.muted}> / {metric.goal}</span></span>
         <Icon className={classes.arrow} path={mdiChevronRight} size={0.8} aria-hidden />
         {rate !== null && <Progress className={classes.workMeter} size={6} aria-hidden value={Math.min(100, rate)}
-          color="var(--measure)" bg="var(--app-list-pressed)" radius="sm"
+          color="var(--app-measure)" bg="var(--app-list-pressed)" radius="sm"
           style={{ '--step': metric.goal <= 24 ? `${100 / metric.goal}%` : undefined }} />}
       </div>
     })}</div>

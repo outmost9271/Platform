@@ -292,8 +292,10 @@ test('profile-workspace', { tag: '@个人资料读取前后共用一个工作区
   await expect(form).toBeVisible()
   await expect(title).toHaveText('个人资料')
   await expect(main.getByRole('tablist')).toHaveCount(0)
-  await expect(main.getByRole('heading', { name: '账号安全', level: 2 })).toBeVisible()
+  const security = main.getByRole('heading', { name: '账号安全', level: 2 })
+  await expect(security).toBeVisible()
   const bounds = (await form.boundingBox())!
+  expect((await security.boundingBox())!.x).toBeGreaterThan(bounds.x + bounds.width)
   expect(bounds.x).toBeCloseTo((await title.boundingBox())!.x, 0)
   expect(bounds.width).toBeLessThanOrEqual(600)
 })

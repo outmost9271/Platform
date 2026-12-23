@@ -1,2 +1,2 @@
 export { ticketPath, ticketsUrl, type ProblemLevel } from '../api/serviceTicketsApi'
-export { TicketLevelLabel } from '../components/TicketPresentation'
+export { TicketLevelLabel, TicketPriority } from '../components/TicketPresentation'

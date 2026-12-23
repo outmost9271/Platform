@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
+import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import responsive from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent, rateText } from '../model/board'
@@ -81,10 +82,9 @@ function Amount({ node, sales, summary }: { node: PlanNode; sales?: boolean; sum
   </Stack>
   return <div className={classes.amount} role="group" aria-label={label}>
     <Group justify="space-between" gap="xs">
-      <Group gap={6} fz="sm" fw={600} wrap="nowrap">
-        <Icon path={sales ? mdiChartLine : mdiBullseyeArrow} size={0.8} color="var(--mantine-color-anchor)" aria-hidden />
+      <MetricLabel icon={sales ? mdiChartLine : mdiBullseyeArrow}>
         {sales ? text('已完成业绩', 'Actual sales') : text('实际商机金额', 'Actual opportunity amount')}
-      </Group>
+      </MetricLabel>
       <Text size="sm" c="dimmed">{text('达成率', 'Attainment')} <Text span inherit fw={600} c="var(--mantine-color-text)">{rateText(rate)}</Text></Text>
     </Group>
     <Group gap="xs" align="baseline" mt="xs">

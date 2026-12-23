@@ -67,12 +67,11 @@ button.secondaryAction[data-variant='default'] {
 .ticketNumber { font-family: var(--mantine-font-family-monospace); letter-spacing: .025em; }
 .fieldLabel { display: none; }
 .priority { min-inline-size: 2.25rem; flex: none; }
-/* Keep the quieter palette local to ticket records, not the picker or customer directory. */
-.workspace .priority, .workspace .completed {
+.priority[data-priority], .workspace .completed {
   color: var(--mantine-color-dimmed);
   background-color: var(--app-list-hover);
 }
-.workspace .priority[data-priority='P1'] {
+.priority[data-priority='P1'] {
   color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
   background-color: color-mix(in srgb, currentColor 8%, var(--app-page-surface));
 }

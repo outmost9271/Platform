@@ -1,9 +1,11 @@
-import { Badge, Group, Progress, RingProgress, SimpleGrid, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { Group, Progress, SimpleGrid, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useStageText } from '@Features/projects/public/customerRecords'
+import { projectResultColors, useStageText } from '@Features/projects/public/customerRecords'
+import { TicketPriority } from '@Features/serviceTickets/public/customerRecords'
+import { DistributionRing } from '@Shared/ui/MetricDisplay'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { formatMoney } from '@Shared/utils/currency'
@@ -12,11 +14,9 @@ import {
   daysBetween, rate, recentRange, winRate, type CustomerOverviewData, type OpenMetric,
   type OverviewProjects, type OverviewTickets, type Range,
 } from '../model/customerOverview'
-import customerStyles from '../CustomerWorkspace.module.css'
 import styles from './CustomerOverview.module.css'
 
-const resultColors = { open: 'blue.6', won: 'teal.6', lost: 'orange.6', invalid: 'gray.3' }
-const priorityColors: Record<string, string> = { P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' }
+const ticketColors = { completed: 'var(--app-measure)', active: 'var(--app-measure-muted)' }
 const percent = (value: number, total: number) => total ? (100 * value) / total : 0
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
@@ -37,15 +37,6 @@ function DetailLink({ children, onClick }: { children: ReactNode; onClick: () =>
   </UnstyledButton>
 }
 
-function Ring({ label, value, sections }: { label: string; value: string; sections: { color: string; value: number }[] }) {
-  return <RingProgress size={146} thickness={13} rootColor="var(--overview-track)"
-    sections={sections.filter((item) => item.value > 0)}
-    label={<Stack align="center" gap={0}>
-      <Text fw={650} fz={21} lh={1.35}>{value}</Text>
-      <Text c="dimmed" size="xs">{label}</Text>
-    </Stack>} />
-}
-
 function Projects({ data, open }: { data: OverviewProjects; open: OpenMetric }) {
   const { t } = useTranslation()
   const stageText = useStageText()
@@ -54,13 +45,13 @@ function Projects({ data, open }: { data: OverviewProjects; open: OpenMetric }) 
       <Text size="sm">{t('customers.overview.winRate')} <strong>{winRate(data)}</strong></Text>
     }>
       <div className={styles.distribution}>
-        <Ring label={t('customers.overview.labels.projects')} value={String(data.total)}
-          sections={data.results.map(({ result, count }) => ({ color: resultColors[result], value: percent(count, data.total) }))} />
+        <DistributionRing label={t('customers.overview.labels.projects')} value={String(data.total)}
+          sections={data.results.map(({ result, count }) => ({ color: projectResultColors[result], value: percent(count, data.total) }))} />
         <div>
           {data.results.map(({ result, count, amount }) => (
             <UnstyledButton type="button" key={result} className={styles.result}
               onClick={() => open({ tab: 'projects', filters: { result } })}>
-              <span><i style={{ backgroundColor: `var(--mantine-color-${resultColors[result].replace('.', '-')})` }} />
+              <span className={styles.legend}><i style={{ backgroundColor: projectResultColors[result] }} />
                 {t(`customers.related.${result}`)}</span>
               <strong>{count}</strong><span>{formatMoney(amount)}</span>
             </UnstyledButton>
@@ -74,8 +65,7 @@ function Projects({ data, open }: { data: OverviewProjects; open: OpenMetric }) 
           return <UnstyledButton type="button" className={styles.stage} key={stage}
             onClick={() => open({ tab: 'projects', filters: { stage: String(stage) } })}>
             <span>{label}</span>
-            <Progress value={percent(count, data.total)} color={stage === 6 ? resultColors.won : resultColors.open}
-              size={7} aria-hidden />
+            <Progress value={percent(count, data.total)} color="var(--app-measure)" size={6} aria-hidden />
             <strong>{count}</strong>
           </UnstyledButton>
         })}
@@ -93,15 +83,15 @@ function Tickets({ data, recent, open }: { data: OverviewTickets; recent?: Range
       ? <DetailLink onClick={() => open({ tab: 'tickets', range: recent })}>{recentText}</DetailLink>
       : <Text size="sm" c="dimmed">{recentText}</Text>}>
       <div className={styles.distribution}>
-        <Ring label={t('customers.overview.closeRate')} value={rate(data.completed, data.total)}
+        <DistributionRing label={t('customers.overview.closeRate')} value={rate(data.completed, data.total)}
           sections={[
-            { color: resultColors.won, value: percent(data.completed, data.total) },
-            { color: resultColors.open, value: percent(data.active, data.total) },
+            { color: ticketColors.completed, value: percent(data.completed, data.total) },
+            { color: ticketColors.active, value: percent(data.active, data.total) },
           ]} />
         <div className={styles.ticketFacts}>
           {(['completed', 'active'] as const).map((status) => (
             <UnstyledButton key={status} type="button" onClick={() => open({ tab: 'tickets', filters: { status } })}>
-              <span><i className={status === 'active' ? styles.active : styles.closed} />{t(`customers.overview.${status}`)}</span>
+              <span className={styles.legend}><i style={{ backgroundColor: ticketColors[status] }} />{t(`customers.overview.${status}`)}</span>
               <strong>{data[status]}</strong>
             </UnstyledButton>
           ))}
@@ -126,11 +116,10 @@ function Tickets({ data, recent, open }: { data: OverviewTickets; recent?: Range
             return <Table.Tr key={priority}>
               <Table.Th scope="row">
                 <Group wrap="nowrap" gap="sm">
-                  <Badge size="md" radius="sm" variant="outline" color={priorityColors[priority]}
-                    className={customerStyles.statusBadge}>{priority}</Badge>
+                  <TicketPriority priority={priority} />
                   <Progress.Root flex={1} size={7} aria-hidden>
-                    <Progress.Section color={resultColors.won} value={percent(completed, data.total)} />
-                    <Progress.Section color={resultColors.open} value={percent(active, data.total)} />
+                    <Progress.Section color={ticketColors.completed} value={percent(completed, data.total)} />
+                    <Progress.Section color={ticketColors.active} value={percent(active, data.total)} />
                   </Progress.Root>
                 </Group>
               </Table.Th>
@@ -151,7 +140,7 @@ function Tickets({ data, recent, open }: { data: OverviewTickets; recent?: Range
 function Contacts({ data, open }: { data: CustomerOverviewData['contacts']; open: OpenMetric }) {
   const { t } = useTranslation()
   const states = ['employed', 'notEmployed', 'unknown'] as const
-  const colors = { employed: 'teal.6', notEmployed: 'orange.6', unknown: 'gray.3' }
+  const colors = { employed: 'var(--app-measure)', notEmployed: 'var(--mantine-color-dimmed)', unknown: 'var(--app-measure-muted)' }
   return (
     <Section title={t('customers.overview.contacts')}>
       <Progress.Root size={10} aria-hidden>
@@ -161,7 +150,7 @@ function Contacts({ data, open }: { data: CustomerOverviewData['contacts']; open
         {states.map((key) => (
           <UnstyledButton type="button" key={key} className={styles.contact}
             onClick={() => open({ tab: 'contacts', filters: { employment: key } })}>
-            <span><i style={{ backgroundColor: `var(--mantine-color-${colors[key].replace('.', '-')})` }} />
+            <span className={styles.legend}><i style={{ backgroundColor: colors[key] }} />
               {t(`customers.overview.${key}`)}</span>
             <strong>{data[key]}</strong>
           </UnstyledButton>

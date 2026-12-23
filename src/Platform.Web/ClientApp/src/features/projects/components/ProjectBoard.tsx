@@ -1,9 +1,14 @@
-import { Button, Group, Progress, RingProgress, SegmentedControl, Stack, Text, Title, UnstyledButton } from '@mantine/core'
-import { mdiInformationOutline } from '@mdi/js'
+import { Button, Group, Progress, SegmentedControl, Stack, Text, Title, UnstyledButton } from '@mantine/core'
+import {
+  mdiAlertCircleOutline, mdiCashMinus, mdiChartLine, mdiFileCheckOutline, mdiInformationOutline,
+  mdiPercentOutline, mdiReceiptTextOutline, mdiTarget,
+} from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState, type ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
+import { DistributionRing, MetricLabel } from '@Shared/ui/MetricDisplay'
+import { projectResultColors } from '../public/customerRecords'
 import { formatMoney, wanNumber } from '@Shared/utils/currency'
 import { useProjectLabels } from '../model/projectLabels'
 import { boardDrill, financials, rateText, type BoardOptions, type Dimension, type ProfitBasis, type ProjectBoardData, type ProjectGroup } from '../model/projectBoard'
@@ -21,11 +26,11 @@ interface Props {
   showList: (filters: ProjectFilters) => void
 }
 
-const resultColors: Record<string, string> = { open: 'blue', won: 'teal', lost: 'orange', invalid: 'gray' }
-
-function Metric({ label, value, children, negative }: { label: string; value: ReactNode; children: ReactNode; negative?: boolean }) {
+function Metric({ icon, label, value, children, negative }: {
+  icon: string; label: string; value: ReactNode; children: ReactNode; negative?: boolean
+}) {
   return <div>
-    <Text component="dt" size="sm" fw={500}>{label}</Text>
+    <dt><MetricLabel icon={icon}>{label}</MetricLabel></dt>
     <dd className={css.value} data-negative={negative}>{value}</dd>
     <dd className={css.note}>{children}</dd>
   </div>
@@ -67,32 +72,35 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
             data={[{ value: 'wan', label: text('万元', '10k CNY') }, { value: 'yuan', label: text('元', 'CNY') }]} />
         </Group>
       </Group>
-      <dl className={css.summary}>
-        <Metric label={text('商机金额', 'Opportunity value')} value={money(m.opportunityAmount)}>
+      <dl className={css.summary} data-unit={unit}>
+        <Metric icon={mdiTarget} label={text('商机金额', 'Opportunity value')} value={money(m.opportunityAmount)}>
           {text('进行中 ', 'Open ')}{money(m.openAmount)}
         </Metric>
-        <Metric label={text('生效报价金额', 'Approved quotes')} value={money(m.approvedAmount)}>
+        <Metric icon={mdiReceiptTextOutline} label={text('生效报价金额', 'Approved quotes')} value={money(m.approvedAmount)}>
           {text(`已生效 ${m.approvedCount} 项 · 有报价 ${m.quotedCount} 项`, `${m.approvedCount} approved · ${m.quotedCount} quoted`)}
         </Metric>
-        <Metric label={text('合同金额', 'Contract value')} value={money(m.contractAmount)}>
+        <Metric icon={mdiFileCheckOutline} label={text('合同金额', 'Contract value')} value={money(m.contractAmount)}>
           {text(`赢单且报价生效 ${m.contractCount} 项`, `${m.contractCount} wins with an approved quote`)}
         </Metric>
-        <Metric label={contracts ? text('合同成本', 'Contract cost') : text('报价成本', 'Quote cost')} value={money(cost)}>
+        <Metric icon={mdiCashMinus} label={contracts ? text('合同成本', 'Contract cost') : text('报价成本', 'Quote cost')} value={money(cost)}>
           {text(`成本覆盖 ${paired} / ${count} 项`, `Costs recorded: ${paired} / ${count}`)}
         </Metric>
-        <Metric label={text('毛利金额', 'Gross profit')} negative={profit !== null && profit < 0} value={money(profit)}>
+        <Metric icon={mdiChartLine} label={text('毛利金额', 'Gross profit')} negative={profit !== null && profit < 0} value={money(profit)}>
           {contracts ? text('按赢单合同计算', 'Won contracts') : text('按生效报价计算', 'Approved quotes')}
         </Metric>
-        <Metric label={text('毛利率', 'Gross margin')} negative={margin !== null && margin < 0} value={rateText(margin)}>
+        <Metric icon={mdiPercentOutline} label={text('毛利率', 'Gross margin')} negative={margin !== null && margin < 0} value={rateText(margin)}>
           {text('计入金额 ', 'Basis ')}{money(amount)}
         </Metric>
       </dl>
-      {(paired < count || m.contractCount < m.won) && <Text size="sm" role="status" c="orange">
-        {m.contractCount < m.won && text(`${m.won - m.contractCount} 个赢单项目无生效报价，未计入合同金额。`,
-          `${m.won - m.contractCount} wins without approved quotes excluded from contract value. `)}
-        {paired < count && text(`${count - paired} 个项目缺少成本明细，未计入毛利和毛利率。`,
-          `${count - paired} projects without costs excluded from profit and margin.`)}
-      </Text>}
+      {(paired < count || m.contractCount < m.won) && <Group gap={6} role="status" wrap="nowrap" className={css.notice}>
+        <Icon path={mdiAlertCircleOutline} size={0.75} aria-hidden />
+        <Text size="sm">
+          {m.contractCount < m.won && text(`${m.won - m.contractCount} 个赢单项目无生效报价，未计入合同金额。`,
+            `${m.won - m.contractCount} wins without approved quotes excluded from contract value. `)}
+          {paired < count && text(`${count - paired} 个项目缺少成本明细，未计入毛利和毛利率。`,
+            `${count - paired} projects without costs excluded from profit and margin.`)}
+        </Text>
+      </Group>}
     </Stack>
     <div className={css.charts}>
       <section>
@@ -102,17 +110,14 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
           <Text size="xs" c="dimmed">{countAndAmount}</Text>
         </Group>
         <div className={css.outcomes}>
-          <RingProgress size={134} thickness={12} rootColor="var(--app-list-pressed)"
-            sections={data.results.filter(row => row.metrics.count).map(({ key, metrics }) => ({
-              color: `${resultColors[key]}.6`, value: metrics.count * 100 / m.count,
-            }))} label={<Stack align="center" gap={0}>
-              <Text fw={650} fz="xl">{m.count}</Text>
-              <Text size="xs" c="dimmed">{text('项目总数', 'Projects')}</Text>
-            </Stack>} />
+          <DistributionRing label={text('项目总数', 'Projects')} value={String(m.count)}
+            sections={data.results.map(({ key, metrics }) => ({
+              color: projectResultColors[key], value: m.count ? metrics.count * 100 / m.count : 0,
+            }))} />
           <div>{data.results.map(row => {
             const open = drill('results', row)
             return <UnstyledButton type="button" key={row.key} className={css.outcome} disabled={!open} onClick={open}>
-              <span><i style={{ background: `var(--mantine-color-${resultColors[row.key]}-6)` }} />{label('results', row)}</span>
+              <span className={css.legend}><i style={{ background: projectResultColors[row.key] }} />{label('results', row)}</span>
               <strong>{row.metrics.count}</strong><span>{money(row.metrics.opportunityAmount)}</span>
             </UnstyledButton>
           })}</div>
@@ -125,7 +130,7 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
           const open = drill('stages', row)
           return <UnstyledButton type="button" key={row.key} className={css.stage} disabled={!open} onClick={open}>
             <span>{label('stages', row)}</span>
-            <Progress aria-hidden size={7} value={row.metrics.count * 100 / m.count} bg="var(--app-list-pressed)" />
+            <Progress aria-hidden size={6} color="var(--app-measure)" value={m.count ? row.metrics.count * 100 / m.count : 0} bg="var(--app-hairline)" />
             <strong>{row.metrics.count}</strong><span>{money(row.metrics.opportunityAmount)}</span>
           </UnstyledButton>
         })}
@@ -144,7 +149,7 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
     </div>
     <ProjectBreakdown data={data} basis={basis} dimension={dimension} setDimension={next => setOptions({ ...options, dimension: next })}
       label={label} drill={drill} money={money} />
-    {explaining && <DraggableModal opened size="lg" title={text('统计口径', 'Definitions')} onClose={() => setExplaining(false)}>
+    <DraggableModal opened={explaining} size="lg" title={text('统计口径', 'Definitions')} onClose={() => setExplaining(false)}>
       <Stack gap="sm">
         <Text size="sm">{text('统计所有符合当前筛选的项目，不受列表分页影响。商机金额取项目登记值，客户按编号去重。预签月份按项目预签日期分组。',
           'All matching projects are counted, regardless of pagination. Opportunity amounts come from project records. Customers are distinct. Months refer to expected signing.')}</Text>
@@ -155,6 +160,6 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
         <Text size="sm">{text('赢单率＝赢单数÷（赢单数＋输单数）。重点关注中的高风险、逾期和未跟进仅统计进行中项目，金额为商机金额。逾期指预签时间早于北京时间今天，未跟进指没有项目跟进记录。各项可能重叠。',
           'Win rate excludes open and invalid projects. Risk, overdue signing and missing follow-ups refer to open projects and opportunity values. Overdue means before today in Beijing. Attention groups may overlap.')}</Text>
       </Stack>
-    </DraggableModal>}
+    </DraggableModal>
   </Stack>
 }

@@ -9,6 +9,7 @@ import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
+import { MetricSymbol } from '@Shared/ui/MetricDisplay'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { toBusinessDate } from '@Shared/utils/businessDate'
 import table from '@Shared/styles/ResponsiveTable.module.css'
@@ -84,7 +85,7 @@ export function BoardCompletion({ items, period, open, member }: {
           <Text span size="sm" c="dimmed">{labels.rate}</Text><strong>{boardRateText(total.rate)}</strong>
         </div>
         <Progress className={classes.completionMeter} value={total.rate ?? 0} size={7} bg="var(--app-list-pressed)"
-          color="var(--measure)" aria-hidden />
+          color="var(--app-measure)" aria-hidden />
         {filters.map((key) => <UnstyledButton key={key} aria-haspopup="dialog" className={classes.count}
           data-count={key} data-nonzero={total[key] > 0 || undefined}
           aria-label={text(`查看${labels.status[key]}明细，${total[key]} 项`, `View ${labels.status[key]}: ${total[key]}`)}
@@ -109,12 +110,12 @@ export function BoardCompletion({ items, period, open, member }: {
             const row = workTotals(items.filter((item) => item.type === type))
             return <Table.Tr key={type}>
               <Table.Td className={table.full}><Group gap="xs" wrap="nowrap">
-                <span className={classes.symbol}><Icon path={icon} size={0.75} aria-hidden /></span>
+                <MetricSymbol icon={icon} />
                 {row.all ? <TableTrigger onClick={(event) => open({ type, status: 'all' }, event.currentTarget)}>{label}</TableTrigger> : label}
               </Group></Table.Td>
               {filters.slice(0, 3).map((key) => <Table.Td key={key} data-label={labels.status[key]} ta="right">{row[key]}</Table.Td>)}
               <Table.Td data-label={labels.rate}><Group wrap="nowrap" justify="flex-end" gap="xs">
-                {row.rate !== null && <Progress color="var(--measure)" flex={1} size={5} value={row.rate} aria-label={`${label} · ${labels.rate}`} bg="var(--app-list-pressed)" />}
+                {row.rate !== null && <Progress color="var(--app-measure)" flex={1} size={5} value={row.rate} aria-label={`${label} · ${labels.rate}`} bg="var(--app-list-pressed)" />}
                 <Text span inherit ta="right" miw="4rem">{boardRateText(row.rate)}</Text>
               </Group></Table.Td>
               <Table.Td data-label={labels.reason}>

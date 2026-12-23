@@ -1,3 +1,11 @@
+.action {
+  flex-shrink: 0;
+  transition: background-color var(--app-hover-transition);
+
+  &:not(:disabled):is(:hover, :focus-visible) { background-color: var(--app-list-hover); }
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
+}
+
 .danger:not(:disabled) {
   color: light-dark(var(--mantine-color-red-7), var(--mantine-color-red-4));
 }

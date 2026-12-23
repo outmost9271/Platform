@@ -40,6 +40,8 @@
     pointer-events: none;
   }
 
+  &:not([data-selected])::before { transition: background-color var(--app-hover-transition); }
+
   &[data-selected]::before {
     background-color: var(--mantine-primary-color-filled);
   }
@@ -49,12 +51,12 @@
   }
 
   &:is(:active, :focus-visible):not(:disabled, [data-selected])::before {
-    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+    background-color: var(--app-control-hover);
   }
 
   @media (hover: hover) {
     &:hover:not(:disabled, [data-selected])::before {
-      background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+      background-color: var(--app-control-hover);
     }
   }
 }

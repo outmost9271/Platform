@@ -34,7 +34,7 @@ export function RowAction({ action, label, onClick, appearance = 'row', disabled
         color={color}
         size={compact ? 'sm' : 'md'}
         variant={compact ? 'subtle' : 'transparent'}
-        className={action === 'delete' ? classes.danger : undefined}
+        className={action === 'delete' ? `${classes.action} ${classes.danger}` : classes.action}
         disabled={disabled}
         loading={loading}
         onClick={onClick}

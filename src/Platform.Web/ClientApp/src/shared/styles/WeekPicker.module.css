@@ -16,7 +16,7 @@
 .weekPickerRow:has([data-selected]) {
   & > td,
   &:hover > td {
-    background-color: var(--mantine-primary-color-light);
+    background-color: var(--app-option-selected);
   }
 }
 
@@ -32,6 +32,6 @@
 
 @media (hover: hover) {
   .weekPickerRow:not(:has([data-selected])):hover > td {
-    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+    background-color: var(--app-control-hover);
   }
 }

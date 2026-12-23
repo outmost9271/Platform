@@ -49,10 +49,14 @@ export function TicketLevel({ value, levels, summary }: { value: string; levels?
   return <TicketLevelLabel option={option} summary={summary} />
 }
 
+export function TicketPriority({ priority, size = 'md' }: { priority: string; size?: 'md' | 'lg' }) {
+  return <Badge className={styles.priority} data-priority={priority} variant="light" size={size}
+    color={priority === 'P1' ? 'red' : 'gray'}>{priority}</Badge>
+}
+
 export function TicketLevelLabel({ option, singleLine, summary }: { option: ProblemLevel; singleLine?: boolean; summary?: boolean }) {
-  const color = ({ P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' } as Record<string, string>)[option.priority]
   return <div className={styles.levelInline}>
-    <Badge className={styles.priority} data-priority={option.priority} variant="light" size={summary ? 'lg' : 'md'} color={color}>{option.priority}</Badge>
+    <TicketPriority priority={option.priority} size={summary ? 'lg' : 'md'} />
     <Text className={singleLine ? styles.levelText : styles.wrap} {...(summary ? { inherit: true } : { size: 'sm', lh: 1.45 })}>
       {option.label.replace(/^[^-]+-/, '')}
     </Text>

@@ -1,6 +1,6 @@
 import { Button, Popover, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core'
 import {
-  mdiAccountMultipleOutline, mdiCalendarRangeOutline, mdiChevronRight, mdiCurrencyCny,
+  mdiAccountMultipleOutline, mdiCalendarRangeOutline, mdiCurrencyCny,
   mdiFolderOutline, mdiInformationOutline, mdiMessageTextOutline, mdiTicketOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -13,6 +13,7 @@ import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { DateField } from '@Shared/ui/DateField'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
+import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { formatMoney } from '@Shared/utils/currency'
 import { getBusinessToday } from '@Shared/utils/businessDate'
@@ -88,11 +89,8 @@ function Summary({ data, open }: { data: CustomerOverviewData; open: OpenMetric 
       {metrics.map(({ id, tab, value, icon }) => (
         <UnstyledButton type="button" className={styles.metric} key={id} onClick={() => open({ tab })}
           aria-label={t(`customers.overview.open.${id}`)} aria-describedby={`customer-metric-${id}`}>
-          <span className={styles.metricLabel}>
-            <Icon path={icon} size={0.85} aria-hidden />{t(`customers.overview.labels.${id}`)}
-            <Icon path={mdiChevronRight} size={0.75} aria-hidden />
-          </span>
-          <span id={`customer-metric-${id}`} className={styles.value}>{value}</span>
+          <MetricLabel icon={icon} interactive>{t(`customers.overview.labels.${id}`)}</MetricLabel>
+          <span id={`customer-metric-${id}`} className={styles.value} data-amount={id === 'amount' || undefined}>{value}</span>
         </UnstyledButton>
       ))}
     </div>

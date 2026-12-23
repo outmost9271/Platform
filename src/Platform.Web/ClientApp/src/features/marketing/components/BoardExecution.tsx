@@ -19,11 +19,11 @@ export function BoardExecution({ tasks, label, ring }: { tasks: Counts; label: s
   const display = boardRateText(rate)
   if (ring) return value === null ? <span>—</span> : <div className={classes.dial} role="progressbar" aria-label={label} aria-valuenow={value} aria-valuetext={display}>
     <RingProgress size={108} thickness={8} roundCaps rootColor="var(--app-list-pressed)" aria-hidden
-      sections={[{ value, color: 'var(--measure)' }]}
+      sections={[{ value, color: 'var(--app-measure)' }]}
       label={<Text ta="center" fw={650} size="md">{display}</Text>} />
   </div>
   return <Group wrap="nowrap" gap="xs" justify="flex-end" miw={0}>
-    {value !== null && <Progress size={5} color="var(--measure)" value={value} aria-label={label} aria-valuetext={display}
+    {value !== null && <Progress size={5} color="var(--app-measure)" value={value} aria-label={label} aria-valuetext={display}
       bg="var(--app-list-pressed)" flex={1} />}
     <Text span inherit ta="right" aria-hidden={value !== null} miw="4rem">{display}</Text>
   </Group>

@@ -13,6 +13,11 @@ const pageSize = 10
 const columns = ['count', 'won', 'winRate', 'opportunityAmount', 'approvedAmount', 'contractAmount', 'cost', 'profit', 'margin'] as const
 type Column = typeof columns[number]
 
+function columnKind(column: Column) {
+  if (column === 'count' || column === 'won') return 'count'
+  return column === 'winRate' || column === 'margin' ? 'rate' : 'money'
+}
+
 export function ProjectBreakdown({ data, basis, dimension, setDimension, label, drill, money }: {
   data: ProjectBoardData
   dimension: Dimension
@@ -50,9 +55,11 @@ export function ProjectBreakdown({ data, basis, dimension, setDimension, label, 
   const cells = (metrics: ProjectMetrics) => {
     return columns.map(column => {
       const value = measure(metrics, column)
-      const display = column === 'count' || column === 'won' ? value :
-        column === 'winRate' || column === 'margin' ? rateText(value) : money(value)
-      return <Table.Td key={column} data-label={labels[column]} ta="right" data-negative={value !== null && value < 0}>
+      const kind = columnKind(column)
+      const display = kind === 'count' ? value : kind === 'rate' ? rateText(value) : money(value)
+      return <Table.Td key={column} data-label={labels[column]} ta="right" data-sorted={order?.column === column || undefined}
+        data-money={kind === 'money' || undefined}
+        data-negative={value !== null && value < 0}>
         {display}
       </Table.Td>
     })
@@ -70,7 +77,9 @@ export function ProjectBreakdown({ data, basis, dimension, setDimension, label, 
           <Table.Th scope="col" w="14%">{groups[dimension]}</Table.Th>
           {columns.map(column => {
             const active = order?.column === column
-            return <Table.Th key={column} ta="right" scope="col" w={column === 'count' || column === 'won' ? '5rem' : undefined}
+            const kind = columnKind(column)
+            return <Table.Th key={column} ta="right" scope="col" w={kind === 'count' ? '5rem' : kind === 'rate' ? '5.75rem' : undefined}
+              data-money={kind === 'money' || undefined}
               aria-sort={active ? order.ascending ? 'ascending' : 'descending' : undefined}>
               <UnstyledButton type="button" className={css.sort} onClick={() => {
                 setSort({ column, ascending: active && !order.ascending })

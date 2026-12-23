@@ -14,6 +14,7 @@ import { DetailBackLink } from './DetailBackLink'
 import { FormActions } from './FormActions'
 import common from '../../locales/zh-CN/common.json'
 import { ListFooter, PageNumbers } from './ListFooter'
+import { DistributionRing, MetricLabel } from './MetricDisplay'
 import { PendingRegion } from './PendingRegion'
 import { RecordButton, RecordList, RecordListItem } from './RecordList'
 import { BusinessTable, RecordDialog, TableTrigger, TreeTableNode } from './BusinessTable'
@@ -59,6 +60,22 @@ describe('共享UI呈现契约', () => {
     expect(html).toContain(selectionClasses.toolbarIcon)
     expect(html).toContain('<svg')
     expect(html).not.toContain('>返回报价审批<')
+  })
+
+  it('指标标题不创建额外操作，零项分布保留文案且不绘制虚假区段', () => {
+    const title = render(<button type="button"><MetricLabel icon="M2 2" interactive>查看项目</MetricLabel></button>)
+    expect(title.match(/<button /g)).toHaveLength(1)
+    expect(title).toContain('查看项目')
+    const empty = render(<DistributionRing label="项目总数" value="0" sections={[{ color: 'var(--app-measure)', value: 0 }]} />)
+    expect(empty).toContain('项目总数')
+    expect(empty).toContain('>0<')
+    expect(empty).not.toContain('var(--app-measure)')
+    const ring = render(<DistributionRing label="完结率" value="75%" sections={[
+      { color: 'var(--app-measure)', value: 75 }, { color: 'var(--app-measure-secondary)', value: 25 },
+    ]} />)
+    expect(ring).toContain('var(--app-measure)')
+    expect(ring).toContain('var(--app-measure-secondary)')
+    expect(ring).toContain('75%')
   })
 
   it('列表保留原生列表语义、可访问名称和调用方属性', () => {

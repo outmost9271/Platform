@@ -79,6 +79,7 @@ function usePortfolio(board: boolean) {
 
 function StagePosition({ stage, stagePath }: Pick<ProjectSummary, 'stage' | 'stagePath'>) {
   const current = stagePath.indexOf(stage)
+  if (current < 0) return null
   return <div className={css.position}>
     <span className={css.meter} aria-hidden="true">
       {stagePath.map((id, index) => <i key={id} data-past={index < current} data-current={index === current} />)}

@@ -6,10 +6,7 @@
 .filters {
   max-inline-size: 100%;
   overflow-x: auto;
-  background-color: var(--app-page-field);
-
   & :global(.mantine-SegmentedControl-label) { padding-inline: var(--mantine-spacing-sm); }
-  & :global(.mantine-SegmentedControl-label)[data-active] { color: var(--mantine-color-anchor); }
 }
 
 .workspace {
@@ -80,12 +77,10 @@
 }
 
 .summary {
-  display: grid;
+  composes: strip from '../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
   padding-block: var(--mantine-spacing-lg);
-  background-color: var(--app-page-field);
-  border-radius: var(--mantine-radius-lg);
 }
 
 /* Keep the two meters aligned if an amount or a translated target wraps. */

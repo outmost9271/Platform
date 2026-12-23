@@ -54,7 +54,7 @@ export function BoardTeam({ data, period, today, completion, work, openTotal, op
         </Table.Td>,
         <Table.Td key={label} data-label={label} ta="right" fw={sorted ? 650 : undefined}>
           <div className={classes.memberRate}>
-            {sorted && rate !== null && <Progress size={5} flex={1} aria-hidden color="var(--measure)"
+            {sorted && rate !== null && <Progress size={5} flex={1} aria-hidden color="var(--app-measure)"
               bg="var(--app-list-pressed)" value={Math.min(rate, 100)} />}
             <span>{weekly && dimension === 'opportunities' ? `${metrics.opportunities.count} / ${metrics.opportunities.goal}`
               : boardRateText(rate)}</span>

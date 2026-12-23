@@ -1,61 +1,45 @@
 .board {
-  --overview-track: color-mix(in srgb, var(--mantine-color-text) 8%, transparent);
   --overview-muted: var(--mantine-color-dimmed);
   min-inline-size: 0;
   font-variant-numeric: tabular-nums;
   font-size: var(--mantine-font-size-sm);
 }
 
-.board :global(.mantine-Progress-root) { background-color: var(--overview-track); }
+.board :global(.mantine-Progress-root) { background-color: var(--app-hairline); }
 .period { font-variant-numeric: tabular-nums; }
-.period :global(.mantine-SegmentedControl-root) {
-  background-color: var(--app-list-stripe);
-  border-radius: var(--app-field-radius);
-}
 
 .summary {
-  display: grid;
+  composes: strip from '../../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-  background: var(--app-page-field);
-  border-radius: var(--app-field-radius);
-  padding: var(--mantine-spacing-xs);
+  padding: 4px;
 }
 .summary[data-projects='true'] {
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.55fr) repeat(2, minmax(0, 1fr));
 }
 .metric {
   position: relative;
-  padding: 12px clamp(14px, 1.5vw, 26px);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--mantine-spacing-xs);
+  padding: 16px clamp(14px, 1.75cqw, 30px);
   transition: background-color var(--app-hover-transition);
   min-inline-size: 0;
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-md);
   font-variant-numeric: tabular-nums;
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
 }
 .metric + .metric::before {
   content: '';
   position: absolute;
   inset-block: 14px;
   inset-inline-start: 0;
-  border-inline-start: 1px solid var(--customer-rule);
+  border-inline-start: 1px solid var(--app-hairline);
 }
-.metricLabel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--overview-muted);
-  font-size: var(--mantine-font-size-sm);
-  font-weight: 500;
-}
-.metricLabel svg { flex: none; }
-.metricLabel svg:last-child { margin-inline-start: auto; }
 .value {
-  display: block;
-  margin-block-start: 6px;
-  font-size: clamp(22px, 1.65vw, 28px);
-  font-weight: 650;
-  line-height: 1.25;
+  composes: value from '../../../shared/ui/MetricDisplay.module.css';
+  font-size: clamp(1.625rem, 2.3cqw, 2rem);
   overflow-wrap: anywhere;
+  &[data-amount] { font-size: clamp(1.375rem, 1.95cqw, 1.75rem); align-self: center; }
 }
 
 .analysis {
@@ -72,7 +56,7 @@
 }
 .section:nth-child(n + 3) {
   padding-block-start: var(--mantine-spacing-lg);
-  border-block-start: 1px solid var(--customer-rule);
+  border-block-start: 1px solid var(--app-hairline);
 }
 .section:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .link {
@@ -93,7 +77,7 @@
   gap: clamp(16px, 1.9vw, 36px);
   min-block-size: 150px;
 }
-.result, .stage, .ticketFacts > *, .contact, .activity, .levels button {
+.ticketFacts > *, .contact, .activity, .levels button {
   display: grid;
   align-items: center;
   gap: var(--mantine-spacing-sm);
@@ -102,26 +86,17 @@
   font-size: inherit;
   font-variant-numeric: tabular-nums;
   inline-size: 100%;
+  transition: background-color var(--app-hover-transition);
 }
 .result {
+  composes: figureRow from '../../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: minmax(6.25rem, 1fr) auto minmax(0, 1.8fr);
   min-block-size: 36px;
 }
 .result > :last-child, .stage strong { text-align: end; }
-.result span:first-child, .ticketFacts span, .contact span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.result i, .ticketFacts i, .contact i {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-.active { background-color: var(--mantine-color-blue-6); }
-.closed { background-color: var(--mantine-color-teal-6); }
+.legend { composes: legend from '../../../shared/ui/MetricDisplay.module.css'; }
 .stage {
+  composes: figureRow from '../../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: minmax(7.5rem, 29%) minmax(0, 1fr) minmax(2.5rem, auto);
   min-block-size: 30px;
 }
@@ -149,16 +124,15 @@ table.levels[data-business-table] > tbody > tr { height: 42px; }
 .activity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .byline, .plan { font-size: var(--mantine-font-size-xs); color: var(--overview-muted); }
 .activity .byline { white-space: normal; overflow-wrap: anywhere; }
-.board button:is(.link, .metric, .result, .stage, .contact, .activity):is(:hover, :focus-visible),
+.board button:is(.link, .metric, .contact, .activity):is(:hover, :focus-visible),
 .ticketFacts button:is(:hover, :focus-visible), .levels button:is(:hover, :focus-visible) {
   background-color: var(--app-list-hover);
   color: var(--mantine-color-anchor);
 }
-.metric:is(:hover, :focus-visible) .metricLabel { color: inherit; }
 
 @container directory (max-width: 65rem) {
   .analysis { grid-template-columns: minmax(0, 1fr); }
-  .section + .section { border-block-start: 1px solid var(--customer-rule); }
+  .section + .section { border-block-start: 1px solid var(--app-hairline); }
   .summary[data-projects='true'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary[data-projects='true'] .metric:nth-child(3) { grid-column: 1 / -1; }
   .summary .metric::before { display: none; }

@@ -19,6 +19,7 @@ import {
   Modal,
   Pagination,
   Popover,
+  SegmentedControl,
   Switch,
   Tabs,
   Tooltip,
@@ -211,6 +212,7 @@ export const baseTheme: MantineThemeOverride = {
     ],
   },
   primaryColor: 'brand',
+  respectReducedMotion: true,
   fontFamily:
     'Lexend, -apple-system, BlinkMacSystemFont, Helvetica Neue, PingFang SC, Microsoft YaHei, Source Han Sans SC, Noto Sans CJK SC, sans-serif',
   fontFamilyMonospace:
@@ -258,6 +260,7 @@ export const baseTheme: MantineThemeOverride = {
       },
     }),
     Loader: Loader.extend({ defaultProps: { type: 'bars' } }),
+    SegmentedControl: SegmentedControl.extend({ defaultProps: { withItemsBorders: false, transitionDuration: 120 } }),
     Switch: Switch.extend({ styles: { body: { alignItems: 'center' }, labelWrapper: { display: 'flex' } } }),
     Modal: Modal.extend({ defaultProps: { centered: true, radius: 'lg' } }),
     Popover: Popover.extend({ defaultProps: { withinPortal: true } }),

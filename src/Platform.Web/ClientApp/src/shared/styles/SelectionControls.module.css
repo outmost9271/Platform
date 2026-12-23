@@ -31,6 +31,11 @@ input.input,
   }
 }
 
+:is(button, a).toolbarIcon:focus-visible {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: 2px;
+}
+
 .input {
   &.filtered:not(:disabled, [data-disabled], [data-error]) {
     color: var(--mantine-color-anchor);
@@ -60,7 +65,6 @@ input.input,
 
 a.toolbarIcon {
   &:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
-  &:focus-visible { outline: 2px solid var(--app-field-focus); outline-offset: 2px; }
 }
 
 div.dropdown {

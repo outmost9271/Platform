@@ -18,7 +18,7 @@ import {
 import { DatesProvider } from '@mantine/dates'
 import { MantineEmotionProvider, emotionTransform } from '@mantine/emotion'
 import { ModalsProvider } from '@mantine/modals'
-import { mdiPlus } from '@mdi/js'
+import { mdiChartLine, mdiFileCheckOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Fragment, useState, type ReactNode } from 'react'
 import { DraggableModal, useModalDrag } from '@Shared/ui/DraggableModal'
@@ -34,6 +34,8 @@ import { NavigationTree } from '@Shared/ui/NavigationTree'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
+import { DistributionRing, MetricLabel } from '@Shared/ui/MetricDisplay'
+import metrics from '@Shared/ui/MetricDisplay.module.css'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RecordButton, RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { BusinessTable, RecordDialog, TreeTableNode } from '@Shared/ui/BusinessTable'
@@ -391,9 +393,32 @@ const exampleCustomers = [
   { name: '示例客户 Gamma', status: 'revoked', notes: '登记状态已吊销。' },
 ] as const
 
+function MetricSample() {
+  return <Stack>
+    <Title order={3}>指标摘要与分布</Title>
+    <SimpleGrid cols={2} p="lg" className={metrics.strip}>
+      <Stack gap="xs"><MetricLabel icon={mdiChartLine}>商机金额（万元）</MetricLabel>
+        <Text size="xl" className={metrics.value}>126.50</Text></Stack>
+      <Stack gap="xs"><MetricLabel icon={mdiFileCheckOutline}>生效报价（万元）</MetricLabel>
+        <Text size="xl" className={metrics.value}>—</Text></Stack>
+    </SimpleGrid>
+    <Group gap="xl">
+      <DistributionRing label="示例记录" value="12" sections={[
+        { value: 75, color: 'var(--app-measure)' }, { value: 25, color: 'var(--app-measure-secondary)' },
+      ]} />
+      <Stack gap="sm">
+        <span className={metrics.legend}><i style={{ background: 'var(--app-measure)' }} />已完成 9</span>
+        <span className={metrics.legend}><i style={{ background: 'var(--app-measure-secondary)' }} />进行中 3</span>
+      </Stack>
+      <DistributionRing label="无记录" value="0" sections={[]} />
+    </Group>
+  </Stack>
+}
+
 function ListSample() {
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<typeof exampleCustomers[number]>()
+  if (params.get('state') === 'metrics') return <MetricSample />
   if (params.get('state') === 'actions') return <RowActionSample />
   if (params.get('state') === 'workspace') return <WorkspaceSample />
   if (params.get('state') === 'tree') return <TreeTableSample />

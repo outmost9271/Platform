@@ -28,6 +28,8 @@
 | 整周选择 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css) | 市场计划的 [PeriodTools](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) 用 `dayLayout="continuous"` 连续高亮整周，周期归属和可选范围见[计划规则](../business/marketing-plans.md#创建和查看) |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | 客户列表、用户表格和工单按需用标准、区域或紧凑空态。后台、客户、联系人和工单的局部重试不遮住有效数据、不提交表单。加载、错误、未登录不作空结果；权限、冲突、结果未知和成功不作普通失败重试 |
 | 认证、账号与系统设置 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)、[ColorPreview](../../src/Platform.Web/ClientApp/src/shared/ui/ColorPreview.tsx) | 复用密码强度与色板，保留认证页壳。头像按钮可用键盘打开 `Dropzone`，平台标志用 `FileInput`，重置图标须有可访问名称；保留权限检查、大小格式说明及预览 |
+| 指标标题、图标和分布环 | [MetricLabel、MetricSymbol、DistributionRing](../../src/Platform.Web/ClientApp/src/shared/ui/MetricDisplay.tsx) 与[摘要样式](../../src/Platform.Web/ClientApp/src/shared/ui/MetricDisplay.module.css) | 复用摘要栏、数字和图例的布局。仅有明细的标题传 `interactive`，点击与焦点由外层按钮承接。分布环接收已计算的百分比与色值；空分布不画假区段，保留中心文字。详见[固定示例](visual-regression.md#展示页) |
+| 工单等级 | [TicketPriority](../../src/Platform.Web/ClientApp/src/features/serviceTickets/public/customerRecords.ts) | 客户概览和工单查询、详情、选项使用相同等级标记；说明、读写与筛选权限由各自页面决定 |
 | [业务数据表格](#业务数据表格)与分页 | [BusinessTable](../../src/Platform.Web/ClientApp/src/shared/ui/BusinessTable.tsx)、[RecordList](../../src/Platform.Web/ClientApp/src/shared/ui/RecordList.tsx)、[ListFooter](../../src/Platform.Web/ClientApp/src/shared/ui/ListFooter.tsx) | 分页、查询、权限与数据归业务。工单在地址中保留筛选和页码，系统日志保留游标导航 |
 | 记录编辑与放弃确认 | [RecordEditor](../../src/Platform.Web/ClientApp/src/shared/ui/RecordEditor.tsx) | 组合可拖动表单、保存锁和放弃确认，仅打开时拦截离开。[渠道](../../src/Platform.Web/ClientApp/src/features/channels/ChannelEditor.tsx)传入 `isDirty`、`saving` 和提交回调；[客户](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerFields.tsx)另传 `recordParam={['customer', 'tab']}`，同路径切记录或标签也检查，单参数可传字符串。`submitDisabled` 只禁用保存，不锁取消 |
 | 多编辑区与加载反馈 | [WorkspaceGuardProvider、useWorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[WorkspacePending、ReadError](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划各自在工作区共用一个导航拦截器：保存时阻止离开，有修改时确认放弃。读取等待用 `PendingRegion`；登录失效或失权单独提示，其他读取错误用 `RetryNotice` |
@@ -71,6 +73,7 @@
 
 - 短通知默认显示在工作区左下方，避开侧栏和右下主操作，容器空白处不拦截点击。调用方可指定位置；需要处理的失败、冲突或结果未知仍在操作区域提示，不用短通知替代。
 - 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。页面与弹窗按[提交状态](#弹窗与提交状态)防止重复请求。
+- 平级范围和单位切换直接用 `SegmentedControl`，统一浅底、当前项主题色文字和 `120ms` 过渡，不加分项边线。后台树的即时导航与选择弹层的暂选仍然分开。
 - `ActionIcon` 全局默认透明；独立上下文动作可浅底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
 - 带说明的后台开关复用 [firstLineSwitchStyles](../../src/Platform.Web/ClientApp/src/features/admin/components/SwitchLabel.tsx)，标题按块排版并继承行高，让滑轨对齐标题首行，不随说明换行移动。

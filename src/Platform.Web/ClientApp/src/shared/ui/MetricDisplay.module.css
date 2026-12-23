@@ -1,0 +1,68 @@
+.strip {
+  display: grid;
+  align-items: stretch;
+  background: var(--app-page-field);
+  border-radius: var(--mantine-radius-lg);
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.label > svg { margin-inline-start: auto; color: var(--mantine-color-dimmed); flex: none; }
+.symbol {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--app-field-radius);
+  color: var(--mantine-color-anchor);
+  background-color: color-mix(in srgb, var(--app-measure) 9%, transparent);
+}
+.value {
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+.center {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* A legend row or a stage can be a button; read-only totals keep the same alignment. */
+.figureRow {
+  display: grid;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: 6px;
+  border-radius: var(--mantine-radius-sm);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  transition: background-color var(--app-hover-transition);
+  &:disabled { cursor: default; }
+  &:is(button):not(:disabled):is(:hover, :focus-visible) {
+    color: var(--mantine-color-anchor);
+    background-color: var(--app-list-hover);
+  }
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  & i { inline-size: 9px; block-size: 9px; flex: none; border-radius: 50%; }
+}

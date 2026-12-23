@@ -3,6 +3,7 @@ import { mdiArrowTopRight, mdiBullseyeArrow, mdiChartLine } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { TableTrigger } from '@Shared/ui/BusinessTable'
+import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { boardMeasure, boardRateText, execution, type AmountKind, type Metrics } from '../model/board'
 import type { Period } from '../model/plans'
@@ -39,14 +40,12 @@ function AmountTarget({ period, metrics, dimension, team, open, returnTo }: Targ
   const source = `${period.kind}-${dimension}-amount`
   const { count, goal: planned } = metrics.opportunities
   return <div className={classes.metric}>
-    <Group gap="xs" className={classes.caption}>
-      <span className={classes.symbol}><Icon path={sales ? mdiChartLine : mdiBullseyeArrow} size={0.8} aria-hidden /></span>
+    <MetricLabel icon={sales ? mdiChartLine : mdiBullseyeArrow} interactive>
       {sales ? text('业绩', 'Sales') : text('商机金额', 'Opportunity amount')}
       {team && !sales && period.kind === 'week' && <Text span size="xs" c="dimmed">
         {text('商机数量', 'Count')} {count} / {planned}
       </Text>}
-      <Icon className={classes.arrow} path={mdiArrowTopRight} size={0.8} aria-hidden />
-    </Group>
+    </MetricLabel>
     <TableTrigger className={classes.amount} aria-label={text(`查看${subject}明细`, `View details: ${subject}`)}
       aria-description={text(`已完成 ${boardMoney(actual)}，目标 ${boardMoney(goal)}，达成率 ${attainment}`,
         `Completed ${boardMoney(actual)}, target ${boardMoney(goal)}, attainment ${attainment}`)}
@@ -55,7 +54,7 @@ function AmountTarget({ period, metrics, dimension, team, open, returnTo }: Targ
     </TableTrigger>
     <Group wrap="nowrap" gap="md">
       {rate !== null && <Progress.Root flex={1} size={6} bg="var(--app-list-pressed)">
-        <Progress.Section color="var(--measure)" value={Math.min(100, rate)} withAria={false} role="progressbar"
+        <Progress.Section color="var(--app-measure)" value={Math.min(100, rate)} withAria={false} role="progressbar"
           aria-valuenow={Math.min(100, rate)} aria-valuetext={attainment}
           aria-label={text(`${subject} · 达成率`, `${subject} · Attainment`)} />
       </Progress.Root>}

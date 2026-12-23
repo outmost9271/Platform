@@ -17,7 +17,11 @@ body {
   --app-list-header-radius: 6px;
   --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
   --app-list-hover: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
-  --app-list-pressed: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
+  --app-hairline: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
+  --app-list-pressed: var(--app-hairline);
+  --app-measure: color-mix(in srgb, var(--mantine-color-anchor) 52%, var(--mantine-primary-color-filled));
+  --app-measure-secondary: color-mix(in srgb, var(--app-measure) 52%, var(--app-page-field));
+  --app-measure-muted: color-mix(in srgb, var(--mantine-color-dimmed) 40%, var(--app-page-field));
   --app-list-row-height: calc(3.25rem * var(--mantine-scale));
   --app-section-title-size: 1.125rem;
   --app-hover-transition: 120ms ease;
@@ -31,6 +35,21 @@ body {
 
   background-color: var(--mantine-color-body);
   color: var(--mantine-color-text);
+}
+
+/* Use the same digit widths when a figure moves between a field, list and summary. */
+:where([data-business-table], time, input:is([inputmode='decimal'], [inputmode='numeric'], [type='number']), .mantine-Pagination-control) {
+  font-variant-numeric: tabular-nums;
+}
+
+.mantine-SegmentedControl-root {
+  background-color: var(--app-page-field);
+  --sc-color: var(--app-page-surface);
+  --sc-label-color: var(--mantine-color-anchor);
+
+  & .mantine-SegmentedControl-label:not([data-active], [data-disabled]):not(:hover) {
+    color: var(--mantine-color-dimmed);
+  }
 }
 
 /* Match an untitled notice's icon to the first line, not to a second line or an action below it. */
