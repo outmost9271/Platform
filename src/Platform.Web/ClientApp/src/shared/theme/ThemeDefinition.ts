@@ -68,8 +68,8 @@ const surfaces = {
     header: '#ECEEF0', heading: '#393E44', text: '#202326', muted: '#5C6269', border: '#797F84',
   },
   dark: {
-    page: '#131619', nav: '#0D1012', field: '#22272C', hover: '#2D343A', picker: '#1B2025',
-    header: '#1E2328', heading: '#CCD3DA', text: '#DCE1E6', muted: '#A1ABB4', border: '#808D96',
+    page: '#2B2E32', nav: '#24272B', field: '#3B4045', hover: '#454B51', picker: '#34383D',
+    header: '#363B40', heading: '#DCE2E7', text: '#EEF1F4', muted: '#C0C8CF', border: '#98A4AE',
   },
 }
 
@@ -93,17 +93,17 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const selected = activeFill(tintBase)
   const selectedText = foreground(selected, [link, ...shades])
   const tintInk = foreground([...backgrounds, tint], [link, ...shades])
-  // Large solid fills need less light than text and focus rings on the dark canvas.
+  // Keep solid controls distinct even on the lighter night field and hover surfaces.
   const darkBrand = !day && theme.primaryColor === 'brand'
-  const filled = darkBrand ? palette[8] : accent
-  const filledHover = darkBrand ? tintSurface(filled, accent, 0.08) : palette[Math.min(shade + 1, 9)]
+  const filled = darkBrand ? tintSurface(palette[7], accent, 1 / 3) : accent
+  const filledHover = darkBrand ? accent : palette[Math.min(shade + 1, 9)]
   // Explicit teal states keep the default hue even when the user changes the primary color.
   const teal = theme.colors.brand
   return {
     '--mantine-color-body': colors.page,
     '--mantine-color-text': colors.text,
     '--mantine-color-dimmed': colors.muted,
-    '--mantine-color-placeholder': day ? colors.muted : '#929DA6',
+    '--mantine-color-placeholder': day ? colors.muted : '#B1BBC3',
     '--mantine-color-default': colors.field,
     '--mantine-color-default-hover': colors.hover,
     '--mantine-color-disabled': tintSurface(colors.page, colors.text, 0.08),
