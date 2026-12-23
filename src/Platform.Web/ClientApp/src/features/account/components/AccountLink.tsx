@@ -92,10 +92,10 @@ export function EmailConfirmation({ action, submit, successPath }: {
   }
 
   return (
-    <AccountView onSubmit={onSubmit}>
-      <Text fw={500}>{t('account.content.welcome', { decodeEmail })}</Text>
-      <Text fw={500}>{t(`account.content.${action}.message`)}</Text>
-      <Button mt="lg" type="submit" fullWidth loading={submitting}>
+    <AccountView title={t(`account.title.${action}`)} onSubmit={onSubmit}>
+      <Text w="100%" fw={500}>{t('account.content.welcome', { decodeEmail })}</Text>
+      <Text w="100%" size="sm" c="dimmed">{t(`account.content.${action}.message`)}</Text>
+      <Button mt="xs" type="submit" fullWidth loading={submitting}>
         {t(action === 'verify' ? 'account.button.verify_account' : 'account.button.confirm_email')}
       </Button>
       {failure && (

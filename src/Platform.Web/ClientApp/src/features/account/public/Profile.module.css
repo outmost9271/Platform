@@ -1,0 +1,49 @@
+.profile {
+  container: profile / inline-size;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 600px);
+  gap: var(--mantine-spacing-xl);
+  overflow-wrap: anywhere;
+}
+
+.security {
+  padding-block-start: var(--mantine-spacing-lg);
+  border-block-start: 1px solid var(--app-hairline);
+}
+
+@container profile (width >= 64rem) {
+  .settings {
+    --column-space: clamp(var(--mantine-spacing-xl), 4cqi, 4rem);
+    grid-template-columns: 600px minmax(0, 29rem);
+    gap: var(--column-space);
+  }
+
+  .security {
+    padding-block-start: 0;
+    padding-inline-start: var(--column-space);
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--app-hairline);
+  }
+}
+
+.avatar {
+  padding: 0;
+  border: 0;
+  transition: box-shadow var(--app-hover-transition);
+
+  &:enabled { cursor: pointer; }
+  &:enabled:hover,
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--mantine-color-body), 0 0 0 4px var(--mantine-color-anchor);
+  }
+}
+
+.camera {
+  padding-inline: 0;
+  border: 2px solid var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  pointer-events: none;
+}

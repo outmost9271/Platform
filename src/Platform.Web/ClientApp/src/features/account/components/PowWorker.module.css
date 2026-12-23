@@ -21,7 +21,7 @@
 }
 
 .box[data-done] {
-  stroke: var(--mantine-primary-color-5);
+  stroke: var(--app-measure);
 }
 
 .left {
@@ -30,10 +30,6 @@
   animation-duration: 0.7s;
   animation-iteration-count: infinite;
   animation-timing-function: linear;
-}
-
-.left[data-done] {
-  animation-duration: 3s;
 }
 
 .l {
@@ -65,19 +61,10 @@
   animation-duration: 1.3s;
 }
 
-.l1[data-done] {
-  animation-delay: 1.3s;
-  animation-duration: 3.4s;
-}
-
-.l2[data-done] {
-  animation-delay: 0s;
-  animation-duration: 5.2s;
-}
-
-.l3[data-done] {
-  animation-delay: 2s;
-  animation-duration: 4.3s;
+.left[data-done],
+.l[data-done] {
+  animation-name: none;
+  stroke-dashoffset: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

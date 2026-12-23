@@ -1,17 +1,15 @@
-import { Anchor, Button, TextInput } from '@mantine/core'
+import { Button, TextInput } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { showNotification, updateNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { AccountView } from '../components/AccountView'
 import { Captcha, useCaptchaRef } from '../components/Captcha'
 import { tryGetErrorMsg } from '@Shared/api/clientErrors'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 import api from '@Api'
-import misc from '@Shared/styles/Misc.module.css'
 
 const Recovery: FC = () => {
   const [email, setEmail] = useInputState('')
@@ -73,7 +71,11 @@ const Recovery: FC = () => {
   }
 
   return (
-    <AccountView onSubmit={onRecovery}>
+    <AccountView
+      title={t('account.title.recovery')}
+      link={{ to: '/account/login', label: t('account.anchor.login') }}
+      onSubmit={onRecovery}
+    >
       <TextInput
         required
         label={t('account.label.email')}
@@ -85,9 +87,6 @@ const Recovery: FC = () => {
         onChange={(event) => setEmail(event.currentTarget.value)}
       />
       <Captcha action="recovery" ref={captchaRef} onReadyChange={setReady} />
-      <Anchor fz="xs" className={misc.alignSelfEnd} component={Link} to="/account/login">
-        {t('account.anchor.login')}
-      </Anchor>
       <Button disabled={disabled || !ready} fullWidth onClick={onRecovery}>
         {t('account.button.recovery')}
       </Button>
