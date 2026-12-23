@@ -1,4 +1,4 @@
-import { Anchor, Code, Divider, List, Text } from '@mantine/core'
+import { Anchor, Code, List, Text } from '@mantine/core'
 import { useLocalStorage } from '@mantine/hooks'
 import { modals } from '@mantine/modals'
 import dayjs from 'dayjs'
@@ -122,8 +122,7 @@ export const LanguageProvider = ({ children }: PropsWithChildren) => {
                   ? 'This translation is done by machine and AIs, it may not be accurate.'
                   : 'This language is still in progress, some parts may not be translated.'}
               </Text>
-              <Divider my={10} />
-              <Text>If you want to help with the translation:</Text>
+              <Text mt="md">If you want to help with the translation:</Text>
               <List>
                 <List.Item>
                   <Text>

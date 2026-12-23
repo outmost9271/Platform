@@ -950,11 +950,12 @@ test('user-dialog-drag', { tag: '@用户对话框可以拖动标题栏并在重�
   await page.mouse.down()
   try {
     await page.mouse.move(title.x + 80, title.y + 26, { steps: 5 })
-    await expect(dialog).toHaveCSS('filter', 'opacity(0.64)')
+    await expect(dialog).toHaveAttribute('data-dragging', 'true')
+    await expect(dialog).toHaveCSS('filter', 'none')
   } finally {
     await page.mouse.up()
   }
-  await expect(dialog).toHaveCSS('filter', 'none')
+  await expect(dialog).not.toHaveAttribute('data-dragging', 'true')
   await expect.poll(async () => (await dialog.boundingBox())!.x).toBeGreaterThan(before.x + 20)
 
   await handle.getByRole('button').click()
@@ -980,7 +981,8 @@ test('dialog-bounds', { tag: '@对话框可以部分拖出工作区但不会覆�
   await page.mouse.down()
   try {
     await page.mouse.move(1, from.y + from.height / 2, { steps: 12 })
-    await expect(dialog).toHaveCSS('filter', 'opacity(0.64)')
+    await expect(dialog).toHaveAttribute('data-dragging', 'true')
+    await expect(dialog).toHaveCSS('filter', 'none')
   } finally {
     await page.mouse.up()
   }
@@ -995,7 +997,7 @@ test('dialog-bounds', { tag: '@对话框可以部分拖出工作区但不会覆�
   ).toBe(true)
 })
 
-test('reset-dialogs', { tag: '@重置密码确认及结果对话框共用拖动和透明效果' }, async ({ page }) => {
+test('reset-dialogs', { tag: '@重置密码确认及结果对话框共用拖动行为且正文保持清晰' }, async ({ page }) => {
   await loginAdmin(page)
   await expectMounted(page, '/admin/users')
   await page.route('**/api/admin/users/*/password', async (route) => {
@@ -1013,11 +1015,12 @@ test('reset-dialogs', { tag: '@重置密码确认及结果对话框共用拖动�
     await page.mouse.down()
     try {
       await page.mouse.move(title.x + 65, title.y + title.height / 2 + 15, { steps: 5 })
-      await expect(target).toHaveCSS('filter', 'opacity(0.64)')
+      await expect(target).toHaveAttribute('data-dragging', 'true')
+      await expect(target).toHaveCSS('filter', 'none')
     } finally {
       await page.mouse.up()
     }
-    await expect(target).toHaveCSS('filter', 'none')
+    await expect(target).not.toHaveAttribute('data-dragging', 'true')
   }
   await drag(dialog)
   await dialog.getByRole('button', { name: '确认', exact: true }).click()

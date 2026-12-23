@@ -5,7 +5,7 @@ import { registrationStatuses } from '../api/customersApi'
 import { CustomerStatus, customerStatusAppearance, renderCustomerStatusOption } from './CustomerStatus'
 
 describe('客户登记状态', () => {
-  it.each(registrationStatuses)('在行内和下拉选项中为 %s 显示带图标的描边徽标', (status) => {
+  it.each(registrationStatuses)('在行内和下拉选项中为 %s 显示带图标的色底徽标', (status) => {
     const label = `customers.status.${status}`
     const html = renderToStaticMarkup(
       <MantineProvider>
@@ -18,7 +18,7 @@ describe('客户登记状态', () => {
     const button = html.slice(html.indexOf('<button'), html.indexOf('</button>'))
     expect(button).not.toMatch(/<(?:div|p)\b/)
     expect(button.match(/mantine-Badge-root/g)).toHaveLength(2)
-    expect(button.match(/data-variant="outline"/g)).toHaveLength(2)
+    expect(button.match(/data-variant="light"/g)).toHaveLength(2)
     expect(button.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(2)
     expect(button).toContain(`>${label}</span>`)
   })
