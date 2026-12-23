@@ -12,6 +12,7 @@ import { Empty } from '@Shared/ui/Empty'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import type { Period, PlanWork, WorkItem } from '../model/plans'
+import classes from '../Plans.module.css'
 import { planWorkspace } from '../public/planLinks'
 import { usePlanGroups, type Dimension } from './PlanGroup'
 
@@ -63,7 +64,7 @@ export function PlanItems({ dimension, work, edit, returnIndex }: {
   return <>
     {stages.feedback}
     <div className={table.wide}>
-      <BusinessTable variant="clickable" layout="fixed" stickyHeader tabularNums={opportunity} aria-label={label}>
+      <BusinessTable variant="clickable" className={classes.items} layout="fixed" stickyHeader tabularNums={opportunity} aria-label={label}>
         <Table.Thead><Table.Tr>
           <Table.Th scope="col" w="25%">{title}</Table.Th>
           {project ? <><Table.Th scope="col" w="15%">{current}</Table.Th><Table.Th scope="col" w="15%">{goal}</Table.Th></>
@@ -78,12 +79,12 @@ export function PlanItems({ dimension, work, edit, returnIndex }: {
               <TableTrigger data-autofocus={returnIndex === index || undefined} onClick={() => edit(index)}>{name}</TableTrigger>
             </Table.Td>
             {'id' in item ? <>
-              <Table.Td data-label={current}>{stages.label(item.currentStage)}</Table.Td>
+              <Table.Td data-label={current} c="dimmed">{stages.label(item.currentStage)}</Table.Td>
               <Table.Td data-label={goal}>{stages.label(item.targetStage)}</Table.Td>
             </> : <Table.Td data-label={related}>{'contacts' in item ? item.contacts.map((c) => c.name).join('、') : item.customerName}</Table.Td>}
-            {'amount' in item && <Table.Td data-label={amount} ta="right">{money(item.amount)}</Table.Td>}
+            {'amount' in item && <Table.Td data-label={amount} ta="right" fw={600}>{money(item.amount)}</Table.Td>}
             <Table.Td data-label={description} className={table.full}>
-              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{item.description}</Text>
+              <Text size="sm" className={classes.description}>{item.description}</Text>
             </Table.Td>
           </Table.Tr>
         })}</Table.Tbody>

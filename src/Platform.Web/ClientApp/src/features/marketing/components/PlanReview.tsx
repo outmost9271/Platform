@@ -72,7 +72,8 @@ function ReviewForm({ initial, userId, heading, unavailable }: {
   const [stale, setStale] = useState(false)
   const [replacement, setReplacement] = useState<ReviewResponse>()
   const locked = useRef(false)
-  const { confirmLeave } = useWorkspaceGuard(hasChanges(saved, draft), busy)
+  const dirty = hasChanges(saved, draft)
+  const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   const tabs = dimensions.filter((kind) => kind !== 'opportunities' || plan.kind === 'week').map((key) => {
     const rows = draft.decisions.filter((row) => row.kind === key)
     const done = rows.filter((row) => checkDecision(plan, row).completed).length
@@ -146,9 +147,10 @@ function ReviewForm({ initial, userId, heading, unavailable }: {
 
   return <form noValidate onSubmit={submit} aria-label={text('计划完成', 'Plan completion')} aria-busy={busy}>
     <Stack miw={0}>
-      <WorkspaceToolbar actions={<Button type="submit" h="var(--app-toolbar-field-size)" disabled={stale} loading={busy && !stale}>
-        {text('保存', 'Save')}
-      </Button>}>{heading}</WorkspaceToolbar>
+      <WorkspaceToolbar actions={<>
+        {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
+        <Button type="submit" h="var(--app-toolbar-field-size)" disabled={stale} loading={busy && !stale}>{text('保存', 'Save')}</Button>
+      </>}>{heading}</WorkspaceToolbar>
       {error && <Alert color={stale ? 'orange' : 'red'} role="alert">
         {error}{stale && <Button type="button" size="compact-sm" variant="subtle" loading={busy}
           onClick={() => replacement ? confirmLeave(() => apply(replacement)) : void request('refresh')}>

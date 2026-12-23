@@ -1,4 +1,4 @@
-import { Alert, Button, Stack } from '@mantine/core'
+import { Alert, Button, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -64,9 +64,10 @@ export function PlanEditor({ userId, period, initial, toolbar, active, onSelect,
   return <>
     <form noValidate onSubmit={submit} aria-label={text('计划制定', 'Plan editor')} aria-busy={busy} inert={busy || editingItem || undefined}>
       <Stack gap="md">
-        <WorkspaceToolbar actions={
+        <WorkspaceToolbar actions={<>
+          {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
           <Button type="submit" h="var(--app-toolbar-field-size)" loading={busy} disabled={conflict}>{text('保存', 'Save')}</Button>
-        }>
+        </>}>
           {toolbar}
         </WorkspaceToolbar>
         {form.fields}

@@ -1,4 +1,6 @@
-import { Badge, Group, Radio, ScrollArea, Stack, Text, Textarea } from '@mantine/core'
+import { Badge, Group, Radio, ScrollArea, Stack, Text, Textarea, Title } from '@mantine/core'
+import { mdiCheck } from '@mdi/js'
+import { Icon } from '@mdi/react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { Empty } from '@Shared/ui/Empty'
@@ -45,8 +47,12 @@ export function ReviewWork({ kind, data, draft, validate, change }: Props) {
       'Every listed contact needs a successful key contact follow-up this period.'),
   }
   return <Stack gap="xs">
-    <Text fw={600}>{label} · {rows.length}</Text>
-    <Text size="sm" c="dimmed">{tips[kind]}</Text>
+    <Stack gap={4}>
+      <Title order={3} fz="var(--app-section-title-size)" fw={600}>
+        {label}<Text span size="sm" c="dimmed" fw={400}> · {rows.length}</Text>
+      </Title>
+      <Text size="sm" c="dimmed">{tips[kind]}</Text>
+    </Stack>
     {stages.feedback}
     <ScrollArea.Autosize mah="max(16rem, 100dvh - 21rem)" offsetScrollbars="y" scrollbarSize={5}>
       {rows.map((row) => {
@@ -57,27 +63,30 @@ export function ReviewWork({ kind, data, draft, validate, change }: Props) {
         const reasonError = row.reason.length > reasonLimit ? text('原因说明不能超过 1000 字', 'Use at most 1,000 characters')
           : validate && status.invalidReason && text('请填写原因说明', 'Explain why this was not completed')
         return <Stack key={index} className={classes.reviewItem} gap="xs">
-          <Group justify="space-between" align="flex-start" wrap="nowrap">
-            <Text fw={600} miw={0}>{index + 1}. {'id' in target ? <PlanProjectLink period={plan} id={target.id} name={target.name} />
-              : 'name' in target ? target.name : target.customerName}
-              {'amount' in target && ` · ${target.customerName} · ${money(target.amount)}`}
+          <Group justify="space-between" align="flex-start" gap="xs">
+            <Text fw={600} miw={0} flex="1 1 16rem">
+              <Text span inherit c="dimmed" fw={400}>{index + 1}. </Text>
+              {'id' in target ? <PlanProjectLink period={plan} id={target.id} name={target.name} />
+                : 'name' in target ? target.name : target.customerName}
+              {'amount' in target && <Text span size="sm" fw={400} c="dimmed"> · {target.customerName} · {money(target.amount)}</Text>}
             </Text>
-            <Badge variant="light" color={status.completed ? 'teal' : status.missing ? 'orange' : 'gray'}>
+            <Badge variant="light" mt={2} color={status.completed ? undefined : status.missing ? 'orange' : 'gray'}
+              leftSection={status.completed && <Icon path={mdiCheck} size={0.6} aria-hidden />}>
               {status.completed ? text('已完成', 'Completed') : status.missing ? text('未完成 · 待说明', 'Incomplete · Reason needed')
                 : text('未完成 · 已说明', 'Incomplete · Explained')}
             </Badge>
           </Group>
-          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{target.description}</Text>
-          {'id' in target ? <Group gap="lg" fz="sm">
-            <span>{text('记录阶段：', 'Recorded stage: ')}{stages.label(target.currentStage)}</span>
-            <span>{text('目标阶段：', 'Target stage: ')}{stages.label(target.targetStage)}</span>
-            <span>{text('实际阶段：', 'Actual stage: ')}{target.actualStage === null ? '—' : stages.label(target.actualStage)}</span>
-            <span>{text('本期跟进：', 'Follow-up: ')}{target.followUpDate ?? text('未跟进', 'None')}</span>
-          </Group> : 'contacts' in target ? <Group gap="lg" fz="sm">
-            <span>{text('联系人：', 'Contacts: ')}{target.contacts.map((contact) => contact.name).join(text('、', ', '))}</span>
+          <Text size="sm" className={classes.description}>{target.description}</Text>
+          {'id' in target ? <div className={classes.evidence}>
+            <span>{text('记录阶段：', 'Recorded stage: ')}<b>{stages.label(target.currentStage)}</b></span>
+            <span>{text('目标阶段：', 'Target stage: ')}<b>{stages.label(target.targetStage)}</b></span>
+            <span>{text('实际阶段：', 'Actual stage: ')}<b>{target.actualStage === null ? '—' : stages.label(target.actualStage)}</b></span>
+            <span>{text('本期跟进：', 'Follow-up: ')}<b>{target.followUpDate ?? text('未跟进', 'None')}</b></span>
+          </div> : 'contacts' in target ? <div className={classes.evidence}>
+            <span>{text('联系人：', 'Contacts: ')}<b>{target.contacts.map((contact) => contact.name).join(text('、', ', '))}</b></span>
             <span>{target.followUpDate ? text(`全部成功跟进 · ${target.followUpDate}`, `All reached · ${target.followUpDate}`)
               : text('尚未全部成功跟进', 'Not all contacts reached')}</span>
-          </Group> : <Matching row={row} data={data} claimed={claimed} change={change} />}
+          </div> : <Matching row={row} data={data} claimed={claimed} change={change} />}
           {!status.completed && <Group align="flex-start" gap="lg">
             {kind === 'opportunities' && <Radio.Group required label={text('未完成原因', 'Reason for non-completion')}
               value={row.action} onChange={(action) => change({ ...row, action })}
@@ -87,7 +96,7 @@ export function ReviewWork({ kind, data, draft, validate, change }: Props) {
                 <Radio required aria-invalid={actionError} value="stop" label={text('不在跟进', 'Stop following up')} />
               </Group>
             </Radio.Group>}
-            <Textarea required flex="1 1 18rem" label={text('原因说明', 'Explanation')} autosize minRows={1} maxRows={6}
+            <Textarea required miw={0} flex="1 1 18rem" label={text('原因说明', 'Explanation')} autosize minRows={1} maxRows={6}
               maxLength={reasonLimit} error={reasonError} value={row.reason}
               onChange={(event) => change({ ...row, reason: event.currentTarget.value })} />
           </Group>}

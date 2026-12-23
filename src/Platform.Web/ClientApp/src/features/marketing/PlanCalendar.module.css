@@ -1,17 +1,29 @@
+.list {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+
+.filters {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  background-color: var(--app-page-field);
+
+  & :global(.mantine-SegmentedControl-label) { padding-inline: var(--mantine-spacing-sm); }
+  & :global(.mantine-SegmentedControl-label)[data-active] { color: var(--mantine-color-anchor); }
+}
+
 .workspace {
-  --separator: 1px solid color-mix(in srgb, var(--mantine-color-text) 12%, transparent);
   display: grid;
   grid-template-columns: clamp(13.5rem, 18%, 15rem) minmax(0, 1fr);
   gap: var(--mantine-spacing-xl);
   align-items: start;
   padding-block-start: var(--mantine-spacing-lg);
-  border-block-start: var(--separator);
-  font-variant-numeric: tabular-nums;
+  border-block-start: 1px solid var(--app-hairline);
 }
 
 .calendar {
   align-self: stretch;
-  border-inline-end: var(--separator);
+  border-inline-end: 1px solid var(--app-hairline);
   padding-inline-end: var(--mantine-spacing-lg);
   min-inline-size: 0;
 }
@@ -19,33 +31,37 @@
 .annual {
   margin-block: var(--mantine-spacing-sm) var(--mantine-spacing-xs);
   padding-block-end: var(--mantine-spacing-xs);
-  border-block-end: var(--separator);
-  &:last-child { border-block-end: 0; }
+  &:not(:last-child) { border-block-end: 1px solid var(--app-hairline); }
 }
 
 .period,
 .month {
   min-block-size: 2.625rem;
   padding-inline: var(--mantine-spacing-xs);
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--app-field-radius);
   font-weight: 600;
-  &:not([data-active]):hover { background: var(--app-list-hover); }
+  overflow-wrap: anywhere;
+
+  &:not([data-active]) {
+    transition: background-color var(--app-hover-transition);
+    & :global(.mantine-NavLink-section) { color: var(--mantine-color-dimmed); }
+    &:hover { background-color: var(--app-list-hover); }
+  }
   &[data-active] {
     color: var(--app-tree-active-color);
     background: var(--app-tree-active-bg);
     box-shadow: inset 3px 0 currentColor;
   }
-  &:focus-visible { outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
 }
 
-.chevron { color: var(--mantine-color-dimmed); }
-.period[aria-expanded='true'] .chevron { transform: rotate(90deg); color: inherit; }
+.period[aria-expanded='true'] .chevron { transform: rotate(90deg); }
 
 .calendar .months {
   margin-inline-start: calc(var(--mantine-spacing-xs) + 0.6rem);
   padding-inline-start: 0;
   margin-block: 2px var(--mantine-spacing-xs);
-  border-inline-start: var(--separator);
+  border-inline-start: 1px solid var(--app-hairline);
 }
 
 .month {
@@ -66,17 +82,23 @@
 .summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--mantine-spacing-xl);
-  margin-block: var(--mantine-spacing-lg) var(--mantine-spacing-xl);
-  padding: var(--mantine-spacing-lg) var(--mantine-spacing-xl);
-  background: var(--app-page-field);
-  :global([data-mantine-color-scheme='dark']) & { --mantine-color-dimmed: var(--app-panel-dimmed); }
+  margin-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
+  padding-block: var(--mantine-spacing-lg);
+  background-color: var(--app-page-field);
+  border-radius: var(--mantine-radius-lg);
 }
 
-.amount + .amount {
-  border-inline-start: var(--separator);
-  padding-inline-start: var(--mantine-spacing-xl);
+/* Keep the two meters aligned if an amount or a translated target wraps. */
+.amount {
+  display: grid;
+  grid-row: span 3;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  min-inline-size: 0;
+  padding-inline: clamp(20px, 2.4cqi, 36px);
 }
+
+.amount + .amount { border-inline-start: 1px solid var(--app-hairline); }
 
 .amount .value {
   font-size: clamp(1.5rem, 3cqi, 2rem);
@@ -84,23 +106,21 @@
   letter-spacing: -0.02em;
 }
 
-.row {
-  scroll-margin-block-start: 4rem;
-  &[data-current] { box-shadow: inset 3px 0 var(--mantine-color-anchor); }
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 2px var(--mantine-spacing-xs);
+
+  & > :first-child { flex: 1 1 8.5rem; }
+  & > :last-child { min-inline-size: min(100%, 4.5rem); }
 }
 
-@container (width < 44rem) {
-  .summary {
-    grid-template-columns: minmax(0, 1fr);
-    padding: var(--mantine-spacing-md);
-    gap: var(--mantine-spacing-md);
-  }
-  .amount + .amount {
-    border-inline-start: 0;
-    padding-inline-start: 0;
-    padding-block-start: var(--mantine-spacing-md);
-    border-block-start: var(--separator);
-  }
+.row {
+  scroll-margin-block-start: 4rem;
+  & > td { vertical-align: top; }
+  &[data-current] { box-shadow: inset 3px 0 var(--mantine-color-anchor); }
 }
 
 @container (width < 62rem) {
@@ -109,4 +129,21 @@
     gap: var(--mantine-spacing-md);
   }
   .calendar { padding-inline-end: var(--mantine-spacing-xs); }
+}
+
+@container (width < 44rem) {
+  .summary { grid-template-columns: minmax(0, 1fr); padding: var(--mantine-spacing-md); }
+  .amount { padding-inline: 0; }
+  .amount + .amount {
+    border-inline-start: 0;
+    margin-block-start: var(--mantine-spacing-md);
+    padding-block-start: var(--mantine-spacing-md);
+    border-block-start: 1px solid var(--app-hairline);
+  }
+}
+
+@container (width < 38rem) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .calendar { border-inline-end: 0; padding-inline-end: 0; }
+  .row { --stacked-columns: minmax(0, 1fr); }
 }
