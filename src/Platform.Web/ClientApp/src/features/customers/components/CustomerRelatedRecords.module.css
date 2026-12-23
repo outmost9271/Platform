@@ -5,11 +5,11 @@
 }
 
 .projects {
-  --related-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(10rem, 1fr) minmax(0, 1fr) 8rem;
+  --related-columns: minmax(0, 2fr) minmax(0, 1.15fr) minmax(11rem, 1.2fr) minmax(0, 1fr) 8rem;
 }
 
 .tickets {
-  --related-columns: minmax(8rem, 1fr) minmax(0, 1.2fr) minmax(0, 3fr) 7rem 8rem;
+  --related-columns: minmax(9rem, 1.3fr) minmax(0, 1.4fr) minmax(0, 3fr) 7rem 8rem;
 }
 
 .columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
@@ -25,12 +25,35 @@
   overflow-wrap: anywhere;
 }
 
-.row { font-variant-numeric: tabular-nums; }
+.row {
+  font-variant-numeric: tabular-nums;
+  & [data-record-title] { transition: color var(--app-hover-transition); }
+}
+.projects .row > :first-child { display: grid; gap: 4px; }
+.projects .row > :nth-child(3) { font-weight: 600; }
+.projects .row > :nth-child(4), .tickets .row time { color: var(--mantine-color-dimmed); }
+.tickets .row > [data-record-title] { letter-spacing: 0.02em; }
 
+@container (width >= 58rem) {
+  .tickets .row { align-items: start; }
+  .tickets .row > :not(:last-child) { padding-block-start: 2px; }
+  .projects :is(.columns, .row) > :nth-child(3) {
+    text-align: end;
+    padding-inline-end: clamp(12px, 2cqw, 32px);
+  }
+}
 @container (width < 58rem) {
   .columns { display: none; }
-  .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    row-gap: var(--mantine-spacing-xs);
+  }
+  .row > [data-label]::before { font-weight: 400; margin-block-end: 4px; }
   .row > :first-child { grid-column: 1 / -1; }
   .tickets .row > :nth-child(2),
   .tickets .row > :nth-child(3) { grid-column: 1 / -1; }
+}
+@container (width < 26rem) {
+  .row { grid-template-columns: minmax(0, 1fr); }
 }

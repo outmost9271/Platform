@@ -1,5 +1,4 @@
 .workspace {
-  --customer-rule: color-mix(in srgb, var(--mantine-color-text) 13%, transparent);
   min-inline-size: 0;
   overflow-wrap: anywhere;
   container: directory / inline-size;
@@ -33,15 +32,30 @@
 }
 
 .contacts {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.9fr) repeat(2, minmax(0, 1.6fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.8fr);
   align-items: start;
 }
 .directory > *, .contacts > * { min-inline-size: 0; }
-.directory [data-record-title], .contacts [data-record-title] { font-weight: 600; }
-.methods, .values, .contactSummary { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
-.contactSummary { gap: 4px; justify-items: start; }
-.methods { grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; }
-.methods svg { margin-block-start: 2px; color: var(--mantine-color-dimmed); }
+.directory [data-record-title] { font-weight: 600; }
+
+button.contacts {
+  padding-block: var(--mantine-spacing-md);
+  line-height: 1.6;
+  & [data-record-title] { transition: color var(--app-hover-transition); }
+  & .notes:last-child { color: var(--mantine-color-dimmed); }
+}
+.methods, .values, .contactSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.contactSummary { gap: 6px; justify-items: start; }
+.methods { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.methods svg { margin-block-start: 3px; color: var(--mantine-color-dimmed); }
+.values { gap: 2px; }
+.phone { font-variant-numeric: tabular-nums; font-weight: 500; user-select: all; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .shortName,
 .missing { color: var(--mantine-color-dimmed); }
 .contactCount { font-variant-numeric: tabular-nums; }
@@ -83,8 +97,9 @@
 }
 
 .profile {
-  padding-block-end: var(--mantine-spacing-md);
-  border-block-end: 1px solid var(--customer-rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-sm);
 }
 .identity {
   display: flex;
@@ -93,34 +108,64 @@
 }
 .identity h1 {
   min-inline-size: 0;
+  font-size: 1.5rem;
+  line-height: 1.4;
   margin-block-start: max(0px, (var(--app-toolbar-field-size) - 1lh) / 2);
+  text-wrap: pretty;
 }
 .identity .status { flex: none; min-block-size: var(--app-toolbar-field-size); }
 .identity .actions { flex: none; margin-inline-start: auto; }
 
 .extensions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px var(--mantine-spacing-xl);
-  margin-inline-start: calc(var(--app-toolbar-field-size) + var(--mantine-spacing-sm));
-  margin-block-start: 4px;
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
+  background: var(--app-page-field);
+  border-radius: var(--mantine-radius-md);
   font-size: var(--mantine-font-size-sm);
 }
 .extension {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   min-inline-size: 0;
   gap: var(--mantine-spacing-xs);
+  &:only-child { grid-column: 1 / -1; }
+  & + & {
+    padding-inline-start: var(--mantine-spacing-lg);
+    border-inline-start: 1px solid var(--app-hairline);
+  }
+  & > span { line-height: 1.375rem; padding-block: 3px; }
+  & > :first-child { flex: none; color: var(--mantine-color-dimmed); }
+  & > :nth-child(2) { min-inline-size: 0; font-weight: 500; }
+  & button { flex: none; }
 }
-.extension > :first-child, .extension button, .panelActions { flex: none; }
-.extension > :first-child { color: var(--mantine-color-dimmed); }
-.extension > :nth-child(2) { min-inline-size: 0; font-weight: 500; }
-.panelActions { display: flex; align-items: center; gap: var(--mantine-spacing-xs); }
-.phone { font-variant-numeric: tabular-nums; user-select: all; }
-.notes { white-space: pre-wrap; }
+.panelActions { display: flex; flex: none; align-items: center; gap: var(--mantine-spacing-xs); }
 
-@container directory (max-width: 62rem) {
+@container directory (width < 62rem) {
   .contacts { gap: var(--mantine-spacing-xs); padding-inline: var(--mantine-spacing-xs); }
-  .identity { flex-wrap: wrap; }
-  .identity h1 { max-inline-size: calc(100% - var(--app-toolbar-field-size) - var(--mantine-spacing-sm)); }
+}
+@container directory (width < 48rem) {
+  .identity {
+    display: grid;
+    grid-template-columns: var(--app-toolbar-field-size) minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .identity h1 { grid-column: 2 / -1; }
+  .identity .status { grid-column: 2; }
+  .extensions { grid-template-columns: minmax(0, 1fr); }
+  .extension + .extension {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    padding-block-start: var(--mantine-spacing-xs);
+    border-block-start: 1px solid var(--app-hairline);
+  }
+
+  /* Keep all five column labels aligned when the entire directory is narrow. */
+  div:has(> .columns.contacts) { overflow-x: auto; }
+  .columns.contacts, .columns.contacts + [data-business-table] { min-inline-size: 48rem; }
+}
+@container directory (width < 34rem) {
+  .identity { grid-template-columns: var(--app-toolbar-field-size) minmax(0, 1fr); }
+  .identity .actions { grid-column: 1 / -1; }
 }

@@ -1,29 +1,59 @@
 .timeline {
+  container-type: inline-size;
   min-inline-size: 0;
+  padding-block-start: 4px;
   padding-inline-start: 0.75rem;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
+.timeline [role='listitem']:not(:last-child) { padding-block-end: 8px; }
+.timeline [role='listitem']::before { border-color: var(--app-hairline); }
 .timeline :global(.mantine-Timeline-itemBullet) {
   color: var(--mantine-color-anchor);
-  background-color: var(--app-page-field);
+  background-color: color-mix(in srgb, var(--app-measure) 9%, var(--app-page-surface));
+  border-color: transparent;
 }
 
-.metadata {
-  color: var(--app-panel-dimmed, var(--mantine-color-gray-5));
+/* Keep the author aligned with the date, even for several lines of participants. */
+.timeline :global(.mantine-Group-root) {
+  min-inline-size: 0;
+  row-gap: 4px;
+  &:has(> .metadata) { align-items: start; }
+  & > .metadata {
+    max-inline-size: 40%;
+    font-size: var(--mantine-font-size-xs);
+    line-height: 1.5rem;
+  }
+  &:has(> time) {
+    flex: 1 1 24rem;
+    & > time { font-size: var(--app-section-title-size); line-height: 1.5rem; }
+    & > p { flex-basis: 100%; color: var(--mantine-color-dimmed); line-height: 1.65; }
+  }
 }
+.timeline :global(.mantine-Badge-root) {
+  height: auto;
+  min-block-size: var(--badge-height);
+  max-inline-size: 100%;
+  & :global(.mantine-Badge-label) { white-space: normal; }
+}
+.metadata { color: var(--mantine-color-dimmed); }
 
-.prose {
+.prose, .plan { max-inline-size: 60rem; }
+.timeline .prose {
   white-space: pre-wrap;
-  line-height: 1.65;
+  overflow-wrap: anywhere;
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.8;
 }
-
 .plan {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--mantine-spacing-sm);
   align-items: baseline;
-  padding-inline-start: var(--mantine-spacing-sm);
-  border-inline-start: 2px solid color-mix(in srgb, var(--mantine-color-text) 18%, transparent);
+}
+
+@container (width < 46rem) {
+  .timeline :global(.mantine-Group-root) > .metadata { flex-basis: 100%; max-inline-size: 100%; }
+  .plan { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
