@@ -1,4 +1,4 @@
-import { Anchor, Group, Stack, Text, Timeline, Title } from '@mantine/core'
+import { Anchor, Badge, Group, Stack, Text, Timeline, Title } from '@mantine/core'
 import { mdiAccountGroupOutline, mdiBullseyeArrow, mdiFolderMultipleOutline, mdiMessageTextOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Link } from 'react-router'
@@ -35,18 +35,18 @@ export function ReportFollowUps({ items, projects, snapshot }: { items: FollowUp
           const type = types[item.type]
           return <Timeline.Item key={item.id} role="listitem" bullet={<Icon path={type.icon} size={0.75} aria-hidden />}>
             <Stack gap="xs" className={classes.record}>
-              <Group gap="xs" mih={28} c="dimmed">
+              <Group gap="xs" mih={28}>
                 <Text size="sm" fw={600}>{type.label}</Text>
-                {item.breakthroughAchieved != null && <Text size="sm" className={classes.outcome}>
+                {item.breakthroughAchieved != null && <Badge variant="light" color={item.breakthroughAchieved ? 'teal' : 'gray'}>
                   {item.breakthroughAchieved ? text('已达成', 'Achieved') : text('未达成', 'Not achieved')}
-                </Text>}
-                <Text component="time" dateTime={new Date(item.createdAt).toISOString()} size="xs" ms="auto">
+                </Badge>}
+                <Text component="time" dateTime={new Date(item.createdAt).toISOString()} size="xs" c="dimmed" ms="auto">
                   {text('录入于', 'Recorded')} {formatDateTime(item.createdAt)}
                 </Text>
               </Group>
               <Stack gap={4}>
                 <Title order={3} fz="md" fw={650}>
-                  {target ? <Anchor component={Link} to={target} inherit underline="always" className={classes.link}>{name}</Anchor> : name}
+                  {target ? <Anchor component={Link} to={target} inherit c="var(--mantine-color-anchor)" underline="hover">{name}</Anchor> : name}
                 </Title>
                 {item.projectName && <Text size="sm" c="dimmed">{item.customerName}</Text>}
                 {(item.contacts.length > 0 || item.channels.length > 0) && <Text size="sm" c="dimmed">
@@ -55,7 +55,7 @@ export function ReportFollowUps({ items, projects, snapshot }: { items: FollowUp
               </Stack>
               <Text className={classes.prose}>{item.content}</Text>
               {item.nextPlan && <Stack gap={4}>
-                <Text size="sm" fw={600} c="dimmed">{text('下一步计划', 'Next steps')}</Text>
+                <Text size="sm" fw={600}>{text('下一步计划', 'Next steps')}</Text>
                 <Text className={classes.prose}>{item.nextPlan}</Text>
               </Stack>}
             </Stack>

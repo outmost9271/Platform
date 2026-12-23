@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { mdiCalendarMonthOutline } from '@mdi/js'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
@@ -97,8 +97,12 @@ export function Plans({ tab }: { tab: PlanTab }) {
   if (session.status === 'pending') return <WorkspacePending />
   if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
   if (session.status === 'anonymous') return <Alert>
-    {text('请先登录，再查看市场计划。', 'Sign in to view your plans.')} {' '}
-    <Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>{text('登录', 'Sign in')}</Anchor>
+    <Group gap="sm">
+      {text('请先登录，再查看市场计划。', 'Sign in to view your plans.')}
+      <Button component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>
+        {text('登录', 'Sign in')}
+      </Button>
+    </Group>
   </Alert>
   if (!session.allows('projects.access') || !session.user?.userId) return <Alert color="orange">
     {text('当前账号没有项目管理权限，请联系管理员。', 'Ask an administrator for access to projects.')}

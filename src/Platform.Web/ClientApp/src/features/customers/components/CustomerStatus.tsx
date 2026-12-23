@@ -29,9 +29,8 @@ export function CustomerStatus({ status, size }: { status: RegistrationStatus; s
       component="span"
       className={styles.statusBadge}
       color={color}
-      variant="outline"
+      variant="light"
       size={size}
-      radius="sm"
       leftSection={<Icon path={icon} size="1.15em" aria-hidden />}
     >
       {t(`customers.status.${status}`)}

@@ -1,4 +1,4 @@
-import { Alert, Button, Stack, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
@@ -148,7 +148,7 @@ function ReviewForm({ initial, userId, heading, unavailable }: {
   return <form noValidate onSubmit={submit} aria-label={text('计划完成', 'Plan completion')} aria-busy={busy}>
     <Stack miw={0}>
       <WorkspaceToolbar actions={<>
-        {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
+        {dirty && <Badge color="orange">{text('未保存', 'Unsaved')}</Badge>}
         <Button type="submit" h="var(--app-toolbar-field-size)" disabled={stale} loading={busy && !stale}>{text('保存', 'Save')}</Button>
       </>}>{heading}</WorkspaceToolbar>
       {error && <Alert color={stale ? 'orange' : 'red'} role="alert">

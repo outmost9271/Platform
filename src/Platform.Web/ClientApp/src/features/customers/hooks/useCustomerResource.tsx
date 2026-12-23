@@ -1,4 +1,4 @@
-import { Alert, Anchor } from '@mantine/core'
+import { Alert, Button } from '@mantine/core'
 import axios from 'axios'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -46,10 +46,10 @@ export function useCustomerResource<T>(
   if (status === 401) {
     const from = customerId ? encodeURIComponent(`/customers?customer=${encodeURIComponent(customerId)}`) : '/customers'
     notice = (
-      <Alert color="gray">
-        <Anchor component={Link} to={`/account/login?from=${from}`}>
+      <Alert>
+        <Button component={Link} to={`/account/login?from=${from}`}>
           {t(customerId ? 'common.tab.account.login' : 'customers.login')}
-        </Anchor>
+        </Button>
       </Alert>
     )
   } else if (status) {

@@ -1,4 +1,4 @@
-import { Anchor, Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { useDebouncedValue, useWindowEvent } from '@mantine/hooks'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -48,8 +48,8 @@ function CustomerField({ value, onChange, fixed, error }: {
   const options = echo && !items.some((item) => item.id === value) ? [...items, echo] : items
   const label = text('客户', 'Customer')
   return <Stack gap={5} pos="relative">
-    {!fixed && <Anchor size="xs" pos="absolute" top={2} right={0} style={{ zIndex: 1 }}
-      href="/customers" target="_blank" rel="noopener noreferrer">{text('添加客户 ↗', 'Add customer ↗')}</Anchor>}
+    {!fixed && <Button component="a" size="compact-xs" variant="light" pos="absolute" top={0} right={0} style={{ zIndex: 1 }}
+      href="/customers" target="_blank" rel="noopener noreferrer">{text('添加客户 ↗', 'Add customer ↗')}</Button>}
     <AppSelect label={label} required disabled={fixed} searchable clearable={!fixed} allowDeselect={false}
       placeholder={text('搜索客户名称', 'Search customers')} maxLength={200}
       data={choices(options)} value={value || null} onSearchInput={setSearch} onChange={(id) => {
@@ -187,9 +187,10 @@ export default function ProjectEntry(props: EntryProps) {
               aria-invalid={contacts.invalid || !!errors.contact}
               error={contacts.invalid ? text('请移除已失效的联系人，至少保留一位有效联系人。', 'Remove unavailable contacts and keep at least one valid contact.') : errors.contact}
               onChange={(ids) => { setInput({ ...input, contacts: contacts.select(ids) }); clear('contact') }} />
-            {contacts.empty && <Anchor size="xs" href={`/customers?customer=${encodeURIComponent(input.customerId)}`} target="_blank" rel="noopener noreferrer">
+            {contacts.empty && <Button component="a" size="compact-sm" variant="light" w="fit-content"
+              href={`/customers?customer=${encodeURIComponent(input.customerId)}`} target="_blank" rel="noopener noreferrer">
               {text('去客户资料添加联系人', 'Add a contact in a new tab')}
-            </Anchor>}
+            </Button>}
           </Stack>
           <AppSelect label={text('负责销售', 'Sales owner')} required searchable allowDeselect={false} disabled={!meta.isAdmin}
             value={input.ownerId || null} data={choices(meta.users)} placeholder={text('选择负责销售', 'Choose owner')}

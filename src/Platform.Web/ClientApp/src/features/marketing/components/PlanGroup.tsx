@@ -37,7 +37,8 @@ export function PlanPanels<K extends string>({ title, active, onSelect, caption,
   title: string; active: K; onSelect: (key: K) => void; caption: string
   items: { key: K; label: string; icon: string; summary: string }[]; children: ReactNode
 }) {
-  return <Tabs orientation="vertical" unstyled keepMounted={false} className={classes.sheet} value={active}
+  return <Tabs orientation="vertical" variant="pills" keepMounted={false} className={classes.sheet} value={active}
+    classNames={{ tabLabel: classes.categoryLabel }}
     onChange={(value) => { if (value) onSelect(value as K) }}>
     <div className={classes.rail}>
       <Group justify="space-between" gap="xs" mih={36} px="sm" mb="xs" c="dimmed" fz="sm">

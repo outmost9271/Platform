@@ -39,8 +39,8 @@
     transition: background-color var(--app-hover-transition);
   }
   & :global(.mantine-Timeline-item):focus-within :global(.mantine-Timeline-itemBullet) {
-    background-color: var(--app-tab-active-bg);
-    color: var(--app-tab-active-color);
+    background-color: var(--app-nav-active-bg);
+    color: var(--app-nav-active-color);
   }
 }
 .level {

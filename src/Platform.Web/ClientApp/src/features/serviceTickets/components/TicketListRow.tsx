@@ -24,7 +24,7 @@ export function TicketListRow({ item, levels, onOpen }: { item: Ticket; levels?:
         <Text data-record-title fw={600} size="sm" lineClamp={2} className={styles.wrap} title={item.customerFullName}>{item.customerName}</Text>
         <Text className={styles.ticketNumber} size="xs" c="dimmed">{item.displayNumber}</Text>
       </>, styles.rowIdentity)}
-      {cell('product_line', <Text className={styles.wrap} size="sm" c="dimmed">{item.faultHandling.productLineName}</Text>, styles.rowProduct)}
+      {cell('product_line', <Text className={styles.wrap} size="sm">{item.faultHandling.productLineName}</Text>, styles.rowProduct)}
       {cell('problem_level', <TicketLevel value={item.faultHandling.problemLevel} levels={levels} />, styles.rowLevel)}
       {cell('date', <Text component="time" dateTime={item.startDate} size="sm" className={styles.eventDate}>{item.startDate}</Text>)}
       {cell('status', <TicketStatus completed={Boolean(item.completedAt)} />, styles.rowStatus)}

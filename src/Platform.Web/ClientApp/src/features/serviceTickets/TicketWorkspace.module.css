@@ -1,18 +1,14 @@
-.workspace {
-  --ticket-subtle: var(--app-page-field);
-  --ticket-accent: var(--app-tinted-text);
-  min-inline-size: 0;
-}
+.workspace { min-inline-size: 0; }
 
 .dialogIdentity { display: flex; align-items: center; gap: var(--mantine-spacing-sm); min-inline-size: 0; }
 .dialogMark {
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--ticket-accent, var(--mantine-primary-color-light-color));
+  color: var(--app-nav-active-color);
   inline-size: 34px;
   block-size: 34px;
-  background: var(--mantine-primary-color-light);
+  background: var(--app-nav-active-bg);
   border-radius: var(--mantine-radius-default);
 }
 .dialogMark[data-tone='danger'] { color: var(--mantine-color-red-light-color); background: var(--mantine-color-red-light); }
@@ -29,13 +25,6 @@
   grid-template-columns: minmax(9.5rem, 19rem) minmax(6.5rem, 8rem) minmax(7.5rem, 11rem) max-content var(--app-toolbar-field-size) max-content;
 }
 .filters > *, .advanced > * { min-inline-size: 0; }
-button.secondaryAction[data-variant='default'] {
-  background: var(--app-page-field);
-  color: var(--mantine-color-text);
-  border-color: transparent;
-  transition: background-color var(--app-hover-transition);
-  &:hover { background: var(--app-control-hover); }
-}
 .advanced {
   padding-block-start: var(--mantine-spacing-sm);
   grid-template-columns: minmax(8rem, 10rem) max-content 12.5rem auto 12.5rem;
@@ -68,7 +57,7 @@ button.secondaryAction[data-variant='default'] {
 .fieldLabel { display: none; }
 .priority { min-inline-size: 2.25rem; flex: none; }
 .priority[data-priority], .workspace .completed {
-  color: var(--mantine-color-dimmed);
+  color: var(--mantine-color-text);
   background-color: var(--app-list-hover);
 }
 .priority[data-priority='P1'] {
@@ -96,10 +85,8 @@ button.secondaryAction[data-variant='default'] {
 .editorGroup + .editorGroup { padding-block-start: var(--mantine-spacing-xs); }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mantine-spacing-md) var(--mantine-spacing-lg); }
 .formGrid > * { min-inline-size: 0; }
-.editorMeta { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--ticket-subtle, var(--mantine-color-default-hover)); border-radius: var(--mantine-radius-default); overflow-wrap: anywhere; }
+.editorMeta { padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm); background: var(--app-page-field); border-radius: var(--mantine-radius-default); overflow-wrap: anywhere; }
 .dialogIdentity { font-weight: 650; }
-.message { border-inline-start: 3px solid var(--alert-color); }
-.messageActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
 .comparison { min-inline-size: 0; overflow-wrap: anywhere; }
 .comparison td { white-space: pre-wrap; vertical-align: top; }

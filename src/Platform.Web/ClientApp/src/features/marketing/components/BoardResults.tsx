@@ -34,7 +34,7 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
     <Group gap={6} mb="sm">
       <Title order={personal ? 2 : 3} fz="lg" fw={600}>{title}</Title>
       <Tooltip label={note} multiline w={300} events={{ hover: true, focus: true, touch: true }}>
-        <ActionIcon variant="transparent" c="dimmed" aria-label={text('任务统计说明', 'About task progress')} aria-description={note}>
+        <ActionIcon variant="light" aria-label={text('任务统计说明', 'About task progress')} aria-description={note}>
           <Icon path={mdiInformationOutline} size={0.8} aria-hidden />
         </ActionIcon>
       </Tooltip>

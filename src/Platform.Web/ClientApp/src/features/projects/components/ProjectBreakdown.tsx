@@ -1,4 +1,4 @@
-import { Group, SegmentedControl, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { Button, Group, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core'
 import { mdiArrowDown, mdiArrowUp, mdiUnfoldMoreHorizontal } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState, type ReactNode } from 'react'
@@ -81,10 +81,13 @@ export function ProjectBreakdown({ data, basis, dimension, setDimension, label, 
             return <Table.Th key={column} ta="right" scope="col" w={kind === 'count' ? '5rem' : kind === 'rate' ? '5.75rem' : undefined}
               data-money={kind === 'money' || undefined}
               aria-sort={active ? order.ascending ? 'ascending' : 'descending' : undefined}>
-              <UnstyledButton type="button" className={css.sort} onClick={() => {
-                setSort({ column, ascending: active && !order.ascending })
-                setPage(1)
-              }}>{labels[column]}<Icon size={0.65} aria-hidden path={active ? order.ascending ? mdiArrowUp : mdiArrowDown : mdiUnfoldMoreHorizontal} /></UnstyledButton>
+              <Button type="button" size="compact-sm" variant={active ? 'light' : 'default'}
+                className={css.sort} classNames={{ label: css.sortLabel }} onClick={() => {
+                  setSort({ column, ascending: active && !order.ascending })
+                  setPage(1)
+                }}>
+                {labels[column]}<Icon size={0.65} aria-hidden path={active ? order.ascending ? mdiArrowUp : mdiArrowDown : mdiUnfoldMoreHorizontal} />
+              </Button>
             </Table.Th>
           })}
         </Table.Tr></Table.Thead>

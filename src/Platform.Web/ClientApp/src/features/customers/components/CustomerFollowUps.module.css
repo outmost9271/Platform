@@ -10,8 +10,8 @@
 .timeline [role='listitem']:not(:last-child) { padding-block-end: 8px; }
 .timeline [role='listitem']::before { border-color: var(--app-hairline); }
 .timeline :global(.mantine-Timeline-itemBullet) {
-  color: var(--mantine-color-anchor);
-  background-color: color-mix(in srgb, var(--app-measure) 9%, var(--app-page-surface));
+  color: var(--app-nav-active-color);
+  background-color: var(--app-nav-active-bg);
   border-color: transparent;
 }
 

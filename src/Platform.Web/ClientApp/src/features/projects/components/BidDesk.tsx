@@ -322,7 +322,7 @@ export default function BidDesk({
               {backLink}
               <Title order={1} fz="1.5rem">{text('报价单', 'Quote')}{quote && ` ${quote.code}`}</Title>
               {quote && <Badge size="lg" variant="light" color={statuses[quote.status][1]}>{statuses[quote.status][0]}</Badge>}
-              {dirty && <Text size="sm" c="dimmed">{text('未保存', 'Unsaved')}</Text>}
+              {dirty && <Badge color="orange">{text('未保存', 'Unsaved')}</Badge>}
             </WorkspaceToolbar>
             {quote ? <BidSheet project={project} quote={quote}
               editor={draft && report ? { draft, report, attempted, change: updateDraft } : undefined} />
@@ -336,7 +336,7 @@ export default function BidDesk({
               pending: busy === 'approve' || busy === 'reject' ? busy : null,
             } : undefined} />}
           {(editing || showSubmit) && <Group className={styles.commands} justify="flex-end">
-            {showSubmit && <Text size="sm" c="dimmed" me="auto">{editing
+            {showSubmit && <Text size="sm" me="auto">{editing
               ? text('提交时先保存报价，提交后不能再编辑。', 'Submitting saves and locks this quote.')
               : text('提交后不能再编辑。', 'Submitting locks this quote.')}</Text>}
             {editing ? <FormActions cancelLabel={text('退出编辑', 'Exit editor')} onCancel={leaveEditor}

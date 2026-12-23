@@ -64,7 +64,7 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
         <Text size="sm" c="dimmed">{text(`${m.count} 个项目 · ${m.customerCount} 家客户 · ${data.owners.length} 位销售`,
           `${m.count} projects · ${m.customerCount} customers · ${data.owners.length} owners`)}</Text>
         <Group ms="auto" gap="sm">
-          <Button size="compact-sm" variant="subtle" color="gray" aria-haspopup="dialog" onClick={() => setExplaining(true)}
+          <Button size="compact-sm" variant="subtle" aria-haspopup="dialog" onClick={() => setExplaining(true)}
             leftSection={<Icon path={mdiInformationOutline} size={0.72} aria-hidden />}>{text('统计口径', 'Definitions')}</Button>
           <SegmentedControl<ProfitBasis> size="xs" aria-label={text('毛利口径', 'Profit basis')} value={basis} onChange={next => setOptions({ ...options, basis: next })}
             data={[{ value: 'contracts', label: text('合同毛利', 'Contract profit') }, { value: 'quotes', label: text('报价毛利', 'Quote profit') }]} />

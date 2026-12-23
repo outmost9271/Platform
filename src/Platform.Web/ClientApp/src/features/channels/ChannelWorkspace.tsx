@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Group, Text } from '@mantine/core'
+import { Alert, Button, Group, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountNetworkOutline, mdiMagnify, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -45,9 +45,11 @@ export default function Channels() {
   function content() {
     if (session.status === 'pending') return <PendingRegion minHeight={225}>{t('channels.loading')}</PendingRegion>
     if (session.status === 'anonymous') return (
-      <Alert><Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>
-        {t('channels.login')}
-      </Anchor></Alert>
+      <Alert>
+        <Button component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>
+          {t('channels.login')}
+        </Button>
+      </Alert>
     )
     if (session.status === 'unavailable') return (
       <RetryNotice retryLabel={t('common.button.retry')} onRetry={() => void session.mutate()} loading={session.isValidating}>

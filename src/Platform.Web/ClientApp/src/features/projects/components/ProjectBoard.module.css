@@ -24,7 +24,6 @@
     grid-template-rows: subgrid;
     align-items: start;
   }
-  & > div + div { border-inline-start: 1px solid var(--app-hairline); }
 }
 
 .value {
@@ -32,15 +31,11 @@
   font-size: clamp(1.375rem, 1.95cqw, 1.75rem);
 }
 .note { color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
-.notice {
-  color: var(--mantine-color-dimmed);
-  & svg { flex: none; color: light-dark(var(--mantine-color-orange-9), var(--mantine-color-orange-3)); }
-}
+.notice svg { flex: none; color: light-dark(var(--mantine-color-orange-9), var(--mantine-color-orange-3)); }
 
 /* Full yuan amounts need room for separators and cents, even on a wide desktop. */
 .summary[data-unit='yuan'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  & > div:nth-child(4) { border-inline-start: 0; }
   & > div:nth-child(n + 4) { margin-block-start: var(--mantine-spacing-sm); }
 }
 .charts {
@@ -71,7 +66,7 @@
 }
 .watch {
   padding: 4px var(--mantine-spacing-sm);
-  background: var(--app-list-stripe);
+  background: var(--app-page-field);
   border-radius: var(--mantine-radius-md);
   & > div {
     display: grid;
@@ -81,7 +76,6 @@
     min-block-size: 2.375rem;
     padding-block: 4px;
   }
-  & > div + div { border-block-start: 1px solid var(--app-hairline); }
   & dt { color: var(--mantine-color-dimmed); }
   & dd { text-align: end; font-weight: 600; }
   & dd:nth-of-type(2) { font-weight: 400; }
@@ -91,16 +85,20 @@
   & > tfoot { background: var(--app-page-field); font-weight: 600; }
   & td[data-sorted] { font-weight: 650; }
   & :is(td, th)[data-money] { padding-inline: 6px; }
-  & th[aria-sort] :is(.sort, svg) { color: var(--mantine-color-anchor); }
+  & th:has(.sort) { padding-inline: 4px; }
 }
-.sort {
-  font: inherit;
-  text-align: end;
-  display: inline-flex;
-  align-items: center;
+.metrics .sort {
+  max-inline-size: 100%;
+  min-block-size: 28px;
+  height: auto;
+  padding: 2px 4px;
+}
+.sort .sortLabel {
   gap: 2px;
-  & svg { flex-shrink: 0; color: var(--mantine-color-dimmed); }
-  &:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
+  white-space: normal;
+  text-align: end;
+  line-height: 1.35;
+  & svg { flex-shrink: 0; }
 }
 
 @container (width < 75rem) {
@@ -109,13 +107,11 @@
 }
 @container (width < 65rem) {
   .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .summary > div:nth-child(4) { border-inline-start: 0; }
   .summary > div:nth-child(n + 4) { margin-block-start: var(--mantine-spacing-sm); }
   .charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); }
 }
 @container (width < 40rem) {
   .board .summary { grid-template-columns: 1fr; }
-  .board .summary > div + div { border-inline-start: 0; }
   .outcomes { grid-template-columns: 1fr; justify-items: center; }
   .outcomes > div:last-child { width: 100%; }
   .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr) auto; }

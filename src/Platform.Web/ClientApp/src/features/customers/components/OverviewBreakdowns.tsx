@@ -1,4 +1,4 @@
-import { Group, Progress, SimpleGrid, Table, Text, Title, UnstyledButton } from '@mantine/core'
+import { Button, Group, Progress, SimpleGrid, Table, Text, Title, UnstyledButton } from '@mantine/core'
 import { mdiChevronRight } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
@@ -32,9 +32,10 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
 }
 
 function DetailLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  return <UnstyledButton type="button" className={styles.link} onClick={onClick}>
-    {children}<Icon path={mdiChevronRight} size={0.75} aria-hidden />
-  </UnstyledButton>
+  return <Button type="button" variant="light" size="compact-sm" w="fit-content" onClick={onClick}
+    rightSection={<Icon path={mdiChevronRight} size={0.75} aria-hidden />}>
+    <span>{children}</span>
+  </Button>
 }
 
 function Projects({ data, open }: { data: OverviewProjects; open: OpenMetric }) {

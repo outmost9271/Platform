@@ -2,7 +2,6 @@
   display: grid;
   grid-template-columns: min(35%, clamp(14rem, 20%, 17rem)) minmax(0, 1fr);
   gap: var(--mantine-spacing-xl);
-  border-block-start: 1px solid var(--app-hairline);
   padding-block-start: var(--mantine-spacing-lg);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -10,39 +9,20 @@
 
 .rail {
   container-type: inline-size;
-  border-inline-end: 1px solid var(--app-hairline);
   padding-inline-end: var(--mantine-spacing-md);
   min-inline-size: 0;
 }
 
-.categories {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.category {
-  background: transparent;
-  border: 0;
-  border-radius: var(--app-field-radius);
-  color: inherit;
-  font: inherit;
-  font-size: var(--mantine-font-size-sm);
+.rail .categories { gap: 6px; }
+.categories .category {
   min-block-size: 3rem;
-  cursor: pointer;
-  text-align: start;
-
-  &:not([data-active]) {
-    transition: background-color var(--app-hover-transition);
-    &:hover { background-color: var(--app-list-hover); }
-    & svg, & .categorySummary { color: var(--mantine-color-dimmed); }
-  }
-  &[data-active] {
-    background-color: var(--app-tab-active-bg);
-    color: var(--app-tab-active-color);
-    box-shadow: inset 3px 0 currentColor;
-  }
   &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
+}
+.categoryLabel {
+  inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+  text-align: start;
 }
 
 .categoryContent {
@@ -80,7 +60,6 @@
     grid-template-rows: subgrid;
     & > label { align-self: end; }
   }
-  & > :not(:first-child) > label { color: var(--mantine-color-dimmed); }
   & input[readonly] { font-weight: 600; font-size: clamp(0.875rem, 1.6cqi, 1rem); }
 }
 
@@ -98,7 +77,6 @@
 .reviewItem {
   padding-block: var(--mantine-spacing-md);
   padding-inline: 2px;
-  border-block-start: 1px solid var(--app-hairline);
   min-inline-size: 0;
 
   & :is(input, textarea) { scroll-margin-block: var(--mantine-spacing-xl); }

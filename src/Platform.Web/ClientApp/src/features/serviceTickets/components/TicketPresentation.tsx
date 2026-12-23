@@ -136,17 +136,16 @@ export function TicketMore({ label, edit, remove, refresh, disabled, scope = 'ti
   const followUp = scope === 'follow-up'
   return <Menu withinPortal position="bottom-end">
     <Menu.Target>{followUp ? (
-      <ActionIcon size="md" variant="subtle" color="gray" disabled={disabled} aria-label={label} title={t('serviceTickets.follow_up_actions')}>
+      <ActionIcon size="md" variant="default" disabled={disabled} aria-label={label} title={t('serviceTickets.follow_up_actions')}>
         <TicketIcon path={mdiDotsHorizontal} />
       </ActionIcon>
     ) : (
-      <Button h="var(--app-toolbar-field-size)" variant="default" className={styles.secondaryAction} rightSection={<TicketIcon path={mdiChevronDown} size={.7} />}
+      <Button h="var(--app-toolbar-field-size)" variant="default" rightSection={<TicketIcon path={mdiChevronDown} size={.7} />}
         disabled={disabled}>{label}</Button>
     )}</Menu.Target>
     <Menu.Dropdown>
       {edit && <Menu.Item leftSection={<TicketIcon path={mdiPencilOutline} />} onClick={edit}>{t(followUp ? 'serviceTickets.edit_follow_up' : 'serviceTickets.edit_ticket')}</Menu.Item>}
       {refresh && <Menu.Item leftSection={<TicketIcon path={mdiRefresh} />} onClick={refresh}>{t('serviceTickets.refresh')}</Menu.Item>}
-      {(edit || refresh) && <Menu.Divider />}
       <Menu.Item leftSection={<TicketIcon path={mdiDeleteOutline} />} color="red" onClick={remove}>{t(followUp ? 'serviceTickets.delete_follow_up' : 'serviceTickets.delete_ticket')}</Menu.Item>
     </Menu.Dropdown>
   </Menu>

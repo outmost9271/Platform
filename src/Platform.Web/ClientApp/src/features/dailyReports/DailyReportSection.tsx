@@ -101,7 +101,10 @@ export function DailyReportSection() {
   const [openedOn] = useState(getBusinessToday)
   if (status === 'pending') return <WorkspacePending />
   if (status === 'anonymous' || isResourceUnavailable(error)) return <Alert>
-    {text('请登录后查看日报。', 'Sign in to view daily reports.')} <Link to="/account/login">{text('登录', 'Sign in')}</Link>
+    <Group gap="sm">
+      {text('请登录后查看日报。', 'Sign in to view daily reports.')}
+      <Button component={Link} to="/account/login">{text('登录', 'Sign in')}</Button>
+    </Group>
   </Alert>
   if (!user?.userId || status !== 'authenticated') return <ReadError error={error} retry={() => void mutate()} />
   const owner = user.userId
