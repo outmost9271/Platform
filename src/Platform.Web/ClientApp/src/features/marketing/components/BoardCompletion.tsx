@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Group, Progress, ScrollArea, SegmentedControl, Stack, Table, Text, Title, Tooltip, UnstyledButton, getDefaultZIndex } from '@mantine/core'
-import { mdiInformationOutline } from '@mdi/js'
+import { mdiArrowTopRight, mdiInformationOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -78,18 +78,25 @@ export function BoardCompletion({ items, period, open, member }: {
       </Tooltip>
       {period.kind === 'week' && <Text size="sm" c="dimmed">{text('商机按复盘匹配统计', 'Opportunities use review matches')}</Text>}
     </Group>
-    {!items.length ? <Empty appearance="compact" title={text('本期没有计划工作项', 'No work items planned for this period')} /> : <>
+    {!items.length ? <Empty appearance="compact" title={text('本期没有计划工作项', 'No work items planned for this period')} /> : <div className={classes.completion}>
       <div className={classes.totals}>
+        <div className={classes.completionRate}>
+          <Text span size="sm" c="dimmed">{labels.rate}</Text><strong>{boardRateText(total.rate)}</strong>
+        </div>
+        <Progress className={classes.completionMeter} value={total.rate ?? 0} size={7} bg="var(--app-list-pressed)"
+          color="var(--measure)" aria-hidden />
         {filters.map((key) => <UnstyledButton key={key} aria-haspopup="dialog" className={classes.count}
+          data-count={key} data-nonzero={total[key] > 0 || undefined}
           aria-label={text(`查看${labels.status[key]}明细，${total[key]} 项`, `View ${labels.status[key]}: ${total[key]}`)}
           onClick={(event) => open({ status: key }, event.currentTarget)}>
-          <Text span size="sm" c="dimmed">{labels.status[key]}</Text>
-          <Text span size="xl" fw={600} c={key === 'done' ? 'teal' : key === 'open' && total.open ? 'orange' : undefined}>{total[key]}</Text>
+          <span>{labels.status[key]}</span>
+          <strong>{total[key]}</strong>
+          {key === 'all' && <Icon path={mdiArrowTopRight} size={0.68} aria-hidden />}
         </UnstyledButton>)}
-        <div className={classes.count}><Text span size="sm" c="dimmed">{labels.rate}</Text><Text span size="xl" fw={600}>{boardRateText(total.rate)}</Text></div>
       </div>
       <div className={table.wide}>
-        <BusinessTable variant="metrics" layout="fixed" aria-label={text('分类完成情况', 'Completion by category')}>
+        <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="sm" className={classes.categoryTable}
+          aria-label={text('分类完成情况', 'Completion by category')}>
           <Table.Thead><Table.Tr>
             <Table.Th scope="col" w="16%">{labels.type}</Table.Th>
             {filters.slice(0, 3).map((key) => <Table.Th key={key} scope="col" ta="right" w="8%">{labels.status[key]}</Table.Th>)}
@@ -100,24 +107,26 @@ export function BoardCompletion({ items, period, open, member }: {
           <Table.Tbody>{dimensions.filter((type) => period.kind === 'week' || type !== 'opportunities').map((type) => {
             const { label, icon } = labels.groups[type]
             const row = workTotals(items.filter((item) => item.type === type))
-            return <Table.Tr key={type}>
+            return <Table.Tr key={type} data-dimension={type}>
               <Table.Td className={table.full}><Group gap="xs" wrap="nowrap">
-                <Icon path={icon} size={0.8} aria-hidden />
+                <span className={classes.symbol}><Icon path={icon} size={0.75} aria-hidden /></span>
                 {row.all ? <TableTrigger onClick={(event) => open({ type, status: 'all' }, event.currentTarget)}>{label}</TableTrigger> : label}
               </Group></Table.Td>
               {filters.slice(0, 3).map((key) => <Table.Td key={key} data-label={labels.status[key]} ta="right">{row[key]}</Table.Td>)}
               <Table.Td data-label={labels.rate}><Group wrap="nowrap" justify="flex-end" gap="xs">
-                {row.rate !== null && <Progress flex={1} size={5} value={row.rate} aria-label={`${label} · ${labels.rate}`} bg="var(--app-list-pressed)" />}
+                {row.rate !== null && <Progress color="var(--measure)" flex={1} size={5} value={row.rate} aria-label={`${label} · ${labels.rate}`} bg="var(--app-list-pressed)" />}
                 <Text span inherit ta="right" miw="4rem">{boardRateText(row.rate)}</Text>
               </Group></Table.Td>
-              <Table.Td data-label={labels.reason}>{categories.filter((category) => row.counts.has(category))
-                .map((category) => `${labels.categories[category]} ${row.counts.get(category)}`).join(' · ') || '—'}</Table.Td>
+              <Table.Td data-label={labels.reason}>
+                <div className={classes.reasons}>{row.counts.size ? categories.filter((category) => row.counts.has(category))
+                  .map((category) => <span key={category}>{labels.categories[category]} <b>{row.counts.get(category)}</b></span>) : '—'}</div>
+              </Table.Td>
               <Table.Td ta="right" data-label={labels.status.needed}>{row.needed}</Table.Td>
             </Table.Tr>
           })}</Table.Tbody>
         </BusinessTable>
       </div>
-    </>}
+    </div>}
   </Stack>
 }
 

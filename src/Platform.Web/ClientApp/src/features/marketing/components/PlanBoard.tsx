@@ -24,6 +24,7 @@ import { BoardResults } from './BoardResults'
 import { BoardTeam } from './BoardTeam'
 import { FollowUpWorkbench } from './FollowUpWorkbench'
 import { PeriodTools } from './PeriodTools'
+import classes from '../Board.module.css'
 
 type DrillDown = { period: Period; dimension: DetailKind; trigger: HTMLButtonElement; target: DetailScope }
 type Viewer = { userId: string; canUseChannels: boolean; scope: DetailScope['scope'] }
@@ -131,6 +132,7 @@ function BoardPage({ userId, canUseChannels, scope, url, today, period, select, 
         leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden="true" />}>{text('新增跟进', 'Add follow-up')}</Button>
     }>
       <SegmentedControl<PlanKind> aria-label={text('统计周期', 'Reporting period')} h="var(--app-toolbar-field-size)"
+        className={classes.period} withItemsBorders={false}
         value={period.kind} onChange={(kind) => select(kind)} data={[
           { value: 'week', label: text('周度', 'Week') }, { value: 'month', label: text('月度', 'Month') },
           { value: 'quarter', label: text('季度', 'Quarter') }, { value: 'year', label: text('年度', 'Year') },

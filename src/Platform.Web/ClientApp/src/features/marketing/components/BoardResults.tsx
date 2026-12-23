@@ -44,17 +44,19 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
       const metric = metrics[dimension]
       const source = `week-${dimension}`
       const rate = percent(metric, 2)
-      return <div key={dimension} className={classes.workRow}>
-        <Group gap="sm" wrap="nowrap">
-          <Icon path={icon} size={0.9} aria-hidden />
+      return <div key={dimension} className={classes.workRow} data-dimension={dimension}>
+        <Group gap="xs" wrap="nowrap">
+          <span className={classes.symbol}><Icon path={icon} size={0.8} aria-hidden /></span>
           <TableTrigger aria-label={text(`查看${label}明细`, `View details: ${label}`)}
             aria-description={text(`已完成 ${metric.count}，目标 ${metric.goal}`, `Completed ${metric.count}, target ${metric.goal}`)}
             data-autofocus={returnTo === source || undefined}
             onClick={(event) => open(period, dimension, event.currentTarget, source)}>{label}</TableTrigger>
         </Group>
-        {rate !== null ? <Progress size={6} aria-hidden value={Math.min(100, rate)} bg="var(--app-list-pressed)" /> : <span />}
         <span className={classes.pair}>{metric.count}<span className={classes.muted}> / {metric.goal}</span></span>
-        <Icon path={mdiChevronRight} size={0.85} aria-hidden />
+        <Icon className={classes.arrow} path={mdiChevronRight} size={0.8} aria-hidden />
+        {rate !== null && <Progress className={classes.workMeter} size={6} aria-hidden value={Math.min(100, rate)}
+          color="var(--measure)" bg="var(--app-list-pressed)" radius="sm"
+          style={{ '--step': metric.goal <= 24 ? `${100 / metric.goal}%` : undefined }} />}
       </div>
     })}</div>
   </section>
@@ -80,7 +82,7 @@ export function BoardResults(props: ResultsProps) {
         </Group>}
       </Group>
       {metrics ? <BoardTargets period={period} metrics={metrics} open={open} returnTo={returnTo} />
-        : <Empty appearance="panel" mdiPath={mdiCalendarBlankOutline}
+        : <Empty appearance="panel" className={classes.emptyTargets} mdiPath={mdiCalendarBlankOutline}
           title={missing ? text(`${names[kind]}未创建`, 'Plan not created') : text(`${names[kind]}未制定`, 'Plan not set')}
           action={personal && period.start <= today && <Button component={Link} variant="light" to={entryPath(period, missing)}
             leftSection={missing && <Icon path={mdiPlus} size={0.85} aria-hidden />}>
