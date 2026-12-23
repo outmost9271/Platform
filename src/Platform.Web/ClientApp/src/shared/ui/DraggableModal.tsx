@@ -1,4 +1,5 @@
 import { Modal, ModalProps } from '@mantine/core'
+import { useReducedMotion } from '@mantine/hooks'
 import { useDrag } from '@use-gesture/react'
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -42,6 +43,7 @@ function revealFocusedField(content: HTMLElement | null) {
 export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = 'compact'): Partial<ModalProps> => {
   const { attributes, styles, onExitTransitionEnd, opened, onClose, closeOnEscape } = props ?? {}
   const { t } = useTranslation()
+  const reducedMotion = useReducedMotion()
   const contentRef = useRef<HTMLElement>(null)
   const [offset, setOffset] = useState<[number, number]>([0, 0])
   const [dragging, setDragging] = useState(false)
@@ -101,6 +103,7 @@ export const useModalDrag = (props?: ModalProps, appearance: ModalAppearance = '
 
   const handle = bind()
   return {
+    transitionProps: { transition: 'fade', duration: reducedMotion ? 0 : 160, ...props?.transitionProps },
     closeButtonProps: { 'aria-label': t('common.modal.close', { defaultValue: '关闭窗口' }), ...props?.closeButtonProps },
     attributes: {
       ...attributes,

@@ -81,7 +81,29 @@ export const App: FC = () => {
     >
       <MantineEmotionProvider>
         <ErrorBoundary FallbackComponent={ErrorFallback}>
-          <Notifications zIndex={5000} />
+          <Notifications
+            zIndex={5000}
+            position="bottom-left"
+            containerWidth={352}
+            transitionDuration={160}
+            styles={{
+              root: {
+                pointerEvents: 'none',
+                '&[data-position="bottom-left"]': { marginInlineStart: 'var(--app-shell-navbar-offset, 0px)' },
+              },
+              notification: {
+                pointerEvents: 'auto',
+                backgroundColor: 'var(--app-dialog-surface)',
+                boxShadow: 'var(--mantine-shadow-sm)',
+                overflowWrap: 'anywhere',
+                '& .mantine-Notification-title, & .mantine-Notification-description': {
+                  color: 'var(--mantine-color-text)',
+                },
+                '& .mantine-Notification-description[data-with-title]': { color: 'var(--mantine-color-dimmed)' },
+                '@media (prefers-reduced-motion: reduce)': { transition: 'none !important' },
+              },
+            }}
+          />
           <DatesProvider settings={{ locale }}>
             <AppRoutes />
           </DatesProvider>
