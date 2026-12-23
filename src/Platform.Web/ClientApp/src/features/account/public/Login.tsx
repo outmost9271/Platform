@@ -1,7 +1,7 @@
-import { Anchor, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
+import { Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { notifications, showNotification } from '@mantine/notifications'
-import { mdiCheck, mdiClose, mdiFingerprint } from '@mdi/js'
+import { mdiCheck, mdiClose, mdiFingerprint, mdiLockReset } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -141,7 +141,6 @@ const Login: FC = () => {
   return (
     <AccountView
       title={t('account.title.login')}
-      link={{ to: '/account/register', label: t('account.button.register') }}
       onSubmit={(event) => {
         event.preventDefault()
         return login('password')
@@ -157,7 +156,7 @@ const Login: FC = () => {
         disabled={disabled}
         onChange={(event) => setUname(event.currentTarget.value)}
       />
-      <Stack w="100%" gap={6}>
+      <Stack w="100%" gap={8}>
         <PasswordInput
           required
           label={t('account.label.password')}
@@ -168,9 +167,16 @@ const Login: FC = () => {
           disabled={disabled}
           onChange={(event) => setPwd(event.currentTarget.value)}
         />
-        <Anchor size="sm" className={misc.alignSelfEnd} component={Link} to="/account/recovery">
+        <Button
+          component={Link}
+          to="/account/recovery"
+          className={misc.alignSelfEnd}
+          variant="light"
+          size="xs"
+          leftSection={<Icon path={mdiLockReset} size={0.75} aria-hidden />}
+        >
           {t('account.anchor.recovery')}
-        </Anchor>
+        </Button>
       </Stack>
       <Captcha action="login" ref={captchaRef} onReadyChange={setReady} />
       {notice}

@@ -2,6 +2,7 @@ import { List, Stack, Text } from '@mantine/core'
 import { FC } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
+import { AccountLinkRecovery } from '../components/AccountLink'
 import { AccountView } from '../components/AccountView'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 
@@ -13,9 +14,9 @@ const EmailConfirmationPending: FC = () => {
 
   return (
     <AccountView
-      width={400}
+      width={460}
       title={t('account.content.verify_email.title')}
-      link={{ to: '/account/login', label: t('account.anchor.login') }}
+      titleAction={<AccountLinkRecovery inline />}
     >
       {typeof email === 'string' && email.trim() && (
         <>

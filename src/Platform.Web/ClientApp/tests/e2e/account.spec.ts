@@ -17,6 +17,16 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: user }))
 })
 
+test('login-navigation', { tag: '@登录页不提供注册入口，找回密码和返回登录保留链接语义' }, async ({ page }) => {
+  await page.goto('/account/login')
+  const recovery = page.getByRole('link', { name: '忘记密码？' })
+  await expect(recovery).toHaveAttribute('href', '/account/recovery')
+  await expect(page.locator('a[href*="/account/register"]')).toHaveCount(0)
+  await expect(page.getByText('注册')).toHaveCount(0)
+  await recovery.click()
+  await expect(page.getByRole('link', { name: '返回登录' })).toHaveAttribute('href', '/account/login')
+})
+
 test('login-recheck', { tag: '@已有旧资料也须等登录后复核，失败只重试读取，不重发登录' }, async ({ page }) => {
   const check = Promise.withResolvers<void>()
   let logins = 0

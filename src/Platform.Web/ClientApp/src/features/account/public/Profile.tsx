@@ -2,11 +2,11 @@ import {
   Avatar,
   Box,
   Button,
-  Divider,
   Group,
   Image,
   Indicator,
   Loader,
+  Paper,
   SimpleGrid,
   Stack,
   Text,
@@ -16,7 +16,15 @@ import {
 } from '@mantine/core'
 import { Dropzone } from '@mantine/dropzone'
 import { notifications, showNotification, updateNotification } from '@mantine/notifications'
-import { mdiCameraOutline, mdiCheck, mdiClose, mdiFingerprint, mdiLockOutline, mdiShieldLockOutline } from '@mdi/js'
+import {
+  mdiCameraOutline,
+  mdiCheck,
+  mdiClose,
+  mdiEmailOutline,
+  mdiFingerprint,
+  mdiLockOutline,
+  mdiShieldLockOutline,
+} from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
@@ -189,14 +197,15 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
       <div className={classes.settings}>
         <form onSubmit={onChangeProfile} aria-busy={savingProfile}>
           <Stack inert={savingProfile || undefined}>
-            <Group wrap="nowrap" gap="lg">
+            {/* Mantine UI UserInfoIcons: keep the identity editable and the avatar keyboard accessible. */}
+            <Group wrap="nowrap">
               <Indicator
                 display="flex"
                 position="bottom-end"
-                offset={10}
-                size={26}
+                offset={5}
+                size={28}
                 zIndex={1}
-                color="var(--app-page-field)"
+                color="var(--app-nav-active-bg)"
                 disabled={identityLocked || uploadingAvatar}
                 classNames={{ indicator: classes.camera }}
                 label={<Icon path={mdiCameraOutline} size={0.65} aria-hidden />}
@@ -207,8 +216,8 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
                   aria-label={t('common.avatar.save')}
                   disabled={identityLocked || uploadingAvatar}
                   alt=""
-                  radius={40}
-                  size={80}
+                  radius="md"
+                  size={94}
                   src={user.avatar}
                   className={classes.avatar}
                   onClick={() => setDropzoneOpened(true)}
@@ -260,21 +269,25 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             </Button>
           </Group>
         </form>
-        <Stack component="section" className={classes.security} gap="lg">
+        <Stack component="section">
           <Group gap="xs" wrap="nowrap">
-            <Icon path={mdiShieldLockOutline} size={0.95} color="var(--mantine-color-dimmed)" aria-hidden />
+            <Icon path={mdiShieldLockOutline} size={0.95} color="var(--mantine-color-anchor)" aria-hidden />
             <Title order={2} fz="var(--app-section-title-size)">{t('account.title.security')}</Title>
           </Group>
-          <Stack gap={4}>
-            <Group justify="space-between" gap="xs">
-              <Text size="sm" fw={500}>{t('account.label.email')}</Text>
-              <Button type="button" variant="subtle" size="compact-sm" onClick={() => setMailEditOpened(true)}>
+          <Paper bg="var(--app-page-field)" p="md" radius="md">
+            <Group justify="space-between" gap="sm">
+              <Stack gap={3} flex="1 1 10rem" miw={0}>
+                <Group wrap="nowrap" gap={6}>
+                  <Icon path={mdiEmailOutline} size={0.75} aria-hidden />
+                  <Text size="sm" fw={600}>{t('account.label.email')}</Text>
+                </Group>
+                <Text size="sm" ff="monospace">{user.email || '—'}</Text>
+              </Stack>
+              <Button type="button" variant="light" onClick={() => setMailEditOpened(true)}>
                 {t('account.button.update_email')}
               </Button>
             </Group>
-            <Text size="sm" ff="monospace" c="dimmed">{user.email || '—'}</Text>
-          </Stack>
-          <Divider color="var(--app-hairline)" />
+          </Paper>
           <Group gap="sm">
             <Button
               type="button"
@@ -382,7 +395,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             )}
           </Group>
         </Dropzone>
-        <Button fullWidth variant="outline" disabled={identityLocked} loading={uploadingAvatar} onClick={onChangeAvatar}>
+        <Button fullWidth disabled={identityLocked} loading={uploadingAvatar} onClick={onChangeAvatar}>
           {t('common.avatar.save')}
         </Button>
       </DraggableModal>
