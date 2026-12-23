@@ -18,13 +18,13 @@ export function showTicketSuccess(message: string) {
 export function TicketPanel({ title, headingId, icon, children }: {
   title: string; headingId: string; icon: string; children: ReactNode
 }) {
-  return <Stack component="section" gap="sm" className={detail.panel} aria-labelledby={headingId}>
+  return <section className={detail.panel} aria-labelledby={headingId}>
     <Group gap={8} wrap="nowrap">
       <TicketIcon path={icon} />
-      <Title order={2} size="h4" id={headingId}>{title}</Title>
+      <Title order={2} fz="var(--app-section-title-size)" id={headingId}>{title}</Title>
     </Group>
-    {children}
-  </Stack>
+    <Stack gap="xs" miw={0}>{children}</Stack>
+  </section>
 }
 
 export function TicketDialog({ title, icon, tone, appearance = 'compact', ...props }: Omit<ComponentProps<typeof DraggableModal>, 'title'> & {
