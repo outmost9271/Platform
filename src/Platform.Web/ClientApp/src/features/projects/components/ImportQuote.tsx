@@ -64,14 +64,14 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
             <Table.Thead><Table.Tr>
               <Table.Th scope="col" w="25%">{text('产品名称', 'Product')}</Table.Th>
               <Table.Th scope="col">{text('规格说明', 'Specification')}</Table.Th>
-              <Table.Th scope="col" w="7rem" ta="end">{text('购买数量', 'Quantity')}</Table.Th>
+              <Table.Th scope="col" w="8.5rem" ta="end">{text('购买数量', 'Quantity')}</Table.Th>
               <Table.Th scope="col" w="10rem" ta="end">{text('含税单价', 'Unit price incl. tax')}</Table.Th>
             </Table.Tr></Table.Thead>
             <Table.Tbody>{preview.lines.map(line => <Table.Tr key={line.key}>
               <Table.Td>{line.name}</Table.Td>
-              <Table.Td><Text size="sm" lineClamp={2} title={line.specification}>{line.specification || '—'}</Text></Table.Td>
-              <Table.Td ta="end">{line.quantity} {line.unit}</Table.Td>
-              <Table.Td ta="end">{line.unitPrice ? formatMoney(Number(line.unitPrice)) : text('待补', 'Not set')}</Table.Td>
+              <Table.Td><Text size="sm" c="dimmed" lineClamp={2} title={line.specification}>{line.specification || '—'}</Text></Table.Td>
+              <Table.Td ta="end">{line.quantity} <Text span size="xs" c="dimmed">{line.unit}</Text></Table.Td>
+              <Table.Td ta="end" fw={600}>{line.unitPrice ? formatMoney(Number(line.unitPrice)) : text('待补', 'Not set')}</Table.Td>
             </Table.Tr>)}</Table.Tbody>
           </BusinessTable>
         </Box>

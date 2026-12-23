@@ -19,11 +19,34 @@
   block-size: clamp(22rem, calc(100dvh - 14rem), 48rem);
 }
 
+.route .routeHeader,
 .level {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   column-gap: var(--mantine-spacing-md);
+  row-gap: 0;
   align-items: start;
+}
+.routeHeader { grid-template-columns: minmax(0, 1fr) auto; }
+.routeActions { grid-area: 2 / 2; align-self: center; }
+
+.levels {
+  font-variant-numeric: tabular-nums;
+  & :global(.mantine-Timeline-item):not(:last-child) { border-inline-start-color: var(--app-hairline); }
+  & :global(.mantine-Timeline-itemBullet) {
+    background-color: var(--app-page-field);
+    border-color: var(--app-page-surface);
+    color: var(--mantine-color-dimmed);
+    transition: background-color var(--app-hover-transition);
+  }
+  & :global(.mantine-Timeline-item):focus-within :global(.mantine-Timeline-itemBullet) {
+    background-color: var(--app-tab-active-bg);
+    color: var(--app-tab-active-color);
+  }
+}
+.level {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  min-block-size: 32px;
+  & > p { align-self: center; }
 }
 
 /* Labels, controls and feedback occupy separate tracks even when a message wraps. */
@@ -57,7 +80,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .actions {
+  .routeHeader { grid-template-columns: minmax(0, 1fr); }
+  .routeActions, .actions {
     margin-block-start: var(--mantine-spacing-xs);
     grid-area: 4 / 1 / auto / -1;
     justify-self: end;

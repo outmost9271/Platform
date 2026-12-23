@@ -93,7 +93,6 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     const current = quote.steps.findIndex((item) => item.status === 'pending' || item.status === 'rejected')
     const [status, color] = statuses[quote.status]
     const fields = [
-      { label: amount, value: <Text size="sm" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(quote.total)}</Text> },
       { label: submission, value: <div>
         {quote.submittedByName}
         <Text size="xs" c="dimmed" mt={4}>{formatDateTime(quote.submittedAt)}</Text>
@@ -107,7 +106,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
           <Badge variant="light" color="teal">{text('我已通过', 'I approved')}</Badge>
         ) : step?.status === 'rejected' ? (
           <Badge variant="light" color="red">{text('我已驳回', 'I rejected')}</Badge>
-        ) : step?.status === 'pending' ? <Badge variant="light" color="orange">{pendingLabel}</Badge> : '—'}
+        ) : step?.status === 'pending' ? <Badge variant="light">{pendingLabel}</Badge> : '—'}
         {handled && <Text size="xs" c="dimmed" mt={4}>{formatDateTime(step?.decidedAt)}</Text>}
       </div> },
       { label: overall, value: <div>
@@ -122,7 +121,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
       <Table.Tr key={key}>
         <Table.Td className={`${table.primary} ${table.full}`}>
           <Group gap="xs" wrap="nowrap" align="flex-start">
-            <Badge color="gray" variant="light" flex="none">{quote.code}</Badge>
+            <Text size="sm" c="dimmed" ff="monospace" flex="none">{quote.code}</Text>
             <Link className={records.trigger} aria-label={`${action} ${quote.projectName} ${quote.code}`}
               ref={key === returnRow ? returnLink : undefined} {...detailLink(key)}
               to={`/projects/${encodeURIComponent(id)}?view=quote&quoteId=${encodeURIComponent(quote.id)}&${source}`}>
@@ -131,6 +130,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
           </Group>
           <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{code} · {quote.customerName}</Text>
         </Table.Td>
+        <Table.Td data-label={amount} ta="end"><Text size="sm" fw={600}>{formatMoney(quote.total)}</Text></Table.Td>
         {fields.map(({ label, value }, index) => (
           <Table.Td key={label} data-label={label} className={index === fields.length - 1 ? table.full : undefined}>
             {value}
@@ -177,15 +177,15 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
             />
           ) : (
             <div className={table.wide}>
-              <BusinessTable variant="clickable" layout="fixed" aria-label={handled ? handledLabel : pendingLabel}>
+              <BusinessTable variant="clickable" layout="fixed" tabularNums aria-label={handled ? handledLabel : pendingLabel}>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th scope="col" w="28%">{text('报价单 / 项目 / 客户', 'Quote / project / customer')}</Table.Th>
-                    <Table.Th scope="col" w="14%">{amount}</Table.Th>
+                    <Table.Th scope="col">{text('报价单 / 项目 / 客户', 'Quote / project / customer')}</Table.Th>
+                    <Table.Th scope="col" w="13rem" ta="end">{amount}</Table.Th>
                     <Table.Th scope="col" w="16%">{submission}</Table.Th>
                     <Table.Th scope="col" w="12%">{level}</Table.Th>
                     <Table.Th scope="col" w="14%">{decision}</Table.Th>
-                    <Table.Th scope="col">{overall}</Table.Th>
+                    <Table.Th scope="col" w="12%">{overall}</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>{rows}</Table.Tbody>

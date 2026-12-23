@@ -279,12 +279,12 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
   }
   const name = text('路线名称', 'Route name')
   return <Stack gap="lg" miw={0}>
-    <Group justify="space-between" gap="sm">
-      {editable ? <TextInput flex={1} miw={190} id={`${prefix}-name`} required label={name} aria-label={name}
+    <Group justify="space-between" gap="sm" className={editable ? classes.routeHeader : undefined}>
+      {editable ? <TextInput className={classes.field} id={`${prefix}-name`} required label={name} aria-label={name}
         placeholder={text('输入路线名称', 'Enter a route name')} value={route.name}
         error={attempted || route.name.trim().length > 100 ? errors.name : undefined}
         onChange={(event) => onChange({ ...route, name: event.currentTarget.value })} /> : <Title order={2} fz="var(--app-section-title-size)">{route.name}</Title>}
-      {editable ? <Group gap="xs" pt={22}>
+      {editable ? <Group gap="xs" className={classes.routeActions}>
         {isDefault ? <Badge variant="light">{text('全局默认', 'Global default')}</Badge>
           : <Button type="button" variant="default" onClick={() => change({ ...settings, defaultRouteId: route.id })}>{text('设为全局默认', 'Set as global default')}</Button>}
         {!isDefault && !assignedCount && <ConfirmRowAction action="delete" label={text('删除路线', 'Delete route')}
@@ -297,10 +297,10 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
       : text(`已指定 ${assignedCount} 位用户。可在「用户指派」中调整。`, `${assignedCount} users assigned. Manage them in User assignments.`)}</Text>
       : <Text size="sm">{text('仅管理员可修改审批路线。', 'Only administrators can edit the route.')}</Text>}
     <Group gap="xs">
-      <Title order={3} size="h4">{text('审批层级', 'Approval steps')}</Title>
+      <Title order={3} fz="var(--app-section-title-size)">{text('审批层级', 'Approval steps')}</Title>
       <Badge color="gray" variant="light">{text(`${levels.length} 级`, `${levels.length} steps`)}</Badge>
     </Group>
-    <Timeline bulletSize={32} lineWidth={2}>
+    <Timeline className={classes.levels} bulletSize={32} lineWidth={2}>
       {levels.map(({ key, label, userId }, index) => {
         const number = index + 1
         const nameLabel = text(`第 ${number} 级名称`, `Step ${number} name`)
