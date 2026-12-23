@@ -46,7 +46,14 @@ export function IconTabs({ active, onTabChange, tabs, aside, asidePosition = 'st
   return (
     <Tabs
       unstyled
-      className={classes.workspace}
+      classNames={{
+        root: classes.tabs,
+        list: classes.tabsList,
+        tab: classes.tab,
+        tabSection: classes.section,
+        tabLabel: classes.label,
+        panel: layout.panel,
+      }}
       value={current}
       keepMounted={false}
       onChange={(key) => {
@@ -59,7 +66,6 @@ export function IconTabs({ active, onTabChange, tabs, aside, asidePosition = 'st
         <Tabs.List
           ref={list}
           aria-label={label}
-          className={classes.panes}
           onKeyDownCapture={(event) => {
             // Leave browser history shortcuts and single-entry route actions alone.
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -72,20 +78,17 @@ export function IconTabs({ active, onTabChange, tabs, aside, asidePosition = 'st
               value={tabKey}
               data-tab-key={tabKey}
               tabIndex={current === null ? (index === 0 ? 0 : -1) : undefined}
-              className={classes.default}
+              leftSection={<Icon path={icon} size="1.25rem" aria-hidden />}
+              rightSection={count != null && <span className={classes.count}>{count}</span>}
             >
-              <span className={classes.inner}>
-                <span className={classes.icon} aria-hidden="true"><Icon path={icon} size="100%" /></span>
-                <span className={classes.label}>{label}</span>
-                {count != null && <span className={classes.count}>{count}</span>}
-              </span>
+              {label}
             </Tabs.Tab>
           ))}
         </Tabs.List>
         {asidePosition === 'end' && aside}
       </header>
       {current === null ? <div className={layout.panel}>{children}</div> : tabs.map(({ tabKey }) => (
-        <Tabs.Panel key={tabKey} value={tabKey} className={layout.panel}>
+        <Tabs.Panel key={tabKey} value={tabKey}>
           {children}
         </Tabs.Panel>
       ))}

@@ -2,17 +2,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mantine-spacing-lg);
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
   min-block-size: var(--workspace-heading);
   min-inline-size: 0;
 }
 
+/* A detail title with a back link must not shrink to zero beside a long tab list. */
+.header > :not(.title):has(+ [role='tablist']) {
+  min-inline-size: min(100%, 14rem);
+}
+
 .header .title {
   flex: none;
-  max-inline-size: 40%;
+  max-inline-size: 100%;
   overflow-wrap: anywhere;
   font-size: 1.5rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.3;
 }
 

@@ -1,25 +1,50 @@
 /* Shared surface for semantic tables. Scrolling, column widths and compact editor rows remain local. */
 table.records {
-  --table-striped-color: var(--app-list-stripe);
-  --table-hover-color: var(--app-list-hover);
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--mantine-font-size-sm);
   line-height: var(--mantine-line-height-sm);
   overflow-wrap: anywhere;
 
   &:is([data-business-table='metrics'], [data-business-table='tree']) { font-variant-numeric: tabular-nums; }
   &[data-business-table='tree'] > tbody > tr { isolation: isolate; }
-  & > tbody > tr { height: var(--app-list-row-height); }
-  & > tbody > :where(tr:nth-child(odd)) { background-color: var(--app-list-stripe); }
+  & > tbody > :where(tr) { height: var(--app-list-row-height); }
 
-  & > thead > tr > th {
-    background: var(--app-list-header-bg);
-    color: var(--app-list-header-color);
-    font-weight: 600;
-    font-size: var(--mantine-font-size-sm);
-    padding-block: var(--mantine-spacing-xs);
+  /* Mantine UI · TableScrollArea. Keep scrolling and header offsets with the caller. */
+  & > :where(thead[data-sticky]) {
+    position: sticky;
+    top: var(--table-sticky-header-offset, 0);
+    background-color: var(--app-page-surface);
+  }
 
-    &:first-child { border-start-start-radius: var(--app-list-header-radius); }
-    &:last-child { border-start-end-radius: var(--app-list-header-radius); }
+  & > thead > tr > th:first-child { border-start-start-radius: var(--app-list-header-radius); }
+  & > thead > tr > th:last-child { border-start-end-radius: var(--app-list-header-radius); }
+}
+
+/* Shared by native column headings and the grid heading above RecordList. */
+.columnHeading,
+table.records > thead > tr > th {
+  padding-block: var(--mantine-spacing-sm);
+  background-color: var(--app-list-header-bg);
+  color: var(--app-list-header-color);
+  font-size: var(--mantine-font-size-sm);
+  line-height: var(--mantine-line-height-sm);
+  font-weight: 650;
+}
+
+/* Mantine UI · TableSort: the header control fills its cell, not just the text. */
+table.records[data-business-table='metrics'] > thead > tr > th:has(> button:only-child) {
+  padding: 0;
+
+  & > button {
+    width: 100%;
+    border-radius: inherit;
+    justify-content: flex-end;
+    padding: var(--mantine-spacing-sm) var(--table-horizontal-spacing, var(--mantine-spacing-md));
+    transition: background-color var(--app-hover-transition);
+
+    &:hover { background-color: var(--app-control-hover); }
+    &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
   }
 }
 
@@ -149,57 +174,6 @@ button.treeToggle:focus-visible,
   }
 }
 
-.fade {
-  animation: fade 0.5s linear;
-}
-
-.table {
-  & thead {
-    position: sticky;
-    top: 0;
-    z-index: 195;
-
-    background-color: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
-
-    & tr::after {
-      content: '';
-      display: block;
-      position: absolute;
-      bottom: -1px;
-      left: 0px;
-      width: 100%;
-      height: rem(2px);
-      background-color: var(--table-border-color);
-    }
-  }
-
-  & tbody tr td {
-    white-space: nowrap;
-
-    /*
-     * Mantine 9 adds `text-wrap: wrap` to the Text component, which overrides
-     * the inherited `white-space: nowrap` and lets cell content expand to
-     * multiple lines. Reset it so single-line cells stay single-line.
-     */
-    & :where(p) {
-      text-wrap: nowrap;
-    }
-  }
-}
-
-.fixed {
-  table-layout: fixed;
-
-  & tbody tr td {
-    padding-block: 0.5rem;
-  }
-}
-
-.clickable {
-  cursor: pointer;
-}
-
-.overflow {
-  scrollbar-width: none;
-  overflow-x: scroll;
+@media (prefers-reduced-motion: no-preference) {
+  .fade { animation: fade 0.5s linear; }
 }

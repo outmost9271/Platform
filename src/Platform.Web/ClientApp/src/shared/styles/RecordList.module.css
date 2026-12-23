@@ -8,19 +8,15 @@
 }
 
 .columns {
-  padding-block: var(--mantine-spacing-xs);
-  border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
-  background: var(--app-list-header-bg);
-  color: var(--app-list-header-color);
-  font-size: var(--mantine-font-size-sm);
-  line-height: var(--mantine-line-height-sm);
-  font-weight: 600;
+  composes: columnHeading from './Table.module.css';
+  border-start-start-radius: var(--app-list-header-radius);
+  border-start-end-radius: var(--app-list-header-radius);
 }
 
 .row,
 .link {
   min-block-size: var(--app-list-row-height);
-  padding-block: var(--mantine-spacing-sm);
+  padding-block: var(--mantine-spacing-xs);
   align-items: center;
 }
 
@@ -55,8 +51,11 @@
   transition: background-color var(--app-hover-transition);
 }
 
-.link > * { min-inline-size: 0; }
-.link [data-record-title] { font-weight: 600; }
+:is(.row, .link) > * { min-inline-size: 0; }
+.link [data-record-title] {
+  font-weight: 600;
+  transition: color var(--app-hover-transition);
+}
 .link:disabled { cursor: default; }
 .link:not(:disabled):is(:hover, :focus-visible) {
   background-color: var(--app-list-hover);
@@ -65,11 +64,28 @@
 .link:not(:disabled):active { background-color: var(--app-list-pressed); }
 .link:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
 
+.pagination .pageControl {
+  border: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+
+  &:not([data-active]) {
+    background-color: var(--app-page-field);
+    transition: background-color var(--app-hover-transition);
+
+    &:not(:disabled, [data-disabled]):hover { background-color: var(--app-control-hover); }
+  }
+
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: 2px; }
+}
+
 @container (width < 58rem) {
   .link > [data-label]::before {
     content: attr(data-label);
     display: block;
+    margin-block-end: 2px;
     color: var(--mantine-color-dimmed);
     font-size: var(--mantine-font-size-xs);
+    font-weight: 500;
   }
 }

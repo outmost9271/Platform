@@ -1,10 +1,19 @@
 import { Group, Pagination, Text, type GroupProps, type PaginationProps } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import classes from '@Shared/styles/RecordList.module.css'
 
 export function PageNumbers(props: PaginationProps) {
   const { t } = useTranslation()
-  return <Pagination getControlProps={(edge) => ({ 'aria-label': t(`common.pagination.${edge}`) })} {...props} />
+  return (
+    <Pagination
+      gap={6}
+      radius="var(--app-field-radius)"
+      classNames={{ root: classes.pagination, control: classes.pageControl }}
+      getControlProps={(edge) => ({ 'aria-label': t(`common.pagination.${edge}`) })}
+      {...props}
+    />
+  )
 }
 
 export function ListFooter({
@@ -28,12 +37,12 @@ export function ListFooter({
 }) {
   const compact = appearance === 'compact'
   return (
-    <Group justify="space-between" {...groupProps}>
-      <Text size="sm" c="dimmed" fw={compact ? 500 : undefined} role="status" aria-busy={pending || undefined}>
+    <Group justify="space-between" gap="sm" miw={0} {...groupProps}>
+      <Text size="sm" c="dimmed" fw={500} style={{ fontVariantNumeric: 'tabular-nums' }} role="status" aria-busy={pending || undefined}>
         {pending ? '\u00a0' : children}
       </Text>
       {!pending && total > pageSize && (
-        <PageNumbers size={compact ? 'sm' : undefined} value={page} onChange={onPageChange} total={Math.ceil(total / pageSize)} />
+        <PageNumbers size={compact ? 'input-xs' : 'input-sm'} value={page} onChange={onPageChange} total={Math.ceil(total / pageSize)} />
       )}
     </Group>
   )

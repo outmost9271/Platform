@@ -11,9 +11,19 @@ export type BusinessTableVariant = 'plain' | 'clickable' | 'metrics' | 'tree'
 export function BusinessTable({ variant = 'plain', className, ...props }: Omit<TableProps, 'variant'> & {
   variant?: BusinessTableVariant
 }) {
-  return <Table horizontalSpacing="md" verticalSpacing="sm" {...props} withRowBorders={false}
-    striped={false} highlightOnHover={false} data-business-table={variant}
-    className={[classes.records, className].filter(Boolean).join(' ')} />
+  return (
+    <Table
+      horizontalSpacing="md"
+      verticalSpacing={variant === 'metrics' ? 'xs' : 'sm'}
+      {...props}
+      withRowBorders={false}
+      striped="odd"
+      stripedColor="var(--app-list-stripe)"
+      highlightOnHover={false}
+      data-business-table={variant}
+      className={[classes.records, className].filter(Boolean).join(' ')}
+    />
+  )
 }
 
 /** A single native focus target, stretched over the row without replacing its table semantics. */

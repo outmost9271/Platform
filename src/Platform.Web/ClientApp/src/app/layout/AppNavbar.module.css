@@ -1,16 +1,52 @@
+.navbar {
+  --nav-gap: var(--mantine-spacing-sm);
+  gap: var(--mantine-spacing-md);
+  padding-block: 24px var(--mantine-spacing-md);
+  background-color: var(--app-nav-surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  & > :not(.navbarMain) { flex-shrink: 0; }
+
+  @media (max-height: 35em) {
+    --nav-gap: 6px;
+    gap: var(--mantine-spacing-xs);
+    padding-block: var(--mantine-spacing-xs);
+  }
+}
+
+/* Center the stack only while it fits; on short screens its first link must stay reachable. */
+.navbar .navbarMain {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  flex: 1 1 auto;
+  min-block-size: 48px;
+  overflow: hidden auto;
+  padding-block: 4px;
+  scroll-padding-block: 4px;
+
+  & > * { flex-shrink: 0; }
+}
+
+.slot,
 .link {
-  flex-shrink: 0;
+  flex: none;
   width: 40px;
   height: 40px;
-  border-radius: var(--mantine-radius-md);
+}
+
+.link {
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: var(--app-field-radius);
+  color: var(--mantine-color-dimmed);
   cursor: pointer;
 
-  color: var(--mantine-color-dimmed);
-
-  &:not([data-active]):hover {
+  &:where(a) { color: var(--mantine-color-text); }
+  &:disabled { cursor: default; opacity: 0.5; }
+  &:not(:disabled, [data-active]):is(:hover, [aria-expanded='true']) {
     background-color: var(--app-control-hover);
     color: var(--mantine-color-text);
     transition: background-color var(--app-hover-transition);
@@ -21,71 +57,36 @@
     color: var(--app-nav-active-color);
   }
 
-  &[data-active][data-admin-toggle] {
-    background-color: light-dark(#efd3da, #51363e);
-    color: light-dark(#854451, #efb4c0);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--mantine-color-anchor);
-    outline-offset: 2px;
+  /* The mode switch is not a second current location. */
+  &[data-admin-toggle][aria-pressed='true'] {
+    background-color: var(--mantine-color-text);
+    color: var(--app-page-surface);
   }
 }
 
-.navbar {
-  gap: var(--mantine-spacing-xs);
-  padding-block: var(--mantine-spacing-xs);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: none;
-  border-inline-end: 1px solid color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
-  background-color: var(--app-nav-surface);
+.logo { border-radius: var(--app-field-radius); }
 
-  & > :not(.section) {
-    flex-shrink: 0;
-  }
+.logo:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: 2px;
 }
 
 .tooltip {
-  margin-left: 20px;
   font-weight: 500;
   color: var(--app-nav-tooltip-color);
   background-color: var(--app-nav-tooltip-bg);
-}
-
-.section {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 48px;
-  gap: var(--mantine-spacing-xs);
-  justify-content: safe center;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-block: 4px;
-  scroll-padding-block: 4px;
-
-  @media (max-height: 35em) {
-    gap: 5px;
-  }
-}
-
-.logo {
-  align-self: center;
-  max-width: 100%;
-
-  & svg {
-    display: block;
-    max-width: 100%;
-    margin-inline-start: 0 !important;
-  }
 }
 
 .dropdown {
   max-height: calc(100dvh - var(--mantine-spacing-md));
   overflow-y: auto;
   overscroll-behavior: contain;
+
+  & [aria-current='true'] {
+    color: var(--app-option-check);
+    background-color: var(--app-option-selected);
+  }
 }
 
 .main {
