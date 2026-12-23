@@ -44,7 +44,7 @@ export function BoardStatus({ plan, period, today, compact }: {
   const status = boardStatus(plan, period, today)
   const [label, color] = {
     missing: [text('未创建', 'Not created'), 'gray'], pending: [text('待制定', 'Not planned'), 'orange'],
-    future: [text('未开始', 'Upcoming'), 'gray'], active: [text('执行中', 'Active'), 'blue'],
+    future: [text('未开始', 'Upcoming'), 'gray'], active: [text('执行中', 'Active'), undefined],
     due: [text('待复盘', 'Review due'), 'orange'], overdue: [text('逾期未复盘', 'Overdue'), 'red'], reviewed: [text('已复盘', 'Reviewed'), 'teal'],
   }[status]
   return <>
@@ -107,7 +107,7 @@ export function BoardCompletion({ items, period, open, member }: {
           <Table.Tbody>{dimensions.filter((type) => period.kind === 'week' || type !== 'opportunities').map((type) => {
             const { label, icon } = labels.groups[type]
             const row = workTotals(items.filter((item) => item.type === type))
-            return <Table.Tr key={type} data-dimension={type}>
+            return <Table.Tr key={type}>
               <Table.Td className={table.full}><Group gap="xs" wrap="nowrap">
                 <span className={classes.symbol}><Icon path={icon} size={0.75} aria-hidden /></span>
                 {row.all ? <TableTrigger onClick={(event) => open({ type, status: 'all' }, event.currentTarget)}>{label}</TableTrigger> : label}

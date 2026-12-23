@@ -18,8 +18,8 @@ export function BoardExecution({ tasks, label, ring }: { tasks: Counts; label: s
   const value = rate === null ? null : Math.min(100, rate)
   const display = boardRateText(rate)
   if (ring) return value === null ? <span>—</span> : <div className={classes.dial} role="progressbar" aria-label={label} aria-valuenow={value} aria-valuetext={display}>
-    <RingProgress size={108} thickness={8} roundCaps rootColor="rgb(255 255 255 / 16%)" aria-hidden
-      sections={[{ value, color: 'var(--dial-ink)' }]}
+    <RingProgress size={108} thickness={8} roundCaps rootColor="var(--app-list-pressed)" aria-hidden
+      sections={[{ value, color: 'var(--measure)' }]}
       label={<Text ta="center" fw={650} size="md">{display}</Text>} />
   </div>
   return <Group wrap="nowrap" gap="xs" justify="flex-end" miw={0}>

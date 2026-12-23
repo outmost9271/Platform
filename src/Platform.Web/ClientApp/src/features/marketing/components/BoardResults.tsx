@@ -44,7 +44,7 @@ function WeeklyWork({ period, metrics, personal, open, returnTo }: ResultsProps 
       const metric = metrics[dimension]
       const source = `week-${dimension}`
       const rate = percent(metric, 2)
-      return <div key={dimension} className={classes.workRow} data-dimension={dimension}>
+      return <div key={dimension} className={classes.workRow}>
         <Group gap="xs" wrap="nowrap">
           <span className={classes.symbol}><Icon path={icon} size={0.8} aria-hidden /></span>
           <TableTrigger aria-label={text(`查看${label}明细`, `View details: ${label}`)}

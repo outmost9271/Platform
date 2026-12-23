@@ -38,7 +38,7 @@ function AmountTarget({ period, metrics, dimension, team, open, returnTo }: Targ
   const attainment = boardRateText(rate)
   const source = `${period.kind}-${dimension}-amount`
   const { count, goal: planned } = metrics.opportunities
-  return <div className={classes.metric} data-dimension={dimension}>
+  return <div className={classes.metric}>
     <Group gap="xs" className={classes.caption}>
       <span className={classes.symbol}><Icon path={sales ? mdiChartLine : mdiBullseyeArrow} size={0.8} aria-hidden /></span>
       {sales ? text('业绩', 'Sales') : text('商机金额', 'Opportunity amount')}
