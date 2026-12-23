@@ -1,4 +1,4 @@
-/* Mantine UI · HeaderTabs, with separate filled tabs instead of the outline rail. */
+/* The page header has a title before the tabs. Embedded record tabs lead their row. */
 .tabs { display: contents; }
 
 .tabsList {
@@ -6,7 +6,7 @@
   flex-wrap: wrap;
   align-items: stretch;
   justify-content: flex-end;
-  gap: 6px;
+  gap: calc(var(--mantine-spacing-xs) / 2);
   min-inline-size: 0;
   max-inline-size: 100%;
   margin-inline-start: auto;
@@ -14,7 +14,18 @@
   &:first-child {
     justify-content: flex-start;
     margin-inline-start: 0;
+    gap: 6px;
+    --tab-surface: var(--app-page-field);
+    --tab-hover: var(--app-control-hover);
   }
+
+  &:not(:first-child) .tab {
+    gap: var(--mantine-spacing-xs);
+    padding-inline: var(--mantine-spacing-md);
+    border-radius: var(--mantine-radius-sm);
+  }
+
+  &:not(:first-child) .label { font-weight: 700; }
 }
 
 .tab {
@@ -28,7 +39,7 @@
   border: 0;
   border-radius: var(--app-field-radius);
   color: var(--mantine-color-dimmed);
-  background-color: var(--app-page-field);
+  background-color: var(--tab-surface, transparent);
   font-family: inherit;
   font-size: var(--mantine-font-size-sm);
   line-height: 1.25;
@@ -38,7 +49,7 @@
   &:not([data-active]):hover {
     transition: background-color var(--app-hover-transition);
     color: var(--mantine-color-text);
-    background-color: var(--app-control-hover);
+    background-color: var(--tab-hover, var(--app-page-field));
   }
 
   &[data-active] {

@@ -285,8 +285,12 @@ for (const scheme of schemeCases) {
       await expect(current).toHaveCSS('color', await themeColor(page, '--app-nav-active-color'))
       await expect(daily).toHaveCSS('background-color', await themeColor(page, '--app-tab-active-bg'))
       await expect(daily).toHaveCSS('color', await themeColor(page, '--app-tab-active-color'))
+      await expect(weekly).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await weekly.hover()
       await expect(weekly).toHaveCSS('background-color', await themeColor(page, '--app-page-field'))
-      await expect(weekly).not.toHaveCSS('background-color', await themeColor(page, '--app-tab-active-bg'))
+      await expect(daily).toHaveCSS('background-color', await themeColor(page, '--app-tab-active-bg'))
+      await main.getByRole('heading', { level: 1 }).hover()
+      await expect(weekly).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       const routes = [
         ['/reports', '汇报', '日报'],
         ['/reports?section=service-tickets', '汇报', '服务工单'],
