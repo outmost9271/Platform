@@ -29,7 +29,7 @@ export function WorkDatePickerInput({
       placeholder={props.placeholder ?? t('common.date_picker.placeholder')}
       valueFormat="YYYY年MM月DD日"
       getDayAriaLabel={(date) => date}
-      getDayAppearance={(date) => ({ status: dates.has(date) ? 'submitted' : undefined })}
+      getDayAppearance={dates.size ? (date) => ({ status: dates.has(date) ? 'submitted' : undefined }) : undefined}
       getDayProps={(date) => {
         const help = dates.has(date) ? submittedLabel?.(date)
           : typeof props.minDate === 'string' && date < props.minDate ? unavailableLabel?.(date, 'before')
@@ -38,7 +38,6 @@ export function WorkDatePickerInput({
           ...(excludeSubmittedDates && dates.has(date) ? { disabled: true } : {}),
           title: help,
           'aria-description': help,
-          style: { '--day-size': 'var(--work-calendar-day-size)' },
         }
       }}
       classNames={{ day: classes.day }}

@@ -1,11 +1,3 @@
 .day {
-  --work-calendar-day-size: 2.5rem;
-
-  &[data-disabled] {
-    opacity: 1;
-
-    & [data-calendar-number] {
-      opacity: 0.5;
-    }
-  }
+  --day-size-sm: 2.5rem;
 }

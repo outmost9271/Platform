@@ -3,7 +3,6 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  border-inline-end: 1px solid var(--app-hairline);
   padding-inline-end: var(--mantine-spacing-lg);
 }
 
@@ -38,9 +37,9 @@
 }
 
 .specialNode {
-  width: 100%;
   padding: 8px 10px;
-  text-align: start;
+  background-color: var(--app-page-field);
+  font-weight: 500;
 }
 
 .node {
@@ -64,11 +63,11 @@
 
 .specialNode:hover,
 .node:hover {
-  background: var(--app-list-hover);
+  background: var(--app-control-hover);
 }
 
 .specialNode[data-active],
-.node[data-active] {
+.node[data-selected] {
   color: var(--app-tree-active-color);
   background: var(--app-tree-active-bg);
 }
@@ -86,11 +85,9 @@
 }
 
 .nodeIcon { display: flex; }
-.node:not([data-active]) :is(.disclosure, .nodeIcon) { color: var(--mantine-color-dimmed); }
-
-.node[data-active] .disclosure {
-  color: inherit;
-}
+.node:not([data-selected]) :is(.disclosure, .nodeIcon) { color: var(--mantine-color-dimmed); }
+.node[data-selected] .disclosure { color: inherit; }
+.disclosure[aria-expanded='false'] svg { rotate: -90deg; }
 
 .nodeActions {
   opacity: 0;
@@ -99,7 +96,7 @@
 
 .node:hover .nodeActions,
 .node:focus-within .nodeActions,
-.node[data-active] .nodeActions,
+.node[data-selected] .nodeActions,
 .node[data-featured] .nodeActions {
   opacity: 1;
 }

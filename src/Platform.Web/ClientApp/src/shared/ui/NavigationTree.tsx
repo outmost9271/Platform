@@ -1,7 +1,6 @@
-import { ActionIcon, Box, Group, ScrollArea, Skeleton, Stack, Text, Title, Tooltip, Tree, UnstyledButton, getTreeExpandedState, useTree } from '@mantine/core'
-import { mdiChevronDown, mdiChevronRight, mdiFolderOutline, mdiPlus } from '@mdi/js'
+import { AccordionChevron, ActionIcon, Box, Group, NavLink, ScrollArea, Skeleton, Stack, Text, Title, Tooltip, Tree, getTreeExpandedState, useTree } from '@mantine/core'
+import { mdiFolderOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import cx from 'clsx'
 import { type ReactNode, useId, useMemo, useState } from 'react'
 import classes from './NavigationTree.module.css'
 import { SearchInput } from './SearchInput'
@@ -77,13 +76,12 @@ export function NavigationTree({
       <ScrollArea className={classes.treeScroll} classNames={nodeHints ? { content: classes.treeContent } : undefined} scrollbarSize={5}>
         <Stack gap={4} px={2} pb="md">
           {quickItems?.map((item) => (
-            <UnstyledButton key={item.value} className={classes.specialNode} aria-pressed={selectedId === item.value}
-              data-active={selectedId === item.value || undefined} onClick={() => onSelect(item.value)}>
-              <Group gap="sm" wrap="nowrap">{item.icon}<Text size="sm" fw={500}>{item.label}</Text></Group>
-            </UnstyledButton>
+            <NavLink component="button" type="button" key={item.value} className={classes.specialNode}
+              active={selectedId === item.value} aria-pressed={selectedId === item.value}
+              leftSection={item.icon} label={item.label} onClick={() => onSelect(item.value)} />
           ))}
           {treeData.length > 0 ? (
-            <Tree data={treeData} tree={tree} levelOffset={12}
+            <Tree data={treeData} tree={tree} levelOffset={12} classNames={{ label: classes.node }} aria-labelledby={heading}
               expandOnClick={false} expandOnSpace={false} selectOnClick={false}
               onFocus={(event) => {
                 // Mantine places keyboard focus on the treeitem, not the rendered label.
@@ -104,17 +102,16 @@ export function NavigationTree({
                 const hint = nodeHints?.get(node.value)
                 const label = <Text size="sm" fw={featured ? 700 : 500} truncate style={{ flex: 1 }}>{node.label}</Text>
                 const disclosure = (
-                  <ActionIcon type="button" className={classes.disclosure} size="sm" variant="transparent"
+                  <ActionIcon type="button" className={classes.disclosure} size="sm" variant="light" color="gray"
                     disabled={!hasChildren} aria-expanded={hasChildren ? isOpen : undefined}
                     aria-label={isOpen ? collapseLabel : expandLabel}
                     onClick={(event) => { event.stopPropagation(); tree.toggleExpanded(node.value) }}
                     style={{ visibility: hasChildren ? undefined : 'hidden' }}>
-                    <Icon path={isOpen ? mdiChevronDown : mdiChevronRight} size={0.75} aria-hidden="true" />
+                    <AccordionChevron size={16} aria-hidden />
                   </ActionIcon>
                 )
                 return (
-                  <div {...elementProps} className={cx(elementProps.className, classes.node)}
-                    data-featured={featured || undefined} data-active={selectedId === node.value || undefined}
+                  <div {...elementProps} data-featured={featured || undefined}
                     onClick={(event) => { elementProps.onClick(event); activate(node.value, hasChildren) }}>
                     {!featured && disclosure}
                     <span className={classes.nodeIcon} aria-hidden="true">

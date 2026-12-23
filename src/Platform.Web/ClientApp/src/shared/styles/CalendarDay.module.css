@@ -1,28 +1,33 @@
-.day {
+.cell {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 100%;
-  block-size: 100%;
-  pointer-events: none;
-}
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
 
-.number {
-  translate: -1px 2px;
-}
-
-.cell[data-outside]:not([data-disabled]) {
-  opacity: 1;
-
-  &:not([data-selected]) .number:not(.today) {
+  &[data-outside]:not([data-selected]),
+  &[data-disabled] {
     color: var(--mantine-color-dimmed);
-    opacity: 0.5;
+    opacity: 0.7;
+  }
+
+  /* Only the numeral is muted. Status marks and a highlighted business day stay legible. */
+  &:is([data-outside], [data-disabled]):has([data-calendar-number]) {
+    opacity: 1;
+
+    &:not([data-selected]) [data-calendar-number]:not(.today) {
+      opacity: 0.7;
+    }
+  }
+
+  &[data-selected] {
+    font-weight: 600;
   }
 }
 
+/* Inset only the single-day surface, never the button hit area or a continuous week. */
 .cell.singleCell {
-  position: relative;
   isolation: isolate;
 
   &,
@@ -34,54 +39,42 @@
   &::before {
     content: '';
     position: absolute;
-    inset: calc(var(--day-size) * 0.125);
+    inset: calc(var(--day-size) / 8);
     z-index: -1;
-    border-radius: var(--mantine-radius-default);
+    border-radius: var(--app-field-radius);
     pointer-events: none;
   }
 
   &:not([data-selected])::before { transition: background-color var(--app-hover-transition); }
 
-  &[data-selected]::before {
-    background-color: var(--mantine-primary-color-filled);
-  }
-
-  &[data-selected] .number {
+  &[data-selected] {
     color: var(--app-filled-foreground);
+
+    &::before { background-color: var(--mantine-primary-color-filled); }
   }
 
-  &:is(:active, :focus-visible):not(:disabled, [data-selected])::before {
+  &:is(:hover, :active, :focus-visible):not(:disabled, [data-selected], [data-static])::before {
     background-color: var(--app-control-hover);
-  }
-
-  @media (hover: hover) {
-    &:hover:not(:disabled, [data-selected])::before {
-      background-color: var(--app-control-hover);
-    }
   }
 }
 
-.cell[data-selected] .status svg path,
-.cell[aria-current='date'] .status svg path {
-  paint-order: stroke fill;
-  stroke: light-dark(var(--mantine-color-white), var(--mantine-color-dark-9));
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+.cell:has(.status) [data-calendar-number] {
+  translate: -1px 2px;
 }
 
 .status {
   position: absolute;
   inset-block-start: 2px;
   inset-inline-end: 2px;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 1rem;
-  block-size: 1rem;
+  display: flex;
+  border-radius: 50%;
+  background-color: var(--app-picker-surface);
   color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4));
-}
+  pointer-events: none;
 
-.status[data-status='draft'] {
-  color: light-dark(var(--mantine-color-orange-8), var(--mantine-color-orange-4));
+  &[data-status='draft'] {
+    color: light-dark(var(--mantine-color-orange-8), var(--mantine-color-orange-4));
+  }
 }
 
 .today {
@@ -89,7 +82,7 @@
   place-items: center;
   inline-size: calc(var(--day-size) * 0.72);
   block-size: calc(var(--day-size) * 0.72);
-  border-radius: var(--mantine-radius-default);
+  border-radius: var(--app-field-radius);
   background-color: var(--mantine-primary-color-filled);
   color: var(--app-filled-foreground);
   font-weight: 700;

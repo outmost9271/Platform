@@ -25,7 +25,7 @@
 | 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/shared/ui/CalendarDay.tsx) | 按日选择封装 `DatePickerInput`，共用触发图标、浮层、日期格和角标；范围、选择逻辑、状态和挂载位置归调用方，见[日历外观](#日历外观) |
 | 年、季、月日历 | [YearField、QuarterField、MonthField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx) | 分别封装 `YearPickerInput`、`QuarterPickerInput`、`MonthPickerInput`，返回所选周期首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/shared/ui/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketDateField.tsx) 附加手动录入 |
-| 整周选择 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css) | 市场计划的 [PeriodTools](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) 用 `dayLayout="continuous"` 连续高亮整周，周期归属和可选范围见[计划规则](../business/marketing-plans.md#创建和查看) |
+| 整周选择 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css) | 市场计划的 [PeriodTools](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) 用 `dayLayout="continuous"` 接入 `WeekPickerInput`，点周号或日期选择整周，周期归属和可选范围见[计划规则](../business/marketing-plans.md#创建和查看) |
 | 空结果和可重试错误 | [Empty](../../src/Platform.Web/ClientApp/src/shared/ui/Empty.tsx)、[RetryNotice](../../src/Platform.Web/ClientApp/src/shared/ui/RetryNotice.tsx) | 客户列表、用户表格和工单按需用标准、区域或紧凑空态。后台、客户、联系人和工单的局部重试不遮住有效数据、不提交表单。加载、错误、未登录不作空结果；权限、冲突、结果未知和成功不作普通失败重试 |
 | 认证、账号与系统设置 | [StrengthPasswordInput](../../src/Platform.Web/ClientApp/src/shared/ui/StrengthPasswordInput.tsx)、[ColorPreview](../../src/Platform.Web/ClientApp/src/shared/ui/ColorPreview.tsx) | 复用密码强度与色板，保留认证页壳。头像按钮可用键盘打开 `Dropzone`，平台标志用 `FileInput`，重置图标须有可访问名称；保留权限检查、大小格式说明及预览 |
 | 指标标题、图标和分布环 | [MetricLabel、MetricSymbol、DistributionRing](../../src/Platform.Web/ClientApp/src/shared/ui/MetricDisplay.tsx) 与[摘要样式](../../src/Platform.Web/ClientApp/src/shared/ui/MetricDisplay.module.css) | 复用摘要栏、数字和图例的布局。仅有明细的标题传 `interactive`，点击与焦点由外层按钮承接。分布环接收已计算的百分比与色值；空分布不画假区段，保留中心文字。详见[固定示例](visual-regression.md#展示页) |
@@ -113,25 +113,23 @@
 
 ## 平级下拉与组织工具栏
 
-`AppSelect` 选中后收起，再次打开可换值，“×”只清空。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围由业务层负责。单选和多选的 `renderOption` 由共享层补齐右侧对勾列，调用方不用重复绘制。类名支持对象与函数，均与共享类名组合。
+`AppSelect`、`AppMultiSelect` 复用 Mantine [Select](https://mantine.dev/core/select/) 和 [MultiSelect](https://mantine.dev/core/multi-select/) 的 `filled` 变体及组合框键盘交互。默认选项用 `withAlignedLabels` 和 `checkIconPosition="right"`；只有业务自定义 `renderOption` 时共享层才补对勾。类名支持对象与函数，均与共享类名组合。
+
+`AppSelect` 选中后收起，再次打开可换值。可清空时用“×”替代默认箭头，只清空不展开；自定义右侧内容和加载提示保留。远程候选打开时重置查询并加载，已选名称不当作查询词；候选回显范围、加载失败与重试归业务层。
 
 `AppMultiSelect` 用数组表示多选，点选后保留下拉面板，已选项带对勾，重新点选取消；输入框内按名称显示可移除的标签。`searchable` 支持搜索，`clearable` 同时提供全部清空。选择值和候选均由业务提供，已选项的移除和清空按钮有本地化名称。
 
 [SelectionControls.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/SelectionControls.module.css) 承载共享下拉面板和工具栏表面；[TreeSelect.module.css](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.module.css) 在共享下拉表面上保留树选择的布局。工具栏沿用[字段尺寸](#字段尺寸与对齐)，静止边框透明；选项文字和右侧 `16px` 对勾预留区间隔 `8px`，未选中时也对齐。默认 `appearance="form"` 保留表单尺寸。对工具栏的已生效筛选，调用方按业务条件传 `filterActive`，由 `AppSelect` 加重并着色选项值；“全部”、普通表单或选择查看对象不自动强调。参见[下拉展示](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)的「工具栏筛选」。
 
-| 局部用途 | 日间 | 夜间 |
-| --- | --- | --- |
-| 下拉面板 | `#FFFFFF` | `#222B34` |
-| 阴影 | `0 4px 16px #203B4424` | `0 4px 16px #0006` |
-
-输入、文字、辅助图标和悬停沿用[全局表面](foundations.md#表面颜色与主题)。平级和树形下拉共用当前品牌的选中底色与前景，前景用于对勾。对勾与实际底色对比至少 `3:1`；区分悬停、焦点和选中，保留对勾与辅助技术可读的选中状态。
+下拉面板使用 `--app-picker-surface` 和共享浮层阴影，分组标题不加装饰线。输入、文字、辅助图标和悬停沿用[全局表面](foundations.md#表面颜色与主题)。平级和树形下拉共用当前品牌的选中底色与前景，前景用于选项文字和对勾。对勾与实际底色对比至少 `3:1`；区分悬停、焦点和选中，保留对勾与辅助技术可读的选中状态。
 
 ## 树形选择交互
 
+- 触发框复用 [Mantine 树形组合框](https://github.com/mantinedev/mantine/blob/9.8.2/apps/mantine.dev/src/combobox-examples/examples/TreeSelectCombobox/TreeSelectCombobox.tsx) 的 `InputBase`、占位和箭头。带搜索和确认区的面板保持 `Popover` 对话框语义，内部用 `Tree` 而非把节点拍平成普通选项。可选空项和侧栏快捷范围使用按钮形式的 `NavLink`；侧栏树仍即时切换。
 - 浮层与字段等宽：搜索、可滚动树、可选空项、右对齐取消/确认。先取消后确认，确认主按钮。
 - 首次点击暂选；再次点击已暂选且有下级的节点才展开/收起；再次点击叶子不清空。只有确认应用值；取消、Escape 和外部点击舍弃暂选。取消、确认或按 Escape 后焦点回到触发框。搜索框、树节点和按钮上的 Escape 只关闭浮层，再按才由外层弹窗处理。是否允许空项、选择自身或下级由业务决定。
 - 打开时回显已确认路径，展开选中分支；搜索保留匹配项的上级路径。行缩进 `14px`、至少高 `32px`，行间 `4px`，选中另有右侧对勾。
-- 浮层不推动外层弹窗；搜索和按钮固定，树区上限 `250px`，矮屏缩短。滚动条预留 `8px`、内容侧留白 `14px`。既有默认日间测量：绿色行到滑块约 `15.6px`，对勾距行右边 `10px`；这不是所有缩放下的固定测量承诺。有无滚动条均不横移。
+- 浮层不推动外层弹窗；搜索和按钮固定，树区上限 `250px`，矮屏缩短。滚动条预留 `8px`、内容侧留白 `14px`，对勾距行右边 `10px`。有无滚动条均不横移。
 
 ## 弹窗与提交状态
 
@@ -152,10 +150,14 @@
 
 ## 日历外观
 
-`DateField` 默认按单日选择。选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白，点击面积不变。`CalendarDay` 的状态角标距上、右各 `2px`，大小 `1rem`，不拦截日期点击。跨月淡化未选数字，不淡化角标。[日报](../business/daily-reports.md)使用绿色对勾标记已提交、橙色铅笔标记本人草稿，无记录不加角标，调用方同时提供可访问的状态说明；见[日期格状态示例](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcaseExamples.tsx)。工单跟进用绿色圆圈对勾标记已占用日期，禁用时仍可辨认；可选范围见[每日跟进](../business/service-tickets.md#每日跟进)。
+`DateField` 和周期字段使用 Mantine Dates 的 `filled` 触发框，左侧日历图标，右侧按需显示清除按钮。字段两侧不设置前后周期按钮。弹层内采用 [层级标题在前的布局](https://mantine.dev/dates/date-picker/#change-header-controls-order)：点左侧标题进入月份或年份网格，右侧翻页可继续浏览其他月份、年份或十年段。键盘可聚焦标题、翻页和选项。
 
-市场计划选周时，选中行使用连续浅底，周内无缝，相邻周间隔 `4px`。当天数字使用实心主题底，跨月也不淡化。
+`DateField` 直接支持 [预设项](https://mantine.dev/dates/date-picker-input/#presets)，例如 `presets={[{ value: today, label: '今天' }]}`。业务方传入有效的业务日期和本地化文案，选择后沿用字段的 `onChange`。快捷按钮在日历下方右对齐，独立底色，无侧栏和分隔线；未传或传空数组不占位。
 
-`YearField` 打开年份网格，`QuarterField` 展示当年四个季度，`MonthField` 展示四行三列的月份日历，不使用下拉列表。浏览日历不提交选择；点选或键盘确认目标周期才回填。选中格沿用品牌底色和对比前景。业务方可通过对应的 `getYearControlProps`、`getQuarterControlProps` 或 `getMonthControlProps` 标注当期或禁用无效周期。未选中的当期以轮廓区分；日期范围和挂载位置由调用方决定。
+`DateField` 默认按单日选择，普通日期使用原生日期格，需要角标或当天高亮时才用 `CalendarDay`。选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白，点击面积不变。`CalendarDay` 的状态角标距上、右各 `2px`，大小 `1rem`，不拦截日期点击。跨月淡化未选数字，不淡化角标。[日报](../business/daily-reports.md)使用绿色对勾标记已提交、橙色铅笔标记本人草稿，无记录不加角标，调用方同时提供可访问的状态说明；见[日期格状态示例](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcaseExamples.tsx)。工单跟进用绿色圆圈对勾标记已占用日期，禁用时仍可辨认；可选范围见[每日跟进](../business/service-tickets.md#每日跟进)。
 
-上述字段与 `DateField` 共用触发框和浮层边界，支持默认和方边外观。桌面窄容器内的日期面板须容纳七列，矮窗口打开后首末行应可见可点，不因弹窗裁切而丢列。工单日期浮层挂载在弹窗滚动区外，按视口可用空间调整位置。
+整周选择用 [WeekPickerInput](https://mantine.dev/dates/week-picker-input/) 的周号按钮、行悬停与键盘导航。市场计划以周一为首日，点周号或周内可选日期返回周一；可用方向键切换周号并按 Enter 确认。选中行连续浅底，周内无缝，相邻周间隔 `4px`。当天数字使用实心主题底，跨月也不淡化。
+
+`YearField` 打开年份网格，`QuarterField` 展示当年四个季度，`MonthField` 展示四行三列的月份日历，不使用下拉列表。浏览日历不提交选择；点选或键盘确认目标周期才回填。选中格沿用品牌底色和对比前景。业务方可通过对应的 `getYearControlProps`、`getQuarterControlProps` 或 `getMonthControlProps` 标注当期或禁用无效周期。未选中的当期以浅品牌底和加重文字区分；日期范围和挂载位置由调用方决定。
+
+上述字段与 `DateField` 共用触发框和浮层边界，触发框按[字段尺寸](#字段尺寸与对齐)设置，浮层支持默认和方边外观。桌面窄容器内的日期面板须容纳七列日期（整周选择另留周号列），矮窗口打开后首末行应可见可点，不因弹窗裁切而丢列。工单日期浮层挂载在弹窗滚动区外，按视口可用空间调整位置。
