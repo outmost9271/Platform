@@ -64,9 +64,9 @@ export function BidList({ quotes, create, position, remember }: {
       : <div className={table.wide}>
         <BusinessTable variant="clickable" aria-label={text('报价单列表', 'Quote list')} layout="fixed" tabularNums>
           <Table.Thead><Table.Tr>
-            <Table.Th scope="col" w="14%">{text('报价单号', 'Quote number')}</Table.Th>
+            <Table.Th scope="col" w="11%">{text('报价单号', 'Quote number')}</Table.Th>
             <Table.Th scope="col">{items}</Table.Th>
-            <Table.Th scope="col" w="17%" ta="right">{amount}</Table.Th>
+            <Table.Th scope="col" w="13rem" ta="end">{amount}</Table.Th>
             <Table.Th scope="col" w="14%">{status}</Table.Th>
             <Table.Th scope="col" w="13%">{submitter}</Table.Th>
             <Table.Th scope="col" w="11.5rem">{time}</Table.Th>
@@ -76,7 +76,7 @@ export function BidList({ quotes, create, position, remember }: {
             const params = new URLSearchParams(search)
             params.set('quoteId', quote.id)
             return <Table.Tr key={quote.id}>
-              <Table.Td className={table.primary}>
+              <Table.Td className={table.primary} ff="monospace">
                 <Link className={records.trigger} aria-label={text(`查看报价单 ${quote.code}`, `View quote ${quote.code}`)}
                   to={`?${params}`} state={state} ref={saved?.id === quote.id ? previous : undefined}
                   onClick={(event) => {
@@ -87,13 +87,13 @@ export function BidList({ quotes, create, position, remember }: {
               </Table.Td>
               <Table.Td data-label={items}>
                 <Group gap={6} wrap="nowrap">
-                  <Text size="sm" lineClamp={1} title={quote.lines[0]?.name}>{quote.lines[0]?.name || '—'}</Text>
+                  <Text size="sm" miw={0} lineClamp={1} title={quote.lines[0]?.name}>{quote.lines[0]?.name || '—'}</Text>
                   {quote.lines.length > 1 && <Text size="xs" c="dimmed" flex="none">
                     {text(`等 ${quote.lines.length} 项`, `${quote.lines.length} items`)}
                   </Text>}
                 </Group>
               </Table.Td>
-              <Table.Td data-label={amount} ta="right" fw={600}>{quote.lines.length ? formatMoney(quote.total) : '—'}</Table.Td>
+              <Table.Td data-label={amount} ta="end"><span className={styles.amount}>{quote.lines.length ? formatMoney(quote.total) : '—'}</span></Table.Td>
               <Table.Td data-label={status}>
                 <Group gap={6}>
                   <Badge variant="light" color={color}>{label}</Badge>

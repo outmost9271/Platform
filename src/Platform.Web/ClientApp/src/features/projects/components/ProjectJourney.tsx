@@ -29,9 +29,9 @@ export type DetailActions = {
 }
 
 function AmountRow({ label, value }: { label: string; value: string }) {
-  return <Group gap="xs" justify="space-between">
+  return <Group gap={6} align="baseline">
     <Text size="sm" c="dimmed">{label}</Text>
-    <Text size="sm" fw={600}>{value}</Text>
+    <Text ms="auto" ta="end" fw={600}>{value}</Text>
   </Group>
 }
 
@@ -232,20 +232,19 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       <div className={css.main} inert={busy || undefined} aria-busy={busy}>
         <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />
         <aside className={css.conditions}>
-          <Stack gap={editing ? 'sm' : 'md'}>
+          <Stack gap="xs">
             <Group justify="space-between" wrap="nowrap">
               <Group gap={8} wrap="nowrap">
-                {editing && <Icon path={mdiClipboardListOutline} size={0.88} aria-hidden />}
+                <Icon path={mdiClipboardListOutline} size={0.88} color="var(--mantine-color-anchor)" aria-hidden />
                 <Text fw={600}>{text('确认事项', 'Checklist')}</Text>
               </Group>
-              {editing ? <Badge variant="light" size="lg">{confirmed} / {step.tasks.length}</Badge>
-                : <Text size="sm" c="dimmed">{confirmed} / {step.tasks.length}</Text>}
+              <Text className={css.count} size="sm" c="dimmed"><strong>{confirmed}</strong> / {step.tasks.length}</Text>
             </Group>
-            <Progress size={editing ? 6 : 5} value={step.tasks.length ? confirmed / step.tasks.length * 100 : 100}
+            <Progress size={5} color="var(--app-measure)" bg="var(--app-list-pressed)" value={step.tasks.length ? confirmed / step.tasks.length * 100 : 100}
               aria-label={text('事项完成进度', 'Checklist progress')} />
-            <Stack gap={editing ? 0 : 'md'}>
+            <Stack gap={0}>
               {step.tasks.map((task) => <Checkbox key={task} label={stageText(task)} checked={shown.completedTasks.includes(task)} disabled={!editing}
-                classNames={editing ? { root: css.task, inner: css.taskBox, labelWrapper: css.taskCopy, label: css.taskLabel } : undefined}
+                classNames={{ root: css.task, inner: css.taskBox, labelWrapper: css.taskCopy, label: css.taskLabel }}
                 iconColor="var(--app-filled-foreground)" onChange={(event) => {
                   const checked = event.currentTarget.checked
                   patch({ completedTasks: step.tasks.filter((name) => name === task ? checked : shown.completedTasks.includes(name)) })

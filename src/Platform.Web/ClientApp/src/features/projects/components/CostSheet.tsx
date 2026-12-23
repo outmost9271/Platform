@@ -128,7 +128,7 @@ export default function CostSheet({ project, meta, editable, onChange, onLock }:
     </WorkspaceToolbar>
     <PriceSheetBody sheet={sheet} kind="cost" editor={draft && report ? { draft, report, attempted, change: setDraft } : undefined} />
     {feedback}
-    {draft && <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel} cancelDisabled={busy} saving={busy}
+    {draft && <FormActions className={styles.commands} cancelLabel={text('取消', 'Cancel')} onCancel={cancel} cancelDisabled={busy} saving={busy}
       submitLabel={text('保存成本单', 'Save cost sheet')} onSubmitClick={save} submitDisabled={conflict || !dirty} />}
     {importing && <ImportCosts close={() => setImporting(false)} replace={next => {
       setDraft(next)

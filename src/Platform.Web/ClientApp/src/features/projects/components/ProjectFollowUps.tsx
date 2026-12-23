@@ -31,7 +31,7 @@ export function FollowUpList({ records, canReadChannels, addAction }: {
   return <Stack gap="lg">
     <WorkspaceToolbar actions={addAction}>
       <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
-      <Text size="sm" c="var(--project-muted)">{text(`共 ${records.length} 条`, `${records.length} total`)}</Text>
+      <Text size="sm" c="dimmed">{text(`共 ${records.length} 条`, `${records.length} total`)}</Text>
     </WorkspaceToolbar>
     {!records.length ? <Empty appearance="panel" mdiPath={mdiNoteTextOutline} title={text('暂无跟进记录', 'No follow-ups yet')}
       description={addAction ? text('点击「新增跟进」，记录沟通内容和下一步计划。', 'Add a follow-up to record the discussion and next steps.') : undefined} /> :
@@ -56,12 +56,14 @@ export function FollowUpList({ records, canReadChannels, addAction }: {
                 <span>{text('录入于', 'Recorded at')} {formatDateTime(item.createdAt)}</span>
               </Group>
             </Group>
-            <ProjectFollowUpSummary item={item} canReadChannels={canReadChannels} />
+            <div className={css.people}>
+              <ProjectFollowUpSummary item={item} canReadChannels={canReadChannels} />
+            </div>
             <dl className={css.fields}>
               <dt><Icon path={mdiMessageTextOutline} size={0.78} aria-hidden />{text('跟进内容', 'Follow-up')}</dt>
               <dd className={journey.prose}>{item.content}</dd>
               {item.nextPlan && <>
-                <dt><Icon path={mdiFlagOutline} size={0.78} color="var(--mantine-color-anchor)" aria-hidden />{text('下一步计划', 'Next steps')}</dt>
+                <dt><Icon path={mdiFlagOutline} size={0.78} aria-hidden />{text('下一步计划', 'Next steps')}</dt>
                 <dd className={journey.prose}>{item.nextPlan}</dd>
               </>}
             </dl>
@@ -141,7 +143,7 @@ export function AddFollowUp({ project, meta, onChange, onClose, onHideChannels, 
   return <DraggableModal opened onClose={cancel} busy={busy} closeOnEscape={!picker} closeOnClickOutside={!picker}
     title={text('新增跟进', 'Add follow-up')} size="lg">
     <form noValidate onSubmit={submit}>
-      <Stack gap="md" className={journey.editFields}>
+      <Stack gap="md">
         {read.error ? <ReadError error={read.error} retry={reload} /> : options ? <>
           {rejected && <Alert color="orange" role="alert">
             {text('未能保存，请核对最新可选人员和跟进内容后再试。', 'Not saved. Check the available contacts and follow-up details before retrying.')}

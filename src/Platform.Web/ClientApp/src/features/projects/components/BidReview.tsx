@@ -72,8 +72,8 @@ function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMet
       <ol className={styles.timeline}>
         {chain.route.steps.map((step, index) => (
           <li key={step.userId}>
-            <Group className={styles.step} gap="xs" wrap="nowrap">
-              <Badge circle size="lg" variant="light" color="gray">{index + 1}</Badge>
+            <Group className={styles.step} gap="xs" wrap="nowrap" align="flex-start">
+              <Badge circle size="lg" variant="light" className={styles.ordinal}>{index + 1}</Badge>
               <Text size="sm" fw={600}>{step.label}</Text>
             </Group>
             <Text size="sm" className={styles.secondary}>
@@ -96,15 +96,15 @@ function ApprovalHistory({ quote, userId }: { quote: ProjectQuote; userId: strin
     waiting: text('等待中', 'Waiting'),
     skipped: text('未执行', 'Skipped'),
   }
-  const colors = { approved: 'teal', rejected: 'red', pending: 'blue', waiting: 'gray', skipped: 'gray' }
+  const colors = { approved: 'teal', rejected: 'red', pending: undefined, waiting: 'gray', skipped: 'gray' }
   return (
     <ol className={styles.timeline}>
       {quote.steps.map((step, index) => (
-        <li key={step.userId}>
-          <Group className={styles.step} gap="xs" wrap="nowrap">
-            <Badge circle size="lg" variant="light" color={colors[step.status]}>{index + 1}</Badge>
+        <li key={step.userId} aria-current={step.status === 'pending' ? 'step' : undefined}>
+          <Group className={styles.step} gap="xs" wrap="nowrap" align="flex-start">
+            <Badge circle size="lg" variant="light" className={styles.ordinal}>{index + 1}</Badge>
             <Text size="sm" fw={600}>{step.label}</Text>
-            <Badge color={colors[step.status]} variant="light" style={{ flexShrink: 0 }}>{labels[step.status]}</Badge>
+            <Badge size="lg" color={colors[step.status]} variant="light">{labels[step.status]}</Badge>
           </Group>
           <Text size="sm" mt={3}>
             {step.userName}{step.userId === userId && text('（我）', ' (me)')}
@@ -144,7 +144,7 @@ function Decision({ step, opinion, change, decide, pending, locked }: DecisionPr
   }
   return (
     <Stack className={styles.actionArea} gap="sm">
-      <Text fw={600}>{text(`第 ${step + 1} 级 · 待我审批`, `Level ${step + 1} · My decision`)}</Text>
+      <Title order={3} fz="var(--app-section-title-size)">{text(`第 ${step + 1} 级 · 待我审批`, `Level ${step + 1} · My decision`)}</Title>
       <Textarea ref={input} label={text('审批意见', 'Review comments')} autosize minRows={3} maxRows={10}
         value={opinion} onChange={(event) => change(event.currentTarget.value)}
         error={opinionError(opinion, !rejecting, text)}

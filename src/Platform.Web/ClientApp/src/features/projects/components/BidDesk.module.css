@@ -1,14 +1,12 @@
 .desk {
   min-inline-size: 0;
   overflow-wrap: anywhere;
-  --bid-rule: color-mix(in srgb, var(--mantine-color-text) 14%, transparent);
-  --bid-muted: var(--app-panel-dimmed, var(--mantine-color-dimmed));
+  font-variant-numeric: tabular-nums;
 }
 
 .paper {
   container: bid-paper / inline-size;
   min-inline-size: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 .facts {
@@ -22,24 +20,27 @@
 
   & > div { min-inline-size: 0; flex: 1 1 10rem; }
   & > div:nth-child(-n + 2) { flex: 2 1 15rem; }
-  & dt { font-size: var(--mantine-font-size-sm); color: var(--bid-muted); }
+  & dt { font-size: var(--mantine-font-size-sm); color: var(--mantine-color-dimmed); }
   & dd { margin: 5px 0 0; font-size: var(--mantine-font-size-md); font-weight: 600; }
 }
 
-.ledger th[data-field='quantity'] { inline-size: 7.5rem; }
-.ledger th[data-field='unit'] { inline-size: 5rem; }
-.ledger th[data-field='unitPrice'] { inline-size: 8.75rem; }
-.ledger th[data-field='amount'] { inline-size: 10.5rem; }
+/* Leave room for the saved figures including currency, grouping and cents. */
+.ledger th[data-field='quantity'] { inline-size: 8rem; }
+.ledger th[data-field='unit'] { inline-size: 5.5rem; }
+.ledger th[data-field='unitPrice'] { inline-size: 10rem; }
+.ledger th[data-field='amount'] { inline-size: 13rem; }
 .required { color: var(--mantine-color-error); }
 
-.ledger td {
-  vertical-align: top;
+.ledger td { vertical-align: top; }
+.ledger:not([data-editing]) td {
   white-space: pre-wrap;
+  line-height: 1.65;
+  &[data-field='name'] { font-weight: 500; }
 }
 
 .index,
-.ledger td[data-field='specification'],
-.secondary { color: var(--bid-muted); }
+.ledger:not([data-editing]) td:is([data-field='specification'], [data-field='unit']),
+.secondary { color: var(--mantine-color-dimmed); }
 
 .numeric,
 .ledger :is(th, td):is([data-field='amount'], [data-field='quantity'], [data-field='unitPrice']) {
@@ -47,18 +48,48 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ledger [data-editing] :is(.index, .amount) { line-height: var(--app-form-field-size); }
+.ledger[data-editing] {
+  & :is(.index, .amount) { line-height: var(--app-form-field-size); }
+  & :is(input, textarea) { padding-inline: var(--mantine-spacing-xs); }
+  & .fieldError { text-align: start; }
+  & tr:focus-within :is(.index, .amount) { color: var(--mantine-color-anchor); }
+}
+@container bid-paper (width >= 52rem) {
+  .ledger[data-editing] {
+    & th:is([data-field='name'], [data-field='specification'], [data-field='unit']) { padding-inline-start: var(--mantine-spacing-md); }
+    & th:is([data-field='quantity'], [data-field='unitPrice']),
+    & :is(th, td)[data-field='amount'] { padding-inline-end: var(--mantine-spacing-md); }
+  }
+}
 .amount { font-weight: 600; }
 
+.sheetFooter {
+  border-block-start: 1px solid var(--app-hairline);
+  padding-block-start: var(--mantine-spacing-sm);
+  padding-inline-end: var(--mantine-spacing-md);
+}
 .total {
+  margin-inline-start: auto;
+  min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: baseline;
   gap: 4px var(--mantine-spacing-md);
   text-align: end;
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
-  & output { color: var(--app-tinted-text); }
+  & output {
+    font-size: clamp(1.5rem, 2.3cqw, 1.875rem);
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    font-weight: 650;
+    color: var(--mantine-color-anchor);
+  }
+  & output[data-empty='true'] { color: var(--mantine-color-dimmed); }
+  & output[data-empty='false']::first-letter {
+    font-size: 0.7em;
+    font-weight: 500;
+    margin-inline-end: 0.15em;
+  }
   & [role='alert'] { flex-basis: 100%; }
 }
 
@@ -70,15 +101,15 @@
 
 .review {
   min-inline-size: 0;
-  padding-block-start: var(--mantine-spacing-xs);
+  padding-block-start: var(--mantine-spacing-lg);
+  border-block-start: 1px solid var(--app-hairline);
   & > h2 { margin-block-end: var(--mantine-spacing-xs); }
 }
 
 .timeline {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--mantine-spacing-md);
-  font-variant-numeric: tabular-nums;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--mantine-spacing-lg) var(--mantine-spacing-sm);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -87,21 +118,24 @@
   & > li:not(:last-child) .step::after {
     content: '';
     flex: 1 0 1rem;
-    border-block-start: 1px solid var(--bid-rule);
+    margin-block-start: 13px;
+    border-block-start: 1px solid var(--app-hairline);
   }
+  & > li[aria-current='step'] .step > p { color: var(--mantine-color-anchor); }
 }
 
 .step {
   margin-block-end: 4px;
   & > :global(.mantine-Badge-root) { flex: none; }
-  & > p { min-inline-size: 0; }
+  & > p { min-inline-size: 0; padding-block-start: 3px; }
+  & .ordinal { background: var(--app-page-field); color: var(--mantine-color-dimmed); }
 }
 
 .actionArea,
 .commands {
   min-inline-size: 0;
   padding-block-start: var(--mantine-spacing-md);
-  border-block-start: 1px solid var(--bid-rule);
+  border-block-start: 1px solid var(--app-hairline);
 }
 
 /* Keep actions reachable on long quotes without covering the focused input. */
@@ -119,11 +153,15 @@
 @container bid-paper (width < 52rem) {
   .items { --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr); }
   .ledger .index { grid-area: 2 / 1; }
-  .ledger [data-editing] td[data-label] { align-items: start; }
+  .ledger[data-editing] td[data-label] { align-items: start; }
+  .sheetFooter { padding-inline-end: var(--mantine-spacing-xs); }
   .ledger td[data-field='name'],
   .ledger td[data-field='specification'] { grid-column: 2 / 4; }
   .ledger td[data-field='quantity'],
   .ledger td[data-field='unitPrice'] { grid-column: 2 / 3; }
   .ledger td[data-field='unit'],
   .ledger td[data-field='amount'] { grid-column: 3 / 4; }
+}
+@container bid-paper (width < 28rem) {
+  .ledger td:is([data-field='amount'], [data-field='unitPrice']) { grid-column: 2 / 4; }
 }

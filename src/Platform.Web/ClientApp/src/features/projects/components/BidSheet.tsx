@@ -99,6 +99,8 @@ function BidItems({ sheet, kind, editor }: PriceSheetProps) {
   const body = useRef<HTMLTableSectionElement>(null)
   const lines = editor?.draft.lines ?? sheet.lines
   const cost = kind === 'cost'
+  const total = editor ? editor.report.total : (cost || lines.length ? sheet.total : null)
+  const totalError = editor?.attempted && editor.report.totalError
   const columns = [
     { field: 'name', title: text('产品名称', 'Product') },
     { field: 'specification', title: text('规格说明', 'Specification') },
@@ -142,7 +144,7 @@ function BidItems({ sheet, kind, editor }: PriceSheetProps) {
     const numeric = field === 'quantity' || field === 'unitPrice'
     return (
       <TextInput {...props} required inputMode={numeric ? 'decimal' : 'text'}
-        classNames={numeric ? { input: styles.numeric } : undefined}
+        classNames={numeric ? { input: styles.numeric, error: styles.fieldError } : undefined}
         onChange={(event) => update(index, field, event.currentTarget.value)} />
     )
   }
@@ -155,10 +157,10 @@ function BidItems({ sheet, kind, editor }: PriceSheetProps) {
       </Group>}
       <div className={`${table.wide} ${styles.items}`}>
         <BusinessTable aria-label={cost ? text('成本明细', 'Cost items') : text('报价明细', 'Quote items')} layout="fixed" tabularNums className={styles.ledger}
-          {...(editor && { horizontalSpacing: 6, verticalSpacing: 'xs' })}>
+          data-editing={editor ? true : undefined} {...(editor && { horizontalSpacing: 6, verticalSpacing: 'xs' })}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th scope="col" w="4rem" aria-label={text('序号', 'Line')}>#</Table.Th>
+              <Table.Th scope="col" w="4rem" ta="center" aria-label={text('序号', 'Line')}>#</Table.Th>
               {columns.map(({ field, title }) => (
                 <Table.Th scope="col" key={field} data-field={field}>
                   {title}{editor && field !== 'specification' && <span aria-hidden="true" className={styles.required}> *</span>}
@@ -172,8 +174,8 @@ function BidItems({ sheet, kind, editor }: PriceSheetProps) {
               const saved = sheet.lines[index]
               const amount = editor ? editor.report.rows[index].amount : computeQuoteLineAmount(saved.quantity, saved.unitPrice)
               return (
-                <Table.Tr key={editor?.draft.lines[index].key ?? index} data-editing={editor ? true : undefined}>
-                  <Table.Td className={styles.index}>{String(index + 1).padStart(2, '0')}</Table.Td>
+                <Table.Tr key={editor?.draft.lines[index].key ?? index}>
+                  <Table.Td className={styles.index} ta="center">{String(index + 1).padStart(2, '0')}</Table.Td>
                   {columns.map(({ field, title }) => (
                     <Table.Td key={field} data-field={field} data-label={title}>
                       {cell(index, field, title)}
@@ -188,8 +190,9 @@ function BidItems({ sheet, kind, editor }: PriceSheetProps) {
           </Table.Tbody>
         </BusinessTable>
       </div>
-      {editor ? (
-        <Group gap="sm">
+      {!editor && !lines.length && <Empty appearance="compact" description={cost ? text('暂无成本明细', 'No costs yet') : text('暂无报价明细', 'No items yet')} />}
+      <Group gap="sm" className={styles.sheetFooter}>
+        {editor && <Group gap="sm">
           <Button type="button" variant="subtle" leftSection={<Icon path={mdiPlus} size={0.8} aria-hidden="true" />}
             disabled={lines.length >= 100} onClick={addLine} data-bid-invalid={editor.attempted && !lines.length ? true : undefined}>
             {text('添加明细', 'Add item')}
@@ -197,8 +200,16 @@ function BidItems({ sheet, kind, editor }: PriceSheetProps) {
           <RemoveBidLine editor={editor} label={cost ? text('成本明细', 'Cost item') : text('报价明细', 'Quote item')} />
           {cost && <Text size="xs" c="dimmed">{lines.length} / 100</Text>}
           {editor.attempted && editor.report.countError && <Text size="sm" c="red" role="alert">{editor.report.countError}</Text>}
-        </Group>
-      ) : !lines.length && <Empty appearance="compact" description={cost ? text('暂无成本明细', 'No costs yet') : text('暂无报价明细', 'No items yet')} />}
+        </Group>}
+        <div className={styles.total} aria-live="polite" aria-atomic="true">
+          <Text size="sm" c="dimmed" fw={500}>
+            {cost ? text('成本合计（含税）', 'Total cost incl. tax') :
+              editor ? text('本次合计（含税）', 'Current total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
+          </Text>
+          <Text component="output" data-empty={total === null}>{total === null ? '—' : formatMoney(total)}</Text>
+          {totalError && <Text size="sm" c="red" role="alert" tabIndex={-1} data-bid-invalid>{totalError}</Text>}
+        </div>
+      </Group>
     </Stack>
   )
 }
@@ -212,24 +223,12 @@ export function BidSheet({ project, quote, editor }: SheetProps) {
 export function PriceSheetBody({ sheet, kind, editor, children }: PriceSheetProps) {
   const text = useBilingualText()
   const cost = kind === 'cost'
-  const total = editor ? editor.report.total : sheet.total
-  const totalError = editor?.attempted && editor.report.totalError
   const noteError = editor?.attempted ? editor.report.noteError : undefined
   const noteLabel = cost ? text('成本说明', 'Cost notes') : text('报价说明', 'Quote notes')
   return (
     <Stack gap="lg">
       {children}
-      <Stack gap="xs">
-        <BidItems sheet={sheet} kind={kind} editor={editor} />
-        <div className={styles.total} aria-live="polite" aria-atomic="true">
-          <Text size="sm" fw={500}>
-            {cost ? text('成本合计（含税）', 'Total cost incl. tax') :
-              editor ? text('本次合计（含税）', 'Current total incl. tax') : text('报价合计（含税）', 'Total incl. tax')}
-          </Text>
-          <Text component="output" fw={650} fz="1.5rem">{total === null || (!cost && !editor && !sheet.lines.length) ? '—' : formatMoney(total)}</Text>
-          {totalError && <Text size="sm" c="red" role="alert" tabIndex={-1} data-bid-invalid>{totalError}</Text>}
-        </div>
-      </Stack>
+      <BidItems sheet={sheet} kind={kind} editor={editor} />
       <Stack gap="xs">
         <Title order={2} fz="var(--app-section-title-size)">{noteLabel}</Title>
         {editor ? <Textarea aria-label={noteLabel} autosize minRows={2} maxRows={10} value={editor.draft.note}

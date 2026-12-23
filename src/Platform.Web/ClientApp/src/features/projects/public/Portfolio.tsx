@@ -1,6 +1,5 @@
 import { Badge, Stack, Text, UnstyledButton } from '@mantine/core'
-import { mdiBriefcaseOutline, mdiChevronRight, mdiTextSearch } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { mdiBriefcaseOutline, mdiTextSearch } from '@mdi/js'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import useSWR from 'swr'
@@ -23,7 +22,7 @@ import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '..
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
-  loadProjectsData, projectsBaseUrl, projectsPageSize, type ProjectListResponse, type ProjectMetadata,
+  loadProjectsData, projectsBaseUrl, projectsPageSize, type ProjectListResponse, type ProjectMetadata, type ProjectSummary,
 } from '../api/projectApi'
 import css from './Portfolio.module.css'
 
@@ -78,6 +77,16 @@ function usePortfolio(board: boolean) {
   }
 }
 
+function StagePosition({ stage, stagePath }: Pick<ProjectSummary, 'stage' | 'stagePath'>) {
+  const current = stagePath.indexOf(stage)
+  return <div className={css.position}>
+    <span className={css.meter} aria-hidden="true">
+      {stagePath.map((id, index) => <i key={id} data-past={index < current} data-current={index === current} />)}
+    </span>
+    <span>{current + 1} / {stagePath.length}</span>
+  </div>
+}
+
 export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; direct?: boolean }) {
   const text = useBilingualText()
   const navigate = useNavigate()
@@ -107,7 +116,6 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
         onClick={() => list.apply(selectStage(list.filters, index))}>
         <span className={css.phaseLabel}>{label}</span>
         <strong>{(index ? counts?.[index - 1] : total) ?? '—'}</strong>
-        {index > 0 && index < steps.length - 1 && <Icon path={mdiChevronRight} size={0.72} aria-hidden="true" />}
       </UnstyledButton>)}
     </div>}
     {list.feedback}
@@ -124,15 +132,15 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
           <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link}>
             <div>
               <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text>
-              <Text size="xs" c="dimmed">{item.code}</Text>
+              <Text size="xs" ff="monospace" c="dimmed">{item.code}</Text>
             </div>
             <div>
               <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
               <Text size="xs" c="dimmed">{item.contacts.map(({ name }) => name).join(text('、', ', '))}</Text>
             </div>
             <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
-              : <><Text size="sm">{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
-                <div className={css.meter} aria-hidden="true">{item.stagePath.map((id) => <i key={id} data-filled={id <= item.stage} />)}</div></>}</div>
+              : <><Text size="sm" fw={500}>{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
+                <StagePosition stage={item.stage} stagePath={item.stagePath} /></>}</div>
             <div data-label={statusLabel}>{item.projectStatus === 'highRisk'
               ? <Badge variant="light" color="red">{statuses[item.projectStatus]}</Badge>
               : statuses[item.projectStatus]}</div>
