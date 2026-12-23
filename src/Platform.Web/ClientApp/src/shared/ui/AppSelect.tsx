@@ -4,6 +4,8 @@ import classes from '@Shared/styles/SelectionControls.module.css'
 
 export interface AppSelectProps extends SelectProps {
   appearance?: 'form' | 'toolbar'
+  /** Only the caller knows which toolbar value represents an unrestricted query. */
+  filterActive?: boolean
   onSearchInput?: (query: string) => void
 }
 
@@ -58,6 +60,7 @@ export function AppMultiSelect({ classNames, renderOption, ...props }: MultiSele
 /** Shared presentation only: requests, dependent values and labels belong to callers. */
 export function AppSelect({
   appearance = 'form',
+  filterActive = false,
   onSearchInput,
   onInput,
   onDropdownClose,
@@ -90,7 +93,8 @@ export function AppSelect({
         const custom = typeof classNames === 'function' ? classNames(theme, selectProps, context) : classNames
         return {
           ...custom,
-          input: [toolbar && classes.input, custom?.input].filter(Boolean).join(' '),
+          input: [toolbar && classes.input, toolbar && filterActive && classes.filtered, custom?.input]
+            .filter(Boolean).join(' '),
           section: [toolbar && classes.section, custom?.section].filter(Boolean).join(' '),
           ...dropdownClasses(custom),
         }

@@ -163,6 +163,7 @@ function ChannelDirectory({ onDenied }: { onDenied: () => void }) {
           />
           <AppSelect
             appearance="toolbar"
+            filterActive={Boolean(type)}
             w="10rem"
             aria-label={t('channels.channelType')}
             value={type || 'all'}

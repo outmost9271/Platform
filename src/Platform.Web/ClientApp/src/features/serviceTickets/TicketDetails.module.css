@@ -1,8 +1,7 @@
 .detail {
-  --detail-muted: light-dark(var(--mantine-color-gray-5), var(--app-panel-dimmed));
+  --detail-muted: var(--mantine-color-dimmed);
   --detail-quiet: color-mix(in srgb, var(--mantine-color-text) 5%, var(--app-page-surface));
   --detail-rule: color-mix(in srgb, var(--mantine-color-text) 14%, transparent);
-  --mantine-color-dimmed: var(--detail-muted);
   container: ticket-detail / inline-size;
   padding-block-start: var(--mantine-spacing-xs);
   overflow-wrap: anywhere;

@@ -5,12 +5,6 @@
   container: directory / inline-size;
 }
 
-.missing,
-.empty,
-.emptyContacts {
-  --customer-muted: light-dark(var(--mantine-color-gray-5), var(--app-panel-dimmed));
-}
-
 .statusFilter { inline-size: 10rem; }
 .statusFilter:lang(en) { inline-size: 15rem; }
 .statusMenu { min-inline-size: 12.5rem; }
@@ -48,7 +42,9 @@
 .contactSummary { gap: 4px; justify-items: start; }
 .methods { grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; }
 .methods svg { margin-block-start: 2px; color: var(--mantine-color-dimmed); }
-.missing { color: var(--customer-muted); }
+.shortName,
+.missing { color: var(--mantine-color-dimmed); }
+.contactCount { font-variant-numeric: tabular-nums; }
 .status {
   display: flex;
   align-items: center;
@@ -62,8 +58,11 @@
   --mantine-color-pink-outline: light-dark(var(--mantine-color-pink-9), var(--mantine-color-pink-3));
   --mantine-color-orange-outline: light-dark(#9c3b05, var(--mantine-color-orange-3));
   --mantine-color-violet-outline: light-dark(var(--mantine-color-violet-9), var(--mantine-color-violet-3));
-  border-color: color-mix(in srgb, currentColor 45%, transparent);
-  background-color: color-mix(in srgb, currentColor 7%, var(--mantine-color-body));
+  border-color: color-mix(in srgb, currentColor 36%, transparent);
+  background-color: light-dark(
+    color-mix(in srgb, currentColor 6%, var(--mantine-color-body)),
+    color-mix(in srgb, currentColor 12%, var(--mantine-color-body))
+  );
   text-transform: none;
   font-weight: 600;
   vertical-align: middle;
@@ -80,10 +79,8 @@
   width: auto;
   height: auto;
   background: none;
-  color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-2));
+  color: var(--mantine-color-dimmed);
 }
-.empty > div,
-.emptyContacts > div { --mantine-color-dimmed: var(--customer-muted); }
 
 .profile {
   padding-block-end: var(--mantine-spacing-md);

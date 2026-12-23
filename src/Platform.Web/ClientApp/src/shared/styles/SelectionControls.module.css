@@ -13,11 +13,10 @@
   --org-control-background: var(--app-page-field);
   --org-control-dropdown: var(--app-picker-surface);
   --org-control-dropdown-shadow: light-dark(#203b4424, #0006);
-  --org-control-color: light-dark(#212529, #e9ecee);
-  --org-control-icon-color: light-dark(#495057, #c5cbce);
-  --org-control-muted: light-dark(#687078, #a9b1b5);
+  --org-control-color: var(--mantine-color-text);
+  --org-control-icon-color: var(--mantine-color-dimmed);
   --org-control-focus: var(--app-option-check);
-  --org-control-hover: light-dark(#e4eaec, #414747);
+  --org-control-hover: var(--app-control-hover);
   --org-control-selected: var(--app-option-selected);
 }
 
@@ -33,12 +32,13 @@ input.input,
 }
 
 .input {
-  &::placeholder {
-    color: var(--org-control-muted);
+  &.filtered:not(:disabled, [data-disabled], [data-error]) {
+    color: var(--mantine-color-anchor);
+    font-weight: 600;
   }
 
   &:disabled {
-    color: var(--org-control-muted);
+    color: var(--mantine-color-dimmed);
     background-color: var(--org-control-hover);
   }
 }
@@ -51,8 +51,9 @@ input.input,
   width: var(--app-toolbar-field-size);
   min-width: var(--app-toolbar-field-size);
   flex-shrink: 0;
+  transition: background-color var(--app-hover-transition);
 
-  &:hover {
+  &:not(:disabled, [aria-disabled='true']):hover {
     background-color: var(--org-control-hover);
   }
 }

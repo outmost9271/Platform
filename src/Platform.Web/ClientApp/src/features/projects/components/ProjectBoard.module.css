@@ -2,7 +2,7 @@
   font-variant-numeric: tabular-nums;
   min-inline-size: 0;
   font-size: var(--mantine-font-size-sm);
-  --board-muted: light-dark(var(--mantine-color-gray-7), var(--app-panel-dimmed));
+  --board-muted: var(--mantine-color-dimmed);
 }
 
 .board [data-negative='true'] { color: var(--mantine-color-error); }
@@ -54,6 +54,7 @@
   border-radius: var(--mantine-radius-sm);
   padding-inline: 5px;
   font: inherit;
+  transition: background-color var(--app-hover-transition);
   & > :last-child, strong { text-align: end; }
 }
 .outcome, .stage {

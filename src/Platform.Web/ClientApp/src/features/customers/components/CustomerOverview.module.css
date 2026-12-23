@@ -1,6 +1,6 @@
 .board {
   --overview-track: color-mix(in srgb, var(--mantine-color-text) 8%, transparent);
-  --overview-muted: light-dark(var(--mantine-color-gray-5), var(--app-panel-dimmed));
+  --overview-muted: var(--mantine-color-dimmed);
   min-inline-size: 0;
   font-variant-numeric: tabular-nums;
   font-size: var(--mantine-font-size-sm);
@@ -27,6 +27,7 @@
 .metric {
   position: relative;
   padding: 12px clamp(14px, 1.5vw, 26px);
+  transition: background-color var(--app-hover-transition);
   min-inline-size: 0;
   border-radius: var(--mantine-radius-sm);
   font-variant-numeric: tabular-nums;

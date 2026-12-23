@@ -13,6 +13,7 @@ table.records {
 
   & > thead > tr > th {
     background: var(--app-list-header-bg);
+    color: var(--app-list-header-color);
     font-weight: 600;
     font-size: var(--mantine-font-size-sm);
     padding-block: var(--mantine-spacing-xs);
@@ -48,7 +49,10 @@ table.records {
   &:focus-visible::after { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
 }
 
-.records > tbody > tr:has(.trigger) { position: relative; }
+.records > tbody > tr:has(.trigger) {
+  position: relative;
+  transition: background-color var(--app-hover-transition);
+}
 /* In a tree, targeting a disclosure or add action must not highlight the detail link. */
 .records:not([data-business-table='tree']) > tbody > tr:has(.trigger:not(:disabled)):is(:hover, :focus-within),
 .records[data-business-table='tree'] > tbody > tr:has(.trigger:is(:hover, :focus-visible)) {

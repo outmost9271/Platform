@@ -150,7 +150,8 @@ export function CompletionDetails({ items, initial, period, name, close, nested 
         <SegmentedControl<WorkFilter> aria-label={state} value={status} h="var(--app-toolbar-field-size)"
           data={filters.map((value) => ({ value, label: `${value === 'all' ? text('全部', 'All') : labels.status[value]} ${totals[value]}` }))}
           onChange={(next) => { setStatus(next); setCategory(null); setPage(1) }} />
-        <AppSelect appearance="toolbar" w={180} aria-label={labels.reason} placeholder={labels.reason} clearable value={category}
+        <AppSelect appearance="toolbar" filterActive={Boolean(category)} w={180}
+          aria-label={labels.reason} placeholder={labels.reason} clearable value={category}
           data={categories.filter((value) => options.counts.has(value)).map((value) => ({ value, label: `${labels.categories[value]} ${options.counts.get(value)}` }))}
           disabled={!options.open} onChange={(value) => { setCategory(value); setPage(1) }} />
         <SearchInput w={258} value={search} placeholder={text('搜索项目、客户或成员', 'Project, customer or member')}

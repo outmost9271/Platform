@@ -11,6 +11,7 @@
   padding-block: var(--mantine-spacing-xs);
   border-radius: var(--app-list-header-radius) var(--app-list-header-radius) 0 0;
   background: var(--app-list-header-bg);
+  color: var(--app-list-header-color);
   font-size: var(--mantine-font-size-sm);
   line-height: var(--mantine-line-height-sm);
   font-weight: 600;
@@ -51,6 +52,7 @@
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition: background-color var(--app-hover-transition);
 }
 
 .link > * { min-inline-size: 0; }

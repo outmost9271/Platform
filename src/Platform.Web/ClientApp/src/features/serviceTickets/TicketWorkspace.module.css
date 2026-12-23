@@ -1,5 +1,5 @@
 .workspace {
-  --ticket-subtle: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-7));
+  --ticket-subtle: var(--app-page-field);
   --ticket-ink: var(--mantine-color-text);
   --ticket-accent: var(--app-tinted-text);
   min-inline-size: 0;
@@ -34,7 +34,7 @@ button.secondaryAction[data-variant='default'] {
   background: var(--app-page-field);
   color: var(--mantine-color-text);
   border-color: transparent;
-  &:hover { background: var(--mantine-color-default-hover); }
+  &:hover { background: var(--app-control-hover); }
 }
 .advanced {
   padding-block-start: var(--mantine-spacing-sm);
@@ -46,10 +46,6 @@ button.secondaryAction[data-variant='default'] {
 .footer { padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) 0; }
 .emptyList { padding-block: var(--mantine-spacing-xl); }
 
-.resultsPanel, .emptyList {
-  --mantine-color-dimmed: var(--mantine-color-gray-5);
-  @mixin dark { --mantine-color-dimmed: var(--app-panel-dimmed); }
-}
 .resultsPanel { container-type: inline-size; }
 .listHeader, .ticketRow {
   display: grid;

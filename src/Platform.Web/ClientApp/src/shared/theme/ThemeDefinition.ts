@@ -55,101 +55,96 @@ function tintSurface(surface: string, accent: string, tint: number) {
   return `rgb(${mix('r')}, ${mix('g')}, ${mix('b')})`
 }
 
-/** Use a subdued brand tint and a readable checkmark on that actual selected surface. */
-function selectionColors(surface: string, accent: string, ink: string, tint: number) {
-  const fill = tintSurface(surface, accent, tint)
-  return { '--app-option-selected': fill, '--app-option-check': focusEdgeColor(ink, fill) }
+/** Resolve foregrounds against the same opaque surfaces the workspace actually renders. */
+const surfaces = {
+  light: {
+    page: '#FFFFFF', nav: '#F6F8FA', field: '#F1F4F6', hover: '#E7EDF1', picker: '#FFFFFF',
+    header: '#EDF1F4', heading: '#415364', text: '#1D2935', muted: '#536273', border: '#D7E0E6',
+    selected: '#D9F7EE', selectedText: '#006858',
+  },
+  dark: {
+    page: '#1C2228', nav: '#171C21', field: '#2A333D', hover: '#333F4B', picker: '#222B34',
+    header: '#2A333D', heading: '#CCD6DF', text: '#F3F6F9', muted: '#C6D0DA', border: '#445261',
+    selected: '#163E36', selectedText: '#81E9D4',
+  },
 }
 
-function foregroundVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
+function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const day = scheme === 'light'
-  const { light, gray, dark } = theme.colors
+  const colors = surfaces[scheme]
   const palette = theme.colors[theme.primaryColor]
   const accent = palette[getPrimaryShade(theme, scheme)]
   const prefix = `--mantine-color-${theme.primaryColor}`
   const shades = day ? palette.slice(6) : palette.slice(0, 5).reverse()
-  // The 7% table hover is less favorable than the page, sign-in, dialog and card surfaces.
-  const rowHover = day ? tintSurface(light[2], theme.black, 0.07) : tintSurface(gray[7], dark[0], 0.07)
-  const outlineHover = tintSurface(rowHover, day ? accent : palette[4], 0.05)
+  const rowHover = tintSurface(colors.page, colors.text, 0.07)
+  const outlineHover = tintSurface(colors.hover, day ? accent : palette[4], 0.05)
   // Mantine light/subtle buttons use different fills on hover, not the filled button shades.
   const tint = day ? palette[1] : darken(palette[9], 0.5)
   const tintHover = day ? palette[2] : darken(palette[9], 0.3)
-  const surfaces = [rowHover, tint]
-  const link = foreground(surfaces, shades)
-  const tintInk = foreground(surfaces, [day ? palette[9] : palette[0]])
-  const tab = day ? light[1] : tintSurface(gray[7], dark[7], 0.5)
-  const tree = day ? palette[0] : palette[9]
-  const nav = day ? accent : tintSurface(gray[8], palette[7], 0.25)
-  const tooltip = day ? palette[6] : darken(palette[8], 0.45)
+  const backgrounds = [rowHover, colors.hover, tint]
+  const brand = theme.primaryColor === 'brand'
+  const link = foreground(backgrounds, brand ? [colors.selectedText, ...shades] : shades)
+  const tintInk = foreground(backgrounds, [day ? palette[9] : palette[0]])
+  // A raw white/black brand can disappear on the canvas. Tint with its readable shade instead.
+  const selected = brand ? colors.selected : tintSurface(colors.page, link, day ? 0.13 : 0.18)
+  const selectedText = foreground(selected, [link, ...shades])
+  const edge = palette[getPrimaryShade(theme, day ? 'dark' : 'light')]
   return {
+    '--mantine-color-body': colors.page,
+    '--mantine-color-text': colors.text,
+    '--mantine-color-dimmed': colors.muted,
+    '--mantine-color-placeholder': colors.muted,
+    '--mantine-color-default': colors.page,
+    '--mantine-color-default-hover': colors.field,
+    '--mantine-color-default-color': colors.text,
+    '--mantine-color-default-border': colors.border,
+    '--app-page-surface': colors.page,
+    '--app-page-field': colors.field,
+    '--app-nav-surface': colors.nav,
+    '--app-control-hover': colors.hover,
+    '--app-picker-surface': colors.picker,
+    '--app-panel-dimmed': colors.muted,
+    '--app-list-header-bg': colors.header,
+    '--app-list-header-color': colors.heading,
+    '--app-page-focus-edge': focusEdgeColor(edge, colors.page),
+    '--app-picker-focus-edge': focusEdgeColor(edge, colors.picker),
     '--mantine-color-anchor': link,
     [`${prefix}-text`]: link,
-    [`${prefix}-outline`]: foreground([rowHover, outlineHover], shades),
+    [`${prefix}-outline`]: foreground([rowHover, colors.hover, outlineHover], shades),
     [`${prefix}-light-color`]: tintInk,
     '--app-light-hover-color': foreground(tintHover, [tintInk]),
-    '--app-tinted-text': day ? tintInk : foreground(surfaces, [palette[2], palette[1], tintInk]),
-    '--app-tab-active-bg': tab,
-    '--app-tab-active-color': foreground(tab, day ? palette.slice(7) : shades),
-    '--app-tree-active-bg': tree,
-    '--app-tree-active-color': foreground(tree, day ? palette.slice(7) : [palette[2], palette[1], palette[0]]),
-    '--app-nav-active-bg': nav,
-    '--app-nav-active-color': foreground(nav, day ? [theme.white] : shades, 3),
-    '--app-nav-tooltip-bg': tooltip,
-    '--app-nav-tooltip-color': foreground(tooltip, [day ? theme.white : palette[2]]),
+    '--app-tinted-text': day ? tintInk : foreground(backgrounds, [palette[2], palette[1], tintInk]),
+    '--app-tab-active-bg': selected,
+    '--app-tab-active-color': selectedText,
+    '--app-tree-active-bg': selected,
+    '--app-tree-active-color': selectedText,
+    '--app-nav-active-bg': selected,
+    '--app-nav-active-color': selectedText,
+    '--app-option-selected': selected,
+    '--app-option-check': selectedText,
+    '--app-nav-tooltip-bg': colors.text,
+    '--app-nav-tooltip-color': colors.page,
     '--app-filled-foreground': primaryButtonText(accent),
   }
 }
 
 /** Public theme variables shared by production and the component showcase. */
-export const appCssVariables: CSSVariablesResolver = (theme) => {
-  const palette = theme.colors[theme.primaryColor]
-  const lightAccent = palette[getPrimaryShade(theme, 'light')]
-  const darkAccent = palette[getPrimaryShade(theme, 'dark')]
-  const lightFieldSurface = '#F8FAFA'
-  const darkPickerSurface = '#323636'
-  return {
-    variables: {
-      '--app-toolbar-field-size': '40px',
-      '--app-form-field-size': 'calc(2.25rem * var(--mantine-scale))',
-      '--app-compact-field-size': 'calc(1.875rem * var(--mantine-scale))',
-      '--app-field-radius': 'var(--mantine-radius-default)',
-      '--app-field-focus-width': '2px',
-      '--app-field-focus-offset': '-1px',
-      '--app-field-focus': 'var(--mantine-primary-color-filled)',
-    },
-    light: {
-      ...foregroundVariables(theme, 'light'),
-      '--app-page-surface': 'var(--mantine-color-light-2)',
-      '--app-page-field': lightFieldSurface,
-      '--app-dialog-surface': 'var(--app-page-field)',
-      '--app-dialog-field': 'var(--app-page-surface)',
-      '--app-dialog-field-hover': 'var(--app-dialog-field)',
-      '--app-picker-surface': theme.white,
-      ...(theme.primaryColor === 'brand'
-        ? { '--app-option-selected': '#E0F7F2', '--app-option-check': '#008A77' }
-        : selectionColors(theme.white, lightAccent, palette[8], 0.15)),
-      '--app-page-focus-edge': focusEdgeColor(darkAccent, theme.colors.light[2]),
-      '--app-dialog-focus-edge': focusEdgeColor(darkAccent, lightFieldSurface),
-      '--app-picker-focus-edge': focusEdgeColor(darkAccent, theme.white),
-    },
-    dark: {
-      ...foregroundVariables(theme, 'dark'),
-      '--app-panel-dimmed': tintSurface(theme.colors.dark[2], theme.colors.dark[1], 0.2),
-      '--app-page-surface': 'var(--mantine-color-gray-7)',
-      '--app-page-field': '#373A3A',
-      '--app-dialog-surface': 'var(--mantine-color-dark-7)',
-      '--app-dialog-field': 'color-mix(in srgb, var(--mantine-color-dark-6), var(--mantine-color-dark-5))',
-      '--app-dialog-field-hover': 'var(--mantine-color-dark-5)',
-      '--app-picker-surface': darkPickerSurface,
-      ...(theme.primaryColor === 'brand'
-        ? { '--app-option-selected': '#16453E', '--app-option-check': '#59CBB7' }
-        : selectionColors(darkPickerSurface, darkAccent, palette[2], 0.35)),
-      '--app-page-focus-edge': focusEdgeColor(lightAccent, theme.colors.gray[7]),
-      '--app-dialog-focus-edge': focusEdgeColor(lightAccent, theme.colors.dark[7]),
-      '--app-picker-focus-edge': focusEdgeColor(lightAccent, darkPickerSurface),
-    },
-  }
-}
+export const appCssVariables: CSSVariablesResolver = (theme) => ({
+  variables: {
+    '--app-dialog-surface': 'var(--app-page-surface)',
+    '--app-dialog-field': 'var(--app-page-field)',
+    '--app-dialog-focus-edge': 'var(--app-page-focus-edge)',
+    '--app-toolbar-field-size': '40px',
+    '--app-form-field-size': 'calc(2.25rem * var(--mantine-scale))',
+    '--app-compact-field-size': 'calc(1.875rem * var(--mantine-scale))',
+    '--app-field-radius': 'var(--mantine-radius-default)',
+    '--app-field-focus-width': '2px',
+    '--app-field-focus-offset': '-1px',
+    '--app-field-focus': 'var(--mantine-primary-color-filled)',
+  },
+  light: schemeVariables(theme, 'light'),
+  dark: schemeVariables(theme, 'dark'),
+})
 
 /** Production theme definition, also used by the offline component showcase. */
 export const baseTheme: MantineThemeOverride = {

@@ -302,6 +302,7 @@ const Users: FC = () => {
               <Group gap="xs" wrap="nowrap">
                 <AppSelect
                   appearance="toolbar"
+                  filterActive={status !== 'all'}
                   w={140}
                   aria-label={t('admin.content.users.status_all')}
                   value={status}

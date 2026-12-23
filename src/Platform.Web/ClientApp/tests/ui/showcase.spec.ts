@@ -118,26 +118,21 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
   }
   const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
-  await expect(pageField).toHaveCSS('background-color', dark ? 'rgb(55, 58, 58)' : 'rgb(248, 250, 250)')
+  const field = dark ? 'rgb(42, 51, 61)' : 'rgb(241, 244, 246)'
+  const surface = dark ? 'rgb(28, 34, 40)' : 'rgb(255, 255, 255)'
+  await expect(page.getByTestId('specimen')).toHaveCSS('background-color', surface)
+  await expect(pageField).toHaveCSS('background-color', field)
   await pageField.click()
   await expect(pageField).toHaveCSS('outline', `${normalFocus} solid 2px`)
   await expect(pageField).toHaveCSS('outline-offset', '-1px')
-  await verifyEdge(pageField, dark ? 'rgb(37, 37, 37)' : 'rgb(239, 239, 239)')
+  await verifyEdge(pageField, surface)
 
   await page.getByRole('button', { name: '打开表单弹窗' }).click()
   const dialog = page.getByRole('dialog', { name: '示例表单弹窗', exact: true })
   const input = dialog.getByLabel('示例名称')
-  const surface = dark ? 'rgb(29, 30, 30)' : 'rgb(248, 250, 250)'
   await expect(dialog).toHaveCSS('background-color', surface)
   await expect(dialog.locator('[data-form-actions]')).toHaveCSS('background-color', surface)
-  const base = await input.evaluate((el) => {
-    const context = document.createElement('canvas').getContext('2d')!
-    context.fillStyle = getComputedStyle(el).backgroundColor
-    context.fillRect(0, 0, 1, 1)
-    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
-  })
-  const expected = dark ? [48, 49, 49] : [239, 239, 239]
-  base.forEach((value, index) => expect(Math.abs(value - expected[index])).toBeLessThanOrEqual(1))
+  await expect(input).toHaveCSS('background-color', field)
   await input.focus()
   await expect(input).toHaveCSS('outline', `${normalFocus} solid 2px`)
   await verifyEdge(input, surface)
@@ -379,7 +374,7 @@ test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }, info
   expect(widths[0]).toBeGreaterThan(80)
   expect(widths[1]).toBeCloseTo(16)
   const selectedColor = await long.evaluate((el) => getComputedStyle(el).backgroundColor)
-  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(22, 69, 62)' : 'rgb(224, 247, 242)'
+  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(22, 62, 54)' : 'rgb(217, 247, 238)'
   if (info.project.metadata.brand === 'custom') expect(selectedColor).not.toBe(defaultColor)
   else expect(selectedColor).toBe(defaultColor)
   await expect(page).toHaveScreenshot('select-open.png')

@@ -4,7 +4,7 @@
 
 .default {
   /* Selection changes with the panel, not a color tween behind it. */
-  transition: border-color 100ms ease;
+  transition: none;
   border-radius: var(--mantine-radius-sm);
   font-size: var(--mantine-font-size-sm);
   min-block-size: var(--app-toolbar-field-size);
@@ -18,11 +18,17 @@
   display: block;
   background-color: transparent;
 
-  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+  color: var(--mantine-color-dimmed);
 
   &:not([data-active]):hover {
-    transition: background-color 100ms ease;
-    background-color: light-dark(var(--mantine-color-light-1), var(--mantine-color-dark-6));
+    transition: background-color var(--app-hover-transition);
+    color: var(--mantine-color-text);
+    background-color: var(--app-page-field);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-color-anchor);
+    outline-offset: 2px;
   }
 
   &[data-active] {

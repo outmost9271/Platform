@@ -188,7 +188,8 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         <div className={styles.filters}>
           <SearchInput ref={searchField} aria-label={t('serviceTickets.search')} placeholder={t('serviceTickets.search')}
             value={search} loading={searching} maxLength={120} onChange={(event) => changeSearch(event.currentTarget.value)} />
-          <AppSelect appearance="toolbar" aria-label={t('serviceTickets.status')} value={filters.status || 'all'} allowDeselect={false}
+          <AppSelect appearance="toolbar" filterActive={Boolean(filters.status)}
+            aria-label={t('serviceTickets.status')} value={filters.status || 'all'} allowDeselect={false}
             data={['all', 'active', 'completed'].map((value) => ({ value, label: t(`serviceTickets.${value}`) }))}
             onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
           <RemoteChoiceSelect appearance="toolbar" url={productLineOptionsUrl} label={t('serviceTickets.product_line')}
@@ -206,7 +207,8 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
         </div>
         <div id="ticket-extra-filters" hidden={!more}>
           {more && <div className={styles.advanced}>
-            <AppSelect appearance="toolbar" aria-label={t('serviceTickets.problem_level')} placeholder={t('serviceTickets.all_levels')}
+            <AppSelect appearance="toolbar" filterActive={Boolean(filters.priority)}
+              aria-label={t('serviceTickets.problem_level')} placeholder={t('serviceTickets.all_levels')}
               clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
               onChange={(priority) => changeFilters({ priority: priority ?? '' })} />
             <Text size="sm" className={styles.rangeLabel}>{t('serviceTickets.date')}</Text>

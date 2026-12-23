@@ -14,23 +14,23 @@ html {
 }
 
 body {
-  --app-list-header-bg: var(--app-page-field);
   --app-list-header-radius: 6px;
   --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
   --app-list-hover: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
   --app-list-pressed: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
   --app-list-row-height: calc(3.25rem * var(--mantine-scale));
-  --app-section-title-size: 1.25rem;
+  --app-section-title-size: 1.125rem;
+  --app-hover-transition: 120ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    --app-hover-transition: 0ms;
+  }
 
   padding: 0;
   margin: 0;
 
-  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-gray-7));
-  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-0));
-
-  @media print {
-    background-color: light-dark(var(--mantine-color-white), var(--mantine-color-gray-7));
-  }
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-text);
 }
 
 /* Match an untitled notice's icon to the first line, not to a second line or an action below it. */
@@ -42,16 +42,9 @@ body {
   height: calc(var(--mantine-font-size-xs) * var(--mantine-line-height-xs));
 }
 
-[data-field-surface='page'] {
+[data-field-surface] {
   --app-field-background: var(--app-page-field);
-  --app-field-hover-background: var(--app-page-field);
   --app-field-focus-edge: var(--app-page-focus-edge);
-}
-
-[data-field-surface='dialog'],
-[data-field-surface='picker'] {
-  --app-field-background: var(--app-dialog-field);
-  --app-field-hover-background: var(--app-dialog-field);
 }
 
 [data-field-surface='picker'] {
@@ -59,19 +52,20 @@ body {
 }
 
 [data-field-surface='dialog'] {
-  --app-field-hover-background: var(--app-dialog-field-hover);
+  --app-field-background: var(--app-dialog-field);
   --app-field-focus-edge: var(--app-dialog-focus-edge);
 }
 
 [data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
   > .mantine-Input-input:not(:disabled, [data-disabled], [aria-disabled='true']) {
   background-color: var(--app-field-background);
+  transition: background-color var(--app-hover-transition);
 }
 
 @media (hover: hover) {
   [data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
-    > .mantine-Input-input:hover:not(:disabled, [data-disabled], [aria-disabled='true']) {
-    background-color: var(--app-field-hover-background);
+    > .mantine-Input-input:hover:not(:focus-within, :disabled, [data-disabled], [aria-disabled='true']) {
+    background-color: var(--app-control-hover);
   }
 }
 

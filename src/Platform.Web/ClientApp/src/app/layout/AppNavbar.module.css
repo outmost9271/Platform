@@ -8,40 +8,27 @@
   justify-content: center;
   cursor: pointer;
 
-  @mixin dark {
-    color: var(--mantine-color-gray-0);
+  color: var(--mantine-color-dimmed);
 
-    &:hover {
-      background-color: alpha(var(--mantine-color-gray-6), 0.5);
-    }
-
-    &[data-active] {
-      background-color: var(--app-nav-active-bg);
-      color: var(--app-nav-active-color);
-
-      &[data-admin-toggle] {
-        background-color: #51363e;
-        color: #efb4c0;
-      }
-    }
+  &:not([data-active]):hover {
+    background-color: var(--app-control-hover);
+    color: var(--mantine-color-text);
+    transition: background-color var(--app-hover-transition);
   }
 
-  @mixin light {
-    color: var(--mantine-color-gray-7);
+  &[data-active] {
+    background-color: var(--app-nav-active-bg);
+    color: var(--app-nav-active-color);
+  }
 
-    &:hover {
-      background-color: var(--mantine-color-gray-1);
-    }
+  &[data-active][data-admin-toggle] {
+    background-color: light-dark(#efd3da, #51363e);
+    color: light-dark(#854451, #efb4c0);
+  }
 
-    &[data-active] {
-      background-color: var(--app-nav-active-bg);
-      color: var(--app-nav-active-color);
-
-      &[data-admin-toggle] {
-        background-color: #efd3da;
-        color: #854451;
-      }
-    }
+  &:focus-visible {
+    outline: 2px solid var(--mantine-color-anchor);
+    outline-offset: 2px;
   }
 }
 
@@ -51,8 +38,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: none;
-  box-shadow: var(--mantine-shadow-lg);
-  background-color: light-dark(var(--mantine-color-light-0), var(--mantine-color-gray-8));
+  border-inline-end: 1px solid color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  background-color: var(--app-nav-surface);
 
   & > :not(.section) {
     flex-shrink: 0;
@@ -106,7 +93,6 @@
   align-items: center;
   position: relative;
   z-index: 10;
-  box-shadow: var(--mantine-shadow-sm);
   background-color: var(--app-page-surface);
   min-height: 100dvh;
 }

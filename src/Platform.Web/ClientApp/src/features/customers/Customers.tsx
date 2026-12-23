@@ -101,6 +101,7 @@ function CustomerListPage() {
             />
             <AppSelect
               appearance="toolbar"
+              filterActive={Boolean(status)}
               className={styles.statusFilter}
               classNames={{ dropdown: styles.statusMenu }}
               renderOption={renderCustomerStatusOption}
@@ -171,8 +172,8 @@ function CustomerListPage() {
                       <span className={styles.status}>
                         <CustomerStatus status={customer.registrationStatus} size="lg" />
                       </span>
-                      <span>{customer.shortName || <span className={styles.missing}>—</span>}</span>
-                      <span>{contactsCount(customer.contactCount)}</span>
+                      <span className={styles.shortName}>{customer.shortName || '—'}</span>
+                      <span className={styles.contactCount}>{contactsCount(customer.contactCount)}</span>
                     </Link>
                   </li>
                 ))}

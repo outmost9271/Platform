@@ -77,6 +77,7 @@ export function RemoteChoiceSelect({ url, label, placeholder, value, onChange, o
   return <div>
     <AppSelect
       {...inputProps}
+      filterActive={toolbar && Boolean(resolved) && !term}
       searchable
       openOnFocus={!error}
       leftSection={toolbar ? undefined : <TicketIcon path={mdiMagnify} size={.72} />}

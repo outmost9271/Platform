@@ -136,9 +136,10 @@ function SelectSample() {
       <div className="specimen-stack">
         <Title order={3}>同一外观，不同表面</Title>
         <AppSelect label="表单选项" data={examples} value={value} onChange={setValue} />
-        <AppSelect appearance="toolbar" label="工具栏筛选" data={examples} value={value} onChange={setValue} />
+        <AppSelect appearance="toolbar" label="工具栏筛选" clearable filterActive={Boolean(value)}
+          data={examples} value={value} onChange={setValue} />
         <Text size="sm" c="dimmed">
-          工具栏保留 40px 高度；字段共用底色和焦点规则。
+          工具栏保留 40px 高度，已生效的筛选值加重显示。清空后与普通字段对比。
         </Text>
         <AppSelect
           label="长选项"
