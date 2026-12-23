@@ -94,7 +94,7 @@
 ### 计划看板
 
 - 两个[看板工具栏](../../src/Platform.Web/ClientApp/src/features/marketing/components/PlanBoard.tsx)左侧用 `SegmentedControl` 选择周度（默认）、月度、季度或年度，`PeriodTools` 显示对应日历，后接刷新按钮。团队在刷新前用 `AppSelect` 选组，单组只显示名称，换周期保留所选组。仅个人看板右侧提供「新增跟进」。
-- 本人、全组和只读成员共用[单周期目标摘要](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTargets.tsx)。业绩和商机金额在同一浅底栏内横排，突出完成值，弱化斜线后的目标值，中文共用末尾单位「万元」。达成率配细进度条，零目标显示「—」且不画进度条。仅周度在摘要右侧用 `RingProgress` 对照任务执行率与已完成项数。三项共用同一中性表面和细分隔线，执行环不设独立背景；环和进度条统一使用当前品牌色与中性底轨，刻度随日夜主题变化。环与进度条按真实数据绘制，装饰弧线不表示趋势或时间进度。各指标整块打开明细，窄容器分行。区块标题 `18px`。金额、百分比按原值汇总、计算和排序后固定显示两位小数，数量仍为整数，不改变计划管理的金额精度。
+- 本人、全组和只读成员共用[单周期目标摘要](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTargets.tsx)。业绩和商机金额在同一浅底栏内横排，突出完成值，弱化斜线后的目标值，中文共用末尾单位「万元」。达成率配细进度条，零目标显示「—」且不画进度条。仅周度在摘要右侧用 `RingProgress` 对照任务执行率与已完成项数。三项共用同一中性表面，用留白区分，执行环不设独立背景；环和进度条统一使用当前品牌色与中性底轨，刻度随日夜主题变化。环与进度条按真实数据绘制，装饰弧线不表示趋势或时间进度。各指标整块打开明细，窄容器分行。区块标题 `18px`。金额、百分比按原值汇总、计算和排序后固定显示两位小数，数量仍为整数，不改变计划管理的金额精度。
 - [个人看板](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardResults.tsx)的「我的目标」标题旁提供当期制定与完成入口；未建、待制定时用 `Empty` 提示状态并提供对应操作，不画假零。已制定时展示复盘状态和复盘日期或截止日。仅周度在统计下方横排「本周工作」的三类实际进度，整项可查看原始业务明细。目标为 1–24 项时按计划项数分段，更多时使用连续进度条，零目标不画条。实际商机按新增项目统计，不计入任务执行率。
 - 个人、全组与只读成员在目标下方共用[计划完成统计](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardCompletion.tsx)。宽容器左侧突出完成率、总数及已完成、未完成、已说明、待说明四个计数，右侧按类别展示明细；不足 `72rem` 时摘要移至表格上方。商机工作、项目推进和关键人突破共用主题色，通过图标形状和名称区分，不为类别分配额外颜色。成员完成分布用同色实心、半实心、空心及弱化标记，始终保留名称与数值。待说明、逾期等状态保留语义色。按数量或 `BusinessTable` 的工作类别打开 `DraggableModal`，用 `SegmentedControl` 切换完成与说明状态、`AppSelect` 筛选未完成分类、`SearchInput` 搜索项目、客户或成员。明细按待说明、已说明、已完成排列并用 `ListFooter` 分页。见[统计口径](../business/marketing-plans.md#计划完成统计)。
 - [团队看板](../../src/Platform.Web/ClientApp/src/features/marketing/components/BoardTeam.tsx)的全组目标旁显示计划覆盖与复盘状态，统计下方通栏展示 `BusinessTable` 成员表。表头上方按计划列完成分布，成员行用姓名首字辅助识别，完整姓名为只读明细入口，旁列复盘状态、完成项数与未完成数。当前排序列在百分比旁显示对比条，零目标不画条，超额只截断条长，不截断数字。表格只列其他成员，分页不影响汇总。周度按业绩达成率降序，商机金额旁显示商机数量，末列显示本周任务进度。其他周期按商机金额达成率降序，不混入周度任务或数量。见[统计与查看范围](../business/marketing-plans.md#计划看板与查看范围)。
@@ -121,7 +121,7 @@
 
 用户组与角色组用 [DepartmentTree](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentTree.tsx) 适配共享侧栏树 `NavigationTree`。侧栏即时切换与表单暂选确认的区别见[组件选型](components.md#按用途选型)，工作台尺寸参考 [Users.module.css](../../src/Platform.Web/ClientApp/src/features/admin/Users.module.css)。
 
-- 左栏250–290px；右栏 `minmax(0,1fr)`，高度基线 `max(520px, var(--app-workspace-body-height))`，可用高度由公共容器扣除顶部、标题行、正文间隔和底部留白。两栏按现有细线和留白分开，不套两张阴影卡片。
+- 左栏250–290px；右栏 `minmax(0,1fr)`，高度基线 `max(520px, var(--app-workspace-body-height))`，可用高度由公共容器扣除顶部、标题行、正文间隔和底部留白。两栏用留白分开，不套两张阴影卡片。
 - 树行至少36px，缩进12px；特殊筛选在树顶，选中用浅主题底和主题字。
 - 仅树节点操作在悬停、焦点或选中时显示，无悬停设备始终可见。用户与角色表格的操作在记录弹窗内。
 - 左右栏的主标题与搜索框分别对齐；右侧预留两行标题高度，避免切换时列表上下跳。搜索可伸缩，状态宽140px，刷新40×40px。当前用户检索防抖300ms、每页30条是模块现状，不强加给所有列表。
