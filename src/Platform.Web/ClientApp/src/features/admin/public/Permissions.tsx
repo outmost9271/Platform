@@ -6,6 +6,7 @@ import { WithAdminTab } from '../components/WithAdminTab'
 import { adminAccessDenied, useAdminReadOptions } from '../hooks/useAdminReadOptions'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
+import { Empty } from '@Shared/ui/Empty'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { SearchInput } from '@Shared/ui/SearchInput'
@@ -49,12 +50,12 @@ const Permissions: FC = () => {
         </WorkspaceToolbar>
         <Stack gap={0} mih={0}>
           <ScrollArea.Autosize mih={0} mah="100%" scrollbarSize={5} offsetScrollbars="present"
-            classNames={{ viewport: adminTable.tableViewport }}>
-            <BusinessTable miw={560} stickyHeader>
+            classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
+            <BusinessTable layout="fixed" miw={560} stickyHeader>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th scope="col">{t('admin.permissions.name')}</Table.Th>
-                  <Table.Th scope="col">{t('admin.permissions.code')}</Table.Th>
+                  <Table.Th scope="col" w="38%">{t('admin.permissions.name')}</Table.Th>
+                  <Table.Th scope="col" w="38%">{t('admin.permissions.code')}</Table.Th>
                   <Table.Th scope="col">{t('admin.permissions.module')}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
@@ -88,7 +89,7 @@ const Permissions: FC = () => {
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm" c="dimmed">
+                      <Text size="sm">
                         {module}
                       </Text>
                     </Table.Td>
@@ -96,15 +97,16 @@ const Permissions: FC = () => {
                 ))}
                 {data && rows.length === 0 && (
                   <Table.Tr>
-                    <Table.Td colSpan={3} ta="center" c="dimmed" py="xl">
-                      {t(data.length === 0 ? 'admin.permissions.empty' : 'admin.permissions.no_results')}
+                    <Table.Td colSpan={3} py={0}>
+                      <Empty appearance="panel"
+                        description={t(data.length === 0 ? 'admin.permissions.empty' : 'admin.permissions.no_results')} />
                     </Table.Td>
                   </Table.Tr>
                 )}
               </Table.Tbody>
             </BusinessTable>
           </ScrollArea.Autosize>
-          <Text role="status" size="sm" c="dimmed" px="md" py="sm" aria-hidden={!data}>
+          <Text role="status" size="sm" fw={500} c="dimmed" px="md" py="sm" aria-hidden={!data}>
             {data ? t('admin.permissions.count', { count: rows.length }) : '\u00a0'}
           </Text>
         </Stack>

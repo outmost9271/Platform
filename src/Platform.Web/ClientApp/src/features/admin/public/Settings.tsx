@@ -132,16 +132,13 @@ const Configs: FC = () => {
   if (!configs) {
     return (
       <WithAdminTab>
-        <Stack w="100%" gap="md">
-          <Stack gap="sm">
+        <Stack w="100%" gap="lg">
+          <Stack gap="md">
             <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.platform.title')}</Title>
-            <Divider />
             {retry || <PendingRegion minHeight={300}><Loader size="sm" /></PendingRegion>}
           </Stack>
-          <Stack gap="sm">
-            <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
-            <Divider />
-          </Stack>
+          <Divider color="var(--app-hairline)" />
+          <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
         </Stack>
       </WithAdminTab>
     )
@@ -156,7 +153,7 @@ const Configs: FC = () => {
 
   return (
     <WithAdminTab>
-      <Stack w="100%" gap="md" aria-busy={busy} inert={busy || undefined}>
+      <Stack w="100%" gap="lg" aria-busy={busy} inert={busy || undefined}>
         {retry}
         {'detail' in state && (
           <Alert
@@ -167,11 +164,10 @@ const Configs: FC = () => {
             {state.detail}
           </Alert>
         )}
-        <Stack gap="sm">
+        <Stack gap="md">
           <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.platform.title')}</Title>
-          <Divider />
-          <Grid align="flex-start">
-            <Grid.Col span="auto" miw={0}>
+          <Grid columns={4} align="flex-start">
+            <Grid.Col span={2} miw={0}>
               <TextInput
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.name.label')}
@@ -181,7 +177,7 @@ const Configs: FC = () => {
                 onChange={(e) => changePlatform({ title: e.currentTarget.value })}
               />
             </Grid.Col>
-            <Grid.Col span="auto" miw={0}>
+            <Grid.Col span={1} miw={0}>
               <FileInput
                 size="sm"
                 inputWrapperOrder={platformFieldOrder}
@@ -194,6 +190,7 @@ const Configs: FC = () => {
                 }
                 accept={IMAGE_MIME_TYPES.join(',')}
                 value={logo?.file ?? null}
+                title={logo?.file.name}
                 onChange={(file) => {
                   setLogo(file ? { file, url: URL.createObjectURL(file) } : null)
                   setState({ kind: 'idle' })
@@ -208,21 +205,20 @@ const Configs: FC = () => {
                 }
               />
             </Grid.Col>
-            <Grid.Col span="content">
-              <Group gap="sm" align="flex-end" wrap="nowrap">
+            <Grid.Col span={1} miw={0}>
+              <Group gap="xs" align="flex-end" justify="center" p="xs"
+                bg="var(--app-page-field)" bdrs="var(--app-field-radius)">
                 {[20, 40, 60, 80].map((size) => (
-                  <Stack align="center" justify="space-between" gap={0} key={size}>
+                  <Stack align="center" gap={4} key={size}>
                     <LogoBox size={size} url={logo?.url} />
-                    <Text fw="bold" ta="center" size="xs">
+                    <Text c="dimmed" ff="monospace" size="xs">
                       {size}px
                     </Text>
                   </Stack>
                 ))}
               </Group>
             </Grid.Col>
-          </Grid>
-          <Grid columns={4} align="flex-start">
-            <Grid.Col span={2}>
+            <Grid.Col span={2} miw={0}>
               <TextInput
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.description.label')}
@@ -232,9 +228,10 @@ const Configs: FC = () => {
                 onChange={(e) => changePlatform({ description: e.currentTarget.value })}
               />
             </Grid.Col>
-            <Grid.Col span={1}>
+            <Grid.Col span={1} miw={0}>
               <ColorInput
                 size="sm"
+                classNames={{ input: misc.ffmono }}
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.color.label')}
                 description={t('admin.content.settings.platform.color.description')}
@@ -245,7 +242,7 @@ const Configs: FC = () => {
                 }}
               />
             </Grid.Col>
-            <Grid.Col span={1}>
+            <Grid.Col span={1} miw={0}>
               <InputBase
                 inputWrapperOrder={platformFieldOrder}
                 label={t('admin.content.settings.platform.color_palette.label')}
@@ -261,28 +258,34 @@ const Configs: FC = () => {
               />
             </Grid.Col>
             <Grid.Col span={4}>
-              <Switch
-                styles={firstLineSwitchStyles}
-                checked={globalConfig.apiEncryption ?? false}
-                disabled={!webCryptoAvailable}
-                readOnly
-                label={<Text component="span" display="block" fw={500} lh="inherit">{t('admin.content.settings.platform.api_encryption.label')}</Text>}
-                aria-describedby={encryptionHelp}
-                onChange={(e) => changePlatform({ apiEncryption: e.currentTarget.checked })}
-              />
-              <Stack id={encryptionHelp} mt={5} gap={1}>
-                <Text size="xs" c="dimmed">{t('admin.content.settings.platform.api_encryption.description')}</Text>
-                {!webCryptoAvailable && (
-                  <Text size="xs" c="alert" fw={500}>{t('admin.content.settings.platform.api_encryption.not_available')}</Text>
-                )}
-              </Stack>
+              <Group align="flex-start" gap="sm">
+                <Switch
+                  styles={firstLineSwitchStyles}
+                  checked={globalConfig.apiEncryption ?? false}
+                  disabled={!webCryptoAvailable}
+                  readOnly
+                  label={
+                    <Text component="span" display="block" size="sm" fw={500} lh="inherit">
+                      {t('admin.content.settings.platform.api_encryption.label')}
+                    </Text>
+                  }
+                  aria-describedby={encryptionHelp}
+                  onChange={(e) => changePlatform({ apiEncryption: e.currentTarget.checked })}
+                />
+                <Stack id={encryptionHelp} mt={1} gap={4}>
+                  <Text size="xs" c="dimmed">{t('admin.content.settings.platform.api_encryption.description')}</Text>
+                  {!webCryptoAvailable && (
+                    <Text size="xs" c="alert" fw={500}>{t('admin.content.settings.platform.api_encryption.not_available')}</Text>
+                  )}
+                </Stack>
+              </Group>
             </Grid.Col>
           </Grid>
         </Stack>
-        <Stack gap="sm">
+        <Divider color="var(--app-hairline)" />
+        <Stack gap="md">
           <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
-          <Divider />
-          <SimpleGrid cols={4}>
+          <SimpleGrid type="container" cols={{ base: 2, '62em': 4 }}>
             <Switch
               styles={firstLineSwitchStyles}
               checked={accountPolicy.allowRegister ?? true}
@@ -321,6 +324,7 @@ const Configs: FC = () => {
             />
           </SimpleGrid>
           <TextInput
+            inputWrapperOrder={platformFieldOrder}
             label={t('admin.content.settings.account.email_domain_list.label')}
             description={t('admin.content.settings.account.email_domain_list.description')}
             placeholder={t('admin.placeholder.settings.email_domain_list')}

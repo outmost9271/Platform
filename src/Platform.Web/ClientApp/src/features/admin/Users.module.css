@@ -6,6 +6,7 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   column-gap: var(--mantine-spacing-lg);
   min-height: 520px;
+  font-variant-numeric: tabular-nums;
 }
 
 .workspace h3 {
@@ -32,10 +33,10 @@
   grid-template-rows: auto 1lh;
   font-size: var(--mantine-font-size-sm);
   line-height: 1.25;
-  column-gap: var(--mantine-spacing-sm);
+  column-gap: var(--mantine-spacing-xs);
   align-items: center;
-  padding-block-end: var(--mantine-spacing-sm);
-  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-text) 10%, transparent);
+  padding-block-end: var(--mantine-spacing-xs);
+  border-block-end: 1px solid var(--app-hairline);
 }
 
 .scopeHeader > :is(h3, p) {
@@ -98,10 +99,16 @@
 
 .totalCount {
   color: var(--mantine-color-text);
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.emptyCell {
-  height: 240px;
-  text-align: center;
+/* Let long role paths and permission codes wrap inside the modal's scroll area. */
+.choiceContent {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.assignmentGroups {
+  border-block-start: 1px solid var(--app-hairline);
+  padding-block-start: var(--mantine-spacing-sm);
 }

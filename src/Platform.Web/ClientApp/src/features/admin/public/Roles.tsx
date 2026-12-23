@@ -18,8 +18,11 @@ import { mdiAccountKeyOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
+import misc from '@Shared/styles/Misc.module.css'
 import { BusinessTable, RecordDialog, TableTrigger } from '@Shared/ui/BusinessTable'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
+import { Empty } from '@Shared/ui/Empty'
 import { withAdminPage } from '../components/AdminPage'
 import { WithAdminTab } from '../components/WithAdminTab'
 import { adminAccessDenied, useAdminReadOptions } from '../hooks/useAdminReadOptions'
@@ -113,14 +116,16 @@ const RoleForm: FC<RoleFormProps> = ({ groups, activeGroupId, role, onClose, onS
             </RetryNotice>
           ) : catalog.data ? (
             <Checkbox.Group label={t('admin.roles.permissions')} value={permissions} onChange={setPermissions}>
-              <ScrollArea.Autosize mah={280} offsetScrollbars="present" scrollbarSize={5}>
-                <Stack gap="xs" mt="xs" p={4}>
+              <ScrollArea.Autosize mah="min(280px, 36dvh)" offsetScrollbars="present" scrollbarSize={5}
+                classNames={{ content: classes.choiceContent }}>
+                <Stack gap="sm" mt="xs" p={4}>
                   {catalog.data.map((code) => (
                     <Checkbox
                       key={code}
                       value={code}
                       label={t(`admin.permissions.names.${code.replaceAll('.', '_')}`, { defaultValue: code })}
                       description={code}
+                      classNames={{ description: misc.ffmono }}
                     />
                   ))}
                   {catalog.data.length === 0 && (
@@ -269,8 +274,9 @@ const Roles: FC = () => {
             </Button>
           </Box>
           <Box className={classes.employeeList}>
-            <Stack gap="sm" className={classes.toolbar}>
+            <WorkspaceToolbar className={classes.toolbar}>
               <SearchInput
+                w="100%"
                 maw={440}
                 aria-label={t('admin.roles.search')}
                 placeholder={t('admin.roles.search')}
@@ -278,12 +284,12 @@ const Roles: FC = () => {
                 onChange={(event) => setSearch(event.currentTarget.value)}
               />
               {(error || groups.error) && (
-                <RetryNotice loading={isValidating || groups.isValidating} retryLabel={t('common.button.retry')}
+                <RetryNotice className={misc.w100} loading={isValidating || groups.isValidating} retryLabel={t('common.button.retry')}
                   onRetry={() => void Promise.allSettled([mutate(), groups.mutate()])}>
                   {t('admin.roles.fetch_failed')}
                 </RetryNotice>
               )}
-            </Stack>
+            </WorkspaceToolbar>
             <ScrollArea className={classes.tableScroll} scrollbarSize={5} offsetScrollbars="present"
               classNames={{ content: adminTable.tableContent, viewport: adminTable.tableViewport }}>
               <BusinessTable variant="clickable" layout="fixed" miw={560} stickyHeader>
@@ -318,7 +324,9 @@ const Roles: FC = () => {
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Text size="sm" c="dimmed" truncate>{formatPermissions(item)}</Text>
+                            <Text size="sm" c={item.permissions.length ? undefined : 'dimmed'} lineClamp={2}>
+                              {formatPermissions(item)}
+                            </Text>
                           </Table.Td>
                         </Table.Tr>
                       </Tooltip>
@@ -326,15 +334,16 @@ const Roles: FC = () => {
                   })}
                   {ready && rows.length === 0 && (
                     <Table.Tr>
-                      <Table.Td colSpan={3} ta="center" c="dimmed" py="xl">
-                        {t(data.length ? 'admin.roles.no_results' : 'admin.roles.empty')}
+                      <Table.Td colSpan={3} py={0}>
+                        <Empty appearance="panel" mdiPath={mdiAccountKeyOutline}
+                          description={t(data.length ? 'admin.roles.no_results' : 'admin.roles.empty')} />
                       </Table.Td>
                     </Table.Tr>
                   )}
                 </Table.Tbody>
               </BusinessTable>
             </ScrollArea>
-            <Text role="status" size="sm" c="dimmed" px="md" py="sm" aria-hidden={!ready}>
+            <Text role="status" size="sm" fw={500} c="dimmed" px="md" py="sm" aria-hidden={!ready}>
               {ready ? t(active ? 'admin.roles.subtree_count' : 'admin.roles.count', { count: rows.length }) : '\u00a0'}
             </Text>
           </Box>
