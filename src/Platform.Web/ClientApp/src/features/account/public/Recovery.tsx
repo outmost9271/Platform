@@ -5,6 +5,7 @@ import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AccountLinkRecovery } from '../components/AccountLink'
 import { AccountView } from '../components/AccountView'
 import { Captcha, useCaptchaRef } from '../components/Captcha'
 import { tryGetErrorMsg } from '@Shared/api/clientErrors'
@@ -73,7 +74,7 @@ const Recovery: FC = () => {
   return (
     <AccountView
       title={t('account.title.recovery')}
-      link={{ to: '/account/login', label: t('account.anchor.login') }}
+      titleAction={<AccountLinkRecovery inline />}
       onSubmit={onRecovery}
     >
       <TextInput

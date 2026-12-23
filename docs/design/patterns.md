@@ -18,7 +18,7 @@
 - 带侧栏的工作台只在侧栏顶部展示平台标志；浏览器标题、品牌链接的可访问名称仍使用平台名称。认证页保留完整图标和名称。业务主区不再重复品牌，不把模块图标放大作为第二个标志。后台平台配置中的名称输入和标志预览不属于页头。
 - [WorkspacePage](../../src/Platform.Web/ClientApp/src/app/layout/WorkspacePage.tsx) 统一公共、后台及个人资料页面：标题行左侧显示当前一级栏目，右侧按需显示二级标签；无二级页面时仅保留同位置、同高度的标题，不造单项标签。标题为唯一一级标题，默认 24px；标签图标 20px。正文不再重复已选标签作为独立大标题，保留有业务含义的范围、分组和记录标题。
 - [WithNavBar](../../src/Platform.Web/ClientApp/src/app/layout/WithNavbar.tsx) 统一主区可用宽度的 90%，上限 1520px。顶部留白 24px，标题行至少 40px，至正文 20px，正文区域间距默认 16px，底部留白 32px。局部容器变窄时调整内容排布，不触发全站宽度提示。长译文可增高标题行。详情页的 [DetailBackLink](components.md#按用途选型) 与记录标题间隔 12px，不独占一行或混入右侧操作。工单和市场计划保留所属模块标签，记录名作为下一级标题。全高错误提示自行控制垂直居中。
-- 账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/features/account/components/AccountView.tsx)，默认表单宽 320px，完整品牌与标题分区，登录主操作通栏，注册链接与标题同排，通行密钥单独作为次操作。正常高度居中，矮屏随内容增高，首尾可滚动到达。无效链接提供重新申请或返回登录的操作。
+- 独立账号页用 [AccountView](../../src/Platform.Web/ClientApp/src/features/account/components/AccountView.tsx)，复用 Mantine UI 的 `AuthenticationTitle` 和 `ForgotPassword` 布局。默认容器宽 420px，完整品牌和标题置于表单上方，不加分隔线或水印。登录页不提供注册入口；`/account/register` 仍可直达，注册策略不变。登录主操作通栏，通行密钥为独立次操作。找回密码、返回登录和无效链接的重新申请均用有底色的按钮，保留原生链接语义。正常高度居中，矮屏首尾可滚动到达。
 
 ## 主页面、嵌入式详情与弹窗
 

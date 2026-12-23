@@ -1,6 +1,6 @@
 import { Alert, Button, Text } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
-import { mdiCheck } from '@mdi/js'
+import { mdiArrowLeft, mdiCheck, mdiLockReset } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { isAxiosError } from 'axios'
 import { useState } from 'react'
@@ -20,12 +20,22 @@ export function useAccountLink() {
   return { token, email, address }
 }
 
-export function AccountLinkRecovery({ reset = false, resumeConfirmation = false }: { reset?: boolean; resumeConfirmation?: boolean }) {
+export function AccountLinkRecovery({ reset = false, resumeConfirmation = false, inline = false }: {
+  reset?: boolean
+  resumeConfirmation?: boolean
+  inline?: boolean
+}) {
   const { t } = useTranslation()
   const { search } = useLocation()
   return (
-    <Button component={Link} to={reset ? '/account/recovery' : '/account/login'}
-      state={resumeConfirmation ? { mailConfirmation: search } : undefined} variant="light" fullWidth>
+    <Button
+      component={Link}
+      to={reset ? '/account/recovery' : '/account/login'}
+      state={resumeConfirmation ? { mailConfirmation: search } : undefined}
+      variant="light"
+      fullWidth={!inline}
+      leftSection={<Icon path={reset ? mdiLockReset : mdiArrowLeft} size={0.75} aria-hidden />}
+    >
       {t(reset ? 'account.button.request_reset' : 'account.button.back_to_login')}
     </Button>
   )

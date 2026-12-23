@@ -6,6 +6,7 @@ import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { AccountLinkRecovery } from '../components/AccountLink'
 import { AccountView, usePasswordConfig } from '../components/AccountView'
 import { Captcha, useCaptchaRef } from '../components/Captcha'
 import { StrengthPasswordInput } from '@Shared/ui/StrengthPasswordInput'
@@ -123,7 +124,7 @@ const Register: FC = () => {
   return (
     <AccountView
       title={t('account.title.register')}
-      link={{ to: '/account/login', label: t('account.anchor.login') }}
+      titleAction={<AccountLinkRecovery inline />}
       onSubmit={onRegister}
     >
       <TextInput

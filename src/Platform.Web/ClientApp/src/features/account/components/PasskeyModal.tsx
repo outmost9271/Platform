@@ -182,7 +182,7 @@ const PasskeyManager: FC<{ userId: string; onClose: () => void }> = ({ userId, o
           </RecordList>}
           {current && <RecordDialog title={current.name || t('account.passkey.unnamed')} size="md"
             onClose={() => setSelected(undefined)} actions={<>
-              <Button variant="subtle" color="red" onClick={() => {
+              <Button variant="light" color="red" onClick={() => {
                 setSelected(undefined)
                 setRemoving(current)
               }}>{t('account.passkey.remove')}</Button>

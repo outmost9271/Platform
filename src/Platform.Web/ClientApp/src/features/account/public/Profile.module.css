@@ -9,23 +9,10 @@
   overflow-wrap: anywhere;
 }
 
-.security {
-  padding-block-start: var(--mantine-spacing-lg);
-  border-block-start: 1px solid var(--app-hairline);
-}
-
 @container profile (width >= 64rem) {
   .settings {
-    --column-space: clamp(var(--mantine-spacing-xl), 4cqi, 4rem);
     grid-template-columns: 600px minmax(0, 29rem);
-    gap: var(--column-space);
-  }
-
-  .security {
-    padding-block-start: 0;
-    padding-inline-start: var(--column-space);
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--app-hairline);
+    gap: clamp(var(--mantine-spacing-xl), 4cqi, 4rem);
   }
 }
 
@@ -44,6 +31,6 @@
 .camera {
   padding-inline: 0;
   border: 2px solid var(--mantine-color-body);
-  color: var(--mantine-color-text);
+  color: var(--app-nav-active-color);
   pointer-events: none;
 }

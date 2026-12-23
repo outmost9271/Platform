@@ -1,7 +1,6 @@
-import { Anchor, Group, Paper, Stack, Title } from '@mantine/core'
-import { FC, PropsWithChildren } from 'react'
+import { Container, Group, Paper, Stack, Title } from '@mantine/core'
+import { FC, PropsWithChildren, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { LogoHeader } from '@App/layout/LogoHeader'
 import { useDelayedFlag } from '@Shared/ui/PendingRegion'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
@@ -26,26 +25,27 @@ export function usePasswordConfig() {
 interface AccountViewProps extends PropsWithChildren {
   width?: number
   title?: string
-  link?: { to: string; label: string }
+  titleAction?: ReactNode
   onSubmit?: (event: React.SubmitEvent<HTMLFormElement>) => Promise<void>
 }
 
-export const AccountView: FC<AccountViewProps> = ({ onSubmit, width = 320, title, link, children }) => {
+// Adapted from Mantine UI's AuthenticationTitle and ForgotPassword (MIT).
+export const AccountView: FC<AccountViewProps> = ({ onSubmit, width = 420, title, titleAction, children }) => {
   const content = <Stack gap="sm" align="center" className={classes.content}>{children}</Stack>
   return (
-    <Stack component="main" align="center" justify="center" mih="100dvh" py="lg" px="xs" bg="var(--app-nav-surface)">
-      <Paper className={classes.panel} radius="lg" maw="100%">
-        <Stack w={width} maw="100%">
-          <LogoHeader className={classes.brand} withLink justify="center" gap="xs" />
-          {title && (
-            <Group justify="space-between" gap="xs">
-              <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
-              {link && <Anchor component={Link} to={link.to} size="sm" fw={500}>{link.label}</Anchor>}
-            </Group>
-          )}
+    <Stack component="main" justify="center" mih="100dvh" py="lg" bg="var(--app-nav-surface)">
+      <Container size={width} w="100%" className={classes.container}>
+        <LogoHeader className={classes.brand} withLink justify="center" gap="xs" />
+        {title && (
+          <Group justify={titleAction ? 'space-between' : 'center'} gap="xs" mt="md">
+            <Title order={2} fz="xl" ta="center">{title}</Title>
+            {titleAction}
+          </Group>
+        )}
+        <Paper shadow="sm" p={22} mt="lg" radius="md" data-field-surface="page">
           {onSubmit ? <form onSubmit={onSubmit} aria-label={title}>{content}</form> : content}
-        </Stack>
-      </Paper>
+        </Paper>
+      </Container>
     </Stack>
   )
 }
