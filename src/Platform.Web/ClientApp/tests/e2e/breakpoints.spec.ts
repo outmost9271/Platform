@@ -7,6 +7,18 @@ async function expectWidthNotice(page: Page) {
   await expect(main.getByRole('heading', { name: '页面宽度不足' })).toBeVisible()
   await expect(main.getByText('请使用更宽的设备浏览本页面', { exact: true })).toBeVisible()
   await expect(main.locator('#IconWiderScreenRequired')).toBeInViewport({ ratio: 1 })
+  const offsets = await main.evaluate((notice) => {
+    const bounds = notice.getBoundingClientRect()
+    const icon = notice.querySelector('svg')!.getBoundingClientRect()
+    const heading = notice.querySelector('h1')!.getBoundingClientRect()
+    const text = notice.querySelector('p')!.getBoundingClientRect()
+    const centerX = bounds.left + bounds.width / 2
+    return [
+      ...[icon, heading, text].map((rect) => Math.abs(rect.left + rect.width / 2 - centerX)),
+      Math.abs((icon.top + text.bottom - innerHeight) / 2),
+    ]
+  })
+  expect(Math.max(...offsets), '插图和文字应作为一组居中').toBeLessThanOrEqual(1)
   await expect(page.locator('nav:visible, header:visible, a:visible, button:visible, input:visible, textarea:visible, [role=dialog]:visible')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }

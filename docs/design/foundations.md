@@ -63,7 +63,7 @@
 
 [应用入口](../../src/Platform.Web/ClientApp/src/main.tsx)和[组件展示入口](../../src/Platform.Web/ClientApp/src/design-system/main.tsx)统一使用 [WithWiderScreen](../../src/Platform.Web/ClientApp/src/app/layout/WithWiderScreen.tsx)，阈值由 [desktopMinWidth](../../src/Platform.Web/ClientApp/src/shared/theme/breakpoints.ts) 定义。只看浏览器视口宽度（CSS 像素），不按设备类型、窗口高度或内容容器宽度判断。公共页面、业务工作台、后台、认证页、错误页、实时展示和固定场景均适用。
 
-- **小于 `1366px`**：仅显示[原插图](../../src/Platform.Web/ClientApp/src/shared/icons/WiderScreenRequiredIcon.tsx)、标题“页面宽度不足”和说明“请使用更宽的设备浏览本页面”。没有“返回首页”按钮、移动业务导航或其他操作入口。
+- **小于 `1366px`**：仅显示[原插图](../../src/Platform.Web/ClientApp/src/shared/icons/WiderScreenRequiredIcon.tsx)、标题“页面宽度不足”和说明“请使用更宽的设备浏览本页面”。应用与组件展示入口均将三者上下排列、整体居中，标题用正文色，说明用辅助文字色。没有“返回首页”按钮、移动业务导航或其他操作入口。
 - **首次打开时宽度不足**：不挂载业务或展示内容，直到视口达到 `1366px`。不能先加载业务界面再用提示遮盖。
 - **从桌面临时缩小**：隐藏并暂停已挂载的页面，不卸载原表单。弹窗、浮层和导航也必须隐藏，不能操作或获得焦点。恢复至 `1366px` 及以上时继续原页面，保留未提交输入并恢复原焦点。只保证同一页面内的宽度切换，不承诺刷新后恢复。
 - **`1366px` 及以上**：正常显示对应桌面页面，沿用既有语言选择和语言包。带导航的页面使用[桌面侧栏](patterns.md#页面壳与导航)。不保留手机专属组件、样式或交互；将来如需手机界面，另行设计。

@@ -6,9 +6,10 @@ export const IconWiderScreenRequired: FC = () => {
     <svg
       id="IconWiderScreenRequired"
       xmlns="http://www.w3.org/2000/svg"
-      width="320"
-      height="320"
-      viewBox="0 0 6400 6400"
+      aria-hidden="true"
+      width="180"
+      height="108"
+      viewBox="0 1280 6400 3840"
     >
       <path id="arrowRodL2" className={classes.back} fillRule="evenodd" d="M1920,2900v600H640V2900H1920Z" />
       <path id="arrowRodL1" className={classes.front} fillRule="evenodd" d="M3200,2900v600H1920V2900H3200Z" />

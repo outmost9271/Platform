@@ -2,7 +2,7 @@ import { MantineProvider, Stack, Text, Title } from '@mantine/core'
 import { Activity, type PropsWithChildren, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconWiderScreenRequired } from '@Shared/icons/WiderScreenRequiredIcon'
-import { createAppTheme } from '@Shared/theme/ThemeDefinition'
+import { appCssVariables, createAppTheme } from '@Shared/theme/ThemeDefinition'
 import { desktopMinWidth } from '@Shared/theme/breakpoints'
 import classes from '@Shared/styles/Placeholder.module.css'
 
@@ -15,13 +15,13 @@ function WidthNotice() {
   useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), [])
 
   return (
-    <MantineProvider theme={createAppTheme()} defaultColorScheme="light">
-      <Stack component="main" gap={0} className={`${classes.board} ${classes.wider}`}>
+    <MantineProvider theme={createAppTheme()} cssVariablesResolver={appCssVariables} defaultColorScheme="light">
+      <Stack component="main" align="center" justify="center" gap={8} className={`${classes.board} ${classes.wider}`}>
         <IconWiderScreenRequired />
-        <Title order={1} ref={heading} tabIndex={-1}>
+        <Title order={1} size="1.5rem" c="var(--mantine-color-text)" mt="sm" ref={heading} tabIndex={-1}>
           {t('common.content.wider.title')}
         </Title>
-        <Text fw="bold">{t('common.content.wider.text')}</Text>
+        <Text c="dimmed">{t('common.content.wider.text')}</Text>
       </Stack>
     </MantineProvider>
   )
