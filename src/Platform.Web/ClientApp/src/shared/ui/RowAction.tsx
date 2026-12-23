@@ -5,7 +5,7 @@ import type { MouseEventHandler } from 'react'
 import classes from '@Shared/styles/ActionIcons.module.css'
 
 const actions = {
-  edit: { icon: mdiPencilOutline, color: 'blue' },
+  edit: { icon: mdiPencilOutline, color: undefined },
   delete: { icon: mdiDeleteOutline, color: 'red' },
   reset: { icon: mdiLockReset, color: 'orange' },
 } as const
@@ -33,7 +33,7 @@ export function RowAction({ action, label, onClick, appearance = 'row', disabled
         data-autofocus={returnTarget || undefined}
         color={color}
         size={compact ? 'sm' : 'md'}
-        variant={compact ? 'subtle' : 'transparent'}
+        variant="light"
         className={action === 'delete' ? `${classes.action} ${classes.danger}` : classes.action}
         disabled={disabled}
         loading={loading}

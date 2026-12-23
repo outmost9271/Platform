@@ -1,4 +1,4 @@
-import { Stack, Text, type MantineSize, type MantineSpacing } from '@mantine/core'
+import { Stack, Text, ThemeIcon, type MantineSize, type MantineSpacing } from '@mantine/core'
 import { mdiInbox } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { ReactNode } from 'react'
@@ -23,13 +23,15 @@ export function Empty({ appearance = 'standard', title, description, action, fon
   const { t } = useTranslation()
   const panel = appearance !== 'standard'
   const icon = illustration ?? (
-    <Icon path={mdiPath} size={iconSize ?? (panel ? 1.15 : 4)} color={panel ? undefined : 'gray'} aria-hidden="true" />
+    <ThemeIcon variant="light" radius="lg" size={panel ? 48 : 64} aria-hidden="true">
+      <Icon path={mdiPath} size={Math.min(iconSize ?? 1.5, panel ? 1.25 : 1.6)} />
+    </ThemeIcon>
   )
   const copy = description ?? (title ? null : t('common.content.no_data'))
 
   return (
     <Stack align="center" gap={gap} data-empty-appearance={appearance} className={[classes.box, className].filter(Boolean).join(' ')}>
-      {panel ? <span className={classes.icon}>{icon}</span> : icon}
+      {icon}
       <div role="status">
         {title && <Text fw={650}>{title}</Text>}
         {copy && <Text c="dimmed" size={fontSize ?? (panel ? 'sm' : undefined)} mt={title ? 3 : undefined}>{copy}</Text>}

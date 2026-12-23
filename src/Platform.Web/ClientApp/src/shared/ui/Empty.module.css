@@ -15,13 +15,3 @@
 .box[data-empty-appearance='compact'] {
   min-block-size: 100px;
 }
-
-.icon {
-  display: grid;
-  place-items: center;
-  inline-size: 48px;
-  block-size: 48px;
-  color: var(--mantine-color-dimmed);
-  background: var(--app-page-field);
-  border-radius: var(--mantine-radius-md);
-}

@@ -15,7 +15,7 @@ import { loadModule } from '@Shared/api/moduleApi'
 import { useCustomTheme } from '@App/theme/ThemeOverride'
 import { appCssVariables, createAppTheme } from '@Shared/theme/ThemeDefinition'
 import { CalendarStatesPreview, CustomerRecordsPreview, FeedbackStatesPreview, SelectStatesPreview } from './LiveShowcaseExamples'
-import { showcaseCases } from './Showcase'
+import { ControlsSample, showcaseCases } from './Showcase'
 import { TicketShowcase } from './TicketShowcase'
 
 function SelectPreview() {
@@ -177,6 +177,7 @@ function FormPreview() {
 }
 
 const previews = {
+  controls: ControlsSample,
   selects: SelectPreview,
   calendars: DatesPreview,
   lists: CustomerRecordsPreview,
@@ -212,7 +213,10 @@ export function LiveShowcase() {
           <main className="showcase" data-field-surface="page" data-testid="showcase-ready">
             <header className="showcase-header">
               <Title order={1}>YIIXCRM 组件设计展示</Title>
-              <Text size="sm" c="dimmed">只展示业务组件，读取实时数据；操作仅在展示页生效，不会修改业务记录。<a href="/account/login">登录业务账号</a></Text>
+              <Group gap="sm">
+                <Text size="sm" c="dimmed">部分示例读取实时数据，操作不会修改业务记录。</Text>
+                <Button component="a" href="/account/login" variant="light" size="compact-sm">登录业务账号</Button>
+              </Group>
               <Group align="end">
                 <AppSelect label="日夜主题" value={scheme ?? 'business'} onChange={(value) => updateOption('theme', value)} data={[
                   { value: 'business', label: '跟随业务' }, { value: 'light', label: '日间' }, { value: 'dark', label: '夜间' },

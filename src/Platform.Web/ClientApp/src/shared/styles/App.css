@@ -15,7 +15,7 @@ html {
 
 body {
   --app-list-header-radius: 6px;
-  --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
+  --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 4%, transparent);
   --app-list-hover: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
   --app-hairline: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
   --app-list-pressed: var(--app-hairline);
@@ -42,15 +42,75 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.mantine-Button-root,
+.mantine-ActionIcon-root {
+  font-weight: 600;
+  transition: background-color var(--app-hover-transition);
+}
+
+.mantine-InputWrapper-label {
+  color: var(--mantine-color-text);
+  font-weight: 600;
+  margin-block-end: 0.25rem;
+}
+
+/* Mantine UI segmented control, with a solid brand indicator instead of a gradient. */
 .mantine-SegmentedControl-root {
   background-color: var(--app-page-field);
-  --sc-color: var(--app-page-surface);
-  --sc-label-color: var(--mantine-color-anchor);
+  --sc-color: var(--mantine-primary-color-filled);
+  --sc-label-color: var(--app-filled-foreground);
 
-  & .mantine-SegmentedControl-label:not([data-active], [data-disabled]):not(:hover) {
-    color: var(--mantine-color-dimmed);
+  & .mantine-SegmentedControl-label {
+    font-weight: 600;
+    &:not([data-active], [data-disabled], :hover) { color: var(--mantine-color-dimmed); }
+    &[data-active] { color: var(--sc-label-color); }
   }
 }
+
+.mantine-SegmentedControl-indicator { box-shadow: none; }
+
+/* Keep the thumb position readable even with a monochrome brand. */
+.mantine-Switch-body { align-items: center; }
+.mantine-Switch-track[data-without-labels] {
+  --switch-width: 2.5rem;
+  --switch-height: 1.375rem;
+  --switch-thumb-size: 1rem;
+  --switch-track-label-padding: 0.1875rem;
+}
+.mantine-Switch-input:not(:checked, :disabled) + .mantine-Switch-track {
+  --switch-bg: var(--app-control-mark);
+}
+.mantine-Switch-input:checked:not(:disabled) + * > .mantine-Switch-thumb {
+  background-color: var(--app-filled-foreground);
+}
+
+:is(.mantine-Checkbox-input, .mantine-Radio-radio):not(:checked, :disabled, [data-indeterminate], [data-error]) {
+  border-color: var(--app-control-mark);
+  background-color: var(--app-page-field);
+}
+
+.mantine-Pagination-control:not([data-active]) {
+  background: var(--app-page-field);
+  border-color: transparent;
+  &:hover:not(:disabled, [data-disabled]) { background: var(--app-control-hover); }
+}
+
+.mantine-Modal-close,
+.mantine-Notification-closeButton {
+  color: var(--mantine-color-text);
+  background: var(--app-page-field);
+  &:hover { background: var(--app-control-hover); }
+}
+
+.mantine-Popover-dropdown,
+.mantine-Menu-dropdown {
+  border-color: transparent;
+  background: var(--app-picker-surface);
+}
+.mantine-Menu-divider { border: 0; margin-block: var(--mantine-spacing-xs); }
+.mantine-Menu-item[data-hovered] { background-color: var(--app-control-hover); }
+.mantine-Alert-message { color: var(--mantine-color-text); }
+.mantine-Progress-root { background: var(--app-control-hover); }
 
 /* Match an untitled notice's icon to the first line, not to a second line or an action below it. */
 .mantine-Alert-wrapper:not(:has(.mantine-Alert-title)):has(
@@ -61,7 +121,7 @@ body {
   height: calc(var(--mantine-font-size-xs) * var(--mantine-line-height-xs));
 }
 
-[data-field-surface] {
+body {
   --app-field-background: var(--app-page-field);
   --app-field-focus-edge: var(--app-page-focus-edge);
 }
@@ -75,25 +135,25 @@ body {
   --app-field-focus-edge: var(--app-dialog-focus-edge);
 }
 
-[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+body .mantine-Input-wrapper:not([data-variant='unstyled'])
   > .mantine-Input-input:not(:disabled, [data-disabled], [aria-disabled='true']) {
   background-color: var(--app-field-background);
   transition: background-color var(--app-hover-transition);
 }
 
 @media (hover: hover) {
-  [data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+  body .mantine-Input-wrapper:not([data-variant='unstyled'], [data-error])
     > .mantine-Input-input:hover:not(:focus-within, :disabled, [data-disabled], [aria-disabled='true']) {
     background-color: var(--app-control-hover);
   }
 }
 
-[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'], [data-error], [data-success])
+body .mantine-Input-wrapper:not([data-variant='unstyled'], [data-error], [data-success])
   > .mantine-Input-input:not(:focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
   border-color: transparent;
 }
 
-[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+body .mantine-Input-wrapper:not([data-variant='unstyled'])
   > .mantine-Input-input:focus-within:not(:disabled, [data-disabled], [aria-disabled='true']) {
   outline: var(--app-field-focus-width) solid var(--app-field-focus);
   outline-offset: var(--app-field-focus-offset);
@@ -101,9 +161,13 @@ body {
   box-shadow: 0 0 0 1px var(--app-field-focus-edge);
 }
 
-[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])[data-error]
+body .mantine-Input-wrapper:not([data-variant='unstyled'])[data-error] {
+  --app-field-background: var(--mantine-color-red-light);
+}
+
+body .mantine-Input-wrapper:not([data-variant='unstyled'])[data-error]
   > .mantine-Input-input:focus-within:not(:disabled, [data-disabled], [aria-disabled='true']),
-[data-field-surface] .mantine-Input-wrapper:not([data-variant='unstyled'])
+body .mantine-Input-wrapper:not([data-variant='unstyled'])
   > .mantine-Input-input[data-error]:focus-within:not(:disabled, [data-disabled], [aria-disabled='true']) {
   outline-color: var(--mantine-color-error);
   box-shadow: none;

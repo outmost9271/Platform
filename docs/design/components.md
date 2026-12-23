@@ -16,7 +16,7 @@
 | 子页面标签 | [IconTabs](../../src/Platform.Web/ClientApp/src/app/layout/IconTabs.tsx) | 由 `WorkspacePage` 放入模块标题；项目详情将返回入口和项目名一起传给 `aside`。已有档案标题时可用 `asidePosition="end"` 将操作放在标签右侧；标签的 `count` 有值时显示计数，保留零、略去未确认或无权限的值。示例：[客户详情](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerDetails.tsx)。不渲染品牌、不用于分页 |
 | 详情返回 | [DetailBackLink](../../src/Platform.Web/ClientApp/src/shared/ui/DetailBackLink.tsx) | [项目](../../src/Platform.Web/ClientApp/src/features/projects/public/ProjectFile.tsx)、客户、工单、市场计划详情：左箭头放在标题左侧，与首行居中对齐。悬停和聚焦时用 `label` 提示去向，调用方传 `to`、`state` 保留来源。与刷新共用 `40×40px` 外观；不用作阶段切换、弹窗取消、日历翻页或登录导航 |
 | 表单弹窗 | [DraggableModal](../../src/Platform.Web/ClientApp/src/shared/ui/DraggableModal.tsx) | 用例见 [TicketEditorModal](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketEditorModal.tsx)；共享拖动及叠层行为 |
-| 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/shared/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/shared/ui/ConfirmRowAction.tsx) | 后台、客户和联系人共用图标、名称和状态：编辑蓝、删除红、重置橙。普通 `28×28px`，分组树 `22×22px`。立即操作用前者，确认即关闭用后者。保留工单菜单和通行密钥文字操作 |
+| 行级操作与确认 | [RowAction](../../src/Platform.Web/ClientApp/src/shared/ui/RowAction.tsx)、[ConfirmRowAction](../../src/Platform.Web/ClientApp/src/shared/ui/ConfirmRowAction.tsx) | 后台、客户和联系人共用图标、名称和状态：编辑跟随主题、删除红、重置橙。普通 `28×28px`，分组树 `22×22px`。立即操作用前者，确认即关闭用后者。保留工单菜单和通行密钥独立操作 |
 | 搜索与刷新 | [SearchInput](../../src/Platform.Web/ClientApp/src/shared/ui/SearchInput.tsx)、[RefreshButton](../../src/Platform.Web/ClientApp/src/shared/ui/RefreshButton.tsx) | 用户、角色、权限目录、组织树和工单按[区域尺寸](#字段尺寸与对齐)搜索；用户管理和工单等用工具栏刷新。检查可访问名称、键盘焦点、搜索框右侧加载和刷新忙碌状态。宽度、防抖、筛选词、请求与重试归调用方 |
 | 平级下拉 | [AppSelect、AppMultiSelect](../../src/Platform.Web/ClientApp/src/shared/ui/AppSelect.tsx) | 用户状态、组负责人、工单和客户筛选用单选；客户关联渠道等表单多选用后者。两者共用[面板与选项](#平级下拉与组织工具栏)，不混用工具栏和表单外观 |
 | 树形选择 | [TreeSelect](../../src/Platform.Web/ClientApp/src/shared/ui/TreeSelect.tsx) | 用户、用户组、角色、角色组表单通过 [DepartmentSelect](../../src/Platform.Web/ClientApp/src/features/admin/components/DepartmentSelect.tsx) 传节点、文案和可选的清空项及图标；[暂选后确认](#树形选择交互) |
@@ -35,7 +35,7 @@
 | 多编辑区与加载反馈 | [WorkspaceGuardProvider、useWorkspaceGuard](../../src/Platform.Web/ClientApp/src/shared/layout/WorkspaceGuard.tsx)、[WorkspacePending、ReadError](../../src/Platform.Web/ClientApp/src/shared/layout/ReadFeedback.tsx) | 项目与市场计划各自在工作区共用一个导航拦截器：保存时阻止离开，有修改时确认放弃。读取等待用 `PendingRegion`；登录失效或失权单独提示，其他读取错误用 `RetryNotice` |
 | 多项文本输入 | [RepeatedTextInputs](../../src/Platform.Web/ClientApp/src/shared/ui/RepeatedTextInputs.tsx) | [联系人电话和邮箱](../../src/Platform.Web/ClientApp/src/features/customers/components/ContactFields.tsx)单项通栏、多项两列；逐项移除，添加后聚焦新项。调用方传 `inputProps`、数量上限、移除条件和增删回调，处理必填、空值与重复校验 |
 | 表单操作区 | [FormActions](../../src/Platform.Web/ClientApp/src/shared/ui/FormActions.tsx) | 用户与角色及其分组、客户、联系人和工单共用布局。取消不提交，默认原生提交；改密、改邮箱和移除通行密钥传 `onSubmitClick`。中间的 `secondaryAction`（如[保存并继续](../../src/Platform.Web/ClientApp/src/features/marketing/components/FollowUpWorkbench.tsx)）由调用方设 `type="button"` 和锁定状态。校验、关闭、输入清理、二次确认与重试归业务，直接授权独立自动保存 |
-| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerStatus.tsx) | 六种状态均用带图标、同色细边框和浅底的 `Badge`，不省略正常。正常为青绿对勾、注销为灰色减号、吊销为红色禁止符、吊销未注销为玫红时钟、经营异常为橙色警告三角、其他异常为紫色圆形感叹号。列表、详情及 `AppSelect` 的 `renderCustomerStatusOption` 选项使用 `lg`，紧凑摘要用 `md`；「全部状态」只作筛选文字。 |
+| 客户登记状态 | [CustomerStatus](../../src/Platform.Web/ClientApp/src/features/customers/components/CustomerStatus.tsx) | 六种状态均用带图标和背景色的 `Badge`，不省略正常。正常为青绿对勾、注销为灰色减号、吊销为红色禁止符、吊销未注销为玫红时钟、经营异常为橙色警告三角、其他异常为紫色圆形感叹号。列表、详情及 `AppSelect` 的 `renderCustomerStatusOption` 选项使用 `lg`，紧凑摘要用 `md`；「全部状态」只作筛选文字。 |
 | 网格行与表格样式 | [RecordList.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/RecordList.module.css)、[Table.module.css](../../src/Platform.Web/ClientApp/src/shared/styles/Table.module.css) | 网格表头用 `columns`，整行链接用 `link`；原生表格由 `BusinessTable` 应用 `records`。列宽、吸顶与业务状态由调用方控制 |
 | 后台列表样式 | [AdminListTable.module.css](../../src/Platform.Web/ClientApp/src/features/admin/AdminListTable.module.css) | 后台表格保留独立语义、列宽与滚动，常规表头和隔行、悬停颜色取自 [App.css](../../src/Platform.Web/ClientApp/src/shared/styles/App.css) 的 `--app-list-*` 变量 |
 
@@ -72,12 +72,12 @@
 ## 基础控件
 
 - 短通知默认显示在工作区左下方，避开侧栏和右下主操作，容器空白处不拦截点击。调用方可指定位置；需要处理的失败、冲突或结果未知仍在操作区域提示，不用短通知替代。
-- 每个任务区域有清晰主操作；取消用默认或低强调样式，附属动作可用 `outline/light`，删除使用危险色。页面与弹窗按[提交状态](#弹窗与提交状态)防止重复请求。
-- 平级范围和单位切换直接用 `SegmentedControl`，统一浅底、当前项主题色文字和 `120ms` 过渡，不加分项边线。后台树的即时导航与选择弹层的暂选仍然分开。
-- `ActionIcon` 全局默认透明；独立上下文动作可浅底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
+- [基础控件示例](visual-regression.md#展示页)复用 Mantine 成品和 [Mantine UI](https://ui.mantine.dev/) 的组合方式。每个任务区域只强调主操作，`Button` 主操作用品牌实底，取消用中性底，附属动作用 `light` 色底。已有 `subtle`、`outline`、`transparent` 按钮在主题层映射到有底色的次操作，删除保留危险色。独立跳转用带链接语义的按钮，正文和表格中的数据链接仍为链接。页面与弹窗按[提交状态](#弹窗与提交状态)防止重复请求。
+- 平级范围和单位切换直接用 `SegmentedControl`，统一中性底、当前项品牌实底和 `120ms` 过渡，不加分项边线。后台树的即时导航与选择弹层的暂选仍然分开。
+- `ActionIcon` 默认使用主题浅底，嵌入选项的展开图标可用透明底。仅图标按钮提供 `aria-label`，Tooltip 不作为唯一可访问名称。多项操作使用 `Menu`。
 - 标签在字段上方，错误贴近字段，必填使用真实属性与标记，占位文字不替代标签。哪些字段必填或允许清空由业务规范决定。
 - 带说明的后台开关复用 [firstLineSwitchStyles](../../src/Platform.Web/ClientApp/src/features/admin/components/SwitchLabel.tsx)，标题按块排版并继承行高，让滑轨对齐标题首行，不随说明换行移动。
-- `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认描边，低强调可显式 `light`。永久权限禁用与临时保存锁定分开。
+- `Switch` 表示布尔值，`Radio` 表示少量互斥选项；徽标默认使用无描边的 `light` 底色。永久权限禁用与临时保存锁定分开。
 - `Avatar` 缺图退回首字符，默认色随主题；列表小头像与两级文字组合，详情可放大。
 - `ListFooter` 内的 `PageNumbers` 负责页码与本地化的翻页按钮，页码以数字命名，当前页另有 `aria-current`。`SegmentedControl` 用于互斥筛选，`IconTabs` 用于工作区切换；后者只让选中项进入 Tab 顺序，方向键及 Home、End 在组内导航，关联实际内容区。
 - 密码显示切换可用键盘聚焦并保留按下状态。下拉清除、日期清除、弹窗关闭和纯图标导航必须有本地化名称；业务可提供更具体的动作名称。
@@ -138,9 +138,9 @@
 - 直接渲染复用 `DraggableModal`；由 `ModalsProvider` 创建的确认框沿用现有拖动策略。菜单、Tooltip、下拉不是可拖动窗口。
 - 全站弹窗共享圆角、标题栏和拖动契约。`DraggableModal` 默认使用表单外观，覆盖工单、客户、账号设置及管理后台。可用字段以淡底分层，聚焦、错误和禁用保持清晰。`FormActions` 或带 `data-form-actions` 的操作区在表单弹窗内吸附底部；不改变页面内表单和自定义无边框控件。
 - 短提示、结果与确认用 `appearance="compact"` 保留紧凑间距及现有操作语义；`ModalsProvider` 的确认框使用同一紧凑外壳。删除和放弃操作仍保留危险按钮，授权控件与嵌套浮层行为不变。
-- 默认居中，标题上方、正文表单表面、底部动作右对齐。表单标题使用 `lg`，操作区以轻微顶阴影区分可滚动内容。默认淡入淡出 `160ms`，减少动态效果时取消过渡。复用尺寸档位；用户表单既有 `xl`，用户组 `lg`，不按每次字段数任意计算宽度。
+- 默认居中，标题上方、正文表单表面、底部动作右对齐。表单标题使用 `lg`，操作区以留白和不透明底色隔开可滚动内容。默认淡入淡出 `160ms`，减少动态效果时取消过渡。复用尺寸档位；用户表单既有 `xl`，用户组 `lg`，不按每次字段数任意计算宽度。
 - 拖动区覆盖顶部至标题栏底边，关闭按钮和其他交互控件不参与；正文输入不受影响。关闭再开复位；桌面以侧栏右侧工作区为边界，可部分拖出，但保留至少约 `72×28px` 的可拖回标题区域。
-- 拖动既有基线：窗口透明度 `0.64`，约 `78%` 描边色，弱化阴影；遮罩 `rgba(0,0,0,0.10)`、背景模糊 `2px`，侧栏侧柔和渐入。
+- 拖动时保持弹窗和字段不透明，保留阴影；遮罩降至 `16%`，不模糊背景。
 - 根元素 `scrollbar-gutter: stable` 负责槽位，锁滚动时不重复补宽；不支持时保留原补偿。打开、叠加、逐层关闭均不改变背景内容横坐标和宽度，最后一层关闭恢复背景滚动。
 - 长表单滚动时，聚焦字段须位于标题和底部操作之间，键盘正向及反向切换都检查字段实际可见性。一次 Escape 只处理已有的最上层；若关闭请求打开了放弃确认，新确认框必须等待下一次操作。确认框开始退场即退出交互层级，不能拦截返回原记录后的下一次 Escape。真正的提交、放弃、返回编辑由业务决定。
 - 提交时用 `inert/aria-busy` 等策略临时锁定主体，不用整表 `disabled` 造成闪灰。叠层只允许最上层交互，不争抢焦点。确认成功后才离开或提示完成；多步保存分别说明已完成和待重试的步骤。
@@ -148,7 +148,7 @@
 
 ### 共享字段外观
 
-带业务导航的页面、组件展示页和表单弹窗共用[字段变量与焦点规则](foundations.md#表面颜色与主题)。在日夜、默认及自定义品牌下，用鼠标和键盘检查搜索、文本、日期、选择框及树浮层搜索的主色轮廓和相邻表面对比。认证页壳、紧凑确认弹窗和显式无边框控件保持自己的外观。展开后的日期面板、下拉选项、树节点选中态不随字段底色变化。
+带业务导航的页面、组件展示页和表单弹窗共用[字段变量与焦点规则](foundations.md#表面颜色与主题)。在日夜、默认及自定义品牌下，用鼠标和键盘检查搜索、文本、日期、选择框及树浮层搜索的主色轮廓和相邻表面对比。认证页和紧凑确认弹窗也沿用字段主题，显式无样式控件保持自己的外观。展开后的日期面板、下拉选项、树节点选中态不随字段底色变化。
 
 ## 日历外观
 

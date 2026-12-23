@@ -1,10 +1,9 @@
-import { ActionIcon, Button, Group, Text, Tooltip } from '@mantine/core'
-import { mdiAccountOutline, mdiCheckCircleOutline, mdiChevronLeft, mdiChevronRight, mdiPencilOutline } from '@mdi/js'
+import { Button, Group, Text, Tooltip } from '@mantine/core'
+import { mdiAccountOutline, mdiCheckCircleOutline, mdiPencilOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import controls from '@Shared/styles/SelectionControls.module.css'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DateField } from '@Shared/ui/DateField'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
@@ -50,33 +49,18 @@ export function ReportToolbar({ view, state, select }: {
   const { date, today, userId, selfId, users } = view
   const disabled = state.reading || !!state.saving
   const days = new Map(view.days.map((day) => [day.date, day.submitted ? 'submitted' as const : 'draft' as const]))
-  function step(delta: number) {
-    const next = dayjs(date).add(delta, 'day').format('YYYY-MM-DD')
-    const label = delta < 0 ? text('前一天', 'Previous day') : text('后一天', 'Next day')
-    return <Tooltip label={label}>
-      <ActionIcon variant="default" className={controls.toolbarIcon} aria-label={label}
-        disabled={disabled || next > today || next < '0001-01-02'} onClick={() => select({ date: next, userId })}>
-        <Icon path={delta < 0 ? mdiChevronLeft : mdiChevronRight} size={0.9} aria-hidden />
-      </ActionIcon>
-    </Tooltip>
-  }
   return <WorkspaceToolbar actions={<ReportActions view={view} state={state} />}>
-    <Group gap={6} wrap="nowrap">
-      {step(-1)}
-      <DateField appearance="toolbar" surface="square" aria-label={text('日报日期', 'Report date')}
-        w={240} value={date} maxDate={today} minDate="0001-01-02" allowDeselect={false} disabled={disabled}
-        valueFormat={text('YYYY年MM月DD日 dddd', 'MMM D, YYYY · ddd')} getDayAriaLabel={(day) => day}
-        onChange={(day) => { if (day && day !== date) select({ date: day, userId }) }}
-        getDayAppearance={(day) => ({ status: days.get(day) })}
-        getDayProps={(day) => {
-          const status = days.get(day)
-          const label = status === 'submitted' ? text('已提交', 'Submitted') : status === 'draft' ? text('草稿', 'Draft') : undefined
-          return { title: label, 'aria-description': label, 'aria-current': day === today ? 'date' : undefined }
-        }} />
-      {step(1)}
-    </Group>
-    <Button variant="default" h="var(--app-toolbar-field-size)" disabled={disabled || date === today}
-      onClick={() => select({ date: today, userId })}>{text('今天', 'Today')}</Button>
+    <DateField appearance="toolbar" aria-label={text('日报日期', 'Report date')}
+      w={240} value={date} maxDate={today} minDate="0001-01-02" allowDeselect={false} disabled={disabled}
+      presets={[{ value: today, label: text('今天', 'Today') }]}
+      valueFormat={text('YYYY年MM月DD日 dddd', 'MMM D, YYYY · ddd')} getDayAriaLabel={(day) => day}
+      onChange={(day) => { if (day && day !== date) select({ date: day, userId }) }}
+      getDayAppearance={(day) => ({ status: days.get(day) })}
+      getDayProps={(day) => {
+        const status = days.get(day)
+        const label = status === 'submitted' ? text('已提交', 'Submitted') : status === 'draft' ? text('草稿', 'Draft') : undefined
+        return { title: label, 'aria-description': label, 'aria-current': day === today ? 'date' : undefined }
+      }} />
     <AppSelect appearance="toolbar" w={196} aria-label={text('查看日报', 'View reports by')} searchable allowDeselect={false}
       value={userId} disabled={disabled} leftSection={<Icon path={mdiAccountOutline} size={0.8} aria-hidden />}
       data={users.map(({ id, name }) => ({ value: id, label: id === selfId ? text('我的日报', 'My reports') : name }))}

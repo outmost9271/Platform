@@ -3,12 +3,16 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   Group,
   Loader,
   MantineProvider,
   Progress,
+  Radio,
+  SegmentedControl,
   SimpleGrid,
   Stack,
+  Switch,
   Table,
   Text,
   Textarea,
@@ -25,7 +29,7 @@ import { DraggableModal, useModalDrag } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { CustomerStatus } from '@Features/customers/public/showcase'
-import { AppSelect } from '@Shared/ui/AppSelect'
+import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { CalendarDay } from '@Shared/ui/CalendarDay'
 import { DateField, MonthField, QuarterField, YearField } from '@Shared/ui/DateField'
 import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
@@ -59,6 +63,7 @@ const examples = [
 import { TicketShowcase } from './TicketShowcase'
 
 export const showcaseCases = {
+  controls: '基础控件',
   selects: '下拉与选项',
   calendars: '日期与状态',
   lists: '列表与分页',
@@ -596,7 +601,53 @@ function FeedbackSample() {
   )
 }
 
+const members = ['林悦', '陈川', '赵安', '许文']
+
+/** A single working form for comparing the actual controls in both themes. */
+export function ControlsSample() {
+  const [opened, setOpened] = useState(false)
+  const [reset, setReset] = useState(0)
+  const [saved, setSaved] = useState(false)
+  return <Stack gap="lg" maw={840}>
+    <Group justify="space-between">
+      <Title order={2} size="xl">任务安排</Title>
+      <Badge size="lg">{saved ? '已确认' : '草稿'}</Badge>
+    </Group>
+    <Stack gap="lg" key={reset} onChange={() => setSaved(false)}>
+      <SimpleGrid cols={2} spacing="lg">
+        <TextInput label="任务名称" defaultValue="确认交付计划" />
+        <DateField label="计划日期" defaultValue="2026-06-22" valueFormat="YYYY年M月D日" clearable />
+        <AppSelect label="负责人" data={members} defaultValue={members[0]} searchable clearable />
+        <AppMultiSelect label="协作人" data={members} defaultValue={members.slice(1, 3)} searchable clearable />
+      </SimpleGrid>
+      <Group justify="space-between">
+        <SegmentedControl aria-label="优先级" data={['普通', '重要', '紧急']} defaultValue="普通" />
+        <Radio.Group aria-label="交付形式" defaultValue="remote">
+          <Group><Radio label="远程" value="remote" /><Radio label="现场" value="site" /></Group>
+        </Radio.Group>
+        <Checkbox label="需要复核" defaultChecked />
+        <Switch label="到期提醒" defaultChecked />
+      </Group>
+      <Textarea label="说明" placeholder="补充交付范围或注意事项" rows={3} />
+    </Stack>
+    <Group justify="space-between">
+      <Text role="status" size="sm" c="dimmed">{saved ? '已在示例中确认，不会写入业务数据。' : '仅用于预览控件。'}</Text>
+      <Group gap="sm">
+        <Button variant="default" onClick={() => { setReset(reset + 1); setSaved(false) }}>重置</Button>
+        <Button variant="light" disabled>发送通知</Button>
+        <Button onClick={() => setOpened(true)}>确认安排</Button>
+      </Group>
+    </Group>
+    <DraggableModal opened={opened} onClose={() => setOpened(false)} title="确认安排" size="sm">
+      <Text size="sm">此操作只更新示例状态，不会发送通知。</Text>
+      <FormActions cancelLabel="取消" submitLabel="确认" onCancel={() => setOpened(false)}
+        onSubmitClick={() => { setOpened(false); setSaved(true) }} />
+    </DraggableModal>
+  </Stack>
+}
+
 const samples = {
+  controls: ControlsSample,
   selects: SelectSample,
   calendars: CalendarSample,
   lists: ListSample,

@@ -4,11 +4,16 @@ import {
   Avatar,
   Badge,
   Button,
-  darken,
+  Alert,
+  Checkbox,
+  CloseButton,
+  Input,
+  Notification,
+  Progress,
+  Radio,
   defaultVariantColorsResolver,
   getPrimaryShade,
   luminance,
-  parseThemeColor,
   toRgba,
   Code,
   type CSSVariablesResolver,
@@ -59,14 +64,12 @@ function tintSurface(surface: string, accent: string, tint: number) {
 /** Resolve foregrounds against the same opaque surfaces the workspace actually renders. */
 const surfaces = {
   light: {
-    page: '#FFFFFF', nav: '#F6F8FA', field: '#F1F4F6', hover: '#E7EDF1', picker: '#FFFFFF',
-    header: '#EDF1F4', heading: '#415364', text: '#1D2935', muted: '#536273', border: '#D7E0E6',
-    selected: '#D9F7EE', selectedText: '#006858',
+    page: '#FFFFFF', nav: '#E2EAEF', field: '#E8EEF3', hover: '#D9E3EB', picker: '#FFFFFF',
+    header: '#DFE8EF', heading: '#293D50', text: '#142536', muted: '#43556A', border: '#8495A5',
   },
   dark: {
-    page: '#1C2228', nav: '#171C21', field: '#2A333D', hover: '#333F4B', picker: '#222B34',
-    header: '#2A333D', heading: '#CCD6DF', text: '#F3F6F9', muted: '#C6D0DA', border: '#445261',
-    selected: '#163E36', selectedText: '#81E9D4',
+    page: '#192129', nav: '#101820', field: '#303D4B', hover: '#394857', picker: '#242F3B',
+    header: '#2C3946', heading: '#E0EAF4', text: '#F5F8FB', muted: '#CBD7E4', border: '#758698',
   },
 }
 
@@ -76,29 +79,29 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const palette = theme.colors[theme.primaryColor]
   const accent = palette[getPrimaryShade(theme, scheme)]
   const prefix = `--mantine-color-${theme.primaryColor}`
-  const shades = day ? palette.slice(6) : palette.slice(0, 5).reverse()
+  const shades = day ? palette.slice(8) : [palette[6], palette[4], palette[2], palette[0]]
   const rowHover = tintSurface(colors.page, colors.text, 0.07)
-  const outlineHover = tintSurface(colors.hover, day ? accent : palette[4], 0.05)
-  // Mantine light/subtle buttons use different fills on hover, not the filled button shades.
-  const tint = day ? palette[1] : darken(palette[9], 0.5)
-  const tintHover = day ? palette[2] : darken(palette[9], 0.3)
-  const backgrounds = [rowHover, colors.hover, tint]
-  const brand = theme.primaryColor === 'brand'
-  const link = foreground(backgrounds, brand ? [colors.selectedText, ...shades] : shades)
-  const tintInk = foreground(backgrounds, [day ? palette[9] : palette[0]])
-  // A raw white/black brand can disappear on the canvas. Tint with its readable shade instead.
-  const selected = brand ? colors.selected : tintSurface(colors.page, link, day ? 0.13 : 0.18)
+  const outlineHover = tintSurface(colors.hover, day ? accent : palette[2], 0.05)
+  // One readable shade drives the secondary fills, even for near-white or black brands.
+  const backgrounds = [rowHover, colors.hover, colors.nav, colors.picker, colors.field]
+  const link = foreground(backgrounds, shades)
+  const tint = tintSurface(colors.page, link, day ? 0.13 : 0.16)
+  const selected = tintSurface(colors.page, link, day ? 0.19 : 0.22)
   const selectedText = foreground(selected, [link, ...shades])
-  const edge = palette[getPrimaryShade(theme, day ? 'dark' : 'light')]
+  const tintInk = foreground([...backgrounds, tint], [link, ...shades])
+  const hoverAccent = palette[Math.min(getPrimaryShade(theme, scheme) + 1, 9)]
   return {
     '--mantine-color-body': colors.page,
     '--mantine-color-text': colors.text,
     '--mantine-color-dimmed': colors.muted,
     '--mantine-color-placeholder': colors.muted,
-    '--mantine-color-default': colors.page,
-    '--mantine-color-default-hover': colors.field,
+    '--mantine-color-default': colors.field,
+    '--mantine-color-default-hover': colors.hover,
+    '--mantine-color-disabled': tintSurface(colors.page, colors.text, 0.08),
+    '--mantine-color-disabled-color': tintSurface(colors.page, colors.text, 0.56),
     '--mantine-color-default-color': colors.text,
-    '--mantine-color-default-border': colors.border,
+    '--mantine-color-default-border': 'transparent',
+    '--app-control-mark': colors.border,
     '--app-page-surface': colors.page,
     '--app-page-field': colors.field,
     '--app-nav-surface': colors.nav,
@@ -107,14 +110,16 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-panel-dimmed': colors.muted,
     '--app-list-header-bg': colors.header,
     '--app-list-header-color': colors.heading,
-    '--app-page-focus-edge': focusEdgeColor(edge, colors.page),
-    '--app-picker-focus-edge': focusEdgeColor(edge, colors.picker),
+    '--app-page-focus-edge': focusEdgeColor(accent, colors.page),
+    '--app-picker-focus-edge': focusEdgeColor(accent, colors.picker),
     '--mantine-color-anchor': link,
     [`${prefix}-text`]: link,
     [`${prefix}-outline`]: foreground([rowHover, colors.hover, outlineHover], shades),
+    [`${prefix}-light`]: tint,
+    [`${prefix}-light-hover`]: selected,
     [`${prefix}-light-color`]: tintInk,
-    '--app-light-hover-color': foreground(tintHover, [tintInk]),
-    '--app-tinted-text': day ? tintInk : foreground(backgrounds, [palette[2], palette[1], tintInk]),
+    '--app-light-hover-color': selectedText,
+    '--app-tinted-text': tintInk,
     '--app-tab-active-bg': selected,
     '--app-tab-active-color': selectedText,
     '--app-tree-active-bg': selected,
@@ -126,6 +131,7 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-nav-tooltip-bg': colors.text,
     '--app-nav-tooltip-color': colors.page,
     '--app-filled-foreground': primaryButtonText(accent),
+    '--app-filled-hover-foreground': primaryButtonText(hoverAccent),
   }
 }
 
@@ -212,12 +218,15 @@ export const baseTheme: MantineThemeOverride = {
     ],
   },
   primaryColor: 'brand',
+  primaryShade: { light: 8, dark: 6 },
+  defaultRadius: 'md',
+  radius: { md: '0.5rem', lg: '0.875rem' },
   respectReducedMotion: true,
   fontFamily:
     'Lexend, -apple-system, BlinkMacSystemFont, Helvetica Neue, PingFang SC, Microsoft YaHei, Source Han Sans SC, Noto Sans CJK SC, sans-serif',
   fontFamilyMonospace:
     'JetBrains Mono, ui-monospace, SFMono-Regular, Monaco, Consolas, Courier New, monospace, sans-serif',
-  headings: { fontFamily: 'Lexend, sans-serif' },
+  headings: { fontFamily: 'Lexend, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif' },
   breakpoints: {
     ...commonBreakpoints,
     w18: '1800px',
@@ -229,7 +238,11 @@ export const baseTheme: MantineThemeOverride = {
   },
   variantColorResolver: (input) => {
     const colors = defaultVariantColorsResolver(input)
-    if (input.color === input.theme.primaryColor && (input.variant === 'light' || input.variant === 'subtle')) {
+    if (input.color !== input.theme.primaryColor) return colors
+    if (input.variant === 'filled') {
+      return { ...colors, color: 'var(--app-filled-foreground)', hoverColor: 'var(--app-filled-hover-foreground)' }
+    }
+    if (input.variant === 'light' || input.variant === 'subtle') {
       return { ...colors, hoverColor: 'var(--app-light-hover-color)' }
     }
     return colors
@@ -243,32 +256,34 @@ export const baseTheme: MantineThemeOverride = {
       }),
     }),
     Button: Button.extend({
-      vars: (theme, props) => {
-        const parsed = parseThemeColor({ color: props.color ?? theme.primaryColor, theme })
-        if ((props.variant ?? 'filled') !== 'filled' || !['brand', 'custom'].includes(parsed.color)) return { root: {} }
-        const palette = theme.colors[parsed.color]
-        const foreground = (scheme: 'light' | 'dark', hover: boolean) => {
-          const shade = parsed.shade ?? getPrimaryShade(theme, scheme)
-          return primaryButtonText(palette[hover ? (shade === 9 ? 8 : shade + 1) : shade])
-        }
-        return {
-          root: {
-            '--button-color': `light-dark(${foreground('light', false)}, ${foreground('dark', false)})`,
-            '--button-hover-color': `light-dark(${foreground('light', true)}, ${foreground('dark', true)})`,
-          },
-        }
+      defaultProps: { variant: 'filled', autoContrast: true },
+      // A low-priority action still needs a visible hit area. Reuse Mantine's light variant.
+      vars: (theme, { variant, color }) => {
+        if (variant !== 'outline' && variant !== 'subtle' && variant !== 'transparent') return { root: {} }
+        const light = theme.variantColorResolver({ theme, color: color ?? theme.primaryColor, variant: 'light' })
+        return { root: {
+          '--button-bg': light.background, '--button-hover': light.hover, '--button-bd': light.border,
+          '--button-color': light.color, '--button-hover-color': light.hoverColor ?? light.color,
+        } }
       },
     }),
-    Loader: Loader.extend({ defaultProps: { type: 'bars' } }),
-    SegmentedControl: SegmentedControl.extend({ defaultProps: { withItemsBorders: false, transitionDuration: 120 } }),
-    Switch: Switch.extend({ styles: { body: { alignItems: 'center' }, labelWrapper: { display: 'flex' } } }),
-    Modal: Modal.extend({ defaultProps: { centered: true, radius: 'lg' } }),
-    Popover: Popover.extend({ defaultProps: { withinPortal: true } }),
-    ActionIcon: ActionIcon.extend({ defaultProps: { variant: 'transparent' } }),
-    Badge: Badge.extend({ defaultProps: { variant: 'outline' } }),
-    Tabs: Tabs.extend({ styles: { tab: { padding: 'var(--mantine-spacing-xs)', fontWeight: 500 } } }),
+    Input: Input.extend({ defaultProps: { variant: 'filled' } }),
+    ActionIcon: ActionIcon.extend({ defaultProps: { variant: 'light' } }),
+    CloseButton: CloseButton.extend({ defaultProps: { variant: 'subtle', radius: 'md' } }),
+    Checkbox: Checkbox.extend({ defaultProps: { radius: 'sm', iconColor: 'var(--app-filled-foreground)' } }),
+    Radio: Radio.extend({ defaultProps: { iconColor: 'var(--app-filled-foreground)' } }),
+    Switch: Switch.extend({ defaultProps: { withThumbIndicator: false } }),
+    Loader: Loader.extend({ defaultProps: { type: 'oval' } }),
+    Progress: Progress.extend({ defaultProps: { radius: 'xl' } }),
+    SegmentedControl: SegmentedControl.extend({ defaultProps: { withItemsBorders: false, transitionDuration: 120, radius: 'md' } }),
+    Modal: Modal.extend({ defaultProps: { centered: true, radius: 'lg', shadow: 'xl' } }),
+    Popover: Popover.extend({ defaultProps: { withinPortal: true, shadow: 'md', radius: 'md' } }),
+    Alert: Alert.extend({ defaultProps: { radius: 'md', variant: 'light' } }),
+    Notification: Notification.extend({ defaultProps: { withBorder: false, radius: 'md' } }),
+    Badge: Badge.extend({ defaultProps: { variant: 'light', radius: 'sm', tt: 'none' } }),
+    Tabs: Tabs.extend({ defaultProps: { variant: 'pills' }, styles: { tab: { padding: 'var(--mantine-spacing-xs)', fontWeight: 600 } } }),
     Avatar: Avatar.extend({ defaultProps: { color: 'brand' } }),
-    Menu: Menu.extend({ styles: { item: { fontWeight: 500 } } }),
+    Menu: Menu.extend({ defaultProps: { shadow: 'md', radius: 'md' }, styles: { item: { fontWeight: 500 } } }),
     Code: Code.extend({ styles: { root: { fontWeight: 500 } } }),
     Tooltip: Tooltip.extend({ classNames: tooltipClasses }),
     TooltipFloating: TooltipFloating.extend({ classNames: tooltipClasses }),

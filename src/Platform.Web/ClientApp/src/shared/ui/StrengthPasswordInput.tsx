@@ -1,4 +1,4 @@
-import { Box, Center, PasswordInput, Popover, Progress, Text } from '@mantine/core'
+import { Box, Center, Group, PasswordInput, Popover, Progress, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -82,7 +82,11 @@ export const StrengthPasswordInput: FC<StrengthPasswordInputProps> = (props) => 
         />
       </Popover.Target>
       <Popover.Dropdown>
-        <Progress color={color} value={strength} size={5} mb={10} />
+        <Group gap={5} grow mb="xs" aria-hidden="true">
+          {checks.map((check, index) => (
+            <Progress key={check.key} color={color} value={strength >= (index + 1) * 20 ? 100 : 0} size={4} />
+          ))}
+        </Group>
         {checks}
       </Popover.Dropdown>
     </Popover>
