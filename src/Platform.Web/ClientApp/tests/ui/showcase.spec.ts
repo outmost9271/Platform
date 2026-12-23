@@ -109,7 +109,7 @@ test('action-surfaces', { tag: '@次操作、分类导航和弹窗按钮不用�
 test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }, async ({ page }, info) => {
   await open(page, info, 'forms')
   const dark = info.project.metadata.scheme === 'dark'
-  const defaultFocus = dark ? 'rgb(24, 203, 158)' : 'rgb(0, 127, 110)'
+  const defaultFocus = dark ? 'rgb(65, 195, 174)' : 'rgb(0, 127, 110)'
   const normalFocus = await page.evaluate(() => {
     const comparison = document.createElement('span')
     comparison.style.color = 'var(--mantine-primary-color-filled)'
@@ -132,8 +132,8 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
   }
   const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
-  const field = dark ? 'rgb(48, 61, 75)' : 'rgb(232, 238, 243)'
-  const surface = dark ? 'rgb(25, 33, 41)' : 'rgb(255, 255, 255)'
+  const field = dark ? 'rgb(48, 50, 53)' : 'rgb(241, 242, 243)'
+  const surface = dark ? 'rgb(29, 30, 32)' : 'rgb(255, 255, 255)'
   await expect(page.getByTestId('specimen')).toHaveCSS('background-color', surface)
   await expect(pageField).toHaveCSS('background-color', field)
   await pageField.click()
@@ -388,7 +388,7 @@ test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }, info
   expect(widths[0]).toBeGreaterThan(80)
   expect(widths[1]).toBeCloseTo(16)
   const selectedColor = await long.evaluate((el) => getComputedStyle(el).backgroundColor)
-  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(25, 70, 67)' : 'rgb(207, 224, 221)'
+  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(35, 60, 58)' : 'rgb(219, 237, 235)'
   if (info.project.metadata.brand === 'custom') expect(selectedColor).not.toBe(defaultColor)
   else expect(selectedColor).toBe(defaultColor)
   await expect(page).toHaveScreenshot('select-open.png')

@@ -64,12 +64,12 @@ function tintSurface(surface: string, accent: string, tint: number) {
 /** Resolve foregrounds against the same opaque surfaces the workspace actually renders. */
 const surfaces = {
   light: {
-    page: '#FFFFFF', nav: '#E2EAEF', field: '#E8EEF3', hover: '#D9E3EB', picker: '#FFFFFF',
-    header: '#DFE8EF', heading: '#293D50', text: '#142536', muted: '#43556A', border: '#8495A5',
+    page: '#FFFFFF', nav: '#F4F5F6', field: '#F1F2F3', hover: '#E6E8EA', picker: '#FFFFFF',
+    header: '#ECEEF0', heading: '#393E44', text: '#202326', muted: '#5C6269', border: '#797F84',
   },
   dark: {
-    page: '#192129', nav: '#101820', field: '#303D4B', hover: '#394857', picker: '#242F3B',
-    header: '#2C3946', heading: '#E0EAF4', text: '#F5F8FB', muted: '#CBD7E4', border: '#758698',
+    page: '#1D1E20', nav: '#161719', field: '#303235', hover: '#3C3E42', picker: '#27292C',
+    header: '#2B2D30', heading: '#D9DCDF', text: '#EDEEF0', muted: '#B1B5BB', border: '#8D929A',
   },
 }
 
@@ -77,19 +77,25 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const day = scheme === 'light'
   const colors = surfaces[scheme]
   const palette = theme.colors[theme.primaryColor]
-  const accent = palette[getPrimaryShade(theme, scheme)]
+  const shade = getPrimaryShade(theme, scheme)
+  const accent = palette[shade]
   const prefix = `--mantine-color-${theme.primaryColor}`
   const shades = day ? palette.slice(8) : [palette[6], palette[4], palette[2], palette[0]]
   const rowHover = tintSurface(colors.page, colors.text, 0.07)
   const outlineHover = tintSurface(colors.hover, day ? accent : palette[2], 0.05)
-  // One readable shade drives the secondary fills, even for near-white or black brands.
   const backgrounds = [rowHover, colors.hover, colors.nav, colors.picker, colors.field]
   const link = foreground(backgrounds, shades)
-  const tint = tintSurface(colors.page, link, day ? 0.13 : 0.16)
-  const selected = tintSurface(colors.page, link, day ? 0.19 : 0.22)
+  // Tint with the accent, not the darker text shade, unless it disappears on this surface.
+  const tintBase = foreground(colors.page, [accent, link], 3)
+  const softFill = (color: string) => tintSurface(colors.page, color, day ? 0.08 : 0.12)
+  const activeFill = (color: string) => tintSurface(colors.page, color, day ? 0.14 : 0.18)
+  const tint = softFill(tintBase)
+  const selected = activeFill(tintBase)
   const selectedText = foreground(selected, [link, ...shades])
   const tintInk = foreground([...backgrounds, tint], [link, ...shades])
-  const hoverAccent = palette[Math.min(getPrimaryShade(theme, scheme) + 1, 9)]
+  const hoverAccent = palette[Math.min(shade + 1, 9)]
+  // Explicit teal states keep the default hue even when the user changes the primary color.
+  const teal = theme.colors.brand
   return {
     '--mantine-color-body': colors.page,
     '--mantine-color-text': colors.text,
@@ -113,6 +119,9 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-page-focus-edge': focusEdgeColor(accent, colors.page),
     '--app-picker-focus-edge': focusEdgeColor(accent, colors.picker),
     '--mantine-color-anchor': link,
+    '--mantine-color-teal-light': softFill(teal[shade]),
+    '--mantine-color-teal-light-hover': activeFill(teal[shade]),
+    '--mantine-color-teal-light-color': teal[day ? 9 : 4],
     [`${prefix}-text`]: link,
     [`${prefix}-outline`]: foreground([rowHover, colors.hover, outlineHover], shades),
     [`${prefix}-light`]: tint,
@@ -169,16 +178,16 @@ export const baseTheme: MantineThemeOverride = {
       '#141414',
     ],
     brand: [
-      '#E1FFF9',
-      '#CFFCF1',
-      '#A2F7E2',
-      '#72F1D2',
-      '#4BEDC4',
-      '#2AE5B5',
-      '#18CB9E',
-      '#00AA85',
+      '#ECF9F6',
+      '#D9F3ED',
+      '#BDEAE1',
+      '#9DE1D4',
+      '#7BD8C7',
+      '#5ECFBB',
+      '#41C3AE',
+      '#209E8B',
       '#007F6E',
-      '#005A4C',
+      '#006456',
     ],
     alert: [
       '#FFB4B4',
