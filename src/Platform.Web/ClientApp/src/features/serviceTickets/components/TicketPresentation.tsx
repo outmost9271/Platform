@@ -16,7 +16,7 @@ const headingBadge = { size: 'lg', radius: 'md', variant: 'light' } as const
 
 export function TicketStatus({ completed, heading = false }: { completed: boolean; heading?: boolean }) {
   const { t } = useTranslation()
-  return <Badge {...(heading ? headingBadge : { variant: 'light' })} color={completed ? 'green' : undefined}
+  return <Badge {...(heading ? headingBadge : { variant: 'light' })} className={completed ? styles.completed : undefined}
     leftSection={<TicketIcon path={completed ? mdiCheckCircleOutline : mdiClockOutline} size={.64} />}>
     {t(completed ? 'serviceTickets.completed' : 'serviceTickets.active')}
   </Badge>
@@ -52,7 +52,7 @@ export function TicketLevel({ value, levels, summary }: { value: string; levels?
 export function TicketLevelLabel({ option, singleLine, summary }: { option: ProblemLevel; singleLine?: boolean; summary?: boolean }) {
   const color = ({ P1: 'red', P2: 'orange', P3: 'blue', P4: 'gray' } as Record<string, string>)[option.priority]
   return <div className={styles.levelInline}>
-    <Badge className={styles.priority} variant="light" size={summary ? 'lg' : 'md'} color={color}>{option.priority}</Badge>
+    <Badge className={styles.priority} data-priority={option.priority} variant="light" size={summary ? 'lg' : 'md'} color={color}>{option.priority}</Badge>
     <Text className={singleLine ? styles.levelText : styles.wrap} {...(summary ? { inherit: true } : { size: 'sm', lh: 1.45 })}>
       {option.label.replace(/^[^-]+-/, '')}
     </Text>
@@ -75,9 +75,17 @@ export function TicketSummary({ ticket, levels }: { ticket: Ticket; levels?: Pro
         {contact.phones.length > 0 && <span className={detail.phones}>
           {contact.phones.map((phone, index) => <span key={index}>{phone}</span>)}
         </span>}
-      </> : t('serviceTickets.no_contact')}</dd>
+      </> : <Text span inherit c="dimmed">{t('serviceTickets.no_contact')}</Text>}</dd>
     </div>
   </dl>
+}
+
+export function TicketStamp({ label, name, date }: { label?: string; name: string | null; date: string }) {
+  const { t } = useTranslation()
+  return <span>
+    {label && `${label}: `}{name && <><strong>{name}</strong> · </>}
+    <time dateTime={date}>{ticketTime(date)}</time> {t('serviceTickets.beijing')}
+  </span>
 }
 
 export function TicketCompletion({ ticket, completedByName }: { ticket: Ticket; completedByName: string | null }) {
@@ -86,7 +94,7 @@ export function TicketCompletion({ ticket, completedByName }: { ticket: Ticket; 
   return <TicketPanel headingId="ticket-completion" icon={mdiLockOutline} title={t('serviceTickets.completion_details')}>
     <Text className={detail.prose}>{ticket.completionDetails}</Text>
     <div className={detail.metadata}>
-      <span>{completedByName && `${completedByName} · `}<time dateTime={ticket.completedAt}>{ticketTime(ticket.completedAt)}</time> {t('serviceTickets.beijing')}</span>
+      <TicketStamp name={completedByName} date={ticket.completedAt} />
       <span>{t('serviceTickets.read_only')}</span>
     </div>
   </TicketPanel>
@@ -128,7 +136,7 @@ export function TicketMore({ label, edit, remove, refresh, disabled, scope = 'ti
         <TicketIcon path={mdiDotsHorizontal} />
       </ActionIcon>
     ) : (
-      <Button variant="default" className={styles.secondaryAction} rightSection={<TicketIcon path={mdiChevronDown} size={.7} />}
+      <Button h="var(--app-toolbar-field-size)" variant="default" className={styles.secondaryAction} rightSection={<TicketIcon path={mdiChevronDown} size={.7} />}
         disabled={disabled}>{label}</Button>
     )}</Menu.Target>
     <Menu.Dropdown>

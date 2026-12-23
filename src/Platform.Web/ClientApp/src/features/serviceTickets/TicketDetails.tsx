@@ -167,9 +167,9 @@ function TicketContent({ owner, id, denied }: { owner: string; id: string; denie
           edit={active ? () => openAction({ type: 'edit' }) : undefined}
           refresh={() => void refresh()} remove={() => openAction({ type: 'delete' })} />
         {active && data.followUpCount > 0 &&
-          <Button variant="light" leftSection={<TicketIcon path={mdiCheck} />} disabled={locked}
+          <Button h="var(--app-toolbar-field-size)" variant="light" leftSection={<TicketIcon path={mdiCheck} />} disabled={locked}
             onClick={() => openAction({ type: 'complete' })}>{t('serviceTickets.complete')}</Button>}
-        {!active && <Button leftSection={<TicketIcon path={mdiRefresh} />} disabled={locked}
+        {!active && <Button h="var(--app-toolbar-field-size)" leftSection={<TicketIcon path={mdiRefresh} />} disabled={locked}
           onClick={() => openAction({ type: 'reopen' })}>{t('serviceTickets.reopen')}</Button>}
       </>} />
       <TicketSummary ticket={data.ticket} levels={levels} />

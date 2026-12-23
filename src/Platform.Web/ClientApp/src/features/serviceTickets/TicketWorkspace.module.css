@@ -1,6 +1,5 @@
 .workspace {
   --ticket-subtle: var(--app-page-field);
-  --ticket-ink: var(--mantine-color-text);
   --ticket-accent: var(--app-tinted-text);
   min-inline-size: 0;
 }
@@ -20,7 +19,7 @@
 .dialogMark[data-tone='success'] { color: var(--mantine-color-green-light-color); background: var(--mantine-color-green-light); }
 .dialogMark[data-tone='warning'] { color: var(--mantine-color-orange-light-color); background: var(--mantine-color-orange-light); }
 
-.filterBar { flex: 1 1 39rem; min-inline-size: min-content; }
+.filterBar { flex: 1 1 39rem; min-inline-size: 0; container: ticket-filters / inline-size; }
 .filters, .advanced {
   display: grid;
   align-items: start;
@@ -34,6 +33,7 @@ button.secondaryAction[data-variant='default'] {
   background: var(--app-page-field);
   color: var(--mantine-color-text);
   border-color: transparent;
+  transition: background-color var(--app-hover-transition);
   &:hover { background: var(--app-control-hover); }
 }
 .advanced {
@@ -43,33 +43,55 @@ button.secondaryAction[data-variant='default'] {
 }
 .rangeLabel { line-height: var(--app-toolbar-field-size); }
 .rangeLabel:first-of-type { margin-inline-start: var(--mantine-spacing-sm); }
+@container ticket-filters (width < 44rem) {
+  .filters { display: flex; flex-wrap: wrap; }
+  .filters > :nth-child(-n + 3) { flex: 1 1 9rem; }
+  .advanced { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+  .advanced > :first-child { grid-column: 1 / -1; }
+  .rangeLabel:first-of-type { margin-inline-start: 0; }
+}
 .footer { padding: var(--mantine-spacing-sm) var(--mantine-spacing-md) 0; }
 .emptyList { padding-block: var(--mantine-spacing-xl); }
 
 .resultsPanel { container-type: inline-size; }
 .listHeader, .ticketRow {
   display: grid;
-  grid-template-columns: minmax(9rem, 1.6fr) minmax(6rem, 1fr) minmax(23rem, 3.6fr) minmax(7.5rem, 1fr) minmax(6rem, .8fr);
+  grid-template-columns: minmax(9rem, 1.65fr) minmax(8rem, 1.35fr) minmax(22rem, 3.55fr) minmax(7rem, .9fr) minmax(7.25rem, .8fr);
   align-items: center;
-  gap: var(--mantine-spacing-md);
-  padding-inline: var(--mantine-spacing-md);
+  gap: clamp(16px, 1.6cqw, 24px);
+  padding-inline: var(--mantine-spacing-lg);
 }
 .listHeader { composes: columns from '../../shared/styles/RecordList.module.css'; }
 .ticketRow { composes: link from '../../shared/styles/RecordList.module.css'; }
-.ticketRow > * { min-inline-size: 0; }
-.ticketNumber { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.rowIdentity { display: grid; gap: 2px; }
+.ticketNumber { font-family: var(--mantine-font-family-monospace); letter-spacing: .025em; }
 .fieldLabel { display: none; }
 .priority { min-inline-size: 2.25rem; flex: none; }
+/* Keep the quieter palette local to ticket records, not the picker or customer directory. */
+.workspace .priority, .workspace .completed {
+  color: var(--mantine-color-dimmed);
+  background-color: var(--app-list-hover);
+}
+.workspace .priority[data-priority='P1'] {
+  color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+  background-color: color-mix(in srgb, currentColor 8%, var(--app-page-surface));
+}
 .levelInline { display: flex; gap: 7px; align-items: flex-start; min-inline-size: 0; }
 .levelText { white-space: nowrap; align-self: center; }
 .levelDropdown { max-inline-size: calc(100vw - 16px); }
 .levelDropdown [role='listbox'] { max-block-size: min(20rem, 42dvh); overflow: auto; }
 .levelDropdown [role='option'] { min-inline-size: max-content; }
 .rowStatus { display: flex; flex-direction: column; align-items: flex-start; }
-.link { color: var(--ticket-ink); text-decoration: none; overflow-wrap: anywhere; }
-.link:hover, .link:focus-visible { color: var(--ticket-accent); text-decoration: underline; text-underline-offset: 3px; -webkit-line-clamp: unset; }
+.link {
+  color: var(--mantine-color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: color var(--app-hover-transition);
+  &:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); text-decoration: underline; text-underline-offset: 3px; }
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: 3px; }
+}
 .wrap { overflow-wrap: anywhere; }
-.eventDate { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eventDate { display: block; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .editorGroup { margin: 0; padding: 0; min-inline-size: 0; border: 0; }
 .editorGroup + .editorGroup { padding-block-start: var(--mantine-spacing-xs); }
@@ -96,6 +118,14 @@ button.secondaryAction[data-variant='default'] {
   .rowIdentity { grid-column: 1 / -1; grid-row: 1; }
   .rowLevel { grid-column: 1 / -1; grid-row: 3; }
   .ticketRow > [role='group']:not(.rowIdentity) { display: flex; flex-direction: row; gap: 8px; }
-  .ticketRow .fieldLabel { display: block; flex: none; line-height: 1.25rem; }
-  .rowIdentity .fieldLabel { display: none; }
+  .ticketRow > :not(.rowIdentity) .fieldLabel { display: block; flex: none; line-height: 1.25rem; }
+}
+@container (width < 42rem) {
+  .resultsPanel .ticketRow { grid-template-columns: minmax(0, 1fr) 6rem 7.25rem; }
+  .ticketRow > [role='group']:not(.rowIdentity) { flex-direction: column; gap: 4px; }
+}
+@container (width < 30rem) {
+  .resultsPanel .ticketRow { grid-template-columns: minmax(0, 1fr) 7.25rem; }
+  .rowProduct { grid-column: 1 / -1; }
+  .rowLevel { grid-row: 4; }
 }
