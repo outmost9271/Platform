@@ -52,7 +52,6 @@ export function ReportToolbar({ view, state, select }: {
   return <WorkspaceToolbar actions={<ReportActions view={view} state={state} />}>
     <DateField appearance="toolbar" aria-label={text('日报日期', 'Report date')}
       w={240} value={date} maxDate={today} minDate="0001-01-02" allowDeselect={false} disabled={disabled}
-      presets={[{ value: today, label: text('今天', 'Today') }]}
       valueFormat={text('YYYY 年 MM 月 DD 日 dddd', 'MMM D, YYYY · ddd')} getDayAriaLabel={(day) => day}
       onChange={(day) => { if (day && day !== date) select({ date: day, userId }) }}
       getDayAppearance={(day) => ({ status: days.get(day) })}
