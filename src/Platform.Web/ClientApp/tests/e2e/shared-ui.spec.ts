@@ -151,7 +151,7 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
   })
 }
 
-test('calendar-levels', { tag: '@日历内切换层级不提交，普通日期没有预设栏或外置翻页' }, async ({ page }) => {
+test('calendar-levels', { tag: '@日历中文标题年月居中，直接切换层级不提交，内外均无翻页按钮' }, async ({ page }) => {
   await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
   const date = page.getByRole('button', { name: '示例日期', exact: true })
   const popup = page.locator('[data-dates-dropdown]')
@@ -160,14 +160,31 @@ test('calendar-levels', { tag: '@日历内切换层级不提交，普通日期�
   await expect(page.getByRole('button', { name: /上个月|下个月|上一年|下一年/ })).toHaveCount(0)
   await date.press('Enter')
   await expect(popup).toBeVisible()
-  await expect(popup.locator('[data-preset]')).toHaveCount(0)
-  await popup.locator('[data-level-control]').press('Enter')
+  await expect(popup.locator('[data-preset], button[data-direction]')).toHaveCount(0)
+  const title = popup.getByRole('button', { name: '2026年12月', exact: true })
+  await expect(title).toHaveCSS('justify-content', 'center')
+  await title.press('Enter')
+  await expect(popup.getByRole('button', { name: '2026年', exact: true })).toBeVisible()
+  await expect(popup.locator('button[data-direction]')).toHaveCount(0)
   await expect(status).toHaveText('2026-12-08')
   await popup.getByRole('button', { name: '12月', exact: true }).click()
   await popup.getByRole('button', { name: '2026-12-07', exact: true }).press('Enter')
   await expect(popup).toBeHidden()
   await expect(status).toHaveText('2026-12-07')
   await expect(date).toBeFocused()
+})
+
+test('calendar-decade', { tag: '@年份范围可直接跨十年，选择具体年份后才回填' }, async ({ page }) => {
+  await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
+  const field = page.getByRole('button', { name: '示例年份' })
+  const popup = page.locator('[data-dates-dropdown]')
+  await field.click()
+  await popup.getByRole('combobox', { name: '年份范围' }).click()
+  await popup.getByRole('option', { name: '2030–2039年' }).click()
+  await expect(popup.locator('button[data-direction]')).toHaveCount(0)
+  await expect(field).toHaveText('2026年')
+  await popup.getByRole('button', { name: '2035', exact: true }).click()
+  await expect(field).toHaveText('2035年')
 })
 
 test('long-priority', { tag: '@长问题等级选项单行展示，保留等级徽标和右侧对勾' }, async ({ page }) => {

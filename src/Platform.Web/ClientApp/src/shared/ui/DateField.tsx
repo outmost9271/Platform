@@ -6,10 +6,12 @@ import {
 import { mdiCalendarBlankOutline, mdiCalendarMonthOutline, mdiCalendarWeekOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
 import inputClasses from '@Shared/styles/DateInputSurfaces.module.css'
 import geometry from '@Shared/styles/FieldGeometry.module.css'
+import { AppSelect } from './AppSelect'
 import { CalendarDay, type CalendarDayStatus } from './CalendarDay'
 
 type FieldSurface = {
@@ -28,12 +30,43 @@ export type QuarterFieldProps = QuarterPickerInputProps & FieldSurface
 export type YearFieldProps = YearPickerInputProps & FieldSurface
 type PeriodFieldProps = MonthFieldProps | QuarterFieldProps | YearFieldProps
 
-const headerControlsOrder: DatePickerInputProps['headerControlsOrder'] = ['level', 'previous', 'next']
+const headerControlsOrder: DatePickerInputProps['headerControlsOrder'] = ['level']
+
+function yearOf(date: string | Date) {
+  return typeof date === 'string' ? Number(date.slice(0, 4)) : date.getFullYear()
+}
+
+// Recenter the list after a jump so unbounded calendars never need thousands of options.
+function decadeTitle(start: string, zh: boolean, { minDate, maxDate }: DateFieldProps | PeriodFieldProps,
+  browse: (date: string) => void) {
+  const current = yearOf(start)
+  const first = minDate ? yearOf(minDate) : 1
+  const last = maxDate ? yearOf(maxDate) : 9999
+  const options = []
+  for (let year = Math.max(0, current - 100); year <= Math.min(last, current + 100); year += 10) {
+    if (year + 9 < first) continue
+    const label = `${year}–${year + 9}${zh ? '年' : ''}`
+    options.push({ value: String(year), label })
+  }
+  if (options.length === 1) return options[0].label
+  return <AppSelect aria-label={zh ? '年份范围' : 'Year range'} value={String(current)} data={options}
+    allowDeselect={false} w="100%" classNames={{ input: inputClasses.decade }} maxDropdownHeight={132}
+    comboboxProps={{ withinPortal: false, offset: 4 }}
+    onChange={(value) => {
+      if (value) browse(`${String(Math.max(first, Number(value))).padStart(4, '0')}-01-01`)
+    }} />
+}
 
 /** All calendars share the trigger, clearing semantics and popup bounds. */
 function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, ...props }: DateFieldProps | PeriodFieldProps, icon = mdiCalendarMonthOutline) {
   const { t } = useTranslation()
   const zh = useDatesContext().getLocale(props.locale).startsWith('zh')
+  // Browsing a decade must not submit a value or affect the next opening.
+  const [pageDate, setPageDate] = useState<string>()
+  function browse(date: string) {
+    if (props.date === undefined) setPageDate(date)
+    props.onDateChange?.(date)
+  }
   const fieldName = props['aria-label'] ?? (typeof props.label === 'string' ? props.label : undefined)
   const popupClasses = popoverProps?.classNames
   const popup: DatePickerInputProps['popoverProps'] = {
@@ -41,6 +74,10 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
     // A non-portalled calendar shares the modal's stacking context with its sticky header.
     ...(popoverProps?.withinPortal === false ? { zIndex: 1001 } : {}),
     ...popoverProps,
+    onExitTransitionEnd: () => {
+      setPageDate(undefined)
+      popoverProps?.onExitTransitionEnd?.()
+    },
     classNames: (...args) => {
       const custom = typeof popupClasses === 'function' ? popupClasses(...args) : popupClasses
       return { ...custom, dropdown: cx(inputClasses.dropdown, custom?.dropdown) }
@@ -79,16 +116,10 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
         'aria-description': fieldName,
         ...clearButtonProps,
       },
-      headerControlsOrder: ('headerControlsOrder' in props && props.headerControlsOrder) || headerControlsOrder,
-      ariaLabels: {
-        previousMonth: props.previousLabel ?? (zh ? '上个月' : 'Previous month'),
-        nextMonth: props.nextLabel ?? (zh ? '下个月' : 'Next month'),
-        previousYear: props.previousLabel ?? (zh ? '上一年' : 'Previous year'),
-        nextYear: props.nextLabel ?? (zh ? '下一年' : 'Next year'),
-        previousDecade: props.previousLabel ?? (zh ? '前十年' : 'Previous decade'),
-        nextDecade: props.nextLabel ?? (zh ? '后十年' : 'Next decade'),
-        ...props.ariaLabels,
-      },
+      headerControlsOrder,
+      date: props.date ?? pageDate,
+      onDateChange: browse,
+      decadeLabelFormat: (start: string) => decadeTitle(start, zh, props, browse),
       popoverProps: popup,
     },
   }
@@ -97,7 +128,7 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
 /** Business dates, limits and annotations stay with the caller. Mantine owns day/week navigation. */
 export function DateField({ surface, appearance, dayLayout = 'single', getDayAppearance, renderDay, ...props }: DateFieldProps) {
   const singleDay = dayLayout === 'single'
-  const { classes, field } = useFieldSurface({ ...props, surface, appearance }, singleDay ? mdiCalendarBlankOutline : mdiCalendarWeekOutline)
+  const { zh, classes, field } = useFieldSurface({ ...props, surface, appearance }, singleDay ? mdiCalendarBlankOutline : mdiCalendarWeekOutline)
   const { classNames, vars, presets, ...input } = props
   const { resolvedClassNames: custom } = useResolvedStylesApi<DatePickerInputFactory>({
     // Only merge class slots here. The rendered picker resolves its own Emotion styles.
@@ -106,6 +137,7 @@ export function DateField({ surface, appearance, dayLayout = 'single', getDayApp
   const hasPresets = Boolean(presets?.length)
   const shared = {
     weekendDays: [],
+    ...(zh && { monthLabelFormat: 'YYYY年M月', yearLabelFormat: 'YYYY年', monthsListFormat: 'M月', valueFormat: 'YYYY年M月D日' }),
     ...input,
     ...field,
     presets: hasPresets ? presets : undefined,

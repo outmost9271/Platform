@@ -150,7 +150,7 @@
 
 ## 日历外观
 
-`DateField` 和周期字段使用 Mantine Dates 的 `filled` 触发框，左侧日历图标，右侧按需显示清除按钮。字段两侧不设置前后周期按钮。弹层内采用 [层级标题在前的布局](https://mantine.dev/dates/date-picker/#change-header-controls-order)：点左侧标题进入月份或年份网格，右侧翻页可继续浏览其他月份、年份或十年段。键盘可聚焦标题、翻页和选项。
+`DateField` 和周期字段使用 Mantine Dates 的 `filled` 触发框，左侧日历图标，右侧按需显示清除按钮。字段两侧和弹层内均不放前后翻页按钮。[日历标题](https://mantine.dev/dates/date-picker/#change-header-controls-order)居中，中文按「2026年12月」显示。点击标题进入月份网格，再点「2026年」进入年份网格；月度和季度选择器直接点年份进入年份网格。跨十年时从顶部「年份范围」下拉选择，只有一个范围时显示静态标题。浏览范围或切换层级不提交字段值。
 
 `DateField` 直接支持 [预设项](https://mantine.dev/dates/date-picker-input/#presets)，例如 `presets={[{ value: today, label: '今天' }]}`。业务方传入有效的业务日期和本地化文案，选择后沿用字段的 `onChange`。快捷按钮在日历下方右对齐，独立底色，无侧栏和分隔线；未传或传空数组不占位。
 

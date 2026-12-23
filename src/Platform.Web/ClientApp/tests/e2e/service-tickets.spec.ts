@@ -623,8 +623,19 @@ for (const scheme of ['light', 'dark'] as const) {
     await expectCenteredRow(baseFields.getByLabel('客户名称', { exact: true }), baseFields.getByLabel('联系人', { exact: true }))
     await expect(dialog(page).getByRole('button', { name: '手动输入日期' })).toHaveCount(0)
     await dialog(page).getByRole('button', { name: '开始时间', exact: true }).click()
-    await page.locator('button[data-direction="previous"]:visible').click()
+    const calendar = page.locator('[data-dates-dropdown]')
     const previousMonth = dayOffset(`${f.businessToday.slice(0, 7)}-01`, -1).slice(0, 7)
+    const [year, month] = previousMonth.split('-').map(Number)
+    await calendar.locator('[data-level-control]').click()
+    if (year !== Number(f.businessToday.slice(0, 4))) {
+      await calendar.locator('[data-level-control]').click()
+      if (year % 10 === 9) {
+        await calendar.getByRole('combobox', { name: '年份范围' }).click()
+        await calendar.getByRole('option', { name: `${year - 9}–${year}年` }).click()
+      }
+      await calendar.getByRole('button', { name: String(year), exact: true }).click()
+    }
+    await calendar.getByRole('button', { name: `${month}月`, exact: true }).click()
     await button(page, `${previousMonth}-01`).click()
     await dialog(page).getByRole('button', { name: '创建并开始跟进' }).click()
     await expect(dialog(page).getByText('此项为必填项。', { exact: true })).toBeVisible()

@@ -26,9 +26,10 @@ async function revealMonth(page: Page, date: string) {
   if (year !== target) {
     await picker.click()
     const calendar = page.locator('[data-dates-dropdown]')
-    const distance = Math.floor(target / 10) - Math.floor(year / 10)
-    for (let step = 0; step < Math.abs(distance); step++) {
-      await calendar.getByRole('button', { name: distance > 0 ? '后十年' : '前十年' }).click()
+    const decade = target - target % 10
+    if (decade !== year - year % 10) {
+      await calendar.getByRole('combobox', { name: '年份范围' }).click()
+      await calendar.getByRole('option', { name: `${decade}–${decade + 9}年` }).click()
     }
     await calendar.getByRole('button', { name: String(target), exact: true }).click()
   }
@@ -423,7 +424,8 @@ test('period-dialog', { tag: '@计划弹窗仅允许本期及历史，矮窗口�
     await expect(popup.locator('tbody button').last()).toBeInViewport({ ratio: 1 })
     if (kind === 'month') {
       await expect(popup.locator('[aria-current="date"][aria-pressed="true"]')).toHaveCount(1)
-      await popup.getByRole('button', { name: '上一年' }).click()
+      await popup.getByRole('button', { name: '2024年', exact: true }).click()
+      await popup.getByRole('button', { name: '2023', exact: true }).click()
       await popup.getByRole('button', { name: '2月', exact: true }).click()
       await expect(picker).toHaveText('2023年2月')
       await picker.click()

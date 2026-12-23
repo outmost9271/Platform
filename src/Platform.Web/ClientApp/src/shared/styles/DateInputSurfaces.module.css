@@ -1,21 +1,24 @@
 .header {
-  gap: 4px;
+  margin-inline: auto;
   font-variant-numeric: tabular-nums;
 
   & [data-level-control] {
-    justify-content: flex-start;
-    padding-inline-start: 8px;
+    justify-content: center;
     font-weight: 600;
   }
 
-  & button {
+  & button[data-level-control] {
     background-color: var(--app-page-field);
     border-radius: var(--app-field-radius);
-  }
 
-  & button:not(:disabled):hover {
-    background-color: var(--app-control-hover);
+    &:hover { background-color: var(--app-control-hover); }
   }
+}
+
+.header .decade {
+  padding-inline: var(--app-form-field-size);
+  text-align: center;
+  font-weight: 600;
 }
 
 .periodCell[data-picker-control] {
