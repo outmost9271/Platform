@@ -1,5 +1,4 @@
 .board {
-  --overview-muted: var(--mantine-color-dimmed);
   min-inline-size: 0;
   font-variant-numeric: tabular-nums;
   font-size: var(--mantine-font-size-sm);
@@ -17,7 +16,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.55fr) repeat(2, minmax(0, 1fr));
 }
 .metric {
-  position: relative;
   display: grid;
   grid-template-rows: auto 1fr;
   gap: var(--mantine-spacing-xs);
@@ -27,13 +25,6 @@
   border-radius: var(--mantine-radius-md);
   font-variant-numeric: tabular-nums;
   &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: -2px; }
-}
-.metric + .metric::before {
-  content: '';
-  position: absolute;
-  inset-block: 14px;
-  inset-inline-start: 0;
-  border-inline-start: 1px solid var(--app-hairline);
 }
 .value {
   composes: value from '../../../shared/ui/MetricDisplay.module.css';
@@ -54,22 +45,8 @@
   gap: var(--mantine-spacing-md);
   padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
 }
-.section:nth-child(n + 3) {
-  padding-block-start: var(--mantine-spacing-lg);
-  border-block-start: 1px solid var(--app-hairline);
-}
+.section:nth-child(n + 3) { padding-block-start: var(--mantine-spacing-lg); }
 .section:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.link {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 6px;
-  font-size: var(--mantine-font-size-sm);
-  color: var(--overview-muted);
-  min-height: 28px;
-  border-radius: var(--mantine-radius-sm);
-}
-.link strong { color: var(--mantine-color-text); }
 .distribution {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -101,19 +78,20 @@
   min-block-size: 30px;
 }
 .ticketFacts > * { grid-template-columns: 1fr auto; min-block-size: 36px; }
-.ticketFacts > div > span { color: var(--overview-muted); }
+.ticketFacts > div > span { color: var(--mantine-color-dimmed); }
 table.levels[data-business-table] > tbody > tr { height: 42px; }
 .levels thead th:first-child { width: 48%; }
 .levels th:first-child { text-align: start; }
 .levels button {
   display: inline-block;
+  color: var(--mantine-color-anchor);
   text-align: end;
   padding-inline: 4px;
   min-block-size: 30px;
   font-weight: 600;
 }
-.contact { gap: 6px; padding-block: 8px; }
-.contact span { min-inline-size: 0; color: var(--overview-muted); }
+.contact { gap: 6px; padding-block: 8px; background-color: var(--app-page-field); }
+.contact span { min-inline-size: 0; }
 .contact strong { font-size: var(--mantine-font-size-xl); }
 .activity {
   gap: 3px;
@@ -122,20 +100,18 @@ table.levels[data-business-table] > tbody > tr { height: 42px; }
   line-height: 1.55;
 }
 .activity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.byline, .plan { font-size: var(--mantine-font-size-xs); color: var(--overview-muted); }
+.byline, .plan { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 .activity .byline { white-space: normal; overflow-wrap: anywhere; }
-.board button:is(.link, .metric, .contact, .activity):is(:hover, :focus-visible),
+.board button:is(.metric, .contact, .activity):is(:hover, :focus-visible),
 .ticketFacts button:is(:hover, :focus-visible), .levels button:is(:hover, :focus-visible) {
-  background-color: var(--app-list-hover);
+  background-color: var(--app-control-hover);
   color: var(--mantine-color-anchor);
 }
 
 @container directory (max-width: 65rem) {
   .analysis { grid-template-columns: minmax(0, 1fr); }
-  .section + .section { border-block-start: 1px solid var(--app-hairline); }
   .summary[data-projects='true'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary[data-projects='true'] .metric:nth-child(3) { grid-column: 1 / -1; }
-  .summary .metric::before { display: none; }
 }
 @container directory (max-width: 36rem) {
   .distribution { grid-template-columns: minmax(0, 1fr); }

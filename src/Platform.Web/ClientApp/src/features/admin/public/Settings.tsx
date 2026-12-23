@@ -3,7 +3,6 @@ import {
   Alert,
   Button,
   ColorInput,
-  Divider,
   FileInput,
   Grid,
   Group,
@@ -137,8 +136,7 @@ const Configs: FC = () => {
             <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.platform.title')}</Title>
             {retry || <PendingRegion minHeight={300}><Loader size="sm" /></PendingRegion>}
           </Stack>
-          <Divider color="var(--app-hairline)" />
-          <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
+          <Title order={2} mt="lg" fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
         </Stack>
       </WithAdminTab>
     )
@@ -275,15 +273,14 @@ const Configs: FC = () => {
                 <Stack id={encryptionHelp} mt={1} gap={4}>
                   <Text size="xs" c="dimmed">{t('admin.content.settings.platform.api_encryption.description')}</Text>
                   {!webCryptoAvailable && (
-                    <Text size="xs" c="alert" fw={500}>{t('admin.content.settings.platform.api_encryption.not_available')}</Text>
+                    <Text size="xs" c="var(--mantine-color-error)" fw={500}>{t('admin.content.settings.platform.api_encryption.not_available')}</Text>
                   )}
                 </Stack>
               </Group>
             </Grid.Col>
           </Grid>
         </Stack>
-        <Divider color="var(--app-hairline)" />
-        <Stack gap="md">
+        <Stack gap="md" mt="lg">
           <Title order={2} fz="var(--app-section-title-size)">{t('admin.content.settings.account.title')}</Title>
           <SimpleGrid type="container" cols={{ base: 2, '62em': 4 }}>
             <Switch

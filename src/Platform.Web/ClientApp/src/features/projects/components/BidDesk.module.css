@@ -39,7 +39,6 @@
 }
 
 .index,
-.ledger:not([data-editing]) td:is([data-field='specification'], [data-field='unit']),
 .secondary { color: var(--mantine-color-dimmed); }
 
 .numeric,
@@ -64,7 +63,6 @@
 .amount { font-weight: 600; }
 
 .sheetFooter {
-  border-block-start: 1px solid var(--app-hairline);
   padding-block-start: var(--mantine-spacing-sm);
   padding-inline-end: var(--mantine-spacing-md);
 }
@@ -102,7 +100,6 @@
 .review {
   min-inline-size: 0;
   padding-block-start: var(--mantine-spacing-lg);
-  border-block-start: 1px solid var(--app-hairline);
   & > h2 { margin-block-end: var(--mantine-spacing-xs); }
 }
 
@@ -135,7 +132,6 @@
 .commands {
   min-inline-size: 0;
   padding-block-start: var(--mantine-spacing-md);
-  border-block-start: 1px solid var(--app-hairline);
 }
 
 /* Keep actions reachable on long quotes without covering the focused input. */

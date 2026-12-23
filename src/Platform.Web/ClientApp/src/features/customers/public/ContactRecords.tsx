@@ -166,7 +166,7 @@ export function ContactRecords<T extends ContactRecord>({
                       <span className={styles.contactSummary}>
                         {contact.position || <span className={styles.missing}>—</span>}
                         {contact.isEmployed != null && (
-                          <Badge component="span" className={styles.statusBadge} radius="sm" variant="outline"
+                          <Badge component="span" className={styles.statusBadge} variant="light"
                             color={contact.isEmployed ? 'teal' : 'gray'}>
                             {t(contact.isEmployed ? 'customerModules.employed' : 'customerModules.not_employed')}
                           </Badge>

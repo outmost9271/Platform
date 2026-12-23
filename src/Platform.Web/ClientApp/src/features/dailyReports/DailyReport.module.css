@@ -11,10 +11,7 @@
   & > * { min-inline-size: 0; }
 }
 
-.followUps {
-  padding-inline-end: var(--gutter);
-  border-inline-end: 1px solid var(--app-hairline);
-}
+.followUps { padding-inline-end: var(--gutter); }
 
 .followUps .empty { min-block-size: clamp(14rem, 40dvh, 24rem); }
 
@@ -32,20 +29,6 @@
   padding-block-end: var(--mantine-spacing-sm);
 }
 
-.outcome {
-  border-inline-start: 1px solid var(--app-hairline);
-  padding-inline-start: var(--mantine-spacing-xs);
-}
-
-.record .link {
-  color: var(--mantine-color-anchor);
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 0.2em;
-  transition: text-decoration-color var(--app-hover-transition);
-
-  &:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
-}
-
 .prose {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -53,29 +36,13 @@
 }
 
 .columns .label {
-  position: relative;
-  padding-inline-start: var(--mantine-spacing-sm);
   margin-block-end: 8px;
   font-size: var(--mantine-font-size-md);
   font-weight: 650;
   line-height: 1.5;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: 0;
-    inset-block-start: 0.25em;
-    inline-size: 3px;
-    block-size: 1em;
-    border-radius: var(--mantine-radius-xs);
-    background-color: var(--app-measure);
-  }
 }
 
-.readField {
-  & > p { padding-inline-start: var(--mantine-spacing-sm); }
-  & + & { padding-block-start: var(--mantine-spacing-xs); }
-}
+.readField + .readField { padding-block-start: var(--mantine-spacing-xs); }
 
 .editor .input {
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
@@ -88,9 +55,7 @@
   .columns > * { grid-column: 1 / -1; }
   .followUps {
     padding-inline-end: 0;
-    border-inline-end: 0;
     padding-block-end: var(--mantine-spacing-lg);
-    border-block-end: 1px solid var(--app-hairline);
   }
 }
 

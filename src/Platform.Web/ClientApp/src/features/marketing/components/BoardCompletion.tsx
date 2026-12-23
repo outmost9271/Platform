@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Group, Progress, ScrollArea, SegmentedControl, Stack, Table, Text, Title, Tooltip, UnstyledButton, getDefaultZIndex } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Progress, ScrollArea, SegmentedControl, Stack, Table, Text, Title, Tooltip, getDefaultZIndex } from '@mantine/core'
 import { mdiArrowTopRight, mdiInformationOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useState } from 'react'
@@ -73,7 +73,7 @@ export function BoardCompletion({ items, period, open, member }: {
     <Group gap={6}>
       <Title order={member ? 3 : 2} fz="lg" fw={600}>{title}</Title>
       <Tooltip label={note} multiline w={340} events={{ hover: true, focus: true, touch: true }}>
-        <ActionIcon c="dimmed" aria-label={text('计划完成统计说明', 'About completion')} aria-description={note}>
+        <ActionIcon variant="light" aria-label={text('计划完成统计说明', 'About completion')} aria-description={note}>
           <Icon path={mdiInformationOutline} size={0.8} aria-hidden />
         </ActionIcon>
       </Tooltip>
@@ -86,14 +86,15 @@ export function BoardCompletion({ items, period, open, member }: {
         </div>
         <Progress className={classes.completionMeter} value={total.rate ?? 0} size={7} bg="var(--app-list-pressed)"
           color="var(--app-measure)" aria-hidden />
-        {filters.map((key) => <UnstyledButton key={key} aria-haspopup="dialog" className={classes.count}
-          data-count={key} data-nonzero={total[key] > 0 || undefined}
+        {filters.map((key) => <Button key={key} type="button" variant="light" aria-haspopup="dialog"
+          className={classes.count} classNames={{ label: classes.countLabel }} data-count={key}
+          color={key === 'needed' && total[key] > 0 ? 'orange' : undefined}
           aria-label={text(`查看${labels.status[key]}明细，${total[key]} 项`, `View ${labels.status[key]}: ${total[key]}`)}
           onClick={(event) => open({ status: key }, event.currentTarget)}>
           <span>{labels.status[key]}</span>
           <strong>{total[key]}</strong>
           {key === 'all' && <Icon path={mdiArrowTopRight} size={0.68} aria-hidden />}
-        </UnstyledButton>)}
+        </Button>)}
       </div>
       <div className={table.wide}>
         <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="sm" className={classes.categoryTable}

@@ -3,7 +3,6 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  border-block-end: 1px solid var(--line);
   padding-block: 8px var(--mantine-spacing-md);
   & [role='alert'] { margin-block-start: var(--mantine-spacing-sm); }
 }
@@ -20,7 +19,6 @@
 .totals {
   padding-inline-start: var(--mantine-spacing-lg);
   margin-inline-start: 4px;
-  border-inline-start: 1px solid var(--line);
   display: flex;
   gap: var(--mantine-spacing-lg);
   color: var(--project-muted);
@@ -43,13 +41,6 @@
 .rail .list { gap: 6px; }
 .list .group {
   min-block-size: 52px;
-  border-radius: var(--mantine-radius-md);
-  &:not([data-active]):hover { background: var(--app-page-field); }
-  &[data-active], &[data-active]:hover {
-    background: var(--app-tab-active-bg);
-    color: var(--app-tab-active-color);
-  }
-  &:not([data-active]) .count { color: var(--project-muted); }
 }
 .label { width: 100%; }
 .tabContent {
@@ -71,7 +62,6 @@
 }
 .count { font-variant-numeric: tabular-nums; font-size: var(--mantine-font-size-sm); font-weight: 500; }
 .workspace .panel {
-  border-inline-start: 1px solid var(--line);
   min-inline-size: 0;
   padding-inline-start: clamp(24px, 2.6cqw, 44px);
 }
@@ -116,5 +106,5 @@
   .workspace { grid-template-columns: minmax(0, 1fr); gap: var(--mantine-spacing-md); }
   .rail { padding: 0; }
   .rail .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); }
-  .workspace .panel { border: 0; padding: 0; }
+  .workspace .panel { padding: 0; }
 }

@@ -44,7 +44,7 @@ const statusAppearance = {
 function Status({ value, label }: { value: keyof typeof statusAppearance; label: string }) {
   const { color, icon } = statusAppearance[value]
   return (
-    <Badge component="span" size="lg" variant="outline" radius="sm" color={color} className={customerStyles.statusBadge}
+    <Badge component="span" size="lg" variant="light" color={color} className={customerStyles.statusBadge}
       leftSection={<Icon path={icon} size="1.15em" aria-hidden />}>
       {label}
     </Badge>

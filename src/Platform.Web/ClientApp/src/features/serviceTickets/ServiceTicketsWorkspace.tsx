@@ -3,7 +3,7 @@ import { mdiChevronDown, mdiChevronUp, mdiMagnify, mdiPackageVariantClosed, mdiP
 import axios from 'axios'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
@@ -17,7 +17,7 @@ import { SearchInput } from '@Shared/ui/SearchInput'
 import { ProductLinesModal } from './components/ProductLinesModal'
 import { RemoteChoiceSelect } from './components/RemoteChoiceSelect'
 import { TicketEditorModal } from './components/TicketEditorModal'
-import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './components/TicketFeedback'
+import { MutationFeedback, TicketLeaveDialog, TicketLoadError, TicketLoginNotice } from './components/TicketFeedback'
 import { TicketListHeader, TicketListRow } from './components/TicketListRow'
 import { showTicketSuccess, TicketIcon } from './components/TicketVisuals'
 import styles from './TicketWorkspace.module.css'
@@ -176,7 +176,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
   }
   return <Stack gap="md" className={styles.workspace}>
     <WorkspaceToolbar align="flex-start" actions={<>
-      <Button ref={catalogTrigger} type="button" h="var(--app-toolbar-field-size)" px="sm" variant="default" className={styles.secondaryAction}
+      <Button ref={catalogTrigger} type="button" h="var(--app-toolbar-field-size)" px="sm" variant="default"
         leftSection={<TicketIcon path={mdiPackageVariantClosed} />} aria-haspopup="dialog" onClick={() => showCatalog(true)}>
         {t('serviceTickets.product_line_management')}
       </Button>
@@ -194,7 +194,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
             onChange={(status) => changeFilters({ status: status === 'all' ? '' : status ?? '' })} />
           <RemoteChoiceSelect appearance="toolbar" url={productLineOptionsUrl} label={t('serviceTickets.product_line')}
             placeholder={t('serviceTickets.all_products')} value={filters.productLineId || null} onChange={(productLineId) => changeFilters({ productLineId: productLineId ?? '' })} />
-          <Button ref={moreTrigger} h="var(--app-toolbar-field-size)" px="xs" className={styles.secondaryAction}
+          <Button ref={moreTrigger} h="var(--app-toolbar-field-size)" px="xs"
             variant={more || appliedFilters.length ? 'light' : 'default'} rightSection={<TicketIcon path={more ? mdiChevronUp : mdiChevronDown} size={0.7} />}
             aria-expanded={more} aria-controls="ticket-extra-filters" onClick={() => setMore(!more)}>
             {t(more ? 'serviceTickets.hide_filters' : 'serviceTickets.more_filters')}
@@ -236,7 +236,7 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
       </section>
     </WorkspaceToolbar>
     {!editorDay && <MutationFeedback mutation={mutation} />}
-    {badRange ? (!more && <Alert color="yellow">{t('serviceTickets.bad_range')}</Alert>) : unauthorized ? <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>
+    {badRange ? (!more && <Alert color="yellow">{t('serviceTickets.bad_range')}</Alert>) : unauthorized ? <TicketLoginNotice />
       : <Stack aria-busy={isValidating || searching || phase === 'pending'} inert={searching || undefined}>
         {(phase === 'failed' || phase === 'stale') && <TicketLoadError retry={() => void mutate().catch(() => {})}>{data ? t('serviceTickets.stale_list') : undefined}</TicketLoadError>}
         {phase === 'pending' && <PendingRegion minHeight="calc(224px + 3 * var(--mantine-spacing-md))">

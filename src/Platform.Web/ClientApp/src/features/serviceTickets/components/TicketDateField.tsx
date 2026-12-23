@@ -35,7 +35,7 @@ export function TicketDateField({ value, onChange, compact, ...props }: Props) {
         {...props} popoverProps={{ ...props.popoverProps, middlewares: { flip: true, shift: { padding: 8, crossAxis: true } } }}
         value={dateValue} onChange={onChange} />}
     {compact ? <Tooltip label={label}>
-      <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} className={styles.dateMode} disabled={props.disabled} onClick={toggle}>
+      <ActionIcon variant="light" size="sm" aria-label={label} className={styles.dateMode} disabled={props.disabled} onClick={toggle}>
         <TicketIcon path={manualActive ? mdiCalendarBlankOutline : mdiKeyboardOutline} size={.74} />
       </ActionIcon>
     </Tooltip> : <Button variant="subtle" size="compact-xs" style={{ alignSelf: 'flex-start' }} disabled={props.disabled} onClick={toggle}>{label}</Button>}

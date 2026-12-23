@@ -43,18 +43,9 @@
   font-size: var(--mantine-font-size-md);
   line-height: 1.625;
 }
-.summary > div { min-inline-size: 0; position: relative; }
+.summary > div { min-inline-size: 0; }
 .summary dt { font-weight: 600; margin-block-end: 6px; }
 .summary dd { margin: 0; font-weight: 400; }
-@container ticket-detail (width >= 64rem) {
-  .summary > div + div::before {
-    content: '';
-    position: absolute;
-    inset-block: 3px;
-    inset-inline-start: calc(var(--gutter) / -2);
-    border-inline-start: 1px solid var(--app-hairline);
-  }
-}
 .contact { display: flex; align-items: start; flex-wrap: wrap; gap: 2px var(--mantine-spacing-sm); }
 .phones { display: grid; min-inline-size: 0; gap: 2px; font-variant-numeric: tabular-nums; }
 
@@ -65,7 +56,7 @@
   align-items: start;
   gap: var(--mantine-spacing-xs) var(--gutter);
   padding: var(--mantine-spacing-md) var(--gutter);
-  background: color-mix(in srgb, var(--mantine-color-text) 5%, var(--app-page-surface));
+  background: var(--app-page-field);
   border-radius: var(--mantine-radius-md);
 }
 .panel > :first-child > svg { flex: none; color: var(--mantine-color-dimmed); }
@@ -76,7 +67,6 @@
   z-index: 1;
   padding-block: var(--mantine-spacing-xs);
   background: var(--app-page-surface);
-  border-block-end: 1px solid var(--app-hairline);
 }
 .timelineHeader h2 {
   line-height: var(--app-toolbar-field-size);

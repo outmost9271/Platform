@@ -2,7 +2,7 @@ import { Alert, Button, Skeleton, Stack } from '@mantine/core'
 import { mdiCheck, mdiPlus, mdiRefresh } from '@mdi/js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
 import { customerReturn } from '@Features/customers/public/customerLinks'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
@@ -12,7 +12,7 @@ import { loadModule } from '@Shared/api/moduleApi'
 import type { TicketListOrigin } from './ServiceTicketsWorkspace'
 import { type LifecycleAction, TicketCompletionModal } from './components/TicketCompletionModal'
 import { TicketEditorModal } from './components/TicketEditorModal'
-import { MutationFeedback, TicketLeaveDialog, TicketLoadError } from './components/TicketFeedback'
+import { MutationFeedback, TicketLeaveDialog, TicketLoadError, TicketLoginNotice } from './components/TicketFeedback'
 import { TicketFollowUpForm } from './components/TicketFollowUpForm'
 import { TicketCompletion, TicketHeading, TicketMore, TicketSummary } from './components/TicketPresentation'
 import { FollowUpTimeline } from './components/TicketTimeline'
@@ -39,7 +39,7 @@ function TicketUnavailable({ status, mutation, draft }: { status: TicketUnavaila
     <Alert color="yellow">{t('serviceTickets.error_ticket_not_found')}</Alert>
   </>
   if (copy && mutation) return <MutationFeedback mutation={{ ...mutation, pending: null, error: { status: 401 } }} copyText={() => copy} />
-  return <Alert>{t('serviceTickets.login')} <Link to="/account/login">{t('serviceTickets.login_again')}</Link></Alert>
+  return <TicketLoginNotice />
 }
 
 function TicketPending() {

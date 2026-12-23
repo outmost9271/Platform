@@ -324,12 +324,12 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
                 error={attempted || userId ? errors.levels[index].userId : undefined} />
               <Group className={classes.actions} gap={4} wrap="nowrap">
                 <Tooltip label={up}>
-                  <ActionIcon type="button" aria-label={up} disabled={index === 0} onClick={() => move(index, index - 1)}>
+                  <ActionIcon type="button" variant="light" aria-label={up} disabled={index === 0} onClick={() => move(index, index - 1)}>
                     <Icon path={mdiArrowUp} size={0.8} />
                   </ActionIcon>
                 </Tooltip>
                 <Tooltip label={down}>
-                  <ActionIcon type="button" aria-label={down} disabled={last} onClick={() => move(index, index + 1)}>
+                  <ActionIcon type="button" variant="light" aria-label={down} disabled={last} onClick={() => move(index, index + 1)}>
                     <Icon path={mdiArrowDown} size={0.8} />
                   </ActionIcon>
                 </Tooltip>

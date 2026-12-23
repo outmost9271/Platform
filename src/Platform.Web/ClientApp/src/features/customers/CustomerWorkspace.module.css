@@ -42,7 +42,6 @@ button.contacts {
   padding-block: var(--mantine-spacing-md);
   line-height: 1.6;
   & [data-record-title] { transition: color var(--app-hover-transition); }
-  & .notes:last-child { color: var(--mantine-color-dimmed); }
 }
 .methods, .values, .contactSummary {
   display: grid;
@@ -65,18 +64,6 @@ button.contacts {
 }
 
 .statusBadge {
-  --mantine-color-blue-outline: light-dark(var(--mantine-color-blue-9), var(--mantine-color-blue-3));
-  --mantine-color-teal-outline: light-dark(var(--mantine-color-teal-9), var(--mantine-color-teal-3));
-  --mantine-color-gray-outline: light-dark(var(--mantine-color-gray-5), var(--mantine-color-gray-1));
-  --mantine-color-red-outline: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
-  --mantine-color-pink-outline: light-dark(var(--mantine-color-pink-9), var(--mantine-color-pink-3));
-  --mantine-color-orange-outline: light-dark(#9c3b05, var(--mantine-color-orange-3));
-  --mantine-color-violet-outline: light-dark(var(--mantine-color-violet-9), var(--mantine-color-violet-3));
-  border-color: color-mix(in srgb, currentColor 36%, transparent);
-  background-color: light-dark(
-    color-mix(in srgb, currentColor 6%, var(--mantine-color-body)),
-    color-mix(in srgb, currentColor 12%, var(--mantine-color-body))
-  );
   text-transform: none;
   font-weight: 600;
   vertical-align: middle;
@@ -131,10 +118,6 @@ button.contacts {
   min-inline-size: 0;
   gap: var(--mantine-spacing-xs);
   &:only-child { grid-column: 1 / -1; }
-  & + & {
-    padding-inline-start: var(--mantine-spacing-lg);
-    border-inline-start: 1px solid var(--app-hairline);
-  }
   & > span { line-height: 1.375rem; padding-block: 3px; }
   & > :first-child { flex: none; color: var(--mantine-color-dimmed); }
   & > :nth-child(2) { min-inline-size: 0; font-weight: 500; }
@@ -154,12 +137,6 @@ button.contacts {
   .identity h1 { grid-column: 2 / -1; }
   .identity .status { grid-column: 2; }
   .extensions { grid-template-columns: minmax(0, 1fr); }
-  .extension + .extension {
-    padding-inline-start: 0;
-    border-inline-start: 0;
-    padding-block-start: var(--mantine-spacing-xs);
-    border-block-start: 1px solid var(--app-hairline);
-  }
 
   /* Keep all five column labels aligned when the entire directory is narrow. */
   div:has(> .columns.contacts) { overflow-x: auto; }

@@ -64,7 +64,7 @@ function PeriodTools({ scope, change }: { scope: OverviewScope; change: (scope: 
           else change(overviewScope(new URLSearchParams({ period }), today))
         }} />
       {scope.period === 'custom' ? (
-        <Button variant="subtle" leftSection={<Icon path={mdiCalendarRangeOutline} size={0.8} aria-hidden />}
+        <Button h="var(--app-toolbar-field-size)" variant="subtle" leftSection={<Icon path={mdiCalendarRangeOutline} size={0.8} aria-hidden />}
           onClick={() => setEditing(true)} aria-haspopup="dialog">{range}</Button>
       ) : range && <Text size="sm" c="dimmed">{range}</Text>}
       {editing && <RangeDialog range={scope.range ?? { from: `${today.slice(0, 7)}-01`, to: today }}
@@ -118,7 +118,7 @@ export function CustomerOverview({ customerId, projectsAllowed, channelsAllowed 
       <CustomerPanelActions>
         <Popover width={350} position="bottom-end" withArrow shadow="md">
           <Popover.Target>
-            <Button h="var(--app-toolbar-field-size)" variant="subtle" color="gray" leftSection={<Icon path={mdiInformationOutline} size={0.8} aria-hidden />}>
+            <Button h="var(--app-toolbar-field-size)" variant="subtle" leftSection={<Icon path={mdiInformationOutline} size={0.8} aria-hidden />}>
               {t('customers.overview.rules')}
             </Button>
           </Popover.Target>

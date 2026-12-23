@@ -19,14 +19,9 @@ button.line {
   padding-block: 14px;
   line-height: 1.5rem;
   & > [data-record-title] { transition: color var(--app-hover-transition); }
-  & > :global(.mantine-Badge-root) {
-    margin-block-start: 2px;
-    color: var(--app-list-header-color);
-    background: var(--app-list-hover);
-  }
+  & > :global(.mantine-Badge-root) { margin-block-start: 2px; }
   & > [aria-label] {
     white-space: pre-wrap;
-    color: var(--mantine-color-dimmed);
     font-variant-numeric: tabular-nums;
   }
 }
@@ -41,7 +36,6 @@ button.line {
       display: grid;
       grid-template-columns: min(30%, 8rem) minmax(0, 1fr);
       gap: var(--mantine-spacing-sm);
-      color: var(--mantine-color-text);
     }
     & > [aria-label]::before { content: attr(aria-label); color: var(--mantine-color-dimmed); }
   }

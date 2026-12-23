@@ -1,4 +1,4 @@
-import { Alert, Anchor, Stack } from '@mantine/core'
+import { Alert, Button, Group, Stack } from '@mantine/core'
 import { mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
@@ -45,15 +45,21 @@ export default function MarketWorkspace({ section, children }: {
 
   function content() {
     if (session.status === 'anonymous') return <Alert>
-      {text('请先登录，再进入项目管理。', 'Sign in to access projects.')} {' '}
-      <Anchor component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>{text('登录', 'Sign in')}</Anchor>
+      <Group gap="sm">
+        {text('请先登录，再进入项目管理。', 'Sign in to access projects.')}
+        <Button component={Link} to={`/account/login?from=${encodeURIComponent(location.pathname + location.search)}`}>
+          {text('登录', 'Sign in')}
+        </Button>
+      </Group>
     </Alert>
     if (session.status === 'pending') return <WorkspacePending />
     if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
     if (!allowed) return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
     if (section === 'approvals' && meta && !meta.canApprove) return <Alert color="orange">
-      {text('当前账号没有报价审批权限。', 'You cannot review quotes.')} {' '}
-      <Anchor component={Link} to="/projects/settings">{text('查看审批设置', 'View approval settings')}</Anchor>
+      <Group gap="sm">
+        {text('当前账号没有报价审批权限。', 'You cannot review quotes.')}
+        <Button component={Link} to="/projects/settings" variant="default">{text('查看审批设置', 'View approval settings')}</Button>
+      </Group>
     </Alert>
     return <Stack gap="md">
       {metadata.error && <ReadError error={metadata.error} loading={metadata.isValidating} retry={() => void metadata.mutate()} />}

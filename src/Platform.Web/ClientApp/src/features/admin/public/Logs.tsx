@@ -9,7 +9,6 @@ import {
   Table,
   Text,
   rem,
-  useMantineTheme,
 } from '@mantine/core'
 import { mdiArrowLeftBold, mdiArrowRightBold } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -47,7 +46,6 @@ const Logs: FC = () => {
   const [level, setLevel] = useState(LogLevel.Info)
   const [activePage, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string>()
-  const theme = useMantineTheme()
 
   // realtime logs buffered on top of the fetched page, kept in state so it is
   // not read from a mutable ref during render
@@ -114,7 +112,6 @@ const Logs: FC = () => {
       <Badge
         variant="light"
         color={color}
-        c={`light-dark(var(--mantine-color-${color}-9), var(--mantine-color-${color}-3))`}
         display="grid"
         tt="none"
       >
@@ -185,7 +182,7 @@ const Logs: FC = () => {
         <WorkspaceToolbar
           actions={
             <Group gap="xs" wrap="nowrap">
-              <ActionIcon
+              <ActionIcon variant="default"
                 aria-label={t('common.pagination.previous')}
                 size="var(--app-toolbar-field-size)"
                 disabled={activePage <= 1}
@@ -194,7 +191,7 @@ const Logs: FC = () => {
                 <Icon path={mdiArrowLeftBold} size={0.85} />
               </ActionIcon>
               <Text fw="bold" size="sm">{activePage}</Text>
-              <ActionIcon
+              <ActionIcon variant="default"
                 aria-label={t('common.pagination.next')}
                 size="var(--app-toolbar-field-size)"
                 disabled={!hasNext}
@@ -207,8 +204,6 @@ const Logs: FC = () => {
         >
           <SegmentedControl
             aria-label={t('admin.label.logs.level')}
-            color={theme.primaryColor}
-            autoContrast
             value={level}
             h="var(--app-toolbar-field-size)"
             onChange={(value) => {

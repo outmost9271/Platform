@@ -2,15 +2,24 @@ import { Alert, Button, Code, Group, Stack, Text } from '@mantine/core'
 import { mdiAlertCircleOutline, mdiAlertOutline, mdiClockOutline } from '@mdi/js'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useBeforeUnload, useBlocker } from 'react-router'
+import { Link, useBeforeUnload, useBlocker } from 'react-router'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { TicketDialog, TicketIcon } from './TicketVisuals'
-import styles from '../TicketWorkspace.module.css'
 import type { TicketMutation } from '../hooks/useTicketMutation'
+
+export function TicketLoginNotice() {
+  const { t } = useTranslation()
+  return <Alert>
+    <Group gap="sm">
+      {t('serviceTickets.login')}
+      <Button component={Link} to="/account/login">{t('serviceTickets.login_again')}</Button>
+    </Group>
+  </Alert>
+}
 
 export function TicketLoadError({ retry, children }: { retry: () => unknown; children?: ReactNode }) {
   const { t } = useTranslation()
-  return <RetryNotice appearance="quiet" className={styles.message} onRetry={retry} retryLabel={t('customers.retry')}>
+  return <RetryNotice appearance="quiet" onRetry={retry} retryLabel={t('customers.retry')}>
     {children ?? t('serviceTickets.load_error')}
   </RetryNotice>
 }
@@ -58,18 +67,18 @@ export function MutationFeedback({ mutation, onCompare, onOccupied, copyText }: 
   const conflict = error?.code === 'ticket_version_mismatch' || error?.code === 'ticket_state_changed'
   const followUpId = error?.context?.followUpId
   return <>
-    {pending && <Alert color="orange" variant="light" className={styles.message} icon={<TicketIcon path={mdiClockOutline} />} role="status" title={t('serviceTickets.pending')}>
+    {pending && <Alert color="orange" variant="light" icon={<TicketIcon path={mdiClockOutline} />} role="status" title={t('serviceTickets.pending')}>
       <Stack gap="xs">
         <Text size="sm">{t('serviceTickets.pending_note')}</Text>
         <Code style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{pending.id}</Code>
-        <div className={styles.messageActions}>
+        <Group gap={6}>
           <Button size="compact-sm" variant="light" disabled={busy} onClick={() => void recover('query')}>{t('serviceTickets.query_receipt')}</Button>
           {canRetry && <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void recover('retry')}>{t('serviceTickets.retry_original')}</Button>}
           <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void recover('resolve')}>{t('serviceTickets.resolve_operation')}</Button>
-        </div>
+        </Group>
       </Stack>
     </Alert>}
-    {error && <Alert color={conflict || followUpId ? 'orange' : 'red'} variant="light" className={styles.message}
+    {error && <Alert color={conflict || followUpId ? 'orange' : 'red'} variant="light"
       icon={<TicketIcon path={mdiAlertCircleOutline} />} role="alert">
       <Stack gap="xs">
         <Text size="sm">{t(`serviceTickets.error_${error.status === 401 || error.status === 403 ? error.status : error.code ?? error.status ?? 'generic'}`,  { defaultValue: t('serviceTickets.error_generic') })}</Text>
