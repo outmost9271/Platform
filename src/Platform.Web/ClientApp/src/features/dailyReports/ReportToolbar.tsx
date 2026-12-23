@@ -1,5 +1,5 @@
 import { ActionIcon, Button, Group, Text, Tooltip } from '@mantine/core'
-import { mdiAccountOutline, mdiChevronLeft, mdiChevronRight } from '@mdi/js'
+import { mdiAccountOutline, mdiCheckCircleOutline, mdiChevronLeft, mdiChevronRight, mdiPencilOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -27,13 +27,18 @@ function ReportActions({ state, view }: { state: State; view: DailyView }) {
     : editing ? text(`可修改至 ${deadline}`, `Editable through ${deadline}`)
     : submitted ? text(`已提交 · ${formatDateTime(submitted)}`, `Submitted · ${formatDateTime(submitted)}`) : null
   return <>
-    {status && <Text size="sm" c="dimmed" role="status">{status}</Text>}
+    {status && <Group gap={6} wrap="nowrap" c="dimmed" role="status">
+      {submitted && !editing && <Icon path={mdiCheckCircleOutline} size={0.8} aria-hidden />}
+      <Text size="sm">{status}</Text>
+    </Group>}
     {editing && <Button variant="default" h="var(--app-toolbar-field-size)" onClick={reload} disabled={!!saving || reading}>{text('取消', 'Cancel')}</Button>}
     {draft || editing ? <Button type="submit" form="daily-report-form" h="var(--app-toolbar-field-size)"
       disabled={blocked || reading || saving === 'draft'} loading={saving === 'submit'}>
       {editing ? text('保存修改', 'Save changes') : text('提交日报', 'Submit report')}
-    </Button> : canEdit && <Tooltip label={text(`可修改至 ${deadline}`, `Editable through ${deadline}`)}>
-      <Button h="var(--app-toolbar-field-size)" onClick={edit} disabled={reading}>{text('编辑日报', 'Edit report')}</Button>
+    </Button> : canEdit && <Tooltip label={text(`可修改至 ${deadline}`, `Editable through ${deadline}`)} events={{ hover: true, focus: true, touch: false }}>
+      <Button h="var(--app-toolbar-field-size)" onClick={edit} disabled={reading} leftSection={<Icon path={mdiPencilOutline} size={0.8} aria-hidden />}>
+        {text('编辑日报', 'Edit report')}
+      </Button>
     </Tooltip>}
   </>
 }
