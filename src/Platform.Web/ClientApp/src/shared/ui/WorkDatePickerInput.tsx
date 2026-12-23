@@ -27,7 +27,7 @@ export function WorkDatePickerInput({
       {...props}
       surface={inDialog ? 'default' : 'square'}
       placeholder={props.placeholder ?? t('common.date_picker.placeholder')}
-      valueFormat="YYYY年MM月DD日"
+      valueFormat="YYYY 年 MM 月 DD 日"
       getDayAriaLabel={(date) => date}
       getDayAppearance={dates.size ? (date) => ({ status: dates.has(date) ? 'submitted' : undefined }) : undefined}
       getDayProps={(date) => {

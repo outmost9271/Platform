@@ -1,17 +1,19 @@
 .header {
   margin-inline: auto;
+  gap: 6px;
   font-variant-numeric: tabular-nums;
 
   & [data-level-control] {
+    min-inline-size: 0;
     justify-content: center;
     font-weight: 600;
   }
 
-  & button[data-level-control] {
+  & > button {
     background-color: var(--app-page-field);
     border-radius: var(--app-field-radius);
 
-    &:hover { background-color: var(--app-control-hover); }
+    &:not(:disabled):hover { background-color: var(--app-control-hover); }
   }
 }
 
@@ -19,6 +21,23 @@
   padding-inline: var(--app-form-field-size);
   text-align: center;
   font-weight: 600;
+}
+
+.quarterGrid {
+  display: block;
+  inline-size: min(16.25rem, var(--calendar-grid-width));
+
+  & > tbody { display: block; }
+  & tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+[data-quarter-level] .quarterGrid .periodCell[data-picker-control] {
+  width: 100%;
+  height: var(--app-toolbar-field-size);
 }
 
 .periodCell[data-picker-control] {
@@ -94,8 +113,7 @@
   }
 
   & [data-month-level] { --calendar-columns: 7; }
-  & [data-month-level]:has([data-week-control]) { --calendar-columns: 8; }
-  & [data-quarter-level] { --calendar-columns: 4; }
+  & [data-quarter-level] { --calendar-columns: 2; }
 
   & td > button {
     max-inline-size: calc(var(--calendar-grid-width) / var(--calendar-columns, 3) - 1px);

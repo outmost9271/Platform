@@ -29,7 +29,7 @@ async function revealMonth(page: Page, date: string) {
     const decade = target - target % 10
     if (decade !== year - year % 10) {
       await calendar.getByRole('combobox', { name: '年份范围' }).click()
-      await calendar.getByRole('option', { name: `${decade}–${decade + 9}年` }).click()
+      await calendar.getByRole('option', { name: `${decade}–${decade + 9} 年` }).click()
     }
     await calendar.getByRole('button', { name: String(target), exact: true }).click()
   }
@@ -79,11 +79,11 @@ test('hierarchy', { tag: '@年季月只创建周期、进入制定后填报目�
   await expect(modal.getByRole('button', { name: '创建', exact: true })).toBeDisabled()
   await modal.getByText('年计划', { exact: true }).click()
   const picker = modal.getByLabel('选择计划年')
-  await expect(picker).toHaveText('2022年')
+  await expect(picker).toHaveText('2022 年')
   const calendar = page.locator('[data-dates-dropdown]')
   await picker.click()
   await calendar.getByRole('button', { name: '2021', exact: true }).press('Enter')
-  await expect(picker).toHaveText('2021年')
+  await expect(picker).toHaveText('2021 年')
   await picker.click()
   await calendar.getByRole('button', { name: '2022', exact: true }).click()
   for (const [kind, date, amount, share] of [
@@ -93,11 +93,11 @@ test('hierarchy', { tag: '@年季月只创建周期、进入制定后填报目�
     if (kind !== 'year') await page.getByRole('button', { name: '新建计划' }).click()
     if (kind === 'quarter') {
       await modal.getByLabel('选择计划季度').click()
-      await calendar.getByRole('button', { name: '第2季度', exact: true }).click()
+      await calendar.getByRole('button', { name: 'Q2', exact: true }).click()
     }
     if (kind === 'month') {
       await modal.getByLabel('选择计划月').click()
-      await expect(calendar.getByRole('button', { name: '3月', exact: true })).toBeEnabled()
+      await expect(calendar.getByRole('button', { name: '3 月', exact: true })).toBeEnabled()
       await page.keyboard.press('Escape')
     }
     await create(page, kind, date)
@@ -411,7 +411,7 @@ test('period-dialog', { tag: '@计划弹窗仅允许本期及历史，矮窗口�
     if (request.method() === 'POST' && /\/api\/marketing-plans(\/entries)?$/.test(request.url())) creates.push(request.url())
   })
   for (const [kind, label, future] of [
-    ['week', '周', '2024-05-20'], ['month', '月', '6月'], ['quarter', '季度', '第3季度'], ['year', '年', '2025'],
+    ['week', '周', '2024-05-20'], ['month', '月', '6 月'], ['quarter', '季度', 'Q3'], ['year', '年', '2025'],
   ]) {
     const modal = dialog(page)
     await page.goto(`${plansUrl}&create=${kind}`)
@@ -424,10 +424,9 @@ test('period-dialog', { tag: '@计划弹窗仅允许本期及历史，矮窗口�
     await expect(popup.locator('tbody button').last()).toBeInViewport({ ratio: 1 })
     if (kind === 'month') {
       await expect(popup.locator('[aria-current="date"][aria-pressed="true"]')).toHaveCount(1)
-      await popup.getByRole('button', { name: '2024年', exact: true }).click()
-      await popup.getByRole('button', { name: '2023', exact: true }).click()
-      await popup.getByRole('button', { name: '2月', exact: true }).click()
-      await expect(picker).toHaveText('2023年2月')
+      await popup.getByRole('button', { name: '上一年' }).click()
+      await popup.getByRole('button', { name: '2 月', exact: true }).click()
+      await expect(picker).toHaveText('2023 年 2 月')
       await picker.click()
       await expect(popup).toBeVisible()
     }

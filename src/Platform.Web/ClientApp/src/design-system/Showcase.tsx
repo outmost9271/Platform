@@ -616,7 +616,7 @@ export function ControlsSample() {
     <Stack gap="lg" key={reset} onChange={() => setSaved(false)}>
       <SimpleGrid cols={2} spacing="lg">
         <TextInput label="任务名称" defaultValue="确认交付计划" />
-        <DateField label="计划日期" defaultValue="2026-06-22" valueFormat="YYYY年M月D日" clearable />
+        <DateField label="计划日期" defaultValue="2026-06-22" clearable />
         <AppSelect label="负责人" data={members} defaultValue={members[0]} searchable clearable />
         <AppMultiSelect label="协作人" data={members} defaultValue={members.slice(1, 3)} searchable clearable />
       </SimpleGrid>

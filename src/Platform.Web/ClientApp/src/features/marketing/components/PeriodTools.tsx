@@ -1,6 +1,5 @@
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { DateField, MonthField, QuarterField, YearField, type DateFieldProps } from '@Shared/ui/DateField'
-import calendar from '@Shared/styles/WeekPicker.module.css'
 import { periodFor, type PlanKind } from '../model/plans'
 
 export function PeriodTools({ kind, date, today, maxDate, change, onPickerChange, toolbar = false, autoFocus = !toolbar }: {
@@ -23,9 +22,7 @@ export function PeriodTools({ kind, date, today, maxDate, change, onPickerChange
   if (kind === 'week') return <DateField {...field} dayLayout="continuous" aria-label={text('选择计划周', 'Select week')}
     firstDayOfWeek={1} hideOutsideDates={false} withCellSpacing={false}
     valueFormatter={() => `${start} – ${end}`} getDayAriaLabel={(day) => day}
-    getDayAppearance={(day) => ({ highlighted: day === today })}
-    getDayProps={(day) => ({ selected: day >= start && day <= end, 'aria-current': day === today ? 'date' : undefined })}
-    classNames={{ month: calendar.weekPickerMonth, monthRow: calendar.weekPickerRow, day: calendar.weekPickerDay }} />
+    getDayProps={(day) => ({ selected: day >= start && day <= end, 'aria-current': day === today ? 'date' : undefined })} />
 
   const current = periodFor(kind, today).start
   const cell = (day: string) => ({ 'aria-current': day === current ? 'date' as const : undefined, 'aria-pressed': day === start })

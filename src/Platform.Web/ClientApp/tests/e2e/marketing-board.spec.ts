@@ -210,7 +210,7 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   }
   await page.getByRole('tab', { name: '团队看板' }).click()
   await expect(page.getByRole('combobox', { name: '查看用户组' })).toHaveValue('市场一组')
-  await expect(page.getByLabel('选择计划月')).toHaveText('2030年2月')
+  await expect(page.getByLabel('选择计划月')).toHaveText('2030 年 2 月')
   await expect(targets).toHaveCount(0)
   await expect(work).toHaveCount(0)
   await expect(page.getByRole('button', { name: '新增跟进' })).toHaveCount(0)
@@ -278,10 +278,19 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(page.getByText(/含本人/)).toHaveCount(0)
   await page.getByLabel('选择计划周').click()
   const calendar = page.locator('[data-dates-dropdown]')
-  await calendar.getByRole('button', { name: '2030年2月', exact: true }).click()
-  await calendar.getByRole('button', { name: '3月', exact: true }).click()
-  await expect(calendar.locator('button[data-direction]')).toHaveCount(0)
-  await calendar.getByRole('button', { name: '2030-03-06', exact: true }).click()
+  await expect(calendar.getByRole('button', { name: '2030 年 2 月', exact: true })).toBeVisible()
+  await calendar.getByRole('button', { name: '下个月' }).click()
+  await expect(calendar.locator('thead th')).toHaveCount(7)
+  await expect(calendar.locator('[data-week-control]')).toHaveCount(0)
+  const day = calendar.getByRole('button', { name: '2030-03-06', exact: true })
+  await day.hover()
+  const painted = await calendar.locator('tbody tr').evaluateAll((rows) => rows.map((row) => {
+    const filled = (el: Element) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
+    return { hover: row.matches(':hover'), cells: [...row.querySelectorAll('td')].filter(filled).length,
+      days: [...row.querySelectorAll('button')].filter(filled).length }
+  }))
+  expect(painted.filter((row) => row.cells || row.days)).toEqual([{ hover: true, cells: 7, days: 0 }])
+  await day.click()
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-03-04 – 2030-03-10')
   await expect(team.getByRole('button', { name: '王清' })).toBeVisible()
   expect(queries.at(-1)?.toString()).toBe('date=2030-03-04&groupId=other')
@@ -296,7 +305,7 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(page.getByLabel('选择计划周')).toHaveText('2030-03-04 – 2030-03-10')
   await expect(weeklyAmount).toBeVisible()
   await choose(page, '月度')
-  await expect(page.getByLabel('选择计划月')).toHaveText('2030年3月')
+  await expect(page.getByLabel('选择计划月')).toHaveText('2030 年 3 月')
   await expect(targets.getByRole('button', { name: '查看月度目标商机金额明细' })).toContainText('75.00 / 100.00 万元')
   expect(reminders).toHaveLength(0)
 })

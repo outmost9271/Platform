@@ -1,16 +1,17 @@
-import { useResolvedStylesApi } from '@mantine/core'
 import {
-  DatePickerInput, MonthPickerInput, QuarterPickerInput, WeekPickerInput, YearPickerInput, useDatesContext,
-  type DatePickerInputFactory, type DatePickerInputProps, type MonthPickerInputProps, type QuarterPickerInputProps, type YearPickerInputProps,
+  DatePickerInput, MonthPickerInput, QuarterPickerInput, YearPickerInput, useDatesContext,
+  type DatePickerInputProps, type MonthPickerInputProps, type QuarterPickerInputProps, type YearPickerInputProps,
 } from '@mantine/dates'
 import { mdiCalendarBlankOutline, mdiCalendarMonthOutline, mdiCalendarWeekOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
-import { useState } from 'react'
+import { type KeyboardEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
 import inputClasses from '@Shared/styles/DateInputSurfaces.module.css'
 import geometry from '@Shared/styles/FieldGeometry.module.css'
+import weekClasses from '@Shared/styles/WeekPicker.module.css'
+import { getCalendarWeek } from '@Shared/utils/calendarWeek'
 import { AppSelect } from './AppSelect'
 import { CalendarDay, type CalendarDayStatus } from './CalendarDay'
 
@@ -30,7 +31,8 @@ export type QuarterFieldProps = QuarterPickerInputProps & FieldSurface
 export type YearFieldProps = YearPickerInputProps & FieldSurface
 type PeriodFieldProps = MonthFieldProps | QuarterFieldProps | YearFieldProps
 
-const headerControlsOrder: DatePickerInputProps['headerControlsOrder'] = ['level']
+const headerControlsOrder: DatePickerInputProps['headerControlsOrder'] = ['previous', 'level', 'next']
+const zhLabels = { monthLabelFormat: 'YYYY 年 M 月', yearLabelFormat: 'YYYY 年', monthsListFormat: 'M 月' }
 
 function yearOf(date: string | Date) {
   return typeof date === 'string' ? Number(date.slice(0, 4)) : date.getFullYear()
@@ -45,7 +47,7 @@ function decadeTitle(start: string, zh: boolean, { minDate, maxDate }: DateField
   const options = []
   for (let year = Math.max(0, current - 100); year <= Math.min(last, current + 100); year += 10) {
     if (year + 9 < first) continue
-    const label = `${year}–${year + 9}${zh ? '年' : ''}`
+    const label = `${year}–${year + 9}${zh ? ' 年' : ''}`
     options.push({ value: String(year), label })
   }
   if (options.length === 1) return options[0].label
@@ -102,6 +104,7 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
       input: cx(appearance === 'toolbar' && geometry.toolbar, custom?.input),
       calendarHeader: cx(inputClasses.header, custom?.calendarHeader),
       yearsListControl: cx(inputClasses.periodCell, custom?.yearsListControl),
+      quartersList: cx(inputClasses.quarterGrid, custom?.quartersList),
       quartersListControl: cx(inputClasses.periodCell, custom?.quartersListControl),
       monthsListControl: cx(inputClasses.periodCell, custom?.monthsListControl),
     }
@@ -117,6 +120,12 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
         ...clearButtonProps,
       },
       headerControlsOrder,
+      ariaLabels: {
+        previousMonth: zh ? '上个月' : 'Previous month', nextMonth: zh ? '下个月' : 'Next month',
+        previousYear: zh ? '上一年' : 'Previous year', nextYear: zh ? '下一年' : 'Next year',
+        previousDecade: zh ? '前十年' : 'Previous decade', nextDecade: zh ? '后十年' : 'Next decade',
+        ...props.ariaLabels,
+      },
       date: props.date ?? pageDate,
       onDateChange: browse,
       decadeLabelFormat: (start: string) => decadeTitle(start, zh, props, browse),
@@ -129,49 +138,59 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
 export function DateField({ surface, appearance, dayLayout = 'single', getDayAppearance, renderDay, ...props }: DateFieldProps) {
   const singleDay = dayLayout === 'single'
   const { zh, classes, field } = useFieldSurface({ ...props, surface, appearance }, singleDay ? mdiCalendarBlankOutline : mdiCalendarWeekOutline)
-  const { classNames, vars, presets, ...input } = props
-  const { resolvedClassNames: custom } = useResolvedStylesApi<DatePickerInputFactory>({
-    // Only merge class slots here. The rendered picker resolves its own Emotion styles.
-    classNames, styles: undefined, props: { ...props, ...field, renderDay },
-  })
-  const hasPresets = Boolean(presets?.length)
-  const shared = {
-    weekendDays: [],
-    ...(zh && { monthLabelFormat: 'YYYY年M月', yearLabelFormat: 'YYYY年', monthsListFormat: 'M月', valueFormat: 'YYYY年M月D日' }),
-    ...input,
-    ...field,
-    presets: hasPresets ? presets : undefined,
-    renderDay: renderDay ?? (getDayAppearance ? (day: string) => <CalendarDay day={day} {...getDayAppearance(day)} /> : undefined),
-    classNames: {
-      ...classes(custom),
-      day: cx(calendarClasses.cell, singleDay && calendarClasses.singleCell, custom?.day),
-      ...(hasPresets && {
-        [singleDay ? 'datePickerRoot' : 'weekPickerRoot']: cx(inputClasses.withPresets, custom?.datePickerRoot),
-        presetsList: cx(inputClasses.presetsList, custom?.presetsList),
-        presetButton: cx(inputClasses.presetButton, custom?.presetButton),
-      }),
-    },
-  }
-  return singleDay ? <DatePickerInput {...shared} vars={vars} /> : <WeekPickerInput<'default'> {...shared} />
+  const { classNames, presets, onChange, ...input } = props
+  // WeekPickerInput requires a week-number column for keyboard navigation. Use the
+  // seven focusable date columns instead, normalizing only the committed value.
+  return <DatePickerInput weekendDays={[]}
+    {...(zh && { ...zhLabels, valueFormat: 'YYYY 年 M 月 D 日' })}
+    {...input} {...field} withWeekNumbers={false}
+    presets={presets?.length ? presets : undefined}
+    onChange={(day) => onChange?.(day && !singleDay ? getCalendarWeek(day).start : day)}
+    renderDay={renderDay ?? (getDayAppearance ? (day) => <CalendarDay day={day} {...getDayAppearance(day)} /> : undefined)}
+    classNames={(...args) => {
+      const custom = typeof classNames === 'function' ? classNames(...args) : classNames
+      return {
+        ...classes(custom),
+        month: cx(!singleDay && weekClasses.weekPickerMonth, custom?.month),
+        day: cx(calendarClasses.cell, singleDay ? calendarClasses.singleCell : weekClasses.weekPickerDay, custom?.day),
+        ...(presets?.length && {
+          datePickerRoot: cx(inputClasses.withPresets, custom?.datePickerRoot),
+          presetsList: cx(inputClasses.presetsList, custom?.presetsList),
+          presetButton: cx(inputClasses.presetButton, custom?.presetButton),
+        }),
+      }
+    }} />
 }
 
 /** Period pickers emit the first day of a period, never an intermediate calendar navigation. */
 export function YearField({ surface, appearance, classNames, ...props }: YearFieldProps) {
   const { zh, classes, field } = useFieldSurface({ ...props, surface, appearance })
-  return <YearPickerInput valueFormat={zh ? 'YYYY年' : 'YYYY'} {...props} {...field}
+  return <YearPickerInput valueFormat={zh ? zhLabels.yearLabelFormat : 'YYYY'} {...props} {...field}
     classNames={(...args) => classes(typeof classNames === 'function' ? classNames(...args) : classNames)} />
 }
 
-export function QuarterField({ surface, appearance, classNames, ...props }: QuarterFieldProps) {
+// Mantine's quarter list is one row. Vertical arrows follow the visual two-column grid.
+function moveQuarterFocus(event: KeyboardEvent<HTMLTableElement>) {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-picker-control]'))
+  const index = buttons.findIndex((button) => button.contains(event.target as Node))
+  if (index < 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  buttons[index + (event.key === 'ArrowUp' ? -2 : 2)]?.focus()
+}
+
+export function QuarterField({ surface, appearance, classNames, attributes, ...props }: QuarterFieldProps) {
   const { zh, classes, field } = useFieldSurface({ ...props, surface, appearance })
-  return <QuarterPickerInput valueFormat={zh ? 'YYYY年第Q季度' : '[Q]Q YYYY'} yearLabelFormat={zh ? 'YYYY年' : 'YYYY'}
-    quartersListFormat={zh ? '第Q季度' : '[Q]Q'} {...props} {...field}
+  return <QuarterPickerInput valueFormat="YYYY [Q]Q" yearLabelFormat={zh ? zhLabels.yearLabelFormat : 'YYYY'}
+    quartersListFormat="[Q]Q" {...props} {...field}
+    attributes={{ ...attributes, quartersList: { ...attributes?.quartersList, onKeyDownCapture: moveQuarterFocus } }}
     classNames={(...args) => classes(typeof classNames === 'function' ? classNames(...args) : classNames)} />
 }
 
 export function MonthField({ surface, appearance, classNames, ...props }: MonthFieldProps) {
   const { zh, classes, field } = useFieldSurface({ ...props, surface, appearance })
-  return <MonthPickerInput valueFormat={zh ? 'YYYY年M月' : 'MMMM YYYY'} yearLabelFormat={zh ? 'YYYY年' : 'YYYY'}
-    monthsListFormat={zh ? 'M月' : 'MMM'} {...props} {...field}
+  return <MonthPickerInput valueFormat={zh ? zhLabels.monthLabelFormat : 'MMMM YYYY'} yearLabelFormat={zh ? zhLabels.yearLabelFormat : 'YYYY'}
+    monthsListFormat={zh ? zhLabels.monthsListFormat : 'MMM'} {...props} {...field}
     classNames={(...args) => classes(typeof classNames === 'function' ? classNames(...args) : classNames)} />
 }

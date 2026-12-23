@@ -46,7 +46,7 @@ for (const { scheme, width, height } of cases) {
     await page.getByRole('button', { name: '新增服务工单', exact: true }).click()
     const modal = page.getByRole('dialog', { name: '新增服务工单', exact: true })
     const date = modal.getByLabel('开始时间', { exact: true })
-    await expect(date).toHaveText('2026年12月11日')
+    await expect(date).toHaveText('2026 年 12 月 11 日')
     await date.click()
     const dropdown = page.locator('.mantine-Popover-dropdown').filter({ visible: true })
     const header = page.locator('.mantine-DatePickerInput-calendarHeaderLevel')
@@ -67,10 +67,10 @@ for (const { scheme, width, height } of cases) {
     expect(box.y + box.height).toBeLessThanOrEqual(height)
     await page.screenshot({ path: testInfo.outputPath('calendar-open.png'), animations: 'disabled' })
     await header.click()
-    await expect(page.getByRole('button', { name: '12月', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: '12月', exact: true }).click()
+    await expect(page.getByRole('button', { name: '12 月', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '12 月', exact: true }).click()
     await page.getByRole('button', { name: '2026-12-10', exact: true }).click()
-    await expect(date).toHaveText('2026年12月10日')
+    await expect(date).toHaveText('2026 年 12 月 10 日')
     await expect(modal).toBeVisible()
     await expect(dropdown).toHaveCount(0)
     await date.click()
@@ -93,7 +93,7 @@ for (const { scheme, width, height } of cases) {
         const sidebar = document.querySelector('[data-modal-workspace-sidebar]')!.getBoundingClientRect()
         return rect.left >= sidebar.right && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
       })).toBe(true)
-      await expect(date).toHaveText('2026年12月10日')
+      await expect(date).toHaveText('2026 年 12 月 10 日')
     }
     await modal.getByRole('button', { name: '取消', exact: true }).click()
     await page.getByRole('dialog', { name: '有未保存内容' }).getByRole('button', { name: '放弃修改', exact: true }).click()
@@ -116,7 +116,7 @@ test('showcase-calendar', { tag: '@实时展示的通用日历保留日期格状
   await today.click()
   await expect(today).toHaveAttribute('aria-pressed', 'true')
   const field = page.getByLabel('开始日期')
-  await expect(field).toHaveText('2026年08月26日')
+  await expect(field).toHaveText('2026 年 08 月 26 日')
   await field.click()
   const calendar = page.locator('[data-dates-dropdown]')
   const day = (date: number) => calendar.getByRole('button', { name: `2026-08-${date}`, exact: true })
@@ -124,13 +124,13 @@ test('showcase-calendar', { tag: '@实时展示的通用日历保留日期格状
   await expectCalendarFits(calendar)
   await expect(day(27)).toBeDisabled()
   await day(23).click()
-  await expect(field).toHaveText('2026年08月23日')
+  await expect(field).toHaveText('2026 年 08 月 23 日')
   await expect(calendar).toBeHidden()
   await field.press('Enter')
   await day(15).press('ArrowRight')
   await expect(day(16)).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(field).toHaveText('2026年08月16日')
+  await expect(field).toHaveText('2026 年 08 月 16 日')
 })
 
 test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度变化后可直接选择末行' }, async ({ page }) => {
@@ -158,7 +158,7 @@ test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度�
     await expect(field).toBeInViewport()
   }
   await calendar.getByRole('button', { name: '2026-08-31', exact: true }).click()
-  await expect(field).toHaveText('2026年08月31日')
+  await expect(field).toHaveText('2026 年 08 月 31 日')
   await expect(calendar).toBeHidden()
 
   // A larger resize can leave even the last week below the viewport if only the popup stays open.
@@ -169,7 +169,7 @@ test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度�
   await expectCalendarFits(calendar)
   await expect(field).toBeInViewport()
   await calendar.getByRole('button', { name: '2026-09-01', exact: true }).click()
-  await expect(field).toHaveText('2026年09月01日')
+  await expect(field).toHaveText('2026 年 09 月 01 日')
   await expect(calendar).toBeHidden()
 })
 

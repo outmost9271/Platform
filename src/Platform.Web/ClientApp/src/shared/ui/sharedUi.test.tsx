@@ -45,7 +45,7 @@ describe('共享UI呈现契约', () => {
       </DatesProvider>)
       expect(html.match(/<button /g)).toHaveLength(3)
       expect(html).not.toMatch(/<select|role="combobox"/)
-      for (const label of locale === 'zh' ? ['2027年', '2027年第2季度', '2027年4月'] : ['2027', 'Q2 2027', 'April 2027']) {
+      for (const label of locale === 'zh' ? ['2027 年', '2027 Q2', '2027 年 4 月'] : ['2027', '2027 Q2', 'April 2027']) {
         expect(html).toContain(`>${label}<`)
       }
     }

@@ -625,17 +625,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await dialog(page).getByRole('button', { name: '开始时间', exact: true }).click()
     const calendar = page.locator('[data-dates-dropdown]')
     const previousMonth = dayOffset(`${f.businessToday.slice(0, 7)}-01`, -1).slice(0, 7)
-    const [year, month] = previousMonth.split('-').map(Number)
-    await calendar.locator('[data-level-control]').click()
-    if (year !== Number(f.businessToday.slice(0, 4))) {
-      await calendar.locator('[data-level-control]').click()
-      if (year % 10 === 9) {
-        await calendar.getByRole('combobox', { name: '年份范围' }).click()
-        await calendar.getByRole('option', { name: `${year - 9}–${year}年` }).click()
-      }
-      await calendar.getByRole('button', { name: String(year), exact: true }).click()
-    }
-    await calendar.getByRole('button', { name: `${month}月`, exact: true }).click()
+    await calendar.getByRole('button', { name: '上个月' }).click()
     await button(page, `${previousMonth}-01`).click()
     await dialog(page).getByRole('button', { name: '创建并开始跟进' }).click()
     await expect(dialog(page).getByText('此项为必填项。', { exact: true })).toBeVisible()
@@ -692,7 +682,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(saved).toContainText('24 小时')
     await expect(saved).toBeFocused()
     await openRecord(page)
-    await expect(label(page, '跟进日期')).not.toContainText(f.businessToday.replace(/-(\d+)-(\d+)/, '年$1月$2日'))
+    await expect(label(page, '跟进日期')).not.toContainText(f.businessToday.replace(/-(\d+)-(\d+)/, ' 年 $1 月 $2 日'))
     await label(page, '跟进日期').click()
     const todayCell = button(page, f.businessToday)
     await expect(todayCell).toBeDisabled()
@@ -956,7 +946,7 @@ test('advanced-filters', { tag: '@高级筛选收起后保留条件摘要，可�
   await expect(page).toHaveURL(`${listPath}&status=active&priority=P1&startTo=2026-04-10`)
   await expect(more).toBeFocused()
   await more.click()
-  await expect(button(page, '截止日期')).toContainText('2026年04月10日')
+  await expect(button(page, '截止日期')).toContainText('2026 年 04 月 10 日')
   await button(page, '清空筛选').click()
   await expect(page).toHaveURL(listPath)
   await expect(label(page, '搜索编号或客户')).toBeFocused()

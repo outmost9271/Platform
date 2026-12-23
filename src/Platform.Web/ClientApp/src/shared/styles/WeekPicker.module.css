@@ -1,31 +1,25 @@
 .weekPickerMonth {
   border-collapse: separate;
   border-spacing: 0 4px;
-}
 
-/* WeekPicker supplies the row geometry, hover tracking and keyboard week controls. */
-.weekPickerMonth .weekPickerRow {
-  & [data-week-control] {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
+  & tbody td:first-child { border-radius: var(--app-field-radius) 0 0 var(--app-field-radius); }
+  & tbody td:last-child { border-radius: 0 var(--app-field-radius) var(--app-field-radius) 0; }
 
-  &:has([data-week-hovered], [data-week-control]:focus-visible):not(:has([data-selected], [data-week-control]:disabled)) > td {
-    background-color: var(--app-control-hover);
-  }
-
-  &:has([data-selected]) > td,
-  &:has([data-selected]):hover > td {
+  /* Show one continuous week, never a separate tile for the pointer or today. */
+  & tbody:not(:has(tr:hover button:enabled)) tr:has([data-selected]) > td,
+  & tbody tr:hover:has(button:enabled) > td {
     background-color: var(--app-option-selected);
-    color: var(--app-option-check);
   }
 }
 
-.weekPickerDay[data-selected] {
-  color: var(--app-option-check);
-  font-weight: 600;
-}
+.weekPickerMonth .weekPickerDay {
+  &, &:hover, &:active, &:focus-visible {
+    background-color: transparent;
+  }
 
-.weekPickerDay[aria-current='date'] {
-  opacity: 1;
+  &[data-selected], &[aria-current='date'] {
+    color: var(--app-option-check);
+    font-weight: 600;
+    opacity: 1;
+  }
 }
