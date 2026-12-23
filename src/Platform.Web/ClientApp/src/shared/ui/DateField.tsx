@@ -5,14 +5,13 @@ import {
 import { mdiCalendarBlankOutline, mdiCalendarMonthOutline, mdiCalendarWeekOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
-import { type KeyboardEvent, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import calendarClasses from '@Shared/styles/CalendarDay.module.css'
 import inputClasses from '@Shared/styles/DateInputSurfaces.module.css'
 import geometry from '@Shared/styles/FieldGeometry.module.css'
 import weekClasses from '@Shared/styles/WeekPicker.module.css'
 import { getCalendarWeek } from '@Shared/utils/calendarWeek'
-import { AppSelect } from './AppSelect'
 import { CalendarDay, type CalendarDayStatus } from './CalendarDay'
 
 type FieldSurface = {
@@ -34,41 +33,10 @@ type PeriodFieldProps = MonthFieldProps | QuarterFieldProps | YearFieldProps
 const headerControlsOrder: DatePickerInputProps['headerControlsOrder'] = ['previous', 'level', 'next']
 const zhLabels = { monthLabelFormat: 'YYYY 年 M 月', yearLabelFormat: 'YYYY 年', monthsListFormat: 'M 月' }
 
-function yearOf(date: string | Date) {
-  return typeof date === 'string' ? Number(date.slice(0, 4)) : date.getFullYear()
-}
-
-// Recenter the list after a jump so unbounded calendars never need thousands of options.
-function decadeTitle(start: string, zh: boolean, { minDate, maxDate }: DateFieldProps | PeriodFieldProps,
-  browse: (date: string) => void) {
-  const current = yearOf(start)
-  const first = minDate ? yearOf(minDate) : 1
-  const last = maxDate ? yearOf(maxDate) : 9999
-  const options = []
-  for (let year = Math.max(0, current - 100); year <= Math.min(last, current + 100); year += 10) {
-    if (year + 9 < first) continue
-    const label = `${year}–${year + 9}${zh ? ' 年' : ''}`
-    options.push({ value: String(year), label })
-  }
-  if (options.length === 1) return options[0].label
-  return <AppSelect aria-label={zh ? '年份范围' : 'Year range'} value={String(current)} data={options}
-    allowDeselect={false} w="100%" classNames={{ input: inputClasses.decade }} maxDropdownHeight={132}
-    comboboxProps={{ withinPortal: false, offset: 4 }}
-    onChange={(value) => {
-      if (value) browse(`${String(Math.max(first, Number(value))).padStart(4, '0')}-01-01`)
-    }} />
-}
-
 /** All calendars share the trigger, clearing semantics and popup bounds. */
 function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, ...props }: DateFieldProps | PeriodFieldProps, icon = mdiCalendarMonthOutline) {
   const { t } = useTranslation()
   const zh = useDatesContext().getLocale(props.locale).startsWith('zh')
-  // Browsing a decade must not submit a value or affect the next opening.
-  const [pageDate, setPageDate] = useState<string>()
-  function browse(date: string) {
-    if (props.date === undefined) setPageDate(date)
-    props.onDateChange?.(date)
-  }
   const fieldName = props['aria-label'] ?? (typeof props.label === 'string' ? props.label : undefined)
   const popupClasses = popoverProps?.classNames
   const popup: DatePickerInputProps['popoverProps'] = {
@@ -76,10 +44,6 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
     // A non-portalled calendar shares the modal's stacking context with its sticky header.
     ...(popoverProps?.withinPortal === false ? { zIndex: 1001 } : {}),
     ...popoverProps,
-    onExitTransitionEnd: () => {
-      setPageDate(undefined)
-      popoverProps?.onExitTransitionEnd?.()
-    },
     classNames: (...args) => {
       const custom = typeof popupClasses === 'function' ? popupClasses(...args) : popupClasses
       return { ...custom, dropdown: cx(inputClasses.dropdown, custom?.dropdown) }
@@ -126,9 +90,8 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
         previousDecade: zh ? '前十年' : 'Previous decade', nextDecade: zh ? '后十年' : 'Next decade',
         ...props.ariaLabels,
       },
-      date: props.date ?? pageDate,
-      onDateChange: browse,
-      decadeLabelFormat: (start: string) => decadeTitle(start, zh, props, browse),
+      withNativeLevelSelect: false,
+      decadeLabelFormat: (start: string, end: string) => `${start.slice(0, 4)}–${end.slice(0, 4)}${zh ? ' 年' : ''}`,
       popoverProps: popup,
     },
   }

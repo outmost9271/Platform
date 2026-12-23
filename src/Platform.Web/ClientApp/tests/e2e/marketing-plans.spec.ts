@@ -26,10 +26,9 @@ async function revealMonth(page: Page, date: string) {
   if (year !== target) {
     await picker.click()
     const calendar = page.locator('[data-dates-dropdown]')
-    const decade = target - target % 10
-    if (decade !== year - year % 10) {
-      await calendar.getByRole('combobox', { name: '年份范围' }).click()
-      await calendar.getByRole('option', { name: `${decade}–${decade + 9} 年` }).click()
+    const distance = Math.floor(target / 10) - Math.floor(year / 10)
+    for (let step = 0; step < Math.abs(distance); step++) {
+      await calendar.getByRole('button', { name: distance > 0 ? '后十年' : '前十年' }).click()
     }
     await calendar.getByRole('button', { name: String(target), exact: true }).click()
   }

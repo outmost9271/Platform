@@ -17,12 +17,6 @@
   }
 }
 
-.header .decade {
-  padding-inline: var(--app-form-field-size);
-  text-align: center;
-  font-weight: 600;
-}
-
 .quarterGrid {
   display: block;
   inline-size: min(16.25rem, var(--calendar-grid-width));

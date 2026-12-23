@@ -180,14 +180,17 @@ test('calendar-levels', { tag: '@日历弹层标题居中，前后翻页分居�
   await expect(date).toBeFocused()
 })
 
-test('calendar-decade', { tag: '@年份范围可直接跨十年，选择具体年份后才回填' }, async ({ page }) => {
+test('calendar-decade', { tag: '@年份网格无下拉，左右按十年翻页，选择具体年份后才回填' }, async ({ page }) => {
   await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
   const field = page.getByRole('button', { name: '示例年份' })
   const popup = page.locator('[data-dates-dropdown]')
   await field.click()
-  await popup.getByRole('combobox', { name: '年份范围' }).click()
-  await popup.getByRole('option', { name: '2030–2039 年' }).click()
-  await expect(popup.locator('button[data-direction]')).toHaveCount(2)
+  const range = popup.locator('[data-level-control][data-static]')
+  await expect(range).toHaveText('2020–2029 年')
+  await expect(popup.locator('select, [role="combobox"]')).toHaveCount(0)
+  await popup.getByRole('button', { name: '后十年' }).click()
+  await expect(range).toHaveText('2030–2039 年')
+  await expect(popup.getByRole('button', { name: '前十年' })).toBeEnabled()
   await expect(field).toHaveText('2026 年')
   await popup.getByRole('button', { name: '2035', exact: true }).click()
   await expect(field).toHaveText('2035 年')
