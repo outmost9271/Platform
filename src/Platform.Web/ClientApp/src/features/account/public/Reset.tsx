@@ -53,7 +53,7 @@ const Reset: FC = () => {
   }
 
   return (
-    <AccountView onSubmit={onReset}>
+    <AccountView title={t('account.title.reset')} onSubmit={onReset}>
       <StrengthPasswordInput value={password} onChange={setPassword} disabled={submitting} />
       <PasswordInput {...confirmationProps} w="100%" disabled={submitting} />
       {notice}

@@ -5,6 +5,7 @@ import {
   Divider,
   Group,
   Image,
+  Indicator,
   Loader,
   SimpleGrid,
   Stack,
@@ -15,7 +16,7 @@ import {
 } from '@mantine/core'
 import { Dropzone } from '@mantine/dropzone'
 import { notifications, showNotification, updateNotification } from '@mantine/notifications'
-import { mdiCheck, mdiClose } from '@mdi/js'
+import { mdiCameraOutline, mdiCheck, mdiClose, mdiFingerprint, mdiLockOutline, mdiShieldLockOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
@@ -34,6 +35,7 @@ import { usePageTitle } from '@App/navigation/usePageTitle'
 import { useUser } from '@App/session/useUser'
 import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
 import misc from '@Shared/styles/Misc.module.css'
+import classes from './Profile.module.css'
 
 const Profile: FC = () => {
   const { user, error, mutate } = useUser()
@@ -42,7 +44,7 @@ const Profile: FC = () => {
 
   return (
     <WorkspacePage title={t('account.title.profile')}>
-      <Box w="100%" maw={600} style={{ alignSelf: 'flex-start' }}>
+      <Box className={classes.profile}>
         {error?.status === 401 || error?.status === 403 ? (
           <Button component={Link} to="/account/login?from=/account/profile">
             {t('account.button.login')}
@@ -184,10 +186,36 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
 
   return (
     <>
-      <Stack gap="md">
+      <div className={classes.settings}>
         <form onSubmit={onChangeProfile} aria-busy={savingProfile}>
           <Stack inert={savingProfile || undefined}>
-            <Group wrap="nowrap">
+            <Group wrap="nowrap" gap="lg">
+              <Indicator
+                display="flex"
+                position="bottom-end"
+                offset={10}
+                size={26}
+                zIndex={1}
+                color="var(--app-page-field)"
+                disabled={identityLocked || uploadingAvatar}
+                classNames={{ indicator: classes.camera }}
+                label={<Icon path={mdiCameraOutline} size={0.65} aria-hidden />}
+              >
+                <Avatar
+                  component="button"
+                  type="button"
+                  aria-label={t('common.avatar.save')}
+                  disabled={identityLocked || uploadingAvatar}
+                  alt=""
+                  radius={40}
+                  size={80}
+                  src={user.avatar}
+                  className={classes.avatar}
+                  onClick={() => setDropzoneOpened(true)}
+                >
+                  {user.userName?.slice(0, 1) ?? 'U'}
+                </Avatar>
+              </Indicator>
               <TextInput
                 label={t('account.label.username')}
                 flex={1}
@@ -201,22 +229,8 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
                 disabled={identityLocked}
                 onChange={(event) => setDraft({ ...draft, userName: event.currentTarget.value })}
               />
-              <Avatar
-                component="button"
-                type="button"
-                aria-label={t('common.avatar.save')}
-                disabled={identityLocked || uploadingAvatar}
-                alt=""
-                radius={40}
-                size={80}
-                src={user.avatar}
-                style={{ padding: 0, border: 0 }}
-                onClick={() => setDropzoneOpened(true)}
-              >
-                {user.userName?.slice(0, 1) ?? 'U'}
-              </Avatar>
             </Group>
-            <SimpleGrid cols={2}>
+            <SimpleGrid type="container" cols={{ base: 1, '26em': 2 }}>
               <TextInput
                 label={t('account.label.phone')}
                 type="tel"
@@ -246,28 +260,41 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             </Button>
           </Group>
         </form>
-        <Divider />
-        <Title order={2} fz="var(--app-section-title-size)">{t('account.title.security')}</Title>
-        <Group wrap="nowrap">
-          <Stack flex={1} miw={0} gap={4}>
-            <Text size="sm" fw={500}>{t('account.label.email')}</Text>
-            <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-              {user.email || '—'}
-            </Text>
+        <Stack component="section" className={classes.security} gap="lg">
+          <Group gap="xs" wrap="nowrap">
+            <Icon path={mdiShieldLockOutline} size={0.95} color="var(--mantine-color-dimmed)" aria-hidden />
+            <Title order={2} fz="var(--app-section-title-size)">{t('account.title.security')}</Title>
+          </Group>
+          <Stack gap={4}>
+            <Group justify="space-between" gap="xs">
+              <Text size="sm" fw={500}>{t('account.label.email')}</Text>
+              <Button type="button" variant="subtle" size="compact-sm" onClick={() => setMailEditOpened(true)}>
+                {t('account.button.update_email')}
+              </Button>
+            </Group>
+            <Text size="sm" ff="monospace" c="dimmed">{user.email || '—'}</Text>
           </Stack>
-          <Button type="button" variant="subtle" onClick={() => setMailEditOpened(true)}>
-            {t('account.button.update_email')}
-          </Button>
-        </Group>
-        <SimpleGrid cols={2}>
-          <Button type="button" variant="default" onClick={() => setPwdChangeOpened(true)}>
-            {t('account.button.change_password')}
-          </Button>
-          <Button type="button" variant="default" onClick={() => setPasskeysOpened(true)}>
-            {t('account.passkey.title')}
-          </Button>
-        </SimpleGrid>
-      </Stack>
+          <Divider color="var(--app-hairline)" />
+          <Group gap="sm">
+            <Button
+              type="button"
+              variant="default"
+              leftSection={<Icon path={mdiLockOutline} size={0.75} aria-hidden />}
+              onClick={() => setPwdChangeOpened(true)}
+            >
+              {t('account.button.change_password')}
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              leftSection={<Icon path={mdiFingerprint} size={0.8} aria-hidden />}
+              onClick={() => setPasskeysOpened(true)}
+            >
+              {t('account.passkey.title')}
+            </Button>
+          </Group>
+        </Stack>
+      </div>
 
       <PasswordChangeModal
         opened={pwdChangeOpened}

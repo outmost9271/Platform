@@ -1,7 +1,7 @@
-import { Anchor, Button, Grid, PasswordInput, Text, TextInput } from '@mantine/core'
+import { Anchor, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { notifications, showNotification } from '@mantine/notifications'
-import { mdiCheck, mdiClose } from '@mdi/js'
+import { mdiCheck, mdiClose, mdiFingerprint } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -139,10 +139,14 @@ const Login: FC = () => {
   }
 
   return (
-    <AccountView onSubmit={(event) => {
-      event.preventDefault()
-      return login('password')
-    }}>
+    <AccountView
+      title={t('account.title.login')}
+      link={{ to: '/account/register', label: t('account.button.register') }}
+      onSubmit={(event) => {
+        event.preventDefault()
+        return login('password')
+      }}
+    >
       <TextInput
         required
         label={t('account.label.username_or_email')}
@@ -153,16 +157,21 @@ const Login: FC = () => {
         disabled={disabled}
         onChange={(event) => setUname(event.currentTarget.value)}
       />
-      <PasswordInput
-        required
-        label={t('account.label.password')}
-        id="your-password"
-        placeholder="P4ssW@rd"
-        w="100%"
-        value={pwd}
-        disabled={disabled}
-        onChange={(event) => setPwd(event.currentTarget.value)}
-      />
+      <Stack w="100%" gap={6}>
+        <PasswordInput
+          required
+          label={t('account.label.password')}
+          id="your-password"
+          placeholder="P4ssW@rd"
+          w="100%"
+          value={pwd}
+          disabled={disabled}
+          onChange={(event) => setPwd(event.currentTarget.value)}
+        />
+        <Anchor size="sm" className={misc.alignSelfEnd} component={Link} to="/account/recovery">
+          {t('account.anchor.recovery')}
+        </Anchor>
+      </Stack>
       <Captcha action="login" ref={captchaRef} onReadyChange={setReady} />
       {notice}
       {retry && (
@@ -170,24 +179,13 @@ const Login: FC = () => {
           {t('account.notification.login.session_failed')}
         </RetryNotice>
       )}
-      <Anchor fz="xs" className={misc.alignSelfEnd} component={Link} to="/account/recovery">
-        {t('account.anchor.recovery')}
-      </Anchor>
-      <Grid grow w="100%">
-        <Grid.Col span={2}>
-          <Button fullWidth variant="outline" component={Link} to="/account/register">
-            {t('account.button.register')}
-          </Button>
-        </Grid.Col>
-        <Grid.Col span={2}>
-          <Button fullWidth disabled={disabled || !config || !ready} loading={loading} type="submit" formNoValidate>
-            {t('account.button.login')}
-          </Button>
-        </Grid.Col>
-      </Grid>
+      <Button fullWidth disabled={disabled || !config || !ready} loading={loading} type="submit" formNoValidate>
+        {t('account.button.login')}
+      </Button>
       <Button
         fullWidth
-        variant="light"
+        variant="default"
+        leftSection={<Icon path={mdiFingerprint} size={0.85} aria-hidden />}
         type="button"
         disabled={disabled || !supportsPasskeys()}
         loading={method === 'passkey'}

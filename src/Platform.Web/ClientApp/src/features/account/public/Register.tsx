@@ -1,11 +1,11 @@
-import { Anchor, Button, PasswordInput, TextInput } from '@mantine/core'
+import { Button, PasswordInput, TextInput } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { showNotification, updateNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { AccountView, usePasswordConfig } from '../components/AccountView'
 import { Captcha, useCaptchaRef } from '../components/Captcha'
 import { StrengthPasswordInput } from '@Shared/ui/StrengthPasswordInput'
@@ -16,7 +16,6 @@ import { tryGetClientError } from '@Shared/api/clientErrors'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 import { usePasswordConfirmation } from '../hooks/usePasswordConfirmation'
 import api, { RegisterStatus } from '@Api'
-import misc from '@Shared/styles/Misc.module.css'
 
 const Register: FC = () => {
   const { password, setPassword, confirmationProps, validateConfirmation } = usePasswordConfirmation()
@@ -122,7 +121,11 @@ const Register: FC = () => {
   }
 
   return (
-    <AccountView onSubmit={onRegister}>
+    <AccountView
+      title={t('account.title.register')}
+      link={{ to: '/account/login', label: t('account.anchor.login') }}
+      onSubmit={onRegister}
+    >
       <TextInput
         required
         label={t('account.label.email')}
@@ -147,9 +150,6 @@ const Register: FC = () => {
       <PasswordInput {...confirmationProps} disabled={disabled} w="100%" />
       <Captcha action="register" ref={captchaRef} onReadyChange={setReady} />
       {notice}
-      <Anchor fz="xs" className={misc.alignSelfEnd} component={Link} to="/account/login">
-        {t('account.anchor.login')}
-      </Anchor>
       <Button type="submit" fullWidth disabled={disabled || !config || !ready} loading={loading}>
         {t('account.button.register')}
       </Button>

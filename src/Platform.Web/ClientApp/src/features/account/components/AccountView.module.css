@@ -1,0 +1,33 @@
+.panel {
+  padding-block: clamp(var(--mantine-spacing-md), 4dvh, var(--mantine-spacing-xl));
+  padding-inline: clamp(var(--mantine-spacing-xs), (100% - 20rem) / 2, var(--mantine-spacing-xl));
+  border: 1px solid var(--app-hairline);
+  box-shadow: 0 8px 32px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 12%));
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  padding-block-end: clamp(var(--mantine-spacing-sm), 3dvh, 1.5rem);
+  border-block-end: 1px solid var(--app-hairline);
+}
+
+/* A configured platform name can be longer than the compact form. */
+.brand h1 {
+  min-inline-size: 0;
+  white-space: normal;
+  text-wrap: balance;
+  font-size: 1.625rem;
+  line-height: 1.25;
+  color: var(--mantine-color-text);
+}
+
+.content > :global(.mantine-Button-root) {
+  min-block-size: 2.5rem;
+  block-size: auto;
+  padding-block: 0.5rem;
+
+  & :global(.mantine-Button-label) {
+    white-space: normal;
+    line-height: 1.4;
+  }
+}
