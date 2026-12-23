@@ -98,9 +98,10 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
 export function DateField({ surface, appearance, dayLayout = 'single', getDayAppearance, renderDay, ...props }: DateFieldProps) {
   const singleDay = dayLayout === 'single'
   const { classes, field } = useFieldSurface({ ...props, surface, appearance }, singleDay ? mdiCalendarBlankOutline : mdiCalendarWeekOutline)
-  const { classNames, styles, vars, presets, ...input } = props
-  const { resolvedClassNames: custom, resolvedStyles } = useResolvedStylesApi<DatePickerInputFactory>({
-    classNames, styles, props: { ...props, ...field, renderDay },
+  const { classNames, vars, presets, ...input } = props
+  const { resolvedClassNames: custom } = useResolvedStylesApi<DatePickerInputFactory>({
+    // Only merge class slots here. The rendered picker resolves its own Emotion styles.
+    classNames, styles: undefined, props: { ...props, ...field, renderDay },
   })
   const hasPresets = Boolean(presets?.length)
   const shared = {
@@ -109,7 +110,6 @@ export function DateField({ surface, appearance, dayLayout = 'single', getDayApp
     ...field,
     presets: hasPresets ? presets : undefined,
     renderDay: renderDay ?? (getDayAppearance ? (day: string) => <CalendarDay day={day} {...getDayAppearance(day)} /> : undefined),
-    styles: resolvedStyles,
     classNames: {
       ...classes(custom),
       day: cx(calendarClasses.cell, singleDay && calendarClasses.singleCell, custom?.day),
@@ -120,7 +120,7 @@ export function DateField({ surface, appearance, dayLayout = 'single', getDayApp
       }),
     },
   }
-  return singleDay ? <DatePickerInput {...shared} vars={vars} /> : <WeekPickerInput {...shared} />
+  return singleDay ? <DatePickerInput {...shared} vars={vars} /> : <WeekPickerInput<'default'> {...shared} />
 }
 
 /** Period pickers emit the first day of a period, never an intermediate calendar navigation. */
