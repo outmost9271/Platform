@@ -58,10 +58,12 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
   return <DraggableModal opened title={text('导入合同清单', 'Import contract list')} size="68rem" onClose={cancel}>
     <Stack gap="md">
       <FileInput label={text('合同产品清单', 'Contract product list')} placeholder={text('选择 .xlsx 文件（最多 1 MB）', 'Choose an .xlsx file (up to 1 MB)')}
-        description={text('使用从「项目」到「备注」的 9 列清单，最多 100 条计价物料。文件仅在本机读取，不上传或保存为附件。',
-          'Use the nine-column contract list with up to 100 priced items. The file stays on this device and is not attached.')}
+        description={text('使用「05_合同产品清单」的 9 列模板，最多 100 条计价物料。文件仅在本机读取，不上传或保存为附件。',
+          'Use the nine-column 05_合同产品清单 template with up to 100 priced items. The file stays on this device and is not attached.')}
         required accept=".xlsx" value={file} onChange={select} error={error || undefined}
         clearable clearButtonProps={{ 'aria-label': text('清除文件', 'Clear file') }} />
+      <Text size="sm">{text('清单中的「单价」是深信服给我司的含税采购价，只填入「原厂单价」。导入后「我司报价单价」留空，保留产品配置说明和合同链。',
+        'Sangfor’s tax-inclusive price sets only the vendor unit price. Our unit price stays blank. Configuration notes and the contract chain are kept.')}</Text>
       {reading && <Text role="status" size="sm">{text('正在读取合同清单…', 'Reading contract list…')}</Text>}
       {preview && <Stack gap="xs">
         <Group justify="space-between" role="status" wrap="wrap">
@@ -72,8 +74,8 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
         {preview.noteCount > 0 && <Text size="sm" c="dimmed">{text(`已将 ${preview.noteCount} 条组内说明或非计价服务合并到各组首条物料的备注中。`,
           `${preview.noteCount} group notes or unpriced services are included in the first item remark of each group.`)}</Text>}
         {preview.inferredKeys.size > 0 && <Text size="sm">{text(
-          `${preview.inferredKeys.size} 条物料缺少数量和单位，已按小计除以单价推算数量，单位暂用「项」。请核对。`,
-          `For ${preview.inferredKeys.size} items, quantity was inferred from subtotal divided by unit price and the unit set to 项. Please check.`)}</Text>}
+          `${preview.inferredKeys.size} 条物料缺少数量和单位，已按采购小计除以原厂单价推算数量，单位暂用「项」。请核对。`,
+          `For ${preview.inferredKeys.size} items, quantity was inferred from purchase subtotal divided by vendor unit price and the unit set to 项. Please check.`)}</Text>}
         <Box mah="36vh" style={{ overflow: 'auto' }} tabIndex={0} role="region" aria-label={text('预览明细', 'Preview items')}>
           <BusinessTable aria-label={text('合同清单导入预览', 'Contract list import preview')} layout="fixed" stickyHeader tabularNums
             horizontalSpacing="sm" verticalSpacing="xs" style={{ whiteSpace: 'pre-wrap' }}>
@@ -83,7 +85,7 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
               <Table.Th scope="col">{text('产品说明与备注', 'Description and remarks')}</Table.Th>
               <Table.Th scope="col" w="8rem" ta="end">{text('数量', 'Quantity')}</Table.Th>
               <Table.Th scope="col" w="6rem" ta="end">{text('税率', 'Tax rate')}</Table.Th>
-              <Table.Th scope="col" w="10rem" ta="end">{text('采购单价', 'Purchase price')}</Table.Th>
+              <Table.Th scope="col" w="10rem" ta="end">{text('原厂单价', 'Vendor unit price')}</Table.Th>
             </Table.Tr></Table.Thead>
             <Table.Tbody>{preview.lines.map(line => <Table.Tr key={line.key}>
               <Table.Td>{line.groupKey} · {line.product}</Table.Td>
@@ -101,14 +103,14 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
           </BusinessTable>
         </Box>
         <Text size="sm" fw={600}>
-          {text('确认导入后，须为每个产品组选择类别，才能保存报价或提交审批。',
-            'After importing, select a category for each product group before saving or submitting the quote for approval.')}
-          {preview.groupCount > 1 && text('无需展开物料，选好后会自动定位到下一组待选类别。',
-            ' You can keep items collapsed. After each selection, focus moves to the next uncategorized group.')}
+          {text('导入后逐组选择类别，再到「价格折扣率信息」填写各类原厂折扣系数（0.001 至 1，最多三位小数，默认 1 表示无折扣）。',
+            'Choose a category for each group. In Pricing and discount, enter each category’s vendor discount factor (0.001–1, up to three decimals; default 1 means no discount).')}
+          {preview.groupCount > 1 && text('无需展开物料，选好后自动定位到下一组。',
+            ' Focus moves to the next uncategorized group without expanding the items.')}
         </Text>
+        <Text size="sm">{text('默认使用分项折扣报价，可输入目标毛利率计算我司报价或手填我司报价单价。也可切换到分项总价报价或总价报价。',
+          'In the default discount mode, calculate our prices from a target margin or enter them manually. You can also quote by category subtotal or project total.')}</Text>
       </Stack>}
-      <Text size="sm">{text('清单单价作为采购价和初始原价。导入后恢复默认的分项折扣模式，三类折扣率均为 100%，保留产品配置说明和合同链。',
-        'Unit prices set the purchase and initial list prices. Importing resets all three category rates to 100% in category discount mode and keeps the configuration notes and contract chain.')}</Text>
       {replacing && <Alert color="orange">{text('确认后将替换当前全部明细，包括未保存的修改。',
         'Confirming replaces all current items, including unsaved changes.')}</Alert>}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel}

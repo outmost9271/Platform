@@ -18,6 +18,7 @@ import styles from './QuoteProducts.module.css'
 interface QuoteProductsProps {
   lines: BidLine[]
   rows: BidReport['rows']
+  manualPrice: boolean
   attempted: boolean
   onChange?: (lines: BidLine[]) => void
   onImport?: () => void
@@ -35,7 +36,7 @@ function freeKey(used: Set<number>) {
 }
 
 function blankLine(key: number, groupKey: number, product = '', category: BidLine['category'] = ''): BidLine {
-  return { key, groupKey, product, category, name: '', quantity: '1', unit: '', costPrice: '', listPrice: '',
+  return { key, groupKey, product, category, name: '', quantity: '1', unit: '', costPrice: '', unitPrice: '',
     specification: '', taxRate: '', remark: '' }
 }
 
@@ -53,7 +54,7 @@ function subtotal(items: Item[], field: 'amount' | 'cost') {
   return formatMoney(cents / 100)
 }
 
-export function QuoteProducts({ lines, rows, attempted, onChange, onImport }: QuoteProductsProps) {
+export function QuoteProducts({ lines, rows, manualPrice, attempted, onChange, onImport }: QuoteProductsProps) {
   const text = useBilingualText()
   const root = useRef<HTMLDivElement>(null)
   const [addedGroup, setAddedGroup] = useState<number>()
@@ -116,19 +117,26 @@ export function QuoteProducts({ lines, rows, attempted, onChange, onImport }: Qu
     {countError && <Text size="sm" c="red" role="alert" tabIndex={-1} data-bid-invalid={lines.length > limit || undefined}>
       {text('请添加 1 至 100 条物料', 'Enter 1 to 100 items.')}
     </Text>}
+    {onChange && lines.length > 0 && <Text size="sm" c="dimmed">
+      {text('原厂单价是我司的含税采购单价。原厂原价 = 原厂单价 ÷ 所属类别的原厂折扣系数。',
+        'Vendor unit price is our tax-inclusive cost. Vendor list price = unit cost ÷ category discount factor.')}
+      {manualPrice ? text('可按目标毛利率计算我司报价单价，也可手填。', ' Calculate our unit price from the target margin or enter it manually.')
+        : text('我司报价单价由总价分摊得出。', ' Our unit price is allocated from the total.')}
+    </Text>}
     {!lines.length && <Empty appearance="compact" description={text('暂无产品', 'No products yet')} />}
     {groups.map((items, index) => {
       const { groupKey, category } = items[0].line
       // Keep the selectors together for an unclassified batch, without hiding a newly added product.
       const openFirst = index === 0 && (!onChange || groups.length === 1 || !!category)
       return <ProductGroup key={groupKey} items={items} number={index + 1} initiallyOpen={openFirst || groupKey === addedGroup}
-        lines={lines} attempted={attempted} onChange={onChange} onCopy={() => addProduct(items)} onClassified={focusNextCategory} />
+        lines={lines} manualPrice={manualPrice} attempted={attempted} onChange={onChange}
+        onCopy={() => addProduct(items)} onClassified={focusNextCategory} />
     })}
   </Stack>
 }
 
-function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange, onCopy, onClassified }:
-  Pick<QuoteProductsProps, 'lines' | 'attempted' | 'onChange'> & {
+function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attempted, onChange, onCopy, onClassified }:
+  Pick<QuoteProductsProps, 'lines' | 'manualPrice' | 'attempted' | 'onChange'> & {
     items: Item[]; number: number; initiallyOpen: boolean; onCopy: () => void; onClassified: (start: number) => void
   }) {
   const text = useBilingualText()
@@ -149,12 +157,14 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
   const canCopy = lines.length + items.length <= limit
   const fields = [
     ['name', text('物料名称', 'Item name')], ['quantity', text('数量', 'Quantity')], ['unit', text('单位', 'Unit')],
-    ['costPrice', text('采购单价', 'Unit cost')], ['listPrice', text('原价', 'List price')],
+    ['costPrice', text('原厂单价', 'Vendor unit price')],
   ] as const
-  const calculated = [
-    ['unitPrice', text('折后单价', 'Net unit price')], ['cost', text('购入小计', 'Cost subtotal')],
-    ['amount', text('折后小计', 'Net subtotal')],
+  const prices = [
+    ['listPrice', text('原厂原价', 'Vendor list price')], ['unitPrice', text('我司报价单价', 'Our unit price')],
+    ['cost', text('采购小计', 'Purchase subtotal')], ['amount', text('我司报价小计', 'Our quote subtotal')],
   ] as const
+  const canEditPrice = !!onChange && manualPrice
+  const requiredMark = onChange && <span aria-hidden className={styles.required}> *</span>
   const extra = [
     ['specification', text('规格说明', 'Specification')], ['taxRate', text('税率', 'Tax rate')], ['remark', text('备注', 'Notes')],
   ] as const
@@ -162,8 +172,9 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
   const errors = showErrors ? items.map(({ row }) => row.errors) : []
   const productError = [...new Set(errors.flatMap(error => [error.product, error.groupKey, error.key]).filter(Boolean))].join('；')
   const categoryError = errors.find(error => error.category)?.category
-  // Category errors are visible even when the material table is collapsed.
-  const needsExpansion = items.some(({ row }) => Object.entries(row.errors).some(([field, error]) => field !== 'category' && error))
+  // Imported items have no sales price yet. Keep batch classification accessible before pricing.
+  const needsExpansion = items.some(({ line, row }) => Object.entries(row.errors).some(([field, error]) =>
+    error && field !== 'category' && !(field === 'unitPrice' && !category && !line.unitPrice.trim())))
   const invalid = showErrors && needsExpansion
   const invalidDetails = errors.some(error => extra.some(([field]) => error[field]))
   const hasDetails = !!onChange || items.some(({ line }) => extra.some(([field]) => line[field]))
@@ -189,10 +200,11 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
     requestAnimationFrame(() => body.current?.querySelector<HTMLTextAreaElement>(`[data-item-key="${line.key}"]`)?.focus())
   }
 
-  function fieldValue({ line, row, index }: Item, field: (typeof fields | typeof extra)[number][0], title: string, optional = false) {
+  type InputField = (typeof fields | typeof extra)[number][0] | 'unitPrice'
+  function fieldValue({ line, row, index }: Item, field: InputField, title: string, optional = false) {
     const value = line[field]
     if (!onChange) {
-      if (field === 'costPrice' || field === 'listPrice') return money(value.trim() ? Number(value) : null)
+      if (field === 'costPrice') return money(value.trim() ? Number(value) : null)
       return optional ? <div><Text size="xs" c="dimmed">{title}</Text>{value || '—'}</div> : value || '—'
     }
     const error = showErrors ? row.errors[field] : undefined
@@ -234,8 +246,8 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
         error={categoryError} data-bid-invalid={categoryError ? true : undefined} />
         : <Text size="sm" fw={500}>{category ? categoryLabel(category, text) : '—'}</Text>}
       <dl className={styles.totals}>
-        <div><dt>{text('购入金额', 'Cost')}</dt><dd>{subtotal(items, 'cost')}</dd></div>
-        <div><dt>{text('报价金额', 'Quote')}</dt><dd>{subtotal(items, 'amount')}</dd></div>
+        <div><dt>{text('采购合计', 'Purchase total')}</dt><dd>{subtotal(items, 'cost')}</dd></div>
+        <div><dt>{text('我司报价合计', 'Our quote total')}</dt><dd>{subtotal(items, 'amount')}</dd></div>
       </dl>
       <Group gap="xs" justify="flex-end" className={styles.options}>
         {hasDetails && <Button type="button" variant="light" size="compact-sm" aria-expanded={open && details} disabled={invalidDetails}
@@ -262,9 +274,11 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
           <Table.Thead><Table.Tr>
             <Table.Th scope="col" ta="center" w="4%" aria-label={text('序号', 'Line')}>#</Table.Th>
             {fields.map(([field, title]) => <Table.Th key={field} scope="col" data-field={field}>
-              {title}{onChange && <span aria-hidden className={styles.required}> *</span>}
+              {title}{requiredMark}
             </Table.Th>)}
-            {calculated.map(([field, title]) => <Table.Th key={field} scope="col" data-field={field} ta="end">{title}</Table.Th>)}
+            {prices.map(([field, title]) => <Table.Th key={field} scope="col" data-field={field} ta="end">
+              {title}{field === 'unitPrice' && canEditPrice && requiredMark}
+            </Table.Th>)}
           </Table.Tr></Table.Thead>
           <Table.Tbody ref={body}>
             {items.map(item => <Fragment key={item.line.key}>
@@ -273,12 +287,12 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
                 {fields.map(([field, title]) => <Table.Td key={field} data-field={field} data-label={title}>
                   {fieldValue(item, field, title)}
                 </Table.Td>)}
-                {calculated.map(([field, title]) => <Table.Td key={field} data-field={field} data-label={title} ta="end">
-                  {money(item.row[field])}
+                {prices.map(([field, title]) => <Table.Td key={field} data-field={field} data-label={title} ta="end">
+                  {field === 'unitPrice' && canEditPrice ? fieldValue(item, field, title) : money(item.row[field])}
                 </Table.Td>)}
               </Table.Tr>
               {details && hasDetails && <Table.Tr>
-                <Table.Td colSpan={1 + fields.length + calculated.length}>
+                <Table.Td colSpan={1 + fields.length + prices.length}>
                   <div className={styles.extras}>
                     {extra.map(([field, title]) => <Fragment key={field}>{fieldValue(item, field, title, true)}</Fragment>)}
                   </div>

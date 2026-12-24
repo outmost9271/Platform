@@ -55,13 +55,14 @@
 .ledger {
   & th[data-field='unit'] { inline-size: 7%; }
   & th[data-field='quantity'] { inline-size: 10%; }
-  & th:is([data-field='costPrice'], [data-field='listPrice'], [data-field='unitPrice']) { inline-size: 11.5%; }
+  & th:is([data-field='costPrice'], [data-field='listPrice']) { inline-size: 11%; }
+  & th[data-field='unitPrice'] { inline-size: max(7.5rem, 12.5%); }
   & th:is([data-field='cost'], [data-field='amount']) { inline-size: 13%; }
   & td { vertical-align: top; }
   & td[data-field='amount'] { font-weight: 600; }
-  & th:is([data-field='quantity'], [data-field='costPrice'], [data-field='listPrice']) { text-align: end; }
+  & th:is([data-field='quantity'], [data-field='costPrice']) { text-align: end; }
   & :is(input, textarea) { padding-inline: 8px; }
-  &:not([data-editing]) td:is([data-field='quantity'], [data-field='costPrice'], [data-field='listPrice']) { text-align: end; }
+  &:not([data-editing]) td:is([data-field='quantity'], [data-field='costPrice']) { text-align: end; }
   &:not([data-editing]) td[data-field='name'] { font-weight: 500; }
 }
 
@@ -81,7 +82,7 @@
   .ledger[data-editing] {
     & td:not(:has(:is(input, textarea))) { padding-block-start: calc(8px + (var(--app-form-field-size) - 1lh) / 2); }
     & th:is([data-field='name'], [data-field='unit']) { padding-inline-start: 14px; }
-    & th:is([data-field='quantity'], [data-field='costPrice'], [data-field='listPrice']) { padding-inline-end: 14px; }
+    & th:is([data-field='quantity'], [data-field='costPrice'], [data-field='unitPrice']):has(.required) { padding-inline-end: 14px; }
   }
 }
 

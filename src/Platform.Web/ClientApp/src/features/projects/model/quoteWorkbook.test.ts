@@ -37,9 +37,10 @@ describe('导入合同清单', () => {
     expect(data).toMatchObject({ sheetName: '分表2', groupCount: 2, noteCount: 4, total: 61.61 })
     expect(data.lines.map(line => line.groupKey)).toEqual([1, 1, 2, 2])
     expect(data.lines.map(line => line.key)).toEqual([0, 1, 2, 3])
-    expect(data.lines.every(line => line.product === group[1] && line.costPrice === line.listPrice)).toBe(true)
+    expect(data.lines.every(line => line.product === group[1])).toBe(true)
+    expect(data.lines.map(line => line.unitPrice)).toEqual(['', '', '', ''])
     expect(data.lines[0]).toEqual({ key: 0, groupKey: 1, product: group[1], category: '', name: '演示球体', specification: '哑光\n蓝色',
-      quantity: '2', unit: '件', costPrice: '12.34', listPrice: '12.34', taxRate: '13%',
+      quantity: '2', unit: '件', costPrice: '12.34', unitPrice: '', taxRate: '13%',
       remark: '随附收纳盒\n1.2 提供一次演示\n提前预约\n1.4 提供一次演示' })
     expect(data.lines[1]).toMatchObject({ name: '备用支架', costPrice: '0.00', specification: '', remark: '' })
     expect(data.lines[2]).toMatchObject({ name: '外观定制', quantity: '3', unit: '项', costPrice: '12.30', taxRate: '6%',
@@ -56,7 +57,7 @@ describe('导入合同清单', () => {
     expect(lines.map(({ groupKey, category }) => [groupKey, category])).toEqual([[1, ''], [1, ''], [2, '']])
   })
 
-  it('按原始数值逐行四舍五入到分，保留百分比显示，不加税也不应用折扣', () => {
+  it('清单单价只计入采购成本，逐行舍入到分，保留税率，不预填我司报价单价或原厂原价', () => {
     const sheet = utils.aoa_to_sheet([
       header.map(value => value.replace('（元）', ' (元)')), group,
       ['1.1', '灯片', '', '1.005', '米', 1, 1.01, { t: 'n', v: 0.06, z: '0%' }],
@@ -65,8 +66,12 @@ describe('导入合同清单', () => {
     ])
     const data = parseQuoteWorkbook(workbook(sheet), text)
     expect(data.total).toBe(2001.42)
-    expect(data.lines[0]).toMatchObject({ quantity: '1.005', costPrice: '1.00', listPrice: '1.00', taxRate: '6%' })
-    expect(data.lines[2].costPrice).toBe('1000.20')
+    expect(data.lines[0]).toMatchObject({ quantity: '1.005', taxRate: '6%' })
+    expect(data.lines.map(line => line.costPrice)).toEqual(['1.00', '0.01', '1000.20'])
+    for (const line of data.lines) {
+      expect(line.unitPrice).toBe('')
+      expect(line).not.toHaveProperty('listPrice')
+    }
   })
 
   it('说明既不跨组也不截断；无计价物料、孤立说明和不符的项目编号均拒绝', () => {
@@ -76,7 +81,7 @@ describe('导入合同清单', () => {
     expect(() => parse(['1.1', '没有组'])).toThrow('所属产品组')
     expect(() => parse(group, item, ['2.1', '错组说明'])).toThrow('所属产品组')
     expect(() => parse(group, item, ['1.2', '长'.repeat(1000)])).toThrow('合并')
-    expect(() => parse(group, item, [], ['1.2', '名称', '', 2, '件'])).toThrow('第 5 行：单价')
+    expect(() => parse(group, item, [], ['1.2', '名称', '', 2, '件'])).toThrow('第 5 行：原厂单价')
     const notes = parse(['1', group[1], '组说明', null, null, null, null, null, '组备注'], item, ['1.2', '服务', '服务说明'])
     expect(notes.lines[0].remark).toBe('随附收纳盒\n组说明\n组备注\n1.2 服务\n服务说明')
     expect(notes.noteCount).toBe(2)
@@ -94,9 +99,9 @@ describe('导入合同清单', () => {
     const invalid: [number, unknown, string][] = [
       [0, '', '项目编号'], [1, '', '名称'], [1, '物'.repeat(201), '物料名称'], [2, '长'.repeat(1001), '产品说明'],
       [3, null, '数量'], [3, -1, '数量'], [3, 0, '数量'], [3, 1.0001, '数量'], [3, 1_000_001, '数量'],
-      [4, '', '单位'], [4, '件'.repeat(21), '单位'], [5, '', '单价'], [5, -1, '单价'], [5, '1,00', '单价'],
-      [5, 100_000_001, '单价'], [5, { t: 'n', v: 12.341, z: '0.00' }, '单价'],
-      [6, '', '小计'], [6, 24.679, '小计'], [6, 24.69, '小计与数量'], [7, '税'.repeat(21), '适用税率'],
+      [4, '', '单位'], [4, '件'.repeat(21), '单位'], [5, '', '原厂单价'], [5, -1, '原厂单价'], [5, '1,00', '原厂单价'],
+      [5, 100_000_001, '原厂单价'], [5, { t: 'n', v: 12.341, z: '0.00' }, '原厂单价'],
+      [6, '', '采购小计'], [6, 24.679, '采购小计'], [6, 24.69, '采购小计与数量'], [7, '税'.repeat(21), '适用税率'],
       [8, '长'.repeat(1001), '备注'], [8, true, 'I5'], [6, { t: 'n', f: 'D5*F5', v: 24.68 }, 'G5 含公式'],
       [5, { t: 'n', f: '12.34', v: 12.34 }, 'F5 含公式'],
     ]
