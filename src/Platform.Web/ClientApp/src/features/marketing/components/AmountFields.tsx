@@ -2,8 +2,8 @@ import { SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import type { Ref } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import {
-  ancestorsOf, maxPlanAmount, monthlyShare, needsInput, percentageOf, sumOpportunityAmounts, validPlanAmount, validWeeklyGoal,
-  type Draft, type Period, type Plan,
+  ancestorsOf, maxPlanAmount, monthlyShare, needsInput, percentageOf, sumOpportunityAmounts,
+  validGrossProfitGoal, validPlanAmount, validWeeklyGoal, type Draft, type Period, type Plan,
 } from '../model/plans'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import classes from '../Plans.module.css'
@@ -16,12 +16,6 @@ export function PeriodGoal({ period, amount }: { period: Period; amount: number 
   </Text>
 }
 
-export function PerformanceNote() {
-  const text = useBilingualText()
-  return <Text size="sm" c="dimmed">{text('业绩只统计我负责且本期已完结的赢单项目，取最终核准的含税报价。',
-    'Sales use the final approved tax-inclusive quotes for projects I own that closed as won this period.')}</Text>
-}
-
 export function AmountFields({ period, parentAmount, plan, draft, change, submitted, firstField }: {
   period: Period; parentAmount: number | null; plan: Plan | null; draft: Draft; change: (next: Draft) => void
   submitted: boolean; firstField: Ref<HTMLInputElement>
@@ -29,19 +23,32 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
   const text = useBilingualText()
   const { money } = usePlanLabels()
   const weekly = period.kind === 'week'
+  const salesNote = text('业绩只统计我负责且本期完结的赢单项目，取生效报价的含税金额。',
+    'Sales use the effective tax-inclusive quotes for projects I own that closed as won this period.')
+  const profitNote = text('实际毛利按上述项目逐单汇总。每单毛利＝生效含税报价－该单含税成本。',
+    'For each of these projects, gross profit is the approved quote less its costs, both including tax.')
   const error = (value: string) => submitted && !validPlanAmount(value) && text(`请输入 0 至 ${money(maxPlanAmount)}，最多六位小数`,
     'Enter 0–999999.999999 with up to six decimal places')
   const performance = <TextInput ref={firstField} required inputMode="decimal"
     label={weekly ? text('业绩目标（万元）', 'Performance goal (CNY 10,000)') : text('业绩金额（万元）', 'Performance amount (CNY 10,000)')}
     value={draft.performanceGoal} placeholder={weekly ? text('填写本周目标', 'Enter weekly goal') : text('填写业绩金额', 'Enter performance amount')}
     onChange={(event) => change({ ...draft, performanceGoal: event.currentTarget.value })} error={error(draft.performanceGoal)} />
+  const grossProfit = <TextInput required inputMode="numeric" label={text('预估毛利（元）', 'Estimated gross profit (CNY)')}
+    value={draft.grossProfitGoal} placeholder={text('填写正整数', 'Enter a positive integer')}
+    onChange={(event) => change({ ...draft, grossProfitGoal: event.currentTarget.value })}
+    error={submitted && !validGrossProfitGoal(draft.grossProfitGoal) && text('请输入 1 至 9,999,999,999 的正整数',
+      'Enter a whole number from 1 to 9,999,999,999')} />
   if (!weekly) {
     const parent = ancestorsOf(period).at(-1)
     const share = percentageOf(draft.opportunityAmount, parentAmount)
-    return <SimpleGrid type="container" cols={{ base: 1, '34em': 2 }} spacing="lg" maw={800}>
+    return <SimpleGrid type="container" cols={{ base: 1, '49em': 3 }} spacing="lg">
       <Stack gap="xs">
         {performance}
-        <PerformanceNote />
+        <Text size="sm" c="dimmed">{salesNote}</Text>
+      </Stack>
+      <Stack gap="xs">
+        {grossProfit}
+        <Text size="sm" c="dimmed">{profitNote}</Text>
       </Stack>
       <Stack gap="xs">
         <TextInput required inputMode="decimal" label={text('商机金额（万元）', 'Opportunity amount (CNY 10,000)')}
@@ -61,6 +68,7 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
   return <Stack gap="xs">
     <div className={classes.weeklyFields}>
       {performance}
+      {grossProfit}
       <TextInput readOnly variant="unstyled" label={text('商机金额目标合计', 'Planned opportunity total')}
         value={pendingTotal ? '—' : money(sumOpportunityAmounts(draft.opportunityItems))}
         error={submitted && !validWeeklyGoal(draft.opportunityItems) && text('请检查商机明细金额及合计', 'Check planned amounts and their total')} />
@@ -72,6 +80,6 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
       'The goal sums planned amounts. Actuals count projects created this week that you own.')}
       {parentAmount !== null && text(`周一所在月的商机目标：${money(parentAmount)}`,
         ` Opportunity target for the month this week starts in: ${money(parentAmount)}`)}</Text>
-    <PerformanceNote />
+    <Text size="sm" c="dimmed">{salesNote} {profitNote}</Text>
   </Stack>
 }

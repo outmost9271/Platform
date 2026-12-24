@@ -70,19 +70,19 @@
 
 .summary {
   composes: strip from '../../shared/ui/MetricDisplay.module.css';
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-block: var(--mantine-spacing-md) var(--mantine-spacing-xl);
   padding-block: var(--mantine-spacing-lg);
 }
 
-/* Keep the two meters aligned if an amount or a translated target wraps. */
+/* Keep the meters aligned if an amount or a translated target wraps. */
 .amount {
   display: grid;
   grid-row: span 3;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
   min-inline-size: 0;
-  padding-inline: clamp(20px, 2.4cqi, 36px);
+  padding-inline: clamp(16px, 1.8cqi, 28px);
 }
 
 .amount .value {
@@ -103,6 +103,7 @@
 }
 
 .row {
+  --stacked-columns: repeat(3, minmax(0, 1fr));
   scroll-margin-block-start: 4rem;
   & > td { vertical-align: top; }
   &[data-current] { box-shadow: inset 3px 0 var(--mantine-color-anchor); }
@@ -116,7 +117,7 @@
   .calendar { padding-inline-end: var(--mantine-spacing-xs); }
 }
 
-@container (width < 44rem) {
+@container (width < 52rem) {
   .summary { grid-template-columns: minmax(0, 1fr); padding: var(--mantine-spacing-md); }
   .amount { padding-inline: 0; }
   .amount + .amount { margin-block-start: var(--mantine-spacing-xl); }

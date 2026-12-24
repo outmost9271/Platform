@@ -25,6 +25,8 @@ type PlanBase = Period & {
   opportunityAmount: number
   performanceGoal: number
   completedPerformance: number | null
+  grossProfitGoal: number
+  completedGrossProfit: number | null
 }
 export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
@@ -36,8 +38,8 @@ export type Plan = PlanBase & {
   breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
 }
 export type PlanResponse = { requestToken: string; plan: Plan | null; parentAmount: number | null }
-// Only text inputs use 万元. Confirmed items and all plan/API numbers are in yuan.
-export type Draft = PlanWork & { opportunityAmount: string; performanceGoal: string }
+// Sales and opportunity inputs use 万元. Gross profit and all plan/API numbers stay in yuan.
+export type Draft = PlanWork & { opportunityAmount: string; performanceGoal: string; grossProfitGoal: string }
 
 const iso = 'YYYY-MM-DD'
 
@@ -79,6 +81,9 @@ export function validPlanAmount(raw: string) {
   return /^(?:\d+(?:\.\d{0,6})?|\.\d{1,6})$/.test(value) && Number(value) <= maxPlanAmount / 10_000
 }
 
+// Whole yuan only. Validate the original text so 1.0 and 1e2 cannot become valid integers.
+export const validGrossProfitGoal = (raw: string) => /^[1-9]\d{0,9}$/.test(raw)
+
 export function opportunityAmountError(raw: string, items: OpportunityItem[], index: number) {
   if (!raw.trim()) return 'required'
   if (!/^\d+$/.test(raw)) return 'integer'
@@ -116,21 +121,22 @@ export function monthlyShare(actual: number, parentAmount: number | null) {
 }
 
 export function validGoals(kind: PlanKind, draft: Draft) {
-  return validPlanAmount(draft.performanceGoal) && (kind === 'week'
+  return validPlanAmount(draft.performanceGoal) && validGrossProfitGoal(draft.grossProfitGoal) && (kind === 'week'
     ? validWeeklyGoal(draft.opportunityItems) : validPlanAmount(draft.opportunityAmount))
 }
 
 export const opportunityTarget = (plan: PlanBase) => plan.opportunityAmount
 
-// Every period starts at version zero. A saved zero goal is an explicit choice.
+// Every period starts at version zero. Only sales and opportunity goals can stay zero after saving.
 export const needsInput = (entry: PlanBase) => entry.version === 0
 
 export function initialDraft(plan: Plan | null): Draft {
   if (!plan || needsInput(plan)) {
-    return { performanceGoal: '', opportunityAmount: '', opportunityItems: [], projects: [], breakthroughs: [] }
+    return { performanceGoal: '', grossProfitGoal: '', opportunityAmount: '', opportunityItems: [], projects: [], breakthroughs: [] }
   }
   return {
     performanceGoal: wanNumber(plan.performanceGoal),
+    grossProfitGoal: String(plan.grossProfitGoal),
     opportunityAmount: plan.kind === 'week' ? '' : wanNumber(plan.opportunityAmount),
     opportunityItems: plan.opportunityItems,
     projects: plan.projects.map(({ id, name, code, currentStage, stagePath, targetStage, description }) =>
@@ -190,7 +196,8 @@ export function planCommand(period: Period, draft: Draft, version: number) {
         ({ customerId, name: name.trim(), amount, description: description.trim() })) }
     : { opportunityAmount: wanToYuan(draft.opportunityAmount.trim()) }
   return {
-    kind: period.kind, date: period.start, version, performanceGoal: wanToYuan(draft.performanceGoal.trim()), ...opportunity,
+    kind: period.kind, date: period.start, version,
+    performanceGoal: wanToYuan(draft.performanceGoal.trim()), grossProfitGoal: Number(draft.grossProfitGoal), ...opportunity,
     projects: draft.projects.map(({ id, currentStage, targetStage, description, restart }) =>
       ({ id, currentStage, targetStage, description: description.trim(), ...(restart ? { restart: true } : {}) })),
     breakthroughs: draft.breakthroughs.map(({ customerId, contacts, description }) =>
@@ -205,8 +212,10 @@ export function entryFromPlan(plan: Plan): PlanEntry {
   const { id, kind, start, end, version, reviewedAt, opportunityCount, opportunityAmount, performanceGoal } = plan
   const pending = needsInput(plan)
   return { id, kind, start, end, version, reviewedAt, opportunityCount, opportunityAmount, performanceGoal,
+    grossProfitGoal: pending ? 0 : plan.grossProfitGoal,
     completedAmount: pending ? null : sumOpportunityAmounts(plan.opportunities),
-    completedPerformance: pending ? null : plan.completedPerformance }
+    completedPerformance: pending ? null : plan.completedPerformance,
+    completedGrossProfit: pending ? null : plan.completedGrossProfit }
 }
 
 export function planTotals(plan: Plan) {

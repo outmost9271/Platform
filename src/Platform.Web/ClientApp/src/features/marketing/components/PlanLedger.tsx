@@ -1,5 +1,5 @@
 import { Badge, Button, Group, Progress, Stack, Table, Text, Title } from '@mantine/core'
-import { mdiBullseyeArrow, mdiCalendarMonthOutline, mdiChartLine, mdiCheck } from '@mdi/js'
+import { mdiBullseyeArrow, mdiCalendarMonthOutline, mdiCashPlus, mdiChartLine, mdiCheck } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import type { MouseEventHandler, Ref } from 'react'
 import { Link } from 'react-router'
@@ -10,7 +10,7 @@ import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import responsive from '@Shared/styles/ResponsiveTable.module.css'
 import { usePlanLabels } from '../hooks/usePlanLabels'
 import { percent, rateText } from '../model/board'
-import { monthlyShare, needsInput, opportunityTarget, planKinds, type PlanKind } from '../model/plans'
+import { monthlyShare, needsInput, planKinds, type PlanKind } from '../model/plans'
 import { deadline, planStatus } from '../model/planStatus'
 import type { PlanNode } from '../model/planTree'
 import { entryPath } from '../public/planLinks'
@@ -56,44 +56,62 @@ function Status({ node, today }: { node: PlanNode; today: string }) {
   </Group>
 }
 
-function Amount({ node, sales, summary }: { node: PlanNode; sales?: boolean; summary?: boolean }) {
+function useAmountColumns() {
   const text = useBilingualText()
-  const { money, breakdown, periodLabel } = usePlanLabels()
+  const { money, grossProfitMoney } = usePlanLabels()
+  return [
+    { label: text('业绩', 'Sales'), title: text('已完成业绩', 'Actual sales'), icon: mdiChartLine,
+      actual: 'completedPerformance', goal: 'performanceGoal', money },
+    { label: text('毛利', 'Gross profit'), title: text('实际毛利', 'Actual gross profit'), icon: mdiCashPlus,
+      actual: 'completedGrossProfit', goal: 'grossProfitGoal', money: grossProfitMoney },
+    { label: text('商机金额', 'Opportunity amount'), title: text('实际商机金额', 'Actual opportunity amount'), icon: mdiBullseyeArrow,
+      actual: 'completedAmount', goal: 'opportunityAmount', money },
+  ] as const
+}
+
+type AmountColumn = ReturnType<typeof useAmountColumns>[number]
+
+function Amount({ node, column, summary }: { node: PlanNode; column: AmountColumn; summary?: boolean }) {
+  const text = useBilingualText()
+  const { breakdown, periodLabel } = usePlanLabels()
   const { entry, ancestors } = node
-  const label = sales ? text('业绩', 'Sales') : text('商机金额', 'Opportunity amount')
-  const actual = sales ? entry.completedPerformance : entry.completedAmount
-  const goal = sales ? entry.performanceGoal : opportunityTarget(entry)
+  if (needsInput(entry)) return '—'
+  const { label, money } = column
+  const actual = entry[column.actual]
+  const goal = entry[column.goal]
+  const opportunity = column.goal === 'opportunityAmount'
   const parentPlan = ancestors.at(-1)?.entry
   const parent = parentPlan && !needsInput(parentPlan) ? parentPlan.opportunityAmount : null
-  if (needsInput(entry)) return '—'
   const rate = actual === null ? null : percent({ count: actual, goal }, 2)
-  const source = !sales && entry.kind !== 'week' && parent !== null && breakdown(entry, goal, parent)
+  const source = opportunity && entry.kind !== 'week' && parent !== null && breakdown(entry, goal, parent)
   const value = actual === null ? '—' : money(actual)
+  const lossColor = actual !== null && actual < 0 ? 'var(--mantine-color-error)' : undefined
   const attainment = text(`${label}达成率`, `${label} attainment`)
   if (!summary) return <Stack gap={3}>
     <div className={classes.result}>
-      <Text size="sm" fw={600}>{value} <Text inherit span fw={400} c="dimmed" display="inline-block">/ {money(goal)}</Text></Text>
-      <Text size="sm" fw={600} title={attainment}>{rateText(rate)}</Text>
+      <Text size="sm" fw={600} c={lossColor}>{value} <Text inherit span fw={400} c="dimmed" display="inline-block">/ {money(goal)}</Text></Text>
+      <Text size="sm" fw={600} c={lossColor} title={attainment}>{rateText(rate)}</Text>
     </div>
-    {!sales && entry.kind === 'week' && <Text size="xs" c="dimmed">
+    {opportunity && entry.kind === 'week' && <Text size="xs" c="dimmed">
       {text('占月目标', 'Share of month')} {actual === null ? '—' : monthlyShare(actual, parent).text}
     </Text>}
     {source && <Text size="xs" c="dimmed">{source}</Text>}
   </Stack>
+  const progress = rate === null ? null : Math.max(0, Math.min(100, rate))
   return <div className={classes.amount} role="group" aria-label={label}>
     <Group justify="space-between" gap="xs">
-      <MetricLabel icon={sales ? mdiChartLine : mdiBullseyeArrow}>
-        {sales ? text('已完成业绩', 'Actual sales') : text('实际商机金额', 'Actual opportunity amount')}
-      </MetricLabel>
-      <Text size="sm" c="dimmed">{text('达成率', 'Attainment')} <Text span inherit fw={600} c="var(--mantine-color-text)">{rateText(rate)}</Text></Text>
+      <MetricLabel icon={column.icon}>{column.title}</MetricLabel>
+      <Text size="sm" c="dimmed">{text('达成率', 'Attainment')} <Text span inherit fw={600} c={lossColor ?? 'var(--mantine-color-text)'}>{rateText(rate)}</Text></Text>
     </Group>
     <Group gap="xs" align="baseline" mt="xs">
-      <Text className={classes.value} fw={650}>{value}</Text>
+      <Text className={classes.value} fw={650} c={lossColor}>{value}</Text>
       <Text size="sm" c="dimmed">/ {text('目标', 'Target')} {money(goal)}</Text>
     </Group>
-    {(rate !== null || source) && <Stack gap="xs" mt="xs">
-      {rate !== null && <Progress size={6} color="var(--app-measure)" value={Math.min(100, rate)} bg="var(--app-list-pressed)"
-        aria-valuetext={rateText(rate)} aria-label={`${periodLabel(entry)} · ${attainment}`} />}
+    {(progress !== null || source) && <Stack gap="xs" mt="xs">
+      {progress !== null && <Progress.Root size={6} bg="var(--app-list-pressed)">
+        <Progress.Section color="var(--app-measure)" value={progress} withAria={false} role="progressbar"
+          aria-valuenow={progress} aria-valuetext={rateText(rate)} aria-label={`${periodLabel(entry)} · ${attainment}`} />
+      </Progress.Root>}
       {source && <Text size="sm" c="dimmed">{text('目标分解：', 'Target breakdown: ')}{source}</Text>}
     </Stack>}
   </div>
@@ -104,19 +122,16 @@ export function PlanLedger({ rows, kind, today, link, fullDates = false }: Ledge
 }) {
   const text = useBilingualText()
   const { names, current, treeLabel, periodLabel } = usePlanLabels()
-  const weekly = kind === 'week'
+  const columns = useAmountColumns()
   const status = text('状态', 'Status')
-  const sales = text('业绩', 'Sales')
-  const opportunities = text('商机金额', 'Opportunity amount')
-  const format = <Text span size="xs" fw={400} c="dimmed">{text('完成 / 目标 · 达成率', 'Actual / Target · Rate')}</Text>
+  const format = <Text span display="block" size="xs" fw={400} c="dimmed">{text('完成 / 目标 · 达成率', 'Actual / Target · Rate')}</Text>
   return <div className={responsive.wide}>
     <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="sm" stickyHeader
       aria-label={text(`${names[kind]}列表`, `${names[kind]} list`)}>
       <Table.Thead><Table.Tr>
-        <Table.Th scope="col" w={weekly ? '25%' : '23%'}>{text('计划周期', 'Period')}</Table.Th>
-        <Table.Th scope="col" w="18%">{status}</Table.Th>
-        <Table.Th scope="col" ta="right">{sales} {format}</Table.Th>
-        <Table.Th scope="col" ta="right">{opportunities} {format}</Table.Th>
+        <Table.Th scope="col" w="23%">{text('计划周期', 'Period')}</Table.Th>
+        <Table.Th scope="col" w="14%">{status}</Table.Th>
+        {columns.map(({ goal, label }) => <Table.Th key={goal} scope="col" ta="right">{label} {format}</Table.Th>)}
       </Table.Tr></Table.Thead>
       <Table.Tbody>{rows.map((node) => {
         const { entry, key } = node
@@ -132,8 +147,9 @@ export function PlanLedger({ rows, kind, today, link, fullDates = false }: Ledge
             </Stack>
           </Table.Td>
           <Table.Td data-label={status} className={responsive.full}><Status node={node} today={today} /></Table.Td>
-          <Table.Td data-label={sales} ta="right"><Amount node={node} sales /></Table.Td>
-          <Table.Td data-label={opportunities} ta="right"><Amount node={node} /></Table.Td>
+          {columns.map((column) => <Table.Td key={column.goal} data-label={column.label} ta="right">
+            <Amount node={node} column={column} />
+          </Table.Td>)}
         </Table.Tr>
       })}</Table.Tbody>
     </BusinessTable>
@@ -143,6 +159,7 @@ export function PlanLedger({ rows, kind, today, link, fullDates = false }: Ledge
 export function PlanScope({ scope, today, link }: LedgerProps & { scope: PlanNode }) {
   const text = useBilingualText()
   const { periodLabel, names } = usePlanLabels()
+  const columns = useAmountColumns()
   const { entry, children } = scope
   const kind = planKinds[planKinds.indexOf(entry.kind) + 1]
   return <section aria-label={text('所选计划', 'Selected plan')} className={classes.scope}>
@@ -155,8 +172,7 @@ export function PlanScope({ scope, today, link }: LedgerProps & { scope: PlanNod
       <PlanActions node={scope} link={link} />
     </Group>
     {!needsInput(entry) && <div className={classes.summary}>
-      <Amount node={scope} sales summary />
-      <Amount node={scope} summary />
+      {columns.map((column) => <Amount key={column.goal} node={scope} column={column} summary />)}
     </div>}
     <Group gap="xs" mb="sm" mt="lg">
       <Title order={3} fz="var(--app-section-title-size)" fw={600}>{names[kind]}</Title>

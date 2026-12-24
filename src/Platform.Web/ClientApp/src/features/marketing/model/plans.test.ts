@@ -5,13 +5,14 @@ import { availableChild, buildPlanTree, calendarScope, currentPlan, periodKey, p
 import { percent } from './board'
 import {
   changeWork, chooseProject, entryFromPlan, initialDraft, monthlyShare, needsInput, opportunityAmountError, opportunityTarget,
-  percentageOf, periodFor, planCommand, planHierarchy, planTotals, shareOfGoal, shiftDate, sumOpportunityAmounts,
+  percentageOf, periodFor, planCommand, planHierarchy, planKinds, planTotals, shareOfGoal, shiftDate, sumOpportunityAmounts,
   targetStages, validGoals, validPlanAmount, withinParent, workErrors, type Plan,
 } from './plans'
 
 const period = periodFor('week', '2027-01-01')
 const plan: Plan = {
   ...period, id: 'id', version: 4, opportunityCount: 1, opportunityAmount: 30_000, performanceGoal: 0.1, completedPerformance: 0.12,
+  grossProfitGoal: 12_345, completedGrossProfit: -1_234.56,
   opportunities: [
     { id: 'a', name: '新商机甲', amount: 10, date: '2026-12-29' },
     { id: 'b', name: '新商机乙', amount: 20, date: '2026-12-31' },
@@ -107,9 +108,12 @@ describe('计划管理层级', () => {
 
   it('缓存保留复盘时间，待制定不显示假零，未达标不进位到百分之百', () => {
     const summary = entryFromPlan({ ...plan, reviewedAt: 123 })
-    expect(summary).toMatchObject({ reviewedAt: 123, opportunityAmount: 30_000, completedAmount: 30, completedPerformance: 0.12 })
+    expect(summary).toMatchObject({ reviewedAt: 123, opportunityAmount: 30_000, completedAmount: 30, completedPerformance: 0.12,
+      grossProfitGoal: 12_345, completedGrossProfit: -1_234.56 })
     expect(summary).not.toHaveProperty('opportunities')
-    expect(entryFromPlan({ ...plan, version: 0 })).toMatchObject({ completedAmount: null, completedPerformance: null })
+    expect(entryFromPlan({ ...plan, version: 0 })).toMatchObject({
+      grossProfitGoal: 0, completedAmount: null, completedPerformance: null, completedGrossProfit: null,
+    })
     expect(percent({ count: 860, goal: 1200 }, 2)).toBe(71.67)
     expect(percent({ count: 999999, goal: 1000000 }, 2)).toBe(99.99)
     expect(percent({ count: 110, goal: 100 }, 2)).toBe(110)
@@ -150,6 +154,23 @@ describe('市场计划管理', () => {
     expect(percentageOf('250000.00', 9_999_999_999.99)).toBe('25')
   })
 
+  it.each(planKinds)('%s 预估毛利只接受正整数元，原样回填和提交，不回传实际毛利', (kind) => {
+    const p = periodFor(kind, period.start)
+    const draft = initialDraft({ ...plan, ...p, opportunityCount: 0, opportunityAmount: 0, opportunityItems: [] })
+    expect(draft.grossProfitGoal).toBe('12345')
+    for (const grossProfitGoal of ['', ' ', '0', '00', '-1', '+1', '1.0', '1.', '0.01', '1e2', '0x10', '1,000',
+      '9999999999.0000001', '10000000000']) {
+      expect(validGoals(kind, { ...draft, grossProfitGoal })).toBe(false)
+    }
+    for (const grossProfitGoal of ['1', '9999999999']) {
+      const next = { ...draft, grossProfitGoal }
+      expect(validGoals(kind, next)).toBe(true)
+      const command = planCommand(p, next, plan.version)
+      expect(command.grossProfitGoal).toBe(Number(grossProfitGoal))
+      expect(command).not.toHaveProperty('completedGrossProfit')
+    }
+  })
+
   it('年季月分别校验业绩与商机金额，提交两个工作类别，不提交商机条目和数量', () => {
     for (const kind of ['year', 'quarter', 'month'] as const) {
       const p = periodFor(kind, period.start)
@@ -168,7 +189,7 @@ describe('市场计划管理', () => {
       })
       expect(planTotals({ ...record, opportunityAmount: 0 }).opportunities.amountGoal).toBe(0)
       const command = planCommand(p, { ...draft, opportunityItems: plan.opportunityItems }, 1)
-      expect(command).toEqual({ kind, date: p.start, version: 1, performanceGoal: 80.5, opportunityAmount: 235.12,
+      expect(command).toEqual({ kind, date: p.start, version: 1, performanceGoal: 80.5, grossProfitGoal: 12_345, opportunityAmount: 235.12,
         projects: [{ id: 'a', currentStage: 1, targetStage: 4, description: '评审' }, { id: 'c', currentStage: 3, targetStage: 5, description: '报价' }],
         breakthroughs: [{ customerId: 'x', contactIds: ['b', 'a'], description: '拜访' }, { customerId: 'y', contactIds: ['c'], description: '回访' }] })
       expect(planReturn({ workspace: '/marketing', ...p })).toBe(`/marketing?tab=weekly-monthly&kind=${kind}&date=${p.start}`)
@@ -200,23 +221,23 @@ describe('市场计划管理', () => {
     expect(planReturn({ workspace: '/marketing', ...period, start: '2026-12-28&redirect=elsewhere' })).toBeUndefined()
   })
 
-  it('年季月周预建后均待制定，首次保存带版本零，明确保存的零目标正常回填', () => {
+  it('年季月周预建后均待制定，首次保存带版本零，业绩和商机的零目标正常回填', () => {
     expect(entryPath(period, true)).toBe('/marketing?tab=weekly-monthly&create=week&date=2026-12-28')
     expect(entryPath(period)).toBe('/marketing?tab=weekly-monthly&kind=week&date=2026-12-28')
     const blank = { ...plan, version: 0, opportunityCount: 0, opportunityAmount: 0, performanceGoal: 0,
-      completedPerformance: null, projects: [], opportunityItems: [], breakthroughs: [] }
-    for (const kind of ['year', 'quarter', 'month', 'week'] as const) {
+      completedPerformance: null, grossProfitGoal: 0, completedGrossProfit: null, projects: [], opportunityItems: [], breakthroughs: [] }
+    const saved = { ...blank, version: 1, completedPerformance: 0, grossProfitGoal: 1, completedGrossProfit: 0 }
+    for (const kind of planKinds) {
       const pending = { ...blank, ...periodFor(kind, period.start) }
       expect(needsInput(pending)).toBe(true)
-      expect(initialDraft(pending)).toMatchObject({ performanceGoal: '', opportunityAmount: '' })
-      expect(entryFromPlan(pending)).toMatchObject({ completedAmount: null, completedPerformance: null })
-      const draft = initialDraft({ ...pending, version: 1 })
-      expect(draft).toMatchObject({ performanceGoal: '0', opportunityAmount: kind === 'week' ? '' : '0' })
-      expect(planCommand(pending, draft, pending.version)).toMatchObject({ version: 0, performanceGoal: 0 })
+      expect(initialDraft(pending)).toMatchObject({ performanceGoal: '', grossProfitGoal: '', opportunityAmount: '' })
+      expect(entryFromPlan(pending)).toMatchObject({ completedAmount: null, completedPerformance: null, grossProfitGoal: 0, completedGrossProfit: null })
+      const draft = initialDraft({ ...saved, ...periodFor(kind, period.start) })
+      expect(draft).toMatchObject({ performanceGoal: '0', grossProfitGoal: '1', opportunityAmount: kind === 'week' ? '' : '0' })
+      expect(planCommand(pending, draft, pending.version)).toMatchObject({ version: 0, performanceGoal: 0, grossProfitGoal: 1 })
     }
-    const saved = { ...blank, version: 1, completedPerformance: 0 }
     expect(needsInput(saved)).toBe(false)
-    expect(entryFromPlan(saved)).toMatchObject({ completedAmount: 30, completedPerformance: 0 })
+    expect(entryFromPlan(saved)).toMatchObject({ completedAmount: 30, completedPerformance: 0, completedGrossProfit: 0 })
     expect(initialDraft(saved).performanceGoal).toBe('0')
     expect(validGoals('week', initialDraft(saved))).toBe(true)
     expect(opportunityTarget(saved)).toBe(0)
@@ -349,9 +370,9 @@ describe('市场计划管理', () => {
     expect(item.amount).toBe(30_000)
   })
 
-  it('周计划只提交元单位明细、业绩和工作安排，不回传目标合计、统计值和跟进进度', () => {
+  it('周计划只提交元单位明细、业绩、预估毛利和工作安排，不回传目标合计、统计值和跟进进度', () => {
     expect(planCommand(period, { ...initialDraft(plan), opportunityAmount: '123' }, plan.version)).toEqual({
-      kind: 'week', date: period.start, version: 4, performanceGoal: 0.1,
+      kind: 'week', date: period.start, version: 4, performanceGoal: 0.1, grossProfitGoal: 12_345,
       opportunityItems: [{ customerId: 'x', name: '扩容', amount: 30_000, description: '调研' }],
       projects: [{ id: 'a', currentStage: 1, targetStage: 4, description: '评审' }, { id: 'c', currentStage: 3, targetStage: 5, description: '报价' }],
       breakthroughs: [{ customerId: 'x', contactIds: ['b', 'a'], description: '拜访' }, { customerId: 'y', contactIds: ['c'], description: '回访' }],
