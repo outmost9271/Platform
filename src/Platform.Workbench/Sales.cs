@@ -257,6 +257,16 @@ internal static partial class Workbench
                 1 => ("使用部门初审，采购委员会集体决策。", "纳入本批集中采购。", "邀请招标", "资质文件和技术偏离表", "按评分项逐条响应，附同类项目验收记录。"),
                 _ => ("运维负责人确认范围，采购部核价。", "按年度框架办理专项立项。", "框架内比选", "工作量清单和验收标准", "沿用框架单价，重点说明服务时限。")
             };
+            var record = new SalesProjectAnalysis { ProjectId = project.Id };
+            void SaveAnalysis(AnalysisProgress progress, DateTimeOffset time, bool archive)
+            {
+                var items = AnalysisItems(account, title, need, criterion, progress);
+                var previous = record.Version == 0 ? null : record.Read();
+                var data = SalesProjectRules.Analysis(items, previous, time, Display(seller));
+                if (record.Write(data, project, time, archive) is { } snapshot)
+                    db.SalesProjectAnalysisArchives.Add(snapshot);
+                Log(time, "analysis", archive ? "存档项目分析" : "更新项目分析");
+            }
             for (var i = 0; i <= stageIndex; i++) {
                 var def = path[i];
                 var day = i == stageIndex ? saved : created.AddDays(i * (saved.DayNumber - created.DayNumber) / stageIndex);
@@ -276,6 +286,9 @@ internal static partial class Workbench
                 // 年初多个阶段可能落在同一天，给采购报价和审批预留 14、15 点两个时段。
                 var hour = def.Number == 5 ? 17 : 9 + def.Number;
                 Log(At(day, hour, random.Next(30)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
+                // Capture discovery before advancing, including when both events are clamped to the same instant.
+                if (i == 0 && analysis is AnalysisProgress.Negotiation or AnalysisProgress.Confirmed)
+                    SaveAnalysis(AnalysisProgress.Evaluation, At(created, 10, 35), archive: true);
                 if (def.Number == SalesProjectRules.QuoteStage && offers != null) {
                     var end = i == stageIndex && outcome == null ? today : saved;
                     for (var slot = 0; slot < offers.Length; slot++) AddOffer(offers[slot], day, end, slot);
@@ -366,18 +379,7 @@ internal static partial class Workbench
             }
             if (analysis != AnalysisProgress.NotStarted)
             {
-                var record = new SalesProjectAnalysis { ProjectId = project.Id };
-                void SaveAnalysis(AnalysisProgress progress, DateTimeOffset time)
-                {
-                    var items = AnalysisItems(account, title, need, criterion, progress);
-                    var previous = record.Version == 0 ? null : record.Read();
-                    record.Write(SalesProjectRules.Analysis(items, previous, time, Display(seller)));
-                    record.Version++;
-                    Log(time, "analysis", "更新项目分析");
-                }
-                if (analysis is AnalysisProgress.Negotiation or AnalysisProgress.Confirmed)
-                    SaveAnalysis(AnalysisProgress.Evaluation, At(created, 10, 35));
-                SaveAnalysis(analysis, At(saved, 17, 45));
+                SaveAnalysis(analysis, At(saved, 17, 45), archive: analysis != AnalysisProgress.Research);
                 db.SalesProjectAnalyses.Add(record);
             }
             if (outcome is { } result) {

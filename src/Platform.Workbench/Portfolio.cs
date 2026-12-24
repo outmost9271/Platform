@@ -54,7 +54,11 @@ internal static partial class Workbench
         items["recognition"] = new($"现场将按以下标准核对效果：{criterion}", negotiated);
         items["relationship"] = new($"{coach}已安排技术组和一线使用人员共同参加评审。", true);
         items["technology"] = new("分批切换并保留原有接入方式，维护窗口比整体替换更短。", negotiated);
-        if (!negotiated) return items;
+        if (!negotiated) {
+            items["strategy"] = new($"先现场验证{title}的关键指标，再与使用部门确定交付边界。", false);
+            items["nextPlan"] = new($"请{coach}组织技术评审，逐项核对验收要求：{criterion}", false);
+            return items;
+        }
 
         items["competitors"] = new("原服务商熟悉现场，需对比异地响应和备件调度能力。", confirmed);
         items["partners"] = new($"{client.Channels[0].FullName}负责现场协调，双方共同复核实施范围。", true);

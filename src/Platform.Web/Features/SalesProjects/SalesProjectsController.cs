@@ -137,6 +137,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             join u in db.Users on p.OwnerId equals u.Id
             select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ProjectStatus, p.ProjectType,
                 p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
+                analysisCount = db.SalesProjectAnalysisArchives.Count(a => a.ProjectId == p.Id),
                 contacts = ContactsFrom(p.ContactIds, p.ContactNames),
                 channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
                 stagePath = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(p.ProjectType)),
@@ -276,6 +277,41 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             closed, data?.UpdatedAt, data?.UpdatedByName, data?.Items ?? []));
     }
 
+    [HttpGet("{id:guid}/analysis/history")]
+    public async Task<IActionResult> AnalysisHistory(Guid id, CancellationToken token, [FromQuery, Range(1, 100000)] int relatedPage = 1)
+    {
+        const int pageSize = 10;
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var customerId = await db.SalesProjects.Where(p => p.Id == id).Select(p => (Guid?)p.CustomerId).SingleOrDefaultAsync(token);
+        if (customerId == null) return NotFound();
+
+        var rows = db.SalesProjectAnalysisArchives.AsNoTracking();
+        var archives = await rows.Where(a => a.ProjectId == id).OrderByDescending(a => a.Version)
+            .Select(a => new { a.Version, a.Time, a.UserName, a.Stage, a.Goals, a.Strategy, a.NextPlan }).ToArrayAsync(token);
+        var projects = db.SalesProjects.Where(p => p.CustomerId == customerId && p.Id != id && p.Stage == 6 &&
+            rows.Any(a => a.ProjectId == p.Id));
+        var relatedTotal = await projects.CountAsync(token);
+        var canReadChannels = await CanReadChannels(token);
+        var related = await (from p in projects
+            join u in db.Users on p.OwnerId equals u.Id
+            orderby p.CompletedDate descending, p.Id
+            select new {
+                projectId = p.Id, p.Name, channelNames = canReadChannels ? p.ChannelNames : null,
+                ownerName = u.RealName == "" ? u.UserName : u.RealName, p.CreatedAt, p.CompletedDate, p.OpportunityAmount,
+                version = rows.Where(a => a.ProjectId == p.Id).Max(a => a.Version)
+            }).Skip((relatedPage - 1) * pageSize).Take(pageSize).ToArrayAsync(token);
+        return Ok(new { archives, related, relatedTotal });
+    }
+
+    [HttpGet("{id:guid}/analysis/archives/{version:long}")]
+    public async Task<IActionResult> AnalysisArchive(Guid id, long version, CancellationToken token)
+    {
+        var archive = await db.SalesProjectAnalysisArchives.AsNoTracking()
+            .SingleOrDefaultAsync(a => a.ProjectId == id && a.Version == version, token);
+        if (archive == null) return NotFound();
+        return Ok(new { archive.ProjectId, archive.Version, archive.Time, archive.UserName, archive.Stage, archive.Name, archive.Read().Items });
+    }
+
     [HttpPut("{id:guid}/analysis")]
     public async Task<IActionResult> SaveAnalysis(Guid id, SalesAnalysisInput input, CancellationToken token)
     {
@@ -289,17 +325,19 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         // Read after obtaining the lock, including on the first write when no analysis row exists yet.
         var analysis = await db.SalesProjectAnalyses.SingleOrDefaultAsync(a => a.ProjectId == id, token);
         if ((analysis?.Version ?? 0) != input.Version) return Conflict(Error("项目分析已更新，请刷新后重试；当前输入仍保留"));
-        var entry = new ProjectEvent(DateTimeOffset.UtcNow, actor.Id, UserName(actor), "analysis", "更新项目分析");
+        var entry = new ProjectEvent(DateTimeOffset.UtcNow, actor.Id, UserName(actor), "analysis", input.Archive ? "存档项目分析" : "更新项目分析");
         ProjectAnalysisData data;
         try { data = SalesProjectRules.Analysis(input.Items, analysis?.Read(), entry.Time, entry.UserName); }
         catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+        if (input.Archive && data.Items.Count == 0) return BadRequest(Error("请填写分析内容后再存档"));
+        if (input.Archive && data.Items.Values.Any(item => item.Text.Contains('\0'))) return BadRequest(Error("分析内容包含无效字符"));
 
         if (analysis == null) {
             analysis = new SalesProjectAnalysis { ProjectId = id };
             db.SalesProjectAnalyses.Add(analysis);
         }
-        analysis.Version++;
-        analysis.Write(data);
+        if (analysis.Write(data, p, entry.Time, input.Archive) is { } archive)
+            db.SalesProjectAnalysisArchives.Add(archive);
         p.AppendEvent(entry);
         await db.SaveChangesAsync(token);
         await tx.CommitAsync(token);

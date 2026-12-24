@@ -602,8 +602,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var input = (await Input(admin)) with { OwnerId = owner.UserId };
         var id = (await Send(a, "/api/sales-projects", input)).GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}/analysis";
-        using var denied = await other.GetAsync(path, Token);
-        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        foreach (var suffix in new[] { "", "/history", "/archives/1" }) {
+            using var denied = await other.GetAsync(path + suffix, Token);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        }
         await GrantProjectAccess(admin, owner, viewer);
         var project = await Detail(owner, id);
         var initial = await Read(client, path);
@@ -617,8 +619,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
 
         var request = new SalesAnalysisInput(0, new() { ["coach"] = new("  内部支持人  ", true),
             ["decisionChain"] = new("待确认", false), ["nextPlan"] = new("", false) });
-        var first = await Send(client, path, request, true);
+        var first = await Send(client, path, new { request.Version, request.Items }, true);
         Assert.Equal(1, Version(first));
+        Assert.Empty((await Read(other, path + "/history")).GetProperty("archives").EnumerateArray());
         var entry = first.GetProperty("event");
         Assert.Equal("analysis", entry.GetProperty("type").GetString());
         Assert.Equal("更新项目分析", entry.GetProperty("description").GetString());
@@ -638,6 +641,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.True(JsonElement.DeepEquals(items, visible.GetProperty("items")));
         using var forbidden = await other.PutAsJsonAsync(path, new SalesAnalysisInput(1, []), Token);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        await ExpectStatus(other, HttpMethod.Put, path, request with { Version = 1, Archive = true }, HttpStatusCode.Forbidden);
 
         // The only difference in the entire project (including version and updatedAt) must be this event.
         var expected = JsonNode.Parse(project.GetRawText())!;
@@ -664,12 +668,108 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task AnalysisArchivesPreserveSavedItemsNameStageAndVersionAcrossOrdinarySaves()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var input = await Input(sales);
+        var id = (await Send(client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        var project = await Detail(sales, id);
+        var path = $"/api/sales-projects/{id}/analysis";
+        var request = new SalesAnalysisInput(0, new() {
+            ["needs"] = new("需求已确认", true), ["strategy"] = new("  先试点  ", false), ["nextPlan"] = new("提交清单", true)
+        }, Archive: true);
+        await BadRequest(client, path, request with { Items = [] }, true);
+        await BadRequest(client, path, request with { Items = new() { ["needs"] = new("  ", false) } }, true);
+        var first = await Send(client, path, request, true);
+        var entry = first.GetProperty("event");
+        var time = entry.GetProperty("time").GetInt64();
+        var userName = entry.GetProperty("userName").GetString();
+        var updated = await Detail(sales, id);
+        Assert.Equal(Version(project), Version(updated));
+        Assert.Equal(project.GetProperty("updatedAt").GetInt64(), updated.GetProperty("updatedAt").GetInt64());
+        Assert.True(JsonElement.DeepEquals(first.GetProperty("items"), (await Read(client, path)).GetProperty("items")));
+        await Send(client, path, new SalesAnalysisInput(1, []), true);
+        var renamed = await Send(client, $"/api/sales-projects/{id}/basic",
+            new SalesProjectEdit(Version(project), input with { Name = "二期工程" }), true);
+        var cost = await FillCostSheet(client, renamed);
+        var stage = await Send(client, $"/api/sales-projects/{id}/stage", FirstStage(Version(cost)), true);
+        await Send(client, $"/api/sales-projects/{id}/advance", new SalesVersionInput(Version(stage)));
+        var third = await Send(client, path, new SalesAnalysisInput(2, new() { ["risks"] = new("交付延期", false) }, true), true);
+        Assert.Equal(3, Version(third));
+        var history = await Read(client, path + "/history");
+        var archives = history.GetProperty("archives");
+        Assert.Equal([3L, 1L], archives.EnumerateArray().Select(Version));
+        AssertJson(archives[1], new { version = 1, time, userName, stage = 1, goals = new[] { "needs", "nextPlan" }, strategy = "先试点", nextPlan = "提交清单" });
+        AssertJson(archives[0], new { version = 3, time = third.GetProperty("event").GetProperty("time"), userName,
+            stage = 2, goals = Array.Empty<string>(), strategy = "", nextPlan = "" });
+        AssertJson(await Read(client, path + "/archives/1"), new {
+            projectId = id, version = 1, time, userName, stage = 1, input.Name, items = first.GetProperty("items")
+        });
+        using var missing = await client.GetAsync(path + "/archives/2", Token);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var list = await Read(client, $"/api/sales-projects?customerId={input.CustomerId}");
+        Assert.Equal(2, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("analysisCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task AnalysisHistoryPagesOnlyOtherCompletedCustomerProjectsWithArchivesAndRedactsChannels()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var viewer = await Login(Role.User); using var other = viewer.Client;
+        await GrantProjectAccess(sales, viewer);
+        var input = await Input(sales);
+        var channels = await LinkChannels(client, input.CustomerId, 2);
+        var current = ProjectRow(input, 6, "won");
+        var completed = Enumerable.Range(0, 11).Select(i => {
+            var p = ProjectRow(input with { Name = $"已完结{i}" }, 6, "lost");
+            p.CompletedDate = new DateOnly(2026, 1, i == 0 ? 2 : 1);
+            p.ChannelIds = [.. channels.Select(c => c.Id)];
+            p.ChannelNames = [.. channels.Select(c => c.FullName)];
+            return p;
+        }).OrderByDescending(p => p.CompletedDate).ThenBy(p => p.Id).ToArray();
+        await using (var scope = factory.Services.CreateAsyncScope()) {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var foreign = ProjectRow(await Input(sales), 6, "won");
+            var time = new DateTimeOffset(2025, 12, 1, 0, 0, 0, TimeSpan.Zero);
+            const string content = """
+                {"updatedAt":"2025-12-01T00:00:00Z","updatedByName":"销售","items":{
+                    "needs":{"text":"需求","achieved":false,"updatedAt":"2025-12-01T00:00:00Z","updatedByName":"销售"}}}
+                """;
+            foreach (var p in completed.Append(current).Append(foreign).Append(ProjectRow(input))) {
+                p.CreatedAt = time.AddDays(-1);
+                db.SalesProjects.Add(p);
+                db.SalesProjectAnalyses.Add(new() { ProjectId = p.Id, Version = 4, Content = content });
+                foreach (var version in new[] { 1, 3 }) db.SalesProjectAnalysisArchives.Add(new() {
+                    ProjectId = p.Id, Version = version, Time = time,
+                    Stage = 1, Name = p.Name, UserName = "销售", Content = content
+                });
+            }
+            db.SalesProjects.Add(ProjectRow(input, 6, "invalid"));
+            await db.SaveChangesAsync(Token);
+        }
+        var path = $"/api/sales-projects/{current.Id}/analysis/history";
+        using var badPage = await client.GetAsync(path + "?relatedPage=0", Token);
+        Assert.Equal(HttpStatusCode.BadRequest, badPage.StatusCode);
+        var first = await Read(client, path);
+        var second = await Read(other, path + "?relatedPage=2");
+        Assert.Equal(11, first.GetProperty("relatedTotal").GetInt32());
+        Assert.Equal(11, second.GetProperty("relatedTotal").GetInt32());
+        var ownerName = (await Detail(sales, current.Id)).GetProperty("ownerName").GetString();
+        object Row(SalesProject p, bool visible) => new { projectId = p.Id, p.Name, channelNames = visible ? p.ChannelNames : null,
+            ownerName, createdAt = p.CreatedAt.ToUnixTimeMilliseconds(), p.CompletedDate, p.OpportunityAmount, version = 3 };
+        AssertJson(first.GetProperty("related"), completed.Take(10).Select(p => Row(p, true)));
+        AssertJson(second.GetProperty("related"), new[] { Row(completed[^1], false) });
+        var detail = await Read(other, $"/api/sales-projects/{completed[^1].Id}/analysis/archives/3");
+        Assert.Equal(completed[^1].Id, detail.GetProperty("projectId").GetGuid());
+    }
+
+    [Fact]
     public async Task AnalysisRejectsInvalidReplacementsAndSerializesConcurrentFirstWrites()
     {
         var sales = await Login(); using var client = sales.Client;
         var id = (await Send(client, "/api/sales-projects", await Input(sales))).GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}/analysis";
-        var input = new SalesAnalysisInput(0, new() { ["needs"] = new("现状", false) });
+        var input = new SalesAnalysisInput(0, new() { ["needs"] = new("现状", false) }, Archive: true);
         await BadRequest(client, path, new { input.Version }, true);
         await BadRequest(client, path, new { input.Version, items = (object?)null }, true);
         await BadRequest(client, path, new { input.Items }, true);
@@ -684,7 +784,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         using var conflict = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
         var winner = await accepted.Content.ReadFromJsonAsync<JsonElement>(Token);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
-        await BadRequest(client, path, new SalesAnalysisInput(1, []), true);
+        await BadRequest(client, path, input with { Version = 1 }, true);
+        var archives = (await Read(client, path + "/history")).GetProperty("archives");
+        Assert.Equal(1, Version(Assert.Single(archives.EnumerateArray())));
         var saved = await Read(client, path);
         Assert.Equal(1, Version(saved));
         Assert.True(JsonElement.DeepEquals(winner.GetProperty("items"), saved.GetProperty("items")));
@@ -721,12 +823,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         content.Events.Add(new(project.UpdatedAt, sales.UserId, "销售", "complete", "项目完结：赢单；确认赢单"));
         project.Write(content);
         await db.SaveChangesAsync(Token);
-        var pending = client.PutAsJsonAsync(path, new SalesAnalysisInput(1, []), Token);
+        var pending = client.PutAsJsonAsync(path, new SalesAnalysisInput(1, new() { ["risks"] = new("修改风险", true) }, true), Token);
         await WaitForBlockedRequest(db, pending);
         await tx.CommitAsync(Token);
         using var rejected = await pending;
         Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
         var closed = await Read(client, path);
+        Assert.Empty((await Read(client, path + "/history")).GetProperty("archives").EnumerateArray());
         Assert.True(closed.GetProperty("closed").GetBoolean());
         Assert.False(closed.GetProperty("canEdit").GetBoolean());
         Assert.Equal(1, Version(closed));

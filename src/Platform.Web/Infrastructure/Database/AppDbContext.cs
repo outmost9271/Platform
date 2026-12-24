@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
@@ -25,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
 {
     public DbSet<SalesProject> SalesProjects { get; set; } = null!;
     public DbSet<SalesProjectAnalysis> SalesProjectAnalyses { get; set; } = null!;
+    public DbSet<SalesProjectAnalysisArchive> SalesProjectAnalysisArchives { get; set; } = null!;
     public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
     public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
     public DbSet<DailyReport> DailyReports { get; set; } = null!;
@@ -115,6 +117,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(a => a.Version).IsConcurrencyToken();
             entity.HasOne<SalesProject>().WithOne().HasForeignKey<SalesProjectAnalysis>(a => a.ProjectId).OnDelete(DeleteBehavior.Cascade);
             entity.ToTable(table => table.HasCheckConstraint("CK_SalesProjectAnalyses_Version", SalesProjectSchema.AnalysisVersionCheck));
+        });
+        builder.Entity<SalesProjectAnalysisArchive>(entity =>
+        {
+            // The primary B-tree also supports a backward version scan within one project.
+            entity.HasKey(a => new { a.ProjectId, a.Version });
+            entity.HasOne<SalesProject>().WithMany().HasForeignKey(a => a.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            foreach (var property in entity.Metadata.GetProperties())
+                property.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Version", SalesProjectSchema.AnalysisVersionCheck);
+                table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Stage", "\"Stage\" BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Content", SalesProjectSchema.ArchiveContentCheck);
+            });
         });
         builder.Entity<SalesApprovalConfiguration>(entity =>
         {
