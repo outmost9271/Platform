@@ -1,16 +1,17 @@
 import { Alert, Box, FileInput, Group, Stack, Table, Text } from '@mantine/core'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { formatMoney } from '@Shared/utils/currency'
+import type { BidLine } from '../model/bidDraft'
 import type { QuoteImport } from '../model/quoteWorkbook'
 
 interface ImportProps {
   replacing: boolean
   onClose: () => void
-  onImport: (lines: QuoteImport['lines']) => void
+  onImport: (lines: BidLine[]) => void
 }
 
 export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
@@ -19,19 +20,28 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
   const [preview, setPreview] = useState<QuoteImport>()
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
+  const selection = useRef(0)
+
+  function cancel() {
+    selection.current++
+    onClose()
+  }
 
   async function select(file: File | null) {
+    const current = ++selection.current
     setFile(file)
     setPreview(undefined)
+    setReading(false)
     setError('')
     if (!file) return
-    if (!file.name.toLowerCase().endsWith('.xls') || file.size > 1024 * 1024) {
-      setError(text('请选择不超过 1 MB 的 .xls 文件。', 'Choose an .xls file up to 1 MB.'))
+    if (!file.name.toLowerCase().endsWith('.xlsx') || file.size > 1024 * 1024) {
+      setError(text('请选择不超过 1 MB 的 .xlsx 文件。', 'Choose an .xlsx file up to 1 MB.'))
       return
     }
     setReading(true)
     try {
       const [{ parseQuoteWorkbook }, buffer] = await Promise.all([import('../model/quoteWorkbook'), file.arrayBuffer()])
+      if (current !== selection.current) return
       try {
         setPreview(parseQuoteWorkbook(new Uint8Array(buffer), text))
       } catch (reason) {
@@ -39,51 +49,66 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
         setError(reason.message)
       }
     } catch {
-      setError(text('读取失败，请重新选择文件。', 'Could not read the file. Choose it again.'))
+      if (current === selection.current) setError(text('读取失败，请重新选择文件。', 'Could not read the file. Choose it again.'))
     } finally {
-      setReading(false)
+      if (current === selection.current) setReading(false)
     }
   }
 
-  return <DraggableModal opened title={text('导入报价单', 'Import quote')} size="xl" busy={reading}
-    withCloseButton={!reading} onClose={() => { if (!reading) onClose() }}>
+  return <DraggableModal opened title={text('导入合同清单', 'Import contract list')} size="68rem" onClose={cancel}>
     <Stack gap="md">
-      <FileInput label={text('报价单文件', 'Quote file')} placeholder={text('选择 .xls 文件（最多 1 MB）', 'Choose an .xls file (up to 1 MB)')}
-        description={text('使用原始 12 列产品报价单。文件只在本机读取，不会上传。', 'Use the original 12-column product quote. The file stays on this device.')}
-        required accept=".xls" value={file} disabled={reading} onChange={select} error={error || undefined} />
-      {reading && <Text role="status" size="sm">{text('正在读取报价单…', 'Reading quote…')}</Text>}
+      <FileInput label={text('合同产品清单', 'Contract product list')} placeholder={text('选择 .xlsx 文件（最多 1 MB）', 'Choose an .xlsx file (up to 1 MB)')}
+        description={text('使用从「项目」到「备注」的 9 列清单，最多 100 条计价物料。文件仅在本机读取，不上传或保存为附件。',
+          'Use the nine-column contract list with up to 100 priced items. The file stays on this device and is not attached.')}
+        required accept=".xlsx" value={file} onChange={select} error={error || undefined}
+        clearable clearButtonProps={{ 'aria-label': text('清除文件', 'Clear file') }} />
+      {reading && <Text role="status" size="sm">{text('正在读取合同清单…', 'Reading contract list…')}</Text>}
       {preview && <Stack gap="xs">
         <Group justify="space-between" role="status" wrap="wrap">
-          <Text size="sm" fw={600}>{preview.sheetName} · {text(`${preview.lines.length} 条明细`, `${preview.lines.length} items`)}</Text>
-          <Text size="sm" fw={600} c={preview.missingPrices ? 'orange' : undefined}>{preview.total === null
-            ? text(`${preview.missingPrices} 条待补含税单价`, `${preview.missingPrices} prices to fill in`)
-            : text(`含税合计 ${formatMoney(preview.total)}`, `Total incl. tax ${formatMoney(preview.total)}`)}</Text>
+          <Text size="sm" fw={600}>{preview.sheetName} · {text(`${preview.groupCount} 个产品组，${preview.lines.length} 条物料`,
+            `${preview.groupCount} product groups, ${preview.lines.length} items`)}</Text>
+          <Text size="sm" fw={600}>{text(`采购合计 ${formatMoney(preview.total)}`, `Purchase total ${formatMoney(preview.total)}`)}</Text>
         </Group>
-        <Box mah="32vh" style={{ overflow: 'auto' }}>
-          <BusinessTable aria-label={text('报价导入预览', 'Quote import preview')} layout="fixed" stickyHeader tabularNums verticalSpacing="xs">
+        {preview.noteCount > 0 && <Text size="sm" c="dimmed">{text(`已将 ${preview.noteCount} 条组内说明或非计价服务合并到各组首条物料的备注中。`,
+          `${preview.noteCount} group notes or unpriced services are included in the first item remark of each group.`)}</Text>}
+        {preview.inferredKeys.size > 0 && <Text size="sm">{text(
+          `${preview.inferredKeys.size} 条物料缺少数量和单位，已按小计除以单价推算数量，单位暂用「项」。请核对。`,
+          `For ${preview.inferredKeys.size} items, quantity was inferred from subtotal divided by unit price and the unit set to 项. Please check.`)}</Text>}
+        <Box mah="36vh" style={{ overflow: 'auto' }} tabIndex={0} role="region" aria-label={text('预览明细', 'Preview items')}>
+          <BusinessTable aria-label={text('合同清单导入预览', 'Contract list import preview')} layout="fixed" stickyHeader tabularNums
+            horizontalSpacing="sm" verticalSpacing="xs" style={{ whiteSpace: 'pre-wrap' }}>
             <Table.Thead><Table.Tr>
-              <Table.Th scope="col" w="25%">{text('产品名称', 'Product')}</Table.Th>
-              <Table.Th scope="col">{text('规格说明', 'Specification')}</Table.Th>
-              <Table.Th scope="col" w="8.5rem" ta="end">{text('购买数量', 'Quantity')}</Table.Th>
-              <Table.Th scope="col" w="10rem" ta="end">{text('含税单价', 'Unit price incl. tax')}</Table.Th>
+              <Table.Th scope="col" w="19%">{text('产品组', 'Product group')}</Table.Th>
+              <Table.Th scope="col" w="21%">{text('物料名称', 'Item')}</Table.Th>
+              <Table.Th scope="col">{text('产品说明与备注', 'Description and remarks')}</Table.Th>
+              <Table.Th scope="col" w="8rem" ta="end">{text('数量', 'Quantity')}</Table.Th>
+              <Table.Th scope="col" w="6rem" ta="end">{text('税率', 'Tax rate')}</Table.Th>
+              <Table.Th scope="col" w="10rem" ta="end">{text('采购单价', 'Purchase price')}</Table.Th>
             </Table.Tr></Table.Thead>
             <Table.Tbody>{preview.lines.map(line => <Table.Tr key={line.key}>
+              <Table.Td>{line.groupKey} · {line.product}</Table.Td>
               <Table.Td>{line.name}</Table.Td>
-              <Table.Td><Text size="sm" c="dimmed" lineClamp={2} title={line.specification}>{line.specification || '—'}</Text></Table.Td>
-              <Table.Td ta="end">{line.quantity} <Text span size="xs" c="dimmed">{line.unit}</Text></Table.Td>
-              <Table.Td ta="end" fw={600}>{line.unitPrice ? formatMoney(Number(line.unitPrice)) : text('待补', 'Not set')}</Table.Td>
+              <Table.Td>
+                {line.specification || (!line.remark && '—')}
+                {line.remark && <Text size="sm" c="dimmed">{text('备注：', 'Remark: ')}{line.remark}</Text>}
+              </Table.Td>
+              <Table.Td ta="end">{line.quantity} {line.unit}
+                {preview.inferredKeys.has(line.key) && <Text size="xs" c="dimmed">{text('推算', 'Inferred')}</Text>}
+              </Table.Td>
+              <Table.Td ta="end">{line.taxRate || '—'}</Table.Td>
+              <Table.Td ta="end" fw={600}>{formatMoney(Number(line.costPrice))}</Table.Td>
             </Table.Tr>)}</Table.Tbody>
           </BusinessTable>
         </Box>
       </Stack>}
-      <Text size="sm" c="dimmed">{text('按购买数量和含税单价重新计算金额，不导入表内总价。空白单价需在保存或提交前补齐。',
-        'Totals are recalculated from purchased quantities and tax-inclusive prices. Fill in missing prices before saving or submitting.')}</Text>
-      {replacing && <Alert color="orange">{text('导入将替换当前全部明细，包括未保存的修改。报价说明保留不变。',
-        'Importing replaces all items, including unsaved changes. Quote notes are kept.')}</Alert>}
-      <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={onClose} cancelDisabled={reading}
+      <Text size="sm">{text('清单单价作为采购价和初始原价。最终报价按整体折扣计算，采购价不变。导入保留报价说明和渠道。',
+        'Unit prices set the purchase and initial list prices. The overall discount affects the final quote, not purchase prices. Quote notes and channels are kept.')}</Text>
+      {replacing && <Alert color="orange">{text('确认后将替换当前全部明细，包括未保存的修改。',
+        'Confirming replaces all current items, including unsaved changes.')}</Alert>}
+      <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel}
         submitLabel={replacing ? text('确认替换明细', 'Replace items') : text('确认导入', 'Import')}
-        submitColor={replacing ? 'orange' : undefined} submitDisabled={!preview} saving={reading}
-        onSubmitClick={() => { if (preview) onImport(preview.lines) }} />
+        submitColor={replacing ? 'orange' : undefined} submitDisabled={!preview || reading} saving={reading}
+        onSubmitClick={() => { if (preview && !reading) onImport(preview.lines) }} />
     </Stack>
   </DraggableModal>
 }
