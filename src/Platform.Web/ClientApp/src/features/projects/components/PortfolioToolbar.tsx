@@ -1,5 +1,5 @@
 import { Button, Group, Input, Pill, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
-import { mdiChartBoxOutline, mdiFilterVariant, mdiFormatListBulleted, mdiPlus } from '@mdi/js'
+import { mdiChartBoxOutline, mdiFilterVariant, mdiFormatListBulleted, mdiPlus, mdiViewColumnOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -16,6 +16,8 @@ import {
 import { useProjectLabels } from '../model/projectLabels'
 import { projectChoices } from '../model/workflow'
 
+export type PortfolioView = 'list' | 'board' | 'grouped'
+
 interface Props {
   meta: ProjectMetadata
   steps: string[]
@@ -26,8 +28,8 @@ interface Props {
   total?: number
   reset: () => void
   create: () => void
-  board: boolean
-  toggleBoard: () => void
+  view: PortfolioView
+  switchView: (view: PortfolioView) => void
   search: ReactNode
   refresh: ReactNode
 }
@@ -147,12 +149,14 @@ export function PortfolioToolbar(props: Props) {
   const month = projectPeriods(getBusinessToday()).month
   const thisMonth = filters.dateField === 'expectedSigningDate' && filters.from === month.from && filters.to === month.to
   const highRisk = filters.projectStatus.length === 1 && filters.projectStatus[0] === 'highRisk'
+  const viewButton = (view: PortfolioView, icon: string, label: string) => view !== props.view &&
+    <Button h="var(--app-toolbar-field-size)" px="sm" variant="light" onClick={() => props.switchView(view)}
+      leftSection={<Icon path={icon} size={0.85} aria-hidden />}>{label}</Button>
   return <Stack gap="xs">
     <WorkspaceToolbar actions={<>
-      <Button h="var(--app-toolbar-field-size)" variant="light" onClick={props.toggleBoard}
-        leftSection={<Icon path={props.board ? mdiFormatListBulleted : mdiChartBoxOutline} size={0.85} aria-hidden />}>
-        {props.board ? text('项目列表', 'Project list') : text('项目看板', 'Dashboard')}
-      </Button>
+      {viewButton('list', mdiFormatListBulleted, text('项目列表', 'Project list'))}
+      {viewButton('board', mdiChartBoxOutline, text('项目看板', 'Dashboard'))}
+      {viewButton('grouped', mdiViewColumnOutline, text('分组看板', 'Grouped board'))}
       <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
         {text('新建项目', 'New project')}
       </Button>

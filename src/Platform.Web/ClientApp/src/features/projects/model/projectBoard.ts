@@ -1,4 +1,5 @@
-import { projectPeriods, type ProjectFilters } from './projectFilters'
+import type { ProjectStatus } from '../api/projectApi'
+import { projectPeriods, projectQuery, type ProjectFilters } from './projectFilters'
 
 /** A board always covers the entire filtered set, never the current list page. */
 export interface ProjectMetrics {
@@ -60,6 +61,16 @@ export function financials(m: ProjectMetrics, basis: ProfitBasis) {
 }
 
 export const rateText = (value: number | null) => value === null ? '—' : `${value.toFixed(2)}%`
+
+// Never broaden a multi-status filter when reading a column independently.
+export function laneQuery(status: ProjectStatus, page: number, search: string, filters: ProjectFilters) {
+  if (filters.projectStatus.length && !filters.projectStatus.includes(status)) return null
+  return projectQuery(page, search, { ...filters, projectStatus: [status] })
+}
+
+export function leadingSigningMonths(months: ProjectGroup[]) {
+  return months.toSorted((a, b) => b.metrics.opportunityAmount - a.metrics.opportunityAmount || a.key.localeCompare(b.key)).slice(0, 4)
+}
 
 // Narrow the existing scope. A second date dimension cannot be represented by the list's single range.
 export function boardDrill(filters: ProjectFilters, dimension: Dimension, key: string): ProjectFilters | null {

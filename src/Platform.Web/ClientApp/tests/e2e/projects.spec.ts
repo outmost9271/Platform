@@ -271,6 +271,50 @@ test('project-board', { tag: '@列表看板共用筛选，看板不限页，切�
   await expect(page.getByRole('list', { name: '项目列表' })).toBeVisible()
 })
 
+test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复展开栏和栏内滚动' }, async ({ page }) => {
+  const { project } = await setup(page)
+  await page.setViewportSize({ width: desktopMinWidth, height: 768 })
+  const metrics = (count: number) => ({ count, opportunityAmount: count * 10000, openAmount: count * 10000,
+    contractAmount: 0, highRisk: 1, overdue: 0, unfollowed: 0, pending: 0 })
+  await page.route(url => url.pathname === `${api}/board`, route => route.fulfill({ json: {
+    today: date, summary: metrics(41), results: [{ key: 'open', metrics: metrics(41) }], months: [],
+    statuses: [{ key: 'sprint', metrics: metrics(40) }, { key: 'highRisk', metrics: metrics(1) }, { key: 'committed', metrics: metrics(0) }],
+  } }))
+  await page.route(url => url.pathname === api && url.searchParams.has('projectStatus'), route => {
+    const query = new URL(route.request().url()).searchParams
+    const status = query.get('projectStatus')
+    const current = Number(query.get('page'))
+    const total = status === 'sprint' ? 40 : status === 'highRisk' ? 1 : 0
+    const items = Array.from({ length: Math.min(total, 20) }, (_, i) => ({
+      ...project, projectStatus: status, opportunityAmount: 10000, id: `${status}-${current}-${i}`,
+      name: `${status}-${current}-${i}`,
+    }))
+    if (current === 2) items[6] = { ...items[6], id: project.id, name: project.name }
+    return route.fulfill({ json: { items, total, page: current } })
+  })
+  await page.goto('/projects')
+  await page.getByRole('button', { name: '分组看板', exact: true }).click()
+  const lane = page.getByRole('region', { name: '冲刺项目', exact: true })
+  await expect(page.getByRole('region', { name: '必签项目' })).toContainText('暂无项目')
+  await lane.getByRole('button', { name: '下一页' }).click()
+  const row = lane.getByRole('link', { name: /回归验证项目/ })
+  await expect(row).toBeVisible()
+  await expect(lane).toContainText('40.00 万元')
+  await expect(page.getByRole('link', { name: /highRisk-1-0/ })).toBeVisible()
+  await lane.getByRole('button', { name: '展开冲刺项目' }).click()
+  // Navigate in the same frame, before the browser dispatches a deferred scroll event.
+  await row.evaluate(link => {
+    if (!(link instanceof HTMLAnchorElement)) throw new Error('项目行必须是详情链接')
+    link.closest('ul')!.parentElement!.scrollTop = 240
+    link.click()
+  })
+  await page.getByRole('link', { name: '返回分组看板' }).click()
+  await expect(page).toHaveURL('/projects?view=grouped')
+  await expect(lane.getByRole('button', { name: '收起冲刺项目' })).toBeVisible()
+  await expect(row).toBeVisible()
+  expect(await row.evaluate(link => link.closest('ul')!.parentElement!.scrollTop)).toBeCloseTo(240, 0)
+})
+
 test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、快捷日期、移除和详情返回' }, async ({ page }) => {
   const { project } = await setup(page)
   await page.clock.setFixedTime(new Date('2026-12-10T02:00:00Z'))

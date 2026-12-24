@@ -1,6 +1,6 @@
 import { Badge, Stack, Text, UnstyledButton } from '@mantine/core'
 import { mdiBriefcaseOutline, mdiTextSearch } from '@mdi/js'
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { Empty } from '@Shared/ui/Empty'
@@ -13,8 +13,10 @@ import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
 import { readPhase } from '@Shared/utils/readPhase'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
-import { PortfolioToolbar } from '../components/PortfolioToolbar'
+import { PortfolioToolbar, type PortfolioView } from '../components/PortfolioToolbar'
 import { ProjectBoard } from '../components/ProjectBoard'
+import { GroupedBoard } from '../components/GroupedBoard'
+import { useProjectLanes, type GroupedPosition } from '../hooks/useProjectLanes'
 import { defaultBoardOptions, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
@@ -26,40 +28,53 @@ import {
 } from '../api/projectApi'
 import css from './Portfolio.module.css'
 
-const defaults = { search: '', filters: emptyFilters }
+interface PortfolioPosition { search: string; filters: ProjectFilters; grouped?: GroupedPosition }
+const defaults: PortfolioPosition = { search: '', filters: emptyFilters }
 
-function usePortfolio(board: boolean) {
+function usePortfolio(view: PortfolioView) {
+  const board = view !== 'list'
   const { initial, detailLink, remember, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
   const [filters, setFilters] = useState(initial.filters)
   const search = usePagedSearch(initial.search, setPage)
+  const grouped = view === 'grouped'
+  const groups = useProjectLanes({ enabled: grouped && !search.pending, filters, search: search.query }, initial.grouped)
   const position = { filters, search: search.query }
+  // Read column offsets at navigation time, not on every render or scroll event.
+  const snapshot = () => grouped ? { ...position, grouped: groups.position() } : position
+  const link = detailLink(position)
   const query = projectQuery(board ? null : page, search.query, filters)
   const key = `${projectsBaseUrl}${board ? '/board' : ''}${query ? `?${query}` : ''}`
   const request = useSWR<ProjectListResponse | ProjectBoardData>(search.pending ? null : key, loadProjectsData, {
     keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
-    onSuccess: response => { if ('items' in response) onPageLoaded(response) },
+    onSuccess: response => onPageLoaded('items' in response ? response : { total: response.summary.count }),
   })
-  const response = !search.pending && !isResourceUnavailable(request.error) ? request.data : undefined
+  const error = groups.unavailable ?? request.error
+  const validating = request.isValidating || groups.loading
+  const response = !search.pending && !isResourceUnavailable(error) ? request.data : undefined
   const data = response && 'items' in response ? response : undefined
   const overview = response && 'summary' in response ? response : undefined
   const total = overview?.summary.count ?? data?.total
-  const phase = readPhase({ hasData: Boolean(response), empty: total === 0, error: request.error, validating: request.isValidating })
+  const phase = readPhase({ hasData: Boolean(response), empty: total === 0, error, validating })
   const text = useBilingualText()
-  const refresh = () => void request.mutate()
-  const apply = (next: ProjectFilters) => { search.apply(); setFilters(next) }
-  const reset = () => { setFilters(emptyFilters); setPage(1); search.setInput('') }
+  const refresh = () => { void request.mutate(); groups.refresh() }
+  const apply = (next: ProjectFilters) => { search.apply(); setFilters(next); groups.reset() }
+  const reset = () => { setFilters(emptyFilters); setPage(1); search.setInput(''); groups.reset() }
+  const changeSearch = (next: string) => {
+    if (next.trim() !== search.query) groups.reset()
+    search.setInput(next)
+  }
   const filtered = Boolean(search.input) || query !== (board ? '' : `page=${page}`)
   const searchBox = <SearchInput w="clamp(225px,20vw,320px)" miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
     placeholder={text('搜索项目、客户或编号', 'Search name, customer or code')}
-    onChange={(event) => search.setInput(event.currentTarget.value)}
+    onChange={(event) => changeSearch(event.currentTarget.value)}
     onKeyDown={(event) => {
       if (event.nativeEvent.isComposing) return
       if (event.key === 'Enter') search.apply()
-      if (event.key === 'Escape') search.setInput('')
+      if (event.key === 'Escape') changeSearch('')
     }} />
-  const refreshButton = <RefreshButton label={text('刷新', 'Refresh')} loading={request.isValidating} disabled={search.pending} onClick={refresh} />
+  const refreshButton = <RefreshButton label={text('刷新', 'Refresh')} loading={validating} disabled={search.pending} onClick={refresh} />
   const feedback = <>
-    {request.error && <ReadError error={request.error} retry={refresh} loading={request.isValidating} />}
+    {error && <ReadError error={error} retry={refresh} loading={validating} />}
     {phase === 'pending' && <WorkspacePending />}
     {total === 0 && <Empty appearance="panel" className={css.empty} iconSize={2.2}
       mdiPath={filtered ? mdiTextSearch : mdiBriefcaseOutline}
@@ -72,8 +87,11 @@ function usePortfolio(board: boolean) {
   </ListFooter>
   return {
     data, overview, total, filters, feedback, footer, apply, reset, filtered, searchBox, refreshButton,
-    link: detailLink(position),
-    remember: () => remember(position),
+    groups, query, link: grouped ? {
+      state: { ...link.state, projectView: view },
+      onClick: (event: MouseEvent) => detailLink(snapshot()).onClick(event),
+    } : link,
+    remember: () => ({ ...remember(snapshot()), projectView: view }),
   }
 }
 
@@ -94,10 +112,11 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const [adding, setAdding] = useState(false)
   const [params, setParams] = useSearchParams()
   const close = () => direct ? void navigate('/projects', { replace: true }) : setAdding(false)
-  const board = !direct && params.get('view') === 'board'
+  const requested = !direct && params.get('view')
+  const view = requested === 'board' || requested === 'grouped' ? requested : 'list'
   const [options, setOptions] = useState(defaultBoardOptions)
-  const list = usePortfolio(board)
-  const switchView = (showBoard: boolean) => setParams(showBoard ? { view: 'board' } : {}, { replace: true })
+  const list = usePortfolio(view)
+  const switchView = (next: PortfolioView) => setParams(next === 'list' ? {} : { view: next }, { replace: true })
   const results = useProjectResults()
   const stageText = useStageText()
   const { statuses, types } = useProjectLabels()
@@ -109,9 +128,9 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const total = counts?.reduce((sum, count) => sum + count, 0)
   return <Stack gap="md" className={css.workspace}>
     <PortfolioToolbar meta={meta} steps={steps} results={results} filters={list.filters} apply={list.apply} filtered={list.filtered} total={list.total}
-      board={board} toggleBoard={() => switchView(!board)} reset={list.reset} create={() => setAdding(true)}
+      view={view} switchView={switchView} reset={list.reset} create={() => setAdding(true)}
       search={list.searchBox} refresh={list.refreshButton} />
-    {!board && <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
+    {view === 'list' && <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
       {steps.map((label, index) => <UnstyledButton key={index} className={css.phase}
         aria-pressed={index ? list.filters.stage.includes(String(index)) : !list.filters.stage.length}
         onClick={() => list.apply(selectStage(list.filters, index))}>
@@ -120,8 +139,10 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
       </UnstyledButton>)}
     </div>}
     {list.feedback}
-    {list.overview && list.overview.summary.count > 0 && <ProjectBoard data={list.overview} steps={steps} results={results}
-      options={options} setOptions={setOptions} filters={list.filters} showList={next => { list.apply(next); switchView(false) }} />}
+    {list.overview && list.overview.summary.count > 0 && (view === 'grouped'
+      ? <GroupedBoard key={list.query} data={list.overview} groups={list.groups} filters={list.filters} apply={list.apply} steps={steps} link={list.link} />
+      : <ProjectBoard data={list.overview} steps={steps} results={results}
+        options={options} setOptions={setOptions} filters={list.filters} showList={next => { list.apply(next); switchView('list') }} />)}
     {Boolean(list.data?.items.length) && <div>
       <div className={`${css.line} ${css.columns}`} aria-hidden="true">
         <span>{text('项目 / 编号', 'Project / Code')}</span><span>{text('客户 / 联系人', 'Customer / Contacts')}</span>

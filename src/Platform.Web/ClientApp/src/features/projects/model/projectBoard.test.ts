@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boardDrill, financials, rateText, type ProjectMetrics } from './projectBoard'
+import { boardDrill, financials, laneQuery, leadingSigningMonths, rateText, type ProjectMetrics } from './projectBoard'
 import { emptyFilters, projectQuery } from './projectFilters'
 
 const metrics: ProjectMetrics = {
@@ -34,6 +34,23 @@ describe('项目看板', () => {
     expect(boardDrill(filters, 'statuses', 'highRisk')).toEqual({ ...filters, projectStatus: ['highRisk'] })
     expect(boardDrill(filters, 'types', 'renewal')).toEqual({ ...filters, projectType: ['renewal'] })
     expect(boardDrill(emptyFilters, 'results', 'lost')).toEqual({ ...emptyFilters, result: ['lost'] })
+  })
+  it('分组看板按状态独立翻页，保留共同筛选且不读取排除的状态', () => {
+    const filters = { ...emptyFilters, projectStatus: ['sprint', 'highRisk'], stage: ['1', '4'], result: ['open'], mine: true }
+    expect(laneQuery('committed', 1, '园区', filters)).toBeNull()
+    expect(laneQuery('sprint', 3, '园区', filters)).toBe(projectQuery(3, '园区', { ...filters, projectStatus: ['sprint'] }))
+    expect(laneQuery('highRisk', 1, '园区', filters)).toBe(projectQuery(1, '园区', { ...filters, projectStatus: ['highRisk'] }))
+    expect(laneQuery('committed', 2, '', emptyFilters)).toBe('page=2&projectStatus=committed')
+    expect(filters.projectStatus).toEqual(['sprint', 'highRisk'])
+  })
+  it('预签月份按未舍入的商机金额取前四，同额先列较早月份，不改变统计看板顺序', () => {
+    const months = [1, 10001, 20000, 20000, 10002].map((opportunityAmount, index) => {
+      const key = `2027-0${index + 1}`
+      return { key, label: key, metrics: { ...metrics, opportunityAmount } }
+    })
+    expect(leadingSigningMonths(months).map(m => m.key)).toEqual(['2027-03', '2027-04', '2027-05', '2027-02'])
+    expect(months[0].key).toBe('2027-01')
+    expect(leadingSigningMonths([])).toEqual([])
   })
   it('预签月份钻取取交集，不替换其他时间条件', () => {
     const filters = { ...emptyFilters, from: '2028-02-20', to: '2028-03-19' }
