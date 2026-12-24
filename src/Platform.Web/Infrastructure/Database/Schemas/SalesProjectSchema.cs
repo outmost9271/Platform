@@ -18,4 +18,7 @@ internal static class SalesProjectSchema
     internal const string ExpectedSigningDateCheck = "\"ExpectedSigningDate\" BETWEEN DATE '0001-01-02' AND DATE '9999-12-30'";
     internal const string OpportunityAmountCheck = "\"OpportunityAmount\" BETWEEN 1 AND 9999999999 AND \"OpportunityAmount\" = trunc(\"OpportunityAmount\")";
     internal const string AnalysisVersionCheck = "\"Version\" > 0";
+    internal const string ArchiveContentCheck = """
+        (jsonb_typeof("Content"::jsonb->'items') = 'object' AND "Content"::jsonb->'items' <> '{}'::jsonb) IS TRUE
+        """;
 }

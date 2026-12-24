@@ -82,7 +82,7 @@ public class InitializationTests(WebApplicationTestFactory factory)
         [
             "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "SalesProjects",
             "RoleGroups", "DepartmentRoleGrants", "CustomerChannels", "ChannelContacts", "CustomerFollowUps",
-            "SalesProjectAnalyses", "ServiceTickets", "MarketingPlans", "DailyReports"
+            "SalesProjectAnalyses", "SalesProjectAnalysisArchives", "ServiceTickets", "MarketingPlans", "DailyReports"
         ];
         foreach (var table in expected)
             Assert.Contains(table, tables);

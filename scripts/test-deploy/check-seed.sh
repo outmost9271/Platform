@@ -277,6 +277,27 @@ seed
     AND count(DISTINCT (p."Stage" = 6)) = 2 AND bool_and(a."Version" > 0)
     AND bool_and(EXISTS (SELECT 1 FROM jsonb_object_keys(a."Content"::jsonb->$$items$$)))
     FROM "SalesProjectAnalyses" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"') == t ]]
+# Only explicit saves produce archives. Check that summaries and stage snapshots describe the saved versions.
+[[ $(sql 'WITH archives AS (
+    SELECT a.*, a."Content"::jsonb->$$items$$ AS items, p."Name" AS project_name, p."Stage" AS current_stage,
+        p."CustomerId", c."Version" AS current_version, c."Content" AS current_content
+    FROM "SalesProjectAnalysisArchives" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"
+        LEFT JOIN "SalesProjectAnalyses" c ON c."ProjectId" = a."ProjectId"
+  )
+  SELECT bool_and(("Name" = project_name AND "Version" <= current_version
+        AND CASE WHEN "Version" = current_version THEN "Content" = current_content
+            ELSE "Stage" = 1 AND "Content" <> current_content END
+        AND "UserName" = "Content"::jsonb->>$$updatedByName$$
+        AND abs(extract(epoch FROM ("Time" - ("Content"::jsonb->>$$updatedAt$$)::timestamptz))) < 0.001
+        AND "Strategy" = items->$$strategy$$->>$$text$$ AND "NextPlan" = items->$$nextPlan$$->>$$text$$
+        AND ARRAY(SELECT key FROM jsonb_each(items) WHERE (value->>$$achieved$$)::boolean ORDER BY key)
+            = ARRAY(SELECT goal FROM unnest("Goals") goal ORDER BY goal)) IS TRUE)
+    AND bool_or("Version" < current_version) AND count(DISTINCT (current_stage = 6)) = 2
+    AND EXISTS (SELECT 1 FROM archives a JOIN "SalesProjects" p ON p."CustomerId" = a."CustomerId"
+        WHERE a.current_stage = 6 AND p."Stage" < 6)
+    AND EXISTS (SELECT 1 FROM "SalesProjectAnalyses" c WHERE NOT EXISTS (
+        SELECT 1 FROM archives a WHERE a."ProjectId" = c."ProjectId"))
+  FROM archives') == t ]]
 # The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
 [[ $(sql 'WITH projects AS (
     SELECT "Id", "Stage" AS stage, "Result" AS result, "CompletedDate" AS completed,
@@ -345,9 +366,9 @@ seed
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
     ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
-    SalesProjectAnalyses SalesApprovalConfigurations MarketingPlans DailyReports; do
+    SalesProjectAnalyses SalesProjectAnalysisArchives SalesApprovalConfigurations MarketingPlans DailyReports; do
   case $table in
-    SalesProjects|SalesProjectAnalyses|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
+    SalesProjects|SalesProjectAnalyses|SalesProjectAnalysisArchives|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
     *) text='to_jsonb(t)::text' ;;
   esac
   [[ $(sql "SELECT count(*) FROM \"$table\" t WHERE ($text) ~* '示例|演示|测试|样例|占位|模拟数据|demo|sample' ") == 0 ]] || {

@@ -53,7 +53,37 @@ public sealed class SalesProjectAnalysis
     public long Version { get; set; }
     public string Content { get; set; } = "{}";
     internal ProjectAnalysisData Read() => JsonSerializer.Deserialize<ProjectAnalysisData>(Content, ProjectJson.Options)!;
-    internal void Write(ProjectAnalysisData data) => Content = JsonSerializer.Serialize(data, ProjectJson.Options);
+
+    // Capture the same normalized items as the current analysis, not a reference to the mutable row.
+    internal SalesProjectAnalysisArchive? Write(ProjectAnalysisData data, SalesProject project, DateTimeOffset time, bool archive)
+    {
+        Version++;
+        Content = JsonSerializer.Serialize(data, ProjectJson.Options);
+        if (!archive) return null;
+        return new() {
+            ProjectId = ProjectId, Version = Version, Time = time, UserName = data.UpdatedByName,
+            Stage = project.Stage, Name = project.Name, Content = Content,
+            Goals = [.. data.Items.Where(pair => pair.Value.Achieved).Select(pair => pair.Key)],
+            Strategy = data.Items.GetValueOrDefault("strategy")?.Text ?? "",
+            NextPlan = data.Items.GetValueOrDefault("nextPlan")?.Text ?? ""
+        };
+    }
+}
+
+public sealed class SalesProjectAnalysisArchive
+{
+    public Guid ProjectId { get; init; }
+    public long Version { get; init; }
+    public DateTimeOffset Time { get; init; }
+    public string UserName { get; init; } = "";
+    public int Stage { get; init; }
+    [MaxLength(200)] public string Name { get; init; } = "";
+    // History only needs these summaries. Fetch the full snapshot for a single version on demand.
+    public string[] Goals { get; init; } = [];
+    [MaxLength(4000)] public string Strategy { get; init; } = "";
+    [MaxLength(4000)] public string NextPlan { get; init; } = "";
+    public string Content { get; init; } = "{}";
+    internal ProjectAnalysisData Read() => JsonSerializer.Deserialize<ProjectAnalysisData>(Content, ProjectJson.Options)!;
 }
 
 internal sealed record ProjectAnalysisData(string UpdatedAt, string UpdatedByName, Dictionary<string, ProjectAnalysisItem> Items);
