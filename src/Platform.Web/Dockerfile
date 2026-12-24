@@ -1,9 +1,11 @@
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1-alpine3.24 AS runtime
+
+FROM runtime AS build
 ARG TARGETPLATFORM
 COPY publish /build
 RUN cp -r /build/${TARGETPLATFORM} /publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS final
+FROM runtime AS final
 ARG TARGETPLATFORM
 ARG INSTALL_SATORI=true
 LABEL io.platform.install-satori=$INSTALL_SATORI

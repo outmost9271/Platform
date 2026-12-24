@@ -27,7 +27,7 @@ FROM publish AS seed-build
 COPY src/Platform.Workbench/ Platform.Workbench/
 RUN dotnet publish Platform.Workbench/Platform.Workbench.csproj -c Debug -p:PlatformPreview=true --source /root/.nuget/packages -o /seed
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1-alpine3.24 AS runtime
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false LC_ALL=en_US.UTF-8
 RUN apk add --no-cache wget icu-data-full icu-libs ca-certificates tzdata krb5-libs
 WORKDIR /app

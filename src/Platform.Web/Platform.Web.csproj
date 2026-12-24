@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <RuntimeFrameworkVersion>11.0.1</RuntimeFrameworkVersion>
     <AssemblyVersion>1.9.0.0</AssemblyVersion>
     <Description>Platform.Web $(VITE_APP_GIT_NAME)-$(VITE_APP_GIT_SHA) build at $(VITE_APP_BUILD_TIMESTAMP)</Description>
     <Nullable>enable</Nullable>
@@ -46,7 +47,6 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Npgsql.OpenTelemetry" />
     <PackageReference Include="NSwag.AspNetCore" />
-    <PackageReference Include="NSwag.MSBuild" />
     <PackageReference Include="OpenTelemetry.Exporter.Console" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
@@ -80,6 +80,12 @@
     <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
     <PackageReference Include="ZstdSharp.Port" />
+  </ItemGroup>
+
+  <!-- Keep the patched versions until IdentityModel.Tokens and NJsonSchema.Yaml raise their minimums. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>

@@ -9,7 +9,7 @@
 ## 环境与启动
 
 - 按[统一版本声明](verification.md#唯一运行时来源)准备 .NET SDK、Node.js 和 pnpm。本机用受控运行时，不试跑系统默认版本。`scripts/with-toolchain.sh` 提供锁定的包管理器，不回退到 npm 安装应用依赖。
-- 后端要求PostgreSQL，测试依赖Docker，开发依赖可由Aspire编排。
+- 后端要求 PostgreSQL，测试依赖 Docker，开发依赖可由 Aspire 编排。宿主机运行应用需安装与[应用最低版本](../src/Platform.Web/Platform.Web.csproj)匹配或更新的 .NET 11 和 ASP.NET Core 11 运行时。升级安全补丁时，同时核对[工作台](../scripts/test-deploy/preview.Dockerfile)与[应用镜像](../src/Platform.Web/Dockerfile)的运行时，不能只更新 NuGet 包。
 - Release需要有效ImageSharp许可证：`SixLaborsLicenseKey` 或仓库外 `SixLaborsLicenseFile`。持续集成使用 `SIXLABORS_LICENSE`；本机缺许可证时按约定使用Debug。
 
 在已启用仓库 Node.js 版本的终端中，通过环境变量提供当前开发库的连接字符串，不将实际凭据写入命令历史：

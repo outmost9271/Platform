@@ -13,5 +13,7 @@
     <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Redis" />
+    <!-- Aspire and KubernetesClient still request vulnerable versions. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>
