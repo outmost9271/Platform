@@ -17,13 +17,14 @@ internal static partial class Workbench
     private static MarketingProjectInput NextStep(SalesProject project)
     {
         var path = SalesProjectRules.StagePath(project.IsSimplified);
-        var target = path.FirstOrDefault(stage => stage > project.Stage, 6);
+        var target = path.FirstOrDefault(stage => stage > project.Stage, SalesProjectRules.ClosedStage);
         return new(project.Id, project.Stage, target, target switch {
             2 => "带方案拜访使用部门，确认预期收益和验收标准。",
             3 => "请客户确认立项负责人、预算来源和审批时间。",
             4 => "核对采购方式和交付范围，准备分项报价。",
             5 => "对照评分细则复核报价，明确技术和商务标书分工。",
-            6 => "跟进采购结果，核实成交情况并归档。",
+            SalesProjectRules.ClosingStage => "跟进采购结果，准备填写项目完结资料。",
+            SalesProjectRules.ClosedStage => "核实项目结果，补齐原因和总结后登记完结。",
             _ => throw new InvalidOperationException($"{project.Name} 的目标阶段无效。")
         });
     }
@@ -39,7 +40,7 @@ internal static partial class Workbench
         // A month that starts mid-week also needs a plan before its first Monday.
         var periods = weeks.Append(new MarketingPeriod("month", new DateOnly(today.Year, today.Month, 1)))
             .SelectMany(p => p.Hierarchy().Reverse()).Distinct().ToArray();
-        var open = projects.Where(p => p.Stage < 6).Select(p => new {
+        var open = projects.Where(p => p.Stage < SalesProjectRules.ClosedStage).Select(p => new {
             p.OwnerId, Target = NextStep(p), Created = BusinessDate.FromInstant(p.CreatedAt),
             Dates = p.Read().FollowUps.Select(f => f.Date).ToArray()
         }).ToArray();
@@ -74,7 +75,9 @@ internal static partial class Workbench
                 .OrderByDescending(p => p.OwnerId == owner.Id).ThenBy(_ => picks.Next()).ToArray();
             var followed = active.FirstOrDefault(p => p.Dates.Any(Within));
             var pending = active.FirstOrDefault(p => !p.Dates.Any(Within));
-            var closing = active.FirstOrDefault(p => p.Target.TargetStage == 6);
+            // 每组各两人以进入「项目完结」或登记为「已完结」为目标，两者都保留需推进的样例。
+            var goal = person % 4 < 2 ? SalesProjectRules.ClosedStage : SalesProjectRules.ClosingStage;
+            var closing = active.FirstOrDefault(p => p.Target.TargetStage == goal);
             var selected = active.OrderByDescending(p => p == followed || p == pending || p == closing).Take(3).ToArray();
             if (selected.Length == 0 || (period == week && !selected.Any(p => p.OwnerId == owner.Id)))
                 throw new InvalidOperationException($"{Display(owner)} 的{period.Label}缺少可推进的项目。");
