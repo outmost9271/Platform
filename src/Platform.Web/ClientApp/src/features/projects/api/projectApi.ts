@@ -68,11 +68,23 @@ export interface StageData {
 }
 
 export interface QuoteLine {
+  groupKey: number
+  product: string
   name: string
   specification: string
   quantity: number
   unit: string
+  costPrice: number
+  listPrice: number
   unitPrice: number
+  taxRate: string
+  remark: string
+}
+
+export interface QuotePartner {
+  name: string
+  amount: number
+  contribution: string
 }
 
 export interface ApprovalStep {
@@ -84,13 +96,13 @@ export interface ApprovalStep {
   decidedAt: number | null
 }
 
-export interface PriceSheet {
+export interface ProjectQuote {
   note: string
   lines: QuoteLine[]
+  partners: QuotePartner[]
+  discountRate: number
+  costTotal: number
   total: number
-}
-
-export interface ProjectQuote extends PriceSheet {
   id: string
   code: string
   projectName: string
@@ -166,7 +178,6 @@ export interface ProjectDetail extends ProjectSummary {
     budget: string
     stages: Record<string, StageData>
     quotes: ProjectQuote[]
-    costSheet: PriceSheet
     followUps: ProjectFollowUp[]
     events: ProjectEvent[]
     completedBy: string | null

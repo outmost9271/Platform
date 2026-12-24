@@ -26,12 +26,25 @@ export function computeQuoteLineCents(quantity: number, unitPrice: number): bigi
 export const computeQuoteLineAmount = (quantity: number, unitPrice: number): number =>
   Number(computeQuoteLineCents(quantity, unitPrice)) / 100
 
-export const computeQuoteTotal = (lines: readonly QuoteLine[]): number => {
+export const computeQuoteTotal = (lines: readonly Pick<QuoteLine, 'quantity' | 'unitPrice'>[]): number => {
   let totalCents = 0n
   for (const line of lines) {
     totalCents += computeQuoteLineCents(line.quantity, line.unitPrice)
   }
   return Number(totalCents) / 100
+}
+
+/** Prices are cents; percentages are basis points. Only round at the unit-price boundary. */
+export function discountedPrice(listPrice: number, discountRate: number) {
+  return Number((toScaledBigInt(listPrice, 2) * toScaledBigInt(discountRate, 2) + 5000n) / 10000n) / 100
+}
+
+/** Gross margin is measured against our discounted sale, not against the purchase price. */
+export function originalPrice(costPrice: number, margin: number, discountRate: number) {
+  const divisor = (10000n - toScaledBigInt(margin, 2)) * toScaledBigInt(discountRate, 2)
+  if (divisor <= 0n) return null
+  const cents = (toScaledBigInt(costPrice, 2) * 100000000n + divisor / 2n) / divisor
+  return cents > 10000000000n ? null : Number(cents) / 100
 }
 
 /** Use saved tax-inclusive totals. Round the margin once to the nearest basis point, including losses. */

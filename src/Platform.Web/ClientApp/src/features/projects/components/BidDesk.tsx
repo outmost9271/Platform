@@ -1,13 +1,13 @@
 import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiCheck, mdiContentCopy, mdiPencilOutline, mdiPlus, mdiUploadOutline } from '@mdi/js'
+import { mdiCheck, mdiContentCopy, mdiPencilOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
-import { BidSheet } from './BidSheet'
+import { BidSheet, MarginCalculator, QuoteShortcuts } from './BidSheet'
 import { ImportQuote } from './ImportQuote'
 import { BidList, type BidListPosition } from './BidList'
 import { draftFromSheet, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
@@ -65,8 +65,8 @@ export default function BidDesk({
   useLayoutEffect(() => {
     if (quoteId !== null) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [quoteId])
-  const original = (editing || importing) && quote ? draftFromSheet(quote) : null
-  const draft = editing && original ? changes ?? original : null
+  const original = quote ? draftFromSheet(quote) : null
+  const draft = editing ? changes ?? original : original
   const report = draft ? validateSheet(draft, text) : null
   const dirty = (editing && changes !== null) || opinion !== ''
   const locked = dirty || importing || Boolean(busy || conflict || confirm)
@@ -146,7 +146,11 @@ export default function BidDesk({
   function validateInput() {
     if (report?.input) return true
     setAttempted(true)
-    requestAnimationFrame(() => paper.current?.querySelector<HTMLElement>('[data-bid-invalid]')?.focus())
+    requestAnimationFrame(() => {
+      const field = paper.current?.querySelector<HTMLElement>('[data-bid-invalid]')
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: 'center' })
+    })
     return false
   }
 
@@ -215,7 +219,7 @@ export default function BidDesk({
             return
           }
           // Do not silently submit after a settings refresh or a change in the confirmed amount.
-          if (approvalVersion.current !== preview.version || savedQuote.total !== report.total ||
+          if (approvalVersion.current !== preview.version || savedQuote.total !== report.total || savedQuote.costTotal !== report.costTotal ||
             !selectBid(saved, meta, quote.id).canSubmit) {
             setFailure(text('报价已保存。请核对报价和审批链后重新提交。', 'Quote saved. Check the quote and reviewers before submitting again.'))
             return
@@ -303,7 +307,7 @@ export default function BidDesk({
         )}
         {!quote && !missing ? <BidList quotes={quotes} create={create} position={listPosition} remember={rememberList} /> : <>
           <Stack gap="lg" ref={paper} className={styles.paper} role="region" aria-label={text('报价单', 'Quotation')}>
-            <WorkspaceToolbar actions={<>
+            <WorkspaceToolbar className={styles.toolbar} actions={<>
               {refresh}
               {!editing && canEdit && <Button type="button" variant="subtle" color="red" aria-haspopup="dialog" h="var(--app-toolbar-field-size)"
                 disabled={Boolean(conflict)} onClick={() => ask('delete')}>{text('删除报价', 'Delete quote')}</Button>}
@@ -312,9 +316,6 @@ export default function BidDesk({
               {!editing && canCopy && <Button type="button" variant="default" h="var(--app-toolbar-field-size)" loading={busy === 'copy'}
                 leftSection={<Icon path={mdiContentCopy} size={0.8} aria-hidden />} disabled={Boolean(conflict) || dirty}
                 onClick={() => { void run('copy') }}>{text('复制报价', 'Copy quote')}</Button>}
-              {canEdit && <Button type="button" variant="default" aria-haspopup="dialog" h="var(--app-toolbar-field-size)"
-                leftSection={<Icon path={mdiUploadOutline} size={0.85} aria-hidden />} disabled={Boolean(conflict)}
-                onClick={() => setImporting(true)}>{text('导入报价单', 'Import quote')}</Button>}
               {!editing && canEdit && <Button type="button" h="var(--app-toolbar-field-size)"
                 leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden />} disabled={Boolean(conflict)}
                 onClick={() => setEditing(true)}>{text('编辑报价', 'Edit quote')}</Button>}
@@ -323,9 +324,11 @@ export default function BidDesk({
               <Title order={1} fz="1.5rem">{text('报价单', 'Quote')}{quote && ` ${quote.code}`}</Title>
               {quote && <Badge size="lg" variant="light" color={statuses[quote.status][1]}>{statuses[quote.status][0]}</Badge>}
               {dirty && <Badge color="orange">{text('未保存', 'Unsaved')}</Badge>}
+              {quote && <QuoteShortcuts />}
             </WorkspaceToolbar>
-            {quote ? <BidSheet project={project} quote={quote}
-              editor={draft && report ? { draft, report, attempted, change: updateDraft } : undefined} />
+            {quote && draft && report ? <BidSheet project={project} quote={quote} draft={draft} report={report}
+              attempted={attempted} change={editing ? updateDraft : undefined}
+              onImport={editing && !conflict ? () => setImporting(true) : undefined} />
               : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
           </Stack>
           {hint && <Text size="sm" c="dimmed">{hint}</Text>}
@@ -336,9 +339,15 @@ export default function BidDesk({
               pending: busy === 'approve' || busy === 'reject' ? busy : null,
             } : undefined} />}
           {(editing || showSubmit) && <Group className={styles.commands} justify="flex-end">
-            {showSubmit && <Text size="sm" me="auto">{editing
-              ? text('提交时先保存报价，提交后不能再编辑。', 'Submitting saves and locks this quote.')
-              : text('提交后不能再编辑。', 'Submitting locks this quote.')}</Text>}
+            {editing && draft && <MarginCalculator draft={draft} change={updateDraft} />}
+            {draft && report && <Group gap="md" me="auto" className={styles.totals}>
+              <div><Text size="xs" c="dimmed">{text('采购成本', 'Purchase cost')}</Text>
+                <strong>{report.costTotal === null ? '—' : formatMoney(report.costTotal)}</strong></div>
+              <div><Text size="xs" c="dimmed">{text('含税报价', 'Quote incl. tax')}</Text>
+                <strong className={styles.sale}>{report.total === null ? '—' : formatMoney(report.total)}</strong></div>
+              <div data-loss={report.profit && report.profit.amount < 0}><Text size="xs" c="dimmed">{text('实际毛利率', 'Actual margin')}</Text>
+                <strong>{report.profit?.margin ?? '—'}</strong></div>
+            </Group>}
             {editing ? <FormActions cancelLabel={text('退出编辑', 'Exit editor')} onCancel={leaveEditor}
               secondaryAction={showSubmit && <Button type="button" variant="default" disabled={Boolean(conflict)}
                 onClick={() => { void run('save') }} loading={busy === 'save'}>{saveLabel}</Button>}
@@ -349,9 +358,9 @@ export default function BidDesk({
           </Group>}
         </>}
       </Stack>
-      {importing && canEdit && quote && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
+      {importing && editing && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
         onImport={lines => {
-          updateDraft({ lines, note: draft?.note ?? quote.note })
+          updateDraft({ ...draft, lines })
           setAttempted(false)
           setFailure(null)
           setEditing(true)

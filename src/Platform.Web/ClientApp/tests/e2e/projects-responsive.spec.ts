@@ -31,7 +31,6 @@ async function setup(page: Page, reviewer = false) {
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completedBy: null,
-      costSheet: { lines: [{ name: '安装服务', specification: '', quantity: 1, unit: '次', unitPrice: 120 }], note: '', total: 120 },
       quotes: [{
         id: quoteId, code: 'BJ0001', status: reviewer ? 'pending' : 'draft',
         customerName: reviewer ? base.customerName : '', projectName: reviewer ? projectName : '',
@@ -41,7 +40,9 @@ async function setup(page: Page, reviewer = false) {
         steps: reviewer ? steps.map((item, i) => ({
           ...item, userName: i ? '销售主管' : '复核人员', status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '',
         })) : [],
-        lines: [{ name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次', unitPrice: 120 }],
+        costTotal: 120, discountRate: 100, partners: [],
+        lines: [{ groupKey: 1, product: '网络安装', name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次',
+          costPrice: 60, listPrice: 120, unitPrice: 120, taxRate: '6%', remark: '' }],
       }],
       followUps: [{
         id: 'follow-up', date, content: 'A'.repeat(300), nextPlan: '下次确认'.repeat(50), userId: 'owner', userName: '销售代表', createdAt: timestamp,
@@ -197,24 +198,24 @@ test('quote-reflow', { tag: '@报价明细窄容器重排保留输入，退出�
   const list = page.getByRole('table', { name: '报价单列表' })
   await list.getByRole('link', { name: '查看报价单 BJ0001', exact: true }).click()
   const paper = page.getByRole('region', { name: '报价单', exact: true })
-  const items = paper.getByRole('table', { name: '报价明细' })
+  const items = paper.getByRole('table', { name: '第 1 组物料明细' })
   await expect(items).toContainText('安装服务')
   await expect(items.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
   await expect(items.getByRole('button')).toHaveCount(0)
   await page.getByRole('button', { name: '编辑报价' }).click()
-  const price = page.getByLabel('第 1 行含税单价')
+  const price = page.getByLabel('第 1 行原价')
   await price.fill('76.05')
   for (const width of ['480px', '100%']) {
     await paper.evaluate((node, value) => { node.style.width = value }, width)
     await expect(price).toHaveValue('76.05')
     await expect(paper.locator('output')).toHaveText(/152\.10/)
     await expect(items.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
-    await paper.getByRole('button', { name: '删除明细' }).click()
-    const remove = page.getByRole('dialog', { name: '删除明细' })
-    await expect(remove.getByRole('button', { name: '删除明细' })).toBeDisabled()
+    await paper.getByRole('button', { name: '删除物料' }).click()
+    const remove = page.getByRole('dialog', { name: '删除物料' })
+    await expect(remove.getByRole('button', { name: '删除物料' })).toBeDisabled()
     await remove.getByRole('combobox').click()
     await page.getByRole('option', { name: /安装服务/ }).click()
-    await expect(remove.getByRole('button', { name: '删除明细' })).toBeEnabled()
+    await expect(remove.getByRole('button', { name: '删除物料' })).toBeEnabled()
     await remove.getByRole('button', { name: '取消' }).click()
     await expect(price).toHaveValue('76.05')
     expect(await paper.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
@@ -239,13 +240,13 @@ for (const reviewer of [true, false]) {
   test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '保存报价'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
     const project = await setup(page, reviewer)
     project.content.quotes.push({
-      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, note: '另一张报价单',
+      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, costTotal: 0, discountRate: 100, partners: [], note: '另一张报价单',
       projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
       withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, approvalRouteId: null, approvalRouteName: null, steps: [],
     })
     await page.goto(`/projects/${id}?view=quote&quoteId=${quoteId}`)
     if (!reviewer) await page.getByRole('button', { name: '编辑报价' }).click()
-    const field = page.getByLabel(reviewer ? '审批意见' : '报价说明')
+    const field = page.getByLabel(reviewer ? '审批意见' : '产品配置说明')
     const submit = page.getByRole('button', { name: reviewer ? '驳回' : '保存报价', exact: true })
     await field.fill('本地修改')
     const stale = structuredClone(project)
@@ -253,7 +254,7 @@ for (const reviewer of [true, false]) {
       expect(route.request().method()).toBe(reviewer ? 'POST' : 'PUT')
       expect(route.request().postDataJSON()).toEqual(reviewer
         ? { version: 1, step: 0, approve: false, opinion: '本地修改' }
-        : { version: 1, lines: project.content.quotes[0].lines, note: '本地修改' })
+        : { version: 1, lines: project.content.quotes[0].lines, note: '本地修改', partners: [], discountRate: 100 })
       project.version++
       return route.fulfill({ status: 409, json: {} })
     })

@@ -2,11 +2,26 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+  & [data-loss='true'] { color: var(--mantine-color-error); }
 }
 
 .paper {
   container: bid-paper / inline-size;
   min-inline-size: 0;
+}
+
+.toolbar {
+  background: var(--app-page-surface);
+  & nav { margin-inline-start: var(--mantine-spacing-xs); }
+  & nav button:is(:hover, :focus-visible) { color: var(--mantine-color-anchor); }
+}
+
+.section {
+  min-inline-size: 0;
+  scroll-margin-block-start: 5rem;
+  &:focus { outline: none; }
+  &:focus-visible { outline: 2px solid var(--mantine-color-anchor); outline-offset: 4px; }
+  & > h2 { margin-block-end: var(--mantine-spacing-sm); }
 }
 
 .facts {
@@ -24,72 +39,24 @@
   & dd { margin: 5px 0 0; font-size: var(--mantine-font-size-md); font-weight: 600; }
 }
 
-/* Leave room for the saved figures including currency, grouping and cents. */
-.ledger th[data-field='quantity'] { inline-size: 8rem; }
-.ledger th[data-field='unit'] { inline-size: 5.5rem; }
-.ledger th[data-field='unitPrice'] { inline-size: 10rem; }
-.ledger th[data-field='amount'] { inline-size: 13rem; }
-.required { color: var(--mantine-color-error); }
-
-.ledger td { vertical-align: top; }
-.ledger:not([data-editing]) td {
-  white-space: pre-wrap;
-  line-height: 1.65;
-  &[data-field='name'] { font-weight: 500; }
+.figures {
+  margin: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.75fr);
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  & dd {
+    margin: 6px 0 0;
+    font-size: clamp(1rem, 1.7cqw, 1.25rem);
+  }
+  & [data-primary] { color: var(--mantine-color-anchor); }
 }
 
-.index,
+.numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .secondary { color: var(--mantine-color-dimmed); }
-
-.numeric,
-.ledger :is(th, td):is([data-field='amount'], [data-field='quantity'], [data-field='unitPrice']) {
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
-.ledger[data-editing] {
-  & :is(.index, .amount) { line-height: var(--app-form-field-size); }
-  & :is(input, textarea) { padding-inline: var(--mantine-spacing-xs); }
-  & .fieldError { text-align: start; }
-  & tr:focus-within :is(.index, .amount) { color: var(--mantine-color-anchor); }
-}
-@container bid-paper (width >= 52rem) {
-  .ledger[data-editing] {
-    & th:is([data-field='name'], [data-field='specification'], [data-field='unit']) { padding-inline-start: var(--mantine-spacing-md); }
-    & th:is([data-field='quantity'], [data-field='unitPrice']),
-    & :is(th, td)[data-field='amount'] { padding-inline-end: var(--mantine-spacing-md); }
-  }
-}
 .amount { font-weight: 600; }
-
-.sheetFooter {
-  padding-block-start: var(--mantine-spacing-sm);
-  padding-inline-end: var(--mantine-spacing-md);
-}
-.total {
-  margin-inline-start: auto;
-  min-inline-size: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: baseline;
-  gap: 4px var(--mantine-spacing-md);
-  text-align: end;
-  & output {
-    font-size: clamp(1.5rem, 2.3cqw, 1.875rem);
-    line-height: 1.3;
-    letter-spacing: -0.025em;
-    font-weight: 650;
-    color: var(--mantine-color-anchor);
-  }
-  & output[data-empty='true'] { color: var(--mantine-color-dimmed); }
-  & output[data-empty='false']::first-letter {
-    font-size: 0.7em;
-    font-weight: 500;
-    margin-inline-end: 0.15em;
-  }
-  & [role='alert'] { flex-basis: 100%; }
-}
+.sale { font-size: var(--mantine-font-size-lg); color: var(--mantine-color-anchor); }
+.chain td { vertical-align: top; }
+.chain td[align='right'] { font-variant-numeric: tabular-nums; }
 
 .prose {
   white-space: pre-wrap;
@@ -128,36 +95,28 @@
   & .ordinal { background: var(--app-page-field); color: var(--mantine-color-dimmed); }
 }
 
-.actionArea,
+.actionArea { min-inline-size: 0; padding-block-start: var(--mantine-spacing-md); }
 .commands {
   min-inline-size: 0;
-  padding-block-start: var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-sm);
+  border-block-start: 1px solid var(--app-hairline);
+  background: var(--app-page-surface);
+}
+.totals {
+  align-items: baseline;
+  & strong { display: block; line-height: 1.5; }
 }
 
-/* Keep actions reachable on long quotes without covering the focused input. */
+/* The toolbar and recalculation bar share the document scroll, even on long contracts. */
 @media (min-height: 38rem) {
-  .commands {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    background: var(--app-page-surface);
-    padding-block-end: var(--mantine-spacing-md);
+  .commands { position: sticky; bottom: 0; z-index: 3; }
+  .desk:has(.commands) :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-end: 9rem; }
+  @container bid-paper (width >= 64rem) {
+    .toolbar { position: sticky; top: 0; z-index: 3; padding-block: var(--mantine-spacing-xs); }
+    .section :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-start: 6rem; }
   }
-  .desk:has(.commands) :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-end: 7rem; }
 }
-
-@container bid-paper (width < 52rem) {
-  .items { --stacked-columns: 2rem minmax(0, 1fr) minmax(0, 1fr); }
-  .ledger .index { grid-area: 2 / 1; }
-  .ledger[data-editing] td[data-label] { align-items: start; }
-  .sheetFooter { padding-inline-end: var(--mantine-spacing-xs); }
-  .ledger td[data-field='name'],
-  .ledger td[data-field='specification'] { grid-column: 2 / 4; }
-  .ledger td[data-field='quantity'],
-  .ledger td[data-field='unitPrice'] { grid-column: 2 / 3; }
-  .ledger td[data-field='unit'],
-  .ledger td[data-field='amount'] { grid-column: 3 / 4; }
-}
-@container bid-paper (width < 28rem) {
-  .ledger td:is([data-field='amount'], [data-field='unitPrice']) { grid-column: 2 / 4; }
+@container bid-paper (width < 56rem) {
+  .figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .toolbar nav { order: 4; flex-basis: 100%; margin-inline: 0; }
 }

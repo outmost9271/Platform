@@ -101,7 +101,7 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
           </BusinessTable>
         </Box>
       </Stack>}
-      <Text size="sm">{text('清单单价作为采购价和初始原价。最终报价按整体折扣计算，采购价不变。导入保留报价说明和渠道。',
+      <Text size="sm">{text('清单单价作为采购价和初始原价。报价按整单折扣率计算，采购价不变。导入保留产品配置说明和合同链。',
         'Unit prices set the purchase and initial list prices. The overall discount affects the final quote, not purchase prices. Quote notes and channels are kept.')}</Text>
       {replacing && <Alert color="orange">{text('确认后将替换当前全部明细，包括未保存的修改。',
         'Confirming replaces all current items, including unsaved changes.')}</Alert>}

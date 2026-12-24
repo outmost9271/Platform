@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { activeBid, draftFromSheet, newBidLine, opinionError, sameDraft, selectBid, submissionIssue, validateSheet } from './bidDraft'
-import { costSheetCsv, parseCostSheetCsv } from './costSheetCsv'
+import { activeBid, draftFromSheet, priceByMargin, opinionError, sameDraft, selectBid, submissionIssue, validateSheet, type BidDraft } from './bidDraft'
 import type { ApprovalStep, ProjectQuote } from '../api/projectApi'
 
 const text = (zh: string) => zh
-const line = { ...newBidLine(1), name: '咨询服务', unit: '小时', unitPrice: '1.00' }
-const draft = { note: '', lines: [line] }
+const line = { key: 1, groupKey: 1, product: '维保', name: '咨询服务', specification: '', unit: '小时', quantity: '1',
+  costPrice: '0.80', listPrice: '1.00', taxRate: '6%', remark: '' }
+const draft: BidDraft = { note: '', lines: [line], discountRate: '100', partners: [] }
 const quote: ProjectQuote = {
   id: 'draft', code: 'BJ0001', projectName: '', status: 'draft', lines: [], note: '', total: 0, steps: [],
+  costTotal: 0, discountRate: 100, partners: [],
   submittedAt: null, submittedBy: null, submittedByName: '', withdrawnBy: null, withdrawnByName: '', withdrawnAt: null,
   customerName: '', approvalRouteId: null, approvalRouteName: null,
 }
@@ -16,56 +17,62 @@ function check(values: Partial<typeof line>) {
   return validateSheet({ ...draft, lines: [{ ...line, ...values }] }, text)
 }
 
-describe('成本单', () => {
-  const template = costSheetCsv({ lines: [], note: '' })
-
-  it('允许空单和显式零单价，不接受缺失单价、越界金额或过多明细', () => {
-    expect(validateSheet({ lines: [], note: '' }, text, 'cost')).toMatchObject({ total: 0, input: { lines: [] } })
-    const free = { ...line, unitPrice: '0' }
-    expect(validateSheet({ lines: [free], note: '' }, text, 'cost').input?.lines[0].unitPrice).toBe(0)
-    for (const lines of [[{ ...line, unitPrice: '' }], [{ ...line, quantity: '10001', unitPrice: '100000000' }], Array(101).fill(line)]) {
-      expect(validateSheet({ lines, note: '' }, text, 'cost').input).toBeNull()
-    }
+describe('代理商定价', () => {
+  it('按折后毛利率反算所有原价，不改采购价，折后单价先舍入再按数量汇总', () => {
+    const source = { ...draft, discountRate: '80', lines: [{ ...line, costPrice: '80', quantity: '2' }] }
+    const calculated = priceByMargin(source, '20', text)
+    expect(calculated.lines[0].listPrice).toBe('125')
+    expect(source.lines[0].listPrice).toBe('1.00')
+    const report = validateSheet(calculated, text)
+    expect(report).toMatchObject({ costTotal: 160, listTotal: 250, total: 200, profit: { amount: 40, margin: '20.00%' } })
+    expect(report.input?.lines[0]).toMatchObject({ costPrice: 80, listPrice: 125, unitPrice: 100 })
+    expect(validateSheet({ ...source, discountRate: '50', lines: [{ ...line, quantity: '5', listPrice: '1.01' }] }, text).total).toBe(2.55)
+    expect(validateSheet({ ...calculated, discountRate: '50' }, text).profit?.amount).toBe(-35)
+    expect(validateSheet(draftFromSheet({ ...quote, ...report.input! }), text).input).toEqual(report.input)
   })
 
-  it('导出再导入保留整单说明、换行、逗号和引号，表格公式按文本写出', () => {
-    const saved = { note: '含税，含运费\n第二行', lines: [
-      { name: '=1+1', specification: 'A,"B"\nC', quantity: 0.125, unit: '台', unitPrice: 12.34 },
-      { name: "'原样", specification: '', quantity: 2, unit: '次', unitPrice: 0 },
-    ] }
-    const csv = costSheetCsv(saved)
-    expect(csv).toContain("'=1+1")
-    expect(validateSheet(parseCostSheetCsv(csv, text), text, 'cost').input).toEqual(saved)
-    expect(parseCostSheetCsv(costSheetCsv({ lines: [], note: '待确认' }), text)).toEqual({ lines: [], note: '待确认' })
+  it('毛利率和折扣率边界、价格溢出及空成本均不可静默套用', () => {
+    for (const margin of ['-1', '100', '', '23.009', '9e1']) expect(() => priceByMargin(draft, margin, text)).toThrow()
+    for (const discountRate of ['0', '101', '80.015', '']) {
+      expect(validateSheet({ ...draft, discountRate }, text).input).toBeNull()
+      expect(() => priceByMargin({ ...draft, discountRate }, '20', text)).toThrow()
+    }
+    for (const costPrice of ['', '100000000']) expect(() => priceByMargin({ ...draft, lines: [{ ...line, costPrice }] }, '20', text)).toThrow()
+    expect(priceByMargin(draft, '0', text).lines[0].listPrice).toBe('0.8')
   })
 
-  it('只取新文件的全部明细和说明，错误文件整单拒绝', () => {
-    const row = '交换机,标准,1,台,58.60,'
-    expect(parseCostSheetCsv(template + row, text)).toEqual({ note: '', lines: [
-      { key: 0, name: '交换机', specification: '标准', quantity: '1', unit: '台', unitPrice: '58.60' },
-    ] })
-    for (const file of [template, row, template + '"缺少结束引号', template + row + '\n服务,,1,次,,',
-      template + row + '\n服务,,1,次,1,额外说明', template + row + ',多一列', template + `${row}\n`.repeat(101)]) {
-      expect(() => parseCostSheetCsv(file, text)).toThrow()
+  it('下游逐层以前一层成交价为成本，不覆盖我司报价，拒绝重复或不完整的渠道', () => {
+    const first = { name: '甲', amount: '1.25', contribution: '总包' }
+    const second = { name: '乙', amount: '1.2', contribution: '交付' }
+    const source = { ...draft, partners: [first, second] }
+    const report = validateSheet(source, text)
+    expect(report.total).toBe(1)
+    expect(report.chain.map(p => p.profit)).toEqual([{ amount: 0.25, margin: '20.00%' }, { amount: -0.05, margin: '-4.17%' }])
+    expect(report.input?.partners[1].amount).toBe(1.2)
+    for (const partners of [[first, first], [{ ...first, contribution: ' ' }], [{ ...first, amount: '0' }],
+      Array.from({ length: 5 }, (_, i) => ({ ...first, name: String(i) }))]) {
+      expect(validateSheet({ ...draft, partners }, text).input).toBeNull()
     }
+    expect(sameDraft(source, draft)).toBe(false)
   })
 })
 
 describe('报价编制', () => {
   it('新增和清空的单价不得转换为零；显式零价行可与非零行一起保存', () => {
-    expect(draftFromSheet(quote).lines[0].unitPrice).toBe('')
+    expect(draftFromSheet(quote).lines).toEqual([])
     for (const price of ['', '  ']) {
-      const report = validateSheet({ ...draft, lines: [line, { ...line, key: 2, unitPrice: price }] }, text)
-      expect(report.rows[1].errors.unitPrice).toContain('第 2 行')
+      const report = validateSheet({ ...draft, lines: [line, { ...line, key: 2, listPrice: price }] }, text)
+      expect(report.rows[1].errors.listPrice).toContain('请填写原价')
+      expect(check({ costPrice: price })).toMatchObject({ costTotal: null, input: null })
       expect(report.rows[1].amount).toBeNull()
       expect(report.total).toBeNull()
       expect(report.input).toBeNull()
     }
-    const free = { ...line, key: 2, unitPrice: '0' }
+    const free = { ...line, key: 2, listPrice: '0' }
     const report = validateSheet({ ...draft, lines: [line, free] }, text)
-    expect(report.input?.lines[1]).toEqual({ name: free.name, specification: '', unit: free.unit, quantity: 1, unitPrice: 0 })
+    expect(report.input?.lines[1]).toMatchObject({ name: free.name, specification: '', unit: free.unit, quantity: 1, unitPrice: 0 })
     expect(report.total).toBe(1)
-    expect(check({ unitPrice: '0' }).input).toBeNull()
+    expect(check({ listPrice: '0' }).input).toBeNull()
   })
 
   it('逐行按分四舍五入，不能先累加再舍入', () => {
@@ -74,8 +81,9 @@ describe('报价编制', () => {
     expect(result.rows.map((row) => row.amount)).toEqual([0.01, 0.01])
     expect(result.total).toBe(0.02)
     expect(check({ quantity: '0.001' }).totalError).toBeTruthy()
-    expect(check({ quantity: '10000', unitPrice: '100000000' }).input).not.toBeNull()
-    expect(check({ quantity: '10000.001', unitPrice: '100000000' }).input).toBeNull()
+    expect(check({ quantity: '10000', listPrice: '100000000' }).input).not.toBeNull()
+    expect(check({ quantity: '10000.001', listPrice: '100000000' }).input).toBeNull()
+    expect(check({ quantity: '10000.001', costPrice: '100000000' }).input).toBeNull()
   })
 
   it('原始数量或价格越界、精度超限时不显示有效合计，也不发出请求数据', () => {
@@ -83,9 +91,9 @@ describe('报价编制', () => {
       expect(check({ quantity })).toMatchObject({ total: null, input: null })
     }
     for (const unitPrice of ['-0.01', '1.009', '100000000.01', '0x10', 'NaN']) {
-      expect(check({ unitPrice })).toMatchObject({ total: null, input: null })
+      expect(check({ listPrice: unitPrice })).toMatchObject({ total: null, input: null })
     }
-    expect(check({ quantity: '1000000', unitPrice: '0.01' }).total).toBe(10000)
+    expect(check({ quantity: '1000000', listPrice: '0.01' }).total).toBe(10000)
   })
 
   it('按行验证必填、文本长度和明细条数，不影响合法金额预览', () => {
@@ -104,7 +112,7 @@ describe('报价编制', () => {
     const restored = { ...draft, lines: [{ ...line, key: 9 }] }
     expect(sameDraft(draft, restored)).toBe(true)
     expect(sameDraft(draft, { ...restored, note: '说明' })).toBe(false)
-    expect(sameDraft(draft, { ...draft, lines: [{ ...line, unitPrice: '' }] })).toBe(false)
+    expect(sameDraft(draft, { ...draft, lines: [{ ...line, listPrice: '' }] })).toBe(false)
   })
 })
 
