@@ -1,12 +1,13 @@
 import type { ProjectEvent } from '../api/projectApi'
 
-export const analysisGroups = [
+export const analysisDimensions = [
   { code: 'C', keys: ['coach'] },
   { code: '6', keys: ['process', 'needs', 'decisionChain', 'recognition', 'competitors', 'partners'] },
   { code: '3', keys: ['relationship', 'technology', 'business'] },
   { code: '1', keys: ['decision'] },
-  { code: 'S', keys: ['risks', 'strategy', 'nextPlan'] },
 ] as const
+export const strategyKeys = ['risks', 'strategy', 'nextPlan'] as const
+export const analysisGroups = [...analysisDimensions, { code: 'S', keys: strategyKeys }] as const
 
 export type AnalysisGroup = typeof analysisGroups[number]['code']
 export type AnalysisKey = typeof analysisGroups[number]['keys'][number]

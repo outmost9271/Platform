@@ -667,7 +667,7 @@ test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退
   expect(writes).toEqual([{ action: `/${projectId}/rollback`, input: { version: 4, targetStage: 2 } }])
 })
 
-test('analysis', { tag: '@项目分析跨维度保留草稿，独立保存，完结后只读' }, async ({ page }) => {
+test('analysis', { tag: '@项目分析分组表格与策略区共用草稿，独立保存，完结后只读' }, async ({ page }) => {
   const { project, writes } = await setup(page, 4)
   const saved = { projectId, version: 0, canEdit: true, closed: false, items: {} }
   await page.route(`**${api}/${projectId}/analysis`, route => {
@@ -678,6 +678,8 @@ test('analysis', { tag: '@项目分析跨维度保留草稿，独立保存，完
       expect(version).toBe(saved.version)
       expect(items.process).toEqual({ text: '客户采用公开招标', achieved: true })
       expect(items.business.achieved).toBe(true)
+      expect(items.nextPlan).toEqual({ text: '周五核实采购进度', achieved: true })
+      expect(Object.keys(items)).toHaveLength(14)
       saved.items = items
       saved.version++
     }
@@ -685,28 +687,45 @@ test('analysis', { tag: '@项目分析跨维度保留草稿，独立保存，完
   })
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('tab', { name: '项目分析(C631S)' }).click()
-  await page.getByRole('button', { name: '开始分析' }).click()
-  const process = page.getByRole('textbox', { name: '项目流程' })
-  const check = page.getByRole('checkbox', { name: /项目流程/ })
+  const matrix = page.getByRole('table', { name: /项目分析/ })
+  await expect(matrix.getByRole('columnheader')).toHaveText(['分析维度', '分析要素', '信息录入', '目标是否达成'])
+  await expect(matrix.locator('th[scope=rowgroup]')).toHaveText(['C Coach', '6 理清要素', '3', '1'])
+  await expect(matrix.locator('th[scope=row]')).toHaveText(['高质量教练', '项目流程', '项目需求', '决策链', '技术认可', '竞争对手', '合作伙伴', '客户关系', '技术方案', '商务策略', '赢单目标'])
+  await expect(matrix.getByRole('textbox')).toHaveCount(11)
+  await expect(matrix.getByRole('switch')).toHaveCount(11)
+  const process = matrix.getByRole('textbox', { name: '项目流程' })
+  const check = matrix.getByRole('switch', { name: /项目流程/ })
+  const save = page.getByRole('button', { name: '保存分析' })
+  await expect(save).toBeDisabled()
   await expect(check).toBeDisabled()
   await process.fill('客户采用公开招标')
-  await check.check()
-  await page.getByRole('tab', { name: '趋赢力' }).click()
-  await page.getByRole('textbox', { name: '商务' }).fill('已确认商务条件')
-  await page.getByRole('checkbox', { name: /商务/ }).check()
+  await check.press('Space')
+  await matrix.getByRole('textbox', { name: '商务策略' }).fill('已确认商务条件')
+  await matrix.getByRole('switch', { name: /商务策略/ }).press('Space')
+  for (const name of ['项目风险', '策略', '下一步计划']) {
+    await expect(page.getByRole('region', { name, exact: true }).getByRole('textbox')).toBeVisible()
+  }
+  const plan = page.getByRole('textbox', { name: '下一步计划' })
+  await plan.fill('周五核实采购进度')
+  await page.getByRole('switch', { name: /下一步计划/ }).press('Space')
   await expect(page.getByText('0W1F', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: '项目进展' }).click()
   await page.getByRole('button', { name: '继续编辑' }).click()
-  await page.getByRole('tab', { name: '理清要素' }).click()
   await expect(check).toBeChecked()
-  await page.getByRole('button', { name: '保存分析' }).click()
-  await expect(page.getByText('客户采用公开招标', { exact: true })).toBeVisible()
+  await expect(plan).toHaveValue('周五核实采购进度')
+  await save.click()
+  await expect(page.getByText('项目分析已保存')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await expect(process).toHaveValue('客户采用公开招标')
   expect(writes).toHaveLength(0)
   Object.assign(project, { stage: 6, result: 'won' })
   Object.assign(saved, { canEdit: false, closed: true })
   await page.reload()
   await expect(page.getByText('客户采用公开招标', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /编辑分析|开始分析|保存分析/ })).toHaveCount(0)
+  await expect(page.getByText('周五核实采购进度', { exact: true })).toBeVisible()
+  await expect(matrix.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: /目标已达成/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存分析' })).toHaveCount(0)
 })
 
 async function selectAllOptions(field: Locator, ...names: string[]) {
