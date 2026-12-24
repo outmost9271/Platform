@@ -1,7 +1,6 @@
 import { Button, Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { useDebouncedValue, useWindowEvent } from '@mantine/hooks'
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import type { ChannelOption } from '@Features/channels/public/options'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
@@ -20,7 +19,7 @@ import {
 } from '../api/projectApi'
 
 type EntryProps = { meta: ProjectMetadata; onClose: () => void } & (
-  | { mode: 'create'; replaceRoute?: boolean; rememberList?: () => { listKey: string } }
+  | { mode: 'create'; onCreated: (id: string) => void }
   | { mode: 'edit'; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
 )
 
@@ -100,7 +99,6 @@ function useCustomerLinks<T extends Choice | ChannelOption>(
 export default function ProjectEntry(props: EntryProps) {
   const { meta, onClose } = props
   const text = useBilingualText()
-  const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
   const signingDate = useRef<HTMLButtonElement>(null)
   useWindowEvent('resize', () => {
@@ -166,9 +164,7 @@ export default function ProjectEntry(props: EntryProps) {
         commit(() => props.onChange(next))
       } else {
         const created = await writeProjects<{ id: string }>('', payload, meta.requestToken).catch(handleSaveError)
-        commit(() => void navigate(`/projects/${created.id}`, {
-          replace: props.replaceRoute, state: props.rememberList?.(),
-        }))
+        commit(() => props.onCreated(created.id))
       }
     })
   }

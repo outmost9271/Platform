@@ -19,6 +19,7 @@ import { computeGrossProfit } from '../model/quoteMath'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { applicableTasks, closingStage, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount, type StageDraft } from '../model/workflow'
 import { ClosingFields } from './ClosingFields'
+import { HorizontalStages } from './HorizontalStages'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
 import css from './Journey.module.css'
 
@@ -116,7 +117,8 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
   </DraggableModal>
 }
 
-export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCost, onCloseProject }: DetailActions & {
+export default function ProjectJourney({ project, meta, horizontal, onChange, onLock, onQuote, onCost, onCloseProject }: DetailActions & {
+  horizontal: boolean
   onQuote: (id: string | null) => void; onCost: () => void; onCloseProject: () => void
 }) {
   const text = useBilingualText()
@@ -154,6 +156,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
   const ready = costReady && (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const tasks = applicableTasks(step, shown)
+  function changeTask(task: string, checked: boolean) {
+    if (!editing || busy || !tasks.includes(task)) return
+    patch({ completedTasks: tasks.filter(name => name === task ? checked : draft.completedTasks.includes(name)) })
+  }
   const confirmed = tasks.length - gaps.tasks
   const signed = draft.fields.实际签约金额
   const invalidAmount = finalStage && !!signed && !validSignedAmount(signed)
@@ -188,7 +194,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   }
 
   const hint = editing ? progressHint() : null
-  return <div className={css.journey}>
+  return <div className={horizontal ? css.horizontalJourney : css.journey}>
+    {horizontal ? <HorizontalStages stages={stages} position={position} view={view} closed={closed} saved={project.content.stages}
+      draft={draft} editing={editing} busy={busy} onView={setView} onCheck={changeTask} /> :
     <nav className={css.timeline} aria-label={text('项目阶段', 'Project stages')}>
       {stages.map(({ number, name: label }, index) => {
         const future = index > position
@@ -204,7 +212,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
           {number === project.stage && !closed && <Badge variant="light" size="sm">{text('当前', 'Now')}</Badge>}
         </UnstyledButton>
       })}
-    </nav>
+    </nav>}
     <Stack gap="lg" className={css.work}>
       <Group gap="sm" justify="space-between">
         <Group gap="sm">
@@ -233,7 +241,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         {view === closingStage ? <ClosingFields draft={shown} edit={editing ? patch : undefined} createdAt={project.createdAt}
           approvedAmount={quote?.status === 'approved' ? quote.total : undefined} /> : <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />}
         <aside className={css.conditions}>
-          {tasks.length > 0 && <Stack gap="xs">
+          {!horizontal && tasks.length > 0 && <Stack gap="xs">
             <Group justify="space-between" wrap="nowrap">
               <Group gap={8} wrap="nowrap">
                 <Icon path={mdiClipboardListOutline} size={0.88} color="var(--mantine-color-anchor)" aria-hidden />
@@ -246,10 +254,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
             <Stack gap={0}>
               {tasks.map((task) => <Checkbox key={task} label={stageText(task)} checked={shown.completedTasks.includes(task)} disabled={!editing}
                 classNames={{ root: css.task, inner: css.taskBox, labelWrapper: css.taskCopy, label: css.taskLabel }}
-                iconColor="var(--app-filled-foreground)" onChange={(event) => {
-                  const checked = event.currentTarget.checked
-                  patch({ completedTasks: tasks.filter((name) => name === task ? checked : shown.completedTasks.includes(name)) })
-                }} />)}
+                iconColor="var(--app-filled-foreground)" onChange={event => changeTask(task, event.currentTarget.checked)} />)}
             </Stack>
           </Stack>}
           {view === closingStage && <Stack gap="xs" className={tasks.length ? css.document : undefined}>

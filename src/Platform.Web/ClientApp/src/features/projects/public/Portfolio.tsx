@@ -18,6 +18,7 @@ import { ProjectBoard } from '../components/ProjectBoard'
 import { defaultBoardOptions, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
+import { journeyLayout } from '../model/journeyLayout'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
@@ -92,12 +93,13 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const text = useBilingualText()
   const navigate = useNavigate()
   const [adding, setAdding] = useState(false)
-  const close = () => direct ? void navigate('/projects', { replace: true }) : setAdding(false)
   const [params, setParams] = useSearchParams()
+  const { viewParams, projectPath } = journeyLayout(params)
+  const close = () => direct ? void navigate(projectPath(), { replace: true }) : setAdding(false)
   const board = !direct && params.get('view') === 'board'
   const [options, setOptions] = useState(defaultBoardOptions)
   const list = usePortfolio(board)
-  const switchView = (showBoard: boolean) => setParams(showBoard ? { view: 'board' } : {}, { replace: true })
+  const switchView = (showBoard: boolean) => setParams(viewParams(showBoard ? 'board' : undefined), { replace: true })
   const results = useProjectResults()
   const stageText = useStageText()
   const { statuses, types } = useProjectLabels()
@@ -130,7 +132,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
       </div>
       <RecordList variant="clickable" aria-label={text('项目列表', 'Projects')}>
         {list.data?.items.map((item) => <li key={item.id}>
-          <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link}>
+          <Link className={`${css.line} ${css.record}`} to={projectPath(item.id)} {...list.link}>
             <div>
               <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text>
               <Text size="xs" c="dimmed"><span className={css.code}>{item.code}</span>
@@ -156,7 +158,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
       </RecordList>
     </div>}
     {list.footer}
-    {(adding || direct) && <ProjectEntry meta={meta} mode="create" replaceRoute={direct}
-      rememberList={direct ? undefined : list.remember} onClose={close} />}
+    {(adding || direct) && <ProjectEntry meta={meta} mode="create" onClose={close}
+      onCreated={id => void navigate(projectPath(id), { replace: direct, state: direct ? undefined : list.remember() })} />}
   </Stack>
 }

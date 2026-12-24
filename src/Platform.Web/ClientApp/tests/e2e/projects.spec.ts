@@ -609,6 +609,48 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await expect(field).toHaveValue('')
 })
 
+test('horizontal-journey', { tag: '@横向进展的阶段、勾选和表单逐层排列，查看历史保留草稿，返回列表保留版式' }, async ({ page }) => {
+  const { project, writes } = await setup(page, 2)
+  project.content.stages[1] = { fields: discovery, completedTasks: stages[0].tasks }
+  await page.setViewportSize({ width: desktopMinWidth, height: 768 })
+  await page.goto('/projects?layout=horizontal')
+  await page.getByRole('link', { name: /回归验证项目/ }).click()
+  const strip = page.getByRole('navigation', { name: '项目阶段' })
+  const buttons = strip.getByRole('button')
+  await expect(buttons).toHaveCount(6)
+  const first = (await buttons.first().boundingBox())!
+  const last = (await buttons.last().boundingBox())!
+  expect(last.x).toBeGreaterThan(first.x + first.width)
+  expect(last.y).toBeCloseTo(first.y, 0)
+  const task = strip.getByRole('checkbox', { name: '获得关键人支持' })
+  const field = page.getByRole('textbox', { name: '客户反馈' })
+  const node = (await buttons.nth(1).boundingBox())!
+  const check = (await task.boundingBox())!
+  expect(check.y).toBeGreaterThan(node.y + node.height)
+  expect(check.x).toBeGreaterThan(node.x)
+  expect(check.x + check.width).toBeLessThanOrEqual(node.x + node.width)
+  expect((await field.boundingBox())!.y).toBeGreaterThan(check.y + check.height)
+  await expect(strip.getByRole('checkbox', { name: '客户需求明确' })).toBeChecked()
+  await expect(buttons.nth(2)).toBeDisabled()
+  await expect(strip.getByRole('checkbox', { name: '协助客户立项' })).toBeDisabled()
+  await task.check()
+  await field.fill('认可方案')
+  await buttons.first().click()
+  await expect(task).toBeDisabled()
+  await expect(task).toBeChecked()
+  await buttons.nth(1).click()
+  await expect(field).toHaveValue('认可方案')
+  expect(writes).toHaveLength(0)
+  await page.getByRole('button', { name: '保存阶段' }).click()
+  await expect(page.getByRole('button', { name: '保存阶段' })).toBeDisabled()
+  expect(writes[0].input).toMatchObject({ stage: 2, completedTasks: ['获得关键人支持'] })
+  await page.getByRole('tab', { name: '成本单' }).click()
+  await page.getByRole('tab', { name: '项目进展' }).click()
+  await expect(task).toBeChecked()
+  await page.getByRole('link', { name: '返回项目列表' }).click()
+  await expect(page).toHaveURL(/\/projects\?layout=horizontal$/)
+})
+
 test('short-journey', { tag: '@简化项目从需求识别进入第二步引导采购，只能返回第一步' }, async ({ page }) => {
   const { project, writes } = await setup(page)
   project.stagePath = [1, 4, 6]
