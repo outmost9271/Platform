@@ -2,7 +2,6 @@ import { mdiCalendarTodayOutline, mdiCalendarWeekOutline, mdiTicketConfirmationO
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { WorkspacePage } from '@App/layout/WorkspacePage'
-import { DailyReportSection } from '@Features/dailyReports'
 import { TicketSection, readTicketFilters, writeTicketFilters } from '@Features/serviceTickets'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 
@@ -38,7 +37,6 @@ export default function Reports() {
         },
       }}
     >
-      {tabs[active].tabKey === 'daily' && <DailyReportSection />}
       {selected === 'service-tickets' && <TicketSection ticketId={ticketId} />}
     </WorkspacePage>
   )
