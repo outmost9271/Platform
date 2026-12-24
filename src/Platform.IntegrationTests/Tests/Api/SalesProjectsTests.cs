@@ -699,9 +699,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var history = await Read(client, path + "/history");
         var archives = history.GetProperty("archives");
         Assert.Equal([3L, 1L], archives.EnumerateArray().Select(Version));
-        AssertJson(archives[1], new { version = 1, time, userName, stage = 1, goals = new[] { "needs", "nextPlan" }, strategy = "先试点", nextPlan = "提交清单" });
-        AssertJson(archives[0], new { version = 3, time = third.GetProperty("event").GetProperty("time"), userName,
-            stage = 2, goals = Array.Empty<string>(), strategy = "", nextPlan = "" });
+        AssertJson(archives[1], new { version = 1, time, goals = new[] { "needs", "nextPlan" } });
+        AssertJson(archives[0], new { version = 3, time = third.GetProperty("event").GetProperty("time"), goals = Array.Empty<string>() });
+        Assert.Equal(2, (await Read(client, path + "/archives/3")).GetProperty("stage").GetInt32());
         AssertJson(await Read(client, path + "/archives/1"), new {
             projectId = id, version = 1, time, userName, stage = 1, input.Name, items = first.GetProperty("items")
         });
@@ -712,55 +712,18 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
-    public async Task AnalysisHistoryPagesOnlyOtherCompletedCustomerProjectsWithArchivesAndRedactsChannels()
+    public async Task AnalysisHistoryDoesNotMixProjectsOfTheSameCustomer()
     {
         var sales = await Login(); using var client = sales.Client;
-        var viewer = await Login(Role.User); using var other = viewer.Client;
-        await GrantProjectAccess(sales, viewer);
         var input = await Input(sales);
-        var channels = await LinkChannels(client, input.CustomerId, 2);
-        var current = ProjectRow(input, 6, "won");
-        var completed = Enumerable.Range(0, 11).Select(i => {
-            var p = ProjectRow(input with { Name = $"已完结{i}" }, 6, "lost");
-            p.CompletedDate = new DateOnly(2026, 1, i == 0 ? 2 : 1);
-            p.ChannelIds = [.. channels.Select(c => c.Id)];
-            p.ChannelNames = [.. channels.Select(c => c.FullName)];
-            return p;
-        }).OrderByDescending(p => p.CompletedDate).ThenBy(p => p.Id).ToArray();
-        await using (var scope = factory.Services.CreateAsyncScope()) {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var foreign = ProjectRow(await Input(sales), 6, "won");
-            var time = new DateTimeOffset(2025, 12, 1, 0, 0, 0, TimeSpan.Zero);
-            const string content = """
-                {"updatedAt":"2025-12-01T00:00:00Z","updatedByName":"销售","items":{
-                    "needs":{"text":"需求","achieved":false,"updatedAt":"2025-12-01T00:00:00Z","updatedByName":"销售"}}}
-                """;
-            foreach (var p in completed.Append(current).Append(foreign).Append(ProjectRow(input))) {
-                p.CreatedAt = time.AddDays(-1);
-                db.SalesProjects.Add(p);
-                db.SalesProjectAnalyses.Add(new() { ProjectId = p.Id, Version = 4, Content = content });
-                foreach (var version in new[] { 1, 3 }) db.SalesProjectAnalysisArchives.Add(new() {
-                    ProjectId = p.Id, Version = version, Time = time,
-                    Stage = 1, Name = p.Name, UserName = "销售", Content = content
-                });
-            }
-            db.SalesProjects.Add(ProjectRow(input, 6, "invalid"));
-            await db.SaveChangesAsync(Token);
-        }
-        var path = $"/api/sales-projects/{current.Id}/analysis/history";
-        using var badPage = await client.GetAsync(path + "?relatedPage=0", Token);
-        Assert.Equal(HttpStatusCode.BadRequest, badPage.StatusCode);
-        var first = await Read(client, path);
-        var second = await Read(other, path + "?relatedPage=2");
-        Assert.Equal(11, first.GetProperty("relatedTotal").GetInt32());
-        Assert.Equal(11, second.GetProperty("relatedTotal").GetInt32());
-        var ownerName = (await Detail(sales, current.Id)).GetProperty("ownerName").GetString();
-        object Row(SalesProject p, bool visible) => new { projectId = p.Id, p.Name, channelNames = visible ? p.ChannelNames : null,
-            ownerName, createdAt = p.CreatedAt.ToUnixTimeMilliseconds(), p.CompletedDate, p.OpportunityAmount, version = 3 };
-        AssertJson(first.GetProperty("related"), completed.Take(10).Select(p => Row(p, true)));
-        AssertJson(second.GetProperty("related"), new[] { Row(completed[^1], false) });
-        var detail = await Read(other, $"/api/sales-projects/{completed[^1].Id}/analysis/archives/3");
-        Assert.Equal(completed[^1].Id, detail.GetProperty("projectId").GetGuid());
+        var id = (await Send(client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
+        var other = (await Send(client, "/api/sales-projects", input with { Name = "其他项目" })).GetProperty("id").GetGuid();
+        await Send(client, $"/api/sales-projects/{other}/analysis", new SalesAnalysisInput(0, new() {
+            ["needs"] = new("其他项目的需求", true)
+        }, Archive: true), true);
+        AssertJson(await Read(client, $"/api/sales-projects/{id}/analysis/history"), new { archives = Array.Empty<object>() });
+        using var missing = await client.GetAsync($"/api/sales-projects/{id}/analysis/archives/1", Token);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]

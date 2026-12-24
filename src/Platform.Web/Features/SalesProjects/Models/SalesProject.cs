@@ -63,9 +63,7 @@ public sealed class SalesProjectAnalysis
         return new() {
             ProjectId = ProjectId, Version = Version, Time = time, UserName = data.UpdatedByName,
             Stage = project.Stage, Name = project.Name, Content = Content,
-            Goals = [.. data.Items.Where(pair => pair.Value.Achieved).Select(pair => pair.Key)],
-            Strategy = data.Items.GetValueOrDefault("strategy")?.Text ?? "",
-            NextPlan = data.Items.GetValueOrDefault("nextPlan")?.Text ?? ""
+            Goals = [.. data.Items.Where(pair => pair.Value.Achieved).Select(pair => pair.Key)]
         };
     }
 }
@@ -80,8 +78,6 @@ public sealed class SalesProjectAnalysisArchive
     [MaxLength(200)] public string Name { get; init; } = "";
     // History only needs these summaries. Fetch the full snapshot for a single version on demand.
     public string[] Goals { get; init; } = [];
-    [MaxLength(4000)] public string Strategy { get; init; } = "";
-    [MaxLength(4000)] public string NextPlan { get; init; } = "";
     public string Content { get; init; } = "{}";
     internal ProjectAnalysisData Read() => JsonSerializer.Deserialize<ProjectAnalysisData>(Content, ProjectJson.Options)!;
 }

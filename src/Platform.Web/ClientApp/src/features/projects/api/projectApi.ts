@@ -172,7 +172,7 @@ export interface ProjectDetail extends ProjectSummary {
 }
 
 export interface ProjectListResponse {
-  items: ProjectSummary[]
+  items: (ProjectSummary & { analysisCount: number })[]
   stageCounts: number[]
   total: number
   page: number

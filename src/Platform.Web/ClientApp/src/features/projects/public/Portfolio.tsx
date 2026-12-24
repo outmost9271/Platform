@@ -133,7 +133,9 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
           <Link className={`${css.line} ${css.record}`} to={`/projects/${item.id}`} {...list.link}>
             <div>
               <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text>
-              <Text size="xs" ff="monospace" c="dimmed">{item.code}</Text>
+              <Text size="xs" c="dimmed"><span className={css.code}>{item.code}</span>
+                {item.analysisCount > 0 && text(` · 分析存档 ${item.analysisCount} 次`, ` · ${item.analysisCount} archived`)}
+              </Text>
             </div>
             <div>
               <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>

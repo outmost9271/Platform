@@ -213,20 +213,19 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     {feedback}
     <div inert={refreshing || undefined} aria-busy={refreshing}>{bid}</div>
   </Stack>
+  const projectActions = <>
+    {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
+    {refreshAction}
+    {editable && <Button variant="default" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
+      disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
+  </>
   return <Stack gap="md" className={css.file}>
     <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active}
       aside={<div className={css.heading}>{returned}<Title order={1}>{project.name}</Title></div>}
       onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
-      <WorkspaceToolbar className={css.summary} actions={
-        <>
-          {!editable && <Badge color="gray">{text('只读', 'Read only')}</Badge>}
-          {refreshAction}
-          {editable && <Button variant="default" h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPencilOutline} size={0.85} aria-hidden="true" />}
-            disabled={locked || refreshing} onClick={() => setEditor('identity')}>{text('编辑项目资料', 'Edit project')}</Button>}
-        </>
-      }>
+      {view !== 'analysis' && <WorkspaceToolbar className={css.summary} actions={projectActions}>
         <ProjectFacts project={project} canReadChannels={meta.canReadChannels} />
-      </WorkspaceToolbar>
+      </WorkspaceToolbar>}
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? bid :
@@ -235,7 +234,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             addAction={editable &&
               <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
                 disabled={refreshing} onClick={() => setEditor('follow-up')}>{text('新增跟进', 'Add follow-up')}</Button>} /> :
-          view === 'analysis' ? <ProjectAnalysis projectId={project.id} token={meta.requestToken} editable={editable}
+          view === 'analysis' ? <ProjectAnalysis key={project.id} project={project} meta={meta} actions={projectActions} editable={editable}
             refreshId={refreshId} onLock={setLocked} onSaved={event => setProject(current => current && ({ ...current,
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :

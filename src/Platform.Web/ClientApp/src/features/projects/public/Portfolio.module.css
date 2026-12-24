@@ -56,6 +56,8 @@
 .columns { composes: columns from '../../../shared/styles/RecordList.module.css'; }
 .record { composes: link from '../../../shared/styles/RecordList.module.css'; }
 
+.code { font-family: var(--mantine-font-family-monospace); }
+
 .position {
   display: flex;
   align-items: center;

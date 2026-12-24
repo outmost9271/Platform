@@ -280,7 +280,7 @@ seed
 # Only explicit saves produce archives. Check that summaries and stage snapshots describe the saved versions.
 [[ $(sql 'WITH archives AS (
     SELECT a.*, a."Content"::jsonb->$$items$$ AS items, p."Name" AS project_name, p."Stage" AS current_stage,
-        p."CustomerId", c."Version" AS current_version, c."Content" AS current_content
+        c."Version" AS current_version, c."Content" AS current_content
     FROM "SalesProjectAnalysisArchives" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"
         LEFT JOIN "SalesProjectAnalyses" c ON c."ProjectId" = a."ProjectId"
   )
@@ -289,12 +289,9 @@ seed
             ELSE "Stage" = 1 AND "Content" <> current_content END
         AND "UserName" = "Content"::jsonb->>$$updatedByName$$
         AND abs(extract(epoch FROM ("Time" - ("Content"::jsonb->>$$updatedAt$$)::timestamptz))) < 0.001
-        AND "Strategy" = items->$$strategy$$->>$$text$$ AND "NextPlan" = items->$$nextPlan$$->>$$text$$
         AND ARRAY(SELECT key FROM jsonb_each(items) WHERE (value->>$$achieved$$)::boolean ORDER BY key)
             = ARRAY(SELECT goal FROM unnest("Goals") goal ORDER BY goal)) IS TRUE)
     AND bool_or("Version" < current_version) AND count(DISTINCT (current_stage = 6)) = 2
-    AND EXISTS (SELECT 1 FROM archives a JOIN "SalesProjects" p ON p."CustomerId" = a."CustomerId"
-        WHERE a.current_stage = 6 AND p."Stage" < 6)
     AND EXISTS (SELECT 1 FROM "SalesProjectAnalyses" c WHERE NOT EXISTS (
         SELECT 1 FROM archives a WHERE a."ProjectId" = c."ProjectId"))
   FROM archives') == t ]]

@@ -1,5 +1,5 @@
 import { loadProjectsData, projectsBaseUrl, writeProjects } from './projectApi'
-import { analysisDraft, type AnalysisDraft, type AnalysisRecord } from '../model/analysis'
+import { analysisDraft, type AnalysisDraft, type AnalysisRecord, type ArchiveRef, type ArchiveSnapshot, type AnalysisHistory } from '../model/analysis'
 
 function checkedRecord(record: AnalysisRecord, id: string, after?: number) {
   if (record?.projectId !== id || !Number.isSafeInteger(record.version) || !record.items ||
@@ -16,8 +16,18 @@ export async function readAnalysis(projectId: string, after?: number) {
   return checkedRecord(latest, projectId, after)
 }
 
-export async function saveAnalysis(record: AnalysisRecord, draft: AnalysisDraft, token: string) {
+export async function saveAnalysis(record: AnalysisRecord, items: Partial<AnalysisDraft>, token: string, archive: boolean) {
   const { projectId, version } = record
-  const saved = await writeProjects<AnalysisRecord>(`/${projectId}/analysis`, { version, items: analysisDraft(draft) }, token, 'put')
+  const saved = await writeProjects<AnalysisRecord>(`/${projectId}/analysis`, { version, items: analysisDraft(items), archive }, token, 'put')
   return checkedRecord(saved, projectId, version)
+}
+
+export function readHistory(projectId: string) {
+  return loadProjectsData<AnalysisHistory>(`${projectsBaseUrl}/${projectId}/analysis/history`)
+}
+
+export async function readArchive({ projectId, version }: ArchiveRef) {
+  const snapshot = await loadProjectsData<ArchiveSnapshot>(`${projectsBaseUrl}/${projectId}/analysis/archives/${version}`)
+  if (snapshot?.projectId !== projectId || snapshot.version !== version || !snapshot.items) throw new Error('Mismatched analysis archive')
+  return snapshot
 }
