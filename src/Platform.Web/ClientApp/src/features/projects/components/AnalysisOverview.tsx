@@ -7,6 +7,7 @@ import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 import { analysisRings, winOutlook, type AnalysisKey } from '../model/analysis'
 import { getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
+import { projectQuotes } from '../model/workflow'
 import css from './ProjectAnalysis.module.css'
 
 export function AnalysisScore({ goals }: { goals: readonly AnalysisKey[] }) {
@@ -70,8 +71,8 @@ export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[
   const text = useBilingualText()
   const stageText = useStageText()
   const { statuses } = useProjectLabels()
-  const quote = project.content.quotes.find(q => q.status === 'approved')
-  const products = Array.from(new Set((quote ?? project.content.costSheet).lines.map(line => line.name)))
+  const { approved, latestSaved } = projectQuotes(project.content.quotes)
+  const products = Array.from(new Set((approved ?? latestSaved)?.lines.map(line => line.product.trim()).filter(Boolean)))
   return <Stack gap="sm">
     <AnalysisRings goals={goals} />
     <div className={css.facts} role="group" aria-label={text('项目基本信息', 'Project information')}>
@@ -83,7 +84,7 @@ export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[
       <div>{text('商机金额：', 'Opportunity: ')}<strong>{formatMoney(project.opportunityAmount)}</strong></div>
       <Badge size="lg">{stageText(getStageName(meta.stages, project.stage, text('已完结', 'Closed')))}</Badge>
       <Group gap="xs" className={css.products}>
-        {quote ? text('生效报价产品：', 'Approved quote items: ') : text('成本单产品：', 'Cost sheet items: ')}
+        {approved ? text('生效报价产品：', 'Products on approved quote: ') : text('最近报价产品：', 'Products on latest quote: ')}
         {products.length ? products.map(name => <Badge key={name} size="lg" tt="none">{name}</Badge>) : '—'}
       </Group>
     </div>

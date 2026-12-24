@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { changeOutcome, chooseCustomer, initialIdentity, projectChoices, projectInput, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
+import { changeOutcome, chooseCustomer, initialIdentity, projectChoices, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
 import { emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
-import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
+import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['资金来源清楚'] }
 const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['赢单策略/引导采购方式'] }
@@ -21,11 +21,25 @@ const project: ProjectDetail = {
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
-  content: { requirement: '', budget: '', stages: {}, quotes: [], costSheet: { lines: [], note: '', total: 0 },
-    followUps: [], events: [], completedBy: null },
+  content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completedBy: null },
 }
 
 const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'] }
+
+const draftQuote: ProjectQuote = {
+  id: 'draft', code: 'BJ0002', projectName: '', status: 'draft', note: '', total: 120, costTotal: 80, discountRate: 100, partners: [],
+  lines: [{ groupKey: 1, product: '网络设备', name: '交换机', specification: '', quantity: 1, unit: '台', unitPrice: 120,
+    costPrice: 80, listPrice: 120, taxRate: '13%', remark: '' }],
+  submittedAt: null, submittedBy: null, submittedByName: '', withdrawnAt: null, withdrawnBy: null, withdrawnByName: '',
+  customerName: '', approvalRouteId: null, approvalRouteName: null, steps: [],
+}
+const approvedQuote: ProjectQuote = {
+  ...draftQuote, id: 'submitted', code: 'BJ0001', status: 'approved', submittedAt: 1, submittedBy: project.ownerId,
+  submittedByName: project.ownerName, projectName: project.name, customerName: project.customerName,
+  approvalRouteId: 'route', approvalRouteName: '标准路线', steps: ['初审', '终审'].map(label => ({
+    label, userId: label, userName: label, status: 'approved' as const, decidedAt: 2, opinion: '',
+  })),
+}
 
 describe('项目建档与阶段边界', () => {
   it('新建项目只预填当前负责销售，状态、类型、预签时间和商机金额留空', () => {
@@ -180,13 +194,33 @@ describe('项目建档与阶段边界', () => {
     expect(stageRollback(third, actor)?.targets).toEqual([first, second])
     expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])
   })
+  it('报价门槛只看已保存明细，不限状态；取最近一张非空报价，忽略空单和说明', () => {
+    const empty = { ...draftQuote, id: 'empty', code: 'BJ0003', note: '待填写', lines: [], total: 0, costTotal: 0 }
+    expect(projectQuotes([]).latestSaved).toBeUndefined()
+    expect(projectQuotes([empty]).latestSaved).toBeUndefined()
+    for (const status of ['draft', 'pending', 'approved', 'withdrawn', 'rejected'] as const) {
+      const saved = { ...approvedQuote, status }
+      expect(projectQuotes([saved, empty]).latestSaved).toBe(saved)
+    }
+    const { latestSaved, approved } = projectQuotes([approvedQuote, draftQuote, empty])
+    expect(latestSaved).toBe(draftQuote)
+    expect(approved).toBe(approvedQuote)
+  })
+  it('仅认唯一逐级通过且未撤回的生效报价，不能用其他单据的明细补齐空单', () => {
+    for (const status of ['pending', 'approved'] as const) {
+      const other = { ...draftQuote, status, steps: approvedQuote.steps }
+      expect(projectQuotes([approvedQuote, other]).approved).toBeUndefined()
+      expect(projectQuotes([other, approvedQuote]).approved).toBeUndefined()
+    }
+    for (const invalid of [
+      { ...approvedQuote, withdrawnAt: 3 }, { ...approvedQuote, status: 'withdrawn' as const },
+      { ...approvedQuote, lines: [] }, { ...approvedQuote, total: 0 }, { ...approvedQuote, steps: [] },
+      { ...approvedQuote, steps: [approvedQuote.steps[0], { ...approvedQuote.steps[1], status: 'pending' as const }] },
+    ]) expect(projectQuotes([invalid, draftQuote]).approved).toBeUndefined()
+  })
   it('回退时按整组单据识别审批锁和仍生效的已通过报价，不受新建草稿影响', () => {
-    const draft = { id: 'draft', code: 'BJ0002', projectName: '', status: 'draft' as const, lines: [], note: '', total: 0, steps: [],
-      submittedAt: null, submittedBy: null, submittedByName: '', withdrawnAt: null, withdrawnBy: null, withdrawnByName: '',
-      customerName: '', approvalRouteId: null, approvalRouteName: null }
     const withQuote = (status: 'pending' | 'approved' | 'withdrawn') => ({ ...standard, stage: status === 'approved' ? 5 : 4,
-      content: { ...standard.content, quotes: [{ ...draft, id: 'submitted', code: 'BJ0001', status, submittedAt: 1,
-        submittedBy: project.ownerId, submittedByName: project.ownerName, projectName: project.name, customerName: project.customerName }, draft] } })
+      content: { ...standard.content, quotes: [{ ...approvedQuote, status }, draftQuote] } })
     expect(stageRollback(withQuote('approved'), meta)).toMatchObject({ pending: false, approved: true })
     expect(stageRollback(withQuote('pending'), meta)).toMatchObject({ pending: true, approved: false })
     expect(stageRollback(withQuote('withdrawn'), meta)).toMatchObject({ pending: false, approved: false })

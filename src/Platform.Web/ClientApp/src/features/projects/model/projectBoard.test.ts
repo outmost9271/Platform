@@ -4,22 +4,24 @@ import { emptyFilters, projectQuery } from './projectFilters'
 
 const metrics: ProjectMetrics = {
   count: 6, customerCount: 3, opportunityAmount: 40000, open: 2, openAmount: 5000, won: 2, lost: 1, invalid: 1, winRate: 66.67,
-  quotedCount: 5, pending: 1, approvedCount: 4, approvedAmount: 26000, quotePairedCount: 3, quotePairedAmount: 16000,
-  quoteCostAmount: 14000, quoteProfit: 2000, quoteMargin: 12.5, contractCount: 2, contractAmount: 12000,
-  pairedCount: 1, pairedAmount: 2000, costAmount: 2600, grossProfit: -600, grossMargin: -30, negativeProfitCount: 1,
+  quotedCount: 5, pending: 1, approvedCount: 4, approvedAmount: 26000, quotePairedCount: 4, quotePairedAmount: 26000,
+  quoteCostAmount: 22750, quoteProfit: 3250, quoteMargin: 12.5, contractCount: 2, contractAmount: 12000,
+  pairedCount: 2, pairedAmount: 12000, costAmount: 15600, grossProfit: -3600, grossMargin: -30, negativeProfitCount: 1,
   highRisk: 1, highRiskAmount: 3000, overdue: 1, overdueAmount: 2000, unfollowed: 1,
 }
 
 describe('项目看板', () => {
-  it('切换合同与报价口径时，同步切换可计算金额、覆盖量、成本与毛利，保留负值', () => {
-    expect(financials(metrics, 'contracts')).toEqual({ eligible: 2, paired: 1, amount: 2000, cost: 2600, profit: -600, margin: -30 })
-    expect(financials(metrics, 'quotes')).toEqual({ eligible: 4, paired: 3, amount: 16000, cost: 14000, profit: 2000, margin: 12.5 })
+  it('在赢单与全部生效报价间切换时，金额、成本与毛利按同一批报价展示，保留负值', () => {
+    expect(financials(metrics, 'contracts')).toEqual({ eligible: 2, paired: 2, amount: 12000, cost: 15600, profit: -3600, margin: -30 })
+    expect(financials(metrics, 'quotes')).toEqual({ eligible: 4, paired: 4, amount: 26000, cost: 22750, profit: 3250, margin: 12.5 })
     expect(rateText(metrics.grossMargin)).toBe('-30.00%')
   })
-  it('没有配对成本时不显示虚假零值，真实零毛利显示 0.00%', () => {
-    expect(financials({ ...metrics, pairedCount: 0 }, 'contracts')).toMatchObject({ cost: null, profit: null, margin: null, amount: null })
+  it('没有生效报价时不显示虚假零值，保留真实零成本和零毛利', () => {
+    const none = { ...metrics, contractCount: 0, contractAmount: 0, pairedCount: 0, pairedAmount: 0, costAmount: 0, grossProfit: 0, grossMargin: null }
+    expect(financials(none, 'contracts')).toMatchObject({ cost: null, profit: null, margin: null, amount: null })
     expect(rateText(null)).toBe('—')
-    expect(rateText(financials({ ...metrics, grossMargin: 0, grossProfit: 0 }, 'contracts').margin)).toBe('0.00%')
+    expect(financials({ ...metrics, costAmount: 0, grossProfit: 12000, grossMargin: 100 }, 'contracts').cost).toBe(0)
+    expect(rateText(financials({ ...metrics, costAmount: 12000, grossMargin: 0, grossProfit: 0 }, 'contracts').margin)).toBe('0.00%')
   })
   it('复用全量筛选且不带页码，钻取只收窄该维度，保留关键词和其他条件', () => {
     const filters = { ...emptyFilters, ownerId: ['a', 'b'], result: ['open'], stage: ['1', '4'], minAmount: '100' }

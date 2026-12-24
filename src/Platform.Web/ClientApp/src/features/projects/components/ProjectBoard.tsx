@@ -83,7 +83,7 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
           {text(`赢单且报价生效 ${m.contractCount} 项`, `${m.contractCount} wins with an approved quote`)}
         </Metric>
         <Metric icon={mdiCashMinus} label={contracts ? text('合同成本', 'Contract cost') : text('报价成本', 'Quote cost')} value={money(cost)}>
-          {text(`成本覆盖 ${paired} / ${count} 项`, `Costs recorded: ${paired} / ${count}`)}
+          {text(`取自 ${paired} 张生效报价`, `From ${paired} approved quotes`)}
         </Metric>
         <Metric icon={mdiChartLine} label={text('毛利金额', 'Gross profit')} negative={profit !== null && profit < 0} value={money(profit)}>
           {contracts ? text('按赢单合同计算', 'Won contracts') : text('按生效报价计算', 'Approved quotes')}
@@ -97,8 +97,8 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
         <Text size="sm">
           {m.contractCount < m.won && text(`${m.won - m.contractCount} 个赢单项目无生效报价，未计入合同金额。`,
             `${m.won - m.contractCount} wins without approved quotes excluded from contract value. `)}
-          {paired < count && text(`${count - paired} 个项目缺少成本明细，未计入毛利和毛利率。`,
-            `${count - paired} projects without costs excluded from profit and margin.`)}
+          {paired < count && text(`${count - paired} 张生效报价未计入毛利和毛利率。`,
+            `${count - paired} approved quotes excluded from profit and margin.`)}
         </Text>
       </Group>}
     </Stack>
@@ -155,8 +155,8 @@ export function ProjectBoard({ data, steps, results, filters, options, setOption
           'All matching projects are counted, regardless of pagination. Opportunity amounts come from project records. Customers are distinct. Months refer to expected signing.')}</Text>
         <Text size="sm">{text('生效报价只取每个项目唯一、逐级通过且未撤回的含税报价。合同金额仅累计赢单项目的生效报价，不代表实际回款。两项有重叠，不能相加。',
           'An approved quote must be unique, fully approved and not withdrawn. Contract value includes only won projects with such quotes. These tax-inclusive figures overlap and do not represent collections.')}</Text>
-        <Text size="sm">{text('合同毛利只统计赢单合同，报价毛利统计全部生效报价。只有已保存成本明细的项目参与计算。毛利＝计入金额－含税成本，毛利率＝毛利合计÷计入金额合计。没有可计算的项目显示「—」。',
-          'Profit uses won contracts or all approved quotes, with saved costs only. Gross profit is included value less tax-inclusive costs. Margin is total profit divided by total included value. Missing data shows as —.')}</Text>
+        <Text size="sm">{text('合同毛利只统计赢单项目的生效报价，报价毛利统计全部生效报价。单张报价的毛利＝含税报价金额－本单含税成本。毛利率＝毛利合计÷计入的含税报价合计。没有可计算的项目显示「—」。',
+          'Contract profit covers approved quotes on won projects only. Quote profit covers all approved quotes. Each quote contributes its tax-inclusive total less its own tax-inclusive cost. Margin is total profit divided by the sum of included quote totals. A dash means no projects qualify.')}</Text>
         <Text size="sm">{text('赢单率＝赢单数÷（赢单数＋输单数）。重点关注中的高风险、逾期和未跟进仅统计进行中项目，金额为商机金额。逾期指预签时间早于北京时间今天，未跟进指没有项目跟进记录。各项可能重叠。',
           'Win rate excludes open and invalid projects. Risk, overdue signing and missing follow-ups refer to open projects and opportunity values. Overdue means before today in Beijing. Attention groups may overlap.')}</Text>
       </Stack>
