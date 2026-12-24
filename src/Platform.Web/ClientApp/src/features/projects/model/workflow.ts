@@ -1,6 +1,6 @@
 import type { ChannelOption } from '@Features/channels/public/options'
 import type {
-  Choice, ContactChoice, Discovery, ProjectAttributes, ProjectDetail, ProjectIdentity, ProjectMetadata, StageData, StageDefinition,
+  Choice, ContactChoice, Discovery, ProjectAttributes, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, StageData, StageDefinition,
 } from '../api/projectApi'
 
 type IdentityDraft = Pick<ProjectIdentity, 'name' | 'customerId' | 'ownerId'> & Pick<ProjectDetail, 'contacts' | 'channels'> & {
@@ -115,12 +115,24 @@ export function projectSteps(project: ProjectDetail, meta: ProjectMetadata) {
   return project.stagePath.map((id) => meta.stages.find((stage) => stage.number === id)!)
 }
 
+export function projectQuotes(quotes: readonly ProjectQuote[]) {
+  // The API appends new quotes. Any persisted lines satisfy the initial gate, regardless of review status.
+  const latestSaved = quotes.findLast(quote => quote.lines.length > 0)
+  // Match SalesProjectRules.ApprovedQuote: a second active candidate makes the result ambiguous.
+  const active = quotes.filter(quote => quote.status === 'approved' || quote.status === 'pending')
+  const candidate = active.length === 1 ? active[0] : undefined
+  const approved = candidate?.status === 'approved' && candidate.withdrawnAt === null &&
+    candidate.lines.length > 0 && candidate.total > 0 && candidate.steps.length >= 2 && candidate.steps.length <= 10 &&
+    candidate.steps.every(step => step.status === 'approved') ? candidate : undefined
+  return { latestSaved, approved }
+}
+
 export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
   const position = project.stagePath.indexOf(project.stage)
   if (project.result !== 'open' || position < 1 || (!meta.isAdmin && meta.userId !== project.ownerId)) return null
   const targets = projectSteps(project, meta).slice(0, position)
   const { quotes } = project.content
-  return { targets, pending: quotes.some((quote) => quote.status === 'pending'), approved: quotes.some((quote) => quote.status === 'approved') }
+  return { targets, pending: quotes.some((quote) => quote.status === 'pending'), approved: !!projectQuotes(quotes).approved }
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {

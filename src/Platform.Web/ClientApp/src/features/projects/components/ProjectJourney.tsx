@@ -17,7 +17,7 @@ import { formatMoney } from '@Shared/utils/currency'
 import { activeBid, quoteStage } from '../model/bidDraft'
 import { computeGrossProfit } from '../model/quoteMath'
 import { useProjectMutation } from '../hooks/useProjectMutation'
-import { applicableTasks, closingStage, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount, type StageDraft } from '../model/workflow'
+import { applicableTasks, closingStage, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount, type StageDraft } from '../model/workflow'
 import { ClosingFields } from './ClosingFields'
 import { HorizontalStages } from './HorizontalStages'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
@@ -117,9 +117,10 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
   </DraggableModal>
 }
 
-export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCost, onCloseProject }: DetailActions & {
-  onQuote: (id: string | null) => void; onCost: () => void; onCloseProject: () => void
+export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCloseProject }: DetailActions & {
+  onQuote: (id: string | null) => void; onCloseProject: () => void
 }) {
+  const { t } = useTranslation()
   const text = useBilingualText()
   const stageText = useStageText()
   const horizontal = meta.stageLayout === 'horizontal'
@@ -140,21 +141,22 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   useLayoutEffect(() => { onLock(locked); return () => onLock(false) }, [locked, onLock])
   const viewingCurrent = view === current.number
   const step = stages.find((item) => item.number === view) ?? current
-  const { quotes, costSheet } = project.content
-  const costReady = costSheet.lines.length > 0
-  const beforeDiscovery = !costReady && project.stage === 1 && project.stagePath[1] === quoteStage
+  const { quotes } = project.content
+  const { latestSaved, approved } = projectQuotes(quotes)
+  const beforeDiscovery = !latestSaved && project.stage === 1 && project.stagePath[1] === quoteStage
   const canManage = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
   const editing = canManage && !beforeDiscovery
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
-  const quote = activeBid(quotes) ?? quotes.findLast((item) => item.status === 'draft') ?? quotes.at(-1)
-  const profit = (view === quoteStage || view === 5) && quote?.status === 'approved' && costReady
-    ? computeGrossProfit(quote.total, costSheet.total) : null
+  const procurement = view === quoteStage
+  const quote = procurement ? activeBid(quotes) ?? quotes.findLast(item => item.status === 'draft') ?? quotes.at(-1) : undefined
+  const profit = (procurement || view === 5) && approved && Number.isFinite(approved.costTotal)
+    ? computeGrossProfit(approved.total, approved.costTotal) : null
   const quoteLabels = useQuoteLabels()
   const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
-  const needsApproval = project.stage === quoteStage && quote?.status !== 'approved'
-  const ready = costReady && (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
+  const needsApproval = project.stage === quoteStage && !approved
+  const ready = !!latestSaved && (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const tasks = applicableTasks(step, shown)
   function changeTask(task: string, checked: boolean) {
     if (!editing || busy || !tasks.includes(task)) return
@@ -176,7 +178,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     if (gaps.fields) return text(`还需填写 ${gaps.fields} 项信息`, `Fields remaining: ${gaps.fields}`)
     if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
     if (dirty) return text('请先保存阶段信息', 'Save progress first')
-    if (!costReady) return text('请先完成成本单', 'Complete the cost sheet first')
+    if (!latestSaved) return t('projects.quote.saveItems')
     if (ready) return finalStage ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
     if (needsApproval) return enteringClosing ? text('报价审批通过后可进入项目完结', 'Quote approval is required before closing')
       : text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
@@ -239,7 +241,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         selected={viewingCurrent ? undefined : step} options={rollback} dismiss={() => setRollbackOpen(false)} />}
       <div className={css.main} inert={busy || undefined} aria-busy={busy}>
         {view === closingStage ? <ClosingFields draft={shown} edit={editing ? patch : undefined} createdAt={project.createdAt}
-          approvedAmount={quote?.status === 'approved' ? quote.total : undefined} /> : <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />}
+          approvedAmount={approved?.total} /> : <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />}
         <aside className={css.conditions}>
           {!horizontal && tasks.length > 0 && <Stack gap="xs">
             <Group justify="space-between" wrap="nowrap">
@@ -258,35 +260,26 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
             </Stack>
           </Stack>}
           {view === closingStage && <Stack gap="xs" className={tasks.length ? css.document : undefined}>
-            {quote?.status === 'approved' && <AmountRow label={text('生效报价', 'Approved quote')} value={formatMoney(quote.total)} />}
+            {approved && <AmountRow label={text('生效报价', 'Approved quote')} value={formatMoney(approved.total)} />}
             {!closed && <Text size="sm" c="dimmed">{shown.fields.项目结果 === 'won'
               ? text('请按合同核对签约金额。业绩仍按生效报价统计。', 'Verify the signed amount. Performance uses the approved quote.')
               : text('保存阶段不会完结项目。确认完结后，项目才转为只读。', 'Saving keeps the project open. Confirm closure to make it read-only.')}</Text>}
           </Stack>}
-          <Stack className={css.document} gap={6} role="group" aria-label={text('成本单', 'Cost sheet')}>
-            <Group gap="xs">
-              <Text fw={600}>{text('成本单', 'Cost sheet')}</Text>
-              <Badge variant="light" color={costReady ? 'teal' : 'orange'}>{costReady ? text('已完成', 'Complete') : text('未完成', 'Incomplete')}</Badge>
-              <Button ms="auto" variant="subtle" size="compact-sm" onClick={onCost} rightSection={<Icon path={mdiChevronRight} size={0.72} aria-hidden />}>
-                {canManage && !costReady ? text('去填写成本单', 'Fill in costs') : text('查看成本单', 'View cost sheet')}
-              </Button>
-            </Group>
-            {costReady ? <AmountRow label={text('含税成本', 'Cost incl. tax')} value={formatMoney(costSheet.total)} /> : <Text size="sm">{beforeDiscovery
-              ? text('请先完成成本单，再填写需求识别。', 'Complete the cost sheet before starting discovery.')
-              : project.stage === 1 ? text('进入价值认可前须完成成本单。', 'Complete the cost sheet before value recognition.')
-                : text('完成成本单后才能继续推进。', 'Complete the cost sheet to proceed.')}</Text>}
-          </Stack>
-          {view === quoteStage && <Stack className={css.document} gap={6} role="group" aria-label={text('报价单', 'Quotation')}>
+          {view <= quoteStage && <Stack className={css.document} gap={6} role="group" aria-label={text('报价单', 'Quotation')}>
             <Group gap="xs">
               <Text fw={600}>{text('报价单', 'Quotation')}</Text>
-              <Badge variant="light" color={quoteColor}>{quoteLabel}</Badge>
+              {procurement ? <Badge variant="light" color={quoteColor}>{quoteLabel}</Badge> :
+                <Badge variant="light" color={latestSaved ? 'teal' : 'orange'}>{latestSaved ? t('projects.quote.saved') : t('projects.quote.empty')}</Badge>}
               <Button ms="auto" variant="subtle" size="compact-sm" onClick={() => onQuote(quote?.id ?? null)} rightSection={<Icon path={mdiChevronRight} size={0.72} aria-hidden />}>
-                {editing && !quote ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}
+                {canManage && !latestSaved ? text('编制报价', 'Prepare quote') : text('查看报价', 'View quote')}
               </Button>
             </Group>
-            {quote?.status === 'approved' && <AmountRow label={quote.code} value={formatMoney(quote.total)} />}
+            {!latestSaved && <Text size="sm">{beforeDiscovery ? t('projects.quote.beforeDiscovery') : t('projects.quote.beforeAdvance')}</Text>}
+            {procurement && approved && <AmountRow label={approved.code} value={formatMoney(approved.total)} />}
           </Stack>}
-          {profit && <Stack className={css.document} gap={6} role="group" aria-label={text('项目毛利', 'Project gross profit')}>
+          {approved && profit && <Stack className={css.document} gap={6} role="group" aria-label={text('项目毛利', 'Project gross profit')}>
+            {!procurement && <AmountRow label={text('生效报价', 'Approved quote')} value={formatMoney(approved.total)} />}
+            <AmountRow label={text('含税成本', 'Cost incl. tax')} value={formatMoney(approved.costTotal)} />
             <AmountRow label={text('毛利金额', 'Gross profit')} value={formatMoney(profit.amount)} />
             <AmountRow label={text('毛利率', 'Gross margin')} value={profit.margin} />
           </Stack>}

@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import {
-  mdiAccountNetworkOutline, mdiAccountTieOutline, mdiCalculatorVariantOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
+  mdiAccountNetworkOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
   mdiFlagOutline, mdiTagOutline, mdiTransitConnectionVariant,
 } from '@mdi/js'
@@ -19,7 +19,6 @@ import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import BidDesk from '../components/BidDesk'
 import type { BidListPosition } from '../components/BidList'
-import CostSheet from '../components/CostSheet'
 import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
@@ -178,7 +177,6 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: mdiTransitConnectionVariant },
     { tabKey: 'analysis', label: text('项目分析(C631S)', 'Analysis (C631S)'), icon: mdiFileChartOutline },
     { tabKey: 'follow-ups', label: text('跟进记录', 'Follow-ups'), icon: mdiNoteTextOutline },
-    { tabKey: 'cost', label: text('成本单', 'Cost sheet'), icon: mdiCalculatorVariantOutline },
     { tabKey: 'quote', label: text('报价单', 'Quotation'), icon: mdiFileDocumentOutline },
     { tabKey: 'history', label: text('操作记录', 'Activity'), icon: mdiHistory },
   ]
@@ -221,7 +219,6 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       {feedback}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? bid :
-          view === 'cost' ? <CostSheet key={`${project.id}:${project.version}:${editable}`} {...props} editable={editable} /> :
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} canReadChannels={meta.canReadChannels && project.channels !== null}
             addAction={editable &&
               <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} aria-haspopup="dialog"
@@ -231,7 +228,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :
             <ProjectJourney {...props} key={project.version} onQuote={(selected) => changeView('quote', selected)}
-              onCost={() => changeView('cost')} onCloseProject={() => setEditor('close')} />}
+              onCloseProject={() => setEditor('close')} />}
       </div>
     </IconTabs>
     {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}
