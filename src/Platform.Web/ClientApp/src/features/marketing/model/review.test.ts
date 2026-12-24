@@ -8,8 +8,8 @@ function fixture(): Review {
     plan: {
       id: 'week', version: 1, kind: 'week', start: '2026-04-13', end: '2026-04-19', opportunityAmount: 0,
       performanceGoal: 0, completedPerformance: 0, opportunityCount: 1, opportunityItems: [{ ...customer, name: deal.name, amount: 0 }],
-      opportunities: [deal], projects: [{ id: 'other', name: '立项', currentStage: 1, targetStage: 4, stagePath: [1, 4],
-        actualStage: 4, completed: true, followUpDate: deal.date, description: '跟进' }],
+      opportunities: [deal], projects: [{ id: 'other', name: '立项', currentStage: 1, targetStage: 7, stagePath: [1, 4, 6],
+        actualStage: 7, completed: true, followUpDate: deal.date, description: '跟进' }],
       breakthroughs: [{ ...customer, contacts: [{ id: 'x', name: '经理' }], followUpDate: deal.date }],
     }, deals: [deal],
   } }
@@ -55,7 +55,7 @@ describe('计划完成', () => {
     const work = draft.decisions.filter((row) => row.kind !== 'opportunities')
     expect(work.map((row) => row.kind)).toEqual(['projects', 'breakthroughs'])
     for (const row of work) expect(checkDecision(plan, row)).toMatchObject({ completed: true, missing: false })
-    plan.projects[0].completed = false
+    plan.projects[0] = { ...plan.projects[0], actualStage: 6, completed: false }
     plan.breakthroughs[0].followUpDate = null
     for (const row of work) {
       expect(checkDecision(plan, row)).toMatchObject({ completed: false, missing: true, missingAction: false })

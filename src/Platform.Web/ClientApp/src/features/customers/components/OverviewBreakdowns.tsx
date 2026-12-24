@@ -9,6 +9,7 @@ import { DistributionRing } from '@Shared/ui/MetricDisplay'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { Empty } from '@Shared/ui/Empty'
 import { formatMoney } from '@Shared/utils/currency'
+import { closedProjectStage } from '../model/customerDrill'
 import { followUpSummary } from '../model/customerFollowUps'
 import {
   daysBetween, rate, recentRange, winRate, type CustomerOverviewData, type OpenMetric,
@@ -62,7 +63,7 @@ function Projects({ data, open }: { data: OverviewProjects; open: OpenMetric }) 
       <div>
         <Title order={3} size="sm" mb="xs">{t('customers.overview.stages')}</Title>
         {data.stages.map(({ stage, name, count }) => {
-          const label = stage === 6 ? t('customers.related.closed') : stageText(name)
+          const label = stage === closedProjectStage ? t('customers.related.closed') : stageText(name)
           return <UnstyledButton type="button" className={styles.stage} key={stage}
             onClick={() => open({ tab: 'projects', filters: { stage: String(stage) } })}>
             <span>{label}</span>

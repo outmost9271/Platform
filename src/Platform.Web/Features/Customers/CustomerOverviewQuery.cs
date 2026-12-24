@@ -31,14 +31,14 @@ internal sealed class CustomerOverviewQuery(AppDbContext db, Guid customerId, Cu
                 g.Key.Stage, g.Key.Result, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount)
             }).ToArrayAsync(token);
 
-        string[] results = ["open", "won", "lost", "invalid"];
+        string[] results = ["open", .. SalesProjectRules.CompletionResults];
         var byResult = groups.ToLookup(g => g.Result);
         int StageCount(int stage) => groups.Where(g => g.Stage == stage).Sum(g => g.Count);
         return new(groups.Sum(g => g.Count), groups.Sum(g => g.Amount),
             results.Select(result => new CustomerProjectResult(result, byResult[result].Sum(g => g.Count),
                 byResult[result].Sum(g => g.Amount))).ToArray(),
             [.. SalesProjectRules.Stages.Select(s => new CustomerProjectStage(s.Number, s.Name, StageCount(s.Number))),
-                new(6, "已完结", StageCount(6))]);
+                new(SalesProjectRules.ClosedStage, "已完结", StageCount(SalesProjectRules.ClosedStage))]);
     }
 
     private async Task<CustomerTicketsOverview> Tickets(CancellationToken token)

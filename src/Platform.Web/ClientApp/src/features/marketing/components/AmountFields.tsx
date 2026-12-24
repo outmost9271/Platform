@@ -18,8 +18,8 @@ export function PeriodGoal({ period, amount }: { period: Period; amount: number 
 
 export function PerformanceNote() {
   const text = useBilingualText()
-  return <Text size="sm" c="dimmed">{text('业绩按我负责且本期赢单的项目汇总，取最终核准的含税报价。',
-    'Sales use the final approved tax-inclusive quotes for projects I own and won this period.')}</Text>
+  return <Text size="sm" c="dimmed">{text('业绩只统计我负责且本期已完结的赢单项目，取最终核准的含税报价。',
+    'Sales use the final approved tax-inclusive quotes for projects I own that closed as won this period.')}</Text>
 }
 
 export function AmountFields({ period, parentAmount, plan, draft, change, submitted, firstField }: {

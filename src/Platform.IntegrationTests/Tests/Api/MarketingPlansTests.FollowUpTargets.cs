@@ -130,6 +130,7 @@ public sealed partial class MarketingPlansTests
         var closed = Row("C", sales);
         var foreign = Row("D", admin);
         var outside = Row("E", sales);
+        outside.Stage = 6; // Still writable; a follow-up alone does not meet the admin's closed target.
         var monday = new DateOnly(2024, 12, 30);
         var sunday = monday.AddDays(6);
         SetFollowUps(done, admin.Id, sunday.AddDays(1), sunday, monday);

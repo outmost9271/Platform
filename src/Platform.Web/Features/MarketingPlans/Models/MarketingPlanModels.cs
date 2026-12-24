@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Platform.Web.Features.SalesProjects;
 
 namespace Platform.Web.Features.MarketingPlans.Models;
 
@@ -87,8 +88,8 @@ public sealed record MarketingPlanInput(
 
         if (Projects == null || Breakthroughs == null) return "请完整提交项目推进和关键人突破。";
         if (Projects.Length > 100 || Breakthroughs.Length > 100) return "项目推进和关键人突破各最多 100 项。";
-        if (Projects.Any(p => p == null || p.Id == Guid.Empty || p.CurrentStage is < 1 or > 5 ||
-                p.TargetStage is < 1 or > 6 || !ValidText(p.Description, 1000)) ||
+        if (Projects.Any(p => p == null || p.Id == Guid.Empty || p.CurrentStage is < 1 or > SalesProjectRules.ClosingStage ||
+                p.TargetStage is < 1 or > SalesProjectRules.ClosedStage || !ValidText(p.Description, 1000)) ||
             Projects.DistinctBy(p => p.Id).Count() != Projects.Length)
             return "请选择不同的项目和有效的目标阶段，填写 1 至 1000 字的描述。";
         if (Breakthroughs.Any(b => b == null || b.CustomerId == Guid.Empty || !ValidText(b.Description, 1000) ||

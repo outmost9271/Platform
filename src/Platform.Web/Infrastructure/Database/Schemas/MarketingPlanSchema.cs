@@ -1,4 +1,5 @@
 using Platform.Web.Features.MarketingPlans.Models;
+using Platform.Web.Features.SalesProjects;
 
 namespace Platform.Web.Infrastructure.Database.Schemas;
 
@@ -12,6 +13,14 @@ internal static class MarketingPlanSchema
             OR ("Kind" = 'year' AND EXTRACT(MONTH FROM "Start") = 1)
         ))
         """;
+
+    // A stored path contains editable stages only. The closed outcome is valid only as a target.
+    private static string MatchesPath(bool simplified)
+    {
+        var path = SalesProjectRules.StagePath(simplified);
+        var steps = string.Join(" && ", path.Select((number, index) => $"@.stagePath[{index}] == {number}"));
+        return $"(@.stagePath.size() == {path.Count} && {steps})";
+    }
 
     // CHECK cannot run an aggregate subquery. Project only valid yuan amounts, require one per item,
     // and pad with zeros so the same bounded JSONPath sum also handles empty and partial lists.
@@ -40,6 +49,14 @@ internal static class MarketingPlanSchema
                     'strict $.size() == $count + {{MaxItems}} && {{WeeklySum}} == $total',
                     jsonb_build_object('count', "OpportunityCount", 'total', "OpportunityAmount")) IS TRUE)
                 AND jsonb_array_length("Content"::jsonb -> 'projects') <= 100
+                AND jsonb_array_length("Content"::jsonb -> 'projects') = jsonb_array_length(jsonb_path_query_array(
+                    "Content"::jsonb, '$.projects[*] ? (
+                        @.stagePath.type() == "array" && !(@.stagePath[*].type() != "number")
+                        && ({{MatchesPath(false)}} || {{MatchesPath(true)}})
+                        && @.currentStage.type() == "number" && @.targetStage.type() == "number"
+                        && @.currentStage == @.stagePath[*] && @.targetStage >= @.currentStage
+                        && (@.targetStage == @.stagePath[*] || @.targetStage == {{SalesProjectRules.ClosedStage}})
+                    )'))
                 AND jsonb_array_length("Content"::jsonb -> 'breakthroughs') <= 100
             ELSE FALSE
         END

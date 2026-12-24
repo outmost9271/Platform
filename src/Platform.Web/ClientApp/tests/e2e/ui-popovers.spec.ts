@@ -140,11 +140,13 @@ test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度�
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId, role: 'Admin' } }))
   const metadata: ProjectMetadata = {
     userId, users: [{ id: userId, name: '销售' }], isAdmin: true, canApprove: false, canReadChannels: true, requestToken: 'token',
-    stages: [{ number: 1, name: '需求识别', fields: [], tasks: ['客户需求已梳理', '时间规划已明确', '预算或资金情况已确认', '负责销售已确认'] }],
+    stages: ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结'].map((name, i) => ({
+      number: i + 1, name, fields: [], tasks: i === 0 ? ['客户需求已梳理', '时间规划已明确', '预算或资金情况已确认', '负责销售已确认'] : [],
+    })),
   }
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({ json: metadata }))
   await page.route((url) => url.pathname === '/api/sales-projects', (route) =>
-    route.fulfill({ json: { items: [], total: 0, page: 1, stageCounts: [0, 0, 0, 0, 0, 0] } }))
+    route.fulfill({ json: { items: [], total: 0, page: 1, stageCounts: Array.from({ length: metadata.stages.length + 1 }, () => 0) } }))
   await page.goto('/projects/new')
   const field = page.getByRole('dialog', { name: '新建项目' }).getByRole('button', { name: /预签时间/ })
   await field.evaluate((node) => node.scrollIntoView({ block: 'center' }))

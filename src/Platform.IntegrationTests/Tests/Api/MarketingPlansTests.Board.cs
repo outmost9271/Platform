@@ -262,13 +262,13 @@ public sealed partial class MarketingPlansTests
         var foreign = Closed("其他负责人", day, 100);
         foreign.OwnerId = other.Id;
         var open = Project(customer, sales.Id, "已通过但未完结", 1000, opened);
-        open.Stage = 5;
+        open.Stage = 6;
         AddQuotes(open, Quote(100));
         await using var services = factory.Services.CreateAsyncScope();
         var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
         db.AddRange(customer, monday, january, sunday, monthEnd, quarterEnd, yearEnd, foreign, open,
             Closed("上周", new(2024, 12, 29), 100), Closed("下一年", new(2026, 1, 1), 100),
-            Closed("输单", day, 100, "lost"), Closed("无效", day, 100, "invalid"));
+            Closed("输单", day, 100, "lost"), Closed("失效", day, 100, "invalid"));
         await db.SaveChangesAsync(Token);
 
         var entries = (await Entries(client)).Items;
@@ -312,7 +312,7 @@ public sealed partial class MarketingPlansTests
         SalesProject Add(string name, params ProjectQuote[] quotes)
         {
             var project = Project(customer, sales.Id, name, 500, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
-            project.Stage = 6;
+            project.Stage = 7;
             project.Result = "won";
             project.CompletedDate = new(2025, 1, 2);
             AddQuotes(project, quotes);

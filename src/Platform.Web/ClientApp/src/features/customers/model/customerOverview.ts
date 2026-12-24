@@ -1,3 +1,4 @@
+import type { ProjectSummary } from '@Features/projects/public/contracts'
 import { customerUrl } from '../api/customersApi'
 import { customRange, type DetailTab } from './customerDrill'
 import type { CustomerFollowUp } from './customerFollowUps'
@@ -13,12 +14,12 @@ export type Metric = {
 }
 export type OpenMetric = (metric: Metric) => void
 
-type ProjectResult = 'open' | 'won' | 'lost' | 'invalid'
+type ProjectResult = ProjectSummary['result']
 export interface OverviewProjects {
   total: number
   amount: number
   results: { result: ProjectResult; count: number; amount: number }[]
-  stages: { stage: number; name: string; count: number }[]
+  stages: { stage: ProjectSummary['stage']; name: string; count: number }[]
 }
 export interface OverviewTickets {
   total: number

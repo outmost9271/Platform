@@ -41,8 +41,8 @@ export function ReviewWork({ kind, data, draft, validate, change }: Props) {
   const tips = {
     opportunities: text('请选择同一客户本期新增且由你负责的项目。每个项目只能匹配一项商机。',
       'Select a project created this period for the same customer and owned by you. Each project can be used only once.'),
-    projects: text('本期有跟进，且实际阶段不低于记录阶段和目标阶段，才算完成。',
-      'Completion requires a follow-up this period and an actual stage at or above both the recorded and target stages.'),
+    projects: text('本期有跟进，且实际阶段不低于记录阶段和目标阶段，才算完成。进入「项目完结」阶段不等于「已完结」。',
+      'Completion requires a follow-up this period and an actual stage at or above both the recorded and target stages. Projects in the closing stage are still open.'),
     breakthroughs: text('本期所有联系人均有成功的关键人突破跟进，才算完成。',
       'Every listed contact needs a successful key contact follow-up this period.'),
   }

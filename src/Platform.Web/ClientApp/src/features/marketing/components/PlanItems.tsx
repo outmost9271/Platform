@@ -25,7 +25,7 @@ export function usePlanStages(enabled: boolean) {
   const { data, error } = request
   return {
     ready: !!data && !error,
-    label: (stage: number) => data && stage ? stageText(getStageName(data.stages, stage, text('项目完结', 'Closed'))) : '—',
+    label: (stage: number) => data && stage ? stageText(getStageName(data.stages, stage, text('已完结', 'Closed'))) : '—',
     feedback: error && <ReadError error={error} retry={() => void request.mutate()} loading={request.isValidating} />,
   }
 }

@@ -155,6 +155,47 @@ test('customer-overview', { tag: '@客户详情默认展示全部时间概览，
   await expect(page.getByRole('list', { name: '联系人' }).getByRole('button', { name: contact.name, exact: true })).toBeVisible()
 })
 
+test('customer-project-stages', { tag: '@客户概览按项目完结与已完结分别下钻，回显进行中与失效' }, async ({ page }) => {
+  const { id, customer } = await mockModules(page)
+  const stages = ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结']
+  const counts = [0, 0, 0, 0, 0, 1, 1]
+  const projects = {
+    total: 2, amount: 200,
+    stages: [...stages, '已完结'].map((name, i) => ({ name, stage: i + 1, count: counts[i] })),
+    results: ['open', 'won', 'lost', 'invalid'].map((result) => {
+      const count = Number(result === 'open' || result === 'invalid')
+      return { result, count, amount: count * 100 }
+    }),
+  }
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'owner', role: 'Admin' } }))
+  await page.route(`**/api/customers/${id}`, (route) => route.fulfill({ json: {
+    customer, counts: { contacts: 0, projects: 2, tickets: 0, followUps: 0 }, channels: null, requestToken: 'csrf',
+  } }))
+  await page.route(`**/api/customers/${id}/overview`, (route) => route.fulfill({ json: { ...customerOverview(), projects } }))
+  await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({ json: {
+    stages: stages.map((name, i) => ({ name, number: i + 1, fields: [], tasks: [] })),
+  } }))
+  await page.route('**/api/sales-projects?**', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get('customerId')).toBe(id)
+    const stage = Number(query.get('stage'))
+    const item = { stage, id: `p${stage}`, name: `商机${stage}`, code: `XM${stage}`, ownerName: '销售',
+      opportunityAmount: 100, result: stage === 6 ? 'open' : 'invalid' }
+    return route.fulfill({ json: { items: [item], total: 1, page: 1, stageCounts: counts } })
+  })
+  await page.goto(`/customers?customer=${id}`)
+  for (const [stage, label, result] of [['6', '项目完结', '进行中'], ['7', '已完结', '失效']]) {
+    await page.getByRole('region', { name: '项目概况' }).getByRole('button', { name: new RegExp(`^${label}`) }).click()
+    await expect(page).toHaveURL((url) => url.searchParams.get('stage') === stage)
+    await expect(page.getByRole('group', { name: '来自客户概览' })).toContainText(label)
+    const row = page.getByRole('list', { name: '关联项目' }).getByRole('link')
+    await expect(row).toContainText(`商机${stage}`)
+    await expect(row).toContainText(label)
+    await expect(row).toContainText(result)
+    await page.getByRole('button', { name: '返回概览' }).click()
+  }
+})
+
 test('customer-history', { tag: '@商机来源须有客户联系人或配对渠道，切换类型清除选择并保留正文，多人保存后更新时间线' }, async ({ page }) => {
   const mock = await mockModules(page)
   const { id } = mock
