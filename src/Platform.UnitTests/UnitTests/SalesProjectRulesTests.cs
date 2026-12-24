@@ -12,41 +12,62 @@ namespace Platform.UnitTests.UnitTests;
 public sealed class SalesProjectRulesTests
 {
     private static readonly ProjectQuotePricing Standard = ProjectQuotePricing.Default;
-    private static readonly ProjectQuoteLine Line = new(1, "网络设备", "gateway", "交换机", "标准", 1, "台", 8, 10, 10, 10, "13%", "");
+    private static readonly ProjectQuoteLine Line = new(1, "网络设备", "gateway", "交换机", "标准", 1, "台", 8, 8, 10, 10, "13%", "");
 
     [Fact]
-    public void DiscountsRoundBeforeQuantityAndBothTotalsRoundEachLineAwayFromZero()
+    public void VendorRatesRecoverListPricesWhileSalesAndPurchasesRoundIndependentlyPerLine()
     {
-        var pricing = new ProjectQuotePricing("discount", 50, 0.01m, 92.35m, 0);
-        var half = Line with { Quantity = 0.5m, CostPrice = 0.03m, ListPrice = 0.01m, UnitPrice = 0.01m, Amount = 0.01m };
+        var pricing = Standard with { Rates = new(0.4m, 0.001m, 0.6m) };
+        var half = Line with { Quantity = 0.5m, CostPrice = 0.03m, ListPrice = 0.08m, UnitPrice = 0.01m, Amount = 0.01m };
         var free = Line with { CostPrice = 0, ListPrice = 0, UnitPrice = 0, Amount = 0 };
-        var cloud = half with { GroupKey = 2, Category = "cloud", Quantity = 1, ListPrice = 100 };
-        var service = Line with { GroupKey = 3, Category = "service", UnitPrice = 9.24m, Amount = 9.24m };
+        var cloud = half with { GroupKey = 2, Category = "cloud", Quantity = 1, ListPrice = 30 };
+        var service = Line with { GroupKey = 3, Category = "service", ListPrice = 13.33m, UnitPrice = 9.24m, Amount = 9.24m };
         Assert.Equal((0.02m, 0.04m), SalesProjectRules.QuoteTotals(pricing, [], [half, half, free]));
         Assert.Equal((0.03m, 0.09m), SalesProjectRules.QuoteTotals(pricing, [], [half with { Quantity = 3, Amount = 0.03m }]));
         Assert.Equal((9.26m, 8.05m), SalesProjectRules.QuoteTotals(pricing, [], [half, cloud, service]));
+        // Both 0.07 and 0.08 multiply back to 0.03 after rounding, but only 0.08 is the rounded quotient.
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [half with { ListPrice = 0.07m }]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [half, half with { UnitPrice = 0 }]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [half, half with { Amount = 0 }]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [free]));
     }
 
     [Fact]
-    public void DiscountsForAbsentCategoriesCanBeNonDefaultWithoutAffectingAmounts()
+    public void EveryModeRequiresAllVendorRatesAndChecksListPriceSalesPriceAndAmount()
     {
-        var pricing = new ProjectQuotePricing("discount", 80, 80, 80, 0);
-        var gateway = Line with { UnitPrice = 8, Amount = 8 };
-        Assert.Equal((8m, 8m), SalesProjectRules.QuoteTotals(pricing, [], [gateway]));
-        Assert.Equal((8m, 8m), SalesProjectRules.QuoteTotals(pricing with { Cloud = 0.01m, Service = 99.99m }, [], [gateway]));
+        foreach (var pricing in new[] { Standard, Standard with { Mode = "categoryTotal", Gateway = 10 },
+            Standard with { Mode = "total", Total = 10 } }) {
+            Assert.Equal((10m, 8m), SalesProjectRules.QuoteTotals(pricing, [], [Line]));
+            var discounted = pricing with { Rates = new(0.8m, 0.001m, 0.999m) };
+            Assert.Equal((10m, 8m), SalesProjectRules.QuoteTotals(discounted, [], [Line with { ListPrice = 10 }]));
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(discounted, [], [Line]));
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [Line with { UnitPrice = 9 }]));
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [Line with { Amount = 11 }]));
+            foreach (var rates in new ProjectQuoteRates[] { null!, new(0, 1, 1), new(1, -1, 1), new(1, 0.0009m, 1),
+                new(1, 1, 0.9999m), new(1, 1.001m, 1), new(1, 1, 80) })
+                Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing with { Rates = rates }, [], [Line]));
+        }
+    }
+
+    [Fact]
+    public void ManualSalesPriceCanChangeWithoutChangingTheVendorQuote()
+    {
+        var pricing = Standard with { Rates = new(0.8m, 1, 1) };
+        var line = Line with { ListPrice = 10, UnitPrice = 12, Amount = 12 };
+        Assert.Equal((12m, 8m), SalesProjectRules.QuoteTotals(pricing, [], [line]));
+        Assert.Equal((5m, 8m), SalesProjectRules.QuoteTotals(pricing, [], [line with { UnitPrice = 5, Amount = 5 }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [line with { UnitPrice = 12.001m }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [line with { UnitPrice = 100_000_001, Amount = 100_000_001 }]));
     }
 
     [Fact]
     public void PricingRequiresExactModeAndAllValuesWithinTheirModeSpecificBounds()
     {
-        var byCategory = new ProjectQuotePricing("categoryTotal", 10, 0, 0, 0);
-        var total = new ProjectQuotePricing("total", 0, 0, 0, 10);
+        var byCategory = Standard with { Mode = "categoryTotal", Gateway = 10 };
+        var total = Standard with { Mode = "total", Total = 10 };
         foreach (var invalid in new[] { null!, Standard with { Mode = "Discount" }, Standard with { Mode = null! },
-            Standard with { Total = 1 }, Standard with { Gateway = -1 }, Standard with { Cloud = 0 },
-            Standard with { Service = 99.999m }, Standard with { Cloud = 100.01m },
+            Standard with { Total = 1 }, Standard with { Gateway = -1 }, Standard with { Cloud = 1 },
+            Standard with { Gateway = 100, Cloud = 100, Service = 100 },
             byCategory with { Total = 1 }, byCategory with { Gateway = 0 }, byCategory with { Gateway = -1 },
             byCategory with { Gateway = 0.001m }, byCategory with { Gateway = 1_000_000_000_000.01m },
             byCategory with { Cloud = 1 }, total with { Service = 1 }, total with { Total = 0 },
@@ -57,13 +78,13 @@ public sealed class SalesProjectRulesTests
     [Fact]
     public void TotalAllocatesByRoundedWeightsThenRemainderAndOriginalOrderAcrossCategories()
     {
-        var pricing = new ProjectQuotePricing("total", 0, 0, 0, 0.03m);
-        // Weights in cents: 0, 1, 1, 3. Two leftover cents go to the last row and then the first tied row.
-        var zero = Line with { Quantity = 0.49m, CostPrice = 0, ListPrice = 0.01m, UnitPrice = 0, Amount = 0 };
+        var pricing = new ProjectQuotePricing("total", 0, 0, 0, 0.03m, new(0.001m, 1, 0.5m));
+        // Purchase weights in cents: 0, 1, 1, 3. Leftover cents go to the last row and then the first tied row.
+        var zero = Line with { Quantity = 0.49m, CostPrice = 0.01m, ListPrice = 10, UnitPrice = 0, Amount = 0 };
         var first = zero with { GroupKey = 4, Quantity = 0.5m, UnitPrice = 0.02m, Amount = 0.01m };
-        var second = zero with { GroupKey = 2, Category = "cloud", Quantity = 1 };
-        var last = zero with { GroupKey = 3, Category = "service", Quantity = 3, UnitPrice = 0.01m, Amount = 0.02m };
-        Assert.Equal((0.03m, 0m), SalesProjectRules.QuoteTotals(pricing, [], [zero, first, second, last]));
+        var second = zero with { GroupKey = 2, Category = "cloud", Quantity = 1, ListPrice = 0.01m };
+        var last = zero with { GroupKey = 3, Category = "service", Quantity = 3, ListPrice = 0.02m, UnitPrice = 0.01m, Amount = 0.02m };
+        Assert.Equal((0.03m, 0.05m), SalesProjectRules.QuoteTotals(pricing, [], [zero, first, second, last]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [zero, second, first, last]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [zero, first, second, last with { Amount = 0.03m }]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.CalculateQuote(pricing, [], [zero]));
@@ -72,30 +93,31 @@ public sealed class SalesProjectRulesTests
     [Fact]
     public void CategoryTotalsPoolSeparateGroupsAndPermitFreeCategoriesAndRoundedZeroUnitPrices()
     {
-        var pricing = new ProjectQuotePricing("categoryTotal", 10, 0.01m, 0, 0);
-        var first = Line with { UnitPrice = 3.33m, Amount = 3.33m };
+        var pricing = new ProjectQuotePricing("categoryTotal", 10, 0.01m, 0, 0, new(0.5m, 1, 0.8m));
+        var first = Line with { CostPrice = 1, ListPrice = 2, UnitPrice = 3.33m, Amount = 3.33m };
         var cloud = Line with { GroupKey = 2, Category = "cloud", Quantity = 3, UnitPrice = 0, Amount = 0.01m };
-        var last = Line with { GroupKey = 3, Quantity = 2, UnitPrice = 3.34m, Amount = 6.67m };
-        var service = Line with { GroupKey = 4, Category = "service", UnitPrice = 0, Amount = 0 };
-        Assert.Equal((10.01m, 56m), SalesProjectRules.QuoteTotals(pricing, [], [first, cloud, last, service]));
+        var last = first with { GroupKey = 3, Quantity = 2, UnitPrice = 3.34m, Amount = 6.67m };
+        var service = Line with { GroupKey = 4, Category = "service", ListPrice = 10, UnitPrice = 0, Amount = 0 };
+        var tiny = first with { CostPrice = 0.01m, Quantity = 0.49m, ListPrice = 0.02m, UnitPrice = 0, Amount = 0 };
+        Assert.Equal((10.01m, 35m), SalesProjectRules.QuoteTotals(pricing, [], [first, tiny, cloud, last, service]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(pricing, [], [first, cloud, last with { UnitPrice = 3.33m }]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.CalculateQuote(pricing, [], [first, cloud with { ListPrice = 0 }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.CalculateQuote(pricing, [], [first, cloud with { CostPrice = 0, ListPrice = 0 }]));
     }
 
     [Fact]
     public void LargeWeightsDoNotOverflowAndAllocatedUnitPricesAndCombinedTotalsRemainBounded()
     {
         const decimal limit = 1_000_000_000_000m;
-        var pricing = new ProjectQuotePricing("total", 0, 0, 0, limit);
-        var huge = Line with { Quantity = 1_000_000, ListPrice = 100_000_000, CostPrice = 0, UnitPrice = 500_000, Amount = limit / 2 };
-        Assert.Equal((limit, 0m), SalesProjectRules.QuoteTotals(pricing, [], [huge, huge]));
-        var boundary = huge with { Quantity = 10_000, UnitPrice = 100_000_000, Amount = limit };
-        Assert.Equal((limit, 0m), SalesProjectRules.QuoteTotals(pricing, [], [boundary]));
+        var pricing = new ProjectQuotePricing("total", 0, 0, 0, limit, new(0.001m, 1, 1));
+        var huge = Line with { Quantity = 1_000_000, ListPrice = 500_000_000, CostPrice = 500_000, UnitPrice = 500_000, Amount = limit / 2 };
+        Assert.Equal((limit, limit), SalesProjectRules.QuoteTotals(pricing, [], [huge, huge]));
+        var boundary = huge with { Quantity = 10_000, CostPrice = 100_000_000, ListPrice = 100_000_000_000m, UnitPrice = 100_000_000, Amount = limit };
+        Assert.Equal((limit, limit), SalesProjectRules.QuoteTotals(pricing, [], [boundary]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.CalculateQuote(pricing, [], [boundary with { Quantity = 9999.999m }]));
-        var byCategory = new ProjectQuotePricing("categoryTotal", limit, 0, 0, 0);
-        Assert.Equal((limit, 0m), SalesProjectRules.QuoteTotals(byCategory, [], [boundary]));
+        var byCategory = pricing with { Mode = "categoryTotal", Gateway = limit, Total = 0 };
+        Assert.Equal((limit, limit), SalesProjectRules.QuoteTotals(byCategory, [], [boundary]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.CalculateQuote(byCategory with { Cloud = 0.01m }, [],
-            [boundary, Line with { GroupKey = 2, Category = "cloud" }]));
+            [boundary with { CostPrice = 1, ListPrice = 1000 }, Line with { GroupKey = 2, Category = "cloud" }]));
     }
 
     [Fact]
@@ -103,8 +125,8 @@ public sealed class SalesProjectRulesTests
     {
         var max = Line with { Quantity = 10_000, CostPrice = 100_000_000, ListPrice = 100_000_000, UnitPrice = 100_000_000, Amount = 1_000_000_000_000m };
         Assert.Equal((1_000_000_000_000m, 1_000_000_000_000m), SalesProjectRules.QuoteTotals(Standard, [], [max]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], [max, Line with { CostPrice = 0 }]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], [max, Line with { ListPrice = 0, UnitPrice = 0, Amount = 0 }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], [max, Line with { CostPrice = 0, ListPrice = 0 }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], [max, Line with { UnitPrice = 0, Amount = 0 }]));
         Assert.Equal((1000m, 800m), SalesProjectRules.QuoteTotals(Standard, [], [.. Enumerable.Repeat(Line, 100)]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], [.. Enumerable.Repeat(Line, 101)]));
         Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], []));
@@ -132,8 +154,9 @@ public sealed class SalesProjectRulesTests
             Line with { TaxRate = new string('税', 21) }, Line with { Remark = new string('注', 1001) },
             Line with { Quantity = 0 }, Line with { Quantity = 0.0001m }, Line with { Quantity = 1_000_001 },
             Line with { UnitPrice = -1 }, Line with { UnitPrice = 0.001m }, Line with { UnitPrice = 100_000_001 },
-            Line with { ListPrice = -1 }, Line with { ListPrice = 10.001m }, Line with { ListPrice = 100_000_001 },
-            Line with { CostPrice = -1 }, Line with { CostPrice = 0.001m }, Line with { CostPrice = 100_000_001 }, null! })
+            Line with { ListPrice = -1 }, Line with { ListPrice = 8.001m }, Line with { ListPrice = 100_000_000_000.01m },
+            Line with { CostPrice = -1 }, Line with { CostPrice = 0.001m, ListPrice = 0 },
+            Line with { CostPrice = 100_000_001, ListPrice = 100_000_001 }, null! })
             Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(Standard, [], [Line, invalid]));
     }
 
@@ -357,7 +380,7 @@ public sealed class SalesProjectRulesTests
         var content = FilledStages(1, 2, 3, 4, 5, 6);
         var priced = Assert.Single(content.Quotes);
         var empty = content.CreateQuote();
-        Assert.Equal(new ProjectQuotePricing("discount", 100, 100, 100, 0), empty.Pricing);
+        Assert.Equal(new ProjectQuotePricing("discount", 0, 0, 0, 0, new(1, 1, 1)), empty.Pricing);
         Assert.Empty(empty.Partners);
         foreach (var status in new[] { "draft", "pending", "rejected", "withdrawn", "approved" }) {
             priced.Status = status;
@@ -403,7 +426,7 @@ public sealed class SalesProjectRulesTests
         var source = content.CreateQuote();
         source.Lines = [Line with { Quantity = 2, ListPrice = 50, UnitPrice = 45, Amount = 90 }];
         source.Note = "含服务";
-        source.Pricing = new("total", 0, 0, 0, 90);
+        source.Pricing = new("total", 0, 0, 0, 90, new(0.16m, 0.001m, 1));
         source.Partners = [new("分销", 110, "备货"), new("集成", 120, "安装")];
         source.Total = 90;
         source.CostTotal = 16;
@@ -443,6 +466,7 @@ public sealed class SalesProjectRulesTests
         project.Write(content);
         var restored = project.Read();
         Assert.Equal(source.Id, Assert.Single(restored.Quotes).Id);
+        Assert.Equal(source.Pricing, restored.Quotes[0].Pricing);
         Assert.Equal("BJ0003", restored.CreateQuote().Code);
     }
 

@@ -255,7 +255,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static string QuotePath(JsonElement project, int index = 0) =>
         $"/api/sales-projects/{project.GetProperty("id").GetGuid()}/quotes/{Quotes(project)[index].GetProperty("id").GetGuid()}";
     private static SalesQuoteInput QuoteEdit(JsonElement p) => new(Version(p), "含税", ProjectQuotePricing.Default, [],
-        [new(1, "服务", "service", "修改", "升级", 1, "项", 0, 10, 10, 10, "", "")]);
+        [new(1, "服务", "service", "修改", "升级", 1, "项", 0, 0, 10, 10, "", "")]);
     private static async Task<JsonElement> DeleteQuote(HttpClient client, string path, JsonElement p)
     {
         using var request = new HttpRequestMessage(HttpMethod.Delete, path) { Content = JsonContent.Create(new SalesVersionInput(Version(p))) };
@@ -327,9 +327,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var index = Quotes(p).GetArrayLength();
         p = await Send(s.Client, $"/api/sales-projects/{id}/quotes", new SalesVersionInput(Version(p)));
         AssertDraft(Quotes(p)[index]);
-        return await Send(s.Client, QuotePath(p, index), new SalesQuoteInput(Version(p), "含税报价", new("discount", 50, 100, 100, 0),
+        return await Send(s.Client, QuotePath(p, index), new SalesQuoteInput(Version(p), "含税报价", new("discount", 0, 0, 0, 0, new(0.5m, 1, 1)),
             [new("分销商", 27, "备货"), new("集成商", 32, "交付")],
-            [new(1, "设备", "gateway", "产品", "标准", 2, "套", 8, 24.69m, 12.35m, 24.70m, "13%", "含配件")]), true);
+            [new(1, "设备", "gateway", "产品", "标准", 2, "套", 8, 16, 12.35m, 24.70m, "13%", "含配件")]), true);
     }
 
     private static async Task<JsonElement> ApproveAndAdvance(HttpClient client, HttpClient first, HttpClient second,
@@ -1314,8 +1314,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     private static ProjectQuote BoardQuote(decimal total, string status = "approved", decimal cost = 5) => new() {
-        Code = "BJ0001", Status = status, Total = total, CostTotal = cost, Pricing = new("discount", 50, 100, 100, 0),
-        Lines = [new(1, "产品组", "gateway", "报价产品", "", 1, "套", cost, total * 2, total, total, "13%", "")],
+        Code = "BJ0001", Status = status, Total = total, CostTotal = cost, Pricing = new("discount", 0, 0, 0, 0, new(0.5m, 1, 1)),
+        Lines = [new(1, "产品组", "gateway", "报价产品", "", 1, "套", cost, cost * 2, total, total, "13%", "")],
         Partners = [new("下游渠道", 999, "分销")],
         WithdrawnAt = status == "withdrawn" ? DateTimeOffset.UtcNow : null,
         Steps = status == "draft" ? [] : [new() { Status = "approved" }, new() {
@@ -1818,11 +1818,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await ExpectStatus(client, HttpMethod.Put, root + "/cost-sheet", new { version = Version(project) }, HttpStatusCode.NotFound);
         var empty = await Send(client, root + "/quotes", new SalesVersionInput(Version(project)));
         Assert.False(Quotes(empty)[0].TryGetProperty("discountRate", out _));
-        AssertJson(Quotes(empty)[0].GetProperty("pricing"), new { mode = "discount", gateway = 100, cloud = 100, service = 100, total = 0 });
-        var edit = new SalesQuoteInput(Version(empty), new string('注', 4000), new("discount", 50, 95, 100, 0),
+        AssertJson(Quotes(empty)[0].GetProperty("pricing"), new { mode = "discount", gateway = 0, cloud = 0, service = 0, total = 0,
+            rates = new { gateway = 1, cloud = 1, service = 1 } });
+        var edit = new SalesQuoteInput(Version(empty), new string('注', 4000), new("discount", 0, 0, 0, 0, new(0.4m, 0.001m, 1)),
             [new("分销商", 20, "供货"), new("集成商", 19, "安装")], [
-                new(7, "设备", "gateway", "主机", "标准", 2, "套", 15, 24.69m, 12.35m, 24.70m, "13%", "含配件"),
-                new(7, "设备", "gateway", "许可", "", 0.5m, "年", 0.03m, 0.01m, 0.01m, 0.01m, "13%", ""),
+                new(7, "设备", "gateway", "主机", "标准", 2, "套", 15, 37.5m, 12.35m, 24.70m, "13%", "含配件"),
+                new(7, "设备", "gateway", "许可", "", 0.5m, "年", 0.03m, 0.08m, 0.01m, 0.01m, "13%", ""),
                 new(2, "服务", "service", "交付", "现场", 1, "项", 0, 0, 0, 0, "", "赠送")]);
         var saved = await Send(client, QuotePath(empty), edit, true);
         Assert.Equal(edit.Version + 1, Version(saved));
@@ -1844,11 +1845,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var sales = await Login(); var first = await Login(); var second = await Login();
         using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
         var (id, p) = await ReadyDraft(sales, sales);
-        var pricing = new SalesQuoteInput(Version(p), "按分项报价", new("categoryTotal", 10, 0, 0, 0), [new("分销商", 15, "备货")], [
-            new(1, "设备", "gateway", "网关", "", 3, "台", 1, 2, 3.33m, 10, "13%", ""),
-            new(2, "云订阅", "cloud", "授权", "", 4, "月", 2, 1, 0, 0, "6%", "")]);
+        var rates = new ProjectQuoteRates(0.5m, 0.001m, 1);
+        var pricing = new SalesQuoteInput(Version(p), "按分项报价", new("categoryTotal", 10, 0, 0, 0, rates), [new("分销商", 15, "备货")], [
+            new(1, "设备", "gateway", "网关", "", 3, "台", 2, 4, 3.33m, 10, "13%", ""),
+            new(2, "云订阅", "cloud", "授权", "", 4, "月", 1, 1000, 0, 0, "6%", "")]);
+        await BadRequest(client, QuotePath(p), pricing with { Lines = [pricing.Lines[0], pricing.Lines[1] with { ListPrice = 999.99m }] }, true);
         p = await Send(client, QuotePath(p), pricing, true);
         var original = Quotes(p)[0];
+        AssertJson(original.GetProperty("pricing"), pricing.Pricing);
         AssertJson(original.GetProperty("lines"), pricing.Lines);
         Assert.Equal(10m, original.GetProperty("total").GetDecimal());
         p = await Send(client, QuotePath(p) + "/copy", new SalesVersionInput(Version(p)));
@@ -1857,21 +1861,25 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var path = QuotePath(p, 1);
         var gateway = pricing.Lines[0] with { UnitPrice = 2, Amount = 6.01m };
         var cloud = pricing.Lines[1] with { UnitPrice = 1, Amount = 4 };
-        var edit = pricing with { Version = Version(p), Note = "整单报价", Pricing = new("total", 0, 0, 0, 10.01m), Lines = [gateway, cloud] };
+        var edit = pricing with { Version = Version(p), Note = "整单报价", Pricing = new("total", 0, 0, 0, 10.01m, rates), Lines = [gateway, cloud] };
         var forged = edit with { Lines = [gateway with { Amount = 6 }, cloud with { Amount = 4.01m }] };
         await BadRequest(client, path, forged, true);
+        await BadRequest(client, path, edit with { Lines = [gateway with { UnitPrice = 2.01m }, cloud] }, true);
         p = await Send(client, path, edit, true);
         var submit = new SalesQuoteSubmitInput(Version(p), await Configure(sales, first, second));
 
-        // Simulate a corrupted saved draft: both rounded unit prices and the quote total are still plausible.
+        // A corrupted draft may still have plausible sales totals and rounded unit prices.
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var row = await db.SalesProjects.SingleAsync(x => x.Id == id, Token);
         var content = row.Read();
-        content.Quotes[1].Lines = forged.Lines;
-        row.Write(content);
-        await db.SaveChangesAsync(Token);
-        await BadRequest(client, path + "/submit", submit);
+        foreach (var lines in new List<ProjectQuoteLine>[] { forged.Lines, [gateway, cloud with { ListPrice = 999.99m }] }) {
+            content.Quotes[1].Lines = lines;
+            row.Write(content);
+            await db.SaveChangesAsync(Token);
+            await BadRequest(client, path + "/copy", new SalesVersionInput(Version(p)));
+            await BadRequest(client, path + "/submit", submit);
+        }
         p = await Send(client, path, edit with { Version = Version(p) }, true);
         p = await Send(client, path + "/submit", submit with { Version = Version(p) });
         var submitted = Quotes(p)[1];
@@ -1879,7 +1887,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertJson(submitted.GetProperty("pricing"), edit.Pricing);
         AssertJson(submitted.GetProperty("lines"), edit.Lines);
         Assert.Equal(10.01m, submitted.GetProperty("total").GetDecimal());
-        Assert.Equal(11m, submitted.GetProperty("costTotal").GetDecimal());
+        Assert.Equal(10m, submitted.GetProperty("costTotal").GetDecimal());
         Assert.True(JsonElement.DeepEquals(original, Quotes(p)[0]));
     }
 
@@ -1895,7 +1903,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path, new { edit.Version, edit.Note,
             lines = new[] { new { name = "旧报价", specification = "", quantity = 1, unit = "套", unitPrice = 10 } } }, true);
         var body = JsonSerializer.SerializeToNode(edit, JsonSerializerOptions.Web)!.AsObject();
-        foreach (var section in new[] { body, body["pricing"]!.AsObject(), body["lines"]![0]!.AsObject(), body["partners"]![0]!.AsObject() }) {
+        var rates = body["pricing"]!["rates"]!.AsObject();
+        foreach (var section in new[] { body, body["pricing"]!.AsObject(), rates, body["lines"]![0]!.AsObject(), body["partners"]![0]!.AsObject() }) {
             foreach (var (key, value) in section.ToArray()) {
                 section.Remove(key);
                 await BadRequest(client, path, body, true);
@@ -1907,9 +1916,15 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             await BadRequest(client, path, body, true);
             body.Remove(field);
         }
-        body["pricing"]!["cloud"] = "100";
+        rates["other"] = 1;
         await BadRequest(client, path, body, true);
-        body["pricing"]!["cloud"] = 100;
+        rates.Remove("other");
+        rates["cloud"] = "1";
+        await BadRequest(client, path, body, true);
+        rates["cloud"] = 1;
+        body["pricing"]!["cloud"] = "0";
+        await BadRequest(client, path, body, true);
+        body["pricing"]!["cloud"] = 0;
         body["lines"]![0]!["amount"] = "10";
         await BadRequest(client, path, body, true);
         body["lines"]![0]!["amount"] = 10;
@@ -1921,6 +1936,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path, edit with { Lines = [] }, true);
         await BadRequest(client, path, edit with { Pricing = null! }, true);
         await BadRequest(client, path, edit with { Pricing = edit.Pricing with { Service = 80 } }, true);
+        foreach (var invalid in new ProjectQuoteRates[] { null!, new(1, 0, 1), new(1, 1, 80), new(0.1234m, 1, 1) })
+            await BadRequest(client, path, edit with { Pricing = edit.Pricing with { Rates = invalid } }, true);
+        await BadRequest(client, path, edit with { Lines = [edit.Lines[0] with { ListPrice = 10 }] }, true);
+        await BadRequest(client, path, edit with { Lines = [edit.Lines[0] with { UnitPrice = 10.001m }] }, true);
         await BadRequest(client, path, edit with { Lines = [edit.Lines[0] with { Amount = 9 }] }, true);
         Assert.True(JsonElement.DeepEquals(initial, await Detail(sales, id)));
 
@@ -1987,7 +2006,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(o, root + "/stage", FirstStage(Version(p)), true);
         p = await Send(o, root + "/advance", new SalesVersionInput(Version(p)));
         p = await Send(a, path, new SalesQuoteInput(Version(p), "单独计费", ProjectQuotePricing.Default, [],
-            [new(1, "实施", "service", "服务", "现场", 2, "天", 40, 80, 80, 160, "6%", "")]), true);
+            [new(1, "实施", "service", "服务", "现场", 2, "天", 40, 40, 80, 160, "6%", "")]), true);
         Assert.Equal(160m, Quotes(p)[0].GetProperty("total").GetDecimal());
         Assert.True(JsonElement.DeepEquals(edited, Quotes(p)[1]));
         p = await DeleteQuote(a, path, p);
