@@ -1,3 +1,4 @@
+using System.Globalization;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
@@ -28,7 +29,7 @@ internal static partial class Workbench
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToLookup(c => c.ChannelId);
         DateOnly Ago(int days) => InYear(today.AddDays(-days));
 
-        // 前四列依次为客户、负责人、完结前的当前阶段 ID、该阶段保存距今天数。未另指定的商机均为接触类。
+        // 前四列依次为客户、负责人、当前业务阶段、排期基准日距今天数。已完结项目在完结日保存最后阶段资料。
         Add(0, 0, 1, 0, "访客无线网隔离", 68_000, "访客与员工仍共用无线网，前台希望扫码放行并自动到期。", "办公改造费暂列七万元。",
             criterion: "访客账号到期即断开，不能访问内部业务系统。", analysis: AnalysisProgress.Research,
             visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"),
@@ -122,23 +123,27 @@ internal static partial class Workbench
                     new("备份存储节点", "双电源，含三年维保", 2, "台", 142000),
                     new("不可变存储许可", "按节点永久授权", 2, "份", 12600)], "授权清单已由厂家确认。", "费用在预算内，同意报出。")]);
 
-        Add(19, 4, 5, 22, "园区核心网络更新", 368_000, "核心交换机已停产，需替换并保留现网地址规划。", "设备采购预算三十八万元。",
+        Add(19, 4, SalesProjectRules.ClosingStage, 22, "园区核心网络更新", 368_000, "核心交换机已停产，需替换并保留现网地址规划。", "设备采购预算三十八万元。",
             "先旁路搭建新核心，再分区迁移。", "各部门同意周末分批割接。", "迁移期间保留原设备回退路径。",
             offers: [new("approved", "含现场割接和三年原厂维保。", [
                 new("核心交换机", "双主控，万兆业务板", 2, "台", 163000),
                 new("网络迁移", "分区割接及值守", 1, "项", 34500)], "原厂折扣已锁定。", "交付排期已确认，同意。"),
                 new("draft", "仅供货，割接由客户负责。", [new("核心交换机", "双主控，万兆业务板", 2, "台", 163000)])],
-            outcome: ("won", "收到成交通知，按两批到货，已约定首次交底时间。"), analysis: AnalysisProgress.Confirmed);
-        Add(20, 3, 4, 31, "办公终端运维外包续签", 172_000, "服务即将到期，多处办公点仍需统一服务台。", "年度服务费限额十八万元。",
+            outcome: ("won", "分区割接方案满足客户不停工的要求。", "收到成交通知，按两批到货，已约定首次交底时间。"), analysis: AnalysisProgress.Confirmed);
+        Add(20, 3, SalesProjectRules.ClosingStage, 31, "办公终端运维外包续签", 172_000, "服务即将到期，多处办公点仍需统一服务台。", "年度服务费限额十八万元。",
             criterion: "常用备件次工作日送达。", projectType: "renewal",
             offers: [new("approved", "备件按实际领用另计。", [new("终端运维服务", "含远程服务台及现场支持", 420, "台年", 398)],
                 "人员成本已含跨区交通。", "备件边界明确，可以提交。")],
-            outcome: ("lost", "客户选择在三个办公点均有常驻人员的供应商。"), analysis: AnalysisProgress.Negotiation);
-        Add(7, 1, 4, 43, "园区网络年度巡检", 88_000, "接入设备分散，缺少端口和链路健康记录。", "年度维护费已留九万元。",
+            outcome: ("lost", "客户选择在三个办公点均有常驻人员的供应商。", "下次续签前先核实各办公点的驻场要求和人力成本。"), analysis: AnalysisProgress.Negotiation);
+        Add(7, 1, SalesProjectRules.ClosingStage, 43, "园区网络年度巡检", 88_000, "接入设备分散，缺少端口和链路健康记录。", "年度维护费已留九万元。",
             criterion: "关键设备覆盖率达到百分之百。", projectType: "under100k",
             offers: [new("approved", "季度巡检配合月度远程检查。", [
                 new("园区网络巡检", "含关键设备巡查和端口利用率月报", 4, "季", 21500)], "设备清单已确认。", "符合本期采购范围。")],
-            outcome: ("invalid", "集团改为统一采购巡检服务，分公司撤销本次采购。"));
+            outcome: ("invalid", "集团改为统一采购巡检服务，分公司撤销本次采购。", "已把设备清单移交集团采购负责人，后续跟进统采安排。"));
+        Add(0, 0, SalesProjectRules.ClosingStage, 0, "生产网接入改造", 152_000, "车间接入设备端口不足，新工位无法联网。", "产线改造费已列十六万元。",
+            "分区更换接入交换机，保留现有上联。", "车间主管同意利用换班时间切换。", "新增工位全部上线，原有采集终端保持连接。",
+            offers: [new("approved", "含上架、配置迁移和现场保障。", [new("工业接入交换机", "千兆电口，双路供电", 10, "台", 14680.05m)],
+                "已核对端口数量和备件。", "服务范围清晰，同意报出。")], analysis: AnalysisProgress.Confirmed, expectedSigningDate: today);
         // Two distinct opportunities per account and month. The latest batch includes every owner this week.
         for (var month = 1; month <= today.Month; month++)
         {
@@ -168,10 +173,10 @@ internal static partial class Workbench
                     quote == "draft" ? "" : "交付范围和差旅费用已确认。", quote switch {
                         "rejected" => "请分列延保和驻场费用。", "approved" => "含税价格在授权范围内，同意。", _ => ""
                     })] : null;
-                (string, string)? outcome = !closed ? null : ((month + slot) % 6) switch {
-                    0 => ("invalid", "客户将本项纳入集团统采，本地申请撤回。"),
-                    1 or 2 => ("lost", "客户沿用原服务商的框架合同，我方未入选。"),
-                    _ => ("won", "采购已确认合同，交付组接收现场联系人与实施排期。")
+                (string, string, string)? outcome = !closed ? null : ((month + slot) % 6) switch {
+                    0 => ("invalid", "客户将本项纳入集团统采，本地申请撤回。", $"已将{topic.Title}的需求及预算转交集团采购。"),
+                    1 or 2 => ("lost", "客户沿用原服务商的框架合同，我方未入选。", $"下轮{topic.Title}比选前先核实框架协议的到期时间。"),
+                    _ => ("won", "方案满足验收要求，报价在客户预算内。", $"{topic.Title}合同已确认，交付组接收现场联系人与实施排期。")
                 };
                 Add(client, owner, stage, savedAgo, topic.Title, amount, topic.Need, $"专项经费约 {amount / 10000m:0.#} 万元。",
                     topic.Scope, "使用部门同意分批切换，先验证业务影响。", topic.Acceptance,
@@ -186,7 +191,7 @@ internal static partial class Workbench
 
         void Add(int client, int owner, int stage, int daysAgo, string title, long amount, string need, string budget,
             string solution = "", string feedback = "", string criterion = "",
-            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Note)? outcome = null,
+            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Reason, string Summary)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
             AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null)
         {
@@ -209,6 +214,8 @@ internal static partial class Workbench
             var saved = Ago(daysAgo);
             var created = opened ?? InYear(saved.AddDays(-Math.Max(1, stageIndex) * random.Next(4, 9)));
             var expected = saved.AddDays(remaining * 9 + random.Next(10, 15));
+            var closingDay = outcome == null ? saved : expected.AddDays(3);
+            if (closingDay > today) closingDay = today;
             var project = new SalesProject {
                 Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id,
                 ContactIds = [.. contacts.Select(c => c.Id)], ContactNames = [.. contacts.Select(c => c.Name)],
@@ -267,9 +274,19 @@ internal static partial class Workbench
                     db.SalesProjectAnalysisArchives.Add(snapshot);
                 Log(time, "analysis", archive ? "存档项目分析" : "更新项目分析");
             }
+            // 未登记完结时先保存赢单草稿，留待填写原因和总结，不改变项目的结果和完结日期。
+            var closing = outcome ?? (Result: "won", Reason: "", Summary: "");
+            string[] ClosingFields()
+            {
+                var quote = SalesProjectRules.ApprovedQuote(content) ?? throw new InvalidOperationException($"{project.Name} 缺少生效报价。");
+                return [closing.Result, closingDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    closing.Result == "won" ? quote.Total.ToString("0.00", CultureInfo.InvariantCulture) : "", closing.Reason, closing.Summary];
+            }
+            // 采购审批和推进最迟落在下一阶段当天，不能晚于投标策略的保存时间。
+            DateOnly StageDay(int i) => i == stageIndex ? saved : created.AddDays(i * (saved.DayNumber - created.DayNumber) / stageIndex);
             for (var i = 0; i <= stageIndex; i++) {
                 var def = path[i];
-                var day = i == stageIndex ? saved : created.AddDays(i * (saved.DayNumber - created.DayNumber) / stageIndex);
+                var day = def.Number == SalesProjectRules.ClosingStage ? closingDay : StageDay(i);
                 string[] values = def.Number switch {
                     1 => [need, $"需赶上本期采购，计划在 {project.ExpectedSigningDate:yyyy-MM-dd} 前签约。",
                         solution.Length > 0 ? solution : $"先核对{title}的服务范围，再分项报价。", criterion,
@@ -278,26 +295,28 @@ internal static partial class Workbench
                     3 => [flow, budget, plan],
                     SalesProjectRules.QuoteStage => [method, criterion, $"{expected:yyyy-MM-dd} 前递交响应文件。", papers],
                     5 => [strategy, $"已备齐{papers}，附验收条款：{criterion}"],
-                    _ => []
+                    SalesProjectRules.ClosingStage => ClosingFields(),
+                    _ => throw new InvalidOperationException($"未配置阶段 {def.Number} 的项目资料。")
                 };
                 var tasks = def.Tasks.ToList();
-                if (i == stageIndex && offers == null && client % 2 == 0) tasks.RemoveAt(tasks.Count - 1);
+                if (def.Number == SalesProjectRules.ClosingStage && closing.Result != "won") tasks.Clear();
+                else if (i == stageIndex && offers == null && client % 2 == 0) tasks.RemoveAt(tasks.Count - 1);
                 content.Stages[def.Number] = new() { Fields = def.Fields.Zip(values).ToDictionary(x => x.First, x => x.Second), CompletedTasks = tasks };
                 // 年初多个阶段可能落在同一天，给采购报价和审批预留 14、15 点两个时段。
-                var hour = def.Number == 5 ? 17 : 9 + def.Number;
+                var hour = def.Number switch { 5 => 17, SalesProjectRules.ClosingStage => 18, _ => 9 + def.Number };
                 Log(At(day, hour, random.Next(30)), "stage", $"保存{def.Name}信息与事项（{tasks.Count}/{def.Tasks.Length}）");
                 // Capture discovery before advancing, including when both events are clamped to the same instant.
                 if (i == 0 && analysis is AnalysisProgress.Negotiation or AnalysisProgress.Confirmed)
                     SaveAnalysis(AnalysisProgress.Evaluation, At(created, 10, 35), archive: true);
                 if (def.Number == SalesProjectRules.QuoteStage && offers != null) {
-                    var end = i == stageIndex && outcome == null ? today : saved;
+                    var end = i == stageIndex ? today : StageDay(i + 1);
                     for (var slot = 0; slot < offers.Length; slot++) AddOffer(offers[slot], day, end, slot);
                 }
                 if (i == stageIndex) break;
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
                 if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}",
                     customerCount: 1, contactsPerChannel: 0, at: At(day, hour, 30));
-                var advance = def.Number == SalesProjectRules.QuoteStage ? At(saved, 16) : At(day, hour, 45);
+                var advance = def.Number == SalesProjectRules.QuoteStage ? At(StageDay(i + 1), 16) : At(day, hour, 45);
                 project.Stage = path[i + 1].Number;
                 Log(advance, "advance", $"{def.Name} → {path[i + 1].Name}", stageChange: project);
             }
@@ -382,15 +401,14 @@ internal static partial class Workbench
                 SaveAnalysis(analysis, At(saved, 17, 45), archive: analysis != AnalysisProgress.Research);
                 db.SalesProjectAnalyses.Add(record);
             }
-            if (outcome is { } result) {
+            if (outcome != null) {
                 if (!SalesProjectRules.CanComplete(project.Stage, content, project.IsSimplified)) throw new InvalidOperationException(project.Name);
-                project.Stage = 6;
-                project.Result = result.Result;
-                project.CompletedDate = expected.AddDays(3) > today ? today : expected.AddDays(3);
+                project.Stage = SalesProjectRules.ClosedStage;
+                project.Result = closing.Result;
+                project.CompletedDate = closingDay;
                 content.CompletedBy = seller.Id;
-                content.CompletionNote = result.Note;
-                var label = result.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" };
-                Log(At(project.CompletedDate.Value, 18), "complete", $"项目完结：{label}；{result.Note}", stageChange: project);
+                var label = closing.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" };
+                Log(At(closingDay, 19), "complete", $"项目完结：{label}；{closing.Summary}", stageChange: project);
             }
             content.Events = [.. content.Events.OrderBy(e => e.Time)];
             // 分析只追加操作记录，独立计版，不改变项目最近更新时间。

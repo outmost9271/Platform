@@ -62,9 +62,6 @@ seed
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
-[[ $(sql 'SELECT bool_and(event ? $$stageChange$$) FROM "SalesProjects" p,
-    jsonb_array_elements(p."Content"::jsonb->$$events$$) event
-    WHERE event->>$$type$$ IN ($$create$$, $$advance$$, $$complete$$)') == t ]]
 # Short projects need costs before discovery; standard projects may start with an empty sheet.
 [[ $(sql 'WITH costs AS (
     SELECT "Stage", "ProjectType", "Content"::jsonb->$$costSheet$$ AS sheet FROM "SalesProjects"
@@ -126,7 +123,7 @@ seed
         jsonb_array_elements(entries) WITH ORDINALITY AS detail(item, ordinal)
   ), projects AS (
     SELECT i.*, p."Id" AS project_id, p."Stage" AS stage, (item->>$$targetStage$$)::int AS target,
-        CASE WHEN p."ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4] ELSE ARRAY[1, 2, 3, 4, 5] END AS path,
+        CASE WHEN p."ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4, 6] ELSE ARRAY[1, 2, 3, 4, 5, 6] END AS path,
         EXISTS (SELECT 1 FROM jsonb_array_elements(p."Content"::jsonb->$$followUps$$) f
             WHERE (f->>$$date$$)::date BETWEEN first_day AND last_day) AS followed
     FROM items i LEFT JOIN "SalesProjects" p ON p."Id" = (item->>$$id$$)::uuid
@@ -172,8 +169,9 @@ seed
         FROM items LEFT JOIN "Customers" c ON c."Id" = (item->>$$customerId$$)::uuid)
     AND (SELECT count(*) = count(DISTINCT (plan, project_id))
         AND count(DISTINCT period_kind) FILTER (WHERE followed AND target = stage) = 4
-        AND count(DISTINCT period_kind) FILTER (WHERE target = 6) = 4
-        AND bool_and((stage = ANY(path) AND target >= stage AND (target = 6 OR target = ANY(path))
+        AND count(DISTINCT period_kind) FILTER (WHERE stage < 6 AND target = 6) = 4
+        AND count(DISTINCT period_kind) FILTER (WHERE stage = 6 AND target = 7) = 4
+        AND bool_and((stage = ANY(path) AND target >= stage AND (target = 7 OR target = ANY(path))
             AND item - $$description$$ = jsonb_build_object($$id$$, project_id, $$currentStage$$, stage,
                 $$targetStage$$, target, $$stagePath$$, path)) IS TRUE) FROM projects)
     AND (SELECT bool_and((members BETWEEN 1 AND 100 AND members = valid) IS TRUE)
@@ -190,7 +188,7 @@ seed
     (SELECT count(*) FROM "Channels"), (SELECT count(*) FROM "CustomerContacts"),
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
-        GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|6|4|2' ]]
+        GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|7|4|2' ]]
 # Each ordered target must belong to the customer and carry the matching snapshot.
 # A channel may have several contacts. Each pair must match a distinct contact owned by that channel.
 [[ $(sql 'WITH follow_ups AS (
@@ -274,7 +272,7 @@ seed
   FROM checked') == t ]]
 # Both editable and completed analyses must be represented, independently of the project version.
 [[ $(sql 'SELECT count(*) = (SELECT count(*) - 1 FROM "SalesProjects")
-    AND count(DISTINCT (p."Stage" = 6)) = 2 AND bool_and(a."Version" > 0)
+    AND count(DISTINCT (p."Stage" = 7)) = 2 AND bool_and(a."Version" > 0)
     AND bool_and(EXISTS (SELECT 1 FROM jsonb_object_keys(a."Content"::jsonb->$$items$$)))
     FROM "SalesProjectAnalyses" a JOIN "SalesProjects" p ON p."Id" = a."ProjectId"') == t ]]
 # Only explicit saves produce archives. Check that summaries and stage snapshots describe the saved versions.
@@ -291,15 +289,17 @@ seed
         AND abs(extract(epoch FROM ("Time" - ("Content"::jsonb->>$$updatedAt$$)::timestamptz))) < 0.001
         AND ARRAY(SELECT key FROM jsonb_each(items) WHERE (value->>$$achieved$$)::boolean ORDER BY key)
             = ARRAY(SELECT goal FROM unnest("Goals") goal ORDER BY goal)) IS TRUE)
-    AND bool_or("Version" < current_version) AND count(DISTINCT (current_stage = 6)) = 2
+    AND bool_or("Version" < current_version) AND count(DISTINCT (current_stage = 7)) = 2
     AND EXISTS (SELECT 1 FROM "SalesProjectAnalyses" c WHERE NOT EXISTS (
         SELECT 1 FROM archives a WHERE a."ProjectId" = c."ProjectId"))
   FROM archives') == t ]]
 # The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
 [[ $(sql 'WITH projects AS (
-    SELECT "Id", "Stage" AS stage, "Result" AS result, "CompletedDate" AS completed,
-        "ProjectType" AS project_type, "OpportunityAmount" AS amount,
-        "ProjectType" IN ($$under100k$$, $$renewal$$) AS simplified,
+    SELECT "Id", "Name" AS name, "Stage" AS stage, "Result" AS result, "CompletedDate" AS completed,
+        "ProjectType" AS project_type, "OpportunityAmount" AS amount, "OwnerId" AS owner_id,
+        ("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date AS created,
+        ("Content"::jsonb->>$$completedBy$$)::uuid AS completed_by, "Content"::jsonb->$$stages$$ AS stages,
+        CASE WHEN "ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4, 6] ELSE ARRAY[1, 2, 3, 4, 5, 6] END AS path,
         ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
         ("Content"::jsonb->>$$nextQuoteNumber$$)::int AS next_number, "Content"::jsonb->$$events$$ AS events, offers.*
     FROM "SalesProjects" CROSS JOIN LATERAL (
@@ -311,9 +311,12 @@ seed
             max(n) FILTER (WHERE q->>$$status$$ = $$draft$$) > max(n) FILTER (WHERE q->>$$status$$ = $$approved$$) AS later_draft
         FROM jsonb_array_elements("Content"::jsonb->$$quotes$$) WITH ORDINALITY AS t(q, n)
     ) offers
+  ), closing AS (
+    SELECT *, stages->$$6$$->$$fields$$ AS fields, stages->$$6$$->$$completedTasks$$ AS tasks
+    FROM projects WHERE stage IN (6, 7)
   ), history AS (
-    SELECT stage, simplified, saved, n, jsonb_array_length(events) AS last_event,
-        item->>$$type$$ AS kind, item->>$$description$$ AS description,
+    SELECT stage, result, path, saved, n, jsonb_array_length(events) AS last_event,
+        item->>$$type$$ AS kind, item->>$$description$$ AS description, item->$$stageChange$$ AS change,
         (item->>$$time$$)::timestamptz < lag((item->>$$time$$)::timestamptz) OVER w AS out_of_order,
         count(*) FILTER (WHERE item->>$$type$$ = $$advance$$) OVER w AS advances,
         count(*) FILTER (WHERE item->>$$type$$ = $$stage$$) OVER w AS saves
@@ -321,14 +324,27 @@ seed
     WINDOW w AS (PARTITION BY "Id" ORDER BY n)
   )
   SELECT bool_and(amount > 0 AND amount = trunc(amount))
-    AND bool_or(NOT simplified AND amount < 100000)
+    AND bool_or(project_type = $$initialContact$$ AND amount < 100000)
     AND count(DISTINCT project_type) FILTER (WHERE stage = 1) = 3
     AND count(DISTINCT project_type) FILTER (WHERE stage = 4) = 3
-    AND count(DISTINCT project_type) FILTER (WHERE stage = 6) = 3
-    AND bool_and(NOT simplified OR stage IN (1, 4, 6))
-    AND NOT EXISTS (SELECT 1 FROM projects WHERE saved IS DISTINCT FROM CASE
-        WHEN simplified AND stage <> 1 THEN ARRAY[1, 4]
-        ELSE ARRAY(SELECT generate_series(1, least(stage, 5))) END)
+    AND count(DISTINCT project_type) FILTER (WHERE stage = 7) = 3
+    AND bool_and((stage = ANY(path) OR stage = 7) AND saved = ARRAY(SELECT s FROM unnest(path) s WHERE s <= stage))
+    AND bool_and((CASE WHEN stage = 7 THEN result IN ($$won$$, $$lost$$, $$invalid$$) AND completed IS NOT NULL AND completed_by = owner_id
+        ELSE result = $$open$$ AND completed IS NULL AND completed_by IS NULL END) IS TRUE)
+    AND (SELECT bool_and((jsonb_array_length(data->$$completedTasks$$) BETWEEN CASE WHEN number::int < stage THEN 3 ELSE 0 END AND 3) IS TRUE)
+        FROM projects, jsonb_each(stages) AS form(number, data) WHERE number::int < 6)
+    -- A saved win is still editable until the owner confirms completion. Only wins carry money and tasks.
+    AND (SELECT bool_or(stage = 6 AND name = $$麓衡传动生产网接入改造$$ AND fields->>$$项目结果$$ = $$won$$
+            AND fields->>$$结果原因$$ = $$$$ AND fields->>$$项目总结$$ = $$$$)
+        AND bool_and((fields ?& ARRAY[$$项目结果$$, $$完结日期$$, $$实际签约金额$$, $$结果原因$$, $$项目总结$$]
+            AND (SELECT count(*) = 5 AND bool_and(jsonb_typeof(value) = $$string$$) FROM jsonb_each(fields))
+            AND fields->>$$完结日期$$ = (fields->>$$完结日期$$)::date::text
+            AND (fields->>$$完结日期$$)::date BETWEEN created AND (now() AT TIME ZONE $$Asia/Shanghai$$)::date
+            AND CASE WHEN fields->>$$项目结果$$ = $$won$$ THEN jsonb_array_length(tasks) = 3
+                AND (fields->>$$实际签约金额$$)::numeric = approved_total AND scale((fields->>$$实际签约金额$$)::numeric) <= 2
+                ELSE fields->>$$项目结果$$ IN ($$lost$$, $$invalid$$) AND fields->>$$实际签约金额$$ = $$$$ AND tasks = $$[]$$::jsonb END
+            AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
+                AND length(btrim(fields->>$$结果原因$$)) > 0 AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
     AND bool_and(stage >= 4 OR quote_count = 0)
     AND bool_or(stage = 4 AND quote_count = 0)
@@ -341,16 +357,21 @@ seed
     AND bool_and(events->0->>$$type$$ IS NOT DISTINCT FROM $$create$$)
     AND NOT EXISTS (SELECT 1 FROM history WHERE out_of_order
         OR (kind = $$stage$$ AND saves <> advances + 1)
-        OR (kind = $$advance$$ AND (saves <> advances OR (simplified AND description IS DISTINCT FROM $$需求识别 → 引导采购$$)))
+        OR (kind IN ($$create$$, $$advance$$, $$complete$$) AND (change->$$path$$ IS DISTINCT FROM to_jsonb(path)
+            OR (change->>$$stage$$)::int IS DISTINCT FROM CASE WHEN kind = $$complete$$ THEN 7 ELSE saved[advances::int + 1] END
+            OR change->>$$result$$ IS DISTINCT FROM CASE WHEN kind = $$complete$$ THEN result END))
+        OR (kind = $$advance$$ AND (saves <> advances OR (path = ARRAY[1, 4, 6] AND description IS DISTINCT FROM
+            CASE advances WHEN 1 THEN $$需求识别 → 引导采购$$ ELSE $$引导采购 → 项目完结$$ END)))
         OR (kind IN ($$quote$$, $$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
         OR (kind = $$complete$$ AND n <> last_event)
-        OR (n = last_event AND (saves <> cardinality(saved) OR advances <> saves - 1 OR (kind = $$complete$$) <> (stage = 6))))
+        OR (n = last_event AND (saves <> cardinality(saved) OR advances <> saves - 1 OR (kind = $$complete$$) <> (stage = 7))))
   FROM projects') == t ]]
 # Volume scales with the elapsed part of the year, including on the first days of January.
 [[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today)
   SELECT (SELECT count(DISTINCT ("Kind", "UserId")) = 4 * 8 FROM "MarketingPlans"
         WHERE "Version" > 0 AND "Start" = date_trunc("Kind", today)::date)
-    AND (SELECT count(*) = 22 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
+    AND (SELECT count(*) = 23 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
+        AND bool_and(NOT ("Content"::jsonb ? $$completionNote$$))
         AND bool_and("ProjectStatus" IS NOT NULL AND "ProjectType" IS NOT NULL AND "ExpectedSigningDate" IS NOT NULL)
         AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
         AND bool_and((jsonb_array_length("Content"::jsonb->$$followUps$$) > 0) IS TRUE) FROM "SalesProjects")
