@@ -76,12 +76,12 @@ public static class SalesProjectRules
         return project.IsSimplified ? SimplifiedTypes : StandardTypes;
     }
 
-    // Only validated, persisted lines count. A note alone is not a completed cost sheet.
-    internal static bool CostSheetReady(ProjectContent content) => content.CostSheet.Lines.Length > 0;
+    // Empty drafts do not count. Submission and approval are separate procurement requirements.
+    internal static bool HasSavedQuote(ProjectContent content) => content.Quotes.Any(q => q.Lines.Count > 0);
 
     public static bool StageReady(int stage, ProjectContent content)
     {
-        if (!CostSheetReady(content) || stage is < 1 or > ClosingStage || !content.Stages.TryGetValue(stage, out var data)) return false;
+        if (!HasSavedQuote(content) || stage is < 1 or > ClosingStage || !content.Stages.TryGetValue(stage, out var data)) return false;
         if (stage == ClosingStage) return ClosingReady(data);
         if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget))) return false;
         if (stage == QuoteStage && !QuoteApproved(content)) return false;
@@ -190,37 +190,57 @@ public static class SalesProjectRules
     private const int MaxLines = 100;
     private const decimal MaxTotal = 1_000_000_000_000m;
 
-    internal static ProjectCostSheet CostSheet(SalesCostSheetInput input)
+    private static decimal Cents(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
+    private static bool ValidPrice(decimal price) => price is >= 0 and <= 100_000_000m && Cents(price) == price;
+    internal static decimal DiscountedPrice(decimal listPrice, decimal discountRate) => Cents(listPrice * discountRate / 100m);
+
+    private static void ValidatePartners(IReadOnlyList<ProjectQuotePartner> partners)
     {
-        if (input.Lines.Length > MaxLines) throw new ArgumentException("成本明细不能超过 100 条");
-        var lines = Array.ConvertAll(input.Lines, line => new ProjectQuoteLine(
-            line.Name, line.Specification, line.Quantity, line.Unit, line.UnitPrice));
-        var total = LinesTotal(lines);
-        if (total > MaxTotal) throw new ArgumentException("成本总额不能超过一万亿元");
-        return new(lines, input.Note, total);
+        if (partners is not { Count: <= 4 }) throw new ArgumentException("请提供下游渠道列表，最多 4 家");
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var partner in partners)
+        {
+            if (partner is null || string.IsNullOrWhiteSpace(partner.Name) || partner.Name.Length > 200 || !names.Add(partner.Name.Trim()))
+                throw new ArgumentException("下游渠道名称须为 1 至 200 字且不能重复");
+            if (partner.Amount is <= 0 or > MaxTotal || Cents(partner.Amount) != partner.Amount)
+                throw new ArgumentException("下游渠道金额须大于零且不超过一万亿元，最多两位小数");
+            if (string.IsNullOrWhiteSpace(partner.Contribution) || partner.Contribution.Length > 200)
+                throw new ArgumentException("下游渠道贡献须为 1 至 200 字");
+        }
     }
 
-    public static decimal QuoteTotal(IReadOnlyList<ProjectQuoteLine> lines)
+    internal static (decimal Total, decimal CostTotal) QuoteTotals(decimal discountRate,
+        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
     {
-        if (lines.Count is < 1 or > MaxLines) throw new ArgumentException("请填写 1 至 100 条报价明细");
-        var total = LinesTotal(lines);
-        if (total <= 0 || total > MaxTotal) throw new ArgumentException("报价总额须大于零且不超过一万亿元");
-        return total;
-    }
-
-    private static decimal LinesTotal(IReadOnlyList<ProjectQuoteLine> lines)
-    {
-        decimal total = 0;
+        if (discountRate is <= 0 or > 100 || Cents(discountRate) != discountRate)
+            throw new ArgumentException("折扣率须大于 0 且不超过 100，最多两位小数");
+        ValidatePartners(partners);
+        if (lines is not { Count: >= 1 and <= MaxLines }) throw new ArgumentException("请填写 1 至 100 条报价明细");
+        var groups = new HashSet<int>();
+        ProjectQuoteLine? previous = null;
+        decimal total = 0, cost = 0;
         foreach (var line in lines)
         {
-            if (line is null || string.IsNullOrWhiteSpace(line.Name) || line.Name.Length > 200 ||
-                line.Specification is null || line.Specification.Length > 1000 ||
+            if (line is null || line.GroupKey is < 1 or > 1_000_000 || string.IsNullOrWhiteSpace(line.Product) || line.Product.Length > 200)
+                throw new ArgumentException("产品组编号须为 1 至 1000000 的整数，组名须为 1 至 200 字");
+            if (!groups.Add(line.GroupKey) && (previous?.GroupKey != line.GroupKey || previous.Product != line.Product))
+                throw new ArgumentException("同组物料须连续排列且产品组名一致");
+            previous = line;
+            if (string.IsNullOrWhiteSpace(line.Name) || line.Name.Length > 200 ||
                 string.IsNullOrWhiteSpace(line.Unit) || line.Unit.Length > 20 ||
-                line.Quantity <= 0 || line.Quantity > 1000000 || decimal.Round(line.Quantity, 3) != line.Quantity ||
-                line.UnitPrice < 0 || line.UnitPrice > 100000000 || decimal.Round(line.UnitPrice, 2) != line.UnitPrice)
-                throw new ArgumentException("请核对产品名称、单位、数量（最多三位小数）与单价（最多两位小数）");
-            total += decimal.Round(line.Quantity * line.UnitPrice, 2, MidpointRounding.AwayFromZero);
+                line.Quantity is <= 0 or > 1_000_000 || decimal.Round(line.Quantity, 3) != line.Quantity)
+                throw new ArgumentException("请核对物料名称、单位和数量（最多三位小数）");
+            if (line.Specification is not { Length: <= 1000 } || line.TaxRate is not { Length: <= 20 } || line.Remark is not { Length: <= 1000 })
+                throw new ArgumentException("规格和备注各限 1000 字，税率限 20 字");
+            if (!ValidPrice(line.CostPrice) || !ValidPrice(line.ListPrice) || !ValidPrice(line.UnitPrice))
+                throw new ArgumentException("采购单价、原价和折后单价须在 0 至 1 亿元之间，最多两位小数");
+            var unitPrice = DiscountedPrice(line.ListPrice, discountRate);
+            if (line.UnitPrice != unitPrice) throw new ArgumentException("折后单价与原价和折扣率不符");
+            total += Cents(line.Quantity * unitPrice);
+            cost += Cents(line.Quantity * line.CostPrice);
         }
-        return total;
+        if (total <= 0 || total > MaxTotal) throw new ArgumentException("报价总额须大于零且不超过一万亿元");
+        if (cost > MaxTotal) throw new ArgumentException("成本总额不能超过一万亿元");
+        return (total, cost);
     }
 }

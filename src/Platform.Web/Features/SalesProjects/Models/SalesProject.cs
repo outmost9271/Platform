@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
-// A project is a transaction boundary: stages, the cost sheet, independent quotes and audit events are
+// A project is a transaction boundary: stages, independent quotes and audit events are
 // persisted together. Queryable identity/ownership/state fields remain relational.
 public sealed class SalesProject
 {
@@ -118,7 +118,6 @@ public sealed class ProjectContent
     public string Budget { get; set; } = "";
     public Dictionary<int, ProjectStageData> Stages { get; set; } = new();
     public List<ProjectFollowUp> FollowUps { get; set; } = [];
-    public ProjectCostSheet CostSheet { get; set; } = new([], "", 0);
     public List<ProjectQuote> Quotes { get; set; } = [];
     public int NextQuoteNumber { get; set; } = 1;
 
@@ -126,8 +125,9 @@ public sealed class ProjectContent
     public ProjectQuote CreateQuote(ProjectQuote? source = null)
     {
         var draft = new ProjectQuote {
-            Code = $"BJ{NextQuoteNumber++:D4}", Lines = source?.Lines.ToList() ?? [],
-            Note = source?.Note ?? "", Total = source?.Total ?? 0
+            Code = $"BJ{NextQuoteNumber++:D4}", Note = source?.Note ?? "",
+            DiscountRate = source?.DiscountRate ?? 100m, Partners = source?.Partners.ToList() ?? [],
+            Lines = source?.Lines.ToList() ?? [], Total = source?.Total ?? 0, CostTotal = source?.CostTotal ?? 0
         };
         Quotes.Add(draft);
         return draft;
@@ -150,16 +150,17 @@ public sealed class ProjectStageData
     public List<string> CompletedTasks { get; set; } = [];
 }
 
-public sealed record ProjectCostSheet(ProjectQuoteLine[] Lines, string Note, decimal Total);
-
 public sealed class ProjectQuote
 {
     [JsonRequired] public Guid Id { get; init; } = Guid.CreateVersion7();
     [JsonRequired] public string Code { get; init; } = "";
     public string Status { get; set; } = "draft";
     public string Note { get; set; } = "";
+    public decimal DiscountRate { get; set; } = 100m;
+    public List<ProjectQuotePartner> Partners { get; set; } = [];
     public List<ProjectQuoteLine> Lines { get; set; } = [];
     public decimal Total { get; set; }
+    [JsonRequired] public decimal CostTotal { get; set; }
     public Guid? SubmittedBy { get; set; }
     public string SubmittedByName { get; set; } = "";
     public DateTimeOffset? SubmittedAt { get; set; }
@@ -179,7 +180,26 @@ public sealed class ProjectQuote
     }
 }
 
-public sealed record ProjectQuoteLine(string Name, string Specification, decimal Quantity, string Unit, decimal UnitPrice);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ProjectQuotePartner(
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] decimal Amount,
+    [property: JsonRequired] string Contribution);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ProjectQuoteLine(
+    [property: JsonRequired] int GroupKey,
+    [property: JsonRequired] string Product,
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] string Specification,
+    [property: JsonRequired] decimal Quantity,
+    [property: JsonRequired] string Unit,
+    [property: JsonRequired] decimal CostPrice,
+    [property: JsonRequired] decimal ListPrice,
+    [property: JsonRequired] decimal UnitPrice,
+    [property: JsonRequired] string TaxRate,
+    [property: JsonRequired] string Remark);
+
 public sealed record ProjectApprover(string Label, Guid UserId);
 public sealed class ProjectApprovalStep
 {

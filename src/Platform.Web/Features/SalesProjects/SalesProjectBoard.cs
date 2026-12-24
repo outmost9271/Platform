@@ -7,26 +7,24 @@ namespace Platform.Web.Features.SalesProjects;
 
 internal static class SalesProjectBoard
 {
-    private sealed record Facts(Guid Id, bool Followed, bool Quoted, decimal? Cost, string? Candidates);
+    private sealed record Facts(Guid Id, bool Followed, bool Quoted, string? Candidates);
 
     // Project just the approval evidence, not line items, opinions, contact snapshots or the event history.
     // Keep every active candidate so a second approval or pending quote invalidates the selection.
     private static IQueryable<Facts> ContentFacts(AppDbContext db) => db.Database.SqlQuery<Facts>($"""
         SELECT p."Id", doc."followUps" -> 0 IS NOT NULL AS "Followed", doc.quotes -> 0 IS NOT NULL AS "Quoted",
-            CASE WHEN doc."costSheet" -> 'lines' -> 0 IS NOT NULL
-                THEN (doc."costSheet" ->> 'total')::numeric END AS "Cost",
             (SELECT jsonb_agg(jsonb_build_object(
                 'id', q -> 'id', 'code', q -> 'code', 'status', q -> 'status',
-                'total', q -> 'total', 'withdrawnAt', q -> 'withdrawnAt',
+                'total', q -> 'total', 'costTotal', q -> 'costTotal', 'withdrawnAt', q -> 'withdrawnAt',
                 'steps', (SELECT jsonb_agg(jsonb_build_object('status', s -> 'status'))
                           FROM jsonb_path_query(q, '$.steps[*]') AS s)))::text
              FROM jsonb_array_elements(doc.quotes) AS q
              WHERE q ->> 'status' IN ('approved', 'pending')) AS "Candidates"
         FROM "SalesProjects" p
-        CROSS JOIN LATERAL jsonb_to_record(p."Content"::jsonb) AS doc("followUps" jsonb, quotes jsonb, "costSheet" jsonb)
+        CROSS JOIN LATERAL jsonb_to_record(p."Content"::jsonb) AS doc("followUps" jsonb, quotes jsonb)
         """);
 
-    private static (bool Pending, decimal? Amount) ReadQuotes(string? candidates)
+    private static (bool Pending, ProjectQuote? Approved) ReadQuotes(string? candidates)
     {
         if (candidates == null) return default;
         List<ProjectQuote>? quotes;
@@ -36,13 +34,13 @@ internal static class SalesProjectBoard
         var pending = quotes.Any(q => q.Status == "pending");
         if (quotes.Any(q => q.Steps == null)) return (pending, null);
         var approved = SalesProjectRules.ApprovedQuote(new() { Quotes = quotes });
-        return (pending, approved is { Total: > 0 } ? approved.Total : null);
+        return (pending, approved is { Total: > 0, CostTotal: >= 0 } ? approved : null);
     }
 
     private sealed record Row(Guid CustomerId, decimal Amount, int Stage, string Status, string Type, string Result,
         DateOnly SigningDate, Guid OwnerId, string OwnerName, Facts Facts)
     {
-        public (bool Pending, decimal? Amount) Quote { get; } = ReadQuotes(Facts.Candidates);
+        public (bool Pending, ProjectQuote? Approved) Quote { get; } = ReadQuotes(Facts.Candidates);
     }
 
     private sealed class Metrics
@@ -54,8 +52,9 @@ internal static class SalesProjectBoard
         public decimal ApprovedAmount { get; private set; }
         public int ContractCount { get; private set; }
         public decimal ContractAmount { get; private set; }
-        public int PairedCount { get; private set; }
-        public decimal PairedAmount { get; private set; }
+        // Every effective quote carries its own costs, including explicit zero costs.
+        public int PairedCount => ContractCount;
+        public decimal PairedAmount => ContractAmount;
         public decimal CostAmount { get; private set; }
         public decimal GrossProfit => PairedAmount - CostAmount;
         public decimal? GrossMargin => Percent(GrossProfit, PairedAmount);
@@ -74,8 +73,8 @@ internal static class SalesProjectBoard
         public decimal OverdueAmount { get; private set; }
         public int NegativeProfitCount { get; private set; }
         public int QuotedCount { get; private set; }
-        public int QuotePairedCount { get; private set; }
-        public decimal QuotePairedAmount { get; private set; }
+        public int QuotePairedCount => ApprovedCount;
+        public decimal QuotePairedAmount => ApprovedAmount;
         public decimal QuoteCostAmount { get; private set; }
         public decimal QuoteProfit => QuotePairedAmount - QuoteCostAmount;
         public decimal? QuoteMargin => Percent(QuoteProfit, QuotePairedAmount);
@@ -103,21 +102,15 @@ internal static class SalesProjectBoard
             }
             if (row.Facts.Quoted) QuotedCount++;
             if (row.Quote.Pending) Pending++;
-            if (row.Quote.Amount is not decimal amount) return;
+            if (row.Quote.Approved is not { } quote) return;
             ApprovedCount++;
-            ApprovedAmount += amount;
-            if (row.Result == "won") { ContractCount++; ContractAmount += amount; }
-
-            // A saved zero-cost line is a pair; a missing sheet is not.
-            if (row.Facts.Cost is not decimal cost) return;
-            QuotePairedCount++;
-            QuotePairedAmount += amount;
-            QuoteCostAmount += cost;
+            ApprovedAmount += quote.Total;
+            QuoteCostAmount += quote.CostTotal;
             if (row.Result != "won") return;
-            PairedCount++;
-            PairedAmount += amount;
-            CostAmount += cost;
-            if (cost > amount) NegativeProfitCount++;
+            ContractCount++;
+            ContractAmount += quote.Total;
+            CostAmount += quote.CostTotal;
+            if (quote.CostTotal > quote.Total) NegativeProfitCount++;
         }
     }
 

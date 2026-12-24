@@ -11,51 +11,71 @@ namespace Platform.UnitTests.UnitTests;
 
 public sealed class SalesProjectRulesTests
 {
+    private static readonly ProjectQuoteLine Line = new(1, "网络设备", "交换机", "标准", 1, "台", 8, 10, 10, "13%", "");
+
     [Fact]
-    public void QuoteUsesDecimalAndRoundsEachLineAwayFromZero()
+    public void DiscountsRoundBeforeQuantityAndBothTotalsRoundEachLineAwayFromZero()
     {
-        Assert.Equal(0.02m, SalesProjectRules.QuoteTotal([
-            new("服务一", "", 0.5m, "项", 0.01m), new("服务二", "", 0.5m, "项", 0.01m)
-        ]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotal([]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotal([new("产品", "", -1, "项", 10)]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotal([new("产品", "", 1, "项", 1.001m)]));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotal([new("产品", "", 1, "项", 0)]));
+        var half = Line with { Quantity = 0.5m, CostPrice = 0.03m, ListPrice = 0.01m, UnitPrice = 0.01m };
+        var free = Line with { CostPrice = 0, ListPrice = 0, UnitPrice = 0 };
+        Assert.Equal((0.02m, 0.04m), SalesProjectRules.QuoteTotals(50, [], [half, half, free]));
+        Assert.Equal((0.03m, 0.09m), SalesProjectRules.QuoteTotals(50, [], [half with { Quantity = 3 }]));
+        Assert.Equal((0.01m, 0m), SalesProjectRules.QuoteTotals(0.01m, [], [free with { ListPrice = 100, UnitPrice = 0.01m }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(50, [], [half, half with { UnitPrice = 0 }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [free]));
+        foreach (var rate in new[] { -1m, 0, 99.999m, 100.01m })
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(rate, [], [Line]));
     }
 
     [Fact]
-    public void CostSheetAllowsEmptyAndZeroTotalsAndRoundsEachLineLikeAQuote()
+    public void QuotesEnforceIndependentInclusiveTotalCeilingsAndLineCount()
     {
-        var empty = SalesProjectRules.CostSheet(new(1, [], "待确认"));
-        Assert.Empty(empty.Lines);
-        Assert.Equal("待确认", empty.Note);
-        Assert.Equal(0m, empty.Total);
-        var free = new SalesCostLineInput("服务", "", 1, "项", 0);
-        var sheet = SalesProjectRules.CostSheet(new(1, [.. Enumerable.Repeat(free, 100)], ""));
-        Assert.Equal(0m, sheet.Total);
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotal(sheet.Lines));
-
-        var halfCent = free with { Quantity = 0.5m, UnitPrice = 0.01m };
-        sheet = SalesProjectRules.CostSheet(new(1, [free, halfCent, halfCent], ""));
-        Assert.Equal(0.02m, sheet.Total);
-        Assert.Equal(SalesProjectRules.QuoteTotal(sheet.Lines), sheet.Total);
+        var max = Line with { Quantity = 10_000, CostPrice = 100_000_000, ListPrice = 100_000_000, UnitPrice = 100_000_000 };
+        Assert.Equal((1_000_000_000_000m, 1_000_000_000_000m), SalesProjectRules.QuoteTotals(100, [], [max]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [max, Line with { CostPrice = 0 }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [max, Line with { ListPrice = 0, UnitPrice = 0 }]));
+        Assert.Equal((1000m, 800m), SalesProjectRules.QuoteTotals(100, [], [.. Enumerable.Repeat(Line, 100)]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [.. Enumerable.Repeat(Line, 101)]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], []));
     }
 
     [Fact]
-    public void CostSheetEnforcesQuoteLineLimitsAndTheSameInclusiveTotalCeiling()
+    public void QuoteGroupsMustBeContiguousAndShareOneProduct()
     {
-        var line = new SalesCostLineInput("产品", "标准", 10_000, "套", 100_000_000);
-        var sheet = SalesProjectRules.CostSheet(new(1, [line], ""));
-        Assert.Equal(1_000_000_000_000m, sheet.Total);
-        Assert.Equal(SalesProjectRules.QuoteTotal(sheet.Lines), sheet.Total);
-        var cent = line with { Quantity = 1, UnitPrice = 0.01m };
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.CostSheet(new(1, [line, cent], "")));
-        Assert.Throws<ArgumentException>(() => SalesProjectRules.CostSheet(new(1, [.. Enumerable.Repeat(cent, 101)], "")));
-        foreach (var invalid in new[] { cent with { Name = " " }, cent with { Name = new string('名', 201) },
-            cent with { Specification = new string('规', 1001) }, cent with { Unit = "" }, cent with { Unit = new string('件', 21) },
-            cent with { Quantity = 0 }, cent with { Quantity = 0.0001m }, cent with { Quantity = 1_000_001 },
-            cent with { UnitPrice = -1 }, cent with { UnitPrice = 0.001m }, cent with { UnitPrice = 100_000_001 } })
-            Assert.Throws<ArgumentException>(() => SalesProjectRules.CostSheet(new(1, [cent, invalid], "")));
+        var other = Line with { GroupKey = 1_000_000, Product = "配件" };
+        Assert.Equal((30m, 24m), SalesProjectRules.QuoteTotals(100, [], [other, Line, Line with { Name = "网关" }]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [Line, other, Line]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [Line, Line with { Product = "配件" }]));
+    }
+
+    [Fact]
+    public void QuoteRejectsInvalidMaterialDetailsOrPrices()
+    {
+        foreach (var invalid in new[] { Line with { GroupKey = 0 }, Line with { GroupKey = 1_000_001 },
+            Line with { Product = " " }, Line with { Product = new string('组', 201) },
+            Line with { Name = " " }, Line with { Name = new string('名', 201) },
+            Line with { Specification = new string('规', 1001) }, Line with { Unit = "" }, Line with { Unit = new string('件', 21) },
+            Line with { TaxRate = new string('税', 21) }, Line with { Remark = new string('注', 1001) },
+            Line with { Quantity = 0 }, Line with { Quantity = 0.0001m }, Line with { Quantity = 1_000_001 },
+            Line with { UnitPrice = -1 }, Line with { UnitPrice = 0.001m }, Line with { UnitPrice = 100_000_001 },
+            Line with { ListPrice = -1 }, Line with { ListPrice = 10.001m }, Line with { ListPrice = 100_000_001 },
+            Line with { CostPrice = -1 }, Line with { CostPrice = 0.001m }, Line with { CostPrice = 100_000_001 }, null! })
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [], [Line, invalid]));
+    }
+
+    [Fact]
+    public void PartnersAreDistinctAndDoNotChangeOurPriceOrRequirePositiveMargins()
+    {
+        var first = new ProjectQuotePartner("Team A", 1_000_000_000_000m, "商务");
+        var second = new ProjectQuotePartner("分销", 0.01m, "备货");
+        ProjectQuotePartner[] four = [first, second, new("集成", 2, "施工"), new("总代", 1, "交付")];
+        Assert.Equal((10m, 8m), SalesProjectRules.QuoteTotals(100, four, [Line]));
+        Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [.. four, new("区域代理", 1, "协调")], [Line]));
+        foreach (var invalid in new[] { second with { Name = " team a " }, second with { Name = " " },
+            second with { Name = new string('名', 201) }, second with { Contribution = " " },
+            second with { Contribution = new string('注', 201) }, second with { Amount = 0 },
+            second with { Amount = 1_000_000_000_000.01m }, second with { Amount = 0.001m }, null! })
+            Assert.Throws<ArgumentException>(() => SalesProjectRules.QuoteTotals(100, [first, invalid], [Line]));
     }
 
     [Fact]
@@ -258,23 +278,32 @@ public sealed class SalesProjectRulesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SalesProjectRules.IsSimplifiedType(projectType));
 
     [Fact]
-    public void CostSheetRequiresSavedItemsToAdvanceOrCloseOnEitherPath()
+    public void OnlySavedLinesCountForProgressRegardlessOfQuoteStatus()
     {
         var content = FilledStages(1, 2, 3, 4, 5, 6);
-        content.Quotes.Add(ApprovedQuote());
-        content.CostSheet = new([], "仅有说明", 0);
+        var priced = Assert.Single(content.Quotes);
+        var empty = content.CreateQuote();
+        Assert.Equal(100m, empty.DiscountRate);
+        Assert.Empty(empty.Partners);
+        foreach (var status in new[] { "draft", "pending", "rejected", "withdrawn", "approved" }) {
+            priced.Status = status;
+            Assert.True(SalesProjectRules.StageReady(1, content));
+            Assert.True(SalesProjectRules.StageReady(5, content));
+            Assert.False(SalesProjectRules.StageReady(4, content));
+        }
+        content.Quotes.Remove(priced);
         foreach (var stage in SalesProjectRules.Stages) Assert.False(SalesProjectRules.StageReady(stage.Number, content));
         Assert.False(SalesProjectRules.CanComplete(6, content, true));
         Assert.False(SalesProjectRules.CanComplete(6, content, false));
-        content.CostSheet = new([new("赠品", "", 1, "套", 0)], "", 0);
-        Assert.True(SalesProjectRules.StageReady(1, content));
+        content.Quotes.Add(ApprovedQuote());
         Assert.True(SalesProjectRules.CanComplete(6, content, true));
         Assert.True(SalesProjectRules.CanComplete(6, content, false));
     }
 
     private static ProjectContent FilledStages(params int[] path)
     {
-        var content = new ProjectContent { Requirement = "需求", Budget = "预算", CostSheet = new([new("产品", "", 1, "套", 10)], "", 10) };
+        var content = new ProjectContent { Requirement = "需求", Budget = "预算",
+            Quotes = [new() { Lines = [Line], Total = 10, CostTotal = 8 }] };
         foreach (var number in path) {
             var stage = SalesProjectRules.Stages[number - 1];
             var fields = stage.Fields.ToDictionary(f => f, _ => "已确认");
@@ -289,7 +318,8 @@ public sealed class SalesProjectRulesTests
     }
 
     private static ProjectQuote ApprovedQuote() => new() {
-        Code = "BJ0001", Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
+        Code = "BJ0001", Lines = [Line], Total = 10, CostTotal = 8,
+        Status = "approved", Steps = [new() { Status = "approved" }, new() { Status = "approved" }]
     };
 
     [Fact]
@@ -297,9 +327,12 @@ public sealed class SalesProjectRulesTests
     {
         var content = new ProjectContent();
         var source = content.CreateQuote();
-        source.Lines = [new("产品", "规格", 2, "套", 45)];
+        source.Lines = [Line with { Quantity = 2, ListPrice = 50, UnitPrice = 45 }];
         source.Note = "含服务";
+        source.DiscountRate = 90;
+        source.Partners = [new("分销", 110, "备货"), new("集成", 120, "安装")];
         source.Total = 90;
+        source.CostTotal = 16;
         source.Status = "withdrawn";
         source.CustomerName = "原客户";
         source.ProjectName = "原项目";
@@ -317,6 +350,10 @@ public sealed class SalesProjectRulesTests
         Assert.NotSame(source.Lines, copy.Lines);
         Assert.Equal(source.Note, copy.Note);
         Assert.Equal(source.Total, copy.Total);
+        Assert.Equal(source.CostTotal, copy.CostTotal);
+        Assert.Equal(source.DiscountRate, copy.DiscountRate);
+        Assert.Equal(source.Partners, copy.Partners);
+        Assert.NotSame(source.Partners, copy.Partners);
         Assert.Empty(copy.Steps);
         Assert.Null(copy.ApprovalRouteId);
         Assert.Null(copy.ApprovalRouteName);

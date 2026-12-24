@@ -62,14 +62,22 @@ seed
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
-# Short projects need costs before discovery; standard projects may start with an empty sheet.
-[[ $(sql 'WITH costs AS (
-    SELECT "Stage", "ProjectType", "Content"::jsonb->$$costSheet$$ AS sheet FROM "SalesProjects"
-  ) SELECT bool_and((jsonb_typeof(sheet->$$lines$$) = $$array$$
-      AND CASE WHEN "Stage" = 1 AND "ProjectType" = $$initialContact$$
-        THEN sheet->$$lines$$ = $$[]$$::jsonb AND (sheet->>$$total$$)::numeric = 0
-        ELSE jsonb_array_length(sheet->$$lines$$) > 0 AND (sheet->>$$total$$)::numeric > 0 END) IS TRUE)
-    FROM costs') == t ]]
+# Recalculate both totals from the same grouped quote. Downstream amounts never enter our sales total.
+[[ $(sql 'WITH pricing AS (
+    SELECT q, (q->>$$discountRate$$)::numeric AS discount, jsonb_array_length(q->$$partners$$) AS partners
+    FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$quotes$$) AS q
+  ) SELECT bool_and((discount > 0 AND discount <= 100 AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
+        AND valid AND sales = (q->>$$total$$)::numeric AND cost = (q->>$$costTotal$$)::numeric) IS TRUE)
+    AND bool_or(discount < 100 AND partners >= 2 AND groups > 1 AND items > groups)
+    FROM pricing CROSS JOIN LATERAL (
+        SELECT count(*) AS items, count(DISTINCT l->>$$groupKey$$) AS groups,
+            bool_and(((l->>$$unitPrice$$)::numeric = round((l->>$$listPrice$$)::numeric * discount / 100, 2)
+                AND (l->>$$costPrice$$)::numeric >= 0 AND length(l->>$$product$$) > 0
+                AND l ?& ARRAY[$$name$$, $$specification$$, $$unit$$, $$taxRate$$, $$remark$$]) IS TRUE) AS valid,
+            sum(round((l->>$$quantity$$)::numeric * (l->>$$unitPrice$$)::numeric, 2)) AS sales,
+            sum(round((l->>$$quantity$$)::numeric * (l->>$$costPrice$$)::numeric, 2)) AS cost
+        FROM jsonb_array_elements(q->$$lines$$) AS l
+    ) totals') == t ]]
 # Check each independent quote and its submission snapshot before the deliberate customer rename.
 [[ $(sql 'WITH quotes AS (
     SELECT p."Name" AS project, p."OwnerId" AS seller, u."RealName" AS submitter, c."FullName" AS customer,
@@ -320,6 +328,7 @@ seed
         item->>$$type$$ AS kind, item->>$$description$$ AS description, item->$$stageChange$$ AS change,
         (item->>$$time$$)::timestamptz < lag((item->>$$time$$)::timestamptz) OVER w AS out_of_order,
         count(*) FILTER (WHERE item->>$$type$$ = $$advance$$) OVER w AS advances,
+        count(*) FILTER (WHERE item->>$$type$$ = $$quote$$) OVER w AS quote_events,
         count(*) FILTER (WHERE item->>$$type$$ = $$stage$$) OVER w AS saves
     FROM projects, jsonb_array_elements(events) WITH ORDINALITY AS e(item, n)
     WINDOW w AS (PARTITION BY "Id" ORDER BY n)
@@ -347,8 +356,9 @@ seed
             AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
                 AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
-    AND bool_and(stage >= 4 OR quote_count = 0)
-    AND bool_or(stage = 4 AND quote_count = 0)
+    AND bool_and(CASE WHEN stage = 1 AND project_type = $$initialContact$$ THEN quote_count = 0 ELSE quote_count > 0 END)
+    AND bool_and(stage >= 4 OR quote_count = drafts)
+    AND bool_or(stage = 4 AND quote_count = 1 AND drafts = 1)
     AND bool_or(stage = 4 AND drafts >= 2 AND active = 0)
     AND bool_or(stage = 4 AND rejected AND drafts > 0 AND active = 0)
     AND bool_or(stage = 4 AND pending) AND bool_or(stage = 4 AND later_draft)
@@ -363,7 +373,8 @@ seed
             OR change->>$$result$$ IS DISTINCT FROM CASE WHEN kind = $$complete$$ THEN result END))
         OR (kind = $$advance$$ AND (saves <> advances OR (path = ARRAY[1, 4, 6] AND description IS DISTINCT FROM
             CASE advances WHEN 1 THEN $$需求识别 → 引导采购$$ ELSE $$引导采购 → 项目完结$$ END)))
-        OR (kind IN ($$quote$$, $$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
+        OR (quote_events < 2 AND (kind = $$advance$$ OR (kind = $$stage$$ AND path = ARRAY[1, 4, 6])))
+        OR (kind IN ($$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
         OR (kind = $$complete$$ AND n <> last_event)
         OR (n = last_event AND (saves <> cardinality(saved) OR advances <> saves - 1 OR (kind = $$complete$$) <> (stage = 7))))
   FROM projects') == t ]]

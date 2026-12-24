@@ -98,16 +98,13 @@ public sealed record SalesVersionInput(long Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesRollbackInput(long Version, int TargetStage);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SalesCostSheetInput(
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
-    [Required] SalesCostLineInput[] Lines, [Required(AllowEmptyStrings = true), StringLength(4000)] string Note);
-// Require an explicit price even on a free line, without changing quote request binding.
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 [JsonNumberHandling(JsonNumberHandling.Strict)]
-public readonly record struct SalesCostLineInput(string Name, string Specification, decimal Quantity, string Unit,
-    [property: JsonRequired] decimal UnitPrice);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SalesQuoteInput(long Version, List<ProjectQuoteLine> Lines, [StringLength(4000)] string Note);
+public sealed record SalesQuoteInput(
+    [property: JsonRequired] long Version,
+    [Required(AllowEmptyStrings = true), StringLength(4000)] string Note,
+    [property: JsonRequired] decimal DiscountRate,
+    [Required] List<ProjectQuotePartner> Partners,
+    [Required] List<ProjectQuoteLine> Lines);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesDecisionInput(long Version, [property: JsonRequired] int Step,
     [property: JsonRequired] bool Approve, [StringLength(2000)] string Opinion);

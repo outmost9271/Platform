@@ -411,8 +411,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPut("{id:guid}/stage")]
     public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return Task.FromResult<string?>("仅支持编辑当前阶段");
-        if (p.Stage == 1 && p.IsSimplified && !SalesProjectRules.CostSheetReady(content))
-            return Task.FromResult<string?>("简化流程开始需求识别前，请先完成成本单");
+        if (p.Stage == 1 && p.IsSimplified && !SalesProjectRules.HasSavedQuote(content))
+            return Task.FromResult<string?>("简化流程开始需求识别前，请先保存至少一张含明细的报价单");
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
             return Task.FromResult<string?>("阶段字段或事项不正确");
@@ -441,7 +441,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var path = SalesProjectRules.StagePath(p.IsSimplified);
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
         if (next == 0) return Task.FromResult<string?>("请保存项目总结并确认完结");
-        if (!SalesProjectRules.CostSheetReady(content)) return Task.FromResult<string?>("请先完成成本单再推进项目");
+        if (!SalesProjectRules.HasSavedQuote(content)) return Task.FromResult<string?>("请先保存至少一张含明细的报价单再推进项目");
         if (!SalesProjectRules.StageReady(p.Stage, content))
             return Task.FromResult<string?>(p.Stage == SalesProjectRules.QuoteStage && !SalesProjectRules.QuoteApproved(content)
                 ? "当前报价须通过全部审批后才能进入下一阶段" : "请先保存并完成当前阶段信息与全部事项");
@@ -468,7 +468,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified))
-            return Task.FromResult<string?>("请先完成成本单、报价审批及所有阶段事项，进入项目完结并保存总结");
+            return Task.FromResult<string?>("请先保存报价明细、完成报价审批及所有阶段事项，进入项目完结并保存总结");
         var closing = content.Stages[SalesProjectRules.ClosingStage];
         if (SalesProjectRules.ClosingError(closing, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
             return Task.FromResult<string?>(error);
@@ -479,15 +479,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" }}", p);
         return Task.FromResult<string?>(null);
     });
-
-    [HttpPut("{id:guid}/cost-sheet")]
-    public Task<IActionResult> SaveCostSheet(Guid id, SalesCostSheetInput input, CancellationToken token) =>
-        Change(id, input.Version, token, (_, content, actor) => {
-            try { content.CostSheet = SalesProjectRules.CostSheet(input); }
-            catch (ArgumentException e) { return Task.FromResult<string?>(e.Message); }
-            Audit(content, actor, "costSheet", $"保存成本单，合计 {content.CostSheet.Total:0.00} 元");
-            return Task.FromResult<string?>(null);
-        });
 
     [HttpPost("{id:guid}/quotes")]
     public Task<IActionResult> CreateQuote(Guid id, SalesVersionInput input, CancellationToken token) =>
@@ -520,10 +511,12 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public Task<IActionResult> SaveQuote(Guid id, Guid quoteId, SalesQuoteInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
         var quote = content.Quotes.Find(q => q.Id == quoteId);
         if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可编辑未提交的报价单");
-        if (input.Lines == null) return Task.FromResult<string?>("请填写报价明细");
-        try { quote.Total = SalesProjectRules.QuoteTotal(input.Lines); }
+        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(input.DiscountRate, input.Partners, input.Lines); }
         catch (ArgumentException e) { return Task.FromResult<string?>(e.Message); }
-        quote.Lines = input.Lines; quote.Note = input.Note ?? "";
+        quote.Note = input.Note;
+        quote.DiscountRate = input.DiscountRate;
+        quote.Partners = input.Partners;
+        quote.Lines = input.Lines;
         Audit(content, actor, "quote", $"保存报价单 {quote.Code}，含税总额 {quote.Total:0.00} 元");
         return Task.FromResult<string?>(null);
     });
@@ -545,7 +538,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
-        try { quote.Total = SalesProjectRules.QuoteTotal(quote.Lines); } catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
+        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.DiscountRate, quote.Partners, quote.Lines); }
+        catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
         var route = config.Read().RouteFor(actor.Id);
         if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
         var users = await ActiveApprovalUsers([.. steps.Select(s => s.UserId)]).ToDictionaryAsync(u => u.Id, token);
