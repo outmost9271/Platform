@@ -31,9 +31,19 @@
   padding-block: var(--mantine-spacing-xs) var(--mantine-spacing-md);
 }
 .arrow { color: var(--mantine-color-anchor); }
-.orbit { position: relative; }
+.orbit {
+  position: relative;
+  &[data-ring='coach'] { --ring-fill: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4)); }
+  &[data-ring='decision'] {
+    --ring-fill: light-dark(color-mix(in srgb, var(--mantine-color-yellow-9) 85%, black), var(--mantine-color-yellow-5));
+  }
+  &[data-ring='strategy'] { --ring-fill: light-dark(var(--mantine-color-teal-8), var(--mantine-color-teal-4)); }
+  --ring-track: color-mix(in srgb, var(--ring-fill) 20%, var(--app-page-surface));
+  --ring-ink: color-mix(in srgb, var(--ring-fill) 62%, var(--mantine-color-text));
+}
 .center {
-  background: var(--app-page-field);
+  color: var(--ring-ink);
+  background: color-mix(in srgb, var(--ring-fill) 7%, var(--app-page-surface));
   border-radius: 50%;
   width: 6rem;
   height: 6rem;
@@ -45,9 +55,8 @@
   line-height: 1.25;
   font-weight: 650;
   &[data-met='true'] {
-    color: var(--app-tab-active-color);
-    background: var(--app-tab-active-bg);
-    box-shadow: inset 0 0 0 2px var(--app-measure);
+    background: var(--ring-track);
+    box-shadow: inset 0 0 0 2px var(--ring-fill);
   }
 }
 .ringLabel {
@@ -58,7 +67,7 @@
   white-space: nowrap;
   color: var(--project-muted);
   font-size: var(--mantine-font-size-sm);
-  &[data-met='true'] { font-weight: 600; color: var(--mantine-color-anchor); }
+  &[data-met='true'] { font-weight: 600; color: var(--ring-ink); }
 }
 @container analysis (width < 67rem) {
   .rings { grid-template-columns: 1fr; gap: var(--mantine-spacing-lg); }

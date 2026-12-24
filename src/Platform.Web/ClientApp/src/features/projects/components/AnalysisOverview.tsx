@@ -44,10 +44,10 @@ function AnalysisRings({ goals }: { goals: AnalysisKey[] }) {
       const parts = segments.map((key, i) => ({ key, done: goals.includes(key), angle: 2 * Math.PI * (i + 0.5) / segments.length }))
       return <Fragment key={index}>
         {index > 0 && <Icon path={mdiArrowRight} size={1.08} className={css.arrow} aria-hidden />}
-        <div className={css.orbit} role="img" aria-label={[`${titles[index]}: ${state(met)}`,
+        <div className={css.orbit} data-ring={center ?? 'strategy'} role="img" aria-label={[`${titles[index]}: ${state(met)}`,
           ...parts.map(({ key, done }) => `${labels[key]}: ${state(done)}`)].join(' · ')}>
           <RingProgress size={224} thickness={32} sectionGap={2} startAngle={271} rootColor="transparent" transitionDuration={160}
-            sections={parts.map(({ done }) => ({ value: 100 / parts.length, color: done ? 'var(--app-measure)' : 'var(--app-hairline)' }))}
+            sections={parts.map(({ done }) => ({ value: 100 / parts.length, color: done ? 'var(--ring-fill)' : 'var(--ring-track)' }))}
             label={<div className={css.center} data-met={met}>{centers[index].map(line => <span key={line}>{line}</span>)}</div>} />
           {parts.map(({ key, done, angle }) => {
             // Align each label with its sector's bisector; wide labels at the sides extend outwards.
