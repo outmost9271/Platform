@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it } from 'vitest'
 import { LanguageProvider } from '@Shared/i18n/I18n'
-import { journeyLayout } from '../model/journeyLayout'
 import { HorizontalStages } from './HorizontalStages'
 
 const i18n = createInstance()
@@ -45,17 +44,5 @@ describe('横向项目进展', () => {
     expect(boxes(render({ path, result: 'won' })).filter(tag => !tag.includes('disabled'))).toHaveLength(3)
     for (const result of ['lost', 'invalid']) expect(boxes(render({ path, result }))).toHaveLength(6)
     expect(boxes(render({ path, result: 'won', closed: true })).every(tag => tag.includes('disabled'))).toBe(true)
-  })
-  it('仅显式横版入口带入布局，不传递无关参数，不改普通链接', () => {
-    for (const query of ['', 'layout=other']) {
-      const normal = journeyLayout(new URLSearchParams(query))
-      expect(normal.projectPath('p')).toBe('/projects/p')
-      expect(normal.viewParams('stage').toString()).toBe('')
-    }
-    const alternate = journeyLayout(new URLSearchParams('layout=horizontal&view=quote&quoteId=old'))
-    expect(alternate.projectPath()).toBe('/projects?layout=horizontal')
-    expect(alternate.projectPath('p')).toBe('/projects/p?layout=horizontal')
-    expect(alternate.viewParams('cost').toString()).toBe('view=cost&layout=horizontal')
-    expect(alternate.viewParams('stage').toString()).toBe('layout=horizontal')
   })
 })

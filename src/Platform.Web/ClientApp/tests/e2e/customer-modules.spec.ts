@@ -173,6 +173,7 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
   } }))
   await page.route(`**/api/customers/${id}/overview`, (route) => route.fulfill({ json: { ...customerOverview(), projects } }))
   await page.route('**/api/sales-projects/metadata', (route) => route.fulfill({ json: {
+    stageLayout: 'horizontal',
     stages: stages.map((name, i) => ({ name, number: i + 1, fields: [], tasks: [] })),
   } }))
   await page.route('**/api/sales-projects?**', (route) => {

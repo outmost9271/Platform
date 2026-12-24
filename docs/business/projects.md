@@ -15,6 +15,13 @@
 
 所有结果都经过相同审批门槛，不支持提前输单/失效、跳过阶段向前推进、删除项目和完结重开。报价没有附件功能，核心流程仅要求报价明细与说明。
 
+## 项目进展布局
+
+主页左下角「账号菜单 → 个人配置 → 项目进展布局」可选择横向或纵向。全站默认横向，固定在代码中，不提供管理员配置。选择随本人账号保存，不随项目、浏览器或链接变化；仅切换布局不会写入项目或清空草稿。
+
+- `GET /api/sales-projects/metadata` 的 `stageLayout` 返回本人实际使用的布局。`AspNetUsers.ProjectStageLayout` 为空时返回 `horizontal`。
+- `PUT /api/sales-projects/stage-layout` 只接受 `stageLayout`（`horizontal` 或 `vertical`），沿用项目访问权限和防伪校验，按登录身份更新本人偏好，不接受代设账号。
+
 ## 项目类型与阶段路径
 
 | 建档类型 | 界面步骤 | `stagePath`（阶段标识） |

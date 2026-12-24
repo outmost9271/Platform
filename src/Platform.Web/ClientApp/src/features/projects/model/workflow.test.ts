@@ -8,6 +8,7 @@ const procurement = { number: 4, name: '引导采购', fields: ['采购方式'],
 const closing = { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
   tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] }
 const meta: ProjectMetadata = {
+  stageLayout: 'horizontal',
   requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true, users: [],
   stages: [first, { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: [] }, { number: 3, name: '推动立项', fields: [], tasks: [] },
     procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }, closing],

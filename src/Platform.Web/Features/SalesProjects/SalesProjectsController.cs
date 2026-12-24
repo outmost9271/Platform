@@ -36,9 +36,20 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             userId = actor.Id, isAdmin = actor.Role == Role.Admin,
             canReadChannels = await CanReadChannels(token),
             canApprove = actor.Role == Role.Admin || await PermissionCatalog.HasGrantAsync(db, actor.Id, PermissionCatalog.ProjectsApprove, token),
+            stageLayout = actor.ProjectStageLayout ?? "horizontal",
             stages = SalesProjectRules.Stages,
             users = await db.Users.Where(u => u.EmailConfirmed && !u.IsDisabled).OrderBy(u => u.RealName).Select(u => new { u.Id, name = u.RealName == "" ? u.UserName : u.RealName }).ToArrayAsync(token)
         });
+    }
+
+    [HttpPut("stage-layout")]
+    public async Task<IActionResult> SetStageLayout(ProjectStageLayoutInput input, CancellationToken token)
+    {
+        if (input.StageLayout is not ("horizontal" or "vertical")) return BadRequest(Error("请选择有效的项目进展布局"));
+        var updated = await db.Users.Where(u => u.Id == ActorId && !u.IsDisabled)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.ProjectStageLayout, input.StageLayout), token);
+        if (updated == 0) return Forbid();
+        return Ok(new { input.StageLayout });
     }
 
     [HttpGet("customers")]

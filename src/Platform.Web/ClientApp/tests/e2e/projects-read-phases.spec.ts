@@ -7,6 +7,7 @@ const date = '2026-12-10'
 const owner = { id: 'owner', name: '负责销售' }
 const customer = { id: 'customer', name: '目标客户' }
 const metadata: ProjectMetadata = {
+  stageLayout: 'horizontal',
   userId: owner.id, users: [owner], isAdmin: false, canApprove: false, canReadChannels: false, requestToken: 'fixture',
   stages: [{ number: 1, name: '需求识别', fields: [], tasks: [] }],
 }

@@ -35,6 +35,7 @@ const stages = [
 async function setup(page: Page, stage = 1) {
   await loginAdmin(page)
   const metadata: ProjectMetadata = {
+    stageLayout: 'horizontal',
     userId: ownerId, isAdmin: true, canApprove: true, canReadChannels: true, requestToken: 'project-csrf', stages,
     users: [{ id: ownerId, name: '王晓' }, { id: 'other', name: '李明' }],
   }
@@ -83,6 +84,11 @@ async function setup(page: Page, stage = 1) {
       const input = request.postDataJSON()
       expect(request.headers()['x-csrf-token']).toBe('project-csrf')
       writes.push({ action, input })
+      if (action === '/stage-layout') {
+        expect(request.method()).toBe('PUT')
+        metadata.stageLayout = input.stageLayout
+        return route.fulfill({ json: { stageLayout: metadata.stageLayout } })
+      }
       if (action === '' && request.method() === 'POST') {
         saveIdentity(input)
         project.stagePath = input.projectType === 'initialContact' ? [1, 2, 3, 4, 5, 6] : [1, 4, 6]
@@ -548,7 +554,8 @@ test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退
 })
 
 test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令；查看历史不丢失下一阶段的修改' }, async ({ page }) => {
-  const { writes } = await setup(page)
+  const { writes, metadata } = await setup(page)
+  metadata.stageLayout = 'vertical'
   await page.goto(`/projects/${projectId}`)
   const save = page.getByRole('button', { name: '保存阶段' })
   const next = page.getByRole('button', { name: '进入下一阶段' })
@@ -609,11 +616,44 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await expect(field).toHaveValue('')
 })
 
-test('horizontal-journey', { tag: '@横向进展的阶段、勾选和表单逐层排列，查看历史保留草稿，返回列表保留版式' }, async ({ page }) => {
+test('journey-preference', { tag: '@主页个人配置按账号保存项目进展布局，旧链接不覆盖选择，切换不丢阶段草稿' }, async ({ page }) => {
+  const { writes } = await setup(page, 2)
+  await page.route('**/api/account/profile', route => route.fulfill({ json: { userId: ownerId, role: 'Admin' } }))
+  const dialog = page.getByRole('dialog', { name: '个人配置' })
+  async function preferences() {
+    await page.getByRole('button', { name: '账号菜单' }).click()
+    await page.getByRole('menuitem', { name: '个人配置' }).click()
+    await expect(dialog.getByText('项目进展布局')).toBeVisible()
+  }
+  await page.goto('/reports')
+  await preferences()
+  await expect(dialog.getByRole('radio', { name: '横向（默认）' })).toBeChecked()
+  await dialog.getByText('纵向', { exact: true }).click()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(writes).toHaveLength(0)
+  await preferences()
+  await dialog.getByText('纵向', { exact: true }).click()
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.goto(`/projects/${projectId}?layout=horizontal`)
+  await expect(page.getByText('确认事项', { exact: true })).toBeVisible()
+  const field = page.getByRole('textbox', { name: '客户反馈' })
+  await field.fill('未保存的方案反馈')
+  await preferences()
+  await expect(dialog.getByRole('radio', { name: '纵向' })).toBeChecked()
+  await dialog.getByText('横向（默认）', { exact: true }).click()
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '项目阶段' }).getByRole('checkbox', { name: '获得关键人支持' })).toBeEnabled()
+  await expect(field).toHaveValue('未保存的方案反馈')
+  expect(writes).toEqual(['vertical', 'horizontal'].map(stageLayout => ({ action: '/stage-layout', input: { stageLayout } })))
+})
+
+test('horizontal-journey', { tag: '@默认横向进展的阶段、勾选和表单逐层排列，查看历史保留草稿' }, async ({ page }) => {
   const { project, writes } = await setup(page, 2)
   project.content.stages[1] = { fields: discovery, completedTasks: stages[0].tasks }
   await page.setViewportSize({ width: desktopMinWidth, height: 768 })
-  await page.goto('/projects?layout=horizontal')
+  await page.goto('/projects')
   await page.getByRole('link', { name: /回归验证项目/ }).click()
   const strip = page.getByRole('navigation', { name: '项目阶段' })
   const buttons = strip.getByRole('button')
@@ -648,7 +688,7 @@ test('horizontal-journey', { tag: '@横向进展的阶段、勾选和表单逐�
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(task).toBeChecked()
   await page.getByRole('link', { name: '返回项目列表' }).click()
-  await expect(page).toHaveURL(/\/projects\?layout=horizontal$/)
+  await expect(page).toHaveURL(/\/projects$/)
 })
 
 test('short-journey', { tag: '@简化项目从需求识别进入第二步引导采购，只能返回第一步' }, async ({ page }) => {
@@ -959,7 +999,8 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
 }
 
 test('completion-dark', { tag: '@最小桌面宽度夜间先推进到完结，再填写、保存和确认，完结后历史只读' }, async ({ page }) => {
-  const { project, writes } = await setup(page, 5)
+  const { project, writes, metadata } = await setup(page, 5)
+  metadata.stageLayout = 'vertical'
   project.stageReady = true
   project.content.stages[5] = { fields: { 投标策略: '按期递交' }, completedTasks: stages[4].tasks }
   project.opportunityAmount = 900.5

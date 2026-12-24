@@ -3,6 +3,7 @@ import {
   mdiAccountCircleOutline,
   mdiCached,
   mdiCheck,
+  mdiCogOutline,
   mdiLogin,
   mdiLogout,
   mdiPalette,
@@ -21,6 +22,7 @@ import { adminGroups, getAdminGroup } from '@App/navigation/adminNavigation'
 import { getGroupDestination, getModeDestination, rememberNavigation } from '@App/navigation/navigationHistory'
 import { defaultDestination, type NavbarItem, usePublicNavigation } from '@App/navigation/publicNavigation'
 import { clearLocalCache } from '@App/session/Cache'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Shared/i18n/I18n'
 import { useConfig } from '@Hooks/useConfig'
 import { useLogOut, usePermission } from '@App/session/useUser'
@@ -58,7 +60,8 @@ const NavbarLink: FC<NavbarItem & { isActive: boolean }> = ({ icon, label, link,
   )
 }
 
-export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
+export const AppNavbar: FC<AppControlProps> = ({ openColorModal, openPreferences }) => {
+  const text = useBilingualText()
   const location = useLocation()
   const navigate = useNavigate()
   const [languageOpened, setLanguageOpened] = useState(false)
@@ -206,6 +209,9 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal }) => {
                   >
                     {t('common.tab.account.profile')}
                   </Menu.Item>
+                  {session.allows('projects.access') && <Menu.Item onClick={openPreferences} leftSection={<Icon path={mdiCogOutline} size={1} aria-hidden />}>
+                    {text('个人配置', 'Preferences')}
+                  </Menu.Item>}
                 </>
               )}
               <Menu.Item onClick={clearLocalCache} leftSection={<Icon path={mdiCached} size={1} />}>

@@ -3,7 +3,6 @@ import { mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } fr
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import useSWR from 'swr'
 import { WithNavBar } from '@App/layout/WithNavbar'
 import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { usePageTitle } from '@App/navigation/usePageTitle'
@@ -12,7 +11,8 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
 import { isResourceUnavailable } from '@Shared/api/httpError'
-import { loadProjectsData, projectsBaseUrl, type ProjectMetadata } from '../api/projectApi'
+import type { ProjectMetadata } from '../api/projectApi'
+import { useProjectMetadata } from '../hooks/useProjectMetadata'
 
 export default function MarketWorkspace({ section, children }: {
   section: 'projects' | 'approvals' | 'settings' | 'detail'
@@ -24,9 +24,7 @@ export default function MarketWorkspace({ section, children }: {
   const location = useLocation()
   const navigate = useNavigate()
   const allowed = session.allows('projects.access')
-  const metadata = useSWR<ProjectMetadata>(allowed ? [`${projectsBaseUrl}/metadata`, session.user?.userId] : null, ([url]: [string, string]) => loadProjectsData<ProjectMetadata>(url), {
-    keepPreviousData: false, shouldRetryOnError: false, refreshInterval: 0, revalidateOnFocus: true,
-  })
+  const metadata = useProjectMetadata(allowed ? session.user?.userId : undefined)
   const data = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
   const meta = data?.canReadChannels && !session.allows('channels.access') ? { ...data, canReadChannels: false } : data
   const approval = meta?.canApprove

@@ -63,6 +63,36 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         using var response = put ? await client.PutAsJsonAsync(path, input, Token) : await client.PostAsJsonAsync(path, input, Token);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+    [Fact]
+    public async Task StageLayoutDefaultsToHorizontalAndOnlyChangesForTheSignedInAccount()
+    {
+        var admin = await Login();
+        var member = await Login(Role.User);
+        using var a = admin.Client;
+        using var m = member.Client;
+        const string path = "/api/sales-projects/stage-layout";
+        static async Task<string?> Layout(HttpClient client) =>
+            (await Read(client, "/api/sales-projects/metadata")).GetProperty("stageLayout").GetString();
+
+        var roleId = await GrantProjectAccess(admin, member);
+        Assert.Equal("horizontal", await Layout(m));
+        AssertJson(await Send(m, path, new { stageLayout = "vertical" }, true), new { stageLayout = "vertical" });
+        Assert.Equal("vertical", await Layout(m));
+        Assert.Equal("horizontal", await Layout(a));
+        await BadRequest(a, path, new { stageLayout = "horizontal", userId = member.UserId }, true);
+        await BadRequest(m, path, new { stageLayout = "unknown" }, true);
+        Assert.Equal("vertical", await Layout(m));
+        await Send(m, path, new { stageLayout = "horizontal" }, true);
+        Assert.Equal("horizontal", await Layout(m));
+        using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{member.UserId}/{roleId}", Token);
+        revoke.EnsureSuccessStatusCode();
+        using var denied = await m.PutAsJsonAsync(path, new { stageLayout = "vertical" }, Token);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        a.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        await BadRequest(a, path, new { stageLayout = "vertical" }, true);
+        Assert.Equal("horizontal", await Layout(a));
+    }
+
     private static readonly DateOnly Expected = new(2027, 3, 12);
     private static DateOnly BeijingToday => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
     private static async Task<Guid> Customer(Session s)

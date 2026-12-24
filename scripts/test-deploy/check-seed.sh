@@ -184,6 +184,7 @@ seed
 sql 'UPDATE "Customers" SET "FullName" = "FullName" || $$（已更名）$$ WHERE "Id" = (SELECT "Id" FROM "Customers" LIMIT 1)'
 seed
 [[ $(sql 'SELECT count(*) FROM "Customers" WHERE "FullName" LIKE $$%（已更名）$$') == 1 ]]
+[[ $(sql 'SELECT count(*) FROM "AspNetUsers" WHERE "ProjectStageLayout" IS NOT NULL') == 0 ]]
 [[ $(sql 'SELECT (SELECT count(*) FROM "AspNetUsers"), (SELECT count(*) FROM "Customers"),
     (SELECT count(*) FROM "Channels"), (SELECT count(*) FROM "CustomerContacts"),
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),

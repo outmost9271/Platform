@@ -147,6 +147,7 @@ async function mockQuoteAction(page: Page, project: ProjectDetail, method: 'POST
 async function setup(page: Page, userId: string, isAdmin = false) {
   await loginAdmin(page)
   const metadata: ProjectMetadata = {
+    stageLayout: 'horizontal',
     userId, isAdmin, canApprove: userId === 'reviewer' || isAdmin, canReadChannels: isAdmin, requestToken: 'approval-test', users,
     stages: [
       { number: 1, name: '需求识别', fields: [], tasks: ['确认需求'] },
@@ -219,7 +220,7 @@ test('short-procurement', { tag: '@简化流程的第二步等待审批，通过
   await expect(page.getByRole('heading', { name: '项目完结' })).toBeVisible()
   await page.getByRole('radio', { name: '赢单' }).check()
   await expect(page.getByLabel('实际签约金额')).toHaveValue(String(quote.total))
-  await expect(page.getByRole('checkbox')).toHaveCount(3)
+  await expect(page.getByRole('group', { name: '项目完结确认事项' }).getByRole('checkbox')).toHaveCount(3)
   await expect(page.getByRole('button', { name: '确认完结' })).toBeDisabled()
 })
 

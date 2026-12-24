@@ -22,7 +22,10 @@ export interface StageDefinition {
   tasks: string[]
 }
 
+export type StageLayout = 'horizontal' | 'vertical'
+
 export interface ProjectMetadata {
+  stageLayout: StageLayout
   requestToken: string
   userId: string
   isAdmin: boolean

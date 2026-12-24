@@ -117,12 +117,12 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
   </DraggableModal>
 }
 
-export default function ProjectJourney({ project, meta, horizontal, onChange, onLock, onQuote, onCost, onCloseProject }: DetailActions & {
-  horizontal: boolean
+export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCost, onCloseProject }: DetailActions & {
   onQuote: (id: string | null) => void; onCost: () => void; onCloseProject: () => void
 }) {
   const text = useBilingualText()
   const stageText = useStageText()
+  const horizontal = meta.stageLayout === 'horizontal'
   const closed = project.result !== 'open'
   const stages = projectSteps(project, meta)
   const position = closed ? stages.length - 1 : project.stagePath.indexOf(project.stage)

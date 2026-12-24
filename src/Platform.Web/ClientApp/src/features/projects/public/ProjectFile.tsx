@@ -12,7 +12,6 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { IconTabs } from '@App/layout/IconTabs'
 import { closingStage } from '../model/workflow'
-import { journeyLayout } from '../model/journeyLayout'
 import { customerReturn } from '@Features/customers/public/customerLinks'
 import { planReturn } from '@Features/marketing/public/planLinks'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -112,7 +111,6 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const text = useBilingualText()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
-  const { horizontal, viewParams, projectPath } = journeyLayout(params)
   const navigate = useNavigate()
   const approvals = params.get('from') === 'approvals'
   const reviewQuery = new URLSearchParams()
@@ -123,7 +121,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const { editQuoteId, ...origin } = location.state ?? {}
   const plan = planReturn(origin.marketPlan)
   const state = approvals && !plan ? { listKey: origin.listKey } : origin
-  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : projectPath())
+  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : '/projects')
   const requested = params.get('view')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
@@ -155,7 +153,8 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const quoteId = params.get('quoteId')
   const [quoteListPosition, setQuoteListPosition] = useState<BidListPosition | null>(null)
   function changeView(next: string, selected: string | null = null, created = false) {
-    const query = viewParams(next)
+    const query = new URLSearchParams()
+    if (next !== 'stage') query.set('view', next)
     if (selected !== null) query.set('quoteId', selected)
     if (approvals) {
       query.set('from', 'approvals')
@@ -198,7 +197,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const bid = view === 'quote' && <BidDesk key={quoteId ?? 'list'} {...props} quoteId={quoteId}
     listPosition={quoteListPosition} rememberList={setQuoteListPosition}
     startEditing={navigation === 'PUSH' && quoteId !== null && editQuoteId === quoteId}
-    backLink={approvals ? returned : <DetailBackLink label={text('返回报价单列表', 'Back to quotes')} to={`?${viewParams('quote')}`} state={state} />}
+    backLink={approvals ? returned : <DetailBackLink label={text('返回报价单列表', 'Back to quotes')} to="?view=quote" state={state} />}
     refresh={refreshAction}
     onSelect={(selected) => changeView('quote', selected, selected !== null)}
     onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} />
@@ -231,7 +230,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
             refreshId={refreshId} onLock={setLocked} onSaved={event => setProject(current => current && ({ ...current,
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :
-            <ProjectJourney {...props} key={project.version} horizontal={horizontal} onQuote={(selected) => changeView('quote', selected)}
+            <ProjectJourney {...props} key={project.version} onQuote={(selected) => changeView('quote', selected)}
               onCost={() => changeView('cost')} onCloseProject={() => setEditor('close')} />}
       </div>
     </IconTabs>

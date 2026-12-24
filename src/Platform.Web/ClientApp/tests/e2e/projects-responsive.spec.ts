@@ -15,6 +15,7 @@ async function setup(page: Page, reviewer = false) {
   await loginAdmin(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   const metadata: ProjectMetadata = {
+    stageLayout: 'horizontal',
     userId: reviewer ? 'reviewer' : 'owner', isAdmin: true, canApprove: true, canReadChannels: true, requestToken: 'fixture',
     users: [{ id: 'owner', name: '销售代表' }, { id: 'sales', name: '销售主管' }, { id: 'reviewer', name: '复核人员' }],
     stages: ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结'].map((name, i) => ({

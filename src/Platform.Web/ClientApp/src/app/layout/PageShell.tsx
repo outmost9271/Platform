@@ -4,6 +4,7 @@ import { useLocation } from 'react-router'
 import { SWRConfig, useSWRConfig } from 'swr'
 import { AppNavbar } from './AppNavbar'
 import { CustomColorModal } from '@App/theme/CustomColorModal'
+import { ProjectPreferences } from '@Features/projects/public/ProjectPreferences'
 import { IconTabsFocus } from './IconTabs'
 import { Watermark } from './Watermark'
 import { rememberNavigation } from '@App/navigation/navigationHistory'
@@ -13,6 +14,7 @@ import { Role } from '@Api'
 
 export interface AppControlProps {
   openColorModal: () => void
+  openPreferences: () => void
 }
 
 export const PageShell: FC<PropsWithChildren> = ({ children }) => {
@@ -27,6 +29,7 @@ export const PageShell: FC<PropsWithChildren> = ({ children }) => {
   const tabFocus = useRef<string>(undefined)
   const [colorModalOpened, setColorModalOpened] = useState(false)
   const openColorModal = () => setColorModalOpened(true)
+  const [preferencesSession, setPreferencesSession] = useState<number>()
 
   const adminId = status === 'authenticated' && user?.role === Role.Admin ? user.userId : undefined
   useEffect(() => {
@@ -43,10 +46,12 @@ export const PageShell: FC<PropsWithChildren> = ({ children }) => {
       opacity={colorScheme === 'dark' ? 0.018 : 0.025}
     >
       <AppShell p={0} transitionDuration={0} navbar={{ width: 65, breakpoint: 0 }}>
-        <AppNavbar openColorModal={openColorModal} />
+        <AppNavbar openColorModal={openColorModal} openPreferences={() => setPreferencesSession(generation)} />
         <AppShell.Main w="100%">
           <SWRConfig key={generation} value={workspace}>
             <IconTabsFocus.Provider value={tabFocus}>{children}</IconTabsFocus.Provider>
+            {preferencesSession === generation && status === 'authenticated' && user?.userId &&
+              <ProjectPreferences userId={user.userId} onClose={() => setPreferencesSession(undefined)} />}
           </SWRConfig>
           <CustomColorModal opened={colorModalOpened} onClose={() => setColorModalOpened(false)} />
         </AppShell.Main>

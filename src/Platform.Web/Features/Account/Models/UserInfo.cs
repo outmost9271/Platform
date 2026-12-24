@@ -78,6 +78,10 @@ public class UserInfo : IdentityUser<Guid>
 
     public bool IsDisabled { get; set; }
 
+    // Null until this account explicitly chooses a project progress layout.
+    [MaxLength(10)]
+    public string? ProjectStageLayout { get; set; }
+
     /// <summary>
     /// Primary department ID. Null means the employee is unassigned.
     /// </summary>

@@ -75,6 +75,8 @@ public sealed record SalesProjectInput(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectEdit(long Version, [Required] SalesProjectInput Input);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ProjectStageLayoutInput([Required] string StageLayout);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesAnalysisInput(
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Version,
     [Required] Dictionary<string, SalesAnalysisItemInput> Items, bool Archive = false);
