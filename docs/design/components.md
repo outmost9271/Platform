@@ -154,7 +154,7 @@
 
 `DateField` 默认不显示底部快捷按钮，不为「今天」预留空间。需要业务[预设项](https://mantine.dev/dates/date-picker-input/#presets)时，由调用方传入有效日期和本地化文案，选择后沿用字段的 `onChange`。
 
-`DateField` 默认按单日选择，普通日期使用原生日期格，需要角标或当天高亮时才用 `CalendarDay`。选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白，点击面积不变。`CalendarDay` 的状态角标距上、右各 `2px`，大小 `1rem`，不拦截日期点击。跨月淡化未选数字，不淡化角标。[日报](../business/daily-reports.md)使用绿色对勾标记已提交、橙色铅笔标记本人草稿，无记录不加角标，调用方同时提供可访问的状态说明；见[日期格状态示例](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcaseExamples.tsx)。工单跟进用绿色圆圈对勾标记已占用日期，禁用时仍可辨认；可选范围见[每日跟进](../business/service-tickets.md#每日跟进)。
+`DateField` 默认按单日选择，普通日期使用原生日期格，需要角标或当天高亮时才用 `CalendarDay`。选中、悬停和键盘焦点底色向内缩进日期格的八分之一（`40px` 日期格内显示 `30px` 底色），相邻底色之间留白，点击面积不变。`CalendarDay` 的状态角标距上、右各 `2px`，大小 `1rem`，不拦截日期点击。跨月淡化未选数字，不淡化角标。使用角标时，调用方同时提供可访问的状态说明；见[日期格状态示例](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcaseExamples.tsx)。工单跟进用绿色圆圈对勾标记已占用日期，禁用时仍可辨认；可选范围见[每日跟进](../business/service-tickets.md#每日跟进)。
 
 整周选择复用 `DatePickerInput` 七列日期和键盘导航，不渲染周号列。市场计划以周一为首日，点击周内可选日期或按 Enter 确认均返回该周周一。选中周始终保留整行主题底色。悬停其他可选周时，该行单独使用中性悬停底色；移开只清除悬停色。相邻周间隔 `4px`。日期和当天数字均无独立底色。
 
