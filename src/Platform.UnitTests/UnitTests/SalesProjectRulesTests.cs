@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests;
@@ -152,12 +153,32 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void SixEditableStagesExposeOrderedFieldsAndTasksButNotTheClosedState()
+    {
+        Assert.Equal(6, SalesProjectRules.ClosingStage);
+        Assert.Equal(7, SalesProjectRules.ClosedStage);
+        var stages = SalesProjectRules.Stages;
+        Assert.Equal([1, 2, 3, 4, 5, 6], stages.Select(stage => stage.Number));
+        Assert.Equal("项目完结", stages[^1].Name);
+        Assert.Equal(["问题（客户的问题是什么）", "动因（客户为什么要现在解决）", "方法（我们建议怎么做）",
+            "价值（客户得到什么 / 谁得利）", "阻碍（什么会拦住这一单）"], stages[0].Fields);
+        Assert.Equal(["方案与产品价值", "客户反馈", "关键需求匹配"], stages[1].Fields);
+        Assert.Equal(["客户决策与审批流程", "预算落实情况", "立项安排"], stages[2].Fields);
+        Assert.Equal(["采购方式", "采购要求", "关键时间", "投标准备要求"], stages[3].Fields);
+        Assert.Equal(["投标策略", "材料准备说明"], stages[4].Fields);
+        Assert.Equal(["项目结果", "完结日期", "实际签约金额", "结果原因", "项目总结"], stages[5].Fields);
+        Assert.Equal(["客户需求明确", "时间规划清晰", "资金来源清楚"], stages[0].Tasks);
+        Assert.Equal(["放大痛点构建优势", "POC/总部/样板点", "获得关键人支持"], stages[1].Tasks);
+        Assert.Equal(["分析决策/审批流程", "获得组织认可/支持", "协助客户立项"], stages[2].Tasks);
+        Assert.Equal(["赢单策略/引导采购方式", "厂商/渠道竞合分析", "设计采购文件/推动挂标"], stages[3].Tasks);
+        Assert.Equal(["招标文件及分析", "标书检查及投标预演", "获得评委认可和支持"], stages[4].Tasks);
+        Assert.Equal(["确认供货回款细节", "完成合同链签约", "完成发货确认订单"], stages[5].Tasks);
+    }
+
+    [Fact]
     public void FirstStageRequiresSevenFieldsAndEveryTaskIncludingTimePlanning()
     {
         var content = FilledStages(1);
-        string[] expected = ["问题（客户的问题是什么）", "动因（客户为什么要现在解决）", "方法（我们建议怎么做）",
-            "价值（客户得到什么 / 谁得利）", "阻碍（什么会拦住这一单）"];
-        Assert.Equal(expected, SalesProjectRules.Stages[0].Fields);
         Assert.True(SalesProjectRules.StageReady(1, content));
         content.Budget = " ";
         Assert.False(SalesProjectRules.StageReady(1, content));
@@ -165,7 +186,7 @@ public sealed class SalesProjectRulesTests
         content.Requirement = "";
         Assert.False(SalesProjectRules.StageReady(1, content));
         content.Requirement = "需求";
-        Assert.True(content.Stages[1].CompletedTasks.Remove("时间规划已明确"));
+        Assert.True(content.Stages[1].CompletedTasks.Remove("时间规划清晰"));
         Assert.False(SalesProjectRules.StageReady(1, content));
     }
 
@@ -239,16 +260,16 @@ public sealed class SalesProjectRulesTests
     [Fact]
     public void CostSheetRequiresSavedItemsToAdvanceOrCloseOnEitherPath()
     {
-        var content = FilledStages(1, 2, 3, 4, 5);
+        var content = FilledStages(1, 2, 3, 4, 5, 6);
         content.Quotes.Add(ApprovedQuote());
         content.CostSheet = new([], "仅有说明", 0);
         foreach (var stage in SalesProjectRules.Stages) Assert.False(SalesProjectRules.StageReady(stage.Number, content));
-        Assert.False(SalesProjectRules.CanComplete(4, content, true));
-        Assert.False(SalesProjectRules.CanComplete(5, content, false));
+        Assert.False(SalesProjectRules.CanComplete(6, content, true));
+        Assert.False(SalesProjectRules.CanComplete(6, content, false));
         content.CostSheet = new([new("赠品", "", 1, "套", 0)], "", 0);
         Assert.True(SalesProjectRules.StageReady(1, content));
-        Assert.True(SalesProjectRules.CanComplete(4, content, true));
-        Assert.True(SalesProjectRules.CanComplete(5, content, false));
+        Assert.True(SalesProjectRules.CanComplete(6, content, true));
+        Assert.True(SalesProjectRules.CanComplete(6, content, false));
     }
 
     private static ProjectContent FilledStages(params int[] path)
@@ -256,7 +277,13 @@ public sealed class SalesProjectRulesTests
         var content = new ProjectContent { Requirement = "需求", Budget = "预算", CostSheet = new([new("产品", "", 1, "套", 10)], "", 10) };
         foreach (var number in path) {
             var stage = SalesProjectRules.Stages[number - 1];
-            content.Stages[number] = new() { Fields = stage.Fields.ToDictionary(f => f, _ => "已确认"), CompletedTasks = stage.Tasks.ToList() };
+            var fields = stage.Fields.ToDictionary(f => f, _ => "已确认");
+            if (number == SalesProjectRules.ClosingStage) {
+                fields["项目结果"] = "won";
+                fields["完结日期"] = BusinessDate.Today.ToString("O");
+                fields["实际签约金额"] = "0.01";
+            }
+            content.Stages[number] = new() { Fields = fields, CompletedTasks = stage.Tasks.ToList() };
         }
         return content;
     }
@@ -336,24 +363,24 @@ public sealed class SalesProjectRulesTests
     [Fact]
     public void OnlyOneEffectiveApprovalCountsRegardlessOfDraftOrder()
     {
-        var content = FilledStages(1, 4);
+        var content = FilledStages(1, 4, 6);
         var approved = ApprovedQuote();
         content.Quotes = [new() { Status = "rejected" }, approved, new() { Status = "withdrawn" }, new()];
         Assert.Same(approved, SalesProjectRules.ApprovedQuote(content));
-        Assert.True(SalesProjectRules.CanComplete(4, content, true));
+        Assert.True(SalesProjectRules.CanComplete(6, content, true));
         content.Quotes.Add(ApprovedQuote());
         Assert.False(SalesProjectRules.QuoteApproved(content));
         content.Quotes[^1].Status = "pending";
         Assert.False(SalesProjectRules.QuoteApproved(content));
         content.Quotes.RemoveAt(content.Quotes.Count - 1);
         approved.Status = "withdrawn";
-        Assert.False(SalesProjectRules.CanComplete(4, content, true));
+        Assert.False(SalesProjectRules.CanComplete(6, content, true));
         Assert.DoesNotContain(content.Quotes, SalesProjectRules.BlocksSubmission);
     }
 
     [Theory]
-    [InlineData(false, new[] { 1, 2, 3, 4, 5 })]
-    [InlineData(true, new[] { 1, 4 })]
+    [InlineData(false, new[] { 1, 2, 3, 4, 5, 6 })]
+    [InlineData(true, new[] { 1, 4, 6 })]
     public void CompletionRequiresApprovalAndEveryStageOnTheSelectedPath(bool isSimplified, int[] path)
     {
         Assert.Equal(path, SalesProjectRules.StagePath(isSimplified));
@@ -363,17 +390,19 @@ public sealed class SalesProjectRulesTests
         Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
         content.Quotes.Add(ApprovedQuote());
         Assert.True(SalesProjectRules.StageReady(4, content));
-        foreach (var number in Enumerable.Range(1, 6))
+        Assert.False(SalesProjectRules.StageReady(SalesProjectRules.ClosedStage, content));
+        foreach (var number in Enumerable.Range(1, SalesProjectRules.ClosedStage))
             Assert.Equal(number == last, SalesProjectRules.CanComplete(number, content, isSimplified));
 
         foreach (var number in path) {
             var stage = SalesProjectRules.Stages[number - 1];
             var data = content.Stages[number];
             foreach (var field in stage.Fields) {
+                var saved = data.Fields[field];
                 data.Fields[field] = " ";
                 Assert.False(SalesProjectRules.StageReady(stage.Number, content));
                 Assert.False(SalesProjectRules.CanComplete(last, content, isSimplified));
-                data.Fields[field] = "已确认";
+                data.Fields[field] = saved;
             }
             foreach (var task in stage.Tasks) {
                 Assert.True(data.CompletedTasks.Remove(task));
@@ -383,6 +412,27 @@ public sealed class SalesProjectRulesTests
             }
         }
         Assert.True(SalesProjectRules.CanComplete(last, content, isSimplified));
+    }
+
+    [Theory]
+    [InlineData("lost")]
+    [InlineData("invalid")]
+    public void NonWinningResultsRequireDateReasonAndSummaryButNoAmountOrDelivery(string result)
+    {
+        var content = FilledStages(1, 4, 6);
+        var closing = content.Stages[6];
+        closing.Fields["项目结果"] = result;
+        closing.Fields.Remove("实际签约金额");
+        closing.CompletedTasks.Clear();
+        Assert.False(SalesProjectRules.CanComplete(6, content, true));
+        content.Quotes.Add(ApprovedQuote());
+        Assert.True(SalesProjectRules.CanComplete(6, content, true));
+        foreach (var key in new[] { "完结日期", "结果原因", "项目总结" }) {
+            var saved = closing.Fields[key];
+            closing.Fields[key] = " ";
+            Assert.False(SalesProjectRules.CanComplete(6, content, true));
+            closing.Fields[key] = saved;
+        }
     }
 
     [Theory]
@@ -415,13 +465,13 @@ public sealed class SalesProjectRulesTests
     [InlineData("withdrawn", new[] { "approved", "approved" }, false)]
     public void ProcurementAndCompletionCheckTheEffectiveQuoteAndEveryApprovalLevel(string status, string[] steps, bool ready)
     {
-        var content = FilledStages(1, 2, 3, 4, 5);
+        var content = FilledStages(1, 2, 3, 4, 5, 6);
         content.Quotes.Add(new() {
             Status = status, Steps = [.. steps.Select(step => new ProjectApprovalStep { Status = step })]
         });
         content.Quotes.Add(new());
         Assert.Equal(ready, SalesProjectRules.StageReady(4, content));
-        Assert.Equal(ready, SalesProjectRules.CanComplete(5, content, false));
-        Assert.Equal(ready, SalesProjectRules.CanComplete(4, content, true));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(6, content, false));
+        Assert.Equal(ready, SalesProjectRules.CanComplete(6, content, true));
     }
 }
