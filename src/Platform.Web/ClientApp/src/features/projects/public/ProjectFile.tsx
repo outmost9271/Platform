@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Radio, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import {
   mdiAccountNetworkOutline, mdiAccountTieOutline, mdiCalculatorVariantOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
@@ -11,7 +11,7 @@ import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { IconTabs } from '@App/layout/IconTabs'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
+import { closingStage } from '../model/workflow'
 import { customerReturn } from '@Features/customers/public/customerLinks'
 import { planReturn } from '@Features/marketing/public/planLinks'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -24,13 +24,13 @@ import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
-import { useProjectLabels } from '../model/projectLabels'
+import { useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { formatDateTime, getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
+import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import { isForbiddenError, isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectMetadata } from '../api/projectApi'
@@ -40,34 +40,26 @@ type Props = { meta: ProjectMetadata; project: ProjectDetail; onChange: (next: P
 
 function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: () => void }) {
   const text = useBilingualText()
-  const today = getBusinessToday()
-  const [result, setResult] = useState('')
-  const [date, setDate] = useState<string | null>(today)
-  const [note, setNote] = useState('')
+  const results = useProjectResults()
+  const { fields } = project.content.stages[closingStage]
   const { run, busy, feedback, conflict } = useProjectMutation(project, onChange)
-  const { confirmLeave } = useWorkspaceGuard(Boolean(result || note || date !== today || conflict), busy)
-  const cancel = () => confirmLeave(dismiss)
-  return <DraggableModal opened onClose={cancel} title={text('登记完结', 'Close project')} busy={busy} size="lg">
-    <form onSubmit={(event) => {
-      event.preventDefault()
-      if (!result || !note.trim() || !date || conflict) return
-      void run(async () => {
-        onChange(await writeProjects<ProjectDetail>(`/${project.id}/complete`, { version: project.version, result, date, note: note.trim() }, meta.requestToken))
-      })
-    }}>
-      <Stack gap="lg">
-        <Alert color="orange">{text('确认完结后，项目资料、阶段、项目分析、跟进记录、报价单和成本单将全部转为只读。', 'Closing this project permanently locks its details, stages, analysis, follow-ups, quotes and cost sheet.')}</Alert>
-        <Radio.Group label={text('项目结果', 'Outcome')} value={result} onChange={setResult} required>
-          <Group mt="sm" gap="xl"><Radio value="won" label={text('赢单', 'Won')} /><Radio value="lost" label={text('输单', 'Lost')} />
-            <Radio value="invalid" label={text('无效', 'Invalid')} /></Group>
-        </Radio.Group>
-        <WorkDatePickerInput inDialog required label={text('完结日期', 'Closing date')} minDate={toBusinessDate(project.createdAt)} maxDate={today} value={date} onChange={setDate} />
-        <Textarea required label={text('结果说明', 'Closing notes')} minRows={4} maxLength={500} value={note} onChange={(event) => setNote(event.currentTarget.value)} />
-        {feedback}
-        <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('确认完结', 'Confirm closure')} onCancel={cancel} saving={busy}
-          submitDisabled={conflict || !result || !date || !note.trim()} />
-      </Stack>
-    </form>
+  useWorkspaceGuard(conflict, busy)
+  return <DraggableModal opened onClose={dismiss} title={text('确认完结', 'Confirm closure')} busy={busy} size="md">
+    <Stack gap="md">
+      <Text fw={600}>{project.name}</Text>
+      <Group gap="sm">
+        <Badge color={fields.项目结果 === 'won' ? 'teal' : 'gray'}>{results[fields.项目结果]}</Badge>
+        <Text size="sm">{fields.完结日期}</Text>
+        {fields.项目结果 === 'won' && <Text size="sm">{formatMoney(Number(fields.实际签约金额))}</Text>}
+      </Group>
+      <Alert color="orange">{text('确认后项目及相关单据将永久只读，无法撤销。', 'Closing permanently locks this project and its documents. This cannot be undone.')}</Alert>
+      {feedback}
+      <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('确认完结', 'Confirm closure')} onCancel={dismiss}
+        saving={busy} cancelDisabled={busy} submitDisabled={conflict || !project.canComplete}
+        onSubmitClick={() => void run(async () => {
+          onChange(await writeProjects<ProjectDetail>(`/${project.id}/complete`, { version: project.version }, meta.requestToken))
+        })} />
+    </Stack>
   </DraggableModal>
 }
 
@@ -180,7 +172,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const feedback = isNotFoundError(error) ? <Empty appearance="panel" title={text('项目不存在', 'Project not found')} /> :
     error ? <ReadError error={error} loading={refreshing} retry={refresh} /> : null
   if (!project) return <Stack>{returned}{feedback || <WorkspacePending />}</Stack>
-  const editable = project.stage !== 6 && (meta.isAdmin || project.ownerId === meta.userId)
+  const editable = project.result === 'open' && (meta.isAdmin || project.ownerId === meta.userId)
   if (editor === 'follow-up' && !editable) setEditor(null)
   const tabs = [
     { tabKey: 'stage', label: text('项目进展', 'Progress'), icon: mdiTransitConnectionVariant },

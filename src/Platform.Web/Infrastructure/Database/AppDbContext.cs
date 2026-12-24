@@ -101,7 +101,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 5 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 6 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 6 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 7 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
                 table.HasCheckConstraint("CK_SalesProjects_Contacts", SalesProjectSchema.ContactsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_Channels", SalesProjectSchema.ChannelsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_OpportunityAmount", SalesProjectSchema.OpportunityAmountCheck);
@@ -128,7 +128,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.ToTable(table =>
             {
                 table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Version", SalesProjectSchema.AnalysisVersionCheck);
-                table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Stage", "\"Stage\" BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Stage", "\"Stage\" BETWEEN 1 AND 6");
                 table.HasCheckConstraint("CK_SalesProjectAnalysisArchives_Content", SalesProjectSchema.ArchiveContentCheck);
             });
         });

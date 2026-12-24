@@ -138,7 +138,7 @@ export interface ProjectSummary extends ProjectAttributes {
   code: string
   name: string
   stage: number
-  /** Stable form IDs in navigation order. The outcome is a separate step. */
+  /** Editable stages including the closing form, excluding the final read-only state. */
   stagePath: number[]
   result: ProjectResult
   opportunityAmount: number
@@ -166,7 +166,6 @@ export interface ProjectDetail extends ProjectSummary {
     costSheet: PriceSheet
     followUps: ProjectFollowUp[]
     events: ProjectEvent[]
-    completionNote: string
     completedBy: string | null
   }
 }

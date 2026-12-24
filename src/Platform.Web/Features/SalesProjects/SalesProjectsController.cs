@@ -125,7 +125,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         if (FilterProjects(filter, out var q, out var distribution) is { } error) return error;
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        var stageCounts = new int[6];
+        var stageCounts = new int[SalesProjectRules.ClosedStage];
         var counts = await distribution.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);
         foreach (var group in counts) stageCounts[group.Stage - 1] = group.Count;
 
@@ -244,7 +244,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (p == null) return NotFound();
         if (requireManager && !CanManageProject(p.OwnerId, actor)) return Forbid();
         if (p.Version != version) return Conflict(Error("记录已更新，请刷新后重试；当前输入仍保留"));
-        if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
+        if (p.Stage == SalesProjectRules.ClosedStage) return Conflict(Error("项目已完结，仅支持查看"));
         var content = p.Read();
         var error = await change(p, content, actor);
         if (error != null) return error;
@@ -272,7 +272,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             select new { p.OwnerId, p.Stage, Analysis = analysis }).SingleOrDefaultAsync(token);
         if (row == null) return NotFound();
         var data = row.Analysis?.Read();
-        var closed = row.Stage == 6;
+        var closed = row.Stage == SalesProjectRules.ClosedStage;
         return Ok(new SalesAnalysisModel(id, row.Analysis?.Version ?? 0, !closed && CanManageProject(row.OwnerId, actor),
             closed, data?.UpdatedAt, data?.UpdatedByName, data?.Items ?? []));
     }
@@ -303,7 +303,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var p = await LockProject(id, token);
         if (p == null) return NotFound();
         if (!CanManageProject(p.OwnerId, actor)) return Forbid();
-        if (p.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
+        if (p.Stage == SalesProjectRules.ClosedStage) return Conflict(Error("项目已完结，仅支持查看"));
 
         // Read after obtaining the lock, including on the first write when no analysis row exists yet.
         var analysis = await db.SalesProjectAnalyses.SingleOrDefaultAsync(a => a.ProjectId == id, token);
@@ -335,7 +335,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             .Select(p => new { p.OwnerId, p.Stage, p.Version, p.CustomerId, p.ContactIds, p.ChannelIds }).SingleOrDefaultAsync(token);
         if (project == null) return NotFound();
         if (!CanManageProject(project.OwnerId, await Actor(token))) return Forbid();
-        if (project.Stage == 6) return Conflict(Error("项目已完结，仅支持查看"));
+        if (project.Stage == SalesProjectRules.ClosedStage) return Conflict(Error("项目已完结，仅支持查看"));
 
         var contacts = await db.CustomerContacts
             .Where(c => c.CustomerId == project.CustomerId && project.ContactIds.Contains(c.Id))
@@ -412,9 +412,16 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         } else if (input.Requirement != null || input.Budget != null) {
             return Task.FromResult<string?>("需求识别历史保持只读");
         }
-        List<string> tasks = [.. input.CompletedTasks.Distinct()];
-        content.Stages[p.Stage] = new() { Fields = input.Fields, CompletedTasks = tasks };
-        Audit(content, actor, "stage", $"保存{definition.Name}信息与事项（{tasks.Count}/{definition.Tasks.Length}）");
+        var data = new ProjectStageData { Fields = input.Fields, CompletedTasks = [.. input.CompletedTasks.Distinct()] };
+        var activity = $"保存{definition.Name}信息与事项（{data.CompletedTasks.Count}/{definition.Tasks.Length}）";
+        if (p.Stage == SalesProjectRules.ClosingStage) {
+            data.Fields = input.Fields.ToDictionary(pair => pair.Key, pair => pair.Value.Trim());
+            if (SalesProjectRules.ClosingError(data, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
+                return Task.FromResult<string?>(error);
+            if (data.Fields.GetValueOrDefault("项目结果") != "won") activity = "保存项目完结信息";
+        }
+        content.Stages[p.Stage] = data;
+        Audit(content, actor, "stage", activity);
         return Task.FromResult<string?>(null);
     });
 
@@ -422,11 +429,11 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         var path = SalesProjectRules.StagePath(p.IsSimplified);
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
-        if (next == 0) return Task.FromResult<string?>("请通过完结登记提交最终结果");
+        if (next == 0) return Task.FromResult<string?>("请保存项目总结并确认完结");
         if (!SalesProjectRules.CostSheetReady(content)) return Task.FromResult<string?>("请先完成成本单再推进项目");
         if (!SalesProjectRules.StageReady(p.Stage, content))
             return Task.FromResult<string?>(p.Stage == SalesProjectRules.QuoteStage && !SalesProjectRules.QuoteApproved(content)
-                ? "当前报价须通过全部审批后才能进入制定投标策略阶段" : "请先保存并完成当前阶段信息与全部事项");
+                ? "当前报价须通过全部审批后才能进入下一阶段" : "请先保存并完成当前阶段信息与全部事项");
         var from = SalesProjectRules.Stages[p.Stage - 1].Name;
         p.Stage = next;
         Audit(content, actor, "advance", $"{from} → {SalesProjectRules.Stages[next - 1].Name}", p);
@@ -449,12 +456,16 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified)) return Task.FromResult<string?>("请先完成成本单、当前流程的所有阶段事项和报价审批");
-        if (!SalesProjectRules.IsCompletionResult(input.Result) || string.IsNullOrWhiteSpace(input.Note) || input.Date < BusinessDate.FromInstant(p.CreatedAt) || input.Date > BusinessDate.Today)
-            return Task.FromResult<string?>("请核对完结结果、说明与日期（创建日至今天）");
-        p.Stage = 6; p.Result = input.Result; p.CompletedDate = input.Date;
-        content.CompletionNote = input.Note.Trim(); content.CompletedBy = actor.Id;
-        Audit(content, actor, "complete", $"项目完结：{input.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}；{input.Note.Trim()}", p);
+        if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified))
+            return Task.FromResult<string?>("请先完成成本单、报价审批及所有阶段事项，进入项目完结并保存总结");
+        var closing = content.Stages[SalesProjectRules.ClosingStage];
+        if (SalesProjectRules.ClosingError(closing, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
+            return Task.FromResult<string?>(error);
+        p.Stage = SalesProjectRules.ClosedStage;
+        p.Result = closing.Fields["项目结果"];
+        p.CompletedDate = DateOnly.ParseExact(closing.Fields["完结日期"], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        content.CompletedBy = actor.Id;
+        Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" }}；{closing.Fields["结果原因"]}", p);
         return Task.FromResult<string?>(null);
     });
 

@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { chooseCustomer, initialIdentity, projectChoices, projectInput, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback } from './workflow'
+import { changeOutcome, chooseCustomer, initialIdentity, projectChoices, projectInput, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
 import { emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 
-const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['预算已确认'] }
-const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['采购方式已明确'] }
+const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['资金来源清楚'] }
+const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['赢单策略/引导采购方式'] }
+const closing = { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '结果原因', '项目总结'],
+  tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] }
 const meta: ProjectMetadata = {
   requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true, users: [],
   stages: [first, { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: [] }, { number: 3, name: '推动立项', fields: [], tasks: [] },
-    procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }],
+    procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }, closing],
 }
 const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
@@ -16,13 +18,13 @@ const project: ProjectDetail = {
   channels: [{ id: 'west', fullName: '西岭科技' }, { id: 'east', fullName: '东海信息' }],
   ownerId: 'me', ownerName: '我', opportunityAmount: 123,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
-  stagePath: [1, 4], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
+  stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], costSheet: { lines: [], note: '', total: 0 },
-    followUps: [], events: [], completionNote: '', completedBy: null },
+    followUps: [], events: [], completedBy: null },
 }
 
-const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'] }
+const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'] }
 
 describe('项目建档与阶段边界', () => {
   it('新建项目只预填当前负责销售，状态、类型、预签时间和商机金额留空', () => {
@@ -136,13 +138,31 @@ describe('项目建档与阶段边界', () => {
       4: { fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks },
     } } }
     const steps = projectSteps(current, meta)
-    expect(steps).toEqual([first, procurement])
+    expect(steps).toEqual([first, procurement, closing])
     const draft = stageDraft(current, steps[1])
     expect(stageCommand(current, draft)).toEqual({
       version: 3, stage: 4, fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks,
     })
     expect(stageRollback(current, meta)?.targets).toEqual([first])
-    expect(projectSteps({ ...current, stage: 6, result: 'won' }, meta)).toEqual(steps)
+    expect(projectSteps({ ...current, stage: 7, result: 'won' }, meta)).toEqual(steps)
+    expect(stageRollback({ ...current, stage: 6 }, meta)?.targets).toEqual([first, procurement])
+  })
+  it('项目完结可暂存，只有赢单填写签约金额并确认交付，切换结果不带出金额和勾选', () => {
+    const current = { ...standard, stage: 6 }
+    const draft = stageDraft(current, closing)
+    const won = changeOutcome(draft, 'won', '2026-12-10', 120.5)
+    expect(won.fields.实际签约金额).toBe('120.5')
+    expect(stageGaps(closing, won)).toEqual({ fields: 2, tasks: 3 })
+    const ready = { ...won, completedTasks: closing.tasks, fields: { ...won.fields, 结果原因: '达成预期', 项目总结: '分批供货' } }
+    expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0 })
+    for (const result of ['lost', 'invalid']) {
+      const changed = changeOutcome(ready, result, '2026-12-11')
+      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0 })
+      expect(stageCommand(current, changed)).toMatchObject({ stage: 6, completedTasks: [],
+        fields: { 项目结果: result, 实际签约金额: '', 完结日期: '2026-12-10' } })
+    }
+    expect(validSignedAmount('12.01')).toBe(true)
+    for (const value of ['0', '1e3', '0.005', '-1', '1000000000000.01']) expect(validSignedAmount(value)).toBe(false)
   })
   it('接触类按服务端返回的标准路径展示，不因金额较低而跳过阶段', () => {
     const current = { ...standard, stage: 4 }
@@ -154,7 +174,7 @@ describe('项目建档与阶段边界', () => {
     const second = meta.stages[1]
     const third = { ...standard, stage: 3 }
     expect(stageRollback(project, actor)).toBeNull()
-    expect(stageRollback({ ...project, stage: 6, result: 'won' }, actor)).toBeNull()
+    expect(stageRollback({ ...project, stage: 7, result: 'won' }, actor)).toBeNull()
     expect(stageRollback({ ...third, ownerId: 'other' }, actor)).toBeNull()
     expect(stageRollback(third, actor)?.targets).toEqual([first, second])
     expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])
@@ -207,6 +227,9 @@ describe('项目组合筛选', () => {
   it('切换阶段保留其他筛选维度，项目总数只清除阶段和结果', () => {
     expect(selectStage(filters, 2)).toEqual({ ...filters, stage: ['2'], result: ['open'] })
     expect(selectStage(filters, 6).stage).toEqual(['4'])
+    expect(selectStage(emptyFilters, 6)).toMatchObject({ stage: ['6'] })
+    expect(selectStage({ ...filters, stage: [] }, 6).result).toEqual(['open'])
+    expect(selectStage(filters, 7).result).toEqual(['won'])
     expect(selectStage(filters, 0)).toEqual({ ...filters, stage: [], result: [] })
   })
 })

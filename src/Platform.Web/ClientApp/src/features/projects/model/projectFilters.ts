@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { getCalendarWeek } from '@Shared/utils/calendarWeek'
-import { projectAmount } from './workflow'
+import { closedStage, projectAmount } from './workflow'
 
 export const selectionKeys = ['ownerId', 'stage', 'projectType', 'projectStatus', 'result'] as const
 export type Selection = typeof selectionKeys[number]
@@ -33,7 +33,7 @@ export function projectPeriods(today: string) {
 }
 
 function matchesStage(stages: string[], outcome: string) {
-  return !stages.length || stages.some(stage => (stage === '6') === (outcome !== 'open'))
+  return !stages.length || stages.some(stage => (stage === String(closedStage)) === (outcome !== 'open'))
 }
 
 // The stage strip is a shortcut. Only discard outcomes that cannot occur in the new selection.

@@ -134,7 +134,6 @@ public sealed class ProjectContent
     }
 
     public List<ProjectEvent> Events { get; set; } = [];
-    public string CompletionNote { get; set; } = "";
     public Guid? CompletedBy { get; set; }
 }
 

@@ -16,7 +16,7 @@ import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { PortfolioToolbar } from '../components/PortfolioToolbar'
 import { ProjectBoard } from '../components/ProjectBoard'
 import { defaultBoardOptions, type ProjectBoardData } from '../model/projectBoard'
-import { getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
+import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
 import { formatDateTime } from '@Shared/utils/businessDate'
@@ -98,7 +98,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const [options, setOptions] = useState(defaultBoardOptions)
   const list = usePortfolio(board)
   const switchView = (showBoard: boolean) => setParams(showBoard ? { view: 'board' } : {}, { replace: true })
-  const results = { open: text('进行中', 'Open'), won: text('赢单', 'Won'), lost: text('输单', 'Lost'), invalid: text('无效', 'Invalid') }
+  const results = useProjectResults()
   const stageText = useStageText()
   const { statuses, types } = useProjectLabels()
   const statusLabel = text('项目状态', 'Project status')
@@ -141,7 +141,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
               <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
               <Text size="xs" c="dimmed">{item.contacts.map(({ name }) => name).join(text('、', ', '))}</Text>
             </div>
-            <div>{item.stage === 6 ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
+            <div>{item.result !== 'open' ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm" fw={500}>{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
                 <StagePosition stage={item.stage} stagePath={item.stagePath} /></>}</div>
             <div data-label={statusLabel}>{item.projectStatus === 'highRisk'

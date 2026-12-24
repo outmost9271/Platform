@@ -81,7 +81,7 @@ export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[
       <Badge color={project.projectStatus === 'highRisk' ? 'red' : 'orange'} size="lg">{statuses[project.projectStatus]}</Badge>
       <div>{text('预算或资金情况：', 'Budget / funding: ')}<strong>{project.content.budget || '—'}</strong></div>
       <div>{text('商机金额：', 'Opportunity: ')}<strong>{formatMoney(project.opportunityAmount)}</strong></div>
-      <Badge size="lg">{stageText(getStageName(meta.stages, project.stage, text('项目完结', 'Closed')))}</Badge>
+      <Badge size="lg">{stageText(getStageName(meta.stages, project.stage, text('已完结', 'Closed')))}</Badge>
       <Group gap="xs" className={css.products}>
         {quote ? text('生效报价产品：', 'Approved quote items: ') : text('成本单产品：', 'Cost sheet items: ')}
         {products.length ? products.map(name => <Badge key={name} size="lg" tt="none">{name}</Badge>) : '—'}

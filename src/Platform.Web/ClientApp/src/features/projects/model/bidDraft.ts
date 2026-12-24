@@ -23,7 +23,7 @@ export function selectBid(
   // No id means the list, never an implicit selection of the last quote.
   const quote = quoteId === null ? undefined : quotes.find((item) => item.id === quoteId)
   const missing = quoteId !== null && !quote
-  const open = project.result === 'open' && project.stage !== 6
+  const open = project.result === 'open'
   const procurement = open && project.stage === quoteStage
   const author = open && (meta.isAdmin || project.ownerId === meta.userId)
   const canEdit = author && quote?.status === 'draft'

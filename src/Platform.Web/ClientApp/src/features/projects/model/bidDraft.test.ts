@@ -139,7 +139,7 @@ describe('独立报价单与审批权限', () => {
   })
 
   it('仅负责人或管理员可跨阶段新建、复制及编辑非末尾的编制中报价，仅引导采购可提交', () => {
-    for (const stage of [1, 2, 3, 4, 5]) {
+    for (const stage of [1, 2, 3, 4, 5, 6]) {
       const multiple = { ...withQuotes(quote, another), stage }
       for (const actor of [owner, admin]) {
         expect(selectBid(multiple, actor, quote.id)).toMatchObject({
@@ -149,7 +149,7 @@ describe('独立报价单与审批权限', () => {
       expect(selectBid(multiple, reviewer, quote.id)).toMatchObject(readOnly)
     }
     for (const item of [quote, current, approved]) {
-      const closed = { ...withQuotes(item), stage: 6, result: 'won' as const }
+      const closed = { ...withQuotes(item), stage: 7, result: 'won' as const }
       for (const actor of [owner, admin, reviewer]) {
         expect(selectBid(closed, actor, null)).toMatchObject(readOnly)
         expect(selectBid(closed, actor, item.id)).toMatchObject(readOnly)

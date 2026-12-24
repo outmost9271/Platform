@@ -134,7 +134,7 @@
   border-radius: 50%;
   border: 1px solid var(--app-hairline);
 }
-.work, .outcome { padding-inline-start: clamp(20px, 2cqw, 32px); min-width: 0; }
+.work { padding-inline-start: clamp(20px, 2cqw, 32px); min-width: 0; }
 .work { --checklist-width: clamp(304px, 24cqw, 345px); }
 .stageActions {
   margin-inline-start: auto;
@@ -230,7 +230,7 @@
   .journey { grid-template-columns: minmax(0, 1fr); }
   .timeline { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
   .step:not(:first-child)::before, .step:not(:last-child)::after { display: none; }
-  .work, .outcome { padding: 0; }
+  .work { padding: 0; }
   .events > .columns { display: none; }
   .events li { grid-template-columns: auto 1fr; }
   .events li > :last-child { grid-column: 1 / -1; }

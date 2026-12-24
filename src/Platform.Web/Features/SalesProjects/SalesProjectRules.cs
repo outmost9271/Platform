@@ -1,3 +1,4 @@
+using System.Globalization;
 using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.SalesProjects;
@@ -7,15 +8,18 @@ public sealed record SalesStageDefinition(int Number, string Name, string[] Fiel
 public static class SalesProjectRules
 {
     public const int QuoteStage = 4;
+    public const int ClosingStage = 6;
+    public const int ClosedStage = 7;
 
     public static readonly SalesStageDefinition[] Stages = [
         new(1, "需求识别",
             ["问题（客户的问题是什么）", "动因（客户为什么要现在解决）", "方法（我们建议怎么做）", "价值（客户得到什么 / 谁得利）", "阻碍（什么会拦住这一单）"],
-            ["客户需求已梳理", "时间规划已明确", "预算或资金情况已确认", "负责销售已确认"]),
-        new(2, "价值认可", ["方案与产品价值", "客户反馈", "关键需求匹配"], ["已沟通方案与产品价值", "已记录客户反馈", "已确认关键需求匹配"]),
-        new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["已明确客户决策与审批流程", "已跟进预算安排", "已确认客户立项安排"]),
-        new(QuoteStage, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["采购方式已明确", "采购要求已确认", "关键时间已确认", "投标准备要求已梳理"]),
-        new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["投标策略已制定", "投标材料已准备完成"])
+            ["客户需求明确", "时间规划清晰", "资金来源清楚"]),
+        new(2, "价值认可", ["方案与产品价值", "客户反馈", "关键需求匹配"], ["放大痛点构建优势", "POC/总部/样板点", "获得关键人支持"]),
+        new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["分析决策/审批流程", "获得组织认可/支持", "协助客户立项"]),
+        new(QuoteStage, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["赢单策略/引导采购方式", "厂商/渠道竞合分析", "设计采购文件/推动挂标"]),
+        new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["招标文件及分析", "标书检查及投标预演", "获得评委认可和支持"]),
+        new(ClosingStage, "项目完结", ["项目结果", "完结日期", "实际签约金额", "结果原因", "项目总结"], ["确认供货回款细节", "完成合同链签约", "完成发货确认订单"])
     ];
 
     private static readonly HashSet<string> AnalysisKeys = [
@@ -45,7 +49,7 @@ public static class SalesProjectRules
 
     // Stage IDs identify the saved form and approval rules. Position in the path is the visible step number.
     private static readonly IReadOnlyList<int> StandardPath = [.. Stages.Select(stage => stage.Number)];
-    private static readonly IReadOnlyList<int> SimplifiedPath = [1, QuoteStage];
+    private static readonly IReadOnlyList<int> SimplifiedPath = [1, QuoteStage, ClosingStage];
     private static readonly IReadOnlyList<string> StandardTypes = ["initialContact"];
     private static readonly IReadOnlyList<string> SimplifiedTypes = ["under100k", "renewal"];
     internal static readonly IReadOnlyList<string> AllTypes = [.. StandardTypes, .. SimplifiedTypes];
@@ -77,13 +81,40 @@ public static class SalesProjectRules
 
     public static bool StageReady(int stage, ProjectContent content)
     {
-        if (!CostSheetReady(content) || stage is < 1 or > 5 || !content.Stages.TryGetValue(stage, out var data)) return false;
+        if (!CostSheetReady(content) || stage is < 1 or > ClosingStage || !content.Stages.TryGetValue(stage, out var data)) return false;
+        if (stage == ClosingStage) return ClosingReady(data);
         if (stage == 1 && (string.IsNullOrWhiteSpace(content.Requirement) || string.IsNullOrWhiteSpace(content.Budget))) return false;
         if (stage == QuoteStage && !QuoteApproved(content)) return false;
         var definition = Stages[stage - 1];
         if (!definition.Tasks.All(data.CompletedTasks.Contains)) return false;
         return definition.Fields.All(f =>
             data.Fields.TryGetValue(f, out var value) && !string.IsNullOrWhiteSpace(value));
+    }
+
+    // Incomplete drafts are allowed. Signed amounts and fulfilment checks belong only to wins.
+    internal static string? ClosingError(ProjectStageData data, DateOnly created)
+    {
+        var result = data.Fields.GetValueOrDefault("项目结果", "");
+        if (result.Length > 0 && !IsCompletionResult(result)) return "请选择有效的项目结果";
+        var date = data.Fields.GetValueOrDefault("完结日期", "");
+        if (date.Length > 0 && (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            || day < created || day > BusinessDate.Today)) return "日期须在项目创建日至今天之间";
+        var amount = data.Fields.GetValueOrDefault("实际签约金额", "");
+        if (result != "won" && (amount.Length > 0 || data.CompletedTasks.Count != 0)) return "仅赢单可登记签约金额和确认供货事项";
+        if (amount.Length > 0 && (!System.Text.RegularExpressions.Regex.IsMatch(amount, @"\A[0-9]{1,13}(\.[0-9]{1,2})?\z")
+            || !decimal.TryParse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            || value is <= 0 or > MaxTotal)) return "实际签约金额须大于零且不超过一万亿元，最多两位小数";
+        if (data.Fields.GetValueOrDefault("结果原因", "").Length > 500) return "结果原因最多 500 字";
+        return null;
+    }
+
+    private static bool ClosingReady(ProjectStageData data)
+    {
+        if (ClosingError(data, DateOnly.MinValue) != null) return false;
+        var won = data.Fields.GetValueOrDefault("项目结果") == "won";
+        var closing = Stages[ClosingStage - 1];
+        return closing.Fields.All(key => (!won && key == "实际签约金额") || !string.IsNullOrWhiteSpace(data.Fields.GetValueOrDefault(key)))
+            && (!won || closing.Tasks.All(data.CompletedTasks.Contains));
     }
 
     internal static bool BlocksSubmission(ProjectQuote quote) => quote.Status is "pending" or "approved";
@@ -114,7 +145,7 @@ public static class SalesProjectRules
     public static bool CanComplete(int stage, ProjectContent content, bool isSimplified)
     {
         var path = StagePath(isSimplified);
-        return stage == path[^1] && path.All(number => StageReady(number, content));
+        return stage == ClosingStage && path.All(number => StageReady(number, content));
     }
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,

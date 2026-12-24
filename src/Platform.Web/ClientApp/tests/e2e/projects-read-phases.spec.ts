@@ -13,7 +13,7 @@ const metadata: ProjectMetadata = {
 
 function project(id: string): ProjectSummary {
   return {
-    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, stagePath: [1, 2, 3, 4, 5], result: 'open', opportunityAmount: 100,
+    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, stagePath: [1, 2, 3, 4, 5, 6], result: 'open', opportunityAmount: 100,
     contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
     ownerId: owner.id, ownerName: owner.name, updatedAt: Date.parse(date),
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
@@ -95,7 +95,7 @@ test('search-projects', { tag: '@项目非首页搜索仅提交新词第一页�
     if (search) await held.promise
     const items = search ? [project('目标')] : number === 2 ? [project('旧')] : Array.from({ length: 20 }, (_, i) => project(`${i}`))
     const total = search ? 1 : 21
-    await route.fulfill({ json: { items, page: number, total, stageCounts: [total, 0, 0, 0, 0, 0] } })
+    await route.fulfill({ json: { items, page: number, total, stageCounts: [total, 0, 0, 0, 0, 0, 0] } })
   })
   await page.goto('/projects')
   await page.getByRole('button', { name: '2', exact: true }).click()

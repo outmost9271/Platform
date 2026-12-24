@@ -41,13 +41,13 @@ function projectFixture(): ProjectDetail {
   return {
     id: '01900000-0000-7000-8000-000000000021', code: 'XM21', name: '末页报价项目', stage: 4, result: 'open', opportunityAmount: 50000,
     projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
-    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
+    stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'],
     createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)],
       costSheet: { lines: [{ name: '设备', specification: '', quantity: 1, unit: '套', unitPrice: 50 }], note: '', total: 50 },
-      followUps: [], events: [], completionNote: '', completedBy: null },
+      followUps: [], events: [], completedBy: null },
   }
 }
 
@@ -154,6 +154,8 @@ async function setup(page: Page, userId: string, isAdmin = false) {
       { number: 3, name: '推动立项', fields: [], tasks: [] },
       { number: 4, name: '引导采购', fields: [], tasks: [] },
       { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: [] },
+      { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '结果原因', '项目总结'],
+        tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] },
     ],
   }
   const project = projectFixture()
@@ -188,27 +190,37 @@ test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批�
   await expect(page.getByRole('button', { name: /^(驳回|通过)$/ })).toHaveCount(0)
 })
 
-test('short-procurement', { tag: '@简化流程的第二步等待审批，通过后直接登记完结' }, async ({ page }) => {
+test('short-procurement', { tag: '@简化流程的第二步等待审批，通过后先推进到项目完结' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   project.projectType = 'renewal'
-  project.stagePath = [1, 4]
+  project.stagePath = [1, 4, 6]
   project.allowedProjectTypes = ['under100k', 'renewal']
   const quote = submitQuote(project)
   project.content.quotes.push(draftQuote(2))
   await page.goto(`/projects/${project.id}`)
-  const close = page.getByRole('button', { name: '登记完结' })
+  const close = page.getByRole('button', { name: '进入项目完结' })
   await expect(close).toBeDisabled()
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toHaveCount(0)
-  await expect(page.getByText('报价审批通过后可登记完结')).toBeVisible()
+  await expect(page.getByText('报价审批通过后可进入项目完结')).toBeVisible()
   await expect(page.getByRole('group', { name: '项目毛利' })).toHaveCount(0)
   approveQuote(quote)
-  project.stageReady = project.canComplete = true
+  project.stageReady = true
   project.version++
   await page.getByRole('button', { name: '刷新项目' }).click()
   await expect(close).toBeEnabled()
   await expectGrossProfit(page)
+  await page.route(`**${api}/${project.id}/advance`, (route) => {
+    project.stage = 6
+    project.stageReady = false
+    project.version++
+    return route.fulfill({ json: project })
+  })
   await close.click()
-  await expect(page.getByRole('dialog', { name: '登记完结' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '项目完结' })).toBeVisible()
+  await page.getByRole('radio', { name: '赢单' }).check()
+  await expect(page.getByLabel('实际签约金额')).toHaveValue(String(quote.total))
+  await expect(page.getByRole('checkbox')).toHaveCount(3)
+  await expect(page.getByRole('button', { name: '确认完结' })).toBeDisabled()
 })
 
 test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶段仍可编辑报价，回退不生成新单' }, async ({ page }) => {
@@ -244,7 +256,7 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   await page.getByRole('tab', { name: '项目进展' }).click()
   await page.getByRole('button', { name: '进入下一阶段' }).click()
   await expect(page.getByRole('heading', { name: '制定投标策略' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '登记完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '进入项目完结' })).toBeDisabled()
   await expect(page.getByRole('button', { name: /编制报价|查看报价/ })).toHaveCount(0)
   await expectGrossProfit(page)
   await page.getByRole('button', { name: /推动立项/ }).click()
@@ -602,11 +614,11 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   const approved = submitQuote(project, draftQuote(3))
   approveQuote(approved)
   project.content.quotes.push(approved)
-  project.stage = 6
+  project.stage = 7
   project.result = 'won'
   project.completedDate = date
   project.content.completedBy = project.ownerId
-  project.content.completionNote = '已签约'
+  project.content.stages[6] = { fields: { 项目结果: 'won', 结果原因: '选型通过', 项目总结: '已签约' }, completedTasks: [] }
   project.version++
   await page.reload()
   await expect(quoteRow(page, approved)).toBeVisible()

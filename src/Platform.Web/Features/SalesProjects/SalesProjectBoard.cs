@@ -133,7 +133,7 @@ internal static class SalesProjectBoard
     internal static async Task<object> Load(AppDbContext db, IQueryable<SalesProject> projects, DateOnly today, CancellationToken token)
     {
         var summary = new Metrics();
-        var stages = Enumerable.Range(1, 6).Select(n => new Group(n.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var stages = Enumerable.Range(1, SalesProjectRules.ClosedStage).Select(n => new Group(n.ToString(CultureInfo.InvariantCulture))).ToArray();
         var statuses = Groups(SalesProjectRules.ProjectStatuses);
         var types = Groups(SalesProjectRules.AllTypes);
         var results = Groups(["open", .. SalesProjectRules.CompletionResults]);

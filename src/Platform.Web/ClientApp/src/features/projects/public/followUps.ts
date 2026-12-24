@@ -1,5 +1,6 @@
 import { isConflictError } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectFollowUpOptions } from '../api/projectApi'
+import { closedStage } from '../model/workflow'
 import { projectFollowUpPayload, type ProjectFollowUpDraft } from '../model/projectFollowUps'
 
 export { projectsBaseUrl }
@@ -37,11 +38,11 @@ export async function readCustomerProjectFollowUpOptions(
   id: string, customerId: string, userId: string, isAdmin: boolean, canReadChannels: boolean
 ) {
   const project = await loadProjectsData<ProjectDetail>(`${projectsBaseUrl}/${encodeURIComponent(id)}`)
-  if (project.id !== id || !Number.isInteger(project.stage) || project.stage < 1 || project.stage > 6) {
+  if (project.id !== id || !Number.isInteger(project.stage) || project.stage < 1 || project.stage > closedStage) {
     throw new Error('Invalid project follow-up response')
   }
   // The project may have been reassigned or moved to another customer since the picker opened.
-  if (!customerId || project.customerId !== customerId || project.stage === 6 || (!isAdmin && (!userId || project.ownerId !== userId))) {
+  if (!customerId || project.customerId !== customerId || project.stage === closedStage || (!isAdmin && (!userId || project.ownerId !== userId))) {
     throw new ProjectFollowUpUnavailableError('Project is no longer writable for this customer')
   }
   return readProjectFollowUpOptions(id, project.version, canReadChannels && project.channels !== null)

@@ -75,7 +75,23 @@ export function projectChoices<T extends Choice | ChannelOption>(
   return { data, value, invalid, select: (ids: string[]) => ids.map((id) => byId.get(id)!) }
 }
 
+export const closingStage = 6
+export const closedStage = 7
 export type StageDraft = StageData & Discovery
+
+export function validSignedAmount(value: string) {
+  return /^\d{1,13}(\.\d{1,2})?$/.test(value.trim()) && Number(value) > 0 && Number(value) <= 1_000_000_000_000
+}
+
+export function changeOutcome(draft: StageDraft, result: string, today: string, approvedAmount?: number): StageDraft {
+  const fields = { ...draft.fields, 项目结果: result, 完结日期: draft.fields.完结日期 || today,
+    实际签约金额: result === 'won' && approvedAmount ? String(approvedAmount) : '' }
+  return { ...draft, fields, completedTasks: [] }
+}
+
+export function applicableTasks(stage: StageDefinition, draft: StageDraft) {
+  return stage.number === closingStage && draft.fields.项目结果 !== 'won' ? [] : stage.tasks
+}
 
 export function stageDraft(project: ProjectDetail, stage: StageDefinition): StageDraft {
   const saved = project.content.stages[stage.number]
@@ -108,10 +124,11 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {
-  const required = stage.fields.map((field) => draft.fields[field])
+  const required = stage.fields.filter(key => stage.number !== closingStage || key !== '实际签约金额' || draft.fields.项目结果 === 'won')
+    .map((field) => draft.fields[field])
   if (stage.number === 1) required.push(draft.requirement, draft.budget)
   return {
     fields: required.filter((value) => !value?.trim()).length,
-    tasks: stage.tasks.filter((task) => !draft.completedTasks.includes(task)).length,
+    tasks: applicableTasks(stage, draft).filter((task) => !draft.completedTasks.includes(task)).length,
   }
 }

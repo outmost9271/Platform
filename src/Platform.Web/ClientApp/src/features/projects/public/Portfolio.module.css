@@ -5,7 +5,7 @@
 
 .pipeline {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   column-gap: 4px;
   background: var(--app-page-field);
   border-radius: var(--mantine-radius-lg);

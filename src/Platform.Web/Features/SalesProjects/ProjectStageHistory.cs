@@ -11,7 +11,7 @@ internal static class ProjectStageHistory
         {
             var date = project.CompletedDate ?? BusinessDate.FromInstant(entry.Type == "create" ? project.CreatedAt : entry.Time);
             entry = entry with { StageChange = new(date, project.Stage, project.ProjectType,
-                [.. SalesProjectRules.StagePath(project.IsSimplified)], project.Stage == 6 ? project.Result : null) };
+                [.. SalesProjectRules.StagePath(project.IsSimplified)], project.Stage == SalesProjectRules.ClosedStage ? project.Result : null) };
         }
         content.Events.Add(entry);
     }
@@ -32,11 +32,11 @@ internal static class ProjectStageHistory
         // Completion is final, including when registered after the period for an earlier business date.
         if (project.CompletedDate is { } completed && completed <= through)
         {
-            if (completed < created || project.Stage != 6 || project.Result is not ("won" or "lost" or "invalid")) return unknown;
+            if (completed < created || project.Stage != SalesProjectRules.ClosedStage || project.Result is not ("won" or "lost" or "invalid")) return unknown;
             var close = events.LastOrDefault(e => e.Type == "complete")?.StageChange;
-            return (6, close?.Path ?? CurrentPath(), rolledBack, project.Result);
+            return (SalesProjectRules.ClosedStage, close?.Path ?? CurrentPath(), rolledBack, project.Result);
         }
-        if (end >= today) return project.Stage == 6 ? unknown : (project.Stage, CurrentPath(), rolledBack, null);
+        if (end >= today) return project.Stage == SalesProjectRules.ClosedStage ? unknown : (project.Stage, CurrentPath(), rolledBack, null);
 
         // Append order breaks ties even when several changes share the same timestamp. An old movement
         // without a snapshot invalidates any earlier stage; a plain basic edit is not a movement.
@@ -54,7 +54,7 @@ internal static class ProjectStageHistory
                 return (1, CurrentPath(), rolledBack, null);
             if (project.UpdatedAt < project.CreatedAt || BusinessDate.FromInstant(project.UpdatedAt) > through) return unknown;
         }
-        if (project.Stage == 6 || events.Any(e => (e.Type is "advance" or "rollback") && Date(e) > through)) return unknown;
+        if (project.Stage == SalesProjectRules.ClosedStage || events.Any(e => (e.Type is "advance" or "rollback") && Date(e) > through)) return unknown;
         return (project.Stage, CurrentPath(), rolledBack, null);
     }
 

@@ -35,7 +35,7 @@ public sealed class SalesProjectListQuery
         if (OwnerId.Contains(Guid.Empty)) return "请选择有效的负责销售";
         if (ProjectStatus.Any(s => !SalesProjectRules.ValidProjectStatus(s))) return "请选择有效的项目状态";
         if (ProjectType.Any(t => !SalesProjectRules.ValidProjectType(t))) return "请选择有效的项目类型";
-        if (InvalidNumber("stage", multiple: true) || Stage.Any(s => s is < 1 or > 6)) return "请选择有效的项目阶段";
+        if (InvalidNumber("stage", multiple: true) || Stage.Any(s => s is < 1 or > SalesProjectRules.ClosedStage)) return "请选择有效的项目阶段";
         if (Result.Any(r => r != "open" && !SalesProjectRules.IsCompletionResult(r))) return "请选择有效的项目结果";
         if (InvalidNumber("minAmount") || InvalidNumber("maxAmount") ||
             MinAmount is { } min && !SalesProjectRules.ValidOpportunityAmount(min) ||
@@ -109,7 +109,8 @@ public sealed record SalesQuoteInput(long Version, List<ProjectQuoteLine> Lines,
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesDecisionInput(long Version, [property: JsonRequired] int Step,
     [property: JsonRequired] bool Approve, [StringLength(2000)] string Opinion);
-public sealed record SalesCompletionInput(long Version, string Result, DateOnly Date, [Required, StringLength(500)] string Note);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesCompletionInput(long Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesQuoteSubmitInput(
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Version,

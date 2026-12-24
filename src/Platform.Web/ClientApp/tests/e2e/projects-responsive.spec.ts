@@ -17,7 +17,7 @@ async function setup(page: Page, reviewer = false) {
   const metadata: ProjectMetadata = {
     userId: reviewer ? 'reviewer' : 'owner', isAdmin: true, canApprove: true, canReadChannels: true, requestToken: 'fixture',
     users: [{ id: 'owner', name: '销售代表' }, { id: 'sales', name: '销售主管' }, { id: 'reviewer', name: '复核人员' }],
-    stages: ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略'].map((name, i) => ({
+    stages: ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结'].map((name, i) => ({
       number: i + 1, name, fields: i === 4 ? ['投标策略'] : [], tasks: ['已确认'],
     })),
   }
@@ -25,11 +25,11 @@ async function setup(page: Page, reviewer = false) {
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: projectName, stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
     opportunityAmount: 9999999999, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
-    stagePath: [1, 2, 3, 4, 5], allowedProjectTypes: ['initialContact'],
+    stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'],
     contacts: [{ id: 'contact', name: '联系人' }], channels: [],
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
-      requirement: '安装需求', budget: '预算', stages: {}, completionNote: '', completedBy: null,
+      requirement: '安装需求', budget: '预算', stages: {}, completedBy: null,
       costSheet: { lines: [{ name: '安装服务', specification: '', quantity: 1, unit: '次', unitPrice: 120 }], note: '', total: 120 },
       quotes: [{
         id: quoteId, code: 'BJ0001', status: reviewer ? 'pending' : 'draft',
@@ -51,7 +51,7 @@ async function setup(page: Page, reviewer = false) {
     },
   }
   const data: Record<string, unknown> = {
-    '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0] },
+    '': { items: [project], total: 1, page: 1, stageCounts: [0, 0, 0, 1, 0, 0, 0] },
     '/metadata': metadata,
     '/approvals': reviewer ? { items: [{ id, name: project.name, code: project.code, version: 1, quote: project.content.quotes[0] }], total: 1 }
       : { items: [], total: 0 },

@@ -41,13 +41,13 @@ public sealed class ProjectStageHistoryTests
         Assert.Null(before.Path);
         var first = ProjectStageHistory.At(project, Start, Start);
         Assert.Equal(1, first.Stage);
-        Assert.Equal([1, 2, 3, 4, 5, 6], first.Path);
+        Assert.Equal([1, 2, 3, 4, 5, 6], Assert.IsType<int[]>(first.Path));
         var edited = ProjectStageHistory.At(project, Start, Start.AddDays(1));
         Assert.Equal(1, edited.Stage);
-        Assert.Equal([1, 4, 6], edited.Path);
+        Assert.Equal([1, 4, 6], Assert.IsType<int[]>(edited.Path));
         var advanced = ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(3));
         Assert.Equal(4, advanced.Stage);
-        Assert.Equal([1, 4, 6], advanced.Path);
+        Assert.Equal([1, 4, 6], Assert.IsType<int[]>(advanced.Path));
         Assert.Null(advanced.Result);
     }
 
@@ -110,7 +110,7 @@ public sealed class ProjectStageHistoryTests
 
         var closing = ProjectStageHistory.At(project, Start, Start.AddDays(2));
         Assert.Equal(6, closing.Stage);
-        Assert.Equal([1, 4, 6], closing.Path);
+        Assert.Equal([1, 4, 6], Assert.IsType<int[]>(closing.Path));
         Assert.Null(closing.Result);
         var closed = ProjectStageHistory.At(project, Start, Start.AddDays(3));
         Assert.Equal(7, closed.Stage);
@@ -146,7 +146,7 @@ public sealed class ProjectStageHistoryTests
         Assert.Null(before.Result);
         var closed = ProjectStageHistory.At(project, Start, Start.AddDays(2));
         Assert.Equal(7, closed.Stage);
-        Assert.Equal([1, 4, 6], closed.Path);
+        Assert.Equal([1, 4, 6], Assert.IsType<int[]>(closed.Path));
         Assert.Equal(result, closed.Result);
         Assert.Equal(7, ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(4)).Stage);
     }
@@ -165,7 +165,7 @@ public sealed class ProjectStageHistoryTests
         project.Write(new() { Events = [Entry(BusinessDate.StartUtc(today.AddDays(2)), "rollback")] });
         var future = ProjectStageHistory.At(project, today.AddDays(1), today.AddDays(7));
         Assert.Equal(3, future.Stage);
-        Assert.Equal([1, 2, 3, 4, 5, 6], future.Path);
+        Assert.Equal([1, 2, 3, 4, 5, 6], Assert.IsType<int[]>(future.Path));
         Assert.False(future.RolledBack);
 
         project.Write(new());

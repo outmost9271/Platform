@@ -1,6 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import type { Choice, ProjectStatus, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
+import { closedStage } from './workflow'
+
+export function useProjectResults(): Record<string, string> {
+  const text = useBilingualText()
+  return { open: text('进行中', 'Open'), won: text('赢单', 'Won'), lost: text('输单', 'Lost'), invalid: text('失效', 'Invalid') }
+}
 
 export function useQuoteLabels(): Record<QuoteStatus, [string, string]> {
   const text = useBilingualText()
@@ -40,6 +46,6 @@ export const resolveUserName = (users: readonly Choice[], userId: string | null 
 }
 
 export const getStageName = (stages: readonly StageDefinition[], stage: number, completedLabel: string): string => {
-  if (stage === 6) return completedLabel
+  if (stage === closedStage) return completedLabel
   return stages.find((item) => item.number === stage)?.name ?? `阶段 ${stage}`
 }

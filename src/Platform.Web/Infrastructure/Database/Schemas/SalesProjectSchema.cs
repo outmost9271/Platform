@@ -12,7 +12,7 @@ internal static class SalesProjectSchema
         AND array_position("{prefix}Names", NULL) IS NULL AND array_position("{prefix}Names", '') IS NULL
         """;
 
-    internal const string StagePathCheck = "\"ProjectType\" = 'initialContact' OR \"Stage\" IN (1, 4, 6)";
+    internal const string StagePathCheck = "\"ProjectType\" = 'initialContact' OR \"Stage\" IN (1, 4, 6, 7)";
     internal const string ProjectStatusCheck = "\"ProjectStatus\" IN ('committed', 'sprint', 'highRisk')";
     internal const string ProjectTypeCheck = "\"ProjectType\" IN ('initialContact', 'under100k', 'renewal')";
     internal const string ExpectedSigningDateCheck = "\"ExpectedSigningDate\" BETWEEN DATE '0001-01-02' AND DATE '9999-12-30'";
