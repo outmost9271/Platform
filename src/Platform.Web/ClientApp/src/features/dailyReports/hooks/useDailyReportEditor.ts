@@ -23,6 +23,7 @@ export type AutoSaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 interface UseDailyReportEditorOptions {
   data: DailyReportResponse | undefined
   editing: boolean
+  reloading: boolean
   onDraftSaved: (response: DailyReportSaveResponse, date: string) => void
   onSubmitted: (response: DailyReportSaveResponse, date: string, wasRevision: boolean) => void
 }
@@ -30,6 +31,7 @@ interface UseDailyReportEditorOptions {
 export function useDailyReportEditor({
   data,
   editing,
+  reloading,
   onDraftSaved,
   onSubmitted,
 }: UseDailyReportEditorOptions) {
@@ -49,7 +51,6 @@ export function useDailyReportEditor({
 
   const [draft, setDraft] = useState<DraftFields>(() => draftFromReport(data?.report ?? null))
   const [baseline, setBaseline] = useState<DraftFields>(() => draftFromReport(data?.report ?? null))
-  const [version, setVersion] = useState<number>(serverVersion)
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(data?.report?.updatedAt ?? null)
   const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>('idle')
   const [submitting, setSubmitting] = useState(false)
@@ -63,17 +64,10 @@ export function useDailyReportEditor({
   const syncedModeRef = useRef<typeof mode>(mode)
   const draftRef = useRef<DraftFields>(draft)
   const baselineRef = useRef<DraftFields>(baseline)
-  const versionRef = useRef<number>(version)
-  const tokenRef = useRef<string>(data?.requestToken ?? '')
+  const versionRef = useRef(serverVersion)
   const inFlightDraftRef = useRef<Promise<boolean> | null>(null)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const conflictRef = useRef<string | null>(conflict)
-
-  draftRef.current = draft
-  baselineRef.current = baseline
-  versionRef.current = version
-  tokenRef.current = data?.requestToken ?? ''
-  conflictRef.current = conflict
 
   const clearDebounce = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -93,7 +87,6 @@ export function useDailyReportEditor({
       conflictRef.current = null
       setDraft(fields)
       setBaseline(fields)
-      setVersion(nextVersion)
       setLastSavedAt(next?.report?.updatedAt ?? null)
       setAutoSaveStatus('idle')
       setSaveError(null)
@@ -123,19 +116,14 @@ export function useDailyReportEditor({
     }
   }, [data, contextKey, mode, serverVersion, submitting, resetFromResponse, clearDebounce])
 
-  useEffect(() => () => clearDebounce(), [clearDebounce])
-
   const dirty = isDraftDirty(draft, baseline)
   const activeWriting = mode === 'draft' || mode === 'edit'
-  const guardDirty =
-    activeWriting &&
-    (dirty ||
-      Boolean(conflict) ||
-      (mode === 'draft' && (autoSaveStatus === 'pending' || autoSaveStatus === 'error')))
-  const guardBusy = submitting || autoSaveStatus === 'saving'
+  const guardDirty = activeWriting && (dirty || Boolean(conflict))
+  const guardBusy = submitting || autoSaveStatus === 'saving' || (activeWriting && reloading)
   const { confirmLeave, commit } = useWorkspaceGuard(guardDirty, guardBusy)
 
   const runDraftSave = useCallback(async (): Promise<boolean> => {
+    if (inFlightDraftRef.current) return inFlightDraftRef.current
     if (!data || data.userId !== data.selfId || data.report?.submittedAt) return true
     const current = draftRef.current
     if (!isDraftDirty(current, baselineRef.current)) {
@@ -147,7 +135,7 @@ export function useDailyReportEditor({
       setAutoSaveStatus('idle')
       return false
     }
-    if (!tokenRef.current) return false
+    if (!data.requestToken) return false
 
     const targetKey = `${data.userId}:${data.date}`
     const targetDate = data.date
@@ -168,13 +156,12 @@ export function useDailyReportEditor({
             tomorrow: snapshot.tomorrow,
             submit: false,
           },
-          tokenRef.current,
+          data.requestToken,
         )
         if (syncedKeyRef.current !== targetKey) return false
         versionRef.current = res.report.version
         syncedVersionRef.current = res.report.version
         baselineRef.current = snapshot
-        setVersion(res.report.version)
         setBaseline(snapshot)
         setLastSavedAt(res.report.updatedAt)
         setAutoSaveStatus('saved')
@@ -205,43 +192,37 @@ export function useDailyReportEditor({
           setAutoSaveStatus('error')
         }
         return false
-      } finally {
-        if (inFlightDraftRef.current === task) inFlightDraftRef.current = null
       }
     })()
 
     inFlightDraftRef.current = task
-    return task
+    try {
+      return await task
+    } finally {
+      inFlightDraftRef.current = null
+    }
   }, [data, onDraftSaved, text])
 
-  // Debounced 1s auto-save for unsubmitted personal drafts.
+  const pending = mode === 'draft' && dirty && canAutoSaveDraft(draft) && !guardBusy && !conflict && !saveError && !authExpired
+  const displayStatus: AutoSaveStatus = pending ? 'pending' : dirty && autoSaveStatus === 'saved' ? 'idle' : autoSaveStatus
+
   useEffect(() => {
-    clearDebounce()
-    if (mode !== 'draft' || !data || conflict || submitting || saveError || authExpired) return
-    if (!dirty) return
-    if (inFlightDraftRef.current) return
-    if (!canAutoSaveDraft(draft)) {
-      setFieldErrors(validateDraftFields(draft, false, text))
-      setAutoSaveStatus('idle')
-      return
-    }
-    setAutoSaveStatus('pending')
+    if (!pending) return
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null
       void runDraftSave()
     }, DRAFT_AUTOSAVE_DELAY_MS)
-    return () => clearDebounce()
-  }, [mode, data, draft, baseline, dirty, conflict, submitting, saveError, authExpired, clearDebounce, runDraftSave, text])
+    return clearDebounce
+  }, [pending, draft, clearDebounce, runDraftSave])
 
   const updateField = useCallback((field: keyof DraftFields, value: string) => {
-    setDraft((prev) => {
-      const next = { ...prev, [field]: value }
-      draftRef.current = next
-      return next
-    })
-    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
-    setSaveError(null)
-  }, [])
+    const next = { ...draftRef.current, [field]: value }
+    draftRef.current = next
+    setDraft(next)
+    const error = validateDraftFields(next, false, text)[field]
+    setFieldErrors((prev) => prev[field] === error ? prev : { ...prev, [field]: error })
+    if (!authExpired) setSaveError(null)
+  }, [text, authExpired])
 
   const retryDraftSave = useCallback(() => {
     clearDebounce()
@@ -249,7 +230,7 @@ export function useDailyReportEditor({
   }, [clearDebounce, runDraftSave])
 
   const submitReport = useCallback(async (): Promise<{ ok: boolean; firstErrorField?: keyof DraftFields }> => {
-    if (!data || data.userId !== data.selfId) return { ok: false }
+    if (submitting || !data || data.userId !== data.selfId || mode === 'read') return { ok: false }
     const errors = validateDraftFields(draftRef.current, true, text)
     setFieldErrors(errors)
     if (hasFieldErrors(errors)) {
@@ -260,7 +241,7 @@ export function useDailyReportEditor({
           : 'tomorrow'
       return { ok: false, firstErrorField }
     }
-    if (conflictRef.current || !tokenRef.current) return { ok: false }
+    if (conflictRef.current || !data.requestToken) return { ok: false }
 
     clearDebounce()
     setSubmitting(true)
@@ -291,7 +272,7 @@ export function useDailyReportEditor({
           tomorrow: current.tomorrow,
           submit: true,
         },
-        tokenRef.current,
+        data.requestToken,
       )
       if (syncedKeyRef.current !== targetKey) return { ok: false }
       const savedFields = draftFromReport(res.report)
@@ -300,7 +281,6 @@ export function useDailyReportEditor({
       draftRef.current = savedFields
       baselineRef.current = savedFields
       conflictRef.current = null
-      setVersion(res.report.version)
       setDraft(savedFields)
       setBaseline(savedFields)
       setLastSavedAt(res.report.updatedAt)
@@ -334,14 +314,14 @@ export function useDailyReportEditor({
     } finally {
       setSubmitting(false)
     }
-  }, [data, text, clearDebounce, commit, onSubmitted])
+  }, [submitting, mode, data, text, clearDebounce, commit, onSubmitted])
 
   return {
     mode,
     draft,
     dirty,
     lastSavedAt,
-    autoSaveStatus,
+    autoSaveStatus: displayStatus,
     submitting,
     saveError,
     authExpired,
@@ -352,6 +332,5 @@ export function useDailyReportEditor({
     submitReport,
     resetFromResponse,
     confirmLeave,
-    commit,
   }
 }

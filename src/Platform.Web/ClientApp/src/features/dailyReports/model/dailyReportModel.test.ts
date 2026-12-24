@@ -68,6 +68,9 @@ describe('daily report model', () => {
       invalidUserId: true,
     })
 
+    const previous = new URLSearchParams(`q=network&date=2026-12-21&userId=${otherId}`)
+    expect(buildReportSearchParams(today, today, selfId, selfId, previous).toString()).toBe('q=network')
+    expect(previous.get('userId')).toBe(otherId)
     expect(buildReportSearchParams(today, today, selfId, selfId).toString()).toBe('')
     expect(buildReportSearchParams('2026-12-21', today, selfId, selfId).toString()).toBe('date=2026-12-21')
     expect(buildReportSearchParams(today, today, otherId, selfId).toString()).toBe(`userId=${otherId}`)

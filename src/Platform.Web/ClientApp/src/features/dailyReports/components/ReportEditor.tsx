@@ -31,6 +31,7 @@ import classes from '../DailyReports.module.css'
 
 interface ReportEditorProps {
   mode: 'draft' | 'edit'
+  reloading: boolean
   selfId: string
   followUps: DailyReportFollowUp[]
   previousSubmittedDate: string | null
@@ -52,6 +53,7 @@ interface ReportEditorProps {
 
 export function ReportEditor({
   mode,
+  reloading,
   selfId,
   followUps,
   previousSubmittedDate,
@@ -153,7 +155,8 @@ export function ReportEditor({
   }
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} aria-busy={submitting || undefined} noValidate>
+    <form aria-label={text('填写日报', 'Write daily report')} onSubmit={(event) => void handleSubmit(event)}
+      inert={reloading} aria-busy={submitting || reloading || undefined} noValidate>
       <Stack gap="xl" miw={0}>
         {conflict && (
           <Alert
@@ -198,7 +201,7 @@ export function ReportEditor({
                   {text('重新登录', 'Sign in again')}
                 </Button>
               ) : (
-                !isRevision && (
+                !isRevision && autoSaveStatus === 'error' && (
                   <Button type="button" size="xs" variant="default" onClick={onRetryDraftSave}>
                     {text('重试保存草稿', 'Retry saving draft')}
                   </Button>

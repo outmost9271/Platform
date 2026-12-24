@@ -1,3 +1,7 @@
+.workspace {
+  container: daily-reports / inline-size;
+}
+
 .shell {
   display: grid;
   grid-template-columns: 16.5rem minmax(0, 1fr);
@@ -6,7 +10,7 @@
   min-inline-size: 0;
 }
 
-@media (max-width: 60rem) {
+@container daily-reports (width < 60rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--mantine-spacing-lg);
@@ -22,10 +26,14 @@
   min-inline-size: 0;
 }
 
-@media (max-width: 60rem) {
+@container daily-reports (width < 60rem) {
   .rail {
     position: static;
   }
+}
+
+@media (max-height: 42rem) {
+  .rail { position: static; }
 }
 
 .railSection {
@@ -248,6 +256,7 @@
 
 .followUpItem {
   padding: 0.875rem 1rem;
+  overflow-wrap: anywhere;
   border-radius: var(--app-field-radius);
   background-color: var(--app-page-field);
   display: flex;

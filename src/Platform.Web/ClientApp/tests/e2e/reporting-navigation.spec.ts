@@ -94,32 +94,32 @@ test('daily-backfill', { tag: '@补写历史日报，草稿跨日切换保留，
   await loginAdmin(page)
   await page.goto('/reports?date=2024-02-29')
   const submit = page.getByRole('button', { name: '提交日报' })
-  const editor = page.getByRole('form', { name: '工作小结' })
+  const editor = page.getByRole('form', { name: '填写日报' })
   await expect(editor.getByRole('textbox')).toHaveCount(3)
   await submit.click()
-  await expect(page.getByText('请填写此项', { exact: true })).toHaveCount(2)
+  await expect(editor.getByText('请填写当日复盘。')).toBeVisible()
+  await expect(editor.getByText('请填写明日目标。')).toBeVisible()
   const review = page.getByRole('textbox', { name: '当日复盘' })
   await expect(review).toBeFocused()
   await review.fill('已核对需求。\n客户还需确认档期。')
-  await expect(page.getByText('草稿已保存')).toBeVisible()
-  const date = page.getByRole('button', { name: '日报日期' })
-  await expect(page.getByRole('button', { name: /^(前一天|后一天|今天)$/ })).toHaveCount(0)
+  await expect(editor.getByRole('status')).toContainText('私人草稿已保存')
+  const date = page.getByRole('button', { name: '选择日报日期' })
   await date.click()
   const calendar = page.locator('[data-dates-dropdown]')
   await expect(calendar).toBeVisible()
-  await expect(calendar.getByRole('button', { name: /^(今天|今日)$/ })).toHaveCount(0)
-  await page.getByRole('button', { name: '2024-03-01' }).click()
+  await expect(calendar.getByRole('button', { name: '今天', exact: true })).toBeVisible()
+  await calendar.getByRole('button', { name: '2024-03-01' }).click()
   await expect(page).toHaveURL('/reports?date=2024-03-01')
   await expect(review).toHaveValue('')
-  await date.click()
-  await page.getByRole('button', { name: '2024-02-29' }).click()
+  await page.getByRole('region', { name: '填报记录' }).getByRole('button', { name: /2024-02-29.*草稿/ }).click()
   await expect(review).toHaveValue('已核对需求。\n客户还需确认档期。')
-  await page.getByRole('textbox', { name: '明日目标' }).fill('联系采购\n确认交期')
+  await page.getByRole('textbox', { name: '明日计划与目标' }).fill('联系采购\n确认交期')
   await submit.click()
   const edit = page.getByRole('button', { name: '编辑日报' })
   await expect(edit).toBeVisible()
   await expect(review).toHaveCount(0)
-  await expect(page.getByRole('region', { name: '工作小结' })).toContainText('只读')
+  await expect(page.getByRole('article')).toContainText('联系采购 确认交期')
+  await expect(editor).toHaveCount(0)
   await edit.click()
   await expect(editor).toBeVisible()
   await page.getByRole('textbox', { name: '其他工作' }).fill('整理纪要')
@@ -128,6 +128,51 @@ test('daily-backfill', { tag: '@补写历史日报，草稿跨日切换保留，
   await page.reload()
   await expect(page.getByText('整理纪要', { exact: true })).toBeVisible()
   await expect(edit).toBeVisible()
+})
+
+test('daily-colleague', { tag: '@同事已提交的日报只读，切换到未提交日不残留正文或写入草稿' }, async ({ page }) => {
+  await loginAdmin(page)
+  const colleague = { id: '01900000-0000-7000-8000-000000000002', name: '程敏' }
+  const published = '2024-02-28'
+  const submittedAt = '2024-02-28T10:30:00Z'
+  const review = '采购已确认联合评审时间。'
+  const tomorrow = '把验收清单交给客户。'
+  const panel = page.getByRole('tabpanel', { name: '日报' })
+  let writes = 0
+  await page.route((url) => url.pathname === '/api/daily-reports', async (route) => {
+    if (route.request().method() !== 'GET') {
+      writes++
+      return route.fulfill({ status: 403 })
+    }
+    const url = new URL(route.request().url())
+    const other = url.searchParams.get('userId') === colleague.id
+    url.searchParams.delete('userId')
+    const response = await route.fetch({ url: url.href })
+    const mine = await response.json()
+    const users = [...mine.users, colleague]
+    if (!other) return route.fulfill({ json: { ...mine, users } })
+    return route.fulfill({ json: {
+      ...mine, users, userId: colleague.id, canEdit: false, followUps: [], days: [{ date: published, submitted: true }],
+      report: mine.date === published ? { version: 1, otherWork: '', review, tomorrow, submittedAt, updatedAt: submittedAt } : null,
+    } })
+  })
+  await page.goto(`/reports?date=${published}`)
+  await panel.getByRole('button', { name: colleague.name }).click()
+  await expect(page).toHaveURL(`/reports?date=${published}&userId=${colleague.id}`)
+  await expect(panel.getByText(review, { exact: true })).toBeVisible()
+  await expect(panel.getByText(tomorrow, { exact: true })).toBeVisible()
+  await expect(panel.locator('textarea')).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: /提交日报|编辑日报/ })).toHaveCount(0)
+  await panel.getByRole('button', { name: '回到今天' }).click()
+  await expect(panel.getByText('当日没有已提交的日报', { exact: true })).toBeVisible()
+  await expect(panel).not.toContainText(review)
+  await expect(panel.locator('textarea')).toHaveCount(0)
+  await panel.getByRole('button', { name: /查看最近一篇/ }).click()
+  await expect(panel.getByText(review, { exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: '我的日报' }).click()
+  await expect(panel.getByRole('form', { name: '填写日报' })).toBeVisible()
+  await expect(panel).not.toContainText(review)
+  expect(writes).toBe(0)
 })
 
 test('desktop-layout', { tag: '@最小桌面宽度切换汇报标签不横向溢出，返回工单保留筛选' }, async ({ page }) => {

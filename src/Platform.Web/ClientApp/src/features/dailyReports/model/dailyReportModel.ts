@@ -30,8 +30,8 @@ export function isValidBusinessDate(value: string | null | undefined): value is 
   const month = Number(match[2])
   const day = Number(match[3])
   if (year < 1 || (year === 1 && month === 1 && day === 1)) return false
-  const check = new Date(Date.UTC(year, month - 1, day))
-  check.setUTCFullYear(year)
+  const check = new Date(0)
+  check.setUTCFullYear(year, month - 1, day)
   return (
     check.getUTCFullYear() === year &&
     check.getUTCMonth() + 1 === month &&
@@ -64,15 +64,15 @@ export function resolveReportRoute(params: URLSearchParams, today: string): Reso
   const rawDate = params.get('date')
   const rawUserId = params.get('userId')
   const hasDate = rawDate !== null && rawDate !== ''
-  const validDate = hasDate ? isValidBusinessDate(rawDate) : false
-  const invalidDate = hasDate && (!validDate || rawDate > today)
-  const date = validDate && rawDate <= today ? rawDate : today
+  const validDate = isValidBusinessDate(rawDate) && rawDate <= today
+  const invalidDate = hasDate && !validDate
+  const date = validDate ? rawDate : today
 
   const hasUserId = rawUserId !== null && rawUserId !== ''
-  const validUserId = hasUserId ? isUuid(rawUserId) : false
+  const validUserId = hasUserId && isUuid(rawUserId)
   return {
     date,
-    userId: validUserId ? rawUserId : undefined,
+    userId: validUserId ? rawUserId.toLowerCase() : undefined,
     invalidDate,
     invalidUserId: hasUserId && !validUserId,
   }
@@ -83,8 +83,12 @@ export function buildReportSearchParams(
   today: string,
   userId: string | undefined,
   selfId: string,
+  current?: URLSearchParams,
 ): URLSearchParams {
-  const next = new URLSearchParams()
+  // The shell carries service-ticket filters across reporting tabs.
+  const next = new URLSearchParams(current)
+  next.delete('date')
+  next.delete('userId')
   if (date && date !== today) next.set('date', date)
   if (userId && userId !== selfId) next.set('userId', userId)
   return next
@@ -197,7 +201,7 @@ export function displayUserName(user: Pick<DailyReportUser, 'name'> | undefined,
 export function formatDateHeading(date: string, language: string): { full: string; weekday: string } {
   const match = datePattern.exec(date)
   if (!match) return { full: date, weekday: '' }
-  const instant = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  const instant = new Date(date)
   const zh = language.toLowerCase().startsWith('zh')
   const weekday = new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(instant)
   const full = zh
@@ -215,7 +219,7 @@ export function formatShortDate(date: string, today: string, language: string): 
       ? `${Number(match[2])} 月 ${Number(match[3])} 日`
       : `${match[1]}-${match[2]}-${match[3]}`
   }
-  const instant = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  const instant = new Date(date)
   return new Intl.DateTimeFormat(language, {
     ...(sameYear ? {} : { year: 'numeric' }),
     month: 'short',

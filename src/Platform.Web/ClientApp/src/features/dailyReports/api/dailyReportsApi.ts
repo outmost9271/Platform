@@ -34,7 +34,7 @@ export interface DailyReportFollowUp {
   content: string
   nextPlan: string | null
   breakthroughAchieved: boolean | null
-  createdAt: string
+  createdAt: number
 }
 
 export interface DailyReportResponse {

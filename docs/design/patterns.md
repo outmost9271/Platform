@@ -12,7 +12,8 @@
 - 公共一级导航依次为汇报、往来单位、项目管理、市场计划。项目管理按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - [汇报页壳](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)的主标题为「汇报」，右上角依次是「日报」「周报」「服务工单」三个二级标签。`/reports` 默认选中「日报」，`/reports?section=weekly` 选中「周报」。浏览器标题由当前标签名和平台名称组成（如 `周报 - YIIXCRM`）。周报仍留空，不请求业务数据。[工单列表和详情](../business/service-tickets.md#工单与查询)均选中「服务工单」。
 - [往来单位](../../src/Platform.Web/ClientApp/src/app/layout/PartnerWorkspace.tsx)使用办公楼图标，默认进入「客户」（`/customers`）。右上角依次为「客户」「渠道」（`/channels`），渠道按[权限](../business/permissions.md)显示，只有客户可用时不显示单项标签。切换标签、刷新和后退按地址选中对应目录；客户详情保留自己的档案页头，侧栏仍选中「往来单位」。
-- [日报](../business/daily-reports.md)未登录时提供登录入口。登录后可查看自己和他人已提交的日报，只有本人可以填写、提交和修改自己的日报。
+- [日报工作区](../../src/Platform.Web/ClientApp/src/features/dailyReports/DailyReportsWorkspace.tsx)未登录时提供登录入口。登录后从左侧选择填报人和倒序排列的历史记录，超过五人可搜索姓名。顶部日历可直接选今天、昨天或历史日期，标明已提交和本人草稿。切换填报人保留所选日期，未提交时可跳至该人的最近一篇；「我的日报」回到本人同一天。
+- 右侧按「今日结果」「明日目标」阅读或填写。阅读时只展示已提交的跟进快照，本人编辑时展示实时引用。填写时可展开上一篇已提交日报的明日目标作为复盘参考，表单底部显示草稿保存状态和提交操作。草稿可见性、必填项与修改期见[日报规则](../business/daily-reports.md)。
 - [市场计划](../../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)的二级标签依次为「个人看板」（默认，`/marketing`）、「团队看板」（`/marketing?tab=team`）和「计划管理」（`/marketing?tab=weekly-monthly`）。两个看板之间切换保留所选维度和日期，进入计划管理时不带入看板筛选，见[市场计划](#市场计划)。
 - 当前标签页记住最近访问子页及分组；退出、确认会话失效和重新登录清理记录，详见 [navigationHistory](../../src/Platform.Web/ClientApp/src/app/navigation/navigationHistory.ts)。不要在新模块自建另一份导航状态。
 - 带侧栏的工作台只在侧栏顶部展示平台标志；浏览器标题、品牌链接的可访问名称仍使用平台名称。认证页保留完整图标和名称。业务主区不再重复品牌，不把模块图标放大作为第二个标志。后台平台配置中的名称输入和标志预览不属于页头。

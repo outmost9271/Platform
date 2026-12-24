@@ -10,8 +10,8 @@ import {
   mdiPencilOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { type RefObject, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
 import useSWR from 'swr'
 import { isHttpStatus, isNotFoundError } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -55,14 +55,13 @@ const DAY_MS = 86_400_000
 const BEIJING_OFFSET_MS = 28_800_000
 
 function useBusinessDayTick(onNewDay: () => void) {
-  const callbackRef = useRef(onNewDay)
-  callbackRef.current = onNewDay
+  const notify = useEffectEvent(onNewDay)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     const schedule = () => {
       const wait = DAY_MS - ((Date.now() + BEIJING_OFFSET_MS) % DAY_MS) + 150
       timer = setTimeout(() => {
-        callbackRef.current()
+        notify()
         schedule()
       }, wait)
     }
@@ -88,23 +87,26 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   const text = useBilingualText()
   const { language } = useLanguage()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [clientToday, setClientToday] = useState(getBusinessToday)
-  const [serverToday, setServerToday] = useState<string | null>(null)
-  const today = serverToday ?? clientToday
-
-  const route = useMemo(() => resolveReportRoute(searchParams, today), [searchParams, today])
-  const selectedDate = route.date
+  const location = useLocation()
+  const [today, setToday] = useState(getBusinessToday)
+  // An implicit 'today' belongs to the entry that opened it. A clock tick must not
+  // move an unsaved draft or a revision into a new business day.
+  const [opened, setOpened] = useState({ key: location.key, day: today })
+  if (opened.key !== location.key) setOpened({ key: location.key, day: today })
+  const route = resolveReportRoute(searchParams, today)
+  const selectedDate = !searchParams.has('date') && opened.day < today ? opened.day : route.date
   const selectedUserId = route.userId ?? selfId
   const isSelf = selectedUserId === selfId
   const currentKey = `${selectedUserId}:${selectedDate}`
   const latestKeyRef = useRef(currentKey)
-  latestKeyRef.current = currentKey
+  useLayoutEffect(() => { latestKeyRef.current = currentKey }, [currentKey])
 
   // Live edit session holds the editing=true snapshot so switching into/out of edit never flashes or double-fetches.
   const [liveEdit, setLiveEdit] = useState<LiveEditSession | null>(null)
   const [enteringEdit, setEnteringEdit] = useState(false)
-  const [refreshingEdit, setRefreshingEdit] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const editing = liveEdit?.key === currentKey
+  if (liveEdit && !editing) setLiveEdit(null)
 
   // Retain stable directory & same-user calendar marks across transitions so navigation feels steady.
   const [knownUsers, setKnownUsers] = useState<DailyReportUser[]>([])
@@ -120,40 +122,26 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
     keepPreviousData: false,
     shouldRetryOnError: false,
     revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    onSuccess(res) {
+      setToday(res.today)
+      setKnownUsers(res.users)
+      setKnownDays({ userId: res.userId, days: res.days })
+    },
   })
-
-  useEffect(() => {
-    const res = query.data
-    if (!res) return
-    setServerToday(res.today)
-    setKnownUsers(res.users)
-    setKnownDays({ userId: res.userId, days: res.days })
-  }, [query.data])
-
-  // Clear stale edit session if the route moved to another date or user.
-  useEffect(() => {
-    if (liveEdit && liveEdit.key !== currentKey) {
-      setLiveEdit(null)
-    }
-  }, [liveEdit, currentKey])
 
   // Keep today fresh across Beijing midnight without discarding unsaved edits.
-  useBusinessDayTick(() => {
-    setClientToday(getBusinessToday())
-    setServerToday(null)
-  })
+  useBusinessDayTick(() => setToday(getBusinessToday()))
 
   const navigateTo = useCallback(
     (nextDate: string, nextUserId: string) => {
-      const next = buildReportSearchParams(nextDate, today, nextUserId, selfId)
-      setSearchParams(next)
+      setSearchParams(buildReportSearchParams(nextDate, today, nextUserId, selfId, searchParams))
     },
-    [today, selfId, setSearchParams],
+    [today, selfId, searchParams, setSearchParams],
   )
 
   const handleDraftSaved = useCallback(
     (res: DailyReportSaveResponse, date: string) => {
-      setServerToday(res.today)
       void query.mutate(
         (prev) => {
           if (!prev || prev.date !== date || prev.userId !== selfId) return prev
@@ -175,7 +163,6 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
 
   const handleSubmitted = useCallback(
     (res: DailyReportSaveResponse, date: string, wasRevision: boolean) => {
-      setServerToday(res.today)
       setLiveEdit(null)
       void query.mutate(
         (prev) => {
@@ -232,7 +219,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
       const liveUrl = dailyReportQueryUrl({ date: dateSnapshot, userId: userIdSnapshot, editing: true })
       const fresh = await loadDailyReport(liveUrl)
       if (latestKeyRef.current !== keySnapshot) return null
-      setServerToday(fresh.today)
+      setToday(fresh.today)
       setKnownUsers(fresh.users)
       setKnownDays({ userId: fresh.userId, days: fresh.days })
       return fresh
@@ -270,37 +257,33 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
     }
   }
 
-  const handleRefresh = useCallback(async (): Promise<DailyReportResponse | undefined> => {
-    if (editing) {
-      const keySnapshot = currentKey
-      setRefreshingEdit(true)
-      try {
-        const fresh = await fetchLiveForEdit(keySnapshot, selectedDate, route.userId)
-        if (!fresh) return undefined
-        if (!fresh.canEdit || !fresh.report?.submittedAt) {
-          setLiveEdit(null)
-          await query.mutate(fresh, { revalidate: false })
-          return fresh
-        }
-        setLiveEdit({ key: keySnapshot, data: fresh })
-        return fresh
-      } catch {
-        notifications.show({
-          color: 'red',
-          message: text('刷新失败，请重试。', 'Failed to refresh. Please try again.'),
-        })
-        return undefined
-      } finally {
-        setRefreshingEdit(false)
+  const handleRefresh = async () => {
+    setReloading(true)
+    try {
+      // mutate() alone may return cached data on failure. Only a successful read
+      // for the active document can replace the user's text.
+      const fresh = editing
+        ? await fetchLiveForEdit(currentKey, selectedDate, route.userId)
+        : await loadDailyReport(queryUrl)
+      if (!fresh || latestKeyRef.current !== currentKey) return
+      if (editing && fresh.canEdit && fresh.report?.submittedAt) {
+        setLiveEdit({ key: currentKey, data: fresh })
+      } else {
+        setLiveEdit(null)
+        await query.mutate(fresh, { revalidate: false })
       }
+      return fresh
+    } catch {
+      notifications.show({ color: 'red', message: text('刷新失败，请重试。', 'Failed to refresh. Please try again.') })
+    } finally {
+      setReloading(false)
     }
-    return query.mutate()
-  }, [editing, currentKey, selectedDate, route.userId, fetchLiveForEdit, query, text])
+  }
 
   const refreshRef = useRef<() => void>(() => {})
 
   return (
-    <Stack gap="lg" miw={0}>
+    <Stack gap="lg" miw={0} className={classes.workspace}>
       <WorkspaceToolbar
         actions={
           <>
@@ -331,6 +314,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
                 type="button"
                 h="var(--app-toolbar-field-size)"
                 loading={enteringEdit}
+                disabled={reloading}
                 leftSection={<Icon path={mdiPencilOutline} size={0.82} aria-hidden />}
                 onClick={() => void handleEnterEdit()}
               >
@@ -381,7 +365,8 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
         />
         <RefreshButton
           label={text('刷新日报', 'Refresh report')}
-          loading={query.isValidating || refreshingEdit}
+          loading={query.isValidating || reloading}
+          disabled={enteringEdit}
           onClick={() => refreshRef.current()}
         />
       </WorkspaceToolbar>
@@ -435,7 +420,8 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
             data={activeData}
             phase={phase}
             error={editing ? undefined : query.error}
-            validating={query.isValidating || refreshingEdit}
+            validating={query.isValidating || reloading}
+            reloading={reloading}
             editing={editing}
             onExitEdit={() => {
               setLiveEdit(null)
@@ -462,6 +448,7 @@ interface ReportCanvasProps {
   phase: ReturnType<typeof readPhase>
   error: unknown
   validating: boolean
+  reloading: boolean
   editing: boolean
   onExitEdit: () => void
   onRefresh: () => Promise<DailyReportResponse | undefined>
@@ -480,6 +467,7 @@ function ReportCanvas({
   phase,
   error,
   validating,
+  reloading,
   editing,
   onExitEdit,
   onRefresh,
@@ -493,17 +481,18 @@ function ReportCanvas({
   const editor = useDailyReportEditor({
     data,
     editing,
+    reloading,
     onDraftSaved,
     onSubmitted,
   })
 
-  refreshRef.current = () => {
+  useImperativeHandle(refreshRef, () => () => {
     editor.confirmLeave(() => {
       void onRefresh().then((fresh) => {
         if (fresh) editor.resetFromResponse(fresh)
       })
     })
-  }
+  })
 
   if (phase === 'pending') {
     return (
@@ -567,7 +556,7 @@ function ReportCanvas({
   const previousSubmittedDate = isSelf ? findLatestSubmittedBefore(data.days, data.date) : null
 
   const handleReloadLatest = () => {
-    editor.commit(() => {
+    editor.confirmLeave(() => {
       if (editing) {
         onExitEdit()
       } else {
@@ -587,7 +576,7 @@ function ReportCanvas({
   return (
     <Stack gap="lg" miw={0} component="article" aria-label={`${authorName} ${data.date}`}>
       {phase === 'stale' && (
-        <ReadError error={error} retry={() => void onRefresh()} loading={validating} />
+        <ReadError error={error} retry={() => refreshRef.current()} loading={validating} />
       )}
 
       <header className={classes.docHeader}>
@@ -702,6 +691,7 @@ function ReportCanvas({
       ) : (
         <ReportEditor
           mode={editor.mode}
+          reloading={reloading}
           selfId={selfId}
           followUps={data.followUps}
           previousSubmittedDate={previousSubmittedDate}

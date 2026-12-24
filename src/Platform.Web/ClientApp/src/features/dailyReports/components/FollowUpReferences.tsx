@@ -129,7 +129,7 @@ export function FollowUpReferences({
 
                   <Group gap={4} wrap="nowrap" className={classes.toolbarMeta}>
                     <Icon path={mdiClockOutline} size={0.68} aria-hidden />
-                    <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
+                    <time dateTime={new Date(item.createdAt).toISOString()}>{formatDateTime(item.createdAt)}</time>
                   </Group>
                 </div>
 
