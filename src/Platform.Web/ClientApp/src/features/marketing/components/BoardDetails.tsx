@@ -11,7 +11,7 @@ import { SearchInput } from '@Shared/ui/SearchInput'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import { readPhase } from '@Shared/utils/readPhase'
 import { detailQuery } from '../api/marketingPlansApi'
-import type { BoardDetail, DetailKind, DetailResponse, DetailScope } from '../model/board'
+import { isAmountKind, type BoardDetail, type DetailKind, type DetailResponse, type DetailScope } from '../model/board'
 import type { Period } from '../model/plans'
 import { useBoardRead } from '../hooks/useBoardRead'
 import { usePlanLabels } from '../hooks/usePlanLabels'
@@ -22,16 +22,17 @@ const pageSize = 20
 
 function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimension: DetailKind; title: string }) {
   const text = useBilingualText()
-  const { boardMoney } = usePlanLabels()
-  const amounts = dimension === 'opportunities' || dimension === 'performance'
+  const { boardMoney, grossProfitMoney } = usePlanLabels()
+  const amounts = isAmountKind(dimension)
   const project = amounts || dimension === 'projects'
   const execution = dimension === 'execution'
   const subject = project ? text('项目名称 / 编号', 'Project / Code') : execution ? text('工作内容', 'Work item') : text('客户名称', 'Customer')
   const customer = text('关联客户', 'Customer')
   const member = amounts ? text('负责销售', 'Owner') : text('计划成员', 'Member')
-  const date = dimension === 'performance' ? text('完结日期', 'Closed')
-    : dimension === 'opportunities' ? text('新建日期', 'Created') : text('最近跟进', 'Last follow-up')
-  const money = dimension === 'performance' ? text('赢单金额（含税）', 'Won amount (incl. tax)') : text('商机金额', 'Opportunity amount')
+  const date = dimension === 'opportunities' ? text('新建日期', 'Created')
+    : amounts ? text('完结日期', 'Closed') : text('最近跟进', 'Last follow-up')
+  const money = dimension === 'grossProfit' ? text('实际毛利', 'Gross profit')
+    : dimension === 'performance' ? text('赢单金额（含税）', 'Won amount (incl. tax)') : text('商机金额', 'Opportunity amount')
   const status = text('执行状态', 'Status')
   const groups = usePlanGroups()
   function caption(item: BoardDetail) {
@@ -57,7 +58,9 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Td data-label={customer}>{item.customerName || '—'}</Table.Td>}
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>
-        {'amount' in item ? <Table.Td data-label={money} ta="right">{boardMoney(item.amount)}</Table.Td>
+        {'amount' in item ? <Table.Td data-label={money} ta="right" c={item.amount < 0 ? 'var(--mantine-color-error)' : undefined}>
+          {item.type === 'grossProfit' ? grossProfitMoney(item.amount) : boardMoney(item.amount)}
+        </Table.Td>
           : <Table.Td data-label={status}>
             <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
               {item.completed ? text('已完成', 'Done') : text('未完成', 'Open')}
@@ -80,7 +83,7 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
     const fields = item.type === 'breakthroughs' ? [item.name, item.userName] : [item.name, item.code, item.customerName, item.userName]
     return fields.some((value) => value?.toLowerCase().includes(term))
   })
-  const amounts = data.dimension === 'opportunities' || data.dimension === 'performance'
+  const amounts = isAmountKind(data.dimension)
   // Keep the server order within each status, and surface open work even across page boundaries.
   if (!amounts && filter === 'all') items.sort((a, b) => Number(a.completed) - Number(b.completed))
   const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
@@ -88,10 +91,12 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const notes = useBoardTaskNotes()
   const searchLabel = breakthroughs ? text('搜索客户或成员', 'Search customer or member')
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
-  const { boardMoney } = usePlanLabels()
-  const amount = amounts ? boardMoney(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
+  const { boardMoney, grossProfitMoney } = usePlanLabels()
+  const format = data.dimension === 'grossProfit' ? grossProfitMoney : boardMoney
+  const amount = amounts ? format(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
   const completed = amounts ? 0 : items.filter((item) => item.completed).length
   const total = !amounts ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
+    : data.dimension === 'grossProfit' ? text(`赢单 ${items.length} 个 · 毛利合计 ${amount}`, `${items.length} wins · Gross profit ${amount}`)
     : data.dimension === 'performance' ? text(`赢单 ${items.length} 个 · 业绩合计 ${amount}`, `${items.length} wins · Sales ${amount}`)
     : data.kind === 'week' ? text(`商机 ${items.length} 个 · 金额合计 ${amount}`, `${items.length} opportunities · ${amount}`)
     : text(`金额合计 ${amount}`, `Total amount: ${amount}`)
@@ -144,6 +149,7 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
   const title = {
     opportunities: period.kind === 'week' ? text('商机明细', 'Opportunity details') : text('商机金额明细', 'Opportunity amount details'),
     performance: text('业绩完成明细', 'Won sales details'),
+    grossProfit: text('实际毛利明细', 'Gross profit details'),
     projects: text('项目推进明细', 'Project progress'),
     breakthroughs: text('关键人突破明细', 'Key person breakthrough details'), execution: text('任务执行明细', 'Task execution'),
   }[dimension]
@@ -154,6 +160,10 @@ export function BoardDetails({ name, close, ...props }: DetailProps & { name: st
       {dimension === 'opportunities' && period.kind === 'week' && <Text size="sm" c="dimmed">
         {text('实际商机按本周新建项目统计，目标金额为周计划中各项商机金额之和。',
           'Actuals come from new projects this week. The target is the sum of planned opportunity amounts.')}
+      </Text>}
+      {dimension === 'grossProfit' && <Text size="sm" c="dimmed">
+        {text('只统计本期已完结的赢单项目。实际毛利为生效报价的含税总额减去同一张报价的含税采购成本。',
+          'For projects closed as won this period, gross profit is the approved quote total less its purchase cost, both including tax.')}
       </Text>}
       <BoardRecords {...props} title={title} />
     </Stack>

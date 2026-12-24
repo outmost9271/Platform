@@ -4,10 +4,6 @@ import { ancestorsOf, shareOfGoal, type Period, type PlanKind } from '../model/p
 
 const yuan = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
 
-export function grossProfitMoney(value: number | null, unit = true, unitLabel = '元') {
-  return value === null ? '—' : yuan.format(value) + (unit ? ` ${unitLabel}` : '')
-}
-
 export function usePlanLabels() {
   const text = useBilingualText()
   const names = {
@@ -46,7 +42,8 @@ export function usePlanLabels() {
   const unit = text('万元', '× 10,000 CNY')
   const money = (amount: number) => formatWan(amount, unit)
   const boardMoney = (amount: number, withUnit = true) => wanNumber(amount, 'fixed2') + (withUnit ? ` ${unit}` : '')
-  const profitMoney = (value: number | null, withUnit = true) => grossProfitMoney(value, withUnit, text('元', 'CNY'))
+  const grossProfitMoney = (value: number | null, withUnit = true) =>
+    value === null ? '—' : yuan.format(value) + (withUnit ? text(' 元', ' CNY') : '')
   function breakdown(period: Period, amount: number, parentAmount: number | null) {
     const parent = ancestorsOf(period).at(-1)
     if (!parent || parentAmount === null) return '—'
@@ -59,5 +56,5 @@ export function usePlanLabels() {
   function action(kind: PlanKind, zh: string, en: string) {
     return text(`${zh}${names[kind]}`, `${en} ${names[kind].toLowerCase()}`)
   }
-  return { names, targets, current, periodLabel, treeLabel, money, boardMoney, grossProfitMoney: profitMoney, breakdown, action }
+  return { names, targets, current, periodLabel, treeLabel, money, boardMoney, grossProfitMoney, breakdown, action }
 }

@@ -25,8 +25,8 @@ export function AmountFields({ period, parentAmount, plan, draft, change, submit
   const weekly = period.kind === 'week'
   const salesNote = text('业绩只统计我负责且本期完结的赢单项目，取生效报价的含税金额。',
     'Sales use the effective tax-inclusive quotes for projects I own that closed as won this period.')
-  const profitNote = text('实际毛利按上述项目逐单汇总。每单毛利＝生效含税报价－该单含税成本。',
-    'For each of these projects, gross profit is the approved quote less its costs, both including tax.')
+  const profitNote = text('实际毛利与业绩统计同一批赢单项目，按每张生效报价的含税金额减去该单含税采购成本后汇总。',
+    'Gross profit uses the same wins as sales. It sums each approved quote less its purchase cost, both including tax.')
   const error = (value: string) => submitted && !validPlanAmount(value) && text(`请输入 0 至 ${money(maxPlanAmount)}，最多六位小数`,
     'Enter 0–999999.999999 with up to six decimal places')
   const performance = <TextInput ref={firstField} required inputMode="decimal"

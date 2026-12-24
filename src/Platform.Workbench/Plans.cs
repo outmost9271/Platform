@@ -128,7 +128,9 @@ internal static partial class Workbench
                         2, MidpointRounding.AwayFromZero)),
                     _ => throw new InvalidOperationException($"无效的计划周期：{period.Kind}")
                 };
-                var input = WithWork(goals, period, i, period.Kind == "week" ? random : parentRandom);
+                // 仅为样例设定各人的毛利预估，不改变其他计划和工作项的随机序列。
+                var profit = decimal.Round(goals.PerformanceGoal!.Value * (12 + i) / 100, 0, MidpointRounding.AwayFromZero);
+                var input = WithWork(goals with { GrossProfitGoal = (long)profit }, period, i, period.Kind == "week" ? random : parentRandom);
                 Validator.ValidateObject(input, new ValidationContext(input), validateAllProperties: true);
                 if (await plans.SetTargets(plan, input, default) is { } error)
                     throw new InvalidOperationException($"{Display(owner)} 的{period.Label}：{error}");
