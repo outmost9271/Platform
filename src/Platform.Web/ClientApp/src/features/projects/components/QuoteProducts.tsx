@@ -12,7 +12,7 @@ import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
 import { Empty } from '@Shared/ui/Empty'
 import { FormActions } from '@Shared/ui/FormActions'
 import { formatMoney } from '@Shared/utils/currency'
-import type { BidLine, BidReport } from '../model/bidDraft'
+import { categories, categoryLabel, type BidLine, type BidReport } from '../model/bidDraft'
 import styles from './QuoteProducts.module.css'
 
 interface QuoteProductsProps {
@@ -34,8 +34,8 @@ function freeKey(used: Set<number>) {
   return key
 }
 
-function blankLine(key: number, groupKey: number, product = ''): BidLine {
-  return { key, groupKey, product, name: '', quantity: '1', unit: '', costPrice: '', listPrice: '',
+function blankLine(key: number, groupKey: number, product = '', category: BidLine['category'] = ''): BidLine {
+  return { key, groupKey, product, category, name: '', quantity: '1', unit: '', costPrice: '', listPrice: '',
     specification: '', taxRate: '', remark: '' }
 }
 
@@ -64,8 +64,19 @@ export function QuoteProducts({ lines, rows, attempted, onChange, onImport }: Qu
     if (last && last[0].line.groupKey === line.groupKey) last.push(item)
     else groups.push([item])
   })
+  const pending = groups.map(([first]) => first).filter(({ line }) => !line.category)
   const countError = !!onChange && attempted && (!lines.length || lines.length > limit)
   const title = text('产品配置', 'Product configuration')
+
+  function focusNextCategory(start: number) {
+    const next = pending.find(item => item.index > start)
+    if (!next) return
+    requestAnimationFrame(() => {
+      const input = root.current?.querySelector<HTMLInputElement>(`[data-category-key="${next.line.groupKey}"]`)
+      input?.focus({ preventScroll: true })
+      input?.scrollIntoView({ block: 'nearest' })
+    })
+  }
 
   function addProduct(source?: Item[]) {
     if (!onChange || lines.length + (source?.length ?? 1) > limit) return
@@ -98,22 +109,27 @@ export function QuoteProducts({ lines, rows, attempted, onChange, onImport }: Qu
       <Text size="sm" c="dimmed">
         {text(`${groups.length} 组产品 · 物料 ${lines.length}`, `Products: ${groups.length} · Items: ${lines.length}`)}{onChange && ` / ${limit}`}
       </Text>
+      {onChange && pending.length > 0 && <Text size="sm" c="dimmed">
+        {text(`${pending.length} 组待选类别`, `Uncategorized groups: ${pending.length}`)}
+      </Text>}
     </WorkspaceToolbar>
     {countError && <Text size="sm" c="red" role="alert" tabIndex={-1} data-bid-invalid={lines.length > limit || undefined}>
       {text('请添加 1 至 100 条物料', 'Enter 1 to 100 items.')}
     </Text>}
     {!lines.length && <Empty appearance="compact" description={text('暂无产品', 'No products yet')} />}
     {groups.map((items, index) => {
-      const id = items[0].line.groupKey
-      return <ProductGroup key={id} items={items} number={index + 1} initiallyOpen={index === 0 || id === addedGroup}
-        lines={lines} attempted={attempted} onChange={onChange} onCopy={() => addProduct(items)} />
+      const { groupKey, category } = items[0].line
+      // Keep the selectors together for an unclassified batch, without hiding a newly added product.
+      const openFirst = index === 0 && (!onChange || groups.length === 1 || !!category)
+      return <ProductGroup key={groupKey} items={items} number={index + 1} initiallyOpen={openFirst || groupKey === addedGroup}
+        lines={lines} attempted={attempted} onChange={onChange} onCopy={() => addProduct(items)} onClassified={focusNextCategory} />
     })}
   </Stack>
 }
 
-function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange, onCopy }:
+function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange, onCopy, onClassified }:
   Pick<QuoteProductsProps, 'lines' | 'attempted' | 'onChange'> & {
-    items: Item[]; number: number; initiallyOpen: boolean; onCopy: () => void
+    items: Item[]; number: number; initiallyOpen: boolean; onCopy: () => void; onClassified: (start: number) => void
   }) {
   const text = useBilingualText()
   const id = useId()
@@ -122,9 +138,10 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
   const [details, setDetails] = useState(false)
   const [removing, setRemoving] = useState<string | null>()
   const selected = items.find(({ line }) => String(line.key) === removing)
-  const { product, groupKey } = items[0].line
+  const { product, groupKey, category } = items[0].line
   const start = items[0].index
   const groupLabel = text(`第 ${number} 组产品`, `Product ${number}`)
+  const categoryTitle = text(`第 ${number} 组产品类别`, `Product ${number}: category`)
   const toggle = open ? text(`收起第 ${number} 组物料`, `Collapse items for product ${number}`)
     : text(`展开第 ${number} 组物料`, `Expand items for product ${number}`)
   const removeLabel = text('删除物料', 'Remove item')
@@ -144,7 +161,10 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
   const showErrors = !!onChange && attempted
   const errors = showErrors ? items.map(({ row }) => row.errors) : []
   const productError = [...new Set(errors.flatMap(error => [error.product, error.groupKey, error.key]).filter(Boolean))].join('；')
-  const invalid = errors.some(error => Object.values(error).some(Boolean))
+  const categoryError = errors.find(error => error.category)?.category
+  // Category errors are visible even when the material table is collapsed.
+  const needsExpansion = items.some(({ row }) => Object.entries(row.errors).some(([field, error]) => field !== 'category' && error))
+  const invalid = showErrors && needsExpansion
   const invalidDetails = errors.some(error => extra.some(([field]) => error[field]))
   const hasDetails = !!onChange || items.some(({ line }) => extra.some(([field]) => line[field]))
   // Keep revealed inputs mounted when the last keystroke clears the error.
@@ -155,9 +175,16 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
     onChange?.(lines.toSpliced(start, items.length, ...next))
   }
 
+  function changeCategory(value: string | null) {
+    const next = categories.find(item => item === value)
+    if (!next) return
+    replace(items.map(({ line }) => ({ ...line, category: next })))
+    if (!category && !needsExpansion) onClassified(start)
+  }
+
   function addItem() {
     if (!onChange || lines.length >= limit) return
-    const line = blankLine(freeKey(new Set(lines.map(item => item.key))), groupKey, product)
+    const line = blankLine(freeKey(new Set(lines.map(item => item.key))), groupKey, product, category)
     onChange(lines.toSpliced(start + items.length, 0, line))
     requestAnimationFrame(() => body.current?.querySelector<HTMLTextAreaElement>(`[data-item-key="${line.key}"]`)?.focus())
   }
@@ -200,6 +227,12 @@ function ProductGroup({ items, number, initiallyOpen, lines, attempted, onChange
           : <Text size="sm" fw={650} className={styles.product}>{product || groupLabel}</Text>}
         <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>{text(`${items.length} 项物料`, `${items.length} items`)}</Text>
       </Group>
+      {onChange ? <AppSelect className={styles.category} label={categoryTitle} aria-label={categoryTitle}
+        required allowDeselect={false} data-category-key={groupKey}
+        placeholder={text('请选择类别', 'Choose category')} value={category || null} onChange={changeCategory}
+        data={categories.map(value => ({ value, label: categoryLabel(value, text) }))}
+        error={categoryError} data-bid-invalid={categoryError ? true : undefined} />
+        : <Text size="sm" fw={500}>{category ? categoryLabel(category, text) : '—'}</Text>}
       <dl className={styles.totals}>
         <div><dt>{text('购入金额', 'Cost')}</dt><dd>{subtotal(items, 'cost')}</dd></div>
         <div><dt>{text('报价金额', 'Quote')}</dt><dd>{subtotal(items, 'amount')}</dd></div>

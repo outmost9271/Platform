@@ -7,18 +7,22 @@
 
 .summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem) auto;
+  grid-template-columns: minmax(0, 1fr) 12rem minmax(0, 22rem) auto;
   align-items: center;
   gap: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   border-radius: var(--app-list-header-radius);
   background: var(--app-page-field);
+  --app-field-background: var(--app-page-surface);
+
+  &:has(.product textarea) > :is(:first-child, .category) { align-self: start; }
 }
+
+.category { min-inline-size: 0; }
 
 .product {
   flex: 1;
   min-inline-size: 0;
-  --app-field-background: var(--app-page-surface);
 
   & textarea { font-weight: 600; }
 }
@@ -81,9 +85,8 @@
   }
 }
 
-@container quote-products (width < 60rem) {
-  .summary { grid-template-columns: minmax(0, 1fr) auto; }
-  .totals { grid-area: 2 / 1 / 3 / -1; }
+@container quote-products (width < 72rem) {
+  .summary { grid-template-columns: minmax(0, 1fr) 17rem; }
 }
 
 @container quote-products (width < 52rem) {

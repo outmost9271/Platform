@@ -38,7 +38,7 @@ describe('导入合同清单', () => {
     expect(data.lines.map(line => line.groupKey)).toEqual([1, 1, 2, 2])
     expect(data.lines.map(line => line.key)).toEqual([0, 1, 2, 3])
     expect(data.lines.every(line => line.product === group[1] && line.costPrice === line.listPrice)).toBe(true)
-    expect(data.lines[0]).toEqual({ key: 0, groupKey: 1, product: group[1], name: '演示球体', specification: '哑光\n蓝色',
+    expect(data.lines[0]).toEqual({ key: 0, groupKey: 1, product: group[1], category: '', name: '演示球体', specification: '哑光\n蓝色',
       quantity: '2', unit: '件', costPrice: '12.34', listPrice: '12.34', taxRate: '13%',
       remark: '随附收纳盒\n1.2 提供一次演示\n提前预约\n1.4 提供一次演示' })
     expect(data.lines[1]).toMatchObject({ name: '备用支架', costPrice: '0.00', specification: '', remark: '' })
@@ -46,6 +46,14 @@ describe('导入合同清单', () => {
       remark: '第二组备注\n2.1 组装指南另附' })
     expect(data.lines[3]).toMatchObject({ name: '演示服务', quantity: '1', unit: '项', remark: '' })
     expect([...data.inferredKeys]).toEqual([2, 3])
+  })
+
+  it('每组的全部物料都留空类别，不按产品名、物料名或税率推断', () => {
+    const { lines } = parse(
+      ['1', '网关产品'], item, ['1.2', '大云产品', '', 1, '套', 10, 10, '13%'],
+      ['2', '网关产品'], ['2.1', '服务', '', 1, '年', 5, 5, '6%'],
+    )
+    expect(lines.map(({ groupKey, category }) => [groupKey, category])).toEqual([[1, ''], [1, ''], [2, '']])
   })
 
   it('按原始数值逐行四舍五入到分，保留百分比显示，不加税也不应用折扣', () => {

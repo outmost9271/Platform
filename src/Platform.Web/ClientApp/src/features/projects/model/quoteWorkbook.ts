@@ -185,7 +185,7 @@ export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
     if (item.inferred) inferredKeys.add(key)
     totalCents += item.amount
     if (totalCents > maxTotalCents) throw rowError(row, text, '采购合计不能超过一万亿元。', 'The purchase total must not exceed CNY 1 trillion.')
-    lines.push({ key, groupKey: groupCount, product: group.product, name, specification, quantity: item.quantity,
+    lines.push({ key, groupKey: groupCount, product: group.product, category: '', name, specification, quantity: item.quantity,
       unit: item.unit, costPrice: item.costPrice, listPrice: item.costPrice, taxRate, remark })
   }
   finishGroup()

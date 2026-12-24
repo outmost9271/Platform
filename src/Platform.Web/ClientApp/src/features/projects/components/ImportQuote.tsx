@@ -100,9 +100,15 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
             </Table.Tr>)}</Table.Tbody>
           </BusinessTable>
         </Box>
+        <Text size="sm" fw={600}>
+          {text('确认导入后，须为每个产品组选择类别，才能保存报价或提交审批。',
+            'After importing, select a category for each product group before saving or submitting the quote for approval.')}
+          {preview.groupCount > 1 && text('无需展开物料，选好后会自动定位到下一组待选类别。',
+            ' You can keep items collapsed. After each selection, focus moves to the next uncategorized group.')}
+        </Text>
       </Stack>}
-      <Text size="sm">{text('清单单价作为采购价和初始原价。报价按整单折扣率计算，采购价不变。导入保留产品配置说明和合同链。',
-        'Unit prices set the purchase and initial list prices. The overall discount affects the final quote, not purchase prices. Quote notes and channels are kept.')}</Text>
+      <Text size="sm">{text('清单单价作为采购价和初始原价。导入后恢复默认的分项折扣模式，三类折扣率均为 100%，保留产品配置说明和合同链。',
+        'Unit prices set the purchase and initial list prices. Importing resets all three category rates to 100% in category discount mode and keeps the configuration notes and contract chain.')}</Text>
       {replacing && <Alert color="orange">{text('确认后将替换当前全部明细，包括未保存的修改。',
         'Confirming replaces all current items, including unsaved changes.')}</Alert>}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel}
