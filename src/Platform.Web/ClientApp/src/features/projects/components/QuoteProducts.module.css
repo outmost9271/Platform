@@ -85,7 +85,14 @@
   }
 }
 
-@container quote-products (width < 72rem) {
+@container quote-products (60rem <= width < 72rem) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr) 9.5rem minmax(0, 18rem) auto;
+    column-gap: var(--mantine-spacing-sm);
+  }
+}
+
+@container quote-products (width < 60rem) {
   .summary { grid-template-columns: minmax(0, 1fr) 17rem; }
 }
 

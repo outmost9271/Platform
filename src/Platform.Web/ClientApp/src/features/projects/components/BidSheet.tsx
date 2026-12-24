@@ -1,7 +1,6 @@
-import { Anchor, Button, Group, SegmentedControl, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { mdiCalculatorVariantOutline, mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline, mdiTagOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
-import { useRef, useState } from 'react'
+import { Anchor, Group, SegmentedControl, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline, mdiTagOutline } from '@mdi/js'
+import { useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
@@ -12,7 +11,9 @@ import table from '@Shared/styles/ResponsiveTable.module.css'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectQuote } from '../api/projectApi'
-import { priceByMargin, type BidDraft, type BidReport } from '../model/bidDraft'
+import type { BidDraft, BidReport } from '../model/bidDraft'
+import { replaceProducts } from '../model/quotePricing'
+import { QuotePricing } from './QuotePricing'
 import { QuoteProducts } from './QuoteProducts'
 import styles from './BidDesk.module.css'
 
@@ -42,40 +43,9 @@ export function QuoteShortcuts() {
   </Group>
 }
 
-/** A one-time recalculation, not a second binding that overwrites later manual edits. */
-export function MarginCalculator({ draft, change }: Required<Pick<PricingProps, 'draft' | 'change'>>) {
+function Pricing(props: PricingProps) {
   const text = useBilingualText()
-  const [target, setTarget] = useState('')
-  const [error, setError] = useState('')
-  const field = useRef<HTMLInputElement>(null)
-  function calculate() {
-    try {
-      change(priceByMargin(draft, target, text))
-      setError('')
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : text('无法计算原价', 'Could not calculate list prices.'))
-      field.current?.focus()
-    }
-  }
-  return <Stack gap={3}>
-    <Group gap="xs">
-      <Text component="label" htmlFor="target-margin" size="sm" fw={500}>{text('目标毛利率', 'Target margin')}</Text>
-      <TextInput id="target-margin" ref={field} w="6.25rem" inputMode="decimal" placeholder="0–99.99" rightSection="%"
-        value={target} onChange={event => { setTarget(event.currentTarget.value); setError('') }}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) calculate() }}
-        error={Boolean(error)} aria-describedby={error ? 'margin-error' : 'margin-guide'} />
-      <Button type="button" variant="light" disabled={!draft.lines.length} onClick={calculate}
-        leftSection={<Icon path={mdiCalculatorVariantOutline} size={0.85} aria-hidden />}>
-        {text('反算原价', 'Calculate list prices')}
-      </Button>
-    </Group>
-    {error && <Text id="margin-error" size="xs" c="red" role="alert">{error}</Text>}
-  </Stack>
-}
-
-function Pricing({ draft, change, report }: PricingProps) {
-  const text = useBilingualText()
-  const { listTotal, costTotal, total, profit, discountError } = report
+  const { listTotal, costTotal, total, profit } = props.report
   const figures = [
     { icon: mdiCashMinus, label: text('采购成本', 'Cost'), value: money(costTotal) },
     { icon: mdiTagOutline, label: text('原价合计', 'List total'), value: money(listTotal) },
@@ -84,17 +54,7 @@ function Pricing({ draft, change, report }: PricingProps) {
     { icon: mdiPercentOutline, label: text('实际毛利率', 'Actual margin'), value: profit?.margin ?? '—', risk: profit && profit.amount < 0 },
   ]
   return <Stack gap="sm">
-    <Group justify="space-between">
-      <Title order={2} fz="var(--app-section-title-size)">{text('价格折扣率信息', 'Pricing and discount')}</Title>
-      <Group gap="xs">
-        <Text component="label" htmlFor="quote-discount" size="sm" fw={500}>{text('整单折扣率', 'Discount factor')}</Text>
-        {change ? <TextInput id="quote-discount" w="6.5rem" rightSection="%" inputMode="decimal" value={draft.discountRate}
-          data-bid-invalid={discountError ? '' : undefined} aria-describedby={discountError ? 'discount-error' : 'margin-guide'}
-          error={Boolean(discountError)} onChange={event => change({ ...draft, discountRate: event.currentTarget.value })} />
-          : <Text fw={600} size="sm">{draft.discountRate}%</Text>}
-      </Group>
-    </Group>
-    {discountError && <Text id="discount-error" role="alert" c="red" size="sm" ta="end">{discountError}</Text>}
+    <QuotePricing {...props} />
     <dl className={`${metrics.strip} ${styles.figures}`}>
       {figures.map(({ icon, label, value, primary, risk }) => <div key={label}>
         <dt><MetricLabel icon={icon}>{label}</MetricLabel></dt>
@@ -103,10 +63,6 @@ function Pricing({ draft, change, report }: PricingProps) {
         </dd>
       </div>)}
     </dl>
-    {change && <Text id="margin-guide" size="xs" c="dimmed">
-      {text('折扣率 100% 表示不打折。反算会按当前折扣更新全部物料原价：采购单价 ÷（1 − 目标毛利率）÷ 折扣率。单价取到分，以实际毛利率为准。',
-        '100% means no discount. Recalculate all list prices as cost ÷ (1 − target margin) ÷ discount factor. Prices round to cents; check the actual margin.')}
-    </Text>}
     {profit && profit.amount < 0 && <Text role="status" c="red" size="sm">{text('含税报价低于采购成本，请核对价格。', 'The quote is below cost. Check your prices.')}</Text>}
   </Stack>
 }
@@ -206,7 +162,7 @@ export function BidSheet({ project, quote, onImport, ...props }: PricingProps & 
     </section>
     <section id="quote-products" tabIndex={-1} className={styles.section}>
       <QuoteProducts lines={draft.lines} rows={report.rows} attempted={attempted} onImport={onImport}
-        onChange={change && (lines => change({ ...draft, lines }))} />
+        onChange={change && (lines => change(replaceProducts(draft, lines)))} />
       {attempted && report.totalError && <Text tabIndex={-1} role="alert" data-bid-invalid c="red" size="sm">
         {report.totalError}
       </Text>}

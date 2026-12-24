@@ -1,5 +1,7 @@
-import { computeGrossProfit, computeQuoteLineCents, discountedPrice, originalPrice } from './quoteMath'
-import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteLine, QuotePartner } from '../api/projectApi'
+import { computeGrossProfit } from './quoteMath'
+import { calculatePricing, categories, decimal, price, type PricingDraft } from './quotePricing'
+import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine, QuotePartner } from '../api/projectApi'
+export { categories, categoryLabel } from './quotePricing'
 
 export const quoteStage = 4
 
@@ -68,8 +70,9 @@ export function opinionError(opinion: string, approve: boolean, text: BidText) {
   return undefined
 }
 
-export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'costPrice' | 'listPrice'> {
+export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'costPrice' | 'listPrice' | 'category' | 'amount'> {
   key: number
+  category: QuoteCategory | ''
   quantity: string
   costPrice: string
   listPrice: string
@@ -78,62 +81,29 @@ export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'cos
 export interface BidDraft {
   lines: BidLine[]
   note: string
-  discountRate: string
+  pricing: PricingDraft
   partners: (Omit<QuotePartner, 'amount'> & { amount: string })[]
 }
 
 export function draftFromSheet(sheet: ProjectQuote): BidDraft {
+  const { mode, gateway, cloud, service, total } = sheet.pricing
   return {
-    lines: sheet.lines.map(({ groupKey, product, name, specification, quantity, unit, costPrice, listPrice, taxRate, remark }, key) => ({
-      key, groupKey, product, name, specification, unit, taxRate, remark,
+    lines: sheet.lines.map(({ groupKey, category, product, name, specification, quantity, unit, costPrice, listPrice, taxRate, remark }, key) => ({
+      key, groupKey, category, product, name, specification, unit, taxRate, remark,
       quantity: String(quantity), costPrice: String(costPrice), listPrice: String(listPrice),
     })),
     note: sheet.note,
-    discountRate: String(sheet.discountRate),
+    pricing: { mode, gateway: String(gateway), cloud: String(cloud), service: String(service), total: String(total) },
     partners: sheet.partners.map(({ amount, ...partner }) => ({ ...partner, amount: String(amount) })),
   }
 }
 
 export function sameDraft(a: BidDraft, b: BidDraft) {
-  return a.note === b.note && a.discountRate === b.discountRate && a.partners.length === b.partners.length &&
+  return a.note === b.note && a.pricing.mode === b.pricing.mode && a.pricing.total === b.pricing.total &&
+    categories.every(key => a.pricing[key] === b.pricing[key]) && a.partners.length === b.partners.length &&
     a.partners.every(({ name, amount, contribution }, i) => name === b.partners[i].name && amount === b.partners[i].amount &&
       contribution === b.partners[i].contribution) && a.lines.length === b.lines.length && a.lines.every((line, i) =>
       (Object.keys(line) as (keyof BidLine)[]).every(key => key === 'key' || line[key] === b.lines[i][key]))
-}
-
-// Preserve the original text until validation: neither a blank price nor an extra decimal may be normalized away.
-function decimal(raw: string, places: number) {
-  const value = raw.trim()
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || (value.split('.')[1]?.length ?? 0) > places) return null
-  const number = Number(value)
-  return Number.isFinite(number) ? number : null
-}
-
-function price(raw: string) {
-  const value = decimal(raw, 2)
-  return value !== null && value <= 100_000_000 ? value : null
-}
-
-function discount(raw: string) {
-  const rate = decimal(raw, 2)
-  return rate !== null && rate > 0 && rate <= 100 ? rate : null
-}
-
-export function priceByMargin(draft: BidDraft, target: string, text: BidText) {
-  const margin = decimal(target, 2)
-  const rate = discount(draft.discountRate)
-  if (margin === null || margin >= 100) throw Error(text('毛利率须为 0 至 99.99%，最多两位小数', 'Use 0–99.99%, up to two decimals.'))
-  if (rate === null) throw Error(text('请先检查整单折扣率', 'Check the discount first.'))
-  if (!draft.lines.length) throw Error(text('请先配置产品', 'Add products first.'))
-  const lines = draft.lines.map((line, i) => {
-    const cost = price(line.costPrice)
-    if (cost === null) throw Error(text(`请检查第 ${i + 1} 行采购单价`, `Check purchase price on line ${i + 1}.`))
-    const result = originalPrice(cost, margin, rate)
-    if (result === null) throw Error(text(`第 ${i + 1} 行原价超过 1 亿元，请调整毛利率或折扣率`,
-      `List price exceeds 100 million on line ${i + 1}. Adjust margin or discount.`))
-    return { ...line, listPrice: String(result) }
-  })
-  return { ...draft, lines }
 }
 
 function contractChain(draft: BidDraft, total: number | null, text: BidText) {
@@ -159,56 +129,49 @@ function contractChain(draft: BidDraft, total: number | null, text: BidText) {
 }
 
 export function validateSheet(draft: BidDraft, text: BidText) {
-  const discountRate = discount(draft.discountRate)
-  const discountError = discountRate === null ? text('折扣率须为 0.01% 至 100%，最多两位小数', 'Use 0.01–100%, up to two decimals.') : undefined
+  const { rows: calculated, pricing, errors: pricingErrors, ...summary } = calculatePricing(draft, text)
+  const { total, costTotal } = summary
   const lines: QuoteLine[] = []
-  const groups = new Map<number, string>()
-  let totalCents = 0n, costCents = 0n, listCents = 0n
+  const groups = new Map<number, BidLine>()
   const rows = draft.lines.map((line, index) => {
     const errors: Partial<Record<keyof BidLine, string>> = {}
-    const { groupKey, product, name, unit, taxRate, specification, remark, quantity, costPrice, listPrice } = line
+    const { groupKey, category, product, name, unit, taxRate, specification, remark, costPrice, listPrice } = line
+    if (!category || !categories.includes(category)) errors.category = text('请选择产品分类', 'Choose a category.')
+    else if (groups.has(groupKey) && groups.get(groupKey)?.category !== category) errors.category = text('同组物料须属于同一类', 'Use one category per group.')
     if (!product.trim() || product.length > 200) errors.product = text('请填写产品名称，最多 200 字', 'Enter a product, up to 200 characters.')
     if (!Number.isInteger(groupKey) || groupKey < 1 || groupKey > 1_000_000 || (groups.has(groupKey) &&
-      (groups.get(groupKey) !== product || draft.lines[index - 1]?.groupKey !== groupKey))) {
+      (groups.get(groupKey)?.product !== product || draft.lines[index - 1]?.groupKey !== groupKey))) {
       errors.product = text('同一产品组必须连续且名称一致', 'Keep product groups together with a consistent name.')
     }
-    groups.set(groupKey, product)
+    groups.set(groupKey, line)
     if (!name.trim() || name.length > 200) errors.name = text('请填写物料名称，最多 200 字', 'Enter an item, up to 200 characters.')
     if (specification.length > 1000) errors.specification = text('最多 1000 字', 'Up to 1,000 characters.')
     if (remark.length > 1000) errors.remark = text('最多 1000 字', 'Up to 1,000 characters.')
     if (!unit.trim() || unit.length > 20) errors.unit = text('请填写单位，最多 20 字', 'Enter a unit, up to 20 characters.')
     if (taxRate.length > 20) errors.taxRate = text('最多 20 字', 'Up to 20 characters.')
-    const count = decimal(quantity, 3)
-    const buy = price(costPrice), list = price(listPrice)
-    if (count === null || count <= 0 || count > 1_000_000) errors.quantity = text('大于 0 且不超过 100 万，最多 3 位小数', 'Use 0.001–1,000,000, up to three decimals.')
+    const { quantity: count, unitPrice, list, cost, sale } = calculated[index]
+    const buy = price(costPrice)
+    if (count === null) errors.quantity = text('大于 0 且不超过 100 万，最多 3 位小数', 'Use 0.001–1,000,000, up to three decimals.')
     const priceError = text('0 至 1 亿，最多 2 位小数', 'Use 0–100 million, up to two decimals.')
     if (buy === null) errors.costPrice = costPrice.trim() ? priceError : text('请填写采购单价', 'Enter purchase price.')
     if (list === null) errors.listPrice = listPrice.trim() ? priceError : text('请填写原价', 'Enter list price.')
-    const unitPrice = list !== null && discountRate !== null ? discountedPrice(list, discountRate) : null
-    const subtotal = (value: number | null) => count !== null && !errors.quantity && value !== null ? computeQuoteLineCents(count, value) : null
-    const cost = subtotal(buy), amount = subtotal(unitPrice), original = subtotal(list)
-    costCents += cost ?? 0n
-    totalCents += amount ?? 0n
-    listCents += original ?? 0n
-    if (count !== null && buy !== null && list !== null && unitPrice !== null) {
-      lines.push({ groupKey, product, name, unit, taxRate, specification, remark, quantity: count, costPrice: buy, listPrice: list, unitPrice })
+    const amount = sale === null ? null : Number(sale) / 100
+    if (category && count !== null && buy !== null && list !== null && unitPrice !== null && amount !== null) {
+      lines.push({ groupKey, category, product, name, unit, taxRate, specification, remark, quantity: count,
+        costPrice: buy, listPrice: list, unitPrice, amount })
     }
-    return { errors, unitPrice, cost: cost === null ? null : Number(cost) / 100, amount: amount === null ? null : Number(amount) / 100 }
+    return { errors, unitPrice, cost: cost === null ? null : Number(cost) / 100, amount }
   })
-  const total = rows.length && rows.every(row => row.amount !== null) ? Number(totalCents) / 100 : null
-  const costTotal = rows.length && rows.every(row => row.cost !== null) ? Number(costCents) / 100 : null
-  const listTotal = rows.length && rows.every(row => !row.errors.listPrice && !row.errors.quantity) ? Number(listCents) / 100 : null
   const { chain, partners } = contractChain(draft, total, text)
   const countError = !rows.length || rows.length > 100 ? text('请配置 1 至 100 条物料', 'Configure 1 to 100 items.') : undefined
   const totalError = total !== null && (total <= 0 || total > 1_000_000_000_000)
     ? text('报价总额须大于零且不超过一万亿元', 'The total must be above zero and at most CNY 1 trillion.')
     : costTotal !== null && costTotal > 1_000_000_000_000 ? text('采购成本不能超过一万亿元', 'Cost cannot exceed CNY 1 trillion.') : undefined
   const noteError = draft.note.length > 4000 ? text('产品配置说明不能超过 4000 字', 'Use at most 4,000 characters.') : undefined
-  const valid = !countError && !totalError && !noteError && chain.length <= 4 &&
-    [...rows, ...chain].every(row => !Object.keys(row.errors).length)
-  return { rows, total, costTotal, listTotal, chain, countError, totalError, noteError, discountError,
-    profit: total !== null && costTotal !== null ? computeGrossProfit(total, costTotal) : null,
-    input: valid && discountRate !== null ? { lines, note: draft.note, partners, discountRate } : null }
+  const valid = !countError && !totalError && !noteError && chain.length <= 4 && lines.length === rows.length &&
+    !Object.keys(pricingErrors).length && [...rows, ...chain].every(row => !Object.keys(row.errors).length)
+  return { rows, ...summary, chain, countError, totalError, noteError, pricingErrors,
+    input: valid ? { lines, note: draft.note, partners, pricing } : null }
 }
 
 export type BidReport = ReturnType<typeof validateSheet>

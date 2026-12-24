@@ -34,6 +34,32 @@ export const computeQuoteTotal = (lines: readonly Pick<QuoteLine, 'quantity' | '
   return Number(totalCents) / 100
 }
 
+/** Allocate integer cents by largest remainder. Ties use original row order, including between groups. */
+export function allocateTotal(target: number, weights: bigint[]) {
+  const base = weights.reduce((sum, value) => sum + value, 0n)
+  const cents = toScaledBigInt(target, 2)
+  if (base === 0n) return cents === 0n ? weights.map(() => 0n) : null
+  const amounts = weights.map(weight => weight * cents / base)
+  const remainder = cents - amounts.reduce((sum, value) => sum + value, 0n)
+  const ranked = weights.map((weight, index) => ({ index, fraction: weight * cents % base }))
+    .sort((a, b) => Number(b.fraction - a.fraction) || a.index - b.index)
+  for (let i = 0; i < Number(remainder); i++) amounts[ranked[i].index]++
+  return amounts
+}
+
+/** Totals are authoritative. Unit prices are rounded for display, never multiplied back. */
+export function allocatedUnitPrice(amountCents: bigint, quantity: number) {
+  const milli = toScaledBigInt(quantity, 3)
+  const cents = (amountCents * 1000n + milli / 2n) / milli
+  return cents > 10_000_000_000n ? null : Number(cents) / 100
+}
+
+export function saleByMargin(cost: number, margin: number) {
+  const divisor = 10000n - toScaledBigInt(margin, 2)
+  const cents = (toScaledBigInt(cost, 2) * 10000n + divisor / 2n) / divisor
+  return cents > 100_000_000_000_000n ? null : Number(cents) / 100
+}
+
 /** Prices are cents; percentages are basis points. Only round at the unit-price boundary. */
 export function discountedPrice(listPrice: number, discountRate: number) {
   return Number((toScaledBigInt(listPrice, 2) * toScaledBigInt(discountRate, 2) + 5000n) / 10000n) / 100

@@ -7,7 +7,8 @@ import { Empty } from '@Shared/ui/Empty'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
-import { BidSheet, MarginCalculator, QuoteShortcuts } from './BidSheet'
+import { BidSheet, QuoteShortcuts } from './BidSheet'
+import { defaultPricing } from '../model/quotePricing'
 import { ImportQuote } from './ImportQuote'
 import { BidList, type BidListPosition } from './BidList'
 import { draftFromSheet, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
@@ -53,6 +54,7 @@ export default function BidDesk({
   const [changes, setChanges] = useState<BidDraft | null>(null)
   const [attempted, setAttempted] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [importVersion, setImportVersion] = useState(0)
   const [opinion, setOpinion] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState<Command | 'reload' | null>(null)
@@ -326,7 +328,7 @@ export default function BidDesk({
               {dirty && <Badge color="orange">{text('未保存', 'Unsaved')}</Badge>}
               {quote && <QuoteShortcuts />}
             </WorkspaceToolbar>
-            {quote && draft && report ? <BidSheet project={project} quote={quote} draft={draft} report={report}
+            {quote && draft && report ? <BidSheet key={importVersion} project={project} quote={quote} draft={draft} report={report}
               attempted={attempted} change={editing ? updateDraft : undefined}
               onImport={editing && !conflict ? () => setImporting(true) : undefined} />
               : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
@@ -339,7 +341,18 @@ export default function BidDesk({
               pending: busy === 'approve' || busy === 'reject' ? busy : null,
             } : undefined} />}
           {(editing || showSubmit) && <Group className={styles.commands} justify="flex-end">
-            {editing && draft && <MarginCalculator draft={draft} change={updateDraft} />}
+            {editing && <Button type="button" variant="light" onClick={() => {
+              const missing = draft?.lines.find(line => !line.category)
+              if (missing) {
+                const select = paper.current?.querySelector<HTMLInputElement>(`[data-category-key="${missing.groupKey}"]`)
+                select?.focus({ preventScroll: true })
+                select?.scrollIntoView({ block: 'center' })
+                return
+              }
+              const target = document.getElementById('quote-pricing')
+              target?.scrollIntoView({ block: 'start' })
+              target?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus({ preventScroll: true })
+            }}>{text('修改价格', 'Edit pricing')}</Button>}
             {draft && report && <Group gap="md" me="auto" className={styles.totals}>
               <div><Text size="xs" c="dimmed">{text('采购成本', 'Purchase cost')}</Text>
                 <strong>{report.costTotal === null ? '—' : formatMoney(report.costTotal)}</strong></div>
@@ -360,7 +373,8 @@ export default function BidDesk({
       </Stack>
       {importing && editing && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
         onImport={lines => {
-          updateDraft({ ...draft, lines })
+          updateDraft({ ...draft, lines, pricing: defaultPricing() })
+          setImportVersion(value => value + 1)
           setAttempted(false)
           setFailure(null)
           setEditing(true)

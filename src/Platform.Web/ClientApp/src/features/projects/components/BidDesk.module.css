@@ -56,7 +56,13 @@
 .amount { font-weight: 600; }
 .sale { font-size: var(--mantine-font-size-lg); color: var(--mantine-color-anchor); }
 .chain td { vertical-align: top; }
-.chain td[align='right'] { font-variant-numeric: tabular-nums; }
+.projectPrice { inline-size: 12rem; }
+.pricingError { text-align: start; }
+.pricing td { vertical-align: middle; }
+.pricing td input { padding-inline-start: var(--mantine-spacing-xs); }
+@container bid-paper (width < 52rem) {
+  .pricing td[data-label] { align-items: start; }
+}
 
 .prose {
   white-space: pre-wrap;

@@ -17,7 +17,7 @@ const users = [
   { id: 'alternate', name: '复核人员' },
 ]
 const steps = [{ label: '初审', userId: 'reviewer' }, { label: '终审', userId: 'final' }]
-const line = { groupKey: 1, product: '服务包', name: '实施服务', quantity: 1, specification: '', unit: '项',
+const line: ProjectQuote['lines'][number] = { groupKey: 1, category: 'service', amount: 120.5, product: '服务包', name: '实施服务', quantity: 1, specification: '', unit: '项',
   costPrice: 50, listPrice: 120.5, unitPrice: 120.5, taxRate: '', remark: '' }
 const date = '2026-12-10'
 const timestamp = Date.parse(date)
@@ -33,7 +33,7 @@ function quoteIdentity(number: number) {
 function draftQuote(number: number): ProjectQuote {
   return {
     ...quoteIdentity(number), status: 'draft', lines: [{ ...line }], note: '', total: line.unitPrice,
-    partners: [], costTotal: line.costPrice, discountRate: 100,
+    partners: [], costTotal: line.costPrice, pricing: { mode: 'discount', gateway: 100, cloud: 100, service: 100, total: 0 },
     projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
     withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
   }
@@ -230,7 +230,7 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   const quote = submitQuote(project)
   approveQuote(quote)
   const draft = draftQuote(2)
-  draft.total = draft.lines[0].listPrice = draft.lines[0].unitPrice = 200
+  draft.total = draft.lines[0].amount = draft.lines[0].listPrice = draft.lines[0].unitPrice = 200
   project.content.quotes.push(draft)
   project.stageReady = true
   await page.route(`**${api}/${project.id}/advance`, (route) => {
@@ -347,7 +347,7 @@ test('import-quote', { tag: '@合同清单预览、取消与替换；按毛利�
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(page.getByLabel('第 1 行物料名称')).toHaveValue(line.name)
   await page.getByLabel('产品配置说明', { exact: true }).fill('保留说明')
-  await page.getByLabel('整单折扣率', { exact: true }).fill('80')
+  await page.getByLabel('服务折扣率', { exact: true }).fill('70')
   await open.click()
   await input.setInputFiles({ ...file, buffer: Buffer.from('invalid') })
   await expect(dialog).toContainText('无法读取合同清单')
@@ -358,9 +358,22 @@ test('import-quote', { tag: '@合同清单预览、取消与替换；按毛利�
   await expect(page.getByLabel('第 1 组产品名称')).toHaveValue('设备 A-1')
   await expect(page.getByLabel('第 2 行物料名称')).toHaveValue('网络服务费')
   await expect(page.getByLabel('产品配置说明', { exact: true })).toHaveValue('保留说明')
-  await page.getByLabel('目标毛利率').fill('20')
-  await page.getByRole('button', { name: '反算原价' }).click()
+  await expect(page.getByText(/还有 1 组产品未分类/)).toBeVisible()
+  await page.getByRole('combobox', { name: '第 1 组产品类别', exact: true }).click()
+  await page.getByRole('option', { name: '网关产品', exact: true }).click()
+  const gateway = page.getByLabel('网关产品折扣率')
+  await expect(gateway).toHaveValue('100')
+  await gateway.fill('80')
+  await page.getByLabel('网关产品目标毛利率').fill('20')
+  await page.getByRole('button', { name: '网关产品 · 反算原价' }).click()
   await expect(page.getByLabel('第 1 行原价')).toHaveValue('125')
+  await expect(quotePaper(page).locator('output')).toHaveText(/250\.00$/)
+  const modes = page.getByRole('radiogroup', { name: '报价方式' })
+  await modes.getByText('分项总价报价', { exact: true }).click()
+  await page.getByLabel('网关产品分项总价').fill('251.23')
+  await expect(quotePaper(page).locator('output')).toHaveText(/251\.23$/)
+  await modes.getByText('总价报价', { exact: true }).click()
+  await page.getByLabel('项目总价').fill('250')
   await expect(quotePaper(page).locator('output')).toHaveText(/250\.00$/)
   await page.getByRole('radiogroup', { name: '下游渠道层数' }).getByText('1', { exact: true }).click()
   await page.getByLabel('第 1 层渠道名称').fill('渠道甲')
@@ -374,7 +387,7 @@ test('import-quote', { tag: '@合同清单预览、取消与替换；按毛利�
 test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   const quote = project.content.quotes[0]
-  quote.lines = [{ ...line, listPrice: 100, unitPrice: 100 }]
+  quote.lines = [{ ...line, listPrice: 100, unitPrice: 100, amount: 100 }]
   quote.total = 100
   const other = draftQuote(2)
   project.content.quotes.push(other)
@@ -386,8 +399,8 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
     writes.push(request.method())
     expect(request.method()).toBe('PUT')
     expect(request.headers()['x-csrf-token']).toBe('approval-test')
-    expect(body).toEqual({ version: project.version, partners: [], discountRate: 100,
-      lines: [line, { ...line, name: '赠送服务', costPrice: 0, listPrice: 0, unitPrice: 0 }], note: '' })
+    expect(body).toEqual({ version: project.version, partners: [], pricing: quote.pricing,
+      lines: [line, { ...line, name: '赠送服务', costPrice: 0, listPrice: 0, unitPrice: 0, amount: 0 }], note: '' })
     quote.lines = body.lines
     quote.total = line.unitPrice
     project.version++
@@ -553,7 +566,7 @@ test('quote-snapshot', { tag: '@驳回单保留提交快照，从列表打开编
   const project = await setup(page, 'owner')
   const quote = submitQuote(project)
   rejectQuote(quote)
-  quote.lines = [{ ...line, listPrice: 80, unitPrice: 80 }]
+  quote.lines = [{ ...line, listPrice: 80, unitPrice: 80, amount: 80 }]
   quote.total = 80
   quote.submittedByName = '提交时的销售姓名'
   project.name = '更名后的项目'
@@ -637,7 +650,7 @@ test('copy-quote', { tag: '@复制指定报价单仅预填明细、金额与说�
   const project = await setup(page, 'owner')
   const source = submitQuote(project)
   rejectQuote(source)
-  source.lines = [{ ...line, name: '驻场支持', specification: '工作日', quantity: 3, unit: '天', listPrice: 88.5, unitPrice: 88.5 }]
+  source.lines = [{ ...line, name: '驻场支持', specification: '工作日', quantity: 3, unit: '天', listPrice: 88.5, unitPrice: 88.5, amount: 265.5 }]
   source.total = 265.5
   source.costTotal = 150
   source.note = '含差旅费用'

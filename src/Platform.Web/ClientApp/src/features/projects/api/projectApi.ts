@@ -67,8 +67,15 @@ export interface StageData {
   completedTasks: string[]
 }
 
+export type QuoteCategory = 'gateway' | 'cloud' | 'service'
+export type PricingMode = 'discount' | 'categoryTotal' | 'total'
+export type QuotePricing = { mode: PricingMode } & Record<QuoteCategory | 'total', number>
+
 export interface QuoteLine {
   groupKey: number
+  category: QuoteCategory
+  /** Allocated sales amount, not reconstructed from rounded unit prices in total modes. */
+  amount: number
   product: string
   name: string
   specification: string
@@ -100,7 +107,7 @@ export interface ProjectQuote {
   note: string
   lines: QuoteLine[]
   partners: QuotePartner[]
-  discountRate: number
+  pricing: QuotePricing
   costTotal: number
   total: number
   id: string
