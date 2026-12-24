@@ -14,7 +14,7 @@ internal static class SalesProjectBoard
     private static IQueryable<Facts> ContentFacts(AppDbContext db) => db.Database.SqlQuery<Facts>($"""
         SELECT p."Id", doc."followUps" -> 0 IS NOT NULL AS "Followed", doc.quotes -> 0 IS NOT NULL AS "Quoted",
             (SELECT jsonb_agg(jsonb_build_object(
-                'id', q -> 'id', 'code', q -> 'code', 'status', q -> 'status',
+                'id', q -> 'id', 'code', q -> 'code', 'status', q -> 'status', 'pricing', q -> 'pricing',
                 'total', q -> 'total', 'costTotal', q -> 'costTotal', 'withdrawnAt', q -> 'withdrawnAt',
                 'steps', (SELECT jsonb_agg(jsonb_build_object('status', s -> 'status'))
                           FROM jsonb_path_query(q, '$.steps[*]') AS s)))::text

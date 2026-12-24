@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.SalesProjects;
@@ -192,7 +193,32 @@ public static class SalesProjectRules
 
     private static decimal Cents(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
     private static bool ValidPrice(decimal price) => price is >= 0 and <= 100_000_000m && Cents(price) == price;
-    internal static decimal DiscountedPrice(decimal listPrice, decimal discountRate) => Cents(listPrice * discountRate / 100m);
+
+    private static Dictionary<string, decimal> ValidatePricing(ProjectQuotePricing pricing)
+    {
+        if (pricing is null) throw new ArgumentException("请提供报价计价方式");
+        var categories = new Dictionary<string, decimal> {
+            ["gateway"] = pricing.Gateway, ["cloud"] = pricing.Cloud, ["service"] = pricing.Service
+        };
+        switch (pricing.Mode)
+        {
+            case "discount":
+                if (pricing.Total != 0 || categories.Values.Any(v => v is < 0.01m or > 100 || Cents(v) != v))
+                    throw new ArgumentException("各类别折扣率须在 0.01 至 100 之间，最多两位小数，整单目标价须为零");
+                break;
+            case "categoryTotal":
+                if (pricing.Total != 0 || categories.Values.Any(v => v is < 0 or > MaxTotal || Cents(v) != v))
+                    throw new ArgumentException("分项总价须在 0 至一万亿元之间，最多两位小数，整单目标价须为零");
+                break;
+            case "total":
+                if (pricing.Total is <= 0 or > MaxTotal || Cents(pricing.Total) != pricing.Total || categories.Values.Any(v => v != 0))
+                    throw new ArgumentException("整单目标价须大于零且不超过一万亿元，最多两位小数，各分项须为零");
+                break;
+            default:
+                throw new ArgumentException("请选择有效的报价计价方式");
+        }
+        return categories;
+    }
 
     private static void ValidatePartners(IReadOnlyList<ProjectQuotePartner> partners)
     {
@@ -209,22 +235,18 @@ public static class SalesProjectRules
         }
     }
 
-    internal static (decimal Total, decimal CostTotal) QuoteTotals(decimal discountRate,
-        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+    private static void ValidateMaterials(IReadOnlyList<ProjectQuoteLine> lines, IReadOnlyDictionary<string, decimal> categories)
     {
-        if (discountRate is <= 0 or > 100 || Cents(discountRate) != discountRate)
-            throw new ArgumentException("折扣率须大于 0 且不超过 100，最多两位小数");
-        ValidatePartners(partners);
         if (lines is not { Count: >= 1 and <= MaxLines }) throw new ArgumentException("请填写 1 至 100 条报价明细");
         var groups = new HashSet<int>();
         ProjectQuoteLine? previous = null;
-        decimal total = 0, cost = 0;
         foreach (var line in lines)
         {
             if (line is null || line.GroupKey is < 1 or > 1_000_000 || string.IsNullOrWhiteSpace(line.Product) || line.Product.Length > 200)
                 throw new ArgumentException("产品组编号须为 1 至 1000000 的整数，组名须为 1 至 200 字");
-            if (!groups.Add(line.GroupKey) && (previous?.GroupKey != line.GroupKey || previous.Product != line.Product))
-                throw new ArgumentException("同组物料须连续排列且产品组名一致");
+            if (line.Category is null || !categories.ContainsKey(line.Category)) throw new ArgumentException("请选择有效的物料类别");
+            if (!groups.Add(line.GroupKey) && (previous?.GroupKey != line.GroupKey || previous.Product != line.Product || previous.Category != line.Category))
+                throw new ArgumentException("同组物料须连续排列且产品组名和类别一致");
             previous = line;
             if (string.IsNullOrWhiteSpace(line.Name) || line.Name.Length > 200 ||
                 string.IsNullOrWhiteSpace(line.Unit) || line.Unit.Length > 20 ||
@@ -232,15 +254,79 @@ public static class SalesProjectRules
                 throw new ArgumentException("请核对物料名称、单位和数量（最多三位小数）");
             if (line.Specification is not { Length: <= 1000 } || line.TaxRate is not { Length: <= 20 } || line.Remark is not { Length: <= 1000 })
                 throw new ArgumentException("规格和备注各限 1000 字，税率限 20 字");
-            if (!ValidPrice(line.CostPrice) || !ValidPrice(line.ListPrice) || !ValidPrice(line.UnitPrice))
-                throw new ArgumentException("采购单价、原价和折后单价须在 0 至 1 亿元之间，最多两位小数");
-            var unitPrice = DiscountedPrice(line.ListPrice, discountRate);
-            if (line.UnitPrice != unitPrice) throw new ArgumentException("折后单价与原价和折扣率不符");
-            total += Cents(line.Quantity * unitPrice);
+            if (!ValidPrice(line.CostPrice) || !ValidPrice(line.ListPrice))
+                throw new ArgumentException("采购单价和原价须在 0 至 1 亿元之间，最多两位小数");
+        }
+    }
+
+    // Allocate whole cents. Even a single target × weight can exceed decimal.MaxValue.
+    private static void Allocate(IReadOnlyList<ProjectQuoteLine> lines, decimal[] amounts, decimal target, string? category = null)
+    {
+        if (target == 0) return;
+        var weights = new List<(int Index, BigInteger Weight)>();
+        var sum = BigInteger.Zero;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (category != null && line.Category != category) continue;
+            var weight = new BigInteger(Cents(line.ListPrice * line.Quantity) * 100);
+            if (weight.IsZero) continue;
+            weights.Add((i, weight));
+            sum += weight;
+        }
+        if (sum.IsZero) throw new ArgumentException("目标价大于零时须有原价小计大于零的物料可供分摊");
+
+        var cents = new BigInteger(target * 100);
+        var remaining = cents;
+        var remainders = new List<(int Index, BigInteger Remainder)>();
+        foreach (var (index, weight) in weights)
+        {
+            var share = BigInteger.DivRem(cents * weight, sum, out var remainder);
+            amounts[index] = (decimal)share / 100m;
+            remaining -= share;
+            remainders.Add((index, remainder));
+        }
+        foreach (var item in remainders.OrderByDescending(r => r.Remainder).ThenBy(r => r.Index).Take((int)remaining))
+            amounts[item.Index] += 0.01m;
+    }
+
+    internal static (List<ProjectQuoteLine> Lines, decimal Total, decimal CostTotal) CalculateQuote(ProjectQuotePricing pricing,
+        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+    {
+        var categories = ValidatePricing(pricing);
+        ValidatePartners(partners);
+        ValidateMaterials(lines, categories);
+        var amounts = new decimal[lines.Count];
+        if (pricing.Mode == "total") Allocate(lines, amounts, pricing.Total);
+        else if (pricing.Mode == "categoryTotal")
+        {
+            foreach (var (category, target) in categories) Allocate(lines, amounts, target, category);
+        }
+
+        var discount = pricing.Mode == "discount";
+        var priced = new List<ProjectQuoteLine>(lines.Count);
+        decimal total = 0, cost = 0;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            // In total modes the rounded unit price is for display, never the source of the amount.
+            var unitPrice = discount ? Cents(line.ListPrice * categories[line.Category] / 100m) : Cents(amounts[i] / line.Quantity);
+            if (!ValidPrice(unitPrice)) throw new ArgumentException("折后单价不能超过 1 亿元");
+            var amount = discount ? Cents(line.Quantity * unitPrice) : amounts[i];
+            priced.Add(line with { UnitPrice = unitPrice, Amount = amount });
+            total += amount;
             cost += Cents(line.Quantity * line.CostPrice);
         }
         if (total <= 0 || total > MaxTotal) throw new ArgumentException("报价总额须大于零且不超过一万亿元");
         if (cost > MaxTotal) throw new ArgumentException("成本总额不能超过一万亿元");
-        return (total, cost);
+        return (priced, total, cost);
+    }
+
+    internal static (decimal Total, decimal CostTotal) QuoteTotals(ProjectQuotePricing pricing,
+        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+    {
+        var calculated = CalculateQuote(pricing, partners, lines);
+        if (!calculated.Lines.SequenceEqual(lines)) throw new ArgumentException("折后单价或小计与计价结果不符");
+        return (calculated.Total, calculated.CostTotal);
     }
 }
