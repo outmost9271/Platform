@@ -8,6 +8,7 @@ function entry(kind: PlanKind, date: string, version = 1): PlanEntry {
   return {
     ...periodFor(kind, date), id: `${kind}:${date}`, version, opportunityCount: 0, opportunityAmount: 0,
     performanceGoal: 0, completedAmount: version ? 0 : null, completedPerformance: version ? 0 : null,
+    grossProfitGoal: version ? 1 : 0, completedGrossProfit: version ? 0 : null,
   }
 }
 
@@ -23,7 +24,7 @@ describe('制定与复盘状态', () => {
     it(`${kind} 空计划始终待制定，首次保存后才按周期提醒复盘`, () => {
       const empty: Plan = { ...entry(kind, date, 0), opportunities: [], opportunityItems: [], projects: [], breakthroughs: [] }
       expect(needsInput(empty)).toBe(true)
-      expect(entryFromPlan(empty)).toMatchObject({ completedAmount: null, completedPerformance: null })
+      expect(entryFromPlan(empty)).toMatchObject({ completedAmount: null, completedPerformance: null, completedGrossProfit: null })
       expect(planStatus(empty, late)).toBe('pending')
       const plan = entry(kind, date)
       expect(deadline(plan)).toBe(last)
