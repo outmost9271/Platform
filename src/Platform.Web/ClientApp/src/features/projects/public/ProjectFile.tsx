@@ -120,7 +120,9 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const { editQuoteId, ...origin } = location.state ?? {}
   const plan = planReturn(origin.marketPlan)
   const state = approvals && !plan ? { listKey: origin.listKey } : origin
-  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}` : '/projects')
+  const grouped = state.projectView === 'grouped'
+  const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}`
+    : grouped ? '/projects?view=grouped' : '/projects')
   const requested = params.get('view')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
@@ -163,7 +165,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
     setParams(query, { replace: selected === null, state: created ? { ...state, editQuoteId: selected } : state })
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
-    : text('返回项目列表', 'Back to projects')
+    : grouped ? text('返回分组看板', 'Back to grouped board') : text('返回项目列表', 'Back to projects')
   const customer = customerReturn(state?.customerOrigin, 'projects')
   const returned = customer
     ? <DetailBackLink {...customer} label={text('返回客户详情', 'Back to customer details')} />

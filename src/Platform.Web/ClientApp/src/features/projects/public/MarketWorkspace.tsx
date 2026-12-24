@@ -37,8 +37,9 @@ export default function MarketWorkspace({ section, children }: {
   const title = t('common.tab.projects')
   const params = new URLSearchParams(location.search)
   const quoteDetail = section === 'detail' && params.get('view') === 'quote' && params.has('quoteId')
-  const board = section === 'projects' && params.get('view') === 'board'
-  usePageTitle(board ? text('项目看板', 'Project dashboard') : quoteDetail ? text('报价单', 'Quote') :
+  const projectView = section === 'projects' ? params.get('view') : null
+  usePageTitle(projectView === 'grouped' ? text('分组看板', 'Grouped board') :
+    projectView === 'board' ? text('项目看板', 'Project dashboard') : quoteDetail ? text('报价单', 'Quote') :
     section === 'detail' ? text('项目详情', 'Project details') : tabs[current]?.label ?? title)
 
   function content() {
