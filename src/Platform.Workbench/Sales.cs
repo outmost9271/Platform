@@ -6,8 +6,10 @@ using Platform.Web.Infrastructure.Database;
 
 internal static partial class Workbench
 {
-    private sealed record SalesOffer(string Status, string Note, List<ProjectQuoteLine> Lines,
-        string Review = "", string Decision = "");
+    private sealed record SalesMaterial(string Name, string Specification, decimal Quantity, string Unit, decimal ListPrice,
+        int GroupKey = 1, string? Product = null, string TaxRate = "6%", string Remark = "", decimal? CostPrice = null);
+    private sealed record SalesOffer(string Status, string Note, List<SalesMaterial> Materials,
+        string Review = "", string Decision = "", decimal DiscountRate = 100m, List<ProjectQuotePartner>? Partners = null);
 
     private static SalesProject[] AddSales(AppDbContext db, UserInfo[] people, Client[] clients,
         SalesApprovalConfiguration config, DateOnly today, Random random)
@@ -77,28 +79,34 @@ internal static partial class Workbench
             "双机热备，按应用识别并分配带宽。", "希望保留已有地址转换规则。", "开启检测后吞吐量不低于 2 Gbps。",
             visit: (0, "原厂完成了旧策略兼容性核对。", "把切换回退步骤补入技术响应。"),
             analysis: AnalysisProgress.Negotiation,
-            offers: [new("withdrawn", "含双机切换，策略由客户迁移。", [new("出口防火墙", "含三年安全订阅", 2, "台", 128000)],
+            offers: [new("withdrawn", "含双机切换，策略由客户迁移。", [new("出口防火墙", "含三年安全订阅", 2, "台", 128000, TaxRate: "13%")],
                 "已核实设备规格。", "同意按客户自行迁移的范围报出。"),
-                new("approved", "含双机切换和原有策略迁移。", [new("出口防火墙", "含三年安全订阅", 2, "台", 132000)],
-                    "订阅范围已确认。", "报价与交付安排均符合要求。")]);
+                new("approved", "含双机切换和原有策略迁移。", [
+                    new("出口防火墙", "双机热备", 2, "台", 130000, 1, "出口安全", "13%", "含冗余电源"),
+                    new("安全订阅", "威胁情报与特征库", 2, "套", 25000, 1, "出口安全", "13%", "三年期"),
+                    new("策略迁移", "切换、验证和回退保障", 1, "项", 20000, 2, "交付服务")],
+                    "订阅范围已确认。", "报价与交付安排均符合要求。", DiscountRate: 80m,
+                    Partners: [new("云桥科技", 270000, "客户协调与商务签约"), new("启辰集成", 279000, "现场交付与验收")])]);
 
         Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
             "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
             offers: [new("draft", "含安装调优，复用现有控制器。", [
-                new("高密无线接入点", "双频，含接入许可", 36, "台", 2680),
-                new("供电交换机", "24 口万兆上联", 3, "台", 6750),
-                new("无线调优", "含现场勘测和复测", 1, "项", 7500)]),
+                new("高密无线接入点", "双频，含接入许可", 36, "台", 2680, 1, "无线网络设备", "13%", "吸顶安装"),
+                new("供电交换机", "24 口万兆上联", 3, "台", 6750, 1, "无线网络设备", "13%"),
+                new("无线调优", "含现场勘测和复测", 1, "项", 7500, 2, "交付服务", CostPrice: 0)],
+                DiscountRate: 92.35m, Partners: [new("云桥科技", 114000, "区域分销"), new("恒安网络", 123000, "现场布线与验收")]),
                 new("draft", "保留现有供电交换机，按区域交付。", [new("培训区无线覆盖", "含接入点、授权及调优", 3, "区", 36800)])]);
         Add(14, 3, 4, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
             "网关按链路质量自动选路。", "各分支可错峰切换。", "主线路断开后十秒内切至备用线路。",
             visit: (0, "分支负责人确认可在闭店后切换。", "等报价批复后锁定首批两处站点。"),
             offers: [new("pending", "运营商线路由客户自备，含三年设备保修。", [
-                new("双链路网关", "千兆加密转发", 6, "台", 26500),
-                new("分支割接服务", "策略迁移及回退保障", 6, "站", 5800)], "六处站点的上门费用已核实。")]);
+                new("双链路网关", "千兆加密转发", 6, "台", 26500, 1, "广域网设备", "13%"),
+                new("分支割接服务", "策略迁移及回退保障", 6, "站", 5800, 2, "分支实施")], "六处站点的上门费用已核实。",
+                DiscountRate: 95m, Partners: [new("启辰集成", 196000, "六地交付协调")])]);
         Add(15, 2, 4, 2, "业务库全闪存储升级", 568_000, "月末批处理时数据库读写排队严重。", "设备更新预算五十八万元。",
             "全闪阵列承接热点数据，旧盘保留归档。", "接受分两批迁移业务库。", "高峰读写平均时延低于两毫秒。",
             offers: [new("pending", "含双路径授权及两次夜间迁移。", [
-                new("全闪存储阵列", "双控制器，可用容量 60 TB", 1, "套", 516000),
+                new("全闪存储阵列", "双控制器，可用容量 60 TB", 1, "套", 516000, TaxRate: "13%"),
                 new("数据迁移服务", "含一致性校验", 2, "批", 21800)], "容量已按去重前口径确认，迁移工时合理。")]);
         Add(16, 0, 4, 1, "机房驻场保障续签", 256_000, "机房值班人员不足，需延续日常巡查和现场响应服务。", "年度运维预算二十六万元。",
             criterion: "工作日驻场，紧急告警十五分钟内响应。", projectType: "renewal", analysis: AnalysisProgress.Negotiation,
@@ -117,18 +125,18 @@ internal static partial class Workbench
             "启用保留锁，管理权限相互分离。", "客户接受单独设置审计账号。", "保留期内管理员也不能删除副本。",
             visit: (0, "客户确认已收到含授权的清单。", "跟进评审结果，预留到货窗口。"),
             offers: [
-                new("rejected", "沿用原备份软件。", [new("备份存储节点", "双电源，含三年维保", 2, "台", 142000)],
+                new("rejected", "沿用原备份软件。", [new("备份存储节点", "双电源，含三年维保", 2, "台", 142000, TaxRate: "13%")],
                     "节点配置与现有平台兼容。", "保留锁需要独立授权，请补入报价。"),
                 new("approved", "补齐双节点保留锁永久许可。", [
-                    new("备份存储节点", "双电源，含三年维保", 2, "台", 142000),
-                    new("不可变存储许可", "按节点永久授权", 2, "份", 12600)], "授权清单已由厂家确认。", "费用在预算内，同意报出。")]);
+                    new("备份存储节点", "双电源，含三年维保", 2, "台", 142000, TaxRate: "13%"),
+                    new("不可变存储许可", "按节点永久授权", 2, "份", 12600, TaxRate: "13%")], "授权清单已由厂家确认。", "费用在预算内，同意报出。")]);
 
         Add(19, 4, SalesProjectRules.ClosingStage, 22, "园区核心网络更新", 368_000, "核心交换机已停产，需替换并保留现网地址规划。", "设备采购预算三十八万元。",
             "先旁路搭建新核心，再分区迁移。", "各部门同意周末分批割接。", "迁移期间保留原设备回退路径。",
             offers: [new("approved", "含现场割接和三年原厂维保。", [
-                new("核心交换机", "双主控，万兆业务板", 2, "台", 163000),
-                new("网络迁移", "分区割接及值守", 1, "项", 34500)], "原厂折扣已锁定。", "交付排期已确认，同意。"),
-                new("draft", "仅供货，割接由客户负责。", [new("核心交换机", "双主控，万兆业务板", 2, "台", 163000)])],
+                new("核心交换机", "双主控，万兆业务板", 2, "台", 163000, 1, "核心网络设备", "13%"),
+                new("网络迁移", "分区割接及值守", 1, "项", 34500, 2, "交付服务")], "原厂折扣已锁定。", "交付排期已确认，同意。"),
+                new("draft", "仅供货，割接由客户负责。", [new("核心交换机", "双主控，万兆业务板", 2, "台", 163000, TaxRate: "13%")])],
             outcome: ("won", "分区割接方案满足客户不停工的要求。收到成交通知，按两批到货，已约定首次交底时间。"), analysis: AnalysisProgress.Confirmed);
         Add(20, 3, SalesProjectRules.ClosingStage, 31, "办公终端运维外包续签", 172_000, "服务即将到期，多处办公点仍需统一服务台。", "年度服务费限额十八万元。",
             criterion: "常用备件次工作日送达。", projectType: "renewal",
@@ -142,7 +150,7 @@ internal static partial class Workbench
             outcome: ("invalid", "集团改为统一采购巡检服务，分公司撤销本次采购。已把设备清单移交集团采购负责人，后续跟进统采安排。"));
         Add(0, 0, SalesProjectRules.ClosingStage, 0, "生产网接入改造", 152_000, "车间接入设备端口不足，新工位无法联网。", "产线改造费已列十六万元。",
             "分区更换接入交换机，保留现有上联。", "车间主管同意利用换班时间切换。", "新增工位全部上线，原有采集终端保持连接。",
-            offers: [new("approved", "含上架、配置迁移和现场保障。", [new("工业接入交换机", "千兆电口，双路供电", 10, "台", 14680.05m)],
+            offers: [new("approved", "含上架、配置迁移和现场保障。", [new("工业接入交换机", "千兆电口，双路供电", 10, "台", 14680.05m, TaxRate: "13%")],
                 "已核对端口数量和备件。", "服务范围清晰，同意报出。")], analysis: AnalysisProgress.Confirmed, expectedSigningDate: today);
         // Two distinct opportunities per account and month. The latest batch includes every owner this week.
         for (var month = 1; month <= today.Month; month++)
@@ -169,7 +177,7 @@ internal static partial class Workbench
                     0 => "pending", 1 => "rejected", _ => "draft"
                 };
                 SalesOffer[]? offers = stage >= SalesProjectRules.QuoteStage ? [new(quote, "按确认范围包干，含交付和一年支持。",
-                    [new(topic.Title, topic.Scope, 1, "项", amount * 0.9m), new("实施与培训", "部署、复核及运维交接", 1, "项", amount * 0.08m)],
+                    [new(topic.Title, topic.Scope, 1, "项", amount * 0.9m), new("实施与培训", "部署、复核及运维交接", 1, "项", amount * 0.08m, 2, "交付服务")],
                     quote == "draft" ? "" : "交付范围和差旅费用已确认。", quote switch {
                         "rejected" => "请分列延保和驻场费用。", "approved" => "含税价格在授权范围内，同意。", _ => ""
                     })] : null;
@@ -254,10 +262,11 @@ internal static partial class Workbench
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）", author);
             }
             Log(project.CreatedAt, "create", "销售新建项目", stageChange: project);
+            // 首张报价在需求识别前保存；到引导采购时才提交原单，不重复创建。
             if (project.IsSimplified || stageIndex > 0) {
-                var cost = decimal.Round(amount * 0.72m, 2);
-                content.CostSheet = new([new(title, solution, 1, "项", cost)], "厂商含税供货价", cost);
-                Log(project.CreatedAt, "costSheet", $"保存成本单，合计 {cost:0.00} 元");
+                var first = offers?[0] ?? new SalesOffer("draft", "按当前需求初估，待确认供货范围。",
+                    [new(title, solution, 1, "项", amount)], DiscountRate: 98m);
+                SaveDraft(first, project.CreatedAt, project.CreatedAt);
             }
             var (flow, plan, method, papers, strategy) = (client % 3) switch {
                 0 => ("信息部提案，财务会签后报总经理。", "技术评审通过后提交采购申请。", "三方询价", "分项报价和服务承诺函", "区分必选和可选费用，说明实施边界。"),
@@ -337,24 +346,34 @@ internal static partial class Workbench
             }
             content.FollowUps = [.. content.FollowUps.OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt)];
 
+            ProjectQuote SaveDraft(SalesOffer offer, DateTimeOffset createdAt, DateTimeOffset savedAt)
+            {
+                var quote = content.CreateQuote();
+                quote.Note = offer.Note;
+                quote.DiscountRate = offer.DiscountRate;
+                quote.Partners = offer.Partners ?? [];
+                quote.Lines = [.. offer.Materials.Select(m => new ProjectQuoteLine(m.GroupKey, m.Product ?? title,
+                    m.Name, m.Specification, m.Quantity, m.Unit, m.CostPrice ?? decimal.Round(m.ListPrice * 0.72m, 2, MidpointRounding.AwayFromZero),
+                    m.ListPrice, SalesProjectRules.DiscountedPrice(m.ListPrice, quote.DiscountRate), m.TaxRate, m.Remark))];
+                (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.DiscountRate, quote.Partners, quote.Lines);
+                Log(createdAt, "quote", $"新建报价 {quote.Code} 草稿");
+                Log(savedAt, "quote", $"保存报价 {quote.Code}，含税总额 {quote.Total:0.00} 元");
+                return quote;
+            }
+
             void AddOffer(SalesOffer offer, DateOnly start, DateOnly end, int slot)
             {
                 if (offer.Status != "draft" && content.Quotes.Any(SalesProjectRules.BlocksSubmission))
                     throw new InvalidOperationException($"{project.Name} 已有审批中或已通过的报价。");
-                var quote = content.CreateQuote();
-                quote.Status = offer.Status;
-                quote.Lines = offer.Lines;
-                quote.Total = SalesProjectRules.QuoteTotal(offer.Lines);
-                quote.Note = offer.Note;
                 // 日期不足时用 14、15 点两个时段，确保审批或撤回早于下一张报价的提交。
                 DateTimeOffset Stamp(int offset, int minute)
                 {
                     var day = start.AddDays(3 * slot + offset);
                     return At(day > end ? end : day, 14 + slot, minute);
                 }
-                Log(Stamp(0, 0), "quote", $"新建报价 {quote.Code} 草稿");
-                Log(Stamp(0, 10), "quote", $"保存报价 {quote.Code}，含税总额 {quote.Total:0.00} 元");
+                var quote = slot == 0 ? content.Quotes[0] : SaveDraft(offer, Stamp(0, 0), Stamp(0, 10));
                 if (offer.Status == "draft") return;
+                quote.Status = offer.Status;
                 var route = settings.RouteFor(seller.Id);
                 if (route == null || route.Steps.Any(step => step.UserId == seller.Id))
                     throw new InvalidOperationException($"{project.Name} 的审批路线无效或包含提交人。");
