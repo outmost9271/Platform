@@ -166,7 +166,7 @@ public sealed class SalesProjectRulesTests
         Assert.Equal(["客户决策与审批流程", "预算落实情况", "立项安排"], stages[2].Fields);
         Assert.Equal(["采购方式", "采购要求", "关键时间", "投标准备要求"], stages[3].Fields);
         Assert.Equal(["投标策略", "材料准备说明"], stages[4].Fields);
-        Assert.Equal(["项目结果", "完结日期", "实际签约金额", "结果原因", "项目总结"], stages[5].Fields);
+        Assert.Equal(["项目结果", "完结日期", "实际签约金额", "项目总结"], stages[5].Fields);
         Assert.Equal(["客户需求明确", "时间规划清晰", "资金来源清楚"], stages[0].Tasks);
         Assert.Equal(["放大痛点构建优势", "POC/总部/样板点", "获得关键人支持"], stages[1].Tasks);
         Assert.Equal(["分析决策/审批流程", "获得组织认可/支持", "协助客户立项"], stages[2].Tasks);
@@ -417,7 +417,7 @@ public sealed class SalesProjectRulesTests
     [Theory]
     [InlineData("lost")]
     [InlineData("invalid")]
-    public void NonWinningResultsRequireDateReasonAndSummaryButNoAmountOrDelivery(string result)
+    public void NonWinningResultsRequireDateAndSummaryButNoAmountOrDelivery(string result)
     {
         var content = FilledStages(1, 4, 6);
         var closing = content.Stages[6];
@@ -427,7 +427,7 @@ public sealed class SalesProjectRulesTests
         Assert.False(SalesProjectRules.CanComplete(6, content, true));
         content.Quotes.Add(ApprovedQuote());
         Assert.True(SalesProjectRules.CanComplete(6, content, true));
-        foreach (var key in new[] { "完结日期", "结果原因", "项目总结" }) {
+        foreach (var key in new[] { "完结日期", "项目总结" }) {
             var saved = closing.Fields[key];
             closing.Fields[key] = " ";
             Assert.False(SalesProjectRules.CanComplete(6, content, true));

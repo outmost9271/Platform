@@ -465,7 +465,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         p.Result = closing.Fields["项目结果"];
         p.CompletedDate = DateOnly.ParseExact(closing.Fields["完结日期"], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         content.CompletedBy = actor.Id;
-        Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" }}；{closing.Fields["结果原因"]}", p);
+        Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" }}", p);
         return Task.FromResult<string?>(null);
     });
 

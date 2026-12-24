@@ -154,7 +154,7 @@ async function setup(page: Page, userId: string, isAdmin = false) {
       { number: 3, name: '推动立项', fields: [], tasks: [] },
       { number: 4, name: '引导采购', fields: [], tasks: [] },
       { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: [] },
-      { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '结果原因', '项目总结'],
+      { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
         tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] },
     ],
   }
@@ -618,7 +618,7 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   project.result = 'won'
   project.completedDate = date
   project.content.completedBy = project.ownerId
-  project.content.stages[6] = { fields: { 项目结果: 'won', 结果原因: '选型通过', 项目总结: '已签约' }, completedTasks: [] }
+  project.content.stages[6] = { fields: { 项目结果: 'won', 项目总结: '选型通过，已签约' }, completedTasks: [] }
   project.version++
   await page.reload()
   await expect(quoteRow(page, approved)).toBeVisible()

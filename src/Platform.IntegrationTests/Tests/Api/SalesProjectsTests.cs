@@ -144,8 +144,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     {
         var fields = new Dictionary<string, string> { ["项目结果"] = result, ["完结日期"] = BeijingToday.ToString("O") };
         if (result == "won") fields["实际签约金额"] = "12345.67";
-        fields["结果原因"] = "客户已反馈采购决定";
-        fields["项目总结"] = "复盘需求和报价过程";
+        fields["项目总结"] = "客户已反馈采购决定，复盘需求和报价过程。";
         return new(version, 6, fields, result == "won" ? [.. SalesProjectRules.Stages[5].Tasks] : []);
     }
     private static void AssertClosing(JsonElement project, bool canComplete)
@@ -2124,7 +2123,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var p = await ApproveAndAdvance(client, c1, c2, draft, approvalVersion);
         p = await Send(client, path + "/stage", FilledStage(Version(p), 5), true);
         p = await AdvanceToClosing(client, path, p);
-        var partial = new SalesStageInput(Version(p), 6, new() { ["项目结果"] = "won", ["结果原因"] = "客户确认" }, ["确认供货回款细节"]);
+        var partial = new SalesStageInput(Version(p), 6, new() { ["项目结果"] = "won", ["项目总结"] = "客户确认" }, ["确认供货回款细节"]);
         p = await Send(client, path + "/stage", partial, true);
         Assert.Equal(partial.Version + 1, Version(p));
         AssertClosing(p, false);
@@ -2135,6 +2134,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var won = ClosingInput(Version(saved));
         Task Reject(SalesStageInput input) => BadRequest(client, path + "/stage", input, true);
         await Reject(ClosingInput(Version(saved), "open"));
+        await Reject(won with { Fields = new(won.Fields) { ["结果原因"] = "不再单独填写" } });
         foreach (var date in new[] { beforeCreation.ToString("O"), BeijingToday.AddDays(2).ToString("O"), won.Fields["完结日期"] + "T00:00:00" })
             await Reject(won with { Fields = new(won.Fields) { ["完结日期"] = date } });
         foreach (var amount in new[] { "0", "-1", "0.001", "一万元" })

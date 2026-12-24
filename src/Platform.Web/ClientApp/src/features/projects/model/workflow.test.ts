@@ -5,7 +5,7 @@ import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['资金来源清楚'] }
 const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['赢单策略/引导采购方式'] }
-const closing = { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '结果原因', '项目总结'],
+const closing = { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
   tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] }
 const meta: ProjectMetadata = {
   requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true, users: [],
@@ -152,14 +152,14 @@ describe('项目建档与阶段边界', () => {
     const draft = stageDraft(current, closing)
     const won = changeOutcome(draft, 'won', '2026-12-10', 120.5)
     expect(won.fields.实际签约金额).toBe('120.5')
-    expect(stageGaps(closing, won)).toEqual({ fields: 2, tasks: 3 })
-    const ready = { ...won, completedTasks: closing.tasks, fields: { ...won.fields, 结果原因: '达成预期', 项目总结: '分批供货' } }
+    expect(stageGaps(closing, won)).toEqual({ fields: 1, tasks: 3 })
+    const ready = { ...won, completedTasks: closing.tasks, fields: { ...won.fields, 项目总结: '达成预期，分批供货' } }
     expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0 })
     for (const result of ['lost', 'invalid']) {
       const changed = changeOutcome(ready, result, '2026-12-11')
       expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0 })
-      expect(stageCommand(current, changed)).toMatchObject({ stage: 6, completedTasks: [],
-        fields: { 项目结果: result, 实际签约金额: '', 完结日期: '2026-12-10' } })
+      expect(stageCommand(current, changed)).toEqual({ version: current.version, stage: 6, completedTasks: [],
+        fields: { 项目结果: result, 实际签约金额: '', 完结日期: '2026-12-10', 项目总结: '达成预期，分批供货' } })
     }
     expect(validSignedAmount('12.01')).toBe(true)
     for (const value of ['0', '1e3', '0.005', '-1', '1000000000000.01']) expect(validSignedAmount(value)).toBe(false)

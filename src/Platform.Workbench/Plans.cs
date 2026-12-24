@@ -24,7 +24,7 @@ internal static partial class Workbench
             4 => "核对采购方式和交付范围，准备分项报价。",
             5 => "对照评分细则复核报价，明确技术和商务标书分工。",
             SalesProjectRules.ClosingStage => "跟进采购结果，准备填写项目完结资料。",
-            SalesProjectRules.ClosedStage => "核实项目结果，补齐原因和总结后登记完结。",
+            SalesProjectRules.ClosedStage => "核实项目结果，填写项目总结后确认完结。",
             _ => throw new InvalidOperationException($"{project.Name} 的目标阶段无效。")
         });
     }

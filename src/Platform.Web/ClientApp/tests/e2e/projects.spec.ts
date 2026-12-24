@@ -28,7 +28,7 @@ const stages = [
   { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['协助客户立项'] },
   { number: 4, name: '引导采购', fields: ['采购方式', '采购要求', '关键时间', '投标准备要求'], tasks: ['厂商/渠道竞合分析'] },
   { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: ['标书检查及投标预演'] },
-  { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '结果原因', '项目总结'],
+  { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
     tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] },
 ]
 
@@ -108,8 +108,8 @@ async function setup(page: Page, stage = 1) {
         project.stageReady = Boolean(project.content.costSheet.lines.length && project.content.requirement && project.content.budget && input.completedTasks.length
           && stages[project.stage - 1].fields.every((name) => input.fields[name]?.trim()))
         if (project.stage === 6) {
-          const { 项目结果, 完结日期, 实际签约金额, 结果原因, 项目总结 } = input.fields
-          project.canComplete = Boolean(项目结果 && 完结日期 && 结果原因 && 项目总结 &&
+          const { 项目结果, 完结日期, 实际签约金额, 项目总结 } = input.fields
+          project.canComplete = Boolean(项目结果 && 完结日期 && 项目总结?.trim() &&
             (项目结果 !== 'won' || (实际签约金额 && input.completedTasks.length === 3)))
         }
       } else if (action === `/${project.id}/follow-ups`) {
@@ -934,19 +934,19 @@ test('completion-dark', { tag: '@最小桌面宽度夜间先推进到完结，�
   await page.getByRole('radio', { name: '输单' }).check()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   const submit = page.getByRole('button', { name: '确认完结' })
-  await page.getByLabel('输单原因').fill('客户未采购')
+  await expect(page.getByRole('textbox')).toHaveCount(1)
   await expect(submit).toBeDisabled()
-  await page.getByLabel('项目总结').fill('提前核对预算')
+  await page.getByLabel('项目总结').fill('客户未采购，下次提前核对预算')
   await page.getByRole('button', { name: '保存阶段' }).click()
   await expect(submit).toBeEnabled()
   expect(project.result).toBe('open')
   await submit.click()
   await page.getByRole('dialog').getByRole('button', { name: '确认完结' }).click()
-  await expect(page.getByText('提前核对预算', { exact: true })).toBeVisible()
+  await expect(page.getByText('客户未采购，下次提前核对预算', { exact: true })).toBeVisible()
   expect(writes).toEqual([
     { action: `/${projectId}/advance`, input: { version: 4 } },
     { action: `/${projectId}/stage`, input: { version: 5, stage: 6, completedTasks: [],
-      fields: { 项目结果: 'lost', 完结日期: '2026-12-11', 实际签约金额: '', 结果原因: '客户未采购', 项目总结: '提前核对预算' } } },
+      fields: { 项目结果: 'lost', 完结日期: '2026-12-11', 实际签约金额: '', 项目总结: '客户未采购，下次提前核对预算' } } },
     { action: `/${projectId}/complete`, input: { version: 6 } },
   ])
   await page.getByRole('button', { name: /制定投标策略/ }).click()

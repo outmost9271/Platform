@@ -19,7 +19,7 @@ public static class SalesProjectRules
         new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["分析决策/审批流程", "获得组织认可/支持", "协助客户立项"]),
         new(QuoteStage, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["赢单策略/引导采购方式", "厂商/渠道竞合分析", "设计采购文件/推动挂标"]),
         new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["招标文件及分析", "标书检查及投标预演", "获得评委认可和支持"]),
-        new(ClosingStage, "项目完结", ["项目结果", "完结日期", "实际签约金额", "结果原因", "项目总结"], ["确认供货回款细节", "完成合同链签约", "完成发货确认订单"])
+        new(ClosingStage, "项目完结", ["项目结果", "完结日期", "实际签约金额", "项目总结"], ["确认供货回款细节", "完成合同链签约", "完成发货确认订单"])
     ];
 
     private static readonly HashSet<string> AnalysisKeys = [
@@ -104,7 +104,6 @@ public static class SalesProjectRules
         if (amount.Length > 0 && (!System.Text.RegularExpressions.Regex.IsMatch(amount, @"\A[0-9]{1,13}(\.[0-9]{1,2})?\z")
             || !decimal.TryParse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
             || value is <= 0 or > MaxTotal)) return "实际签约金额须大于零且不超过一万亿元，最多两位小数";
-        if (data.Fields.GetValueOrDefault("结果原因", "").Length > 500) return "结果原因最多 500 字";
         return null;
     }
 

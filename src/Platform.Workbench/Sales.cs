@@ -129,17 +129,17 @@ internal static partial class Workbench
                 new("核心交换机", "双主控，万兆业务板", 2, "台", 163000),
                 new("网络迁移", "分区割接及值守", 1, "项", 34500)], "原厂折扣已锁定。", "交付排期已确认，同意。"),
                 new("draft", "仅供货，割接由客户负责。", [new("核心交换机", "双主控，万兆业务板", 2, "台", 163000)])],
-            outcome: ("won", "分区割接方案满足客户不停工的要求。", "收到成交通知，按两批到货，已约定首次交底时间。"), analysis: AnalysisProgress.Confirmed);
+            outcome: ("won", "分区割接方案满足客户不停工的要求。收到成交通知，按两批到货，已约定首次交底时间。"), analysis: AnalysisProgress.Confirmed);
         Add(20, 3, SalesProjectRules.ClosingStage, 31, "办公终端运维外包续签", 172_000, "服务即将到期，多处办公点仍需统一服务台。", "年度服务费限额十八万元。",
             criterion: "常用备件次工作日送达。", projectType: "renewal",
             offers: [new("approved", "备件按实际领用另计。", [new("终端运维服务", "含远程服务台及现场支持", 420, "台年", 398)],
                 "人员成本已含跨区交通。", "备件边界明确，可以提交。")],
-            outcome: ("lost", "客户选择在三个办公点均有常驻人员的供应商。", "下次续签前先核实各办公点的驻场要求和人力成本。"), analysis: AnalysisProgress.Negotiation);
+            outcome: ("lost", "客户选择在三个办公点均有常驻人员的供应商。下次续签前先核实各办公点的驻场要求和人力成本。"), analysis: AnalysisProgress.Negotiation);
         Add(7, 1, SalesProjectRules.ClosingStage, 43, "园区网络年度巡检", 88_000, "接入设备分散，缺少端口和链路健康记录。", "年度维护费已留九万元。",
             criterion: "关键设备覆盖率达到百分之百。", projectType: "under100k",
             offers: [new("approved", "季度巡检配合月度远程检查。", [
                 new("园区网络巡检", "含关键设备巡查和端口利用率月报", 4, "季", 21500)], "设备清单已确认。", "符合本期采购范围。")],
-            outcome: ("invalid", "集团改为统一采购巡检服务，分公司撤销本次采购。", "已把设备清单移交集团采购负责人，后续跟进统采安排。"));
+            outcome: ("invalid", "集团改为统一采购巡检服务，分公司撤销本次采购。已把设备清单移交集团采购负责人，后续跟进统采安排。"));
         Add(0, 0, SalesProjectRules.ClosingStage, 0, "生产网接入改造", 152_000, "车间接入设备端口不足，新工位无法联网。", "产线改造费已列十六万元。",
             "分区更换接入交换机，保留现有上联。", "车间主管同意利用换班时间切换。", "新增工位全部上线，原有采集终端保持连接。",
             offers: [new("approved", "含上架、配置迁移和现场保障。", [new("工业接入交换机", "千兆电口，双路供电", 10, "台", 14680.05m)],
@@ -173,10 +173,10 @@ internal static partial class Workbench
                     quote == "draft" ? "" : "交付范围和差旅费用已确认。", quote switch {
                         "rejected" => "请分列延保和驻场费用。", "approved" => "含税价格在授权范围内，同意。", _ => ""
                     })] : null;
-                (string, string, string)? outcome = !closed ? null : ((month + slot) % 6) switch {
-                    0 => ("invalid", "客户将本项纳入集团统采，本地申请撤回。", $"已将{topic.Title}的需求及预算转交集团采购。"),
-                    1 or 2 => ("lost", "客户沿用原服务商的框架合同，我方未入选。", $"下轮{topic.Title}比选前先核实框架协议的到期时间。"),
-                    _ => ("won", "方案满足验收要求，报价在客户预算内。", $"{topic.Title}合同已确认，交付组接收现场联系人与实施排期。")
+                (string, string)? outcome = !closed ? null : ((month + slot) % 6) switch {
+                    0 => ("invalid", $"客户将本项纳入集团统采，本地申请撤回。已将{topic.Title}的需求及预算转交集团采购。"),
+                    1 or 2 => ("lost", $"客户沿用原服务商的框架合同，我方未入选。下轮{topic.Title}比选前先核实框架协议的到期时间。"),
+                    _ => ("won", $"方案满足验收要求，报价在客户预算内。{topic.Title}合同已确认，交付组接收现场联系人与实施排期。")
                 };
                 Add(client, owner, stage, savedAgo, topic.Title, amount, topic.Need, $"专项经费约 {amount / 10000m:0.#} 万元。",
                     topic.Scope, "使用部门同意分批切换，先验证业务影响。", topic.Acceptance,
@@ -191,7 +191,7 @@ internal static partial class Workbench
 
         void Add(int client, int owner, int stage, int daysAgo, string title, long amount, string need, string budget,
             string solution = "", string feedback = "", string criterion = "",
-            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Reason, string Summary)? outcome = null,
+            (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Summary)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
             AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null)
         {
@@ -274,13 +274,13 @@ internal static partial class Workbench
                     db.SalesProjectAnalysisArchives.Add(snapshot);
                 Log(time, "analysis", archive ? "存档项目分析" : "更新项目分析");
             }
-            // 未登记完结时先保存赢单草稿，留待填写原因和总结，不改变项目的结果和完结日期。
-            var closing = outcome ?? (Result: "won", Reason: "", Summary: "");
+            // 未登记完结时先保存赢单草稿，留待填写项目总结，不改变项目的结果和完结日期。
+            var closing = outcome ?? (Result: "won", Summary: "");
             string[] ClosingFields()
             {
                 var quote = SalesProjectRules.ApprovedQuote(content) ?? throw new InvalidOperationException($"{project.Name} 缺少生效报价。");
                 return [closing.Result, closingDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    closing.Result == "won" ? quote.Total.ToString("0.00", CultureInfo.InvariantCulture) : "", closing.Reason, closing.Summary];
+                    closing.Result == "won" ? quote.Total.ToString("0.00", CultureInfo.InvariantCulture) : "", closing.Summary];
             }
             // 采购审批和推进最迟落在下一阶段当天，不能晚于投标策略的保存时间。
             DateOnly StageDay(int i) => i == stageIndex ? saved : created.AddDays(i * (saved.DayNumber - created.DayNumber) / stageIndex);
@@ -408,7 +408,7 @@ internal static partial class Workbench
                 project.CompletedDate = closingDay;
                 content.CompletedBy = seller.Id;
                 var label = closing.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" };
-                Log(At(closingDay, 19), "complete", $"项目完结：{label}；{closing.Summary}", stageChange: project);
+                Log(At(closingDay, 19), "complete", $"项目完结：{label}", stageChange: project);
             }
             content.Events = [.. content.Events.OrderBy(e => e.Time)];
             // 分析只追加操作记录，独立计版，不改变项目最近更新时间。

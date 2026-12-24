@@ -335,16 +335,16 @@ seed
         FROM projects, jsonb_each(stages) AS form(number, data) WHERE number::int < 6)
     -- A saved win is still editable until the owner confirms completion. Only wins carry money and tasks.
     AND (SELECT bool_or(stage = 6 AND name = $$麓衡传动生产网接入改造$$ AND fields->>$$项目结果$$ = $$won$$
-            AND fields->>$$结果原因$$ = $$$$ AND fields->>$$项目总结$$ = $$$$)
-        AND bool_and((fields ?& ARRAY[$$项目结果$$, $$完结日期$$, $$实际签约金额$$, $$结果原因$$, $$项目总结$$]
-            AND (SELECT count(*) = 5 AND bool_and(jsonb_typeof(value) = $$string$$) FROM jsonb_each(fields))
+            AND fields->>$$项目总结$$ = $$$$)
+        AND bool_and((fields ?& ARRAY[$$项目结果$$, $$完结日期$$, $$实际签约金额$$, $$项目总结$$]
+            AND (SELECT count(*) = 4 AND bool_and(jsonb_typeof(value) = $$string$$) FROM jsonb_each(fields))
             AND fields->>$$完结日期$$ = (fields->>$$完结日期$$)::date::text
             AND (fields->>$$完结日期$$)::date BETWEEN created AND (now() AT TIME ZONE $$Asia/Shanghai$$)::date
             AND CASE WHEN fields->>$$项目结果$$ = $$won$$ THEN jsonb_array_length(tasks) = 3
                 AND (fields->>$$实际签约金额$$)::numeric = approved_total AND scale((fields->>$$实际签约金额$$)::numeric) <= 2
                 ELSE fields->>$$项目结果$$ IN ($$lost$$, $$invalid$$) AND fields->>$$实际签约金额$$ = $$$$ AND tasks = $$[]$$::jsonb END
             AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
-                AND length(btrim(fields->>$$结果原因$$)) > 0 AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
+                AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
     AND bool_and(stage >= 4 OR quote_count = 0)
     AND bool_or(stage = 4 AND quote_count = 0)
