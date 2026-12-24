@@ -126,7 +126,7 @@ public sealed class ProjectContent
     {
         var draft = new ProjectQuote {
             Code = $"BJ{NextQuoteNumber++:D4}", Note = source?.Note ?? "",
-            DiscountRate = source?.DiscountRate ?? 100m, Partners = source?.Partners.ToList() ?? [],
+            Pricing = source?.Pricing ?? ProjectQuotePricing.Default, Partners = source?.Partners.ToList() ?? [],
             Lines = source?.Lines.ToList() ?? [], Total = source?.Total ?? 0, CostTotal = source?.CostTotal ?? 0
         };
         Quotes.Add(draft);
@@ -156,7 +156,7 @@ public sealed class ProjectQuote
     [JsonRequired] public string Code { get; init; } = "";
     public string Status { get; set; } = "draft";
     public string Note { get; set; } = "";
-    public decimal DiscountRate { get; set; } = 100m;
+    [JsonRequired] public ProjectQuotePricing Pricing { get; set; } = ProjectQuotePricing.Default;
     public List<ProjectQuotePartner> Partners { get; set; } = [];
     public List<ProjectQuoteLine> Lines { get; set; } = [];
     public decimal Total { get; set; }
@@ -181,6 +181,17 @@ public sealed class ProjectQuote
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ProjectQuotePricing(
+    [property: JsonRequired] string Mode,
+    [property: JsonRequired] decimal Gateway,
+    [property: JsonRequired] decimal Cloud,
+    [property: JsonRequired] decimal Service,
+    [property: JsonRequired] decimal Total)
+{
+    public static readonly ProjectQuotePricing Default = new("discount", 100, 100, 100, 0);
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ProjectQuotePartner(
     [property: JsonRequired] string Name,
     [property: JsonRequired] decimal Amount,
@@ -190,6 +201,7 @@ public sealed record ProjectQuotePartner(
 public sealed record ProjectQuoteLine(
     [property: JsonRequired] int GroupKey,
     [property: JsonRequired] string Product,
+    [property: JsonRequired] string Category,
     [property: JsonRequired] string Name,
     [property: JsonRequired] string Specification,
     [property: JsonRequired] decimal Quantity,
@@ -197,6 +209,7 @@ public sealed record ProjectQuoteLine(
     [property: JsonRequired] decimal CostPrice,
     [property: JsonRequired] decimal ListPrice,
     [property: JsonRequired] decimal UnitPrice,
+    [property: JsonRequired] decimal Amount,
     [property: JsonRequired] string TaxRate,
     [property: JsonRequired] string Remark);
 

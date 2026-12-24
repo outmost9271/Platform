@@ -511,10 +511,10 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public Task<IActionResult> SaveQuote(Guid id, Guid quoteId, SalesQuoteInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
         var quote = content.Quotes.Find(q => q.Id == quoteId);
         if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可编辑未提交的报价单");
-        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(input.DiscountRate, input.Partners, input.Lines); }
+        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(input.Pricing, input.Partners, input.Lines); }
         catch (ArgumentException e) { return Task.FromResult<string?>(e.Message); }
         quote.Note = input.Note;
-        quote.DiscountRate = input.DiscountRate;
+        quote.Pricing = input.Pricing;
         quote.Partners = input.Partners;
         quote.Lines = input.Lines;
         Audit(content, actor, "quote", $"保存报价单 {quote.Code}，含税总额 {quote.Total:0.00} 元");
@@ -538,7 +538,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
-        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.DiscountRate, quote.Partners, quote.Lines); }
+        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.Pricing, quote.Partners, quote.Lines); }
         catch (ArgumentException e) { return BadRequest(Error(e.Message)); }
         var route = config.Read().RouteFor(actor.Id);
         if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));

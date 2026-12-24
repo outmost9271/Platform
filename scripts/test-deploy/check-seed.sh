@@ -62,21 +62,60 @@ seed
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
-# Recalculate both totals from the same grouped quote. Downstream amounts never enter our sales total.
-[[ $(sql 'WITH pricing AS (
-    SELECT q, (q->>$$discountRate$$)::numeric AS discount, jsonb_array_length(q->$$partners$$) AS partners
+# Recompute each quote independently, including whole-cent allocation and costs, never downstream amounts.
+[[ $(sql 'WITH quotes AS (
+    SELECT q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
     FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$quotes$$) AS q
-  ) SELECT bool_and((discount > 0 AND discount <= 100 AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
-        AND valid AND sales = (q->>$$total$$)::numeric AND cost = (q->>$$costTotal$$)::numeric) IS TRUE)
-    AND bool_or(discount < 100 AND partners >= 2 AND groups > 1 AND items > groups)
-    FROM pricing CROSS JOIN LATERAL (
-        SELECT count(*) AS items, count(DISTINCT l->>$$groupKey$$) AS groups,
-            bool_and(((l->>$$unitPrice$$)::numeric = round((l->>$$listPrice$$)::numeric * discount / 100, 2)
-                AND (l->>$$costPrice$$)::numeric >= 0 AND length(l->>$$product$$) > 0
-                AND l ?& ARRAY[$$name$$, $$specification$$, $$unit$$, $$taxRate$$, $$remark$$]) IS TRUE) AS valid,
-            sum(round((l->>$$quantity$$)::numeric * (l->>$$unitPrice$$)::numeric, 2)) AS sales,
-            sum(round((l->>$$quantity$$)::numeric * (l->>$$costPrice$$)::numeric, 2)) AS cost
-        FROM jsonb_array_elements(q->$$lines$$) AS l
+  ), prices AS (
+    SELECT *, pricing->>$$mode$$ AS mode, (pricing->>$$gateway$$)::numeric AS gateway,
+        (pricing->>$$cloud$$)::numeric AS cloud, (pricing->>$$service$$)::numeric AS service,
+        (pricing->>$$total$$)::numeric AS target FROM quotes
+  ) SELECT bool_and((NOT (q ? $$discountRate$$) AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
+        AND pricing = jsonb_build_object($$mode$$, mode, $$gateway$$, round(gateway, 2), $$cloud$$, round(cloud, 2),
+            $$service$$, round(service, 2), $$total$$, round(target, 2))
+        AND CASE mode
+            WHEN $$discount$$ THEN target = 0 AND gateway BETWEEN 0.01 AND 100 AND cloud BETWEEN 0.01 AND 100 AND service BETWEEN 0.01 AND 100
+            WHEN $$categoryTotal$$ THEN target = 0 AND gateway = gateway_sales AND cloud = cloud_sales AND service = service_sales
+            WHEN $$total$$ THEN target = sales AND gateway = 0 AND cloud = 0 AND service = 0
+            ELSE false END
+        AND valid AND groups = group_specs AND sales > 0 AND sales <= 1000000000000 AND cost <= 1000000000000
+        AND sales = (q->>$$total$$)::numeric AND cost = (q->>$$costTotal$$)::numeric) IS TRUE)
+    AND count(DISTINCT mode) = 3
+    AND bool_or(q->>$$code$$ = $$BJ0001$$ AND q->>$$status$$ = $$draft$$ AND mode = $$discount$$
+        AND gateway <> cloud AND cloud <> service AND gateway <> service
+        AND partners >= 2 AND categories = 3 AND groups = 3 AND items > groups)
+    AND bool_or(mode = $$total$$ AND sales <> rounded_sales)
+    FROM prices CROSS JOIN LATERAL (
+        WITH materials AS (
+            SELECT l, n, l->>$$category$$ AS category, (l->>$$quantity$$)::numeric AS qty,
+                (l->>$$listPrice$$)::numeric AS original, (l->>$$costPrice$$)::numeric AS purchase,
+                (l->>$$unitPrice$$)::numeric AS price, (l->>$$amount$$)::numeric AS amount
+            FROM jsonb_array_elements(q->$$lines$$) WITH ORDINALITY AS t(l, n)
+        ), weights AS (
+            SELECT *, round(qty * original, 2) * 100 AS weight,
+                CASE WHEN mode = $$total$$ THEN target ELSE (pricing->>category)::numeric END AS value,
+                CASE WHEN mode <> $$total$$ THEN category END AS pool FROM materials
+        ), shares AS (
+            SELECT *, div(value * 100 * weight, denominator) AS base,
+                row_number() OVER (PARTITION BY pool ORDER BY mod(value * 100 * weight, denominator) DESC, n) AS priority
+            FROM (SELECT *, nullif(sum(weight) OVER (PARTITION BY pool), 0) AS denominator FROM weights) w
+        ), allocated AS (
+            SELECT *, value * 100 - sum(base) OVER (PARTITION BY pool) AS extra FROM shares
+        )
+        SELECT count(*) AS items, count(DISTINCT category) AS categories, count(DISTINCT l->>$$groupKey$$) AS groups,
+            count(DISTINCT (l->>$$groupKey$$, l->>$$product$$, category)) AS group_specs,
+            bool_and((category IN ($$gateway$$, $$cloud$$, $$service$$) AND qty > 0 AND purchase >= 0 AND original >= 0
+                AND price BETWEEN 0 AND 100000000 AND amount >= 0 AND length(l->>$$product$$) > 0
+                AND l ?& ARRAY[$$groupKey$$, $$name$$, $$specification$$, $$unit$$, $$taxRate$$, $$remark$$]
+                AND jsonb_typeof(l->$$amount$$) = $$number$$ AND jsonb_typeof(l->$$unitPrice$$) = $$number$$
+                AND CASE WHEN mode = $$discount$$ THEN price = round(original * value / 100, 2) AND amount = round(qty * price, 2)
+                    ELSE price = round(amount / qty, 2) AND amount * 100 = CASE WHEN weight = 0 THEN 0
+                        ELSE base + CASE WHEN priority <= extra THEN 1 ELSE 0 END END END) IS TRUE) AS valid,
+            coalesce(sum(amount) FILTER (WHERE category = $$gateway$$), 0) AS gateway_sales,
+            coalesce(sum(amount) FILTER (WHERE category = $$cloud$$), 0) AS cloud_sales,
+            coalesce(sum(amount) FILTER (WHERE category = $$service$$), 0) AS service_sales,
+            sum(amount) AS sales, sum(round(qty * price, 2)) AS rounded_sales, sum(round(qty * purchase, 2)) AS cost
+        FROM allocated
     ) totals') == t ]]
 # Check each independent quote and its submission snapshot before the deliberate customer rename.
 [[ $(sql 'WITH quotes AS (

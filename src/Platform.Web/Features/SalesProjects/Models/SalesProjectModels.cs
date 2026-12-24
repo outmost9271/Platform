@@ -102,7 +102,7 @@ public sealed record SalesRollbackInput(long Version, int TargetStage);
 public sealed record SalesQuoteInput(
     [property: JsonRequired] long Version,
     [Required(AllowEmptyStrings = true), StringLength(4000)] string Note,
-    [property: JsonRequired] decimal DiscountRate,
+    [property: JsonRequired] ProjectQuotePricing Pricing,
     [Required] List<ProjectQuotePartner> Partners,
     [Required] List<ProjectQuoteLine> Lines);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
