@@ -60,17 +60,12 @@ export function saleByMargin(cost: number, margin: number) {
   return cents > 100_000_000_000_000n ? null : Number(cents) / 100
 }
 
-/** Prices are cents; percentages are basis points. Only round at the unit-price boundary. */
-export function discountedPrice(listPrice: number, discountRate: number) {
-  return Number((toScaledBigInt(listPrice, 2) * toScaledBigInt(discountRate, 2) + 5000n) / 10000n) / 100
-}
-
-/** Gross margin is measured against our discounted sale, not against the purchase price. */
-export function originalPrice(costPrice: number, margin: number, discountRate: number) {
-  const divisor = (10000n - toScaledBigInt(margin, 2)) * toScaledBigInt(discountRate, 2)
-  if (divisor <= 0n) return null
-  const cents = (toScaledBigInt(costPrice, 2) * 100000000n + divisor / 2n) / divisor
-  return cents > 10000000000n ? null : Number(cents) / 100
+/** Recover the vendor's pre-discount unit price from the actual purchase price and a 0.001–1 factor. */
+export function vendorListPrice(costPrice: number, factor: number) {
+  const divisor = toScaledBigInt(factor, 3)
+  if (divisor < 1n || divisor > 1000n) return null
+  const cents = (toScaledBigInt(costPrice, 2) * 1000n + divisor / 2n) / divisor
+  return Number(cents) / 100
 }
 
 /** Use saved tax-inclusive totals. Round the margin once to the nearest basis point, including losses. */

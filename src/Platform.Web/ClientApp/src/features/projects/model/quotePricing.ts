@@ -1,6 +1,6 @@
 import type { PricingMode, QuoteCategory, QuotePricing } from '../api/projectApi'
 import type { BidDraft, BidLine } from './bidDraft'
-import { allocatedUnitPrice, allocateTotal, computeGrossProfit, computeQuoteLineCents, discountedPrice, originalPrice, saleByMargin } from './quoteMath'
+import { allocatedUnitPrice, allocateTotal, computeGrossProfit, computeQuoteLineCents, saleByMargin, vendorListPrice } from './quoteMath'
 
 type Text = (zh: string, en: string) => string
 export const categories: readonly QuoteCategory[] = ['gateway', 'cloud', 'service']
@@ -8,8 +8,9 @@ export function categoryLabel(category: QuoteCategory, text: Text) {
   return { gateway: text('网关产品', 'Gateway'), cloud: text('大云产品', 'Cloud'), service: text('服务', 'Services') }[category]
 }
 
-export type PricingDraft = { mode: PricingMode } & Record<QuoteCategory | 'total', string>
-export const defaultPricing = (): PricingDraft => ({ mode: 'discount', gateway: '100', cloud: '100', service: '100', total: '0' })
+export type PricingDraft = { mode: PricingMode; rates: Record<QuoteCategory, string> } & Record<QuoteCategory | 'total', string>
+export const defaultPricing = (): PricingDraft => ({ mode: 'discount', gateway: '0', cloud: '0', service: '0', total: '0',
+  rates: { gateway: '1', cloud: '1', service: '1' } })
 const maxTotal = 1_000_000_000_000
 
 // Never normalize blank amounts to zero or silently round an over-precise input.
@@ -20,9 +21,9 @@ export function decimal(raw: string, places: number) {
   return Number.isFinite(number) ? number : null
 }
 
-function discount(value: string) {
-  const rate = decimal(value, 2)
-  return rate !== null && rate > 0 && rate <= 100 ? rate : null
+function vendorRate(value: string) {
+  const factor = decimal(value, 3)
+  return factor !== null && factor >= 0.001 && factor <= 1 ? factor : null
 }
 
 export function price(value: string) {
@@ -59,14 +60,23 @@ function summary(rows: Material[]) {
 
 export function calculatePricing(draft: BidDraft, text: Text) {
   const { mode } = draft.pricing
-  const pricing: QuotePricing = { mode, gateway: 0, cloud: 0, service: 0, total: 0 }
+  const pricing: QuotePricing = { mode, gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }
   const errors: Partial<Record<QuoteCategory | 'total', string>> = {}
+  const rateErrors: Partial<Record<QuoteCategory, string>> = {}
+  for (const category of categories) {
+    const factor = vendorRate(draft.pricing.rates[category])
+    if (factor === null) rateErrors[category] = text('请输入 0.001 至 1，最多三位小数', 'Use 0.001–1, up to three decimals.')
+    else pricing.rates[category] = factor
+  }
   const rows: Material[] = draft.lines.map(line => {
     const count = decimal(line.quantity, 3)
     const quantity = count !== null && count > 0 && count <= 1_000_000 ? count : null
-    const buy = price(line.costPrice), list = price(line.listPrice)
+    const buy = price(line.costPrice)
+    const category = line.category
+    const list = category && buy !== null && !rateErrors[category] ? vendorListPrice(buy, pricing.rates[category]) : null
+    const unitPrice = mode === 'discount' ? price(line.unitPrice) : null
     const subtotal = (value: number | null) => quantity !== null && value !== null ? computeQuoteLineCents(quantity, value) : null
-    return { category: line.category, quantity, list, original: subtotal(list), cost: subtotal(buy), sale: null, unitPrice: null }
+    return { category, quantity, list, original: subtotal(list), cost: subtotal(buy), sale: subtotal(unitPrice), unitPrice }
   })
   const byCategory = (category: QuoteCategory) => rows.filter(row => row.category === category)
   function distribute(scope: Material[], key: QuoteCategory | 'total') {
@@ -77,10 +87,11 @@ export function calculatePricing(draft: BidDraft, text: Text) {
       return
     }
     pricing[key] = target
-    if (scope.some(row => row.original === null || !row.category)) return
-    const allocation = allocateTotal(target, scope.map(row => row.original!))
+    // Actual purchase cost is already net of the vendor discount. It alone weights our sales allocations.
+    if (scope.some(row => row.cost === null || !row.category)) return
+    const allocation = allocateTotal(target, scope.map(row => row.cost!))
     if (!allocation) {
-      errors[key] = text('原价合计为零，无法分摊正金额', 'Positive totals require a positive list value.')
+      errors[key] = text('采购成本为零，无法分摊正金额', 'Positive totals require a positive purchase cost.')
       return
     }
     const prices = scope.map((row, i) => allocatedUnitPrice(allocation[i], row.quantity!))
@@ -92,62 +103,47 @@ export function calculatePricing(draft: BidDraft, text: Text) {
   }
   if (mode === 'total') {
     distribute(rows, 'total')
-  } else {
+  } else if (mode === 'categoryTotal') {
     for (const category of categories) {
       const scope = byCategory(category)
-      if (mode === 'categoryTotal') {
-        if (scope.length) distribute(scope, category)
-        continue
-      }
-      const rate = discount(draft.pricing[category])
-      if (rate === null) {
-        errors[category] = text('请填 0.01% 至 100%，最多两位小数', 'Use 0.01–100%, up to two decimals.')
-        continue
-      }
-      pricing[category] = rate
-      for (const row of scope) {
-        if (row.list === null) continue
-        row.unitPrice = discountedPrice(row.list, rate)
-        if (row.quantity !== null) row.sale = computeQuoteLineCents(row.quantity, row.unitPrice)
-      }
+      if (scope.length) distribute(scope, category)
     }
   }
   const breakdown = categories.map(category => ({ category, ...summary(byCategory(category)) }))
   const unclassified = new Set(draft.lines.filter(line => !line.category).map(line => line.groupKey)).size
-  return { rows, pricing, errors, breakdown, unclassified, ...summary(rows) }
+  return { rows, pricing, errors, rateErrors, breakdown, unclassified, ...summary(rows) }
 }
 
-type Summary = Pick<ReturnType<typeof calculatePricing>, 'breakdown' | 'total'>
+type Summary = Pick<ReturnType<typeof calculatePricing>, 'breakdown' | 'total'> & { rows: { unitPrice: number | null }[] }
 
-/** Seed the new inputs from current sales without carrying inactive targets into the submitted quote. */
+/** Only sales inputs change modes. Vendor factors never depend on our sales price. */
 export function switchPricing(draft: BidDraft, report: Summary, mode: PricingMode): BidDraft {
   if (mode === draft.pricing.mode) return draft
-  const pricing: PricingDraft = { mode, gateway: '0', cloud: '0', service: '0', total: '0' }
+  const pricing = { ...defaultPricing(), mode, rates: draft.pricing.rates }
   if (mode === 'total') pricing.total = report.total === null ? '' : String(report.total)
-  for (const { category, total, listTotal, count } of report.breakdown) {
-    if (mode === 'categoryTotal' && count) pricing[category] = total === null ? '' : String(total)
-    if (mode === 'discount') {
-      // A free or above-list subtotal cannot be represented as a valid discount. Require a choice instead of charging 100%.
-      const rate = total !== null && listTotal ? Math.round(total / listTotal * 10000) / 100 : 100
-      pricing[category] = rate > 0 && rate <= 100 ? String(rate) : ''
+  if (mode === 'categoryTotal') {
+    for (const { category, total, count } of report.breakdown) {
+      if (count) pricing[category] = total === null ? '' : String(total)
     }
   }
-  return { ...draft, pricing }
+  const lines = mode === 'discount' ? draft.lines.map((line, i) => ({ ...line,
+    unitPrice: report.rows[i].unitPrice === null ? line.unitPrice : String(report.rows[i].unitPrice),
+  })) : draft.lines
+  return { ...draft, pricing, lines }
 }
 
-/** Reset a category's input when its last product disappears. A newly populated subtotal needs confirmation. */
 export function replaceProducts(draft: BidDraft, lines: BidLine[]): BidDraft {
-  const pricing = { ...draft.pricing }
-  if (pricing.mode !== 'total') {
-    for (const category of categories) {
-      if (!lines.some(line => line.category === category)) pricing[category] = pricing.mode === 'discount' ? '100' : '0'
-      else if (pricing.mode === 'categoryTotal' && !draft.lines.some(line => line.category === category)) pricing[category] = ''
-    }
+  const pricing = { ...draft.pricing, rates: { ...draft.pricing.rates } }
+  for (const category of categories) {
+    if (!lines.some(line => line.category === category)) {
+      pricing[category] = '0'
+      if (vendorRate(pricing.rates[category]) === null) pricing.rates[category] = '1'
+    } else if (pricing.mode === 'categoryTotal' && !draft.lines.some(line => line.category === category)) pricing[category] = ''
   }
   return { ...draft, pricing, lines }
 }
 
-/** A margin is a one-time calculation, never a lock on future manual edits. */
+/** Margin is a one-time calculation for our sales price only. */
 export function priceByMargin(draft: BidDraft, category: QuoteCategory, target: string, text: Text): BidDraft {
   const margin = decimal(target, 2)
   if (margin === null || margin >= 100) throw Error(text('请填 0 至 99.99%，最多两位小数', 'Use 0–99.99%, up to two decimals.'))
@@ -155,21 +151,19 @@ export function priceByMargin(draft: BidDraft, category: QuoteCategory, target: 
   if (mode === 'total' || !draft.lines.some(line => line.category === category)) throw Error(text('请先选择有物料的分项', 'Choose a populated category first.'))
   if (mode === 'categoryTotal') {
     const cost = calculatePricing(draft, text).breakdown.find(row => row.category === category)!.costTotal
-    if (cost === null) throw Error(text('请检查本类的采购单价和数量', 'Check the unit costs and quantities.'))
+    if (cost === null) throw Error(text('请检查本类的原厂单价和数量', 'Check the vendor unit prices and quantities.'))
     const total = saleByMargin(cost, margin)
     if (total === null) throw Error(text('分项总价超过一万亿元', 'Subtotal exceeds one trillion.'))
     return { ...draft, pricing: { ...draft.pricing, [category]: String(total) } }
   }
-  const rate = discount(draft.pricing[category])
-  if (rate === null) throw Error(text('请先检查本类折扣率', 'Check the category discount.'))
   const lines = draft.lines.map((line, i) => {
     if (line.category !== category) return line
     const cost = price(line.costPrice)
-    if (cost === null) throw Error(text(`请检查第 ${i + 1} 行采购单价`, `Check purchase price on line ${i + 1}.`))
-    const result = originalPrice(cost, margin, rate)
-    if (result === null) throw Error(text(`第 ${i + 1} 行原价超过 1 亿元，请调整毛利率或折扣率`,
-      `List price exceeds 100 million on line ${i + 1}. Adjust margin or discount.`))
-    return { ...line, listPrice: String(result) }
+    if (cost === null) throw Error(text(`请检查第 ${i + 1} 行原厂单价`, `Check vendor price on line ${i + 1}.`))
+    const result = saleByMargin(cost, margin)
+    if (result === null || result > 100_000_000) throw Error(text(`第 ${i + 1} 行我司报价单价超过 1 亿元，请调整毛利率`,
+      `Sale price exceeds 100 million on line ${i + 1}. Adjust the margin.`))
+    return { ...line, unitPrice: String(result) }
   })
   return { ...draft, lines }
 }

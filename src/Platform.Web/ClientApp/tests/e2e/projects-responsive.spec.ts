@@ -40,7 +40,7 @@ async function setup(page: Page, reviewer = false) {
         steps: reviewer ? steps.map((item, i) => ({
           ...item, userName: i ? '销售主管' : '复核人员', status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '',
         })) : [],
-        costTotal: 120, pricing: { mode: 'discount', gateway: 100, cloud: 100, service: 100, total: 0 }, partners: [],
+        costTotal: 120, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } }, partners: [],
         lines: [{ groupKey: 1, category: 'service', amount: 240, product: '网络安装', name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次',
           costPrice: 60, listPrice: 120, unitPrice: 120, taxRate: '6%', remark: '' }],
       }],
@@ -203,7 +203,7 @@ test('quote-reflow', { tag: '@报价明细窄容器重排保留输入，退出�
   await expect(items.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
   await expect(items.getByRole('button')).toHaveCount(0)
   await page.getByRole('button', { name: '编辑报价' }).click()
-  const price = page.getByLabel('第 1 行原价')
+  const price = page.getByLabel('第 1 行我司报价单价')
   await price.fill('76.05')
   for (const width of ['480px', '100%']) {
     await paper.evaluate((node, value) => { node.style.width = value }, width)
@@ -240,7 +240,7 @@ for (const reviewer of [true, false]) {
   test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '保存报价'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
     const project = await setup(page, reviewer)
     project.content.quotes.push({
-      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, costTotal: 0, pricing: { mode: 'discount', gateway: 100, cloud: 100, service: 100, total: 0 }, partners: [], note: '另一张报价单',
+      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, costTotal: 0, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [], note: '另一张报价单',
       projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
       withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, approvalRouteId: null, approvalRouteName: null, steps: [],
     })

@@ -27,7 +27,7 @@ function MarginCalculator({ category, draft, change }: {
   const [error, setError] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const label = categoryLabel(category, text)
-  const action = draft.pricing.mode === 'discount' ? text('反算原价', 'Set prices') : text('反算总价', 'Set subtotal')
+  const action = draft.pricing.mode === 'discount' ? text('计算报价', 'Set prices') : text('计算总价', 'Set subtotal')
   function calculate() {
     try {
       change(priceByMargin(draft, category, target, text))
@@ -56,17 +56,25 @@ export function QuotePricing({ draft, report, change }: PricingProps) {
   const labels: Record<PricingMode, string> = {
     discount: text('分项折扣报价', 'By discount'), categoryTotal: text('分项总价报价', 'By subtotal'), total: text('总价报价', 'Project total'),
   }
-  const byRate = mode === 'discount'
   const canCalculate = change && mode !== 'total'
   const columns = {
-    cost: text('采购成本', 'Cost'), list: text('原价合计', 'List total'), rate: text('折扣率', 'Discount'),
+    cost: text('采购成本', 'Cost'), list: text('原厂原价合计', 'Vendor list total'), rate: text('原厂折扣率', 'Vendor factor'),
     sale: text('分项总价', 'Subtotal'), margin: text('实际毛利率', 'Margin'), target: text('目标毛利率', 'Target margin'),
+  }
+  function factor(category: QuoteCategory, label: string) {
+    const { rates } = draft.pricing
+    const error = report.rateErrors[category]
+    if (!change) return rates[category]
+    return <TextInput aria-label={label + columns.rate} placeholder="0.001–1" inputMode="decimal" error={error}
+      aria-describedby="vendor-guide" data-bid-invalid={error ? '' : undefined}
+      classNames={{ input: styles.numeric, error: styles.pricingError }} value={rates[category]}
+      onChange={event => change({ ...draft, pricing: { ...draft.pricing, rates: { ...rates, [category]: event.currentTarget.value } } })} />
   }
   function input(key: QuoteCategory | 'total', label: string) {
     const error = report.pricingErrors[key]
     return <TextInput aria-label={label} inputMode="decimal" error={error} data-bid-invalid={error ? '' : undefined}
       classNames={{ input: styles.numeric, error: styles.pricingError }} value={draft.pricing[key]}
-      rightSection={byRate ? '%' : text('元', '¥')} onChange={event => change?.({ ...draft,
+      rightSection={text('元', '¥')} onChange={event => change?.({ ...draft,
         pricing: { ...draft.pricing, [key]: event.currentTarget.value } })} />
   }
   return <Stack gap="sm">
@@ -82,6 +90,8 @@ export function QuotePricing({ draft, report, change }: PricingProps) {
           onChange={next => change(switchPricing(draft, report, next))} /> : <Text size="sm" c="dimmed">{labels[mode]}</Text>}
       </Group>
     </Group>
+    <Text id="vendor-guide" size="sm" c="dimmed">{text('原厂折扣率填 0.001 至 1，1 表示不打折。原厂原价＝原厂单价 ÷ 原厂折扣率，不影响我司报价。',
+      'Enter the vendor factor from 0.001 to 1. Vendor list price = purchase price ÷ factor. Our sale price is independent.')}</Text>
     {report.unclassified > 0 && <Text size="sm" role="status" c="orange">
       {text(`还有 ${report.unclassified} 组产品未分类。请先在产品配置中选择分类，再核对报价。`,
         `Select categories for ${report.unclassified} remaining product groups before reviewing prices.`)}
@@ -92,20 +102,19 @@ export function QuotePricing({ draft, report, change }: PricingProps) {
         <Table.Thead><Table.Tr>
           <Table.Th scope="col" w="13%">{text('产品分类', 'Category')}</Table.Th>
           <Table.Th scope="col" ta="end">{columns.cost}</Table.Th>
-          <Table.Th scope="col" ta="end">{columns.list}</Table.Th>
           <Table.Th scope="col" ta="end" w="13%">{columns.rate}</Table.Th>
+          <Table.Th scope="col" ta="end">{columns.list}</Table.Th>
           <Table.Th scope="col" ta="end" w="17%">{columns.sale}</Table.Th>
           <Table.Th scope="col" ta="end" w="11%">{columns.margin}</Table.Th>
           {canCalculate && <Table.Th scope="col" ta="end" w="14.5rem">{columns.target}</Table.Th>}
         </Table.Tr></Table.Thead>
         <Table.Tbody>{report.breakdown.map(({ category, count, costTotal, listTotal, total, profit }) => {
           const label = categoryLabel(category, text)
-          const rate = byRate ? `${draft.pricing[category]}%` : total !== null && listTotal ? `${(total / listTotal * 100).toFixed(2)}%` : '—'
           return <Table.Tr key={category} className={!count ? styles.secondary : undefined}>
             <Table.Td className={table.primary} fw={600}>{label}</Table.Td>
             <Table.Td data-label={columns.cost} ta="end">{money(costTotal)}</Table.Td>
+            <Table.Td data-label={columns.rate} ta="end">{count ? factor(category, label) : '—'}</Table.Td>
             <Table.Td data-label={columns.list} ta="end">{money(listTotal)}</Table.Td>
-            <Table.Td data-label={columns.rate} ta="end">{!count ? '—' : byRate && change ? input(category, label + columns.rate) : rate}</Table.Td>
             <Table.Td data-label={columns.sale} ta="end" fw={600}>{count && mode === 'categoryTotal' && change
               ? input(category, label + columns.sale) : money(total)}</Table.Td>
             <Table.Td data-label={columns.margin} ta="end" data-loss={profit && profit.amount < 0}>{profit?.margin ?? '—'}</Table.Td>
@@ -116,14 +125,14 @@ export function QuotePricing({ draft, report, change }: PricingProps) {
         })}</Table.Tbody>
       </BusinessTable>
     </div>
-    {change && <Text id="margin-guide" size="xs" c="dimmed">{byRate
-      ? text('填 80 表示八折，100 表示不打折。反算原价只更新本类物料：采购单价 ÷（1 − 目标毛利率）÷ 折扣率。',
-        '80 means 80% of list. Recalculate only this category: unit cost ÷ (1 − target margin) ÷ discount factor.')
+    {change && <Text id="margin-guide" size="xs" c="dimmed">{mode === 'discount'
+      ? text('按目标毛利率计算本类我司报价单价＝原厂单价 ÷（1 − 目标毛利率），也可在产品配置中手填我司报价单价。',
+        'Our unit price = vendor unit price ÷ (1 − target margin). You can also enter our price manually.')
       : mode === 'categoryTotal'
-        ? text('按每类原价小计比例分摊，反算总价仅更新本类。单价取到分，以分摊后的小计为准。',
-          'Allocate within each category by list value. Recalculate one subtotal at a time. Rounded unit prices are indicative.')
-        : text('项目总价按全部物料的原价小计比例分摊。单价取到分，以分摊后的小计为准。',
-          'Allocate across all items by list value. Rounded unit prices are indicative.')}
+        ? text('各类报价按本类采购成本比例分摊。计算总价仅更新本类，以分摊后的小计为准。',
+          'Allocate within each category by purchase cost. Recalculate one subtotal at a time. Rounded unit prices are indicative.')
+        : text('项目总价按全部物料的采购成本比例分摊。单价取到分，以分摊后的小计为准。',
+          'Allocate across all items by purchase cost. Rounded unit prices are indicative.')}
     </Text>}
   </Stack>
 }

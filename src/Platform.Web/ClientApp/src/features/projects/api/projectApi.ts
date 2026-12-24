@@ -69,7 +69,11 @@ export interface StageData {
 
 export type QuoteCategory = 'gateway' | 'cloud' | 'service'
 export type PricingMode = 'discount' | 'categoryTotal' | 'total'
-export type QuotePricing = { mode: PricingMode } & Record<QuoteCategory | 'total', number>
+export type QuotePricing = {
+  mode: PricingMode
+  /** Upstream purchase factors, independent of the sales targets below. */
+  rates: Record<QuoteCategory, number>
+} & Record<QuoteCategory | 'total', number>
 
 export interface QuoteLine {
   groupKey: number
@@ -81,8 +85,11 @@ export interface QuoteLine {
   specification: string
   quantity: number
   unit: string
+  /** Actual vendor quote. Never apply the vendor factor twice. */
   costPrice: number
+  /** Derived vendor price before their discount. */
   listPrice: number
+  /** Our sale, not the vendor's unit price. */
   unitPrice: number
   taxRate: string
   remark: string

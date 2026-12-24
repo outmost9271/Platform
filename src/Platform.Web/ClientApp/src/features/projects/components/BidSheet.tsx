@@ -48,8 +48,8 @@ function Pricing(props: PricingProps) {
   const { listTotal, costTotal, total, profit } = props.report
   const figures = [
     { icon: mdiCashMinus, label: text('采购成本', 'Cost'), value: money(costTotal) },
-    { icon: mdiTagOutline, label: text('原价合计', 'List total'), value: money(listTotal) },
-    { icon: mdiReceiptTextOutline, label: text('含税报价', 'Quote incl. tax'), value: money(total), primary: true },
+    { icon: mdiTagOutline, label: text('原厂原价合计', 'Vendor list total'), value: money(listTotal) },
+    { icon: mdiReceiptTextOutline, label: text('我司含税报价', 'Our quote incl. tax'), value: money(total), primary: true },
     { icon: mdiChartLine, label: text('我司毛利', 'Our profit'), value: money(profit?.amount ?? null), risk: profit && profit.amount < 0 },
     { icon: mdiPercentOutline, label: text('实际毛利率', 'Actual margin'), value: profit?.margin ?? '—', risk: profit && profit.amount < 0 },
   ]
@@ -162,6 +162,7 @@ export function BidSheet({ project, quote, onImport, ...props }: PricingProps & 
     </section>
     <section id="quote-products" tabIndex={-1} className={styles.section}>
       <QuoteProducts lines={draft.lines} rows={report.rows} attempted={attempted} onImport={onImport}
+        manualPrice={draft.pricing.mode === 'discount'}
         onChange={change && (lines => change(replaceProducts(draft, lines)))} />
       {attempted && report.totalError && <Text tabIndex={-1} role="alert" data-bid-invalid c="red" size="sm">
         {report.totalError}

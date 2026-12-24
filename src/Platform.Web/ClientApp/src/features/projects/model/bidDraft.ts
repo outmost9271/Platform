@@ -75,7 +75,7 @@ export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'cos
   category: QuoteCategory | ''
   quantity: string
   costPrice: string
-  listPrice: string
+  unitPrice: string
 }
 
 export interface BidDraft {
@@ -86,21 +86,23 @@ export interface BidDraft {
 }
 
 export function draftFromSheet(sheet: ProjectQuote): BidDraft {
-  const { mode, gateway, cloud, service, total } = sheet.pricing
+  const { mode, rates, gateway, cloud, service, total } = sheet.pricing
   return {
-    lines: sheet.lines.map(({ groupKey, category, product, name, specification, quantity, unit, costPrice, listPrice, taxRate, remark }, key) => ({
+    lines: sheet.lines.map(({ groupKey, category, product, name, specification, quantity, unit, costPrice, unitPrice, taxRate, remark }, key) => ({
       key, groupKey, category, product, name, specification, unit, taxRate, remark,
-      quantity: String(quantity), costPrice: String(costPrice), listPrice: String(listPrice),
+      quantity: String(quantity), costPrice: String(costPrice), unitPrice: String(unitPrice),
     })),
     note: sheet.note,
-    pricing: { mode, gateway: String(gateway), cloud: String(cloud), service: String(service), total: String(total) },
+    pricing: { mode, gateway: String(gateway), cloud: String(cloud), service: String(service), total: String(total),
+      rates: { gateway: String(rates.gateway), cloud: String(rates.cloud), service: String(rates.service) } },
     partners: sheet.partners.map(({ amount, ...partner }) => ({ ...partner, amount: String(amount) })),
   }
 }
 
 export function sameDraft(a: BidDraft, b: BidDraft) {
   return a.note === b.note && a.pricing.mode === b.pricing.mode && a.pricing.total === b.pricing.total &&
-    categories.every(key => a.pricing[key] === b.pricing[key]) && a.partners.length === b.partners.length &&
+    categories.every(key => a.pricing[key] === b.pricing[key] && a.pricing.rates[key] === b.pricing.rates[key]) &&
+    a.partners.length === b.partners.length &&
     a.partners.every(({ name, amount, contribution }, i) => name === b.partners[i].name && amount === b.partners[i].amount &&
       contribution === b.partners[i].contribution) && a.lines.length === b.lines.length && a.lines.every((line, i) =>
       (Object.keys(line) as (keyof BidLine)[]).every(key => key === 'key' || line[key] === b.lines[i][key]))
@@ -129,13 +131,13 @@ function contractChain(draft: BidDraft, total: number | null, text: BidText) {
 }
 
 export function validateSheet(draft: BidDraft, text: BidText) {
-  const { rows: calculated, pricing, errors: pricingErrors, ...summary } = calculatePricing(draft, text)
+  const { rows: calculated, pricing, errors: pricingErrors, rateErrors, ...summary } = calculatePricing(draft, text)
   const { total, costTotal } = summary
   const lines: QuoteLine[] = []
   const groups = new Map<number, BidLine>()
   const rows = draft.lines.map((line, index) => {
     const errors: Partial<Record<keyof BidLine, string>> = {}
-    const { groupKey, category, product, name, unit, taxRate, specification, remark, costPrice, listPrice } = line
+    const { groupKey, category, product, name, unit, taxRate, specification, remark, costPrice } = line
     if (!category || !categories.includes(category)) errors.category = text('请选择产品分类', 'Choose a category.')
     else if (groups.has(groupKey) && groups.get(groupKey)?.category !== category) errors.category = text('同组物料须属于同一类', 'Use one category per group.')
     if (!product.trim() || product.length > 200) errors.product = text('请填写产品名称，最多 200 字', 'Enter a product, up to 200 characters.')
@@ -153,14 +155,16 @@ export function validateSheet(draft: BidDraft, text: BidText) {
     const buy = price(costPrice)
     if (count === null) errors.quantity = text('大于 0 且不超过 100 万，最多 3 位小数', 'Use 0.001–1,000,000, up to three decimals.')
     const priceError = text('0 至 1 亿，最多 2 位小数', 'Use 0–100 million, up to two decimals.')
-    if (buy === null) errors.costPrice = costPrice.trim() ? priceError : text('请填写采购单价', 'Enter purchase price.')
-    if (list === null) errors.listPrice = listPrice.trim() ? priceError : text('请填写原价', 'Enter list price.')
+    if (buy === null) errors.costPrice = costPrice.trim() ? priceError : text('请填写原厂单价', 'Enter the vendor unit price.')
+    if (draft.pricing.mode === 'discount' && unitPrice === null) {
+      errors.unitPrice = line.unitPrice.trim() ? priceError : text('请填写我司报价单价或按毛利率计算', 'Enter a sale price or calculate from margin.')
+    }
     const amount = sale === null ? null : Number(sale) / 100
     if (category && count !== null && buy !== null && list !== null && unitPrice !== null && amount !== null) {
       lines.push({ groupKey, category, product, name, unit, taxRate, specification, remark, quantity: count,
         costPrice: buy, listPrice: list, unitPrice, amount })
     }
-    return { errors, unitPrice, cost: cost === null ? null : Number(cost) / 100, amount }
+    return { errors, unitPrice, listPrice: list, cost: cost === null ? null : Number(cost) / 100, amount }
   })
   const { chain, partners } = contractChain(draft, total, text)
   const countError = !rows.length || rows.length > 100 ? text('请配置 1 至 100 条物料', 'Configure 1 to 100 items.') : undefined
@@ -169,8 +173,8 @@ export function validateSheet(draft: BidDraft, text: BidText) {
     : costTotal !== null && costTotal > 1_000_000_000_000 ? text('采购成本不能超过一万亿元', 'Cost cannot exceed CNY 1 trillion.') : undefined
   const noteError = draft.note.length > 4000 ? text('产品配置说明不能超过 4000 字', 'Use at most 4,000 characters.') : undefined
   const valid = !countError && !totalError && !noteError && chain.length <= 4 && lines.length === rows.length &&
-    !Object.keys(pricingErrors).length && [...rows, ...chain].every(row => !Object.keys(row.errors).length)
-  return { rows, ...summary, chain, countError, totalError, noteError, pricingErrors,
+    !Object.keys(pricingErrors).length && !Object.keys(rateErrors).length && [...rows, ...chain].every(row => !Object.keys(row.errors).length)
+  return { rows, ...summary, chain, countError, totalError, noteError, pricingErrors, rateErrors,
     input: valid ? { lines, note: draft.note, partners, pricing } : null }
 }
 
