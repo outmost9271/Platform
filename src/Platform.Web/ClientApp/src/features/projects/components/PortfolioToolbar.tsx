@@ -16,7 +16,7 @@ import {
 import { useProjectLabels } from '../model/projectLabels'
 import { projectChoices } from '../model/workflow'
 
-type PortfolioView = 'list' | 'board' | 'grouped'
+export type PortfolioView = 'list' | 'board' | 'grouped'
 
 interface Props {
   meta: ProjectMetadata

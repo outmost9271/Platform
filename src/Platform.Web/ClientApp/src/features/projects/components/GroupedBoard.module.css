@@ -1,0 +1,136 @@
+.board {
+  container-type: inline-size;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary {
+  composes: strip from '../../../shared/ui/MetricDisplay.module.css';
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) minmax(0, 1.38fr) minmax(0, 1fr);
+  padding-block: var(--mantine-spacing-md);
+  row-gap: var(--mantine-spacing-lg);
+  & > section {
+    min-inline-size: 0;
+    padding-inline: clamp(14px, 1.65cqw, 30px);
+  }
+  & > section + section { border-inline-start: 1px solid var(--app-hairline); }
+  & > section:not(.outcomes) > :first-child { margin-block-end: 6px; }
+}
+
+.total {
+  composes: value from '../../../shared/ui/MetricDisplay.module.css';
+  color: var(--mantine-color-anchor);
+  font-size: clamp(1.625rem, 2.15cqw, 2rem);
+  margin-block: 10px;
+}
+.fact {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  justify-content: space-between;
+  align-items: center;
+  min-block-size: 28px;
+  & > span { color: var(--mantine-color-dimmed); }
+  & strong { text-align: end; }
+}
+
+.outcomes {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+.outcome {
+  composes: figureRow from '../../../shared/ui/MetricDisplay.module.css';
+  grid-template-columns: 1fr auto;
+  min-block-size: 32px;
+  &[aria-pressed='true'] {
+    color: var(--app-nav-active-color);
+    background: var(--app-nav-active-bg);
+  }
+}
+.legend { composes: legend from '../../../shared/ui/MetricDisplay.module.css'; }
+.month {
+  composes: figureRow from '../../../shared/ui/MetricDisplay.module.css';
+  min-block-size: 28px;
+  grid-template-columns: 4.5rem minmax(0, 1fr) minmax(5rem, 30%);
+  & strong { text-align: end; }
+}
+
+.lanes {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  grid-template-columns: minmax(0, 2.12fr) repeat(2, minmax(0, 1fr));
+  &[data-count='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  &[data-count='1'] { grid-template-columns: minmax(0, 1fr); }
+}
+.lane {
+  min-inline-size: 0;
+  container-type: inline-size;
+  --tracks: minmax(0, 1fr) 5.5rem;
+  --accent: light-dark(var(--mantine-color-orange-8), var(--mantine-color-orange-4));
+  &[data-status='highRisk'] { --accent: var(--mantine-color-error); }
+  &[data-status='committed'] { --accent: light-dark(var(--mantine-color-teal-8), var(--mantine-color-teal-4)); }
+  &[data-detailed='true'] { --tracks: minmax(0, 1fr) minmax(5.5rem, 17%) minmax(4rem, 12%) 6.25rem 5.5rem; }
+  &[data-expanded='true'] { --tracks: minmax(0, 2.5fr) repeat(3, minmax(0, 1fr)) minmax(6.25rem, 1fr) minmax(5.5rem, 1fr); }
+}
+.heading {
+  min-block-size: 40px;
+  margin-block-end: var(--mantine-spacing-xs);
+  & > svg { flex: none; color: var(--accent); }
+}
+.heading .title { font-size: var(--app-section-title-size); }
+@container (width < 19rem) {
+  .lane .heading { gap: 4px; }
+  .heading .title { font-size: var(--mantine-font-size-md); }
+  .heading > svg { max-width: 16px; }
+}
+.scroll {
+  max-block-size: clamp(17rem, 100dvh - 28.5rem, 56rem);
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding-block-start: 3rem;
+}
+.lane[data-expanded='true'] .scroll { max-block-size: max(17rem, 100dvh - 16rem); }
+.row {
+  display: grid;
+  grid-template-columns: var(--tracks);
+  gap: var(--mantine-spacing-sm);
+  padding-inline: var(--mantine-spacing-sm);
+  align-items: center;
+  & > :last-child { text-align: end; }
+}
+.columns {
+  composes: columns from '../../../shared/styles/RecordList.module.css';
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+.record {
+  composes: link from '../../../shared/styles/RecordList.module.css';
+  & strong { font-weight: 600; }
+}
+.overdue { color: var(--mantine-color-error); }
+
+@container (width < 76rem) {
+  .lanes { gap: var(--mantine-spacing-sm); }
+  .outcomes { gap: 4px; }
+  .heading { gap: 6px; }
+}
+@container (width < 68rem) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    & > section:nth-child(3) { border-inline-start: none; }
+  }
+  .lanes, .lanes[data-count='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lane[data-detailed='true'] { grid-column: 1 / -1; }
+}
+@container (width < 40rem) {
+  .summary, .lanes { grid-template-columns: minmax(0, 1fr); }
+  .summary > section + section { border-inline-start: none; }
+}
+@container (width < 33rem) {
+  .lane[data-detailed='true'] .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & > :first-child { grid-column: span 2; }
+  }
+}
