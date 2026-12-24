@@ -299,7 +299,7 @@ test('detail-scroll', { tag: '@项目当前阶段可作目标，保存时校验�
   await loginAdmin(page)
   await page.setViewportSize({ width: 1366, height: 560 })
   const projects = Array.from({ length: 24 }, (_, i) => ({ id: `p${i}`, name: `项目${i}`, currentStage: 2,
-    actualStage: i === 0 ? 1 : i === 1 ? 2 : 4, targetStage: i === 0 ? 2 : 4, stagePath: [1, 2, 3, 4, 5],
+    actualStage: i === 0 ? 1 : i === 1 ? 6 : 4, targetStage: i === 0 ? 2 : i === 1 ? 7 : 4, stagePath: [1, 2, 3, 4, 5, 6],
     completed: i > 1, followUpDate: '2024-01-02', description: '需求确认' }))
   const plan = { id: 'w', kind: 'week', start: '2024-01-01', end: '2024-01-07', version: 1, opportunityCount: 0,
     performanceGoal: 10000, completedPerformance: 0, opportunityAmount: 0, opportunities: [], opportunityItems: [], projects, breakthroughs: [] }
@@ -316,12 +316,16 @@ test('detail-scroll', { tag: '@项目当前阶段可作目标，保存时校验�
   const item = page.getByRole('dialog', { name: '编辑项目推进' })
   const original = await item.getByLabel('首次保存时阶段').inputValue()
   await item.getByLabel('目标阶段').click()
+  await expect(page.getByRole('option', { name: '项目完结', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('option', { name: '已完结', exact: true })).toHaveCount(1)
   await page.getByRole('option', { name: original, exact: true }).click()
   await item.getByRole('button', { name: '确定' }).click()
   await expect(last).toBeFocused()
   await back(page).click()
   await page.getByRole('button', { name: '放弃修改' }).click()
   await page.goto(`${url}&review=1`)
+  await expect(review(page)).toContainText('目标阶段：已完结')
+  await expect(review(page)).toContainText('实际阶段：项目完结')
   await expect(review(page).getByLabel('原因说明')).toHaveCount(2)
   await save(page).click()
   await expect(review(page).getByLabel('原因说明').first()).toBeFocused()

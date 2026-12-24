@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.MarketingPlans.Models;
+using Platform.Web.Features.SalesProjects;
 
 namespace Platform.Web.Features.MarketingPlans;
 
@@ -41,7 +42,7 @@ internal sealed class MarketingFollowUpService(AppDbContext db, Guid actorId, Ma
         var ids = byId.Keys.ToArray();
         var matches = from p in db.SalesProjects.AsNoTracking()
             join c in db.Customers on p.CustomerId equals c.Id
-            where p.Stage != 6 && (isAdmin || p.OwnerId == actorId)
+            where p.Stage < SalesProjectRules.ClosedStage && (isAdmin || p.OwnerId == actorId)
             select new { Project = p, CustomerName = c.FullName };
         if (pattern != null) matches = matches.Where(r => EF.Functions.ILike(r.Project.Name, pattern, "\\") ||
             EF.Functions.ILike(r.Project.Code, pattern, "\\") || EF.Functions.ILike(r.CustomerName, pattern, "\\"));

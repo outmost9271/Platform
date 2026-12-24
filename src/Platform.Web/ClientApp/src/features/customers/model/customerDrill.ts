@@ -1,6 +1,9 @@
 export type RelatedTab = 'projects' | 'tickets'
 export type DetailTab = RelatedTab | 'contacts' | 'follow-ups'
 
+export const closedProjectStage = 7
+const projectStages = Array.from({ length: closedProjectStage }, (_, i) => String(i + 1))
+
 function validDate(value: string | null): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-02' || value > '9999-12-30') return false
   const date = new Date(value)
@@ -33,7 +36,7 @@ export function customerDrillFilters(params: URLSearchParams, tab: string): URLS
     copyChoice(params, filters, 'employment', ['employed', 'notEmployed', 'unknown', 'complete'])
   } else if (tab === 'projects') {
     copyChoice(params, filters, 'result', ['open', 'won', 'lost', 'invalid'])
-    copyChoice(params, filters, 'stage', ['1', '2', '3', '4', '5', '6'])
+    copyChoice(params, filters, 'stage', projectStages)
   } else if (tab === 'tickets') {
     copyChoice(params, filters, 'priority', ['P1', 'P2', 'P3', 'P4'])
     copyChoice(params, filters, 'status', ['active', 'completed'])

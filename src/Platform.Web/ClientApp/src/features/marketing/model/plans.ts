@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import type { ProjectSummary } from '@Features/projects/public/contracts'
 import { getCalendarWeek } from '@Shared/utils/calendarWeek'
 import { wanNumber, wanToYuan } from '@Shared/utils/currency'
 
@@ -9,7 +10,7 @@ export type Period = { kind: PlanKind; start: string; end: string }
 export type NamedRecord = { id: string; name: string }
 type CustomerWork = { customerId: string; customerName: string; description: string }
 export type OpportunityItem = CustomerWork & { name: string; amount: number }
-export type ProjectChoice = NamedRecord & { code?: string; currentStage: number; stagePath: number[] }
+export type ProjectChoice = NamedRecord & { code?: string; currentStage: number; stagePath: ProjectSummary['stagePath'] }
 export type ProjectItem = ProjectChoice & { targetStage: number; description: string }
 type ProjectDraft = ProjectItem & { restart?: true }
 export type BreakthroughItem = CustomerWork & { contacts: NamedRecord[] }
@@ -139,9 +140,11 @@ export function initialDraft(plan: Plan | null): Draft {
   }
 }
 
+// The editable closing stage is already in each path. Only the final outcome is a target-only step.
+const closedStage = 7
 export function targetStages({ currentStage, stagePath }: ProjectChoice) {
   const index = stagePath.indexOf(currentStage)
-  return index < 0 || currentStage === 6 ? [] : [...stagePath.slice(index), 6]
+  return index < 0 || currentStage === closedStage ? [] : [...stagePath.slice(index), closedStage]
 }
 
 // Only a removal confirmed in the outer draft releases the saved stage snapshot.

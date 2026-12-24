@@ -152,7 +152,7 @@ public sealed partial class CustomerModulesTests
             CustomerId = other.Id, Name = "已完结项目", OwnerId = owner.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"],
             ChannelIds = [kept.Id, closed.Id], ChannelNames = [kept.FullName, "项目渠道旧称"],
             ProjectStatus = "committed", ProjectType = "initialContact", OpportunityAmount = 100,
-            ExpectedSigningDate = BeijingToday, Stage = 6, Result = "won", CompletedDate = BeijingToday
+            ExpectedSigningDate = BeijingToday, Stage = 7, Result = "won", CompletedDate = BeijingToday
         };
         var content = new ProjectContent();
         content.FollowUps.Add(new(Guid.NewGuid(), BeijingToday, "项目跟进", "", owner.Id, owner.UserName, DateTimeOffset.UtcNow,

@@ -26,15 +26,15 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private const string Csrf = "X-CSRF-TOKEN";
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private static DateOnly BeijingToday => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
-    private static readonly int[] StandardPath = [1, 2, 3, 4, 5];
-    private static readonly int[] SimplifiedPath = [1, 4];
+    private static readonly int[] StandardPath = [1, 2, 3, 4, 5, 6];
+    private static readonly int[] SimplifiedPath = [1, 4, 6];
     private static MarketingPlanInput Week => new("week", "2025-01-01", PerformanceGoal: 0,
         OpportunityItems: [], Projects: [], Breakthroughs: []);
     private static MarketingPlanInput NonWeekly(string kind, string date, decimal opportunityAmount, decimal performanceGoal) =>
         new(kind, date, opportunityAmount, performanceGoal, Projects: [], Breakthroughs: []);
     private static MarketingOpportunityInput Opportunity(Customer customer, string name = "新增商机", long amount = 10_000) =>
         new(customer.Id, name, "确认需求", amount);
-    private static MarketingProjectInput Promotion(SalesProject project, int targetStage = 6) =>
+    private static MarketingProjectInput Promotion(SalesProject project, int targetStage = 7) =>
         new(project.Id, project.Stage, targetStage, "推进项目");
     private static MarketingBreakthroughInput Breakthrough(Customer customer, params CustomerContact[] contacts) =>
         new(customer.Id, [.. contacts.Select(c => c.Id)], "安排拜访");
@@ -232,7 +232,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
 
     private static void Complete(SalesProject project, DateOnly date, decimal total, string result = "won")
     {
-        project.Stage = 6;
+        project.Stage = 7;
         project.Result = result;
         project.CompletedDate = date;
         AddQuotes(project, Quote(total));
@@ -891,7 +891,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(new DateOnly(2025, 1, 2), Assert.Single(edited.Breakthroughs).FollowUpDate);
         Assert.Equal(plan.End, edited.Projects[0].FollowUpDate);
         Assert.True(edited.Projects[0].Completed);
-        Assert.Equal(6, edited.Projects[0].ActualStage);
+        Assert.Equal(7, edited.Projects[0].ActualStage);
         var entry = Assert.Single((await Entries(sales.Client)).Items, e => e.Id == plan.Id);
         Assert.Equal(1, entry.OpportunityCount);
         Assert.Equal(10_000m, entry.OpportunityAmount);
@@ -1209,7 +1209,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             var body = JsonSerializer.SerializeToNode(valid, JsonSerializerOptions.Web)!;
             body[array]![0]![field] = field switch
             {
-                "stagePath" => new JsonArray(1, 4), "contacts" => new JsonArray(),
+                "stagePath" => new JsonArray(1, 4, 6), "contacts" => new JsonArray(),
                 "actualStage" => JsonValue.Create(2), "completed" => JsonValue.Create(true),
                 "customerName" => JsonValue.Create(other.FullName), _ => JsonValue.Create("2025-01-02")
             };
@@ -1288,9 +1288,9 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         // The project may advance or roll back after selection. The submitted stage is display-only.
         var advance = Promotion(standard, 5) with { CurrentStage = 2 };
         var quote = Promotion(simple, 4);
-        foreach (var invalid in new[] { advance with { CurrentStage = 0 }, advance with { CurrentStage = 6 },
+        foreach (var invalid in new[] { advance with { CurrentStage = 0 }, advance with { CurrentStage = 7 },
             advance with { TargetStage = 2 }, advance with { TargetStage = 0 }, advance with { Restart = true },
-            advance with { TargetStage = 7 }, quote with { TargetStage = 2 }, quote with { TargetStage = 5 } })
+            advance with { TargetStage = 8 }, quote with { TargetStage = 2 }, quote with { TargetStage = 5 } })
             await Expect(HttpStatusCode.BadRequest, sales.Client.PostAsJsonAsync(Url, Week with { Projects = [invalid] }, Token));
         var input = Week with { Projects = [advance, quote] };
         var saved = await Save(sales.Client, input with { Projects = [advance with { CurrentStage = 4, TargetStage = 3 }, quote] });
@@ -1323,13 +1323,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Null(closed.Projects[0].FollowUpDate);
         Assert.Equal(SimplifiedPath, (await Get(sales.Client)).Plan!.Projects[1].StagePath);
         var changed = await Save(sales.Client, edit with { Version = closed.Version,
-            Projects = [quote with { TargetStage = 6, Description = "争取签约" }, advance] }, saved.Id);
+            Projects = [quote with { TargetStage = 6, Description = "进入项目完结" }, advance] }, saved.Id);
         Assert.Equal(simple.Id, changed.Projects[0].Id);
         Assert.Equal(6, changed.Projects[0].TargetStage);
-        Assert.Equal("争取签约", changed.Projects[0].Description);
+        Assert.Equal("进入项目完结", changed.Projects[0].Description);
         Assert.Equal(SimplifiedPath, changed.Projects[0].StagePath);
         await Expect(HttpStatusCode.BadRequest, sales.Client.PutAsJsonAsync(url, edit with { Version = changed.Version,
-            Projects = [advance with { Restart = true, TargetStage = 6 }] }, Token));
+            Projects = [advance with { Restart = true, TargetStage = 7 }] }, Token));
         simple.Stage = 2;
         await db.SaveChangesAsync(Token);
         var restarted = await Save(sales.Client, edit with { Version = changed.Version,
@@ -1379,9 +1379,9 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             ("month", 1, 2), ("week", 1, 1), ("day", 1, 1) })
             await Reject(new() { Kind = kind, Start = new(2025, month, day), Version = 1 }, "CK_MarketingPlans_Period");
 
-        const string work = """
+        static string Work(int current, int target, string path) => $$"""
             {"opportunityItems":[],"projects":[{"id":"00000000-0000-0000-0000-000000000001",
-             "currentStage":1,"targetStage":4,"stagePath":[1,4],"description":"推进"}],"breakthroughs":[]}
+             "currentStage":{{current}},"targetStage":{{target}},"stagePath":{{path}},"description":"推进"}],"breakthroughs":[]}
             """;
         const string opportunity = """
             {"opportunityItems":[{"customerId":"00000000-0000-0000-0000-000000000001",
@@ -1401,9 +1401,15 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             await Reject(new() { Kind = kind, Start = start, Version = 0, PerformanceGoal = 1 });
             await Reject(new() { Kind = kind, Start = start, Version = 0, OpportunityAmount = 1 });
             await Reject(new() { Kind = kind, Start = start, Version = 0, OpportunityCount = 1 });
-            await Reject(new() { Kind = kind, Start = start, Version = 0, Content = work });
+            await Reject(new() { Kind = kind, Start = start, Version = 0, Content = Work(1, 4, "[1,4,6]") });
             if (kind != "week") await Reject(new() { Kind = kind, Start = start, Version = 1, OpportunityCount = 1, Content = opportunity });
         }
+        foreach (var invalid in new[]
+        {
+            Work(1, 4, "[1,4]"), Work(1, 6, "[1,4,6,7]"), Work(7, 7, "[1,4,6]"),
+            Work(6, 4, "[1,4,6]"), Work(1, 5, "[1,4,6]"), Work(1, 8, "[1,2,3,4,5,6]")
+        })
+            await Reject(new() { Kind = "week", Start = start, Version = 1, Content = invalid });
         await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityAmount = 1 });
         await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityCount = -1 });
         await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityCount = 101 });
@@ -1447,7 +1453,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         for (var i = 0; i < projects.Length; i++) projects[i].UpdatedAt = created.AddSeconds(i);
         Complete(projects[0], new(2025, 1, 1), 1, "lost");
         projects[4].ProjectType = "renewal";
-        projects[4].Stage = 4;
+        projects[4].Stage = 6;
         projects[2].Name += "%";
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -1475,18 +1481,22 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(StandardPath, standard.StagePath);
         var match = projects[4];
         var simplified = Assert.Single((await Search(match.Code.ToLowerInvariant())).Items);
-        Assert.Equal((match.Id, match.Name, match.Code, 4), (simplified.Id, simplified.Name, simplified.Code, simplified.CurrentStage));
+        Assert.Equal((match.Id, match.Name, match.Code, 6), (simplified.Id, simplified.Name, simplified.Code, simplified.CurrentStage));
         Assert.Equal(SimplifiedPath, simplified.StagePath);
         Assert.Equal(projects[2].Id, Assert.Single((await Search(projects[2].Name)).Items).Id);
 
         await SeedWeekParents(employee);
         employee.Client.DefaultRequestHeaders.Add(Csrf, (await Get(employee.Client)).RequestToken);
-        var selection = new MarketingProjectInput(simplified.Id, simplified.CurrentStage, 6, "完成续约");
+        var selection = new MarketingProjectInput(simplified.Id, simplified.CurrentStage, 7, "完成续约");
         await Expect(HttpStatusCode.BadRequest, employee.Client.PostAsJsonAsync(Url,
-            Week with { Projects = [selection with { TargetStage = 5 }] }, Token));
-        var plan = await Save(employee.Client, Week with { Projects = [selection] });
-        var selected = Assert.Single(plan.Projects);
-        Assert.Equal((4, 6), (selected.CurrentStage, selected.TargetStage));
+            Week with { Projects = [selection with { TargetStage = 4 }] }, Token));
+        var plan = await Save(employee.Client, Week with { Projects = [selection with { TargetStage = 6 }] });
+        var closing = Assert.Single(plan.Projects);
+        Assert.Equal((6, 6), (closing.CurrentStage, closing.TargetStage));
+        Assert.False(closing.Completed); // No follow-up this week.
+        var edited = await Save(employee.Client, Week with { Version = plan.Version, Projects = [selection] }, plan.Id);
+        var selected = Assert.Single(edited.Projects);
+        Assert.Equal((6, 7), (selected.CurrentStage, selected.TargetStage));
         Assert.Equal(SimplifiedPath, selected.StagePath);
     }
 }

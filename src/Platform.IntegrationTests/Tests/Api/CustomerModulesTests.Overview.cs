@@ -126,14 +126,15 @@ public sealed partial class CustomerModulesTests
             CustomerId = contact.CustomerId, ContactIds = [contact.Id], ContactNames = [contact.Name],
             Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage, OpportunityAmount = amount,
             ProjectStatus = "committed", ProjectType = "initialContact", ExpectedSigningDate = today,
-            Result = result, CompletedDate = stage == 6 ? today : null
+            Result = result, CompletedDate = stage == 7 ? today : null
         };
-        var won = Project(firstContact, start, 6, 12, "won");
+        var closing = Project(firstContact, start, 6, 1);
+        var won = Project(firstContact, start, 7, 12, "won");
         db.SalesProjects.AddRange(Project(firstContact, start, 2, 9_999_999_999), Project(lastContact, last, 2, 1),
-            Project(firstContact, start, 3, 4), won, Project(firstContact, start, 6, 1, "lost"),
-            Project(lastContact, last, 6, 2, "invalid"), Project(firstContact, start.AddMicroseconds(-1), 2, 42),
+            Project(firstContact, start, 3, 4), closing, won, Project(firstContact, start, 7, 1, "lost"),
+            Project(lastContact, last, 7, 2, "invalid"), Project(firstContact, start.AddMicroseconds(-1), 2, 42),
             Project(firstContact, until, 2, 42), Project(otherContact, start, 2, 42));
-        db.SalesProjects.AddRange(Enumerable.Range(1, 17).Select(i => Project(firstContact, start.AddMinutes(i), 1, 1)));
+        db.SalesProjects.AddRange(Enumerable.Range(1, 16).Select(i => Project(firstContact, start.AddMinutes(i), 1, 1)));
         await db.SaveChangesAsync(Token);
 
         var url = $"/api/customers/{customer.Id}";
@@ -160,18 +161,21 @@ public sealed partial class CustomerModulesTests
         Assert.Equal(10_000_000_036m, projects.Amount);
         Assert.Equal([new CustomerProjectResult("open", 20, 10_000_000_021m), new("won", 1, 12m),
             new("lost", 1, 1m), new("invalid", 1, 2m)], projects.Results);
-        Assert.Equal([17, 2, 1, 0, 0, 3], projects.Stages.Select(s => s.Count));
-        Assert.Equal(new CustomerProjectStage(6, "已完结", 3), projects.Stages[^1]);
+        Assert.Equal([16, 2, 1, 0, 0, 1, 3], projects.Stages.Select(s => s.Count));
+        Assert.Equal(new CustomerProjectStage(6, "项目完结", 1), projects.Stages[^2]);
+        Assert.Equal(new CustomerProjectStage(7, "已完结", 3), projects.Stages[^1]);
         var list = $"/api/sales-projects?customerId={customer.Id}";
         Assert.Equal(25, (await Read<JsonElement>(client, list)).GetProperty("total").GetInt32());
         var filtered = await Read<JsonElement>(client, $"{list}&{range}");
         Assert.Equal(projects.Total, filtered.GetProperty("total").GetInt32());
         Assert.Equal(projects.Stages.Select(s => s.Count), filtered.GetProperty("stageCounts").Deserialize<int[]>());
+        var open = await Read<JsonElement>(client, $"{list}&{range}&result=open&stage=6");
+        Assert.Equal(closing.Id, Assert.Single(open.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         var drill = $"{list}&{range}&result=won";
-        var match = await Read<JsonElement>(client, drill + "&stage=6");
+        var match = await Read<JsonElement>(client, drill + "&stage=7");
         Assert.Equal(won.Id, Assert.Single(match.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal(projects.Stages.Select(s => s.Count), match.GetProperty("stageCounts").Deserialize<int[]>());
-        Assert.Equal(0, (await Read<JsonElement>(client, drill + "&stage=2")).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await Read<JsonElement>(client, drill + "&stage=6")).GetProperty("total").GetInt32());
     }
 
     [Fact]
@@ -273,7 +277,7 @@ public sealed partial class CustomerModulesTests
         Assert.Equal(0m, empty.Projects.Amount);
         Assert.Equal(["open", "won", "lost", "invalid"], empty.Projects.Results.Select(r => r.Result));
         Assert.All(empty.Projects.Results, r => Assert.Equal((0, 0m), (r.Count, r.Amount)));
-        Assert.Equal(Enumerable.Range(1, 6), empty.Projects.Stages.Select(s => s.Stage));
+        Assert.Equal(Enumerable.Range(1, 7), empty.Projects.Stages.Select(s => s.Stage));
         Assert.All(empty.Projects.Stages, s => Assert.Equal(0, s.Count));
         Assert.Equal(0, empty.Tickets.Total);
         Assert.Null(empty.Tickets.LongestOpenDays);

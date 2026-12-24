@@ -9,7 +9,7 @@ import { customerDrillFilters, customerDrillRequest, customerOriginQuery } from 
 
 const dates = { from: '2028-02-29', to: '2028-03-01' }
 const board = { period: 'custom', rangeStart: '2028-01-01', rangeEnd: '2028-03-31' }
-const project = { result: 'won', stage: '6' }
+const project = { result: 'won', stage: '7' }
 const ticket = { priority: 'P2', status: 'active' }
 const conditions = { ...dates, ...board, ...project, ...ticket, employment: 'notEmployed' }
 
@@ -21,6 +21,14 @@ it('各列表只接收本标签下钻条件，工单仅在请求时转换日期�
   expect(customerDrillRequest(params, 'tickets')).toEqual({ startFrom: dates.from, startTo: dates.to, ...ticket })
   expect(Object.fromEntries(customerDrillFilters(params, 'tickets'))).toEqual({ ...dates, ...ticket })
   expect(customerDrillFilters(params, 'overview').size).toBe(0)
+})
+
+it('项目完结阶段与已完结结果分开下钻，拒绝越界阶段', () => {
+  for (const filters of [{ stage: '6', result: 'open' }, { stage: '7', result: 'invalid' }]) {
+    const params = new URLSearchParams({ drill: '1', ...filters })
+    expect(customerDrillRequest(customerOriginQuery(params, 'projects'), 'projects')).toEqual(filters)
+  }
+  expect(customerDrillRequest(new URLSearchParams('drill=1&stage=8'), 'projects')).toEqual({})
 })
 
 it.each(['contacts', 'projects', 'tickets', 'follow-ups'] as const)('%s 区分手动访问和全部时间下钻', (tab) => {

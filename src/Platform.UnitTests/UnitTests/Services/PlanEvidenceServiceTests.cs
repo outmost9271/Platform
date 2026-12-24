@@ -18,7 +18,7 @@ public sealed class PlanEvidenceServiceTests
     {
         var plan = new MarketingPlanModel(Guid.NewGuid(), "week", Start, Start.AddDays(6), 1, 2, 20_000, 0, 0,
             [new(Project, "扩容", 500, Start)], [First, Second],
-            [new(Project, "扩容", FollowUpDate: null, CurrentStage: 1, TargetStage: 4, StagePath: [1, 4],
+            [new(Project, "扩容", FollowUpDate: null, CurrentStage: 1, TargetStage: 6, StagePath: [1, 4, 6],
                 Description: "立项", ActualStage: 1, Completed: false)],
             [new(Customer, "甲公司", [new(Guid.NewGuid(), "李经理")], "引荐", null)]);
         var evidence = new PlanEvidence(plan, [new(Project, "扩容", Customer, "甲公司", 500, Start)]);
@@ -50,7 +50,7 @@ public sealed class PlanEvidenceServiceTests
         var plan = old with
         {
             Version = 2, ReviewedAt = null, OpportunityItems = [Second, First with { Amount = 20_000 }],
-            Projects = [old.Projects[0] with { TargetStage = 6 }],
+            Projects = [old.Projects[0] with { TargetStage = 7 }],
             Breakthroughs = [old.Breakthroughs[0] with { Contacts = [new(Guid.NewGuid(), "李经理")] }]
         };
         var latest = PlanEvidenceService.Preview(saved.Evidence with { Plan = plan }, saved);
@@ -71,7 +71,7 @@ public sealed class PlanEvidenceServiceTests
         var old = saved.Evidence.Plan;
         var plan = old with
         {
-            Projects = [old.Projects[0] with { Completed = true }],
+            Projects = [old.Projects[0] with { ActualStage = 6, FollowUpDate = Start, Completed = true }],
             Breakthroughs = [old.Breakthroughs[0] with { FollowUpDate = Start }]
         };
         var evidence = new PlanEvidence(plan, [saved.Evidence.Deals[0] with { CustomerId = Guid.NewGuid() }]);

@@ -127,8 +127,8 @@ describe('计划看板快捷跟进', () => {
     expect(post).toHaveBeenCalledTimes(1)
   })
 
-  it('只用当前项目的有效跟进候选，任一读取撤销渠道权限时不展示渠道', async () => {
-    const file = { id: 'p', customerId: 'customer', stage: 1, ownerId: 'me', version: 4,
+  it('项目完结阶段仍可跟进，只用有效候选，任一读取撤销渠道权限时不展示渠道', async () => {
+    const file = { id: 'p', customerId: 'customer', stage: 6, result: 'open', ownerId: 'me', version: 4,
       contacts: [{ id: 'old', name: '已失效' }], channels: [{ id: 'a', fullName: '渠道甲' }] }
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: project })
     expect(await readFollowUp('customer', 'p', 'me', false, true)).toEqual({ project })
@@ -143,11 +143,11 @@ describe('计划看板快捷跟进', () => {
   })
 
   it('非负责人、已完结、项目错配、候选失败或版本不一致时不开放录入', async () => {
-    const file = { id: 'p', customerId: 'customer', stage: 1, ownerId: 'me', version: 4, channels: [] }
+    const file = { id: 'p', customerId: 'customer', stage: 1, result: 'open', ownerId: 'me', version: 4, channels: [] }
     const read = () => readFollowUp(file.customerId, file.id, 'me', false, true)
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: file })
     await expect(readFollowUp('different-customer', 'p', 'admin', true, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
-    get.mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: { ...file, stage: 6 } })
+    get.mockResolvedValueOnce({ data: file }).mockResolvedValueOnce({ data: { ...file, stage: 7, result: 'invalid' } })
     await expect(readFollowUp(file.customerId, file.id, 'other', false, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
     await expect(readFollowUp(file.customerId, file.id, 'admin', true, true)).rejects.toBeInstanceOf(ProjectFollowUpUnavailableError)
     expect(get).toHaveBeenCalledTimes(3)

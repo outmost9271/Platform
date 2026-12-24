@@ -14,7 +14,7 @@ public sealed class PlanReviewRulesTests
 
     private static PlanEvidence Evidence() => new(new MarketingPlanModel(Guid.NewGuid(), "week", Monday,
         Monday.AddDays(6), 1, 1, 10_000, 20_000, 0, [new(Project, "扩容", 500, Monday)], [Target],
-        [new(Project, "扩容", FollowUpDate: Monday, CurrentStage: 1, TargetStage: 4, StagePath: [1, 4],
+        [new(Project, "扩容", FollowUpDate: Monday, CurrentStage: 1, TargetStage: 4, StagePath: [1, 4, 6],
             Description: "采购", ActualStage: 4, Completed: true)],
         [new(Customer, "甲公司", [new(Guid.NewGuid(), "李经理")], "引荐", Monday)]),
         [new(Project, "扩容", Customer, "甲公司", 500, Monday)]);

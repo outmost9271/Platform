@@ -258,7 +258,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             {
                 var current = projects.GetValueOrDefault(p.Id);
                 var progress = current?.Progress ?? default;
-                return new MarketingProject(p.Id, current?.Name ?? "项目已失效", progress.FollowUpDate, p.CurrentStage,
+                return new MarketingProject(p.Id, current?.Name ?? "项目不存在", progress.FollowUpDate, p.CurrentStage,
                     p.TargetStage, p.StagePath, p.Description, progress.ActualStage, progress.Completed(p));
             }).ToArray();
             var visits = target.Breakthroughs.Select(b => new MarketingBreakthrough(b.CustomerId, b.CustomerName,
@@ -322,7 +322,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
                 {
                     var current = projects.GetValueOrDefault(p.Id);
                     var progress = current?.Progress ?? default;
-                    items.Add(new("projects", user.Id, user.Name, p.Id, current?.Name ?? "项目已失效", current?.Code,
+                    items.Add(new("projects", user.Id, user.Name, p.Id, current?.Name ?? "项目不存在", current?.Code,
                         current?.CustomerName, null, progress.FollowUpDate, progress.Completed(p)));
                 }
             if (breakthroughs != null)

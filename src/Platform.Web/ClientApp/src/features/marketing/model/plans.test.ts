@@ -19,9 +19,9 @@ const plan: Plan = {
   opportunityItems: [{ customerId: 'x', customerName: '客户甲', name: ' 扩容 ', amount: 30_000, description: ' 调研 ' }],
   projects: [
     { id: 'a', name: '推进甲', followUpDate: '2027-01-01', actualStage: null, completed: false,
-      currentStage: 1, targetStage: 4, stagePath: [1, 4], description: '评审' },
+      currentStage: 1, targetStage: 4, stagePath: [1, 4, 6], description: '评审' },
     { id: 'c', name: '推进丙', followUpDate: null, actualStage: 5, completed: true,
-      currentStage: 3, targetStage: 5, stagePath: [1, 2, 3, 4, 5], description: '报价' },
+      currentStage: 3, targetStage: 5, stagePath: [1, 2, 3, 4, 5, 6], description: '报价' },
   ],
   breakthroughs: [
     { customerId: 'x', customerName: '客户甲', contacts: [{ id: 'b', name: '王工' }, { id: 'a', name: '张工' }], description: ' 拜访 ', followUpDate: '2027-01-02' },
@@ -260,10 +260,17 @@ describe('市场计划管理', () => {
 
   it('未完结项目、目标阶段和描述均必填，阶段可选当前及以后，禁止重复添加', () => {
     const [simple, standard] = plan.projects
-    expect(targetStages(simple)).toEqual([1, 4, 6])
-    expect(targetStages(standard)).toEqual([3, 4, 5, 6])
-    expect(targetStages({ ...simple, currentStage: 4 })).toEqual([4, 6])
-    expect(targetStages({ ...simple, currentStage: 6 })).toEqual([])
+    expect(targetStages(simple)).toEqual([1, 4, 6, 7])
+    expect(targetStages(standard)).toEqual([3, 4, 5, 6, 7])
+    expect(targetStages({ ...simple, currentStage: 4 })).toEqual([4, 6, 7])
+    for (const project of [simple, standard]) {
+      const closing = { ...project, currentStage: 6 }
+      expect(targetStages(closing)).toEqual([6, 7])
+      expect(targetStages({ ...project, currentStage: 7 })).toEqual([])
+      for (const targetStage of [5, 6, 7, 8]) {
+        expect(workErrors({ ...closing, targetStage }, [], 0).stage).toBe(targetStage !== 6 && targetStage !== 7)
+      }
+    }
     expect(workErrors({ ...simple, id: '', targetStage: 0, description: ' ' }, [], 0))
       .toMatchObject({ project: true, stage: true, description: true })
     expect(workErrors(simple, plan.projects, 0)).toMatchObject({ duplicate: false, stage: false })
@@ -275,18 +282,18 @@ describe('市场计划管理', () => {
   it('保留首次阶段快照，只有同次编辑移除已保存项目再添加才按实时阶段重新开始', () => {
     const draft = initialDraft(plan)
     const [saved] = draft.projects
-    const live = { id: saved.id, name: saved.name, currentStage: 3, stagePath: [1, 2, 3, 4, 5] }
+    const live = { id: saved.id, name: saved.name, currentStage: 6, stagePath: [1, 2, 3, 4, 5, 6] }
     expect(chooseProject(live, saved, draft.projects, draft.projects)).toEqual(saved)
     const removed = changeWork(draft, saved, 0, true)
     const added = chooseProject(live, saved, removed.projects, draft.projects)
     expect(added).toMatchObject({ ...live, restart: true, targetStage: 0 })
-    const next = changeWork(removed, { ...added, targetStage: 3 }, 1)
+    const next = changeWork(removed, { ...added, targetStage: 7 }, 1)
     expect(chooseProject(live, next.projects[1], next.projects, draft.projects)).toEqual(next.projects[1])
     expect(chooseProject({ ...live, id: 'new' }, added, next.projects, draft.projects)).not.toHaveProperty('restart')
     expect(chooseProject(live, added, [], [])).not.toHaveProperty('restart')
     expect(planCommand(period, next, plan.version).projects).toEqual([
       { id: 'c', currentStage: 3, targetStage: 5, description: '报价' },
-      { id: 'a', currentStage: 3, targetStage: 3, description: '评审', restart: true },
+      { id: 'a', currentStage: 6, targetStage: 7, description: '评审', restart: true },
     ])
   })
 

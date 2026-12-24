@@ -27,7 +27,7 @@ function useWorkLabels() {
     categories: {
       unmatched: text('未匹配项目', 'Unmatched'), adjust: text('调整计划', 'Plan adjusted'), stop: text('不在跟进', 'Follow-up stopped'),
       noFollowUp: text('本期未跟进', 'No follow-up'), stageBehind: text('阶段未达标', 'Stage not reached'),
-      missingProject: text('项目失效', 'Project unavailable'), noBreakthrough: text('尚未突破', 'Not reached'),
+      missingProject: text('项目不存在', 'Project not found'), noBreakthrough: text('尚未突破', 'Not reached'),
       partialBreakthrough: text('部分突破', 'Partially reached'),
     },
     status: {

@@ -105,7 +105,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
                     '$.quotes[*] ? (@.status == "approved" || @.status == "pending")')::text AS "QuotesJson"
             FROM unnest({ids}, {owners}, {starts}, {ends}) AS r(id, owner_id, start_date, end_date)
             JOIN "SalesProjects" p ON p."OwnerId" = r.owner_id AND p."CompletedDate" BETWEEN r.start_date AND r.end_date
-            WHERE p."Result" = 'won'
+            WHERE p."Stage" = {SalesProjectRules.ClosedStage} AND p."Result" = 'won'
             GROUP BY p."Id"
             """);
     }
@@ -170,7 +170,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
     public async Task<MarketingOptions> Options(string? search, int offset, CancellationToken token)
     {
         // As in the project list, projects.access grants team-wide read access.
-        var projects = db.SalesProjects.AsNoTracking().Where(p => p.Stage != 6);
+        var projects = db.SalesProjects.AsNoTracking().Where(p => p.Stage < SalesProjectRules.ClosedStage);
         if (SearchPattern(search) is { } pattern) projects = projects.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") ||
             EF.Functions.ILike(p.Code, pattern, "\\"));
         var total = await projects.CountAsync(token);
@@ -187,7 +187,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         // Match project edits' lock order: projects first, then customers and their contacts.
         var previous = plan.Read();
         var projects = await ProjectTargets(input.Projects!, previous.Projects, token);
-        if (projects == null) return "项目或阶段已失效，请核对项目并选择记录阶段或该流程的后续阶段。";
+        if (projects == null) return "请核对项目，并选择记录阶段、该流程的后续阶段或「已完结」。";
         var opportunities = input.OpportunityItems ?? [];
         var breakthroughs = input.Breakthroughs!;
         var customerIds = opportunities.Select(o => o.CustomerId).Union(breakthroughs.Select(b => b.CustomerId)).ToArray();
@@ -262,7 +262,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             var current = snapshot?.CurrentStage ?? project.Stage;
             var path = snapshot?.StagePath ?? StagePath(project.ProjectType);
             var index = Array.IndexOf(path, current);
-            if (index < 0 || (item.TargetStage != 6 && Array.IndexOf(path, item.TargetStage) < index))
+            if (index < 0 || (item.TargetStage != SalesProjectRules.ClosedStage && Array.IndexOf(path, item.TargetStage) < index))
                 return null;
             targets.Add(new(item.Id, current, item.TargetStage, path, item.Description.Trim()));
         }
@@ -301,7 +301,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         {
             var project = projects.GetValueOrDefault(target.Id);
             var progress = project?.Progress ?? default;
-            return new MarketingProject(target.Id, project?.Name ?? "项目已失效", progress.FollowUpDate,
+            return new MarketingProject(target.Id, project?.Name ?? "项目不存在", progress.FollowUpDate,
                 target.CurrentStage, target.TargetStage, target.StagePath, target.Description,
                 progress.ActualStage, progress.Completed(target));
         }).ToArray();

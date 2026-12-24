@@ -4,8 +4,8 @@ import { expectCenteredRow, loginAdmin } from './helpers'
 const targets = '**/api/marketing-plans/follow-up-targets?**'
 const projects = /\/api\/sales-projects\?/
 const row = (id: string, name: string) => ({ id, name, completed: false, lastDate: null, code: null, customerName: null })
-const firstProject = { id: 'p1', code: 'XM1', name: '计划外项目', ownerId: 'owner', stage: 2, result: 'open' }
-const secondProject = { ...firstProject, id: 'p2', code: 'XM2', name: '在办项目二' }
+const firstProject = { id: 'p1', code: 'XM1', name: '计划外项目', ownerId: 'owner', stage: 6, result: 'open' }
+const secondProject = { ...firstProject, id: 'p2', code: 'XM2', name: '在办项目二', stage: 2 }
 const customerContact = { id: 'c1', name: '张经理', position: '主管' }
 const projectContact = { id: 'contact', name: '客户代表', position: null }
 const channel = { id: 'partner', fullName: '合作渠道', contacts: [{ id: 'li', name: '李工', position: null }] }
