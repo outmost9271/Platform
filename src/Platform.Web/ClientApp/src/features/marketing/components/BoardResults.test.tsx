@@ -29,6 +29,7 @@ const periods = {
 const filled = { status: 'filled', metrics: {
   opportunities: { count: 3, goal: 5, amount: 80000, amountGoal: 100000 },
   performance: { amount: 30000, amountGoal: 50000 },
+  grossProfit: { amount: 1234.56, amountGoal: 2000 },
   projects: { count: 1, goal: 2 }, breakthroughs: { count: 2, goal: 5 },
 } } satisfies PlanState
 const weekly = { status: 'filled', metrics: { ...filled.metrics,
@@ -93,7 +94,9 @@ describe('单周期计划看板', () => {
       expect(planTabParams('weekly-monthly', today, kind).toString()).toBe('tab=weekly-monthly')
       for (const html of [individual(kind), team(kind), individual(kind, person, false)]) {
         expect(html.match(/data-period="\w+"/g)).toEqual([`data-period="${kind}"`])
-        expect(html.match(/金额明细"/g)).toHaveLength(2)
+        expect(html.match(/金额明细"/g)).toHaveLength(3)
+        expect(html).toContain('毛利金额明细')
+        expect(visible(html)).toContain('实际毛利 / 预估毛利')
         expect(html).not.toMatch(/时间进度|还差|待突破|待跟进|占月|已达标/)
         if (kind !== 'week') expect(html).not.toMatch(/本周|任务执行率|商机数量|项目推进|关键人突破/)
       }
@@ -127,7 +130,19 @@ describe('单周期计划看板', () => {
     expect(progress(html, '月度目标商机金额 · 达成率')).toBeUndefined()
   })
 
-  it('金额和百分比固定两位小数，按未舍入金额计算，超额只截断进度条', () => {
+  it('毛利按元展示，亏损不抹零，进度条下限为零，零毛利仍计达成率', () => {
+    for (const amount of [-125.25, 0]) {
+      const week = { ...weekly, metrics: { ...weekly.metrics, grossProfit: { amount, amountGoal: 100 } } }
+      const html = individual('week', { ...person, week })
+      const rate = amount === 0 ? '0.00%' : '-125.25%'
+      expect(html).toContain(`实际毛利 ${amount} 元，预估毛利 100 元，达成率 ${rate}`)
+      const bar = progress(html, '周度目标毛利金额 · 达成率')
+      expect(bar).toContain('aria-valuenow="0"')
+      expect(bar).toContain(`aria-valuetext="${rate}"`)
+    }
+  })
+
+  it('万元和百分比固定两位小数，按未舍入金额计算，超额只截断进度条', () => {
     const month: PlanState = { status: 'filled', metrics: { ...filled.metrics,
       opportunities: { count: 3, goal: 5, amount: 159740, amountGoal: 100000 }, performance: { amount: 100, amountGoal: 10000 },
     } }
@@ -136,7 +151,7 @@ describe('单周期计划看板', () => {
     expect(progress(html, '月度目标商机金额 · 达成率')).toContain('aria-valuetext="159.74%"')
     expect(visible(html)).toContain('15.97 / 10.00 万元达成率 159.74%')
     expect(visible(html)).toContain('0.01 / 1.00 万元达成率 1.00%')
-    expect(visible(html)).not.toMatch(/ 元|¥/)
+    expect(visible(html)).toContain('1,234.56 / 2,000 元达成率 61.73%')
   })
 
   it('只为本期已开始的缺失计划提供补建，待制定不显示假零或完成入口，成员只读', () => {
@@ -182,9 +197,12 @@ describe('单周期计划看板', () => {
     expect(visible(summary)).toContain('6.00 / 10.00 万元')
     expect(summary).toContain('查看全组月度目标商机金额明细')
     expect(summary).toContain('查看全组月度目标业绩金额明细')
+    expect(summary).toContain('查看全组月度目标毛利金额明细')
+    expect(visible(summary)).toContain('2,469.12 / 4,000 元')
     const members = html.match(/<table[^>]*aria-label="组内成员"[^>]*>[\s\S]*?<\/table>/)?.[0] ?? ''
     expect(members).toContain('data-business-table="metrics"')
     expect(members).toContain('同事姓名')
+    expect(visible(members)).toContain('1,234.56 / 2,000 元61.73%')
     expect(members).not.toContain('全组')
     expect(members).toContain('aria-sort="descending"')
     const week = team('week')

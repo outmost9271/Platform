@@ -27,6 +27,7 @@ public sealed partial class MarketingPlansTests
         var review = json.GetProperty("review");
         Only(review, "evidence", "evidenceKey", "input");
         Only(review.GetProperty("evidence"), "plan", "deals");
+        AssertPlanShape(review.GetProperty("evidence").GetProperty("plan"));
         var input = review.GetProperty("input");
         if (input.ValueKind != JsonValueKind.Null)
         {
@@ -97,12 +98,16 @@ public sealed partial class MarketingPlansTests
             Assert.Equal(plan.ReviewedAt, entry.ReviewedAt);
             Assert.Equal(70m, entry.CompletedAmount);
             Assert.Equal(12.34m, entry.CompletedPerformance);
+            Assert.Equal(4.34m, entry.CompletedGrossProfit);
             var details = (await Get(client, plan.Kind, date)).Plan!;
             Assert.Equal(won.Id, Assert.Single(details.Opportunities).Id);
             Assert.Equal(12.34m, details.CompletedPerformance);
+            Assert.Equal(4.34m, details.CompletedGrossProfit);
             var latest = (await Review(client, plan.Id)).Review;
             Assert.Equal(won.Id, Assert.Single(latest.Evidence.Deals).Id);
             Assert.Equal(12.34m, latest.Evidence.Plan.CompletedPerformance);
+            Assert.Equal(plan.GrossProfitGoal, latest.Evidence.Plan.GrossProfitGoal);
+            Assert.Equal(4.34m, latest.Evidence.Plan.CompletedGrossProfit);
             Assert.NotEqual(saved.EvidenceKey, latest.EvidenceKey);
             await Expect(HttpStatusCode.Conflict, client.PostAsJsonAsync(ReviewUrl(plan.Id), saved.Input, Token));
             await SaveReview(client, plan.Id, latest.Input!);
@@ -314,6 +319,7 @@ public sealed partial class MarketingPlansTests
         await Reject("CK_MarketingPlans_Review");
         year.ReviewJson = null;
         year.Version = 1;
+        year.GrossProfitGoal = 1;
         year.ReviewedAt = DateTimeOffset.UtcNow;
         await Reject("CK_MarketingPlans_Review");
     }

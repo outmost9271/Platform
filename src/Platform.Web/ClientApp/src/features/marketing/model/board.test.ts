@@ -9,6 +9,7 @@ import { periodFor } from './plans'
 const metrics: Metrics = {
   opportunities: { count: 6, goal: 4, amount: 60, amountGoal: 0.1 },
   performance: { amount: 0.1, amountGoal: 1 },
+  grossProfit: { amount: -12.34, amountGoal: 20 },
   projects: { count: 1, goal: 2 },
   breakthroughs: { count: 1, goal: 3 },
 }
@@ -49,6 +50,7 @@ describe('统一市场计划看板', () => {
     const second: PlanState = { status: 'filled', reviewedAt: Date.parse('2027-01-01T04:00:00Z'), metrics: {
       opportunities: { count: 0, goal: 1, amount: 0, amountGoal: 0.2 },
       performance: { amount: 0.2, amountGoal: 5 },
+      grossProfit: { amount: 8.11, amountGoal: 40 },
       projects: { count: 0, goal: 0 },
       breakthroughs: { count: 2, goal: 2 },
     } }
@@ -60,6 +62,8 @@ describe('统一市场计划看板', () => {
     expect(totals.opportunities).toEqual({ count: 6, goal: 5, amount: 60, amountGoal: 0.3 })
     expect(amountOf(totals.performance)).toEqual({ count: 0.3, goal: 6 })
     expect(percent(amountOf(totals.performance), 2)).toBe(5)
+    expect(boardMeasure(totals, 'grossProfit')).toEqual({ actual: -4.23, goal: 60, rate: -7.05 })
+    expect(percent({ count: -1, goal: 32 }, 2)).toBe(-3.13)
     expect(summarize([missing, pending])).toBeNull()
   })
 
@@ -129,12 +133,12 @@ describe('统一市场计划看板', () => {
     expect(boardWeek('month', '2026-08-01').start).toBe('2026-08-03')
   })
 
-  it('看板只传周一起点与可选组，商机及业绩明细按各自周期首日查询', () => {
+  it('看板只传周一起点与可选组，商机、业绩和毛利明细按各自周期首日查询', () => {
     const week = periodFor('week', '2027-01-01')
     expect(boardQuery(week)).toBe('/api/marketing-plans/board/overview?date=2026-12-28')
     expect(boardQuery(week, 'g')).toBe('/api/marketing-plans/board/overview?date=2026-12-28&groupId=g')
     for (const period of Object.values(overview.periods)) {
-      for (const dimension of ['opportunities', 'performance'] as const) {
+      for (const dimension of ['opportunities', 'performance', 'grossProfit'] as const) {
         const url = `/api/marketing-plans/board/details?kind=${period.kind}&date=${period.start}&scope=team&dimension=${dimension}`
         expect(detailQuery(period, { scope: 'team', groupId: 'g', memberId: 'a' }, dimension)).toBe(`${url}&groupId=g&memberId=a`)
       }

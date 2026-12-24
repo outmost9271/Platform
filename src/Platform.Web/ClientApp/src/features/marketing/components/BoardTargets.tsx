@@ -1,16 +1,16 @@
 import { Group, Progress, Text } from '@mantine/core'
-import { mdiArrowTopRight, mdiBullseyeArrow, mdiChartLine } from '@mdi/js'
+import { mdiArrowTopRight, mdiBullseyeArrow, mdiCashPlus, mdiChartLine } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { TableTrigger } from '@Shared/ui/BusinessTable'
 import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import { usePlanLabels } from '../hooks/usePlanLabels'
-import { boardMeasure, boardRateText, execution, type AmountKind, type Metrics } from '../model/board'
+import { amountColumns, boardMeasure, boardRateText, execution, type AmountKind, type Metrics } from '../model/board'
 import type { Period } from '../model/plans'
 import { BoardExecution } from './BoardExecution'
 import classes from '../Board.module.css'
 
-export const amountColumns = ['performance', 'opportunities'] as const
+const icons = { performance: mdiChartLine, grossProfit: mdiCashPlus, opportunities: mdiBullseyeArrow }
 
 type TargetProps = {
   period: Period
@@ -21,44 +21,55 @@ type TargetProps = {
 }
 
 export function BoardAmount({ metrics, dimension }: { metrics: Metrics; dimension: AmountKind }) {
-  const { boardMoney } = usePlanLabels()
+  const { boardMoney, grossProfitMoney } = usePlanLabels()
+  const format = dimension === 'grossProfit' ? grossProfitMoney : boardMoney
   const { amount, amountGoal } = metrics[dimension]
   return <span className={classes.pair}>
-    <span>{boardMoney(amount, false)}</span><span className={classes.muted}> / {boardMoney(amountGoal)}</span>
+    <span data-negative={amount < 0}>{format(amount, false)}</span> <span className={classes.muted}>/ {format(amountGoal)}</span>
   </span>
 }
 
 function AmountTarget({ period, metrics, dimension, team, open, returnTo }: TargetProps & { dimension: AmountKind }) {
   const text = useBilingualText()
-  const { boardMoney, targets } = usePlanLabels()
+  const { boardMoney, grossProfitMoney, targets } = usePlanLabels()
   const { actual, goal, rate } = boardMeasure(metrics, dimension)
-  const sales = dimension === 'performance'
-  const metric = sales ? text('业绩', 'Sales') : text('商机', 'Opportunity')
+  const profit = dimension === 'grossProfit'
+  const metric = {
+    performance: text('业绩', 'Sales'), grossProfit: text('毛利', 'Gross profit'), opportunities: text('商机', 'Opportunity'),
+  }[dimension]
   const label = targets[period.kind]
   const subject = text(`${team ? '全组' : ''}${label}${metric}金额`, `${team ? 'Group ' : ''}${label} · ${metric} amount`)
   const attainment = boardRateText(rate)
+  const progress = rate === null ? null : Math.max(0, Math.min(100, rate))
+  const description = profit
+    ? text(`实际毛利 ${grossProfitMoney(actual)}，预估毛利 ${grossProfitMoney(goal)}，达成率 ${attainment}`,
+      `Gross profit ${grossProfitMoney(actual)}, estimated ${grossProfitMoney(goal)}, attainment ${attainment}`)
+    : text(`已完成 ${boardMoney(actual)}，目标 ${boardMoney(goal)}，达成率 ${attainment}`,
+      `Completed ${boardMoney(actual)}, target ${boardMoney(goal)}, attainment ${attainment}`)
   const source = `${period.kind}-${dimension}-amount`
   const { count, goal: planned } = metrics.opportunities
   return <div className={classes.metric}>
-    <MetricLabel icon={sales ? mdiChartLine : mdiBullseyeArrow} interactive>
-      {sales ? text('业绩', 'Sales') : text('商机金额', 'Opportunity amount')}
-      {team && !sales && period.kind === 'week' && <Text span size="xs" c="dimmed">
+    <MetricLabel icon={icons[dimension]} interactive>
+      {profit ? text('实际毛利 / 预估毛利', 'Gross profit / estimate')
+        : dimension === 'opportunities' ? text('商机金额', 'Opportunity amount') : metric}
+      {team && dimension === 'opportunities' && period.kind === 'week' && <Text span size="xs" c="dimmed">
         {text('商机数量', 'Count')} {count} / {planned}
       </Text>}
     </MetricLabel>
     <TableTrigger className={classes.amount} aria-label={text(`查看${subject}明细`, `View details: ${subject}`)}
-      aria-description={text(`已完成 ${boardMoney(actual)}，目标 ${boardMoney(goal)}，达成率 ${attainment}`,
-        `Completed ${boardMoney(actual)}, target ${boardMoney(goal)}, attainment ${attainment}`)}
+      aria-description={description}
       data-autofocus={returnTo === source || undefined} onClick={(event) => open(period, dimension, event.currentTarget, source)}>
       <BoardAmount metrics={metrics} dimension={dimension} />
     </TableTrigger>
     <Group wrap="nowrap" gap="md">
-      {rate !== null && <Progress.Root flex={1} size={6} bg="var(--app-list-pressed)">
-        <Progress.Section color="var(--app-measure)" value={Math.min(100, rate)} withAria={false} role="progressbar"
-          aria-valuenow={Math.min(100, rate)} aria-valuetext={attainment}
+      {progress !== null && <Progress.Root flex={1} size={6} bg="var(--app-list-pressed)">
+        <Progress.Section color="var(--app-measure)" value={progress} withAria={false} role="progressbar"
+          aria-valuenow={progress} aria-valuetext={attainment}
           aria-label={text(`${subject} · 达成率`, `${subject} · Attainment`)} />
       </Progress.Root>}
-      <Text size="xs" c="dimmed">{text('达成率', 'Attainment')} <Text span size="sm" fw={650} c="var(--mantine-color-text)">{attainment}</Text></Text>
+      <Text size="xs" c="dimmed">{text('达成率', 'Attainment')}{' '}
+        <Text span size="sm" fw={650} c={actual < 0 ? 'var(--mantine-color-error)' : 'var(--mantine-color-text)'}>{attainment}</Text>
+      </Text>
     </Group>
   </div>
 }

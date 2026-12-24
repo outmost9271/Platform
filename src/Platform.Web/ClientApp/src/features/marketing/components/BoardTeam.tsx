@@ -8,13 +8,13 @@ import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import {
-  boardMeasure, boardRateText, execution, groupSummary, type AmountKind, type BoardOverview, type Metrics,
+  amountColumns, boardMeasure, boardRateText, execution, groupSummary, type AmountKind, type BoardOverview, type Metrics,
 } from '../model/board'
 import { completionByOwner, groupProgress, type WorkItem } from '../model/completion'
 import type { Period } from '../model/plans'
 import { BoardStatus } from './BoardCompletion'
 import { BoardExecution } from './BoardExecution'
-import { amountColumns, BoardAmount, BoardTargets } from './BoardTargets'
+import { BoardAmount, BoardTargets } from './BoardTargets'
 import classes from '../Board.module.css'
 
 const pageSize = 20
@@ -41,6 +41,7 @@ export function BoardTeam({ data, period, today, completion, work, openTotal, op
   const executionLabel = text('本周任务', 'Weekly tasks')
   const labels = {
     performance: [text('业绩', 'Sales'), text('业绩达成率', 'Sales rate')],
+    grossProfit: [text('实际毛利 / 预估毛利', 'Gross profit / estimate'), text('毛利达成率', 'Profit attainment')],
     opportunities: [text('商机金额', 'Opportunities'), weekly ? text('商机数量', 'Opportunity count') : text('商机达成率', 'Opportunity rate')],
   }
   function memberAmounts(metrics: Metrics) {
@@ -56,7 +57,7 @@ export function BoardTeam({ data, period, today, completion, work, openTotal, op
           <div className={classes.memberRate}>
             {sorted && rate !== null && <Progress size={5} flex={1} aria-hidden color="var(--app-measure)"
               bg="var(--app-list-pressed)" value={Math.min(rate, 100)} />}
-            <span>{weekly && dimension === 'opportunities' ? `${metrics.opportunities.count} / ${metrics.opportunities.goal}`
+            <span data-negative={rate !== null && rate < 0}>{weekly && dimension === 'opportunities' ? `${metrics.opportunities.count} / ${metrics.opportunities.goal}`
               : boardRateText(rate)}</span>
           </div>
         </Table.Td>,
@@ -98,17 +99,17 @@ export function BoardTeam({ data, period, today, completion, work, openTotal, op
         </Text>}
       </Group>
       {others.length ? <div className={table.wide}>
-        <BusinessTable variant="metrics" layout="fixed" aria-label={members}>
+        <BusinessTable variant="metrics" layout="fixed" horizontalSpacing="xs" aria-label={members}>
           <Table.Thead><Table.Tr>
-            <Table.Th scope="col" w="22%">{text('成员', 'Member')}</Table.Th>
+            <Table.Th scope="col" w="19%">{text('成员', 'Member')}</Table.Th>
             {amountColumns.map((dimension) => labels[dimension].map((label, index) => {
               const sorted = dimension === sortedBy && index === 1
               return <Table.Th key={label} scope="col" ta="right" aria-sort={sorted ? 'descending' : undefined}
-                w={index === 0 ? undefined : sorted ? '14%' : '11%'}>
+                w={index === 0 ? (dimension === 'grossProfit' ? '17%' : undefined) : sorted ? '11%' : '9%'}>
                 {label}{sorted && <Icon path={mdiArrowDown} size={0.65} aria-hidden style={{ verticalAlign: 'middle' }} />}
               </Table.Th>
             }))}
-            {weekly && <Table.Th scope="col" ta="right" w="18%">{executionLabel}</Table.Th>}
+            {weekly && <Table.Th scope="col" ta="right" w="12%">{executionLabel}</Table.Th>}
           </Table.Tr></Table.Thead>
           <Table.Tbody>
             {others.slice((current - 1) * pageSize, current * pageSize).map((person) => {
@@ -130,7 +131,7 @@ export function BoardTeam({ data, period, today, completion, work, openTotal, op
                     </div>
                   </Group>
                 </Table.Td>
-                {metrics ? memberAmounts(metrics) : <Table.Td colSpan={weekly ? 5 : 4} ta="center" c="dimmed">
+                {metrics ? memberAmounts(metrics) : <Table.Td colSpan={amountColumns.length * 2 + Number(weekly)} ta="center" c="dimmed">
                   {status === 'missing' ? text('未创建', 'Not created') : text('未制定', 'Not planned')}
                 </Table.Td>}
                 {weekly && metrics && <Table.Td data-label={executionLabel} ta="right">

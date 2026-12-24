@@ -13,6 +13,7 @@ const blank = (status: 'missing' | 'pending') => ({ status, metrics: null, revie
 function person(name: string, userId: string, amount: number, amountGoal: number, weeklySalesGoal = 50000) {
   const filled = { status: 'filled', reviewedAt: userId === 'peer' ? reviewedAt : null, metrics: {
     opportunities: { count: amount ? 6 : 0, goal: 0, amount, amountGoal }, performance: { amount: 30000.03, amountGoal: 50000 },
+    grossProfit: { amount: 2500.25, amountGoal: 5000 },
     projects: { count: 2, goal: 3 }, breakthroughs: userId === 'me' ? { count: 1, goal: 3 } : { count: 2, goal: 2 },
   } }
   const week = { status: 'filled', reviewedAt: userId === 'me' ? reviewedAt : null, metrics: { ...filled.metrics,
@@ -76,6 +77,8 @@ async function mockDetails(page: Page) {
           amount: opportunities.amount / opportunities.count, date: '2030-02-28', completed: true })),
         ...Array.from({ length: 3 }, (_, i) => ({ ...project(i), type: 'performance',
           amount: 10000.01, date: '2030-02-27', completed: true })),
+        ...[3000.5, -500.25, 0].map((amount, i) => ({ ...project(i), type: 'grossProfit',
+          amount, date: '2030-02-27', completed: true })),
         ...Array.from({ length: projects.goal }, (_, i) => ({ ...project(i), type: 'projects',
           date: '2030-02-28', completed: i < projects.count })),
         ...Array.from({ length: breakthroughs.goal }, (_, i) => ({ ...base, type: 'breakthroughs',
@@ -141,9 +144,11 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(targets.getByRole('heading', { name: '我的目标' })).toHaveCSS('font-size', '18px')
   await expect(targets.getByRole('button', { name: /查看全组/ })).toHaveCount(0)
   await expect(cycle(page).getByRole('radio', { name: '周度' })).toBeChecked()
-  await expect(targets.getByRole('progressbar')).toHaveCount(3)
+  await expect(targets.getByRole('progressbar')).toHaveCount(4)
   await expect(targets).not.toContainText(/时间进度|还差|占月商机目标/)
-  await expect(targets.getByRole('button', { name: /金额明细/ })).toHaveCount(2)
+  await expect(targets.getByRole('button', { name: /金额明细/ })).toHaveCount(3)
+  await expect(targets.getByRole('button', { name: '查看周度目标毛利金额明细' }))
+    .toHaveAccessibleDescription('实际毛利 2,500.25 元，预估毛利 5,000 元，达成率 50.01%')
   const weeklyAmount = targets.getByRole('button', { name: '查看周度目标商机金额明细' })
   await expect(weeklyAmount).toHaveAccessibleDescription('已完成 75.00 万元，目标 60.00 万元，达成率 125.00%')
   await expect(weeklyAmount).toContainText('75.00 / 60.00 万元')
@@ -215,8 +220,8 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(work).toHaveCount(0)
   await expect(page.getByRole('button', { name: '新增跟进' })).toHaveCount(0)
   const team = table(page)
-  const headers = ['成员', '业绩', '业绩达成率', '商机金额', '商机达成率']
-  const weekHeaders = [...headers.slice(0, 4), '商机数量', '本周任务']
+  const headers = ['成员', '业绩', '业绩达成率', '实际毛利 / 预估毛利', '毛利达成率', '商机金额', '商机达成率']
+  const weekHeaders = [...headers.slice(0, -1), '商机数量', '本周任务']
   await expect(team.getByRole('columnheader')).toHaveText(headers)
   await expect(team.getByRole('columnheader', { name: '商机达成率' })).toHaveAttribute('aria-sort', 'descending')
   const summary = group.getByRole('region', { name: '全组', exact: true })
@@ -228,6 +233,7 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(group).not.toContainText(/含本人|计划填报|时间进度|占月商机目标/)
   const sales = summary.getByRole('button', { name: '查看全组月度目标业绩金额明细' })
   await expect(sales).toHaveText('9.00 / 15.00 万元')
+  await expect(summary.getByRole('button', { name: '查看全组月度目标毛利金额明细' })).toHaveText('7,500.75 / 15,000 元')
   const total = summary.getByRole('button', { name: '查看全组月度目标商机金额明细' })
   const summaryBox = (await summary.boundingBox())!
   expect(summaryBox.y + summaryBox.height).toBeLessThan((await team.boundingBox())!.y)
@@ -254,7 +260,7 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(team.getByRole('columnheader', { name: '业绩达成率' })).toHaveAttribute('aria-sort', 'descending')
   await expect(memberNames).toHaveText(['李文', '周明', '赵敏'])
   await expect(peerRow.getByRole('cell'))
-    .toHaveText([/周明.*计划项 5\/9/, '3.00 / 5.00 万元', '60.00%', '75.00 / 60.00 万元', '6 / 4', '80.00%'])
+    .toHaveText([/周明.*计划项 5\/9/, '3.00 / 5.00 万元', '60.00%', '2,500.25 / 5,000 元', '50.01%', '75.00 / 60.00 万元', '6 / 4', '80.00%'])
   await expect(peerRow.locator('[data-label="业绩达成率"] [role="progressbar"]')).toHaveAttribute('aria-valuenow', '60')
   await expect(team.getByRole('row').filter({ hasText: '赵敏' })).toContainText('未制定')
   await expect(total).toHaveCount(0)
@@ -343,6 +349,15 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   expect(queries.at(-1)?.toString()).toBe('kind=week&date=2030-02-25&scope=personal&dimension=performance')
   await page.keyboard.press('Escape')
   await expect(sales).toHaveCount(0)
+  const profit = page.getByRole('dialog', { name: '实际毛利明细' })
+  await page.getByRole('button', { name: '查看周度目标毛利金额明细' }).click()
+  await expect(profit.getByText('赢单 3 个 · 毛利合计 2,500.25 元')).toBeVisible()
+  await expect(profit.getByRole('cell', { name: '-500.25 元' })).toBeVisible()
+  await expect(profit.getByRole('columnheader')).toHaveText(['项目名称 / 编号', '关联客户', '负责销售', '完结日期', '实际毛利'])
+  await profit.getByRole('textbox').fill('XMme1')
+  await expect(profit.getByText('赢单 1 个 · 毛利合计 -500.25 元')).toBeVisible()
+  await profit.getByRole('button', { name: '关闭窗口' }).click()
+  await expect(profit).toHaveCount(0)
   await page.getByRole('tab', { name: '团队看板' }).click()
   await choose(page, '月度')
   await page.getByRole('button', { name: '查看全组月度目标商机金额明细' }).click()

@@ -43,6 +43,7 @@ public sealed record MarketingPlanInput(
     decimal? OpportunityAmount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(MarketingGoalConverter<decimal?>))]
     decimal? PerformanceGoal = null,
+    [property: JsonRequired] long GrossProfitGoal = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(MarketingGoalConverter<MarketingOpportunityInput[]>))]
     MarketingOpportunityInput[]? OpportunityItems = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(MarketingGoalConverter<MarketingProjectInput[]>))]
@@ -68,6 +69,8 @@ public sealed record MarketingPlanInput(
 
         if (!ValidAmount(PerformanceGoal))
             return "业绩目标应在 0 至 999999.999999 万元之间，最多六位小数。";
+        if (GrossProfitGoal is < 1 or > 9_999_999_999)
+            return "预估毛利须为 1 至 9999999999 之间的整数（元）。";
         if (Kind == "week")
         {
             if (OpportunityAmount != null || OpportunityItems == null)
@@ -101,11 +104,11 @@ public sealed record MarketingPlanInput(
 }
 
 public sealed record MarketingPlanEntry(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
-    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedAmount, decimal? CompletedPerformance,
-    DateTimeOffset? ReviewedAt = null);
+    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, long GrossProfitGoal,
+    decimal? CompletedAmount, decimal? CompletedPerformance, decimal? CompletedGrossProfit, DateTimeOffset? ReviewedAt = null);
 public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, DateOnly End, long Version,
-    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, decimal? CompletedPerformance,
-    MarketingOpportunity[] Opportunities,
+    int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, long GrossProfitGoal,
+    decimal? CompletedPerformance, decimal? CompletedGrossProfit, MarketingOpportunity[] Opportunities,
     MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs,
     DateTimeOffset? ReviewedAt = null, bool LateEntry = false);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);

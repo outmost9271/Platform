@@ -173,7 +173,8 @@ seed
             WHEN $$month$$ THEN ("Start" + interval $$1 month$$)::date - 1
             WHEN $$quarter$$ THEN ("Start" + interval $$3 months$$)::date - 1
             WHEN $$year$$ THEN ("Start" + interval $$1 year$$)::date - 1 END AS last_day,
-        "OpportunityCount" AS n, "OpportunityAmount" AS amount, "PerformanceGoal" AS goal, "Content"::jsonb AS targets
+        "OpportunityCount" AS n, "OpportunityAmount" AS amount, "PerformanceGoal" AS goal,
+        "GrossProfitGoal" AS profit_goal, "Content"::jsonb AS targets
     FROM "MarketingPlans"
   ), items AS (
     SELECT p."Id" AS plan, p.period_kind, p.first_day, p.last_day, kind, item, ordinal
@@ -202,6 +203,8 @@ seed
     ) checked WHERE kind = $$breakthroughs$$
   )
   SELECT bool_and((p."Version" > 0 AND p.goal > 0 AND p.goal <= 9999999999.99 AND p.goal = round(p.goal, 2)
+        AND p.profit_goal BETWEEN round(p.goal * 0.12) AND round(p.goal * 0.19)
+        AND p.profit_goal BETWEEN 1 AND 9999999999 AND p.profit_goal = trunc(p.profit_goal)
         AND p.targets - ARRAY[$$opportunityItems$$, $$projects$$, $$breakthroughs$$] = $${}$$::jsonb
         AND (p.period_kind = $$year$$ OR parent."Id" IS NOT NULL)
         AND CASE WHEN p.period_kind = $$week$$ THEN

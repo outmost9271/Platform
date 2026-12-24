@@ -7,7 +7,8 @@ function fixture(): Review {
   return { evidenceKey: 'key', input: null, evidence: {
     plan: {
       id: 'week', version: 1, kind: 'week', start: '2026-04-13', end: '2026-04-19', opportunityAmount: 0,
-      performanceGoal: 0, completedPerformance: 0, opportunityCount: 1, opportunityItems: [{ ...customer, name: deal.name, amount: 0 }],
+      performanceGoal: 0, completedPerformance: 0, grossProfitGoal: 1, completedGrossProfit: 0,
+      opportunityCount: 1, opportunityItems: [{ ...customer, name: deal.name, amount: 0 }],
       opportunities: [deal], projects: [{ id: 'other', name: '立项', currentStage: 1, targetStage: 7, stagePath: [1, 4, 6],
         actualStage: 7, completed: true, followUpDate: deal.date, description: '跟进' }],
       breakthroughs: [{ ...customer, contacts: [{ id: 'x', name: '经理' }], followUpDate: deal.date }],

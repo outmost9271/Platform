@@ -2,8 +2,9 @@ import { periodFor, shiftDate, type Period, type PlanKind } from './plans'
 
 export type Counts = { count: number; goal: number }
 type Amounts = { amount: number; amountGoal: number }
-export type AmountKind = 'opportunities' | 'performance'
-export type Metrics = { opportunities: Counts & Amounts; performance: Amounts; projects: Counts; breakthroughs: Counts }
+export const amountColumns = ['performance', 'grossProfit', 'opportunities'] as const
+export type AmountKind = typeof amountColumns[number]
+export type Metrics = Record<AmountKind, Amounts> & { opportunities: Counts; projects: Counts; breakthroughs: Counts }
 export type PlanState = { reviewedAt?: number | null } & (
   { status: 'missing' | 'pending'; metrics: null } | { status: 'filled'; metrics: Metrics }
 )
@@ -19,6 +20,7 @@ export type BoardOverview = {
   members: BoardPerson[]
 }
 export type DetailKind = keyof Metrics | 'execution'
+export const isAmountKind = (kind: DetailKind): kind is AmountKind => amountColumns.some((column) => column === kind)
 export type DetailScope = { scope: 'personal' } | { scope: 'team'; groupId: string; memberId?: string }
 export type BoardDetail = {
   userId: string; userName: string; id: string | null; name: string
@@ -27,7 +29,7 @@ export type BoardDetail = {
 } & ({ type: AmountKind; amount: number } | { type: Exclude<keyof Metrics, AmountKind> })
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
 
-// Opportunity counts, amounts and won sales are outcomes, not follow-up work.
+// Financial results and opportunity counts are outcomes, not follow-up work.
 export function execution({ projects, breakthroughs }: Metrics): Counts {
   return {
     count: projects.count + breakthroughs.count,
@@ -40,7 +42,9 @@ export const amountOf = ({ amount, amountGoal }: Amounts): Counts => ({ count: a
 export function percent({ count, goal }: Counts, decimals: 1 | 2 = 1) {
   if (!goal) return null
   const scale = 10 ** decimals
-  const rounded = Math.round(count / goal * (100 * scale)) / scale
+  // Round half away from zero for losses too. Both inputs have at most two decimal places.
+  const units = Math.round(Math.abs(count) * 100)
+  const rounded = Math.sign(count) * Math.round(units * (100 * scale) / Math.round(goal * 100)) / scale
   // Don't show 100% for a target still short by a small amount.
   return count < goal ? Math.min(100 - 1 / scale, rounded) : rounded
 }
@@ -63,6 +67,7 @@ export function summarize(items: readonly PlanState[]) {
   const totals: Metrics = {
     opportunities: { count: 0, goal: 0, amount: 0, amountGoal: 0 },
     performance: { amount: 0, amountGoal: 0 },
+    grossProfit: { amount: 0, amountGoal: 0 },
     projects: { count: 0, goal: 0 },
     breakthroughs: { count: 0, goal: 0 },
   }
@@ -71,16 +76,16 @@ export function summarize(items: readonly PlanState[]) {
     if (!metrics) continue
     filled++
     add(totals.opportunities, metrics.opportunities)
-    for (const kind of ['opportunities', 'performance'] as const) {
+    for (const kind of amountColumns) {
       totals[kind].amount += Math.round(metrics[kind].amount * 100)
       totals[kind].amountGoal += Math.round(metrics[kind].amountGoal * 100)
     }
     add(totals.projects, metrics.projects)
     add(totals.breakthroughs, metrics.breakthroughs)
   }
-  for (const amounts of [totals.opportunities, totals.performance]) {
-    amounts.amount /= 100
-    amounts.amountGoal /= 100
+  for (const kind of amountColumns) {
+    totals[kind].amount /= 100
+    totals[kind].amountGoal /= 100
   }
   return filled ? { ...totals, filled } : null
 }

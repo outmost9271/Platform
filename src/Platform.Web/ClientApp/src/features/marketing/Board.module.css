@@ -13,10 +13,10 @@
 /* Keep one continuous financial summary, not a row of separate cards. */
 .summary {
   composes: strip from '../../shared/ui/MetricDisplay.module.css';
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   overflow: hidden;
 
-  &[data-weekly] { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(20rem, 0.8fr); }
+  &[data-weekly] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(18rem, 1fr); }
 }
 
 .emptyTargets {
@@ -40,7 +40,7 @@
 }
 
 .metric {
-  padding: 20px clamp(20px, 2.4cqw, 36px);
+  padding: 20px clamp(16px, 1.6cqw, 28px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
@@ -52,6 +52,9 @@
 .arrow { margin-inline-start: auto; color: var(--mantine-color-dimmed); flex: none; }
 .amount { justify-self: start; }
 .pair { font-weight: 600; line-height: 1.4; }
+/* Wrap an amount and its unit together before splitting the number itself. */
+.pair > span:not(:only-child) { display: inline-block; max-inline-size: 100%; }
+.board [data-negative='true'] { color: var(--mantine-color-error); }
 .muted { font-weight: 400; color: var(--mantine-color-dimmed); }
 .amount .pair { font-size: var(--mantine-font-size-md); }
 .amount .pair > :first-child,
@@ -63,7 +66,7 @@
 }
 
 .execution {
-  padding: var(--mantine-spacing-lg) var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-lg) var(--mantine-spacing-sm);
   & .caption svg { color: var(--mantine-color-dimmed); }
   & .taskSummary { margin-block-start: 6px; font-size: var(--mantine-font-size-md); }
 }
@@ -186,11 +189,12 @@
   .totals .count[data-count] { justify-self: stretch; }
   .count .countLabel { justify-content: center; flex-wrap: wrap; }
 }
+@container (width < 67rem) {
+  .summary[data-weekly] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container (width < 61rem) {
   .totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .workGrid { grid-template-columns: minmax(0, 1fr); }
-  .summary[data-weekly] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .execution { grid-column: 1 / -1; }
 }
 @container (width < 42rem) {
   .summary, .summary[data-weekly] { grid-template-columns: minmax(0, 1fr); }
