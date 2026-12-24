@@ -41,13 +41,13 @@ public sealed class ProjectStageHistoryTests
         Assert.Null(before.Path);
         var first = ProjectStageHistory.At(project, Start, Start);
         Assert.Equal(1, first.Stage);
-        Assert.Equal([1, 2, 3, 4, 5], first.Path);
+        Assert.Equal([1, 2, 3, 4, 5, 6], first.Path);
         var edited = ProjectStageHistory.At(project, Start, Start.AddDays(1));
         Assert.Equal(1, edited.Stage);
-        Assert.Equal([1, 4], edited.Path);
+        Assert.Equal([1, 4, 6], edited.Path);
         var advanced = ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(3));
         Assert.Equal(4, advanced.Stage);
-        Assert.Equal([1, 4], advanced.Path);
+        Assert.Equal([1, 4, 6], advanced.Path);
         Assert.Null(advanced.Result);
     }
 
@@ -83,6 +83,40 @@ public sealed class ProjectStageHistoryTests
         Assert.True(rolled.RolledBack);
     }
 
+    [Fact]
+    public void ClosingDraftRemainsOpenInCurrentAndHistoricalSnapshotsUntilConfirmation()
+    {
+        var project = NewProject();
+        project.ProjectType = "renewal";
+        var content = new ProjectContent();
+        content.Record(Entry(Midnight, "create"), project);
+        project.Stage = 4;
+        content.Record(Entry(Midnight.AddDays(1), "advance"), project);
+        project.Stage = 6;
+        content.Record(Entry(Midnight.AddDays(2), "advance"), project);
+        content.Stages[6] = new() { Fields = new() { ["项目结果"] = "lost" } };
+        content.Record(Entry(Midnight.AddDays(2), "stage"));
+        project.Write(content);
+
+        var current = ProjectStageHistory.At(project, Start, BusinessDate.Today);
+        Assert.Equal(6, current.Stage);
+        Assert.Null(current.Result);
+        Assert.Null(project.Read().Events[^2].StageChange!.Result);
+        project.Stage = 7;
+        project.Result = "lost";
+        project.CompletedDate = Start.AddDays(3);
+        content.Record(Entry(Midnight.AddDays(3), "complete"), project);
+        project.Write(content);
+
+        var closing = ProjectStageHistory.At(project, Start, Start.AddDays(2));
+        Assert.Equal(6, closing.Stage);
+        Assert.Equal([1, 4, 6], closing.Path);
+        Assert.Null(closing.Result);
+        var closed = ProjectStageHistory.At(project, Start, Start.AddDays(3));
+        Assert.Equal(7, closed.Stage);
+        Assert.Equal("lost", closed.Result);
+    }
+
     [Theory]
     [InlineData("won")]
     [InlineData("lost")]
@@ -96,6 +130,8 @@ public sealed class ProjectStageHistoryTests
         project.Stage = 4;
         content.Record(Entry(Midnight.AddDays(3), "advance"), project);
         project.Stage = 6;
+        content.Record(Entry(Midnight.AddDays(4), "advance"), project);
+        project.Stage = 7;
         project.Result = result;
         project.CompletedDate = Start.AddDays(2);
         content.Record(Entry(Midnight.AddDays(5), "complete"), project);
@@ -103,15 +139,16 @@ public sealed class ProjectStageHistoryTests
 
         var completion = project.Read().Events[^1].StageChange!;
         Assert.Equal(Start.AddDays(2), completion.Date);
+        Assert.Equal(7, completion.Stage);
         Assert.Equal(result, completion.Result);
         var before = ProjectStageHistory.At(project, Start, Start.AddDays(1));
         Assert.Equal(1, before.Stage);
         Assert.Null(before.Result);
         var closed = ProjectStageHistory.At(project, Start, Start.AddDays(2));
-        Assert.Equal(6, closed.Stage);
-        Assert.Equal([1, 4], closed.Path);
+        Assert.Equal(7, closed.Stage);
+        Assert.Equal([1, 4, 6], closed.Path);
         Assert.Equal(result, closed.Result);
-        Assert.Equal(6, ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(4)).Stage);
+        Assert.Equal(7, ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(4)).Stage);
     }
 
     [Fact]
@@ -128,16 +165,16 @@ public sealed class ProjectStageHistoryTests
         project.Write(new() { Events = [Entry(BusinessDate.StartUtc(today.AddDays(2)), "rollback")] });
         var future = ProjectStageHistory.At(project, today.AddDays(1), today.AddDays(7));
         Assert.Equal(3, future.Stage);
-        Assert.Equal([1, 2, 3, 4, 5], future.Path);
+        Assert.Equal([1, 2, 3, 4, 5, 6], future.Path);
         Assert.False(future.RolledBack);
 
         project.Write(new());
-        project.Stage = 6;
+        project.Stage = 7;
         project.CompletedDate = Start.AddDays(8);
         project.Result = "lost";
         Assert.Null(ProjectStageHistory.At(project, Start, Start.AddDays(7)).Stage);
         var closed = ProjectStageHistory.At(project, Start, Start.AddDays(8));
-        Assert.Equal(6, closed.Stage);
+        Assert.Equal(7, closed.Stage);
         Assert.Equal("lost", closed.Result);
     }
 
