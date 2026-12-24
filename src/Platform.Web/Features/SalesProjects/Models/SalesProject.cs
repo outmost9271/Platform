@@ -126,7 +126,7 @@ public sealed class ProjectContent
     {
         var draft = new ProjectQuote {
             Code = $"BJ{NextQuoteNumber++:D4}", Note = source?.Note ?? "",
-            Pricing = source?.Pricing ?? ProjectQuotePricing.Default, Partners = source?.Partners.ToList() ?? [],
+            Pricing = source is null ? ProjectQuotePricing.Default : source.Pricing, Partners = source?.Partners.ToList() ?? [],
             Lines = source?.Lines.ToList() ?? [], Total = source?.Total ?? 0, CostTotal = source?.CostTotal ?? 0
         };
         Quotes.Add(draft);
@@ -181,14 +181,21 @@ public sealed class ProjectQuote
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ProjectQuoteRates(
+    [property: JsonRequired] decimal Gateway,
+    [property: JsonRequired] decimal Cloud,
+    [property: JsonRequired] decimal Service);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ProjectQuotePricing(
     [property: JsonRequired] string Mode,
     [property: JsonRequired] decimal Gateway,
     [property: JsonRequired] decimal Cloud,
     [property: JsonRequired] decimal Service,
-    [property: JsonRequired] decimal Total)
+    [property: JsonRequired] decimal Total,
+    [property: JsonRequired] ProjectQuoteRates Rates)
 {
-    public static readonly ProjectQuotePricing Default = new("discount", 100, 100, 100, 0);
+    public static readonly ProjectQuotePricing Default = new("discount", 0, 0, 0, 0, new(1, 1, 1));
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]

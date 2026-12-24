@@ -62,19 +62,24 @@ seed
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
-# Recompute each quote independently, including whole-cent allocation and costs, never downstream amounts.
+# Check vendor list prices independently of sales; allocate sales by rounded purchase amounts, never downstream amounts.
 [[ $(sql 'WITH quotes AS (
     SELECT q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
     FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$quotes$$) AS q
   ), prices AS (
     SELECT *, pricing->>$$mode$$ AS mode, (pricing->>$$gateway$$)::numeric AS gateway,
         (pricing->>$$cloud$$)::numeric AS cloud, (pricing->>$$service$$)::numeric AS service,
-        (pricing->>$$total$$)::numeric AS target FROM quotes
+        (pricing->>$$total$$)::numeric AS target,
+        (pricing->$$rates$$->>$$gateway$$)::numeric AS gateway_rate,
+        (pricing->$$rates$$->>$$cloud$$)::numeric AS cloud_rate,
+        (pricing->$$rates$$->>$$service$$)::numeric AS service_rate FROM quotes
   ) SELECT bool_and((NOT (q ? $$discountRate$$) AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
         AND pricing = jsonb_build_object($$mode$$, mode, $$gateway$$, round(gateway, 2), $$cloud$$, round(cloud, 2),
-            $$service$$, round(service, 2), $$total$$, round(target, 2))
+            $$service$$, round(service, 2), $$total$$, round(target, 2), $$rates$$, jsonb_build_object(
+                $$gateway$$, round(gateway_rate, 3), $$cloud$$, round(cloud_rate, 3), $$service$$, round(service_rate, 3)))
+        AND gateway_rate BETWEEN 0.001 AND 1 AND cloud_rate BETWEEN 0.001 AND 1 AND service_rate BETWEEN 0.001 AND 1
         AND CASE mode
-            WHEN $$discount$$ THEN target = 0 AND gateway BETWEEN 0.01 AND 100 AND cloud BETWEEN 0.01 AND 100 AND service BETWEEN 0.01 AND 100
+            WHEN $$discount$$ THEN target = 0 AND gateway = 0 AND cloud = 0 AND service = 0
             WHEN $$categoryTotal$$ THEN target = 0 AND gateway = gateway_sales AND cloud = cloud_sales AND service = service_sales
             WHEN $$total$$ THEN target = sales AND gateway = 0 AND cloud = 0 AND service = 0
             ELSE false END
@@ -82,8 +87,10 @@ seed
         AND sales = (q->>$$total$$)::numeric AND cost = (q->>$$costTotal$$)::numeric) IS TRUE)
     AND count(DISTINCT mode) = 3
     AND bool_or(q->>$$code$$ = $$BJ0001$$ AND q->>$$status$$ = $$draft$$ AND mode = $$discount$$
-        AND gateway <> cloud AND cloud <> service AND gateway <> service
+        AND gateway_rate <> cloud_rate AND cloud_rate <> service_rate AND gateway_rate <> service_rate
         AND partners >= 2 AND categories = 3 AND groups = 3 AND items > groups)
+    AND min(min_rate) = 0.001 AND max(max_rate) = 1
+    AND bool_or(mode = $$total$$ AND categories > 1 AND min_rate <> max_rate)
     AND bool_or(mode = $$total$$ AND sales <> rounded_sales)
     FROM prices CROSS JOIN LATERAL (
         WITH materials AS (
@@ -92,7 +99,7 @@ seed
                 (l->>$$unitPrice$$)::numeric AS price, (l->>$$amount$$)::numeric AS amount
             FROM jsonb_array_elements(q->$$lines$$) WITH ORDINALITY AS t(l, n)
         ), weights AS (
-            SELECT *, round(qty * original, 2) * 100 AS weight,
+            SELECT *, round(qty * purchase, 2) * 100 AS weight, (pricing->$$rates$$->>category)::numeric AS rate,
                 CASE WHEN mode = $$total$$ THEN target ELSE (pricing->>category)::numeric END AS value,
                 CASE WHEN mode <> $$total$$ THEN category END AS pool FROM materials
         ), shares AS (
@@ -104,11 +111,15 @@ seed
         )
         SELECT count(*) AS items, count(DISTINCT category) AS categories, count(DISTINCT l->>$$groupKey$$) AS groups,
             count(DISTINCT (l->>$$groupKey$$, l->>$$product$$, category)) AS group_specs,
-            bool_and((category IN ($$gateway$$, $$cloud$$, $$service$$) AND qty > 0 AND purchase >= 0 AND original >= 0
-                AND price BETWEEN 0 AND 100000000 AND amount >= 0 AND length(l->>$$product$$) > 0
+            min(rate) FILTER (WHERE purchase > 0) AS min_rate, max(rate) FILTER (WHERE purchase > 0) AS max_rate,
+            bool_and((category IN ($$gateway$$, $$cloud$$, $$service$$) AND qty > 0 AND qty <= 1000000 AND qty = round(qty, 3)
+                AND purchase BETWEEN 0 AND 100000000 AND purchase = round(purchase, 2)
+                AND original = round(purchase / nullif(rate, 0), 2)
+                AND price BETWEEN 0 AND 100000000 AND price = round(price, 2) AND amount >= 0 AND length(l->>$$product$$) > 0
                 AND l ?& ARRAY[$$groupKey$$, $$name$$, $$specification$$, $$unit$$, $$taxRate$$, $$remark$$]
+                AND jsonb_typeof(l->$$costPrice$$) = $$number$$ AND jsonb_typeof(l->$$listPrice$$) = $$number$$
                 AND jsonb_typeof(l->$$amount$$) = $$number$$ AND jsonb_typeof(l->$$unitPrice$$) = $$number$$
-                AND CASE WHEN mode = $$discount$$ THEN price = round(original * value / 100, 2) AND amount = round(qty * price, 2)
+                AND CASE WHEN mode = $$discount$$ THEN amount = round(qty * price, 2)
                     ELSE price = round(amount / qty, 2) AND amount * 100 = CASE WHEN weight = 0 THEN 0
                         ELSE base + CASE WHEN priority <= extra THEN 1 ELSE 0 END END END) IS TRUE) AS valid,
             coalesce(sum(amount) FILTER (WHERE category = $$gateway$$), 0) AS gateway_sales,
@@ -384,7 +395,7 @@ seed
         FROM projects, jsonb_each(stages) AS form(number, data) WHERE number::int < 6)
     -- A saved win is still editable until the owner confirms completion. Only wins carry money and tasks.
     AND (SELECT bool_or(stage = 6 AND name = $$麓衡传动生产网接入改造$$ AND fields->>$$项目结果$$ = $$won$$
-            AND fields->>$$项目总结$$ = $$$$)
+            AND fields->>$$项目总结$$ = $$$$ AND approved_total = 146800.50)
         AND bool_and((fields ?& ARRAY[$$项目结果$$, $$完结日期$$, $$实际签约金额$$, $$项目总结$$]
             AND (SELECT count(*) = 4 AND bool_and(jsonb_typeof(value) = $$string$$) FROM jsonb_each(fields))
             AND fields->>$$完结日期$$ = (fields->>$$完结日期$$)::date::text
@@ -403,7 +414,7 @@ seed
     AND bool_or(stage = 4 AND pending) AND bool_or(stage = 4 AND later_draft)
     AND bool_and(stage < 5 OR approved_total IS NOT NULL)
     AND bool_or(result = $$won$$ AND completed IS NOT NULL AND later_draft
-        AND approved_total <> amount AND approved_total <> draft_total)
+        AND approved_total = 360500 AND approved_total <> amount AND approved_total <> draft_total)
     AND bool_and(events->0->>$$type$$ IS NOT DISTINCT FROM $$create$$)
     AND NOT EXISTS (SELECT 1 FROM history WHERE out_of_order
         OR (kind = $$stage$$ AND saves <> advances + 1)
